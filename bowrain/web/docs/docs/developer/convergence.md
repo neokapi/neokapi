@@ -145,4 +145,4 @@ start-up and hourly, and deletes overlays whose last preview push is older
 than 14 days. Closing a pull request deletes its overlay; a merge into the
 tracked branch through the workspace's own installation first promotes
 eligible review decisions onto main (`overlay_promote.go`), holding those main
-cannot place yet as pending carries for up to 14 days.
+cannot place or judge yet as pending carries for up to 14 days.

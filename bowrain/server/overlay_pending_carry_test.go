@@ -158,6 +158,73 @@ func TestPendingCarry_ConcurrentPassesCarryEachRecordOnce(t *testing.T) {
 	assert.Empty(t, pendingCarries(t, e))
 }
 
+// A pull request merges while the separation-of-duties policy cannot be read.
+// No decision can be judged, so the reviewers' decisions are held and main keeps
+// its translations as they are. A later pass takes each decision once, and takes
+// none whose translation main has changed since.
+func TestPendingCarry_AMergeKeepsTheDecisionsUntilThePolicyIsRead(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// changed is main's translation of the approved greeting when the
+		// policy can be read again.
+		changed string
+		want    []string
+	}{
+		{name: "main holds the text that was reviewed", want: []string{venue.ReviewStateApproved, venue.ReviewStateRejected}},
+		{name: "main holds another text", changed: "Salut", want: []string{venue.ReviewStateRejected}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPRImpactEnv(t, "")
+			reviewedOverlay(t, e)
+			policy := &policyUnread{AuthStore: e.s.AuthStore, unread: true}
+			e.s.AuthStore = policy
+
+			e.deliverClosed(t, true, "main", 42)
+			_, err := e.cs.GetStream(t.Context(), "proj1", "pr/7")
+			require.Error(t, err, "the merged pull request's overlay is gone")
+			assert.Empty(t, decisionsOnMain(t, e, "locales/new.json"))
+			held := map[string]string{}
+			for _, p := range pendingCarries(t, e) {
+				held[p.Note] = p.ReviewedBy
+			}
+			assert.Equal(t, "u-reviewer", held["Matches the product's greeting"])
+			assert.Equal(t, "u-reviewer", held["Too casual for the product"])
+			greeting := func() (string, model.TargetStatus) {
+				b := mainBlock(t, e, "Hello there").Block
+				return b.TargetText("fr"), targetStatusOf(t, b, "fr")
+			}
+			_, status := greeting()
+			assert.Equal(t, model.TargetStatusTranslated, status, "main still asks for a review")
+
+			carried, _, waiting := e.s.carryPending(t.Context(), "proj1")
+			assert.Zero(t, carried, "the policy still cannot be read")
+			assert.Positive(t, waiting)
+
+			if tc.changed != "" {
+				writeTarget(t, e.s, "proj1", mainBlock(t, e, "Hello there").Block.ID, "u-somebody", tc.changed, model.Origin{Kind: model.OriginHuman})
+			}
+			policy.unread = false
+			carried, _, waiting = e.s.carryPending(t.Context(), "proj1")
+			assert.Equal(t, len(tc.want), carried)
+			assert.Zero(t, waiting)
+			var states []string
+			for _, d := range decisionsOnMain(t, e, "locales/new.json") {
+				states = append(states, d.ReviewState)
+			}
+			assert.ElementsMatch(t, tc.want, states)
+			if tc.changed != "" {
+				text, status := greeting()
+				assert.Equal(t, tc.changed, text)
+				assert.NotEqual(t, model.TargetStatusEstablished, status, "nobody reviewed the new text")
+			}
+
+			carried, dropped, waiting := e.s.carryPending(t.Context(), "proj1")
+			assert.Zero(t, carried+dropped+waiting, "each decision is judged once")
+			assert.Empty(t, pendingCarries(t, e))
+		})
+	}
+}
+
 // Until main holds the overlay's source with a translation, the records
 // wait, whatever the summary says.
 func TestPendingCarry_WaitsForMainsTranslation(t *testing.T) {

@@ -172,7 +172,7 @@ func (s *Server) enforcePublishSoD(c *echo.Context, projectID, stream, blockID, 
 	}
 	gate, err := review.Open(ctx, cfg)
 	if err != nil {
-		return serverErr(c, err)
+		return serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
 	for _, l := range locales {
 		before := gate.Violations()

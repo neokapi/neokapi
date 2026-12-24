@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -67,14 +68,14 @@ type streamDecisions struct {
 	// decision.
 	heldForSecondReviewer map[[2]string]error
 	// selfReviews are the approvals of work the sender directed, in a team
-	// under a warn or block policy, keyed by block id and locale, each with
-	// the wording it checked. Apply records each as a self-review and moves
-	// no rung.
-	selfReviews map[[2]string]string
+	// under a warn or block policy, keyed by block id and locale. Apply
+	// records each as a self-review and moves no rung.
+	selfReviews map[[2]string]selfReview
 	// selfDecided are the approvals of work the sender directed that decide
-	// it, the sender being the workspace's only reviewer. Apply records the
-	// self-review in the audit trail beside the approval.
-	selfDecided map[[2]string]bool
+	// it, the sender being the workspace's only reviewer, each with the policy
+	// it was judged under. Apply records the self-review in the audit trail
+	// beside the approval.
+	selfDecided map[[2]string]platauth.SoDMode
 
 	// sourceAuthors names, by block id, whom separation of duties judges an
 	// approval of the block's source against: the proposer of the approval
@@ -83,6 +84,13 @@ type streamDecisions struct {
 	// via names how a decision arrived when it is not a person's own on the
 	// changes route, for the audit trail: "proposal" for an accepted proposal.
 	via string
+}
+
+// selfReview is an approval of work the sender directed: the wording they
+// checked, and the policy that asks a peer to decide.
+type selfReview struct {
+	text string
+	mode platauth.SoDMode
 }
 
 func heldKey(blockID, locale string) [2]string { return [2]string{blockID, locale} }
@@ -138,7 +146,7 @@ func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change
 			var err error
 			sod, err = d.s.newReviewSoD(ctx, d.c, d.proj.ID, d.stream, []string{row.Block.ID}, []string{locale})
 			if err != nil {
-				return &change.Error{Code: change.CodeUnreachable, Message: "the separation-of-duties policy could not be read: " + err.Error()}
+				return d.gateUnread(ctx, row.Block.ID, err)
 			}
 		}
 		vet := sod.vet
@@ -148,9 +156,9 @@ func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change
 		if err := vet(row.Block.ID, locale); err != nil {
 			if fault, ok := errors.AsType[reviewFault](err); ok && !edited && fault.msg == selfReviewNotice {
 				if d.selfReviews == nil {
-					d.selfReviews = map[[2]string]string{}
+					d.selfReviews = map[[2]string]selfReview{}
 				}
-				d.selfReviews[heldKey(row.Block.ID, locale)] = model.RunsText(current.Runs)
+				d.selfReviews[heldKey(row.Block.ID, locale)] = selfReview{text: model.RunsText(current.Runs), mode: sod.mode()}
 				return nil
 			}
 			if fault, ok := errors.AsType[reviewFault](err); ok && edited && fault.msg == sodRefusal {
@@ -164,9 +172,9 @@ func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change
 		}
 		if !edited && sod.selfDecided(row.Block.ID, locale) {
 			if d.selfDecided == nil {
-				d.selfDecided = map[[2]string]bool{}
+				d.selfDecided = map[[2]string]platauth.SoDMode{}
 			}
-			d.selfDecided[heldKey(row.Block.ID, locale)] = true
+			d.selfDecided[heldKey(row.Block.ID, locale)] = sod.mode()
 		}
 	default:
 		if held && currentStatus == model.TargetStatusEstablished && !allowsLanguage(d.c, platauth.PermReview, locale) {
@@ -191,8 +199,8 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 			Message: fmt.Sprintf("%s holds no block keyed %q", target.Doc.Doc, target.Ref.Block)}
 	}
 	locale := string(target.Ref.Edition.Locale)
-	if text, self := d.selfReviews[heldKey(row.Block.ID, locale)]; self && body.Outcome == change.OutcomeEstablish {
-		return "", d.recordSelfReview(ctx, row.Block.ID, locale, text)
+	if review, self := d.selfReviews[heldKey(row.Block.ID, locale)]; self && body.Outcome == change.OutcomeEstablish {
+		return "", d.recordSelfReview(ctx, row.Block.ID, locale, review)
 	}
 	if err, held := d.heldForSecondReviewer[heldKey(row.Block.ID, locale)]; held && body.Outcome == change.OutcomeEstablish {
 		e := decisionRefusal(err)
@@ -258,8 +266,8 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 		d.s.convergence.markWork(context.WithoutCancel(ctx), d.proj.ID, d.stream,
 			bstore.WorkMark{Item: target.Doc.Doc, Locale: locale, Kind: bstore.WorkCheck, Read: true})
 	}
-	if out.Approval && !d.quiet && d.selfDecided[heldKey(row.Block.ID, locale)] {
-		d.s.emitTranslationSelfReview(ctx, d.c, d.proj, row.Block.ID, locale, true)
+	if mode, self := d.selfDecided[heldKey(row.Block.ID, locale)]; self && out.Approval && !d.quiet {
+		d.s.emitTranslationSelfReview(d.c, d.proj, row.Block.ID, locale, mode, true)
 	}
 	if out.Approval {
 		if d.approved == nil {
@@ -286,19 +294,29 @@ func (d *streamDecisions) refusal(err error) *change.Error {
 	return refused
 }
 
+// gateUnread refuses an approval that could not be judged, because the
+// separation-of-duties policy or who wrote the wording could not be read. The
+// code tells the sender to try again.
+func (d *streamDecisions) gateUnread(ctx context.Context, blockID string, err error) *change.Error {
+	slog.ErrorContext(ctx, "change set: an approval could not be judged",
+		"project", d.proj.ID, "stream", d.stream, "block", blockID, "error", err)
+	return &change.Error{Code: change.CodeUnreachable,
+		Message: "whether you may approve this block could not be read; try again"}
+}
+
 // recordSelfReview records the sender's approval of work they directed as a
 // self-review, with an audit event, and answers it as an approval refused
 // with CodeSelfReviewed: the rung stays, and a peer's approval decides.
-func (d *streamDecisions) recordSelfReview(ctx context.Context, blockID, locale, text string) *change.Error {
+func (d *streamDecisions) recordSelfReview(ctx context.Context, blockID, locale string, review selfReview) *change.Error {
 	actor, _ := d.c.Get("user_id").(string)
 	ts, ok := d.s.ContentStore.(store.TargetAuthorStore)
 	if !ok {
 		return &change.Error{Code: change.CodeUnreachable, Message: "this store keeps no self-reviews"}
 	}
-	if err := ts.RecordSelfReview(ctx, d.proj.ID, d.stream, blockID, locale, actor, text); err != nil {
+	if err := ts.RecordSelfReview(ctx, d.proj.ID, d.stream, blockID, locale, actor, review.text); err != nil {
 		return &change.Error{Code: change.CodeUnreachable, Message: "the self-review could not be recorded: " + err.Error()}
 	}
-	d.s.emitTranslationSelfReview(ctx, d.c, d.proj, blockID, locale, false)
+	d.s.emitTranslationSelfReview(d.c, d.proj, blockID, locale, review.mode, false)
 	return &change.Error{Code: change.CodeSelfReviewed, Message: selfReviewNotice}
 }
 
