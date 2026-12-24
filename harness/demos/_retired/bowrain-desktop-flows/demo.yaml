@@ -1,7 +1,6 @@
 id: bowrain-desktop-flows
 title: Build flows visually
 subtitle: Compose localization pipelines as a node graph.
-tagline: the server-side platform companion to kapi
 kind: use-case
 publishAs: bowrain-desktop-flows
 terminal: desktop

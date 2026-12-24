@@ -1,7 +1,6 @@
 id: bowrain-desktop-automations
 title: Nobody has to remember to translate anything
 subtitle: A rule fires on push, and a run catches the project up.
-tagline: the server-side platform companion to kapi
 kind: use-case
 publishAs: bowrain-desktop-automations
 terminal: desktop

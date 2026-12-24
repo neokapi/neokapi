@@ -1,7 +1,7 @@
 ---
 sidebar_position: 5
 title: MCP Server
-description: kapi exposes its format-aware content engine as an MCP server, so Claude, Cursor, GitHub Copilot and other MCP-compatible assistants can read the content inside real files, look up the project's context, edit and check it, and write it back byte-for-byte. The tool tables are generated from the running server.
+description: kapi serves the neokapi engine over MCP, so Claude, Cursor, GitHub Copilot and other MCP-compatible assistants can read the content inside real files, look up the project's context, edit and check it, and write it back byte-for-byte. The tool tables are generated from the running server.
 keywords: [MCP, Model Context Protocol, kapi mcp, AI tools, Claude, Cursor, context, voice profile, apply_edits]
 ---
 
@@ -15,8 +15,8 @@ import {
 
 # MCP server
 
-kapi exposes its format-aware content engine as an
-[MCP](https://modelcontextprotocol.io/) (Model Context Protocol) server. An
+kapi serves the neokapi engine over
+[MCP](https://modelcontextprotocol.io/) (Model Context Protocol). An
 assistant connected to it can read the content inside a `.docx`, a JSON catalog
 or a Markdown file, look up what the project's own context records about a phrase,
 edit the content, verify it against the project's checks, and write it back

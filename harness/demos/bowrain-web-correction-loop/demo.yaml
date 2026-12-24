@@ -1,7 +1,6 @@
 id: bowrain-web-correction-loop
 title: Review recurring corrections before making a rule
 subtitle: Repeated corrections become candidates for explicit review.
-tagline: the correction-learning loop on bowrain
 kind: use-case
 publishAs: bowrain-web-correction-loop
 terminal: desktop

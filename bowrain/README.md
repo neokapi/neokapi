@@ -4,6 +4,9 @@
 [![Web Landing](https://github.com/neokapi/neokapi/actions/workflows/web-landing.yml/badge.svg)](https://github.com/neokapi/neokapi/actions/workflows/web-landing.yml)
 [![Pages Deploy](https://github.com/neokapi/neokapi/actions/workflows/pages-deploy.yml/badge.svg)](https://github.com/neokapi/neokapi/actions/workflows/pages-deploy.yml)
 
+**Your content, in context.** Every question, finding and translation, on the
+page it belongs to. Decide once, and your team and its agents work from it.
+
 Bowrain shares writing guidance, terms, approved wording and review decisions
 across projects. Its context graph connects content to the rules that apply to
 its audience, channel, language and other coordinates. Built on the

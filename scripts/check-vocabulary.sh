@@ -51,6 +51,9 @@
 #                         bowrain.cloud, so "localization" is NOT banned — only
 #                         the product calling itself a localization platform,
 #                         which R2 retires as a headline and R12 as a frame.
+#   "content workbench", "context workbench"
+#                         A description of either desktop app. The approved
+#                         lines are in packaging/product-lines.json.
 #
 # What fails under VOCABULARY: termbase, glossary, localize in any inflection,
 # l10n, translation memory, and "brand voice" as the name of the mechanism. The
@@ -119,7 +122,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 # actually contains: "brand **memory**" and a "brand\nmemory" split across two
 # lines both count. Matching is per-line, so the wrap case is handled by
 # normalising whitespace before the scan rather than by the pattern.
-readonly RETIRED_RE='(?i)brand[[:space:]*_]+memor(y|ies)|brand-first|Kapi[[:space:]*_]+drafts|for your whole team|locali[sz]ation[[:space:]*_]+platform'
+readonly RETIRED_RE='(?i)brand[[:space:]*_]+memor(y|ies)|brand-first|Kapi[[:space:]*_]+drafts|for your whole team|locali[sz]ation[[:space:]*_]+platform|conte(n|x)t[[:space:]*_-]+workbench'
 
 # The inflections are the point: a noun-only search misses "localized", which is
 # how most of these survive a sweep. TMX and TBX are deliberately absent — they
@@ -491,6 +494,7 @@ self_test() {
 Bowrain is the shared brand memory for your team and your agents.
 The brand-first story led with voice.
 Bowrain — Localization platform
+Bowrain - Context Workbench
 Kapi drafts, Bowrain governs.
 It converges it for your whole team, all the time.
 EOF
@@ -503,7 +507,7 @@ memory that every project draws on.
 EOF
 
   cat >"$tmp/surface/clean.md" <<'EOF'
-Bowrain is the context graph your people and agents plug into.
+Bowrain: your content, in context.
 Content memory keeps its name: the store of approved wording.
 Bowrain governs and stewards multilingual content.
 An SEO page may say localization; the product may not call itself one.
@@ -521,7 +525,7 @@ Score a draft against its brand voice.
 EOF
 
   cat >"$tmp/surface/vocab-clean.md" <<'EOF'
-Kapi — the context-aware content workbench
+Kapi: neokapi on your machine
 Import your terms store; the content memory holds approved wording.
 Useful for multilingual checks and for translated builds.
 Score a draft against its voice profile.
@@ -569,12 +573,12 @@ EOF
     status=1
   else
     n=$(printf '%s\n' "$out" | grep -c . || true)
-    if [ "$n" -ne 5 ]; then
-      echo "✖ self-test: expected 5 hits in the planted file, got ${n}:"
+    if [ "$n" -ne 6 ]; then
+      echo "✖ self-test: expected 6 hits in the planted file, got ${n}:"
       printf '%s\n' "$out"
       status=1
     else
-      echo "✓ self-test: flags all five retired phrases (5 hits)"
+      echo "✓ self-test: flags all six retired phrases (6 hits)"
     fi
   fi
 
@@ -703,9 +707,12 @@ else
   echo "                          Bowrain holds the same graph across projects."
   echo "                          Reach, not capability."
   echo "  for your whole team   → team is one angle, not the venue."
-  echo "  localization platform → the context graph. (l10n stays as SEO"
-  echo "                          vocabulary; the product does not call"
+  echo "  localization platform → Bowrain's line in"
+  echo "                          packaging/product-lines.json. (l10n stays as"
+  echo "                          SEO vocabulary; the product does not call"
   echo "                          itself a localization platform.)"
+  echo "  content workbench     → kapi's line in packaging/product-lines.json;"
+  echo "  context workbench       Bowrain's for its own desktop app."
   echo ""
 fi
 

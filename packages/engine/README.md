@@ -1,8 +1,8 @@
 # @neokapi/engine
 
-The [kapi](https://github.com/neokapi/neokapi) content engine — format-aware
-parsing, processing flows, and pluggable tools — compiled to WebAssembly and
-wrapped as a typed, dependency-light npm package.
+[neokapi](https://github.com/neokapi/neokapi), the open content engine for people
+and AI agents, compiled to WebAssembly and wrapped as a typed npm package. It
+carries the engine's format readers and writers, processing flows and tools.
 
 The package owns:
 

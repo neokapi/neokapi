@@ -6,7 +6,9 @@
 
 > **Experimental.** neokapi is an ongoing experiment and not yet recommended for production use.
 
-neokapi is a content engine in Go. It reads documents into a common content
+**The open content engine for people and AI agents.**
+
+neokapi is written in Go. It reads documents into a common content
 model, runs editing and checking tools, and writes changes through format-aware
 writers. The context graph resolves the terms, voice guidance and recorded
 decisions that apply to each piece of content.
@@ -17,9 +19,12 @@ processing flows and pluggable tools build on concepts from the
 [Okapi Framework](https://okapiframework.org/). Format fidelity and check coverage
 are verified separately; see the [format documentation](web/docs/framework/formats.md).
 
-You can work on project files locally with the `kapi` CLI or kapi-desktop.
-[Bowrain](bowrain/README.md) is the open-source server and hosted service.
-Connect a project to share context, review changes and run checks on the server.
+**kapi** is neokapi on your machine: a desktop app, a command line and tools for
+your AI agent.
+
+**[Bowrain](bowrain/README.md)** is the open-source server and hosted service:
+your content, in context. Connect a project to share context, review changes and
+run checks on the server.
 The [server contract](web/docs/contribute/architecture/server/server-protocol.md)
 describes how the clients connect.
 

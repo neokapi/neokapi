@@ -260,7 +260,7 @@ export default function Home() {
       description={translate({
         id: "home.meta.description",
         message:
-          "The open content engine for people and AI agents. kapi reads your project's files, stores the rules they follow in a context graph, and checks every edit against those rules, from the desktop app, the command line or an agent. Built on neokapi, in Go.",
+          "The open content engine for people and AI agents. It opens a document, shows the terms and rules that apply to it, checks each edit, and writes the edit back in the document's own format.",
       })}
     >
       <StructuredData />
