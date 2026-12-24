@@ -17,9 +17,10 @@ export interface BowrainAppProps {
   /** Optional shared QueryClient; one is created with app defaults otherwise. */
   queryClient?: QueryClient;
   /**
-   * Optional router history override. The desktop passes a hash history so the
-   * Wails webview never 404s on refresh/deep navigation; the web omits it and
-   * gets browser history.
+   * The router's history, made with `passageHistory` so no address holds the
+   * words of a passage link. The web makes it before analytics start, and the
+   * desktop makes it from a hash history, so the Wails webview never 404s on a
+   * refresh or a deep page. Absent, the router makes a browser history.
    */
   history?: RouterHistory;
 }

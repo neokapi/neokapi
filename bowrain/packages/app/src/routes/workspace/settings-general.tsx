@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   useWorkspace,
   useApi,
@@ -7,15 +10,17 @@ import {
   Button,
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
   ErrorNotice,
   Input,
-  PageContainer,
   SettingsRow,
+  SettingsSection,
   Textarea,
+  WorkspaceLanguageSettings,
+  type WebVersionInfo,
 } from "@neokapi/ui";
+import { Info } from "lucide-react";
+import { archivedProjectsQueryOptions, configQueryOptions } from "../../queries";
+import { SettingsLink, SettingsPage } from "./settings-page";
 
 function SettingsField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
@@ -31,11 +36,11 @@ function SettingsField({ label, value, mono }: { label: string; value: string; m
 }
 
 /**
- * General identity card. When `editable` (admin/owner), Name and Description can
+ * The workspace's name and description. When `editable` (admin/owner), Name and Description can
  * be renamed via updateWorkspace; slug and role stay immutable (slug rename has
  * its own reserved-slug flow and lives elsewhere).
  */
-function GeneralIdentityCard({ editable }: { editable: boolean }) {
+function IdentityCard({ editable }: { editable: boolean }) {
   const { activeWorkspace, setActiveWorkspace } = useWorkspace();
   const adapter = useApi();
   const { capture } = useAnalytics();
@@ -88,10 +93,6 @@ function GeneralIdentityCard({ editable }: { editable: boolean }) {
   if (!editable) {
     return (
       <Card>
-        <CardHeader>
-          <CardTitle>General</CardTitle>
-          <CardDescription>Workspace details and identity</CardDescription>
-        </CardHeader>
         <CardContent>
           <div className="grid">
             <SettingsField label="Name" value={activeWorkspace.name} />
@@ -100,7 +101,7 @@ function GeneralIdentityCard({ editable }: { editable: boolean }) {
               label="Description"
               value={activeWorkspace.description || "No description"}
             />
-            <SettingsField label="Your Role" value={activeWorkspace.role} />
+            <SettingsField label="Your role" value={activeWorkspace.role} />
           </div>
         </CardContent>
       </Card>
@@ -109,10 +110,6 @@ function GeneralIdentityCard({ editable }: { editable: boolean }) {
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>General</CardTitle>
-        <CardDescription>Workspace details and identity</CardDescription>
-      </CardHeader>
       <CardContent className="space-y-4">
         <SettingsRow label="Name" htmlFor="ws-name">
           <Input
@@ -135,7 +132,7 @@ function GeneralIdentityCard({ editable }: { editable: boolean }) {
         </SettingsRow>
         <div className="grid">
           <SettingsField label="Slug" value={activeWorkspace.slug} mono />
-          <SettingsField label="Your Role" value={activeWorkspace.role} />
+          <SettingsField label="Your role" value={activeWorkspace.role} />
         </div>
         {error != null && <ErrorNotice error={error} />}
         <div className="flex items-center justify-end gap-2">
@@ -153,30 +150,68 @@ function GeneralIdentityCard({ editable }: { editable: boolean }) {
   );
 }
 
-export function SettingsIndexRoute() {
+/** The build of the server and of the web app, to quote in a report. */
+function Versions() {
+  const api = useApi();
+  const { data: server } = useQuery(configQueryOptions(api));
+  const { data: web } = useQuery({
+    queryKey: ["web-version"],
+    queryFn: async (): Promise<WebVersionInfo | null> => {
+      const r = await fetch("/version.json");
+      return r.ok ? r.json() : null;
+    },
+    staleTime: Infinity,
+    retry: false,
+  });
+  const built = (v: { version: string; commit: string; build_date: string }) =>
+    [v.version, v.commit, v.build_date].filter(Boolean).join(" · ");
+  if (!server && !web) return null;
+  return (
+    <SettingsSection title={t("Versions")} icon={<Info size={14} />}>
+      <Card className="px-4 py-1">
+        <div className="grid">
+          {server && <SettingsField label={t("Server")} value={built(server)} mono />}
+          {web && <SettingsField label={t("Web app")} value={built(web)} mono />}
+        </div>
+      </Card>
+    </SettingsSection>
+  );
+}
+
+/** What the workspace is, the languages its projects share, and its archive. */
+export function WorkspaceGeneralRoute() {
   const { activeWorkspace } = useWorkspace();
-
-  useEffect(() => {
-    if (activeWorkspace) {
-      document.title = `Settings · ${activeWorkspace.name} · Bowrain`;
-    }
-  }, [activeWorkspace]);
-
-  if (!activeWorkspace) {
-    return (
-      <PageContainer width="narrow">
-        <Card className="mt-8 p-8 text-center text-muted-foreground text-sm">
-          Select a workspace
-        </Card>
-      </PageContainer>
-    );
-  }
-
+  const api = useApi();
+  const navigate = useNavigate();
+  const { data: archived } = useQuery({
+    ...archivedProjectsQueryOptions(api, activeWorkspace?.slug ?? ""),
+    enabled: !!activeWorkspace,
+  });
+  if (!activeWorkspace) return null;
   const isAdmin = activeWorkspace.role === "owner" || activeWorkspace.role === "admin";
 
   return (
-    <PageContainer width="standard" className="space-y-6" data-testid="settings-heading">
-      <GeneralIdentityCard editable={isAdmin} />
-    </PageContainer>
+    <SettingsPage page={t("General")}>
+      <IdentityCard editable={isAdmin} />
+      <WorkspaceLanguageSettings workspace={activeWorkspace} />
+      <Card className="px-4 py-1">
+        <SettingsLink
+          label={t("Archived projects")}
+          action={t(
+            "{count, plural, =0 {See the archive} one {See # project} other {See # projects}}",
+            {
+              count: archived?.length ?? 0,
+            },
+          )}
+          onOpen={() =>
+            void navigate({
+              to: "/$workspace/settings/archived",
+              params: { workspace: activeWorkspace.slug },
+            })
+          }
+        />
+      </Card>
+      <Versions />
+    </SettingsPage>
   );
 }

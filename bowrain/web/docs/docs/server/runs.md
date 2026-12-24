@@ -121,7 +121,8 @@ asks. In the API it is the project property `redraft_on_contract_change`:
 | Translate again | `always` | They are drafted again on each item's next run or recheck. |
 | Keep them | `never` | They are kept. |
 
-Set it in **Settings**, under **Project settings**, or with
+Pick the project, open **General** in **Settings** and set **When the AI prompt
+changes**. Or use
 `PATCH /api/v1/<workspace>/<project>` and the body
 `{"properties": {"redraft_on_contract_change": "always"}}`.
 

@@ -497,3 +497,14 @@ func TestRunUpDispatch_LocalRunsTheLocalOnlyOptions(t *testing.T) {
 		})
 	}
 }
+
+// --server on a recipe that does not load says what is wrong with the recipe,
+// where asking it to be connected would send the reader to a block it has.
+func TestResolveUpVenue_ServerSaysWhyTheRecipeDoesNotLoad(t *testing.T) {
+	recipe := writeRecipe(t, "version: v1\nbowrain:\n  url: https://bowrain.example/acme/p123\n")
+	_, loadErr := project.Load(recipe)
+	require.Error(t, loadErr)
+
+	_, err := (&App{}).ResolveUpVenue(recipe, UpVenueOptions{ForceServer: true})
+	require.EqualError(t, err, loadErr.Error())
+}

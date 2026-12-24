@@ -1,206 +1,26 @@
 package server
 
 import (
-	"encoding/json"
+	"context"
+	"log/slog"
 	"slices"
-	"strings"
-
-	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
+	"github.com/neokapi/neokapi/bowrain/contextchange"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/workspace"
 )
-
-// The sources a context change names (platev.ContextChange.Source).
-const (
-	contextSourcePush   = "push"
-	contextSourceDecide = "decide"
-	contextSourceVoice  = "voice"
-)
-
-// contextResourceType is the audit resource type of a context change.
-const contextResourceType = "context"
-
-// contextOpOperations maps each ledger operation kind to the operation a
-// context change counts it under. A signal and a check record evidence about
-// other operations and change no item, so they are absent and go uncounted.
-var contextOpOperations = map[contextop.Kind]platev.ContextOperation{
-	contextop.KindObserve:   platev.ContextOpAdd,
-	contextop.KindImport:    platev.ContextOpAdd,
-	contextop.KindCorrect:   platev.ContextOpEdit,
-	contextop.KindEdit:      platev.ContextOpEdit,
-	contextop.KindWiden:     platev.ContextOpEdit,
-	contextop.KindKeep:      platev.ContextOpKeep,
-	contextop.KindEstablish: platev.ContextOpKeep,
-	contextop.KindDrop:      platev.ContextOpDrop,
-	contextop.KindWithdraw:  platev.ContextOpRetire,
-	contextop.KindReset:     platev.ContextOpRetire,
-	contextop.KindAttest:    platev.ContextOpAttest,
-}
-
-// contextItemKinds maps a ledger subject kind to the item kind a context
-// change counts it under. An operation whose subject cannot be read is a
-// decision.
-var contextItemKinds = map[optypes.SubjectKind]platev.ContextItemKind{
-	optypes.SubjectTerm:   platev.ContextItemTermRule,
-	optypes.SubjectNote:   platev.ContextItemNote,
-	optypes.SubjectMemory: platev.ContextItemMemory,
-}
-
-// ledgerOpHead is the part of a context operation's payload a context change
-// reads.
-type ledgerOpHead struct {
-	Actor  optypes.Actor          `json:"actor"`
-	Voice  json.RawMessage        `json:"voice"`
-	Attest *contextop.Attestation `json:"attest"`
-}
-
-// attestedItemKinds maps an attested item in another store to the item kind
-// a context change counts it under.
-var attestedItemKinds = map[contextop.ItemKind]platev.ContextItemKind{
-	contextop.ItemConcept:   platev.ContextItemTerm,
-	contextop.ItemVoiceRule: platev.ContextItemVoiceRule,
-}
-
-// subjectResolver returns the subject kind a context operation is about,
-// following the operation it acts on, and false when that cannot be read.
-type subjectResolver func(op workspace.Op, kind contextop.Kind) (optypes.SubjectKind, bool)
-
-// countLedgerOps counts the context operations of ops by item kind and
-// operation, and returns the actors that recorded them. Operations outside
-// the context vocabulary are skipped.
-func countLedgerOps(ops []workspace.Op, resolve subjectResolver) (platev.ContextCounts, []optypes.Actor) {
-	counts := platev.ContextCounts{}
-	var actors []optypes.Actor
-	for _, op := range ops {
-		name, ok := strings.CutPrefix(op.Kind, contextop.OpKindPrefix)
-		if !ok {
-			continue
-		}
-		kind := contextop.Kind(name)
-		operation, ok := contextOpOperations[kind]
-		if !ok {
-			continue
-		}
-		var head ledgerOpHead
-		if len(op.Payload) > 0 {
-			_ = json.Unmarshal(op.Payload, &head)
-		}
-		item := platev.ContextItemDecision
-		if mapped, ok := attestedItemKinds[attestedKind(head.Attest)]; ok {
-			item = mapped
-		} else if len(head.Voice) > 0 && string(head.Voice) != "null" {
-			item = platev.ContextItemVoiceProfile
-		} else if subject, ok := resolve(op, kind); ok {
-			if mapped, ok := contextItemKinds[subject]; ok {
-				item = mapped
-			}
-		}
-		counts.Add(item, operation, 1)
-		if !slices.Contains(actors, head.Actor) {
-			actors = append(actors, head.Actor)
-		}
-	}
-	return counts, actors
-}
-
-// attestedKind is the kind of item an attestation names, empty for none.
-func attestedKind(a *contextop.Attestation) contextop.ItemKind {
-	if a == nil {
-		return ""
-	}
-	return a.Item.Kind
-}
-
-// ledgerOpSubject is the part of a context operation's payload a sample
-// reads: the subject it states, or the operation it acts on.
-type ledgerOpSubject struct {
-	Subject optypes.Subject `json:"subject"`
-	Target  string          `json:"target"`
-}
-
-// sampleLedgerOps adds to change the first few term rules and notes ops
-// touch. An operation that acts on another (a keep, a drop) is sampled with
-// the subject of the one it names, which lookup returns.
-func sampleLedgerOps(change *platev.ContextChange, ops []workspace.Op, lookup func(id string) (optypes.Subject, bool)) {
-	for _, op := range ops {
-		if len(change.Samples) >= platev.MaxContextSamples {
-			return
-		}
-		name, ok := strings.CutPrefix(op.Kind, contextop.OpKindPrefix)
-		if !ok {
-			continue
-		}
-		operation, ok := contextOpOperations[contextop.Kind(name)]
-		if !ok {
-			continue
-		}
-		var body ledgerOpSubject
-		if len(op.Payload) > 0 {
-			_ = json.Unmarshal(op.Payload, &body)
-		}
-		subject := body.Subject
-		if subject.Kind == optypes.SubjectNone && body.Target != "" && lookup != nil {
-			subject, _ = lookup(body.Target)
-		}
-		change.AddSample(contextSample(subject, operation))
-	}
-}
-
-// contextSample is the sample a ledger subject gives: a term rule's term and
-// replacement, or a note's text. Other subjects give an empty sample, which
-// AddSample skips.
-func contextSample(subject optypes.Subject, operation platev.ContextOperation) platev.ContextSample {
-	switch subject.Kind {
-	case optypes.SubjectTerm:
-		if rule, ok := subject.Rule(); ok {
-			return platev.ContextSample{
-				Kind: platev.ContextItemTermRule, Operation: operation,
-				Term: rule.Term, Replacement: rule.Replacement,
-			}
-		}
-	case optypes.SubjectNote:
-		return platev.ContextSample{Kind: platev.ContextItemNote, Operation: operation, Text: subject.Text}
-	}
-	return platev.ContextSample{}
-}
-
-// pushedActor is the actor kind and session a push of operations is
-// attributed to. Operations that share one kind name it; a push mixing kinds
-// that holds an agent's operations is an agent's, so a reviewer sees an
-// agent touched it. The session is named when exactly one is present.
-func pushedActor(actors []optypes.Actor) (platev.ContextActorKind, string) {
-	kind := platev.ContextActorPerson
-	var sessions []string
-	for i, a := range actors {
-		k := platev.ContextActorKind(a.Kind)
-		if k == "" {
-			k = platev.ContextActorPerson
-		}
-		switch {
-		case i == 0:
-			kind = k
-		case k == platev.ContextActorAgent:
-			kind = k
-		}
-		if a.Session != "" && !slices.Contains(sessions, a.Session) {
-			sessions = append(sessions, a.Session)
-		}
-	}
-	if len(sessions) == 1 {
-		return kind, sessions[0]
-	}
-	return kind, ""
-}
 
 // emitContextChange publishes a context change made through the request,
 // attributed to the signed-in member and recorded by the audit logger and the
 // activity recorder. A change that counts no item is not published.
 func (s *Server) emitContextChange(c *echo.Context, evType platev.EventType, projectID, resourceID string, change platev.ContextChange) {
-	if change.Counts.Total() == 0 {
+	if s.EventBus == nil || change.Counts.Total() == 0 {
 		return
 	}
 	if change.WorkspaceSlug == "" {
@@ -215,93 +35,83 @@ func (s *Server) emitContextChange(c *echo.Context, evType platev.EventType, pro
 	s.emitAudit(c, auditEvent{
 		Type:         evType,
 		ProjectID:    projectID,
-		ResourceType: contextResourceType,
+		ResourceType: contextchange.ResourceType,
 		ResourceID:   resourceID,
 		Data:         change.Data(),
 	})
 }
 
 // emitPushedContext publishes the context change a push of context objects
-// made: the operations the project did not hold, and the binding when the
-// push bound the project's context to its key.
-func (s *Server) emitPushedContext(c *echo.Context, projectID string, accepted acceptedContext) {
+// made: what admission decided about the operations of batch, and the binding
+// when the push bound the project's context to its key.
+func (s *Server) emitPushedContext(c *echo.Context, cos platstore.ContextObjectStore, projectID string, judged contextop.Judged, batch []workspace.Op, bound bool) {
 	if s.EventBus == nil {
 		return
 	}
-	s.emitContextChange(c, platev.EventContextRecorded, projectID, "", pushedContextChange(accepted))
+	subjects := s.pushedSubjects(c.Request().Context(), cos, projectID, batch)
+	s.emitContextChange(c, platev.EventContextRecorded, projectID, "", contextchange.Pushed(judged, batch, subjects, bound))
 }
 
-// pushedContextData is the event data of the context change a push of
-// context objects makes, for a caller that publishes it later: the push
-// worker, once the transaction storing the objects commits. Nil when the
-// change counts no item.
-func pushedContextData(c *echo.Context, accepted acceptedContext) map[string]string {
-	change := pushedContextChange(accepted)
-	if change.Counts.Total() == 0 {
-		return nil
+// pushedSubjects names what the operations of a stored push are about. The
+// project's log is read when one acts on an operation the push does not
+// carry. The push stands when that read fails: the item is then counted as a
+// decision and not named.
+func (s *Server) pushedSubjects(ctx context.Context, cos platstore.ContextObjectStore, projectID string, batch []workspace.Op) contextchange.Subjects {
+	if !contextchange.ActsOnHeld(batch) {
+		return contextchange.SubjectsIn(batch)
 	}
-	change.WorkspaceSlug = c.Param("ws")
-	change.ActorName, _ = c.Get("name").(string)
-	return platev.StampTool(c.Request().Context(), change.Data())
+	_, log, err := s.contextLogs.project(projectID).read(ctx, cos, projectID)
+	if err != nil {
+		slog.WarnContext(ctx, "read a project's log to name what a push changed", "project_id", projectID, "error", err)
+	}
+	return contextchange.SubjectsIn(log, batch)
 }
 
-// pushedContextChange is the context change a push of context objects makes.
-func pushedContextChange(accepted acceptedContext) platev.ContextChange {
-	counts, actors := countLedgerOps(accepted.fresh, func(op workspace.Op, kind contextop.Kind) (optypes.SubjectKind, bool) {
-		subject, err := subjectKindOf(op, kind, accepted.byID)
-		return subject, err == nil
-	})
-	if accepted.bound {
-		counts.Add(platev.ContextItemBinding, platev.ContextOpAdd, 1)
-	}
-	kind, session := pushedActor(actors)
-	change := platev.ContextChange{
-		ActorKind: kind,
-		Session:   session,
-		Source:    contextSourcePush,
-		Counts:    counts,
-	}
-	if len(accepted.fresh) == 1 {
-		change.ItemID = accepted.fresh[0].ID
-	}
-	sampleLedgerOps(&change, accepted.fresh, func(id string) (optypes.Subject, bool) {
-		target, ok := accepted.byID[id]
-		if !ok {
-			return optypes.Subject{}, false
-		}
-		var body ledgerOpSubject
-		_ = json.Unmarshal(target.Payload, &body)
-		return body.Subject, true
-	})
-	return change
-}
-
-// emitDecidedContext publishes the context change one Decide answer made.
-// The item is the suggestion the answer was given to.
-func (s *Server) emitDecidedContext(c *echo.Context, st *decideState, answered string, recorded []workspace.Op) {
-	if s.EventBus == nil {
-		return
-	}
-	counts, _ := countLedgerOps(recorded, func(op workspace.Op, kind contextop.Kind) (optypes.SubjectKind, bool) {
-		own, target := subjectOf(op)
-		if own != "" || target == "" {
-			return own, true
-		}
-		r, ok := st.byID[target]
-		return r.Subject.Kind, ok
-	})
-	change := platev.ContextChange{
-		ActorKind: platev.ContextActorPerson,
-		ActorName: st.reader.Name,
-		Source:    contextSourceDecide,
-		ItemID:    answered,
-		Counts:    counts,
-	}
-	sampleLedgerOps(&change, recorded, func(id string) (optypes.Subject, bool) {
+// emitDecidedContext publishes the context change one answer made. The item
+// is the suggestion the answer was given to.
+func (s *Server) emitDecidedContext(c *echo.Context, st *decideState, answered string, recorded recordedPlan) {
+	change := contextchange.Decided(recorded.judged, recorded.ops, func(id string) (optypes.Subject, bool) {
 		r, ok := st.byID[id]
 		return r.Subject, ok
 	})
+	change.ActorName, change.ItemID = st.reader.Name, answered
+	// An answer that waits itself settles nothing a teammate proposed.
+	if slices.ContainsFunc(recorded.judged.Ops, func(j contextop.Judgement) bool { return j.Outcome == contextop.Admitted }) {
+		change.ProposedBy = othersThan(c, recorded.proposers)
+	}
 	s.emitContextChange(c, platev.EventContextRecorded, st.project.ID, answered, change)
+}
+
+// othersThan is users without the caller, each once: who proposed what the
+// caller approved, when that was someone else.
+func othersThan(c *echo.Context, users []string) []string {
+	caller, _ := c.Get("user_id").(string)
+	var out []string
+	for _, id := range users {
+		if id != caller && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// emitApprovedContext publishes the one context change an approval made in a
+// project, however many operations it put in force: as the member who approved
+// them, naming the others who proposed them. answered is the item the approval
+// was given to, or empty when it names none.
+func (s *Server) emitApprovedContext(c *echo.Context, projectID, answered string, released ...admission.Released) {
+	var ops []workspace.Op
+	var logs [][]workspace.Op
+	var senders []string
+	for _, r := range released {
+		ops, logs, senders = append(ops, r.Ops...), append(logs, r.Log), append(senders, r.Senders...)
+	}
+	change := contextchange.Approved(ops, contextchange.SubjectsIn(logs...))
+	change.ProposedBy = othersThan(c, senders)
+	if answered != "" {
+		change.ItemID = answered
+	}
+	s.emitContextChange(c, platev.EventContextRecorded, projectID, change.ItemID, change)
 }
 
 // voiceRuleChange is the context change a decision about one voice rule
@@ -315,7 +125,7 @@ func voiceRuleChange(c *echo.Context, op platev.ContextOperation, term string) p
 		WorkspaceSlug: c.Param("ws"),
 		ActorKind:     platev.ContextActorPerson,
 		ActorName:     name,
-		Source:        contextSourceVoice,
+		Source:        contextchange.SourceVoice,
 		ItemID:        term,
 		Counts:        counts,
 		Samples:       []platev.ContextSample{{Kind: platev.ContextItemVoiceRule, Operation: op, Term: term}},
@@ -330,7 +140,7 @@ func voiceProfileChange(c *echo.Context, profileID string) platev.ContextChange 
 	return platev.ContextChange{
 		WorkspaceSlug: c.Param("ws"),
 		ActorKind:     platev.ContextActorPerson,
-		Source:        contextSourceVoice,
+		Source:        contextchange.SourceVoice,
 		ItemID:        profileID,
 		Counts:        counts,
 	}

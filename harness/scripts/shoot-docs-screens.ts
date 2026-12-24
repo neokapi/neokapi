@@ -467,8 +467,8 @@ const WEB_SHOTS: WebShot[] = [
   },
   {
     name: "members",
-    open: (c) => go(c, "/settings/members", '[data-testid="invite-manager"]'),
-    title: /^Members · /,
+    open: (c) => go(c, "/settings/people", '[data-testid="invite-manager"]'),
+    title: / · People · /,
   },
   {
     name: "automations",
@@ -484,7 +484,7 @@ const WEB_SHOTS: WebShot[] = [
   {
     name: "settings",
     open: (c) => go(c, "/settings", '[data-testid="settings-heading"]'),
-    title: /^Settings · /,
+    title: / · General · /,
   },
 ];
 

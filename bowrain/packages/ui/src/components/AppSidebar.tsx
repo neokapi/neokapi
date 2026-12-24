@@ -1,22 +1,18 @@
 import {
-  NavCount,
   Sidebar,
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator,
   useSidebar,
 } from "@neokapi/ui-primitives";
-import { t } from "@neokapi/i18n-react/runtime";
 import type { Workspace } from "../types/api";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { MobileWorkspaceSwitcher } from "./MobileWorkspaceSwitcher";
-import { places, settingsSections, type Place, type PlaceItem } from "./places";
+import { places, type Place, type PlaceItem } from "./places";
 
 export interface AppSidebarProps {
   workspaces: Workspace[];
@@ -25,14 +21,8 @@ export interface AppSidebarProps {
   onCreateWorkspace?: () => void;
   /** The place the page belongs to. Absent on the account page. */
   place?: Place;
-  /** The page inside the place: a tab, or a page of Settings. */
-  tab?: string;
   /** Open a place on its first page, or on the page named. */
   onOpen: (place: Place, tab?: string) => void;
-  /** Items waiting behind a page, keyed `place/tab`. */
-  counts?: Record<string, number>;
-  /** The name of the picked project, over its pages in Settings. */
-  projectName?: string;
 }
 
 function PlaceButton({
@@ -107,55 +97,6 @@ function PlaceNav({
   );
 }
 
-/**
- * The pages of Settings: the workspace's, then the picked project's under its
- * name. The panel beside the rail and the drawer on a narrow screen draw the
- * same list.
- */
-export function SettingsNav({
-  workspaceName,
-  projectName,
-  tab,
-  onOpen,
-  counts,
-}: {
-  workspaceName: string;
-  projectName?: string;
-  tab?: string;
-  onOpen: (tab: string) => void;
-  counts?: Record<string, number>;
-}) {
-  return (
-    <>
-      {settingsSections().map((section) => (
-        <SidebarGroup key={section.scope}>
-          <SidebarGroupLabel translate="no">
-            {section.scope === "workspace" ? workspaceName : (projectName ?? t("Project"))}
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {section.items.map((item) => (
-                <SidebarMenuItem key={item.id}>
-                  <SidebarMenuButton
-                    isActive={tab === item.id}
-                    aria-current={tab === item.id ? "page" : undefined}
-                    onClick={() => onOpen(item.id)}
-                    data-testid={`tab-${item.id}`}
-                  >
-                    {item.icon}
-                    <span translate="no">{item.label}</span>
-                    <NavCount count={counts?.[`settings/${item.id}`]} className="ml-auto" />
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      ))}
-    </>
-  );
-}
-
 /** The rail with the places, or a drawer with them on a narrow screen. */
 export function AppSidebar({
   workspaces,
@@ -163,16 +104,13 @@ export function AppSidebar({
   onSelectWorkspace,
   onCreateWorkspace,
   place,
-  tab,
   onOpen,
-  counts,
-  projectName,
 }: AppSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar();
 
   if (isMobile) {
-    const open = (to: Place, page?: string) => {
-      onOpen(to, page);
+    const open = (to: Place) => {
+      onOpen(to);
       setOpenMobile(false);
     };
     return (
@@ -187,18 +125,6 @@ export function AppSidebar({
         </SidebarHeader>
         <SidebarContent>
           <PlaceNav place={place} onOpen={open} labelled="beside" />
-          {place === "settings" && (
-            <>
-              <SidebarSeparator />
-              <SettingsNav
-                workspaceName={activeWorkspace?.name ?? ""}
-                projectName={projectName}
-                tab={tab}
-                onOpen={(page) => open("settings", page)}
-                counts={counts}
-              />
-            </>
-          )}
         </SidebarContent>
       </Sidebar>
     );

@@ -238,25 +238,19 @@ func TestRecipe_TypeAliasesMatchSchema(t *testing.T) {
 // default stream to one value. The recipe vocabulary names it here; the
 // framework's ref cache names it in core/ref, because a package below the
 // platform cannot reach the recipe to ask. Let them drift and a ref written
-// under one name is read under the other — reported forever as never observed.
+// under one name is read under the other, and reported as never observed.
 func TestStreamMainIsTheFrameworksDefaultStream(t *testing.T) {
 	assert.Equal(t, ref.DefaultStream, StreamMain)
 }
 
 func TestFrameworkLoad_PreservesUnknownExtras(t *testing.T) {
-	// Forward-compat guarantee: a recipe loaded via the framework's
-	// coreproj.Load (without the bowrain Recipe wrapper) must preserve
-	// unknown top-level keys via KapiProject.Extras and round-trip them
-	// through coreproj.Save unchanged. This is the contract that lets a
-	// kapi binary without the bowrain plugin load and re-save a bowrain
-	// recipe without dropping bowrain-specific blocks.
+	// A recipe loaded with coreproj.Load keeps unknown top-level keys in
+	// KapiProject.Extras, and coreproj.Save writes them back unchanged. So a
+	// kapi binary without the bowrain plugin loads and saves a connected
+	// recipe without dropping the plugin's blocks.
 	//
-	// (When loaded via the bowrain Recipe wrapper, yaml.v3's inline-
-	// catchall propagation through embedded structs is limited — typed
-	// fields on Recipe consume their keys but unknowns aren't promoted
-	// into KapiProject.Extras. That's acceptable because the bowrain
-	// loader is the authoritative path for bowrain recipes; round-trip
-	// of arbitrary future-tomorrow keys is the framework loader's job.)
+	// The Recipe wrapper drops an unknown key: yaml.v3 does not promote one
+	// through an embedded struct into Extras.
 	dir := t.TempDir()
 	path := filepath.Join(dir, "test.kapi")
 	src := `version: v1
@@ -277,7 +271,7 @@ some_future_thing:
 	_, hasVenue := p.Extras[schema.VenueKey]
 	assert.True(t, hasVenue, "bowrain extension keys captured in framework Extras")
 
-	// Save and reload — the unknown key must survive.
+	// Save and reload: the unknown key must survive.
 	out := filepath.Join(dir, "out.kapi")
 	require.NoError(t, coreproj.Save(out, p))
 
@@ -286,4 +280,35 @@ some_future_thing:
 	assert.True(t, strings.Contains(string(raw), "some_future_thing"), "saved YAML must contain unknown key")
 	assert.True(t, strings.Contains(string(raw), "alpha"), "nested fields preserved")
 	assert.True(t, strings.Contains(string(raw), schema.VenueKey+":"), "bowrain extension preserved")
+}
+
+// The server block under its earlier key is refused with the framework's own
+// words, on a read and on an edit. The typed decode drops the key, so without
+// the check the recipe reads as one with no server.
+func TestLoadRecipe_RejectsTheEarlierServerKey(t *testing.T) {
+	body := []byte("version: v1\nbowrain:\n  url: https://bowrain.example.com/team/proj\n")
+	path := filepath.Join(t.TempDir(), coreproj.RecipeFileName)
+	require.NoError(t, os.WriteFile(path, body, 0o644))
+	_, loadErr := coreproj.Load(path)
+	require.ErrorContains(t, loadErr, "bowrain: is no longer a recipe key. Use server")
+
+	_, err := LoadRecipe(path)
+	require.EqualError(t, err, loadErr.Error())
+
+	_, err = EditRecipe(t.Context(), path, func(r *Recipe) error {
+		r.Name = "renamed"
+		return nil
+	})
+	require.ErrorContains(t, err, loadErr.Error())
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, string(body), string(after), "a refused edit writes nothing")
+}
+
+// The recipe at a commit made before the key was renamed still parses, so a
+// push can read what the recipe governed then.
+func TestParseRecipe_ReadsAnEarlierCommitsServerKey(t *testing.T) {
+	r, err := ParseRecipe([]byte("version: v1\nname: my-app\nbowrain:\n  url: https://bowrain.example.com/team/proj\n"))
+	require.NoError(t, err)
+	assert.Equal(t, "my-app", r.Name)
 }

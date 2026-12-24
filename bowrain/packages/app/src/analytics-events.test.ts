@@ -25,14 +25,13 @@ describe("featureFromRoutePattern", () => {
     expect(page("context/voice/$profileId")).toBe("context_voice");
     expect(page("context/voice/applies/$slug")).toBe("context_profiles");
     expect(page("context/voice/compliance")).toBe("context_dashboard");
-    expect(page("context/voice/mcp-guide")).toBe("context_voice_mcp_guide");
-    expect(page("settings/")).toBe("settings");
-    expect(page("settings/members")).toBe("settings_members");
-    expect(page("settings/auditlog")).toBe("auditlog");
-    expect(page("settings/bin")).toBe("bin");
-    expect(page("settings/project")).toBe("project_settings");
+    expect(page("settings/archived")).toBe("bin");
+    expect(page("settings/people/roles")).toBe("settings_roles");
+    expect(page("settings/people/governance")).toBe("settings_governance");
+    expect(page("settings/people/audit-log")).toBe("auditlog");
+    expect(page("settings/connections/assistant")).toBe("context_voice_mcp_guide");
     expect(page("settings/automations")).toBe("automations");
-    expect(page("settings/connectors")).toBe("connectors");
+    expect(page("settings/billing")).toBe("settings_billing");
     expect(page("user-settings")).toBe("user_settings");
   });
 
@@ -43,6 +42,12 @@ describe("featureFromRoutePattern", () => {
     expect(page("activity")).toBe("activities");
     expect(page("review", true)).toBe("review");
     expect(page("review")).toBe("review_inbox");
+    expect(page("settings/", true)).toBe("project_settings");
+    expect(page("settings/")).toBe("settings");
+    expect(page("settings/people", true)).toBe("project_members");
+    expect(page("settings/people")).toBe("settings_members");
+    expect(page("settings/connections", true)).toBe("connectors");
+    expect(page("settings/connections")).toBe("settings_providers");
   });
 
   it("names a document's surface without its params", () => {
@@ -51,6 +56,7 @@ describe("featureFromRoutePattern", () => {
     expect(page(`${base}/translate/$`)).toBe("translate");
     expect(page(`${base}/review/$`)).toBe("review");
     expect(page(`${base}/pre-process/$`)).toBe("pre_process");
+    expect(page(`${base}/at/$`)).toBe("passage");
   });
 
   it("derives auth/entry features and drops the bare root", () => {

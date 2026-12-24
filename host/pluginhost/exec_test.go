@@ -103,3 +103,71 @@ func TestRunSubprocessNilContext(t *testing.T) {
 	err := runSubprocess(nil, p, []string{"command", "wait"})
 	require.NoError(t, err)
 }
+
+// makeFailingPlugin writes a plugin that runs the given shell lines, and
+// returns the route of its one command.
+func makeFailingPlugin(t *testing.T, script string) *CommandRoute {
+	t.Helper()
+	p := makeSleepPlugin(t, 0)
+	require.NoError(t, os.WriteFile(p.BinaryPath, []byte("#!/bin/sh\n"+script+"\n"), 0o755))
+	return &CommandRoute{Plugin: p, Command: p.Manifest.Capabilities.Commands[0]}
+}
+
+// A plumbing caller shows none of the plugin's stderr, so the error of a
+// failed run carries the reason the plugin gave there, on one line and with
+// the plugin's exit code.
+func TestPlumbingRunErrorCarriesThePluginsReason(t *testing.T) {
+	tests := []struct {
+		name   string
+		script string
+		want   string
+	}{
+		{
+			name:   "the reason follows other output",
+			script: `echo "reading the recipe" >&2; echo "Error: invalid recipe: unknown trigger" >&2; exit 3`,
+			want:   `plugin "sleepy": invalid recipe: unknown trigger (exit status 3)`,
+		},
+		{
+			name:   "a reason of several lines",
+			script: `printf 'Error: invalid recipe:\n  one\n  two\n' >&2; exit 3`,
+			want:   `plugin "sleepy": invalid recipe: one two (exit status 3)`,
+		},
+		{
+			name:   "no error line",
+			script: `echo first >&2; echo last >&2; exit 3`,
+			want:   `plugin "sleepy": last (exit status 3)`,
+		},
+		{
+			name:   "nothing on stderr",
+			script: `exit 3`,
+			want:   `plugin "sleepy": exit status 3`,
+		},
+		{
+			name:   "more output than is kept",
+			script: `i=0; while [ $i -lt 2000 ]; do echo "progress line $i" >&2; i=$((i+1)); done; echo "Error: out of room" >&2; exit 3`,
+			want:   `plugin "sleepy": out of room (exit status 3)`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			route := makeFailingPlugin(t, tt.script)
+			_, captured := route.CaptureStdout(context.Background())
+			streamed := route.StreamStdout(context.Background(), nil)
+			for mode, err := range map[string]error{"capture": captured, "stream": streamed} {
+				require.EqualError(t, err, tt.want, mode)
+				var coded interface{ ExitCode() int }
+				require.ErrorAs(t, err, &coded, mode)
+				assert.Equal(t, 3, coded.ExitCode(), mode)
+			}
+		})
+	}
+}
+
+// Stderr from a run that succeeds is no error.
+func TestPlumbingRunIgnoresStderrOfASuccess(t *testing.T) {
+	route := makeFailingPlugin(t, `echo "Error: only a warning" >&2; echo '{}'`)
+	out, err := route.CaptureStdout(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "{}\n", string(out))
+	require.NoError(t, route.StreamStdout(context.Background(), nil))
+}

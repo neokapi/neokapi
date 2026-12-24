@@ -59,6 +59,9 @@ export function CollectionRail({
   const { unfiled, rest } = useMemo(() => split(collections), [collections]);
   const axis = useMemo(() => defaultGroupingAxis(rest), [rest]);
   const groups = useMemo(() => groupCollectionsByAxis(rest, axis), [rest, axis]);
+  // A row's menu stands beside its count. Where any row has one, the rows
+  // without keep the same room, so the counts stand in one column.
+  const menus = collections.some((c) => hasActions(c, onEditCollection, onDeleteCollection));
   const itemCount = collections.reduce((n, c) => n + c.item_count, 0);
   const activeGroup = groupValueOf(groups, activeCollectionId);
 
@@ -95,6 +98,7 @@ export function CollectionRail({
         active={activeCollectionId === null}
         onSelect={() => onSelectCollection(null)}
         testId="collection-all"
+        menuSpace={menus}
       />
 
       {groups.map((group) => (
@@ -111,6 +115,7 @@ export function CollectionRail({
           onSelectCollection={onSelectCollection}
           onEditCollection={onEditCollection}
           onDeleteCollection={onDeleteCollection}
+          menus={menus}
         />
       ))}
 
@@ -121,6 +126,7 @@ export function CollectionRail({
           active={unfiled.id === activeCollectionId}
           onSelect={() => onSelectCollection(unfiled.id)}
           testId={`collection-${unfiled.id}`}
+          menuSpace={menus}
         />
       )}
 
@@ -190,6 +196,7 @@ function Group({
   onSelectCollection,
   onEditCollection,
   onDeleteCollection,
+  menus,
 }: {
   group: CollectionGroup<CollectionInfo>;
   axis?: string;
@@ -200,6 +207,8 @@ function Group({
   onSelectCollection: (id: string) => void;
   onEditCollection?: (collection: CollectionInfo) => void;
   onDeleteCollection?: (id: string) => void;
+  /** Whether any row of the rail has a menu. */
+  menus: boolean;
 }) {
   const rows = group.collections.map((collection) => (
     <CollectionRow
@@ -211,6 +220,7 @@ function Group({
       onSelect={onSelectCollection}
       onEditCollection={onEditCollection}
       onDeleteCollection={onDeleteCollection}
+      menus={menus}
     />
   ));
 
@@ -258,6 +268,7 @@ function RailRow({
   indented = false,
   onSelect,
   testId,
+  menuSpace = false,
 }: {
   label: ReactNode;
   title?: string;
@@ -267,8 +278,10 @@ function RailRow({
   indented?: boolean;
   onSelect: () => void;
   testId: string;
+  /** Keep room at the end for the menu the other rows have. */
+  menuSpace?: boolean;
 }) {
-  return (
+  const row = (
     <button
       type="button"
       onClick={onSelect}
@@ -295,6 +308,30 @@ function RailRow({
       </span>
     </button>
   );
+  if (!menuSpace) return row;
+  return (
+    <div className="flex w-full min-w-0 items-center">
+      {row}
+      <span className={MENU_WIDTH} aria-hidden />
+    </div>
+  );
+}
+
+/** The width of a row's menu button. */
+const MENU_WIDTH = "w-6 shrink-0";
+
+/**
+ * Whether a row offers a menu. A connector-sourced collection is read-only: it
+ * has no edit or delete to offer. `editable` folds in the project-level
+ * source-connector signal; the kind check is the fallback for older responses.
+ */
+function hasActions(
+  collection: CollectionInfo,
+  onEdit?: (collection: CollectionInfo) => void,
+  onDelete?: (id: string) => void,
+): boolean {
+  const editable = collection.editable ?? collection.kind === "uploaded";
+  return !collection.is_default && editable && Boolean(onEdit || onDelete);
 }
 
 function CollectionRow({
@@ -305,6 +342,7 @@ function CollectionRow({
   onSelect,
   onEditCollection,
   onDeleteCollection,
+  menus,
 }: {
   collection: CollectionInfo;
   label: string;
@@ -313,12 +351,10 @@ function CollectionRow({
   onSelect: (id: string) => void;
   onEditCollection?: (collection: CollectionInfo) => void;
   onDeleteCollection?: (id: string) => void;
+  /** Whether any row of the rail has a menu. */
+  menus: boolean;
 }) {
-  // A connector-sourced collection is read-only: it has no edit/delete to
-  // offer. `editable` folds in the project-level source-connector signal; the
-  // kind check is the fallback for older responses.
-  const editable = collection.editable ?? collection.kind === "uploaded";
-  const actions = !collection.is_default && editable && (onEditCollection || onDeleteCollection);
+  const actions = hasActions(collection, onEditCollection, onDeleteCollection);
 
   return (
     <div className="group/row flex items-center">
@@ -331,6 +367,7 @@ function CollectionRow({
         indented={indented}
         onSelect={() => onSelect(collection.id)}
         testId={`collection-${collection.id}`}
+        menuSpace={menus && !actions}
       />
 
       {actions && (
@@ -338,7 +375,7 @@ function CollectionRow({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="rounded-md px-1 py-1.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100"
+              className="rounded-md px-1.25 py-1.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100"
               aria-label={`Actions for ${label}`}
               data-testid={`edit-collection-${collection.id}`}
             >

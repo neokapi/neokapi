@@ -171,6 +171,29 @@ export const SEVERAL_VIEW: RulesDecideView = {
   suggested: 1,
 };
 
+/** Rules teammates already kept, whose keeps wait for approval: a word, and one side of a disagreement. */
+export const PROPOSED_VIEW: RulesDecideView = {
+  ...DECIDE_VIEW,
+  decisions: [
+    { ...WORD_DECISION, proposed_by: [{ kind: "person", name: "Mira Holt" }] },
+    {
+      ...DISAGREEMENT,
+      options: DISAGREEMENT.options.map((o, i) =>
+        i === 0
+          ? {
+              ...o,
+              proposed_by: [
+                { kind: "person", name: "Mira Holt" },
+                { kind: "person", name: "Jon Berg" },
+              ],
+            }
+          : o,
+      ),
+    },
+  ],
+  suggested: 3,
+};
+
 /** Nothing waits. */
 export const EMPTY_DECIDE_VIEW: RulesDecideView = {
   ...DECIDE_VIEW,

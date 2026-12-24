@@ -4,6 +4,7 @@ import { render, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { DecideView, answerArgs, decisionForRow, type DecideViewProps } from "../DecideView";
+import type { PassageRequest } from "@neokapi/contract-types";
 import type { ScreenTarget } from "../port";
 import {
   DECIDE_IDS,
@@ -158,6 +159,17 @@ describe("the places a question is about", () => {
         marks: [],
       },
     ]);
+  });
+
+  it("asks about the word alone, and not how far its text has come", async () => {
+    const passage = vi.fn(async (request: PassageRequest) => {
+      const read = await readKapiMart(request);
+      const units = read.units.map((u) => ({ ...u, source: { ...u.source, status: "written" } }));
+      return { ...read, units };
+    });
+    renderDecide(NAME_VIEW, { passage });
+    await screen.findByText(/Try/);
+    expect(screen.queryByText("Written")).toBeNull();
   });
 
   it("shows what a typed form changes once that is read", async () => {
@@ -416,6 +428,23 @@ describe("where Decide leads", () => {
     };
     renderDecide(view);
     expect(slot("decide-recorded")!.textContent).toContain("you");
+  });
+
+  it("names the teammate whose keep waits for approval", () => {
+    const mira = { kind: "person", name: "Mira Holt" };
+    const view: RulesDecideView = {
+      ...WORD_VIEW,
+      decisions: [{ ...WORD_DECISION, proposed_by: [mira] }],
+    };
+    renderDecide(view);
+    expect(slot("decide-proposed")!.textContent).toContain("Proposed by");
+    expect(slot("decide-proposed")!.textContent).toContain("Mira Holt");
+    expect(slot("decide-keep")).not.toBeNull();
+  });
+
+  it("names nobody when no one decided yet", () => {
+    renderDecide(WORD_VIEW);
+    expect(slot("decide-proposed")).toBeNull();
   });
 });
 

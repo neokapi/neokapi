@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,8 +80,11 @@ func runInitConnect(cmd *cobra.Command, _ []string) error {
 	}
 
 	proj, err := project.Load(startDir)
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("no kapi project found (run `kapi init` first): %w", err)
+	}
+	if err != nil {
+		return fmt.Errorf("load project: %w", err)
 	}
 	recipe := proj.Recipe
 

@@ -1917,7 +1917,7 @@ async function bowrainCollaborationWalk(c: WalkCtx): Promise<void> {
   // Who is allowed in: members carry roles, and an invite is an email and a
   // role. The invite dialog is the action, and the beat holds on it.
   await beatEls("members", ['[role="dialog"]', '[data-testid="invite-open-dialog-btn"]', '[data-testid="settings-heading"]'], async () => {
-    await page.goto(`${wsBase}/settings/members${themeQ}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${wsBase}/settings/people${themeQ}`, { waitUntil: "domcontentloaded" });
     await injectCursor(page); // re-add cursor after navigation
     await page.waitForSelector('[data-testid="settings-heading"], [data-testid="invite-open-dialog-btn"]', { timeout: 15_000 }).catch(() => {});
     await page.waitForTimeout(1200);
@@ -1988,15 +1988,13 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
   await page.waitForTimeout(1200);
 
   // The standing rules: what fires, and on what. Automations lands on its Runs
-  // tab, so the Rules tab is a click (the tab strip is plain buttons —
-  // Runs · Rules · Flows — without testids).
+  // tab, so the Rules tab is a click.
   await beatEls("rule", ['h2:has-text("Automation Rules")', 'button:has-text("New Rule")'], async () => {
     await humanClick(page, page.getByTestId("nav-settings"));
     await page.waitForSelector('[data-testid="tab-automations"]', { timeout: 20_000 });
     await humanClick(page, page.getByTestId("tab-automations"));
     await page.waitForTimeout(1400);
-    const rules = page.locator('button:has-text("Rules")').first();
-    if (await rules.count()) await humanClick(page, rules);
+    await humanClick(page, page.getByTestId("tab-automation-rules"));
     await page.waitForTimeout(2400);
   });
 

@@ -1,7 +1,5 @@
 {
   "bowrain-app": {
-    "bowrain/packages/app/src/routes/workspace/automations.tsx | dyn-label-splice | t.label": 1,
-    "bowrain/packages/app/src/routes/workspace/settings-providers.tsx | dyn-label-splice | p.label": 1,
     "bowrain/packages/app/src/routes/workspace/user-settings.tsx | dyn-label-splice | o.label": 1,
     "bowrain/packages/app/src/routes/workspace/user-settings.tsx | unknown-component | CardContent": 1,
     "bowrain/packages/ui/src/components/ActivityTaskIndicators.tsx | dyn-label-splice | a.summary": 1,
@@ -67,7 +65,7 @@
     "packages/ui/src/components/preview/DocumentViewer.tsx | unknown-component | TabsTrigger": 7,
     "packages/ui/src/components/preview/DocumentViewer.tsx | unknown-component | ToggleGroupItem": 1,
     "packages/ui/src/components/preview/FilePreview.tsx | dyn-label-splice | v.label": 1,
-    "packages/ui/src/components/preview/FormatPreview.tsx | dyn-label-splice | ov.tooltip": 2,
+    "packages/ui/src/components/preview/FormatPreview.tsx | dyn-label-splice | ov.tooltip": 1,
     "packages/ui/src/components/preview/StructureView.tsx | dyn-label-splice | label": 2,
     "packages/ui/src/components/preview/StructureView.tsx | dyn-label-splice | rs.label": 1,
     "packages/ui/src/components/preview/SubtitleTimeline.tsx | unknown-component | ToggleGroupItem": 1,
@@ -96,8 +94,8 @@
     "src/components/LocaleSwitch.tsx | dyn-label-splice | l.label": 1,
     "src/components/VoiceCheck.tsx | dyn-label-splice | p.label": 1
   },
+  "bowrain-mobile": {},
   "kapi-desktop": {
-    "apps/kapi-desktop/frontend/src/components/ChecksPanel.tsx | dyn-label-splice | sev.label": 2,
     "apps/kapi-desktop/frontend/src/components/ProjectStanding.tsx | dyn-label-splice | p.label": 1,
     "apps/kapi-desktop/frontend/src/components/ReviewPage.tsx | dyn-label-splice | c.label": 1,
     "apps/kapi-desktop/frontend/src/components/VoicePage.tsx | dyn-label-splice | point.label": 1,
@@ -136,7 +134,7 @@
     "packages/ui/src/components/preview/DocumentViewer.tsx | dyn-label-splice | s.label": 1,
     "packages/ui/src/components/preview/DocumentViewer.tsx | dyn-label-splice | tab.label": 1,
     "packages/ui/src/components/preview/FilePreview.tsx | dyn-label-splice | v.label": 1,
-    "packages/ui/src/components/preview/FormatPreview.tsx | dyn-label-splice | ov.tooltip": 2,
+    "packages/ui/src/components/preview/FormatPreview.tsx | dyn-label-splice | ov.tooltip": 1,
     "packages/ui/src/components/preview/StructureView.tsx | dyn-label-splice | label": 2,
     "packages/ui/src/components/preview/StructureView.tsx | dyn-label-splice | rs.label": 1,
     "packages/ui/src/components/resource-browser/EntityAnnotationDialog.tsx | dyn-label-splice | et.label": 1,

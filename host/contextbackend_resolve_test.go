@@ -72,3 +72,24 @@ func TestResolveContextBackend_AContextBlockIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// A recipe that connects the project under a retired key is refused in the
+// words a load refuses it with, never answered as a project with no server.
+func TestContextSync_ARetiredServerKeyIsRefused(t *testing.T) {
+	recipe := writeRecipe(t, "version: v1\nbowrain:\n  url: https://bowrain.example/acme/p123\n")
+	_, loadErr := project.Load(recipe)
+	require.ErrorContains(t, loadErr, "bowrain: is no longer a recipe key. Use server")
+
+	_, err := ResolveContextBackend(recipe)
+	require.EqualError(t, err, loadErr.Error())
+
+	a := &App{}
+	a.InitRegistries()
+	t.Cleanup(a.Shutdown)
+	_, err = a.ContextBackend(t.Context(), recipe)
+	require.EqualError(t, err, loadErr.Error())
+	for _, noPush := range []bool{false, true} {
+		_, err = a.SyncProjectContext(t.Context(), ContextSyncRequest{Project: recipe, NoPush: noPush})
+		require.EqualError(t, err, loadErr.Error())
+	}
+}

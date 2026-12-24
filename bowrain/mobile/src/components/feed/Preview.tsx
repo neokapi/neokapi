@@ -1,7 +1,13 @@
 // The body of a feed card: what the change looked like, the way a post shows
 // its media. One preview per kind, drawn from the entry's counts, samples,
 // standing and diff. A chip that names a language opens that language's deck.
-import { targetChanges, type FeedEntry } from "@neokapi/bowrain-client";
+import {
+  CONTEXT_OPERATIONS,
+  contextChangeLead,
+  contextSamples,
+  targetChanges,
+  type FeedEntry,
+} from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
@@ -16,8 +22,6 @@ export interface PreviewProps {
   /** Opens the review deck for a language. */
   onOpenLanguage?: (locale: string) => void;
 }
-
-const CONTEXT_OPS = ["add", "edit", "keep", "drop", "retire", "attest"];
 
 function PushPreview({ entry }: PreviewProps) {
   const muted = useCSSVariable("--color-muted-foreground");
@@ -210,10 +214,14 @@ function RecipePreview({ entry, onOpenLanguage }: PreviewProps) {
   );
 }
 
+/** What of the change waits for a person, beside what is in force. */
+function WaitingChip({ entry }: PreviewProps) {
+  const n = contextChangeLead(entry)?.waiting ?? 0;
+  return n > 0 ? <Chip>{countLabel({ key: "propose", n }, activeLocale())}</Chip> : null;
+}
+
 function ContextPreview({ entry }: PreviewProps) {
-  const samples = entry.samples ?? [];
-  const total = CONTEXT_OPS.reduce((n, op) => n + (entry.counts[op] ?? 0), 0);
-  const more = Math.max(0, total - samples.length);
+  const { samples, more } = contextSamples(entry);
   if (samples.length === 0) {
     return null;
   }
@@ -246,6 +254,11 @@ function ContextPreview({ entry }: PreviewProps) {
         <Text className="text-muted-foreground text-[13px]">
           {t("+{count, number} more", { count: more })}
         </Text>
+      ) : null}
+      {contextChangeLead(entry)?.waiting ? (
+        <ChipRow>
+          <WaitingChip entry={entry} />
+        </ChipRow>
       ) : null}
     </View>
   );
@@ -289,7 +302,9 @@ function ChangeSetPreview({ entry }: PreviewProps) {
 }
 
 function ContextFallback({ entry }: PreviewProps) {
-  const kinds = Object.entries(entry.counts).filter(([k, n]) => !CONTEXT_OPS.includes(k) && n > 0);
+  const kinds = Object.entries(entry.counts).filter(
+    ([k, n]) => !CONTEXT_OPERATIONS.includes(k) && n > 0,
+  );
   return (
     <ChipRow>
       {kinds.map(([k, n]) => (
@@ -297,6 +312,7 @@ function ContextFallback({ entry }: PreviewProps) {
           {countLabel({ key: k, n }, activeLocale())}
         </Chip>
       ))}
+      <WaitingChip entry={entry} />
     </ChipRow>
   );
 }

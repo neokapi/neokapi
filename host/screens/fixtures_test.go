@@ -226,7 +226,8 @@ func rulesDecideView() screentypes.RulesDecideViewDTO {
 				Seen:    &screentypes.ContextEvidenceDTO{Path: "docs/billing.md", Unit: "b4", Quote: "Invoicely sends the receipt."},
 				SeenAt:  &screentypes.PlaceDTO{Doc: "docs/billing.md", Block: "b4", Words: "Invoicely"},
 				Applies: "the whole project", RecordedBy: agentDTO,
-				Reported: screentypes.ReportedDTO{Places: []screentypes.PlaceDTO{}},
+				Reported:   screentypes.ReportedDTO{Places: []screentypes.PlaceDTO{}},
+				ProposedBy: []screentypes.ContextActorDTO{{Kind: "person", Name: "Mira Holt"}},
 			},
 			{
 				Kind:     "disagreement",

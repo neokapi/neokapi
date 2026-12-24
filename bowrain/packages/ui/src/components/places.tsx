@@ -7,26 +7,7 @@
 
 import type { ReactNode } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import {
-  Brain,
-  Clock,
-  Compass,
-  CreditCard,
-  FileText,
-  Globe,
-  Home,
-  Info,
-  KeyRound,
-  ListChecks,
-  Lock,
-  Plug,
-  Settings,
-  Shield,
-  SlidersHorizontal,
-  Sparkles,
-  Trash2,
-  Users,
-} from "./icons";
+import { Compass, FileText, Home, ListChecks, Settings } from "./icons";
 
 export type Place = "home" | "review" | "content" | "context" | "settings";
 
@@ -41,7 +22,7 @@ export interface PlaceItem {
   id: Place;
   label: string;
   icon: ReactNode;
-  /** The pages of the place. Settings lists its pages in settingsSections. */
+  /** The pages of the place. */
   tabs: PlaceTabItem[];
 }
 
@@ -89,48 +70,19 @@ export const places = (): PlaceItem[] => [
       { id: "memory", label: t("Content memory"), shared: true },
     ],
   },
-  { id: "settings", label: t("Settings"), icon: <Settings />, tabs: [] },
+  {
+    id: "settings",
+    label: t("Settings"),
+    icon: <Settings />,
+    tabs: [
+      { id: "general", label: t("General") },
+      { id: "people", label: t("People") },
+      { id: "connections", label: t("Connections") },
+      { id: "automations", label: t("Automations") },
+      { id: "billing", label: t("Billing"), shared: true },
+    ],
+  },
 ];
 
 /** One place by its id. */
 export const placeItem = (id: Place): PlaceItem => places().find((p) => p.id === id)!;
-
-export interface SettingsItem {
-  id: string;
-  label: string;
-  icon: ReactNode;
-}
-
-export interface SettingsSection {
-  /** Whose settings these are: every project's, or those of the one picked. */
-  scope: "workspace" | "project";
-  items: SettingsItem[];
-}
-
-/** The pages of Settings, the workspace's and then the project's. */
-export const settingsSections = (): SettingsSection[] => [
-  {
-    scope: "workspace",
-    items: [
-      { id: "general", label: t("General"), icon: <Settings /> },
-      { id: "languages", label: t("Languages"), icon: <Globe /> },
-      { id: "members", label: t("Members"), icon: <Users /> },
-      { id: "roles", label: t("Roles"), icon: <Shield /> },
-      { id: "governance", label: t("Governance"), icon: <Lock /> },
-      { id: "providers", label: t("Providers"), icon: <Brain /> },
-      { id: "tokens", label: t("API Tokens"), icon: <KeyRound /> },
-      { id: "auditlog", label: t("Audit Log"), icon: <Clock /> },
-      { id: "bin", label: t("Recycle Bin"), icon: <Trash2 /> },
-      { id: "billing", label: t("Billing"), icon: <CreditCard /> },
-      { id: "system", label: t("System Info"), icon: <Info /> },
-    ],
-  },
-  {
-    scope: "project",
-    items: [
-      { id: "project", label: t("Project settings"), icon: <SlidersHorizontal /> },
-      { id: "automations", label: t("Automations"), icon: <Sparkles /> },
-      { id: "connectors", label: t("Connectors"), icon: <Plug /> },
-    ],
-  },
-];

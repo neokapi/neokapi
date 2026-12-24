@@ -46,6 +46,9 @@ type pushApplyRecord struct {
 	// Correlation is the id the push's block history and change log rows
 	// carry, which the push.completed record names.
 	Correlation string `json:"correlation,omitempty"`
+	// ContextEvent is the data of the context change the push made
+	// (contextEventData), empty when it made none.
+	ContextEvent map[string]string `json:"context_event,omitempty"`
 }
 
 func newPushApplyRecord(parts venue.PushParts, outcome *pushOutcome, ctxResult *contextReconcileResult, terms *termspush.Result) pushApplyRecord {
@@ -121,7 +124,7 @@ func finishReplayedPush(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			"job_id", job.ID, "project_id", job.ProjectID, "error", err)
 	}
 	publishPushCompleted(deps, job.ProjectID, stream, job.PushID, manifest, rec)
-	publishPushParts(deps, job.ProjectID, workspaceID, manifest.WorkspaceSlug, manifest.ActorID, rec.termsResult(), manifest.ContextEvent)
+	publishPushParts(deps, job.ProjectID, workspaceID, manifest.WorkspaceSlug, manifest.ActorID, rec.termsResult(), rec.ContextEvent)
 	return nil
 }
 

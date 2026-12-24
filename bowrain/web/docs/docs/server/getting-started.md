@@ -91,8 +91,9 @@ or by upload:
 1. Open **Content** and **drag and drop** files onto **Documents**, or click
    **Add Files** to browse. The server detects the format; the
    [format reference](https://neokapi.github.io/formats) lists what it reads.
-2. Or open **Connectors** in **Settings** and connect the system that
-   already stores the content, to import source and publish results back.
+2. Or open **Connections** in **Settings**, with the project picked, and connect
+   the system that already stores the content, to import source and publish results
+   back.
 
 Files appear in the file list with a format icon, block count, word count and
 the collection they sit in.
@@ -130,7 +131,7 @@ connector to write approved results back to the system they came from.
 
 Invite colleagues to your workspace:
 
-1. Open **Members** in **Settings**
+1. Pick **All projects** and open **People** in **Settings**
 2. Click **Invite**
 3. Enter the email address of the person to invite
 4. Select a role:
@@ -144,7 +145,7 @@ configured, Bowrain also sends the invite. The invited person signs in or
 registers and joins the workspace with the assigned role. Members are not
 metered, so you can invite everyone who reads the content.
 
-Settings lists pending invitations with their usage, and you can revoke any you
+The same page lists pending invitations, and you can revoke any you
 don't need. Per-project roles, bound to a language or a
 point, are covered in [Members and roles](/server/members-and-roles).
 

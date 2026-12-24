@@ -49,6 +49,7 @@ vi.mock("@neokapi/bowrain-app", () => ({
   BowrainApp: () => <div data-testid="bowrain-app">app</div>,
   flushPendingSaves: vi.fn().mockResolvedValue({ ok: true }),
   hasPendingSaves: () => saves.edits.length > 0,
+  passageHistory: (history: unknown) => history,
   pendingEdits: () => saves.edits,
   waitingEditCount: () => saves.edits.length,
   setPendingSavesServer: vi.fn(),

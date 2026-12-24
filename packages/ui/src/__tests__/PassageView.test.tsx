@@ -48,6 +48,13 @@ describe("PassageView: the text", () => {
     expect(screen.getByText(/The person on duty reads alerts first/)).toBeTruthy();
   });
 
+  it("says how far the text has come, unless the screen asks about something else", () => {
+    const { rerender } = render(<PassageView passage={guide} />);
+    const said = place().textContent;
+    rerender(<PassageView passage={guide} showStatus={false} />);
+    expect(said).toBe(`${place().textContent}Approved`);
+  });
+
   it("draws a first paragraph as a paragraph, not as a heading", () => {
     render(
       <PassageView

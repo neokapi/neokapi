@@ -56,9 +56,20 @@ func TestPagesAreRoutes(t *testing.T) {
 // A link with no workspace would open somebody else's page or none, and a
 // project link with no project falls back to the workspace.
 func TestPagesWithoutTheirParts(t *testing.T) {
-	assert.Empty(t, Workspace(""))
-	assert.Empty(t, Tasks(""))
-	assert.Empty(t, Runs("", "p1", "main"))
+	for page, link := range map[string]string{
+		"Workspace":       Workspace(""),
+		"Tasks":           Tasks(""),
+		"ChangeSet":       ChangeSet("", "cs1"),
+		"Voice":           Voice(""),
+		"Project":         Project("", "p1", "spring"),
+		"Languages":       Languages("", "p1", "spring"),
+		"Review":          Review("", "p1", "spring"),
+		"SourceProposals": SourceProposals("", "p1", "spring"),
+		"Runs":            Runs("", "p1", "spring"),
+		"Block":           Block("", "p1", "spring", "a.json", "u-1"),
+	} {
+		assert.Empty(t, link, "%s without a workspace", page)
+	}
 	assert.Equal(t, "/acme", Runs("acme", "", "main"))
 	assert.Equal(t, "/acme", SourceProposals("acme", "", "main"))
 	assert.Equal(t, "/acme/content?project=p1", Block("acme", "p1", "main", "", "u-1"))

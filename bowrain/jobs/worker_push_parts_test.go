@@ -445,7 +445,6 @@ func TestPushParts_TheLedgerIsJudgedWithThePush(t *testing.T) {
 				"context_objects":    []apiclient.ContextObjectWire{{Name: segment, Data: data}},
 				"context_key":        "prj_parts",
 				"context_operations": 2,
-				"context_fresh":      []string{observe.ID, keep.ID},
 			}))
 
 			var demoted []string
@@ -510,7 +509,6 @@ func TestPushParts_AClaimPushIsStampedWithTheClaim(t *testing.T) {
 		"context_objects":    []apiclient.ContextObjectWire{{Name: segment, Data: data}},
 		"context_key":        "prj_parts",
 		"context_operations": 2,
-		"context_fresh":      []string{observe.ID, keep.ID},
 	}))
 
 	obj, err := e.cs.GetContextObject(ctx, partsProject, segment)

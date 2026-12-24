@@ -23,6 +23,7 @@
     "@neokapi/context-explorer": "*",
     "@neokapi/flow-editor": "*",
     "@neokapi/i18n-react": "*",
+    "@neokapi/kapi-format": "*",
     "@neokapi/project-screens": "*",
     "@neokapi/ui": "*",
     "@neokapi/ui-primitives": "*",

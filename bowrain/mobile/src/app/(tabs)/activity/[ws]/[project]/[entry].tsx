@@ -31,6 +31,7 @@ import {
   deckLocaleOf,
   entryTitle,
   languageLabel,
+  proposedByline,
   timeOf,
 } from "../../../../../lib/feed";
 
@@ -283,7 +284,9 @@ export default function FeedEntryDetail() {
               )}
             </Text>
             <Text className="text-muted-foreground text-[13px]">
-              {[forName, date, ageLabel(entry.at, lang)].filter(Boolean).join(" · ")}
+              {[forName, proposedByline(entry, lang), date, ageLabel(entry.at, lang)]
+                .filter(Boolean)
+                .join(" · ")}
             </Text>
           </View>
         </View>

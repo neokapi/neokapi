@@ -197,3 +197,64 @@ describe("an engine in a Worker", () => {
     expect(FakeWorker.all[1].boot?.persist).toBeNull();
   });
 });
+
+describe("an engine of a page's own", () => {
+  const URLS = ["http://test/wasm_exec.js", "http://test/kapi-cli.wasm"] as const;
+
+  it("keeps nothing in the browser, and leaves the shared engine and its workspace alone", async () => {
+    storageFor = (b) =>
+      b.persist ? { kind: "opfs", name: "kapi-x" } : { kind: "memory", reason: "disabled" };
+    const { bootKapiRuntime, startKapiRuntime } = await import("./runtime.ts");
+    const own = await startKapiRuntime(...URLS);
+    expect(own.storage).toEqual({ kind: "memory", reason: "disabled" });
+
+    const shared = await bootKapiRuntime(...URLS, { persist: "docs" });
+    expect(shared).not.toBe(own);
+    expect(shared.storage.kind).toBe("opfs");
+    expect(FakeWorker.all.map((w) => w.boot?.persist)).toEqual([null, "docs"]);
+
+    own.vol.mkdirp("/tmp");
+    own.vol.writeFile("/tmp/mine.txt", enc.encode("mine"));
+    expect(shared.vol.exists("/tmp/mine.txt")).toBe(false);
+  });
+
+  it("reports its download to its caller alone", async () => {
+    storageFor = () => ({ kind: "memory", reason: "disabled" });
+    const { onBootProgress, startKapiRuntime } = await import("./runtime.ts");
+    const everyone = vi.fn();
+    onBootProgress(everyone);
+    const mine = vi.fn();
+    const starting = startKapiRuntime(...URLS, { onProgress: mine });
+    FakeWorker.all[0].emit({ t: "progress", progress: { loaded: 1, total: 2 } });
+    await starting;
+    expect(mine).toHaveBeenCalledWith({ loaded: 1, total: 2 });
+    expect(everyone).not.toHaveBeenCalled();
+  });
+
+  it("ends with its signal: the Worker stops and calls fail", async () => {
+    storageFor = () => ({ kind: "memory", reason: "disabled" });
+    const { startKapiRuntime } = await import("./runtime.ts");
+    const end = new AbortController();
+    const own = await startKapiRuntime(...URLS, { signal: end.signal });
+    const inFlight = own.run(["status"]);
+    await vi.waitFor(() => expect(FakeWorker.all[0].calls()).toHaveLength(1));
+    end.abort();
+    await expect(inFlight).rejects.toThrow(/ended this engine/);
+    expect(FakeWorker.all[0].terminated).toBe(true);
+    await expect(own.run(["status"])).rejects.toThrow(/not running/);
+  });
+
+  it("ends while it is still starting", async () => {
+    storageFor = () => ({ kind: "memory", reason: "disabled" });
+    const { startKapiRuntime } = await import("./runtime.ts");
+    const end = new AbortController();
+    const starting = startKapiRuntime(...URLS, { signal: end.signal });
+    end.abort();
+    await expect(starting).rejects.toThrow(/ended this engine/);
+    expect(FakeWorker.all[0].terminated).toBe(true);
+    await expect(startKapiRuntime(...URLS, { signal: end.signal })).rejects.toThrow(
+      /ended this engine/,
+    );
+    expect(FakeWorker.all).toHaveLength(1);
+  });
+});

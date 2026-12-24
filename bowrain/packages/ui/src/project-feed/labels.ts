@@ -11,7 +11,7 @@ import type {
   FeedCount,
   FeedEntry,
 } from "@neokapi/bowrain-client";
-import { ageOf, mainCount, targetChanges } from "@neokapi/bowrain-client";
+import { ageOf, contextChangeLead, mainCount, targetChanges } from "@neokapi/bowrain-client";
 
 /** The label of a feed kind: Push, Run, Review. */
 export function kindLabel(kind: string): string {
@@ -160,6 +160,10 @@ export function unitLabel(key: string, count: number): string {
       return t("kept", "context operation");
     case "drop":
       return t("dropped", "context operation");
+    case "attest":
+      return t("reviewed", "context operation");
+    case "propose":
+      return t("waiting for review", "context operation");
     case "percent":
       return t("percent", "coverage");
     default:
@@ -292,10 +296,12 @@ export function ageText(iso: string, locale: string, now = new Date()): string {
 /** The actor of a sentence: their name as text, or a node that draws it. */
 type Actor = TxParamValue;
 
-const CONTEXT_OPS = ["add", "edit", "keep", "drop", "retire"];
-
-function contextSentence(op: string, agent: boolean, actor: Actor, items: string): ReactNode {
-  switch (op) {
+/** What a context change did to its items: "Ana kept 6 term rules". */
+function contextSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
+  const lead = contextChangeLead(e);
+  if (!lead) return tx("{actor} changed the context", { actor });
+  const items = countText(lead.count, locale);
+  switch (lead.op) {
     case "edit":
       return tx("{actor} edited {items}", { actor, items });
     case "keep":
@@ -304,11 +310,21 @@ function contextSentence(op: string, agent: boolean, actor: Actor, items: string
       return tx("{actor} dropped {items}", { actor, items });
     case "retire":
       return tx("{actor} retired {items}", { actor, items });
+    case "attest":
+      return tx("{actor} reviewed {items}", { actor, items });
+    case "propose":
+      return tx("{actor} proposed {items}", { actor, items });
     default:
-      return agent
-        ? tx("{actor} proposed {items}", { actor, items })
-        : tx("{actor} added {items}", { actor, items });
+      return tx("{actor} added {items}", { actor, items });
   }
+}
+
+/** Who proposed what the entry's actor approved: "Proposed by Ana and Bo". */
+export function proposedByLine(e: FeedEntry, locale: string): string | undefined {
+  const by = e.proposed_by ?? [];
+  if (by.length === 1 && by[0].viewer) return t("Proposed by you");
+  const names = by.flatMap((m) => m.name ?? []);
+  return names.length > 0 ? t("Proposed by {names}", { names: listOf(names, locale) }) : undefined;
 }
 
 function changeSetSentence(state: string, actor: Actor, name: string): ReactNode {
@@ -517,16 +533,8 @@ export function entrySentence(e: FeedEntry, locale: string, actor?: ReactNode): 
       return reviewSentence(e, locale, who);
     case "recipe_change":
       return recipeSentence(e, locale, who);
-    case "context_change": {
-      const op = CONTEXT_OPS.find((o) => (c[o] ?? 0) > 0) ?? "add";
-      const main = mainCount(e);
-      return contextSentence(
-        op,
-        e.actor.kind === "agent",
-        who,
-        main ? countText(main, locale) : "",
-      );
-    }
+    case "context_change":
+      return contextSentence(e, locale, who);
     case "change_set":
       return changeSetSentence(e.state ?? "", who, e.name || t("a change set"));
     case "coverage_milestone": {

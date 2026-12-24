@@ -9,7 +9,7 @@ import {
   useSidebar,
 } from "@neokapi/ui-primitives";
 import type { ReactNode } from "react";
-import { AppSidebar, SettingsNav, type AppSidebarProps } from "./AppSidebar";
+import { AppSidebar, type AppSidebarProps } from "./AppSidebar";
 import { placeItem } from "./places";
 import {
   BreadcrumbProvider,
@@ -19,6 +19,12 @@ import {
 import { BreadcrumbBar } from "./BreadcrumbBar";
 
 export interface AppShellProps extends AppSidebarProps {
+  /** The page inside the place. */
+  tab?: string;
+  /** Items waiting behind a page, keyed `place/tab`. */
+  counts?: Record<string, number>;
+  /** The name of the picked project. */
+  projectName?: string;
   /** The project picker, and what belongs beside it, at the start of the top bar. */
   pickerSlot?: ReactNode;
   /**
@@ -65,9 +71,12 @@ export function AppShell({
   headerSlot,
   children,
   contentClassName,
+  tab,
+  counts,
+  projectName,
   ...sidebar
 }: AppShellProps) {
-  const { place, tab, onOpen, counts, activeWorkspace, projectName } = sidebar;
+  const { place, onOpen } = sidebar;
   const item = place ? placeItem(place) : undefined;
   const shared = item?.tabs.find((i) => i.id === tab)?.shared;
 
@@ -99,21 +108,6 @@ export function AppShell({
             />
           )}
           <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-            {place === "settings" && (
-              <nav
-                aria-label={item?.label}
-                data-settings-nav=""
-                className="hidden w-52 shrink-0 flex-col overflow-y-auto border-r bg-sidebar text-sidebar-foreground md:flex"
-              >
-                <SettingsNav
-                  workspaceName={activeWorkspace?.name ?? ""}
-                  projectName={projectName}
-                  tab={tab}
-                  onOpen={(page) => onOpen("settings", page)}
-                  counts={counts}
-                />
-              </nav>
-            )}
             {/* The scroll container is positioned, so an absolutely positioned
                 descendant (every `sr-only` label is one) is laid out inside it
                 and scrolls with the page. Without it such an element anchors

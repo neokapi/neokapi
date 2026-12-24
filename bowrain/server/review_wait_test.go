@@ -39,5 +39,6 @@ func approveWaiting(t *testing.T, srv *Server, projectID string) {
 	if len(waiting) == 0 {
 		return
 	}
-	require.NoError(t, srv.releaseWaiting(ctx, projectID, key, "reviewer", waiting, admission.ChangeDigest(shown)))
+	_, err = srv.releaseWaiting(ctx, projectID, key, "reviewer", waiting, admission.ChangeDigest(shown))
+	require.NoError(t, err)
 }

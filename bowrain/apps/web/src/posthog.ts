@@ -57,6 +57,10 @@ function startAuthenticatedSession(): boolean {
       // Console output has no such refusal: the project's setting wins over
       // `captureConsoleLogs: false`, so each record is dropped before it is sent.
       logs: { beforeSend: () => null },
+      // The part of an address after `#` can hold words of a document. The app
+      // takes them out before this starts (passageHistory), and no such part is
+      // reported even so.
+      disable_capture_url_hashes: true,
       // Session replay — the best tool for reproducing a user-reported error:
       // watch exactly what they did. Privacy-first (GDPR / EU PostHog): every
       // text input is masked by default; mark extra-sensitive DOM with

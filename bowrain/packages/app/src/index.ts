@@ -7,6 +7,7 @@
 export { BowrainApp, type BowrainAppProps } from "./BowrainApp";
 export { createBowrainRouter } from "./routes";
 export type { RouterContext, WorkspaceRouteContext } from "./routes";
+export { passageHistory, reopenWithoutWords, signIn, usePassageAddress } from "./passage-link";
 export { PlatformProvider, usePlatform, webPlatform, type PlatformAdapter } from "./platform";
 export {
   discardAllPendingSaves,

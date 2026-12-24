@@ -40,7 +40,8 @@ export function memberName(actor: Actor, nameOf: (id: string) => string): string
 }
 
 /**
- * Who recorded an item: their mark, their name, and the session it came from.
+ * Who recorded an item: their mark and their name, with the session it came
+ * from in the name's tooltip.
  * nameOf gives the name a person is shown by; a person it names nothing for,
  * and with no name of their own, is "you".
  */
@@ -59,12 +60,9 @@ export function RecordedBy({
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
       {mark}
-      <span translate="no">{name}</span>
-      {who.session && (
-        <span className="font-mono text-[10px] text-muted-foreground" translate="no">
-          {who.session}
-        </span>
-      )}
+      <span translate="no" title={who.session ? t("Session {id}", { id: who.session }) : undefined}>
+        {name}
+      </span>
     </span>
   );
 }

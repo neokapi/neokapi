@@ -230,7 +230,7 @@ export function ProjectDashboardRoute() {
 
   const handleInviteTeam = useCallback(() => {
     void navigate({
-      to: "/$workspace/settings/members",
+      to: "/$workspace/settings/people",
       params: { workspace: workspace ?? ws },
     });
   }, [navigate, workspace, ws]);
@@ -327,7 +327,7 @@ export function ProjectDashboardRoute() {
           if (!v) setArchiveProjectId(null);
         }}
         title="Archive project"
-        description="This project will be moved to the Recycle Bin. You can restore it at any time."
+        description="You can restore it at any time from Settings, General, Archived projects."
         confirmLabel="Archive"
         variant="destructive"
         onConfirm={confirmArchiveProject}

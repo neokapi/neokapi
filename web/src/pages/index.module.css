@@ -1,81 +1,39 @@
+/* ── Hero: the headline, then the panel that opens a file ─────────────────── */
+
 .heroBanner {
-  /* Override Infima's .hero flex/padding so the two-column grid below controls
-     layout and the container centers normally. */
-  display: block;
   padding: 3rem 0 3.5rem;
-  position: relative;
-  overflow: hidden;
-}
-
-/* A soft wash behind the hero, tinted with the site's primary accent. It sits
-   behind the content; pointer-events:none so it never intercepts the CTA. */
-.heroBanner::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      60% 70% at 78% 18%,
-      color-mix(in srgb, var(--ifm-color-primary) 22%, transparent),
-      transparent 70%
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--ifm-color-primary) 6%, transparent),
-      transparent 55%
-    );
-}
-
-.heroGrid {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1.1fr;
-  gap: 3rem;
-  align-items: center;
-  text-align: left;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--ifm-color-primary) 10%, transparent),
+    transparent 80%
+  );
 }
 
 .heroIntro {
-  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 1.25rem;
+  margin-bottom: 2rem;
 }
 
 .heroLogo {
+  flex: none;
   width: 72px;
   height: 72px;
-  margin-bottom: 1rem;
 }
 
 .heroTitle {
-  font-size: 2.5rem;
+  margin-bottom: 0.75rem;
+  font-size: clamp(1.9rem, 1.3rem + 2vw, 2.75rem);
   line-height: 1.12;
-  margin-bottom: 1rem;
   text-wrap: balance;
 }
 
 .heroSubtitle {
-  font-size: 1.08rem;
+  max-width: 44rem;
+  margin-bottom: 0;
+  font-size: 1.1rem;
   line-height: 1.6;
-  max-width: 36rem;
-  margin-bottom: 1.5rem;
-  color: var(--ifm-font-color-base);
-  opacity: 0.92;
-}
-
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.heroHint {
-  margin: 0.9rem 0 0;
-  font-size: 0.9rem;
-}
-
-.heroAside {
-  min-width: 0;
 }
 
 /* ── Sections ─────────────────────────────────────────────────────────────── */
@@ -84,179 +42,79 @@
   padding: 3rem 0;
 }
 
-.engine {
+.section h2 {
+  margin-bottom: 1.25rem;
+}
+
+.tinted {
   background: var(--ifm-color-emphasis-100);
 }
 
-.sectionHead {
-  text-align: center;
-  margin-bottom: 2rem;
-}
-
-.sectionSubtitle {
-  font-size: 1rem;
-  color: var(--ifm-color-emphasis-700);
-  max-width: 40rem;
-  margin: 0.5rem auto 0;
-}
-
-.eyebrow {
-  display: inline-block;
-  margin-bottom: 0.6rem;
-  padding: 0.1rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ifm-color-primary);
-  background: color-mix(in srgb, var(--ifm-color-primary) 12%, transparent);
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 1.75rem 2rem;
+  margin: 0 0 1.75rem;
+  padding: 0;
+  list-style: none;
 }
 
 .card {
-  height: 100%;
-  padding: 0.5rem 0.75rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .cardTitle {
-  font-size: 1.1rem;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.4rem;
+  font-size: 1.15rem;
 }
 
 .cardText {
-  font-size: 0.95rem;
+  margin-bottom: 0.75rem;
   line-height: 1.55;
-  color: var(--ifm-color-emphasis-800);
-  margin-bottom: 0.5rem;
 }
 
-.engineLinks {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.75rem;
-  margin-top: 1rem;
+.cardCode {
+  max-width: 100%;
+  margin-bottom: 0.75rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
 }
 
-/* ── Family callouts: two sibling products, one compact row ───────────────── */
-
-.familyRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
+.card > a {
+  margin-top: auto;
 }
 
-.familyRow > * {
-  flex: 1 1 320px;
+.team {
+  max-width: 44rem;
 }
 
-.familyCallout {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.9rem 1.2rem;
-  border: 1px solid var(--ifm-color-emphasis-200);
-  border-left: 4px solid #61dafb;
-  border-radius: 12px;
-  background: var(--ifm-card-background-color);
-  color: var(--ifm-font-color-base);
-  text-decoration: none;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+.team p {
+  font-size: 1.05rem;
+  line-height: 1.6;
 }
 
-.familyCallout:hover {
-  border-color: #61dafb;
-  box-shadow: 0 8px 24px color-mix(in srgb, #61dafb 28%, transparent);
-  text-decoration: none;
-  color: var(--ifm-font-color-base);
-}
-
-.familyBadge {
-  flex: 0 0 auto;
-  padding: 0.15rem 0.6rem;
-  border-radius: 999px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #0b7ea3;
-  background: color-mix(in srgb, #61dafb 22%, transparent);
-}
-
-.familyText {
-  flex: 1 1 auto;
-  font-size: 0.92rem;
-  line-height: 1.45;
-}
-
-.familyArrow {
-  flex: 0 0 auto;
-  font-size: 1.25rem;
-  color: #2aa3c7;
-}
-
-.toolsCallout {
-  border-left-color: #2e8b57;
-}
-
-.toolsCallout:hover {
-  border-color: #2e8b57;
-  box-shadow: 0 8px 24px color-mix(in srgb, #2e8b57 28%, transparent);
-}
-
-.toolsCallout .familyBadge {
-  color: #1b6b41;
-  background: color-mix(in srgb, #2e8b57 20%, transparent);
-}
-
-.toolsCallout .familyArrow {
-  color: #2e8b57;
-}
-
-.toolsCallout code {
-  padding: 0.05rem 0.32rem;
-  border-radius: 5px;
-  font-size: 0.85em;
-  background: color-mix(in srgb, #2e8b57 12%, transparent);
-}
-
-/* ── Responsive ───────────────────────────────────────────────────────────── */
-
-@media (max-width: 996px) {
-  .heroGrid {
-    grid-template-columns: 1fr;
-    gap: 1.75rem;
-    text-align: center;
-  }
-
-  .heroSubtitle {
-    margin-left: auto;
-    margin-right: auto;
-  }
-
-  .buttons {
-    justify-content: center;
-  }
-
-  .card {
-    text-align: center;
-  }
+.after {
+  margin: 1.25rem 0 0;
 }
 
 @media (max-width: 575px) {
-  .heroTitle {
-    font-size: 1.9rem;
+  .heroBanner {
+    padding: 1.75rem 0 2.5rem;
   }
 
-  .familyCallout {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.5rem;
+  .heroIntro {
+    gap: 0.9rem;
   }
 
-  .familyArrow {
-    display: none;
+  .heroLogo {
+    width: 48px;
+    height: 48px;
+  }
+
+  .section {
+    padding: 2.25rem 0;
   }
 }

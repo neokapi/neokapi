@@ -16,6 +16,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/formats"
@@ -57,16 +58,86 @@ func readPassage(t *testing.T, s *Server, wsID, projID string, q passage.Request
 }
 
 // TestReadPassage_NamesNoEmailAddress: a ledger records who decided by email
-// address. An answer names the person and never the address.
+// address, and a note stores the address of an account that has no name. An
+// answer names the person and never the address.
 func TestReadPassage_NamesNoEmailAddress(t *testing.T) {
-	s, wsID, _ := newRecheckHarness(t)
+	s, wsID, ownerID := newRecheckHarness(t)
 	projID, sb := markedProject(t, s, wsID)
+	nameless := &platauth.User{ID: "nameless-rc", Email: "nameless@rc.test"}
+	require.NoError(t, s.AuthStore.CreateUser(t.Context(), nameless))
+	require.NoError(t, s.AuthStore.AddMember(t.Context(), wsID, nameless.ID, platauth.RoleOwner))
+	note := func(text, id, name string) *model.Block {
+		props := map[string]string{notePropAuthor: name, notePropCreated: "2026-12-24T01:00:00Z"}
+		if id != "" {
+			props[notePropAuthorID] = id
+		}
+		sb.Block.AddOverlaySpan(noteAnnotation, model.Span{ID: "n-" + text, Props: props, Value: &model.Notes{Items: []*model.NoteAnnotation{{Text: text}}}})
+		return sb.Block
+	}
+	note("no name", nameless.ID, nameless.Email)
+	note("no account", "gone-rc", "gone@elsewhere.test")
+	note("an address alone", "", "somebody@elsewhere.test")
+	note("a member", ownerID, "owner@rc.test")
+	require.NoError(t, s.ContentStore.StoreBlocksForItem(t.Context(), projID, "main", "guide.md", []*model.Block{note("a file", "", "The design team")}))
+
 	raw, err := json.Marshal(passage.Request{Ref: addressOf("guide.md", sb.SourceID, "fr")})
 	require.NoError(t, err)
 	rec := postPassage(t, s, wsID, projID, platauth.PermViewContent, string(raw))
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "@rc.test")
 	assert.NotContains(t, rec.Body.String(), "@elsewhere.test")
+
+	by := map[string]string{}
+	for _, m := range marksOf(decodeJSON[passage.Passage](t, rec), passage.MarkNote) {
+		by[m.Title] = m.By
+	}
+	assert.Equal(t, map[string]string{
+		"no name": platauth.ShownName(nameless, ""), "no account": "", "an address alone": "", "a member": "Owner", "a file": "The design team",
+	}, by)
+}
+
+// TestReadPassage_SendsOneStatementForAllTheUnits: what a page costs the
+// database does not grow with the blocks on it. The terms are the part that
+// could, being matched in each text, so they are kept in PostgreSQL here as a
+// server keeps them.
+func TestReadPassage_SendsOneStatementForAllTheUnits(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	db := s.ContentStore.(*bstore.PostgresStore).DB()
+	s.wsStores.pgDB = db
+	tb, err := s.wsStores.getTerms(t.Context(), "rc")
+	require.NoError(t, err)
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-line", Terms: []termtypes.Term{
+		{Text: "line", Locale: "en", Status: model.TermPreferred}, {Text: "ligne", Locale: "fr", Status: model.TermPreferred},
+	}}))
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-row", Terms: []termtypes.Term{
+		{Text: "sentence", Locale: "en", Status: model.TermPreferred}, {Text: "phrase", Locale: "fr", Status: model.TermPreferred},
+		{Text: "row", Locale: "en", Status: model.TermForbidden},
+	}}))
+
+	read := func(edition string, blocks int) (statements, terms int) {
+		projID, _ := seedReadItem(t, s.ContentStore.(*bstore.PostgresStore), blocks)
+		_, err := db.ExecContext(t.Context(), `UPDATE projects SET workspace_id = $1 WHERE id = $2`, wsID, projID)
+		require.NoError(t, err)
+		var got passage.Passage
+		sent := pgtest.Queries(t, db, func() {
+			got = readPassage(t, s, wsID, projID, passage.Request{
+				Ref: addressOf("greetings.txt", "", edition), Extent: passage.ExtentDocument, Limit: blocks,
+			})
+		})
+		require.Len(t, got.Units, blocks)
+		for _, u := range got.Unread {
+			require.Equal(t, passage.UnreadNotKept, u.Why, "%s marks", u.Kind)
+		}
+		return len(sent), len(marksOf(got, passage.MarkTerm))
+	}
+	for _, edition := range []string{"", "fr"} {
+		few, _ := read(edition, 2)
+		many, marked := read(edition, 60)
+		assert.Equal(t, few, many, "edition %q: statements for 2 units and for 60", edition)
+		if edition == "" {
+			assert.Equal(t, 60, marked, "the term is marked in every unit")
+		}
+	}
 }
 
 func addressOf(doc, block, edition string) passage.Address {

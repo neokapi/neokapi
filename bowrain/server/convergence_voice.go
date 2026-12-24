@@ -86,8 +86,15 @@ func changesVoice(ev platev.Event) bool {
 	}
 	c := platev.ParseContextChange(ev.Data)
 	for _, k := range voiceRecheckKinds {
-		if c.ItemKind == k || len(c.Counts[k]) > 0 {
+		if c.ItemKind == k && c.Operation != platev.ContextOpPropose {
 			return true
+		}
+		// What is only proposed changes no check: its approval is an event of
+		// its own.
+		for op := range c.Counts[k] {
+			if op != platev.ContextOpPropose {
+				return true
+			}
 		}
 	}
 	return false

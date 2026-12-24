@@ -14,6 +14,7 @@ import {
   LONG_VIEW,
   MANY_KEPT_RULES,
   NAME_VIEW,
+  PROPOSED_VIEW,
   WORD_VIEW,
   MAP_PENDING,
   READER_WITH_FIXES,
@@ -132,6 +133,16 @@ export const NothingToDecideDark: Story = {
 
 /** Forms, a quote and a path that run long. */
 export const LongContent: Story = { args: { view: LONG_VIEW } };
+
+/** Rules teammates already kept, whose keeps wait for approval. */
+export const Proposed: Story = {
+  args: { view: PROPOSED_VIEW },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Proposed by")).toBeInTheDocument();
+    await expect(canvas.getByText("Mira Holt")).toBeInTheDocument();
+  },
+};
 
 /** A host that assigns questions: who holds each, the picker, and Assigned to me. */
 export const Assigned: Story = {

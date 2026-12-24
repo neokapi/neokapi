@@ -107,6 +107,7 @@ describe("voice rule card", () => {
     const waiting: Card = {
       ...hype,
       approval: {
+        proposed_by: ["Maria Schmidt"],
         waiting: ["op1", "op2"],
         changes: [
           { kind: "term", id: "c1", locale: "en", text: "waitword", after: "{}" },
@@ -118,6 +119,7 @@ describe("voice rule card", () => {
     };
     await render(withTestProviders(<ContextCard card={waiting} />));
     const approval = screen.getByTestId("context-approval");
+    expect(screen.getByTestId("context-proposed")).toHaveTextContent("Proposed by Maria Schmidt");
     expect(approval).toHaveTextContent(/Adds waitword · en/);
     expect(approval).toHaveTextContent(/Removes oldword · en/);
     expect(approval).toHaveTextContent(/Changes c3/);

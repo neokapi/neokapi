@@ -788,6 +788,9 @@ importers:
       '@neokapi/i18n-react':
         specifier: '*'
         version: link:../../../packages/i18n-react
+      '@neokapi/kapi-format':
+        specifier: '*'
+        version: link:../../../packages/kapi-format
       '@neokapi/project-screens':
         specifier: '*'
         version: link:../../../packages/project-screens
@@ -2008,9 +2011,6 @@ importers:
       '@neokapi/kapi-playground':
         specifier: '*'
         version: link:../packages/kapi-playground
-      '@neokapi/project-screens':
-        specifier: '*'
-        version: link:../packages/project-screens
       '@neokapi/reference-data':
         specifier: '*'
         version: link:../packages/reference-data

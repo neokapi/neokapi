@@ -24,7 +24,7 @@ func WaitingRelease(ctx context.Context, tx platstore.ContextTx, project admissi
 	out := &knowledge.LogReleasePayload{ProjectID: project.ID, Ops: ids, Digest: admission.ChangeDigest(diffs)}
 	for _, d := range diffs {
 		out.Changes = append(out.Changes, knowledge.LogReleaseChange{
-			Kind: string(d.Key.Kind), ID: d.Key.ID, Locale: d.Key.Locale, Text: d.Key.Text, Before: d.Before, After: d.After,
+			Kind: string(d.Key.Kind), ID: d.Key.ID, Locale: d.Key.Locale, Text: d.Text(), Before: d.Before, After: d.After,
 		})
 	}
 	return out, nil
