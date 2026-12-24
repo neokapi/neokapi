@@ -9,18 +9,22 @@ import "./learn.css";
 // The cards of one series, each a link to its lab's page. Static but for the
 // progress bars, which read this browser's progress on the client.
 
-/** The level of the card titles, one below the heading the cards stand under. */
-type CardHeading = "h2" | "h3";
+/**
+ * The level of the card titles, one below the heading the cards stand under. A
+ * number, because a document's text attributes are translated with its text.
+ */
+type CardLevel = 2 | 3;
 
 function LabCard({
   lab,
   done,
-  heading: Title,
+  level,
 }: {
   lab: Lab;
   done: number;
-  heading: CardHeading;
+  level: CardLevel;
 }): React.ReactElement {
+  const Title = `h${level}` as const;
   const commands = lab.chapters.filter((c) => c.command).length;
   const playground = lab.chapters.length === 0;
   const pct = playground ? 0 : Math.round((done / lab.chapters.length) * 100);
@@ -61,21 +65,16 @@ function LabCard({
 function Cards({
   labs,
   progress,
-  heading,
+  level,
 }: {
   labs: Lab[];
   progress: ReturnType<typeof allProgress>;
-  heading: CardHeading;
+  level: CardLevel;
 }): React.ReactElement {
   return (
     <ul className="kl-cards">
       {labs.map((lab) => (
-        <LabCard
-          key={lab.id}
-          lab={lab}
-          done={progress[lab.id]?.done.length ?? 0}
-          heading={heading}
-        />
+        <LabCard key={lab.id} lab={lab} done={progress[lab.id]?.done.length ?? 0} level={level} />
       ))}
     </ul>
   );
@@ -83,15 +82,15 @@ function Cards({
 
 export default function LabCards({
   series,
-  heading = "h3",
+  level = 3,
 }: {
   series: SeriesId;
-  heading?: CardHeading;
+  level?: CardLevel;
 }): React.ReactElement {
   const labs = labsInSeries(series);
   return (
-    <BrowserOnly fallback={<Cards labs={labs} progress={{}} heading={heading} />}>
-      {() => <Cards labs={labs} progress={allProgress()} heading={heading} />}
+    <BrowserOnly fallback={<Cards labs={labs} progress={{}} level={level} />}>
+      {() => <Cards labs={labs} progress={allProgress()} level={level} />}
     </BrowserOnly>
   );
 }
