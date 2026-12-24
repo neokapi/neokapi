@@ -18,7 +18,7 @@ export function Apps() {
     <>
       <h3 className="font-semibold">On your phone</h3>
       <p className="mt-1 text-muted-foreground">
-        Review a page or answer a question in a spare minute. In beta on iOS.
+        Swipe right to approve, left to reject, up to decide later. In beta on iOS.
       </p>
     </>
   );
@@ -44,7 +44,7 @@ export function Apps() {
     <section id="apps" ref={sectionRef} className="border-t border-border/60">
       <div className="mx-auto max-w-6xl px-6 py-24">
         <h2 className="max-w-2xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">
-          The same sentence, wherever you work.
+          The same sentence, on every screen.
         </h2>
 
         <div className="mt-14 grid items-start gap-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">

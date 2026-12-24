@@ -5,10 +5,11 @@ import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_LOOP } from "../sections";
 import { DECIDED, DRAFTED, NEXT, NEXT_TITLE, RECEIPT, TITLE, mark, page } from "../sample";
 import { Frame, Note, SamplePage } from "./SamplePage";
+import { SwipePhone } from "./SwipePhone";
 
 const DRAFT = page(TITLE, DRAFTED, RECEIPT);
 const ASKED = page(DRAFTED);
-const TRANSLATED = page(TITLE, DECIDED, RECEIPT);
+const TRANSLATED = page(DECIDED);
 const NEXT_PAGE = page(NEXT_TITLE, NEXT);
 
 /** The sentences the rule reaches: where each one is, and its words around the term. */
@@ -17,19 +18,6 @@ const REACHED = [
   { where: "docs/invites.md", rest: "with the address your invitation came to." },
   { where: "emails/welcome.md", rest: "to finish setting up your team." },
 ];
-
-/** A button as the apps draw it, inside a picture of the app. */
-function FakeButton({ children, tone }: { children: ReactNode; tone: "main" | "plain" }) {
-  return (
-    <span
-      className={`flex min-h-10 min-w-0 flex-1 items-center justify-center rounded-xl px-2 text-sm font-semibold ${
-        tone === "main" ? "bg-primary text-primary-foreground" : "border border-border"
-      }`}
-    >
-      {children}
-    </span>
-  );
-}
 
 function Moment({
   n,
@@ -112,34 +100,25 @@ export function Loop() {
             n={2}
             title="Ada gets one question"
             body={t(
-              "It arrives on Ada's phone with the paragraph it came from. There is nothing to look up first.",
+              "It arrives on Ada's phone with the paragraph it came from. A swipe to the right keeps the rule, to the left turns it down, and up leaves it for later.",
             )}
           >
-            <div className="mx-auto max-w-[21rem] rounded-[2.2rem] border border-border bg-card p-2.5 shadow-xl shadow-foreground/5">
-              <div className="rounded-[1.7rem] bg-secondary/60 p-2.5 sm:p-4">
-                <div className="rounded-3xl border border-border bg-card p-4 sm:p-5">
-                  <p className="text-xs text-muted-foreground">Suggested by an agent</p>
-                  <p className="mt-2 font-display text-2xl font-semibold leading-tight">
-                    Say “Sign in”, not “Login”
-                  </p>
-                  <div className="mt-4 rounded-xl border border-border p-4">
-                    <p translate="no" className="mb-1.5 font-mono text-xs text-muted-foreground">
-                      docs/billing.md
-                    </p>
-                    <SamplePage
-                      tree={ASKED}
-                      highlights={mark(ASKED, "invoices", "Login", "Say Sign in", "warning")}
-                    />
-                  </div>
-                  <p className="mt-4 text-sm font-medium">Changes 3 sentences</p>
-                  <div aria-hidden className="mt-4 flex gap-2">
-                    <FakeButton tone="plain">{t("Drop")}</FakeButton>
-                    <FakeButton tone="plain">{t("Edit")}</FakeButton>
-                    <FakeButton tone="main">{t("Keep")}</FakeButton>
-                  </div>
-                </div>
+            <SwipePhone stamp={t("Keep")}>
+              <p className="text-xs text-muted-foreground">Suggested by an agent</p>
+              <p className="mt-2 font-display text-2xl font-semibold leading-tight">
+                Say “Sign in”, not “Login”
+              </p>
+              <div className="mt-4 rounded-xl border border-border p-4">
+                <p translate="no" className="mb-1.5 font-mono text-xs text-muted-foreground">
+                  docs/billing.md
+                </p>
+                <SamplePage
+                  tree={ASKED}
+                  highlights={mark(ASKED, "invoices", "Login", "Say Sign in", "warning")}
+                />
               </div>
-            </div>
+              <p className="mt-4 text-sm font-medium">Changes 3 sentences</p>
+            </SwipePhone>
           </Moment>
 
           <Moment
@@ -176,23 +155,28 @@ export function Loop() {
             n={4}
             title="The languages follow"
             body={t(
-              "Only the sentences that changed are translated again. The Norwegian reviewer reads the new one on its page.",
+              "Only the sentences that changed are translated again. The Norwegian reviewer reads the new one beside the original, can open its page, and swipes right to approve it.",
             )}
           >
-            <Frame path="docs/billing.md" meta={t("Norwegian")}>
-              <div className="px-5 py-5 sm:px-7">
-                <SamplePage
-                  tree={TRANSLATED}
-                  side="nb"
-                  highlights={mark(TRANSLATED, "invoices", "Logg på", "Sign in", "warning", "nb")}
-                />
-                <div aria-hidden className="mt-5 flex max-w-sm gap-2">
-                  <FakeButton tone="plain">{t("Reject")}</FakeButton>
-                  <FakeButton tone="plain">{t("Edit")}</FakeButton>
-                  <FakeButton tone="main">{t("Approve")}</FakeButton>
-                </div>
-              </div>
-            </Frame>
+            <SwipePhone stamp={t("Approve")} canFix>
+              <p className="text-xs text-muted-foreground">English</p>
+              <SamplePage tree={TRANSLATED} className="mt-1" />
+              <p className="mt-4 border-t border-border pt-4 text-xs text-muted-foreground">
+                Norwegian
+              </p>
+              <SamplePage
+                tree={TRANSLATED}
+                side="nb"
+                className="mt-1"
+                highlights={mark(TRANSLATED, "invoices", "Logg på", "Sign in", "warning", "nb")}
+              />
+              <p className="mt-5 flex items-baseline justify-between gap-3 text-sm">
+                <span translate="no" className="truncate font-mono text-xs text-muted-foreground">
+                  docs/billing.md
+                </span>
+                <span className="shrink-0 font-semibold text-primary">In context</span>
+              </p>
+            </SwipePhone>
           </Moment>
 
           <Moment

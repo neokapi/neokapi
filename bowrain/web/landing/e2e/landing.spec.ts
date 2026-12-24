@@ -53,8 +53,10 @@ test.describe("the page", () => {
     await expect(moments).toHaveCount(5);
     await expect(moments.nth(0).locator("mark")).toHaveText("Login");
     await expect(moments.nth(1).locator("mark")).toHaveText("Login");
+    await expect(moments.nth(1)).toContainText("Keep");
     await expect(moments.nth(2).locator("ins")).toHaveText(["Sign in", "Sign in", "Sign in"]);
     await expect(moments.nth(3).locator("mark")).toHaveText("Logg på");
+    await expect(moments.nth(3)).toContainText("Approve");
     await expect(moments.nth(4).locator("mark")).toHaveText("Sign in");
   });
 
