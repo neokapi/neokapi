@@ -47,6 +47,7 @@ func newWelcomeHarness(t *testing.T) *welcomeHarness {
 		},
 	}
 	srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
+	srv.Config.AppPublicURL = "https://app.example.test"
 	srv.AuthStore = store
 	srv.Services = &service.Services{Auth: service.NewAuthService(store, "test-secret")}
 

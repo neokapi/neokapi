@@ -561,7 +561,7 @@ func (s *Server) wantsAutomationEmail(ctx context.Context, userID, wsSlug string
 // whose only action is a broken link is worse than no mail, so the caller skips
 // sending rather than guessing a host.
 func (s *Server) absoluteAppURL(path string) string {
-	return applink.Absolute(s.Config.AppPublicURL, path)
+	return s.ownOrigin().link(path)
 }
 
 // jobFailureLink points at the surface where the failure can be read and the

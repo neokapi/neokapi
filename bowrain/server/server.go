@@ -2506,6 +2506,9 @@ func (s *Server) resolveNotificationTargets(ctx context.Context, projectID strin
 // requestBaseURL returns the base URL (scheme + host) for the current request,
 // respecting X-Forwarded-Host and X-Forwarded-Proto headers set by reverse
 // proxies. Falls back to the direct request host and scheme.
+//
+// It is for an answer to the client that made the request. The links of an
+// email start with mailOrigin.
 func requestBaseURL(c *echo.Context) string {
 	host := c.Request().Header.Get("X-Forwarded-Host")
 	if host == "" {

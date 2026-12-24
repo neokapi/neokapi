@@ -43,6 +43,7 @@ import (
 	"html"
 	"io/fs"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"text/template"
@@ -644,7 +645,7 @@ func (m *Mailer) renderNotification(locale string, data NotificationData) (strin
 		"ActionURL":   escapeURL(data.ActionURL),
 		"ActionLabel": html.EscapeString(data.ActionLabel),
 	}
-	if data.ActionURL == "" {
+	if td["ActionURL"] == "" {
 		return m.execute(locale, "notification-plain.html", td)
 	}
 	return m.execute(locale, "notification.html", td)
@@ -735,11 +736,12 @@ func (m *Mailer) renderEmailChangeVerify(locale string, data EmailChangeVerifyDa
 	return m.execute(locale, "email-change-verify.html", td)
 }
 
-// escapeURL encodes a URL for safe use inside an HTML attribute value.
-// It HTML-escapes & (→ &amp;) and other HTML-special characters so the
-// href="…" attribute parses correctly in all email clients.
-func escapeURL(u string) string {
-	// Replace bare ampersands that are not already part of an entity.
-	u = strings.ReplaceAll(u, "&", "&amp;")
-	return u
+// escapeURL writes a web address as the href of a link needs it. An address
+// that is not http or https gives an empty link.
+func escapeURL(address string) string {
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
+	}
+	return html.EscapeString(address)
 }
