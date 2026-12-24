@@ -513,11 +513,10 @@ the others.
   Bridge keeps ruby content inline in its reference output, so
   verbatim capture matches the round-trip envelope. Cleared
   HelloWorld.docx, sample.docx, SampleRuby.docx.
-- `<w:sdt>` envelopes around block-level paragraphs now survive
-  round-trip. parseSDT writes `<w:sdt>` to the skeleton on entry,
-  captures sdtPr / sdtEndPr raw and emits them inside the wrapper,
-  recurses into nested `<w:sdt>` children, and emits
-  `</w:sdtContent></w:sdt>` on close. Cleared watermark.docx.
+- A `<w:sdt>` envelope around blocks survives round-trip, with every
+  tag in it: parsePart writes the envelope, sdtPr and sdtEndPr to the
+  skeleton and reads sdtContent like the rest of the part. Cleared
+  watermark.docx.
 - Inline drawing/pict/object/AlternateContent/ruby fused into
   preceding text-run envelope: a new SubTypeImageInline marks
   image Ph chunks that did NOT begin their source `<w:r>` (text

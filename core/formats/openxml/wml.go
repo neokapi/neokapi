@@ -309,6 +309,10 @@ type wmlParser struct {
 	// a cell is tagged RoleTableCell. groupCounter names the emitted groups.
 	structStack []structFrame
 	cellDepth   int
+	// controls counts the open content controls (<w:sdt>) around blocks. A
+	// table, a row or a cell in one is skeleton only: it opens no group and
+	// gives no step to the names of its blocks.
+	controls int
 	// rowHeader is set by the open row's <w:trPr><w:tblHeader/>, Word's
 	// statement that the row repeats as a header on every page, so its cells
 	// take the table-header role rather than the table-cell role.
@@ -456,10 +460,10 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 					p.skelWriteStartElement(d, t)
 				}
 			case "sdt":
-				// Structured document tag — recurse into content
-				if err := p.parseSDT(d, partPath, emitBlock, emitData); err != nil {
-					return err
-				}
+				// A content control around blocks. Its tags are skeleton, and
+				// what it holds is read like the rest of the part.
+				p.skelWriteStartElement(d, t)
+				p.controls++
 			case "tbl":
 				// Table — recurse to find paragraphs inside cells. Bracket it in
 				// a canonical "table" Group so cross-format writers + projection
@@ -532,7 +536,7 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 					continue
 				}
 				p.skelWriteStartElement(d, t)
-			case "pPr", "sectPr", "tblPr", "tblGrid", "trPr", "tcPr":
+			case "pPr", "sectPr", "tblPr", "tblGrid", "trPr", "tcPr", "sdtPr", "sdtEndPr":
 				// Non-translatable properties — skeleton only.
 				// `<w:sectPr>` at the body level is the closing
 				// structural marker; if a pending mergeable paragraph
@@ -566,7 +570,7 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 				if err != nil {
 					return err
 				}
-				if t.Name.Local == "tcPr" {
+				if t.Name.Local == "tcPr" && p.controls == 0 {
 					p.pendingColSpan = gridSpanFromTcPr(raw)
 					p.cellSpan = max(1, p.pendingColSpan)
 					p.pendingVMerge = vMergeFromTcPr(raw)
@@ -585,6 +589,9 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 
 		case xml.EndElement:
 			p.skelWriteEndElement(d)
+			if t.Name.Local == "sdt" && p.controls > 0 {
+				p.controls--
+			}
 			// Close any table/table-row Group or cell depth this end leaves.
 			// Every w:tbl/w:tr/w:tc close funnels through here (handleTableRow
 			// hands control back before the row ends), so this is the single
