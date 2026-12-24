@@ -129,6 +129,8 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - A provider configuration needs its API key again when its type or address changes, and answers 400 for an unknown type. ([#4955](https://github.com/neokapi/neokapi/pull/4955), [#4801](https://github.com/neokapi/neokapi/pull/4801))
 - `POST /api/v1/<workspace>/connectors` adds a connector and never replaces one. It answers 409 for an id in use, and when the project has connected the same repository, site, file or account. Change a connector with `PUT /api/v1/<workspace>/connectors/<id>`. ([#5068](https://github.com/neokapi/neokapi/pull/5068))
 - A connector needs its credentials again when its address moves to another scheme, host or port. ([#5062](https://github.com/neokapi/neokapi/pull/5062))
+- A task can be given only to a member who may view its project. Creating, changing or assigning one for anybody else answers 422. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
+- `author` in the history of a text is empty where it held an email address. `authorName` is unchanged. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - Asset uploads need the content's SHA-256. An older kapi or plugin gets 426 with the request to upgrade. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
 - The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
 - `GET /api/v1/<workspace>/<project>/preview/<item>` with a `locale` returns that language, and 404 for a language the project doesn't write. ([#5025](https://github.com/neokapi/neokapi/pull/5025))
@@ -143,6 +145,8 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - Each route, MCP tool and event stream checks what the caller may do in the project it acts on. A record of another project answers 404, as a record that doesn't exist does. ([#4760](https://github.com/neokapi/neokapi/pull/4760), [#4759](https://github.com/neokapi/neokapi/pull/4759), [#4732](https://github.com/neokapi/neokapi/pull/4732), [#4785](https://github.com/neokapi/neokapi/pull/4785), [#4735](https://github.com/neokapi/neokapi/pull/4735), [#4703](https://github.com/neokapi/neokapi/pull/4703))
 - A flow and every tool job keep approved translations. Drafting an approved translation again needs permission to review its language. ([#4775](https://github.com/neokapi/neokapi/pull/4775))
 - Under a policy that blocks approving your own work, you can't approve your wording after a push copies it to another file. ([#4772](https://github.com/neokapi/neokapi/pull/4772))
+- The lists of projects, tasks, activity, jobs and connectors, and their counts, hold the projects whose content you may view. So do the live updates of an open page, which follow a change to your access within 30 seconds. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
+- An API token limited to one project, with the scope `project:<id>:*`, reads that project's lists, counts and live updates, and nothing else of the workspace. ([#5058](https://github.com/neokapi/neokapi/pull/5058), [#5074](https://github.com/neokapi/neokapi/pull/5074))
 - API tokens can call the MCP server. ([#4193](https://github.com/neokapi/neokapi/pull/4193))
 
 **Pushes and runs**
