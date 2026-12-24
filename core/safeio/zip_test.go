@@ -57,6 +57,26 @@ func TestZipLimits_ReadEntry_HappyPath(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
+func TestZipLimits_ReadXML(t *testing.T) {
+	nested := func(n int) []byte { return bytes.Repeat([]byte("<a>"), n) }
+	zr := makeZip(t, zipEntry{name: "a.xml", data: nested(4)})
+	limits := safeio.ZipLimits{MaxDepth: 4}
+	data, err := limits.ReadXML(fileByName(zr, "a.xml"))
+	require.NoError(t, err)
+	assert.Equal(t, nested(4), data)
+
+	zr = makeZip(t, zipEntry{name: "a.xml", data: nested(5)})
+	_, err = limits.ReadXML(fileByName(zr, "a.xml"))
+	require.ErrorIs(t, err, safeio.ErrTooDeep)
+	require.ErrorContains(t, err, "a.xml")
+	_, err = limits.ReadEntry(fileByName(zr, "a.xml"))
+	require.NoError(t, err, "an entry that is not read as XML has no such limit")
+
+	limits = safeio.ZipLimits{MaxEntrySize: 8}
+	_, err = limits.ReadXML(fileByName(zr, "a.xml"))
+	require.ErrorIs(t, err, safeio.ErrEntryTooLarge)
+}
+
 func TestZipLimits_ZipBombRejected(t *testing.T) {
 	t.Parallel()
 	// 2 MiB of zeros deflates to a few KB → ratio far below 0.01, and the
@@ -153,7 +173,7 @@ func TestZipGuard_TooManyEntries_Streaming(t *testing.T) {
 
 func TestZipLimits_ValidArchivePasses(t *testing.T) {
 	t.Parallel()
-	// A normal small archive must pass every check unchanged — the
+	// A normal small archive must pass every check unchanged: the
 	// "behavior identical for valid inputs" contract.
 	zr := makeZip(t,
 		zipEntry{name: "[Content_Types].xml", data: []byte(`<?xml version="1.0"?><Types/>`)},

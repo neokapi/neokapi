@@ -44,7 +44,7 @@ func (r *Reader) readStreaming(ctx context.Context, ch chan<- model.PartResult) 
 		return
 	}
 
-	tz := newStreamTokenizer(bufio.NewReader(safeio.DefaultBudget().Reader(r.Doc.Reader)))
+	tz := newStreamTokenizer(bufio.NewReader(safeio.DefaultBudget().XMLReader(r.Doc.Reader, r.Doc.URI)))
 	counter := 0
 	if !r.streamWalk(ctx, ch, tz, &counter) {
 		return

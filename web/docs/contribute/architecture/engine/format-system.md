@@ -293,6 +293,12 @@ path work together:
    byte-identical to the buffered skeleton path**: the same entries in the same
    order, consumed interleaved instead of after a flush.
 
+`core/safeio` also bounds how deep a document is nested. A reader refuses a
+document, or an XML part of a package, whose elements, values, quotes or lists
+are nested more than 512 levels deep. The error names the document or the part,
+and the limit. A reader or a writer may therefore recurse, or repeat work for
+each open ancestor, and its time still grows with the size of the document.
+
 A format streams when both its reader and its writer declare the markers. The
 record- and entry-oriented formats do, and keep only the unit in progress in
 memory. The generated [Format Reference](/formats) lists which formats stream.

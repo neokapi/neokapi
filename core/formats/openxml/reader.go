@@ -380,7 +380,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			}
 			if streamSheet {
 				err = parser.parseWorksheetStream(
-					func() (io.ReadCloser, error) { return safeio.DefaultZipLimits.OpenEntry(zf) },
+					func() (io.ReadCloser, error) { return safeio.DefaultZipLimits.OpenXML(zf) },
 					partPath, emitBlock)
 			} else {
 				err = parser.parsePart(partData, partPath, info.partTypes[partPath], emitBlock)
@@ -613,11 +613,11 @@ func (r *Reader) Close() error {
 	return nil
 }
 
-// readZipFile reads the contents of a ZIP file entry, bounded by the shared
-// safeio zip limits (per-entry uncompressed size + inflate-ratio zip-bomb
-// guard, enforced on the actual decompressed stream).
+// readZipFile reads an XML part of the package, bounded by the shared safeio
+// limits: its uncompressed size and inflate ratio, enforced on the actual
+// decompressed stream, and how deep its elements are nested.
 func readZipFile(f *zip.File) ([]byte, error) {
-	return safeio.DefaultZipLimits.ReadEntry(f)
+	return safeio.DefaultZipLimits.ReadXML(f)
 }
 
 // corePropsParser parses docProps/core.xml with skeleton support.

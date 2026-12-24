@@ -191,14 +191,14 @@ func TestReadLenientInputsDoNotPanic(t *testing.T) {
 }
 
 // TestReadDeeplyNestedDoesNotPanic feeds a deeply nested, well-formed element
-// tree to exercise the recursive element-frame walk. Go grows goroutine stacks
-// on demand, so this must complete without a stack-overflow panic and surface no
-// error, yielding the single innermost text node.
+// tree to exercise the element-frame walk, near the limit on how deep a document
+// is nested (safeio.DefaultMaxDepth). It surfaces no error and yields the single
+// innermost text node.
 //
 // Run with -race to surface any data race in the reader goroutine.
 func TestReadDeeplyNestedDoesNotPanic(t *testing.T) {
 	t.Parallel()
-	const depth = 5000
+	const depth = 500
 	input := strings.Repeat(`<a>`, depth) + `deep value` + strings.Repeat(`</a>`, depth)
 
 	var foundError bool

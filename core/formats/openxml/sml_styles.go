@@ -68,7 +68,7 @@ func parseCellStyles(zr *zip.Reader, info *containerInfo) *cellStyles {
 	if f == nil {
 		return s
 	}
-	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
+	rc, err := safeio.DefaultZipLimits.OpenXML(f)
 	if err != nil {
 		return s
 	}
@@ -136,7 +136,7 @@ func parseDate1904(zr *zip.Reader, workbook string) bool {
 	if f == nil {
 		return false
 	}
-	data, err := safeio.DefaultZipLimits.ReadEntry(f)
+	data, err := safeio.DefaultZipLimits.ReadXML(f)
 	if err != nil {
 		return false
 	}
