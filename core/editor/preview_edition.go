@@ -11,6 +11,37 @@ import (
 // blockTag is the element a preview marks each block with.
 const blockTag = "kat-block"
 
+// PreviewDrawsCell reports whether a preview draws the block marked key inside a
+// table cell. A block the preview does not mark is in none.
+func PreviewDrawsCell(preview, key string) bool {
+	z := html.NewTokenizer(strings.NewReader(preview))
+	cell := false
+	for {
+		t := z.Next()
+		if t == html.ErrorToken {
+			return false
+		}
+		if t != html.StartTagToken && t != html.EndTagToken {
+			continue
+		}
+		tag, more := z.TagName()
+		switch string(tag) {
+		case "td", "th":
+			cell = t == html.StartTagToken
+		case "tr", "table":
+			cell = false
+		case blockTag:
+			for more {
+				var name, value []byte
+				name, value, more = z.TagAttr()
+				if string(name) == "id" && string(value) == key {
+					return cell
+				}
+			}
+		}
+	}
+}
+
 // PreviewInEdition is a preview with the content of its blocks replaced: the
 // document as it reads in another edition. content holds the inline HTML of
 // that edition by the key each block is marked with. A block it does not name

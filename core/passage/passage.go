@@ -206,7 +206,8 @@ type Cell struct {
 	Row    int `json:"row"`
 	Column int `json:"column"`
 	// RowSpan and ColumnSpan are how many rows and columns a merged cell
-	// covers. Left out, it covers one.
+	// covers, and never reach past the last row and column the answer's units of
+	// the table begin in. Left out, it covers one.
 	RowSpan    int `json:"row_span,omitempty"`
 	ColumnSpan int `json:"column_span,omitempty"`
 	// Header marks a cell that heads its column or row.
@@ -267,17 +268,22 @@ const (
 	WhyNoComponent Why = "no_component"
 	// WhyNoHost: the collection names no place where its components run.
 	WhyNoHost Why = "no_host"
-	// WhyNoRendering: the format renders no document, or the holder keeps no
-	// rendering of this one.
+	// WhyNoRendering: the format renders no document.
 	WhyNoRendering Why = "no_rendering"
-	// WhyNoStructure: nothing records a component or a heading around the
-	// block.
+	// WhyNoCopy: the format renders one, and the holder keeps no copy of it for
+	// this document.
+	WhyNoCopy Why = "no_copy"
+	// WhyNoTable: the units hold a table, and the copy the holder keeps draws
+	// its cells one under another.
+	WhyNoTable Why = "no_table"
+	// WhyNoStructure: nothing records a component, a heading or a table around
+	// the block.
 	WhyNoStructure Why = "no_structure"
 )
 
 // Whys returns every reason a rung is not reached.
 func Whys() []Why {
-	return []Why{WhyNoComponent, WhyNoHost, WhyNoRendering, WhyNoStructure}
+	return []Why{WhyNoComponent, WhyNoHost, WhyNoRendering, WhyNoCopy, WhyNoTable, WhyNoStructure}
 }
 
 // Step is one rung of a passage's ladder.

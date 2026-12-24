@@ -57,6 +57,11 @@ A unit's position in a table is the one the format's reader recorded with
 worksheets and slides record it. A reader leaves out empty and covered cells, so
 the position cannot be worked out from the blocks afterwards.
 
+A file can claim any extent for a merged cell. `boundSpans` cuts each span at the
+last row and column a cell of the table begins in, among the units of the
+answer. A position past the last row or column of a worksheet (1,048,576 and
+16,384) is left out.
+
 A push sends a block again when its content, name, type or properties change.
 The position is none of these (`model.ComputeContextHash`). A table that a server
 received before its reader recorded positions therefore has none there until its
@@ -122,7 +127,12 @@ It answers with the document as its format renders it. With `locale`, the
 content of each marked block is that edition's
 (`editor.PreviewInEdition`), and a block with no translation keeps the
 document's own wording. A stored listing of the blocks is no rendering, so the
-rung is not reached for it.
+rung is not reached for it. The reason is `no_copy` when the format's reader is a
+`format.PreviewBuilder`, and `no_rendering` when it is not.
+
+The Markdown renderer writes each table cell as a paragraph. When the answer
+holds a cell and the stored rendering does not mark it inside a table cell
+(`editor.PreviewDrawsCell`), the reason is `no_table`.
 
 ## Words {#words}
 

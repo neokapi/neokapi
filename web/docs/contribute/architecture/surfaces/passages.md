@@ -106,7 +106,9 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   the column, and how many rows and columns a merged cell covers. Rows and
   columns are counted from the start of the table, so a passage that begins in
   the middle of one gives the same numbers. An empty cell is no unit, and it
-  keeps its number. The table is named by a key of its first block. A client
+  keeps its number. The numbers are safe to lay out: a merged cell never covers
+  more than the table's cells in the answer reach, and a unit whose position no
+  table can have has none. The table is named by a key of its first block. A client
   that has a cell without its column heading asks for the document at that key.
   The reader of the format records the position, and a unit whose reader
   records none has none.
@@ -131,9 +133,15 @@ is served, or why it is not reached.
 | Rung | Reached when | Otherwise |
 | --- | --- | --- |
 | `live` | the block comes from a component, and its collection names a place where components run | `no_component`, `no_host` |
-| `rendered` | the format renders a document, and the holder can serve it in the edition asked for | `no_rendering` |
-| `laid_out` | something records a component or a heading around the block | `no_structure` |
+| `rendered` | the format renders a document, and the holder can serve a copy in the edition asked for that shows what the units do | `no_rendering`, `no_copy`, `no_table` |
+| `laid_out` | something records a component, a heading or a table around the block | `no_structure` |
 | `neighbours` | always | |
+
+Three reasons tell a reader different things about the rendered document. A
+format such as a key and value file renders none (`no_rendering`). A format can
+render one of which the holder keeps no copy (`no_copy`). A copy can also draw a
+table of the passage as a list of its cells (`no_table`), and the units then show
+the reader more than the copy does.
 
 `rung` names the richest rung reached. A surface that cannot draw it, such as a
 phone with no component host, takes the next one the ladder marks as reached.

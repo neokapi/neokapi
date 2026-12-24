@@ -18,6 +18,7 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -170,21 +171,60 @@ func TestReadPassage_AComponentNamesWhereItRuns(t *testing.T) {
 func TestReadPassage_TheFormatsRenderingIsARung(t *testing.T) {
 	s, wsID, _ := newRecheckHarness(t)
 	projID, ids := containerProject(t, s, wsID)
-	store := func(preview string) {
+	formats.RegisterAll(s.FormatRegistry)
+	store := func(format, preview string) {
 		require.NoError(t, s.ContentStore.StoreItem(t.Context(), projID, "main", &platstore.Item{
-			Name: "guide.md", Format: "markdown", ItemType: "file", PreviewHTML: preview}))
+			Name: "guide.md", Format: format, ItemType: "file", PreviewHTML: preview}))
 	}
 	ask := passage.Request{Ref: addressOf("guide.md", ids["Restart."], "fr"), Marks: []passage.MarkKind{}}
 
-	store("<p>Restart.</p>")
+	store("markdown", "<p>Restart.</p>")
 	got := readPassage(t, s, wsID, projID, ask)
 	assert.Equal(t, passage.RungRendered, got.Rung)
 	assert.Equal(t, "/api/v1/rc/"+projID+"/preview/main?item=guide.md&locale=fr", got.Ladder[1].URL)
 
-	store(`<div data-kat-preview="generic">Restart.</div>`)
-	got = readPassage(t, s, wsID, projID, ask)
-	assert.Equal(t, passage.RungLaidOut, got.Rung, "a listing of the blocks is no rendering")
-	assert.Equal(t, passage.WhyNoRendering, got.Ladder[1].Why)
+	// A listing of the blocks is no rendering.
+	const listing = `<div data-kat-preview="generic">Restart.</div>`
+	for _, tt := range []struct {
+		format, preview string
+		why             passage.Why
+	}{
+		{"markdown", listing, passage.WhyNoCopy},
+		{"markdown", "", passage.WhyNoCopy},
+		{"json", listing, passage.WhyNoRendering},
+		{"no-such-format", "", passage.WhyNoRendering},
+	} {
+		store(tt.format, tt.preview)
+		got = readPassage(t, s, wsID, projID, ask)
+		assert.Equal(t, passage.RungLaidOut, got.Rung, tt.format)
+		assert.Equal(t, passage.Step{Rung: passage.RungRendered, Why: tt.why}, got.Ladder[1], tt.format)
+	}
+}
+
+// A stored rendering that draws a table as a list of its cells shows less than
+// the units, so the answer names the units as the best view.
+func TestReadPassage_ARenderingWithoutItsTableIsNotTheBestView(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	cell := pendingFrBlock("c1", "Small", "Petit")
+	cell.SetStructure(&model.StructureAnnotation{Role: model.RoleTableCell, Cell: &model.CellPosition{Table: "c1", Row: 1, Column: 1}})
+	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{cell, pendingFrBlock("p1", "Restart.", "Redémarrez.")})
+	sb, err := s.ContentStore.GetBlock(t.Context(), projID, "main", ids["Small"])
+	require.NoError(t, err)
+	key := change.BlockKey(sb.Block)
+	for _, tt := range []struct {
+		preview string
+		rung    passage.Rung
+		why     passage.Why
+	}{
+		{`<p><kat-block id="` + key + `">Small</kat-block></p>`, passage.RungLaidOut, passage.WhyNoTable},
+		{`<table><tr><td><kat-block id="` + key + `">Small</kat-block></td></tr></table>`, passage.RungRendered, ""},
+	} {
+		require.NoError(t, s.ContentStore.StoreItem(t.Context(), projID, "main", &platstore.Item{
+			Name: sb.ItemName, Format: "markdown", ItemType: "file", PreviewHTML: tt.preview}))
+		got := readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf(sb.ItemName, key, "fr"), Marks: []passage.MarkKind{}})
+		assert.Equal(t, tt.rung, got.Rung)
+		assert.Equal(t, tt.why, got.Ladder[1].Why)
+	}
 }
 
 // Runs reach the client as the store holds them, plural forms and placeholders

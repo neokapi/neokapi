@@ -6,6 +6,15 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestPreviewDrawsCell(t *testing.T) {
+	const doc = `<p><kat-block id="before">Before</kat-block></p>
+<table><tr><th><kat-block id="head">Berth</kat-block></th><td class="n"><b><kat-block id="cell">Small</kat-block></b></td></tr></table>
+<p><kat-block id="after">After</kat-block></p>`
+	for key, want := range map[string]bool{"before": false, "head": true, "cell": true, "after": false, "gone": false} {
+		assert.Equal(t, want, PreviewDrawsCell(doc, key), key)
+	}
+}
+
 func TestPreviewInEdition(t *testing.T) {
 	const doc = `<!DOCTYPE html>
 <html><head><style>p > b { color: red }</style></head><body>

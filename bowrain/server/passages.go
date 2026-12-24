@@ -18,8 +18,11 @@ import (
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/editor"
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/core/registry"
 	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/terms"
@@ -252,17 +255,50 @@ func (p *streamPassages) host(context.Context, passage.Document, passage.Block) 
 }
 
 // rendering is the address of the document as its format renders it
-// (HandleRenderDocumentPreview). A listing of the blocks is no rendering.
-func (p *streamPassages) rendering(_ context.Context, d passage.Document, k model.EditionKey) (string, bool) {
-	if p.item == nil || !renderedByFormat(p.item.PreviewHTML) {
-		return "", false
+// (HandleRenderDocumentPreview). A listing of the blocks is no rendering, and
+// one that draws the table of the answer as a list of its cells shows less than
+// the units do.
+func (p *streamPassages) rendering(_ context.Context, d passage.Document, k model.EditionKey, blocks []passage.Block) (string, passage.Why) {
+	switch {
+	case p.item == nil || !renderedByFormat(p.item.PreviewHTML):
+		if p.s.rendersDocuments(d.Format) {
+			return "", passage.WhyNoCopy
+		}
+		return "", passage.WhyNoRendering
+	case !drawsTables(p.item.PreviewHTML, blocks):
+		return "", passage.WhyNoTable
 	}
 	q := url.Values{"item": {d.Doc}}
 	if !k.IsZero() {
 		q.Set("locale", change.Ref{Edition: k}.EditionText())
 	}
 	return "/api/v1/" + url.PathEscape(p.slug) + "/" + url.PathEscape(p.proj.ID) +
-		"/preview/" + url.PathEscape(cmp.Or(p.stream, passage.MainStream)) + "?" + q.Encode(), true
+		"/preview/" + url.PathEscape(cmp.Or(p.stream, passage.MainStream)) + "?" + q.Encode(), ""
+}
+
+// rendersDocuments reports whether the reader of a format renders a document.
+func (s *Server) rendersDocuments(name string) bool {
+	if s.FormatRegistry == nil || name == "" {
+		return false
+	}
+	r, err := s.FormatRegistry.NewReader(registry.FormatID(name))
+	if err != nil {
+		return false
+	}
+	_, ok := r.(format.PreviewBuilder)
+	return ok
+}
+
+// drawsTables reports whether a stored preview draws the cells among blocks as
+// cells of a table. A renderer treats every cell alike, so the first answers
+// for them all.
+func drawsTables(preview string, blocks []passage.Block) bool {
+	for _, b := range blocks {
+		if s, ok := b.Structure(); ok && s != nil && s.Cell != nil {
+			return editor.PreviewDrawsCell(preview, change.BlockKey(b.Block))
+		}
+	}
+	return true
 }
 
 // passageReader answers requests for passages of one stream of proj, with the
