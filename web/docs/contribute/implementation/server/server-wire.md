@@ -157,7 +157,7 @@ SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
 | `terms` | `client.TermsEdits`: concept and relation edits, and a governed `proposal` with `expected_terms_ref`. A new concept or relation names its `id` |
 | `context_objects` | `[{name, data}]`, data base64 |
 | `expected_ref` | the compare-and-swap ref |
-| `content_model_epoch` | recorded on the stream once committed |
+| `content_model_epoch` | recorded on the stream, in the transaction that stores the content |
 | `preview`, `origin`, `head` | a preview push |
 
 The response is 202 with `{stored, new_cursor, push_id, governance}`.
@@ -541,6 +541,7 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 | --- | --- | --- |
 | `client_too_old` | 426 | the route belongs to a retired protocol; the body names `minimum_version` and `install` |
 | `governance_moved` | 409 | a compare-and-swap failed; the body contains `component` |
+| `stream_lookup_failed` | 503 | the server could not read the stream of a push; the push can be sent again |
 | `ai_unavailable` | 503 | the AI provider is down; `Retry-After` gives the time to retry |
 | `authorization_pending`, `slow_down`, `expired_token` | 4xx | device-grant polling, as defined in RFC 8628 |
 | the context object codes | as listed | see [Context objects](#context-objects) |

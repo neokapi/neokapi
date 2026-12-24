@@ -403,26 +403,6 @@ func EnsureDefaultCollection(ctx context.Context, cs store.ContentStore, project
 	})
 }
 
-// EnsureMainStream creates the "main" stream for a project if it doesn't exist.
-func EnsureMainStream(ctx context.Context, cs store.ContentStore, projectID string) error {
-	_, err := cs.GetStream(ctx, projectID, "main")
-	if err == nil {
-		return nil // already exists
-	}
-	bs, ok := cs.(store.StreamBranchStore)
-	if !ok {
-		// A store that does not branch works on one stream and needs no row to
-		// name it — the desktop's local store writes everything under "main"
-		// without one.
-		return nil
-	}
-	return bs.CreateStream(ctx, &store.Stream{
-		ProjectID:  projectID,
-		Name:       "main",
-		Visibility: store.StreamPublic,
-	})
-}
-
 // collectionPreview lifts the stored preview host onto the response, or nil
 // when the collection declares none.
 func collectionPreview(c *store.Collection) *CollectionPreview {

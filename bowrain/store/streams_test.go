@@ -17,11 +17,6 @@ func TestStreamCRUD(t *testing.T) {
 	ctx := t.Context()
 	p := createTestProject(t, s)
 
-	// Create "main" stream.
-	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
-		ProjectID: p.ID, Name: "main",
-	}))
-
 	t.Run("create and get", func(t *testing.T) {
 		st := &platstore.Stream{
 			ProjectID:   p.ID,
@@ -59,9 +54,6 @@ func TestStreamLock(t *testing.T) {
 	ctx := t.Context()
 	p := createTestProject(t, s)
 
-	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
-		ProjectID: p.ID, Name: "main",
-	}))
 	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
 		ProjectID: p.ID, Name: "release/v1", Parent: "main",
 	}))
@@ -114,9 +106,6 @@ func TestStreamTagCRUD(t *testing.T) {
 	ctx := t.Context()
 	p := createTestProject(t, s)
 
-	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
-		ProjectID: p.ID, Name: "main",
-	}))
 	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
 		ProjectID: p.ID, Name: "feature/a", Parent: "main",
 	}))
@@ -209,9 +198,6 @@ func TestListProjectTags(t *testing.T) {
 	p := createTestProject(t, s)
 
 	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
-		ProjectID: p.ID, Name: "main",
-	}))
-	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
 		ProjectID: p.ID, Name: "feature/a", Parent: "main",
 	}))
 
@@ -253,10 +239,6 @@ func TestStreamTagDefaultKind(t *testing.T) {
 	ctx := t.Context()
 	p := createTestProject(t, s)
 
-	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
-		ProjectID: p.ID, Name: "main",
-	}))
-
 	tag := &platstore.StreamTag{
 		ProjectID: p.ID,
 		Stream:    "main",
@@ -275,10 +257,6 @@ func TestStreamTagNilMetadata(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
 	p := createTestProject(t, s)
-
-	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
-		ProjectID: p.ID, Name: "main",
-	}))
 
 	tag := &platstore.StreamTag{
 		ProjectID: p.ID,

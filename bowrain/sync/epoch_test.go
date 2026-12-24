@@ -9,15 +9,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func seedStream(t *testing.T, cs platstore.ContentStore, projectID, name string) {
+// hold records that a push of the content model epoch was applied to a stream.
+func hold(t *testing.T, cs platstore.PushApplyStore, projectID, stream string, epoch int) {
 	t.Helper()
-	// Branching is an optional capability (store.StreamBranchStore) — the store
-	// under test here is the server's, which has it.
-	bs, ok := cs.(platstore.StreamBranchStore)
-	require.True(t, ok, "this test needs a store that branches")
-	require.NoError(t, bs.CreateStream(t.Context(), &platstore.Stream{
-		ProjectID: projectID,
-		Name:      name,
+	require.NoError(t, cs.ApplyPush(t.Context(), func(tx platstore.PushApplier) error {
+		return tx.RaiseContentModel(t.Context(), projectID, stream, epoch)
 	}))
 }
 
@@ -26,7 +22,6 @@ func seedStream(t *testing.T, cs platstore.ContentStore, projectID, name string)
 func TestContentModelEpoch_AnUnmarkedStreamAcceptsAnyone(t *testing.T) {
 	engine, cs := newTestDiffEngine(t)
 	seedProject(t, cs, "proj-epoch")
-	seedStream(t, cs, "proj-epoch", "main")
 
 	assert.NoError(t, engine.CheckContentModelEpoch(t.Context(), "proj-epoch", "main", 0))
 	assert.NoError(t, engine.CheckContentModelEpoch(t.Context(), "proj-epoch", "main", 3))
@@ -37,10 +32,9 @@ func TestContentModelEpoch_AnUnmarkedStreamAcceptsAnyone(t *testing.T) {
 func TestContentModelEpoch_AnOlderProducerIsRefused(t *testing.T) {
 	engine, cs := newTestDiffEngine(t)
 	seedProject(t, cs, "proj-epoch")
-	seedStream(t, cs, "proj-epoch", "main")
 	ctx := t.Context()
 
-	require.NoError(t, engine.RecordContentModelEpoch(ctx, "proj-epoch", "main", 2))
+	hold(t, cs, "proj-epoch", "main", 2)
 
 	err := engine.CheckContentModelEpoch(ctx, "proj-epoch", "main", 1)
 	require.Error(t, err)
@@ -57,10 +51,9 @@ func TestContentModelEpoch_AnOlderProducerIsRefused(t *testing.T) {
 func TestContentModelEpoch_ANonStatingProducerReadsAsTheFirstGeneration(t *testing.T) {
 	engine, cs := newTestDiffEngine(t)
 	seedProject(t, cs, "proj-epoch")
-	seedStream(t, cs, "proj-epoch", "main")
 	ctx := t.Context()
 
-	require.NoError(t, engine.RecordContentModelEpoch(ctx, "proj-epoch", "main", venue.ContentModelEpoch))
+	hold(t, cs, "proj-epoch", "main", venue.ContentModelEpoch)
 	assert.Error(t, engine.CheckContentModelEpoch(ctx, "proj-epoch", "main", 0))
 }
 
@@ -69,10 +62,9 @@ func TestContentModelEpoch_ANonStatingProducerReadsAsTheFirstGeneration(t *testi
 func TestContentModelEpoch_TheSameGenerationPasses(t *testing.T) {
 	engine, cs := newTestDiffEngine(t)
 	seedProject(t, cs, "proj-epoch")
-	seedStream(t, cs, "proj-epoch", "main")
 	ctx := t.Context()
 
-	require.NoError(t, engine.RecordContentModelEpoch(ctx, "proj-epoch", "main", 2))
+	hold(t, cs, "proj-epoch", "main", 2)
 	assert.NoError(t, engine.CheckContentModelEpoch(ctx, "proj-epoch", "main", 2))
 	assert.NoError(t, engine.CheckContentModelEpoch(ctx, "proj-epoch", "main", 5))
 }
@@ -80,24 +72,31 @@ func TestContentModelEpoch_TheSameGenerationPasses(t *testing.T) {
 // Recording never lowers the mark. A forced downgrade writes what it writes,
 // but the stream still holds what the richer producer wrote for everything that
 // push did not touch — so the guard stays in force for the next one.
-func TestRecordContentModelEpoch_NeverLowersTheMark(t *testing.T) {
+func TestContentModelEpoch_TheMarkIsNeverLowered(t *testing.T) {
 	engine, cs := newTestDiffEngine(t)
 	seedProject(t, cs, "proj-epoch")
-	seedStream(t, cs, "proj-epoch", "main")
 	ctx := t.Context()
 
-	require.NoError(t, engine.RecordContentModelEpoch(ctx, "proj-epoch", "main", 3))
-	require.NoError(t, engine.RecordContentModelEpoch(ctx, "proj-epoch", "main", 1))
+	hold(t, cs, "proj-epoch", "main", 3)
+	hold(t, cs, "proj-epoch", "main", 1)
 
 	assert.Error(t, engine.CheckContentModelEpoch(ctx, "proj-epoch", "main", 2))
 }
 
-// A stream the store does not hold yet holds no content either, so recording is
-// a no-op rather than an error that would fail a committed push.
-func TestRecordContentModelEpoch_AnUnknownStreamIsNotAnError(t *testing.T) {
+// The first push to a new stream starts from what main holds, so it is judged by
+// main's mark. From then on the stream has its own.
+func TestContentModelEpoch_ANewStreamStartsFromMain(t *testing.T) {
 	engine, cs := newTestDiffEngine(t)
 	seedProject(t, cs, "proj-epoch")
+	ctx := t.Context()
 
-	assert.NoError(t, engine.RecordContentModelEpoch(t.Context(), "proj-epoch", "nope", 2))
-	assert.NoError(t, engine.CheckContentModelEpoch(t.Context(), "proj-epoch", "nope", 1))
+	require.NoError(t, engine.CheckContentModelEpoch(ctx, "proj-epoch", "feature", 0), "main holds nothing yet")
+	hold(t, cs, "proj-epoch", "main", 2)
+	require.Error(t, engine.CheckContentModelEpoch(ctx, "proj-epoch", "feature", 1))
+	require.NoError(t, engine.CheckContentModelEpoch(ctx, "proj-epoch", "feature", 2))
+
+	require.NoError(t, cs.CreateStream(ctx, &platstore.Stream{ProjectID: "proj-epoch", Name: "feature", Parent: "main"}))
+	hold(t, cs, "proj-epoch", "main", 3)
+	require.Error(t, engine.CheckContentModelEpoch(ctx, "proj-epoch", "feature", 1), "it holds what main held")
+	require.NoError(t, engine.CheckContentModelEpoch(ctx, "proj-epoch", "feature", 2))
 }

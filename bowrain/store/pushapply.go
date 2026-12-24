@@ -290,6 +290,11 @@ func (a pushApply) HoldStream(ctx context.Context, projectID, stream string) err
 	return a.hold(ctx, projectID, stream)
 }
 
+// RaiseContentModel records the content model of what the push stored.
+func (a pushApply) RaiseContentModel(ctx context.Context, projectID, stream string, epoch int) error {
+	return raiseContentModel(ctx, a.tx, projectID, stream, epoch)
+}
+
 // ClaimPushApply marks the push job applied on the push's transaction. It
 // reports false when the job was applied by an earlier, committed run.
 func (a pushApply) ClaimPushApply(ctx context.Context, jobID string) (bool, error) {

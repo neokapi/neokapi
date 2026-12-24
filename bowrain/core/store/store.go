@@ -420,6 +420,10 @@ type PushApplier interface {
 	// lock included, so two pushes to one stream never wait on each other in
 	// opposite orders.
 	HoldStream(ctx context.Context, projectID, stream string) error
+	// RaiseContentModel records that the stream holds content of the content
+	// model epoch (core/venue.ContentModelEpoch). A stream that holds content
+	// of a higher one keeps its mark: the push left what it did not name.
+	RaiseContentModel(ctx context.Context, projectID, stream string, epoch int) error
 	RecordPushApply(ctx context.Context, jobID string, record []byte) error
 
 	// The identity verbs. A push declares a tree, and the document each entry

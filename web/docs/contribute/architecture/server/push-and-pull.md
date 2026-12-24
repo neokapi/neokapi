@@ -283,9 +283,10 @@ happens before any upload. A rejection at init carries a stable code in its
 than on the sentence.
 
 - **The content model is older** (`content_model_newer`, 409). A stream
-  records the highest content-model epoch it has received and rejects a
-  producer with a lower epoch. An older kapi therefore cannot flatten content
-  a newer one wrote. `kapi push --force` sends an explicit downgrade.
+  records the highest content-model epoch of the content it stores and rejects
+  a producer with a lower epoch. An older kapi therefore cannot flatten content
+  a newer one wrote. The first push to a new stream is compared with main,
+  which the stream starts from. `kapi push --force` sends an explicit downgrade.
 - **The source language differs** from the project's
   (`source_language_mismatch`, 409).
 - **The stream does not take this kind of push** (`preview_target`,

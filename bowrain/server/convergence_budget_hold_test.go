@@ -152,7 +152,6 @@ func TestHold_CreditsRunOutPartwayThroughAJob(t *testing.T) {
 	}
 	require.NoError(t, h.cs.CreateProject(ctx, p))
 	require.NoError(t, EnsureDefaultCollection(ctx, h.cs, p.ID))
-	require.NoError(t, EnsureMainStream(ctx, h.cs, p.ID))
 	require.NoError(t, h.cs.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: "c.json", Format: "json", ItemType: "file"}))
 	blocks := make([]*model.Block, 0, total)
 	for i := range total {

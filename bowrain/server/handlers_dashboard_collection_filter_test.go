@@ -37,7 +37,6 @@ func seedFilterProject(t *testing.T, cs platstore.ContentStore, workspaceID stri
 		Properties:            map[string]string{},
 	}
 	require.NoError(t, cs.CreateProject(ctx, proj))
-	require.NoError(t, EnsureMainStream(ctx, cs, proj.ID))
 
 	for _, c := range []struct{ id, name string }{{"col-app", "App"}, {"col-docs", "Docs"}} {
 		require.NoError(t, cs.CreateCollection(ctx, &platstore.Collection{
