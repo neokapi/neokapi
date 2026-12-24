@@ -311,7 +311,7 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 		}
 		target.Blocks = contentBlockCount(blocks)
 		if target.Blocks == 0 {
-			target.NoContent = []check.NoContentFile{noContentFile(in.File, in.File, len(blocks) > 0)}
+			target.NoContent = []check.NoContentFile{noContentFile(ctx, in.File, in.File, len(blocks) > 0)}
 		}
 		// A translated rendering holds no comment layer, so its blocks sit at
 		// the source file's own point.
@@ -347,7 +347,7 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 		target.Blocks = contentBlockCount(blocks)
 		name, _ := opts.formats.forFile(a, in.File)
 		if target.Blocks == 0 && !a.readsCommentsAlone(ctx, in.File, name, false) {
-			target.NoContent = []check.NoContentFile{noContentFile(in.File, in.File, len(blocks) > 0)}
+			target.NoContent = []check.NoContentFile{noContentFile(ctx, in.File, in.File, len(blocks) > 0)}
 		}
 		diags = fileDiags
 		// A bilingual file carries its translations, which `kapi check`

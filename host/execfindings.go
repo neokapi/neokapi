@@ -87,7 +87,7 @@ type findingsCollector struct {
 }
 
 // Collect reads the findings off each block in one document's output parts.
-func (c *findingsCollector) Collect(_ context.Context, item *flow.Item, parts []*model.Part) error {
+func (c *findingsCollector) Collect(ctx context.Context, item *flow.Item, parts []*model.Part) error {
 	file := ""
 	if item != nil && item.Input != nil {
 		file = DisplayName(item.Input.URI)
@@ -137,7 +137,7 @@ func (c *findingsCollector) Collect(_ context.Context, item *flow.Item, parts []
 	defer c.mu.Unlock()
 	c.blocks += blocks
 	if blocks == 0 && file != "" {
-		c.noContent = append(c.noContent, noContentFile(item.Input.URI, file, properties > 0))
+		c.noContent = append(c.noContent, noContentFile(ctx, item.Input.URI, file, properties > 0))
 	}
 	c.translated += translated
 	c.diags = append(c.diags, diags...)

@@ -196,6 +196,49 @@ func TestProjectCheck_NamesFilesWithNoContent(t *testing.T) {
 	assert.Contains(t, text.String(), "  no content: docs/pictures.docx holds no text kapi can read, only properties such as its title\n")
 }
 
+// The read says whether a file was empty. What becomes of the file afterwards
+// changes nothing in the report.
+func TestNoContent_TheReadSaysWhetherAFileWasEmpty(t *testing.T) {
+	dir := contentFiles(t)
+	app := &App{SourceLang: "en"}
+	app.InitRegistries()
+	for file, after := range map[string]string{"empty.txt": "Our partners help.\n", "data.json": ""} {
+		ctx := observeEmptyReads(t.Context())
+		blocks, err := app.readBlocksAs(ctx, "", file, "", nil, "en")
+		require.NoError(t, err)
+		require.Empty(t, blocks)
+		writeCheckInput(t, dir, file, after)
+		assert.Equal(t, check.NoContentFile{Path: file, Empty: file == "empty.txt"}, noContentFile(ctx, file, file, false))
+	}
+}
+
+// A project check leaves out a link that leads out of the project, and says
+// nothing about the file behind it. A person can name the link on the command
+// line, and then kapi reads the file and says what it found.
+func TestNoContent_ALinkOutOfTheProject(t *testing.T) {
+	root := contentProject(t, "a.txt", "data.json")
+	outside := writeCheckInput(t, t.TempDir(), "outside.txt", "")
+	link := filepath.Join(root, "docs", "away.txt")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("this system makes no links: %v", err)
+	}
+	want := []check.NoContentFile{{Path: "docs/data.json"}}
+
+	report, _, code, err := bareRun(t, root, nil)
+	require.NoError(t, err)
+	assert.Equal(t, ExitOK, code)
+	assert.Equal(t, want, report.Target.NoContent)
+
+	out, _, code, err := shipRun(t, root, nil)
+	require.NoError(t, err)
+	assert.Equal(t, ExitOK, code)
+	assert.Equal(t, want, out.noContent())
+
+	report, _, code, _ = bareRun(t, root, []string{filepath.Join("docs", "away.txt")})
+	assert.Equal(t, ExitNotRun, code)
+	assert.Equal(t, []check.NoContentFile{{Path: "docs/away.txt", Empty: true}}, report.Target.NoContent)
+}
+
 func TestProjectCheck_OfFilesWithNoContentDidNotRun(t *testing.T) {
 	root := contentProject(t, "pictures.docx")
 	report, _, code, err := bareRun(t, root, nil)

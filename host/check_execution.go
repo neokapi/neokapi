@@ -107,9 +107,10 @@ func withPluginLedger(ctx context.Context, ledger *pluginLedger) context.Context
 }
 
 // observePlugins returns ctx carrying a fresh ledger: the start of one check
-// operation, whose record names the plugins reached from here on.
+// operation, whose record names the plugins reached from here on, and whose
+// report says which files were empty (observeEmptyReads).
 func observePlugins(ctx context.Context) context.Context {
-	return withPluginLedger(ctx, newPluginLedger())
+	return withPluginLedger(observeEmptyReads(ctx), newPluginLedger())
 }
 
 // pluginLedgerFrom returns the ledger ctx carries, or nil, which records

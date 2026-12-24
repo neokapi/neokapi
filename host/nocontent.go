@@ -2,7 +2,7 @@ package host
 
 import (
 	"context"
-	"os"
+	"sync"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
@@ -34,10 +34,51 @@ func (a *App) readsCommentsAlone(ctx context.Context, file, format string, decla
 	return ok
 }
 
-// noContentFile describes a file that was read and holds no content block. The
-// report names it by display. properties says that it holds document
+// noContentFile describes a file read under ctx that holds no content block.
+// The report names it by display. properties says that it holds document
 // properties.
-func noContentFile(path, display string, properties bool) check.NoContentFile {
-	info, err := os.Stat(path)
-	return check.NoContentFile{Path: display, Empty: err == nil && info.Size() == 0, Properties: properties}
+func noContentFile(ctx context.Context, path, display string, properties bool) check.NoContentFile {
+	return check.NoContentFile{Path: display, Empty: emptyReadsFrom(ctx).has(path), Properties: properties}
+}
+
+// emptyReads are the files one operation read and found no byte in. The read
+// notes the file while it has the content in hand, so a report says what was
+// read, whatever becomes of the file afterwards. An empty file is never served
+// from a cache: neither the document cache nor the check cache records it.
+type emptyReads struct {
+	mu    sync.Mutex
+	paths map[string]bool
+}
+
+type emptyReadsKey struct{}
+
+// observeEmptyReads returns ctx carrying a fresh record: the start of one
+// operation.
+func observeEmptyReads(ctx context.Context) context.Context {
+	return context.WithValue(ctx, emptyReadsKey{}, &emptyReads{paths: map[string]bool{}})
+}
+
+// emptyReadsFrom returns the record ctx carries, or nil, which records nothing.
+func emptyReadsFrom(ctx context.Context) *emptyReads {
+	r, _ := ctx.Value(emptyReadsKey{}).(*emptyReads)
+	return r
+}
+
+// read notes that the operation read path and found content in it.
+func (r *emptyReads) read(path string, content []byte) {
+	if r == nil || len(content) > 0 {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.paths[path] = true
+}
+
+func (r *emptyReads) has(path string) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.paths[path]
 }

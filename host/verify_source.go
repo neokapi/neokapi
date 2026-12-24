@@ -157,7 +157,7 @@ func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit,
 	gate.Execution.Timings.ExtractionMS += execution.Timings.ExtractionMS
 	gate.Execution.Timings.ContextMS += execution.Timings.ContextMS
 	gate.Execution.Timings.TotalMS += elapsedMS(execution.started)
-	gate.Coverage.read(u.SourcePath, u.DisplayPath, blocks, a.readsCommentsAlone(ctx, u.SourcePath, format, u.OnlyComments))
+	gate.Coverage.read(ctx, u.SourcePath, u.DisplayPath, blocks, a.readsCommentsAlone(ctx, u.SourcePath, format, u.OnlyComments))
 	gate.Coverage.Blocks += contentBlockCount(blocks)
 	for _, run := range execution.Analyzers {
 		if run.Status != check.AnalyzerInvalid {
@@ -196,7 +196,7 @@ func (a *App) verifySourceTerminology(ctx context.Context, vocab *checkTerms, u 
 	if err != nil {
 		return true, err
 	}
-	gate.Coverage.read(u.SourcePath, u.DisplayPath, blocks, a.readsCommentsAlone(ctx, u.SourcePath, format, u.OnlyComments))
+	gate.Coverage.read(ctx, u.SourcePath, u.DisplayPath, blocks, a.readsCommentsAlone(ctx, u.SourcePath, format, u.OnlyComments))
 	for _, group := range (checkRunOptions{}).govern(g).pointGroups(blocks, blocks) {
 		if group.at.terms == nil {
 			continue

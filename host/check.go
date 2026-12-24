@@ -574,7 +574,7 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 		}
 		totalBlocks = contentBlockCount(blocks)
 		if totalBlocks == 0 {
-			target.NoContent = append(target.NoContent, noContentFile(sourcePath, DisplayName(sourcePath), len(blocks) > 0))
+			target.NoContent = append(target.NoContent, noContentFile(ctx, sourcePath, DisplayName(sourcePath), len(blocks) > 0))
 		}
 		target.File = sourcePath
 		fileDiags, ferr := a.collectFileDiagnostics(ctx, blocks, sourcePath, opts)
@@ -719,7 +719,7 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 				if req.project != nil {
 					name = req.project.unreadName(file)
 				}
-				target.NoContent = append(target.NoContent, noContentFile(file, name, hasContent))
+				target.NoContent = append(target.NoContent, noContentFile(ctx, file, name, hasContent))
 			}
 			diags = append(diags, r.diags...)
 			for _, t := range r.carried {

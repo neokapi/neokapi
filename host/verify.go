@@ -102,12 +102,12 @@ type verifyCoverage struct {
 // read counts a file the gate read, and names it when it holds no content.
 // commentsAlone says that the gate reads the file for its comments and nothing
 // else (App.readsCommentsAlone).
-func (c *verifyCoverage) read(path, display string, blocks []*model.Block, commentsAlone bool) {
+func (c *verifyCoverage) read(ctx context.Context, path, display string, blocks []*model.Block, commentsAlone bool) {
 	c.Files++
 	if commentsAlone || contentBlockCount(blocks) > 0 || slices.ContainsFunc(c.NoContent, func(f check.NoContentFile) bool { return f.Path == display }) {
 		return
 	}
-	c.NoContent = append(c.NoContent, noContentFile(path, display, len(blocks) > 0))
+	c.NoContent = append(c.NoContent, noContentFile(ctx, path, display, len(blocks) > 0))
 }
 
 // verifySummary carries the aggregate counts for a verify run.
@@ -1046,7 +1046,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 		// Set only once a file has been read, so a gate that read nothing is
 		// never reported as one that scored content.
 		governed = true
-		gate.Coverage.read(f, display, blocks, a.readsCommentsAlone(ctx, f, fmtName, formats.commentsOnly(f)))
+		gate.Coverage.read(ctx, f, display, blocks, a.readsCommentsAlone(ctx, f, fmtName, formats.commentsOnly(f)))
 		for _, group := range (checkRunOptions{}).govern(g).pointGroups(blocks, blocks) {
 			if group.at.profile == nil {
 				continue
@@ -1652,7 +1652,7 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 			// noise.
 			continue
 		}
-		gate.Coverage.read(u.SourcePath, u.DisplayPath, blocks, false)
+		gate.Coverage.read(ctx, u.SourcePath, u.DisplayPath, blocks, false)
 		gate.Coverage.Blocks += contentBlockCount(blocks)
 		cfg := &coretools.TermCheckConfig{
 			TermRules:    rules,
@@ -1876,7 +1876,7 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 			continue
 		}
 
-		gate.Coverage.read(u.SourcePath, u.DisplayPath, blocks, false)
+		gate.Coverage.read(ctx, u.SourcePath, u.DisplayPath, blocks, false)
 		gate.Coverage.Blocks += contentBlockCount(blocks)
 		cfg := coretools.NewRuleCheckConfig(model.LocaleID(u.Locale))
 		// Check placeholder integrity so the checks gate flags dropped placeholders
@@ -2270,6 +2270,7 @@ func (a *App) recordAndCollectBlocks(ctx context.Context, root, path, fmtName st
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", termtext.Path(path), err)
 	}
+	emptyReadsFrom(ctx).read(path, content)
 	doc := &model.RawDocument{
 		URI:          path,
 		SourceLocale: model.LocaleID(sourceLang),
@@ -2373,6 +2374,7 @@ func (a *App) readBlocksValidated(ctx context.Context, root, path, fmtName strin
 	if err != nil {
 		return nil, nil, fmt.Errorf("read %s: %w", termtext.Path(path), err)
 	}
+	emptyReadsFrom(ctx).read(path, content)
 	declaredEnc := a.InputEncoding()
 
 	// Format-agnostic encoding diagnostics (invalid UTF-8, declared-vs-detected
