@@ -310,7 +310,13 @@ export const readConflict =
     return {
       schema: "kapi.passage/v1",
       ref: { ...ref, block: conflictPlace.block },
-      document: { doc, title: "Billing", format: "html", language: "en-US" },
+      document: {
+        doc,
+        title: "Billing",
+        format: "html",
+        language: "en-US",
+        owner: { kind: "repository", name: "acme/billing" },
+      },
       container: { kind: "section", title: "Your invoices", more_before: true, more_after: true },
       units: [
         unit("u-title", "heading", [{ text: "Your invoices" }]),

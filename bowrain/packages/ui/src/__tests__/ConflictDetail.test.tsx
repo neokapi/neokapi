@@ -77,6 +77,7 @@ describe("a text that changed in Bowrain and in the file", () => {
     expect(screen.getByText("Maria Lind")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Your invoices" })).toBeInTheDocument();
     expect(read).toHaveBeenCalledWith(expect.objectContaining({ ref: conflictPlace }));
+    expect(screen.getByText("Edited in acme/billing")).toBeInTheDocument();
   });
 
   it("names the variable and the page of a link that changed", () => {

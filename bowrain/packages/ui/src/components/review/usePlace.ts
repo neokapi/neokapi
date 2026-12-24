@@ -1,12 +1,15 @@
 import { useCallback, useState } from "react";
+import type { Passage, PassageOwner } from "@neokapi/contract-types";
 import type { PassageRead } from "@neokapi/ui-primitives/passage";
 
 /**
  * Reads the place of one wording: another wording is another function, which
- * reads it again. `placeRead` says whether the document showed the text.
+ * reads it again. `placeRead` says whether the document showed the text, and
+ * `owner` who edits the document's original, where that is not Bowrain.
  */
 export function usePlace(read: PassageRead, revision: string) {
   const [placeRead, setPlaceRead] = useState<"read" | "failed">();
+  const [owner, setOwner] = useState<PassageOwner>();
   const readPlace = useCallback<PassageRead>(
     async (request) => {
       try {
@@ -20,6 +23,9 @@ export function usePlace(read: PassageRead, revision: string) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
     [read, revision],
   );
-  const onPlaceRead = useCallback(() => setPlaceRead("read"), []);
-  return { readPlace, placeRead, onPlaceRead };
+  const onPlaceRead = useCallback(({ document }: Passage) => {
+    setPlaceRead("read");
+    setOwner(document.owner);
+  }, []);
+  return { readPlace, placeRead, onPlaceRead, owner };
 }

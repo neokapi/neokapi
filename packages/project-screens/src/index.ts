@@ -43,6 +43,7 @@ export { FilesList, type FilesListProps } from "./FilesList";
 export { DocumentChecks, type DocumentChecksProps, type FixAll } from "./DocumentChecks";
 export {
   canSuggest,
+  ownerLine,
   useDocumentText,
   type DocumentText,
   type DocumentTextPort,

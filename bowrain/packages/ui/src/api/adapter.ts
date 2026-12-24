@@ -678,12 +678,15 @@ export interface ApiAdapter {
    * Resolves with the result (kapi.change-result/v1) whether the change set
    * landed or was refused; a stale refusal carries the edition as it now
    * stands. Rejects only when the request got no result.
+   *
+   * `requestId` is the id the server relays the change's events with.
    */
   applyChanges(
     workspaceSlug: string,
     projectId: string,
     set: ContentChangeSet,
     stream?: string,
+    requestId?: string,
   ): Promise<ChangeResult>;
   /**
    * Propose a change set of the source to somebody who may edit it (POST
@@ -695,6 +698,7 @@ export interface ApiAdapter {
     projectId: string,
     set: ContentChangeSet,
     stream?: string,
+    requestId?: string,
   ): Promise<ProposedChanges>;
   /**
    * Ask for a draft of one block in one language (POST

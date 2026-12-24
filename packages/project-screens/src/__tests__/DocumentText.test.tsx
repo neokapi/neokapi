@@ -7,6 +7,7 @@ import type {
   ChangeSet,
   Passage,
   PassageAccess,
+  PassageText,
   PassageUnit,
 } from "@neokapi/contract-types";
 import { PassageView, type PlaceText } from "@neokapi/ui-primitives/passage";
@@ -306,7 +307,7 @@ describe("deciding a translation in its document", () => {
 
   it("offers a new draft of a rejected translation, and to approve it after all", async () => {
     const rejected = { ...paragraph.edition!, status: "draft", waiting: false, rejected: true };
-    const draft = vi.fn(async () => {});
+    const draft = vi.fn(async () => undefined);
     const { show } = open(
       passageOf({ edition: rejected }, {}, "nb"),
       { ...all, draft: true },
@@ -333,13 +334,37 @@ describe("deciding a translation in its document", () => {
     const none = passageOf({ edition: { rev: "absent", runs: [] } }, {}, "nb");
     open(none, { ...all, draft: true }, { draft });
     await press("Draft with AI");
-    expect(await screen.findByText("No draft was asked for")).toBeTruthy();
+    expect(await screen.findByText("No draft was written")).toBeTruthy();
     expect(screen.getByText("drafting is off for stream pr/1")).toBeTruthy();
     expect(button("Draft with AI")).toBeTruthy();
   });
 
+  it("keeps what came of a draft with its text, wherever the reader is by then", async () => {
+    let end: { resolve: (text: PassageText) => void; reject: (why: Error) => void };
+    const draft = () =>
+      new Promise<PassageText>((resolve, reject) => {
+        end = { resolve, reject };
+      });
+    const rejected = { ...paragraph.edition!, waiting: false, rejected: true };
+    const here = passageOf({ edition: rejected }, {}, "nb");
+    const { show } = open(here, { ...all, draft: true }, { draft });
+    await press("Draft again");
+    show(passageOf({ edition: rejected }, {}, "de"));
+    expect(screen.queryByText("Draft requested")).toBeNull();
+    await act(async () => end.reject(new Error("The provider did not answer")));
+    expect(screen.queryByText("No draft was written")).toBeNull();
+    show(here);
+    expect(screen.getByText("The provider did not answer")).toBeTruthy();
+
+    await press("Draft again");
+    expect(screen.queryByText("No draft was written")).toBeNull();
+    await act(async () => end.resolve(rejected));
+    expect(screen.getByText("The new draft says the same")).toBeTruthy();
+    expect(button("Draft again")).toBeTruthy();
+  });
+
   it("offers no draft of a translation that is up to date", () => {
-    open(norwegian, { ...all, draft: true }, { draft: vi.fn(async () => {}) });
+    open(norwegian, { ...all, draft: true }, { draft: vi.fn(async () => undefined) });
     expect(button("Draft again")).toBeNull();
   });
 

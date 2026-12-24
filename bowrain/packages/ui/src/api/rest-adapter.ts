@@ -351,6 +351,10 @@ function httpError(resp: Response, body: string): Error {
   return apiErrorFromResponse(resp.status, body, resp.headers.get("X-Request-ID"));
 }
 
+/** Names a request, so that its sender knows the events the server relays about it. */
+const requestIdHeader = (id: string | undefined): Record<string, string> =>
+  id ? { "X-Request-ID": id } : {};
+
 /** Whether a response body is a change result (kapi.change-result/v1). */
 function isChangeResult(body: unknown): body is ChangeResult {
   return (
@@ -1541,6 +1545,7 @@ export class RestApiAdapter implements ApiAdapter {
     projectId: string,
     set: ContentChangeSet,
     stream?: string,
+    requestId?: string,
   ): Promise<ChangeResult> {
     // POST /:ws/projects/:id/streams/:stream/changes. A refused change set is
     // answered with the status its refusal maps to (409 stale, 403, 422, …) and
@@ -1548,7 +1553,7 @@ export class RestApiAdapter implements ApiAdapter {
     try {
       return await this.fetchJSON<ChangeResult>(
         `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/changes`,
-        { method: "POST", body: JSON.stringify(set) },
+        { method: "POST", body: JSON.stringify(set), headers: requestIdHeader(requestId) },
       );
     } catch (err) {
       if (err instanceof ApiError && isChangeResult(err.body)) return err.body;
@@ -1561,10 +1566,11 @@ export class RestApiAdapter implements ApiAdapter {
     projectId: string,
     set: ContentChangeSet,
     stream?: string,
+    requestId?: string,
   ): Promise<ProposedChanges> {
     return this.fetchJSON(
       `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/changes/propose`,
-      { method: "POST", body: JSON.stringify(set) },
+      { method: "POST", body: JSON.stringify(set), headers: requestIdHeader(requestId) },
     );
   }
 
