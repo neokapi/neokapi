@@ -14,6 +14,8 @@ The web app has four places, **Home**, **Review**, **Content** and **Context**, 
 
 **Settings** has five tabs, **General**, **People**, **Connections**, **Automations** and **Billing**, for the workspace or for the project you picked. Under **People**, an owner or admin gives a member another role or removes them. ([#5037](https://github.com/neokapi/neokapi/pull/5037))
 
+The activity list says what happened in sentences, in the language of your interface, and names the project of each row: "2 German translations fail a check". 1.4.0 showed an English line from the server, such as "quality gate checks failed for de". ([#5122](https://github.com/neokapi/neokapi/pull/5122))
+
 A bell shows what is new for you, such as a task, a review request or a mention, and each item opens the page it is about. ([#5015](https://github.com/neokapi/neokapi/pull/5015))
 
 ### See the content and why a rule applies
@@ -175,6 +177,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - An approval counts for the wording, file and variant it was made on. ([#4685](https://github.com/neokapi/neokapi/pull/4685), [#4686](https://github.com/neokapi/neokapi/pull/4686))
 - A canceled run stops, and the next one takes up what it left. ([#4862](https://github.com/neokapi/neokapi/pull/4862))
 - A run reports what it drafted with AI, what it recycled and what was there already. ([#4813](https://github.com/neokapi/neokapi/pull/4813))
+- Files translated into several languages at once keep the voice score and the translation candidates of every language. Before, two languages drafted at the same time could lose both, and an approved translation could be drafted again without need. ([#5121](https://github.com/neokapi/neokapi/pull/5121))
 - A pause that an AI provider asks for holds back that provider's key only. ([#4811](https://github.com/neokapi/neokapi/pull/4811))
 
 **Connectors**
