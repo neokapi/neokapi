@@ -1260,8 +1260,9 @@ export class ReaderFindingDTO {
         }
         if (!("fixable" in $$source)) {
             /**
-             * Fixable says the finding carries a fix, and Fix is that fix: the
-             * operation of a change set (kapi.change/v1) that writes it.
+             * Fixable says the check knows a fix. Fix is the operation of a change set
+             * (kapi.change/v1) that writes it. It is absent where the file cannot be
+             * edited, such as on a server that receives it from a checkout.
              * @member
              * @type {boolean}
              */
