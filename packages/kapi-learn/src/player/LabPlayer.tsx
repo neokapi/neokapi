@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { FolderOpen, RotateCcw, Share2 } from "lucide-react";
+import StorageNotice from "@neokapi/kapi-playground/StorageNotice";
+import { usePluginManager } from "@neokapi/kapi-playground/plugins";
 import { isBooted } from "@neokapi/kapi-playground/runtime";
 import type { Lab, SampleInfo, Series } from "../curriculum/types.ts";
 import type { LabLink } from "../deeplink.ts";
@@ -71,6 +73,7 @@ export default function LabPlayer({
   const chapter = lab.chapters[session.current];
   const ready = session.status === "ready" || session.status === "running";
   const warm = typeof window !== "undefined" && isBooted();
+  const { storage } = usePluginManager().state.engine;
   const atEnd = !playground && session.executed >= lab.chapters.length;
 
   // The files pane opens itself when a chapter points at a file.
@@ -201,6 +204,8 @@ export default function LabPlayer({
           </div>
         </div>
       </header>
+
+      {ready && <StorageNotice storage={storage} className="kl-storage" />}
 
       {lens && (
         <StageFrame expandable={ready} className="kl-stage--lens" label={lens.label}>

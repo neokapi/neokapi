@@ -129,6 +129,19 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   pool's directory. The pool grows between calls, because growing it waits on
   the file system. It keeps spare slots for the databases and journals that a
   call creates.
+- **When the pool does not open.** The tab runs in memory with
+  `reason: "failed"`, and lets go of the lock and the pool's files, so another
+  tab can try. An error leaves the Worker running. A browser can also leave a
+  request for one of the pool's files without an answer; Chrome does so at times
+  in a new profile. Opening the pool takes three steps: checking its files,
+  installing it and reserving spare files. The browser has five seconds for all
+  its answers together (`ANSWER_LIMIT_MS` in `packages/engine/src/storage.ts`).
+  With the waits for another tab, a start therefore takes at most ten seconds
+  longer. After the limit, the Worker sends `no-answer`. The page stops the
+  Worker, because only its end cancels the request, and starts another one in
+  memory. The new Worker fetches the engine again. The labs and the playground
+  then say that the workspace could not be opened this time. The saved workspace
+  is unchanged.
 - **Handing the workspace over.** `runtime.takeOver()` moves the workspace to
   the tab that calls it. The calls in flight finish first. The facade then
   starts a second Worker that requests the lock with `steal: true`. Stealing

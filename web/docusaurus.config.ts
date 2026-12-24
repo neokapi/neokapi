@@ -1447,9 +1447,10 @@ const config: Config = {
           ],
         },
         {
-          // Neokapi WebAssembly Lab status widget — engine + plugin state for
-          // this browser tab, with explicit per-plugin Download (custom type
-          // registered in src/theme/NavbarItem/ComponentTypes.tsx).
+          // What kapi has running in this browser tab: its state, where files
+          // are kept, and the plugins. Renders nothing until something has
+          // started (custom type registered in
+          // src/theme/NavbarItem/ComponentTypes.tsx).
           type: "custom-kapiStatus",
           position: "right",
         },
