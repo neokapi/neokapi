@@ -8,6 +8,7 @@ export {
     Diagnostic,
     Finding,
     Location,
+    NoContentFile,
     Point,
     Summary,
     Target,

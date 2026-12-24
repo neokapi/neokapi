@@ -466,7 +466,8 @@ func fileDigestIn(dir, p string) string {
 }
 
 // OpenDocument returns a streaming reader for a fresh cached document, or nil on
-// a miss. Implements flow.PartCache.
+// a miss. An empty file is always a miss, so the read itself finds it empty
+// (emptyReads). Implements flow.PartCache.
 func (c *docCache) OpenDocument(path, configKey string) flow.CachedDocument {
 	f, st, err := c.openSource(path)
 	if err != nil {
@@ -474,7 +475,7 @@ func (c *docCache) OpenDocument(path, configKey string) flow.CachedDocument {
 	}
 	row, found := c.lookup(path, configKey, f, st)
 	_ = f.Close()
-	if !found {
+	if !found || st.Size() == 0 {
 		return nil
 	}
 	return c.recorded(row)
@@ -554,11 +555,16 @@ func (c *docCache) RecordDocument(path, configKey, formatName string) flow.Docum
 	return rec
 }
 
-// newRecorder builds a docRecorder for a fresh parse, or nil on setup failure.
+// newRecorder builds a docRecorder for a fresh parse, or nil on setup failure
+// and for an empty file, which OpenDocument never serves.
 func (c *docCache) newRecorder(path, configKey, formatName string) *docRecorder {
 	key := buildKey(configKey)
 	f, st, err := c.openSource(path)
 	if err != nil {
+		return nil
+	}
+	if st.Size() == 0 {
+		_ = f.Close()
 		return nil
 	}
 	hash, err := hashOpen(f)

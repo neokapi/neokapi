@@ -23,8 +23,30 @@ func IsMetadata(b *model.Block) bool {
 	case "drawing-name", "drawing-descr", "drawing-title":
 		return true
 	}
-	// Office names the core properties part docProps/core.xml, and the .NET
-	// packaging library gives it a name of its own ending in .psmdcp.
-	part := b.Properties["partPath"]
-	return part == "docProps/core.xml" || strings.HasSuffix(part, ".psmdcp")
+	return isPropertiesPart(b.Properties["partPath"])
+}
+
+// isPropertiesPart reports whether a package keeps its document properties in
+// the part. Office names it docProps/core.xml, the .NET packaging library gives
+// it a name of its own ending in .psmdcp, and OpenDocument names it meta.xml.
+func isPropertiesPart(part string) bool {
+	return strings.EqualFold(part, "docProps/core.xml") || strings.HasSuffix(part, ".psmdcp") || part == "meta.xml"
+}
+
+// IsDocumentProperty reports whether a block holds something recorded about a
+// document and not text in it: the title, author and keywords an Office or
+// OpenDocument file or an EPUB book carries, or the name an application gave a
+// drawing ("Picture 1"). The text a person wrote for a drawing, its alt text,
+// is content.
+//
+// A document of such blocks alone holds no content: a check of it checked
+// nothing a reader of the document sees.
+func IsDocumentProperty(b *model.Block) bool {
+	if strings.HasPrefix(b.Properties["epub.context"], "dc:") {
+		return true
+	}
+	if b.Properties["element"] == "drawing-name" {
+		return b.Type == "property"
+	}
+	return isPropertiesPart(b.Properties["partPath"])
 }

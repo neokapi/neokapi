@@ -27,12 +27,10 @@ import (
 // language value out as a typed SkeletonLang entry; the surrounding bytes
 // (including the closing quote and any other attributes such as w:eastAsia)
 // are preserved verbatim. The value character class excludes both quote
-// characters so the match cannot cross an attribute boundary. This is the
-// structural successor to the retired write-side rewriteWMLLangVal regex —
-// it targets only `<w:themeFontLang>`'s w:val because that is the only
-// language declaration that survives into a settings part (run-property
-// `<w:lang>` is stripped by stripWMLSkippableElements before it could be
-// retargeted).
+// characters so the match cannot cross an attribute boundary. It
+// targets only `<w:themeFontLang>`'s w:val because that is the only language
+// declaration that survives into a settings part (run-property `<w:lang>` is
+// stripped by stripWMLSkippableElements before it could be retargeted).
 var wmlThemeFontLangValRE = regexp.MustCompile(
 	`(<w:themeFontLang\b[^>]*?\bw:val=["'])([^"']*)`,
 )
@@ -103,7 +101,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		locale = model.LocaleEnglish
 	}
 
-	// Entries are read straight out of the container — from the file handle
+	// Entries are read straight out of the container: from the file handle
 	// when the caller gave us one, otherwise from a single buffered copy. Both
 	// the container size and the zip limits (entry count, declared sizes,
 	// inflate ratio) are checked before any entry is read; per-entry reads are
@@ -175,7 +173,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// Native is faithful: source rPr is preserved inline and the writer
 	// does no style synthesis (Word Style Optimisation was removed). The
 	// reader therefore does NOT resolve the style chain to subtract
-	// style-inherited formatting — every run's direct rPr travels through
+	// style-inherited formatting: every run's direct rPr travels through
 	// to the writer via the per-run rPr sidecar. styles stays nil; the
 	// wmlParser handles a nil styleMap (no subtraction). The styleMap /
 	// parseStyles machinery is retained for the parity comparator's
@@ -249,8 +247,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		}
 
 		// emitData emits a non-translatable Data part carrying contextual text
-		// (PPTX/XLSX comment bodies, #928). The Data part is purely informational
-		// — it carries no skeleton ref, so the writer ignores it and the comment
+		// (PPTX/XLSX comment bodies, #928). The Data part is purely informational:
+		// it carries no skeleton ref, so the writer ignores it and the comment
 		// part round-trips verbatim (PPTX) or via verbatim copy (XLSX). Gated by
 		// the caller behind ExtractNonTranslatableContent so the flag-off part
 		// stream stays byte-identical for parity.
@@ -281,7 +279,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			// Chart and SmartArt diagram parts are DrawingML, not
 			// WordprocessingML. Their text-bearing leaves are <a:p>
 			// paragraphs (chart titles inside <c:tx><c:rich>; diagram
-			// node text inside <dgm:t>) — the same paragraph shape
+			// node text inside <dgm:t>), the same paragraph shape
 			// PPTX slides use, just without the <txBody> wrapper. We
 			// route them through the dml parser's chart/diagram
 			// dispatch. Mirrors okapi WordDocument.java line 202-203
@@ -328,7 +326,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				// so cross-format writers and core/projection rebuild the grid.
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },
 			}
-			parser.partPlane, parser.partRole = docxPartStructure(partPath)
+			parser.partPlane, parser.partRole = docxPartStructure(info.partTypes[partPath])
 			err = parser.parsePart(partData, partPath, emitBlock, func() {})
 			if err != nil {
 				ch <- model.PartResult{Error: err}
@@ -424,8 +422,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 // emitSettingsLangSkeleton emits a skeleton segment for a WordprocessingML
 // settings part, splicing the `w:val` value of each `<w:themeFontLang>`
 // element out as a typed SkeletonLang entry between verbatim text segments.
-// Everything else in the part — including the element's other attributes
-// (e.g. w:eastAsia) — is preserved byte-for-byte as SkeletonText, so a
+// Everything else in the part, including the element's other attributes
+// (e.g. w:eastAsia), is preserved byte-for-byte as SkeletonText, so a
 // no-retarget round-trip is byte-exact and a retargeting round-trip only
 // substitutes the spliced w:val.
 //
@@ -435,8 +433,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 // their themeFontLang must round-trip unchanged. Mirrors the strict-namespace
 // guard the retired rewriteWMLLangVal regex applied.
 //
-// The part is skipped entirely when it is absent from the ZIP — settings
-// parts that don't exist need no skeleton segment; the writer leaves them to
+// The part is skipped entirely when it is absent from the ZIP. Settings
+// parts that don't exist need no skeleton segment: the writer leaves them to
 // the verbatim ZIP copy path.
 func (r *Reader) emitSettingsLangSkeleton(zr *zip.Reader, partPath string) {
 	zf := zipFileByName(zr, partPath)
@@ -506,10 +504,9 @@ func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *mod
 //
 // The bytes stay in the container: each part carries a deferred accessor that
 // re-opens its zip entry, not a materialized blob. Embedded media is what makes
-// a real .docx large — images and fonts are already compressed and store close
-// to 1:1 — and most consumers never want it, so holding every asset for the
-// duration of the run to serve the few that do was the single largest resident
-// copy in a package read. The content-addressed key still travels with the
+// a real .docx large, because images and fonts are already compressed and store
+// close to 1:1. Most consumers never want it, and holding every asset for the
+// duration of the run would be the largest resident copy in a package read. The content-addressed key still travels with the
 // part, computed by streaming the entry through the digest and discarding the
 // bytes, so asset dedup does not have to materialize anything either.
 func (r *Reader) emitMediaParts(ctx context.Context, ch chan<- model.PartResult, zr *zip.Reader, info *containerInfo) {
@@ -641,7 +638,7 @@ type corePropsParser struct {
 // of `<cp:coreProperties>`. It reads the part with Jericho through
 // OpenXMLContentFilter, which holds a start tag as pending and commits it when
 // the next start tag arrives (ContentFilter.java, handleStartTag case
-// TEXT_UNIT_ELEMENT calling startDelayedTextUnit), and Jericho reports a
+// TEXT_UNIT_ELEMENT calling startDelayedTextUnit). Jericho reports a
 // self-closing element as a StartTag with no EndTag, so in that one position
 // nothing flushes the pending tag. ECMA-376-1 §15.2.12 makes every Dublin
 // Core and cp:* element of the part optional, so both packages are valid; the
@@ -666,7 +663,7 @@ func parseCoreProperties(data []byte, partPath string, blockCounter *int, emitBl
 	// filters/openxml/src/main/resources/net/sf/okapi/filters/openxml/
 	// wordDocPropertiesConfiguration.yml) which lists every TEXTUNIT
 	// element the OpenXMLContentFilter extracts in MSWORDDOCPROPERTIES
-	// mode. The match is on local name (namespace-agnostic) — okapi
+	// mode. The match is on local name (namespace-agnostic): okapi
 	// scopes by qualified name (`cp:contentstatus`, `dc:title`, etc.)
 	// but Word never emits competing local names for these in core.xml.
 	translatableElements := map[string]bool{
@@ -729,8 +726,8 @@ func parseCoreProperties(data []byte, partPath string, blockCounter *int, emitBl
 					p.skelWriteEndElement(d)
 
 					block := model.NewRunsBlock(blockID, []model.Run{{Text: &model.TextRun{Text: text}}})
-					// A core property is named by its element — dc:title,
-					// cp:keywords — which is the key the format gives it.
+					// A core property is named by its element, such as
+					// dc:title: the key the format gives it.
 					block.Name = model.StructuralPath(append(strings.Split(partPath, "/"), currentElement)...)
 					block.Type = "property"
 					block.Properties["partPath"] = partPath
