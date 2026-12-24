@@ -211,6 +211,8 @@ func (s *Server) HandleReviewInbox(c *echo.Context) error {
 			if saved, isSaved := followed[p.ID]; isSaved {
 				locales = keepFollowed(locales, saved)
 				proj.Saved = true
+			} else {
+				locales = followedByDefault(locales)
 			}
 			proj.Followed = append([]string{}, locales...)
 			// The deck counts come from the plan's snapshot. The plan is built
