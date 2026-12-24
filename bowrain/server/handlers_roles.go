@@ -1,52 +1,13 @@
 package server
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
-	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/id"
 )
-
-// requireGrantWithinCaller refuses a role template or role override that would
-// grant a permission the caller does not hold on the workspace. What the
-// caller holds is resolved as the access middleware resolves it: the workspace
-// role with the workspace's override of it, minus the deny rules that reach
-// the caller, narrowed by an API token's scopes. Permissions that cannot be
-// read are a 503, and nothing is granted. It returns errAnswered once it has
-// written a response.
-func (s *Server) requireGrantWithinCaller(c *echo.Context, perms platauth.Permission) error {
-	userID, _ := c.Get("user_id").(string)
-	wsID, _ := c.Get("workspace_id").(string)
-	role, _ := c.Get("workspace_role").(platauth.Role)
-	plan, _ := c.Get("workspace_plan").(string)
-	ctx := c.Request().Context()
-	p, err := s.resolvePrincipal(ctx, requestPrincipal(c, principal.Request{
-		UserID: userID, WorkspaceID: wsID, Role: role, Plan: plan,
-	}))
-	switch {
-	case errors.Is(err, principal.ErrUnreadableScope):
-		_ = c.JSON(http.StatusForbidden, ErrorResponse{
-			Error: "the api token's scopes cannot be read; issue a new token", Code: codeTokenScopesUnreadable,
-		})
-		return errAnswered
-	case principal.Unresolved(err):
-		return permissionsUnavailable(c, err)
-	}
-	held := p.Workspace
-	if err != nil {
-		held = 0 // no standing in the workspace
-	}
-	if !held.Has(perms) {
-		s.emitAuthzDenied(c, perms&^held, "grant_beyond_own")
-		_ = c.JSON(http.StatusForbidden, ErrorResponse{Error: "cannot grant permissions beyond your own"})
-		return errAnswered
-	}
-	return nil
-}
 
 // RoleTemplateRequest is the request body for creating or updating a role template.
 type RoleTemplateRequest struct {
@@ -104,7 +65,7 @@ func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 
 	workspaceID, _ := c.Get("workspace_id").(string)
 	perms := platauth.ParsePermissions(req.Permissions)
-	if err := s.requireGrantWithinCaller(c, perms); err != nil {
+	if err := s.requireGrantWithinCaller(c, "", platauth.ResolvedPermission{Permissions: perms}); err != nil {
 		return err
 	}
 
@@ -170,7 +131,7 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 	}
 	if len(req.Permissions) > 0 {
 		perms := platauth.ParsePermissions(req.Permissions)
-		if err := s.requireGrantWithinCaller(c, perms); err != nil {
+		if err := s.requireGrantWithinCaller(c, "", platauth.ResolvedPermission{Permissions: perms}); err != nil {
 			return err
 		}
 		rt.Permissions = perms

@@ -1026,36 +1026,84 @@ func (s *PostgresAuthStore) ListProjectMembers(ctx context.Context, projectID st
 	return result, rows.Err()
 }
 
-func (s *PostgresAuthStore) UpdateProjectMember(ctx context.Context, pm *platauth.ProjectMembership) error {
+func (s *PostgresAuthStore) UpdateProjectMember(ctx context.Context, pm *platauth.ProjectMembership, may platauth.GrantJudge) error {
 	langs := "[]"
 	if len(pm.Languages) > 0 {
 		langs = marshalLanguages(pm.Languages)
 	}
-	res, err := s.audited(ctx).ExecContext(ctx,
-		`UPDATE project_members SET role_id=$1, languages=$2, coordinates=$3 WHERE project_id=$4 AND user_id=$5`,
-		pm.RoleID, langs, platauth.MarshalCoordinates(pm.Coordinates), pm.ProjectID, pm.UserID)
+	err := s.changeProjectMember(ctx, pm.ProjectID, pm.UserID, may,
+		`UPDATE project_members SET role_id=$3, languages=$4, coordinates=$5 WHERE project_id=$1 AND user_id=$2`,
+		pm.RoleID, langs, platauth.MarshalCoordinates(pm.Coordinates))
 	if err != nil {
 		return fmt.Errorf("update project member: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("project membership not found: %w", sql.ErrNoRows)
 	}
 	return nil
 }
 
-func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, userID string) error {
-	res, err := s.audited(ctx).ExecContext(ctx,
-		`DELETE FROM project_members WHERE project_id=$1 AND user_id=$2`,
-		projectID, userID)
+func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, userID string, may platauth.GrantJudge) error {
+	err := s.changeProjectMember(ctx, projectID, userID, may,
+		`DELETE FROM project_members WHERE project_id=$1 AND user_id=$2`)
 	if err != nil {
 		return fmt.Errorf("remove project member: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("project membership not found: %w", sql.ErrNoRows)
-	}
 	return nil
+}
+
+// changeProjectMember runs stmt on one membership ($1 the project, $2 the
+// user, args from $3) and writes the staged audit events with it. It locks the
+// membership first and has may judge what it grants, so a change to the role
+// that commits in between is judged as well.
+func (s *PostgresAuthStore) changeProjectMember(ctx context.Context, projectID, userID string, may platauth.GrantJudge, stmt string, args ...any) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var workspaceID, roleID, langs, coords string
+	err = tx.QueryRowContext(ctx,
+		`SELECT workspace_id, role_id, languages, coordinates FROM project_members
+		 WHERE project_id = $1 AND user_id = $2 FOR UPDATE`, projectID, userID).
+		Scan(&workspaceID, &roleID, &langs, &coords)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("project membership not found: %w", err)
+	}
+	if err != nil {
+		return fmt.Errorf("read the membership: %w", err)
+	}
+	if may != nil {
+		// The role is read on its own once the row is locked: a join would
+		// answer for the role the row named before the lock was free.
+		var perms int64
+		err = tx.QueryRowContext(ctx,
+			`SELECT permissions FROM role_templates WHERE workspace_id = $1 AND id = $2`, workspaceID, roleID).Scan(&perms)
+		switch {
+		case err == nil:
+			if err := may(storedGrant(platauth.Permission(perms), langs, coords)); err != nil {
+				return err
+			}
+		case !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("read the member's role: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, stmt, append([]any{projectID, userID}, args...)...); err != nil {
+		return err
+	}
+	return auditoutbox.Commit(ctx, tx)
+}
+
+// storedGrant is what a stored membership grants. A scope that does not parse
+// is read as no scope, the widest there is: only someone who holds the whole
+// project may then change the row, which is what repairs it.
+func storedGrant(perms platauth.Permission, languages, coordinates string) platauth.ResolvedPermission {
+	g := platauth.ResolvedPermission{Permissions: perms}
+	if langs, err := parseLanguages(languages); err == nil {
+		g.Languages = langs
+	}
+	if region, err := platauth.ParseStoredCoordinates(coordinates); err == nil {
+		g.Coordinates = platauth.CoordinateReach{}.Add(region)
+	}
+	return g
 }
 
 // ResolveProjectPermissions unions a user's direct membership of a project with

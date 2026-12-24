@@ -121,6 +121,14 @@ One project can then have translators for different languages, a reviewer per
 market, a custodian per brand and a project admin, each with the access their
 job needs.
 
+You can give only what you hold in the project yourself: the permissions of the
+template, the languages and the part of the content. Someone whose access is
+limited to `nb` gives access to `nb`, and never to all languages. The same limit
+applies when you change or remove a member, and when you change a group that has
+a role in the project. An API token gives no more than its scopes. A workspace
+owner or admin can give every role, unless a deny rule takes a permission from
+them.
+
 ## Custodians {#custodians-and-points}
 
 A **custodian** is a member who may change the voice or the terms, for the whole

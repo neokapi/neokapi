@@ -219,7 +219,7 @@ func TestReviewChangeSet_AMemberWhoMayOnlySuggest(t *testing.T) {
 			ID: "role-suggests", WorkspaceID: "test-ws", Name: "suggests", DisplayName: "Suggests",
 			Permissions: platauth.PermViewContent | platauth.PermTranslate,
 		}))
-		require.NoError(t, env.s.AuthStore.RemoveProjectMember(t.Context(), f.A, matrixManager))
+		require.NoError(t, env.s.AuthStore.RemoveProjectMember(t.Context(), f.A, matrixManager, nil))
 		grantProjectRole(t, env.s, "test-ws", f.A, matrixManager, "suggests", nil)
 	}
 
