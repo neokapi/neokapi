@@ -81,7 +81,11 @@ survive. The rule, applied per code, is:
   is kept, balanced: editing a word inside a bold span keeps the span around the
   new word. If the edit empties the span, a **deletable** span (bold, italic, a
   link) is removed, so no empty `<b></b>` remains. A non-deletable span stays in
-  place, empty, so a required code survives the edit.
+  place, empty, so a required code survives the edit. A span also stays while a
+  code that survives is left in it.
+- A paired code that holds no text, such as a link around an image, stays beside
+  the words that change. It goes only when it is deletable and the edit replaces
+  the text on both sides of it as one piece.
 - A **standalone code** (`Ph`, `Sub`) that sits in text the edit removes is
   dropped when **deletable** and kept (re-anchored to the edit boundary) when
   not, so a line break, a variable, or a subblock reference survives an edit

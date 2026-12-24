@@ -456,7 +456,13 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			continue
 		}
 		if after, ok := strings.CutPrefix(run.text, "\uE103:"); ok {
-			// Hyperlink open
+			// Hyperlink open. A run stands on one side of the link's start
+			// tag, so its formatting closes before the link opens and opens
+			// again inside it.
+			if activeProps != nil && !activeProps.isEmpty() {
+				activeProps.appendClosingRuns(b, ids)
+				activeProps = nil
+			}
 			data := after
 			b.AddPcOpenAttrs(ids.openSpan(),
 				TypeHyperlink, SubTypeHyperlink,
