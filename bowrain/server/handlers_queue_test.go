@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -316,8 +317,13 @@ func TestReviewQueue_CountsNothingTheCallerMayNotDecide(t *testing.T) {
 			assert.Equal(t, w.alpha, e.Project, "%s %s", e.Kind, e.ID)
 			assert.Nil(t, e.Correction, "a rule of the workspace's voice profile")
 		}
-		assert.Empty(t, ofKind(q, queueChange), "a change belongs to the workspace")
-		assert.NotContains(t, waiting(q), queueChange)
+		changes := ofKind(q, queueChange)
+		require.Len(t, changes, 1, "a change belongs to the workspace, but for one its member pushed from the project")
+		assert.Equal(t, "Terms that wait for review", changes[0].Line)
+		assert.True(t, changes[0].Own)
+		other := w.read(t, w.mintToken(t, "bound to beta", `["project:`+w.beta+`:*"]`), "?limit=200")
+		assert.Empty(t, ofKind(other, queueChange), "the change a teammate pushed from it")
+		assert.NotContains(t, waiting(other), queueChange)
 		assert.Equal(t, 3, waiting(q)[queueTranslation])
 		assert.Equal(t, 2, waiting(q)[queueSource])
 	})
@@ -364,6 +370,54 @@ func TestReviewQueue_RefusesACursorItCannotRead(t *testing.T) {
 			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 			assert.Contains(t, rec.Body.String(), errQueueCursor.Error())
 		})
+	}
+}
+
+// The filters only a translation answers to narrow one project's queue to
+// translations, and are refused where no project is named.
+func TestReviewQueue_NarrowsToTranslations(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	ctx := t.Context()
+	require.NoError(t, w.srv.ContentStore.CreateCollection(ctx, &platstore.Collection{ID: "c-docs", ProjectID: w.alpha, Name: "Docs"}))
+	require.NoError(t, w.srv.ContentStore.StoreItem(ctx, w.alpha, "main", &platstore.Item{Name: "docs/guide.md", Format: "md", ItemType: "file", CollectionID: "c-docs"}))
+	byAgent := pendingFrBlock("agent", "Open the guide.", "Ouvrez le guide.")
+	byAgent.StampTargetProvenance("fr", model.TargetStatusDraft, model.Origin{Kind: model.OriginAI})
+	require.NoError(t, w.srv.ContentStore.StoreBlocksForItem(ctx, w.alpha, "main", "docs/guide.md", []*model.Block{byAgent}))
+	stored, err := w.srv.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: w.alpha, Stream: "main", ItemName: "zz-review.md"})
+	require.NoError(t, err)
+	require.NotEmpty(t, stored)
+	rec := w.do(t, http.MethodPost, "/api/v1/policy/"+w.alpha+"/context/pinned", w.owner(),
+		`{"name":"Buttons","items":[{"ref":"block:`+stored[0].ContentHash+`"}]}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var pin struct{ ID string }
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &pin))
+
+	in := "?limit=200&project=" + w.alpha
+	whole := waiting(w.read(t, w.owner(), "?limit=0&project="+w.alpha))[queueTranslation]
+	pinnedTo := 0
+	for _, e := range w.read(t, w.owner(), in+"&kind=translation").Entries {
+		if e.BlockID == stored[0].Block.ID {
+			pinnedTo++
+		}
+	}
+	require.Positive(t, pinnedTo)
+	for query, want := range map[string]int{
+		"&document=docs/guide.md": 1, "&document=none.md": 0,
+		"&collection=c-docs": 1, "&collection=": whole - 1,
+		"&pinned=" + pin.ID: pinnedTo,
+		"&written=agent":    1, "&written=mine": 0,
+	} {
+		q := w.read(t, w.owner(), in+query)
+		assert.Len(t, q.Entries, want, query)
+		assert.Equal(t, map[string]int{queueTranslation: want}, waiting(q), query)
+	}
+	assert.Equal(t, "Buttons", w.read(t, w.owner(), in+"&pinned="+pin.ID).Pinned.Name)
+
+	for query, status := range map[string]int{
+		"?document=docs/guide.md": http.StatusBadRequest, "?collection=": http.StatusBadRequest,
+		in + "&written=ada": http.StatusBadRequest, in + "&pinned=none": http.StatusNotFound,
+	} {
+		assert.Equal(t, status, w.do(t, http.MethodGet, "/api/v1/policy/review/queue"+query, w.owner(), "").Code, query)
 	}
 }
 
@@ -532,4 +586,127 @@ func TestReviewQueue_AKeepThatWaitsIsListedAsItsChange(t *testing.T) {
 	after := queueOf(pAdmin)
 	assert.Empty(t, ofKind(after, queueChange), "nothing the change carried waits any more")
 	assert.Len(t, ofKind(after, queueSuggestion), 1)
+}
+
+// Mine marks what the reader wrote themselves, by their user id: a suggestion
+// an agent recorded and they pushed is not theirs, and neither is what a
+// teammate wrote.
+func TestReviewQueue_MarksWhatTheReaderWrote(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	mine := func(bearer, kind string) (lines, others []string) {
+		for _, e := range ofKind(w.read(t, bearer, "?limit=200&kind="+kind), kind) {
+			if e.Mine {
+				lines = append(lines, e.Line)
+			} else if e.Term == nil && e.Correction == nil {
+				others = append(others, e.Line)
+			}
+		}
+		return lines, others
+	}
+	changes, theirs := mine(w.owner(), queueChange)
+	assert.ElementsMatch(t, []string{"by owner", "Terms that wait for review"}, changes)
+	assert.ElementsMatch(t, []string{"by member", "pushed from beta"}, theirs)
+
+	suggested, byOthers := mine(w.owner(), queueSuggestion)
+	assert.NotEmpty(t, suggested)
+	assert.NotEmpty(t, byOthers, "an agent's suggestions, which the owner pushed")
+	suggested, _ = mine(w.role(t, "alpha-admin", w.alpha, "project-admin"), queueSuggestion)
+	assert.Empty(t, suggested)
+}
+
+// One entry of the queue is read by itself: a term as its card, a wording as
+// the places that write it, and a translation as its row of the pending list.
+func TestReviewQueue_ReadsOneEntry(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	in := "/api/v1/policy/" + w.alpha
+	get := func(path, bearer string, out any) int {
+		t.Helper()
+		rec := w.do(t, http.MethodGet, in+path, bearer, "")
+		if rec.Code == http.StatusOK {
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), out))
+		}
+		return rec.Code
+	}
+
+	entries := ofKind(w.read(t, w.owner(), "?limit=200&kind=suggestion"), queueSuggestion)
+	i := slices.IndexFunc(entries, func(e queueEntry) bool { return e.Term != nil && e.Term.Text == "workbench" })
+	require.GreaterOrEqual(t, i, 0)
+	item := entries[i].Term.Item
+	var card contextDeckCard
+	require.Equal(t, http.StatusOK, get("/context/deck/card?kind="+string(item.Kind)+"&item="+url.QueryEscape(item.ID), w.owner(), &card))
+	assert.Equal(t, item, card.Item)
+	assert.NotEmpty(t, card.Revision, "what a decision names")
+	assert.Equal(t, http.StatusNotFound, get("/context/deck/card?kind=concept&item=none", w.owner(), &card))
+	assert.GreaterOrEqual(t, get("/context/deck/card?kind=concept&item=c-new", w.outsider, &card), 400)
+
+	uses := func(bearer, body string) (contextUses, int) {
+		t.Helper()
+		rec := w.do(t, http.MethodPost, in+"/context/uses", bearer, body)
+		var out contextUses
+		if rec.Code == http.StatusOK {
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		}
+		return out, rec.Code
+	}
+	found, code := uses(w.owner(), `{"forms":["KEEP your work"]}`)
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, 1, found.Blocks)
+	assert.True(t, found.Complete)
+	require.Len(t, found.Places, 1)
+	assert.Equal(t, "zz-review.md", found.Places[0].Doc)
+	assert.Equal(t, "keep your work", found.Places[0].Words, "as the document writes it")
+	translations := w.read(t, w.owner(), "?kind=translation&locale=de")
+	require.Len(t, translations.Entries, 1)
+	assert.Equal(t, translations.Entries[0].Place.Block, found.Places[0].Block)
+	for body, blocks := range map[string]int{
+		`{"forms":["KEEP your work"],"case_sensitive":true}`:       0,
+		`{"forms":["keep your wor"]}`:                              0,
+		`{"forms":["keep your work", "", " ", "KEEP your work "]}`: 1,
+	} {
+		found, code = uses(w.owner(), body)
+		assert.Equal(t, http.StatusOK, code)
+		assert.Equal(t, blocks, found.Blocks, body)
+	}
+	for _, body := range []string{
+		`{}`, `{"forms":[" "]}`, `{"forms":"work"}`, `{"forms":["a\u0000b"]}`,
+		`{"forms":["` + strings.Repeat("å", usesMaxFormLen+1) + `"]}`,
+	} {
+		_, code = uses(w.owner(), body)
+		assert.Equal(t, http.StatusBadRequest, code, body)
+	}
+	_, code = uses(w.outsider, `{"forms":["work"]}`)
+	assert.GreaterOrEqual(t, code, 400)
+
+	var one struct {
+		Entries []struct {
+			Locale string `json:"locale"`
+		} `json:"entries"`
+		Total int `json:"total"`
+	}
+	require.Equal(t, http.StatusOK, get("/pending-review/main?locales=fr,de&block="+url.QueryEscape(translations.Entries[0].BlockID), w.owner(), &one))
+	assert.Equal(t, 2, one.Total, "the block's two languages, and no other block")
+}
+
+// A project can be deleted while a change it pushed still waits. The queue is
+// still read, and the change is read and withdrawn.
+func TestReviewQueue_OutlivesTheProjectOfAChange(t *testing.T) {
+	env, f, _ := changeSetEnv(t)
+	_, change := proposeKeeps(t, env, f, "mx-rule-orphan")
+	require.NoError(t, env.s.ContentStore.DeleteProject(t.Context(), f.A))
+
+	status, raw := env.send(t, pAdmin, f, http.MethodGet, "/api/v1/test/review/queue", nil)
+	require.Equal(t, http.StatusOK, status, string(raw))
+	var q queueResponse
+	require.NoError(t, json.Unmarshal(raw, &q))
+	require.Len(t, ofKind(q, queueChange), 1)
+
+	at := "/api/v1/test/changesets/" + change
+	status, raw = env.send(t, pAdmin, f, http.MethodGet, at, nil)
+	require.Equal(t, http.StatusOK, status, string(raw))
+	status, raw = env.send(t, pAdmin, f, http.MethodPost, at+"/approve", map[string]string{})
+	require.Equal(t, http.StatusOK, status, string(raw))
+	status, raw = env.send(t, pAdmin, f, http.MethodPost, at+"/merge", map[string]string{})
+	require.Equal(t, http.StatusNotFound, status, string(raw))
+	status, raw = env.send(t, pAdmin, f, http.MethodPost, at+"/abandon", map[string]string{})
+	require.Equal(t, http.StatusOK, status, string(raw))
 }

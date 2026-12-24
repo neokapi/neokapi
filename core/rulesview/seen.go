@@ -54,13 +54,13 @@ func BlocksWanted(decisions []Decision) func(path string) bool {
 	return func(path string) bool { return paths[path] }
 }
 
-// placeOf is the address of a use of re's wording in b, the first one, and b
+// PlaceOf is the address of a use of re's wording in b, the first one, and b
 // alone when re is nil or matches nothing in it. re is a FormMatcher.
 //
 // The occurrence is counted the way passage.FindWords counts it. That reads
 // the default form of a plural first, which is the form b.Text has, so a use
 // found here is the one found there.
-func placeOf(b Block, re *regexp.Regexp) passage.Address {
+func PlaceOf(b Block, re *regexp.Regexp) passage.Address {
 	at := passage.Address{Doc: b.Doc, Block: b.Key}
 	if re == nil {
 		return at
@@ -134,13 +134,13 @@ func wordsSeen(b Block, d Decision) passage.Address {
 		avoided := slices.DeleteFunc(append([]string{rule.Term}, rule.Forms...), func(f string) bool { return f == rule.Replacement })
 		for _, forms := range [][]string{avoided, {rule.Replacement}} {
 			if re := FormMatcher(forms, rule.MatchesCase()); re != nil {
-				if at := placeOf(b, re); at.Words != "" {
+				if at := PlaceOf(b, re); at.Words != "" {
 					return at
 				}
 			}
 		}
 	}
-	at := placeOf(b, nil)
+	at := PlaceOf(b, nil)
 	quote := d.Seen.Quote
 	if quote != "" && len(quote) < len(strings.TrimSpace(b.Text)) && strings.Count(b.Text, quote) == 1 {
 		start := strings.Index(b.Text, quote)

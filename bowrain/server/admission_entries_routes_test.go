@@ -53,6 +53,13 @@ func routeEntries() []matrixEntry {
 			Drive: driveS7RulesConsequence,
 		},
 		{
+			// A POST because the wordings are content, which no address holds.
+			ID: "S7.context-uses", Routes: []string{"POST /api/v1/:ws/:id/context/uses"},
+			Writes: "nothing: it says which blocks write a wording", Submit: platauth.PermViewContent, Reads: true,
+			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg,
+			Drive: driveS7ContextUses,
+		},
+		{
 			ID: "S7.deck-decide", Routes: []string{"POST /api/v1/:ws/:id/context/deck/decide"},
 			Writes: "a term rule suggestion kept from the deck", Submit: platauth.PermManageTerms, Govern: platauth.PermManageTerms,
 			Reaches: []effectReach{reachOwn, reachOther}, Backends: pg, OwnersWork: true,
@@ -266,6 +273,26 @@ func driveS7RulesConsequence(t *testing.T, env *matrixEnv, c matrixCell) cellRes
 	var wrote []string
 	if after := env.loggedOps(t, f); !slices.Equal(before, after) {
 		wrote = append(wrote, fmt.Sprintf("the question changed the logs from %v to %v", before, after))
+	}
+	return env.result(t, f, out, wrote...)
+}
+
+// driveS7ContextUses asks where a project writes a wording, and holds the
+// answer to leaving the logs as they were.
+func driveS7ContextUses(t *testing.T, env *matrixEnv, c matrixCell) cellResult {
+	t.Helper()
+	f := env.fixture(t)
+	pid, _ := cellProject(f, c.Reach)
+	before := env.loggedOps(t, f)
+	status, _ := env.send(t, c.Principal, f, http.MethodPost, "/api/v1/test/"+pid+"/context/uses",
+		contextUsesRequest{Forms: []string{"word"}})
+	out := routeOutcome(status)
+	if out == outAdmitted {
+		out = outAnswered
+	}
+	var wrote []string
+	if after := env.loggedOps(t, f); !slices.Equal(before, after) {
+		wrote = append(wrote, fmt.Sprintf("asking changed the logs from %v to %v", before, after))
 	}
 	return env.result(t, f, out, wrote...)
 }

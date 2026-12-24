@@ -35,6 +35,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/passage"
@@ -85,6 +86,9 @@ type queueEntry struct {
 	// Own marks a change the caller wrote and somebody else has to approve.
 	// It is listed and not counted.
 	Own bool `json:"own,omitempty"`
+	// Mine marks an entry the caller wrote, by their user id, whoever decides
+	// it.
+	Mine bool `json:"mine,omitempty"`
 	// Assignee is the member the entry is assigned to. Without one, anyone
 	// who may decide it can.
 	Assignee *ruleAssignee `json:"assignee,omitempty"`
@@ -156,6 +160,8 @@ type queueResponse struct {
 	Counts *queueCounts `json:"counts,omitempty"`
 	// Next reads the page after this one. Without it, this is the last.
 	Next string `json:"next,omitempty"`
+	// Pinned is the block set ?pinned= narrows the queue to.
+	Pinned *pinnedReviewScope `json:"pinned,omitempty"`
 }
 
 // HandleReviewQueue answers one page of what waits for the caller's decision
@@ -171,6 +177,11 @@ type queueResponse struct {
 // suggestions assigned to the caller. Without ?locale= the languages are the
 // ones the caller follows in each project (GET …/review/languages). An entry
 // with no language is not narrowed by them.
+//
+// In one project, ?document=, ?collection= (empty for the documents in none),
+// ?pinned= (a pinned collection's id) and ?written= (agent for the
+// translations an agent or a model wrote, mine for those of them the caller
+// directed) narrow it to translations.
 //
 // What the caller may not decide is left out before anything is counted, and
 // a kind they can decide nowhere is absent from the counts. Translations and
@@ -199,13 +210,20 @@ func (s *Server) HandleReviewQueue(c *echo.Context) error {
 	if f.project != "" && len(projects) == 0 {
 		return apiErr(c, http.StatusNotFound, "project not found")
 	}
+	out := queueResponse{Entries: []queueEntry{}}
+	if f.pinned != "" {
+		pin, handled, err := s.pinnedScopeIn(c, f.project, f.pinned)
+		if handled || err != nil {
+			return err
+		}
+		f.translations.ContentKeys, out.Pinned = pin.contentKeys(), pin
+	}
 	sections, err := s.queueSections(c, f, projects)
 	if err != nil {
 		return serverErr(c, err)
 	}
 
 	ctx := c.Request().Context()
-	out := queueResponse{Entries: []queueEntry{}}
 	empty := map[int]bool{}
 	if f.after == nil {
 		if out.Counts, empty, err = countQueue(ctx, sections); err != nil {
@@ -250,8 +268,17 @@ type queueFilter struct {
 	project, stream string
 	kinds, locales  []string
 	assignedTo      string
-	after           *queueCursor
-	limit           int
+	// translations are the filters that hold for translations alone.
+	translations platstore.PendingReviewQuery
+	pinned       string
+	after        *queueCursor
+	limit        int
+}
+
+// onlyTranslations reports whether the request narrows the queue by what only
+// a translation has.
+func (f queueFilter) onlyTranslations() bool {
+	return f.pinned != "" || f.translations.ItemName != "" || f.translations.CollectionID != nil || f.translations.CoAuthored != ""
 }
 
 var errQueueCursor = errors.New("the cursor cannot be read; start from the first page")
@@ -279,6 +306,26 @@ func parseQueueFilter(c *echo.Context) (queueFilter, error) {
 		f.kinds = []string{queueSuggestion}
 	default:
 		return f, fmt.Errorf("assigned %q is not me", v)
+	}
+	f.pinned = strings.TrimSpace(c.QueryParam("pinned"))
+	f.translations.ItemName = c.QueryParam("document")
+	if c.QueryParams().Has("collection") {
+		id := strings.TrimSpace(c.QueryParam("collection"))
+		f.translations.CollectionID = &id
+	}
+	switch v := c.QueryParam("written"); v {
+	case "":
+	case platstore.CoAuthoredAgent, platstore.CoAuthoredMine:
+		f.translations.CoAuthored = v
+		f.translations.DirectedBy, _ = c.Get("user_id").(string)
+	default:
+		return f, fmt.Errorf("written %q is neither agent nor mine", v)
+	}
+	if f.onlyTranslations() {
+		if f.project == "" {
+			return f, errors.New("document, collection, pinned and written narrow one project; name it in project")
+		}
+		f.kinds = []string{queueTranslation}
 	}
 	// A limit of 0 asks for the counts alone.
 	if v := c.QueryParam("limit"); v != "" {
@@ -494,6 +541,9 @@ func (s *Server) callerOn(c *echo.Context, projectID string) (principal.Principa
 // queueSections lists the sections the caller may decide entries of, in queue
 // order. A kind they can decide nowhere has none.
 func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queueProject) ([]queueSection, error) {
+	if f.onlyTranslations() {
+		return s.translationSections(c, f, projects)
+	}
 	var out []queueSection
 	proposed, changes := s.proposedTerms(c, projects), s.openChanges(c)
 	if f.assignedTo == "" {
@@ -516,15 +566,24 @@ func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queue
 	if f.assignedTo != "" {
 		return out, nil
 	}
+	userID, _ := c.Get("user_id").(string)
 	for _, p := range projects {
 		if kinds := p.sourceKinds(); len(kinds) > 0 && s.SourceProposalStore != nil {
-			out = append(out, s.sourceSection(p, kinds))
+			out = append(out, s.sourceSection(p, kinds, userID))
 		}
 	}
+	translations, err := s.translationSections(c, f, projects)
+	return append(out, translations...), err
+}
+
+// translationSections is the translations waiting in each project, narrowed by
+// the filters that hold for translations alone.
+func (s *Server) translationSections(c *echo.Context, f queueFilter, projects []*queueProject) ([]queueSection, error) {
 	pager, ok := platstore.Capability[platstore.PendingReviewPager](s.ContentStore)
 	if !ok {
 		return nil, fmt.Errorf("content store %T cannot list the translations that wait for review", s.ContentStore)
 	}
+	var out []queueSection
 	userID, _ := c.Get("user_id").(string)
 	for _, p := range projects {
 		if len(p.locales) == 0 {
@@ -534,11 +593,11 @@ func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queue
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, s.translationSection(p, pager, platstore.PendingReviewQuery{
-			ProjectID: p.ID, Stream: p.stream, Locales: p.locales, ExcludeCollections: exclude,
-			// What the caller self-reviewed waits for a peer, not for them.
-			SelfReviewedBy: userID,
-		}))
+		q := f.translations
+		q.ProjectID, q.Stream, q.Locales, q.ExcludeCollections = p.ID, p.stream, p.locales, exclude
+		// What the caller self-reviewed waits for a peer, not for them.
+		q.SelfReviewedBy = userID
+		out = append(out, s.translationSection(p, pager, q))
 	}
 	return out, nil
 }
@@ -602,14 +661,14 @@ func heldRows(kind string, p *queueProject, load func(ctx context.Context) ([]qu
 // may approve, the approved ones they may apply, and their own, which they
 // follow until somebody else approves them. Someone who may do neither in the
 // workspace, and governs the context of a project, has the section only while a
-// change of their own waits. With a project named, a change another project's
-// push brought is left out.
+// change of their own waits. A change is read by who may view the workspace, and
+// its author also reads it with the view of the project it was pushed from, the
+// one project a change records. With a project named, a change another
+// project's push brought is left out.
 func (s *Server) changeSection(c *echo.Context, f queueFilter, projects []*queueProject, changes openChanges) (queueSection, bool, error) {
 	approves, applies := hasPermission(c, platauth.PermManageVoice), hasPermission(c, platauth.PermManageTerms)
-	// A change is the workspace's, and reading one takes the view of it: a
-	// token bound to one project holds none.
-	if s.KnowledgeStore == nil || !hasPermission(c, platauth.PermViewContent) ||
-		!approves && !applies && !slices.ContainsFunc(projects, (*queueProject).governs) {
+	views := hasPermission(c, platauth.PermViewContent)
+	if s.KnowledgeStore == nil || !approves && !applies && !slices.ContainsFunc(projects, (*queueProject).governs) {
 		return queueSection{}, false, nil
 	}
 	wsID, _ := c.Get("workspace_id").(string)
@@ -627,9 +686,16 @@ func (s *Server) changeSection(c *echo.Context, f queueFilter, projects []*queue
 			if f.project != "" && pushed && from != f.project {
 				continue
 			}
+			at := slices.IndexFunc(projects, func(p *queueProject) bool { return p.ID == from })
+			if !views && at < 0 {
+				continue
+			}
 			mine, err := s.wroteChange(ctx, ch, open.ops[ch.ID], userID)
 			if err != nil {
 				return nil, err
+			}
+			if !views && !mine {
+				continue
 			}
 			own := false
 			switch ch.Status {
@@ -650,16 +716,16 @@ func (s *Server) changeSection(c *echo.Context, f queueFilter, projects []*queue
 					continue
 				}
 			}
-			at := ch.CreatedAt
+			when := ch.CreatedAt
 			if ch.SubmittedAt != nil {
-				at = *ch.SubmittedAt
+				when = *ch.SubmittedAt
 			}
-			e := queueEntry{ID: ch.ID, Kind: queueChange, Line: queueLine(ch.Name), Own: own, State: string(ch.Status), At: &at}
+			e := queueEntry{ID: ch.ID, Kind: queueChange, Line: queueLine(ch.Name), Own: own, Mine: mine, State: string(ch.Status), At: &when}
 			// A project the caller may not view is not named.
-			if i := slices.IndexFunc(projects, func(p *queueProject) bool { return p.ID == from }); i >= 0 {
-				e.Project, e.ProjectName = from, projects[i].Name
+			if at >= 0 {
+				e.Project, e.ProjectName = from, projects[at].Name
 			}
-			rows = append(rows, queueRow{key: []string{sortTime(at), ch.ID}, entry: e})
+			rows = append(rows, queueRow{key: []string{sortTime(when), ch.ID}, entry: e})
 		}
 		return rows, nil
 	})
@@ -810,7 +876,7 @@ func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProje
 			}
 			e := queueEntry{
 				ID: id, Kind: queueSuggestion, Project: p.ID, ProjectName: p.Name, Stream: p.stream,
-				Line: queueLine(cmp.Or(d.Sentence, d.Question)),
+				Line: queueLine(cmp.Or(d.Sentence, d.Question)), Mine: asked.wrote(d, userID),
 			}
 			if d.Seen != nil && d.Seen.Path != "" {
 				doc, err := documentAt(ctx, d.Seen.Path)
@@ -1003,11 +1069,21 @@ func (s *Server) documentsByPath(p *queueProject) func(context.Context, string) 
 }
 
 // waitingQuestions is the questions waiting in a project's context log, who
-// each is assigned to, and the records they were read from, by id.
+// each is assigned to, and the records they were read from, by id, with who
+// pushed each.
 type waitingQuestions struct {
 	list     []rulesview.Decision
 	assigned map[string]platstore.ContextAssignment
 	records  map[string]contextop.Record
+	pushers  map[string]platstore.Pusher
+}
+
+// wrote reports whether member recorded the suggestion d asks about
+// themselves: no agent or tool did for them, and nobody else pushed it. A
+// question about several suggestions is nobody's own.
+func (w waitingQuestions) wrote(d rulesview.Decision, member string) bool {
+	by := w.pushers[d.ID]
+	return member != "" && by.UserID == member && by.Tool == "" && w.records[d.ID].Actor.Kind == optypes.ActorPerson
 }
 
 // projectQuestions reads a project's questions as the member. A project whose
@@ -1031,6 +1107,9 @@ func (s *Server) projectQuestions(ctx context.Context, projectID, userID string)
 		return out, err
 	}
 	if out.assigned, err = s.assignees(ctx, projectID); err != nil {
+		return out, err
+	}
+	if _, _, out.pushers, err = s.contextLogs.project(projectID).readPushers(ctx, cos, projectID); err != nil {
 		return out, err
 	}
 	digest := rulesview.BuildDigest(records, workspace.ProjectKey(key), time.Time{}, time.Now().UTC(), nil)
@@ -1080,7 +1159,7 @@ func (p *queueProject) sourceKinds() []bstore.SourceProposalKind {
 }
 
 // sourceSection is the project's open proposals about its source.
-func (s *Server) sourceSection(p *queueProject, kinds []bstore.SourceProposalKind) queueSection {
+func (s *Server) sourceSection(p *queueProject, kinds []bstore.SourceProposalKind, userID string) queueSection {
 	return queueSection{
 		kind: queueSource, project: p, follows: followsTime,
 		count: func(ctx context.Context) (map[string]int, int, error) {
@@ -1111,7 +1190,7 @@ func (s *Server) sourceSection(p *queueProject, kinds []bstore.SourceProposalKin
 					key: []string{o.CreatedAt.UTC().Format(time.RFC3339Nano), o.ID},
 					entry: queueEntry{
 						ID: o.ID, Kind: queueSource, Project: p.ID, ProjectName: p.Name, Stream: p.stream,
-						Place: &at, BlockID: o.BlockID, At: &o.CreatedAt,
+						Place: &at, BlockID: o.BlockID, At: &o.CreatedAt, Mine: userID != "" && o.FinderUser == userID,
 						Line: queueLine(cmp.Or(o.ProposedSource, o.OriginalSource)),
 					},
 				})

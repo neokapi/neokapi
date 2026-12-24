@@ -376,7 +376,7 @@ func (c Counter) reported(scope contextop.Scope, forms []string, caseSensitive b
 	for b := range usesIn(c.Blocks, c.Space, scope, re) {
 		out.Blocks++
 		if len(out.Places) < MaxPlaces {
-			out.Places = append(out.Places, placeOf(b, re))
+			out.Places = append(out.Places, PlaceOf(b, re))
 		}
 	}
 	return out

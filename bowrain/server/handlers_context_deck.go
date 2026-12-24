@@ -61,6 +61,7 @@ const (
 
 func (s *Server) registerContextDeckRoutes(g *echo.Group) {
 	g.GET("/:id/context/deck", s.HandleContextDeck)
+	g.GET("/:id/context/deck/card", s.HandleContextDeckCard)
 	g.GET("/:id/context/deck/origins/:op", s.HandleContextDeckOrigin)
 	g.GET("/:id/context/deck/examples", s.HandleContextRuleExamples)
 	// A tool's decision is admitted as a suggestion (admission).
@@ -261,6 +262,32 @@ func (s *Server) HandleContextDeck(c *echo.Context) error {
 		out.Cards = []contextDeckCard{}
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// HandleContextDeckCard answers GET /:ws/:id/context/deck/card?kind=&item=:
+// the card of one item, as the deck deals it to the caller. An item that waits
+// for no decision of theirs is not found.
+func (s *Server) HandleContextDeckCard(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+	src, rv, err := s.deckRequest(c)
+	if errors.Is(err, errNoProject) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+	}
+	if err != nil {
+		return serverErr(c, err)
+	}
+	cards, err := s.pendingContext(c.Request().Context(), src, rv)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	item := contextop.ItemRef{Kind: contextop.ItemKind(c.QueryParam("kind")), ID: c.QueryParam("item")}
+	card, ok := findCard(cards, item)
+	if !ok {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "the item is not waiting for review", Code: deckCodeNotPending})
+	}
+	return c.JSON(http.StatusOK, card)
 }
 
 // contextDeckOriginResponse is a page of the items one bulk operation
