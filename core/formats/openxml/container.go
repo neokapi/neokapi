@@ -108,7 +108,7 @@ const (
 // declares Transitional content types (859.docx is the canonical fixture).
 const (
 	transitionalRelTypes = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
-	strictRelTypes       = "http://purl.oclc.org/ooxml/officeDocument/relationships/"
+	strictRelTypes       = strictNamespaceBase + "officeDocument/relationships/"
 
 	relTypeMainDoc       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
 	relTypeHeader        = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
