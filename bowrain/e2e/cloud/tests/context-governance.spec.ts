@@ -109,7 +109,9 @@ test.describe("Context governance", () => {
     expect(point!.voice?.name).toBe("Acme support voice");
 
     await page.goto(`/${wsSlug}/context/voice/applies`);
-    await expect(page.getByRole("heading", { name: "Where it applies" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Where it applies" })).toBeVisible({
+      timeout: 30_000,
+    });
 
     // The workspace's own point is labelled Brand, and each declared point
     // carries its conventional name.
