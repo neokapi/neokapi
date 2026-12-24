@@ -226,6 +226,9 @@ func (s *Server) HandleReviewQueue(c *echo.Context) error {
 				continue
 			case order == 0:
 				after = f.after.Key
+				if !sec.follows(after) {
+					return apiErr(c, http.StatusBadRequest, errQueueCursor.Error())
+				}
 			}
 		}
 		rows, err := sec.read(ctx, after, f.limit-len(out.Entries))
@@ -250,6 +253,8 @@ type queueFilter struct {
 	after           *queueCursor
 	limit           int
 }
+
+var errQueueCursor = errors.New("the cursor cannot be read; start from the first page")
 
 // lists reports whether the request asks for entries of kind.
 func (f queueFilter) lists(kind string) bool {
@@ -286,7 +291,7 @@ func parseQueueFilter(c *echo.Context) (queueFilter, error) {
 	if v := c.QueryParam("cursor"); v != "" {
 		cur, err := decodeQueueCursor(v)
 		if err != nil {
-			return f, errors.New("the cursor cannot be read; start from the first page")
+			return f, errQueueCursor
 		}
 		f.after = &cur
 	}
@@ -348,6 +353,8 @@ type queueSection struct {
 	// read returns up to limit entries in key order, after a key when there
 	// is one.
 	read func(ctx context.Context, after []string, limit int) ([]queueRow, error)
+	// follows reports whether key is one of the section's, which read takes.
+	follows func(key []string) bool
 }
 
 const queueSectionParts = 3
@@ -516,7 +523,7 @@ func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queue
 	}
 	pager, ok := platstore.Capability[platstore.PendingReviewPager](s.ContentStore)
 	if !ok {
-		return out, nil
+		return nil, fmt.Errorf("content store %T cannot list the translations that wait for review", s.ContentStore)
 	}
 	userID, _ := c.Get("user_id").(string)
 	for _, p := range projects {
@@ -536,7 +543,17 @@ func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queue
 	return out, nil
 }
 
-// heldRows is a section whose entries are read whole, once.
+// followsTime reports whether key is a time (sortTime) and an id.
+func followsTime(key []string) bool {
+	if len(key) != 2 {
+		return false
+	}
+	_, err := time.Parse(time.RFC3339Nano, key[0])
+	return err == nil
+}
+
+// heldRows is a section whose entries are read whole, once. Their keys are a
+// time and an id.
 func heldRows(kind string, p *queueProject, load func(ctx context.Context) ([]queueRow, error)) queueSection {
 	var rows []queueRow
 	var loaded bool
@@ -553,7 +570,7 @@ func heldRows(kind string, p *queueProject, load func(ctx context.Context) ([]qu
 		return rows, nil
 	}
 	return queueSection{
-		kind: kind, project: p,
+		kind: kind, project: p, follows: followsTime,
 		count: func(ctx context.Context) (map[string]int, int, error) {
 			rows, err := all(ctx)
 			n := 0
@@ -589,7 +606,10 @@ func heldRows(kind string, p *queueProject, load func(ctx context.Context) ([]qu
 // push brought is left out.
 func (s *Server) changeSection(c *echo.Context, f queueFilter, projects []*queueProject, changes openChanges) (queueSection, bool, error) {
 	approves, applies := hasPermission(c, platauth.PermManageVoice), hasPermission(c, platauth.PermManageTerms)
-	if s.KnowledgeStore == nil || !approves && !applies && !slices.ContainsFunc(projects, (*queueProject).governs) {
+	// A change is the workspace's, and reading one takes the view of it: a
+	// token bound to one project holds none.
+	if s.KnowledgeStore == nil || !hasPermission(c, platauth.PermViewContent) ||
+		!approves && !applies && !slices.ContainsFunc(projects, (*queueProject).governs) {
 		return queueSection{}, false, nil
 	}
 	wsID, _ := c.Get("workspace_id").(string)
@@ -768,7 +788,7 @@ func (s *Server) correctionSection(c *echo.Context, proposed proposedTerms) (que
 // answer waits in an open change, is decided there and not listed again.
 func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProject, proposed proposedTerms, changes openChanges) queueSection {
 	userID, _ := c.Get("user_id").(string)
-	return heldRows(queueSuggestion, p, func(ctx context.Context) ([]queueRow, error) {
+	sec := heldRows(queueSuggestion, p, func(ctx context.Context) ([]queueRow, error) {
 		asked, err := s.projectQuestions(ctx, p.ID, userID)
 		if err != nil {
 			return nil, err
@@ -823,6 +843,18 @@ func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProje
 		}
 		return rows, nil
 	})
+	// A question's key is its rank and its id, and a term's its rank, how many
+	// blocks use it, the concept and the language.
+	sec.follows = func(key []string) bool {
+		switch key[0] {
+		case "0", "1":
+			return len(key) == 2
+		case "2":
+			return len(key) == 4
+		}
+		return false
+	}
+	return sec
 }
 
 // waitingTerms is the concepts of the terms store that hold a proposal, by the
@@ -1050,7 +1082,7 @@ func (p *queueProject) sourceKinds() []bstore.SourceProposalKind {
 // sourceSection is the project's open proposals about its source.
 func (s *Server) sourceSection(p *queueProject, kinds []bstore.SourceProposalKind) queueSection {
 	return queueSection{
-		kind: queueSource, project: p,
+		kind: queueSource, project: p, follows: followsTime,
 		count: func(ctx context.Context) (map[string]int, int, error) {
 			byKind, err := s.SourceProposalStore.CountOpenByKind(ctx, p.ID, p.stream)
 			n := 0
@@ -1063,8 +1095,8 @@ func (s *Server) sourceSection(p *queueProject, kinds []bstore.SourceProposalKin
 			var key *bstore.OpenProposalKey
 			if after != nil {
 				at, err := time.Parse(time.RFC3339Nano, after[0])
-				if err != nil || len(after) != 2 {
-					return nil, fmt.Errorf("source proposal cursor %q", after)
+				if err != nil {
+					return nil, err
 				}
 				key = &bstore.OpenProposalKey{CreatedAt: at, ID: after[1]}
 			}
@@ -1094,6 +1126,7 @@ func (s *Server) sourceSection(p *queueProject, kinds []bstore.SourceProposalKin
 func (s *Server) translationSection(p *queueProject, pager platstore.PendingReviewPager, q platstore.PendingReviewQuery) queueSection {
 	return queueSection{
 		kind: queueTranslation, project: p,
+		follows: func(key []string) bool { return pendingKey(key) != nil },
 		count: func(ctx context.Context) (map[string]int, int, error) {
 			byLocale, err := pager.CountPendingReviewByLocale(ctx, q)
 			n := 0
@@ -1103,18 +1136,7 @@ func (s *Server) translationSection(p *queueProject, pager platstore.PendingRevi
 			return byLocale, n, err
 		},
 		read: func(ctx context.Context, after []string, limit int) ([]queueRow, error) {
-			var key *platstore.PendingReviewKey
-			if after != nil {
-				if len(after) != 4 {
-					return nil, fmt.Errorf("translation cursor of %d parts", len(after))
-				}
-				position, err := strconv.Atoi(after[1])
-				if err != nil {
-					return nil, fmt.Errorf("translation cursor: %w", err)
-				}
-				key = &platstore.PendingReviewKey{ItemName: after[0], Position: position, BlockID: after[2], Locale: after[3]}
-			}
-			refs, err := pager.PendingReviewAfter(ctx, q, key, limit)
+			refs, err := pager.PendingReviewAfter(ctx, q, pendingKey(after), limit)
 			if err != nil || len(refs) == 0 {
 				return nil, err
 			}
@@ -1155,6 +1177,19 @@ func (s *Server) translationSection(p *queueProject, pager platstore.PendingRevi
 			return rows, nil
 		},
 	}
+}
+
+// pendingKey reads the key of a translation: its document, its position there,
+// the block and the language. It is nil for a key that is none.
+func pendingKey(key []string) *platstore.PendingReviewKey {
+	if len(key) != 4 {
+		return nil
+	}
+	position, err := strconv.Atoi(key[1])
+	if err != nil {
+		return nil
+	}
+	return &platstore.PendingReviewKey{ItemName: key[0], Position: position, BlockID: key[2], Locale: key[3]}
 }
 
 // queueLine is text as one line of the queue, cut where it is long.

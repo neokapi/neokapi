@@ -310,6 +310,61 @@ func TestReviewQueue_CountsNothingTheCallerMayNotDecide(t *testing.T) {
 		assert.Empty(t, q.Entries)
 		assert.Empty(t, waiting(q))
 	})
+	t.Run("a token bound to one project", func(t *testing.T) {
+		q := w.read(t, w.mintToken(t, "bound", `["project:`+w.alpha+`:*"]`), "?limit=200")
+		for _, e := range q.Entries {
+			assert.Equal(t, w.alpha, e.Project, "%s %s", e.Kind, e.ID)
+			assert.Nil(t, e.Correction, "a rule of the workspace's voice profile")
+		}
+		assert.Empty(t, ofKind(q, queueChange), "a change belongs to the workspace")
+		assert.NotContains(t, waiting(q), queueChange)
+		assert.Equal(t, 3, waiting(q)[queueTranslation])
+		assert.Equal(t, 2, waiting(q)[queueSource])
+	})
+}
+
+// A store that cannot list the waiting translations is an error. A queue that
+// leaves a kind out must not read as one with nothing in it.
+func TestReviewQueue_RefusesAStoreThatListsNoTranslations(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	require.Equal(t, 4, waiting(w.read(t, w.owner(), "?limit=0"))[queueTranslation])
+	w.srv.ContentStore = struct{ platstore.ContentStore }{w.srv.ContentStore}
+	rec := w.do(t, http.MethodGet, "/api/v1/policy/review/queue?limit=0", w.owner(), "")
+	assert.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
+}
+
+// A cursor whose key is not one of its section's is the caller's mistake,
+// whichever kind the section holds.
+func TestReviewQueue_RefusesACursorItCannotRead(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	cursorFor := func(kind, project string, key ...string) string {
+		sec := queueSection{kind: kind}
+		if project != "" {
+			proj, err := w.srv.ContentStore.GetProject(t.Context(), project)
+			require.NoError(t, err)
+			sec.project = &queueProject{Project: proj}
+		}
+		return encodeQueueCursor(queueCursor{Section: sec.place(), Key: key})
+	}
+	for name, cursor := range map[string]string{
+		"no cursor at all":                          "x",
+		"a change with no time":                     cursorFor(queueChange, "", "yesterday", "id"),
+		"a change with one part":                    cursorFor(queueChange, "", sortTime(time.Now())),
+		"a correction with no time":                 cursorFor(queueSuggestion, "", "yesterday", "id"),
+		"a suggestion of no rank":                   cursorFor(queueSuggestion, w.alpha, "9", "id"),
+		"a term without its language":               cursorFor(queueSuggestion, w.alpha, "2", "0000000001", "c-new"),
+		"a source proposal with no time":            cursorFor(queueSource, w.alpha, "yesterday", "id"),
+		"a source proposal with three parts":        cursorFor(queueSource, w.alpha, time.Now().Format(time.RFC3339Nano), "id", "more"),
+		"a translation of two parts":                cursorFor(queueTranslation, w.alpha, "zz-review.md", "1"),
+		"a translation whose position is no number": cursorFor(queueTranslation, w.alpha, "zz-review.md", "first", "one", "fr"),
+		"a key with no parts":                       cursorFor(queueTranslation, w.alpha),
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := w.do(t, http.MethodGet, "/api/v1/policy/review/queue?cursor="+url.QueryEscape(cursor), w.owner(), "")
+			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), errQueueCursor.Error())
+		})
+	}
 }
 
 // The pages hold every entry once and in the order of the whole list, and only
