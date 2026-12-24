@@ -99,7 +99,7 @@ rely on an operation the page marks as failed or unverified.
 ## Managing connectors {#managing-connectors}
 
 Server-side connectors belong to a workspace. In the web app, pick a project and
-open **Connectors** in **Settings**. There you add a connector, browse the
+open **Connections** in **Settings**. There you add a connector, browse the
 content it can see, fetch it into the project and publish results back. Saved
 credentials are write-only: Bowrain uses them for sync and never displays them
 again. The workspace connectors API offers the same operations for scripting.
@@ -114,7 +114,7 @@ by starting a run or a flow, or let the project's `server.converge` policy
 produce and review targets.
 
 The GitHub/GitLab connector is configured through the workspace connectors API,
-or under **Connectors** once the server has a GitHub App. The plain
+or under **Connections** once the server has a GitHub App. The plain
 `git` and local `file` connectors are server-side building blocks with no
 web-app page: they back the repository connector and server-hosted
 directories, and only a single-tenant host registers them. The kapi connector
