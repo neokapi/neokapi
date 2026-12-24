@@ -387,6 +387,9 @@ func (r *Remote) Close() error { return nil }
 // meaning: a missing object, an object held with other bytes, or a server
 // that could not be reached or would not take the sign-in.
 func (r *Remote) refusal(verb, name string, err error) error {
+	if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
+		return moved
+	}
 	var e *apiclient.ContextObjectError
 	if !errors.As(err, &e) {
 		return fmt.Errorf("%w: bowrain %s %s: %w", workspace.ErrRemoteUnreachable, verb, name, err)

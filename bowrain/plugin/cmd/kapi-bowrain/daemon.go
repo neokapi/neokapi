@@ -49,11 +49,14 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	cliconfig "github.com/neokapi/neokapi/host/config"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/schema"
 	"github.com/neokapi/neokapi/host/venue/source"
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // daemonIdleTimeout is the wall-clock idle window before the daemon
@@ -100,7 +103,7 @@ func runDaemon(cmd *cobra.Command, args []string) error {
 		fmt.Fprintf(os.Stderr, "daemon: chmod %s: %v\n", socketPath, err)
 	}
 
-	server := grpc.NewServer()
+	server := grpc.NewServer(grpc.UnaryInterceptor(answerAlone))
 	d := newDaemonService(server)
 	pb.RegisterSourceConnectorServiceServer(server, d)
 	pb.RegisterDaemonControlServiceServer(server, d)
@@ -410,6 +413,17 @@ func (e *projectEntry) serverConnector() (*source.Connector, error) {
 // ─────────────────────────────────────────────────────────────────────
 // SourceConnectorService implementation
 // ─────────────────────────────────────────────────────────────────────
+
+// answerAlone gives an error that is an instruction to the person the status
+// FailedPrecondition and its own words, without the steps that led to it. kapi
+// prints the message of that status alone.
+func answerAlone(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+	resp, err := handler(ctx, req)
+	if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
+		return nil, status.Error(codes.FailedPrecondition, moved.Error())
+	}
+	return resp, err
+}
 
 func (d *daemonService) Status(ctx context.Context, req *pb.StatusRequest) (*pb.StatusResponse, error) {
 	d.touch()

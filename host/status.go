@@ -132,6 +132,10 @@ type StatusServerSection struct {
 	// Unreached is why the server could not be asked. The push count is
 	// still measured on this machine; the pull count is not known.
 	Unreached string `json:"unreached,omitempty"`
+	// MovedTo is the project at the present address of its workspace, when the
+	// server answered that the workspace has given up the one in the recipe.
+	// Unreached says so in words.
+	MovedTo string `json:"moved_to,omitempty"`
 }
 
 // StatusGovernance is the governance axis of the status report: the freshness
@@ -153,6 +157,10 @@ type StatusGovernance struct {
 	// never was. It dates the observation; it decides nothing, because a clock
 	// cannot say whether what it timed has moved since.
 	ObservedAt string `json:"observed_at,omitempty"`
+
+	// answered marks a comparison that was not made although the server
+	// answered: its workspace has moved. The content line gives the reason.
+	answered bool
 }
 
 // Divergence compares what this project observed against what the venue holds
@@ -558,7 +566,9 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 	}
 	fmt.Fprintln(w)
 	statusLabel(w, "content")
-	if s.Unreached != "" {
+	if s.MovedTo != "" {
+		fmt.Fprintf(w, "%s · %d to push · %s", url, s.PendingPush, termtext.Plain(s.Unreached, unreachedTextLimit))
+	} else if s.Unreached != "" {
 		fmt.Fprintf(w, "%s · %d to push · server not reached: %s", url, s.PendingPush, termtext.Plain(s.Unreached, unreachedTextLimit))
 	} else {
 		fmt.Fprintf(w, "%s · %d to push · %d to pull", url, s.PendingPush, s.PendingPull)
@@ -570,7 +580,13 @@ func writeServerLine(w io.Writer, s StatusServerSection) {
 		fmt.Fprint(w, " · ", line)
 	}
 	fmt.Fprintln(w)
-	writeGovernanceLine(w, s.Governance)
+	governance := s.Governance
+	if governance != nil && s.MovedTo != "" {
+		g := *governance
+		g.answered = true
+		governance = &g
+	}
+	writeGovernanceLine(w, governance)
 	writeTermsLine(w, s.Terminology)
 }
 
@@ -618,6 +634,10 @@ func writeGovernanceLine(w io.Writer, g *StatusGovernance) {
 	if !compared {
 		if g.ObservedAt == "" {
 			fmt.Fprintln(w, "never observed; a push or pull records what the venue holds")
+			return
+		}
+		if g.answered {
+			fmt.Fprintf(w, "not checked (last observed %s)\n", g.ObservedAt)
 			return
 		}
 		fmt.Fprintf(w, "not checked; the venue could not be reached (last observed %s)\n", g.ObservedAt)

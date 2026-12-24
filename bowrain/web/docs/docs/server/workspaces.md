@@ -97,7 +97,7 @@ server:
   url: https://app.bowrain.cloud/new-handle/abc123
 ```
 
-Until then `kapi push` and `kapi pull` stop with "workspace not found", in a pipeline too. Connections to GitHub, GitLab and websites, and API tokens, go on as they are.
+Until then `kapi push` and `kapi pull` stop, in a pipeline too. For 30 days the message holds the new address to put there. Connections to GitHub, GitLab and websites, and API tokens, go on as they are.
 
 <ThemedImage
   alt="Workspace settings with name, slug, description and your role"

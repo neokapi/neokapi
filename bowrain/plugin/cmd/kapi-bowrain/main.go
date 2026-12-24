@@ -28,6 +28,7 @@ import (
 
 	"github.com/neokapi/neokapi/cli"
 	cliconfig "github.com/neokapi/neokapi/host/config"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	venueconfig "github.com/neokapi/neokapi/host/venue/config"
 	"github.com/spf13/cobra"
 
@@ -65,6 +66,10 @@ func main() {
 		// SilenceErrors keeps cobra from printing, and a user reads this
 		// process's stderr directly, so the error is printed here. An
 		// ExitError from a nested exec printed its own output already.
+		if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
+			// The line to change says it all. The steps before it do not help.
+			err = moved
+		}
 		if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 			fmt.Fprintln(os.Stderr, "Error:", err)
 		}

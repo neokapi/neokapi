@@ -495,7 +495,7 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 			w, err := authStore.GetWorkspaceBySlug(ctx, wsSlug)
 			switch {
 			case errors.Is(err, sql.ErrNoRows):
-				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "workspace not found"})
+				return noWorkspaceAt(c, authStore, wsSlug, userID)
 			case err != nil:
 				return workspaceLookupUnavailable(c, "resolve workspace", wsSlug, err)
 			}
@@ -526,6 +526,40 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+// noWorkspaceAt answers a request for an address that no workspace has. A
+// member of the workspace that gave the address up is told where it is now, as
+// long as the address is reserved for it. Everybody else gets the answer for an
+// address that was never in use, and so does a token of another workspace.
+func noWorkspaceAt(c *echo.Context, authStore auth.AuthStore, wsSlug, userID string) error {
+	w, err := movedFrom(c.Request().Context(), authStore, wsSlug, userID)
+	if err != nil {
+		return workspaceLookupUnavailable(c, "resolve former address", wsSlug, err)
+	}
+	if tokenWS := requestTokenWorkspace(c); w == nil || tokenWS != "" && tokenWS != w.ID {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "workspace not found"})
+	}
+	return apiErr(c, http.StatusNotFound, codeWorkspaceMoved, map[string]any{"address": w.Slug})
+}
+
+// movedFrom returns the workspace that an address is reserved for, when the
+// user is a member of it, and nil otherwise.
+func movedFrom(ctx context.Context, authStore auth.AuthStore, wsSlug, userID string) (*platauth.Workspace, error) {
+	id, _, reserved, err := authStore.IsSlugReserved(ctx, wsSlug)
+	if err != nil || !reserved {
+		return nil, err
+	}
+	if _, err := authStore.GetMembership(ctx, id, userID); errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	w, err := authStore.GetWorkspace(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return w, err
 }
 
 // workspaceLookupUnavailable renders a workspace-resolution failure as a 503
@@ -592,6 +626,10 @@ var scopeUnreadableMessage = apierror.MessageFor(codePermissionsScopeUnreadable,
 // because the caller's stored project grant has a languages or coordinates
 // value that does not parse.
 const codePermissionsScopeUnreadable = "permissions_scope_unreadable"
+
+// codeWorkspaceMoved is the stable code for an address the caller's workspace
+// has given up. The detail "address" holds the present one.
+const codeWorkspaceMoved = "workspace_moved"
 
 // codeWorkspaceLookupFailed is the stable code for a workspace or membership
 // lookup that could not be completed.

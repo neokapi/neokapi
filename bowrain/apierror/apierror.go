@@ -248,6 +248,8 @@ func MessageFor(code string, details map[string]any) string {
 				v, detailOr(details, "install", "kapi plugins install --channel beta bowrain"))
 		}
 		return "This server needs a newer kapi-bowrain plugin than the one sending this request."
+	case "workspace_moved":
+		return fmt.Sprintf("This workspace is now at %q. Put the new address in server.url of kapi.yaml.", detailOr(details, "address", ""))
 	case CodePushInProgress:
 		return "A push is being applied to this stream. Nothing more was saved. Try again in a moment."
 	case CodeGovernanceMoved:
