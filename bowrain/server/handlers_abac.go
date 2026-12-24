@@ -26,25 +26,27 @@ import (
 //     the block (an owner may keep working their own held content)
 //   - published  → requires PermManageProject (re-opening published content is
 //     privileged)
-func (s *Server) blockEditAllowed(c *echo.Context, projectID, blockID, locale string) bool {
+//
+// An error says that the state could not be read, which is no answer.
+func (s *Server) blockEditAllowed(c *echo.Context, projectID, blockID, locale string) (bool, error) {
 	as, ok := s.ContentStore.(platstore.BlockAccessStore)
 	if !ok {
-		return true
+		return true, nil
 	}
 	access, owner, err := as.GetBlockAccess(c.Request().Context(), projectID, refParam(c), blockID)
 	if err != nil {
-		return true
+		return false, fmt.Errorf("read the block's access state: %w", err)
 	}
 	switch access {
 	case bstore.BlockAccessPublished:
-		return hasPermission(c, platauth.PermManageProject)
+		return hasPermission(c, platauth.PermManageProject), nil
 	case bstore.BlockAccessRestricted:
 		if actor, _ := c.Get("user_id").(string); owner != "" && owner == actor {
-			return true
+			return true, nil
 		}
-		return allowsLanguage(c, platauth.PermReview, locale)
+		return allowsLanguage(c, platauth.PermReview, locale), nil
 	default:
-		return true
+		return true, nil
 	}
 }
 
