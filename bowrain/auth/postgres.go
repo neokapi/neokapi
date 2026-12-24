@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -164,9 +165,27 @@ func (s *PostgresAuthStore) MarkUserOnboarded(ctx context.Context, userID string
 // Workspaces
 // ---------------------------------------------------------------------------
 
+// newWorkspaceID makes the id of a workspace. It holds a capital, which an
+// address (slug) never does, so no address is ever the id of a workspace made
+// later.
+func newWorkspaceID() string {
+	for {
+		if made := id.New(); made != strings.ToLower(made) {
+			return made
+		}
+	}
+}
+
+// AddressTaken is the refusal of an address (slug) that is in use.
+func AddressTaken(slug string) error {
+	return refusal.Newf("%q is not available. Choose another name for the address of the workspace", slug)
+}
+
+// CreateWorkspace adds a workspace. It answers AddressTaken when the address is
+// the address or the id of another one.
 func (s *PostgresAuthStore) CreateWorkspace(ctx context.Context, w *platauth.Workspace) error {
 	if w.ID == "" {
-		w.ID = id.New()
+		w.ID = newWorkspaceID()
 	}
 	now := time.Now().UTC()
 	if w.CreatedAt.IsZero() {
@@ -180,14 +199,23 @@ func (s *PostgresAuthStore) CreateWorkspace(ctx context.Context, w *platauth.Wor
 	if w.Plan == "" {
 		w.Plan = "free"
 	}
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO workspaces (id, name, slug, description, logo_url, type, plan, stripe_customer_id, preferred_model, voice_profile_id, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		 SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz
+		 WHERE NOT EXISTS (SELECT 1 FROM workspaces WHERE id = $3)`,
 		w.ID, w.Name, w.Slug, w.Description, w.LogoURL, string(w.Type),
 		w.Plan, w.StripeCustomerID,
 		w.PreferredModel, w.VoiceProfileID, w.CreatedAt, w.UpdatedAt)
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
+		return AddressTaken(w.Slug)
+	}
 	if err != nil {
 		return fmt.Errorf("insert workspace: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("insert workspace: %w", err)
+	} else if n == 0 {
+		return AddressTaken(w.Slug)
 	}
 	return nil
 }

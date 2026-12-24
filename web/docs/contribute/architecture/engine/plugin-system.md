@@ -319,10 +319,10 @@ warns on each run with the plugin's update command, since recipes now carry
 the replacing key and no plugin would read it.
 
 The plugin's per-machine settings (`config_namespaces`) live in a file named by
-the namespace's `app`, under the user config directory, and
-`<APP>_CONFIG_DIR` moves it. The server plugin's app is `kapi-server`, which
-also holds the sign-in metadata (`auth.json`), so `KAPI_SERVER_CONFIG_DIR`
-moves both.
+the namespace's `app`, under the user config directory. `<APP>_CONFIG_DIR`
+moves it, and without that variable `KAPI_CONFIG_DIR` does. The server plugin's
+app is `kapi-server`, which also holds the sign-in metadata (`auth.json`), so
+either variable moves both.
 
 ### Missing-plugin verbs {#missing-plugin-verbs}
 

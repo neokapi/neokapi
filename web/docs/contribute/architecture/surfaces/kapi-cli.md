@@ -287,7 +287,18 @@ a plugin by accident.
 
 Application configuration is in the same directory: `~/.config/kapi` on Linux,
 `~/Library/Application Support/kapi` on macOS. You can override it with
-`KAPI_CONFIG_DIR`, and `kapi config path` prints it:
+`KAPI_CONFIG_DIR`, and `kapi config path` prints it. When that variable is set,
+the directory it names is the whole configuration:
+
+- kapi reads no settings from another place, such as `~/.config/kapi` or
+  `/etc/kapi`.
+- The server sign-in lies beneath it, unless `KAPI_SERVER_CONFIG_DIR` names
+  another place.
+- Provider keys and server tokens are stored in the keychain under a name that
+  belongs to the directory, so two configurations on one machine never read,
+  replace or delete each other's secrets.
+
+The directory holds:
 
 ```
 kapi.yaml                # global settings

@@ -239,7 +239,7 @@ type AuthStore interface {
 	ReserveSlug(ctx context.Context, workspaceID, slug string, until time.Time) error
 	IsSlugReserved(ctx context.Context, slug string) (workspaceID string, reservedUntil time.Time, ok bool, err error)
 	// ListTakenSlugs returns the subset of `candidates` currently unavailable
-	// because they're either active workspace slugs or live rename
+	// because they're active workspace slugs, ids of workspaces or live rename
 	// reservations. Used by suggestion logic to test many candidates in one
 	// round trip.
 	ListTakenSlugs(ctx context.Context, candidates []string) (map[string]bool, error)

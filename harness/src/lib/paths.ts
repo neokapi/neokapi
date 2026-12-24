@@ -91,8 +91,9 @@ export const PLUGIN_DIR = path.join(PLUGIN_MARKETPLACE_DIR, "plugins", "kapi");
 /**
  * Isolated kapi state so demos don't depend on this machine's installed plugins,
  * flows, Memories or config. Set via env (XDG_DATA_HOME / KAPI_CONFIG_DIR / KAPI_PLUGINS_DIR)
- * for every kapi invocation. (AI credentials and server tokens still live in the OS
- * keychain, which is machine-global; the harness manages its own "harness-gemini" entry.)
+ * for every kapi invocation. Provider keys and server tokens live in the OS keychain
+ * under a name that belongs to KAPI_CONFIG_DIR, so they are the harness's own; `setup`
+ * adds its "harness-gemini" key there.
  */
 export const KAPI_ISO = path.join(HARNESS_ROOT, ".kapi");
 export const KAPI_ISO_DATA = path.join(KAPI_ISO, "data"); // XDG_DATA_HOME â†’ plugins live in <data>/kapi/plugins
@@ -107,10 +108,10 @@ export const KAPI_ISO_CACHE = path.join(KAPI_ISO, "cache"); // XDG_CACHE_HOME â†
  * environment after configuring PATH.
  *
  * XDG_DATA_HOME and KAPI_CONFIG_DIR isolate user data and configuration.
- * KAPI_SERVER_CONFIG_DIR isolates the server sign-in, which KAPI_CONFIG_DIR does
- * not move. KAPI_SERVER_TOKEN and KAPI_SERVER_URL are empty, because an exported
- * token signs in before any file is read. A demo that uses a server sets both
- * after these overrides.
+ * KAPI_SERVER_CONFIG_DIR isolates the server sign-in, and wins over
+ * KAPI_CONFIG_DIR. KAPI_SERVER_TOKEN and KAPI_SERVER_URL are empty, because an
+ * exported token signs in before any file is read. A demo that uses a server sets
+ * both after these overrides.
  * KAPI_PLUGINS_DIR_ONLY restricts discovery to KAPI_PLUGINS_DIR, excluding both
  * user and system plugin roots. XDG_CACHE_HOME prevents reuse of the developer's
  * plugin cache.

@@ -5,9 +5,18 @@
 // In a test binary the door opens onto an in-memory keyring instead
 // (keyring.MockInit), so no test reads or writes the developer's real
 // keychain, whether or not it remembered to ask.
+//
+// The system has one keychain per person, and $KAPI_CONFIG_DIR gives kapi a
+// configuration of its own. So with that variable set, every secret is stored
+// under a name that belongs to that directory (serviceName), and two
+// configurations on one machine never read, replace or delete each other's.
 package keychain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+
 	"github.com/zalando/go-keyring"
 
 	"github.com/neokapi/neokapi/core/dataroot"
@@ -44,17 +53,35 @@ func Reset() {
 	installTestKeyring()
 }
 
+// configDirEnv names the directory that holds the whole kapi configuration in
+// place of the person's own.
+const configDirEnv = "KAPI_CONFIG_DIR"
+
+// serviceName is the name service's secrets are stored under: service itself,
+// and with $KAPI_CONFIG_DIR set, service with a short hash of that directory's
+// path. The hash keeps the name within the length a keychain accepts, however
+// long the path. The path is normalised, so every way to write one directory
+// gives one name, also before the directory exists.
+func serviceName(service string) string {
+	dir := os.Getenv(configDirEnv)
+	if dir == "" {
+		return service
+	}
+	sum := sha256.Sum256([]byte(dataroot.NormalizePath(dir)))
+	return service + "@" + hex.EncodeToString(sum[:8])
+}
+
 // Set stores a secret for service and user.
 func Set(service, user, secret string) error {
-	return keyring.Set(service, user, secret)
+	return keyring.Set(serviceName(service), user, secret)
 }
 
 // Get reads the secret stored for service and user.
 func Get(service, user string) (string, error) {
-	return keyring.Get(service, user)
+	return keyring.Get(serviceName(service), user)
 }
 
 // Delete removes the secret stored for service and user.
 func Delete(service, user string) error {
-	return keyring.Delete(service, user)
+	return keyring.Delete(serviceName(service), user)
 }

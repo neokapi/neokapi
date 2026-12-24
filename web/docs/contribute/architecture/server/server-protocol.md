@@ -185,7 +185,9 @@ OAuth 2.0 surface. kapi signs in one of two ways:
 - **With a device code** (RFC 8628), over SSH, in CI, or on request. The
   person enters a short code on any device while kapi polls.
 
-kapi stores the tokens in the operating system's keychain. In CI, kapi reads
+kapi stores the tokens in the operating system's keychain. A kapi with a
+configuration directory of its own has a sign-in of its own
+([the kapi CLI](../surfaces/kapi-cli.md)). In CI, kapi reads
 the token from the environment instead, together with a server URL from the
 environment.
 
