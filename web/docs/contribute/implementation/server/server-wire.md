@@ -216,8 +216,13 @@ as a Markdown paragraph, stays one block. A block marked `gone` is not listed.
 the stored rows and before the review gate. When the stored text stays, the
 worker puts it into the pushed block with its status, its origin and its source
 overlays, so the gate judges the source the stream will hold. A stored
-translation made for that text replaces the pushed one, with its decision and
-its edition write.
+translation replaces the pushed one, with its decision and its edition write,
+when it was derived from that text, when it stands approved, or when both have
+the same words. Any other pushed translation gets the file's `source_revision`
+as its derivation, and a status above `translated` is lowered. The `basis` of a
+decision that has none becomes the file's `source_revision`, also for a declared
+block the push did not send. A decision on the source text itself is left out,
+because the stream does not hold the text it approves.
 
 The number of statements does not grow with the push: one read of the bases,
 one of the history for the blocks without a base, one of the answered conflicts,

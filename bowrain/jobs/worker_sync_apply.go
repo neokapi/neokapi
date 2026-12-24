@@ -284,7 +284,7 @@ func applyStagedPush(
 	if err != nil {
 		return nil, err
 	}
-	decisions, writes = merge.withoutReplaced(decisions, writes)
+	decisions, writes = merge.settleRecords(held, decisions, writes)
 
 	// The gate judges the push from what the venue holds now, on this
 	// transaction: every file has moved and returned, under the stream's lock.

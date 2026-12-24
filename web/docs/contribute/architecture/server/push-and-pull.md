@@ -349,9 +349,18 @@ codes: the one the file holds now, the one it stores, and the base.
 The rest of the push lands in every case: a conflict holds back one text and
 does not fail the push. The block's name, type, declared properties and place
 follow the file. The [verdict rules](#verdicts) judge the block's translations.
-When the stored text stays, the translations made for it stay with it.
 
 `kapi push --force` sends every block again and is judged by the same table.
+
+**The translations of a block whose stored text stays.** The file's translations
+were made and approved beside the file's text. None of them counts as made or
+approved for the stored one:
+
+- A translation the server holds stays, with its approval, if it was made or
+  approved for the stored text.
+- Any other pushed translation lands as made for the file's text, unapproved.
+- A decision that names no source text is recorded for the file's text. It
+  never replaces a verdict given for the stored one.
 
 **A block without a base.** A block stored before the server kept bases has
 none. The server then reads the block's history. If the last change of its

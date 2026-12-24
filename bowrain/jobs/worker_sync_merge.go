@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -46,14 +47,21 @@ type sourceMerge struct {
 	// keep names, by item, the blocks the prune leaves although the declared
 	// tree no longer lists them.
 	keep map[string][]string
-	// replaced are the pushed translations the stream's own stand in for.
-	replaced map[unitVariantRef]bool
+	// texts are the two source texts of each block whose stored source stays,
+	// by the unit the push names it by.
+	texts map[unitRef]textPair
+	// replaced are the words of each pushed translation the stream's own
+	// stands in for, and of that one.
+	replaced map[unitVariantRef]textPair
 
 	// kept and open are the report: the blocks whose source stayed the
 	// server's, and those with an open conflict, by row id.
 	kept []venue.MergedUnit
 	open []openConflict
 }
+
+// textPair is the revision of a text in the file and in the stream.
+type textPair struct{ file, stored string }
 
 // openConflict is one block with an open conflict, for the report. id is empty
 // for one this push opens.
@@ -91,7 +99,7 @@ func mergeSources(
 	rows map[string][]*venue.StoredBlock,
 	declared venue.Tree,
 ) (*sourceMerge, error) {
-	m := &sourceMerge{source: source, stored: map[string]*model.Block{}, keep: map[string][]string{}, replaced: map[unitVariantRef]bool{}}
+	m := &sourceMerge{source: source, stored: map[string]*model.Block{}, keep: map[string][]string{}, texts: map[unitRef]textPair{}, replaced: map[unitVariantRef]textPair{}}
 	items := changedItems(staged, declared, nil, nil)
 	if len(items) == 0 {
 		return m, nil
@@ -144,7 +152,9 @@ func mergeSources(
 		case s.revision == s.held.SourceRevision || s.named:
 			m.agree(s.held)
 		case s.held.Pushed != nil && s.revision == s.held.Pushed.SourceRevision:
-			m.stay(s)
+			if err := m.stay(s); err != nil {
+				return nil, err
+			}
 			m.behind(s.held, *s.held.Pushed)
 		case landsOver(s.held):
 			m.agree(s.held)
@@ -282,7 +292,9 @@ func (m *sourceMerge) settleClashes(
 		h := s.held
 		file := store.BlockVersion{ContentHash: model.ComputeContentHash(s.block.SourceText()), SourceRevision: s.revision}
 		pushed := s.block.SourceRuns()
-		m.stay(s)
+		if err := m.stay(s); err != nil {
+			return err
+		}
 		if answered[store.AnsweredConflict{BlockID: h.ID, ServerRevision: h.SourceRevision, PushedRevision: s.revision}] {
 			m.behind(h, file)
 			continue
@@ -332,6 +344,7 @@ func (m *sourceMerge) unsent(declared venue.Tree, held heldSources, sent []sentS
 				// Nobody changed it on the server.
 			case h.Pushed != nil && !unchanged && file == h.Pushed.ContentHash:
 				m.behind(h, *h.Pushed)
+				m.texts[unitRef{item: item, unit: key}] = textPair{file: h.Pushed.SourceRevision, stored: h.SourceRevision}
 			case file == h.ContentHash:
 				m.agree(h)
 			}
@@ -367,13 +380,12 @@ func (m *sourceMerge) dropped(rows []*store.HeldSource) {
 }
 
 // stay puts the stored source into the staged block: its text, its status and
-// origin, and the marks that point into the text. A translation the stream
-// holds for that source stands in for the pushed one, which was made for
-// another text.
-func (m *sourceMerge) stay(s sentSource) {
+// origin, and the marks that point into the text. The block's translations are
+// then settled against it (stayTranslations).
+func (m *sourceMerge) stay(s sentSource) error {
 	stored, b := m.stored[s.held.ID], s.block
 	if stored == nil {
-		return
+		return fmt.Errorf("the stored row of block %s of %s was not read", s.held.ID, s.item)
 	}
 
 	source, _ := stored.Edition(model.EditionKey{})
@@ -392,38 +404,87 @@ func (m *sourceMerge) stay(s sentSource) {
 	}
 	b.Overlays = overlays
 
-	unit := convergence.BlockKey(b)
+	m.stayTranslations(s, stored)
+	m.texts[unitRef{item: s.item, unit: convergence.BlockKey(b)}] = textPair{file: s.revision, stored: s.held.SourceRevision}
+	return nil
+}
+
+// stayTranslations settles the pushed translations of a block whose stored
+// source stays. They were made and approved beside the file's text, so none
+// may read as made or approved for the stored one.
+//
+// The stream's own translation stands in for the pushed one when it was made
+// for the stored source, when it stands approved (the store lowers an approval
+// when the source moves away from it), or when it has the same words. Any
+// other pushed translation lands as made for the file's text and with no
+// approval, so the next run drafts it again.
+func (m *sourceMerge) stayTranslations(s sentSource, stored *model.Block) {
+	b, unit := s.block, convergence.BlockKey(s.block)
 	sourceKey := b.EditionKeyOf(model.EditionKey{})
 	for _, k := range b.EditionKeys() {
 		if k == sourceKey {
 			continue
 		}
-		ours, ok := stored.Edition(k)
-		if !ok || ours.Derived == nil || ours.Derived.Rev != s.held.SourceRevision {
-			continue
+		pushed, _ := b.Edition(k)
+		revision := model.RunsRevision(k, pushed.Runs)
+		if ours, ok := stored.Edition(k); ok {
+			words := model.RunsRevision(k, ours.Runs)
+			approved := model.TargetStatus(ours.Status).Rank() > model.TargetStatusTranslated.Rank()
+			if words == revision || approved || stored.DerivationStanding(k) == model.StandingCurrent {
+				b.RemoveEdition(k)
+				m.replaced[unitVariantRef{item: s.item, unit: unit, variant: variantText(k)}] = textPair{file: revision, stored: words}
+				continue
+			}
 		}
-		variant, err := k.MarshalText()
-		if err != nil {
-			continue
+		if pushed.Derived == nil || pushed.Derived.Rev == "" {
+			b.SetDerivation(k, &model.Derivation{From: model.Variant(m.source), Rev: s.revision})
 		}
-		b.RemoveEdition(k)
-		m.replaced[unitVariantRef{item: s.item, unit: unit, variant: string(variant)}] = true
+		if model.TargetStatus(pushed.Status).Rank() > model.TargetStatusTranslated.Rank() {
+			b.SetEditionStatus(k, model.Status(refusedRung(pushed.Runs, "")))
+		}
 	}
 }
 
-// withoutReplaced leaves out the decisions and edition writes about the pushed
-// translations the stream's own stand in for.
-func (m *sourceMerge) withoutReplaced(decisions []venue.UnitDecision, writes []venue.EditionWrite) ([]venue.UnitDecision, []venue.EditionWrite) {
-	if len(m.replaced) == 0 {
+// settleRecords returns the decisions and edition writes that stand once each
+// block's source is settled. ledger is what the stream has decided.
+//
+// A record of a block whose file holds another text than the stream speaks of
+// the file's text, unless it names the stream's. One that names no source gets
+// the file's as its basis. It is left out when it would replace a verdict on
+// the stored text, and when its words are not the ones the stream keeps. A
+// decision on the source itself is left out: the stream does not hold the text
+// it approves.
+func (m *sourceMerge) settleRecords(ledger, decisions []venue.UnitDecision, writes []venue.EditionWrite) ([]venue.UnitDecision, []venue.EditionWrite) {
+	if len(m.texts) == 0 {
 		return decisions, writes
 	}
-	decisions = slices.DeleteFunc(slices.Clone(decisions), func(d venue.UnitDecision) bool {
-		return m.replaced[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]
-	})
+	onStored := map[unitVariantRef]bool{}
+	for _, d := range ledger {
+		text, stays := m.texts[unitRef{item: d.ItemName, unit: d.Unit}]
+		if stays && d.Basis == text.stored && (d.CarriesVerdict() || d.ReviewState == venue.ReviewStateRejected) {
+			onStored[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = true
+		}
+	}
+	kept := make([]venue.UnitDecision, 0, len(decisions))
+	for _, d := range decisions {
+		text, stays := m.texts[unitRef{item: d.ItemName, unit: d.Unit}]
+		if !stays || d.Basis == text.stored {
+			kept = append(kept, d)
+			continue
+		}
+		at := unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}
+		words, replaced := m.replaced[at]
+		if decisionLocale(d) == string(m.source) || onStored[at] || replaced && cmp.Or(d.Revision, words.file) != words.stored {
+			continue
+		}
+		d.Basis = cmp.Or(d.Basis, text.file)
+		kept = append(kept, d)
+	}
 	writes = slices.DeleteFunc(slices.Clone(writes), func(w venue.EditionWrite) bool {
-		return m.replaced[unitVariantRef{item: w.ItemName, unit: w.Unit, variant: w.Variant}]
+		_, replaced := m.replaced[unitVariantRef{item: w.ItemName, unit: w.Unit, variant: w.Variant}]
+		return replaced
 	})
-	return decisions, writes
+	return kept, writes
 }
 
 // pruneKeys is the declared keys of each item with those the merge keeps.
