@@ -29,6 +29,11 @@ type Query struct {
 	// Edition is the edition the answer shows beside the document's own. A
 	// source that keeps it in another file joins it in.
 	Edition model.EditionKey
+	// Only keeps the blocks it names, and Block whatever it is. Before and
+	// After count the blocks kept.
+	Only *Only
+	// Count asks how many blocks of the whole document stand how.
+	Count bool
 }
 
 // Stretch is part of a document.
@@ -46,6 +51,12 @@ type Stretch struct {
 	// MoreBefore and MoreAfter report that the document holds blocks on
 	// either side of these.
 	MoreBefore, MoreAfter bool
+	// Only is what the source narrowed the document to. A source that knows
+	// nothing of Query.Only leaves it nil.
+	Only *Only
+	// Counts answer Query.Count, over the blocks that say the words of Only.
+	// A source that counts nothing leaves them nil.
+	Counts *Counts
 }
 
 // Block is a block as a source reads it.

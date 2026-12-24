@@ -103,7 +103,8 @@ func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage
 		return nil, passage.NoEdition(item.Name, q.Edition, editionsOf(p.proj))
 	}
 
-	rows, at, before, after, err := p.around(ctx, item.Name, q)
+	st := &passage.Stretch{Document: doc}
+	rows, err := p.around(ctx, item.Name, q, st)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +117,7 @@ func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage
 	if err != nil {
 		return nil, err
 	}
-	st := &passage.Stretch{Document: doc, At: at, MoreBefore: before, MoreAfter: after, Blocks: make([]passage.Block, 0, len(rows))}
+	st.Blocks = make([]passage.Block, 0, len(rows))
 	p.rows = make(map[string]*venue.StoredBlock, len(rows))
 	for _, sb := range rows {
 		if sb.Block.SourceLocale == "" {
@@ -177,10 +178,10 @@ func (p *streamPassages) document(ctx context.Context, doc string) (*store.Item,
 	return item, nil
 }
 
-// around reads the rows of item q asks for, the index of the block it names
-// among them, and whether the item goes on past them on either side. A row
-// more than wanted is read on each side to know that.
-func (p *streamPassages) around(ctx context.Context, item string, q passage.Query) (rows []*venue.StoredBlock, at int, before, after bool, err error) {
+// around reads the rows of item q asks for. It writes to st the index of the
+// block q names among them, whether the item goes on past them on either side,
+// and how the item's blocks stand.
+func (p *streamPassages) around(ctx context.Context, item string, q passage.Query, st *passage.Stretch) ([]*venue.StoredBlock, error) {
 	read := func(bq store.BlockQuery) ([]*venue.StoredBlock, error) {
 		bq.ProjectID, bq.Stream, bq.ItemName = p.proj.ID, p.stream, item
 		if p.translatable {
@@ -189,41 +190,88 @@ func (p *streamPassages) around(ctx context.Context, item string, q passage.Quer
 		got, err := p.s.ContentStore.GetBlocks(ctx, bq)
 		return slices.DeleteFunc(got, func(sb *venue.StoredBlock) bool { return sb == nil || sb.Block == nil }), err
 	}
-	if q.Block == "" {
-		rows, err = read(store.BlockQuery{Order: store.BlockOrderDocument, Limit: q.After + 1})
+	st.At = -1
+	var anchor []*venue.StoredBlock
+	var id string
+	if q.Block != "" {
+		sb, err := p.block(ctx, item, q.Block)
 		if err != nil {
-			return nil, -1, false, false, err
+			return nil, err
 		}
-		if len(rows) > q.After {
-			rows, after = rows[:q.After], true
+		anchor, id = []*venue.StoredBlock{sb}, sb.Block.ID
+	}
+	// A row more than wanted is read on each side to know whether the item goes
+	// on there.
+	before := store.BlockQuery{DocumentBefore: id, Limit: q.Before + 1}
+	after := store.BlockQuery{DocumentAfter: id, Limit: q.After + 1}
+	if id == "" {
+		q.Before, after = 0, store.BlockQuery{Order: store.BlockOrderDocument, Limit: q.After + 1}
+	}
+	if q.Only != nil || q.Count {
+		narrowed, ok, err := p.narrow(ctx, item, id, q)
+		if err != nil {
+			return nil, err
 		}
-		return rows, -1, false, after, nil
+		if ok && q.Count {
+			st.Counts = &narrowed.Counts
+		}
+		if ok && q.Only != nil {
+			st.Only = q.Only
+			before = store.BlockQuery{IDs: narrowed.Before, Order: store.BlockOrderDocument}
+			after = store.BlockQuery{IDs: narrowed.After, Order: store.BlockOrderDocument}
+			// No id is every row to a query.
+			q.Before, q.After = min(q.Before, len(narrowed.Before)), min(q.After, len(narrowed.After))
+		}
 	}
-
-	anchor, err := p.block(ctx, item, q.Block)
-	if err != nil {
-		return nil, -1, false, false, err
-	}
-	// Both sides arrive in document order: Before with its nearest row last,
-	// After with its nearest row first.
+	// Both sides arrive in document order: the one before with its nearest row
+	// last, and the one after with its nearest row first.
 	var head, tail []*venue.StoredBlock
+	var err error
 	if q.Before > 0 {
-		if head, err = read(store.BlockQuery{DocumentBefore: anchor.Block.ID, Limit: q.Before + 1}); err != nil {
-			return nil, -1, false, false, err
+		if head, err = read(before); err != nil {
+			return nil, err
 		}
 		if n := len(head) - q.Before; n > 0 {
-			head, before = head[n:], true
+			head, st.MoreBefore = head[n:], true
 		}
 	}
 	if q.After > 0 {
-		if tail, err = read(store.BlockQuery{DocumentAfter: anchor.Block.ID, Limit: q.After + 1}); err != nil {
-			return nil, -1, false, false, err
+		if tail, err = read(after); err != nil {
+			return nil, err
 		}
 		if len(tail) > q.After {
-			tail, after = tail[:q.After], true
+			tail, st.MoreAfter = tail[:q.After], true
 		}
 	}
-	return slices.Concat(head, []*venue.StoredBlock{anchor}, tail), len(head), before, after, nil
+	if anchor != nil {
+		st.At = len(head)
+	}
+	return slices.Concat(head, anchor, tail), nil
+}
+
+// narrow asks the store which blocks of item q.Only keeps around the block id
+// names, and how the item's blocks stand. It reports false for a store that
+// reads an item whole.
+func (p *streamPassages) narrow(ctx context.Context, item, id string, q passage.Query) (store.NarrowedItem, bool, error) {
+	narrower, ok := store.Capability[store.ItemNarrower](p.s.ContentStore)
+	if !ok {
+		return store.NarrowedItem{}, false, nil
+	}
+	ask := store.ItemNarrowing{ProjectID: p.proj.ID, Stream: p.stream, ItemName: item, Block: id}
+	if !q.Edition.IsZero() {
+		ask.Locale = bstore.VariantKeyText(q.Edition)
+	}
+	if q.Only != nil {
+		ask.Only = *q.Only
+		if q.Before > 0 {
+			ask.Before = q.Before + 1
+		}
+		if q.After > 0 {
+			ask.After = q.After + 1
+		}
+	}
+	got, err := narrower.NarrowItem(ctx, ask)
+	return got, true, err
 }
 
 // block reads the block key names in item: by its durable key, then by its row

@@ -5,15 +5,18 @@ import {
   type PassageAddress,
   type PassageExtent,
   type PassageMarkKind,
+  type PassageOnly,
   type PassageRequest,
 } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 import { FileX2, SearchX, SquareArrowOutUpRight } from "lucide-react";
 import * as React from "react";
+import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { ErrorNotice } from "../ui/error-notice";
 import { Skeleton } from "../ui/skeleton";
 import { growPassage, markPassage, placeAt, reach, type PassageSide } from "./grow";
+import { nothingFound } from "./Narrow";
 import { PassageView, type PassageViewProps } from "./PassageView";
 import { addTableHeads, tablesWithoutHeads } from "./tables";
 
@@ -58,6 +61,11 @@ export interface PassageAtProps extends Omit<
    * reads nothing.
    */
   extent?: PassageExtent;
+  /**
+   * What to narrow a document to. The words in it are content, and they go to
+   * `read` alone. The text on screen stays until the narrowed one is here.
+   */
+  only?: PassageOnly | undefined;
   /** Told what is read, each time it is read. */
   onRead?: (passage: Passage) => void;
   /** The kinds of mark to gather. Every kind when left out. */
@@ -74,8 +82,10 @@ export interface PassageAtProps extends Omit<
 /** What was asked for, and how far it has come. */
 interface Answer {
   asked: string;
-  /** The kinds and the extent it was asked with, which another place can share. */
+  /** What it was asked with beside the place, which another place can share. */
   how: string;
+  /** What it was asked of: the text on screen until it is narrowed. */
+  of: string;
   state: State;
 }
 
@@ -95,6 +105,7 @@ export function PassageAt({
   read,
   marks,
   extent = "container",
+  only,
   onRead,
   textFirst = false,
   onOpenDocument,
@@ -103,11 +114,13 @@ export function PassageAt({
 }: PassageAtProps): React.ReactElement {
   // The address and the kinds are often built afresh on each render, so the
   // reading follows what they say and not the objects.
-  const asked = JSON.stringify([at, marks ?? null, extent]);
-  const how = JSON.stringify([marks ?? null, extent]);
+  const asked = JSON.stringify([at, marks ?? null, extent, only ?? null]);
+  const how = JSON.stringify([marks ?? null, extent, only ?? null]);
+  const of = JSON.stringify([at.doc, at.edition ?? "", marks ?? null, extent]);
   const [answer, setAnswer] = React.useState<Answer>({
     asked,
     how,
+    of,
     state: { status: "reading" },
   });
   const held = answer.state.status === "read" ? answer.state.passage : undefined;
@@ -130,8 +143,13 @@ export function PassageAt({
 
   const request = React.useCallback(
     (over: Partial<PassageRequest>): PassageRequest => {
-      const [ref, kinds] = JSON.parse(asked) as [PassageAddress, PassageMarkKind[] | null];
-      return { ref, ...(kinds ? { marks: kinds } : {}), ...over };
+      const [ref, kinds, , only] = JSON.parse(asked) as [
+        PassageAddress,
+        PassageMarkKind[] | null,
+        PassageExtent,
+        PassageOnly | null,
+      ];
+      return { ref, ...(kinds ? { marks: kinds } : {}), ...(only ? { only } : {}), ...over };
     },
     [asked],
   );
@@ -150,14 +168,14 @@ export function PassageAt({
       setAnswer(({ state }) => {
         // More of the document may have come since it was drawn.
         const passage = state.status === "read" ? placeAt(state.passage, moved.ref) : undefined;
-        return { asked, how, state: { status: "read", passage: passage ?? moved } };
+        return { asked, how, of, state: { status: "read", passage: passage ?? moved } };
       });
       return;
     }
     reader.current = read;
     const mine = ++turn.current;
     const settle = (state: State) => {
-      if (turn.current === mine) setAnswer({ asked, how, state });
+      if (turn.current === mine) setAnswer({ asked, how, of, state });
     };
     const before = now.asked === asked ? now.held : undefined;
     setLoadingMore({});
@@ -198,12 +216,18 @@ export function PassageAt({
       // heading of its column. The text is worth reading while that is asked
       // for, and stays as it is when the headings cannot be read.
       const readHeads = (over: Partial<PassageRequest>) =>
-        tablesWithoutHeads(passage).map((table) =>
-          read(request({ ref: table, extent: "document", limit: HEAD_ROWS, ...over })).then(
+        tablesWithoutHeads(passage).map((table) => {
+          const { only: _only, ...whole } = request({
+            ref: table,
+            extent: "document",
+            limit: HEAD_ROWS,
+            ...over,
+          });
+          return read(whole).then(
             (start) => change((now) => addTableHeads(now, start)),
             () => {},
-          ),
-        );
+          );
+        });
       void readHeads(noMarks);
       if (!bare) return;
       await Promise.all([rested, marking.current]);
@@ -221,11 +245,13 @@ export function PassageAt({
       );
       marking.current = Promise.all([marks, ...readHeads({})]);
     })();
-  }, [asked, how, extent, read, request, textFirst, again]);
+  }, [asked, how, of, extent, read, request, textFirst, again]);
 
+  // The same document with more or fewer of its texts is on the way.
+  const narrowed = !moved && answer.asked !== asked && answer.how !== how && answer.of === of;
   const state: State = moved
     ? { status: "read", passage: moved }
-    : answer.asked === asked
+    : answer.asked === asked || narrowed
       ? answer.state
       : { status: "reading" };
   const passage = state.status === "read" ? state.passage : undefined;
@@ -290,7 +316,7 @@ export function PassageAt({
                 variant="outline"
                 size="xs"
                 onClick={() => {
-                  setAnswer({ asked, how, state: { status: "reading" } });
+                  setAnswer({ asked, how, of, state: { status: "reading" } });
                   setAgain((n) => n + 1);
                 }}
               >
@@ -301,8 +327,15 @@ export function PassageAt({
         </div>
       );
     case "read":
+      if (state.passage.only && state.passage.units.length === 0) {
+        return (
+          <p role="status" className={cn("py-3 text-sm text-muted-foreground", className)}>
+            {nothingFound(state.passage.only)}
+          </p>
+        );
+      }
       return (
-        <div className={className} data-sensitive="">
+        <div className={className} data-sensitive="" aria-busy={narrowed}>
           <PassageView
             {...view}
             passage={state.passage}

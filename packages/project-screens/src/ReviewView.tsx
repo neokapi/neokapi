@@ -15,6 +15,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import {
   ALL_LANGUAGES,
   Button,
+  CountToggle,
   EmptyState,
   ErrorNotice,
   ListDetail,
@@ -28,7 +29,6 @@ import {
   PageHeader,
   ReviewLanguageSelect,
   SimpleTooltip,
-  Toggle,
   cn,
   useListNavigation,
 } from "@neokapi/ui-primitives";
@@ -358,21 +358,21 @@ function KindFilters({
   const assignable = kinds.some((k) => k.kind === "suggestion") || !!filter.assigned;
   return (
     <div role="group" aria-label={t("Show")} className="flex items-center gap-1.5 sm:flex-wrap">
-      <KindToggle
-        slot="review-kind-all"
+      <CountToggle
+        data-slot="review-kind-all"
         pressed={!filter.kind && !filter.assigned}
         count={queueTotal(counts)}
         onPress={() => onFilter({ ...filter, kind: undefined, assigned: undefined })}
       >
         {t("All", "review queue: every kind")}
-      </KindToggle>
+      </CountToggle>
       {kinds.map(({ kind, waiting }) => {
         const Icon = KIND_ICON[kind];
         const pressed = filter.kind === kind && !filter.assigned;
         return (
-          <KindToggle
+          <CountToggle
             key={kind}
-            slot={`review-kind-${kind}`}
+            data-slot={`review-kind-${kind}`}
             pressed={pressed}
             count={waiting}
             onPress={() =>
@@ -381,12 +381,12 @@ function KindFilters({
           >
             <Icon aria-hidden />
             {queueKindLabel(kind)}
-          </KindToggle>
+          </CountToggle>
         );
       })}
       {assignable && (
-        <KindToggle
-          slot="review-assigned"
+        <CountToggle
+          data-slot="review-assigned"
           pressed={!!filter.assigned}
           onPress={() =>
             onFilter({
@@ -397,40 +397,9 @@ function KindFilters({
           }
         >
           {t("Assigned to me")}
-        </KindToggle>
+        </CountToggle>
       )}
     </div>
-  );
-}
-
-function KindToggle({
-  slot,
-  pressed,
-  count,
-  onPress,
-  children,
-}: {
-  slot: string;
-  pressed: boolean;
-  count?: number;
-  onPress: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Toggle
-      size="sm"
-      variant="outline"
-      data-slot={slot}
-      pressed={pressed}
-      onPressedChange={onPress}
-    >
-      {children}
-      {count !== undefined && (
-        <span className="tabular-nums text-muted-foreground">
-          {t("{count, number}", "a count beside a filter", { count })}
-        </span>
-      )}
-    </Toggle>
   );
 }
 

@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import type { PassageAddress } from "@neokapi/contract-types";
+import type { PassageAddress, PassageOnly } from "@neokapi/contract-types";
 import { parseEditionKey } from "@neokapi/kapi-format";
 import { DocumentChecks, useDocumentText } from "@neokapi/project-screens";
 import {
@@ -70,6 +70,7 @@ export function DocumentPage({
   const text = useDocumentText(access.text, `${at.doc}#${at.block ?? ""}@${at.edition ?? ""}`);
   const [reading, setReading] = useState<PassageReading>("edition");
   const [beside, setBeside] = useState<"text" | "document">();
+  const [narrowed, setNarrowed] = useState<{ doc: string; only?: PassageOnly }>();
   useHeldText(tabID, text.unsaved);
 
   // The page stays where it is while the person goes on in it, and the way back
@@ -78,6 +79,10 @@ export function DocumentPage({
     // The words the person is writing stay on the page until they are saved.
     if (text.unsaved) text.hold();
     else onNavigate(documentView(to, back));
+  };
+  const show = (only: PassageOnly | undefined, to: PassageAddress) => {
+    if (!text.unsaved) setNarrowed({ doc: at.doc, ...(only && { only }) });
+    goTo(to);
   };
   const source = project.defaults?.source_language;
   const language = at.edition && parseEditionKey(at.edition).locale;
@@ -150,6 +155,8 @@ export function DocumentPage({
         read={access.passages}
         textFirst
         onPlace={goTo}
+        only={narrowed?.doc === at.doc ? narrowed.only : undefined}
+        onOnly={show}
         fixes={access.fixes}
         renderPlace={text.renderPlace}
         reading={reading}

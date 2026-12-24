@@ -38,6 +38,7 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { When } from "../ui/when";
 import { CopyLink } from "./CopyLink";
 import { UnitFixes, type PassageFixes } from "./Fixes";
+import { useFoundWords } from "./found";
 import type { PassageSide } from "./grow";
 import { KeepPlace, PLACE_SELECTOR, revealPlace } from "./KeepPlace";
 import { MarkHostContext, MarkIcon, MarkTrigger, useMaker, type MarkHost } from "./MarkPopover";
@@ -280,6 +281,8 @@ export function PassageView({
         onSend={() => setFixing({ place, unit: u.id })}
       />
     );
+
+  useFoundWords(() => keeper.current?.root.current, passage.only?.text);
 
   const focused = shown.find((u) => u.focus);
   const parts = focused && renderPlace?.(placeText(passage, focused));

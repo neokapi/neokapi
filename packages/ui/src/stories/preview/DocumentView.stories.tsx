@@ -6,7 +6,7 @@ import * as React from "react";
 import { DocumentView, type DocumentViewProps } from "../../components/passage";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
-import { longDocument, readerOf } from "./documents";
+import { longDocument, readerOf, translatedDocument } from "./documents";
 import { useFixableDocument, type FixableOptions } from "./fixes";
 import { DOC } from "./passages";
 
@@ -21,10 +21,18 @@ const linkOf = (at: PassageAddress) =>
     stream: "main",
   });
 
-/** A page whose address follows the reader, as a host's does. */
+/** A page whose address and filter follow the reader, as a host's do. */
 function Page(props: DocumentViewProps): React.ReactElement {
-  const [at, setAt] = React.useState(props.at);
-  return <DocumentView {...props} at={at} onPlace={setAt} />;
+  const [{ at, only }, show] = React.useState({ at: props.at, only: props.only });
+  return (
+    <DocumentView
+      {...props}
+      at={at}
+      only={only}
+      onPlace={(at) => show((now) => ({ ...now, at }))}
+      onOnly={(only, at) => show({ at, only })}
+    />
+  );
 }
 
 /** The page of a document whose reader may do something about its findings. */
@@ -89,6 +97,20 @@ export const InATable: Story = { args: { at: { doc: DOC, block: "t-2-1" } } };
 /** The text of an old link has gone. The document is still there to open. */
 export const PlaceGone: Story = { args: { at: { doc: DOC, block: "p-99" } } };
 
+/** The translations nobody has approved yet, to work through one by one. */
+export const WaitingForApproval: Story = {
+  args: {
+    at: { doc: DOC, edition: "nb" },
+    only: { standing: "waiting" },
+    read: readerOf(translatedDocument, { wait: 250 }).read,
+  },
+};
+
+/** The texts that say the words, in either language, with the words filled. */
+export const FoundWords: Story = {
+  args: { ...WaitingForApproval.args, only: { text: "first error" } },
+};
+
 const phone: Story["decorators"] = [
   (Story) => (
     <div className="mx-auto w-[390px] border-x border-border">
@@ -142,3 +164,5 @@ export const WithAPanel: Story = {
 };
 
 export const PhoneWidthDocument: Story = { decorators: phone };
+
+export const PhoneWidthWaiting: Story = { ...WaitingForApproval, decorators: phone };

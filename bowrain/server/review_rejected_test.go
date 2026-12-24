@@ -35,6 +35,7 @@ func TestReadPassage_ARejectedTranslationWaitsForNoReviewer(t *testing.T) {
 	fr := at(plansDoc, sb.SourceID, "fr")
 	read := func() (passage.Text, passage.Mark) {
 		t.Helper()
+		narrowsAsItSays(t, s, wsID, projID, plansDoc, "fr")
 		p := readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf(plansDoc, sb.SourceID, "fr")})
 		var decision passage.Mark
 		for _, m := range marksOf(p, passage.MarkDecision) {
@@ -130,6 +131,40 @@ func TestReadPassage_ARejectedTranslationWaitsForNoReviewer(t *testing.T) {
 	send("translator", setText(fr, e.Rev, "Il n'y a rien."))
 	_, mark = read()
 	assert.Empty(t, mark.Title, "nothing was decided about the new wording")
+}
+
+// narrowsAsItSays holds a narrowed document to the document: it keeps the texts
+// that say they stand so, and the numbers are how many there are.
+func narrowsAsItSays(t *testing.T, s *Server, wsID, projID, doc, edition string) {
+	t.Helper()
+	read := func(only *passage.Only) passage.Passage {
+		return readPassage(t, s, wsID, projID, passage.Request{
+			Ref: addressOf(doc, "", edition), Extent: passage.ExtentDocument, Limit: passage.MaxLimit, Marks: []passage.MarkKind{}, Only: only})
+	}
+	whole := read(nil)
+	want := map[passage.Standing][]string{}
+	for _, u := range whole.Units {
+		for standing, so := range map[passage.Standing]bool{
+			passage.StandingUntranslated: !u.Fixed && len(u.Edition.Runs) == 0,
+			passage.StandingWaiting:      !u.Fixed && u.Edition.Waiting, passage.StandingRejected: !u.Fixed && u.Edition.Rejected,
+		} {
+			if so {
+				want[standing] = append(want[standing], u.Ref.Block)
+			}
+		}
+	}
+	for _, standing := range passage.Standings() {
+		p := read(&passage.Only{Standing: standing})
+		assert.Equal(t, &passage.Only{Standing: standing}, p.Only)
+		assert.Equal(t, whole.Counts, p.Counts)
+		var got []string
+		for _, u := range p.Units {
+			got = append(got, u.Ref.Block)
+		}
+		assert.Equal(t, want[standing], got, standing)
+	}
+	assert.Equal(t, &passage.Counts{All: len(whole.Units), Untranslated: len(want[passage.StandingUntranslated]),
+		Waiting: len(want[passage.StandingWaiting]), Rejected: len(want[passage.StandingRejected])}, whole.Counts)
 }
 
 func TestDecisionTitle(t *testing.T) {

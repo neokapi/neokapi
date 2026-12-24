@@ -839,6 +839,17 @@ func (s *EventEmittingStore) RejectedAwaitingDraft(ctx context.Context, projectI
 	return rl.RejectedAwaitingDraft(ctx, projectID, stream, blockIDs)
 }
 
+var _ store.ItemNarrower = (*EventEmittingStore)(nil)
+
+// NarrowItem forwards the optional ItemNarrower capability.
+func (s *EventEmittingStore) NarrowItem(ctx context.Context, q store.ItemNarrowing) (store.NarrowedItem, error) {
+	n, ok := s.inner.(store.ItemNarrower)
+	if !ok {
+		return store.NarrowedItem{}, fmt.Errorf("content store %T narrows no item", s.inner)
+	}
+	return n.NarrowItem(ctx, q)
+}
+
 var _ store.CheckRedraftLedger = (*EventEmittingStore)(nil)
 
 // RecordCheckRedrafts forwards the optional CheckRedraftLedger capability.

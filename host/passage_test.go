@@ -280,9 +280,26 @@ func TestPassageOfADecidedTranslation(t *testing.T) {
 	at := passage.At("en/app.json", "bye", fr)
 	unit := ReviewUnitRef{File: "fr/app.json", Locale: "fr", Key: "bye"}
 
+	// narrowed reads the document narrowed to one standing, and its counts.
+	narrowed := func(standing passage.Standing) ([]string, passage.Counts) {
+		t.Helper()
+		p, err := a.Passage(t.Context(), recipe, passage.Request{Ref: passage.At("en/app.json", "", fr),
+			Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}, Only: &passage.Only{Standing: standing}})
+		require.NoError(t, err)
+		require.NotNil(t, p.Counts)
+		keys := []string{}
+		for _, u := range p.Units {
+			keys = append(keys, u.Ref.Block)
+		}
+		return keys, *p.Counts
+	}
+
 	text, marks := read(at)
 	assert.True(t, text.Waiting)
 	assert.Empty(t, marks)
+	keys, counts := narrowed(passage.StandingWaiting)
+	assert.Equal(t, []string{"bye", "hello"}, keys)
+	assert.Equal(t, passage.Counts{All: 2, Waiting: 2}, counts)
 
 	_, err := rejectUnitWithReasons(t.Context(), a, recipe, unit, "Too short.\nSay more.", "tone", "meaning")
 	require.NoError(t, err)
@@ -298,6 +315,9 @@ func TestPassageOfADecidedTranslation(t *testing.T) {
 		assert.Equal(t, fr, marks[0].Ref.Edition)
 		assert.NotEmpty(t, marks[0].At)
 	}
+	keys, counts = narrowed(passage.StandingRejected)
+	assert.Equal(t, []string{"bye"}, keys)
+	assert.Equal(t, passage.Counts{All: 2, Waiting: 1, Rejected: 1}, counts)
 
 	_, err = decideUnit(t.Context(), a, recipe, unit, ReviewDecisionApproved, "")
 	require.NoError(t, err)
@@ -307,6 +327,9 @@ func TestPassageOfADecidedTranslation(t *testing.T) {
 	assert.False(t, text.Rejected)
 	require.Len(t, marks, 1)
 	assert.Equal(t, "Approved", marks[0].Title)
+	keys, counts = narrowed(passage.StandingWaiting)
+	assert.Equal(t, []string{"hello"}, keys)
+	assert.Equal(t, passage.Counts{All: 2, Waiting: 1}, counts)
 
 	svc, err := a.ChangeService(t.Context(), ChangeServiceOptions{Project: recipe, Unchecked: true})
 	require.NoError(t, err)
