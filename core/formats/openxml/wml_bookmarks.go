@@ -76,9 +76,9 @@ func (p *wmlParser) captureBookmark(d *rawDecoder, start xml.StartElement, bms *
 
 	var sentinel string
 	if start.Name.Local == "bookmarkStart" {
-		sentinel = ":" + id
+		sentinel = "\u0016:" + id
 	} else {
-		sentinel = ":" + id
+		sentinel = "\u0017:" + id
 	}
 	return textRun{text: sentinel, data: raw}, true, nil
 }
@@ -93,7 +93,7 @@ func (p *wmlParser) captureBookmark(d *rawDecoder, start xml.StartElement, bms *
 // Mirrors the bookmark capture path (captureBookmark): the marker
 // has no inner content (empty element), so a single self-closing tag
 // captures its complete representation. The sentinel uses a distinct
-// PUA char ( for start, for end) so the writer can tell
+// character (\u001B for start, \u001C for end) so the writer can tell
 // comment-range markers apart from bookmarks and dispatch the
 // appropriate SubType on the resulting Run.Ph.
 func (p *wmlParser) captureCommentRangeMarker(d *rawDecoder, start xml.StartElement) (textRun, error) {
@@ -104,9 +104,9 @@ func (p *wmlParser) captureCommentRangeMarker(d *rawDecoder, start xml.StartElem
 	id := attrVal(start, "id")
 	var sentinel string
 	if start.Name.Local == "commentRangeStart" {
-		sentinel = ":" + id
+		sentinel = "\u001B:" + id
 	} else {
-		sentinel = ":" + id
+		sentinel = "\u001C:" + id
 	}
 	return textRun{text: sentinel, data: raw}, nil
 }

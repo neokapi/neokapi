@@ -433,7 +433,7 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 		data = dropDeletedRows(data)
 		data = dropEmptyTables(data)
 	}
-	d := newRawDecoder(data)
+	d := newRawDecoder(hideFileMarkers(data))
 
 	for {
 		tok, err := d.Token()

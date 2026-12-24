@@ -142,7 +142,7 @@ done:
 }
 
 // writeFromSkeleton reads skeleton entries and fills in block content.
-// This produces byte-exact output — only translated text differs from the original.
+// This produces byte-exact output: only translated text differs from the original.
 //
 // When cfg.EmitDeclaration is set and the source skeleton's leading
 // bytes don't already contain an `<?xml ?>` prologue, one is injected
@@ -186,14 +186,14 @@ func carryChildLayerStandalone(rendered string, layer *model.Layer) string {
 
 // streamWrite consumes a streaming skeleton store interleaved with the Part
 // stream. Blocks are pulled on demand into a rolling window (bounded): a ref
-// pulls forward to its block, stashing intervening blocks — which is exactly how
+// pulls forward to its block, stashing intervening blocks, which is exactly how
 // inline attribute-ref blocks (emitted just before their element's content
 // block) become available to renderBlockXML. The window is capped and the oldest
 // entries evicted, since a block's last use is its own ref or a neighbouring
 // element's inline expansion.
 //
 // An embedded child layer arrives on the same stream and is rendered where it
-// is met, so the only thing buffered whole is one delegated element's content —
+// is met, so the only thing buffered whole is one delegated element's content,
 // bounded by that element, not by the document. Rendering it as it arrives
 // rather than on demand is what keeps the pull loop from having to unwind a
 // half-consumed layer.
@@ -297,8 +297,8 @@ func (w *Writer) streamWrite(ctx context.Context, parts <-chan *model.Part) erro
 }
 
 // replaySkeleton walks the skeleton store, resolving each ref via blockFor (a
-// whole-map lookup in buffered mode, or an on-demand pull in streaming mode) —
-// or, for a ref naming an embedded child layer, via layerFor — and rendering it
+// whole-map lookup in buffered mode, or an on-demand pull in streaming mode)
+// or, for a ref naming an embedded child layer, via layerFor, and rendering it
 // against blocks (the live map, used for inline attribute-ref expansion).
 // Shared by writeFromSkeleton (buffered) and streamWrite.
 func (w *Writer) replaySkeleton(blockFor func(string) *model.Block, layerFor func(string) (string, bool), blocks map[string]*model.Block) error {
@@ -382,8 +382,8 @@ func stripLeadingXMLDeclaration(data []byte) []byte {
 		return data
 	}
 	cut := i + end + 2
-	// Consume one trailing newline after the declaration if present
-	// — declarations conventionally sit on their own line, and the
+	// Consume one trailing newline after the declaration if present:
+	// declarations conventionally sit on their own line, and the
 	// replacement we emit ends with `\n` already.
 	if cut < len(data) && data[cut] == '\n' {
 		cut++
@@ -413,7 +413,7 @@ func splitLeadingBOM(data []byte) (bom, rest []byte) {
 // once a target replaces the source, we need to mirror okapi's
 // whitespace collapsing inside translatable text containers.
 //
-// blocks is the project-wide block map used to resolve inline-attribute
+// blocks is the project-wide block map that resolves the inline-attribute
 // reference markers embedded by the reader in inline placeholder data
 // (see reader.go's injectInlineAttrRefs). Pass nil to disable
 // substitution; markers will then be stripped to keep output well-formed.
@@ -473,10 +473,12 @@ func writeRunsXML(buf *strings.Builder, runs []model.Run, escape func(string) st
 
 // expandInlineAttrRefs walks data looking for inline-attribute
 // reference markers (`\x01REF:<id>\x02`). For each marker, the
-// referenced attribute block is rendered through renderBlockXML — this
+// referenced attribute block is rendered through renderBlockXML, which
 // gives the translated value with proper attribute-value escaping
-// applied. Markers whose target block isn't present in the map are
-// stripped (silently dropped) so the resulting XML stays well-formed.
+// applied. An attribute value holds no markers of its own, so any in it
+// are stripped. Markers whose target block isn't present in the map are
+// stripped (silently dropped) so the resulting XML stays well-formed. A
+// marker with nothing in it stands for a `\x01` of the document (codeData).
 func expandInlineAttrRefs(data string, blocks map[string]*model.Block, w *Writer) string {
 	if !strings.ContainsRune(data, '\x01') {
 		return data
@@ -501,10 +503,11 @@ func expandInlineAttrRefs(data string, blocks map[string]*model.Block, w *Writer
 		// Marker payload: between `\x01` and `\x02`. Format: `REF:<id>`.
 		payload := data[start+1 : end]
 		b.WriteString(data[i:start])
-		if strings.HasPrefix(payload, "REF:") && blocks != nil {
-			id := payload[len("REF:"):]
+		if payload == "" {
+			b.WriteByte('\x01')
+		} else if id, ok := strings.CutPrefix(payload, "REF:"); ok && blocks != nil {
 			if ref, ok := blocks[id]; ok {
-				b.WriteString(w.renderBlockXML(ref, blocks))
+				b.WriteString(w.renderBlockXML(ref, nil))
 			}
 		}
 		i = end + 1
@@ -516,7 +519,7 @@ func expandInlineAttrRefs(data string, blocks map[string]*model.Block, w *Writer
 // that may appear in element-text content. The double quote isn't
 // strictly required by XML 1.0 inside element text, but okapi's
 // reference writer emits it as the &quot; entity when it appears in
-// extracted content — escaping here keeps round-trip parity. The
+// extracted content, and escaping here keeps round-trip parity. The
 // apostrophe stays unescaped because okapi leaves it literal even
 // when the source used &apos;. Whitespace (newlines, tabs) is preserved
 // for byte-exact skeleton roundtrip.
@@ -562,7 +565,7 @@ func collapseRenderWhitespace(runs []model.Run) []model.Run {
 	if len(runs) == 0 {
 		return runs
 	}
-	// Detect leading and trailing whitespace before collapsing —
+	// Detect leading and trailing whitespace before collapsing:
 	// okapi preserves a single space at each end when the source
 	// had any whitespace there.
 	leadingWS := runsStartWithWhitespace(runs)
@@ -603,7 +606,7 @@ func collapseRenderWhitespace(runs []model.Run) []model.Run {
 
 	// Re-attach a single leading/trailing space when the source had
 	// whitespace there. Without this, `<string>   Be aware   </string>`
-	// becomes `<string>Be aware</string>` (no spaces) — okapi keeps
+	// becomes `<string>Be aware</string>` (no spaces): okapi keeps
 	// `<string> Be aware </string>` (one space at each end).
 	if leadingWS && len(out) > 0 {
 		if first := out[0]; first.Text != nil {
@@ -620,7 +623,7 @@ func collapseRenderWhitespace(runs []model.Run) []model.Run {
 
 // runsStartWithWhitespace reports whether the first textual character
 // in the run sequence is ASCII whitespace. Inline-code runs without
-// any text in front are skipped — okapi's behavior depends on whether
+// any text in front are skipped: okapi's behavior depends on whether
 // the content text starts with whitespace, not on whether the very
 // first run is a code.
 func runsStartWithWhitespace(runs []model.Run) bool {
@@ -668,7 +671,7 @@ func appendSpaceTo(runs []model.Run) []model.Run {
 
 // xmlEscapeAttrValue escapes the characters required inside a
 // double-quoted XML attribute value: `&`, `<`, and the `"` delimiter
-// only. `>` and `'` stay literal — XML 1.0 §2.4 doesn't require their
+// only. `>` and `'` stay literal: XML 1.0 §2.4 doesn't require their
 // escaping inside an attribute value, and okapi-bridge's reference
 // round-trip output for ITS test01.xml shows literal `>` and `'`
 // inside attribute values.
