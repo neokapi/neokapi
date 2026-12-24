@@ -13,7 +13,7 @@ import (
 // entity is a character reference as the HTML reader keeps it: an inline code
 // carrying the reference's bytes.
 func entity(id, data string) model.Run {
-	return model.PhR(model.PlaceholderRun{ID: id, Type: entityCodeType, Data: data})
+	return model.PhR(model.PlaceholderRun{ID: id, Type: "code:entity", Data: data})
 }
 
 // A character reference beside a word ends the word, as the page shows it,
@@ -28,6 +28,10 @@ func TestMatchTermRulesInRunsReadsCharacterReferences(t *testing.T) {
 			model.PcCloseR(model.PcCloseRun{ID: id, Type: "fmt:bold", Data: "</b>"})
 	}
 	open, closing := bold("9")
+	// The Markdown reader gives a reference the type of inline HTML.
+	markdown := func(id, data, disp string) model.Run {
+		return model.PhR(model.PlaceholderRun{ID: id, Type: "code:html", SubType: "md:entity", Data: data, Disp: disp})
+	}
 	cases := []struct {
 		name string
 		runs []model.Run
@@ -42,6 +46,9 @@ func TestMatchTermRulesInRunsReadsCharacterReferences(t *testing.T) {
 		{"a numeric reference that spells the last letter", []model.Run{model.TextR("We utiliz"), entity("1", "&#101;"), model.TextR(" it")}, []string{"spelled:utilize"}, []int{3}},
 		{"a reference that spells the first letter", []model.Run{model.TextR("the "), entity("1", "&Eacute;"), model.TextR("cole")}, []string{"spelled:École"}, []int{4}},
 		{"an unknown reference ends a word", []model.Run{model.TextR("utilize"), entity("1", "&nosuch;"), model.TextR("x")}, []string{"utilize"}, []int{0}},
+		{"after a reference in Markdown", []model.Run{model.TextR("Say"), markdown("1", "&nbsp;", "\u00a0"), model.TextR("utilize it")}, []string{"utilize"}, []int{3}},
+		{"a Markdown reference that spells the last letter", []model.Run{model.TextR("the caf"), markdown("1", "&eacute;", "é"), model.TextR(" menu")}, []string{"spelled:café"}, []int{4}},
+		{"inline HTML in Markdown keeps its zero width", []model.Run{model.TextR("util"), markdown("1", "<wbr>", "<wbr>"), model.TextR("ize")}, []string{"utilize"}, []int{0}},
 		{"a bold word keeps its zero-width codes", []model.Run{model.TextR("We "), open, model.TextR("utilize"), closing, model.TextR(" it"), entity("1", "&amp;")}, []string{"utilize"}, []int{3}},
 		{"codes that are not references join the text", []model.Run{model.TextR("util"), open, model.TextR("ize"), closing, model.TextR("more")}, nil, nil},
 	}

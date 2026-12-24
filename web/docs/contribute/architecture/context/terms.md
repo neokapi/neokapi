@@ -273,7 +273,7 @@ regular inflections. It treats program syntax such as inline code and command
 lines as syntax, because code keeps its words in a translation. On the target
 side the check passes if the text contains the preferred rendering, an
 accepted term or a declared form. This lets compounds such as *kaiplassene*
-pass. The rules for each side, and how a character reference in HTML is read,
+pass. The rules for each side, and how a character reference is read,
 are in the
 [data model note](../../implementation/context/terminology-data-model.md#matching-a-text).
 
