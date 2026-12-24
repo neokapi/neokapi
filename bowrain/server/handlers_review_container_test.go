@@ -1,7 +1,7 @@
 package server
 
 import (
-	"context"
+	"maps"
 	"net/http"
 	"net/url"
 	"testing"
@@ -20,13 +20,7 @@ import (
 // beside another component's, and a markdown page with two sections.
 func containerProject(t *testing.T, s *Server, wsID string) (string, map[string]string) {
 	t.Helper()
-	ctx := context.Background()
-	proj := &platstore.Project{
-		Name: "Container", WorkspaceID: wsID, DefaultSourceLanguage: "en",
-		TargetLanguages: []model.LocaleID{"fr"},
-		Properties:      map[string]string{"translate_after": "none"},
-	}
-	require.NoError(t, s.ContentStore.CreateProject(ctx, proj))
+	projID := newContainerProject(t, s, wsID)
 
 	jsx := func(id, comp, element, src, tgt string) *model.Block {
 		b := pendingFrBlock(id, src, tgt)
@@ -34,12 +28,6 @@ func containerProject(t *testing.T, s *Server, wsID string) (string, map[string]
 			"component": comp, "element": element, "jsxPath": element,
 			"file": "src/components/" + comp + ".tsx", "hash": "h-" + id,
 		}
-		return b
-	}
-	heading := func(id, level, src, tgt string) *model.Block {
-		b := establishedFrBlock(id, src, tgt)
-		b.Type = "heading"
-		b.Properties = map[string]string{"level": level}
 		return b
 	}
 	items := map[string][]*model.Block{
@@ -59,36 +47,59 @@ func containerProject(t *testing.T, s *Server, wsID string) (string, map[string]
 			heading("h3", "2", "Use", "Utiliser"),
 			pendingFrBlock("p4", "Open the app.", "Ouvrez l'app."),
 		},
-		"about.md": {
-			heading("t1", "1", "About us", "À propos"),
-			heading("t2", "1", "Our mission", "Notre mission"),
-			pendingFrBlock("t3", "We help people write.", "Nous aidons à écrire."),
-		},
 	}
 	ids := map[string]string{}
 	for name, blocks := range items {
-		require.NoError(t, s.ContentStore.StoreItem(ctx, proj.ID, "main", &platstore.Item{Name: name, Format: "txt", ItemType: "file"}))
-		require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, proj.ID, "main", name, blocks))
-		stored, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: proj.ID, Stream: "main", ItemName: name})
-		require.NoError(t, err)
-		byText := map[string]string{}
-		for _, sb := range stored {
-			key := sb.SourceID
-			if key == "" {
-				key = sb.Block.ID
-			}
-			byText[sb.Block.SourceText()] = key
-			ids[sb.Block.SourceText()] = sb.Block.ID
-		}
-		// A push declares the reading order; the test does the same, keyed as
-		// the store keys a row.
-		keys := make([]string, 0, len(blocks))
-		for _, b := range blocks {
-			keys = append(keys, byText[b.SourceText()])
-		}
-		require.NoError(t, s.ContentStore.SetBlockOrder(ctx, proj.ID, "main", name, keys))
+		maps.Copy(ids, storeContainerDoc(t, s, projID, name, blocks))
 	}
-	return proj.ID, ids
+	return projID, ids
+}
+
+// newContainerProject is an empty French project that drafts nothing itself.
+func newContainerProject(t *testing.T, s *Server, wsID string) string {
+	t.Helper()
+	proj := &platstore.Project{
+		Name: "Container", WorkspaceID: wsID, DefaultSourceLanguage: "en",
+		TargetLanguages: []model.LocaleID{"fr"},
+		Properties:      map[string]string{"translate_after": "none"},
+	}
+	require.NoError(t, s.ContentStore.CreateProject(t.Context(), proj))
+	return proj.ID
+}
+
+// heading is an approved heading of a markdown page.
+func heading(id, level, src, tgt string) *model.Block {
+	b := establishedFrBlock(id, src, tgt)
+	b.Type = "heading"
+	b.Properties = map[string]string{"level": level}
+	return b
+}
+
+// storeContainerDoc stores a document and answers its blocks' ids by their text.
+func storeContainerDoc(t *testing.T, s *Server, projID, name string, blocks []*model.Block) map[string]string {
+	t.Helper()
+	ctx := t.Context()
+	require.NoError(t, s.ContentStore.StoreItem(ctx, projID, "main", &platstore.Item{Name: name, Format: "txt", ItemType: "file"}))
+	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, projID, "main", name, blocks))
+	stored, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: projID, Stream: "main", ItemName: name})
+	require.NoError(t, err)
+	ids, byText := map[string]string{}, map[string]string{}
+	for _, sb := range stored {
+		key := sb.SourceID
+		if key == "" {
+			key = sb.Block.ID
+		}
+		byText[sb.Block.SourceText()] = key
+		ids[sb.Block.SourceText()] = sb.Block.ID
+	}
+	// A push declares the reading order; the test does the same, keyed as
+	// the store keys a row.
+	keys := make([]string, 0, len(blocks))
+	for _, b := range blocks {
+		keys = append(keys, byText[b.SourceText()])
+	}
+	require.NoError(t, s.ContentStore.SetBlockOrder(ctx, projID, "main", name, keys))
+	return ids
 }
 
 func readContainer(t *testing.T, s *Server, wsID, projID, bid string) reviewContainerResponse {
@@ -150,7 +161,12 @@ func TestReviewContainer_ADocumentsSection(t *testing.T) {
 // through the document goes on behind that text.
 func TestReviewContainer_AHeadingAlone(t *testing.T) {
 	s, wsID, _ := newRecheckHarness(t)
-	projID, ids := containerProject(t, s, wsID)
+	projID := newContainerProject(t, s, wsID)
+	ids := storeContainerDoc(t, s, projID, "about.md", []*model.Block{
+		heading("t1", "1", "About us", "À propos"),
+		heading("t2", "1", "Our mission", "Notre mission"),
+		pendingFrBlock("t3", "We help people write.", "Nous aidons à écrire."),
+	})
 
 	got := readContainer(t, s, wsID, projID, ids["About us"])
 	assert.Equal(t, "About us", got.Title)
