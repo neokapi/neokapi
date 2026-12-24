@@ -22,6 +22,7 @@ export {
   isBooted,
   makeRuntime,
   onBootProgress,
+  startKapiRuntime,
 } from "./runtime.ts";
 export type {
   AnnotateOptions,
@@ -44,6 +45,7 @@ export type {
   KbfRequest,
   KbfResponse,
   MemoryReason,
+  OwnEngineOptions,
   PreviewBlock,
   PreviewResult,
   ReadPage,
