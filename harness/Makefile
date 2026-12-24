@@ -5,7 +5,7 @@
 #   make videos                        # render + convert the published demos → docs webm
 #   make render                        # re-render the published demos (no publish)
 #   make publish                       # convert existing renders → docs webm (no re-render)
-#   make capture DEMO=03-translate-docx  # full pipeline for one demo (needs kapi + creds)
+#   make capture DEMO=05-ai-checks-guardrail  # full pipeline for one demo (needs kapi)
 #   make studio                        # open Remotion Studio (live preview)
 #
 # Phased pipeline (record everything, then narrate, then package):

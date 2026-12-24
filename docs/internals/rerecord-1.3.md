@@ -110,16 +110,8 @@ vpx tsx src/cli/run.ts <id> --force --theme=both
 ## The order
 
 The first group replaces published videos that docs pages embed today. The
-second fills pages that show a placeholder. The third holds the demos that have
-never been published and have no page yet. The fourth has updated sources and
-no embed.
-
-Ten demos have never been published (the CDN answers 403 for each): rows 16 to
-25. Their scripts were checked step by step against 1.3, and every shell demo
-among them was dry-run under the full isolation environment against the
-`v1.3.0-rc2` release binary and `main` at `7c52a73f0`. Each step exited as it
-declares, and the two binaries differ only in the recording guidance a context
-answer ends with (#2989).
+second fills pages that show a placeholder. A demo exists only for a recording
+that a page embeds or waits for.
 
 ### 1. Embedded, and showing retired output or an earlier interface
 
@@ -182,9 +174,7 @@ and choose wording the terms allow rather than recording the override.
 
 ### 2. Placeholders on the page
 
-All three are first publishes. Rows 16 and 17 count among the ten that were
-never published. Row 26 is numbered after the others so no row reference
-changes.
+All three are first publishes.
 
 | # | Demo | Publishes as | Placeholder on | Infrastructure | What changed |
 | --- | --- | --- | --- | --- | --- |
@@ -196,55 +186,6 @@ changes.
 `kapi/get-started/add-languages.mdx` and `kapi/get-started/first-project.mdx`.
 Replacing a `<PendingMedia>` with a `<ThemedVideo>` is an edit to the page after
 the asset is on the CDN.
-
-### 3. Never published, no page yet
-
-Record these after the first two groups. Each one runs offline in a sandbox
-with the `demo` provider or none, so a take needs nothing but the build:
-
-```bash
-vpx tsx src/cli/run.ts <id> --force --theme=both
-```
-
-No page links any of them. The page named is where each one fits, as a
-proposal; embedding it is a page edit after the asset is on the CDN.
-
-| # | Demo | Publishes as | Would fit on | Infrastructure | What changed |
-| --- | --- | --- | --- | --- | --- |
-| 18 | `s0-northsea-context` | `monolingual-context` | `kapi/context.mdx` | none | nothing in the script; the import reports the word rules it moved into terms, and each context answer ends with the #2989 recording guidance |
-| 19 | `10-cli-points-and-voice` | `cli-points-and-voice` | `kapi/projects.mdx` | none | the fixture's voice file sits under `context/`, like the samples', and `setup:` reads it with `kapi store import ./context`; the voice guide is asked for by path (`kapi context partner/index.md`), and holds the portal's register and no terms; the brand coordinate is a `recipe` operation |
-| 20 | `11-cli-terms-and-queue` | `cli-terms-and-queue` | `kapi/recipes/terminology-checks.mdx` | none | reads the same `context/` as row 19; the narration counts the four French rows it approves (it said twenty); the `--jq` filter writes one `decide` operation per row, and the narration says the queue names what a decision addresses |
-| 21 | `audience-constraints` | `audience-constraints` | `kapi/recipes/content-governance-for-ai.mdx` | none | rewritten for the screen: text output in place of several hundred lines of JSON, `ksed` edits in place of `node -e`, and one `--jq` line for the findings' provenance; the sample's `emotion: reassuring` became `warm`, which removes a configuration warning |
-| 22 | `s1-compass-converge` | `multilingual-converge` | `kapi/convergence.mdx` | none | the `ship.json` narration names Dutch's `not_governed` note |
-| 23 | `s1-compass-ship-gate` | `multilingual-ship-states` | `kapi/recipes/ship-gates-and-ci.mdx` | none | the first highlight lands on `parked` and `withheld`; nothing on screen said `blocked`; the two `--jq` filters write `decide` operations; the second `kapi up`'s plan line prices only the languages its pass works on, so the languages already shippable add no units to it |
-| 24 | `s2-tidewatch-build-output` | `docs-site-convergence` | `kapi/recipes/translate-content.mdx` | none | nothing in the script |
-| 25 | `s2-tidewatch-ci` | `docs-coverage-in-ci` | `kapi/convergence-in-ci.mdx` | none | the finding that reports is on the integration page, which names the retired word where it explains `mooring_id`; the comment and narration said the API reference |
-
-Rows 1, 19, 20 and 23 were changed after the dry runs above, when `kapi apply`
-moved to kapi.change/v1: their apply steps now write operations. Dry-run those
-four against a build of the release commit before recording them.
-
-To take all eight in one call:
-
-```bash
-vpx tsx src/cli/run.ts s0-northsea-context 10-cli-points-and-voice 11-cli-terms-and-queue \
-  audience-constraints s1-compass-converge s1-compass-ship-gate \
-  s2-tidewatch-build-output s2-tidewatch-ci --force --theme=both
-```
-
-### 4. Sources updated, no embed
-
-Record these once the first three groups are out. None of them is linked from a
-page, so nothing a reader sees is stale in the meantime.
-
-| Demo | Publishes as | Infrastructure | Note |
-| --- | --- | --- | --- |
-| `08-mcp-tools` | (not published) | Claude session, `kapi mcp --tools all` | the assistant records a pre-review; the queue keeps its length and shows the score |
-| `kapi-desktop-content` | `kapi-desktop-content` | desktop recorder | published in July, not embedded |
-| `kapi-desktop-explorer` | `kapi-desktop-explorer` | desktop recorder | the walk searches KapiMart's own Terms and Content Memory, each a list beside a detail pane |
-| `bowrain-sizzle` | `bowrain-sizzle` | renders from the web and desktop clips | render after rows 10 to 14 |
-| `02-nextjs-zero-to-i18n`, `03-translate-docx` | `claude-app-i18n`, `claude-translate-document` | Claude session (billed) | published in July, not embedded |
-| `01`, `04`, `06`, `07` | (not published) | Claude session (billed); AI provider for 01-07 | `04` and `07` render `kapi check --json` and `kapi status --json` artifacts from the take's sandbox, so `--only=artifacts,render` on the machine that holds the take refreshes them without a new session; a term finding with a replacement now carries `fix` in the check artifact |
 
 The web walkthrough scenes (`web/walkthroughs/*.scene.yaml`) are interactive
 embeds that run the wasm build live on the page, so they need no recording. The
@@ -281,19 +222,9 @@ Per video:
 | `s0-northsea-checks` | first check: 1 FAILS (`seamless`) and 4 REPORTS, exit 3; `findings.json` artifact shows `"schema": "kapi.check/v2"`; after the `dock` decision 1 FAILS; the last check passes with 2 REPORTS |
 | `05-ai-checks-guardrail` | 3 FAILS, exit 3; then `No findings.` and PASS |
 | `kapi-bilingual-workflow` | the XLIFF excerpt shows the first unit's `<mda:metaGroup category="kapi">` with `if-match` and `basis`; the merge table reads applied for both files with `stale` and `skipped` at 0 and no `refused`; `fr-FR/messages.json` holds every key in the source's order |
-| `s0-northsea-context` | the import reports 7 concepts, 1 voice profile and 8 word rules moved into terms; the two answers name `northsea/docs` and `northsea/landing`; the search lists `berth` preferred, `mooring` discouraged and `mooring_id` admitted |
-| `10-cli-points-and-voice` | `ls` lists `context`; the two answers name `voltway/docs` and `voltway/portal` with `brand=helios`; the voice guide shows the portal's medium sentences and no Terms section; one FAILS on `partner/index.md` (`seamless`), exit 3, then PASS; the recipe artifact's comments say `advisory`, not severity |
-| `11-cli-terms-and-queue` | the prompt excerpt lists `billing period` and `reading`; `kapi status` reads fr `blocked: checks` with one failing unit, because `billing.export` says "période comptable" and the recipe's `billing period` rule holds the gate; four French rows are approved; French goes from 0% to 100% approved; the queue for French empties; the source rows stay |
-| `audience-constraints` | both answers list the same two shared constraints; the first check passes with `requested and not run: voice.guidance`; the planted phrase gives 4 FAILS and exit 3; the jq line prints `harbor-help/no-unsupported-assurance v1` for each page; the restored pages pass; the contradicting sentence passes with `voice.guidance` still not run; no "Configuration warnings" block |
-| `s1-compass-converge` | the first `ship.json` withholds all three; `kapi up` answers 37 of Norwegian's 38 units from content memory; afterwards `nb` and `de` are `translated` and `nl` is `blocked: checks` |
-| `s1-compass-ship-gate` | `kapi up` parks `nl`; `ship.json`: `nl` withheld, then `translated`; twenty Dutch approvals; `nb` ends `established` |
-| `s2-tidewatch-build-output` | `nb` ships `translated`, `nl` is `blocked: review`; the Norwegian front matter keeps the stub's marks on the description; `find` lists four Norwegian files and no Dutch ones |
-| `s2-tidewatch-ci` | the jq line prints `established 77%` for nb and `established 0%` for nl; the check passes with one REPORTS, on `docs/integrating.md` (`mooring`) |
 | `bowrain-desktop-automations` | Run now starts a run that appears at the top of the table; the row settles with a per-language summary; the dashboard's "Review pending translations" link opens the review session |
 | `bowrain-cli-getting-started` | `kapi init` prints `collections (proposed from the files here...)` with `src/locales/en.json`; `kapi status` shows the `content` and `governance` lines; `kapi up` prints the venue first; `src/locales/fr.json` arrives |
-| `08-mcp-tools` | the session reads the unit with `review_block` and sends `apply_edits` a `decide` with outcome `prereview`, not an approval; the queue artifact still lists the unit, now with `aiScore` |
 | `kapi-desktop-review` | the unit shows one human action (Approve) and no sign-off control; the history layer reads "Already approved"; the translation shows its codes as chips in the editor, and the `a` keystroke lands while the editor does not hold focus; the Changes card reads "No change recorded" for an untouched unit; the batch approval clears every clean unit with no "Batch approval stopped" notice, since nothing changes them during the take |
-| `kapi-desktop-explorer` | Terms searched for `cart` lists three concepts, and shopping cart's pane shows cart Admitted beside shopping cart Preferred; Content Memory searched for `checkout` lists Proceed to Checkout in five languages, and the selected pair names the file it came from and the key `cart.proceed_to_checkout` |
 | `kapi-desktop-context` | the `home` beat shows no working chip; the counts read 1 project, 0 rules, 5 suggestions and 1 needs you, and the KapiMart row carries codex's mark, chips for 1 name, 1 word and 1 needs you, and Decide; after the keep, change and choose beats, Established lists "sign in, not log in", "shopping cart, not basket" and "KapiMart, not Kapi Mart", each "kept by you", with the cursor on the rule each act made; each act lands as the narration names it, because the walk waits for the word in the captions the narrate stage wrote, so a capture with no captions acts at the walk's fallback seconds; the brief for `src/en/store-ui.json` lists `basket` as Discouraged, say `shopping cart` instead; in the `live` beat the row trades codex's mark for claude-code's and gains a "claude-code is working" chip and a 1 word chip, and the suggestions count goes from 3 to 4; Share's stepper marks On this Mac and names `workspaces/default` |
 | `bowrain-web-correction-loop` | both passes open on four suggested rules, utilize with 5 corrections first; the dialog counts what promoting utilize would flag in Marketing Site; after Promote, Suggested holds three and the Established rule reads Promoted, Decided by You |
 | desktop and web demos | the recorder log reports no inert crop and no selector that matched nothing |
@@ -311,11 +242,9 @@ Per video:
 
 ## Norwegian narration
 
-The English narration changed in these demos: `01`, `05`, `08`, `10`, `11`,
-`audience-constraints`, `bowrain-cli-getting-started`,
-`bowrain-desktop-automations`, `bowrain-web-review`,
-`s0-northsea-checks`, `s0-northsea-context`, `s1-compass-converge`,
-`s1-compass-ship-gate`, `s2-tidewatch-build-output`, `s2-tidewatch-ci`. Their
+The English narration changed in these demos: `05`,
+`bowrain-cli-getting-started`, `bowrain-desktop-automations`,
+`bowrain-web-review`, `s0-northsea-checks`. Their
 `demo.nb.yaml` sidecars are loop output, and the next dogfood convergence in CI
 translates the changed scenes. The narrate stage refuses a published demo's
 Norwegian pass until every scene is translated, so record English first and run

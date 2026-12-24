@@ -9,8 +9,8 @@ import { loadManifest } from '../../harness/src/lib/manifest.ts';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ids = process.argv.slice(2);
-const selected = ids.length ? ids : ['s0-northsea-context', 's0-northsea-checks', '05-ai-checks-guardrail', '10-cli-points-and-voice', 'audience-constraints'];
-const allowed = new Set([...selected.filter(id => ['s0-northsea-context', 's0-northsea-checks', '05-ai-checks-guardrail', '10-cli-points-and-voice', 'audience-constraints'].includes(id))]);
+const selected = ids.length ? ids : ['s0-northsea-checks', '05-ai-checks-guardrail'];
+const allowed = new Set([...selected.filter(id => ['s0-northsea-checks', '05-ai-checks-guardrail'].includes(id))]);
 if (selected.some(id => !allowed.has(id))) throw new Error('Only the reviewed offline positioning demos may be verified');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const results = [];

@@ -691,11 +691,11 @@ async function ensureRunnableProject(ws: string, pid: string, token: string): Pr
   console.log(`  · convergence: ${describeReadiness(est)}, so "Translate all now" starts a real run`);
 }
 
-// ── the project-screens walkthrough's project ───────────────────────────────
+// ── the project behind the project-screens screenshots ───────────────────────────────
 
 /**
- * The project the project-screens walk opens (record-desktop.ts
- * bowrainProjectScreensWalk). A checkout connects it with
+ * The project the Overview, Reader and Rules screenshots open
+ * (shoot-docs-screens.ts). A checkout connects it with
  * `kapi init --server`, sends its files with `kapi push`, and keeps its
  * context on the server the `server:` block names, so the Overview and Rules
  * read a ledger a checkout wrote.
@@ -976,7 +976,7 @@ async function settleScreensContext(co: Checkout): Promise<void> {
 }
 
 /**
- * Build the project the project-screens walk records: connected and pushed
+ * Build the project the screenshots show: connected and pushed
  * from a checkout, with the voice and the workspace term that give its Reader
  * a fixable finding, Bob as a member who governs rules there, and a context on
  * the server whose queue holds undecided suggestions beside one kept rule.
@@ -1324,7 +1324,7 @@ async function main(): Promise<void> {
     console.log(`  · posted ${posted} corrections`);
   }
 
-  // Project 3: the project-screens walk's Overview, Reader and Rules.
+  // Project 3: the Overview, Reader and Rules screenshots.
   const screensId = await ensureScreensProject(ws, aliceToken, bobToken, profileId);
 
   const envPath = writeEnv({
