@@ -169,7 +169,7 @@ and nothing takes effect until the change is merged.
 | --- | --- |
 | **Terms** | You make an edit that needs review and choose **Send for review** |
 | [Review](/server/review#correct-the-context-from-the-session) | Someone marks a word in the source as preferred or forbidden |
-| A repository | `kapi push` sends the edit and prints a link to it |
+| A repository | `kapi push` or `kapi context sync` sends the edit and prints a link to it |
 
 Open a change to decide on it:
 
@@ -187,6 +187,7 @@ and approving a proposed term. These need a second person:
 - making a term preferred or forbidden, lifting a ban, or removing a preferred or
   forbidden term;
 - marking a term do-not-translate, or clearing that;
+- keeping a suggested word rule in a repository;
 - saying that one concept replaces another;
 - deleting a concept.
 

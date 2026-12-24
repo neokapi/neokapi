@@ -37,6 +37,9 @@ type syncPushManifest struct {
 	Chunks    []syncChunkRef  `json:"chunks"`
 	Items     json.RawMessage `json:"items"`
 	ActorID   string          `json:"actor_id"`
+	// ActorName is the name the pusher is shown by, for the events the push
+	// publishes. The commit handler set it from the signed-in caller.
+	ActorName string `json:"actor_name"`
 	// ActorTool and ActorTokenID name the tool and its token when a tool
 	// token made the push; ActorID is then the member who issued it.
 	ActorTool    string `json:"actor_tool"`
@@ -121,15 +124,11 @@ type syncPushManifest struct {
 
 	// ContextObjects are the context ledger objects the project did not hold,
 	// stored inside the transition. The commit handler checked their reach and
-	// set ContextKey (the key to bind, when the project was unbound),
-	// ContextOperations and ContextFresh (how many operations the project did
-	// not hold, and their ids) and ContextEvent (the context change to
-	// publish once the push commits).
+	// set ContextKey (the key to bind, when the project was unbound) and
+	// ContextOperations (how many operations the project did not hold).
 	ContextObjects    []apiclient.ContextObjectWire `json:"context_objects"`
 	ContextKey        string                        `json:"context_key"`
 	ContextOperations int                           `json:"context_operations"`
-	ContextFresh      []string                      `json:"context_fresh"`
-	ContextEvent      map[string]string             `json:"context_event"`
 }
 
 type syncChunkRef struct {
@@ -424,7 +423,6 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		Objects:    manifest.ContextObjects,
 		Key:        manifest.ContextKey,
 		Operations: manifest.ContextOperations,
-		Fresh:      manifest.ContextFresh,
 	}
 
 	var writes []venue.EditionWrite
@@ -469,6 +467,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	var termsResult *termspush.Result
 	// correlation is the id the push's change log rows carry.
 	var correlation string
+	// contextEvent is the data of the context change the ledger part made.
+	var contextEvent map[string]string
 	apply := func(st PushStores) error {
 		tx := st.Content
 		claimed, cerr := tx.ClaimPushApply(ctx, job.ID)
@@ -505,10 +505,12 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		// The context ledger and the terminology after the content, on the
 		// same transaction: either failing rolls the content back with it.
-		var carried termspush.Carried
-		if parts.Ledger, carried, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger); aerr != nil {
+		stored, aerr := applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger)
+		if aerr != nil {
 			return fmt.Errorf("context ledger: %w", aerr)
 		}
+		parts.Ledger = stored.Outcome
+		contextEvent = contextEventData(ctx, stored.Change, manifest.WorkspaceSlug, manifest.ActorName)
 		// The project's governance document and recipe settings follow the
 		// head of its governance writes, on the same transaction.
 		if aerr = gov.materializeGovernance(ctx, tx, projectID, workspaceID, ledger); aerr != nil {
@@ -524,7 +526,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, projectID, stream, pushTerms{
 			Edits: termsEdits, Author: cmp.Or(manifest.TermsAuthor, manifest.ActorID), OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
-			Carried: carried, Release: release,
+			Carried: stored.Carried, Release: release,
 		})
 		if aerr != nil {
 			return fmt.Errorf("terms: %w", aerr)
@@ -557,7 +559,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			correlation = pc.CorrelationID()
 		}
 		applied := newPushApplyRecord(parts, outcome, contextResult, termsResult)
-		applied.Correlation = correlation
+		applied.Correlation, applied.ContextEvent = correlation, contextEvent
 		gov.retired = retiredEvents(projectID, manifest.ActorID, pushID, manifest.WorkspaceSlug, correlation,
 			outcome.Retired, !applied.changedBlocks() && applied.Collections == 0)
 		if err := gov.stageAudit(ctx, tx, deps, projectID, stream, lapses); err != nil {
@@ -744,7 +746,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 
 	// The concepts and change-set the terminology part touched, and the
 	// context change the ledger made, now that the push has committed.
-	publishPushParts(deps, projectID, workspaceID, manifest.WorkspaceSlug, manifest.ActorID, termsResult, manifest.ContextEvent)
+	publishPushParts(deps, projectID, workspaceID, manifest.WorkspaceSlug, manifest.ActorID, termsResult, contextEvent)
 
 	// The collections this push added or moved, as one recipe change with
 	// the coordinates before and after.

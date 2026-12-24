@@ -687,7 +687,7 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 	}
 
 	cs.MergedBy = actor
-	res, mergeErr := s.mergeInOne(ctx, c.Param("ws"), wsID, actor, *cs, releases)
+	res, released, mergeErr := s.mergeInOne(ctx, c.Param("ws"), wsID, actor, *cs, releases)
 	if mergeErr != nil && (isOvertaken(mergeErr) || admission.IsNotWaiting(mergeErr)) {
 		return c.JSON(http.StatusConflict, ErrorResponse{
 			Error: "the terms this change-set puts in force changed after it was proposed; the author pushes again to propose what it changes now",
@@ -731,6 +731,13 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 	}
 
 	s.publishKnowledgeEvents(c, res.Events)
+	inProject := map[string][]admission.Released{}
+	for i, r := range released {
+		inProject[releases[i].ProjectID] = append(inProject[releases[i].ProjectID], r)
+	}
+	for projectID, all := range inProject {
+		s.emitApprovedContext(c, projectID, "", all...)
+	}
 	s.closeChangeSetReviewTasks(ctx, wsID, cs.ID, actor)
 	return c.JSON(http.StatusOK, res)
 }

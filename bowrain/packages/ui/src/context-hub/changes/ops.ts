@@ -265,13 +265,18 @@ export function opDiffRow(op: ChangeSetOp): OpDiffRow {
     case "log.release": {
       // Pushed changes that wait for review: merging puts each in force.
       const p = op.payload as LogReleasePayload;
-      const names = p.changes.map((c) =>
-        [c.text || c.id, c.locale && `(${c.locale})`].filter(Boolean).join(" "),
-      );
+      // A recorded rule says what it holds the text to, so it stands for the
+      // terms it names.
+      const rules = p.changes.flatMap((c) => (c.kind === "ledger" && c.text ? [c.text] : []));
+      const said = (text: string) =>
+        rules.some((r) => r.toLowerCase().includes(JSON.stringify(text).toLowerCase()));
+      const names = p.changes
+        .filter((c) => c.kind !== "term" || !c.text || !said(c.text))
+        .map((c) => [c.text || c.id, c.locale && `(${c.locale})`].filter(Boolean).join(" "));
       return {
         ...base,
         verb: "Put in force",
-        summary: `Put in force what was pushed: ${[...new Set(names)].join(", ")}`,
+        summary: `Put in force what was pushed: ${[...new Set(names)].join("; ")}`,
         tone: "default",
       };
     }

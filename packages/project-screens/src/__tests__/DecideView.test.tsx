@@ -296,6 +296,23 @@ describe("where Decide leads", () => {
     renderDecide(view);
     expect(slot("decide-recorded")!.textContent).toContain("you");
   });
+
+  it("names the teammate whose keep waits for approval", () => {
+    const mira = { kind: "person", name: "Mira Holt" };
+    const view: RulesDecideView = {
+      ...WORD_VIEW,
+      decisions: [{ ...WORD_DECISION, proposed_by: [mira] }],
+    };
+    renderDecide(view);
+    expect(slot("decide-proposed")!.textContent).toContain("Proposed by");
+    expect(slot("decide-proposed")!.textContent).toContain("Mira Holt");
+    expect(slot("decide-keep")).not.toBeNull();
+  });
+
+  it("names nobody when no one decided yet", () => {
+    renderDecide(WORD_VIEW);
+    expect(slot("decide-proposed")).toBeNull();
+  });
 });
 
 describe("Decide on a host that assigns questions", () => {

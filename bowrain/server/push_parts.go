@@ -203,12 +203,7 @@ func (s *Server) acceptPushLedger(c *echo.Context, m *pushCommitManifest) (bool,
 		return true, serverErr(c, err)
 	}
 	m.ContextKey = string(accepted.bindKey)
-	m.ContextOperations = len(accepted.fresh)
-	m.ContextFresh = make([]string, 0, len(accepted.fresh))
-	for _, op := range accepted.fresh {
-		m.ContextFresh = append(m.ContextFresh, op.ID)
-	}
-	m.ContextEvent = pushedContextData(c, accepted)
+	m.ContextOperations = accepted.fresh
 	return false, nil
 }
 

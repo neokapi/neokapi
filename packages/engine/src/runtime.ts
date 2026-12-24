@@ -80,6 +80,16 @@ export interface AnnotateOptions {
   segmentEngine?: string;
   /** Content language (BCP-47, "" = "en"); locale-sensitive engines tailor to it. */
   segmentLocale?: string;
+  /** A built-in starter pack to hold the text to, in place of the demo voice. */
+  pack?: string;
+  /** The page's own word rules, in place of the demo voice. */
+  words?: AnnotateWord[];
+}
+
+/** One word rule: the forms to use, marked as terms, and the forms to avoid, reported. */
+export interface AnnotateWord {
+  use: string[];
+  avoid: string[];
 }
 
 export interface InspectResult {
@@ -704,6 +714,9 @@ interface WorkerBootConfig {
 /** The message a call in flight fails with when another tab takes the workspace. */
 const TAKEN = "another tab took over the workspace; this tab now keeps its files in memory";
 
+/** The message a call fails with once the page has ended its own engine. */
+const ENDED = "the page ended this engine";
+
 /** A booted Worker the facade sends calls to. */
 interface Session {
   worker: Worker;
@@ -734,8 +747,15 @@ class LostBeforeReady extends Error {}
  * and starts another in memory, handing it the page's files, so the tab keeps
  * working. `takeOver()` starts a Worker that takes the workspace from the tab
  * holding it, and moves the facade onto it.
+ *
+ * `report` gets the download's progress. `signal` ends the engine: its Worker
+ * stops, and a call in flight or made later fails.
  */
-function bootWorker(spawn: () => Worker, boot: WorkerBootConfig): Promise<KapiRuntime> {
+function bootWorker(
+  boot: WorkerBootConfig,
+  report: (p: BootProgress) => void,
+  signal?: AbortSignal,
+): Promise<KapiRuntime> {
   const mirror = createMemFS();
   let current: Session | null = null;
   // While a replacement Worker boots, calls wait for it.
@@ -796,7 +816,7 @@ function bootWorker(spawn: () => Worker, boot: WorkerBootConfig): Promise<KapiRu
   /** Start a Worker and resolve once it is ready. */
   const start = (config: WorkerBootConfig): Promise<Started> =>
     new Promise<Started>((resolveStart, rejectStart) => {
-      const session: Session = { worker: spawn(), pending: new Map(), abi: null };
+      const session: Session = { worker: spawnWorker(), pending: new Map(), abi: null };
       let ready = false;
       const isCurrent = () => current === session;
       session.worker.onmessage = (ev: MessageEvent<FromWorker>) => {
@@ -805,7 +825,7 @@ function bootWorker(spawn: () => Worker, boot: WorkerBootConfig): Promise<KapiRu
           case "progress":
             // A Worker started after boot (a takeover, or a restart in
             // memory) reuses the fetched engine; only the first reports.
-            if (!booted) emitBootProgress(msg.progress);
+            if (!booted) report(msg.progress);
             break;
           case "out":
             outSink(msg.text);
@@ -862,6 +882,15 @@ function bootWorker(spawn: () => Worker, boot: WorkerBootConfig): Promise<KapiRu
       session.worker.onerror = (ev) => {
         rejectStart(new Error(ev.message || "the engine's Worker failed to start"));
       };
+      signal?.addEventListener(
+        "abort",
+        () => {
+          if (isCurrent()) current = null;
+          stop(session, ENDED);
+          rejectStart(new Error(ENDED));
+        },
+        { once: true },
+      );
       session.worker.postMessage({ t: "boot", boot: config } satisfies ToWorker);
     });
 
@@ -1002,6 +1031,58 @@ async function waitIdle(session: Session): Promise<void> {
   }
 }
 
+/** Start the engine's Worker. A takeover, or a restart in memory, starts another. */
+function spawnWorker(): Worker {
+  return new Worker(new URL("./worker.ts", import.meta.url), {
+    type: "module",
+    name: "kapi-engine",
+  });
+}
+
+/** Absolute URLs: the Worker resolves relative ones against its own script. */
+function workerUrls(wasmExecUrl: string, wasmUrl: string, sqliteWasmUrl?: string) {
+  const base = typeof location !== "undefined" ? location.href : undefined;
+  const abs = (u: string) => new URL(u, base).href;
+  return {
+    wasmExecUrl: abs(wasmExecUrl),
+    wasmUrl: abs(wasmUrl),
+    sqliteWasmUrl: abs(sqliteWasmUrl ?? sibling(wasmUrl, "sqlite3.wasm")),
+  };
+}
+
+/** Options for {@link startKapiRuntime}. */
+export interface OwnEngineOptions {
+  /** As {@link BootOptions.sqliteWasmUrl}. */
+  sqliteWasmUrl?: string;
+  /** Gets the download's progress. */
+  onProgress?: (p: BootProgress) => void;
+  /** Ends the engine: its Worker stops, and with it everything it held. */
+  signal?: AbortSignal;
+}
+
+/**
+ * Start an engine of the caller's own, apart from the one
+ * {@link bootKapiRuntime} shares. It runs in a Worker, keeps everything in
+ * memory and writes nothing to the browser's storage. A page that later boots
+ * the shared engine gets that one, with the workspace the browser keeps.
+ */
+export function startKapiRuntime(
+  wasmExecUrl: string,
+  wasmUrl: string,
+  opts: OwnEngineOptions = {},
+): Promise<KapiRuntime> {
+  if (opts.signal?.aborted) return Promise.reject(new Error(ENDED));
+  return bootWorker(
+    {
+      ...workerUrls(wasmExecUrl, wasmUrl, opts.sqliteWasmUrl),
+      persist: null,
+      whenHeld: "memory",
+    },
+    opts.onProgress ?? (() => {}),
+    opts.signal,
+  );
+}
+
 let booting: Promise<KapiRuntime> | null = null;
 
 /** Options for {@link bootKapiRuntime}. */
@@ -1076,23 +1157,15 @@ export function bootKapiRuntime(
   return booting;
 
   function bootInWorker(): Promise<KapiRuntime> {
-    // Absolute URLs: the Worker resolves relative ones against its own script.
-    const base = typeof location !== "undefined" ? location.href : undefined;
-    const abs = (u: string) => new URL(u, base).href;
-    // A takeover, or a restart in memory, starts another Worker.
-    const spawn = () =>
-      new Worker(new URL("./worker.ts", import.meta.url), {
-        type: "module",
-        name: "kapi-engine",
-      });
     const persist = opts.persist ?? true;
-    return bootWorker(spawn, {
-      wasmExecUrl: abs(wasmExecUrl),
-      wasmUrl: abs(wasmUrl),
-      sqliteWasmUrl: abs(sqliteWasmUrl),
-      persist: persist === false ? null : persist === true ? "kapi" : persist,
-      whenHeld: opts.whenHeld ?? "memory",
-    });
+    return bootWorker(
+      {
+        ...workerUrls(wasmExecUrl, wasmUrl, opts.sqliteWasmUrl),
+        persist: persist === false ? null : persist === true ? "kapi" : persist,
+        whenHeld: opts.whenHeld ?? "memory",
+      },
+      emitBootProgress,
+    );
   }
 
   async function bootOnThisThread(): Promise<KapiRuntime> {

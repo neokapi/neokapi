@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/neokapi/neokapi/bowrain/contextchange"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -90,6 +92,9 @@ type FeedEntry struct {
 	// Samples names the first few items a context change touched; counts
 	// holds the full number.
 	Samples []platev.ContextSample `json:"samples,omitempty"`
+	// ProposedBy are the members who proposed what the actor of a context
+	// change approved, the actor left out.
+	ProposedBy []FeedMember `json:"proposed_by,omitempty"`
 	// Standing is a run's result per language, one entry per target
 	// language.
 	Standing []FeedStanding `json:"standing,omitempty"`
@@ -354,6 +359,11 @@ func feedEntryOf(a *bstore.Activity, memberName func(string) string, viewer stri
 	case bstore.FeedKindContextChange:
 		change := platev.ParseContextChange(a.Data)
 		e.Samples = change.Samples
+		for _, id := range change.ProposedBy {
+			if name := memberName(id); name != "" {
+				e.ProposedBy = append(e.ProposedBy, FeedMember{ID: id, Name: name, Viewer: viewer != "" && id == viewer})
+			}
+		}
 		link := FeedLink{Screen: FeedScreenContextDeck, Mode: contextDeckMode(change)}
 		if change.ItemID != "" {
 			link.Items = []string{change.ItemID}
@@ -373,11 +383,18 @@ func feedEntryOf(a *bstore.Activity, memberName func(string) string, viewer stri
 	return e
 }
 
-// contextDeckMode is the deck a context change opens: Pending for items a
-// push added, which wait for a decision, and Replay for everything else.
+// contextDeckMode is the deck a context change opens: Pending for a push all
+// of whose items wait for a decision, and Replay for everything else.
 func contextDeckMode(c platev.ContextChange) string {
-	if c.Source == "push" && c.Operation == platev.ContextOpAdd {
-		return "pending"
+	if c.Source != contextchange.SourcePush || c.Counts.Total() == 0 {
+		return "replay"
 	}
-	return "replay"
+	for _, ops := range c.Counts {
+		for op := range ops {
+			if op != platev.ContextOpAdd && op != platev.ContextOpPropose {
+				return "replay"
+			}
+		}
+	}
+	return "pending"
 }

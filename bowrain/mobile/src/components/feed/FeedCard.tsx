@@ -19,6 +19,7 @@ import {
   entrySentence,
   foldedSentence,
   languageLabel,
+  proposedByline,
 } from "../../lib/feed";
 import { Avatar } from "./Avatar";
 import { Preview } from "./Preview";
@@ -99,7 +100,11 @@ function FeedCardView({ card, onOpen, onOpenLanguage }: FeedCardProps) {
   }
   const sentence = foldedSentence(card, activeLocale());
   const folded = card.entries.length > 1;
-  const meta = [authorByline(lead), ageLabel(lead.at, activeLocale())].filter(Boolean).join(" · ");
+  // A folded card stands for several entries, which others may have proposed.
+  const proposed = folded ? undefined : proposedByline(lead, activeLocale());
+  const meta = [authorByline(lead), proposed, ageLabel(lead.at, activeLocale())]
+    .filter(Boolean)
+    .join(" · ");
 
   // The header is the card's one accessible button. The preview opens the
   // same place when tapped, but stays a group, so a language chip inside it
