@@ -26,39 +26,21 @@ async function injectAuthCookie(page: Page, authToken: string) {
 }
 
 /**
- * Intercept bowrain: deep link navigation by patching Location.prototype.href.
- * Must be called BEFORE triggering the navigation (before clicking the Open button).
- * Returns a function that retrieves any captured deep link URLs.
+ * Records the bowrain: links the page navigates to, and stops them before the
+ * operating system is asked to open them. Call it before the click that opens
+ * one. Returns a function that reads the links recorded so far.
  */
 async function interceptDeepLinks(page: Page) {
-  await page.evaluate(() => {
-    (window as Record<string, unknown>).__capturedDeepLinks = [] as string[];
-    const proto = Object.getPrototypeOf(window.location);
-    const desc = Object.getOwnPropertyDescriptor(proto, "href");
-    if (desc?.set) {
-      const origSet = desc.set.bind(proto);
-      const origGet = desc.get?.bind(proto);
-      Object.defineProperty(proto, "href", {
-        set(val: string) {
-          if (typeof val === "string" && val.startsWith("bowrain:")) {
-            ((window as Record<string, unknown>).__capturedDeepLinks as string[]).push(val);
-            return; // Swallow — don't navigate
-          }
-          origSet.call(this, val);
-        },
-        get: origGet
-          ? function (this: Location) {
-              return origGet.call(this);
-            }
-          : desc.get?.bind(proto),
-        configurable: true,
-      });
-    }
+  const links = await page.evaluateHandle(() => {
+    const seen: string[] = [];
+    window.navigation.addEventListener("navigate", (event) => {
+      if (!event.destination.url.startsWith("bowrain:")) return;
+      seen.push(event.destination.url);
+      event.preventDefault();
+    });
+    return seen;
   });
-
-  return async () => {
-    return page.evaluate(() => (window as Record<string, unknown>).__capturedDeepLinks as string[]);
-  };
+  return () => links.evaluate((seen) => [...seen]);
 }
 
 let token: string;
@@ -103,11 +85,12 @@ test.describe("Open in Desktop", () => {
     const btn = page.getByTestId("open-in-desktop-btn");
     await expect(btn).toBeVisible({ timeout: 10000 });
 
-    // Read the deep link from the data-href attribute (no clicking needed).
-    const deepLink = await btn.getAttribute("data-href");
-    expect(deepLink).toBe(
+    // The link is in no attribute, so read it where the banner opens it.
+    const openedLinks = await interceptDeepLinks(page);
+    await btn.click();
+    expect(await openedLinks()).toEqual([
       `bowrain:${new URL(BASE_URL).origin}/${wsSlug}/content?project=${projectId}`,
-    );
+    ]);
   });
 
   test("dismiss banner persists across navigation", async ({ page }) => {
@@ -153,10 +136,11 @@ test.describe("Open in Desktop", () => {
       timeout: 10000,
     });
 
-    // Intercept bowrain: navigation before clicking.
-    await interceptDeepLinks(page);
+    // Stop the bowrain: link before the operating system sees it.
+    const openedLinks = await interceptDeepLinks(page);
 
     await page.getByTestId("open-in-desktop-btn").click();
+    expect(await openedLinks()).toHaveLength(1);
 
     // After ~1.5s without window blur, the fallback should appear.
     await expect(page.getByTestId("editor-desktop-not-found")).toBeVisible({

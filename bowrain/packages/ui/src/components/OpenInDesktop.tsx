@@ -1,5 +1,6 @@
 import { Button, cn, useIsMobile } from "@neokapi/ui-primitives";
 import { useState, useEffect, useCallback } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { X, Monitor } from "./icons";
 
 interface OpenInDesktopProps {
@@ -18,7 +19,41 @@ function detectOS(): "Mac" | "Windows" | "Linux" | "unknown" {
   return "unknown";
 }
 
-/** Offers to open the page in Bowrain Desktop, which opens the same address. */
+/** The banner's sentences, whole for each system it names. */
+function wordsFor(os: ReturnType<typeof detectOS>) {
+  switch (os) {
+    case "Mac":
+      return {
+        offer: t("Open this page in the desktop app for Mac."),
+        open: t("Open in Bowrain for Mac"),
+        download: t("Download for Mac"),
+      };
+    case "Windows":
+      return {
+        offer: t("Open this page in the desktop app for Windows."),
+        open: t("Open in Bowrain for Windows"),
+        download: t("Download for Windows"),
+      };
+    case "Linux":
+      return {
+        offer: t("Open this page in the desktop app for Linux."),
+        open: t("Open in Bowrain for Linux"),
+        download: t("Download for Linux"),
+      };
+    default:
+      return {
+        offer: t("Open this page in the desktop app."),
+        open: t("Open in Bowrain"),
+        download: t("Download"),
+      };
+  }
+}
+
+/**
+ * Offers to open the page in Bowrain Desktop, which opens the same address. The
+ * address can hold the words of a sentence, so it stays out of the markup, which
+ * a session recording stores.
+ */
 export function OpenInDesktop({ page, className }: OpenInDesktopProps) {
   const isMobile = useIsMobile();
   const [dismissed, setDismissed] = useState(() => {
@@ -30,7 +65,7 @@ export function OpenInDesktop({ page, className }: OpenInDesktopProps) {
   });
   const [showFallback, setShowFallback] = useState(false);
 
-  const os = detectOS();
+  const words = wordsFor(detectOS());
   const deepLink = `bowrain:${page}`;
 
   const handleOpen = useCallback(() => {
@@ -73,8 +108,6 @@ export function OpenInDesktop({ page, className }: OpenInDesktopProps) {
 
   if (dismissed || isMobile) return null;
 
-  const osLabel = os !== "unknown" ? ` for ${os}` : "";
-
   return (
     <div
       className={cn(
@@ -91,9 +124,7 @@ export function OpenInDesktop({ page, className }: OpenInDesktopProps) {
             className="text-xs text-muted-foreground"
             data-testid={showFallback ? "editor-desktop-not-found" : undefined}
           >
-            {showFallback
-              ? `Bowrain Desktop not found.`
-              : `Open this page in the desktop app${osLabel}.`}
+            {showFallback ? t("Bowrain Desktop not found.") : words.offer}
           </p>
         </div>
       </div>
@@ -106,7 +137,7 @@ export function OpenInDesktop({ page, className }: OpenInDesktopProps) {
               rel="noopener noreferrer"
               data-testid="editor-desktop-download-link"
             >
-              Download{osLabel}
+              {words.download}
             </a>
           </Button>
         ) : (
@@ -115,9 +146,8 @@ export function OpenInDesktop({ page, className }: OpenInDesktopProps) {
             size="sm"
             onClick={handleOpen}
             data-testid="open-in-desktop-btn"
-            data-href={deepLink}
           >
-            Open in Bowrain{osLabel}
+            {words.open}
           </Button>
         )}
         <button
