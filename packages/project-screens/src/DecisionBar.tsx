@@ -74,8 +74,10 @@ export function useDecisionKeys(actions: readonly DecisionAction[], enabled = tr
   // A key works from the moment its button is drawn.
   useLayoutEffect(() => {
     if (!enabled) return;
+    const since = performance.now();
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || !isPageKey(e)) return;
+      // The press that drew this item can still be on its way to the window.
+      if (e.timeStamp < since || e.repeat || !isPageKey(e)) return;
       const act = latest.current.find((a) => a.shortcut === e.key);
       if (!act || act.disabled) return;
       e.preventDefault();

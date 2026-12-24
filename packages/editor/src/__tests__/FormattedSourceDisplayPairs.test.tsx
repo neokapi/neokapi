@@ -13,6 +13,19 @@ function tinted(container: HTMLElement): string[] {
 }
 
 describe("FormattedSourceDisplay: paired codes", () => {
+  it("reads a character reference as text, inside a pair too", () => {
+    const runs: Run[] = [
+      { pcOpen: { id: "1", type: "fmt:bold", data: "<b>", equiv: "" } },
+      { text: "Terms " },
+      { ph: { id: "2", type: "code:entity", subType: "html:entity", data: "&amp;", equiv: "" } },
+      { text: " conditions" },
+      { pcClose: { id: "1", type: "fmt:bold", data: "</b>" } },
+    ];
+    const { container } = render(<FormattedSourceDisplay runs={runs} />);
+    expect(container.textContent).toBe("Terms & conditions");
+    expect(tinted(container)).toEqual(["Terms ", "&", " conditions"]);
+  });
+
   it("tints the text between a matched pair and nothing after it", () => {
     const runs: Run[] = [
       { text: "Read " },

@@ -22,6 +22,7 @@ import {
   chipStyle,
   isLineBreakCode,
   namedChipLabel,
+  referenceCharacters,
   semanticTooltip,
 } from "../editor/tagSemantics";
 import { isPresentationalCode, presentationalTag } from "./inlineStyle";
@@ -31,7 +32,8 @@ import styles from "./FormatPreview.module.css";
 
 /**
  * One inline code as a chip: the vocabulary's short label in its type color,
- * with the original markup on the tooltip. Deliberately the same pill the
+ * with its role on the tooltip. A character reference is text to a reader, so
+ * it is drawn as its characters. Deliberately the same pill the
  * editor's cell renderers draw, so a placeholder reads identically wherever it
  * is shown: a source that quietly lost its `{{name}}` reads as a translation
  * that invented one.
@@ -52,6 +54,10 @@ export function InlineCodeChip({
    */
   plain?: boolean;
 }): React.ReactElement {
+  const characters = referenceCharacters(code.span);
+  if (characters !== undefined) {
+    return <span data-inline-code={code.span.span_type}>{characters}</span>;
+  }
   const isBreak = isLineBreakCode(code.span);
   const pill = (
     <span

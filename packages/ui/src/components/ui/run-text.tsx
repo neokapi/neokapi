@@ -56,7 +56,14 @@ function reviewRuns(runs: readonly Run[]): RunSpec<Run, ReactNode> {
   const code = codeDisplays(runs as Parameters<typeof codeDisplays>[0]);
   const spec: RunSpec<Run, ReactNode> = {
     text: (r) => <span className="whitespace-pre-wrap">{r.text}</span>,
-    ph: (r) => chip(CHIP_PH, code.ph(r.ph), "placeholder"),
+    ph: (r) => {
+      const display = code.ph(r.ph);
+      // A character reference is prose: the reader sees its character.
+      if (display.kind === "character") {
+        return <span className="whitespace-pre-wrap">{display.name}</span>;
+      }
+      return chip(CHIP_PH, display, "placeholder");
+    },
     pcOpen: (r) => chip(CHIP_PC, code.pcOpen(r.pcOpen), "start of styled text"),
     pcClose: (r) => chip(CHIP_PC, code.pcClose(r.pcClose), "end of styled text"),
     sub: (r) => chip(CHIP_SUB, code.sub(r.sub), "sub-block reference"),

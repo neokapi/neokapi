@@ -76,6 +76,9 @@
     "validate": "node --experimental-strip-types examples/validate.ts",
     "test": "vp test"
   },
+  "dependencies": {
+    "entities": "^9.0.0"
+  },
   "devDependencies": {
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2"

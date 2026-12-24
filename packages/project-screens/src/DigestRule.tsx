@@ -2,7 +2,7 @@
 // and a disagreement's sides, or on one line, for a row of the list.
 
 import { t } from "@neokapi/i18n-react/runtime";
-import { shown } from "./shown";
+import { shown } from "@neokapi/kapi-format";
 import type { DigestConflict, DigestItem, DigestTermRule } from "./types";
 
 /** A note's sentence is its text. For a change to a voice, only the sentence names the voice. */

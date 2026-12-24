@@ -45,6 +45,29 @@ describe("the difference between two versions of a text", () => {
     expect(marked(b).join("").trim()).toBe("Then print.");
   });
 
+  const reference = (data: string): Run => ({
+    ph: { id: "7", type: "code:entity", data, equiv: data },
+  });
+
+  it("reads a character reference as the character it stands for", () => {
+    const written: Run[] = [{ text: "Pay " }, reference("&mdash;"), { text: " then print." }];
+    for (const v of versions(written, words("Pay \u2014 then print."))) {
+      expect(v.changed).toEqual({ text: [], codes: new Set() });
+      expect(v.details).toEqual([]);
+    }
+    const [a, b] = versions(written, words("Pay - then print."));
+    expect(a.changed).toEqual({ text: [], codes: new Set([0]) });
+    expect(marked(b)).toEqual(["-"]);
+  });
+
+  it("numbers the codes after a character reference as the text draws them", () => {
+    const [a] = versions(
+      [reference("&copy;"), { text: " " }, variable("1", "{year}")],
+      [reference("&copy;"), { text: " " }, variable("1", "{date}")],
+    );
+    expect(a.changed.codes).toEqual(new Set([1]));
+  });
+
   it("writes a hidden character out before it compares", () => {
     const [a, b] = versions(words("ten sea\u200bts"), words("ten seats"));
     expect(a.runs).toEqual(words("ten sea\\u200bts"));

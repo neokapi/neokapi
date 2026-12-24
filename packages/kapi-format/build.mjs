@@ -9,20 +9,9 @@ rmSync("dist", { recursive: true, force: true });
 // Every source file is an entry point: bundle:false transpiles each in place so
 // the published package keeps the same module graph (the subpath exports —
 // ./block, ./kbf, … — resolve to their own dist files).
-const entryPoints = [
-  "src/index.ts",
-  "src/block.ts",
-  "src/editions.ts",
-  "src/run-projection.ts",
-  "src/vocabulary.ts",
-  "src/preview.ts",
-  "src/annotation.ts",
-  "src/kbf.ts",
-  "src/target-plural.ts",
-  "src/runs.ts",
-  "src/runs-validate.ts",
-  "src/icu-parse.ts",
-];
+const entryPoints = readdirSync("src")
+  .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+  .map((name) => `src/${name}`);
 
 // Rewrites ./foo.ts → ./foo.js in relative imports so the emitted JS resolves at
 // runtime. esbuild with bundle:false preserves import specifiers as-is, so we

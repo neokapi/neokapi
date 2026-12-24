@@ -633,9 +633,10 @@ func flattenRunsTo(buf *strings.Builder, runs []Run) {
 }
 
 // RunsDisplayText returns a Run sequence as a reader sees it in one line of
-// text: TextRun content verbatim, each placeholder as its human name or the
-// word for its kind (PlaceholderWord), each subblock reference by its name,
-// and plural / select by their 'other' branch (or the first form present).
+// text. TextRun content is verbatim, and a placeholder reads as PlaceholderWord:
+// the character it stands for, its human name or the word for its kind. A
+// subblock reference reads by its name, and a plural or select by its 'other'
+// branch (or the first form present).
 // Paired codes contribute nothing; the text between them is kept. A code's
 // native form and a synthesized identifier never appear.
 //

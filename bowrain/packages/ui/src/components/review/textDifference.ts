@@ -11,7 +11,12 @@ import {
   type Run,
 } from "@neokapi/kapi-format";
 import { shown } from "@neokapi/project-screens";
-import { runsToSegments, semanticLabel, type SpanInfo } from "@neokapi/ui-primitives";
+import {
+  referenceCharacters,
+  runsToSegments,
+  semanticLabel,
+  type SpanInfo,
+} from "@neokapi/ui-primitives";
 
 /** One version of the text, with what the other version does not have. */
 export interface Version {
@@ -79,7 +84,10 @@ function tokensOf(runs: readonly Run[]): Token[] {
     for (const segment of runsToSegments([run])) {
       if (segment.type === "tag") {
         const code = { number: codes++, span: segment.spanInfo, detail: detail(run) };
-        tokens.push({ key: codeKey(run) ?? "", start: at, end: at, code });
+        // A character reference is the word it shows, so that `&mdash;` and a
+        // dash typed as text are one and the same.
+        const key = referenceCharacters(segment.spanInfo) ?? codeKey(run) ?? "";
+        tokens.push({ key, start: at, end: at, code });
         continue;
       }
       for (const word of segment.value.split(/(\s+)/)) {

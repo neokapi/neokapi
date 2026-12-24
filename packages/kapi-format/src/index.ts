@@ -8,6 +8,8 @@ export * from "./passage-link.ts";
 export * from "./kbf.ts";
 export * from "./run-projection.ts";
 export * from "./code-display.ts";
+export * from "./shown.ts";
+export * from "./character-reference.ts";
 export * from "./code-key.ts";
 export * from "./markdown-runs.ts";
 export * from "./runs.ts";

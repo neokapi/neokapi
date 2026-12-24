@@ -52,9 +52,9 @@ func TestMatchOfRendersOnePercentScale(t *testing.T) {
 					"nb": {model.TextR("Hei "), model.PhR(model.PlaceholderRun{ID: "1", Equiv: "{name}"})},
 				},
 			}, Score: 1, MatchType: memory.MatchExact},
-			// The text spells the code in the flattened form, which a save
-			// would store as literal braces.
-			want: &MemoryMatch{Score: 100, Kind: "exact", Source: "Hello {{name}}", Target: "Hei {{name}}",
+			// The text names the code for a person, which a save would store
+			// as words.
+			want: &MemoryMatch{Score: 100, Kind: "exact", Source: "Hello name", Target: "Hei name",
 				TargetRuns: []model.Run{model.TextR("Hei "), model.PhR(model.PlaceholderRun{ID: "1", Equiv: "{name}"})}},
 		},
 		{

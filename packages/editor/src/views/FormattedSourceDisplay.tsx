@@ -5,6 +5,7 @@ import {
   DirectionalText,
   cn,
   getDefaultRegistry,
+  referenceCharacters,
   runsToSegments,
   semanticLabel,
   semanticTooltip,
@@ -193,7 +194,10 @@ export function FormattedSourceDisplay({
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i];
 
-      if (seg.type === "text") {
+      const isChanged = seg.type === "tag" && (changed?.codes.has(codeNumber++) ?? false);
+      const characters = seg.type === "tag" ? referenceCharacters(seg.spanInfo) : undefined;
+
+      if (seg.type === "text" || characters !== undefined) {
         // Build merged style from all currently-open spans
         const mergedStyle: React.CSSProperties = {};
         const textDecorations: string[] = [];
@@ -224,13 +228,24 @@ export function FormattedSourceDisplay({
         const tooltip =
           stack.length > 0 ? semanticTooltip(stack[stack.length - 1].span) : undefined;
 
+        // A character reference reads as text. It is a code all the same: it
+        // has a number among the codes, and no width in the plain text the
+        // marks are stated over.
+        const text = seg.type === "text" ? seg.value : "";
         const offset = plainOffset;
-        plainOffset += Array.from(seg.value).length;
+        plainOffset += Array.from(text).length;
 
         elements.push(
           <span key={i} style={mergedStyle} title={tooltip}>
-            {markChanged(seg.value, offset, changed?.text ?? [], (piece, at) =>
-              markEntities(piece, at, marks),
+            {characters !== undefined && isChanged ? (
+              <mark data-changed="" className={CHANGED}>
+                {characters}
+              </mark>
+            ) : (
+              (characters ??
+              markChanged(text, offset, changed?.text ?? [], (piece, at) =>
+                markEntities(piece, at, marks),
+              ))
             )}
           </span>,
         );
@@ -238,7 +253,6 @@ export function FormattedSourceDisplay({
         // Tag segment
         const span = seg.spanInfo;
         const colors = tagColors(span);
-        const isChanged = changed?.codes.has(codeNumber++) ?? false;
 
         if (span.span_type === "opening" && paired.has(i)) {
           stack.push({ span, style: spanStyle(span.type), colors });

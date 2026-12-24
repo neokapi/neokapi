@@ -9,7 +9,8 @@ import (
 
 // MatchOf renders a content memory match as the history layer carries it: the
 // score on the percent scale, rounded half up, with the wording on both sides
-// and the answer's runs when it holds a code or a plural.
+// as a person reads it (model.RunsDisplayText) and the answer's runs when it
+// holds a code or a plural.
 // Every assembler converts through this one function, so a 0.915 reads as 92
 // on each surface rather than as 92 on one and 91 on the other.
 //
@@ -17,14 +18,14 @@ import (
 // percentage with nothing behind it tells a reviewer that something close
 // exists and never what it says.
 func MatchOf(m memory.Match, source, target model.LocaleID) *MemoryMatch {
-	answer := m.Entry.VariantText(target)
+	answer := model.RunsDisplayText(m.Entry.Variant(target))
 	if answer == "" {
 		return nil
 	}
 	out := &MemoryMatch{
 		Score:  int(m.Score*100 + 0.5),
 		Kind:   string(m.MatchType),
-		Source: m.Entry.VariantText(source),
+		Source: model.RunsDisplayText(m.Entry.Variant(source)),
 		Target: answer,
 	}
 	if runs := m.Entry.Variant(target); model.RunsHaveInlineCodes(runs) {
@@ -82,8 +83,8 @@ func PriorVersionOf(
 	}
 	v := versions[0]
 	prior := &PriorVersion{
-		Source:             v.Entry.VariantText(source),
-		Target:             v.Entry.VariantText(target),
+		Source:             model.RunsDisplayText(v.Entry.Variant(source)),
+		Target:             model.RunsDisplayText(v.Entry.Variant(target)),
 		ContextFingerprint: v.ContextFingerprint,
 	}
 	if prior.Source == "" || prior.Target == "" {

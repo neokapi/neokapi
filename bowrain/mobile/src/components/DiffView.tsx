@@ -8,13 +8,14 @@ import { Text, View } from "react-native";
 import { CodeChip } from "./CodeChip";
 
 function tokenNode(t: DiffToken, key: string, className?: string) {
-  if (t.kind === "text") {
-    return (
-      <Text key={key} className={className}>
-        {t.text}
-      </Text>
-    );
-  }
+  const text = (words?: string) => (
+    <Text key={key} className={className}>
+      {words}
+    </Text>
+  );
+  if (t.kind === "text") return text(t.text);
+  // A character reference reads as its character, like the words around it.
+  if (t.display.kind === "character") return text(t.display.name);
   return <CodeChip key={key} display={t.display} />;
 }
 

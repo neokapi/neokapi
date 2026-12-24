@@ -18,6 +18,15 @@ describe("RunText", () => {
     expect(screen.getByTestId("runs")).toHaveTextContent("Hello, name!");
   });
 
+  it("reads a character reference as its character", async () => {
+    const dash: Run = {
+      ph: { id: "1", type: "code:entity", subType: "html:entity", data: "&mdash;", equiv: "" },
+    };
+    await render(<RunText runs={[{ text: "Fast " }, dash, { text: " and safe" }]} testID="runs" />);
+    expect(screen.queryByTestId("run-chip")).toBeNull();
+    expect(screen.getByTestId("runs")).toHaveTextContent("Fast \u2014 and safe");
+  });
+
   it("draws a paired code as styled text with no tags, and every plural form", async () => {
     const runs: Run[] = [
       { pcOpen: { id: "b", type: "bold", data: "<b>", equiv: "b" } },

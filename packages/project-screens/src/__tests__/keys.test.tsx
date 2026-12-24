@@ -29,6 +29,18 @@ function PressOnceDrawn({ press }: { press: string }) {
 }
 
 describe("a key pressed as soon as its page is drawn", () => {
+  it("answers a question of the review queue", () => {
+    const onAnswer = vi.fn();
+    render(
+      <>
+        <QuestionPane decision={NAME_DECISION} passage={readKapiMart} onAnswer={onAnswer} />
+        <PressOnceDrawn press="r" />
+      </>,
+    );
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+    expect(onAnswer.mock.calls[0][0]).toBe("drop");
+  });
+
   it("picks an option of a question of the review queue", () => {
     render(
       <>
@@ -102,14 +114,12 @@ describe("the key that draws the next thing", () => {
     expect(why).toHaveValue("rare");
   });
 
-  /** A list whose row opens an item to decide, by a click, by Enter and by the key "a". */
+  /** A list whose row opens an item to decide, by a click and by Enter. */
   function List({ onApprove }: { onApprove: () => void }) {
     const [open, setOpen] = useState(false);
     return (
       <>
-        <button onClick={() => setOpen(true)} onKeyDown={(e) => e.key === "a" && setOpen(true)}>
-          Billing
-        </button>
+        <button onClick={() => setOpen(true)}>Billing</button>
         {open && <DecisionBar title="A text" actions={acts({ a: onApprove })} />}
       </>
     );
@@ -126,11 +136,25 @@ describe("the key that draws the next thing", () => {
     expect(onApprove).toHaveBeenCalledTimes(1);
   });
 
-  it("decides nothing where the act has the same key, nor while that key is held", () => {
+  // A browser can draw the item between a row's listener and the window's, in
+  // the middle of one press. A test cannot, so the press here starts first and
+  // arrives after. jsdom stamps an event with another clock than a browser.
+  it("does not decide what the same press drew", () => {
+    const onApprove = vi.fn();
+    const press = new KeyboardEvent("keydown", { key: "a", bubbles: true });
+    Object.defineProperty(press, "timeStamp", { value: performance.now() });
+    render(<DecisionBar title="A text" actions={acts({ a: onApprove })} />);
+    document.body.dispatchEvent(press);
+    expect(onApprove).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  it("decides nothing while it is held", () => {
     const onApprove = vi.fn();
     render(<List onApprove={onApprove} />);
     const row = screen.getByRole("button", { name: "Billing" });
-    fireEvent.keyDown(row, { key: "a" });
+    fireEvent.click(row);
     fireEvent.keyDown(row, { key: "a", repeat: true });
     expect(screen.getByRole("button", { name: /Approve/ })).toBeInTheDocument();
     expect(onApprove).not.toHaveBeenCalled();

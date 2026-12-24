@@ -10,10 +10,11 @@ import type { BlockInfo } from "../../types/api";
 import type { PreviewContentMode } from "./visual-editor-types";
 import {
   CODE_KIND_WORDS,
-  codeKind,
   humanCodeName,
   otherBranch,
+  placeholderWord,
   projectRuns,
+  referenceWord,
   type ModelRunSpec,
   type Run,
 } from "@neokapi/kapi-format";
@@ -46,18 +47,11 @@ function isTag(data: string): boolean {
   return /^<\/?[A-Za-z][^<>]*>$/.test(data.trim());
 }
 
-/** A named chip for a code the preview cannot render as markup. */
-function codeChipHTML(code: {
-  type: string;
-  subType?: string;
-  equiv?: string;
-  disp?: string;
-  data?: string;
-}): string {
-  const word =
-    humanCodeName(code.disp, code.equiv, code.data) ??
-    CODE_KIND_WORDS[codeKind(code.type, code.subType)];
-  return `<span class="neokapi-var">${escapeHTML(word)}</span>`;
+/** A placeholder the preview cannot render as markup: a character as text, any other as a named chip. */
+function placeholderHTML(ph: Parameters<typeof placeholderWord>[0]): string {
+  const characters = referenceWord(ph.data);
+  if (characters !== undefined) return escapeHTML(characters);
+  return `<span class="neokapi-var">${escapeHTML(placeholderWord(ph))}</span>`;
 }
 
 /**
@@ -70,7 +64,7 @@ function codeChipHTML(code: {
  */
 const DISPLAY_HTML: ModelRunSpec<string> = {
   text: (r) => escapeHTML(r.text),
-  ph: (r) => (isTag(r.ph.data) ? r.ph.data : codeChipHTML(r.ph)),
+  ph: (r) => (isTag(r.ph.data) ? r.ph.data : placeholderHTML(r.ph)),
   pcOpen: (r) => (isTag(r.pcOpen.data) ? r.pcOpen.data : ""),
   pcClose: (r) => (isTag(r.pcClose.data) ? r.pcClose.data : ""),
   sub: (r) => escapeHTML(humanCodeName(r.sub.equiv) ?? CODE_KIND_WORDS.content),

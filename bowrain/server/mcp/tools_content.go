@@ -176,7 +176,7 @@ func (s *MCPServer) handleListBlocks(ctx context.Context, req *mcp.CallToolReque
 	for _, b := range blocks {
 		src := ""
 		if b.Block != nil {
-			src = b.Block.SourceText()
+			src = model.RunsReadText(b.Block.SourceRuns())
 		}
 		summaries = append(summaries, blockSummary{
 			ID:       b.Block.ID,
@@ -217,13 +217,13 @@ func (s *MCPServer) handleGetBlock(ctx context.Context, req *mcp.CallToolRequest
 	}
 	src := ""
 	if b.Block != nil {
-		src = b.Block.SourceText()
+		src = model.RunsReadText(b.Block.SourceRuns())
 	}
 	targets := make(map[string]string)
 	revisions := make(map[string]string)
 	if b.Block != nil {
 		for _, locale := range b.Block.TargetLocales() {
-			targets[string(locale)] = model.RunsText(b.Block.TargetRuns(locale))
+			targets[string(locale)] = model.RunsReadText(b.Block.TargetRuns(locale))
 			revisions[string(locale)] = store.TargetRevision(b, locale)
 		}
 		// A language the project translates into has a revision before it has a

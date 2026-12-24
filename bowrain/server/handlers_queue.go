@@ -1263,7 +1263,7 @@ func (s *Server) translationSection(p *queueProject, pager platstore.PendingRevi
 				at := passage.At(r.ItemName, r.BlockID, model.Variant(model.LocaleID(r.Locale)))
 				if b := blocks[r.BlockID]; b != nil {
 					at.Block = change.BlockKey(b)
-					row.entry.Line = queueLine(model.FlattenRuns(b.SourceRuns()))
+					row.entry.Line = queueLine(model.RunsDisplayText(b.SourceRuns()))
 				}
 				row.entry.Place = &at
 				rows = append(rows, row)

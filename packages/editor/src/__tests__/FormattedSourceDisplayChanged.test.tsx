@@ -41,6 +41,20 @@ describe("FormattedSourceDisplay: what another text does not have", () => {
     expect(marked(container)).toEqual([code.textContent]);
   });
 
+  const dash: Run = { ph: { id: "4", type: "code:entity", data: "&mdash;", equiv: "&mdash;" } };
+  const withDash: Run[] = [{ text: "Open " }, dash, { text: " for " }, seats];
+
+  it("counts a character reference among the codes, so the code after it keeps its number", () => {
+    const container = draw({ text: [], codes: new Set([1]) }, { runs: withDash });
+    expect(container.textContent).toContain("Open \u2014 for ");
+    expect(marked(container)).toEqual([container.querySelector("[data-inline-code]")?.textContent]);
+  });
+
+  it("marks a character reference on the character it shows", () => {
+    const container = draw({ text: [], codes: new Set([0]) }, { runs: withDash });
+    expect(marked(container)).toEqual(["\u2014"]);
+  });
+
   it("counts a character outside the basic plane as one", () => {
     const container = draw(
       { text: [{ start: 2, end: 5 }], codes: new Set() },

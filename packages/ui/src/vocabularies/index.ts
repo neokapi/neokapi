@@ -122,6 +122,8 @@ function expandLabel(template: string | undefined, span: SpanInfo): string {
  */
 export function readableLabel(label: string): boolean {
   if (label === "") return false;
+  // One character is a character and never markup: the chip of `&lt;` reads "<".
+  if ([...label].length === 1) return true;
   const core = label
     .replace(/^\[\/?|\]$/g, "")
     .replace(/^\/|>$/g, "")

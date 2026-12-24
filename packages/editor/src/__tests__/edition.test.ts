@@ -26,6 +26,13 @@ describe("an edition read off its runs", () => {
     });
   });
 
+  it("labels a character reference with the character it stands for", () => {
+    const dash = { id: "1", type: "code:entity", data: "&mdash;", equiv: "&mdash;" };
+    expect(runsEdition(ref, "r:1", [{ ph: dash }]).codes).toEqual({
+      "1/": { kind: "placeholder", type: "code:entity", disp: "\u2014" },
+    });
+  });
+
   it("takes in the codes of the original, which a translation can lack", () => {
     const original = runsEdition({ doc: ref.doc, block: ref.block }, "r:0", file);
     const written = runsEdition(ref, "r:1", [{ text: "Filer" }], original.codes);

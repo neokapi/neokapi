@@ -166,6 +166,9 @@ function spec(
     ph: ({ ph }) => {
       const display = code.ph(ph);
       const k = key();
+      if (display.kind === "character") {
+        return depth > 0 ? pairText(display.name!, k) : <Text key={k}>{display.name}</Text>;
+      }
       // A line break reads as a break: its chip, then the line ends.
       if (display.kind === "break") {
         return (

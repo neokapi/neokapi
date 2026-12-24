@@ -61,7 +61,13 @@ func newReviewQueueWorkspace(t *testing.T) *reviewQueueWorkspace {
 	both := pendingFrBlock("one", "Press {save} to keep your work.", "Un")
 	both.SetTargetText("de", "Eins")
 	both.SetEditionStatus(model.Variant("de"), model.Status(model.TargetStatusDraft))
-	require.NoError(t, pw.srv.ContentStore.StoreBlocksForItem(ctx, w.alpha, "main", "zz-review.md", []*model.Block{both, pendingFrBlock("two", "Two", "Deux")}))
+	two := pendingFrBlock("two", "Two", "Deux")
+	two.SetSourceRuns([]model.Run{
+		model.TextR("Terms "),
+		model.PhR(model.PlaceholderRun{ID: "1", Type: "code:entity", SubType: "html:entity", Data: "&amp;"}),
+		model.TextR(" conditions"),
+	})
+	require.NoError(t, pw.srv.ContentStore.StoreBlocksForItem(ctx, w.alpha, "main", "zz-review.md", []*model.Block{both, two}))
 
 	beta := &platstore.Project{Name: "Beta", WorkspaceID: pw.wsID, DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}}
 	require.NoError(t, pw.srv.ContentStore.CreateProject(ctx, beta))
@@ -224,6 +230,8 @@ func TestReviewQueue_ListsEveryKindWithItsPlace(t *testing.T) {
 	require.Len(t, translations, 4)
 	at := slices.IndexFunc(translations, func(e queueEntry) bool { return e.Line == "Press {save} to keep your work." })
 	require.GreaterOrEqual(t, at, 0, "a placeholder stays in the line")
+	assert.True(t, slices.ContainsFunc(translations, func(e queueEntry) bool { return e.Line == "Terms & conditions" }),
+		"a character reference reads as its character")
 	first := translations[at]
 	assert.Equal(t, w.alpha, first.Project)
 	assert.Equal(t, "Alpha", first.ProjectName)

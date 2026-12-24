@@ -12,6 +12,8 @@ import { createElement, act } from "react";
 import { createRoot } from "react-dom/client";
 
 import FormatPreview from "../components/preview/FormatPreview";
+import { runSummary } from "../components/preview/runSummary";
+import { RunText } from "../components/ui/run-text";
 import { runsCodes, treeToRenderDoc } from "../components/preview/renderDoc";
 import type { ContentTree } from "../components/preview/types";
 
@@ -103,6 +105,24 @@ describe("FormatPreview — inline codes", () => {
 
     expect(chips(c)).toEqual(["var"]);
     expect(c.textContent).toContain("Kredittene tilbakestilles ");
+  });
+
+  it("reads a character reference as its character", () => {
+    const reference = (id: string, data: string) => ({
+      ph: { id, type: "code:entity", subType: "html:entity", data },
+    });
+    const source = [
+      { text: "Fast " },
+      reference("1", "&mdash;"),
+      { text: " and safe" },
+      reference("2", "&#x202e;"),
+    ];
+    const words = "Fast \u2014 and safe\\u202e";
+    const page = { ...tree, root: [{ ...tree.root[0], source, targets: {} }] };
+    const container = render(createElement(FormatPreview, { tree: page, side: "source" }));
+    expect(container.textContent).toContain(words);
+    expect(render(createElement(RunText, { runs: source })).textContent).toBe(words);
+    expect(runSummary(source)).toBe(words);
   });
 
   it("shows the source's codes for a target that has no translation yet", () => {

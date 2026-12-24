@@ -12,7 +12,7 @@ import {
   When,
 } from "@neokapi/ui-primitives";
 import { RecordedBy } from "./RecordedBy";
-import { shown } from "./shown";
+import { shown } from "@neokapi/kapi-format";
 import { KindMark, kindWord } from "./ReaderView";
 import type { ContextActor, KeptRule } from "./types";
 
