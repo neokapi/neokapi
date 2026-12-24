@@ -45,7 +45,7 @@ The connector accepts the following configuration keys:
 | --- | -------- | ----------- |
 | `api_key` | Yes | A HubSpot [private app](https://developers.hubspot.com/docs/api/private-apps) access token. It is sent as a bearer token in the `Authorization` header. |
 | `name` | No | A human-readable name for the connector instance. |
-| `id` | No | A stable identifier for the connector instance. When omitted, it defaults to `hubspot`. |
+| `id` | No | A stable identifier for the connector instance, which no other connector of the workspace has. When omitted, Bowrain makes one. |
 
 ## Setup {#setup}
 

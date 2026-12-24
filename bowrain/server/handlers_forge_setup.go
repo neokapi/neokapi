@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -348,6 +349,10 @@ func (s *Server) HandleDetectInstallationRepo(c *echo.Context) error {
 // persisted `auth: app` forge connector and kicks off the initial ingest in
 // the background, so the project fills immediately. The delivery loop takes
 // over from the next push.
+//
+// Run again for the same project, it keeps the connector and changes the
+// settings the request names. A repository that feeds another project is
+// refused, see requirePlaceFree.
 func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
 		return err
@@ -411,23 +416,23 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 		return apiErr(c, http.StatusNotFound, "the installation does not cover that repository")
 	}
 
-	branch := req.Branch
-	if branch == "" {
-		branch = match.DefaultBranch
-	}
-	name := req.Name
-	if name == "" {
-		name = match.FullName[strings.LastIndex(match.FullName, "/")+1:]
-	}
 	config := map[string]string{
-		"auth":       "app",
-		"repo":       s.GitHubApp.CloneURL(forge.Repo{Path: match.FullName}),
-		"branch":     branch,
-		"project_id": req.ProjectID,
-		"name":       name,
+		"branch": match.DefaultBranch,
+		"name":   match.FullName[strings.LastIndex(match.FullName, "/")+1:],
 	}
-	if req.Patterns != "" {
-		config["patterns"] = req.Patterns
+	repoURL := s.GitHubApp.CloneURL(forge.Repo{Path: match.FullName})
+	bound, err := s.repoConnector(c.Request().Context(), wsID, repoURL, req.ProjectID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if bound != nil {
+		maps.Copy(config, bound.Config)
+	}
+	config["auth"], config["repo"], config["project_id"] = "app", repoURL, req.ProjectID
+	for key, asked := range map[string]string{"branch": req.Branch, "name": req.Name, "patterns": req.Patterns} {
+		if asked != "" {
+			config[key] = asked
+		}
 	}
 
 	// The project arrives in the body, so the route's permission context is
@@ -446,9 +451,19 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 		}
 	}
 
-	conn, err := s.createConnector(c, wsID, "forge", config)
-	if err != nil {
-		return err
+	connected := bstore.ConnectorConfig{WorkspaceID: wsID, Type: "forge", Name: config["name"], Config: config}
+	status := http.StatusCreated
+	if bound == nil {
+		conn, err := s.createConnector(c, wsID, "forge", config)
+		if err != nil {
+			return err
+		}
+		connected.ID = conn.ID()
+	} else {
+		connected.ID, status = bound.ID, http.StatusOK
+		if _, err := s.updateConnector(c, &connected); err != nil {
+			return err
+		}
 	}
 
 	// The policy changes only once the binding exists, and before the first
@@ -475,19 +490,14 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 	// EventPushCompleted, which starts the first convergence run. A fetch
 	// failure never rolls the bind back; it lands on the connector's status
 	// (last error) for the setup page and the connectors panel to surface.
-	s.forgeIngest(c.Request().Context(), bstore.ConnectorConfig{
-		ID:          conn.ID(),
-		WorkspaceID: wsID,
-		Type:        "forge",
-		Name:        conn.Name(),
-		Config:      config,
-	}, forge.PushEvent{Branch: branch, RepoPath: match.FullName}, "github-setup")
+	s.forgeIngest(c.Request().Context(), connected,
+		forge.PushEvent{Branch: config["branch"], RepoPath: match.FullName}, "github-setup")
 
-	return c.JSON(http.StatusCreated, map[string]string{
-		"connector_id":  conn.ID(),
+	return c.JSON(status, map[string]string{
+		"connector_id":  connected.ID,
 		"repository":    match.FullName,
 		"project_id":    req.ProjectID,
-		"branch":        branch,
+		"branch":        config["branch"],
 		"initial_fetch": "started",
 	})
 }

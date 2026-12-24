@@ -81,8 +81,7 @@ func TestConnectorSecretIsSentOnlyToItsOwnServer(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "Fill in 'password' again")
 	c, rec = connCtx(t, http.MethodPost, moved, wsID, "")
 	require.ErrorIs(t, s.HandleAddConnector(c), errAccessDenied)
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "Fill in 'password' again")
+	assert.Equal(t, http.StatusConflict, rec.Code)
 
 	after, err := s.ConnectorConfigStore.Get(t.Context(), wsID, "blog")
 	require.NoError(t, err)
@@ -127,7 +126,7 @@ func TestConnectorUpdateThatBuildsNothingChangesNothing(t *testing.T) {
 	require.NoError(t, err)
 
 	c, rec := connCtx(t, http.MethodPut, `{"config":{"url":"https://10.0.0.5","password":"new"}}`, wsID, "blog")
-	require.NoError(t, s.HandleUpdateConnector(c))
+	require.ErrorIs(t, s.HandleUpdateConnector(c), errAccessDenied)
 	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 
 	after, err := s.ConnectorConfigStore.Get(t.Context(), wsID, "blog")
@@ -189,25 +188,6 @@ func TestConnectorAddressTakesNoLogin(t *testing.T) {
 	assert.Equal(t, "Blog", stored.Name)
 	assert.Equal(t, whole, stored.Config["url"])
 	assert.Equal(t, "hunter2", stored.Config["password"])
-}
-
-// Whoever replaces a connector by adding one under its id needs the right to
-// manage connectors on the project it is bound to.
-func TestAddingUnderAUsedIDNeedsTheRightOnItsProject(t *testing.T) {
-	env := newConnectorEnv(t)
-	const body = `{"type":"counting","config":{"id":"bound"}}`
-
-	code, _ := env.rest(t, "admin", http.MethodPost, "/connectors", body)
-	assert.Equal(t, http.StatusForbidden, code)
-	stored, err := env.srv.ConnectorConfigStore.Get(t.Context(), env.wsID, "bound")
-	require.NoError(t, err)
-	assert.Equal(t, env.feeds, stored.Config["project_id"])
-	assert.Equal(t, env.feeds, env.srv.Services.Connector.BoundProject(env.wsID, "bound"))
-
-	code, _ = env.rest(t, "admin", http.MethodPost, "/connectors", `{"type":"counting","config":{"id":"shared"}}`)
-	assert.Equal(t, http.StatusCreated, code)
-	code, _ = env.rest(t, "owner", http.MethodPost, "/connectors", body)
-	assert.Equal(t, http.StatusCreated, code)
 }
 
 type failingSender struct{}

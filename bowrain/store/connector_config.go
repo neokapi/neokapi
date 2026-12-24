@@ -20,6 +20,10 @@ import (
 // learns another tenant's connector ids.
 var ErrConnectorConfigNotFound = errors.New("connector config not found")
 
+// ErrConnectorConfigExists is returned when a new connector config names an id
+// the workspace uses already.
+var ErrConnectorConfigExists = errors.New("connector config exists")
+
 // secretConfigKeys lists, per connector type, the config keys whose values are
 // credentials: they are sealed at rest with crypto.Cipher and never returned to
 // a client. Keep in sync with the connector constructors in bowrain/connector
@@ -90,6 +94,53 @@ func NewConnectorConfigStore(db *sql.DB, cipher *crypto.Cipher) *ConnectorConfig
 	return &ConnectorConfigStore{db: db, cipher: cipher}
 }
 
+// Create saves a new connector config and returns it redacted. An id the
+// workspace uses already is refused with ErrConnectorConfigExists.
+func (s *ConnectorConfigStore) Create(ctx context.Context, cfg *ConnectorConfig) (ConnectorConfig, error) {
+	if cfg.WorkspaceID == "" || cfg.ID == "" || cfg.Type == "" {
+		return ConnectorConfig{}, errors.New("connector config: workspace_id, id and type required")
+	}
+	config, err := s.seal(cfg.Type, maps.Clone(cfg.Config), nil)
+	if err != nil {
+		return ConnectorConfig{}, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO connector_configs (id, workspace_id, type, name, config, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $6)
+		 ON CONFLICT (workspace_id, id) DO NOTHING`,
+		cfg.ID, cfg.WorkspaceID, cfg.Type, cfg.Name, config, now)
+	if err != nil {
+		return ConnectorConfig{}, fmt.Errorf("create connector config: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return ConnectorConfig{}, fmt.Errorf("create connector config: %w", err)
+	} else if n == 0 {
+		return ConnectorConfig{}, ErrConnectorConfigExists
+	}
+	return s.Get(ctx, cfg.WorkspaceID, cfg.ID, WithRedactedSecrets())
+}
+
+// seal is config as it is stored, with every secret sealed that sealed does not
+// name. It changes config.
+func (s *ConnectorConfigStore) seal(connectorType string, config map[string]string, sealed map[string]bool) (string, error) {
+	for _, k := range secretConfigKeys[connectorType] {
+		v := config[k]
+		if v == "" || sealed[k] {
+			continue
+		}
+		var err error
+		if config[k], err = s.cipher.Seal(v); err != nil {
+			return "", fmt.Errorf("seal connector secret %q: %w", k, err)
+		}
+	}
+	stored, err := json.Marshal(config)
+	if err != nil {
+		return "", fmt.Errorf("marshal connector config: %w", err)
+	}
+	return string(stored), nil
+}
+
 // Upsert creates or updates a connector config, keyed by (workspace_id, id),
 // and returns it redacted. Secret values are sealed.
 //
@@ -123,19 +174,9 @@ func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig)
 	if err != nil {
 		return ConnectorConfig{}, err
 	}
-	for _, k := range secretConfigKeys[cfg.Type] {
-		v := toStore[k]
-		if v == "" || sealed[k] {
-			continue
-		}
-		if toStore[k], err = s.cipher.Seal(v); err != nil {
-			return ConnectorConfig{}, fmt.Errorf("seal connector secret %q: %w", k, err)
-		}
-	}
-
-	configJSON, err := json.Marshal(toStore)
+	configJSON, err := s.seal(cfg.Type, toStore, sealed)
 	if err != nil {
-		return ConnectorConfig{}, fmt.Errorf("marshal connector config: %w", err)
+		return ConnectorConfig{}, err
 	}
 
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -145,14 +186,14 @@ func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig)
 		if _, err := s.db.ExecContext(ctx,
 			`UPDATE connector_configs SET type=$1, name=$2, config=$3, updated_at=$4
 			 WHERE workspace_id=$5 AND id=$6`,
-			cfg.Type, cfg.Name, string(configJSON), now, cfg.WorkspaceID, cfg.ID); err != nil {
+			cfg.Type, cfg.Name, configJSON, now, cfg.WorkspaceID, cfg.ID); err != nil {
 			return ConnectorConfig{}, fmt.Errorf("update connector config: %w", err)
 		}
 	} else {
 		if _, err := s.db.ExecContext(ctx,
 			`INSERT INTO connector_configs (id, workspace_id, type, name, config, created_at, updated_at)
 			 VALUES ($1, $2, $3, $4, $5, $6, $6)`,
-			cfg.ID, cfg.WorkspaceID, cfg.Type, cfg.Name, string(configJSON), now); err != nil {
+			cfg.ID, cfg.WorkspaceID, cfg.Type, cfg.Name, configJSON, now); err != nil {
 			return ConnectorConfig{}, fmt.Errorf("insert connector config: %w", err)
 		}
 	}
