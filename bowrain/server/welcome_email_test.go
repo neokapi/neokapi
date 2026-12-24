@@ -85,7 +85,7 @@ func TestOnboardingGreetsANewAccountOnce(t *testing.T) {
 	msg := h.sends.messages()[0]
 	assert.Equal(t, "dana@example.test", msg.to)
 	assert.Contains(t, msg.subject, "Welcome to Bowrain")
-	assert.Contains(t, msg.body, "context graph", "the greeting says what Bowrain is")
+	assert.Contains(t, msg.body, "on the page it belongs to", "the greeting says what Bowrain is")
 	assert.Contains(t, msg.body, "/dana", "the greeting links the workspace it is about")
 
 	// Onboarding again is idempotent server-side; the greeting must be too.

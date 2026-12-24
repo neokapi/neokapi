@@ -457,11 +457,15 @@ func TestRenderWelcomeCarriesTheOrientation(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, html, "Bowrain", "should contain brand name")
-	assert.Contains(t, html, "context graph", "should say what Bowrain is")
+	assert.Contains(t, html, "on the page it belongs to", "should say what Bowrain is")
 	assert.Contains(t, html, "Three things to do first")
-	assert.Contains(t, html, "Point an AI assistant at your material")
-	assert.Contains(t, html, "Create a project")
-	assert.Contains(t, html, "Run the loop")
+	assert.Contains(t, html, "Bring in your content")
+	assert.Contains(t, html, "Answer a question in Review")
+	assert.Contains(t, html, "Read it in its document")
+	// The steps send the reader to places of the app by their names there.
+	for _, place := range []string{"Home", "Review", "Content", "Context", "Settings"} {
+		assert.Contains(t, html, place, "should name the place %s", place)
+	}
 	assert.Contains(t, html, "TestWS", "should contain workspace name")
 	assert.Contains(t, html, "https://example.com/testws", "should contain workspace URL")
 

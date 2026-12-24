@@ -84,14 +84,13 @@ export const ReviewRequestEmail = ({
           </Heading>
 
           <Text style={paragraph}>
-            <strong>{authorName}</strong> proposed <strong>{changeSetName}</strong> in{" "}
+            <strong>{authorName}</strong> suggested <strong>{changeSetName}</strong> in{" "}
             <strong>{workspaceName}</strong>.
           </Text>
 
           <Text style={paragraph}>
-            It carries <strong>{changeCount}</strong> to the workspace terms. Governed changes take
-            effect only once someone other than their author approves them, so this one is waiting
-            on you.
+            It makes <strong>{changeCount}</strong> to the terms. They apply once a second person
+            approves them, and you can.
           </Text>
 
           <Section style={btnWrapper}>
