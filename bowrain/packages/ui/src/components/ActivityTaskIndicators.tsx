@@ -1,5 +1,7 @@
+import { tx, useNeokapi } from "@neokapi/i18n-react/runtime";
 import { Badge, cn, When } from "@neokapi/ui-primitives";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
+import { activityActor, activitySentence } from "../project-feed/activitySentence";
 import type { ActivityInfo, TaskInfo } from "../types/api";
 import { Clock, CircleCheck } from "./icons";
 
@@ -58,6 +60,8 @@ export interface ActivityIndicatorProps {
   onActivityClick?: (activity: ActivityInfo) => void;
   onViewAll?: () => void;
   onMarkSeen?: () => void;
+  /** The name of a project by its id, shown beside the time of its rows. */
+  projectName?: (projectId: string) => string | undefined;
 }
 
 export function ActivityIndicator({
@@ -66,7 +70,9 @@ export function ActivityIndicator({
   onActivityClick,
   onViewAll,
   onMarkSeen,
+  projectName,
 }: ActivityIndicatorProps) {
+  const { locale } = useNeokapi();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -128,12 +134,18 @@ export function ActivityIndicator({
                     <div className={cn("w-1.5 h-1.5 rounded-full", activityColor(a.type))} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-xs leading-snug">
-                      <span className="font-medium">{a.actor_name || "System"}</span>{" "}
-                      <span className="text-muted-foreground">{a.summary}</span>
+                    <p className="text-xs leading-snug text-muted-foreground">
+                      {activitySentence(
+                        a,
+                        locale,
+                        <span className="font-medium text-foreground">{activityActor(a)}</span>,
+                      )}
                     </p>
                     <div className="text-[10px] text-muted-foreground/60 mt-0.5">
-                      <When iso={a.created_at} relative />
+                      {inProject(
+                        <When iso={a.created_at} relative />,
+                        a.project_id ? projectName?.(a.project_id) : undefined,
+                      )}
                     </div>
                   </div>
                 </div>
@@ -144,6 +156,11 @@ export function ActivityIndicator({
       )}
     </div>
   );
+}
+
+/** A row's time, with its project when the row has one the caller can name. */
+function inProject(time: ReactNode, project: string | undefined): ReactNode {
+  return project ? tx("{time} in {project}", { time, project }) : time;
 }
 
 // ---------------------------------------------------------------------------

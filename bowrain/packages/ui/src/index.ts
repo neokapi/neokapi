@@ -1191,5 +1191,6 @@ export {
 export { ProjectFeedView, projectFeedKey } from "./project-feed/ProjectFeedView";
 export { FeedCard, FeedAvatar, FeedPreview } from "./project-feed/FeedCard";
 export type { ProjectFeedViewProps } from "./project-feed/ProjectFeedView";
+export { activitySentence } from "./project-feed/activitySentence";
 export { FeedTouchedView, TOUCHING_KINDS } from "./project-feed/FeedTouchedView";
 export type { FeedTouchedViewProps } from "./project-feed/FeedTouchedView";

@@ -117,9 +117,9 @@ func TestActivityRecorder_Close(t *testing.T) {
 	assert.Empty(t, result.Activities)
 }
 
-// A quality gate event files a feed entry that names the gate and the language
-// it moved for, so a reader sees what changed without opening the dashboard.
-func TestActivityRecorder_QualityGateEventsNameTheGateAndLocale(t *testing.T) {
+// A quality gate event files a feed entry that says what was found in the
+// language it moved for, so a reader sees what changed without opening the dashboard.
+func TestActivityRecorder_QualityGateEventsSayWhatWasFound(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
@@ -142,8 +142,81 @@ func TestActivityRecorder_QualityGateEventsNameTheGateAndLocale(t *testing.T) {
 	for _, a := range result.Activities {
 		summaries[a.Type] = a.Summary
 	}
-	assert.Equal(t, "quality gate translated failed for nb", summaries[bstore.ActivityGateFailed])
-	assert.Equal(t, "quality gate translated passed for nb", summaries[bstore.ActivityGatePassed])
+	assert.Equal(t, "found 1 of 2 blocks translated into Norwegian Bokmål", summaries[bstore.ActivityGateFailed])
+	assert.Equal(t, "found all content translated into Norwegian Bokmål", summaries[bstore.ActivityGatePassed])
+}
+
+func TestQualityGateSummary(t *testing.T) {
+	met := map[string]string{
+		"translated": "found all content translated into French",
+		"checks":     "found no French translation that fails a check",
+		"terms":      "found every French translation checked for its terms",
+		"stale":      "found no French decision on source text that has changed",
+		"rejected":   "found no rejected French translation waiting for a new draft",
+		"other":      "found the other gate met for French",
+	}
+	for gate, want := range met {
+		assert.Equal(t, want, qualityGateSummary(map[string]string{"gate_name": gate, "locale": "fr"}, true))
+	}
+
+	for _, tc := range []struct{ gate, actual, required, notChecked, want string }{
+		{"translated", "3", "1200", "false", "found 3 of 1,200 blocks translated into French"},
+		{"translated", "0", "1", "false", "found 0 of 1 block translated into French"},
+		{"translated", "0", "0", "true", "found nothing to translate into French"},
+		{"checks", "1", "0", "false", "found 1 French translation that fails a check"},
+		{"checks", "2", "0", "false", "found 2 French translations that fail a check"},
+		{"terms", "4", "0", "true", "found 4 French translations whose terms are not checked"},
+		{"stale", "1", "0", "false", "found 1 French decision on source text that has changed"},
+		{"rejected", "2", "0", "false", "found 2 rejected French translations waiting for a new draft"},
+		{"other", "2", "0", "false", "found the other gate not met for French"},
+	} {
+		assert.Equal(t, tc.want, qualityGateSummary(map[string]string{
+			"gate_name": tc.gate, "locale": "fr", "actual": tc.actual, "required": tc.required, "not_checked": tc.notChecked,
+		}, false))
+	}
+
+	assert.Equal(t, "found a quality gate met", qualityGateSummary(nil, true))
+	assert.Equal(t, "found a quality gate not met", qualityGateSummary(map[string]string{"gate_name": "checks"}, false))
+}
+
+// A failed job names what it was for by its kind. The item of every kind but a
+// translation is a marker, which the line never shows.
+func TestFlowFailedSummary(t *testing.T) {
+	for _, tc := range []struct {
+		data map[string]string
+		want string
+	}{
+		{map[string]string{"job_kind": "translation", "item": "docs/billing.md", "target_locale": "fr", "error": "timeout"}, "could not translate docs/billing.md into French: timeout"},
+		{map[string]string{"job_kind": "sync", "item": "__sync_push__", "error": "disk full"}, "could not finish a push: disk full"},
+		{map[string]string{"job_kind": "ingest", "item": "__forge_ingest__"}, "could not read a repository"},
+		{map[string]string{"job_kind": "project-check"}, "could not finish the checks of a project"},
+		{map[string]string{"job_kind": "model-sweep"}, "could not finish a model evaluation"},
+		{map[string]string{}, "could not finish a background job"},
+	} {
+		assert.Equal(t, tc.want, flowFailedSummary(tc.data))
+	}
+}
+
+// A line about one language names the language, and a count has its own form.
+func TestActivityRecorder_LinesNameTheLanguage(t *testing.T) {
+	for _, tc := range []struct {
+		event platev.EventType
+		data  map[string]string
+		want  string
+	}{
+		{platev.EventWorkTriedAgain, map[string]string{"reopened_count": "1", "locale": "fr"}, "sent 1 file that needed a person back to drafting in French"},
+		{platev.EventWorkTriedAgain, map[string]string{"reopened_count": "3"}, "sent 3 files that needed a person back to drafting"},
+		{platev.EventWorkRechecked, map[string]string{"locale": "fr"}, "asked for the French translations to be checked again"},
+		{platev.EventWorkOlderPromptDecided, map[string]string{"decision": "retranslate", "count": "1"}, "asked for 1 AI translation made with an older prompt to be translated again"},
+		{platev.EventWorkOlderPromptDecided, map[string]string{"decision": "keep", "count": "4"}, "kept 4 AI translations made with an older prompt"},
+		{platev.EventReviewDecided, map[string]string{"locale": "nb", "decision": "approved"}, "reviewed translations in Norwegian Bokmål"},
+		{platev.EventReviewDecided, map[string]string{"locale": "qps", "decision": "approved"}, "reviewed translations in Test language"},
+	} {
+		a := (&ActivityRecorder{}).mapEventToActivity(platev.Event{Type: tc.event, Data: tc.data})
+		if assert.NotNil(t, a) {
+			assert.Equal(t, tc.want, a.Summary)
+		}
+	}
 }
 
 // A push that changed no content and sent source approvals for review files a

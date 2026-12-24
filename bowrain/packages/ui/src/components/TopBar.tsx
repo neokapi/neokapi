@@ -32,6 +32,8 @@ export interface TopBarProps {
   onActivityClick?: (activity: ActivityInfo) => void;
   onViewAllActivities?: () => void;
   onMarkActivitiesSeen?: () => void;
+  /** The name of a project by its id, for the activity menu. */
+  projectName?: (projectId: string) => string | undefined;
   myTasks?: TaskInfo[];
   /** Actionable task total for the badge, counted server-side. */
   myTaskCount?: number;
@@ -93,6 +95,7 @@ export function TopBar({
   onActivityClick,
   onViewAllActivities,
   onMarkActivitiesSeen,
+  projectName,
   myTasks,
   myTaskCount,
   onTaskClick,
@@ -123,6 +126,7 @@ export function TopBar({
             onActivityClick={onActivityClick}
             onViewAll={onViewAllActivities}
             onMarkSeen={onMarkActivitiesSeen}
+            projectName={projectName}
           />
         </div>
       )}
