@@ -93,10 +93,10 @@ func TestContextLog_DroppedSegmentDropsTheMergedLog(t *testing.T) {
 // of its segments.
 func BenchmarkContextLog_RetainedHeap(b *testing.B) {
 	cs, pid, key := sharedLogProject(b, 40, 50, 4000)
-	digests, err := cs.DigestContextObjects(b.Context(), pid, workspace.RemoteLogDir)
+	versions, err := cs.ContextObjectVersions(b.Context(), pid, workspace.RemoteLogDir)
 	require.NoError(b, err)
 	var raw int64
-	for name := range digests {
+	for name := range versions {
 		obj, err := cs.GetContextObject(b.Context(), pid, name)
 		require.NoError(b, err)
 		raw += int64(len(obj.Data))

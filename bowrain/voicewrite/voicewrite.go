@@ -62,6 +62,7 @@ type Ledger interface {
 // ContextObjectReader reads a project's ledger objects.
 type ContextObjectReader interface {
 	ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error)
+	ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error)
 	GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error)
 }
 

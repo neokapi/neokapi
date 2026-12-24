@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -44,15 +46,15 @@ func ProjectContextAssets(ctx context.Context, s any, projectID string) (project
 		return project.ContextAssets{}, false, nil
 	}
 	key := workspace.ProjectKey(raw)
-	digests, err := objects.DigestContextObjects(ctx, projectID, workspace.RemoteLogDir)
+	versions, err := objects.ContextObjectVersions(ctx, projectID, workspace.RemoteLogDir)
 	if err != nil {
 		return project.ContextAssets{}, false, err
 	}
-	list := LogListDigest(key, digests)
+	list := LogListDigest(key, versions)
 	if a, ok := assetsMemo.get(projectID, list); ok {
 		return a, true, nil
 	}
-	log, err := ReadProjectLog(ctx, objects, projectID, key, digests)
+	log, err := ReadProjectLog(ctx, objects, projectID, key, versions)
 	if err != nil {
 		return project.ContextAssets{}, false, err
 	}
@@ -130,13 +132,8 @@ func (m *contextAssetsMemo) put(projectID, list string, a project.ContextAssets)
 // ReadProjectLog reads the project's operation log from its context objects:
 // every segment under log/ decoded under the project's key (LogSegments) and
 // merged (MergeLogSegments). It reads and writes nothing else.
-func ReadProjectLog(ctx context.Context, objects ContextObjectStore, projectID string, key workspace.ProjectKey, digests map[string]string) (projector.LogReader, error) {
-	names := make([]string, 0, len(digests))
-	for name := range digests {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	read, err := LogSegments.Segments(ctx, objects, projectID, key, names)
+func ReadProjectLog(ctx context.Context, objects ContextObjectStore, projectID string, key workspace.ProjectKey, versions map[string]ObjectVersion) (projector.LogReader, error) {
+	read, err := LogSegments.Segments(ctx, objects, projectID, key, versions)
 	if err != nil {
 		return nil, err
 	}
@@ -218,17 +215,13 @@ func MergeLogSegments(segments map[string][]workspace.Op) []workspace.Op {
 }
 
 // LogListDigest names a project key and a list of segments with their
-// digests: two readings of the log with the same digest read the same
-// operations.
-func LogListDigest(key workspace.ProjectKey, digests map[string]string) string {
-	names := make([]string, 0, len(digests))
-	for name := range digests {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+// versions: two readings of the log with the same digest read the same
+// operations from the same pushers.
+func LogListDigest(key workspace.ProjectKey, versions map[string]ObjectVersion) string {
 	parts := []string{string(key)}
-	for _, name := range names {
-		parts = append(parts, name, digests[name])
+	for _, name := range slices.Sorted(maps.Keys(versions)) {
+		v := versions[name]
+		parts = append(parts, name, v.SHA256, strconv.FormatInt(v.PushedAt, 10))
 	}
 	sum := sha256.Sum256([]byte(partjoin.NUL(parts...)))
 	return hex.EncodeToString(sum[:])
