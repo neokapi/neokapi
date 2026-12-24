@@ -27,6 +27,7 @@ import {
   wordsAt,
   wordsGone,
 } from "../stories/preview/passages";
+import { runsText } from "../components/preview/renderDoc";
 import type { Run } from "../components/preview/types";
 
 afterEach(cleanup);
@@ -123,6 +124,17 @@ describe("PassageView: tables", () => {
       "Payments 13",
       "Orders 14",
     ]);
+  });
+
+  it("draws the whole table when a cell claims to cover a billion rows and columns", () => {
+    const units = tableWindow.units.map((u, i) =>
+      i === 0 ? { ...u, cell: { ...u.cell!, row_span: 1e9, column_span: 1e9 } } : u,
+    );
+    render(<PassageView passage={{ ...tableWindow, units }} />);
+    expect(document.querySelectorAll("tr")).toHaveLength(6);
+    for (const u of tableWindow.units) {
+      expect(document.body.textContent).toContain(runsText(u.source.runs as Run[]));
+    }
   });
 
   it("draws the headings it is given, with the button where the rows are missing", () => {

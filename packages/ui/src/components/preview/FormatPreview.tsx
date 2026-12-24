@@ -857,6 +857,8 @@ function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
   const ctx = useCtx();
   const rows = useMemo(() => tableGrid(cells), [cells]);
   const first = rows[0]?.places[0]?.column;
+  // Nothing reaches into the first row, so its cells are as wide as the table.
+  const width = rows[0]?.places.reduce((n, p) => n + p.columnSpan, 0);
   return (
     <DirectionalText
       as="div"
@@ -880,7 +882,7 @@ function DocTable({ cells }: { cells: RenderLine[] }): React.ReactElement {
               <React.Fragment key={row}>
                 {gap && (
                   <tr className={styles.docTableGap}>
-                    <td colSpan={places.reduce((n, p) => n + p.columnSpan, 0)}>
+                    <td colSpan={width}>
                       <div>{gap}</div>
                     </td>
                   </tr>
@@ -925,37 +927,120 @@ export interface TablePlace {
   columnSpan: number;
 }
 
+/** The most columns and rows a cell can cover in HTML. */
+const MOST_COLUMNS = 1000;
+const MOST_ROWS = 65534;
+
+/** A position or a span as a document gives it, and 1 where it gives no such number. */
+function countOf(n: number | undefined, most = Number.MAX_SAFE_INTEGER): number {
+  return n !== undefined && Number.isSafeInteger(n) && n >= 1 ? Math.min(n, most) : 1;
+}
+
+/** A cell while its table is laid out. */
+interface GridCell {
+  column: number;
+  /** The column and the row where the cell no longer reaches. */
+  end: number;
+  until: number;
+  lines: RenderLine[];
+  header: boolean;
+  /** Where the cell is drawn, from its first row on. */
+  place?: TablePlace;
+}
+
 /**
  * The rows of a table from the places its lines name, with a blank wherever a
  * row has no cell and no cell above or beside it reaches in.
+ *
+ * The numbers come from a document, which can claim anything, so the work and
+ * the size of the result follow the cells that exist. A column is drawn where a
+ * cell starts or ends. A cell reaches no further than the next cell, so a false
+ * span never hides one.
  */
 export function tableGrid(lines: readonly RenderLine[]): { row: number; places: TablePlace[] }[] {
-  const byRow = new Map<number, Map<number, RenderLine[]>>();
-  let first = Infinity;
-  let last = 0;
+  const byRow = new Map<number, Map<number, GridCell>>();
+  let lastStart = 1;
   for (const line of lines) {
     if (!line.cell) continue;
-    const { row, column, columnSpan = 1 } = line.cell;
-    const at = byRow.get(row) ?? new Map<number, RenderLine[]>();
-    at.set(column, [...(at.get(column) ?? []), line]);
+    const row = countOf(line.cell.row);
+    const column = countOf(line.cell.column);
+    lastStart = Math.max(lastStart, column);
+    const at = byRow.get(row) ?? new Map<number, GridCell>();
     byRow.set(row, at);
-    first = Math.min(first, column);
-    last = Math.max(last, column + columnSpan - 1);
+    const cell = at.get(column);
+    if (cell) cell.lines.push(line);
+    else
+      at.set(column, {
+        column,
+        end: column + countOf(line.cell.columnSpan, MOST_COLUMNS),
+        until: row + countOf(line.cell.rowSpan, MOST_ROWS),
+        lines: [line],
+        header: line.cell.header ?? false,
+      });
   }
-  const covered = new Set<string>();
-  const drawn = [...byRow.keys()].sort((a, b) => a - b);
-  return drawn.map((row) => {
-    const at = byRow.get(row)!;
-    const places: TablePlace[] = [];
-    for (let column = first; column <= last; column++) {
-      if (covered.has(`${row}:${column}`)) continue;
-      const own = at.get(column) ?? [];
-      const { rowSpan = 1, columnSpan = 1, header = false } = own[0]?.cell ?? {};
-      const under = drawn.filter((r) => r >= row && r < row + rowSpan);
-      for (const r of under)
-        for (let c = column; c < column + columnSpan; c++) covered.add(`${r}:${c}`);
-      places.push({ column, lines: own, header, rowSpan: under.length, columnSpan });
+  const rows = [...byRow.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([row, at]) => ({ row, own: [...at.values()].sort((a, b) => a.column - b.column) }));
+
+  const edges = new Set<number>();
+  for (const { own } of rows) {
+    for (const [i, cell] of own.entries()) {
+      cell.end = Math.min(cell.end, own[i + 1]?.column ?? lastStart + 1);
+      edges.add(cell.column).add(cell.end);
     }
+  }
+  const columns = [...edges].sort((a, b) => a - b);
+  const indexOf = new Map(columns.map((column, i) => [column, i]));
+  const width = columns.length - 1;
+  // Cells scattered over a large grid leave far more blanks than there are
+  // cells. The blanks beside one another are then drawn as one.
+  const sparse = width * rows.length > 20 * lines.length + 1000;
+
+  let reaching: GridCell[] = [];
+  return rows.map(({ row, own }) => {
+    const places: TablePlace[] = [];
+    const blanks = (from: number, to: number) => {
+      const step = sparse ? to - from : 1;
+      for (let i = from; i < to; i += step) {
+        places.push({
+          column: columns[i],
+          lines: [],
+          header: false,
+          rowSpan: 1,
+          columnSpan: step,
+        });
+      }
+    };
+
+    // What reaches in from above, up to the first row with a cell in its way.
+    let next = 0;
+    const fromAbove = reaching.filter((cell) => {
+      while (next < own.length && own[next].column < cell.column) next++;
+      return cell.until > row && !(next < own.length && own[next].column < cell.end);
+    });
+    const across = [...fromAbove, ...own].sort((a, b) => a.column - b.column);
+
+    let drawnTo = 0;
+    for (const [i, cell] of across.entries()) {
+      const start = indexOf.get(cell.column)!;
+      blanks(drawnTo, start);
+      if (cell.place) {
+        cell.place.rowSpan++;
+      } else {
+        cell.end = Math.min(cell.end, across[i + 1]?.column ?? cell.end);
+        cell.place = {
+          column: cell.column,
+          lines: cell.lines,
+          header: cell.header,
+          rowSpan: 1,
+          columnSpan: indexOf.get(cell.end)! - start,
+        };
+        places.push(cell.place);
+      }
+      drawnTo = indexOf.get(cell.end)!;
+    }
+    blanks(drawnTo, width);
+    reaching = across;
     return { row, places };
   });
 }

@@ -302,6 +302,58 @@ describe("the table a passage's cells describe", () => {
     expect(grid[1].places.map((p) => p.column)).toEqual([2, 3]);
   });
 
+  // A document can claim any number, and a reader who opens it must not wait.
+  const size = (lines: RenderLine[]) => tableGrid(lines).reduce((n, r) => n + r.places.length, 0);
+
+  it("draws every other cell beside one that claims to cover everything", () => {
+    const claims = { rowSpan: 1e9, columnSpan: 1e9 };
+    const grid = [
+      cell("a", 1, 1, claims),
+      cell("b", 1, 2),
+      cell("c", 1, 3),
+      cell("d", 2, 1),
+      cell("e", 2, 2, claims),
+      cell("f", 3, 3),
+    ];
+    expect(shape(grid)).toEqual([
+      ["a", "b", "c"],
+      ["d", "e"],
+      ["", "", "f"],
+    ]);
+    expect(tableGrid(grid)[1].places[1]).toMatchObject({ rowSpan: 1, columnSpan: 2 });
+  });
+
+  it("draws a cell that starts inside another cell's span", () => {
+    const rows = [cell("a", 1, 1, { rowSpan: 3, columnSpan: 2 }), cell("b", 1, 3), cell("c", 2, 2)];
+    expect(shape(rows)).toEqual([
+      ["a", "b"],
+      ["", "c", ""],
+    ]);
+  });
+
+  it("draws a column a billion columns away beside the others", () => {
+    expect(shape([cell("a", 1, 1), cell("b", 1, 1e9), cell("c", 1e9, 1)])).toEqual([
+      ["a", "", "b"],
+      ["c", "", ""],
+    ]);
+  });
+
+  it("reads a number that is no count as 1", () => {
+    for (const no of [0, -3, 1.5, NaN, Infinity, undefined]) {
+      const at = { rowSpan: no, columnSpan: no };
+      const grid = tableGrid([cell("a", 1, 1, at), cell("b", 1, 2), cell("c", 2, 1)]);
+      expect(grid[0].places[0]).toMatchObject({ rowSpan: 1, columnSpan: 1 });
+      expect(shape([cell("a", no as number, no as number), cell("b", 1, 2)])).toEqual([["a", "b"]]);
+    }
+  });
+
+  it("keeps the blanks in proportion to the cells", () => {
+    const scattered = Array.from({ length: 2000 }, (_, i) => cell(`c${i}`, i + 1, i + 1));
+    expect(size(scattered)).toBeLessThan(3 * scattered.length);
+    const crossed = scattered.map((c) => ({ ...c, cell: { ...c.cell!, rowSpan: 1e9 } }));
+    expect(size(crossed)).toBeLessThan(3 * crossed.length);
+  });
+
   it("stacks two texts that share a cell", () => {
     expect(shape([cell("a", 1, 1), cell("b", 1, 1), cell("c", 1, 2)])).toEqual([["a+b", "c"]]);
   });
