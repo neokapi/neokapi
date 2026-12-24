@@ -49,3 +49,28 @@ func TestResolvedPermission_Beyond(t *testing.T) {
 		assert.Equal(t, tc.want, tc.give.Beyond(tc.have), tc.name)
 	}
 }
+
+// Everything somebody holds is judged by what its permissions reach: a list of
+// languages narrows only translating and reviewing, a region only what decides
+// about content.
+func TestResolvedPermission_BeyondAlone(t *testing.T) {
+	narrow := ResolvedPermission{
+		Permissions: PermViewContent | PermTranslate | PermManageTerms | PermManageMembers,
+		Languages:   []string{"nb"}, Coordinates: CoordinateReach{{"brand": "acme"}},
+	}
+	for _, tc := range []struct {
+		name  string
+		holds ResolvedPermission
+		want  GrantPart
+	}{
+		{"to view, everywhere", ResolvedPermission{Permissions: PermViewContent}, GrantWithin},
+		{"nothing", ResolvedPermission{}, GrantWithin},
+		{"to translate into every language", ResolvedPermission{Permissions: PermTranslate}, GrantLanguages},
+		{"to translate into that language, everywhere", ResolvedPermission{Permissions: PermTranslate, Languages: []string{"nb"}}, GrantWithin},
+		{"terms everywhere", ResolvedPermission{Permissions: PermManageTerms}, GrantRegion},
+		{"terms in that region", ResolvedPermission{Permissions: PermManageTerms, Coordinates: narrow.Coordinates}, GrantWithin},
+		{"to run flows", ResolvedPermission{Permissions: PermRunFlows}, GrantPermissions},
+	} {
+		assert.Equal(t, tc.want, tc.holds.BeyondAlone(narrow), tc.name)
+	}
+}

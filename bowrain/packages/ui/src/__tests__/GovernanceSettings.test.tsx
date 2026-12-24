@@ -8,6 +8,7 @@ import { AnalyticsProvider } from "../context/AnalyticsContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import type { ApiAdapter } from "../api/adapter";
 import { ApiError } from "../errors";
+import { apiErrorFromResponse } from "../errors/ApiError";
 import type { DenyRule, Group, Workspace } from "../types/api";
 
 const workspace: Workspace = {
@@ -114,6 +115,24 @@ describe("GovernanceSettings (workspace policy)", () => {
     await userEvent.type(screen.getByLabelText("New team name"), "Editors{Enter}");
     await waitFor(() => expect(api.createGroup).toHaveBeenCalledWith("northsea", "Editors"));
     expect(api.listGroups).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows why a team was not deleted", async () => {
+    renderPage(
+      stubAdapter({
+        deleteGroup: vi.fn(async () => {
+          throw apiErrorFromResponse(
+            403,
+            JSON.stringify({ error: "the team holds more than you do in one of its projects" }),
+          );
+        }),
+      } as unknown as Partial<ApiAdapter>),
+    );
+    const team = (await screen.findByText("Reviewers")).closest("li")!;
+    await userEvent.click(within(team).getByRole("button", { name: "Delete" }));
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("Couldn't delete the team");
+    expect(notice).toHaveTextContent("The team holds more than you do in one of its projects");
   });
 
   it("adds a deny rule from the subject, id and permissions", async () => {

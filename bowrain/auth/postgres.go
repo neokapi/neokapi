@@ -22,10 +22,10 @@ type PostgresAuthStore struct {
 	tx storage.Runner
 }
 
-// Bind returns this store with its permission reads (GetMembership,
-// ResolveProjectPermissions) directed at tx, for a caller that holds a lock on
-// tx and must not wait on the pool for a second connection. The receiver is
-// left alone.
+// Bind returns this store with its permission reads (memberships, workspaces,
+// project grants, deny rules, role overrides) directed at tx, for a caller that
+// holds a lock on tx and must not wait on the pool for a second connection. The
+// receiver is left alone.
 func (s *PostgresAuthStore) Bind(tx storage.Runner) *PostgresAuthStore {
 	bound := *s
 	bound.tx = tx
@@ -294,23 +294,23 @@ func (s *PostgresAuthStore) AddMember(ctx context.Context, workspaceID, userID s
 	return nil
 }
 
-// RemoveMember removes a membership. Only an owner (byOwner) removes an owner,
-// and the last owner is never removed. Both conditions are part of the
-// statement, so they hold against a concurrent change to the member's role.
-func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string, byOwner bool) error {
+// RemoveMember removes a membership whose role is one of may, and never the
+// last owner's. Both conditions are part of the statement, so they hold against
+// a concurrent change to the member's role.
+func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string, may []platauth.Role) error {
 	res, err := s.audited(ctx).ExecContext(ctx,
 		`WITH owners AS (`+lockOwners+`)
 		 DELETE FROM workspace_members
 		 WHERE workspace_id=$1 AND user_id=$2
-		   AND (role <> 'owner' OR $3)
+		   AND role = ANY($3)
 		   AND (role <> 'owner' OR (SELECT count(*) FROM owners) > 1)`,
-		workspaceID, userID, byOwner)
+		workspaceID, userID, may)
 	if err != nil {
 		return fmt.Errorf("remove member: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return s.unchangedMember(ctx, workspaceID, userID, "", byOwner)
+		return s.unchangedMember(ctx, workspaceID, userID, "", may)
 	}
 	return nil
 }
@@ -321,10 +321,10 @@ func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userI
 const lockOwners = `SELECT user_id FROM workspace_members WHERE workspace_id = $1 AND role = 'owner' FOR UPDATE`
 
 // unchangedMember explains a membership change that changed no row. Either
-// the member is not one of the workspace's, or the change makes or changes an
-// owner and the caller is not one, or the change would leave the workspace
-// with no owner. newRole is the role a role change sets, empty for a removal.
-func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, userID string, newRole platauth.Role, byOwner bool) error {
+// the member is not one of the workspace's, or the role they have or the one
+// they would get is not among may, or the change would leave the workspace with
+// no owner. newRole is the role a role change sets, empty for a removal.
+func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, userID string, newRole platauth.Role, may []platauth.Role) error {
 	var role string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT role FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`,
@@ -335,17 +335,23 @@ func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, us
 	if err != nil {
 		return fmt.Errorf("read membership: %w", err)
 	}
-	if !byOwner && (platauth.Role(role) == platauth.RoleOwner || newRole == platauth.RoleOwner) {
-		return ErrOwnerOnly
+	for _, r := range []platauth.Role{platauth.Role(role), newRole} {
+		switch {
+		case r == "" || slices.Contains(may, r):
+		case r == platauth.RoleOwner:
+			return ErrOwnerOnly
+		default:
+			return ErrRoleBeyond
+		}
 	}
 	return ErrLastOwner
 }
 
-// UpdateRole sets a member's workspace role. Only an owner (byOwner) makes an
-// owner or changes an owner's role, and the last owner keeps the role. The
+// UpdateRole sets a member's workspace role. The role they have and the one
+// they get are both among may, and the last owner keeps the role. The
 // conditions are part of the statement, so they hold against a concurrent
 // change to the member's role.
-func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, byOwner bool) error {
+func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, may []platauth.Role) error {
 	if !platauth.ValidRoles[role] {
 		return fmt.Errorf("invalid role: %s", role)
 	}
@@ -353,15 +359,15 @@ func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID 
 		`WITH owners AS (`+lockOwners+`)
 		 UPDATE workspace_members SET role=$3
 		 WHERE workspace_id=$1 AND user_id=$2
-		   AND ((role <> 'owner' AND $3 <> 'owner') OR $4)
+		   AND role = ANY($4) AND $3 = ANY($4)
 		   AND (role <> 'owner' OR $3 = 'owner' OR (SELECT count(*) FROM owners) > 1)`,
-		workspaceID, userID, string(role), byOwner)
+		workspaceID, userID, string(role), may)
 	if err != nil {
 		return fmt.Errorf("update role: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return s.unchangedMember(ctx, workspaceID, userID, role, byOwner)
+		return s.unchangedMember(ctx, workspaceID, userID, role, may)
 	}
 	return nil
 }
@@ -941,16 +947,74 @@ func (s *PostgresAuthStore) UpdateRoleTemplate(ctx context.Context, rt *platauth
 	return nil
 }
 
-func (s *PostgresAuthStore) DeleteRoleTemplate(ctx context.Context, workspaceID, roleID string) error {
-	res, err := s.audited(ctx).ExecContext(ctx,
-		`DELETE FROM role_templates WHERE workspace_id=$1 AND id=$2 AND is_builtin = FALSE`,
-		workspaceID, roleID)
+// DeleteRoleTemplate locks the role before it counts what names it. A statement
+// that gives somebody a role selects it FOR KEY SHARE, so whichever comes second
+// waits: a deletion then counts what was given, and a role that is gone is not
+// given (ErrRoleGone). Every path locks the role first and a membership after
+// it.
+func (s *PostgresAuthStore) DeleteRoleTemplate(ctx context.Context, workspaceID, roleID string, gone []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("delete role template: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return errors.New("role template not found or is builtin")
+	defer func() { _ = tx.Rollback() }()
+	var builtin bool
+	err = tx.QueryRowContext(ctx,
+		`SELECT is_builtin FROM role_templates WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, workspaceID, roleID).Scan(&builtin)
+	if errors.Is(err, sql.ErrNoRows) || builtin {
+		return ErrRoleNotCustom
+	}
+	if err != nil {
+		return fmt.Errorf("delete role template: %w", err)
+	}
+	if err := roleInUse(ctx, tx, workspaceID, roleID, gone); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM role_templates WHERE workspace_id=$1 AND id=$2`, workspaceID, roleID); err != nil {
+		return fmt.Errorf("delete role template: %w", err)
+	}
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
+		return fmt.Errorf("delete role template: %w", err)
+	}
+	return nil
+}
+
+// roleInUse is a *RoleInUseError when a membership or a binding on a project
+// other than those in gone names the role.
+func roleInUse(ctx context.Context, tx storage.Runner, workspaceID, roleID string, gone []string) error {
+	if gone == nil {
+		gone = []string{}
+	}
+	rows, err := tx.QueryContext(ctx,
+		`SELECT 'members', project_id, count(*) FROM project_members
+		 WHERE workspace_id=$1 AND role_id=$2 AND project_id <> ALL($3) GROUP BY project_id
+		 UNION ALL
+		 SELECT 'bindings', project_id, count(*) FROM group_role_bindings
+		 WHERE workspace_id=$1 AND role_id=$2 AND project_id <> ALL($3) GROUP BY project_id`,
+		workspaceID, roleID, gone)
+	if err != nil {
+		return fmt.Errorf("count the uses of a role: %w", err)
+	}
+	defer rows.Close()
+	uses := &RoleInUseError{Members: map[string]int{}, Bindings: map[string]int{}}
+	for rows.Next() {
+		var kind, project string
+		var n int
+		if err := rows.Scan(&kind, &project, &n); err != nil {
+			return fmt.Errorf("count the uses of a role: %w", err)
+		}
+		if kind == "members" {
+			uses.Members[project] = n
+		} else {
+			uses.Bindings[project] = n
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("count the uses of a role: %w", err)
+	}
+	if len(uses.Members)+len(uses.Bindings) > 0 {
+		return uses
 	}
 	return nil
 }
@@ -986,13 +1050,17 @@ func (s *PostgresAuthStore) AddProjectMember(ctx context.Context, pm *platauth.P
 	if billedTo == "" {
 		billedTo = pm.WorkspaceID
 	}
-	_, err := s.audited(ctx).ExecContext(ctx,
+	res, err := s.audited(ctx).ExecContext(ctx,
 		`INSERT INTO project_members (project_id, user_id, role_id, workspace_id, languages, coordinates, billed_to_workspace_id, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		 SELECT $1, $2, id, workspace_id, $5, $6, $7, $8::timestamptz
+		 FROM role_templates WHERE workspace_id = $4 AND id = $3 FOR KEY SHARE`,
 		pm.ProjectID, pm.UserID, pm.RoleID, pm.WorkspaceID, langs,
 		platauth.MarshalCoordinates(pm.Coordinates), billedTo, pm.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("add project member: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("add project member: %w", ErrRoleGone)
 	}
 	pm.BilledToWorkspaceID = billedTo
 	return nil
@@ -1031,39 +1099,68 @@ func (s *PostgresAuthStore) UpdateProjectMember(ctx context.Context, pm *plataut
 	if len(pm.Languages) > 0 {
 		langs = marshalLanguages(pm.Languages)
 	}
-	err := s.changeProjectMember(ctx, pm.ProjectID, pm.UserID, may,
-		`UPDATE project_members SET role_id=$3, languages=$4, coordinates=$5 WHERE project_id=$1 AND user_id=$2`,
-		pm.RoleID, langs, platauth.MarshalCoordinates(pm.Coordinates))
+	err := s.changeProjectMember(ctx, pm, may, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			`UPDATE project_members SET role_id=$3, languages=$4, coordinates=$5 WHERE project_id=$1 AND user_id=$2`,
+			pm.ProjectID, pm.UserID, pm.RoleID, langs, platauth.MarshalCoordinates(pm.Coordinates))
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("update project member: %w", err)
 	}
 	return nil
 }
 
-func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, userID string, may platauth.GrantJudge) error {
-	err := s.changeProjectMember(ctx, projectID, userID, may,
-		`DELETE FROM project_members WHERE project_id=$1 AND user_id=$2`)
+func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, userID string, may platauth.GrantJudge, after StandingJudge) error {
+	member := &platauth.ProjectMembership{ProjectID: projectID, UserID: userID}
+	err := s.changeProjectMember(ctx, member, may, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM project_members WHERE project_id=$1 AND user_id=$2`, projectID, userID); err != nil {
+			return err
+		}
+		return s.judgeStanding(ctx, tx, after)
+	})
 	if err != nil {
 		return fmt.Errorf("remove project member: %w", err)
 	}
 	return nil
 }
 
-// changeProjectMember runs stmt on one membership ($1 the project, $2 the
-// user, args from $3) and writes the staged audit events with it. It locks the
-// membership first and has may judge what it grants, so a change to the role
-// that commits in between is judged as well.
-func (s *PostgresAuthStore) changeProjectMember(ctx context.Context, projectID, userID string, may platauth.GrantJudge, stmt string, args ...any) error {
+// judgeStanding has after judge the permissions as they stand in tx.
+func (s *PostgresAuthStore) judgeStanding(ctx context.Context, tx *sql.Tx, after StandingJudge) error {
+	if after == nil {
+		return nil
+	}
+	return after(ctx, s.Bind(tx))
+}
+
+// changeProjectMember makes a change to one membership and writes the staged
+// audit events with it. pm names the membership and the role it gets, none for a
+// removal. It locks that role, then the membership, and has may judge what the
+// membership grants, so a change to it that commits in between is judged as
+// well.
+func (s *PostgresAuthStore) changeProjectMember(ctx context.Context, pm *platauth.ProjectMembership, may platauth.GrantJudge, change func(tx *sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if pm.RoleID != "" {
+		var id string
+		err := tx.QueryRowContext(ctx,
+			`SELECT id FROM role_templates WHERE workspace_id = $1 AND id = $2 FOR KEY SHARE`, pm.WorkspaceID, pm.RoleID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrRoleGone
+		}
+		if err != nil {
+			return fmt.Errorf("read the role: %w", err)
+		}
+	}
 	var workspaceID, roleID, langs, coords string
 	err = tx.QueryRowContext(ctx,
 		`SELECT workspace_id, role_id, languages, coordinates FROM project_members
-		 WHERE project_id = $1 AND user_id = $2 FOR UPDATE`, projectID, userID).
+		 WHERE project_id = $1 AND user_id = $2 FOR UPDATE`, pm.ProjectID, pm.UserID).
 		Scan(&workspaceID, &roleID, &langs, &coords)
 	if errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("project membership not found: %w", err)
@@ -1086,7 +1183,7 @@ func (s *PostgresAuthStore) changeProjectMember(ctx context.Context, projectID, 
 			return fmt.Errorf("read the member's role: %w", err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, stmt, append([]any{projectID, userID}, args...)...); err != nil {
+	if err := change(tx); err != nil {
 		return err
 	}
 	return auditoutbox.Commit(ctx, tx)

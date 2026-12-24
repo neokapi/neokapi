@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -149,11 +150,16 @@ func (s *Server) HandleDeleteGroup(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	gid := c.Param("gid")
-	if err := s.requireGroupWithinCaller(c, gid, ""); err != nil {
+	own, err := s.requireGroupWithinCaller(c, gid, "")
+	if err != nil {
 		return err
 	}
-	if err := s.AuthStore.DeleteGroup(c.Request().Context(), wsID, gid); err != nil {
-		return notFoundOr(c, err, "group")
+	members, err := s.AuthStore.ListGroupMembers(c.Request().Context(), gid)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if err := s.AuthStore.DeleteGroup(c.Request().Context(), wsID, gid, s.standingWithin(c, own, members...)); err != nil {
+		return s.groupUnchanged(c, err, "this team", "group")
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("group.deleted"), ResourceType: "group", ResourceID: gid})
 	return c.NoContent(http.StatusNoContent)
@@ -194,7 +200,7 @@ func (s *Server) HandleAddGroupMember(c *echo.Context) error {
 	}
 	gid := c.Param("gid")
 	// A person added to a group gets what its bindings grant.
-	if err := s.requireGroupWithinCaller(c, gid, ""); err != nil {
+	if _, err := s.requireGroupWithinCaller(c, gid, ""); err != nil {
 		return err
 	}
 	if err := s.AuthStore.AddGroupMember(c.Request().Context(), gid, req.UserID); err != nil {
@@ -216,11 +222,12 @@ func (s *Server) HandleRemoveGroupMember(c *echo.Context) error {
 	}
 	gid := c.Param("gid")
 	uid := c.Param("uid")
-	if err := s.requireGroupWithinCaller(c, gid, ""); err != nil {
+	own, err := s.requireGroupWithinCaller(c, gid, "")
+	if err != nil {
 		return err
 	}
-	if err := s.AuthStore.RemoveGroupMember(c.Request().Context(), gid, uid); err != nil {
-		return serverErr(c, err)
+	if err := s.AuthStore.RemoveGroupMember(c.Request().Context(), gid, uid, s.standingWithin(c, own, uid)); err != nil {
+		return s.groupUnchanged(c, err, "this team", "group member")
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("group.member_removed"), ResourceType: "group", ResourceID: gid, Data: map[string]string{"user_id": uid}})
 	return c.NoContent(http.StatusNoContent)
@@ -293,7 +300,9 @@ func (s *Server) HandleAddGroupBinding(c *echo.Context) error {
 		RoleID:      req.RoleID,
 		Languages:   req.Languages,
 	}
-	if err := s.AuthStore.AddGroupRoleBinding(c.Request().Context(), b); err != nil {
+	if err := s.AuthStore.AddGroupRoleBinding(c.Request().Context(), b); errors.Is(err, auth.ErrRoleGone) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
+	} else if err != nil {
 		return serverErr(c, err)
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("group.binding_added"), ProjectID: req.ProjectID, ResourceType: "group_binding", ResourceID: b.ID, Data: map[string]string{"group_id": b.GroupID, "role_id": req.RoleID}})
@@ -312,14 +321,28 @@ func (s *Server) HandleRemoveGroupBinding(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	bid := c.Param("bid")
-	if err := s.requireGroupWithinCaller(c, c.Param("gid"), bid); err != nil {
+	own, err := s.requireGroupWithinCaller(c, c.Param("gid"), bid)
+	if err != nil {
 		return err
 	}
-	if err := s.AuthStore.RemoveGroupRoleBinding(c.Request().Context(), wsID, bid); err != nil {
-		return notFoundOr(c, err, "role binding")
+	members, err := s.AuthStore.ListGroupMembers(c.Request().Context(), c.Param("gid"))
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if err := s.AuthStore.RemoveGroupRoleBinding(c.Request().Context(), wsID, bid, s.standingWithin(c, own, members...)); err != nil {
+		return s.groupUnchanged(c, err, "this role of the team", "role binding")
 	}
 	s.emitAudit(c, auditEvent{Type: platev.EventType("group.binding_removed"), ResourceType: "group_binding", ResourceID: bid})
 	return c.NoContent(http.StatusNoContent)
+}
+
+// groupUnchanged answers a change to a group that the store did not make.
+// without names what it would take from a member, and what the row it changes.
+func (s *Server) groupUnchanged(c *echo.Context, err error, without, what string) error {
+	if beyond, ok := errors.AsType[*standingBeyond](err); ok {
+		return s.refuseStanding(c, beyond, without)
+	}
+	return notFoundOr(c, err, what)
 }
 
 // ── Deny rules ──────────────────────────────────────────────────────────────

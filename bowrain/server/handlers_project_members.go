@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 )
@@ -190,6 +191,9 @@ func (s *Server) HandleAddProjectMember(c *echo.Context) error {
 	})
 	err = s.AuthStore.AddProjectMember(ctx, pm)
 	audit.done(err)
+	if errors.Is(err, auth.ErrRoleGone) {
+		return s.memberUnchanged(c, err)
+	}
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -285,7 +289,8 @@ func (s *Server) HandleRemoveProjectMember(c *echo.Context) error {
 		ResourceID:   userID,
 		Data:         map[string]string{"scope": "project"},
 	})
-	err = s.AuthStore.RemoveProjectMember(ctx, projectID, userID, own.judge)
+	err = s.AuthStore.RemoveProjectMember(ctx, projectID, userID, own.judge,
+		s.standingWithin(c, map[string]*granter{projectID: own}, userID))
 	audit.done(err)
 	if err != nil {
 		return s.memberUnchanged(c, err)
@@ -306,9 +311,15 @@ func (s *Server) membershipGrant(c *echo.Context, req ProjectMemberRequest, coor
 }
 
 // memberUnchanged answers a change to a membership that the store did not
-// make: the member holds more than the caller, there is no such member, or the
-// write failed.
+// make: the member holds more than the caller, or would without it, the role
+// was deleted, there is no such member, or the write failed.
 func (s *Server) memberUnchanged(c *echo.Context, err error) error {
+	if beyond, ok := errors.AsType[*standingBeyond](err); ok {
+		return s.refuseStanding(c, beyond, "this membership")
+	}
+	if errors.Is(err, auth.ErrRoleGone) {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
+	}
 	if _, ok := errors.AsType[*beyondCaller](err); ok {
 		return s.refuseChange(c, "this member holds more than you do in the project, so you cannot change or remove them")
 	}

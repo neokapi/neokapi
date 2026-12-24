@@ -155,6 +155,9 @@ const (
 	RoleViewer Role = "viewer"
 )
 
+// WorkspaceRoles are the roles of a workspace, the strongest first.
+var WorkspaceRoles = []Role{RoleOwner, RoleAdmin, RoleMember, RoleViewer}
+
 // ValidRoles is the set of valid Role values.
 var ValidRoles = map[Role]bool{
 	RoleOwner:  true,

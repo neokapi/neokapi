@@ -50,6 +50,30 @@ func (p ResolvedPermission) Beyond(have ResolvedPermission) GrantPart {
 	return GrantWithin
 }
 
+// BeyondAlone is Beyond for p as everything somebody holds on a project,
+// rather than one grant that joins others. Languages count only when p holds a
+// permission they narrow, and a region likewise: to view reaches as far with a
+// list of languages as without one.
+func (p ResolvedPermission) BeyondAlone(have ResolvedPermission) GrantPart {
+	if !p.Permissions.any(Permission.LanguageScoped) {
+		p.Languages = have.Languages
+	}
+	if !p.Permissions.any(Permission.CoordinateScoped) {
+		p.Coordinates = have.Coordinates
+	}
+	return p.Beyond(have)
+}
+
+// any reports whether one of the permissions in p is what is says.
+func (p Permission) any(is func(Permission) bool) bool {
+	for i := range permCount {
+		if one := Permission(1) << i; p.Has(one) && is(one) {
+			return true
+		}
+	}
+	return false
+}
+
 // GrantJudge decides whether a membership may be changed or removed, from
 // what the membership grants. A store calls it inside the transaction that
 // makes the change, on the membership as that transaction locked it. The
