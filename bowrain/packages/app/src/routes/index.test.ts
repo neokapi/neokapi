@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect } from "vite-plus/test";
 import { parsePassageLink } from "@neokapi/kapi-format";
+import { pagesOnly, pathsOnly } from "@neokapi/ui/analytics/address.ts";
 import { createBowrainRouter } from "./index";
 import { pageTargets } from "./places";
 
@@ -18,6 +19,27 @@ function opens(address: string): AnyRoute {
   const matches = router.matchRoutes(url.pathname, router.options.parseSearch!(url.search));
   return matches[matches.length - 1];
 }
+
+// Analytics and error reports hold the path of a page. A secret in it opens
+// something for whoever has it.
+it("keeps every secret in a page's path out of reports", () => {
+  const paths = Object.keys(newRouter().routesByPath);
+  const withSecret = paths.filter((path) => /\$\w*(token|code|secret|password)/i.test(path));
+  expect(withSecret).toEqual(expect.arrayContaining(["/claim/$token", "/join/$code"]));
+  for (const path of withSecret) {
+    const page = path.replace(/\$\w*/g, "the-secret");
+    expect(pathsOnly(page), `${path} is missing from SECRET_FOLLOWS`).not.toContain("the-secret");
+  }
+});
+
+it("keeps the file of every document's page out of analytics", () => {
+  const documents = Object.keys(newRouter().routesByPath).filter((path) => path.endsWith("/$"));
+  expect(documents).toContain("/$workspace/p/$projectId/s/$stream/at/$");
+  for (const path of documents) {
+    const page = path.replace(/\$$/, "docs/merger.md").replace(/\$\w+/g, "x");
+    expect(pagesOnly(page), `FILE_IN_PATH misses ${path}`).not.toContain("merger");
+  }
+});
 
 describe("the places' pages", () => {
   it.each(Object.values(pageTargets).flatMap((tabs) => Object.values(tabs)))(
