@@ -242,7 +242,7 @@ const PLAN_STEPS: Phrases = {
   context: () => t("Context"),
   exceptions: () => t("Exceptions"),
   interfaces: () => t("Pages to read"),
-  policy: () => t("Settle the rest"),
+  policy: () => t("Approve the rest"),
 };
 
 /** A step of the review plan, by its short name. */
@@ -255,7 +255,7 @@ const PLAN_TITLES: Phrases = {
   context: () => t("Review context"),
   exceptions: () => t("Review the exceptions"),
   interfaces: () => t("Read the pages"),
-  policy: () => t("Settle the rest"),
+  policy: () => t("Approve the rest"),
 };
 
 /** A step of the review plan, as the next thing to do. */

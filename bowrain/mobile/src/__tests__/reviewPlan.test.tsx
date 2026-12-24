@@ -211,9 +211,9 @@ describe("review plan", () => {
       }),
     );
     await render(withTestProviders(<ReviewPlanScreen />));
-    expect(await screen.findByText("Settles after each run, credited to Ada")).toBeTruthy();
+    expect(await screen.findByText("Approved after each run, credited to Ada")).toBeTruthy();
     expect(screen.getByTestId("plan-policy-last").props.children).toMatch(
-      /^Last pass after a run, .+: 412 translations established$/,
+      /^Last pass after a run, .+: 412 translations approved$/,
     );
     expect(screen.queryByTestId("plan-policy-action")).toBeNull();
   });
@@ -237,11 +237,11 @@ describe("review plan", () => {
     await render(withTestProviders(<ReviewPlanScreen />));
     expect(
       await screen.findByText(
-        "Nothing settles after a run: Bo no longer has review access to this project",
+        "No translation is approved after a run: Bo no longer has review access to this project",
       ),
     ).toBeTruthy();
     expect(screen.getAllByTestId("plan-policy-last").at(-1)?.props.children).toMatch(
-      /^Last pass by Cy, .+: 3 translations established$/,
+      /^Last pass by Cy, .+: 3 translations approved$/,
     );
   });
 
