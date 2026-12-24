@@ -263,7 +263,14 @@ export interface ContextCard {
   approval?: ContextApproval;
   status?: "suggested" | "established" | "contested";
   term?: { term: string; replacement?: string; forms?: string[] };
-  terms?: { text: string; locale: string; status?: string }[];
+  terms?: ContextTerm[];
+  /**
+   * What a term that somebody suggested would leave of each concept it
+   * writes, and how many concepts it writes when it lists no more of them.
+   * `terms` and `text` are the first one's.
+   */
+  writes?: ContextWrite[];
+  write_count?: number;
   pattern?: {
     list: "prohibited" | "required";
     regex: string;
@@ -313,6 +320,22 @@ export interface ContextCard {
    * concept's preferred term in `locale`; reject turns it down for good.
    */
   translation?: ContextTranslation;
+}
+
+/** One term of a concept. */
+export interface ContextTerm {
+  text: string;
+  locale: string;
+  status?: string;
+}
+
+/** A concept as a suggested write would leave it, the source language first. */
+export interface ContextWrite {
+  definition?: string;
+  do_not_translate?: boolean;
+  terms: ContextTerm[];
+  /** The concept as it is now. One that the write adds has none. */
+  was?: ContextWrite;
 }
 
 /** A proposed target term: the source term, the term proposed and its language. */

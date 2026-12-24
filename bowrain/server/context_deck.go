@@ -106,6 +106,11 @@ type contextDeckCard struct {
 	Terms []contextDeckConceptTerm `json:"terms,omitempty"`
 	// Pattern is a voice rule.
 	Pattern *contextDeckPattern `json:"pattern,omitempty"`
+	// Writes is what a suggested write of terms (suggested_terms.go) would
+	// leave of each concept it puts, at most suggestedTermsShown of them, and
+	// WriteCount how many it puts. Terms and Text are then the first one's.
+	Writes     []contextDeckWrite `json:"writes,omitempty"`
+	WriteCount int                `json:"write_count,omitempty"`
 	// Text is a note's prose or a concept's definition.
 	Text string `json:"text,omitempty"`
 	// Language is the language the item governs, when it names one.

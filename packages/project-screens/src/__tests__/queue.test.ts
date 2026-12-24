@@ -24,6 +24,21 @@ describe("the line of an item", () => {
     ],
     ["a new term", { term: { item, text: "workbench" } }, "Add “workbench” to the terms"],
     [
+      "a change to a term",
+      { term: { item, text: "workbench", edit: true } },
+      "Change the term “workbench”",
+    ],
+    [
+      "several terms at once",
+      { term: { item, text: "workbench", more: 2 } },
+      "Add “workbench” and 2 more terms",
+    ],
+    [
+      "a change to several terms",
+      { term: { item, text: "workbench", edit: true, more: 1 } },
+      "Change “workbench” and 1 more term",
+    ],
+    [
       "what corrections repeat",
       {
         correction: {

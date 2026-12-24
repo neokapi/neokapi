@@ -195,6 +195,44 @@ export const termEntry: QueueEntry = {
   term: { item: termItem, text: "tracking page", translation: "sporingsside" },
 };
 
+/** A change to a term that a translator suggested. */
+export const suggestedTermEntry: QueueEntry = {
+  id: "op-1",
+  kind: "suggestion",
+  line: "Change the term “tracking page”",
+  term: { item: { kind: "op", id: "op-1" }, text: "tracking page", edit: true },
+};
+
+export const suggestedTermCard = {
+  item: { kind: "op", id: "op-1" },
+  kind: "concept",
+  revision: "op-1",
+  status: "suggested",
+  writes: [
+    {
+      definition: "The page that shows where an order is.",
+      terms: [
+        { text: "tracking page", locale: "en", status: "approved" },
+        { text: "sporingsside", locale: "nb", status: "approved" },
+        { text: "suivi", locale: "fr", status: "forbidden" },
+      ],
+      was: {
+        definition: "Where an order is.",
+        terms: [
+          { text: "tracking page", locale: "en", status: "approved" },
+          { text: "sporing", locale: "nb", status: "approved" },
+          { text: "suivi", locale: "fr", status: "admitted" },
+        ],
+      },
+    },
+  ],
+  write_count: 1,
+  where: { level: "project" },
+  author: { name: "Maria Schmidt", kind: "person" },
+  own_work: false,
+  actions: ["keep", "reject"],
+} as ContextCard;
+
 export const sampleCorrection = {
   profile_id: "vp-1",
   term: "utilize",

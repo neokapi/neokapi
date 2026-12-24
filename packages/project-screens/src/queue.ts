@@ -31,6 +31,10 @@ export interface QueueTerm {
   definition?: string;
   /** How many blocks use the term, where that was counted. */
   blocks?: number;
+  /** It changes a term the project has. */
+  edit?: boolean;
+  /** How many other terms the same proposal writes. */
+  more?: number;
 }
 
 /** A word rule that repeated corrections suggest. */
@@ -149,6 +153,10 @@ export interface WordProposal {
   avoid?: string;
   /** The term in another language. */
   translation?: string;
+  /** It changes a term the project has. */
+  edit?: boolean;
+  /** How many other terms the same proposal writes. */
+  more?: number;
 }
 
 /**
@@ -169,7 +177,21 @@ export function proposalLine(words: WordProposal): string | undefined {
       ? t("Write “{use}”, not “{avoid}”", { use: text, avoid })
       : t("Avoid “{avoid}”", { avoid });
   }
-  return text ? t("Add “{term}” to the terms", { term: text }) : undefined;
+  if (!text) return undefined;
+  if (words.more) {
+    return words.edit
+      ? t("Change “{term}” and {count, plural, one {# more term} other {# more terms}}", {
+          term: text,
+          count: words.more,
+        })
+      : t("Add “{term}” and {count, plural, one {# more term} other {# more terms}}", {
+          term: text,
+          count: words.more,
+        });
+  }
+  return words.edit
+    ? t("Change the term “{term}”", { term: text })
+    : t("Add “{term}” to the terms", { term: text });
 }
 
 /** What waits, in one line in the reader's language where the entry says enough. */

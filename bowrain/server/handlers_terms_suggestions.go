@@ -258,23 +258,8 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 			return s.selfReviewCard(c, card.src, card.rv, card.card, contextDeckDecideRequest{Item: card.card.Item, Revision: card.card.Revision, Action: deckActionKeep})
 		}
 	}
-	var op workspace.Op
-	if by == projector.OriginKeep {
-		op, err = projector.KeepSuggestion(ctx, view.reader, *target, time.Now())
-	} else {
-		op, err = projector.DropSuggestion(*target, time.Now())
-	}
+	judged, op, err := s.recordSuggestionAnswer(c, projectID, *target, view.reader, by)
 	if err != nil {
-		return serverErr(c, err)
-	}
-	objects, _ := s.contextObjects()
-	log := &contextLog{
-		objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
-		member: s.ledgerMemberOf(c), nameOf: s.ledgerName,
-	}
-	var judged contextop.Judged
-	log.onJudged = func(j contextop.Judged) { judged = j }
-	if _, err := log.Record(ctx, op); err != nil {
 		if resp, ok := admissionRefusal(c, err); ok {
 			return resp
 		}
@@ -290,7 +275,7 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	waiting, senders := src.waitingFor(target.ID)
 	if len(judged.IDs(contextop.Suggested)) > 0 {
 		return c.JSON(http.StatusAccepted, suggestedAnswer{
-			Status: string(optypes.StatusSuggested), Op: op.ID, ProposedBy: s.namesOf(ctx, othersThan(c, senders), map[string]string{}),
+			Status: string(optypes.StatusSuggested), Op: op, ProposedBy: s.namesOf(ctx, othersThan(c, senders), map[string]string{}),
 		})
 	}
 	if err := s.materializeProjectTerms(ctx, projectID); err != nil {

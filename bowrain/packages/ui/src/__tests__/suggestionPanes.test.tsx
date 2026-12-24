@@ -12,6 +12,8 @@ import {
   correctionEntry,
   sampleCorrection,
   shopPlace,
+  suggestedTermCard,
+  suggestedTermEntry,
   termCard,
   termEntry,
   termItem,
@@ -116,6 +118,61 @@ describe("a proposed term", () => {
   it("says that it no longer waits once it was decided", async () => {
     open({ item: { kind: "term_proposal", id: "another" } });
     expect(await screen.findByText("It no longer waits.")).toBeInTheDocument();
+  });
+});
+
+describe("a term somebody suggested", () => {
+  it("shows what it would change, and is kept or rejected as a whole", async () => {
+    const adapter = createMockAdapter([]);
+    adapter.contextCards = [suggestedTermCard];
+    adapter.contextUses = { blocks: 0, places: [], complete: true };
+    const props = paneProps(suggestedTermEntry);
+    const { container } = renderPane(
+      adapter,
+      <TermDetail {...props} item={suggestedTermCard.item} projectId="p1" stream="main" />,
+    );
+    expect(screen.getByText("Change the term “tracking page”")).toBeInTheDocument();
+    await waitFor(() => expect(act("keep")).toBeEnabled());
+    const crossedOut = [...container.querySelectorAll("del")].map((e) => e.textContent);
+    expect(crossedOut).toEqual(["Where an order is.", "sporing"]);
+    const line = (text: string) => screen.getByText(text).parentElement;
+    expect(line("sporingsside")).toHaveTextContent("sporingssideApprovedNew");
+    expect(line("suivi")).toHaveTextContent("suiviAdmittedForbidden");
+    expect(line("tracking page")).toHaveTextContent(/^tracking pageApproved$/);
+    expect(act("reject")).toHaveTextContent("Reject");
+
+    await userEvent.click(act("keep"));
+    await waitFor(() =>
+      expect(props.onAnswered).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "decided" }),
+      ),
+    );
+    expect(adapter.decideContextCardCalls).toMatchObject([
+      { item: { kind: "op", id: "op-1" }, action: "keep", revision: "op-1" },
+    ]);
+  });
+
+  it("is a term or not a term when the project does not have it yet", async () => {
+    const adapter = createMockAdapter([]);
+    adapter.contextCards = [
+      { ...suggestedTermCard, writes: [{ ...suggestedTermCard.writes![0], was: undefined }] },
+    ];
+    adapter.contextUses = { blocks: 0, places: [], complete: true };
+    const { container } = renderPane(
+      adapter,
+      <TermDetail
+        {...paneProps({
+          ...suggestedTermEntry,
+          term: { ...suggestedTermEntry.term!, edit: false },
+        })}
+        item={suggestedTermCard.item}
+        projectId="p1"
+        stream="main"
+      />,
+    );
+    await waitFor(() => expect(act("keep")).toBeEnabled());
+    expect(act("reject")).toHaveTextContent("Not a term");
+    expect(container.querySelector("del")).toBeNull();
   });
 });
 

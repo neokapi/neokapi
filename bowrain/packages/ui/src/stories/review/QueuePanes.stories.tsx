@@ -29,6 +29,8 @@ import {
   sampleProposal,
   shopPlace,
   sourceEntry,
+  suggestedTermCard,
+  suggestedTermEntry,
   termCard,
   termEntry,
   termItem,
@@ -226,6 +228,22 @@ export const TermOwn: StoryObj = story(term, {
   contextCards: [{ ...termCard, actions: ["reject"], keep_refused: "own_work" }],
   contextUses: { blocks: 0, places: [], complete: true },
 });
+
+/** A change to a term, from a member who may not write the terms. */
+export const TermSuggested: StoryObj = story(
+  <TermDetail
+    {...acts}
+    {...read}
+    entry={suggestedTermEntry}
+    item={suggestedTermCard.item}
+    projectId="p1"
+    stream="main"
+  />,
+  {
+    contextCards: [suggestedTermCard],
+    contextUses: { blocks: 2, places: [shopPlace], complete: true },
+  },
+);
 
 const correction = (scope?: { projectId: string; stream: string }) => (
   <CorrectionDetail
