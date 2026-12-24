@@ -34,7 +34,9 @@ there, and reads the sections in order until the page is full.
   ones the caller follows in each project. Whoever has saved no list follows
   every language they may review except the test languages, whose codes are
   `qaa` to `qtz`.
-- Proposals about the source are counted and paged the same way.
+- Proposals about the source are counted and paged the same way. So are the
+  conflicts that pushes leave (`ConflictStore`), which come with both texts.
+  `server/handlers_conflicts.go` lists and answers them.
 - Changes, questions about the context log, proposed terms and the rules that
   corrections suggest are read whole, filtered, and then paged in memory.
 

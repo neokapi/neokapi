@@ -122,7 +122,7 @@ func sdtEndPrIsEmpty(raw string) bool {
 
 // parseInlineSDT drains an inline `<w:sdt>` wrapper, processing its
 // child runs as if they were direct paragraph children and emitting
-// paired-code sentinels (\uE10E open / \uE10F close, shared with the
+// paired-code sentinels (\u001E open / \u001F close, shared with the
 // strict-OOXML revision-insertion path) around them so the writer can
 // re-emit the SDT envelope verbatim.
 //
@@ -207,15 +207,15 @@ func (p *wmlParser) parseInlineSDT(d *rawDecoder, runs *[]textRun, rawStart stri
 			// emits a synthesised empty `</w:sdt>` pair (no
 			// sdtContent boundary because the source had none).
 			if t.Name.Local == "sdt" {
-				*runs = append(*runs, textRun{text: "\uE10E:sdt-no-content:" + wrapperOpen.String(), props: runProps{}})
-				*runs = append(*runs, textRun{text: "\uE10F:sdt-no-content:</w:sdt>", props: runProps{}})
+				*runs = append(*runs, textRun{text: "\u001E:sdt-no-content:" + wrapperOpen.String(), props: runProps{}})
+				*runs = append(*runs, textRun{text: "\u001F:sdt-no-content:</w:sdt>", props: runProps{}})
 				return nil
 			}
 		}
 	}
 	// Emit the OPEN sentinel covering everything through the
 	// `<w:sdtContent>` start tag.
-	*runs = append(*runs, textRun{text: "\uE10E:sdt:" + wrapperOpen.String(), props: runProps{}})
+	*runs = append(*runs, textRun{text: "\u001E:sdt:" + wrapperOpen.String(), props: runProps{}})
 	// Drain `<w:sdtContent>` children, processing inner runs inline.
 	var cfs complexFieldState
 	for {
@@ -275,7 +275,7 @@ func (p *wmlParser) parseInlineSDT(d *rawDecoder, runs *[]textRun, rawStart stri
 						return err
 					}
 					if et, ok := tok2.(xml.EndElement); ok && et.Name.Local == "sdt" {
-						*runs = append(*runs, textRun{text: "\uE10F:sdt:</w:sdtContent></w:sdt>", props: runProps{}})
+						*runs = append(*runs, textRun{text: "\u001F:sdt:</w:sdtContent></w:sdt>", props: runProps{}})
 						return nil
 					}
 				}

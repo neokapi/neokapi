@@ -246,12 +246,23 @@ function withBranch(runs: readonly Run[], path: RunPath, branch: Run[]): Run[] {
  * it: each code the one the block holds under the same id, data included.
  */
 export function editedRuns(block: BlockInfo, locale: string, edits: EditionEdit[]): Run[] {
-  const target = translationRuns(block, locale);
+  return withEdits(translationRuns(block, locale), sourceRuns(block), edits);
+}
+
+/**
+ * Runs after the editor's edits, each code the one they hold under its id, or
+ * else the one `other` holds.
+ */
+export function withEdits(
+  held: readonly Run[],
+  other: readonly Run[],
+  edits: readonly EditionEdit[],
+): Run[] {
   const codes = new Map<string, Run>();
-  for (const [token, { run }] of [...codeEntries(sourceRuns(block)), ...codeEntries(target)]) {
+  for (const [token, { run }] of [...codeEntries(other), ...codeEntries(held)]) {
     codes.set(token, run);
   }
-  let runs: Run[] = target;
+  let runs: Run[] = [...held];
   for (const e of edits) {
     if (e.runs) runs = changeRuns(e.runs, codes);
     else if (e.path) runs = withBranch(runs, e.path, textRuns(e.text, codes));

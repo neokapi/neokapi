@@ -115,7 +115,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 		}
 		rawBuf.WriteString("</w:r>")
 		runs = append(runs, textRun{
-			text:        ":fldChar",
+			text:        "\u0018:fldChar",
 			props:       props,
 			data:        rawBuf.String(),
 			srcRunStart: true,
@@ -507,7 +507,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				if p.cfg.TabAsCharacter {
 					runs = append(runs, textRun{text: "\t", props: props})
 				} else {
-					runs = append(runs, textRun{text: "\uE100", props: props}) // sentinel
+					runs = append(runs, textRun{text: "\u0010", props: props}) // sentinel
 				}
 				if err := skipElement(d); err != nil {
 					return nil, err
@@ -537,7 +537,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				// <w:cr/></w:r>` was being dropped, taking the
 				// DONOTTRANSLATE rStyle with it).
 				//
-				// We piggy-back on the U+E10D raw-run-markup sentinel
+				// We piggy-back on the U+001D raw-run-markup sentinel
 				// (already plumbed end-to-end via SubTypeCR in
 				// vocabulary.go and TypeRawRunMarkup in writer.go) so
 				// the writer re-emits `<w:cr/>` verbatim inside a
@@ -549,7 +549,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 					p.names().writeElementName(&rawBuf, t.Name)
 					rawBuf.WriteString("/>")
 				}
-				runs = append(runs, textRun{text: "\uE10D:<w:cr/>", props: props})
+				runs = append(runs, textRun{text: "\u001D:<w:cr/>", props: props})
 				if err := skipElement(d); err != nil {
 					return nil, err
 				}
@@ -575,7 +575,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				// output preserves both ptab elements between the text
 				// runs.
 				//
-				// We piggy-back on the U+E10D raw-run-markup sentinel
+				// We piggy-back on the U+001D raw-run-markup sentinel
 				// (TypeRawRunMarkup in writer.go re-emits the captured
 				// XML inside its <w:r>). Unlike <w:cr/> / <w:tab/>, ptab
 				// carries attributes (relativeTo / alignment / leader), so
@@ -588,7 +588,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				if rawCaptured {
 					rawBuf.WriteString(ptabRaw)
 				}
-				runs = append(runs, textRun{text: ":" + ptabRaw, props: props})
+				runs = append(runs, textRun{text: "\u001D:" + ptabRaw, props: props})
 				if err := skipElement(d); err != nil {
 					return nil, err
 				}
@@ -608,7 +608,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				// special-chars-and-linebreaks.docx whose gold output
 				// retains both <w:noBreakHyphen/> and <w:softHyphen/>.
 				//
-				// We mirror that with the \uE10D raw-run-markup
+				// We mirror that with the \u001D raw-run-markup
 				// sentinel: the marker prefix carries the literal XML
 				// to re-emit, so the writer can drop it back inside a
 				// <w:r> without needing a dedicated Ph type. The
@@ -627,7 +627,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 					// drop entirely per upstream's IGNORE_SOFT_HYPHEN_TAG
 				} else {
 					rawXML := "<w:" + localName + "/>"
-					runs = append(runs, textRun{text: "\uE10D:" + rawXML, props: props})
+					runs = append(runs, textRun{text: "\u001D:" + rawXML, props: props})
 				}
 				if err := skipElement(d); err != nil {
 					return nil, err
@@ -651,7 +651,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				//
 				// Without this case the default branch silently
 				// skipElement-s the `<w:bidi>` and the writer loses
-				// the marker entirely. We piggy-back on the U+E10D
+				// the marker entirely. We piggy-back on the U+001D
 				// raw-run-markup sentinel (TypeRawRunMarkup) and tag
 				// the Ph with SubTypeBidi so the writer's
 				// TypeRawRunMarkup branch can recognise it and leave
@@ -677,7 +677,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				if rawCaptured {
 					rawBuf.WriteString(bidiRaw)
 				}
-				runs = append(runs, textRun{text: "\uE10D:" + bidiRaw, props: props})
+				runs = append(runs, textRun{text: "\u001D:" + bidiRaw, props: props})
 				if err := skipElement(d); err != nil {
 					return nil, err
 				}
@@ -694,7 +694,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				if rawCaptured {
 					rawBuf.WriteString(raw)
 				}
-				runs = append(runs, textRun{text: "\uE101", props: props, data: raw}) // image sentinel
+				runs = append(runs, textRun{text: "\u0011", props: props, data: raw}) // image sentinel
 
 			case "ruby":
 				// <w:ruby> (ECMA-376-1 §17.3.3.25) wraps phonetic
@@ -720,7 +720,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				if rawCaptured {
 					rawBuf.WriteString(raw)
 				}
-				runs = append(runs, textRun{text: "\uE101", props: props, data: raw}) // ruby reuses the opaque-image sentinel
+				runs = append(runs, textRun{text: "\u0011", props: props, data: raw}) // ruby reuses the opaque-image sentinel
 
 			case "AlternateContent":
 				// Markup Compatibility (ECMA-376 Part 3 / ISO/IEC
@@ -748,7 +748,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				if rawCaptured {
 					rawBuf.WriteString(raw)
 				}
-				runs = append(runs, textRun{text: "\uE101", props: props, data: raw})
+				runs = append(runs, textRun{text: "\u0011", props: props, data: raw})
 
 			case "footnoteReference", "endnoteReference":
 				// Call-site marker (in document.xml). The containing
@@ -785,7 +785,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				if t.Name.Local == "endnoteReference" {
 					kind = "e"
 				}
-				runs = append(runs, textRun{text: "\uE102:" + kind + ":" + noteID, props: props}) // footnote/endnote sentinel
+				runs = append(runs, textRun{text: "\u0012:" + kind + ":" + noteID, props: props}) // footnote/endnote sentinel
 				if err := skipElement(d); err != nil {
 					return nil, err
 				}
@@ -855,7 +855,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 				if rawCaptured {
 					rawBuf.WriteString(raw)
 				} else {
-					runs = append(runs, textRun{text: "\uE10D:" + raw, props: props})
+					runs = append(runs, textRun{text: "\u001D:" + raw, props: props})
 				}
 
 			default:
@@ -937,7 +937,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 					if len(runs) > 0 {
 						runs[0].srcRunStart = true
 						runs = append(runs, textRun{
-							text:        "\uE108:fldChar",
+							text:        "\u0018:fldChar",
 							props:       props,
 							data:        rawBuf.String(),
 							srcRunStart: true,
@@ -945,7 +945,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 						return runs, nil
 					}
 					return []textRun{{
-						text:        "\uE108:fldChar",
+						text:        "\u0018:fldChar",
 						props:       props,
 						data:        rawBuf.String(),
 						srcRunStart: true,
@@ -998,7 +998,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 					p.names().writeElementName(&rb, t.Name)
 					rb.WriteString(">")
 					return []textRun{{
-						text:        "\uE108:fldChar",
+						text:        "\u0018:fldChar",
 						props:       props,
 						data:        rb.String(),
 						srcRunStart: true,

@@ -6,6 +6,7 @@ export { EntityMarkPopover } from "./EntityMarkPopover";
 export { EntityPopover } from "./EntityPopover";
 export { FormatVocabularyBadge } from "./FormatVocabularyBadge";
 export { FormattedSourceDisplay } from "./FormattedSourceDisplay";
+export type { ChangedParts } from "./FormattedSourceDisplay";
 export { MarkedSource } from "./MarkedSource";
 export { PlaceholderText } from "./PlaceholderText";
 export type { PlaceholderTextProps } from "./PlaceholderText";

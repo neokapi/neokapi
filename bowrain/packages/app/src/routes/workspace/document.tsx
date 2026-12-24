@@ -8,9 +8,10 @@ import type { PassageAddress } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 import { passageLink } from "@neokapi/kapi-format";
 import { DocumentChecks } from "@neokapi/project-screens";
-import { useUserDisplayNames } from "@neokapi/ui";
+import { OpenInDesktop, serverOrigin, useUserDisplayNames } from "@neokapi/ui";
 import { DocumentView, type DocumentPanel } from "@neokapi/ui-primitives/passage";
 import { passagePage, usePassageAddress } from "../../passage-link";
+import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
 import { useDocumentFixes } from "./document-fixes";
 import { useStreamPassages } from "./passages";
@@ -22,6 +23,7 @@ export function DocumentRoute() {
   const at = usePassageAddress();
   const { projectId = "", stream = "main" } = useParams({ strict: false });
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
+  const platform = usePlatform();
   const ws = activeWorkspace.slug;
   const scope = useMemo(() => ({ ws, projectId, stream }), [ws, projectId, stream]);
   const read = useStreamPassages(scope);
@@ -46,7 +48,7 @@ export function DocumentRoute() {
     (to: PassageAddress) =>
       passageLink({
         ...to,
-        server: window.location.origin,
+        server: serverOrigin(),
         workspace: ws,
         project: projectId,
         stream,
@@ -74,6 +76,7 @@ export function DocumentRoute() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-6 pb-6 max-sm:px-3">
+      {platform.kind === "web" && <OpenInDesktop page={linkOf(at)} className="mt-4" />}
       <DocumentView
         at={at}
         read={read}

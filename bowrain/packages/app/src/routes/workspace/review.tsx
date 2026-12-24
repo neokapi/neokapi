@@ -20,6 +20,8 @@ import {
 import {
   Button,
   ListDetailEmpty,
+  ListDetailPane,
+  LoadingSpinner,
   Select,
   SelectContent,
   SelectItem,
@@ -27,6 +29,7 @@ import {
   SelectValue,
 } from "@neokapi/ui-primitives";
 import {
+  QUEUE_KINDS,
   ReviewView,
   queueKey,
   type QueueCounts,
@@ -164,11 +167,13 @@ export function ReviewRoute() {
     if (unnamed) select(open);
   }, [unnamed, open, select]);
 
-  // Changes come first in the queue, so one that an address names and no page
-  // read so far holds can only be on the next page while that starts with more.
+  // The queue answers whether an addressed change still waits, and holds all
+  // there is to read of a conflict. It lists one kind after another, so one that
+  // no page read so far holds can be ahead until a later kind has begun.
+  const last = entries?.[entries.length - 1];
   const mayBeAhead =
-    addressed?.kind === "change" &&
-    entries?.[entries.length - 1]?.kind === "change" &&
+    (addressed?.kind === "change" || addressed?.kind === "conflict") &&
+    (!last || QUEUE_KINDS.indexOf(last.kind) <= QUEUE_KINDS.indexOf(addressed.kind)) &&
     queue.hasNextPage;
   const { fetchNextPage, isFetchingNextPage } = queue;
   const pagesRead = pages?.length;
@@ -227,7 +232,7 @@ export function ReviewRoute() {
     );
     // Such an answer can settle or raise other items, and a translation's
     // cannot.
-    if (e.kind === "change" || e.kind === "suggestion") {
+    if (e.kind === "change" || e.kind === "suggestion" || e.kind === "conflict") {
       void qc.invalidateQueries({ queryKey: ["review-queue", ws] });
       void qc.invalidateQueries({ queryKey: ["review-counts", ws] });
     }
@@ -377,7 +382,15 @@ export function ReviewRoute() {
             waits={!!listed || open !== addressed}
             onAnswered={(answer) => answered(open, answer)}
             onOpenChange={openChange}
-            gone={gone}
+            gone={
+              mayBeAhead ? (
+                <ListDetailPane>
+                  <LoadingSpinner />
+                </ListDetailPane>
+              ) : (
+                gone
+              )
+            }
           />
         )
       }

@@ -1,8 +1,9 @@
-import { useMemo } from "react";
+import { Fragment, useMemo } from "react";
 import type { Run } from "@neokapi/kapi-format";
 import type { EditorEntity } from "../model";
 import {
   DirectionalText,
+  cn,
   getDefaultRegistry,
   runsToSegments,
   semanticLabel,
@@ -14,9 +15,19 @@ import {
 } from "@neokapi/ui-primitives";
 import { entityMarks, markEntities } from "../entityMarks";
 
+/** The parts of a text that another text does not have. */
+export interface ChangedParts {
+  /** Stretches of the plain text, in code points, sorted and apart. */
+  text: readonly { start: number; end: number }[];
+  /** The inline codes, each by its number among the codes of the text. */
+  codes: ReadonlySet<number>;
+}
+
 interface FormattedSourceDisplayProps {
   /** The content to show, as the runs the server serves it in. */
   runs: readonly Run[];
+  /** Marks what another text does not have, where two are read side by side. */
+  changed?: ChangedParts;
   /**
    * Entity annotations to underline, positioned over the plain text. Optional:
    * a target cell has none, and a source cell shows them only where the surface
@@ -96,6 +107,42 @@ function matchedTagSegments(segments: ReturnType<typeof runsToSegments>): Set<nu
   return matched;
 }
 
+const CHANGED = "bg-primary/20 text-foreground shadow-[inset_0_-2px_0_0_var(--primary)]";
+const CHANGED_CODE = "ring-2 ring-primary";
+
+/**
+ * One slice of the plain text with the changed stretches in it marked. `offset`
+ * is the slice's own code-point offset, and `draw` draws each piece at its own.
+ */
+function markChanged(
+  slice: string,
+  offset: number,
+  stretches: ChangedParts["text"],
+  draw: (piece: string, at: number) => React.ReactNode,
+): React.ReactNode {
+  const chars = Array.from(slice);
+  const end = offset + chars.length;
+  const inside = stretches.filter((s) => s.end > offset && s.start < end);
+  if (inside.length === 0) return draw(slice, offset);
+  const piece = (from: number, to: number) =>
+    draw(chars.slice(from - offset, to - offset).join(""), from);
+  const parts: React.ReactNode[] = [];
+  let at = offset;
+  for (const s of inside) {
+    const from = Math.max(s.start, at);
+    const to = Math.min(s.end, end);
+    if (from > at) parts.push(<Fragment key={at}>{piece(at, from)}</Fragment>);
+    parts.push(
+      <mark key={from} data-changed="" className={CHANGED}>
+        {piece(from, to)}
+      </mark>,
+    );
+    at = to;
+  }
+  if (at < end) parts.push(<Fragment key={at}>{piece(at, end)}</Fragment>);
+  return parts;
+}
+
 interface StackEntry {
   span: SpanInfo;
   style: React.CSSProperties;
@@ -114,7 +161,12 @@ interface StackEntry {
  * primitives' chip projection, which answers for every run kind: a plural or
  * select reads as its ICU spelling.
  */
-export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSourceDisplayProps) {
+export function FormattedSourceDisplay({
+  runs,
+  changed,
+  entities,
+  locale,
+}: FormattedSourceDisplayProps) {
   const segments = useMemo(() => runsToSegments(runs), [runs]);
 
   // Entity positions are stated over the plain text: the text segments
@@ -133,8 +185,10 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
     const elements: React.ReactNode[] = [];
     const stack: StackEntry[] = [];
     const paired = matchedTagSegments(segments);
-    // Running code-point offset into the plain text, for the entity marks.
+    // Running code-point offset into the plain text, for the marks over it, and
+    // the number of the code that comes next.
     let plainOffset = 0;
+    let codeNumber = 0;
 
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i];
@@ -175,13 +229,16 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
 
         elements.push(
           <span key={i} style={mergedStyle} title={tooltip}>
-            {markEntities(seg.value, offset, marks)}
+            {markChanged(seg.value, offset, changed?.text ?? [], (piece, at) =>
+              markEntities(piece, at, marks),
+            )}
           </span>,
         );
       } else {
         // Tag segment
         const span = seg.spanInfo;
         const colors = tagColors(span);
+        const isChanged = changed?.codes.has(codeNumber++) ?? false;
 
         if (span.span_type === "opening" && paired.has(i)) {
           stack.push({ span, style: spanStyle(span.type), colors });
@@ -200,7 +257,11 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
           elements.push(
             <span key={i}>
               <span
-                className="text-gray-500/80 text-xs select-none cursor-default"
+                className={cn(
+                  "text-gray-500/80 text-xs select-none cursor-default",
+                  isChanged && CHANGED_CODE,
+                )}
+                data-changed={isChanged ? "" : undefined}
                 title="Line break"
               >
                 {"⏎"}
@@ -217,10 +278,14 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
           elements.push(
             <span
               key={i}
-              className="inline-flex items-center px-1 mx-px rounded-sm border text-[10px] font-mono font-medium leading-4 align-middle cursor-default select-none whitespace-nowrap"
+              className={cn(
+                "inline-flex items-center px-1 mx-px rounded-sm border text-[10px] font-mono font-medium leading-4 align-middle cursor-default select-none whitespace-nowrap",
+                isChanged && CHANGED_CODE,
+              )}
               style={chipStyle(span)}
               title={semanticTooltip(span)}
               data-inline-code={span.span_type}
+              data-changed={isChanged ? "" : undefined}
               dir="ltr"
             >
               {label}
@@ -231,7 +296,7 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
     }
 
     return elements;
-  }, [segments, marks]);
+  }, [segments, marks, changed]);
 
   return <DirectionalText locale={locale}>{rendered}</DirectionalText>;
 }

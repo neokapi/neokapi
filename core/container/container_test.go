@@ -267,6 +267,21 @@ func TestTransformNoReplacementsRoundTrips(t *testing.T) {
 	assert.Equal(t, []byte("\x00\x01"), got["b.bin"])
 }
 
+// A folder's entry can hold an empty compressed stream, as Java's
+// ZipOutputStream writes it. The writer of archive/zip gives a folder no data,
+// so the entry is written under another name of the same length.
+func TestTransformZipWithAFolderEntry(t *testing.T) {
+	data := bytes.ReplaceAll(makeZip(t, []entry{
+		{"folder_", nil}, {"en.json", []byte(`{"greeting":"hello"}`)},
+	}), []byte("folder_"), []byte("folder/"))
+
+	var out bytes.Buffer
+	require.NoError(t, container.Transform(writeFile(t, data, ".zip"), &out, upperJSON))
+	got := readZip(t, out.Bytes())
+	assert.Contains(t, got, "folder/")
+	assert.Equal(t, `{"GREETING":"HELLO"}`, string(got["en.json"]))
+}
+
 func readZip(t *testing.T, data []byte) map[string][]byte {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))

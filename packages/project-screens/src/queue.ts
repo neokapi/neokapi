@@ -4,13 +4,14 @@
 
 import type { PassageAddress } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
+import type { Run } from "@neokapi/kapi-format";
 import { shown } from "./shown";
 
 /**
  * The kinds of item, in the order the queue lists them: what governs the
  * content before the content it governs.
  */
-export const QUEUE_KINDS = ["change", "suggestion", "source", "translation"] as const;
+export const QUEUE_KINDS = ["change", "suggestion", "conflict", "source", "translation"] as const;
 
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 
@@ -42,6 +43,25 @@ export interface QueueCorrection {
   corrections: number;
 }
 
+/** A source text that a push and the host disagree about. */
+export interface QueueConflict {
+  /**
+   * `source` is a text that changed on the host and in its file. `removed` is a
+   * text its file no longer has, after somebody changed it on the host.
+   */
+  field: "source" | "removed";
+  /** The text the host holds. */
+  server_runs: Run[];
+  /** The text in the file. Absent where the file no longer has it. */
+  pushed_runs?: Run[];
+  /** The member who pushed the file. */
+  by?: { id: string; name?: string };
+  /** The tool that pushed it, where no member did. */
+  tool?: string;
+  /** Names the two texts. An answer sends it back, and holds for them alone. */
+  revision: string;
+}
+
 /** One item of the queue. */
 export interface QueueEntry {
   /** Names the item within its kind. */
@@ -67,6 +87,7 @@ export interface QueueEntry {
   locale?: string;
   term?: QueueTerm;
   correction?: QueueCorrection;
+  conflict?: QueueConflict;
   /** RFC 3339: when it began to wait. */
   at?: string;
 }

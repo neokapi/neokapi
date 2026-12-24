@@ -117,8 +117,8 @@ export function NotificationSettings({ settings, onChange, saving }: Notificatio
             Quiet hours
           </CardTitle>
           <CardDescription>
-            Suppress non-urgent notifications during these hours. High-priority alerts always
-            deliver immediately.
+            No digest email is sent during these hours. The email for a high-priority notification
+            is always sent at once.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">

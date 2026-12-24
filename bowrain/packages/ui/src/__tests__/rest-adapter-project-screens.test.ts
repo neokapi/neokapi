@@ -8,6 +8,7 @@ import {
 import { queueTotal } from "@neokapi/project-screens";
 import { addNote, contentChangeSet } from "@neokapi/editor";
 import { RestApiAdapter } from "../api/rest-adapter";
+import { conflictRefusal } from "../hooks/useConflictsApi";
 
 // The project screens' routes on the server (bowrain/server
 // handlers_rules_decide.go and handlers_map_reader.go). The Overview, Reader,
@@ -68,6 +69,36 @@ describe("the review queue", () => {
     expect(queueTotal(page.counts)).toBe(1);
     expect(page.counts?.languages).toHaveLength(1);
     expect(page.next).toBe("p2");
+  });
+
+  it("settles a conflict for the texts that were shown", async () => {
+    const answer = { answer: "text", runs: [{ text: "Pay by card." }], shown: "r:1+r:2" } as const;
+    const fetchMock = mockFetch({ ok: true, run_started: true });
+    await expect(
+      api().decideConflict("acme", "proj 1", "cf/1", { ...answer, runs: [...answer.runs] }),
+    ).resolves.toEqual({ ok: true, run_started: true });
+    expect(call(fetchMock)).toEqual({
+      path: "/api/v1/acme/proj%201/conflicts/cf%2F1/decide",
+      query: {},
+      method: "POST",
+      body: answer,
+    });
+  });
+
+  it("takes the texts as they are now out of a refused answer", async () => {
+    const entry = { id: "cf-1", kind: "conflict", line: "Pay." };
+    const refused = async (status: number, body: unknown) => {
+      mockFetch(body, status);
+      return conflictRefusal(
+        await api()
+          .decideConflict("acme", "p1", "cf-1", { answer: "server", shown: "r:1+r:2" })
+          .catch((e: unknown) => e),
+      );
+    };
+    expect(await refused(409, { code: "stale", error: "changed", entry })).toEqual({ now: entry });
+    expect(await refused(404, { code: "conflict_ended", error: "ended" })).toEqual({ ended: true });
+    expect(await refused(404, { error: "not found" })).toBeUndefined();
+    expect(await refused(422, { error: "a code is missing" })).toBeUndefined();
   });
 });
 

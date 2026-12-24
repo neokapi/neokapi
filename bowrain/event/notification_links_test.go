@@ -10,6 +10,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/notified"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,19 +19,19 @@ const linkOrigin = "https://app.example.test"
 
 // linkedDispatcher is a dispatcher that can read the workspace acme and its
 // project Website, and tells user-1 about every project event.
-func linkedDispatcher(t *testing.T) (*NotificationDispatcher, *mockSender) {
+func linkedDispatcher(t *testing.T) (*NotificationDispatcher, *notified.Reader) {
 	t.Helper()
 	bus := NewChannelEventBus()
 	t.Cleanup(bus.Close)
-	sender := &mockSender{}
-	d := NewNotificationDispatcher(bus, newTestNotifStore(t), nil, sender,
+	notifStore, told := newTestNotifStore(t)
+	d := NewNotificationDispatcher(bus, notifStore, nil,
 		func(context.Context, string, string) ([]string, error) { return []string{"user-1"}, nil })
 	t.Cleanup(d.Close)
 	d.SetWorkspaceSlugResolver(func(context.Context, string) (string, error) { return "acme", nil })
 	d.SetProjectResolver(func(context.Context, string) (ProjectRef, error) {
 		return ProjectRef{Name: "Website", WorkspaceSlug: "acme"}, nil
 	})
-	return d, sender
+	return d, told
 }
 
 var hrefPattern = regexp.MustCompile(`href="([^"]*)"`)
@@ -54,7 +55,7 @@ func mailedLinks(t *testing.T, origin string, n *bstore.Notification) (links []s
 // path the app opens, and the button and the fallback link of its email are
 // that path at the app's origin.
 func TestNotificationsLinkWhatTheyAreAbout(t *testing.T) {
-	d, sender := linkedDispatcher(t)
+	d, told := linkedDispatcher(t)
 	due := time.Now().Add(3 * time.Hour)
 	event := func(typ platev.EventType, data map[string]string) func() {
 		return func() {
@@ -96,8 +97,8 @@ func TestNotificationsLinkWhatTheyAreAbout(t *testing.T) {
 	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.send()
-			require.Equal(t, i+1, sender.count())
-			n := sender.notifications[i]
+			require.Equal(t, i+1, told.Count())
+			n := &told.All()[i]
 			assert.Equal(t, tt.want, n.LinkURL)
 			links, _ := mailedLinks(t, linkOrigin, n)
 			assert.Equal(t, []string{linkOrigin + tt.want, linkOrigin + tt.want}, links, "the button and the fallback link")
@@ -131,18 +132,18 @@ func TestMailedNotificationWithoutAPath(t *testing.T) {
 // instance runs one. A deadline is told once all the same, and a new due date
 // is a new deadline.
 func TestDeadlineIsToldOnce(t *testing.T) {
-	d, sender := linkedDispatcher(t)
+	d, told := linkedDispatcher(t)
 	due := time.Date(2026, 12, 24, 15, 0, 0, 0, time.UTC)
 	task := &bstore.Task{ID: "t1", WorkspaceID: "w1", ProjectID: "p1", AssigneeID: "user-1", Title: "Pricing page", DueAt: &due}
 
 	d.DispatchDeadlineApproaching(t.Context(), task)
 	d.DispatchDeadlineApproaching(t.Context(), task)
-	assert.Equal(t, 1, sender.count())
+	assert.Equal(t, 1, told.Count())
 
 	later := due.Add(24 * time.Hour)
 	task.DueAt = &later
 	d.DispatchDeadlineApproaching(t.Context(), task)
-	assert.Equal(t, 2, sender.count())
+	assert.Equal(t, 2, told.Count())
 }
 
 func TestDeadlineText(t *testing.T) {

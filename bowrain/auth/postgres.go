@@ -535,7 +535,8 @@ func (s *PostgresAuthStore) StoreRefreshToken(ctx context.Context, userID, token
 	tokenID := id.New()
 	now := time.Now().UTC()
 	// A freshly stored token opens a new rotation family (family_id = its own id).
-	// Successors minted by RotateRefreshToken inherit this family_id.
+	// Successors minted by RotateRefreshToken inherit this family_id, which names the
+	// sign-in.
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO refresh_tokens (id, user_id, token_hash, family_id, expires_at, created_at)
 		 VALUES ($1, $2, $3, $1, $4, $5)`,
@@ -544,6 +545,20 @@ func (s *PostgresAuthStore) StoreRefreshToken(ctx context.Context, userID, token
 		return "", fmt.Errorf("insert refresh token: %w", err)
 	}
 	return tokenID, nil
+}
+
+// SessionStands reports whether the sign-in sessionID holds a refresh token
+// that can still be redeemed. The rotated tokens of a sign-in keep its id as
+// their family.
+func (s *PostgresAuthStore) SessionStands(ctx context.Context, sessionID string) (bool, error) {
+	var stands bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM refresh_tokens
+		  WHERE family_id = $1 AND consumed_at IS NULL AND expires_at > $2)`, sessionID, time.Now()).Scan(&stands)
+	if err != nil {
+		return false, fmt.Errorf("read the sign-in: %w", err)
+	}
+	return stands, nil
 }
 
 // RefreshReuseGrace is how long after a refresh token's rotation a second
@@ -569,16 +584,15 @@ const RefreshReuseSiblingCap = 3
 // transaction with SELECT ... FOR UPDATE, so concurrent presentations of the
 // same token run one after the other, and each sees the rows the previous one
 // committed.
-func (s *PostgresAuthStore) RotateRefreshToken(ctx context.Context, presentedHash, newTokenHash string, newExpiresAt time.Time) (string, error) {
+func (s *PostgresAuthStore) RotateRefreshToken(ctx context.Context, presentedHash, newTokenHash string, newExpiresAt time.Time) (userID, sessionID string, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", fmt.Errorf("begin rotate refresh token: %w", err)
+		return "", "", fmt.Errorf("begin rotate refresh token: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	var (
 		rowID      string
-		userID     string
 		familyID   string
 		expiresAt  time.Time
 		consumedAt sql.NullTime
@@ -588,10 +602,10 @@ func (s *PostgresAuthStore) RotateRefreshToken(ctx context.Context, presentedHas
 		   FROM refresh_tokens WHERE token_hash = $1 FOR UPDATE`,
 		presentedHash).Scan(&rowID, &userID, &familyID, &expiresAt, &consumedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrRefreshTokenInvalid
+		return "", "", ErrRefreshTokenInvalid
 	}
 	if err != nil {
-		return "", fmt.Errorf("lookup refresh token: %w", err)
+		return "", "", fmt.Errorf("lookup refresh token: %w", err)
 	}
 
 	// The database clock stamps consumed_at and created_at, so the grace
@@ -600,7 +614,7 @@ func (s *PostgresAuthStore) RotateRefreshToken(ctx context.Context, presentedHas
 	// presentation is earlier than the consumed_at it waited for.
 	var dbNow time.Time
 	if err := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&dbNow); err != nil {
-		return "", fmt.Errorf("read database clock: %w", err)
+		return "", "", fmt.Errorf("read database clock: %w", err)
 	}
 
 	if consumedAt.Valid {
@@ -616,26 +630,26 @@ func (s *PostgresAuthStore) RotateRefreshToken(ctx context.Context, presentedHas
 	// Expired: consume it and reject.
 	if time.Now().After(expiresAt) {
 		if _, derr := tx.ExecContext(ctx, `DELETE FROM refresh_tokens WHERE id = $1`, rowID); derr != nil {
-			return "", fmt.Errorf("delete expired refresh token: %w", derr)
+			return "", "", fmt.Errorf("delete expired refresh token: %w", derr)
 		}
 		if derr := tx.Commit(); derr != nil {
-			return "", fmt.Errorf("commit expired deletion: %w", derr)
+			return "", "", fmt.Errorf("commit expired deletion: %w", derr)
 		}
-		return "", ErrRefreshTokenInvalid
+		return "", "", ErrRefreshTokenInvalid
 	}
 
 	// Mark the presented token consumed and insert its successor in the family.
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE refresh_tokens SET consumed_at = $2 WHERE id = $1`, rowID, dbNow); err != nil {
-		return "", fmt.Errorf("mark refresh token consumed: %w", err)
+		return "", "", fmt.Errorf("mark refresh token consumed: %w", err)
 	}
 	if err := insertRefreshSuccessor(ctx, tx, userID, newTokenHash, familyID, newExpiresAt, dbNow); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if err := tx.Commit(); err != nil {
-		return "", fmt.Errorf("commit refresh token rotation: %w", err)
+		return "", "", fmt.Errorf("commit refresh token rotation: %w", err)
 	}
-	return userID, nil
+	return userID, familyID, nil
 }
 
 // consumedRefreshToken is the locked row of a refresh token that was already
@@ -654,10 +668,10 @@ type consumedRefreshToken struct {
 // An expired token within the window is invalid and changes nothing. Any other
 // presentation is reuse: it deletes the family and returns
 // ErrRefreshTokenReuse.
-func rotateConsumedRefreshToken(ctx context.Context, tx *sql.Tx, tok consumedRefreshToken, dbNow time.Time, newTokenHash string, newExpiresAt time.Time) (string, error) {
+func rotateConsumedRefreshToken(ctx context.Context, tx *sql.Tx, tok consumedRefreshToken, dbNow time.Time, newTokenHash string, newExpiresAt time.Time) (userID, sessionID string, err error) {
 	withinGrace := dbNow.Sub(tok.consumedAt) <= RefreshReuseGrace
 	if withinGrace && time.Now().After(tok.expiresAt) {
-		return "", ErrRefreshTokenInvalid
+		return "", "", ErrRefreshTokenInvalid
 	}
 
 	if withinGrace {
@@ -669,18 +683,18 @@ func rotateConsumedRefreshToken(ctx context.Context, tx *sql.Tx, tok consumedRef
 		if err := tx.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM refresh_tokens WHERE family_id = $1 AND created_at >= $2 AND id <> $3`,
 			tok.familyID, tok.consumedAt, tok.id).Scan(&successors); err != nil {
-			return "", fmt.Errorf("count refresh token successors: %w", err)
+			return "", "", fmt.Errorf("count refresh token successors: %w", err)
 		}
 		if successors < RefreshReuseSiblingCap {
 			if err := insertRefreshSuccessor(ctx, tx, tok.userID, newTokenHash, tok.familyID, newExpiresAt, dbNow); err != nil {
-				return "", err
+				return "", "", err
 			}
 			if err := tx.Commit(); err != nil {
-				return "", fmt.Errorf("commit refresh token grace rotation: %w", err)
+				return "", "", fmt.Errorf("commit refresh token grace rotation: %w", err)
 			}
 			slog.InfoContext(ctx, "refresh token presented again within the reuse grace window; sibling successor issued",
 				"family_id", tok.familyID, "successors", successors+1)
-			return tok.userID, nil
+			return tok.userID, tok.familyID, nil
 		}
 	}
 
@@ -688,12 +702,12 @@ func rotateConsumedRefreshToken(ctx context.Context, tx *sql.Tx, tok consumedRef
 	// presentation is a replay. Revoke the entire family so a stolen token, and
 	// any successor derived from it, is invalidated.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM refresh_tokens WHERE family_id = $1`, tok.familyID); err != nil {
-		return "", fmt.Errorf("revoke reused token family: %w", err)
+		return "", "", fmt.Errorf("revoke reused token family: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return "", fmt.Errorf("commit family revocation: %w", err)
+		return "", "", fmt.Errorf("commit family revocation: %w", err)
 	}
-	return "", ErrRefreshTokenReuse
+	return "", "", ErrRefreshTokenReuse
 }
 
 // insertRefreshSuccessor inserts a refresh token into an existing family.

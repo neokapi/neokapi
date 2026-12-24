@@ -158,9 +158,11 @@ export function HandleAuthURL(rawURL) {
 }
 
 /**
- * HandleDeepLink processes a deep link web URL (after stripping the "bowrain:" prefix).
- * The URL is a standard web URL like https://bowrain.cloud/ws/acme/projects/proj_123.
- * It parses path components and emits a "deep-link-project" event to the frontend.
+ * HandleDeepLink takes a link the system opened the app with: the address of a
+ * page of a Bowrain server, without the "bowrain:" prefix. The app sends that
+ * server nothing. The link waits for the window (TakeDeepLink), which asks the
+ * person about a server they are not signed in to. The address may hold the
+ * words of a sentence, so it is not logged.
  * @param {string} webURL
  * @returns {$CancellablePromise<void>}
  */
@@ -291,6 +293,18 @@ export function StopWatching() {
 }
 
 /**
+ * TakeDeepLink returns the link that waits to be opened, once, or nil. The
+ * window asks when it starts, for a link that started the app, and at each
+ * deep-link event.
+ * @returns {$CancellablePromise<$models.DeepLink | null>}
+ */
+export function TakeDeepLink() {
+    return $Call.ByID(2709941705).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType7($result);
+    }));
+}
+
+/**
  * TryAutoConnect attempts to reconnect using stored auth on startup.
  * @returns {$CancellablePromise<void>}
  */
@@ -329,3 +343,5 @@ const $$createType2 = $models.WorkspaceInfo.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = $models.VersionInfo.createFrom;
 const $$createType5 = $models.ProxyResponse.createFrom;
+const $$createType6 = $models.DeepLink.createFrom;
+const $$createType7 = $Create.Nullable($$createType6);

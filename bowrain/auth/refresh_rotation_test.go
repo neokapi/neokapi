@@ -38,13 +38,13 @@ func TestRotateRefreshToken(t *testing.T) {
 		require.NoError(t, err)
 
 		h1 := hashToken("tok-1")
-		uid, err := s.RotateRefreshToken(ctx, h0, h1, future)
+		uid, _, err := s.RotateRefreshToken(ctx, h0, h1, future)
 		require.NoError(t, err)
 		assert.Equal(t, user.ID, uid)
 
 		// The successor is itself rotatable.
 		h2 := hashToken("tok-2")
-		uid, err = s.RotateRefreshToken(ctx, h1, h2, future)
+		uid, _, err = s.RotateRefreshToken(ctx, h1, h2, future)
 		require.NoError(t, err)
 		assert.Equal(t, user.ID, uid)
 	})
@@ -55,21 +55,21 @@ func TestRotateRefreshToken(t *testing.T) {
 		require.NoError(t, err)
 
 		hB := hashToken("chain-B")
-		_, err = s.RotateRefreshToken(ctx, hA, hB, future) // hA consumed, hB active
+		_, _, err = s.RotateRefreshToken(ctx, hA, hB, future) // hA consumed, hB active
 		require.NoError(t, err)
 
 		// Replay the already-consumed hA after the grace window → reuse detected.
 		ageConsumption(t, s, hA, RefreshReuseGrace+time.Second)
-		_, err = s.RotateRefreshToken(ctx, hA, hashToken("chain-X"), future)
+		_, _, err = s.RotateRefreshToken(ctx, hA, hashToken("chain-X"), future)
 		require.ErrorIs(t, err, ErrRefreshTokenReuse)
 
 		// Family revoked: the previously-active successor hB is now invalid too.
-		_, err = s.RotateRefreshToken(ctx, hB, hashToken("chain-Y"), future)
+		_, _, err = s.RotateRefreshToken(ctx, hB, hashToken("chain-Y"), future)
 		require.ErrorIs(t, err, ErrRefreshTokenInvalid)
 	})
 
 	t.Run("unknown token is invalid", func(t *testing.T) {
-		_, err := s.RotateRefreshToken(ctx, hashToken("never-stored"), hashToken("new"), future)
+		_, _, err := s.RotateRefreshToken(ctx, hashToken("never-stored"), hashToken("new"), future)
 		require.ErrorIs(t, err, ErrRefreshTokenInvalid)
 	})
 
@@ -79,12 +79,12 @@ func TestRotateRefreshToken(t *testing.T) {
 		_, err := s.StoreRefreshToken(ctx, user.ID, hE, past)
 		require.NoError(t, err)
 
-		_, err = s.RotateRefreshToken(ctx, hE, hashToken("new-e"), future)
+		_, _, err = s.RotateRefreshToken(ctx, hE, hashToken("new-e"), future)
 		require.ErrorIs(t, err, ErrRefreshTokenInvalid)
 
 		// It was deleted on the expired path: a second attempt is still invalid
 		// (unknown), not reuse.
-		_, err = s.RotateRefreshToken(ctx, hE, hashToken("new-e2"), future)
+		_, _, err = s.RotateRefreshToken(ctx, hE, hashToken("new-e2"), future)
 		require.ErrorIs(t, err, ErrRefreshTokenInvalid)
 	})
 }
@@ -129,19 +129,19 @@ func TestRotateRefreshTokenReuseGrace(t *testing.T) {
 		require.NoError(t, err)
 
 		first := hashToken("g1-first")
-		_, err = s.RotateRefreshToken(ctx, h0, first, future)
+		_, _, err = s.RotateRefreshToken(ctx, h0, first, future)
 		require.NoError(t, err)
 
 		sibling := hashToken("g1-sibling")
-		uid, err := s.RotateRefreshToken(ctx, h0, sibling, future)
+		uid, _, err := s.RotateRefreshToken(ctx, h0, sibling, future)
 		require.NoError(t, err)
 		assert.Equal(t, user.ID, uid)
 
 		// Both successors are live and rotate independently.
-		uid, err = s.RotateRefreshToken(ctx, first, hashToken("g1-first-next"), future)
+		uid, _, err = s.RotateRefreshToken(ctx, first, hashToken("g1-first-next"), future)
 		require.NoError(t, err)
 		assert.Equal(t, user.ID, uid)
-		uid, err = s.RotateRefreshToken(ctx, sibling, hashToken("g1-sibling-next"), future)
+		uid, _, err = s.RotateRefreshToken(ctx, sibling, hashToken("g1-sibling-next"), future)
 		require.NoError(t, err)
 		assert.Equal(t, user.ID, uid)
 	})
@@ -152,15 +152,15 @@ func TestRotateRefreshTokenReuseGrace(t *testing.T) {
 		require.NoError(t, err)
 
 		first := hashToken("g2-first")
-		_, err = s.RotateRefreshToken(ctx, h0, first, future)
+		_, _, err = s.RotateRefreshToken(ctx, h0, first, future)
 		require.NoError(t, err)
 
 		ageConsumption(t, s, h0, RefreshReuseGrace+time.Second)
 
-		_, err = s.RotateRefreshToken(ctx, h0, hashToken("g2-late"), future)
+		_, _, err = s.RotateRefreshToken(ctx, h0, hashToken("g2-late"), future)
 		require.ErrorIs(t, err, ErrRefreshTokenReuse)
 
-		_, err = s.RotateRefreshToken(ctx, first, hashToken("g2-first-next"), future)
+		_, _, err = s.RotateRefreshToken(ctx, first, hashToken("g2-first-next"), future)
 		require.ErrorIs(t, err, ErrRefreshTokenInvalid)
 	})
 
@@ -175,13 +175,13 @@ func TestRotateRefreshTokenReuseGrace(t *testing.T) {
 			`UPDATE refresh_tokens SET created_at = clock_timestamp() + interval '5 seconds' WHERE token_hash = $1`, h0)
 		require.NoError(t, err)
 
-		_, err = s.RotateRefreshToken(ctx, h0, hashToken("g4-s0"), future)
+		_, _, err = s.RotateRefreshToken(ctx, h0, hashToken("g4-s0"), future)
 		require.NoError(t, err)
 		for i := 1; i < RefreshReuseSiblingCap; i++ {
-			_, err = s.RotateRefreshToken(ctx, h0, hashToken("g4-s"+string(rune('0'+i))), future)
+			_, _, err = s.RotateRefreshToken(ctx, h0, hashToken("g4-s"+string(rune('0'+i))), future)
 			require.NoError(t, err, "sibling %d within the cap", i)
 		}
-		_, err = s.RotateRefreshToken(ctx, h0, hashToken("g4-over"), future)
+		_, _, err = s.RotateRefreshToken(ctx, h0, hashToken("g4-over"), future)
 		require.ErrorIs(t, err, ErrRefreshTokenReuse)
 	})
 
@@ -191,21 +191,21 @@ func TestRotateRefreshTokenReuseGrace(t *testing.T) {
 		require.NoError(t, err)
 
 		successors := []string{hashToken("g3-s0")}
-		_, err = s.RotateRefreshToken(ctx, h0, successors[0], future)
+		_, _, err = s.RotateRefreshToken(ctx, h0, successors[0], future)
 		require.NoError(t, err)
 
 		for i := 1; i < RefreshReuseSiblingCap; i++ {
 			h := hashToken("g3-s" + string(rune('0'+i)))
-			_, err = s.RotateRefreshToken(ctx, h0, h, future)
+			_, _, err = s.RotateRefreshToken(ctx, h0, h, future)
 			require.NoError(t, err, "sibling %d within the cap", i)
 			successors = append(successors, h)
 		}
 
-		_, err = s.RotateRefreshToken(ctx, h0, hashToken("g3-over"), future)
+		_, _, err = s.RotateRefreshToken(ctx, h0, hashToken("g3-over"), future)
 		require.ErrorIs(t, err, ErrRefreshTokenReuse)
 
 		for _, h := range successors {
-			_, err = s.RotateRefreshToken(ctx, h, hashToken(h+"-next"), future)
+			_, _, err = s.RotateRefreshToken(ctx, h, hashToken(h+"-next"), future)
 			require.ErrorIs(t, err, ErrRefreshTokenInvalid)
 		}
 	})
@@ -216,18 +216,18 @@ func TestRotateRefreshTokenReuseGrace(t *testing.T) {
 		require.NoError(t, err)
 
 		first := hashToken("g4-first")
-		_, err = s.RotateRefreshToken(ctx, h0, first, future)
+		_, _, err = s.RotateRefreshToken(ctx, h0, first, future)
 		require.NoError(t, err)
 
 		_, err = s.db.Exec(
 			`UPDATE refresh_tokens SET expires_at = NOW() - INTERVAL '1 hour' WHERE token_hash = $1`, h0)
 		require.NoError(t, err)
 
-		_, err = s.RotateRefreshToken(ctx, h0, hashToken("g4-sibling"), future)
+		_, _, err = s.RotateRefreshToken(ctx, h0, hashToken("g4-sibling"), future)
 		require.ErrorIs(t, err, ErrRefreshTokenInvalid)
 
 		// The family is intact: the first successor still rotates.
-		_, err = s.RotateRefreshToken(ctx, first, hashToken("g4-first-next"), future)
+		_, _, err = s.RotateRefreshToken(ctx, first, hashToken("g4-first-next"), future)
 		require.NoError(t, err)
 	})
 
@@ -240,7 +240,7 @@ func TestRotateRefreshTokenReuseGrace(t *testing.T) {
 		errs := make(chan error, n)
 		for i := range n {
 			go func() {
-				_, err := s.RotateRefreshToken(ctx, h0, hashToken("g5-s"+string(rune('0'+i))), future)
+				_, _, err := s.RotateRefreshToken(ctx, h0, hashToken("g5-s"+string(rune('0'+i))), future)
 				errs <- err
 			}()
 		}
@@ -248,7 +248,7 @@ func TestRotateRefreshTokenReuseGrace(t *testing.T) {
 			require.NoError(t, <-errs)
 		}
 		for i := range n {
-			_, err = s.RotateRefreshToken(ctx, hashToken("g5-s"+string(rune('0'+i))), hashToken("g5-next"+string(rune('0'+i))), future)
+			_, _, err = s.RotateRefreshToken(ctx, hashToken("g5-s"+string(rune('0'+i))), hashToken("g5-next"+string(rune('0'+i))), future)
 			require.NoError(t, err)
 		}
 	})
@@ -263,7 +263,7 @@ func TestRotateRefreshTokenReuseGrace(t *testing.T) {
 		_, err := s.StoreRefreshToken(ctx, user.ID, h0, future)
 		require.NoError(t, err)
 		if consumeFirst {
-			_, err = s.RotateRefreshToken(ctx, h0, hashToken(prefix+"-first"), future)
+			_, _, err = s.RotateRefreshToken(ctx, h0, hashToken(prefix+"-first"), future)
 			require.NoError(t, err)
 		}
 
@@ -273,7 +273,7 @@ func TestRotateRefreshTokenReuseGrace(t *testing.T) {
 		for i := range n {
 			go func() {
 				<-start
-				_, err := s.RotateRefreshToken(ctx, h0, hashToken(prefix+"-c"+string(rune('0'+i))), future)
+				_, _, err := s.RotateRefreshToken(ctx, h0, hashToken(prefix+"-c"+string(rune('0'+i))), future)
 				errs <- err
 			}()
 		}
@@ -314,4 +314,54 @@ func TestRotateRefreshTokenReuseGrace(t *testing.T) {
 		assert.Equal(t, 1, reused)
 		assert.Equal(t, 1, invalid)
 	})
+}
+
+// A sign-in stands from its first refresh token until the last one that can be
+// redeemed is gone: expired, reused or signed out. Another sign-in of the same
+// person stands on its own.
+func TestSessionStands(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	user := &platauth.User{ID: "u-stands-1", Email: "stands@example.com", Name: "Stands"}
+	require.NoError(t, s.CreateUser(ctx, user))
+	future := time.Now().Add(time.Hour)
+
+	stands := func(session string) bool {
+		t.Helper()
+		ok, err := s.SessionStands(ctx, session)
+		require.NoError(t, err)
+		return ok
+	}
+	signIn := func(token string) string {
+		t.Helper()
+		session, err := s.StoreRefreshToken(ctx, user.ID, hashToken(token), future)
+		require.NoError(t, err)
+		return session
+	}
+
+	assert.False(t, stands("no-such-sign-in"))
+
+	reused, other := signIn("stands-a"), signIn("stands-b")
+	assert.True(t, stands(reused))
+	assert.NotEqual(t, reused, other)
+
+	_, kept, err := s.RotateRefreshToken(ctx, hashToken("stands-a"), hashToken("stands-a2"), future)
+	require.NoError(t, err)
+	assert.Equal(t, reused, kept, "a rotation stays in its sign-in")
+	assert.True(t, stands(reused))
+
+	ageConsumption(t, s, hashToken("stands-a"), RefreshReuseGrace+time.Second)
+	_, _, err = s.RotateRefreshToken(ctx, hashToken("stands-a"), hashToken("stands-a3"), future)
+	require.ErrorIs(t, err, ErrRefreshTokenReuse)
+	assert.False(t, stands(reused), "reuse ends the sign-in")
+	assert.True(t, stands(other), "and no other")
+
+	_, err = s.db.Exec(`UPDATE refresh_tokens SET expires_at = $2 WHERE token_hash = $1`,
+		hashToken("stands-b"), time.Now().Add(-time.Second))
+	require.NoError(t, err)
+	assert.False(t, stands(other), "the last token expired")
+
+	last := signIn("stands-c")
+	require.NoError(t, s.RevokeUserRefreshTokens(ctx, user.ID))
+	assert.False(t, stands(last), "signed out")
 }

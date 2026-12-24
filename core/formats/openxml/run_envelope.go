@@ -28,24 +28,23 @@ import (
 // concatenation of those children under the first run's shared rPr.
 // Anything emitRunEnvelopes does not recognize as a groupable simple
 // run-child — paragraph-level sentinels (math, bookmarks, comment-range,
-// complex fields, paired-code wrappers) and any other PUA sentinel — is
+// complex fields, paired-code wrappers) and any other sentinel — is
 // emitted standalone via runToXML and forces an envelope boundary, so its
 // output is unchanged. emitRunEnvelopes can therefore only ever FUSE
 // same-source simple children; it never alters how an unrecognized run
 // serializes.
 
 // Sentinel code points used by the WML reader, named here so this file
-// can reference them without embedding raw Private-Use-Area bytes. The
-// \uE1xx escapes compile to the same bytes the reader writes into
-// textRun.text (see wml.go: tab , image , note-ref ,
-// paragraph-opaque , paired-code /).
+// can reference them. They are the characters the reader writes into
+// textRun.text (see wml.go: tab \u0010, image \u0011, note-ref \u0012,
+// paragraph-opaque \u0015, paired-code \u001E/\u001F).
 const (
-	sentinelTab         = "\uE100"  // <w:tab/>
-	sentinelImage       = "\uE101"  // <w:drawing>/<w:pict>/<w:object>/run-level mc:AlternateContent
-	sentinelNoteRefPfx  = "\uE102:" // footnote/endnote reference (":f:id" / ":e:id")
-	sentinelParaOpaque  = "\uE105"  // math / paragraph-level mc:AlternateContent (direct <w:p> child)
-	sentinelPairedOpen  = "\uE10E:" // generic paired-code OPEN wrapper (<w:ins>/<w:moveTo>/<w:sdt>)
-	sentinelPairedClose = "\uE10F:" // generic paired-code CLOSE wrapper
+	sentinelTab         = "\u0010"  // <w:tab/>
+	sentinelImage       = "\u0011"  // <w:drawing>/<w:pict>/<w:object>/run-level mc:AlternateContent
+	sentinelNoteRefPfx  = "\u0012:" // footnote/endnote reference (":f:id" / ":e:id")
+	sentinelParaOpaque  = "\u0015"  // math / paragraph-level mc:AlternateContent (direct <w:p> child)
+	sentinelPairedOpen  = "\u001E:" // generic paired-code OPEN wrapper (<w:ins>/<w:moveTo>/<w:sdt>)
+	sentinelPairedClose = "\u001F:" // generic paired-code CLOSE wrapper
 )
 
 // runIsParagraphLevel reports whether a textRun serializes as a direct

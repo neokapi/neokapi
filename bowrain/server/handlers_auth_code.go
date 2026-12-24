@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	platformAuth "github.com/neokapi/neokapi/bowrain/core/auth"
 	venueauth "github.com/neokapi/neokapi/host/venue/auth"
 )
 
@@ -136,33 +134,14 @@ func (s *Server) HandleDesktopTokenExchange(c *echo.Context) error {
 	if err != nil {
 		return invalid("user not found")
 	}
-	token, refreshToken, err := s.issueSessionTokens(c, user)
+	token, refreshToken, err := s.startSession(ctx, user)
 	if err != nil {
-		return serverErr(c, err)
+		return sessionErr(c, err)
 	}
 	return c.JSON(http.StatusOK, venueauth.TokenResponse{
 		AccessToken:  token,
 		RefreshToken: refreshToken,
 		TokenType:    "Bearer",
-		ExpiresIn:    int((15 * time.Minute).Seconds()),
+		ExpiresIn:    int(accessTokenLifetime.Seconds()),
 	})
-}
-
-// issueSessionTokens mints a 15-minute access token and a persisted 30-day
-// refresh token for a user, as the desktop sign-in does.
-func (s *Server) issueSessionTokens(c *echo.Context, user *platformAuth.User) (string, string, error) {
-	token, err := s.Services.Auth.GenerateToken(user, 15*time.Minute)
-	if err != nil {
-		return "", "", fmt.Errorf("generate token: %w", err)
-	}
-	refreshToken, err := platformAuth.GenerateRefreshToken()
-	if err != nil {
-		return "", "", fmt.Errorf("generate refresh token: %w", err)
-	}
-	sum := sha256.Sum256([]byte(refreshToken))
-	if _, err := s.AuthStore.StoreRefreshToken(c.Request().Context(), user.ID, hex.EncodeToString(sum[:]), time.Now().Add(30*24*time.Hour)); err != nil {
-		// A refresh token that was not persisted could never be redeemed.
-		return "", "", fmt.Errorf("store refresh token: %w", err)
-	}
-	return token, refreshToken, nil
 }

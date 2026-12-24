@@ -1253,6 +1253,10 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
         run_started: decision === "approve",
       };
     },
+    decideConflict: async (_ws, _projectId, _conflictId, { answer }) => ({
+      ok: true,
+      run_started: answer !== "server",
+    }),
     promoteEntityToConcept: async (_ws, _projectId, itemName, blockId, entityKey) => {
       promoteEntityToConceptCalls.push({ itemName, blockId, entityKey });
       const now = new Date(0).toISOString();

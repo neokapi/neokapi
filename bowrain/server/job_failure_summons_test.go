@@ -64,9 +64,9 @@ func newJobFailureHarness(t *testing.T) *jobFailureHarness {
 	require.NoError(t, err)
 	srv.Mailer = m
 
-	// The dispatcher persists and pushes; the summons resolves who and mails.
+	// The dispatcher persists; the summons resolves who and mails.
 	srv.NotificationDispatcher = event.NewNotificationDispatcher(
-		srv.EventBus, srv.NotificationStore, srv.PreferenceStore, srv, nil)
+		srv.EventBus, srv.NotificationStore, srv.PreferenceStore, nil)
 	t.Cleanup(srv.NotificationDispatcher.Close)
 
 	// Mail waits for a group to settle. The tests settle it by hand, so no
