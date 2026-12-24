@@ -466,8 +466,10 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 			// Reject malformed or reserved slugs up front. This catches stale
 			// client calls to removed top-level routes (e.g. /api/v1/config)
 			// that would otherwise be swallowed by the /:ws catch-all and
-			// surface as a confusing "workspace not found".
-			if err := ValidateWorkspaceSlug(wsSlug); err != nil {
+			// surface as a confusing "workspace not found". The words that only
+			// the web app reserves are not refused: a workspace that already
+			// has one of them keeps its API.
+			if ValidateSlug(wsSlug) != nil || platauth.IsAPIRouteSlug(wsSlug) {
 				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such endpoint"})
 			}
 

@@ -89,7 +89,7 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 	ctx := c.Request().Context()
 	if s.Services != nil && s.Services.Auth != nil && userID != "" {
 		if err := s.Services.Auth.CreateWorkspaceWithOwner(ctx, w, userID); err != nil {
-			return serverErr(c, err)
+			return refusedOr(c, http.StatusBadRequest, err)
 		}
 		w.Role = platauth.RoleOwner
 	} else {
