@@ -303,11 +303,12 @@ func (p *keptPolicy) keeps(ctx context.Context, ref string, ed model.EditionKey,
 // checkout's state directory writes the overlay again from it, so the producer
 // serves the draft rather than paying a provider for it again.
 type draftStamp struct {
-	Key      string      `json:"key"`
-	Provider string      `json:"provider,omitempty"`
-	Config   string      `json:"config,omitempty"`
-	Source   string      `json:"source,omitempty"`
-	Runs     []model.Run `json:"runs,omitempty"`
+	Key         string      `json:"key"`
+	Provider    string      `json:"provider,omitempty"`
+	Config      string      `json:"config,omitempty"`
+	Source      string      `json:"source,omitempty"`
+	SourceCodes []model.Run `json:"source_codes,omitempty"`
+	Runs        []model.Run `json:"runs,omitempty"`
 }
 
 // keptTargetBlocks reads a unit's source blocks with the edition the
@@ -493,7 +494,7 @@ func draftStampOf(sess blockstore.Session, doc *flowDoc, lb *leftBlock, ed leftE
 	if json.Unmarshal(o.Payload, &stored) != nil {
 		return nil
 	}
-	st := draftStamp{Key: key, Provider: stored.Provider, Config: stored.Config, Source: stored.Source}
+	st := draftStamp{Key: key, Provider: stored.Provider, Config: stored.Config, Source: stored.Source, SourceCodes: stored.SourceCodes}
 	if stored.TargetText() != model.RunsText(ed.runs) {
 		st.Runs = stored.Runs
 		if len(st.Runs) == 0 && stored.TargetText() != "" {
@@ -584,7 +585,7 @@ func (a *App) restoreKeptOverlays(ctx context.Context, root string) (int, error)
 			}
 			payload, err := json.Marshal(blockstore.TargetOverlay{
 				Runs: runs, Text: model.RunsText(runs), Status: string(r.Status),
-				Provider: st.Provider, Config: st.Config, Source: st.Source,
+				Provider: st.Provider, Config: st.Config, Source: st.Source, SourceCodes: st.SourceCodes,
 				Origin: blockstore.OverlayOrigin(r.Origin),
 			})
 			if err != nil {

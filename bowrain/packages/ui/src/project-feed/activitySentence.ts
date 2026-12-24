@@ -91,9 +91,9 @@ function gateSentence(met: boolean, data: Record<string, string>, locale: string
           );
     case "rejected":
       return met
-        ? t("No rejected {language} translation waits for a new draft", { language })
+        ? t("No {language} translation is rejected", { language })
         : t(
-            "{count, plural, one {# rejected {language} translation waits for a new draft} other {# rejected {language} translations wait for a new draft}}",
+            "{count, plural, one {# {language} translation is rejected} other {# {language} translations are rejected}}",
             { count, language },
           );
     default:

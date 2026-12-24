@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -771,6 +772,11 @@ type LocaleTranslationStats struct {
 	// split rather than folded into it. Additive: producers that do not read
 	// the ledger's verdicts leave it 0.
 	RejectedAwaitingDraftBlocks int `json:"rejected_awaiting_draft_blocks,omitempty"`
+	// RejectedAwaitingPersonBlocks counts pairs that still have the wording a
+	// reviewer turned down and that the loop drafts no more
+	// (DecisionBasisTally.RejectedForPerson). A person writes the translation,
+	// or approves it after all. Additive, like the count above.
+	RejectedAwaitingPersonBlocks int `json:"rejected_awaiting_person_blocks,omitempty"`
 	// BasisUnknownBlocks counts records that name no source they were made
 	// from: a translation written outside kapi, which a push records with no
 	// basis. These retain their existing lifecycle state and remain eligible
@@ -1078,6 +1084,32 @@ type DecisionBasisTally struct {
 	// the produced count and the number the worker's own predicate
 	// (jobs.decisionLedger.needsDraft) partitions out.
 	RejectedOwed int
+	// Rejected counts the translations whose latest decision rejects the
+	// wording they have (RejectsTranslation), stale or not, and whether or
+	// not a draft is owed. A delivery leaves each of them out, and the ship
+	// state withholds the scope for as long as one is left.
+	Rejected int
+	// RejectedForPerson is the part of Rejected that no pass drafts again: the
+	// unit reached the stop (RejectionTally.Holds), or its last draft gave the
+	// rejected wording once more. Like RejectedOwed it leaves out what Stale
+	// holds.
+	RejectedForPerson int
+}
+
+// AddRejected adds one translation of (item, variant) to Rejected, and to
+// RejectedForPerson where forPerson is set. It returns tallies with the
+// scope's counts raised, adding the scope when it is new.
+func AddRejected(tallies []DecisionBasisTally, item, variant string, forPerson bool) []DecisionBasisTally {
+	i := slices.IndexFunc(tallies, func(t DecisionBasisTally) bool { return t.ItemName == item && t.Variant == variant })
+	if i < 0 {
+		tallies = append(tallies, DecisionBasisTally{ItemName: item, Variant: variant})
+		i = len(tallies) - 1
+	}
+	tallies[i].Rejected++
+	if forPerson {
+		tallies[i].RejectedForPerson++
+	}
+	return tallies
 }
 
 // AddDerivedStale adds n translations of (item, variant) that no decision

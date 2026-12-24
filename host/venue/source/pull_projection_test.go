@@ -1,0 +1,200 @@
+package source
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/model"
+	coreproj "github.com/neokapi/neokapi/core/project"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
+)
+
+// projectionProject translates msgs/en.json into a file of another format.
+func projectionProject(t *testing.T, target string, pages ...apiclient.RichPullResponse) *gateProject {
+	t.Helper()
+	p := newGateProject(t)
+	p.conn.project.Recipe.Collections = []coreproj.Collection{
+		{Path: "msgs/en.json", Target: target, Format: &coreproj.FormatSpec{Name: "json"}},
+	}
+	p.feed = staleFeed(pages...)
+	return p
+}
+
+func pageOf(blocks ...apiclient.SyncBlock) apiclient.RichPullResponse {
+	return apiclient.RichPullResponse{Blocks: blocks}
+}
+
+// TestPull_ProjectionKeepsTheTextsItWasNotSent pins that a pull which brings
+// one changed translation loses none of the others from a file in another
+// format than its source, which its writer writes whole.
+func TestPull_ProjectionKeepsTheTextsItWasNotSent(t *testing.T) {
+	for name, target := range map[string]string{
+		"a format that names its texts":  "out/{lang}.yaml",
+		"a format that numbers them":     "out/{lang}.txt",
+		"a format that cannot be read":   "out/{lang}.mo",
+		"a format that holds the source": "out/{lang}.xlf",
+		"a catalog keyed by the source":  "out/{lang}.po",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := projectionProject(t, target, pageOf(savedBlock(), doneBlock("Done", "Gjort", "Done")), pageOf(doneBlock("Done", "Ferdig", "Done")), pageOf())
+			file := "out/nb" + filepath.Ext(target)
+
+			res := pullNb(t, p)
+			assert.Equal(t, 1, res.FilesWritten)
+			assert.Contains(t, p.read(t, file), "Lagret i {path}")
+			assert.Contains(t, p.read(t, file), "Gjort")
+
+			res = pullNb(t, p)
+			assert.Equal(t, 1, res.FilesWritten)
+			after := p.read(t, file)
+			assert.Contains(t, after, "Lagret i {path}", "the pull was not sent this text")
+			assert.Contains(t, after, "Ferdig")
+			assert.NotContains(t, after, "Gjort")
+
+			res = pullNb(t, p)
+			assert.Zero(t, res.FilesWritten)
+			assert.Equal(t, after, p.read(t, file))
+		})
+	}
+}
+
+// TestPull_ProjectionKeepsWhatItsFileHolds pins that a text the pull brings no
+// translation for keeps the file's own.
+func TestPull_ProjectionKeepsWhatItsFileHolds(t *testing.T) {
+	write := func(t *testing.T, p *gateProject, name, body string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(filepath.Join(p.root, filepath.FromSlash(name)), []byte(body), 0o644))
+	}
+	stale := doneBlock("Done", "Slett alt", "Delete all")
+	saved := func(target string) apiclient.SyncBlock {
+		b := savedBlock()
+		edited := apiclient.SyncBlockToBlock(b)
+		e, _ := edited.TargetEdition("nb")
+		e.Runs = []model.Run{model.TextR(target)}
+		edited.SetTargetEdition(model.EditionKey{Locale: "nb"}, e)
+		return apiclient.BlockToSyncBlock(edited, "msgs/en.json")
+	}
+
+	t.Run("a correction somebody made in it", func(t *testing.T) {
+		p := projectionProject(t, "out/{lang}.yaml", pageOf(savedBlock(), doneBlock("Done", "Gjort", "Done")), pageOf(doneBlock("Done", "Ferdig", "Done")))
+		pullNb(t, p)
+		write(t, p, "out/nb.yaml", "saved: Lagra i {path}\ndone: Gjort\n")
+		pullNb(t, p)
+		assert.YAMLEq(t, "saved: Lagra i {path}\ndone: Ferdig\n", p.read(t, "out/nb.yaml"))
+	})
+
+	t.Run("the earlier translation of a held one", func(t *testing.T) {
+		p := projectionProject(t, "out/{lang}.yaml", pageOf(savedBlock(), doneBlock("Delete all", "Slett alt", "Delete all")), pageOf(stale), pageOf(saved("Lagra i {path}")), pageOf(doneBlock("Done", "Ferdig", "Done")))
+		write(t, p, "msgs/en.json", `{"saved": "Saved to {path}", "done": "Delete all"}`)
+		assert.Empty(t, pullNb(t, p).Held)
+		write(t, p, "msgs/en.json", `{"saved": "Saved to {path}", "done": "Done"}`)
+		assert.Len(t, pullNb(t, p).Held, 1)
+		assert.YAMLEq(t, "saved: Lagret i {path}\ndone: Slett alt\n", p.read(t, "out/nb.yaml"))
+		assert.Len(t, pullNb(t, p).Held, 1)
+		assert.YAMLEq(t, "saved: Lagra i {path}\ndone: Slett alt\n", p.read(t, "out/nb.yaml"))
+		assert.Empty(t, pullNb(t, p).Held)
+		assert.YAMLEq(t, "saved: Lagra i {path}\ndone: Ferdig\n", p.read(t, "out/nb.yaml"))
+	})
+
+	t.Run("the whole file when it cannot be read back and a translation is held", func(t *testing.T) {
+		p := projectionProject(t, "out/{lang}.mo", pageOf(savedBlock(), doneBlock("Delete all", "Slett alt", "Delete all")), pageOf(stale, saved("Lagra i {path}")), pageOf(), pageOf(doneBlock("Done", "Ferdig", "Done")))
+		write(t, p, "msgs/en.json", `{"saved": "Saved to {path}", "done": "Delete all"}`)
+		pullNb(t, p)
+		first := p.read(t, "out/nb.mo")
+		write(t, p, "msgs/en.json", `{"saved": "Saved to {path}", "done": "Done"}`)
+		for range 2 {
+			res, err := p.conn.Pull(context.Background(), venueconn.PullOptions{Locales: []model.LocaleID{"nb"}})
+			require.NoError(t, err)
+			require.Len(t, res.Held, 1)
+			assert.Equal(t, "done", res.Held[0].Block)
+			require.Len(t, res.Unwritten, 1, "the pull names the translation the file waits for")
+			assert.Equal(t, "saved", res.Unwritten[0].Block)
+			assert.Equal(t, "out/nb.mo was left as it is: its texts cannot be read back, and it may hold an earlier translation of block done, which the pull holds back", res.Unwritten[0].Reason)
+			assert.Zero(t, res.FilesWritten)
+			assert.Equal(t, first, p.read(t, "out/nb.mo"))
+		}
+		assert.Equal(t, 1, pullNb(t, p).FilesWritten)
+		assert.Contains(t, p.read(t, "out/nb.mo"), "Lagra i {path}")
+		assert.Contains(t, p.read(t, "out/nb.mo"), "Ferdig")
+	})
+}
+
+// TestPull_ProjectionThatDoesNotReadStaysAsItIs pins that a pull writes over no
+// file somebody left half edited: the pull says so and tries again.
+func TestPull_ProjectionThatDoesNotReadStaysAsItIs(t *testing.T) {
+	p := projectionProject(t, "out/{lang}.yaml", pageOf(savedBlock(), doneBlock("Done", "Gjort", "Done")), pageOf(doneBlock("Done", "Ferdig", "Done")))
+	pullNb(t, p)
+	const broken = "saved: Lagra i {path}\n<<<<<<< HEAD\ndone: Gjort\n"
+	file := filepath.Join(p.root, "out", "nb.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(broken), 0o644))
+
+	res, err := p.conn.Pull(context.Background(), venueconn.PullOptions{Locales: []model.LocaleID{"nb"}})
+	require.NoError(t, err)
+	assert.Equal(t, broken, p.read(t, "out/nb.yaml"))
+	require.Len(t, res.Unwritten, 1)
+	assert.Contains(t, res.Unwritten[0].Reason, "out/nb.yaml was left as it is: it cannot be read: ")
+
+	require.NoError(t, os.WriteFile(file, []byte("saved: Lagra i {path}\ndone: Gjort\n"), 0o644))
+	pullNb(t, p)
+	assert.YAMLEq(t, "saved: Lagra i {path}\ndone: Ferdig\n", p.read(t, "out/nb.yaml"))
+}
+
+// TestPull_ProjectionOfAReleaseIsWrittenAnew pins that a pull at a release tag
+// writes what the tag holds and nothing the file held before.
+func TestPull_ProjectionOfAReleaseIsWrittenAnew(t *testing.T) {
+	p := projectionProject(t, "out/{lang}.yaml", pageOf(savedBlock(), doneBlock("Done", "Gjort", "Done")))
+	p.tagged["v1"] = []apiclient.SyncBlock{savedBlock()}
+	pullNb(t, p)
+	_, err := p.conn.Pull(context.Background(), venueconn.PullOptions{Locales: []model.LocaleID{"nb"}, At: "v1"})
+	require.NoError(t, err)
+	assert.YAMLEq(t, "saved: Lagret i {path}\ndone: Done\n", p.read(t, "out/nb.yaml"))
+}
+
+// TestPull_AnUnchangedProjectionIsStillOnePullWrote pins that a pull which
+// finds a file as it would write it writes nothing, and a later pull still
+// writes the file again once it is gone.
+func TestPull_AnUnchangedProjectionIsStillOnePullWrote(t *testing.T) {
+	p := projectionProject(t, "out/{lang}.yaml")
+	p.feed = func(string) apiclient.RichPullResponse {
+		return apiclient.RichPullResponse{Cursor: 1, Blocks: []apiclient.SyncBlock{savedBlock(), doneBlock("Done", "Gjort", "Done")}}
+	}
+	pullNb(t, p)
+	res, err := p.conn.Pull(context.Background(), venueconn.PullOptions{Locales: []model.LocaleID{"nb"}, Force: true})
+	require.NoError(t, err)
+	assert.Zero(t, res.FilesWritten)
+	require.NoError(t, os.Remove(filepath.Join(p.root, "out", "nb.yaml")))
+	assert.NotEmpty(t, p.conn.missingTargets([]string{"nb"}))
+}
+
+// TestPull_ProjectionWithoutEarlierTranslationsReadsThemAgain pins that a
+// checkout which lost the last known translations writes no file from the one
+// text that changed: it reads the whole feed.
+func TestPull_ProjectionWithoutEarlierTranslationsReadsThemAgain(t *testing.T) {
+	p := projectionProject(t, "out/{lang}.mo")
+	var cursors []string
+	p.feed = func(cursor string) apiclient.RichPullResponse {
+		cursors = append(cursors, cursor)
+		page := pageOf(savedBlock(), doneBlock("Done", "Ferdig", "Done"))
+		if len(cursors) == 1 {
+			page = pageOf(savedBlock(), doneBlock("Done", "Gjort", "Done"))
+		} else if cursor != "0" && cursor != "" {
+			page = pageOf(doneBlock("Done", "Ferdig", "Done"))
+		}
+		page.Cursor = int64(len(cursors))
+		return page
+	}
+	pullNb(t, p)
+	require.NoError(t, os.Remove(p.conn.lastKnownPath("", "")))
+	pullNb(t, p)
+	assert.Contains(t, p.read(t, "out/nb.mo"), "Lagret i {path}")
+	assert.Contains(t, p.read(t, "out/nb.mo"), "Ferdig")
+	assert.Equal(t, cursors[0], cursors[1], "the second pull starts the feed again")
+	pullNb(t, p)
+	assert.NotEqual(t, cursors[0], cursors[2], "and the next one goes on from there")
+}

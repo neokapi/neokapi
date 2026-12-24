@@ -140,6 +140,7 @@ func applyShipStates(ctx context.Context, cs store.ContentStore, projectID, stre
 		ls.StaleAwaitingDraftBlocks = b.Owed
 		ls.StaleAwaitingReviewBlocks = b.Stale - b.Owed
 		ls.RejectedAwaitingDraftBlocks = b.RejectedOwed
+		ls.RejectedAwaitingPersonBlocks = b.RejectedForPerson
 		ls.BasisUnknownBlocks = b.BasisUnknown
 		ls.ShipState, ls.ShipGates = store.EvaluateShipState(store.ShipStateInputs{
 			TranslatedBlocks:      ls.TranslatedBlocks,
@@ -147,7 +148,7 @@ func applyShipStates(ctx context.Context, cs store.ContentStore, projectID, stre
 			ApprovedBlocks:        ls.ApprovedBlocks,
 			FailingChecks:         ls.FailingChecks,
 			StaleBlocks:           ls.StaleBlocks,
-			RejectedBlocks:        ls.RejectedAwaitingDraftBlocks,
+			RejectedBlocks:        b.Rejected,
 			TermsNotCheckedBlocks: ls.TermsNotCheckedBlocks,
 			NotJudgedBlocks:       notJudged,
 			TermsGoverned:         t.terms,
@@ -218,13 +219,27 @@ func shipTallyOf(c store.ShipGateCounts, gate *termGate, collectionID string, lo
 }
 
 // basisCounts is one scope's stale / unknown-basis decision counts, the part of
-// the stale count the convergence loop still owes a draft for, and the
-// rejections it owes a draft for outside that count.
+// the stale count the convergence loop still owes a draft for, the rejections
+// it owes a draft for outside that count, and the translations that still have
+// a rejected wording, with those of them only a person settles. Each is a
+// count of store.DecisionBasisTally.
 type basisCounts struct {
-	Stale        int
-	BasisUnknown int
-	Owed         int
-	RejectedOwed int
+	Stale             int
+	BasisUnknown      int
+	Owed              int
+	RejectedOwed      int
+	Rejected          int
+	RejectedForPerson int
+}
+
+func (c basisCounts) with(t store.DecisionBasisTally) basisCounts {
+	c.Stale += t.Stale
+	c.BasisUnknown += t.BasisUnknown
+	c.Owed += t.Owed
+	c.RejectedOwed += t.RejectedOwed
+	c.Rejected += t.Rejected
+	c.RejectedForPerson += t.RejectedForPerson
+	return c
 }
 
 // owed is every unit the convergence loop still owes a draft for. Owed is a
@@ -288,7 +303,7 @@ func tallyDecisionBasis(ctx context.Context, cs store.ContentStore, projectID, s
 		return out, fmt.Errorf("grade decision basis: %w", err)
 	}
 	for _, t := range tallies {
-		if t.Stale == 0 && t.BasisUnknown == 0 && t.Owed == 0 && t.RejectedOwed == 0 {
+		if (basisCounts{}).with(t) == (basisCounts{}) {
 			continue
 		}
 		var variant model.EditionKey
@@ -297,33 +312,18 @@ func tallyDecisionBasis(ctx context.Context, cs store.ContentStore, projectID, s
 		}
 		loc := basisLocaleKey(string(variant.Locale))
 
-		p := out.project[loc]
-		p.Stale += t.Stale
-		p.BasisUnknown += t.BasisUnknown
-		p.Owed += t.Owed
-		p.RejectedOwed += t.RejectedOwed
-		out.project[loc] = p
+		out.project[loc] = out.project[loc].with(t)
 
 		cid := collByItem[t.ItemName]
 		if out.byColl[cid] == nil {
 			out.byColl[cid] = map[string]basisCounts{}
 		}
-		c := out.byColl[cid][loc]
-		c.Stale += t.Stale
-		c.BasisUnknown += t.BasisUnknown
-		c.Owed += t.Owed
-		c.RejectedOwed += t.RejectedOwed
-		out.byColl[cid][loc] = c
+		out.byColl[cid][loc] = out.byColl[cid][loc].with(t)
 
 		if out.byItem[t.ItemName] == nil {
 			out.byItem[t.ItemName] = map[string]basisCounts{}
 		}
-		i := out.byItem[t.ItemName][loc]
-		i.Stale += t.Stale
-		i.BasisUnknown += t.BasisUnknown
-		i.Owed += t.Owed
-		i.RejectedOwed += t.RejectedOwed
-		out.byItem[t.ItemName][loc] = i
+		out.byItem[t.ItemName][loc] = out.byItem[t.ItemName][loc].with(t)
 	}
 	return out, nil
 }

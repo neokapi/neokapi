@@ -860,7 +860,7 @@ func qualityGateSummary(data map[string]string, met bool) string {
 		case store.ShipGateNameStale:
 			return "found no " + language + " decision on source text that has changed"
 		case store.ShipGateNameRejected:
-			return "found no rejected " + language + " translation waiting for a new draft"
+			return "found no rejected " + language + " translation"
 		default:
 			return "found the " + gate + " gate met for " + language
 		}
@@ -884,7 +884,7 @@ func qualityGateSummary(data map[string]string, met bool) string {
 	case gate == store.ShipGateNameStale:
 		return "found " + pluralCount(actual, language+" decision") + " on source text that has changed"
 	case gate == store.ShipGateNameRejected:
-		return "found " + pluralCount(actual, "rejected "+language+" translation") + " waiting for a new draft"
+		return "found " + pluralCount(actual, "rejected "+language+" translation")
 	default:
 		return "found the " + gate + " gate not met for " + language
 	}

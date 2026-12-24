@@ -59,8 +59,29 @@ func WithCodesOf(source, original, answer []model.Run, target model.LocaleID) (r
 	return writeCodes(answer, write), recoded, true
 }
 
+// OwnCodes returns answer with the codes of source in place of its own, for a
+// translation whose original is not known. It returns false unless both texts
+// have the same codes and each holds the same in both: a link one address, an
+// image one description. Only the way their files write them may differ, as
+// two Word files number one link differently.
+func OwnCodes(source, answer []model.Run) ([]model.Run, bool) {
+	own, okOwn := codesIn(source)
+	now, okNow := codesIn(answer)
+	if !okOwn || !okNow || !own.pairs(now) {
+		return nil, false
+	}
+	for id, c := range own.by {
+		if !c.holdsSame(now.by[id]) {
+			return nil, false
+		}
+	}
+	return writeCodes(answer, own.by), true
+}
+
 // CodesOnly returns the codes of runs without its words, nil for a text that
-// has none. An entity is a value and no code, and is left out.
+// has none. A translation keeps the ones of its original this way, so that a
+// later read of the original can be compared with them (WithCodesOf). An entity
+// is a value and no code, and is left out.
 func CodesOnly(runs []model.Run) []model.Run {
 	var out []model.Run
 	for _, r := range runs {

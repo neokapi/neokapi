@@ -9,7 +9,7 @@
 // as it does in CI/headless mode. Run it isolated for recording:
 //
 //	BOWRAIN_DESKTOP_CONFIG_DIR=/tmp/iso/bowrain-desktop \
-//	  KAPI_SERVER_CONFIG_DIR=/tmp/iso/kapi-server \
+//	  KAPI_CONFIG_DIR=/tmp/iso/kapi KAPI_SERVER_CONFIG_DIR=/tmp/iso/kapi-server \
 //	  KAPI_SERVER_URL=http://localhost:8080 BOWRAIN_TOKEN=<jwt> \
 //	  WBRIDGE_PORT=5275 go run ./cmd/wbridge
 //
@@ -21,9 +21,11 @@
 // SECURITY — this is a RECORDING/DEV-ONLY tool, never part of a shipped build
 // (it is not imported by the app's main.go). It exposes the whole backend over
 // HTTP, so it deliberately refuses to run unless:
-//   - BOWRAIN_DESKTOP_CONFIG_DIR and KAPI_SERVER_CONFIG_DIR are set to ISOLATED
-//     dirs (never the user's real desktop config or server sign-in), so it can
-//     only ever operate on throwaway local data; and
+//   - BOWRAIN_DESKTOP_CONFIG_DIR, KAPI_CONFIG_DIR and KAPI_SERVER_CONFIG_DIR are
+//     set to ISOLATED dirs (never the user's real desktop config, secrets or
+//     server sign-in), so it can only ever operate on throwaway local data;
+//   - a token in the environment (KAPI_SERVER_TOKEN or BOWRAIN_TOKEN) is for a server on this
+//     machine, so it never serves a real account; and
 //   - it binds to 127.0.0.1 only, with CORS limited to the local dev origin.
 package main
 
@@ -39,6 +41,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/apps/bowrain/backend"
+	"github.com/neokapi/neokapi/host/venue/config"
 )
 
 // eventHub fans out backend events to all connected SSE clients. The desktop
@@ -96,11 +99,14 @@ type callRequest struct {
 	Args   []json.RawMessage `json:"args"`
 }
 
-// requireIsolatedConfig refuses to run unless the desktop config and the server
-// sign-in each have a dir that is NOT the user's default, so wbridge can never
-// expose the real local data/credentials, even if launched by mistake.
+// requireIsolatedConfig refuses to run unless the desktop config, the kapi
+// config and the server sign-in each have a dir that is NOT the user's default,
+// so wbridge can never expose the real local data/credentials, even if launched
+// by mistake.
 func requireIsolatedConfig() {
 	requireIsolatedDir("BOWRAIN_DESKTOP_CONFIG_DIR", "bowrain-desktop")
+	// The keychain entries take their name from this one.
+	requireIsolatedDir("KAPI_CONFIG_DIR", "kapi")
 	requireIsolatedDir("KAPI_SERVER_CONFIG_DIR", "kapi-server")
 }
 
@@ -129,6 +135,29 @@ func requireIsolatedDir(env, app string) {
 	}
 }
 
+// bowrainTokenEnv carries a token the app connects with by itself.
+const bowrainTokenEnv = "BOWRAIN_TOKEN"
+
+// remoteTokenRefusal is the reason not to start when the environment holds a
+// token for a server that is not on this machine: whoever reaches the bridge
+// would work on that server as the person who exported it. A recording against
+// the local stack names a server here.
+func remoteTokenRefusal(app *backend.App) error {
+	if os.Getenv(config.TokenEnvVar) != "" {
+		auth, err := config.LoadAuth()
+		if err != nil {
+			return fmt.Errorf("%s is set: %w", config.TokenEnvVar, err)
+		}
+		if err := config.CheckTokenStaysLocal(config.TokenEnvVar, auth.ServerURL); err != nil {
+			return err
+		}
+	}
+	if os.Getenv(bowrainTokenEnv) != "" {
+		return config.CheckTokenStaysLocal(bowrainTokenEnv, app.GetDefaultServerURL())
+	}
+	return nil
+}
+
 func main() {
 	requireIsolatedConfig()
 	// CORS origin limited to the local dev server (overridable for other ports).
@@ -138,6 +167,9 @@ func main() {
 	}
 
 	app := backend.NewApp()
+	if err := remoteTokenRefusal(app); err != nil {
+		log.Fatalf("wbridge refuses to run: %v", err)
+	}
 	appVal := reflect.ValueOf(app)
 
 	// Stream backend events (connection-state-changed, blocks-changed, …) to

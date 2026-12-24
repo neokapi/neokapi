@@ -27,7 +27,9 @@ type ShipStateInputs struct {
 	ApprovedBlocks   int
 	FailingChecks    int
 	StaleBlocks      int
-	RejectedBlocks   int
+	// RejectedBlocks counts the translations that still have a wording a
+	// reviewer rejected (DecisionBasisTally.Rejected).
+	RejectedBlocks int
 	// TermsNotCheckedBlocks counts translated blocks in a locale terms govern
 	// that have no terminology result.
 	TermsNotCheckedBlocks int
@@ -67,7 +69,9 @@ type ShipStateInputs struct {
 // read the wording and said no. Nothing has rewritten the source under such a
 // unit, so the stale grading reads it as settled, and a scope that shipped it
 // would ship a translation on the strength of a machine's opinion over a
-// person's (#2564). It clears when the loop drafts something else.
+// person's (#2564). It clears when somebody or the loop writes another wording,
+// or a person approves this one. A delivery leaves out the same translations
+// (RejectsTranslation).
 func DeriveShipState(in ShipStateInputs) ShipState {
 	state, _ := EvaluateShipState(in)
 	return state

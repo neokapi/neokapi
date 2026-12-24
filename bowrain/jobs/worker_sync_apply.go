@@ -291,6 +291,7 @@ func applyStagedPush(
 	if err := gov.judge(ctx, tx, projectID, stream, staged, decisions, writes); err != nil {
 		return nil, err
 	}
+	decisions = gov.nameRejections(held, decisions)
 
 	// The source approvals a reviewer already declined, read on this
 	// transaction before the gate judges the approvals this push carries.

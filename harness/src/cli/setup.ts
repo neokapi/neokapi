@@ -80,7 +80,7 @@ async function ensureCredential(): Promise<void> {
   const list = await run(KAPI_BIN, ["credentials", "list", "--json"], { env: isoEnv, timeoutMs: 30_000 });
   let exists = false;
   try {
-    exists = JSON.parse(list.stdout).credentials?.some((c: any) => c.name === CRED);
+    exists = JSON.parse(list.stdout).credentials?.some((c: any) => c.name === CRED && c.has_key);
   } catch {
     /* ignore */
   }

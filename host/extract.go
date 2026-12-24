@@ -1316,10 +1316,11 @@ func (a *App) extractOneKpz(ctx context.Context, task kpzInterchangeTask) error 
 				// The source stamp names the source the prefill answers,
 				// which a merge compares with the source it reads.
 				payload, perr := json.Marshal(blockstore.TargetOverlay{
-					Runs:   m.Target,
-					Text:   model.RunsText(m.Target),
-					Status: string(model.TargetStatusDraft),
-					Source: blockstore.BlockSourceStamp(b),
+					Runs:        m.Target,
+					Text:        model.RunsText(m.Target),
+					Status:      string(model.TargetStatusDraft),
+					Source:      blockstore.BlockSourceStamp(b),
+					SourceCodes: blockstore.BlockSourceCodes(b),
 				})
 				if perr != nil {
 					return fmt.Errorf("extract: record the prefill of %s: %w", b.ID, perr)

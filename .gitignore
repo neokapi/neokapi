@@ -215,7 +215,7 @@ docker/traefik/certs/
 
 # Docusaurus
 
-# In-browser playground wasm artifacts (built by `make web-wasm-demo` / CI)
+# In-browser playground wasm artifacts (built by `make web-wasm-cli` / CI)
 web/static/wasm/
 bowrain/web/landing/dist/
 web/build/
@@ -343,7 +343,6 @@ apps/kapi-desktop/.dev-plugins/
 /skilleval
 /testcompare
 /bowrain/bowrain
-/kapi-wasm
 /kapi/kapi-wasm-cli
 
 # Transient libpdfium build/work dir (release-pdfium.yml + local plugin tests)

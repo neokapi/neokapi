@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
@@ -72,6 +73,37 @@ func (s *PostgresStore) RejectedAwaitingDraft(ctx context.Context, projectID, st
 		out[ref] = true
 	}
 	return out, rows.Err()
+}
+
+// TallyRejected adds the rejected translations of rows to tallies
+// (platstore.AddRejected) and closes rows. A row is a rejection: its item, its
+// variant, the revision of the wording it rejects, whether the unit has a
+// current draft mark, whether no pass drafts it again, and the target_json of
+// the translation now, or NULL for none. The tables hold no revision of a
+// translation, so the wording is compared here, by the rule a delivery goes by
+// (platstore.RejectsTranslation).
+func TallyRejected(tallies []platstore.DecisionBasisTally, rows *sql.Rows) ([]platstore.DecisionBasisTally, error) {
+	defer rows.Close()
+	for rows.Next() {
+		d := venue.UnitDecision{ReviewState: venue.ReviewStateRejected}
+		var written, forPerson bool
+		var target []byte
+		if err := rows.Scan(&d.ItemName, &d.Variant, &d.Revision, &written, &forPerson, &target); err != nil {
+			return nil, fmt.Errorf("scan a rejected translation: %w", err)
+		}
+		key, err := model.ParseEditionKey(d.Variant)
+		if err != nil || len(target) == 0 {
+			continue // it names no language, or the text has no translation
+		}
+		now, err := UnmarshalTargetJSON(target)
+		if err != nil {
+			return nil, fmt.Errorf("read a rejected translation of %s into %s: %w", d.ItemName, d.Variant, err)
+		}
+		if platstore.RejectsTranslation(d, key, now.Runs, written) {
+			tallies = platstore.AddRejected(tallies, d.ItemName, d.Variant, forPerson)
+		}
+	}
+	return tallies, rows.Err()
 }
 
 // decidedByReviewer is the stored decision d as a review compares its own with

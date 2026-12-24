@@ -182,16 +182,18 @@ the kapi process environment:
   they refuse to run. They also refuse a flag they do not take, and `--help`
   prints their help without starting a daemon.
 - `KAPI_CONFIG_DIR`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` → throwaway dirs, so kapi
-  can't read the developer's `~/.config/kapi`, plugins, or caches.
-- `KAPI_SERVER_CONFIG_DIR` → a throwaway dir. It holds the server sign-in
-  (`auth.json`), which `KAPI_CONFIG_DIR` does **not** move, so an in-repo kapi
-  without it signs in to the server as the developer.
+  can't read the developer's `~/.config/kapi`, plugins, or caches. A set
+  `KAPI_CONFIG_DIR` is the whole configuration: the server sign-in lies beneath
+  it, no other settings file is read, and provider keys and server tokens get a
+  keychain name of their own (`core/keychain`), so an isolated `kapi auth login`
+  or `logout` leaves the developer's sign-in alone.
+- `KAPI_SERVER_CONFIG_DIR` → a throwaway dir. It names the place of the server
+  sign-in (`auth.json`) and **wins over `KAPI_CONFIG_DIR`**, so a developer's
+  exported value would otherwise stay in force.
 - `KAPI_SERVER_TOKEN=` and `KAPI_SERVER_URL=` (empty). An exported token signs in
   before any file is read. `make import-dogfood-context` is the one target that
   needs a sign-in, the developer's own or a CI job's token, so it leaves the
-  `KAPI_SERVER_*` settings out of the isolation. The tokens stay in the OS
-  keychain, one entry per server for the whole machine, so never run `kapi auth
-  login` or `logout` in an isolated run against a server the developer uses.
+  `KAPI_SERVER_*` settings and `KAPI_CONFIG_DIR` out of the isolation.
 - `KAPI_DATA_DIR` → a throwaway dir. It names the data root outright and **wins
   over `XDG_DATA_HOME`**, so setting only the latter leaves a developer's
   exported `KAPI_DATA_DIR` in force. The root holds the **workspace**

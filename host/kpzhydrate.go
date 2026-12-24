@@ -130,20 +130,21 @@ func applyTargetOverlay(b *model.Block, locale model.LocaleID, payload []byte) e
 
 // applyCurrentTargetOverlay is applyTargetOverlay for a merge that holds the
 // block it read from the file (read): it applies the overlay to dst, which may
-// be read itself, only while the overlay's source stamp names read's source as
-// read (blockstore.TargetOverlay.StaleFor). An overlay whose stamp names
-// another source is a translation of a source that has changed since, and one
-// with no stamp was written by an earlier kapi: dst is left as it is and the
-// result says which, for the merge to count.
+// be read itself, only while the overlay is a translation of read's source as
+// read, and with the codes that source has now (blockstore.TargetOverlay.For).
+// Any other overlay is a translation of a source that has changed since, and
+// one with no stamp was written by an earlier kapi: dst is left as it is and
+// the result says which, for the merge to count.
 func applyCurrentTargetOverlay(read, dst *model.Block, locale model.LocaleID, payload []byte) (overlayStaleness, error) {
 	p, err := decodeTargetOverlay(read, locale, payload)
 	if err != nil {
 		return overlayCurrent, err
 	}
-	switch {
-	case p.Unstamped():
+	if p.Unstamped() {
 		return overlayUnstamped, nil
-	case p.StaleFor(read):
+	}
+	p, current := p.For(read, locale)
+	if !current {
 		return overlayStale, nil
 	}
 	setTargetOverlay(dst, locale, p)

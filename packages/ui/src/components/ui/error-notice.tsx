@@ -61,6 +61,9 @@ export function ErrorNotice({
   return (
     <div
       role="alert"
+      // The reason can name a file or quote a text, and a host can draw this
+      // outside its pages.
+      data-sensitive=""
       data-slot="error-notice"
       data-variant={variant}
       className={cn(

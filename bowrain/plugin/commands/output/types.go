@@ -213,6 +213,9 @@ type PullOutput struct {
 	// file, block, language, rule and reason. None was written and none fails
 	// the pull.
 	Held []connector.UnwrittenEdition `json:"held,omitempty"`
+	// ListHeld lists each held translation in text output (--all); JSON
+	// always carries every one.
+	ListHeld bool `json:"-"`
 
 	// Level says which translations the pull wrote: "live" (the server's),
 	// "pinned" (the ones a release tag holds, with --at), "last-known" (the last pull that reached the server, when this one could
@@ -259,7 +262,7 @@ func (o PullOutput) FormatText(w io.Writer) error {
 			verb, o.ConceptsPulled, o.ConceptRelationsPulled)
 	}
 	connector.WriteUnwritten(w, o.Unwritten)
-	connector.WriteHeld(w, o.Held)
+	connector.WriteHeld(w, o.Held, o.ListHeld)
 	if len(o.GovernanceDiverged) > 0 {
 		// The detail names the differing part; the bare names are the fallback
 		// for a result that carries no detail (an older plugin over the daemon).

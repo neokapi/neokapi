@@ -501,7 +501,7 @@ func (a *App) materializeProject(ctx context.Context, out io.Writer, proj *proje
 				return written, stale, fmt.Errorf("merge: %w", serr)
 			}
 			ref := filepath.ToSlash(f.Relative)
-			held, staleHere, wrote, keptEd, merr := a.deliverEdition(ctx, fileCtx, svc, store, layout.Root, ref, locale)
+			held, staleHere, wrote, keptEd, merr := a.deliverEdition(ctx, fileCtx, svc, store, layout.Root, ref, pctx.SourceLocale, locale)
 			stale.add(ref, locale, staleHere)
 			if merr != nil {
 				return written, stale, fmt.Errorf("merge: materialize %s → %s: %w", f.Relative, locale, merr)
@@ -595,7 +595,7 @@ func (s *materializeReport) add(file string, locale model.LocaleID, e editionSta
 // had a translation to write, how many held a stale one (materializeEdition),
 // whether the file was written, and what the workspace home kept that the
 // file now holds.
-func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, store blockstore.Store, root, ref string, locale model.LocaleID) (int, editionStale, bool, *workhome.Held, error) {
+func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, store blockstore.Store, root, ref string, source, locale model.LocaleID) (int, editionStale, bool, *workhome.Held, error) {
 	edition := model.EditionKey{Locale: locale}
 	wroteAny := false
 	for attempt := 0; ; attempt++ {
@@ -603,7 +603,7 @@ func (a *App) deliverEdition(ctx, fileCtx context.Context, svc *change.Service, 
 		if err != nil {
 			return 0, editionStale{}, false, nil, fmt.Errorf("read the %s drafts of %s: %w", locale, ref, err)
 		}
-		n, stale, wrote, err := materializeEdition(fileCtx, svc, store, kept, ref, locale)
+		n, stale, wrote, err := materializeEdition(fileCtx, svc, store, kept, ref, source, locale)
 		if err != nil {
 			return 0, editionStale{}, wroteAny, nil, err
 		}
