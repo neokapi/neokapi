@@ -5,21 +5,13 @@ import "strconv"
 // spanIDs hands out inline-code ids for one block, and remembers which open a
 // close belongs to.
 //
-// The counter this replaces was incremented on every code, open and close
-// alike, so a bold span opened as `c1` closed as `c2` and nested bold+italic
-// read `c1 c2 /c3 /c4`. Nothing pairs there: the ids are positions in the
-// sequence rather than the identity of a span.
-//
-// Every other reader in the tree already pairs. Markdown and HTML both emit
-// `1 … /1` for a bold span and `2 … /2` for the link after it, which is also
-// what XLIFF means by `<pc id>` and what `core/model.pairedCodesBalanced`
-// checks: a close matches an earlier open of the same id.
-//
-// The consequence of not pairing was that `kapi apply` refused every edit to a
-// block with paired formatting, including an edit whose codes were byte-
-// identical to the source's, because the guard asks whether the result is
-// balanced and an OOXML block never was. 14 of 26 coded blocks across this
-// repo's own .docx fixtures were uneditable. See issue #2227.
+// The two halves of a span carry one id, as they do in the other readers: a
+// bold span opens as `c1` and closes as `c1`, and an italic inside it is `c2`.
+// XLIFF pairs its `<pc id>` the same way, and core/model reads the pairs by id.
+// The guard on `kapi apply` accepts an edit when each close has its open, so a
+// block whose halves do not pair takes no edit. A text edit that empties a span
+// removes the two halves with its id, so an id shared by a link's end and a bold
+// span's start would leave the part malformed.
 //
 // The zero value is ready to use.
 type spanIDs struct {
@@ -29,8 +21,9 @@ type spanIDs struct {
 	//
 	// A stack works because a close is always emitted for the innermost open
 	// span: appendClosingRuns walks the formatting flags in reverse of
-	// appendOpeningRuns, and a hyperlink close first closes any formatting
-	// opened inside it.
+	// appendOpeningRuns, and a wrapper (a hyperlink, a content control, a
+	// tracked insertion) closes the formatting that is open both where it
+	// starts and where it ends.
 	open []string
 }
 
@@ -49,10 +42,9 @@ func (s *spanIDs) openSpan() string {
 
 // closeSpan returns the id of the innermost span still open.
 //
-// A close with nothing open means the source's markup does not nest, which a
-// reader cannot repair and should not hide. It gets a fresh id, which leaves
-// the block unbalanced and lets the fidelity guard refuse an edit to it rather
-// than writing markup that closes something that was never opened.
+// A close with nothing open means the source's markup does not nest, and a
+// reader cannot repair that. The close gets a fresh id. The block is then
+// unbalanced, so the fidelity guard refuses an edit to it.
 func (s *spanIDs) closeSpan() string {
 	if len(s.open) == 0 {
 		return s.placeholder()
