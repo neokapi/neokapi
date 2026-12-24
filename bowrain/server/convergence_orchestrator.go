@@ -765,6 +765,14 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// of "running", so a reader that sees the view end sees it freed.
 	o.forgetRecycled(run.ID)
 
+	// A canceled view answered nothing: the work it read is unread again before
+	// the run ends, so a reader that sees the end sees the work, and a server
+	// that stops here leaves the view open and the work owed.
+	canceled := run.State == bstore.ConvergenceRunCanceled
+	if canceled {
+		vw.finish(context.WithoutCancel(ctx), true)
+	}
+
 	run.Standing = standing.Locales()
 	// The last write the run makes, and the one that moves it out of "running".
 	// Losing it leaves the view open, and the reconciler drives it again.
@@ -782,9 +790,11 @@ func (o *convergenceOrchestrator) driveWith(ctx context.Context, run *bstore.Con
 	// The view answered the work its last derive found current. Work still
 	// owed stays for the stream's next view, and a mark made after the last
 	// derive stays unread, so the reconciler takes the stream again for it.
-	// Held work stays for its release. A canceled view answered nothing: the
-	// work it read stays owed and unread.
-	cleared := vw.finish(context.WithoutCancel(ctx), run.State == bstore.ConvergenceRunCanceled)
+	// Held work stays for its release.
+	var cleared []bstore.WorkRow
+	if !canceled {
+		cleared = vw.finish(context.WithoutCancel(ctx), false)
+	}
 	tokens := o.takeRunTokens(run.ID) // read once, terminal state: also frees the entry
 
 	// A run whose work the platform's AI outage held announces nothing:
