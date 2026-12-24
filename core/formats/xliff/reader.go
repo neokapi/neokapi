@@ -752,6 +752,7 @@ type parsedAltTrans struct {
 	origin       string
 	source       string
 	target       string
+	lang         string       // xml:lang of the <target>, or else of the <alt-trans>; empty when neither says it
 	notes        []parsedNote // <note> children of <alt-trans>
 }
 
@@ -878,12 +879,7 @@ func (r *Reader) parseTransUnit(decoder *xml.Decoder, start xml.StartElement, fi
 				// inserted content lands outside the element.
 				targetTagStart := preOff
 				startOff := int(decoder.InputOffset())
-				for _, a := range t.Attr {
-					if a.Name.Local == "lang" && (a.Name.Space == "xml" || a.Name.Space == "http://www.w3.org/XML/1998/namespace") {
-						tu.targetLang = a.Value
-						break
-					}
-				}
+				tu.targetLang = xmlLang(t.Attr)
 				tu.targetAttrs = copyTargetAttrs(t.Attr)
 				_, closeOff := readInnerXML(decoder)
 				if content != nil && startOff >= 0 && closeOff >= startOff && closeOff <= len(content) {
@@ -1256,6 +1252,7 @@ func parseAltTrans(decoder *xml.Decoder, start xml.StartElement) parsedAltTrans 
 			at.origin = a.Value
 		}
 	}
+	at.lang = xmlLang(start.Attr)
 
 	depth := 1
 	for depth > 0 {
@@ -1271,6 +1268,9 @@ func parseAltTrans(decoder *xml.Decoder, start xml.StartElement) parsedAltTrans 
 				at.source = readInnerXMLCharData(decoder)
 				depth--
 			case "target":
+				if lang := xmlLang(t.Attr); lang != "" {
+					at.lang = lang
+				}
 				at.target = readInnerXMLCharData(decoder)
 				depth--
 			case "note":
@@ -1576,6 +1576,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		}
 
 		alt := &model.AltTranslation{
+			Locale:        model.LocaleID(at.lang),
 			Origin:        at.origin,
 			CombinedScore: at.matchQuality,
 			MatchType:     matchType,
@@ -1947,6 +1948,16 @@ func readInlineCodeContent(decoder *xml.Decoder) (data string, subTexts []string
 		}
 	}
 	return dataBuf.String(), subTexts
+}
+
+// xmlLang returns the value of the xml:lang attribute, or "".
+func xmlLang(attrs []xml.Attr) string {
+	for _, a := range attrs {
+		if a.Name.Local == "lang" && (a.Name.Space == "xml" || a.Name.Space == "http://www.w3.org/XML/1998/namespace") {
+			return a.Value
+		}
+	}
+	return ""
 }
 
 // attrVal returns the value of named attribute, or "".
