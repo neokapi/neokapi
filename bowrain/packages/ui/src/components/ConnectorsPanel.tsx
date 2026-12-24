@@ -799,7 +799,9 @@ function EmptyState({ onAdd, docsBaseUrl }: { onAdd: () => void; docsBaseUrl: st
       <span className="text-muted-foreground bg-muted flex size-12 items-center justify-center rounded-full">
         <Plug className="size-6" />
       </span>
-      <h2 className="text-foreground text-base font-medium">No connectors yet</h2>
+      <h2 className="text-foreground text-base font-medium">
+        No connectors in the projects you can view
+      </h2>
       <p className="text-muted-foreground max-w-md text-sm">
         Connect a CMS, design tool, or marketing platform to fetch its content into this project and
         publish translations back. Fetching and publishing are manual, and automations can react

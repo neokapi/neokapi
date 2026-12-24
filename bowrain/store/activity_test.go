@@ -277,14 +277,14 @@ func TestActivityStore_MatchesEveryWorkspaceKey(t *testing.T) {
 	assert.Equal(t, 2, total)
 
 	require.NoError(t, store.SetActivitySeenAt(ctx, "u", "ws-uuid-1", time.Now().Add(-time.Hour)))
-	n, err := store.CountNewActivities(ctx, "u", "ws-uuid-1", "acme")
+	n, err := store.CountNewActivities(ctx, "u", "ws-uuid-1", nil, "acme")
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
 }
 
-// ProjectIDs keeps a listing and the daily counts to a set of projects. An
-// empty set matches no row, and a row filed under no project is outside
-// every set.
+// ProjectIDs keeps a listing, the daily counts and the count of unseen rows to a
+// set of projects. An empty set matches no row, and an empty id in the set
+// matches the rows filed under no project.
 func TestActivityStore_ProjectSet(t *testing.T) {
 	store := newTestActivityStore(t)
 	ctx := t.Context()
@@ -293,6 +293,7 @@ func TestActivityStore_ProjectSet(t *testing.T) {
 			WorkspaceID: "acme", ProjectID: pid, ActorID: "u", Type: ActivityItemPushed, Summary: pid,
 		}))
 	}
+	require.NoError(t, store.SetActivitySeenAt(ctx, "u", "acme", time.Now().Add(-time.Hour)))
 	since := time.Now().Add(-time.Hour)
 	for _, tc := range []struct {
 		name string
@@ -302,6 +303,8 @@ func TestActivityStore_ProjectSet(t *testing.T) {
 		{"unrestricted", nil, 3},
 		{"one project", []string{"a"}, 1},
 		{"two projects", []string{"a", "b"}, 2},
+		{"one project and no project", []string{"a", ""}, 2},
+		{"no project", []string{""}, 1},
 		{"empty set", []string{}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -316,6 +319,10 @@ func TestActivityStore_ProjectSet(t *testing.T) {
 				total += c.Count
 			}
 			assert.Equal(t, tc.want, total)
+
+			unseen, err := store.CountNewActivities(ctx, "u", "acme", tc.set)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, unseen)
 		})
 	}
 }

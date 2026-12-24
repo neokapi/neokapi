@@ -14,7 +14,9 @@ import (
 type JobStore interface {
 	CreateJob(ctx context.Context, job *TranslationJob) error
 	GetJob(ctx context.Context, id string) (*TranslationJob, error)
-	ListJobs(ctx context.Context, workspaceSlug string, limit int) ([]*TranslationJob, error)
+	// ListJobs lists a workspace's jobs, newest first. A non-nil projectIDs
+	// lists only the jobs of these projects.
+	ListJobs(ctx context.Context, workspaceSlug string, projectIDs []string, limit int) ([]*TranslationJob, error)
 	// UpdateJobProgress records translation progress. Guarded by the claim
 	// epoch (status 'processing' AND claim_epoch == epoch) so a stale worker
 	// can neither regress the fresh owner's progress nor falsely refresh its
@@ -506,7 +508,7 @@ func (s *jobStore) GetJob(ctx context.Context, id string) (*TranslationJob, erro
 	return scanJob(row)
 }
 
-func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, limit int) ([]*TranslationJob, error) {
+func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, projectIDs []string, limit int) ([]*TranslationJob, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -515,9 +517,9 @@ func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, limit int
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
 				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only
 		 FROM translation_jobs
-		 WHERE workspace_slug = $1
+		 WHERE workspace_slug = $1 AND ($2::text[] IS NULL OR project_id = ANY($2))
 		 ORDER BY created_at DESC
-		 LIMIT $2`, workspaceSlug, limit)
+		 LIMIT $3`, workspaceSlug, projectIDs, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list jobs: %w", err)
 	}

@@ -265,18 +265,19 @@ func jobInRequestWorkspace(c *echo.Context, job *jobs.TranslationJob) bool {
 	return ws != "" && job != nil && job.WorkspaceSlug == ws
 }
 
-// HandleListJobs lists recent jobs for a workspace.
+// HandleListJobs lists a workspace's recent jobs in the projects the caller may
+// view.
 // GET /api/v1/:ws/jobs
 func (s *Server) HandleListJobs(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
 	if s.JobStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "job system not configured"})
 	}
 
-	ws := c.Param("ws")
-	jobList, err := s.JobStore.ListJobs(c.Request().Context(), ws, 50)
+	listed, err := s.listInView(c)
+	if err != nil {
+		return err
+	}
+	jobList, err := s.JobStore.ListJobs(c.Request().Context(), c.Param("ws"), listed.projects, 50)
 	if err != nil {
 		return serverErr(c, err)
 	}

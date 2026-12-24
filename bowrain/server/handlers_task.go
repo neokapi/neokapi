@@ -54,7 +54,6 @@ func taskAssigneeParam(c *echo.Context) (assignee string, ok bool) {
 func taskQueryFromRequest(c *echo.Context, ws, assignee string) bstore.TaskQuery {
 	return bstore.TaskQuery{
 		WorkspaceID: ws,
-		ProjectID:   c.QueryParam("project_id"),
 		AssigneeID:  assignee,
 		Status:      c.QueryParam("status"),
 		Statuses:    csvParam(c, "statuses"),
@@ -64,9 +63,12 @@ func taskQueryFromRequest(c *echo.Context, ws, assignee string) bstore.TaskQuery
 	}
 }
 
-// HandleListTasks returns tasks for a workspace, optionally filtered.
+// HandleListTasks returns a workspace's tasks in the projects the caller may
+// view, optionally filtered. Tasks of no project are listed to a caller who may
+// view the workspace.
 func (s *Server) HandleListTasks(c *echo.Context) error {
-	if err := s.requireNamedProject(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
+	projects, err := s.projectsOfList(c)
+	if err != nil {
 		return err
 	}
 	// The same bstore.TaskResult the live path returns, so an unconfigured
@@ -85,6 +87,7 @@ func (s *Server) HandleListTasks(c *echo.Context) error {
 	}
 
 	q := taskQueryFromRequest(c, ws, assignee)
+	q.ProjectIDs = projects
 	q.Cursor = c.QueryParam("cursor")
 	q.Limit, _ = pageParams(c, 0, maxListPageSize)
 
@@ -106,7 +109,8 @@ func (s *Server) HandleListTasks(c *echo.Context) error {
 // so they read this rather than tallying the rows in hand.
 // GET /api/v1/:ws/tasks/counts
 func (s *Server) HandleGetTaskCounts(c *echo.Context) error {
-	if err := s.requireNamedProject(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
+	projects, err := s.projectsOfList(c)
+	if err != nil {
 		return err
 	}
 	empty := &bstore.TaskCounts{ByStatus: map[string]int{}}
@@ -119,7 +123,9 @@ func (s *Server) HandleGetTaskCounts(c *echo.Context) error {
 		return c.JSON(http.StatusOK, empty)
 	}
 
-	counts, err := s.TaskStore.Counts(c.Request().Context(), taskQueryFromRequest(c, taskWorkspaceID(c), assignee))
+	q := taskQueryFromRequest(c, taskWorkspaceID(c), assignee)
+	q.ProjectIDs = projects
+	counts, err := s.TaskStore.Counts(c.Request().Context(), q)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -158,6 +164,10 @@ func (s *Server) HandleCreateTask(c *echo.Context) error {
 	// The project is one of the request's workspace where the caller manages
 	// who does the work.
 	if err := s.requireNamedProject(c, req.ProjectID, platauth.PermManageMembers); err != nil {
+		return err
+	}
+
+	if err := s.requireAssignee(c, req.AssigneeID, req.ProjectID); err != nil {
 		return err
 	}
 
@@ -225,6 +235,26 @@ func (s *Server) requireTaskManagement(c *echo.Context, task *bstore.Task) error
 	return s.requireLandingPermission(c, task.ProjectID, platauth.PermManageMembers)
 }
 
+// requireAssignee checks who a task of the project is given to: nobody, or a
+// member who may view the project's content. For anybody else it answers 422
+// with one text, whether or not the id names an account.
+func (s *Server) requireAssignee(c *echo.Context, assigneeID, projectID string) error {
+	if assigneeID == "" {
+		return nil
+	}
+	ok, err := s.memberMayView(c.Request().Context(), assigneeID, projectID)
+	if err != nil {
+		return permissionsUnavailable(c, err)
+	}
+	if !ok {
+		_ = c.JSON(http.StatusUnprocessableEntity, ErrorResponse{
+			Error: "the assignee is not a member who may view this project",
+		})
+		return errAnswered
+	}
+	return nil
+}
+
 // assignedToCaller reports whether the task is assigned to the signed-in user.
 func assignedToCaller(c *echo.Context, task *bstore.Task) bool {
 	userID, _ := c.Get("user_id").(string)
@@ -272,6 +302,12 @@ func (s *Server) HandleUpdateTask(c *echo.Context) error {
 	reassigns := req.AssigneeID != nil && *req.AssigneeID != task.AssigneeID
 	if reassigns || !assignedToCaller(c, task) {
 		if err := s.requireTaskManagement(c, task); err != nil {
+			return err
+		}
+	}
+
+	if reassigns {
+		if err := s.requireAssignee(c, *req.AssigneeID, task.ProjectID); err != nil {
 			return err
 		}
 	}
@@ -344,6 +380,9 @@ func (s *Server) HandleAssignTask(c *echo.Context) error {
 		return err
 	}
 	if err := s.requireTaskManagement(c, task); err != nil {
+		return err
+	}
+	if err := s.requireAssignee(c, req.AssigneeID, task.ProjectID); err != nil {
 		return err
 	}
 	if err := s.TaskStore.Assign(c.Request().Context(), task.WorkspaceID, task.ID, req.AssigneeID); err != nil {

@@ -3129,7 +3129,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 			// source runs share rPr. Fixtures 1421-line-break.docx and
 			// br.docx both show `<w:r><w:br/></w:r><w:r><w:br/></w:r>`
 			// for two adjacent standalone brs.
-			if r.Ph.Type == TypeRawRunMarkup && inRunNoText {
+			if r.Ph.Type == TypeRawRunMarkup && r.Ph.SubType != SubTypeSymbol && inRunNoText {
 				buf.WriteString(r.Ph.Data)
 				continue
 			}
@@ -3713,6 +3713,10 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				// rPr-equality guard applies: the text fuses only when
 				// its effectiveRPr matches the open run's rPr
 				// (inRunNoTextRPr || sourceRPr).
+				if r.Ph.SubType == SubTypeSymbol {
+					buf.WriteString(`<w:r>` + r.Ph.Data + `</w:r>`)
+					continue
+				}
 				if r.Ph.SubType == SubTypeCR &&
 					runIdx+1 < len(runs) && runs[runIdx+1].Text != nil &&
 					!textSrcStart(textRunIdx+1) {

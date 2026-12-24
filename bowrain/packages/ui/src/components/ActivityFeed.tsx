@@ -70,7 +70,7 @@ export function ActivityFeed({
   if (activities.length === 0) {
     return (
       <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
-        No activities yet
+        No activity in the projects you can view
       </div>
     );
   }

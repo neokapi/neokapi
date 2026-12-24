@@ -728,10 +728,10 @@ describe("ActivityIndicator", () => {
     expect(screen.getByTitle("Recent activity")).toBeInTheDocument();
   });
 
-  it("shows 'No recent activity' when opened with empty list", async () => {
+  it("says what an empty list covers when opened", async () => {
     render(<ActivityIndicator activities={[]} />);
     await userEvent.click(screen.getByTitle("Recent activity"));
-    expect(screen.getByText("No recent activity")).toBeInTheDocument();
+    expect(screen.getByText("No recent activity in the projects you can view")).toBeInTheDocument();
   });
 
   it("renders activity items when opened", async () => {

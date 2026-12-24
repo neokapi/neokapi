@@ -24,15 +24,17 @@ var containerSkipFormats = map[string]bool{
 	"pdf": true, "archive": true, "mo": true,
 }
 
-// runContainer localizes an archive (ZIP/TAR/TAR.GZ) as a namespace of inner
-// documents (AD-026 §6). It streams the container — never loading the whole
-// archive into memory — visiting one entry at a time: each eligible entry is run
-// as its own file (normal reader/writer with skeleton round-trip, so a DOCX/EPUB
-// inside the archive round-trips faithfully) and spliced into the output as it is
-// produced; every other entry is copied through. An entry that cannot be read is
-// copied through with a warning, or fails the run under FailOnUnknown; any other
-// failure of an entry fails the run. The output is staged beside
-// the destination and committed through the file home a flow commits through.
+// runContainer runs a tool over the documents inside an archive (ZIP, TAR or
+// TAR.GZ) and writes the archive with the results in their places. It reads one
+// entry at a time and never loads the whole archive into memory. Each eligible
+// entry runs as a file of its own, with its reader, writer and skeleton, so a
+// Word file in the archive round-trips as it does on disk. Every other entry is
+// copied through.
+//
+// An entry that cannot be read is copied through with a warning, or fails the
+// run under FailOnUnknown. Any other failure of an entry fails the run. The
+// output is staged beside the destination and commits through the file home, as
+// a flow's output does.
 func (a *App) runContainer(ctx context.Context, cfg ToolRunConfig, inputPath, outputPath string, progress progressGroup) error {
 	runner := flow.NewFileRunner(flow.FileRunnerConfig{
 		FormatReg:       a.FormatReg,
@@ -66,6 +68,10 @@ func (a *App) runContainer(ctx context.Context, cfg ToolRunConfig, inputPath, ou
 				return nil, false, rerr
 			}
 			out, eerr := a.runContainerEntry(ctx, cfg, runner, fmtName, container.Entry{Name: name, Data: content})
+			if err := ctx.Err(); err != nil {
+				// A read that the cancelled run cut short says nothing of the entry.
+				return nil, false, err
+			}
 			if eerr != nil {
 				// An entry kapi cannot read is skipped as a file is. A tool that
 				// failed, or an entry kapi read and could not write, fails the run.
@@ -110,11 +116,10 @@ func (a *App) runContainerEntry(ctx context.Context, cfg ToolRunConfig, runner *
 	return out.Bytes(), nil
 }
 
-// containerEntryFormat decides, by extension alone (no content read, so an
-// untouched entry is never loaded), whether the container binding should process
-// an entry: it must have both a reader and a writer, not be a bilingual
-// interchange format (those belong to extract/merge, not in-place rewriting),
-// and not be a binary asset or nested container.
+// containerEntryFormat decides whether the container binding processes an entry.
+// It goes by the extension alone, so an untouched entry is never loaded. The
+// format must have a reader and a writer. A bilingual interchange format belongs
+// to extract and merge, and binary assets and nested containers are copied.
 func (a *App) containerEntryFormat(name string) (string, bool) {
 	ext := filepath.Ext(name)
 	if ext == "" {
