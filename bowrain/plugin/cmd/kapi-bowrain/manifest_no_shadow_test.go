@@ -111,6 +111,33 @@ func TestPluginHintMatchesManifestVerbs(t *testing.T) {
 	assert.Contains(t, groups, hint.RecipeKey)
 }
 
+// kapi dispatches the manifest's commands and contribution handlers to the
+// `command` subtree, so each of them must be a command there. kapi's own verbs
+// stay in kapi: a copy here would be reachable by nobody.
+func TestCommandSubtreeServesTheManifest(t *testing.T) {
+	data, err := os.ReadFile("manifest.json")
+	require.NoError(t, err)
+	m, err := manifest.Parse(data)
+	require.NoError(t, err)
+
+	subtree, _, err := rootCmd.Find([]string{"command"})
+	require.NoError(t, err)
+	served := map[string]bool{}
+	for _, c := range subtree.Commands() {
+		served[c.Name()] = true
+	}
+	for _, c := range m.Capabilities.Commands {
+		assert.True(t, served[c.Name], "manifest command %q has no handler", c.Name)
+	}
+	for _, cc := range m.Capabilities.CommandContributions {
+		assert.True(t, served[cc.Handler], "contribution handler %q is no command", cc.Handler)
+	}
+	for _, name := range []string{"run", "extract", "merge", "flows", "tools", "formats", "terms", "memory"} {
+		assert.False(t, served[name], "%q is kapi's own command", name)
+		assert.Error(t, subtree.ValidateArgs([]string{name}), "an unknown command must be refused")
+	}
+}
+
 // The manifest declares, for server-up, exactly the flags a server run
 // reads: kapi up forwards a server run those and refuses every other flag
 // before it dispatches.

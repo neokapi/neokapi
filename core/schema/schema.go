@@ -388,8 +388,8 @@ type ConditionalOptions struct {
 }
 
 // PathAnnotation describes a property that references a file path or named resource.
-// Used by the resource resolver to resolve URI prefixes (tm:, terms:, srx:) and
-// relative paths, and by the UI to render ResourcePicker widgets.
+// The resource resolver reads it to resolve URI prefixes (memory:, terms:, srx:)
+// and relative paths.
 type PathAnnotation struct {
 	// Type is "file" or "directory".
 	Type string `json:"type,omitempty"`

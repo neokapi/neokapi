@@ -38,7 +38,6 @@ COPY packages/context-explorer/package.json packages/context-explorer/
 COPY packages/contract-types/package.json packages/contract-types/
 COPY packages/editor-grid/package.json packages/editor-grid/
 COPY packages/editor/package.json packages/editor/
-COPY packages/review/package.json packages/review/
 COPY packages/kapi-format/package.json packages/kapi-format/
 COPY packages/i18n-react/package.json packages/i18n-react/
 COPY packages/status-views/package.json packages/status-views/
@@ -59,7 +58,6 @@ COPY packages/context-explorer/ packages/context-explorer/
 COPY packages/contract-types/ packages/contract-types/
 COPY packages/editor-grid/ packages/editor-grid/
 COPY packages/editor/ packages/editor/
-COPY packages/review/ packages/review/
 COPY packages/kapi-format/ packages/kapi-format/
 COPY packages/i18n-react/ packages/i18n-react/
 COPY packages/status-views/ packages/status-views/

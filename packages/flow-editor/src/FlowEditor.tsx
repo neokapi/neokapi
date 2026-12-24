@@ -70,8 +70,8 @@ import { RunInspectorPanel } from "./RunInspectorPanel";
 import { EndpointInspectorPanel } from "./EndpointInspectorPanel";
 import { computeNodeStats } from "./traceTypes";
 import { useRootColorMode } from "./useRootColorMode";
-// (PartInspector and TraceTimeline remain exported from the package for hosts
-// that render trace data outside the editor; in-editor, the run data lives ON
+// (PartInspector remains exported from the package for hosts that render trace
+// data outside the editor; in-editor, the run data lives ON
 // the graph — node duration/part badges, edge traversal counts — plus the
 // RunInspectorPanel.)
 import {

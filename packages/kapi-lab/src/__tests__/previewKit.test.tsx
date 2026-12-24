@@ -10,7 +10,6 @@ import {
 } from "@neokapi/ui-primitives/preview";
 import { FormatPreview } from "@neokapi/ui-primitives/preview";
 import { DocumentViewer } from "@neokapi/ui-primitives/preview";
-import { FileBrowser } from "@neokapi/ui-primitives/preview";
 import type { ContentNode, ContentTree, OverlayView, Run } from "@neokapi/ui-primitives/preview";
 
 // ── Fixtures (mirror real `kapi inspect` shapes) ─────────────────────────────
@@ -308,24 +307,5 @@ describe("DocumentViewer", () => {
     render(<DocumentViewer tree={mdTree} filename="guide.md" />);
     // The Side select shows "Source" by default (trigger + hidden native select).
     expect(screen.getAllByText("Source").length).toBeGreaterThan(0);
-  });
-});
-
-describe("FileBrowser", () => {
-  it("renders many mixed files with a view toggle", () => {
-    render(
-      <FileBrowser
-        files={[
-          { filename: "guide.md", tree: mdTree },
-          { filename: "messages.json", tree: jsonTree },
-        ]}
-      />,
-    );
-    expect(screen.getAllByText("guide.md").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("messages.json").length).toBeGreaterThan(0);
-    expect(screen.getByText("2 files")).toBeTruthy();
-    // ToggleGroup (type="single") renders its items as radios.
-    expect(screen.getByRole("radio", { name: /list view/i })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: /grid view/i })).toBeTruthy();
   });
 });

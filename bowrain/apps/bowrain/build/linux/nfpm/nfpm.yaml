@@ -3,26 +3,29 @@
 #
 # The lines below are called `modelines`. See `:help modeline`
 
-name: ""
+name: "bowrain-desktop"
 arch: ${GOARCH}
 platform: "linux"
 version: "0.1.0"
 section: "default"
 priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "My Product Description"
-vendor: "My Company"
-homepage: "https://wails.io"
-license: "MIT"
+description: |
+  Bowrain: Your content, in context.
+  Every question, finding and translation, on the page it belongs to. Decide
+  once, and your team and its agents work from it.
+vendor: "neokapi"
+homepage: "https://github.com/neokapi/neokapi"
+license: "AGPL-3.0"
 release: "1"
 
 contents:
-  - src: "./bin/"
-    dst: "/usr/local/bin/"
+  - src: "./bin/Bowrain"
+    dst: "/usr/local/bin/Bowrain"
   - src: "./build/appicon.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/.png"
-  - src: "./build/linux/.desktop"
-    dst: "/usr/share/applications/.desktop"
+    dst: "/usr/share/icons/hicolor/128x128/apps/Bowrain.png"
+  - src: "./build/linux/Bowrain.desktop"
+    dst: "/usr/share/applications/Bowrain.desktop"
 
 # Default dependencies for Debian 13/Ubuntu 24.04+ with WebKitGTK 6.0 (GTK4)
 depends:
@@ -42,13 +45,6 @@ overrides:
     depends:
       - gtk4
       - webkitgtk-6.0
-
-# scripts section to ensure desktop database is updated after install
-scripts:
-  postinstall: "./build/linux/nfpm/scripts/postinstall.sh"
-  # You can also add preremove, postremove if needed
-  # preremove: "./build/linux/nfpm/scripts/preremove.sh"
-  # postremove: "./build/linux/nfpm/scripts/postremove.sh"
 
 # replaces:
 #   - foobar

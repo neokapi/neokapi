@@ -157,13 +157,9 @@ SURFACES = [
     Surface("bowrain", "bowrain/apps/*/build/config.yml", "comments", yaml_text("comments")),
     Surface("bowrain", "bowrain/apps/*/build/windows/info.json", "Comments", json_at("info", "*", "Comments")),
     Surface("bowrain", "bowrain/apps/*/build/darwin/Info*.plist", "CFBundleGetInfoString", info_plist),
-    # Bowrain's sign-in page and the header of every email.
-    Surface(
-        "bowrain",
-        "bowrain/packages/app/src/auth/LoginPage.tsx",
-        "CardDescription",
-        pattern(r"<CardDescription>(.*?)</CardDescription>"),
-    ),
+    Surface("bowrain", "bowrain/apps/*/build/linux/nfpm/nfpm.yaml", "description", yaml_text("description")),
+    Surface("bowrain", "bowrain/apps/*/build/linux/Taskfile.yml", "COMMENT", yaml_text("COMMENT")),
+    # The header of every email.
     Surface(
         "bowrain", "bowrain/emails/src/*.tsx", "header tagline", pattern(r"<Text style=\{tagline\}>(.*?)</Text>")
     ),

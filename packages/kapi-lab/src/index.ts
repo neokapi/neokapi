@@ -3,8 +3,8 @@
 // imports. Hosts boot the kapi WASM via @neokapi/kapi-playground and feed the
 // resulting ContentTree / FlowTrace data into these components.
 //
-// The shared preview kit (DocumentViewer, FormatPreview, FileBrowser,
-// BlockInspector, CodeView, renderDoc, the ContentTree / FlowTrace types, …)
+// The shared preview kit (DocumentViewer, FormatPreview, BlockInspector,
+// CodeView, renderDoc, the ContentTree / FlowTrace types, …)
 // lives in @neokapi/ui-primitives/preview — import it from there directly. This
 // module exports only kapi-lab's own runtime + explorer surface.
 
@@ -66,8 +66,6 @@ export { KBF_SAMPLES, kbfSampleById, kbfText, ANNOTATIONS_KBFL } from "./kbfFixt
 export type { KbfSample } from "./kbfFixtures";
 export { SCRIPT_EXAMPLES, SCRIPT_API_DTS } from "./scriptApi";
 export type { ScriptExample } from "./scriptApi";
-export { default as BlockResults } from "./BlockResults";
-export type { BlockResultsProps } from "./BlockResults";
 export { default as FileSource } from "./FileSource";
 export type { FileSourceValue } from "./FileSource";
 

@@ -219,8 +219,7 @@ the edit loop: the edition editor, and the sender that commits a change set and
 handles a rejection for a stale revision or a gate. A host supplies the data
 through a port with required reads and optional actions, the same pattern that
 `@neokapi/project-screens` uses. So every surface that edits a document draws
-the same editor over its own transport. The review queue builds on it in
-`@neokapi/review` ([the review model](context-centric-review.md)).
+the same editor over its own transport.
 
 ### Edit path and round-trip {#edit-path-and-round-trip}
 

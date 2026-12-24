@@ -1,9 +1,9 @@
 ---
 sidebar_position: 5
 title: "Review model: shared rendering"
-description: "The React packages that render the review model: one card per layer in @neokapi/ui-primitives, the parts each review shell renders itself, and the @neokapi/review queue package with its DOM-free rules entry."
+description: "The React packages that render the review model: one card per layer in @neokapi/ui-primitives, and the parts each review shell renders itself."
 architecture: ../../architecture/surfaces/context-centric-review.md
-keywords: [review model, review cards, PointCard, LayerCard, "@neokapi/review", "@neokapi/ui-primitives", implementation note]
+keywords: [review model, review cards, PointCard, LayerCard, "@neokapi/ui-primitives", implementation note]
 ---
 
 # Review model: shared rendering
@@ -36,10 +36,3 @@ When a checkout or a server leaves a row empty, the card draws its empty state. 
 then looks the same on either surface. The cards define the origin kinds, the
 decision states, the tone of a finding and the neutral chip for a term rule, in
 one place.
-
-The review queue around the cards is `@neokapi/review` (`packages/review`). It
-is built on the editor package `@neokapi/editor` ([the visual editor data
-model](../../architecture/surfaces/visual-editor.md)). The rules for verdicts,
-blockers, grouping and navigation are in the `@neokapi/review/model` entry. That
-entry imports no React, so a client without a DOM can apply the same rules to
-the same model.

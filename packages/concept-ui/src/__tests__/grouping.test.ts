@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   RELATION_COLLAPSE_THRESHOLD,
-  deriveMarketsFromTerms,
   groupRelations,
   shouldCollapse,
   termsByLocale,
-  termsByMarket,
 } from "../grouping";
-import type { Market, Relation, Term } from "../types";
+import type { Relation, Term } from "../types";
 
 const rel = (id: string, sourceId: string, targetId: string, type: Relation["type"]): Relation => ({
   id,
@@ -16,11 +14,10 @@ const rel = (id: string, sourceId: string, targetId: string, type: Relation["typ
   type,
 });
 
-const term = (text: string, locale: string, status: Term["status"], market?: string): Term => ({
+const term = (text: string, locale: string, status: Term["status"]): Term => ({
   text,
   locale,
   status,
-  ...(market ? { validity: { tags: { market } } } : {}),
 });
 
 describe("groupRelations", () => {
@@ -71,46 +68,5 @@ describe("termsByLocale", () => {
     ]);
     expect(groups.map((g) => g.locale)).toEqual(["en-US", "de-DE"]);
     expect(groups[0].terms).toHaveLength(2);
-  });
-});
-
-describe("termsByMarket", () => {
-  const markets: Market[] = [
-    { id: "dach", name: "DACH", locales: ["de-DE", "de-AT"] },
-    { id: "us", name: "United States", locales: ["en-US"] },
-  ];
-
-  it("groups by covering market and trails uncovered locales", () => {
-    const groups = termsByMarket(
-      [
-        term("Kasse", "de-DE", "preferred"),
-        term("Checkout", "en-US", "preferred"),
-        term("Caisse", "fr-CA", "approved"),
-      ],
-      markets,
-    );
-    expect(groups.map((g) => g.name)).toEqual(["DACH", "United States", "Other locales"]);
-    expect(groups[2].market).toBeNull();
-    expect(groups[2].locales[0].locale).toBe("fr-CA");
-  });
-
-  it("skips markets with no matching terms", () => {
-    const groups = termsByMarket([term("Checkout", "en-US", "preferred")], markets);
-    expect(groups.map((g) => g.name)).toEqual(["United States"]);
-  });
-});
-
-describe("deriveMarketsFromTerms", () => {
-  it("synthesises markets from the market validity tag", () => {
-    const markets = deriveMarketsFromTerms([
-      term("Kasse", "de-DE", "preferred", "dach"),
-      term("Kassa", "de-AT", "approved", "dach"),
-      term("Paiement", "fr-FR", "approved", "france"),
-      term("Checkout", "en-US", "preferred"), // untagged → ignored
-    ]);
-    expect(markets).toEqual([
-      { name: "dach", locales: ["de-DE", "de-AT"] },
-      { name: "france", locales: ["fr-FR"] },
-    ]);
   });
 });

@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StreamBadge } from "../components/StreamBadge";
 import { StreamDiffView } from "../components/StreamDiffView";
 import { StreamCreateDialog } from "../components/StreamCreateDialog";
 import { StreamEditDialog } from "../components/StreamEditDialog";
@@ -61,60 +60,6 @@ function makeMergeResult(overrides: Partial<StreamMergeResult> = {}): StreamMerg
     ...overrides,
   };
 }
-
-// ---------------------------------------------------------------------------
-// StreamBadge
-// ---------------------------------------------------------------------------
-
-describe("StreamBadge", () => {
-  it("renders the stream name", () => {
-    render(<StreamBadge stream={makeStream({ name: "my-stream" })} />);
-    expect(screen.getByText("my-stream")).toBeInTheDocument();
-  });
-
-  it("compact mode shows shorter layout", () => {
-    const { container } = render(
-      <StreamBadge stream={makeStream({ name: "my-stream" })} compact />,
-    );
-    // Compact uses text-xs and a 1.5px dot; non-compact uses a border wrapper.
-    // In compact mode there should be no border wrapper element.
-    const outerSpan = container.firstElementChild as HTMLElement;
-    expect(outerSpan.className).toContain("text-xs");
-    expect(outerSpan.className).toContain("text-muted-foreground");
-    // The dot in compact mode is h-1.5 w-1.5
-    const dot = outerSpan.querySelector("span.rounded-full");
-    expect(dot?.className).toContain("h-1.5");
-  });
-
-  it("shows title attribute with name and visibility in compact mode", () => {
-    const { container } = render(
-      <StreamBadge stream={makeStream({ name: "dev", visibility: "public" })} compact />,
-    );
-    const outerSpan = container.firstElementChild as HTMLElement;
-    expect(outerSpan.getAttribute("title")).toBe("dev (public)");
-  });
-
-  it("shows lock indicator when stream is locked", () => {
-    const { container } = render(
-      <StreamBadge stream={makeStream({ name: "locked-one", locked: true })} />,
-    );
-    const outerSpan = container.firstElementChild as HTMLElement;
-    // Should contain a lock icon (amber color).
-    const lockIcon = outerSpan.querySelector(".text-warning-ink");
-    expect(lockIcon).toBeTruthy();
-  });
-
-  it("shows locked in title when compact and locked", () => {
-    const { container } = render(
-      <StreamBadge
-        stream={makeStream({ name: "dev", visibility: "public", locked: true })}
-        compact
-      />,
-    );
-    const outerSpan = container.firstElementChild as HTMLElement;
-    expect(outerSpan.getAttribute("title")).toContain("locked");
-  });
-});
 
 // ---------------------------------------------------------------------------
 // StreamDiffView
