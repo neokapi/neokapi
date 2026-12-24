@@ -2,7 +2,7 @@
 title: Developer
 sidebar_label: Overview
 slug: /developer
-description: How the Developer section is organized. Self-hosting, Bowrain's architecture, its implementation detail, and how to work on it.
+description: How the pages for developers are organized. Self-hosting, Bowrain's architecture, its implementation detail, and how to work on it.
 ---
 
 # Developer
@@ -31,15 +31,14 @@ server must do: they link to them and describe only how Bowrain is built.
 | Publish a translation bundle | [Delivery](/developer/architecture/delivery) | [Publication](/developer/delivery) |
 | Build a client | [Application shells](/developer/app-shells) | [Adapters and sessions](/developer/clients) |
 
-## The groups {#the-groups}
+## Where the pages are {#the-groups}
 
 - **Self-hosting**: run your own Bowrain, from the
   [overview](/server/overview) to [configuration](/server/configuration).
-- **Architecture**: start with [System architecture](/developer/architecture),
-  then one page per subsystem. Each ends with a list of its implementation
-  pages.
-- **Implementation**: the detail behind each subsystem, such as the
-  [Server API](/developer/server) or the [Content Store](/developer/content-store).
-  Each names the architecture page it serves.
+- **Architecture**, which has a menu of its own: start with
+  [System architecture](/developer/architecture), then one page per subsystem.
+  The menu lists a subsystem's implementation pages under it, such as the
+  [Server API](/developer/server) or the
+  [Content Store](/developer/content-store).
 - **Working on Bowrain**: [local development](/developer/local-development)
   and the [release process](/developer/release).

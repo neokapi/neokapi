@@ -1,7 +1,7 @@
 ---
 sidebar_position: 16
 id: writer-edit-capabilities
-title: "Note: Edit capabilities of the built-in writers"
+title: "Edit capabilities of the built-in writers"
 description: What the HTML, Markdown and XML writers write and reject for set_attribute and mark, how the operations matrix tests each declaration, the kept-content cells, and where the JSON, YAML and ARB writers add and remove a block.
 keywords: [AttrWriter, CodeSynthesizer, StructureEditor, ContentKeeper, operations matrix, set_attribute, insert_block, delete_block, implementation note]
 architecture:

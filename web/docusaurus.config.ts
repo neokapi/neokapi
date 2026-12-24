@@ -4,6 +4,7 @@ import type * as Preset from "@docusaurus/preset-classic";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { sidebarItemsGenerator } from "./plugins/architecture-sidebar";
 
 // Read-only git, returning "" outside a checkout so every caller below has a
 // plain string to work with.
@@ -348,6 +349,20 @@ const config: Config = {
             "/skill-eval",
           ].map((from) => ({ from, to: "/format-maturity" })),
           { from: "/ml-benchmark", to: "/models" },
+          // An area is a part of the overview, which lists its decisions.
+          ...[
+            "foundations",
+            "engine",
+            "context",
+            "surfaces",
+            "multilingual",
+            "assurance",
+            "server",
+          ].map((area) => ({
+            from: [`/contribute/architecture/${area}`, `/contribute/implementation/${area}`],
+            to: "/contribute/architecture/index",
+          })),
+          { from: "/contribute/implementation/repo", to: "/contribute/implementation/index" },
           {
             from: "/contribute/architecture/025-klf-package",
             to: "/contribute/architecture/multilingual/content-packages",
@@ -1319,6 +1334,7 @@ const config: Config = {
           // (src/pages/index.tsx) sits at the site root /.
           routeBasePath: "/",
           sidebarPath: "./sidebars.ts",
+          sidebarItemsGenerator,
           editUrl: "https://github.com/neokapi/neokapi/tree/main/web/",
         },
         blog: false,
@@ -1366,9 +1382,9 @@ const config: Config = {
       items: [
         // IA: Kapi is the product (getting started + CLI + Desktop + recipes +
         // projects); Framework is the engine (an Overview, then concepts +
-        // extending + architecture + notes); Reference holds the
-        // generated/interactive references + MCP; Toolbox holds the CLI utilities
-        // and neokapi-i18n.
+        // extending) and opens Architecture, the decisions by area with their
+        // implementation notes; Reference holds the generated/interactive
+        // references + MCP; Toolbox holds the CLI utilities and neokapi-i18n.
         {
           type: "docSidebar",
           sidebarId: "kapiSidebar",
@@ -1432,8 +1448,7 @@ const config: Config = {
         {
           // The engine internals — demoted behind the product sections: readers
           // arrive for Kapi; contributors and embedders find the framework here.
-          // The label opens the framework overview; the menu reaches the
-          // architecture decisions and the implementation notes directly.
+          // The label opens the framework overview.
           type: "dropdown",
           label: "Framework",
           to: "/framework/architecture",
@@ -1441,9 +1456,15 @@ const config: Config = {
           items: [
             { label: "Overview", to: "/framework/architecture" },
             { label: "Engine explorers", to: "/framework/explorers" },
+            {
+              // What we are building and why, one page per part. It has a side
+              // menu of its own, because it is read to check the work and not
+              // only to extend it.
+              type: "docSidebar",
+              sidebarId: "architectureSidebar",
+              label: "Architecture",
+            },
             { label: "Extending the framework", to: "/contribute/tool-authoring" },
-            { label: "Architecture decisions", to: "/contribute/architecture/index" },
-            { label: "Implementation notes", to: "/contribute/implementation/index" },
           ],
         },
         {

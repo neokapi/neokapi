@@ -1,12 +1,5 @@
 {
   "key": "architecture-server",
   "label": "Server",
-  "position": 7,
-  "collapsible": true,
-  "collapsed": true,
-  "link": {
-    "type": "generated-index",
-    "slug": "/contribute/architecture/server",
-    "description": "The contract a server meets so kapi can push, pull, run the update loop and deliver through it."
-  }
+  "position": 7
 }

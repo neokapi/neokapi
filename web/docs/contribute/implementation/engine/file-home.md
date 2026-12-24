@@ -1,7 +1,7 @@
 ---
 sidebar_position: 11
 id: file-home
-title: "Note: The file home (core/change/filehome)"
+title: "The file home (core/change/filehome)"
 description: "The change service's file home. It keeps each document as a file, stages an edit beside it, and commits by renaming the staged file under an advisory lock. When the file moved, it applies the edit again."
 keywords: [core/change/filehome, file home, advisory lock, staged write, rename, change service, edition file, implementation note]
 architecture:

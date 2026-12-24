@@ -1,12 +1,5 @@
 {
   "key": "architecture-foundations",
   "label": "Foundations",
-  "position": 1,
-  "collapsible": true,
-  "collapsed": true,
-  "link": {
-    "type": "generated-index",
-    "slug": "/contribute/architecture/foundations",
-    "description": "The framework and its modules, the content model, identity and the wire schema."
-  }
+  "position": 1
 }

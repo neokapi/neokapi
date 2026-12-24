@@ -1,7 +1,7 @@
 ---
 sidebar_position: 20
 id: exec-trust-record
-title: "Note: How the execution-trust digest finds and hashes files"
+title: "How the execution-trust digest finds and hashes files"
 description: How the trust gate hashes the files that a recipe's commands refer to, resolves a relative path against the project root, and detects a command that passes code to a program as a string.
 keywords: [execution trust, exec surface, ExecSite, WithFacts, InlineCode, digest, implementation note]
 architecture: ../../architecture/engine/execution-trust.md

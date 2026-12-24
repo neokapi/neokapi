@@ -1,7 +1,7 @@
 ---
 sidebar_position: 12
 id: executor
-title: "Note: The executor and its parallel stages (core/flow, core/tool)"
+title: "The executor and its parallel stages (core/flow, core/tool)"
 description: How core/flow and core/tool bound a run, the dispatcher and reassembly windows of ParallelBlockTool, the BatchExecutor configuration, and which tools and callers buffer Parts.
 keywords: [executor, ParallelBlockTool, BatchExecutor, BatchConfig, backpressure, working set, implementation note]
 architecture: ../../architecture/engine/processing-engine.md
