@@ -577,6 +577,10 @@ func foldDecoded(decoded []decodedOp, axes func(workspace.ProjectKey) axis.Space
 			continue
 		}
 		switch act.Kind {
+		case KindKeep, KindDrop, KindWithdraw:
+			records[i].decidedBy = append(records[i].decidedBy, act.ID)
+		}
+		switch act.Kind {
 		case KindKeep:
 			records[i].Status = optypes.StatusEstablished
 			establishedAt[i] = act.Seq
@@ -730,23 +734,51 @@ func find(records []Record, typed string) (Record, error) {
 	return Record{}, fmt.Errorf("contextop: %w: %s", ErrNotFound, typed)
 }
 
-// bearer walks from an acting operation to the subject-bearing operation it
-// ultimately acts on: dropping a keep reaches the suggestion the keep
-// established. The walk is bounded by the number of records, so a chain that
-// loops (which only a hand-built log could hold) ends rather than spinning.
+// bearer is Bearer over records. r need not be among them.
 func bearer(byID map[string]Record, r Record) (Record, bool) {
-	for range len(byID) + 1 {
-		if r.Kind.Bears() {
-			return r, true
+	at := func(id string) (Kind, string, bool) {
+		held, ok := byID[id]
+		if id == r.ID {
+			held, ok = r, true
 		}
-		if r.Target == "" {
-			return Record{}, false
-		}
-		next, ok := byID[r.Target]
-		if !ok {
-			return Record{}, false
-		}
-		r = next
+		return held.Kind, held.Target, ok
 	}
-	return Record{}, false
+	id, ok := Bearer(r.ID, at)
+	if !ok {
+		return Record{}, false
+	}
+	if id == r.ID {
+		return r, true
+	}
+	return byID[id], true
+}
+
+// Bearer walks from the operation id to the subject-bearing operation it
+// ultimately acts on: dropping a keep reaches the suggestion the keep
+// established. The function at reads the kind and the target of an
+// operation, and reports held false for one the log does not hold. When the
+// walk ends at an operation that carries no subject, Bearer returns the last
+// id it came to, and ok is false.
+//
+// The fold of the log and a venue's admission resolve what an operation acts
+// on through this one walk. A chain that loops, which only a hand-built log
+// could hold, ends when the walk meets its own trail.
+func Bearer(id string, at func(id string) (kind Kind, target string, held bool)) (bearer string, ok bool) {
+	// trail follows the walk at half its pace, so a loop brings them together.
+	trail := id
+	for hop := 1; ; hop++ {
+		kind, target, held := at(id)
+		if held && kind.Bears() {
+			return id, true
+		}
+		if !held || target == "" {
+			return id, false
+		}
+		if id = target; id == trail {
+			return id, false
+		}
+		if hop%2 == 0 {
+			_, trail, _ = at(trail)
+		}
+	}
 }

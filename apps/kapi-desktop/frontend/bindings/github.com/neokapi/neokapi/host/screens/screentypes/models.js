@@ -1573,6 +1573,16 @@ export class RuleDecideResultDTO {
              */
             this["later"] = 0;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * ProposedBy are the members whose change to the rule still waits for a
+             * reviewer: the member who answered may not decide it, so the answer
+             * stands as a suggestion beside it.
+             * @member
+             * @type {ContextActorDTO[] | undefined}
+             */
+            this["proposed_by"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -1583,7 +1593,11 @@ export class RuleDecideResultDTO {
      * @returns {RuleDecideResultDTO}
      */
     static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("proposed_by" in $$parsedSource) {
+            $$parsedSource["proposed_by"] = $$createField4_0($$parsedSource["proposed_by"]);
+        }
         return new RuleDecideResultDTO(/** @type {Partial<RuleDecideResultDTO>} */($$parsedSource));
     }
 }
@@ -1779,12 +1793,12 @@ export class RuleDecisionDTO {
      * @returns {RuleDecisionDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField8_0 = $$createType34;
+        const $$createField8_0 = $$createType35;
         const $$createField12_0 = $$createType32;
-        const $$createField13_0 = $$createType36;
-        const $$createField14_0 = $$createType37;
+        const $$createField13_0 = $$createType37;
+        const $$createField14_0 = $$createType38;
         const $$createField17_0 = $$createType9;
-        const $$createField18_0 = $$createType38;
+        const $$createField18_0 = $$createType33;
         const $$createField19_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("options" in $$parsedSource) {
@@ -1910,7 +1924,7 @@ export class RuleOptionDTO {
     static createFrom($$source = {}) {
         const $$createField7_0 = $$createType32;
         const $$createField8_0 = $$createType39;
-        const $$createField9_0 = $$createType38;
+        const $$createField9_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("reported" in $$parsedSource) {
             $$parsedSource["reported"] = $$createField7_0($$parsedSource["reported"]);
@@ -2034,12 +2048,12 @@ const $$createType29 = $Create.Nullable($$createType28);
 const $$createType30 = PlaceDTO.createFrom;
 const $$createType31 = $Create.Array($$createType30);
 const $$createType32 = ReportedDTO.createFrom;
-const $$createType33 = RuleOptionDTO.createFrom;
-const $$createType34 = $Create.Array($$createType33);
-const $$createType35 = ContextEvidenceDTO.createFrom;
-const $$createType36 = $Create.Nullable($$createType35);
-const $$createType37 = $Create.Nullable($$createType30);
-const $$createType38 = $Create.Array($$createType9);
+const $$createType33 = $Create.Array($$createType9);
+const $$createType34 = RuleOptionDTO.createFrom;
+const $$createType35 = $Create.Array($$createType34);
+const $$createType36 = ContextEvidenceDTO.createFrom;
+const $$createType37 = $Create.Nullable($$createType36);
+const $$createType38 = $Create.Nullable($$createType30);
 const $$createType39 = $Create.Nullable($$createType9);
 const $$createType40 = RuleDecisionDTO.createFrom;
 const $$createType41 = $Create.Array($$createType40);

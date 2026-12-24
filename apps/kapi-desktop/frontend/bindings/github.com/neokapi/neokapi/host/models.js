@@ -3364,6 +3364,14 @@ export class ContextPush {
              */
             this["review"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * LeftToReview is connector.ContextExchange's, for this push.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["left_to_review"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -3376,12 +3384,16 @@ export class ContextPush {
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType88;
         const $$createField12_0 = $$createType90;
+        const $$createField13_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("remote" in $$parsedSource) {
             $$parsedSource["remote"] = $$createField0_0($$parsedSource["remote"]);
         }
         if ("review" in $$parsedSource) {
             $$parsedSource["review"] = $$createField12_0($$parsedSource["review"]);
+        }
+        if ("left_to_review" in $$parsedSource) {
+            $$parsedSource["left_to_review"] = $$createField13_0($$parsedSource["left_to_review"]);
         }
         return new ContextPush(/** @type {Partial<ContextPush>} */($$parsedSource));
     }

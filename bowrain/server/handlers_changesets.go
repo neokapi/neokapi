@@ -16,7 +16,9 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
@@ -649,6 +651,19 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	// A rejection declines what the change-set held of a context log: it
+	// stops waiting, so the author's next push proposes it again only once
+	// they change it. Whether the reviewer may do that is asked before
+	// anything is recorded.
+	var declines withdrawal
+	if verdict == knowledge.VerdictReject {
+		if declines, err = s.withdrawalOf(c, ops); err != nil {
+			return serverErr(c, err)
+		}
+		if !declines.allowed {
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: admission.ErrMayNotWithdraw.Error()})
+		}
+	}
 	review := &knowledge.ChangeSetReview{
 		WorkspaceID: wsID,
 		ChangesetID: cs.ID,
@@ -670,21 +685,8 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	if err := s.KnowledgeStore.SetChangeSetStatus(ctx, wsID, cs.ID, status); err != nil {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
 	}
-	// A rejection declines what the change-set held of a context log: it
-	// stops waiting, so the author's next push proposes it again only once
-	// they change it.
-	if verdict == knowledge.VerdictReject {
-		ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
-		if err != nil {
-			return serverErr(c, err)
-		}
-		releases, err := knowledge.LogReleases(changeSetOpValues(ops))
-		if err != nil {
-			return serverErr(c, err)
-		}
-		if err := s.withdrawReleases(ctx, wsID, actor, cs.ID, releases); err != nil {
-			return serverErr(c, err)
-		}
+	if err := s.withdrawReleases(ctx, wsID, declines.by, cs.ID, declines.releases); err != nil {
+		return serverErr(c, err)
 	}
 
 	ev := changesetEvent(eventType, wsID, cs.ID, actor)
@@ -839,12 +841,15 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	releases, err := knowledge.LogReleases(changeSetOpValues(ops))
+	closes, err := s.withdrawalOf(c, changeSetOpValues(ops))
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if len(releases) > 0 && !mayWithdraw(c, *cs, changeSetOpValues(ops)) {
-		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "only the change-set's author or a reviewer may withdraw what waits in it"})
+	if len(closes.releases) > 0 && !closes.waits && !mayClose(closes.by, *cs, changeSetOpValues(ops)) {
+		closes.allowed = false
+	}
+	if !closes.allowed {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: admission.ErrMayNotWithdraw.Error()})
 	}
 	engine, err := s.knowledgeEngineFor(c.Request().Context(), c.Param("ws"))
 	if err != nil {
@@ -857,7 +862,7 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if err := s.withdrawReleases(ctx, wsID, actor, cs.ID, releases); err != nil {
+	if err := s.withdrawReleases(ctx, wsID, closes.by, cs.ID, closes.releases); err != nil {
 		return serverErr(c, err)
 	}
 
@@ -867,22 +872,73 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	return s.refreshedChangeSet(c, wsID, cs.ID)
 }
 
-// mayWithdraw reports whether the request's person may withdraw what cs
-// releases: they hold the review permission, wrote any of it, or are the
-// member a tool that wrote it acted for.
-func mayWithdraw(c *echo.Context, cs knowledge.ChangeSet, ops []knowledge.ChangeSetOp) bool {
-	if hasPermission(c, reviewPermission) {
+// withdrawal is what ending a change-set takes out of review: the operations
+// its releases hold that still wait.
+type withdrawal struct {
+	releases []knowledge.LogReleasePayload
+	// by is the request's principal, with what they may do in each project of
+	// releases.
+	by principal.Principal
+	// waits reports whether any operation of releases still waits, and allowed
+	// whether by may withdraw every one that does, as they may when none does.
+	waits, allowed bool
+}
+
+// withdrawalOf reads what ending the change-set of ops would take out of
+// review, and judges it by the rule admission.Withdraw applies. The routes
+// that end a change-set are of the workspace, so the principal's permission in
+// each project is read here.
+func (s *Server) withdrawalOf(c *echo.Context, ops []knowledge.ChangeSetOp) (withdrawal, error) {
+	out := withdrawal{allowed: true}
+	var err error
+	if out.releases, err = knowledge.LogReleases(ops); err != nil || len(out.releases) == 0 {
+		return out, err
+	}
+	if out.by, err = s.admissionPrincipal(c, ""); err != nil {
+		return out, err
+	}
+	projects := make([]string, len(out.releases))
+	for i, r := range out.releases {
+		projects[i] = r.ProjectID
+	}
+	if out.by, err = s.withProjects(c, out.by, projects); err != nil {
+		return out, err
+	}
+	for _, r := range out.releases {
+		_, _, waiting, err := s.projectWaiting(c.Request().Context(), r.ProjectID)
+		if errors.Is(err, platstore.ErrNoContextProject) {
+			// Nothing waits in a deleted project.
+			continue
+		}
+		if err != nil {
+			return out, err
+		}
+		var senders []string
+		for _, id := range r.Ops {
+			if sender, ok := waiting[id]; ok {
+				senders = append(senders, sender)
+			}
+		}
+		if len(senders) == 0 {
+			continue
+		}
+		out.waits = true
+		if !admission.MayWithdraw(out.by, admission.Project{ID: r.ProjectID}, senders) {
+			out.allowed = false
+		}
+	}
+	return out, nil
+}
+
+// mayClose reports whether p may close a change-set none of whose operations
+// waits any more: a reviewer in the workspace, an author of it, or the member
+// a tool that opened it acted for.
+func mayClose(p principal.Principal, cs knowledge.ChangeSet, ops []knowledge.ChangeSetOp) bool {
+	if p.At("").Has(reviewPermission) {
 		return true
 	}
-	person, _ := c.Get("user_id").(string)
-	if person == "" {
-		return false
-	}
-	if knowledge.AuthoredBy(cs, ops, person) {
-		return true
-	}
-	_, _, issuer, ok := knowledge.PushOriginOf(cs.Origin)
-	return ok && issuer == person
+	_, _, issuer, _ := knowledge.PushOriginOf(cs.Origin)
+	return knowledge.AuthoredBy(cs, ops, p.UserID, issuer)
 }
 
 // ---------------------------------------------------------------------------

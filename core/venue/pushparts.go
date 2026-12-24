@@ -51,6 +51,10 @@ type PushLedgerOutcome struct {
 	// Bound reports that this push bound the venue project's context to the
 	// project key the ledger names.
 	Bound bool `json:"bound,omitempty"`
+	// LeftToReview names the rules the push answered whose answer the venue
+	// recorded as a suggestion, because a change somebody else sent to them
+	// waits for a reviewer.
+	LeftToReview []string `json:"left_to_review,omitempty"`
 }
 
 // PushParts is what a venue reports about the terminology and ledger parts

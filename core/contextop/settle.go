@@ -200,8 +200,14 @@ func newSettleFacts(n int) *settleFacts {
 func settle(records []Record, f *settleFacts) {
 	// Candidates are the term rules no person has decided about: suggestions,
 	// and the ones their author withdrew.
-	var candidates, dropped, live []int
+	var candidates, live, corrections []int
+	// dropped are the term rules a person dropped, by the form they say to
+	// use: two rules that say the same agree on it (same).
+	dropped := map[string][]int{}
 	for i, r := range records {
+		if r.Kind == KindCorrect && r.Correction != nil {
+			corrections = append(corrections, i)
+		}
 		rule, ok := r.Rule()
 		if !r.Kind.Bears() || !ok || rule.Replacement == "" {
 			continue
@@ -216,7 +222,8 @@ func settle(records []Record, f *settleFacts) {
 		case optypes.StatusSuggested, optypes.StatusWithdrawn:
 			candidates = append(candidates, i)
 		case optypes.StatusDropped:
-			dropped = append(dropped, i)
+			use := formKey(rule.Replacement, false)
+			dropped[use] = append(dropped[use], i)
 		}
 	}
 	// A rule that says something else about the same word, at a point that
@@ -232,7 +239,8 @@ func settle(records []Record, f *settleFacts) {
 		}
 	}
 	for _, group := range agreeing(records, candidates) {
-		settleGroup(records, f, group, dropped, rivals)
+		rule, _ := records[group[0]].Rule()
+		settleGroup(records, f, group, dropped[formKey(rule.Replacement, false)], corrections, rivals)
 	}
 }
 
@@ -306,8 +314,10 @@ func refiled(records []Record, members []int, i int) bool {
 	return false
 }
 
-// settleGroup settles one group of suggestions stating the same rule.
-func settleGroup(records []Record, f *settleFacts, group, dropped []int, rivals map[int][]string) {
+// settleGroup settles one group of suggestions stating the same rule. dropped
+// are the dropped rules that can say the same, and corrections every
+// correction of the log.
+func settleGroup(records []Record, f *settleFacts, group, dropped, corrections []int, rivals map[int][]string) {
 	first := records[group[0]]
 	rule, _ := first.Rule()
 	cs := rule.MatchesCase()
@@ -352,8 +362,9 @@ func settleGroup(records []Record, f *settleFacts, group, dropped []int, rivals 
 
 	// Corrections toward the rule and away from it, recorded by anyone: a
 	// correction is what a person changed, whoever wrote it down.
-	for _, c := range records {
-		if c.Kind != KindCorrect || c.Correction == nil || !c.Status.Answers() || c.Seq <= cutoff || !meet(c, first) {
+	for _, n := range corrections {
+		c := records[n]
+		if !c.Status.Answers() || c.Seq <= cutoff || !meet(c, first) {
 			continue
 		}
 		from, to := formKey(c.Correction.From, cs), formKey(c.Correction.To, cs)

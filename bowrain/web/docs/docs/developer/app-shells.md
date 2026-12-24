@@ -80,8 +80,11 @@ that waits for review: it shows the card's difference and sends back the
 approval the card carries (`ContextCard.approval` in
 `@neokapi/bowrain-client`). An approval the server records as a self-review
 answers with the op code `self_reviewed`, and the app files the card as
-decided while it waits for another member. A checkout sends content and retrieves results through the
-kapi plugin. The public activity dashboard and operator console have
+decided while it waits for another member. A reject answers `waiting` when
+the member may not withdraw a teammate's change to the rule. The reject is
+then a suggestion, and the app says whose change a reviewer still decides
+(`ContextDecisionResult.proposed_by`). A checkout sends content and
+retrieves results through the kapi plugin. The public activity dashboard and operator console have
 separate API clients. None of these clients mounts the shared browser
 and desktop application.
 

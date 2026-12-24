@@ -581,7 +581,7 @@ func contextExchange(c *pb.ContextExchange) *connector.ContextExchange {
 	}
 	out := &connector.ContextExchange{
 		Read: int(c.GetRead()), Sent: int(c.GetSent()), Skipped: c.GetSkipped(), NotRead: c.GetNotRead(),
-		SendError: c.GetSendError(), RulesFilesError: c.GetRulesFilesError(),
+		SendError: c.GetSendError(), RulesFilesError: c.GetRulesFilesError(), LeftToReview: c.GetLeftToReview(),
 	}
 	for _, x := range c.GetConflicts() {
 		out.Conflicts = append(out.Conflicts, connector.ContextConflict{Concept: x.GetConcept(), Kept: x.GetKept()})
