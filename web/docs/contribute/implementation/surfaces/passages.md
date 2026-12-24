@@ -107,7 +107,9 @@ POST /:ws/projects/:id/streams/:stream/passages/read
 ```
 
 The body is a request and the response an answer. The caller needs permission to
-view the project's content. The document names an item by its path. A refusal has
+view the project's content. The document names an item by its path, or by the
+source file the item was made from (`platstore.ItemPropSourcePath`). The second
+lookup costs one more query, and only when no item has the path. A refusal has
 the status its code maps to in the change contract, and its body has the whole
 `change.Error` under `refusal`. A body of more than 64 KiB is refused.
 
@@ -137,6 +139,22 @@ A voice score is recorded. When a finding of the score quotes words that the
 translation no longer holds, it is left out. When the voice bound at the point
 cannot be found, `voice` is `unread`. A stream records no changes of the source,
 so a request with no edition has `change` as `not_kept`.
+
+A `term`, `finding` or `voice` mark has a `fix` where `check.Fix` finds one. The
+server leaves it out of the source of an item that a connector or a push owns,
+as the changes route refuses that edit. In a translation the words are found by
+their text, so words that stand there twice have no fix. A client sends the fixes
+to one of two routes, which take the same change set:
+
+```text
+POST /:ws/projects/:id/streams/:stream/changes
+POST /:ws/projects/:id/streams/:stream/changes/propose
+```
+
+The first writes them and needs permission to edit the source, or to translate.
+The second needs permission to review, and files one source proposal for each
+block. `PassageView` takes both as its `fixes`, and shows what became of each fix
+at the text.
 
 The `rendered` rung names the preview route:
 

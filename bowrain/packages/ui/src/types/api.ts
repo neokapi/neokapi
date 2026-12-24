@@ -1,5 +1,12 @@
 // IOPort is defined once in the shared @neokapi/contract-types package (#817).
-import type { IOPort, Run, Anchor, ReviewContext as ReviewModel } from "@neokapi/contract-types";
+import type {
+  Anchor,
+  ChangeError,
+  ChangeRef,
+  IOPort,
+  ReviewContext as ReviewModel,
+  Run,
+} from "@neokapi/contract-types";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
 import type { PinnedReviewScope } from "@neokapi/context-explorer";
 import {
@@ -2949,13 +2956,12 @@ export interface JobState {
 }
 
 /**
- * What a fix from the Reader filed (POST /:ws/:id/reader/:ref/fix and
- * /fix-file): one source proposal per block it changes, in the file's block
- * order, and the fixes that could not be proposed, each with the reason.
+ * What became of a change set that was proposed: one source proposal for each
+ * block it rewords, and the blocks nothing was proposed for, each with why.
  */
-export interface ReaderFixResult {
-  proposals: string[];
-  refused: { finding_id: string; reason: string }[];
+export interface ProposedChanges {
+  proposals: { id: string; at: ChangeRef }[];
+  refused: { at: ChangeRef; error: ChangeError }[];
 }
 
 /** An answer to a Decide question, as POST /:ws/:id/rules/:ref/decide takes it. */

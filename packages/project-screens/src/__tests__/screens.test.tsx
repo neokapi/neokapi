@@ -10,7 +10,6 @@ import {
   DECIDE_VIEW,
   KEPT_RULES,
   MAP_PENDING,
-  READER_CLEAN,
   READER_WITH_FIXES,
   VOICE_DECISION,
   VOICE_VIEW,
@@ -64,28 +63,6 @@ describe("the screens over a read-only port", () => {
 });
 
 describe("Reader scope", () => {
-  it("discards a pending fix when the file changes", async () => {
-    let finish!: (file: typeof READER_WITH_FIXES) => void;
-    const fixFinding = vi.fn(
-      () =>
-        new Promise<typeof READER_WITH_FIXES>((resolve) => {
-          finish = resolve;
-        }),
-    );
-    const port = readOnly({
-      fixFinding,
-      readerFile: async (path) => ({ ...READER_WITH_FIXES, path }),
-    });
-    const reader = (path: string) => <ReaderScreen port={port} path={path} navigate={vi.fn()} />;
-    const { rerender } = render(reader("first.md"));
-    await screen.findByRole("heading", { name: "first.md" });
-    await userEvent.click(screen.getAllByRole("button", { name: "Fix" })[0]);
-    rerender(reader("second.md"));
-    await screen.findByRole("heading", { name: "second.md" });
-    await act(async () => finish(READER_WITH_FIXES));
-    expect(screen.getByRole("heading", { name: "second.md" })).toBeInTheDocument();
-  });
-
   it("ignores earlier reads after a newer refresh or a switch to another port", async () => {
     const pending: ((file: typeof READER_WITH_FIXES) => void)[] = [];
     let refresh!: (scope: "reader") => void;
@@ -126,14 +103,6 @@ describe("the screens over a port that acts", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Run on everything" }));
     expect(runChecks).toHaveBeenCalled();
     await waitFor(() => expect(overviewSummary).toHaveBeenCalledTimes(2));
-  });
-
-  it("apply a fix and draw the file the port answers with", async () => {
-    const fixFile = vi.fn(async () => READER_CLEAN);
-    render(<ReaderScreen port={readOnly({ fixFile })} path="docs/billing.md" navigate={vi.fn()} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Fix 2 in this file" }));
-    expect(fixFile).toHaveBeenCalledWith("docs/billing.md");
-    expect(await screen.findByText("3 blocks · 0 findings")).toBeInTheDocument();
   });
 
   it("record an answer with the id and the form a kept name writes", async () => {
@@ -267,71 +236,6 @@ describe("Kept by", () => {
   it("draws nothing on a port with no keptRules", () => {
     const { container } = render(<KeptRulesScreen port={readOnly()} />);
     expect(container).toBeEmptyDOMElement();
-  });
-});
-
-describe("the Reader on a host that files each fix as a proposal", () => {
-  it("draws the proposal under its finding, with a link, and keeps the file it read", async () => {
-    const readerFile = vi.fn(async () => READER_WITH_FIXES);
-    const fixFinding = vi.fn(async () => ({
-      proposed: [{ finding_id: "a1f0-1", proposal: "0d4c2b9e-77aa-4f1e-9c11-5b2f0e0a1d3c" }],
-      refused: [],
-    }));
-    const onOpenProposal = vi.fn();
-    const { container } = render(
-      <ReaderScreen
-        port={readOnly({ readerFile, fixFinding, fixFile: vi.fn() })}
-        path="docs/billing.md"
-        navigate={vi.fn()}
-        onOpenProposal={onOpenProposal}
-      />,
-    );
-    await screen.findByRole("heading", { name: "docs/billing.md" });
-    const row = container.querySelector<HTMLElement>(
-      "[data-slot='reader-finding'][data-id='a1f0-1']",
-    )!;
-    await userEvent.click(within(row).getByRole("button", { name: "Fix" }));
-    expect(fixFinding).toHaveBeenCalledWith("docs/billing.md", "a1f0-1");
-    const link = await within(row).findByRole("button", { name: "Proposed" });
-    expect(link).toHaveAttribute("title", "0d4c2b9e-77aa-4f1e-9c11-5b2f0e0a1d3c");
-    expect(within(row).queryByRole("button", { name: "Fix" })).toBeNull();
-    // Fixing the file would file this fix again, so its action goes.
-    expect(screen.queryByRole("button", { name: /in this file/ })).toBeNull();
-    await userEvent.click(link);
-    expect(onOpenProposal).toHaveBeenCalledWith("0d4c2b9e-77aa-4f1e-9c11-5b2f0e0a1d3c");
-    // A filed fix changes nothing until a person approves it, so the file is
-    // not read again.
-    expect(readerFile).toHaveBeenCalledTimes(1);
-  });
-
-  it("says why a fix could not be filed, under its finding", async () => {
-    const fixFile = vi.fn(async () => ({
-      proposed: [{ finding_id: "a1f0-1", proposal: "p-1" }],
-      refused: [{ finding_id: "b2c3-1", reason: "The change was refused." }],
-    }));
-    const { container } = render(
-      <ReaderScreen port={readOnly({ fixFile })} path="docs/billing.md" navigate={vi.fn()} />,
-    );
-    await userEvent.click(await screen.findByRole("button", { name: "Fix 2 in this file" }));
-    await waitFor(() =>
-      expect(container.querySelector("[data-slot='reader-finding-refused']")).toHaveTextContent(
-        "Not fixed: The change was refused.",
-      ),
-    );
-    expect(container.querySelector("[data-slot='reader-proposed']")).toHaveTextContent("Proposed");
-  });
-
-  it("draws no file fix action once every fix is filed", async () => {
-    const fixFile = vi.fn(async () => ({
-      proposed: [
-        { finding_id: "a1f0-1", proposal: "p-1" },
-        { finding_id: "b2c3-1", proposal: "p-1" },
-      ],
-      refused: [],
-    }));
-    render(<ReaderScreen port={readOnly({ fixFile })} path="docs/billing.md" navigate={vi.fn()} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Fix 2 in this file" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: /in this file/ })).toBeNull());
   });
 });
 

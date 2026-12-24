@@ -228,9 +228,9 @@ describe("PassageAt", () => {
       render(<PassageAt at={guide.ref} read={read} marks={["term", "voice"]} textFirst />);
       await act(async () => asked[0].answer(bare));
       await rest();
-      expect(screen.queryByRole("button", { name: /Not checked/ })).toBeNull();
+      expect(screen.queryByText(/Could not be read/)).toBeNull();
       await act(async () => asked[1].fail(new Error("offline")));
-      expect(screen.getByRole("button", { name: "Not checked: terms and voice" })).toBeTruthy();
+      expect(screen.getByText("Could not be read this time: terms and voice")).toBeTruthy();
       expect(place()).toBeTruthy();
     });
 

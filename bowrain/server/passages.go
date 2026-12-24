@@ -57,6 +57,8 @@ type streamPassages struct {
 	rows       map[string]*venue.StoredBlock
 	decisions  map[decisionOn]venue.UnitDecision
 	decided    error
+	// synced says whether the source is edited somewhere else, once asked.
+	synced *bool
 }
 
 // decisionOn names the decision on one edition of a unit.
@@ -66,11 +68,8 @@ var _ passage.Source = (*streamPassages)(nil)
 
 // Stretch reads the blocks q asks for.
 func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage.Stretch, error) {
-	item, err := p.s.ContentStore.GetItem(ctx, p.proj.ID, p.stream, q.Doc)
-	switch {
-	case errors.Is(err, sql.ErrNoRows) || err == nil && item == nil:
-		return nil, passage.NoDocument(q.Doc)
-	case err != nil:
+	item, err := p.document(ctx, q.Doc)
+	if err != nil {
 		return nil, err
 	}
 	p.item = item
@@ -103,6 +102,26 @@ func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage
 		st.Blocks = append(st.Blocks, passage.Block{Block: sb.Block, ID: sb.Block.ID, Stale: p.stale(sb, q.Edition)})
 	}
 	return st, nil
+}
+
+// document reads the item doc names. A generated item answers to its source
+// file too (itemFor), so that a link printed in a checkout opens it.
+func (p *streamPassages) document(ctx context.Context, doc string) (*store.Item, error) {
+	item, err := p.s.ContentStore.GetItem(ctx, p.proj.ID, p.stream, doc)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if item != nil && err == nil {
+		return item, nil
+	}
+	items, err := p.s.ContentStore.ListItems(ctx, p.proj.ID, p.stream)
+	if err != nil {
+		return nil, err
+	}
+	if item = itemFor(items, doc); item == nil {
+		return nil, passage.NoDocument(doc)
+	}
+	return item, nil
 }
 
 // around reads the rows of item q asks for, the index of the block it names
@@ -246,6 +265,16 @@ func (p *streamPassages) stale(sb *venue.StoredBlock, k model.EditionKey) bool {
 	return store.BasisStale(p.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(k)}].Basis, sb.SourceRevision)
 }
 
+// sourceSynced reports whether a connector syncs the source of the item, so
+// that the stream takes no edit of it (streamPolicy.sourceSynced).
+func (p *streamPassages) sourceSynced(ctx context.Context) bool {
+	if p.synced == nil {
+		synced := collectionConnected(p.collection) || p.s.projectHasSourceConnector(ctx, p.proj.WorkspaceID, p.proj.ID)
+		p.synced = &synced
+	}
+	return *p.synced
+}
+
 // host names where a component of the item's collection runs.
 func (p *streamPassages) host(context.Context, passage.Document, passage.Block) (passage.Host, bool) {
 	if p.collection == nil || p.collection.PreviewKind == "" || p.collection.PreviewURL == "" {
@@ -349,6 +378,7 @@ type wordingFinding struct {
 	at      change.Ref
 	family  string
 	finding check.Finding
+	fix     *change.Op
 }
 
 // eachShown calls fn with each edition of b the answer shows and somebody has
@@ -389,11 +419,32 @@ func (w *wordingChecks) findings(ctx context.Context, q passage.MarkQuery) ([]wo
 				return
 			}
 			for _, f := range found {
-				w.found = append(w.found, wordingFinding{at: at, family: jobs.VoiceFamily(f), finding: f})
+				w.found = append(w.found, wordingFinding{
+					at: at, family: jobs.VoiceFamily(f), finding: f, fix: w.fix(ctx, q.Document.Doc, b.Block, at, runs, f),
+				})
 			}
 		})
 	}
 	return w.found, w.err
+}
+
+// fix is the operation that writes what f asks for (check.Fix), where the
+// stream takes it. The words of a translation are found by their text, and
+// words that stand there twice name no place.
+func (w *wordingChecks) fix(ctx context.Context, doc string, b *model.Block, at change.Ref, runs []model.Run, f check.Finding) *change.Op {
+	at.Doc = doc
+	rev := check.SourceRevision(b, w.src.proj.DefaultSourceLanguage)
+	if !at.Edition.IsZero() {
+		if strings.Count(model.RunsText(runs), f.OriginalText) != 1 {
+			return nil
+		}
+		rev = model.EditionRevision(b, at.Edition)
+	}
+	op := check.Fix(f, runs, at, rev)
+	if op == nil || at.Edition.IsZero() && w.src.sourceSynced(ctx) {
+		return nil
+	}
+	return op
 }
 
 // marks are the findings of one family as marks.
@@ -405,7 +456,9 @@ func (w *wordingChecks) marks(ctx context.Context, q passage.MarkQuery, family s
 	var out []passage.Mark
 	for _, f := range found {
 		if f.family == family {
-			out = append(out, check.PassageMarks(f.at, []check.Diagnostic{check.DiagnosticFrom(f.finding, family, check.Location{})})...)
+			d := check.DiagnosticFrom(f.finding, family, check.Location{})
+			d.Fix = f.fix
+			out = append(out, check.PassageMarks(f.at, []check.Diagnostic{d})...)
 		}
 	}
 	return out, nil

@@ -370,7 +370,7 @@ const WEB_SHOTS: WebShot[] = [
     open: (c) => go(c, `?project=${c.pid}`, '[data-slot="overview-suggestions"] [data-slot="overview-suggestion"]'),
   },
   {
-    name: "project-reader",
+    name: "project-document",
     open: async (c) => {
       await go(c, `?project=${c.pid}`, '[data-slot="overview-file"]');
       const withFindings = c.page
@@ -389,8 +389,8 @@ const WEB_SHOTS: WebShot[] = [
         await withFindings.waitFor({ timeout: 30_000 });
       }
       await withFindings.locator('[data-slot="overview-file-open"]').click();
-      await c.page.waitForSelector('[data-slot="reader-blocks"]', { timeout: 30_000 });
-      await c.page.locator('[data-slot="reader-finding"]').first().waitFor({ timeout: 20_000 });
+      await c.page.waitForSelector("[data-passage-mark]", { timeout: 30_000 });
+      await c.page.locator('[data-slot="document-findings"] li').first().waitFor({ timeout: 20_000 });
       await c.page.waitForSelector('[data-slot="reader-rules"]', { timeout: 20_000 });
     },
   },

@@ -50,7 +50,7 @@ surface can copy it into an operation.
 
 | Part | Meaning |
 | --- | --- |
-| `doc` | the document, as the change contract names it: a project-relative path, `container!entry` for an archive member, or an item of a stream |
+| `doc` | the document, as the change contract names it: a project-relative path, `container!entry` for an archive member, or an item of a stream. A stream's item also answers to the source file it was made from, and the answer then names the item |
 | `block` | the block key a read reports |
 | `edition` | the edition, such as `nb` or `en;channel=short`; left out, the document's own |
 | `words` | the exact words, as the edition reads with its inline codes left out |
@@ -78,7 +78,9 @@ surface can copy it into an operation.
 A request (`passage.Request`) names an address and an **extent**:
 
 - `container`, the default, is the component, the section or the stretch of
-  the document a reader meets the block in. It needs a block.
+  the document a reader meets the block in. It needs a block. A section that
+  holds nothing but the block comes with the block after it, or with the one
+  before it at the end of the document.
 - `document` is the whole document, a page at a time. With a block, the first
   page is the one around it. Without a block, it is the start of the document.
 
@@ -177,6 +179,14 @@ The state of a term is one of four:
 breaks the check. One raised by a rule nobody has established is a suggestion
 and never fails.
 
+A mark whose rule names the words to write instead has a `fix`: the
+`replace_text` operation of [the change contract](../engine/the-change-contract.md)
+that puts the wording right. It names the revision the holder read, so it
+changes only the text the reader sees. A surface sends it as it is and never
+works out an edit of its own. A holder that takes no edit of the wording leaves
+the `fix` out, for example when a connector owns the text. Whether the reader
+may send it is the reader's permission and no part of the passage.
+
 The engine records each position, and a surface draws the position it is given.
 It never searches the text for the words again
 ([positions from the engine](context-centric-review.md#a-surface-draws-the-positions-the-engine-recorded)).
@@ -260,6 +270,8 @@ reach is reported as one that does not exist.
 
 - A finding printed on a command line, a row in a review queue and a line in an
   email name the same place in the same way, and each can open the other's.
+- A finding is put right at the text it is about, on every surface that draws a
+  passage, by the operation `kapi fix` applies.
 - The containers are chosen in one package, for a checkout and for a server.
   They cannot disagree about where a section ends.
 - A surface needs no knowledge of formats. It draws roles and runs, or shows a

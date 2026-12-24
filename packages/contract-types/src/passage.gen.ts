@@ -6,7 +6,7 @@
 // it. Reflected from the core/passage structs a checkout and a server
 // marshal, with the doc comments of their Go declarations.
 
-import type { ChangeRef } from "./change.gen.ts";
+import type { ChangeRef, ReplaceTextOp } from "./change.gen.ts";
 import type { Anchor, Run } from "./content.gen.ts";
 
 /** The tag every passage carries. Mirrors core/passage.Schema. */
@@ -488,6 +488,13 @@ export interface PassageMark {
   title: string;
   /** Suggestion is the wording it proposes, for a mark that proposes one. */
   suggestion?: string;
+  /**
+   * Fix is the replace_text that puts right what a term, finding or voice mark
+   * reports, where its rule names the words to write instead. A change set
+   * carries it as it is. A holder that takes no edit of this wording leaves it
+   * out.
+   */
+  fix?: ReplaceTextOp;
   /** By is who made it and At when (RFC 3339), where they are recorded. */
   by?: string;
   at?: string;

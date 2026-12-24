@@ -227,7 +227,7 @@ func (s *Server) collectionForItem(ctx context.Context, projectID, stream, itemN
 	}
 	for _, it := range items {
 		if it.Name == itemName && it.CollectionID != "" {
-			coll, err := s.ContentStore.GetCollection(ctx, projectID, it.CollectionID)
+			coll, err := s.collectionOf(ctx, projectID, it)
 			if err == nil {
 				return coll
 			}
@@ -235,4 +235,12 @@ func (s *Server) collectionForItem(ctx context.Context, projectID, stream, itemN
 		}
 	}
 	return nil
+}
+
+// collectionOf reads the collection an item is in, nil for an item in none.
+func (s *Server) collectionOf(ctx context.Context, projectID string, it *store.Item) (*store.Collection, error) {
+	if it.CollectionID == "" {
+		return nil, nil
+	}
+	return s.ContentStore.GetCollection(ctx, projectID, it.CollectionID)
 }

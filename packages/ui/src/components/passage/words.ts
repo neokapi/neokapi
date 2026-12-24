@@ -6,15 +6,17 @@
 // phrase here. The phrases are getters, read while drawing, so a change of
 // language repaints a view that is already open.
 
-import type {
-  Passage,
-  PassageMark,
-  PassageMarkKind,
-  PassageRung,
-  PassageStep,
-  PassageTermState,
-  PassageUnreadWhy,
-  PassageWhy,
+import {
+  PASSAGE_UNREAD_WHYS,
+  type Passage,
+  type PassageMark,
+  type PassageMarkKind,
+  type PassageRung,
+  type PassageStep,
+  type PassageTermState,
+  type PassageUnread,
+  type PassageUnreadWhy,
+  type PassageWhy,
 } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
@@ -28,6 +30,7 @@ import {
 } from "lucide-react";
 import type { ComponentType } from "react";
 import { findingOutcomeTone, type FindingTone } from "../../lib/finding-severity";
+import { formatList } from "../../lib/list";
 import { formatLocale } from "../../lib/locale-name";
 import { statusMeta } from "../ui/status-badge";
 import type { TextSide } from "./place";
@@ -278,19 +281,26 @@ export function laidOut(passage: Passage): boolean {
   return passage.ladder.some((s) => s.rung === "laid_out" && s.reached);
 }
 
-/** Why a kind of mark is not in the answer. */
-export const WHY_UNREAD: Record<PassageUnreadWhy, { readonly text: string }> = {
-  not_kept: {
-    get text() {
-      return t("Not kept here, so some may be missing.");
-    },
-  },
-  failed: {
-    get text() {
-      return t("Could not be read this time.");
-    },
-  },
-};
+/** The kinds a check raises. With none of one, the text reads as checked and clean. */
+const CHECKED: ReadonlySet<PassageMarkKind> = new Set(["term", "finding", "voice"]);
+
+/**
+ * What a reader has to know about the kinds of mark that are not in the answer.
+ * A check that does not run here is worth saying, and so is a read that failed.
+ * A kind of record that nobody keeps here is not: there is nothing to look for.
+ */
+export function notRead(passage: Passage): { why: PassageUnreadWhy; text: string }[] {
+  const unread = passage.unread ?? [];
+  const kindsOf = (is: (u: PassageUnread) => boolean) =>
+    formatList(unread.filter(is).map((u) => MARK_KINDS[u.kind].many));
+  const failed = kindsOf((u) => u.why === "failed");
+  const unchecked = kindsOf((u) => u.why === "not_kept" && CHECKED.has(u.kind));
+  const said: Record<PassageUnreadWhy, string> = {
+    not_kept: unchecked && t("Not checked here: {kinds}", { kinds: unchecked }),
+    failed: failed && t("Could not be read this time: {kinds}", { kinds: failed }),
+  };
+  return PASSAGE_UNREAD_WHYS.flatMap((why) => (said[why] ? [{ why, text: said[why] }] : []));
+}
 
 /**
  * The name of an edition: its language, with the tone or the channel that sets

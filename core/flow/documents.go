@@ -54,6 +54,10 @@ func (d Document) InPlace() bool {
 	return aerr == nil && berr == nil && a == b
 }
 
+// Edits reports whether the run edits the content of the file it reads: it
+// writes that file, and it writes no translation.
+func (d Document) Edits() bool { return d.TargetLocale.IsEmpty() && d.InPlace() }
+
 // Documents follows the documents a run writes.
 type Documents interface {
 	// Open is called once per document, before the run reads it. A nil run
@@ -100,18 +104,19 @@ func (r *FileRunner) openDocument(ctx context.Context, flowName string, tools []
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", filepath.Base(outputPath), err)
 	}
-	w := &writtenDocument{before: before}
+	d := Document{
+		Flow: flowName, InputPath: inputPath, OutputPath: outputPath,
+		TargetLocale: model.LocaleID(targetLang), Format: formatName, OutputFormat: outputFormat,
+	}
+	w := &writtenDocument{before: before, edits: d.Edits()}
 	if r.cfg.Documents != nil {
-		names := make([]string, 0, len(tools))
+		d.Tools = make([]string, 0, len(tools))
 		for _, t := range tools {
 			if t != nil {
-				names = append(names, t.Name())
+				d.Tools = append(d.Tools, t.Name())
 			}
 		}
-		run, oerr := r.cfg.Documents.Open(ctx, Document{
-			Flow: flowName, Tools: names, InputPath: inputPath, OutputPath: outputPath,
-			TargetLocale: model.LocaleID(targetLang), Format: formatName, OutputFormat: outputFormat,
-		})
+		run, oerr := r.cfg.Documents.Open(ctx, d)
 		if oerr != nil {
 			return nil, oerr
 		}
@@ -124,8 +129,10 @@ func (r *FileRunner) openDocument(ctx context.Context, flowName string, tools []
 // the destination the run began from, and the caller's follower.
 type writtenDocument struct {
 	before string
-	run    DocumentRun
-	done   bool
+	// edits says the run edits its own content in place (Document.Edits).
+	edits bool
+	run   DocumentRun
+	done  bool
 }
 
 func (w *writtenDocument) enter(b *model.Block) {

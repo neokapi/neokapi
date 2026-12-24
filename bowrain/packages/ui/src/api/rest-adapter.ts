@@ -169,7 +169,7 @@ import type {
   PendingRecipeChange,
   ProjectCheckStarted,
   JobState,
-  ReaderFixResult,
+  ProposedChanges,
   DecideRuleRequest,
   SuggestionAssignment,
   ContextQueue,
@@ -1634,6 +1634,18 @@ export class RestApiAdapter implements ApiAdapter {
     }
   }
 
+  async proposeChanges(
+    workspaceSlug: string,
+    projectId: string,
+    set: ContentChangeSet,
+    stream?: string,
+  ): Promise<ProposedChanges> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/changes/propose`,
+      { method: "POST", body: JSON.stringify(set) },
+    );
+  }
+
   async pseudoTranslateFile(
     workspaceSlug: string,
     projectId: string,
@@ -2043,31 +2055,6 @@ export class RestApiAdapter implements ApiAdapter {
 
   async getJob(workspaceSlug: string, jobId: string): Promise<JobState> {
     return this.fetchJSON(`/api/v1/${workspaceSlug}/jobs/${encodeURIComponent(jobId)}`);
-  }
-
-  async fixFinding(
-    workspaceSlug: string,
-    projectId: string,
-    itemName: string,
-    findingId: string,
-    stream?: string,
-  ): Promise<ReaderFixResult> {
-    return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/reader/${this.ref(stream)}/fix`,
-      { method: "POST", body: JSON.stringify({ item: itemName, finding_id: findingId }) },
-    );
-  }
-
-  async fixFile(
-    workspaceSlug: string,
-    projectId: string,
-    itemName: string,
-    stream?: string,
-  ): Promise<ReaderFixResult> {
-    return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/reader/${this.ref(stream)}/fix-file`,
-      { method: "POST", body: JSON.stringify({ item: itemName }) },
-    );
   }
 
   async getContextQueue(workspaceSlug: string): Promise<ContextQueue> {

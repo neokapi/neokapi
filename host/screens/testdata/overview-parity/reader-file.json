@@ -104,7 +104,30 @@
           "kind": "word",
           "label": "video appointment, not video call",
           "fails": true,
-          "fixable": true
+          "fixable": true,
+          "fix": {
+            "op": "replace_text",
+            "at": {
+              "doc": "site/locales/en/child.json",
+              "block": "action"
+            },
+            "if_match": "r:cf94bf2342cdd1aa",
+            "edits": [
+              {
+                "range": {
+                  "start": {
+                    "run": 0,
+                    "offset": 30
+                  },
+                  "end": {
+                    "run": 0,
+                    "offset": 40
+                  }
+                },
+                "text": "video appointment"
+              }
+            ]
+          }
         },
         {
           "id": "d6a52af14fec-1",

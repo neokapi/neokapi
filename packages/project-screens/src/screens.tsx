@@ -12,19 +12,13 @@ import { OverviewView, type OverviewViewProps } from "./OverviewView";
 import { KeptRulesView } from "./KeptRulesView";
 import { ReaderView } from "./ReaderView";
 import type { ProjectScreensPort, ScreenNavigation } from "./port";
-import type {
-  ReaderFile,
-  ReaderFixFiled,
-  ReaderProposal,
-  ReaderRefusal,
-  RuleConsequence,
-  ScreenMember,
-} from "./types";
+import type { RuleConsequence, ScreenMember } from "./types";
 
 /** How long a typed form rests before what keeping it does is read. */
 const OTHER_DEBOUNCE_MS = 250;
 
-function PortScope({ port, children }: { port: ProjectScreensPort; children: ReactNode }) {
+/** Starts its children anew for another port. */
+export function PortScope({ port, children }: { port: ProjectScreensPort; children: ReactNode }) {
   const [scope, setScope] = useState({ port, version: 0 });
   if (scope.port !== port) {
     setScope({ port, version: scope.version + 1 });
@@ -37,20 +31,15 @@ function PortScope({ port, children }: { port: ProjectScreensPort; children: Rea
  * It reads again when the port reports a change to what it reads, and when
  * `of` (what it reads, such as a path) changes.
  */
-function usePortRead<T>(
+export function usePortRead<T>(
   port: ProjectScreensPort,
   what: "overview" | "reader" | "decide",
   read: () => Promise<T>,
   of = "",
 ) {
-  const [data, storeData] = useState<T | null>(null);
+  const [data, setData] = useState<T | null>(null);
   const sequence = useRef(0);
   const mounted = useRef(false);
-  const setData = (next: T) => {
-    sequence.current++;
-    storeData(next);
-    setError(null);
-  };
   const [error, setError] = useState<unknown>(null);
   const readRef = useRef(read);
   readRef.current = read;
@@ -60,7 +49,7 @@ function usePortRead<T>(
     readRef.current().then(
       (next) => {
         if (request !== sequence.current) return;
-        storeData(next);
+        setData(next);
         setError(null);
       },
       (err: unknown) => {
@@ -80,7 +69,7 @@ function usePortRead<T>(
       unsubscribe?.();
     };
   }, [port, what, reload, of]);
-  return { data, setData, error, reload };
+  return { data, error, reload };
 }
 
 /** What a screen draws while its first read is in flight, or when it fails. */
@@ -149,16 +138,9 @@ export interface ReaderScreenProps extends ScreenNavigation {
   focusBlockID?: string;
   onBack?: () => void;
   backLabel?: string;
-  /** Open a proposal a fix filed. Absent, its id is drawn with no link. */
-  onOpenProposal?: (id: string) => void;
 }
 
-/** Whether a fix answered with what it filed rather than the file read again. */
-function filed(answer: ReaderFile | ReaderFixFiled): answer is ReaderFixFiled {
-  return "proposed" in answer;
-}
-
-/** The Reader on one file, read through the port. */
+/** The Reader on one file, read through the port. It draws no Fix. */
 export function ReaderScreen(props: ReaderScreenProps) {
   return (
     <PortScope port={props.port}>
@@ -168,54 +150,9 @@ export function ReaderScreen(props: ReaderScreenProps) {
 }
 
 function ReaderContent({ port, path, ...rest }: ReaderScreenProps) {
-  const { data, setData, error } = usePortRead(port, "reader", () => port.readerFile(path), path);
-  // A fix answers with the file read again, or with the proposals it filed.
-  // Its refusals are kept apart from the read: a later read carries no
-  // refusal of its own. The proposals filed on this page stay drawn, since
-  // the file does not change until a person approves one.
-  const [refused, setRefused] = useState<ReaderRefusal[] | null>(null);
-  const [proposed, setProposed] = useState<ReaderProposal[]>([]);
-  const [fixing, setFixing] = useState<{ id?: string; all?: boolean } | null>(null);
-  const [fixError, setFixError] = useState<unknown>(null);
+  const { data, error } = usePortRead(port, "reader", () => port.readerFile(path), path);
   if (!data) return <Pending error={error} title={t("The file could not be read")} />;
-  const fix = (
-    run: () => Promise<ReaderFile | ReaderFixFiled>,
-    at: { id?: string; all?: boolean },
-  ) => {
-    setFixing(at);
-    setFixError(null);
-    run()
-      .then((next) => {
-        if (filed(next)) {
-          setRefused(next.refused);
-          setProposed((before) => {
-            const ids = new Set(next.proposed.map((p) => p.finding_id));
-            return [...before.filter((p) => !ids.has(p.finding_id)), ...next.proposed];
-          });
-          return;
-        }
-        setData(next);
-        setRefused(next.refused);
-      })
-      .catch((err: unknown) => setFixError(err))
-      .finally(() => setFixing(null));
-  };
-  const fixFinding = port.fixFinding?.bind(port);
-  const fixFile = port.fixFile?.bind(port);
-  return (
-    <ReaderView
-      {...rest}
-      reader={data}
-      refused={refused ?? data.refused}
-      proposed={proposed}
-      busy={fixing !== null}
-      fixingID={fixing?.id}
-      fixingAll={!!fixing?.all}
-      fixError={fixError}
-      onFix={fixFinding && ((id) => fix(() => fixFinding(path, id), { id }))}
-      onFixAll={fixFile && (() => fix(() => fixFile(path), { all: true }))}
-    />
-  );
+  return <ReaderView {...rest} reader={data} />;
 }
 
 export interface DecideScreenProps extends ScreenNavigation {

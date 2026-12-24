@@ -37,20 +37,33 @@ function alongTheRow(box: HTMLElement, place: HTMLElement): number {
   return rtl ? -by : by;
 }
 
+/** Whether all of `place` is on screen, clear of what stays at its top. */
+function onScreen(place: HTMLElement): boolean {
+  const { top, bottom } = place.getBoundingClientRect();
+  const covered = Number.parseFloat(getComputedStyle(place).scrollMarginTop) || 0;
+  return top >= covered && bottom <= window.innerHeight;
+}
+
+/**
+ * Where on the page a place goes: the middle, no further than it takes, or the
+ * middle unless the reader sees it already.
+ */
+export type RevealTo = "center" | "nearest" | "seen";
+
 /**
  * Brings the place into view: along the line inside a box of its own, such as a
- * wide table, and up or down the page when `page` says where to: the middle, or
- * no further than it takes.
+ * wide table, and up or down the page when `page` says where to.
  */
-export function revealPlace(root: HTMLElement | null, page: "center" | "nearest" | false): void {
+export function revealPlace(root: HTMLElement | null, page: RevealTo | false): void {
   const place = root?.querySelector<HTMLElement>(PLACE_SELECTOR);
   if (!place) return;
   const box = place.closest<HTMLElement>("[data-scroll-box]");
   if (box && box.scrollWidth > box.clientWidth) {
     if (!place.closest("[data-stays]")) box.scrollLeft += alongTheRow(box, place);
   }
-  if (page && typeof place.scrollIntoView === "function") {
-    place.scrollIntoView({ block: page, inline: "nearest" });
+  if (!page || (page === "seen" && onScreen(place))) return;
+  if (typeof place.scrollIntoView === "function") {
+    place.scrollIntoView({ block: page === "seen" ? "center" : page, inline: "nearest" });
   }
 }
 

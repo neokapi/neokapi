@@ -471,6 +471,16 @@ result is `unchanged` and nothing is written. A writer that does not implement
 leaves its file's bytes unchanged is then rejected as a dropped change
 ([the kept-content cells](../../implementation/engine/writer-edit-capabilities.md#kept-content)).
 
+Some documents contain something the format's writer cannot write back. The
+OpenXML writer accepts every tracked change of a Word file it writes. Such a
+writer implements `format.EditChecker` (`core/format/refusal.go`). `CheckEdit`
+reads the original document and returns a `*format.EditRefusedError` with the
+missing capability (`tracked_changes`) and a reason for the person. Every write
+of a document over itself calls it: a change set in the file home, in a preview
+as in a commit, and a tool or flow run with no target language. The document
+then keeps its bytes. A run that writes a translation or a different file does
+not call it.
+
 **Skeletons are typed per format.** A `SkeletonStore` has an `OriginFormat`
 stamp. `format.WireSkeleton(store, reader, writer)` connects a reader's skeleton
 output to a writer **only when they are the same format**. A skeleton from
