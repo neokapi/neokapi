@@ -161,29 +161,42 @@ through it on the sample.
 
 In a project with target languages, **Translations** is the second tab of
 **Review**. It lists the translations that wait for a person, one language at
-a time. See [Review and approve](/kapi/recipes/review-and-approve).
+a time. **Open in document** shows one in its place on the page. See [Review
+and approve](/kapi/recipes/review-and-approve).
 
 ## Documents {#documents}
 
 **Documents**, the first tab of **Content**, lists each content file with its
-blocks and findings, most findings first. Click one to open it in the
-[Reader](#reader). A file kapi reads no text from opens in a preview.
+blocks and findings, most findings first. Click one to [open it](#reader). A
+file kapi reads no text from opens in a preview.
 
 Which files belong to the project is set in **Settings**, under
 [Files](#project-settings).
 
-## The Reader {#reader}
+## A document {#reader}
 
-The **Reader** shows one file's blocks in file order and marks each finding on
-its words, with a row under the block.
+A document opens from **Documents**, from a finding on **Checks**, from a
+suggestion and from a translation in **Review**. The page shows its text in the
+order it is read, with each finding underlined on its words. The button at the
+top left takes you back to where you came from.
 
-- **Fix** beside a finding replaces the words with the rule's wording.
-- **Fix _n_ in this file** fixes every finding in the file at once.
-- **Rules here** shows the same rules as `kapi context <path>`.
+- **Fix**, under a text, replaces the words with the rule's wording. **Fix
+  all** does the same for every finding in the original that has one.
+- Click a text, then **Edit**, to write it yourself. **Save** writes it into the
+  file.
+- The menu at the top picks the language. **With original** shows a translation
+  beside its original. A translation that waits for a person has **Approve** and
+  **Reject**.
 
-A fix keeps the rest of the file and its formatting as they were. Findings
-about tone or style, and findings on words that contain a link or other
-formatting, have no **Fix**. Edit those words yourself.
+The findings are also listed beside the document, above **Rules here**, which
+shows the same rules as `kapi context <path>`. In a narrow window they are
+behind **About the text**. Once you click a text, a second tab, **This text**,
+shows every change to it. For a translation it also shows what was approved
+before and how the translation was made.
+
+A fix or an edit keeps the rest of the file and its formatting as they were.
+Findings about tone or style, and findings on words that contain a link or
+other formatting, have no **Fix**. Edit those words yourself.
 
 ## Checks and findings {#checks}
 

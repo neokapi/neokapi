@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { desktopView, readerTargetOf, readerView } from "../lib/screenTargets";
+import { desktopView, documentOf, documentView } from "../lib/screenTargets";
 import {
   addressOf,
   analyticsRoute,
@@ -111,12 +111,27 @@ describe("an address", () => {
     expect(markedTab("content", "run", false)).toBeUndefined();
   });
 
-  it("carries a file and a block whatever is in their names", () => {
-    const view = readerView("docs/a:b (1).md", "u-1/2");
-    expect(readerTargetOf(view)).toEqual({ path: "docs/a:b (1).md", blockID: "u-1/2" });
-    expect(readerTargetOf("content:documents")).toBeNull();
-    expect(readerTargetOf("content:document")).toBeNull();
-    expect(readerTargetOf("content:document:%E0%A4%A")).toBeNull();
+  it("carries a document, a place in it and the way back, whatever is in their names", () => {
+    const at = { doc: "docs/a:b (1).md", block: "u-1/2", edition: "nb;tone=formal" };
+    const back = "review:suggestions:suggested:01J";
+    expect(documentOf(documentView(at, back))).toEqual({ at, back });
+    expect(documentOf(documentView({ doc: "docs/a.md" }))).toEqual({ at: { doc: "docs/a.md" } });
+    expect(documentOf(documentView({ doc: "docs/a.md" }, "content:checks"))).toEqual({
+      at: { doc: "docs/a.md" },
+      back: "content:checks",
+    });
+    expect(documentOf("content:documents")).toBeNull();
+    expect(documentOf("content:document")).toBeNull();
+    expect(documentOf("content:document:%E0%A4%A")).toBeNull();
+  });
+
+  it("holds no words of a text", () => {
+    const view = desktopView({
+      kind: "reader",
+      path: "docs/a.md",
+      at: { doc: "docs/a.md", block: "p1", words: "our secret plan" },
+    });
+    expect(view).toBe("content:document:docs%2Fa.md:p1");
   });
 
   it("answers for every target a project screen names, with a page that exists", () => {
@@ -190,6 +205,7 @@ describe("the route a page view is counted under", () => {
 
   it.each([
     ["content", "documents", false, "projects/content-documents"],
+    ["content", "document", false, "projects/content-document"],
     ["content", "languages", false, "projects/content-languages"],
     ["context", "rules", false, "projects/context-rules"],
     ["review", undefined, true, "all/review"],

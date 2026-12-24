@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { Info } from "lucide-react";
 import {
   Badge,
@@ -35,6 +35,8 @@ export interface SourceUnitPaneProps {
   /** Override the review-model loader (Storybook/tests); defaults to the
    *  GetSourceUnitContext binding. */
   loadContext?: (item: ReviewItem) => Promise<ReviewContext | null>;
+  /** Told what the person has typed and not saved. */
+  onEditsChange?: ComponentProps<typeof EditionEditPanel>["onEditsChange"];
 }
 
 /**
@@ -62,6 +64,7 @@ export function SourceUnitPane({
   sender,
   saved,
   loadContext,
+  onEditsChange,
 }: SourceUnitPaneProps) {
   // The point this unit's file sits at, and the blocks around it. Source review
   // and target review render one model, so the wording is judged against the
@@ -150,6 +153,7 @@ export function SourceUnitPane({
               note={t("Source edited in review")}
               compact
               autoFocus={false}
+              onEditsChange={onEditsChange}
               data-slot="source-unit"
             />
           )}

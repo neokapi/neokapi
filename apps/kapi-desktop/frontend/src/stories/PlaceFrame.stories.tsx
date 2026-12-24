@@ -53,7 +53,7 @@ export const Documents: Story = {
     place: "content",
     page: "documents",
     children: (
-      <DocumentsPage tabID={TAB} summary={MAP_PENDING} onNavigate={fn()} onOpenReader={fn()} />
+      <DocumentsPage tabID={TAB} summary={MAP_PENDING} onNavigate={fn()} onOpenDocument={fn()} />
     ),
   },
 };

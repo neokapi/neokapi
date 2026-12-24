@@ -3,7 +3,8 @@ import { render, screen, waitFor, fireEvent, holdKey, startPress, within } from 
 import userEvent from "@testing-library/user-event";
 
 import type { CodeRead } from "@neokapi/contract-types";
-import { ReviewPage } from "../components/ReviewPage";
+import { ReviewPage, forgetReviewPosition } from "../components/ReviewPage";
+import { api } from "../hooks/useApi";
 import { ErrorProvider } from "../components/ErrorBanner";
 import type { PreReviewResult, ReviewContext, ReviewItem, ReviewUnitDetail } from "../types/api";
 import { decisionsSent, queueChanges, type MemoryChanges } from "../stories/memoryChanges";
@@ -1062,35 +1063,71 @@ describe("ReviewPage review model", () => {
     expect(card.textContent).not.toContain("88%");
   });
 
-  it("opens the unit in the document view and comes back to the same unit", async () => {
-    renderWithContext();
-    const open = await waitFor(() => {
-      const el = document.querySelector("[data-slot='review-open-document']") as HTMLButtonElement;
-      expect(el).not.toBeNull();
-      return el;
-    });
-    const before = document.querySelector("[data-slot='review-queue-item'][data-active]");
-    expect(before?.getAttribute("data-key")).toBe("greeting");
-    await userEvent.click(open);
-    const focus = await waitFor(() => {
-      const el = document.querySelector("[data-slot='file-preview-focus']");
-      expect(el).not.toBeNull();
-      return el!;
-    });
-    expect(focus.textContent).toContain("greeting");
-    // No decision action is reachable from inside the document view: pressing
-    // the approve key while it is open decides nothing.
-    fireEvent.keyDown(window, { key: "a" });
-    expect(document.querySelector("[data-slot='file-preview-focus']")).not.toBeNull();
-    await userEvent.click(document.querySelector("[data-slot='file-preview-back']") as HTMLElement);
-    await waitFor(() =>
-      expect(document.querySelector("[data-slot='file-preview-focus']")).toBeNull(),
+  it("opens the text in its document, by the place the change service read it at", async () => {
+    const onOpenDocument = vi.fn();
+    renderPage({ onOpenDocument });
+    await targetEditor();
+    await userEvent.click(screen.getByRole("button", { name: "Open in document" }));
+    expect(onOpenDocument).toHaveBeenCalledWith(
+      { doc: "locales/en-US.json", block: "greeting", edition: "de-DE" },
+      "review:translations",
     );
-    expect(
-      document
-        .querySelector("[data-slot='review-queue-item'][data-active]")
-        ?.getAttribute("data-key"),
-    ).toBe("greeting");
+  });
+
+  it("has no way to a document where nothing opens one", async () => {
+    renderPage();
+    await targetEditor();
+    expect(screen.queryByRole("button", { name: "Open in document" })).toBeNull();
+  });
+});
+
+describe("ReviewPage: coming back from a document", () => {
+  const selected = () =>
+    document
+      .querySelector("[data-slot='review-queue-item'][data-active]")
+      ?.getAttribute("data-key");
+  const fr = ["a1", "a2", "a3", "a4"].map((key) => ({ ...ITEMS[1], key }));
+  /** The page on a queue of the backend's, as a tab opens it. */
+  function visit(items: ReviewItem[]) {
+    vi.spyOn(api, "reviewQueue").mockResolvedValue({ pending: items } as never);
+    const { unmount } = render(
+      <ErrorProvider>
+        <ReviewPage
+          tabID="t1"
+          loadUnit={async (item) => unitFor(item)}
+          changes={queueChanges(items)}
+        />
+      </ErrorProvider>,
+    );
+    return unmount;
+  }
+  afterEach(() => forgetReviewPosition("t1"));
+
+  it("is at the text it left, and past it when it was decided there", async () => {
+    const leave = visit(fr);
+    await waitFor(() => expect(selected()).toBe("a1"));
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() => expect(selected()).toBe("a3"));
+    leave();
+
+    const again = visit(fr);
+    await waitFor(() => expect(selected()).toBe("a3"));
+    again();
+
+    visit(fr.filter((it) => it.key !== "a3"));
+    await waitFor(() => expect(selected()).toBe("a4"));
+  });
+
+  it("starts at the first text when the queue is opened anew", async () => {
+    const leave = visit(fr);
+    await waitFor(() => expect(selected()).toBe("a1"));
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() => expect(selected()).toBe("a2"));
+    leave();
+    forgetReviewPosition("t1");
+    visit(fr);
+    await waitFor(() => expect(selected()).toBe("a1"));
   });
 });
 

@@ -226,6 +226,26 @@ func TestGetReviewUnit_ScoresTheBestMemoryMatch(t *testing.T) {
 	}
 }
 
+// A document names its texts by the source's path, whichever language it is
+// read in, and a language with no translation yet has a unit with no target.
+func TestGetReviewUnit_ByTheSourcesPath(t *testing.T) {
+	app := NewApp()
+	tab, root := newReviewProject(t, app)
+
+	d, err := app.GetReviewUnit(tab.ID, "fr-FR", "locales/en.json", "greeting")
+	require.NoError(t, err)
+	assert.Equal(t, "Hello {name}", d.Source)
+	assert.Equal(t, "Bonjour {name}", d.Target)
+	require.NotNil(t, d.Context)
+
+	require.NoError(t, os.Remove(filepath.Join(root, "locales", "fr-FR.json")))
+	d, err = app.GetReviewUnit(tab.ID, "fr-FR", "locales/en.json", "greeting")
+	require.NoError(t, err)
+	assert.Equal(t, "Hello {name}", d.Source)
+	assert.Empty(t, d.Target)
+	assert.Empty(t, d.Status)
+}
+
 func TestGetReviewUnit_NotFound(t *testing.T) {
 	app := NewApp()
 	tab, _ := newReviewProject(t, app)

@@ -1055,21 +1055,6 @@ export function FixFile(tabID, relPath) {
 }
 
 /**
- * FixFinding applies one finding's fix through the change service, as the
- * person using the desktop, and answers with the file read again. A refusal
- * is in the answer's Refused, with the service's reason, and changes nothing.
- * @param {string} tabID
- * @param {string} relPath
- * @param {string} findingID
- * @returns {$CancellablePromise<screentypes$0.ReaderFileDTO | null>}
- */
-export function FixFinding(tabID, relPath, findingID) {
-    return $Call.ByID(2954525752, tabID, relPath, findingID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType60($result);
-    }));
-}
-
-/**
  * ForgetWorkspaceProject removes a project from the workspace: its
  * registration, the checkouts recorded against it, and the context store
  * holding its terms, voice profiles, content memory and recorded decisions.
@@ -1558,8 +1543,9 @@ export function GetRelations(handle, conceptID) {
 }
 
 /**
- * GetReviewUnit returns the full review picture for one queue unit, addressed
- * by (locale, file, key) as the review queue lists it (ReviewUnitDetail).
+ * GetReviewUnit returns the full review picture for one unit, addressed by
+ * (locale, file, key) as the review queue lists it, or with the source's path as
+ * file (findReviewSource).
  * @param {string} tabID
  * @param {string} locale
  * @param {string} file
@@ -2534,17 +2520,22 @@ export function Read(tabID, request) {
 }
 
 /**
- * ReaderFile reads one content file of the project a tab holds for the
- * Reader: its blocks, the findings a checks run over that file reports on
- * each, and the rules the context answer for it holds. relPath is
- * project-relative, or absolute inside the project. A file the project keeps
- * a translation in is refused: the Reader reads the source.
+ * ReaderFile reads one content file of the project a tab holds: its blocks,
+ * the findings a checks run over that file reports on each, and the rules the
+ * context answer for it holds for text in language, the source language when
+ * language is empty. relPath is project-relative, or absolute inside the
+ * project. A file the project keeps a translation in is refused: the source
+ * is what is read.
+ * 
+ * The findings take the file's place in the last run over the project, so the
+ * counts on Home and the Checks page follow what a person does in a document.
  * @param {string} tabID
  * @param {string} relPath
+ * @param {string} language
  * @returns {$CancellablePromise<screentypes$0.ReaderFileDTO | null>}
  */
-export function ReaderFile(tabID, relPath) {
-    return $Call.ByID(950445157, tabID, relPath).then(/** @type {($result: any) => any} */(($result) => {
+export function ReaderFile(tabID, relPath, language) {
+    return $Call.ByID(950445157, tabID, relPath, language).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType60($result);
     }));
 }

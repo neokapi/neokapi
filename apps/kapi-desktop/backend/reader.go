@@ -1,7 +1,8 @@
 package backend
 
-// The Reader: one content file as a person reads it, its blocks in file order
-// with each finding on its words and the rules that hold there in a margin.
+// What the checks and the context say of one content file, for the page that
+// shows it as a document: its blocks in file order with the findings on each,
+// and the rules that hold there.
 //
 // The blocks and findings are a checks run over that file alone (runChecks),
 // and the rules are the answer `kapi context <path>` prints (ContextAt). A fix
@@ -10,13 +11,13 @@ package backend
 // the rest of the file as it was.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/host/screens/screentypes"
@@ -24,6 +25,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
@@ -31,8 +33,7 @@ import (
 	"github.com/neokapi/neokapi/host/screens"
 )
 
-// readerRead is one read of a file for the Reader, with the fixes its
-// findings carry.
+// readerRead is one read of a file, with the fixes its findings carry.
 type readerRead struct {
 	dto *screentypes.ReaderFileDTO
 	// fixes maps a finding's id to its fix, kapi.change/v1 JSON; order lists
@@ -45,83 +46,77 @@ type readerRead struct {
 	run *CheckRunResult
 }
 
-// ReaderFile reads one content file of the project a tab holds for the
-// Reader: its blocks, the findings a checks run over that file reports on
-// each, and the rules the context answer for it holds. relPath is
-// project-relative, or absolute inside the project. A file the project keeps
-// a translation in is refused: the Reader reads the source.
-func (a *App) ReaderFile(tabID, relPath string) (*screentypes.ReaderFileDTO, error) {
-	r, err := a.readerRead(tabID, relPath)
+// ReaderFile reads one content file of the project a tab holds: its blocks,
+// the findings a checks run over that file reports on each, and the rules the
+// context answer for it holds for text in language, the source language when
+// language is empty. relPath is project-relative, or absolute inside the
+// project. A file the project keeps a translation in is refused: the source
+// is what is read.
+//
+// The findings take the file's place in the last run over the project, so the
+// counts on Home and the Checks page follow what a person does in a document.
+func (a *App) ReaderFile(tabID, relPath, language string) (*screentypes.ReaderFileDTO, error) {
+	if language != "" {
+		loc, err := requireLocale(language)
+		if err != nil {
+			return nil, err
+		}
+		language = string(loc)
+	}
+	r, err := a.readerRead(tabID, relPath, language)
 	if err != nil {
 		return nil, err
 	}
+	a.recordChecked(tabID, r)
 	return r.dto, nil
 }
 
-// FixFinding applies one finding's fix through the change service, as the
-// person using the desktop, and answers with the file read again. A refusal
-// is in the answer's Refused, with the service's reason, and changes nothing.
-func (a *App) FixFinding(tabID, relPath, findingID string) (*screentypes.ReaderFileDTO, error) {
-	r, err := a.readerRead(tabID, relPath)
-	if err != nil {
-		return nil, err
+// recordChecked puts what r found in the place of its file in the last checks
+// run over the project. The read ran the file's checks in every target
+// language the whole-project run checks. A read whose checks could not run
+// found nothing out, and leaves the last run as it is.
+func (a *App) recordChecked(tabID string, r *readerRead) {
+	if r.run.Verdict == string(check.VerdictDidNotRun) && r.run.DidNotRunCause != string(check.CauseNothingToCheck) {
+		return
 	}
-	if _, ok := r.fixes[findingID]; !ok {
-		if !r.holds(findingID) {
-			r.dto.Refused = []screentypes.ReaderRefusalDTO{{FindingID: findingID, Reason: "This finding is no longer reported."}}
-			return r.dto, nil
-		}
-		return nil, fmt.Errorf("finding %s has no fix", findingID)
+	if op := a.getOpenProject(tabID); op != nil {
+		op.replaceCheckedFile(r.dto.Abs, r.run)
 	}
-	return a.applyReaderFixes(tabID, relPath, r, []string{findingID}, "Fix from the Reader")
 }
 
 // FixFile applies every fix the file's findings carry as one change set and
 // answers with the file read again. A fix the service refuses is set aside
 // with its reason, and the rest are applied without it.
 func (a *App) FixFile(tabID, relPath string) (*screentypes.ReaderFileDTO, error) {
-	r, err := a.readerRead(tabID, relPath)
+	r, err := a.readerRead(tabID, relPath, "")
 	if err != nil {
 		return nil, err
 	}
 	if len(r.order) == 0 {
 		return r.dto, nil
 	}
-	note := fmt.Sprintf("Fix %d in %s from the Reader", len(r.order), r.dto.Path)
-	return a.applyReaderFixes(tabID, relPath, r, r.order, note)
+	return a.applyReaderFixes(tabID, relPath, r)
 }
 
-// holds reports whether the read has a finding with this id.
-func (r *readerRead) holds(id string) bool {
-	for _, b := range r.dto.Blocks {
-		for _, f := range b.Findings {
-			if f.ID == id {
-				return true
-			}
-		}
-	}
-	return slices.ContainsFunc(r.dto.Document, func(f screentypes.ReaderFindingDTO) bool { return f.ID == id })
-}
-
-// applyReaderFixes applies the fixes of ids, in that order, as one change set
-// through host.ApplyDocFixes, the function behind kapi fix: a fix the change
-// service refuses is set aside with its reason and the rest land without it.
-// It answers with the file read again.
-func (a *App) applyReaderFixes(tabID, relPath string, r *readerRead, ids []string, note string) (*screentypes.ReaderFileDTO, error) {
+// applyReaderFixes applies the fixes of r as one change set through
+// host.ApplyDocFixes, the function behind kapi fix: a fix the change service
+// refuses is set aside with its reason and the rest land without it. It answers
+// with the file read again.
+func (a *App) applyReaderFixes(tabID, relPath string, r *readerRead) (*screentypes.ReaderFileDTO, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), changeTimeout)
 	defer cancel()
 	svc, err := a.changeServiceFor(ctx, tabID, nil)
 	if err != nil {
 		return nil, err
 	}
-	fixes := make([]host.DocFix, 0, len(ids))
-	for _, id := range ids {
+	fixes := make([]host.DocFix, 0, len(r.order))
+	for _, id := range r.order {
 		var op change.Op
 		if err := json.Unmarshal([]byte(r.fixes[id]), &op); err != nil {
 			return nil, fmt.Errorf("read the fix for %s: %w", id, err)
 		}
 		// A fix is addressed to the source's own edition of this file. One
-		// addressed anywhere else is not the Reader's to send.
+		// addressed anywhere else is not this page's to send.
 		if op.At.Doc != r.dto.Path || !op.At.Edition.IsZero() {
 			return nil, fmt.Errorf("the fix for %s is addressed to %s, not to the source of %s", id, op.At.Doc, r.dto.Path)
 		}
@@ -133,7 +128,7 @@ func (a *App) applyReaderFixes(tabID, relPath string, r *readerRead, ids []strin
 	}
 	res, err := a.hostEngine().ApplyDocFixes(ctx, host.DocFixRequest{
 		Service: svc, Actor: optypes.Actor{Kind: optypes.ActorPerson}, Recipe: recipe,
-		Note: note, File: r.dto.Abs, Fixes: fixes,
+		Note: fmt.Sprintf("Fix %d in %s", len(fixes), r.dto.Path), File: r.dto.Abs, Fixes: fixes,
 	})
 	if err != nil {
 		return nil, err
@@ -142,26 +137,18 @@ func (a *App) applyReaderFixes(tabID, relPath string, r *readerRead, ids []strin
 	for _, rf := range res.Refused {
 		refused = append(refused, screentypes.ReaderRefusalDTO{FindingID: rf.ID, Reason: rf.Message()})
 	}
-	wrote := res.Result != nil && res.Result.Status == change.SetApplied
 
-	out, err := a.readerRead(tabID, relPath)
+	out, err := a.readerRead(tabID, relPath, "")
 	if err != nil {
 		return nil, err
 	}
-	// The read ran the file's checks in every target language the
-	// whole-project run checks, so its findings take the file's place in that
-	// run, which the Overview counts and the Checks page opens on.
-	if wrote {
-		if op := a.getOpenProject(tabID); op != nil {
-			op.replaceCheckedFile(out.dto.Abs, out.run)
-		}
-	}
+	a.recordChecked(tabID, out)
 	out.dto.Refused = append(out.dto.Refused, refused...)
 	return out.dto, nil
 }
 
-// readerRead reads relPath for the Reader.
-func (a *App) readerRead(tabID, relPath string) (*readerRead, error) {
+// readerRead reads relPath, with the rules for text in language.
+func (a *App) readerRead(tabID, relPath, language string) (*readerRead, error) {
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
@@ -220,8 +207,7 @@ func (a *App) readerRead(tabID, relPath string) (*readerRead, error) {
 	}
 	out.place(blocks, findings)
 
-	// The Reader shows the source, so its rules are the ones for that language.
-	answer, err := a.ContextAt(tabID, rel, string(op.Project.Defaults.SourceLanguage), host.DefaultContextTermsLimit)
+	answer, err := a.ContextAt(tabID, rel, cmp.Or(language, string(op.Project.Defaults.SourceLanguage)), host.DefaultContextTermsLimit)
 	if err != nil {
 		return nil, fmt.Errorf("read the rules for %s: %w", rel, err)
 	}
@@ -231,8 +217,8 @@ func (a *App) readerRead(tabID, relPath string) (*readerRead, error) {
 }
 
 // readerSource finds the content file rel names among the files the recipe
-// declares. A translation the recipe keeps is refused by name: the Reader
-// reads and fixes the source, and the context answer for the file names the
+// declares. A translation the recipe keeps is refused by name: the findings
+// and the fixes are the source's, and the context answer for the file names the
 // source it is an edition of, as `kapi context <path>` does.
 func (a *App) readerSource(tabID string, op *openProject, rel string) (project.ResolvedFile, error) {
 	pctx := project.NewProjectContext(op.Project, op.Path)
@@ -244,15 +230,15 @@ func (a *App) readerSource(tabID string, op *openProject, rel string) (project.R
 		if filepath.ToSlash(rf.Relative) != rel {
 			continue
 		}
-		// A file declared for its comments holds no block the Reader draws:
+		// A file declared for its comments holds no block a document shows:
 		// its findings sit on comments, which the preview shows by line.
 		if rf.CommentsOnly() {
-			return project.ResolvedFile{}, fmt.Errorf("%s is read for its comments alone, which the Reader does not draw", rel)
+			return project.ResolvedFile{}, fmt.Errorf("%s is read for its comments alone, which a document does not show", rel)
 		}
 		return rf, nil
 	}
 	if ans, aerr := a.ContextAt(tabID, rel, "", 1); aerr == nil && ans.EditionOf != nil {
-		return project.ResolvedFile{}, fmt.Errorf("%s is the %s translation of %s: the Reader reads and fixes the source",
+		return project.ResolvedFile{}, fmt.Errorf("%s is the %s translation of %s: its findings are read with the source",
 			rel, ans.EditionOf.Edition, ans.EditionOf.Source)
 	}
 	return project.ResolvedFile{}, fmt.Errorf("%s is not one of the project's content files", rel)
@@ -270,7 +256,7 @@ func (r *readerRead) place(blocks []*model.Block, findings []DesktopFinding) {
 	r.fixes, r.order, r.from = p.Fixes, p.Order, p.From
 }
 
-// checkedFinding is a desktop finding as the Reader places it.
+// checkedFinding is a desktop finding as a document places it.
 func checkedFinding(df DesktopFinding) screens.CheckedFinding {
 	return screens.CheckedFinding{
 		BlockID: df.BlockID, Field: df.Field, Locale: df.Locale, Check: df.Check,

@@ -62,8 +62,8 @@ question open and says so.
 ### Separate rendering from access {#access}
 
 A host that loads its own data passes it to a view together with the
-actions it can carry out. For example, the desktop's local Reader passes
-the current file and a callback for a fix.
+actions it can carry out. For example, the desktop's own Overview passes
+its summary and a callback that runs the checks.
 
 A host can also implement `ProjectScreensPort`. The screen then reads the
 data and passes it to the view. A port supplies the Overview, Reader
@@ -72,8 +72,9 @@ can show an item in its document. The kept rules read and the actions are
 optional. A host can offer a read-only preview by supplying only reads.
 
 A host that has a page for a whole document leads there instead of to the
-Reader. The web application does. It draws the document as a passage, with each
-fix at the text it changes, and puts what the Reader's read answers beside it:
+Reader. The web application and the desktop do. They draw the document as a
+passage, with each fix at the text it changes, and put what the Reader's read
+answers beside it:
 the findings of the whole document, and the rules at its place for text in the
 language on the page.
 
@@ -115,7 +116,7 @@ says which suggestions become questions.
     { from: 2, to: 1, label: "Written, proposed or refused" },
     { from: 1, to: 0, label: "Show the outcome at the text" },
   ]}
-  caption="A web host writes a fix for a member who may edit the text, and proposes it for one who may review. A proposed fix leaves the text as it is until somebody approves it."
+  caption="A web host writes a fix for a member who may edit the text, and proposes it for one who may review. A proposed fix leaves the text as it is until somebody approves it. On the desktop the person at the keyboard writes it."
 />
 
 ### Keep the host responsible for actions {#actions}

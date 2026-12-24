@@ -1836,6 +1836,15 @@ export class CheckFileResult {
              */
             this["path"] = "";
         }
+        if (!("doc" in $$source)) {
+            /**
+             * Doc is the document the file is, project-relative and slash-separated: the
+             * name a passage address gives it.
+             * @member
+             * @type {string}
+             */
+            this["doc"] = "";
+        }
         if (!("findings" in $$source)) {
             /**
              * @member
@@ -1853,10 +1862,10 @@ export class CheckFileResult {
      * @returns {CheckFileResult}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType30;
+        const $$createField2_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("findings" in $$parsedSource) {
-            $$parsedSource["findings"] = $$createField1_0($$parsedSource["findings"]);
+            $$parsedSource["findings"] = $$createField2_0($$parsedSource["findings"]);
         }
         return new CheckFileResult(/** @type {Partial<CheckFileResult>} */($$parsedSource));
     }

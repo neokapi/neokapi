@@ -21,6 +21,7 @@ const LAST_RUN: CheckRunResult = {
   files: [
     {
       path: "/work/fernwell/docs/billing.md",
+      doc: "docs/billing.md",
       findings: [
         { category: "vocabulary", fails: true, message: 'Forbidden term "customer" found' },
         { category: "vocabulary", fails: true, message: 'Forbidden term "business" found' },
@@ -29,6 +30,7 @@ const LAST_RUN: CheckRunResult = {
     },
     {
       path: "/work/fernwell/app/strings/en.json",
+      doc: "app/strings/en.json",
       findings: [
         { category: "placeholder", fails: true, message: "Placeholder {name} is missing" },
       ],

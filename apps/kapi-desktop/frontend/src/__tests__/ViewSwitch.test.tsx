@@ -98,15 +98,20 @@ vi.mock("../components/ContextFeedPanel", () => ({
 vi.mock("../components/DecidePage", () => ({
   DecidePage: ({
     defaultSelected,
-    onOpenReader,
+    onOpenDocument,
   }: {
     defaultSelected?: string;
-    onOpenReader?: (p: string, block?: string, back?: string) => void;
+    onOpenDocument?: (at: PassageAddress, back: string) => void;
   }) => (
     <div>
       questions{defaultSelected ? ` on ${defaultSelected}` : ""}
       <button
-        onClick={() => onOpenReader?.("docs/billing.md", "b2", "review:suggestions:suggested:1")}
+        onClick={() =>
+          onOpenDocument?.(
+            { doc: "docs/billing.md", block: "b2" },
+            "review:suggestions:suggested:1",
+          )
+        }
       >
         open the document
       </button>
@@ -120,35 +125,44 @@ vi.mock("../components/ReviewPage", () => ({ ReviewPage: () => <div>translations
 vi.mock("../components/ChecksPanel", () => ({
   ChecksPanel: ({
     onOpenContext,
-    onOpenReader,
+    onOpenDocument,
   }: {
     onOpenContext: (pin: { path: string }) => void;
-    onOpenReader: (p: string, block?: string) => void;
+    onOpenDocument: (at: PassageAddress, back: string) => void;
   }) => (
     <div>
       checks page
       <button onClick={() => onOpenContext({ path: "docs/b.md" })}>open the rule</button>
-      <button onClick={() => onOpenReader("docs/b.md", "b1")}>open the finding</button>
+      <button onClick={() => onOpenDocument({ doc: "docs/b.md", block: "b1" }, "content:checks")}>
+        open the finding
+      </button>
     </div>
   ),
 }));
-vi.mock("../components/ReaderPage", () => ({
-  ReaderPage: ({
-    path,
-    focusBlockID,
-    backLabel,
-    onBack,
+vi.mock("../components/DocumentPage", () => ({
+  DocumentPage: ({
+    at,
+    back,
+    onNavigate,
   }: {
-    path: string;
-    focusBlockID?: string;
-    backLabel?: string;
-    onBack: () => void;
-  }) => (
-    <div>
-      reader on {path} at {focusBlockID}
-      <button onClick={onBack}>{backLabel}</button>
-    </div>
-  ),
+    at: PassageAddress;
+    back?: string;
+    onNavigate: (view: string) => void;
+  }) => {
+    const [opened] = useState(at.block);
+    return (
+      <div>
+        document {at.doc} at {at.block}, opened at {opened}
+        <button onClick={() => onNavigate(documentView({ doc: at.doc, block: "b9" }, back))}>
+          next text
+        </button>
+        <button onClick={() => onNavigate(documentView({ doc: "docs/c.md", block: "c1" }, back))}>
+          other document
+        </button>
+        <button onClick={() => onNavigate(back!)}>back</button>
+      </div>
+    );
+  },
 }));
 vi.mock("../components/OverviewPage", () => ({ OverviewPage: () => <div>project home</div> }));
 vi.mock("../components/DocumentsPage", () => ({ DocumentsPage: () => <div>documents page</div> }));
@@ -162,6 +176,8 @@ vi.mock("../analytics", async () => ({
 }));
 
 import { useState } from "react";
+import type { PassageAddress } from "@neokapi/contract-types";
+import { documentView } from "../lib/screenTargets";
 import { ViewSwitch } from "../components/ViewSwitch";
 import { ErrorProvider } from "../components/ErrorBanner";
 import { ActiveFilterProvider } from "../context/ActiveFilterContext";
@@ -356,8 +372,8 @@ describe("a project's pages", () => {
     const onNavigate = vi.fn();
     render(<App start="content:checks" onNavigate={onNavigate} />);
     await click("open the finding");
-    expect(screen.getByText(/reader on docs\/b\.md at b1/)).toBeInTheDocument();
-    await click("Back to Checks");
+    expect(screen.getByText(/document docs\/b\.md at b1/)).toBeInTheDocument();
+    await click("back");
     expect(onNavigate).toHaveBeenLastCalledWith("content:checks");
     await click("open the rule");
     expect(screen.getByTestId("pinned")).toHaveTextContent("docs/b.md");
@@ -367,9 +383,18 @@ describe("a project's pages", () => {
     const onNavigate = vi.fn();
     render(<App start="review:suggestions" onNavigate={onNavigate} />);
     await click("open the document");
-    await click("Back to Suggestions");
+    await click("back");
     expect(onNavigate).toHaveBeenLastCalledWith("review:suggestions:suggested:1");
     expect(screen.getByText(/questions on suggested:1/)).toBeInTheDocument();
+  });
+
+  it("keeps a document's page from text to text, and opens another one anew", async () => {
+    render(<App start="content:checks" />);
+    await click("open the finding");
+    await click("next text");
+    expect(screen.getByText(/document docs\/b\.md at b9, opened at b1/)).toBeInTheDocument();
+    await click("other document");
+    expect(screen.getByText(/document docs\/c\.md at c1, opened at c1/)).toBeInTheDocument();
   });
 
   it("leads from the project's settings to the app's", async () => {
@@ -451,10 +476,12 @@ describe("page views", () => {
   it("count a page once under its name, and never a file's", async () => {
     render(<App start="content:checks" />);
     await click("open the finding");
-    await waitFor(() => expect(capturePageview).toHaveBeenLastCalledWith("projects/reader"));
+    await waitFor(() =>
+      expect(capturePageview).toHaveBeenLastCalledWith("projects/content-document"),
+    );
     expect(vi.mocked(capturePageview).mock.calls.map((c) => c[0])).toEqual([
       "projects/checks",
-      "projects/reader",
+      "projects/content-document",
     ]);
   });
 
