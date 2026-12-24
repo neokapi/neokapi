@@ -28,7 +28,7 @@ import (
 // local read found, and the change service writes the translation's file from
 // the source's skeleton. Any other target (one in another format, or an item
 // no collection claims) is a projection the target's own writer writes
-// (writeTranslatedFile).
+// (pullProjection).
 
 // pullActor is who a pull sends its change sets as: the tool that brings the
 // server's translations down.
@@ -299,14 +299,21 @@ type refusedEdition struct {
 	// hold is set when the pull gate held the translation back, and reason
 	// is then nil.
 	hold *gateHold
+	// left says why the pull left the whole file as it is, and is empty for
+	// a translation refused for itself.
+	left string
 }
 
 // why is the reason the translation was not written.
 func (r refusedEdition) why() string {
-	if r.hold != nil {
+	switch {
+	case r.left != "":
+		return r.left
+	case r.hold != nil:
 		return r.hold.Error()
+	default:
+		return r.reason.Error()
 	}
-	return r.reason.Error()
 }
 
 // editionBlocks names the blocks of itemName that hold a translation into

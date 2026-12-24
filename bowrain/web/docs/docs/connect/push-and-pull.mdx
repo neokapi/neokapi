@@ -151,6 +151,12 @@ After you change a sentence, a pull holds its old translation back until Bowrain
 has the new one. It also holds back a translation that a reviewer rejected. The
 output counts these translations, and `--all` lists them.
 
+A language file can have another format than its source, such as `nb.yaml` for
+`en.json`. A pull writes such a file whole, and a text with no new translation
+keeps what the file holds. When the file does not read, or when kapi cannot tell
+which text a held translation belongs to, the pull leaves the file as it is and
+names the translations that wait for it.
+
 Each report names the file, the text and the reason. The next pull tries a held
 or unwritten translation again, and fixing it in Bowrain replaces it. None of
 these fail a pull. In a pipeline that should stop when a translation is not

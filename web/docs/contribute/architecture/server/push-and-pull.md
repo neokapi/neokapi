@@ -602,6 +602,25 @@ only what the release says itself, so every build of it gets the same
 translations. The pull tries a skipped translation again each time, and writes
 the new one when the server has it.
 
+### Targets in another format {#targets-in-another-format}
+
+A target in another format than its source, such as `nb.yaml` for `en.json`, is
+written whole by its writer, while the server sends only what changed. The pull
+takes every other translation from the [last known](#pull-levels) file, through
+the same gate. Without that file, it reads the stream from the start.
+
+A text the pull has no translation to write for keeps what the target holds. The
+pull finds it by its name, in a format that keeps the names of the source. A
+format that cannot be read back, such as a compiled catalog, is written from the
+last known translations alone.
+
+The pull leaves a target as it is in two cases: the target does not read in its
+format, or its texts cannot be read back and the pull skips one of them, so the
+target may hold that text's earlier translation. It reports the translations
+that wait for the target and tries them again on the next pull.
+
+A pull of a release tag or a bundle writes the target from the release alone.
+
 ### Pull levels {#pull-levels}
 
 Every pull reports the level of the translations it wrote:

@@ -16,10 +16,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
-	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/format"
@@ -1574,6 +1574,17 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 	// rather than resuming from a place nothing here ever reached.
 	c.bindRefsToStore(ctx)
 
+	// lastKnownOf reads the last known translations of the live stream, once,
+	// for the projections this pull writes.
+	lastKnownOf := sync.OnceValue(func() *lastKnownFile {
+		path := c.lastKnownPath(opts.LastKnown, "")
+		lk, err := readLastKnown(path, c.lastKnownOwnerOf(""))
+		if err != nil {
+			slog.WarnContext(ctx, "the last known translations could not be read", "path", path, "error", err)
+		}
+		return lk
+	})
+
 	cursor := c.refs.Ref(c.stream).Content
 	if fixed {
 		cursor = 0
@@ -1596,6 +1607,12 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 		// live translations are written again only from a read of the whole
 		// feed. The position stands: the feed is read to where it already is.
 		fmt.Fprintf(os.Stderr, "pull: the target files hold the translations of %s; reading every translation again to write the live ones\n", pinnedWhat(at))
+		cursor = 0
+	} else if file := c.pulledProjection(locales); cursor > 0 && file != "" && lastKnownOf() == nil {
+		// A projection is written whole, from the last known translations
+		// and what the pull is sent. Without the first, only a read of the
+		// whole feed holds every translation of the file.
+		fmt.Fprintf(os.Stderr, "pull: %s is written whole, and this checkout does not hold its earlier translations; reading every translation again to write it\n", termtext.Path(file))
 		cursor = 0
 	}
 	from := cursor
@@ -1910,17 +1927,27 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 					}
 				}
 
-				wrote := true
+				var wrote bool
 				var werr error
 				var refused []refusedEdition
 				done[pulledItem{itemName, loc}] = true
-				gate := newPullGateFor(blocks, loc)
-				gate.record = c.recordedHolds(ctx, blocks, loc, decisions, fixed || from == 0 && offline == nil)
-				if c.pullsAnEdition(itemName, outPath) {
+				edition := c.pullsAnEdition(itemName, outPath)
+				gated := blocks
+				if !edition && from > 0 && offline == nil {
+					gated = projectedBlocks(lastKnownOf(), itemName, loc, blocks)
+				}
+				gate := newPullGateFor(gated, loc)
+				gate.record = c.recordedHolds(ctx, gated, loc, decisions, fixed || from == 0 && offline == nil)
+				if edition {
 					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, gate, pulledBases(blocks, loc, decisions), mediaRepl)
 				} else {
-					werr = c.writeTranslatedFile(ctx, absSource, absOut, formatName, loc, targetMap, gate, mediaRepl...)
+					p := projection{source: absSource, out: absOut, format: formatName, locale: loc,
+						targets: pulledTargets(gated, loc), brought: targetMap, anew: fixed, gate: gate, media: mediaRepl}
+					wrote, werr = c.pullProjection(ctx, p)
 					refused = gate.held
+					if left, ok := errors.AsType[leftAsItIs](werr); ok {
+						refused, werr = p.leave(outPath, left), nil
+					}
 				}
 				cleanupMedia()
 				if werr != nil {
@@ -1948,6 +1975,10 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 				}
 				if wrote {
 					filesWritten++
+				}
+				// A projection that did not change stands as this pull would
+				// write it.
+				if wrote || !edition {
 					pulled = append(pulled, bproject.PulledFile{File: outPath, Item: itemName, Language: loc})
 				}
 			}
@@ -2727,148 +2758,6 @@ func targetMatchKey(name, sourceText string) string {
 		return "n:" + name
 	}
 	return "s:" + sourceText
-}
-
-// writeTranslatedFile writes a pulled translation that is a projection rather
-// than an edition of its source (pullsAnEdition): it reads the source, gives
-// each block the runs targets holds for it, and writes the output file with
-// the writer the output path's format names.
-func (c *Connector) writeTranslatedFile(ctx context.Context, sourcePath, outputPath, formatName, locale string, targets map[string][]model.Run, gate *pullGateFor, mediaReplacements ...MediaReplacement) error {
-	// Read source.
-	reader, err := c.formatReg.NewReader(registry.FormatID(formatName))
-	if err != nil {
-		return fmt.Errorf("create reader for %s: %w", formatName, err)
-	}
-
-	// The writer is chosen from the OUTPUT path, not the source format. A
-	// recipe target whose extension differs from its source is a cross-format
-	// projection. Writing source-format bytes to that path would corrupt the
-	// target (a JSON document under a .mo name, say).
-	// registry.WriterFormatFor is the same rule the host flow runner applies.
-	writerFormat := c.formatReg.WriterFormatFor(registry.FormatID(formatName), outputPath)
-	writer, err := c.formatReg.NewWriter(writerFormat)
-	if err != nil {
-		return fmt.Errorf("create writer for %s: %w", writerFormat, err)
-	}
-
-	// The recipe's configuration, on both halves. The read here re-derives the
-	// blocks a pulled translation is matched against, so a reader configured any
-	// other way offers the pull leaves the recipe never declared translatable
-	// and the write puts a translation on the document's structure.
-	if err := c.configureReaderFor(reader, formatName, sourcePath); err != nil {
-		return fmt.Errorf("apply the recipe's format config for %s: %w", formatName, err)
-	}
-	if err := c.configureWriterFor(writer, string(writerFormat), sourcePath); err != nil {
-		return fmt.Errorf("apply the recipe's writer config for %s: %w", writerFormat, err)
-	}
-
-	// A skeleton store lets a SAME-format writer reconstruct non-translatable
-	// content (frontmatter, structural markup, etc.) byte-exactly from the
-	// source. NewWiredSkeleton wires it only for an eligible same-format pair.
-	// A cross-format writer reconstructs from the content model instead, and
-	// must never be fed a foreign skeleton.
-	skelStore, err := format.NewWiredSkeleton(reader, writer)
-	if err != nil {
-		return fmt.Errorf("create skeleton store: %w", err)
-	}
-	if skelStore != nil {
-		defer skelStore.Close()
-	}
-
-	f, err := rootpath.OpenRegular(c.project.Root, sourcePath)
-	if err != nil {
-		return fmt.Errorf("open source file %s: %w", sourcePath, err)
-	}
-
-	doc := &model.RawDocument{
-		URI:      sourcePath,
-		FormatID: formatName,
-		Reader:   f,
-		ReaderAt: f,
-	}
-	if err := format.OpenDocument(ctx, reader, doc); err != nil {
-		f.Close()
-		return fmt.Errorf("open document %s: %w", sourcePath, err)
-	}
-
-	// Collect parts, injecting targets.
-	var parts []*model.Part
-	ch := reader.Read(ctx)
-	for pr := range ch {
-		if pr.Error != nil {
-			continue
-		}
-		p := pr.Part
-		if p.Type == model.PartBlock {
-			if b, ok := p.Resource.(*model.Block); ok {
-				match := targetMatchKey(b.Name, b.SourceText())
-				if t, exists := targets[match]; exists {
-					// The gate measures each translation against the block
-					// read here, and the block keeps its source when the
-					// gate holds the translation back.
-					admitted, hold := gate.admit(match, b, t)
-					if hold != nil {
-						gate.hold(match, hold)
-					} else {
-						b.SetTargetRuns(model.LocaleID(locale), admitted)
-					}
-				}
-			}
-		}
-		parts = append(parts, p)
-	}
-
-	// For formats that need the original file content for reconstruction
-	// (openxml, idml, odf, epub: ZIP-based formats that rebuild from original).
-	if sps, ok := writer.(format.SourcePathSetter); ok {
-		sps.SetSourcePath(sourcePath)
-	} else if ocs, ok := writer.(format.OriginalContentSetter); ok {
-		srcBytes, err := readInRoot(c.project.Root, sourcePath)
-		if err != nil {
-			return fmt.Errorf("read source for writer: %w", err)
-		}
-		ocs.SetOriginalContent(srcBytes)
-	}
-
-	// Apply locale-variant media replacements (Bowrain AD-007).
-	if mrs, ok := writer.(MediaReplacementSetter); ok {
-		for _, mr := range mediaReplacements {
-			mrs.SetMediaReplacement(mr.ZipPath, mr.Media)
-		}
-	}
-
-	writer.SetLocale(model.LocaleID(locale))
-
-	// The translated file commits through the file home a flow commits
-	// through: staged beside the destination, renamed under its lock, and only
-	// while the destination still holds what it held when the write began.
-	home := filehome.New(nil, filehome.Options{Root: c.project.Root})
-	if c.app != nil {
-		home = c.app.FlowHome(c.project.Root)
-	}
-	before, err := home.Digest(outputPath)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", outputPath, err)
-	}
-	produced, err := home.Produce(ctx, outputPath, before, func(w io.Writer) error {
-		if err := writer.SetOutputWriter(w); err != nil {
-			return fmt.Errorf("set output: %w", err)
-		}
-		outCh := make(chan *model.Part, len(parts))
-		for _, p := range parts {
-			outCh <- p
-		}
-		close(outCh)
-		if err := writer.Write(ctx, outCh); err != nil {
-			return fmt.Errorf("write translated file: %w", err)
-		}
-		return writer.Close()
-	})
-	if err != nil {
-		return err
-	}
-	defer func() { _ = produced.Release() }()
-	return produced.Commit(ctx)
 }
 
 // listMediaVariants reads the variants of an item's assets, once.
