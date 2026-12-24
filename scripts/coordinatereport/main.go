@@ -1,4 +1,4 @@
-// Command coordinatereport generates the /coordinate dashboard data: resolved
+// Command coordinatereport generates the coordinate report: resolved
 // governance, eligible and withheld prior versions, and paired prompts.
 //
 // It uses the production resolver, corpus and prompt builder without model calls.
@@ -24,8 +24,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// DefaultOut is the committed dashboard data.
-const DefaultOut = "web/src/pages/coordinate/_coordinate.json"
+// DefaultOut is the committed report.
+const DefaultOut = "bench/results/coordinate.json"
 
 func main() {
 	out := flag.String("out", DefaultOut, "where to write the report")
@@ -64,7 +64,7 @@ func Marshal(r *Report) ([]byte, error) {
 	return []byte(b.String()), nil
 }
 
-// Report contains the coordinate dashboard data.
+// Report is the coordinate report.
 type Report struct {
 	Note string `json:"_note"`
 	// Generated is when this ran, and Commit is what it ran against. Neither

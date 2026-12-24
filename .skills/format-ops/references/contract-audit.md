@@ -9,7 +9,7 @@ finding when CI is red or stale. It has no cadence term at all.
 The contract audit (config-key drift between native formats and the
 okapi-bridge schemas, `okapi_refs` resolution against the pinned Surefire
 output) runs in CI (`.github/workflows/contract-audit.yml`) and publishes
-`web/static/data/contract-audit.json`. This ritual's only job is detecting
+`bench/results/contract-audit.json`. This ritual's only job is detecting
 that the CI loop broke or went red — the fix is delegated to `remediate`.
 
 ## Due when
@@ -25,7 +25,7 @@ Never "due" for execution. A **finding** is raised when:
 
 ```bash
 gh run list --workflow=contract-audit.yml -L1 --json status,conclusion,headSha,updatedAt
-node -e "const j=require('./web/static/data/contract-audit.json'); console.log(j.generatedAt, j.okapiTag)"
+node -e "const j=require('./bench/results/contract-audit.json'); console.log(j.generatedAt, j.okapiTag)"
 ```
 
 Watermarks: `contract-audit.watermarks.generatedAt` and `.okapiTag`.

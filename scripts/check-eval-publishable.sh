@@ -3,7 +3,7 @@
 # check-eval-publishable.sh — Refuse to publish a sweep that carries a secret.
 #
 # Usage:
-#   ./scripts/check-eval-publishable.sh [dir]     # default: web/static/skill-eval
+#   ./scripts/check-eval-publishable.sh [dir]     # default: bench/results/skill-eval
 #
 # Eval transcripts are no longer capped: every tool result is recorded whole. The
 # agents that produce them run with bypassPermissions, a shell, and $HOME — so
@@ -24,7 +24,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-dir="${1:-web/static/skill-eval}"
+dir="${1:-bench/results/skill-eval}"
 if [ ! -d "$dir" ]; then
   echo "✓ $dir does not exist — nothing to publish, nothing to check"
   exit 0
@@ -42,13 +42,13 @@ fail=0
 
 if hits=$(grep -rIlE "$SECRET_RE" "$dir" 2>/dev/null); then
   echo "✖ credential-shaped strings:"
-  printf '  %s\n' $hits
+  printf '  %s\n' "${hits//$'\n'/$'\n'  }"
   fail=1
 fi
 
 if hits=$(grep -rIlE "$ASSIGN_RE" "$dir" 2>/dev/null); then
   echo "✖ what looks like an exported credential:"
-  printf '  %s\n' $hits
+  printf '  %s\n' "${hits//$'\n'/$'\n'  }"
   fail=1
 fi
 
@@ -57,7 +57,7 @@ fi
 # does. Checked here for both, so one caller does not depend on the other.
 if hits=$(grep -rIlE '/(Users|home)/[a-z][a-z0-9_-]*/' "$dir" 2>/dev/null); then
   echo "✖ absolute home paths:"
-  printf '  %s\n' $hits
+  printf '  %s\n' "${hits//$'\n'/$'\n'  }"
   echo "  scrubPaths (scripts/skilleval/transcript.go, scripts/authoringlab/agent.go)"
   echo "  should have removed these."
   fail=1

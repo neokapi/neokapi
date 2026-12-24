@@ -11,16 +11,16 @@ import (
 // Headline extractors read summary results from committed datasets. A schema
 // mismatch returns no headline and is caught by the extractor tests.
 
-// Headline is the number a row shows before anyone clicks.
+// Headline is the number a row of the index shows.
 type Headline struct {
 	// Value is the number, formatted, e.g. "96.4%" or "823/844".
-	Value string `json:"value"`
+	Value string
 	// Of says what it is a number of, in three or four words.
-	Of string `json:"of"`
+	Of string
 	// Tone is how it reads: ok, warn, or gap. Judged against the bar the eval
 	// itself sets, not against a shared threshold — 90% is good for a check's
 	// recall and poor for round-trip fidelity.
-	Tone string `json:"tone"`
+	Tone string
 }
 
 // extractors maps an eval id to the reader for its dataset.
@@ -110,8 +110,8 @@ func headlineAuthoringEffect(doc any) *Headline {
 // The corpus-wide number is 99.9%, and it is dominated by spreadsheets: .xlsx
 // contributes 3.27M of the 3.56M ground-truth words, so a headline computed
 // over everything is very nearly a headline about .xlsx alone. The lowest
-// per-format figure cannot oversell, and the per-format table is one click
-// away.
+// per-format figure cannot oversell, and the dataset holds the per-format
+// table.
 func headlineConversion(doc any) *Headline {
 	convs, ok := dig(doc, "converters").([]any)
 	if !ok {

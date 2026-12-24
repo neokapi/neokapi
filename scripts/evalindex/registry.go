@@ -23,36 +23,35 @@ const (
 // BandInfo introduces a band: what it has under test, what kind of number comes
 // out, and whether that number can gate anything.
 type BandInfo struct {
-	ID    Band   `json:"id"`
-	Title string `json:"title"`
+	ID    Band
+	Title string
 	// Subject is what these evals are pointed at.
-	Subject string `json:"subject"`
+	Subject string
 	// Evidence is what the numbers are, and it is the reason for the split.
-	Evidence string `json:"evidence"`
+	Evidence string
 	// Gates says plainly whether a failure here can stop a build.
-	Gates string `json:"gates"`
+	Gates string
 	// Layers are the layer ids in this band, in dependency order.
-	Layers []string `json:"layers"`
+	Layers []string
 }
 
 // Layer is one architecture series, and the evals that measure it.
 type Layer struct {
-	ID   string `json:"id"`
-	Band Band   `json:"band"`
+	ID   string
+	Band Band
 	// Series is the AD letter: F, E, C, M, S, A.
-	Series string `json:"series"`
-	Title  string `json:"title"`
+	Series string
+	Title  string
 	// Scope is what sits in this layer, in a sentence.
-	Scope string `json:"scope"`
+	Scope string
 	// Rests names what this layer depends on being right. Empty at the bottom
 	// of a band.
-	Rests string `json:"rests,omitempty"`
-	// AD links the first architecture decision of the series. The series
-	// directories carry no generated index, so a category link would 404; the
-	// companion test resolves this path to a file.
-	AD string `json:"ad"`
+	Rests string
+	// AD names the first architecture decision of the series, as a path under
+	// web/docs. The companion test resolves it to a file.
+	AD string
 	// Evals are the ids measuring this layer, in reading order.
-	Evals []string `json:"evals"`
+	Evals []string
 }
 
 // Method is how an eval reaches its numbers. It decides what the numbers can be
@@ -105,7 +104,7 @@ const (
 	// StatusBlocked: the harness is written and runs, and the surface it
 	// measures returns nothing to measure. Distinct from absent, because the
 	// work left is a fix rather than a build, and the card can name the issue
-	// number and link to a page that shows what is ready to run.
+	// number.
 	StatusBlocked Status = "blocked"
 	// StatusAbsent: nothing measures this. Listed because a gap a reader cannot
 	// see is a gap they will assume is covered.
@@ -119,63 +118,65 @@ var AllStatuses = []Status{
 
 // Eval is one measurement and everything needed to judge or repeat it.
 type Eval struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Method Method `json:"method"`
-	Status Status `json:"status"`
+	ID     string
+	Title  string
+	Method Method
+	Status Status
 
 	// Spends says the eval calls a model. A spending eval's data is committed
 	// and refreshed on demand; a free one can be regenerated on every build and
 	// drift-tested, which is a stronger guarantee.
-	Spends bool `json:"spends"`
+	Spends bool
 
 	// Local says the eval runs on a maintainer's machine and never in CI,
 	// because it drives an interactive agent or costs too much per run to sit
 	// in a build. Its committed dataset is the only thing CI ever sees, so the
 	// date on that dataset is the real currency of the numbers.
-	Local bool `json:"local,omitempty"`
+	Local bool
 
 	// Corpus describes the evaluation inputs and sample size.
-	Corpus string `json:"corpus"`
+	Corpus string
 
 	// Covers and Misses describe the measured scope and its limitations.
-	Covers string `json:"covers"`
-	Misses string `json:"misses,omitempty"`
+	Covers string
+	Misses string
 
 	// Reproduce is the command. Anyone reading a number should be able to run
 	// the thing that produced it.
-	Reproduce string `json:"reproduce"`
+	Reproduce string
 
 	// Settings records sampling parameters such as temperature, token limits and
 	// seed. Required for evaluations that call a model. Use "not recorded" when
 	// the dataset omits a parameter rather than assuming the provider's default.
-	Settings string `json:"settings,omitempty"`
+	Settings string
 
 	// Data is the committed result this eval publishes, relative to the repo
 	// root. Empty for an absent eval. The test asserts a non-empty path exists.
-	Data string `json:"data,omitempty"`
+	Data string
 
-	// Page is where its results are rendered. Empty for an absent eval.
-	Page string `json:"page,omitempty"`
+	// Page is the route on the site that shows its results, for the one eval a
+	// reader of the documentation uses. Empty for the rest: their results are
+	// read from Data.
+	Page string
 
 	// FreshAt is the key inside Data holding this card's own numbers, for the
 	// datasets that carry several cards' results in one file. Empty means the
 	// whole file is this card's.
-	FreshAt string `json:"-"`
+	FreshAt string
 
 	// Fresh contains measurement dates read from the committed dataset.
-	Fresh Freshness `json:"fresh,omitzero"`
+	Fresh Freshness
 
 	// Headline is the summary result extracted from the dataset. See headline.go.
-	Headline *Headline `json:"headline,omitempty"`
+	Headline *Headline
 
 	// Validation is required when Method is judged: what agreement with a human
 	// has been measured, and whether it clears the bar. Empty means unmeasured,
 	// and the status must then be unvalidated.
-	Validation string `json:"validation,omitempty"`
+	Validation string
 }
 
-// bands is the page, top to bottom.
+// bands is the index, top to bottom.
 var bands = []BandInfo{
 	{
 		ID:       BandEngine,

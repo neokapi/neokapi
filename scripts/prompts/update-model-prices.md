@@ -1,7 +1,7 @@
 Refresh `scripts/batcheval/prices.json` from the vendors' own published pricing.
 
-These rates are published on the /batch-eval dashboard as a cost per 1,000 words —
-a number people budget against. A stale rate presented as a current cost is worse
+The batch eval turns these rates into a cost per 1,000 words, a
+number people budget against. A stale rate presented as a current cost is worse
 than showing no cost at all, so accuracy here matters more than completeness.
 
 ## What to do
@@ -31,10 +31,10 @@ than showing no cost at all, so accuracy here matters more than completeness.
    price for a model nobody can call. (`gemini-3-pro-preview` retired mid-benchmark
    and started answering 404 "no longer available"; that is the case this guards.)
 
-6. Re-price the recorded history so the dashboard reflects the new rates:
+6. Re-price the recorded history so it reflects the new rates:
 
    ```
-   go run ./scripts/batcheval -recost web/src/pages/batch-eval/_batcheval.json
+   go run ./scripts/batcheval -recost bench/results/batch-eval.json
    ```
 
    Note what this does: it restates *past* runs at *today's* rates. That is correct
@@ -50,7 +50,7 @@ than showing no cost at all, so accuracy here matters more than completeness.
 ## What not to do
 
 - Do not invent a rate for a model whose price you could not find. Leave it out.
-  An unpriced model shows a blank on the dashboard, which is honest; a guessed one
+  An unpriced model shows a blank cost, which is honest; a guessed one
   is a number someone may put in a budget.
 - Do not price a route against another route's rates. The same weights cost
   different amounts depending on how they are reached, and the routes are not

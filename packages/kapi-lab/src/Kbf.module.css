@@ -441,85 +441,8 @@
   background: color-mix(in srgb, var(--ifm-color-primary) 12%, transparent);
 }
 
-/* ── Conformance table ───────────────────────────────────────────────── */
-.summary {
-  display: flex;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.summaryStat {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.3rem;
-  padding: 0.3rem 0.7rem;
-  border-radius: var(--ifm-global-radius);
-  background: var(--ifm-color-emphasis-100);
-  font-size: 0.85rem;
-}
-
-.summaryCount {
-  font-weight: 700;
-  font-size: 1.05rem;
-  font-family: var(--ifm-font-family-monospace);
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.83rem;
-}
-
-.table th,
-.table td {
-  text-align: left;
-  padding: 0.45rem 0.6rem;
-  border-bottom: 1px solid var(--ifm-color-emphasis-200);
-  vertical-align: top;
-}
-
-.table th {
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ifm-color-emphasis-600);
-}
-
-.caseName {
-  font-weight: 600;
-}
-
-.caseDesc {
-  color: var(--ifm-color-emphasis-600);
-  font-size: 0.78rem;
-}
-
-.verdict {
-  font-family: var(--ifm-font-family-monospace);
-  font-weight: 700;
-  font-size: 0.78rem;
-  white-space: nowrap;
-}
-
 .pass {
   color: #15803d;
-}
-.fail {
-  color: #b91c1c;
-}
-.na {
-  color: var(--ifm-color-emphasis-500);
-}
-
-.catTag {
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.7rem;
-  padding: 0.1rem 0.4rem;
-  border-radius: var(--ifm-global-radius);
-  background: var(--ifm-color-emphasis-100);
-  color: var(--ifm-color-emphasis-700);
-  white-space: nowrap;
 }
 
 .detail {

@@ -2,7 +2,7 @@ package main
 
 // Evaluation descriptions, grouped by the architecture layer they measure.
 // Entries include unmeasured areas so readers can identify coverage gaps.
-// Tests verify reproduction commands, page links and dataset paths.
+// Tests verify reproduction commands and dataset paths.
 
 var evals = []Eval{
 	// ==========================================================================
@@ -15,11 +15,10 @@ var evals = []Eval{
 		Title:     "KBF conformance across engines",
 		Method:    MethodDeterministic,
 		Status:    StatusPartial,
-		Corpus:    "The KBF conformance suite, run against the Go engine compiled to WebAssembly and the TypeScript mirror.",
-		Covers:    "That two independent implementations of the bundle format agree, operation by operation, in your browser.",
-		Misses:    "Runs only when someone opens the page. Nothing in CI executes it, so it reports rather than gates. The structural and envelope checks run on the Go engine alone, and identity (the identity AD) is not measured at all.",
-		Reproduce: "open /kbf-tests",
-		Page:      "/kbf-tests",
+		Corpus:    "The KBF conformance cases, run against the Go engine compiled to WebAssembly and the TypeScript mirror.",
+		Covers:    "That two independent implementations of the bundle format agree, operation by operation. The docs snippet workflow runs it, so a disagreement fails a pull request.",
+		Misses:    "The run passes or fails and publishes no numbers. The structural checks run on the Go engine alone, and identity (the identity AD) is not measured at all.",
+		Reproduce: "make kbf-smoke",
 	},
 
 	// --- E, Engine ------------------------------------------------------------
@@ -32,7 +31,7 @@ var evals = []Eval{
 		Covers: "Whether a document read by neokapi produces the same content model as the Java implementation it descends from, per format.",
 		Misses: "The suite lives in the okapi-bridge repository and runs on a weekly schedule against the latest " +
 			"kapi release, so a change here is measured after it ships, not before. The report is a workflow " +
-			"artifact with no published dashboard. Formats without an upstream counterpart cannot be compared " +
+			"artifact, and nothing here publishes it. Formats without an upstream counterpart cannot be compared " +
 			"this way. Known failures are listed separately.",
 		Reproduce: "/format-ops parity-publish",
 	},
@@ -59,8 +58,7 @@ var evals = []Eval{
 			"pseudo-translated text, so incomplete processing is visible alongside speed.",
 		Misses:    "Isolates the engine deliberately, so it says nothing about a run that calls a model. One machine, one platform.",
 		Reproduce: "make bench-stress",
-		Data:      "web/static/data/pseudobench.json",
-		Page:      "/pseudobench",
+		Data:      "bench/results/pseudobench.json",
 	},
 	{
 		ID:        "model-cost",
@@ -71,8 +69,7 @@ var evals = []Eval{
 		Covers:    "Model download size, cold-start time, per-sentence inference time and resident memory.",
 		Misses:    "Measured on one platform. A different runtime or accelerator moves every number.",
 		Reproduce: "python3 scripts/ml-benchmark.py",
-		Data:      "web/src/pages/ml-benchmark/_benchmark.json",
-		Page:      "/ml-benchmark",
+		Data:      "bench/results/ml-benchmark.json",
 	},
 	{
 		ID:     "conversion-comparison",
@@ -86,8 +83,7 @@ var evals = []Eval{
 			"support different inputs.",
 		Misses:    "Text only. Structure and ordering are not compared, so a converter that flattens every heading scores the same as one that keeps the outline. Headers, footnotes, comments and speaker notes are excluded because converters disagree about whether they belong in the output. Only the converters installed on the machine that ran it appear.",
 		Reproduce: "make conversion-eval",
-		Data:      "web/src/pages/conversion-eval/_conversioneval.json",
-		Page:      "/conversion-eval",
+		Data:      "bench/results/conversion-eval.json",
 	},
 
 	// ==========================================================================
@@ -104,8 +100,7 @@ var evals = []Eval{
 		Covers:    "Which rules apply where, whether an edited source still gets its approved translation, whether a prior version is offered or withheld, and what reaches the prompt.",
 		Misses:    "One language pair. The edit ladder is one sentence, chosen for length rather than sampled.",
 		Reproduce: "make coordinate-report",
-		Data:      "web/src/pages/coordinate/_coordinate.json",
-		Page:      "/coordinate",
+		Data:      "bench/results/coordinate.json",
 	},
 	{
 		ID:        "reuse-effect",
@@ -118,8 +113,7 @@ var evals = []Eval{
 		Misses:    "One model, one language pair, one direction. The judged half has no measured agreement with a person; only the deterministic consistency half should be relied on.",
 		Settings:  "Temperature 0, pinned in the harness and recorded in the dataset. Max tokens follow the model's ceiling. No seed: the API exposes none.",
 		Reproduce: "make prior-ab-eval",
-		Data:      "web/src/pages/coordinate/_abeval.json",
-		Page:      "/coordinate",
+		Data:      "bench/results/prior-ab-eval.json",
 		// Validation is deliberately empty: see Status.
 	},
 	{
@@ -135,8 +129,7 @@ var evals = []Eval{
 		Settings: "The current harness sets temperature to 0, but the committed runs contain no temperature field. " +
 			"Max tokens follow each model's ceiling. No seed is available from the APIs.",
 		Reproduce: "make context-eval",
-		Data:      "web/src/pages/context-eval/_contexteval.json",
-		Page:      "/context-eval",
+		Data:      "bench/results/context-eval.json",
 	},
 	{
 		ID:     "authoring-effect",
@@ -159,8 +152,7 @@ var evals = []Eval{
 			"offline scoring implementation.",
 		Settings:  "Temperature 0, and the user turn is byte-identical across arms. The bare arm has no system turn at all rather than a placebo one.",
 		Reproduce: "make authoring-eval",
-		Data:      "web/src/pages/authoring-eval/_authoringeval.json",
-		Page:      "/authoring-eval",
+		Data:      "bench/results/authoring-eval.json",
 	},
 	{
 		ID:     "voice-infer-quality",
@@ -174,8 +166,7 @@ var evals = []Eval{
 		Covers:    "How much of the reference profile a draft recovers, field by field. 5 of 9 on claude-code:sonnet from six documents: formality, humor, sentence length, person and active voice all correct; personality a third right.",
 		Misses:    "One run on one model over six documents. Two of the four misses say something about the tool rather than the model: it recovered no forbidden terms at all, which a corpus written TO a profile cannot teach since it contains no violations, and it answered `emotion` with \"calm and reassuring\" where the schema takes an enum, so the draft did not validate. Inferring what to forbid needs a corpus that breaks the rules.",
 		Reproduce: "make authoring-eval",
-		Data:      "web/src/pages/authoring-eval/_authoringeval.json",
-		Page:      "/authoring-eval",
+		Data:      "bench/results/authoring-eval.json",
 	},
 
 	// --- M, Multilingual ------------------------------------------------------
@@ -188,8 +179,7 @@ var evals = []Eval{
 		Covers:    "That the voice guide, the terminology a call can use, and a block's prior version are in the prompt, and that the cache key moves with them.",
 		Misses:    "Reads the prompt kapi built, not the reply it got. It shows the governance arrived; whether the model followed it is context-value's question.",
 		Reproduce: "make prior-ab-eval",
-		Data:      "web/src/pages/coordinate/_abeval.json",
-		Page:      "/coordinate",
+		Data:      "bench/results/prior-ab-eval.json",
 	},
 	{
 		ID:     "batching-cost",
@@ -204,8 +194,7 @@ var evals = []Eval{
 		Settings: "The current harness sets temperature to 0. The committed runs record concurrency but omit " +
 			"temperature. No seed is available from the APIs.",
 		Reproduce: "make batch-eval",
-		Data:      "web/src/pages/batch-eval/_batcheval.json",
-		Page:      "/batch-eval",
+		Data:      "bench/results/batch-eval.json",
 	},
 
 	// --- A, Assurance ---------------------------------------------------------
@@ -218,8 +207,7 @@ var evals = []Eval{
 		Covers:    "do-not-translate and placeholder checks.",
 		Misses:    "Ten cases is too few to separate a real precision difference from noise. The voice checks are measured separately by authoring-checks; term-check is not measured by either, and belongs to neither: its examples are XLIFF with a target, so it scores translations against approved terms rather than source prose.",
 		Reproduce: "make check-eval",
-		Data:      "web/src/pages/check-eval/_eval.json",
-		Page:      "/check-eval",
+		Data:      "bench/results/check-eval.json",
 	},
 	{
 		ID:     "authoring-checks",
@@ -232,8 +220,7 @@ var evals = []Eval{
 		Covers:    "Recall over the marked violations, split by how the profile expresses each rule, for the offline check and the LLM one side by side. Offline finds 94%: every prohibited pattern, every forbidden term, and none of the declared fields, which nothing offline evaluates. It raises a finding on 3 of the 6 clean documents, all from one over-broad passive regex.",
 		Misses:    "The corpus is synthesized, which is disclosed in the data itself. The declared fields (active_voice, person_pov, sentence_length) have no offline implementation at all, so their row is a property of the design rather than a defect to fix. And a rule stated as a regex is only as good as the regex: every false positive here is one passive-voice pattern firing on a predicate adjective. The term row reads 13 of 13 because the reference profile declares each term's other forms, which is what `kapi terms expand` writes; a profile whose terms were typed by hand and never expanded matches the bare string only, and scores lower here than it would in a language with less inflection.",
 		Reproduce: "make authoring-eval",
-		Data:      "web/src/pages/authoring-eval/_authoringeval.json",
-		Page:      "/authoring-eval",
+		Data:      "bench/results/authoring-eval.json",
 	},
 
 	// ==========================================================================
@@ -256,8 +243,7 @@ var evals = []Eval{
 			"One model on one day, and the negatives are five prompts rather than a sample of the code tasks a real assistant gets.",
 		Settings:  "claude -p with a 4-turn cap, bypassPermissions, 3 repeats. Sampling follows the local CLI's defaults and is not pinned.",
 		Reproduce: "make skill-eval",
-		Data:      "web/src/pages/skill-eval/_skilleval.json",
-		Page:      "/skill-eval",
+		Data:      "bench/results/skill-eval.json",
 	},
 	{
 		ID:      "skill-completion",
@@ -273,8 +259,7 @@ var evals = []Eval{
 			"Two scenarios are blocked on a private npm registry absent from the sandbox rather than on any skill defect.",
 		Settings:  "claude -p in a sandboxed kapi, Gemini via env. Turn caps vary by scenario; sampling is not recorded.",
 		Reproduce: "make skill-eval-completion",
-		Data:      "web/src/pages/skill-eval/_skilleval.json",
-		Page:      "/skill-eval",
+		Data:      "bench/results/skill-eval.json",
 	},
 	{
 		ID:      "mcp-surface",
@@ -291,7 +276,6 @@ var evals = []Eval{
 			"A wrong pick is recorded rather than diagnosed, and the negative is one prompt.",
 		Settings:  "claude -p with --strict-mcp-config, so the run sees this checkout's server and nothing the developer has configured. Each scenario keeps its own turn budget, because picking a tool can take a step or two. Sampling is not pinned.",
 		Reproduce: "make mcp-eval",
-		Data:      "web/src/pages/skill-eval/_skilleval.json",
-		Page:      "/skill-eval",
+		Data:      "bench/results/skill-eval.json",
 	},
 }

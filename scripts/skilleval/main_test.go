@@ -16,8 +16,8 @@ import (
 // sweep. So every path is resolved here, where it costs nothing.
 //
 // The scoring is worth testing too. `flaky` exists precisely so a two-in-three
-// result is not rounded up, and a rounding bug in it would be invisible on the
-// dashboard and flattering in exactly one direction.
+// result is not rounded up, and a rounding bug in it would be invisible in the
+// report and flattering in exactly one direction.
 
 func root(t *testing.T) string {
 	t.Helper()
@@ -215,7 +215,7 @@ func TestDependencyTreesAreNotRecorded(t *testing.T) {
 		"a dependency tree is the agent's doing, just not worth recording")
 }
 
-// TestDiffWorkspaceSeesEveryKindOfChange: the dashboard renders what this
+// TestDiffWorkspaceSeesEveryKindOfChange: the dataset records what this
 // returns, so a missed change is a diff a reader never sees.
 func TestDiffWorkspaceSeesEveryKindOfChange(t *testing.T) {
 	before := map[string][]byte{

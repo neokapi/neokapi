@@ -8,7 +8,7 @@ runtime the Go plugin embeds — so they transfer to the kapi-check plugin.
 
 Writes a JSON report consumed by the docs ML-benchmark dashboard. Run:
 
-    python3 scripts/ml-benchmark.py --out web/src/pages/ml-benchmark/_benchmark.json
+    python3 scripts/ml-benchmark.py --out bench/results/ml-benchmark.json
 """
 from __future__ import annotations
 
@@ -215,7 +215,7 @@ def main() -> None:
     report = {
         "generated_note": "Run scripts/ml-benchmark.py to regenerate.",
         # Without a date this dataset cannot say how old it is, and a stale one
-        # reads exactly like a fresh one. /evals takes the age from here.
+        # reads exactly like a fresh one. The eval index takes the age from here.
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "platform": f"{platform.system()} {platform.machine()}",
         "python": platform.python_version(),

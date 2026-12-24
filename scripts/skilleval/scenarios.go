@@ -19,9 +19,9 @@ type FixtureFile struct {
 	// Body is inline content. Mutually exclusive with From.
 	Body string `json:"-"`
 	// Note says what this file contributes to the scenario, for a reader of the
-	// dashboard who wants to know why it is there.
+	// dataset who wants to know why it is there.
 	Note string `json:"note,omitempty"`
-	// Bytes is filled in at run time so the dashboard can show the workspace
+	// Bytes is filled in at run time so the dataset can show the workspace
 	// the agent actually saw.
 	Bytes int `json:"bytes,omitempty"`
 }

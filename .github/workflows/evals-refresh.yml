@@ -8,15 +8,15 @@
 #      direct push to main.
 #   2. harness-smoke — the free demo-stub harness runs (`make context-eval` /
 #      `make batch-eval`), keyless, proving the harnesses still assemble.
-#   3. eval-publish — the PAID model sweeps behind the /context-eval and
-#      /batch-eval dashboards. Spend-guarded three ways: the job only runs when
+#   3. eval-publish — the PAID model sweeps behind the committed context and
+#      batch results in bench/results/. Spend-guarded three ways: the job only runs when
 #      the repo variable EVALS_PAID_ENABLED is "true" (kill switch), only when
 #      the API credentials exist (skip-with-notice otherwise), and under a hard
 #      timeout. The Bedrock legs need AWS SSO credentials CI does not hold, so
 #      EVALS_SKIP_BEDROCK=1 leaves them a desktop responsibility.
 #
 # Refreshed datasets are committed via auto-PR (scripts/auto-pr.sh, the
-# bot-identity conventions of scripts/l10n-autofix.sh) — dashboards stay
+# bot-identity conventions of scripts/l10n-autofix.sh) — results stay
 # reviewable, and a bad sweep never lands on main unseen.
 
 name: Evals Refresh
@@ -161,11 +161,11 @@ jobs:
             scripts/batcheval/prices.json \
             scripts/contexteval/prices.json
 
-  # The paid sweeps behind /context-eval and /batch-eval. Every guard is
+  # The paid sweeps behind the context and batch results. Every guard is
   # deliberate: kill-switch variable, per-credential skip, bedrock leg off,
   # hard timeout, and the refreshed datasets land as a reviewable PR.
   eval-publish:
-    name: Refresh eval dashboards (paid sweeps)
+    name: Refresh eval results (paid sweeps)
     needs: harness-smoke
     if: vars.EVALS_PAID_ENABLED == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.skip_paid)
     runs-on: ubuntu-latest
@@ -233,7 +233,7 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: make batch-eval-publish
 
-      - name: Open the dashboard-refresh auto-PR
+      - name: Open the results-refresh auto-PR
         if: steps.gate.outputs.run == 'true'
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token || github.token }}
@@ -244,6 +244,6 @@ jobs:
             entry rather than appending a second point.
         run: |
           bash scripts/auto-pr.sh bot/evals-dashboards \
-            "chore(evals): refresh context-eval and batch-eval dashboards" -- \
-            web/src/pages/context-eval/_contexteval.json \
-            web/src/pages/batch-eval/_batcheval.json
+            "chore(evals): refresh context-eval and batch-eval results" -- \
+            bench/results/context-eval.json \
+            bench/results/batch-eval.json

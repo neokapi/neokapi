@@ -56,8 +56,6 @@ export { specFromTrace, TraceImportControl } from "./traceImport";
 export type { RecordedTraceInfo } from "./traceImport";
 export { default as KbfExplorer } from "./KbfExplorer";
 export type { KbfExplorerProps } from "./KbfExplorer";
-export { default as KbfConformance } from "./KbfConformance";
-export type { KbfConformanceProps } from "./KbfConformance";
 export { default as WorkspaceExplorer } from "./WorkspaceExplorer";
 export type { WorkspaceExplorerProps } from "./WorkspaceExplorer";
 export { default as ProjectExplorer } from "./ProjectExplorer";

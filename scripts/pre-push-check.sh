@@ -119,12 +119,12 @@ if matches '^bowrain/.*\.(go|sql)$' '^(core|host|kpz|memory|providers|terms|voic
     run_check "Bowrain tests (pull request)" make GITHUB_EVENT_NAME=pull_request ci-test-bowrain
 fi
 
-# The /evals index copies each eval dataset's date and headline number, so a
+# The eval index copies each eval dataset's date and headline number, so a
 # republished dataset leaves the committed index stale until `make eval-index`
-# regenerates it. The datasets sit under web/static/data/ and beside their pages
-# as web/src/pages/<page>/_<name>.json, and the index tests also resolve the
-# make targets the cards name. The package links no cgo and runs in seconds.
-if matches '^web/static/data/' '^web/src/pages/[^/]+/_[^/]+\.json$' '^scripts/evalindex/' '^Makefile$'; then
+# regenerates it. The datasets sit in bench/results/ and, for format maturity,
+# web/static/data/, and the index tests also resolve the make targets the cards
+# name. The package links no cgo and runs in seconds.
+if matches '^web/static/data/' '^bench/results/' '^docs/internals/eval-index\.md$' '^scripts/evalindex/' '^Makefile$'; then
     run_check "Eval index is current" go test ./scripts/evalindex/
 fi
 

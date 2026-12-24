@@ -139,21 +139,25 @@ to the AD series that describes what it measures.
 | **Agent** | an agent's behaviour, scored per scenario | be read with its transcript, on a maintainer's machine |
 
 Each eval is a small program under `scripts/`. It has a make target, a
-`-publish` variant where a run costs calls, and a committed dataset that the site
-renders. [The testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#eval-programs)
-lists the evals, their targets and the cover page.
+`-publish` variant where a run costs calls, and a committed dataset under
+`bench/results/`. The results are for the people who work on kapi, so the site
+does not show them. Format maturity is the exception: a reader of the
+documentation chooses a format by it, so it has a page at
+[/format-maturity](/format-maturity).
+[The testing and docs pipeline note](/contribute/implementation/assurance/testing-and-docs-pipeline#eval-programs)
+lists the evals, their targets and the index of results.
 
-Published measurements follow these rules:
+Recorded measurements follow these rules:
 
 - **A sampled eval is reproducible.** The evals that spend model calls set the
   temperature to 0 and record it in the dataset. A test checks that every
-  provider sends the temperature it was given. A judged score is published only
+  provider sends the temperature it was given. A judged score is used only
   after the judge has been validated against human labels
   (`make judge-label`, `make context-eval-validate`).
-- **The whole transcript is published, per pass.** An agent eval records every
+- **The whole transcript is kept, per pass.** An agent eval records every
   message, tool call and tool result of every pass under
-  `web/static/skill-eval/transcripts/`. The site fetches the transcript when a
-  reader opens a row. The recorder removes workspace and home paths.
+  `bench/results/skill-eval/transcripts/`, which is stored outside git with the
+  documents the agents produced. The recorder removes workspace and home paths.
   `make check-eval-publishable` rejects a transcript that contains something
   shaped like a credential.
 - **An agent is confined.** Each scenario runs in a throwaway workspace with
@@ -162,8 +166,8 @@ Published measurements follow these rules:
   fresh for each run, because an agent changes the tree it reads.
 
 No agent or model eval runs in CI. They run real models and real agents and need
-local credentials. A build reads only the committed dataset. The dashboards are
-published under the site's **Tests & Evals** navigation.
+local credentials. CI reads only the committed datasets, to check that the
+index of results matches them.
 
 ### Check coverage and workflow evidence {#check-coverage-and-workflow-evidence}
 
@@ -381,7 +385,7 @@ Before committing a change that affects documented behaviour:
 - The pyramid gives coverage at every level, each with a suitable trade-off of
   speed and cost. The build-tagged end-to-end suite stays out of the ordinary
   test run.
-- An eval's band states what its number can be used for. A published number
+- An eval's band states what its number can be used for. A recorded number
   includes the temperature it ran at and the transcript behind it.
 - The site is translated through the same loop it documents. A gap in extraction
   shows on the page before a user reports it.

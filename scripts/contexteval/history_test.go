@@ -71,7 +71,7 @@ func TestMissingHistoryIsEmptyNotError(t *testing.T) {
 
 func TestSaveWithoutRunsWritesAnArrayNotNull(t *testing.T) {
 	// -judge-validate against a fresh file saves a history that never had a
-	// run appended; `"runs": null` would crash the dashboard's h.runs.filter.
+	// run appended; `"runs": null` is not a list to whoever reads it.
 	path := filepath.Join(t.TempDir(), "hist.json")
 	h := History{}
 	h.UpsertValidation(JudgeValidation{Provider: "gemini", Model: "g", RubricDigest: "r1"})

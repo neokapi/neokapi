@@ -22,8 +22,7 @@ func repoRoot(t *testing.T) string {
 func TestCommittedIndexIsCurrent(t *testing.T) {
 	index, err := Build()
 	require.NoError(t, err)
-	fresh, err := Marshal(index)
-	require.NoError(t, err)
+	fresh := Render(index)
 
 	committed, err := os.ReadFile(filepath.Join(repoRoot(t), DefaultOut))
 	require.NoError(t, err, "the index is missing — run: go run ./scripts/evalindex")
@@ -33,8 +32,8 @@ func TestCommittedIndexIsCurrent(t *testing.T) {
 }
 
 // TestAMeasuredEvalHasSomethingToShow: a card claiming a measurement must point
-// at the measurement. Whether the command and the page resolve is checked in
-// resolve_test.go; this is the assertion that they were named at all.
+// at the measurement. Whether the command resolves is checked in
+// resolve_test.go; this is the assertion that it was named at all.
 func TestAMeasuredEvalHasSomethingToShow(t *testing.T) {
 	root := repoRoot(t)
 
@@ -46,9 +45,9 @@ func TestAMeasuredEvalHasSomethingToShow(t *testing.T) {
 			assert.NotEmpty(t, e.Reproduce, "a number nobody can reproduce is an assertion with a table")
 
 			if e.Data == "" {
-				// Legitimate: some evals run live in the reader's browser, and
-				// some publish only into a local sandbox. The card has to say
-				// which — TestAnUnpublishedEvalSaysSo holds it to that.
+				// Legitimate: some evals pass or fail in CI and record nothing,
+				// and some publish only into a local sandbox. The card has to
+				// say which. TestAnUnpublishedEvalSaysSo holds it to that.
 				return
 			}
 			_, err := os.Stat(filepath.Join(root, e.Data))
@@ -62,8 +61,8 @@ func TestAMeasuredEvalHasSomethingToShow(t *testing.T) {
 // shape of what is missing.
 //
 // A blocked eval is the other case and takes the opposite rule below: its
-// harness runs, so it has a command and a page, and what it lacks is a working
-// surface to point at.
+// harness runs, so it has a command, and what it lacks is a working surface to
+// point at.
 func TestAnAbsentEvalPromisesNothing(t *testing.T) {
 	for _, e := range evals {
 		if e.Status != StatusAbsent {
@@ -79,7 +78,7 @@ func TestAnAbsentEvalPromisesNothing(t *testing.T) {
 	}
 }
 
-// Blocked evaluations must include reproduction steps, a results page and an issue reference.
+// Blocked evaluations must include reproduction steps and an issue reference.
 func TestABlockedEvalNamesTheBlocker(t *testing.T) {
 	for _, e := range evals {
 		if e.Status != StatusBlocked {
@@ -87,7 +86,6 @@ func TestABlockedEvalNamesTheBlocker(t *testing.T) {
 		}
 		t.Run(e.ID, func(t *testing.T) {
 			assert.NotEmpty(t, e.Reproduce, "a blocked eval still runs; say how")
-			assert.NotEmpty(t, e.Page, "link the page that shows what is ready")
 			assert.Regexp(t, `#\d+`, e.Misses, "name the issue the eval is waiting on")
 		})
 	}
@@ -112,8 +110,8 @@ func TestAJudgedEvalDeclaresItsValidation(t *testing.T) {
 }
 
 // TestASpendingEvalCommitsItsData: an eval that costs money to run cannot be
-// regenerated on every build, so its results must be committed — otherwise the
-// page shows nothing until someone pays.
+// regenerated on every build, so its results must be committed. Otherwise there
+// is nothing to read until someone pays.
 func TestASpendingEvalCommitsItsData(t *testing.T) {
 	for _, e := range evals {
 		if !e.Spends || e.Status == StatusAbsent {
@@ -188,18 +186,13 @@ func TestCoverageIsNotFlattering(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, len(evals), index.Coverage.Total(), "every eval is counted exactly once")
-	// The named fields are what the page reads, so they have to agree with the
-	// tally they are derived from.
-	assert.Equal(t, index.Coverage.ByStatus[StatusMeasured], index.Coverage.Measured)
-	assert.Equal(t, index.Coverage.ByStatus[StatusBlocked], index.Coverage.Blocked)
-	assert.Equal(t, index.Coverage.ByStatus[StatusAbsent], index.Coverage.Absent)
 	// Not `Absent > 0`. Absent went to zero when the four unbuilt evals were
 	// built, and the assertion failed for the one reason it should not: the
 	// work was done. What it was guarding is that the registry keeps saying
 	// where it falls short — so the claim to check is that not everything is
 	// measured, which stays true and stays meaningful whichever gap-shaped
 	// status the shortfalls carry.
-	assert.Less(t, index.Coverage.Measured, len(evals),
+	assert.Less(t, index.Coverage.ByStatus[StatusMeasured], len(evals),
 		"every eval reads as fully measured, which means either the work is finished or the registry has stopped listing what it misses")
 
 	perBand := 0
@@ -207,4 +200,23 @@ func TestCoverageIsNotFlattering(t *testing.T) {
 		perBand += n
 	}
 	assert.Equal(t, len(evals), perBand, "the per-band counts must add up to every eval, once each")
+}
+
+// TestTheIndexShowsEveryEval: the document is what a reader has, so a card the
+// renderer leaves out is a measurement nobody can find.
+func TestTheIndexShowsEveryEval(t *testing.T) {
+	index, err := Build()
+	require.NoError(t, err)
+	doc := string(Render(index))
+
+	for _, e := range index.Evals {
+		assert.Contains(t, doc, "(`"+e.ID+"`, "+string(e.Method)+")", "the index leaves this eval out")
+		assert.Contains(t, doc, e.Misses, "the index leaves out what this eval misses")
+		if e.Data != "" {
+			assert.Contains(t, doc, "`"+e.Data+"`", "the index does not say where the results of %s are", e.ID)
+		}
+	}
+	for _, l := range index.Layers {
+		assert.Contains(t, doc, "### "+l.Title)
+	}
 }

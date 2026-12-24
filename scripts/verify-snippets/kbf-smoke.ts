@@ -2,7 +2,7 @@
 // Headless parity smoke for the KBF wasm endpoint: boots kapi-cli.wasm in Node,
 // then for the core spec operations compares the canonical Go engine (via the
 // `kbf` endpoint) against the TypeScript mirror (@neokapi/kapi-format imported
-// from source). This is the headless equivalent of the docs KBF Tests page.
+// from source), and runs the conformance cases of kbf-cases.ts.
 // Run: node --experimental-strip-types scripts/verify-snippets/kbf-smoke.ts
 import { readFileSync } from "node:fs";
 import { resolve as pathResolve, join, dirname } from "node:path";
@@ -18,13 +18,11 @@ import {
   SchemaVersionV1,
   marshalFile,
   parseFile,
-  renderBlockHtml,
-  resolveAnchor,
   sourceEditions,
   sourceRuns,
-  validateTargetAgainstSource,
 } from "../../packages/kapi-format/src/index.ts";
-import type { Block, File, Run } from "../../packages/kapi-format/src/block.ts";
+import type { Block, File } from "../../packages/kapi-format/src/block.ts";
+import { CASES } from "./kbf-cases.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = pathResolve(__dirname, "../..");
@@ -120,7 +118,7 @@ ok("roundtrip ok", goRound.ok === true, goRound.error ?? "");
 const tsSha = sha(marshalFile(file));
 ok("Go canonical sha == TS canonical sha", goRound.sha256 === tsSha, `go=${String(goRound.sha256).slice(0, 12)} ts=${tsSha.slice(0, 12)}`);
 
-// Edge cases that previously diverged Go↔TS (see /kbf-tests conformance):
+// Edge cases where the two engines can diverge:
 // an empty placeholders array (must serialize as `[]`, not be omitted) and a
 // multi-key preview.sampleValues (keys must sort to match Go map ordering),
 // plus a sub run.
@@ -236,66 +234,17 @@ const tsSchema1 = marshalFile(parseFile(schema1));
 ok("Go sha == TS sha (schema 1.0 read as editions)", goSchema1.sha256 === sha(tsSchema1), `go=${String(goSchema1.sha256).slice(0, 12)} ts=${sha(tsSchema1).slice(0, 12)}`);
 ok("schema 1.0 is written as schema 2.0", dec.decode(tsSchema1).includes(`"schemaVersion": "${SchemaVersion}"`) && !dec.decode(tsSchema1).includes('"targets"'));
 
-// ── 2. HTML preview parity ─────────────────────────────────────────────────
-for (const b of [filesHeading, shoppingCart]) {
-  const goHtml = kbf({ op: "renderHtml", block: b }).html;
-  const tsHtml = renderBlockHtml(b);
-  ok(`renderHtml parity: ${b.id}`, goHtml === tsHtml, goHtml === tsHtml ? "" : `\n   go=${goHtml}\n   ts=${tsHtml}`);
+// ── 2. The conformance cases ───────────────────────────────────────────────
+// Preview, anchor resolution, target validation, structure and the envelope,
+// with the serialization of every fixture shape.
+const engine = { kbf: async (req: unknown) => kbf(req) };
+for (const c of CASES) {
+  const goValue = await c.runGo(engine);
+  const tsValue = c.runTs ? await c.runTs() : null;
+  const want = c.expected ?? tsValue;
+  const holds = want !== null && goValue === want && (tsValue === null || tsValue === want);
+  ok(`${c.category}: ${c.name}`, holds, holds ? "" : `go=${goValue} ts=${tsValue ?? "n/a"} want=${want}`);
 }
-
-// ── 3. Anchor resolution parity ────────────────────────────────────────────
-const anchors = [
-  { block: "files-heading", kind: "run", path: [3], runId: "2" },
-  {
-    block: "files-heading",
-    kind: "range",
-    path: [],
-    start: { run: 4, offset: 1 },
-    end: { run: 4, offset: 8 },
-  },
-  { block: "shopping-cart-plural", kind: "form", path: [0], key: "one" },
-  { block: "files-heading", kind: "run", path: [3], runId: "99" },
-] as const;
-const normTs = (r: any): string =>
-  !r.ok ? `fail:${r.reason}` : r.kind === "run" ? `ok:run:${r.run.ph?.id ?? r.run.pcOpen?.id ?? r.run.sub?.id}` : r.kind === "range" ? `ok:range:${r.text}` : r.kind === "form" ? `ok:form:${r.runs.length}` : "ok:block";
-const normGo = (r: any): string =>
-  !r.ok ? `fail:${r.reason}` : r.kind === "run" ? `ok:run:${r.runId}` : r.kind === "range" ? `ok:range:${r.rangeText}` : r.kind === "form" ? `ok:form:${r.formRunCount}` : "ok:block";
-for (const { block, ...a } of anchors) {
-  const b = block === "files-heading" ? filesHeading : shoppingCart;
-  const goRes = normGo(kbf({ op: "resolveAnchor", block: b, anchor: a }).resolution);
-  const tsRes = normTs(resolveAnchor(b, a as any));
-  ok(`anchor parity: ${a.kind} ${JSON.stringify(a.path)} runId=${(a as any).runId ?? "-"}`, goRes === tsRes, `go=${goRes} ts=${tsRes}`);
-}
-
-// ── 4. Target validation parity (missing + valid) ──────────────────────────
-const validTarget: Run[] = [
-  { pcOpen: { id: "1", type: "jsx:element", subType: "span", data: '<span className="muted">', equiv: "muted" } },
-  { ph: { id: "2", type: "jsx:var", subType: "number", data: "{count}", equiv: "count" } },
-  { pcClose: { id: "1", type: "jsx:element", subType: "span", data: "</span>", equiv: "muted" } },
-];
-const missingTarget: Run[] = [
-  { pcOpen: { id: "1", type: "jsx:element", subType: "span", data: '<span className="muted">', equiv: "muted" } },
-  { pcClose: { id: "1", type: "jsx:element", subType: "span", data: "</span>", equiv: "muted" } },
-];
-const normKinds = (ks: string[]) => (ks.length === 0 ? "valid" : [...ks].sort().join(","));
-for (const [name, t] of [["valid", validTarget], ["missing", missingTarget]] as const) {
-  const goK = normKinds((kbf({ op: "validateTarget", source: filesHeading, target: t }).errors ?? []).map((e: any) => e.kind));
-  const tsK = normKinds(validateTargetAgainstSource(filesHeading, t).map((e) => e.kind));
-  ok(`target validation parity: ${name}`, goK === tsK, `go=${goK} ts=${tsK}`);
-}
-
-// ── 5. Structural validation (canonical Go) ────────────────────────────────
-const unclosed: Block = {
-  id: "unclosed",
-  hash: "x",
-  translatable: true,
-  type: "jsx:element",
-  editions: sourceEditions([{ pcOpen: { id: "1", type: "jsx:element", subType: "b", data: "<b>", equiv: "b" } }, { text: "bold" }]),
-  placeholders: [{ name: "b", kind: "element", sourceExpr: "<b>" }],
-  properties: { file: "x", line: 1, component: "X", jsxPath: "X", element: "p" },
-};
-const ucErrs = (kbf({ op: "validateBlock", block: unclosed }).errors ?? []).map((e: any) => e.kind);
-ok("validateBlock flags unclosed-paired-code", ucErrs.includes("unclosed-paired-code"), JSON.stringify(ucErrs));
 
 console.log(failures === 0 ? "\nALL KBF PARITY CHECKS PASSED" : `\n${failures} KBF CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

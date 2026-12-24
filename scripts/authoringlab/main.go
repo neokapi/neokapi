@@ -45,16 +45,15 @@ import (
 )
 
 // DefaultOut is where the dataset lands, relative to the repo root.
-const DefaultOut = "web/src/pages/authoring-lab/_authoringlab.json"
+const DefaultOut = "bench/results/authoring-lab.json"
 
 // DocDir is where the prose lands. Markdown, committed: two dozen documents of
 // about 600 words is under 100KB, and the point of the exercise is that a person
 // can read the diff.
-const DocDir = "web/static/authoring-lab"
+const DocDir = "bench/results/authoring-lab"
 
-// SessionDir is where the sessions land, beside the documents. Same tree, so
-// one publish target carries both.
-const SessionDir = "web/static/authoring-lab/transcripts"
+// SessionDir is where the sessions land, beside the documents.
+const SessionDir = "bench/results/authoring-lab/transcripts"
 
 // Doc is one cell of the matrix: one task, at one coordinate, on one model,
 // written once per arm.

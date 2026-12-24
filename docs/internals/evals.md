@@ -1,7 +1,47 @@
 # Tests and evals
 
-The `/evals` page publishes evaluation evidence from `scripts/evalindex`.
-This guide explains how to register evaluations and publish their results.
+How to register an evaluation, record its result and read it. The generated
+[eval index](eval-index.md) lists every eval with what it covers, what it
+misses, its latest number, its date and its command.
+
+## Where the results are
+
+Results are committed under `bench/results/`. The documentation site shows none
+of them. Format maturity is the exception: it is a page at `/format-maturity`,
+because a reader chooses a format by it, and its data stays in
+`web/static/data/`.
+
+| Result | Written by |
+| --- | --- |
+| `authoring-eval.json` | `make authoring-eval` |
+| `authoring-lab.json`, `authoring-lab/` | `make authoring-lab`: the same document written three ways per model, with each session's transcript |
+| `batch-eval.json` | `make batch-eval-publish`, also `evals-refresh.yml` |
+| `check-eval.json` | `make check-eval` |
+| `context-eval.json` | `make context-eval-publish`, also `evals-refresh.yml` |
+| `contract-audit.json` | `make contract-audit`, also `contract-audit.yml`: which upstream Okapi tests have a counterpart here ([format ops](format-ops.md)) |
+| `conversion-eval.json` | `make conversion-eval` |
+| `coordinate.json` | `make coordinate-report` |
+| `ml-benchmark.json` | `python3 scripts/ml-benchmark.py` |
+| `prior-ab-eval.json` | `make prior-ab-eval` |
+| `pseudobench.json` | `make bench` or `make bench-stress` |
+| `skill-eval.json` | `make skill-eval`, `make skill-eval-completion`, `make mcp-eval` |
+
+The documents and transcripts of the skill eval are too large for git. A sweep
+writes them to `bench/results/skill-eval/`, which git ignores, and
+`make publish-cdn-eval-artifacts` stores them on the asset CDN.
+
+## Reading a result
+
+- **Check the date first.** A result can be older than the code it describes.
+- **Compare runs with the same `corpus_digest` only.** A changed corpus is a
+  different experiment.
+- **Ignore a run marked `simulated`.** It came from the demo stub, which tests
+  the harness and says nothing about a model.
+- **Use a judged score only when its judge is validated.** Look in
+  `judge_validations` for the same judge model and rubric digest, with a kappa
+  of at least 0.6 over at least 100 items.
+- **A cost on a subscription route is an estimate.** Where `metered` is false,
+  the number is what the same tokens cost on the metered API.
 
 ## Three bands
 
@@ -31,16 +71,15 @@ index stale and its drift test fails. The format-maturity publish
 step, and `make pre-push` runs `go test ./scripts/evalindex/` whenever a
 dataset, the index, `scripts/evalindex/` or the Makefile changes.
 
-Registration tests verify that each card references an existing Makefile target,
-page and dataset. Judged evaluations must declare their validation status.
+Registration tests verify that each card references an existing Makefile target
+and dataset. Judged evaluations must declare their validation status.
 Use the `Misses` field to state limitations and unmeasured behavior.
 
 ## Datasets record their own date
 
 `scripts/evalindex/freshness.go` reads timestamps from datasets. Give new
 harness output a `generated` field so readers can assess its age. Do not
-enter dates manually on cards or store computed ages in committed artifacts;
-the page calculates age from the recorded date.
+enter dates manually on cards or store computed ages in committed artifacts.
 
 ## Each card shows its number
 
@@ -53,23 +92,17 @@ Ensure comparisons use equivalent inputs. For example, comparing total engine
 runtimes is misleading when the engines succeed on different files. A speed
 comparison must use the files processed successfully by both engines.
 
-## Dataset publication guards
+## Dataset guards
 
-Two CI guards apply to published datasets:
+The repository is public, so two CI guards apply to every committed dataset:
 
 - **No absolute home paths** (`scripts/check-abs-paths.sh`). Scrub recorded
   paths before writing transcripts and benchmark errors. The guard permits
   placeholder user names `me`, `dev`, `demo`, `user`, `test` and `you` for
   path-scrubbing tests.
-- **No downstream product references** (`scripts/check-docs-bowrain-clean.sh`).
-  Content published under `web/src` must follow this rule, including scenario
-  text and agent transcripts.
-
-When a transcript contains a downstream product reference, `skilleval` omits
-it from publication and records the omission. The result retains its verdict,
-gate results, message counts and file changes. The report counts omissions so
-readers can see what evidence is unavailable. This publication guard does not
-apply to runs written elsewhere with `-out`.
+- **No credentials** (`scripts/check-eval-publishable.sh`). It reads the
+  committed transcripts of the authoring lab, and the skill eval's before they
+  are uploaded.
 
 ## Evals that spend
 
@@ -89,8 +122,7 @@ it does not guarantee identical results across runs.
 ## Validating a judge
 
 A judged score cannot be trusted above the judge's measured agreement with a
-person, and until that measurement exists the dashboard withholds the judged
-dimension. Three steps, and the middle one needs a human:
+person. Three steps, and the middle one needs a human:
 
 ```bash
 make judge-candidates   # sweep and save every scored translation (costs calls)
@@ -141,16 +173,15 @@ initial fixture. Use `kapi voice validate` to assess whether a profile is
 usable: a check alone can report no findings for an empty profile.
 `TestEveryFixtureRecipeLoads` verifies fixture recipes through kapi's loader.
 
-### The session is published, not summarised
+### The session is kept, not summarised
 
 Each session records assistant messages, tool calls and tool results. These
 records let readers investigate outcomes beyond the dataset's counts and tool
 list.
 
-Per-scenario transcripts are staged under `web/static/skill-eval/transcripts/`
-and published to the documentation CDN with the run artifacts. The page fetches
-a transcript when its row is opened, keeping it out of the main dataset bundle.
-Transcripts retain complete messages and tool results. `Run.record` scrubs
+Per-scenario transcripts are staged under `bench/results/skill-eval/transcripts/`
+and stored on the asset CDN with the run artifacts, which keeps them out of the
+committed dataset. Transcripts retain complete messages and tool results. `Run.record` scrubs
 paths before storing events.
 
 Pruning is scoped to the evaluated surface: `-only mcp` replaces MCP
@@ -178,7 +209,7 @@ the hardcoded string from the component.
 The third is #2227.
 
 The counts are also not the whole comparison. The unaided arm was shorter on
-most scenarios and often several times shorter, so the page reports the message
+most scenarios and often several times shorter, so the dataset records the message
 totals beside the outcome counts. In this sweep, some tasks required kapi, while others took fewer messages
 without it.
 
@@ -1165,7 +1196,7 @@ No separate artifact, and no second name in 1.3.0.
 
 ## Where the gaps are
 
-See the generated `/evals` page for current coverage gaps.
+The generated [eval index](eval-index.md) lists the current coverage gaps.
 
 Building the last four evals turned up five bugs, four of them since fixed, and they are
 worth keeping here because in each case the eval's first result was about kapi
@@ -1339,7 +1370,7 @@ Three things that comparison has to get right, and each was wrong first:
 - **Then check what the weight lands on.** Weighting by content makes one large
   document the score: `large.xlsx` carries 99% of the spreadsheet ground truth,
   so the .xlsx row is one workbook wearing a corpus's clothes. The dataset now
-  records the top file's share and the page says so above 50%.
+  records the top file's share.
 - **Read the cells, not the string table.** `xl/sharedStrings.xml` holds each
   distinct string once and the sheets refer to it by index, so a string in five
   hundred cells appeared once in the truth and five hundred times in the output.

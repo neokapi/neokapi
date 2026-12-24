@@ -941,7 +941,7 @@ regen-srx-parity-golden: ## Regenerate SRX parity golden from the real Okapi (ok
 # this repo's CI sets it, so the audit never depends on the bridge.
 
 CONTRACT_DIR             := $(ROOT_DIR)/.contract-audit
-CONTRACT_REPORT          := $(ROOT_DIR)/web/static/data/contract-audit.json
+CONTRACT_REPORT          := $(ROOT_DIR)/bench/results/contract-audit.json
 CONTRACT_FILTER          ?= html
 BRIDGE_SCHEMAS           ?=
 # Maven Failsafe reports for Okapi's *IT integration tests (roundtrip /
@@ -2372,29 +2372,29 @@ bench-run: bench-build build fetch-okapi-testdata ## Run pseudobench over the Ok
 bench-run-full: PSEUDOBENCH_SAMPLE := 1.0
 bench-run-full: bench-run ## Run pseudobench across the full corpus (slow)
 
-bench: bench-run ## Regenerate pseudobench data and publish to web/static/data
-	cp $(PSEUDOBENCH_RESULTS)/pseudobench.json web/static/data/pseudobench.json
-	@echo "Published $(PSEUDOBENCH_RESULTS)/pseudobench.json → web/static/data/pseudobench.json"
+bench: bench-run ## Regenerate pseudobench data and record it in bench/results
+	cp $(PSEUDOBENCH_RESULTS)/pseudobench.json bench/results/pseudobench.json
+	@echo "Published $(PSEUDOBENCH_RESULTS)/pseudobench.json → bench/results/pseudobench.json"
 
 # `make bench-stress` is the publish-grade run: the full corpus, 3
 # measurement iterations + 1 warmup, mostly spent in the per-file trace
-# pass. Use this when refreshing the website data; use plain `make bench`
+# pass. Use this when refreshing the committed result; use plain `make bench`
 # (10% sample) for quick local iteration.
 bench-stress: PSEUDOBENCH_SAMPLE := 1.0
 bench-stress: PSEUDOBENCH_ITERS  := 3
 bench-stress: PSEUDOBENCH_WARMUP := 1
-bench-stress: bench-run ## Stress-run full corpus and publish to docs (slow, ~30-40 min)
-	cp $(PSEUDOBENCH_RESULTS)/pseudobench.json web/static/data/pseudobench.json
-	@echo "Published $(PSEUDOBENCH_RESULTS)/pseudobench.json → web/static/data/pseudobench.json"
+bench-stress: bench-run ## Stress-run full corpus and record it in bench/results (slow, ~30-40 min)
+	cp $(PSEUDOBENCH_RESULTS)/pseudobench.json bench/results/pseudobench.json
+	@echo "Published $(PSEUDOBENCH_RESULTS)/pseudobench.json → bench/results/pseudobench.json"
 
 # ── Content-check quality eval ───────────────────────────────────────────────
 # Scores the content checks (do-not-translate, placeholder, …) against a
-# labeled corpus and regenerates the /check-eval dashboard data. The companion
+# labeled corpus and regenerates the committed result. The companion
 # test (go test ./scripts/checkeval) gates the build on any regression — a new
 # false positive or a missed finding. The corpus grows from real corrections (issue #759).
-check-eval: ## Run the content-check quality eval → web/src/pages/check-eval/_eval.json
+check-eval: ## Run the content-check quality eval → bench/results/check-eval.json
 	$(GO) run $(GOTAGS) ./scripts/checkeval
-	@echo "Published check-eval report → web/src/pages/check-eval/_eval.json"
+	@echo "Published check-eval report → bench/results/check-eval.json"
 
 # ── Conversion eval ──────────────────────────────────────────────────────────
 # Compares document converters on how much of a document's text each one keeps.
@@ -2408,9 +2408,9 @@ check-eval: ## Run the content-check quality eval → web/src/pages/check-eval/_
 # is absent is left out of the report rather than scored zero.
 CONVERSIONEVAL_LIMIT ?= 0
 
-conversion-eval: build fetch-okapi-testdata ## Compare converters on text-extraction completeness → /conversion-eval
+conversion-eval: build fetch-okapi-testdata ## Compare converters on text-extraction completeness → bench/results/conversion-eval.json
 	$(GO) run ./scripts/conversioneval -limit $(CONVERSIONEVAL_LIMIT) -jobs 6
-	@echo "Published conversion-eval report → web/src/pages/conversion-eval/_conversioneval.json"
+	@echo "Published conversion-eval report → bench/results/conversion-eval.json"
 
 # ── Authoring eval ───────────────────────────────────────────────────────────
 # Measures the authoring side: the voice checks, voice-infer, and whether
@@ -2428,21 +2428,21 @@ AUTHORINGEVAL_PROVIDER ?= claude-code
 AUTHORINGEVAL_MODEL    ?= sonnet
 
 # One provider across all three legs. Each leg writes its own section of the same
-# dataset, so mixing providers publishes a page whose rows were measured under
-# different conditions and says so nowhere.
-authoring-eval: build ## Score the voice checks and the voice guide → /authoring-eval (costs calls)
+# dataset, so mixing providers records rows that were measured under different
+# conditions and says so nowhere.
+authoring-eval: build ## Score the voice checks and the voice guide → bench/results/authoring-eval.json (costs calls)
 	$(GO) run ./scripts/authoringeval -only checks \
 	    -provider $(AUTHORINGEVAL_PROVIDER) -model $(AUTHORINGEVAL_MODEL)
 	$(GO) run ./scripts/authoringeval -only infer \
 	    -provider $(AUTHORINGEVAL_PROVIDER) -model $(AUTHORINGEVAL_MODEL)
 	$(GO) run ./scripts/authoringeval -only steer \
 	    -provider $(AUTHORINGEVAL_PROVIDER) -model $(AUTHORINGEVAL_MODEL)
-	@echo "Published authoring-eval report → web/src/pages/authoring-eval/_authoringeval.json"
+	@echo "Published authoring-eval report → bench/results/authoring-eval.json"
 
 # The read-it-yourself half. Writes the same document three ways at two
-# coordinates, across four models, and publishes the prose rather than a score:
-# 24 Markdown documents under web/static/authoring-lab and a page that puts the
-# arms side by side.
+# coordinates, across four models, and records the prose rather than a score:
+# 24 Markdown documents under bench/results/authoring-lab, one per arm, for a
+# person to read side by side.
 #
 # The three arms differ only in how the governance arrives. Bare has none.
 # Pushed has the guide in its system prompt. Pulled has the kapi skill and a
@@ -2474,28 +2474,28 @@ authoring-eval-checks: build ## Score the offline voice check only (free, no mod
 # NOTHING about batching, and says so. A real curve costs real calls:
 #
 #   make batch-eval BATCHEVAL_ARGS="-provider anthropic -repeat 3"
-# The /coordinate dashboard: what governs each point, which prior answers the
+# The coordinate report: what governs each point, which prior answers the
 # gate offers, and the prompt each produces — side by side.
 #
 # Unlike its eval siblings this costs nothing and measures nothing stochastic.
 # Resolution, the version chain and the governance gate are deterministic, so
-# the page states facts rather than samples, and the companion test fails when
+# the report states facts rather than samples, and the companion test fails when
 # the committed data stops matching the code.
 gardening-due: ## Print the local upkeep that is due (docs/internals/gardening.yaml), with the command to run
 	@python3 ./scripts/gardening-due.py
 
-coordinate-report: ## Regenerate the /coordinate dashboard data (no model calls)
+coordinate-report: ## Regenerate bench/results/coordinate.json (no model calls)
 	$(GO) run $(GOTAGS) ./scripts/coordinatereport
-	@echo "Published coordinate report → web/src/pages/coordinate/_coordinate.json"
+	@echo "Published coordinate report → bench/results/coordinate.json"
 
-# ── The /evals cover page ────────────────────────────────────────────────────
+# ── The eval index ───────────────────────────────────────────────────────────
 # The registry of every eval and the question it answers, including the ones
 # nothing answers yet. A registry rather than a runner: each eval keeps its own
 # harness and its own cadence, and the cheap ones would run rarely (or the
 # expensive ones constantly) if they shared a command. The companion test fails
 # when the committed index stops matching the cards, and when a card names a
-# command, page or dataset that does not exist.
-eval-index: ## Rebuild the /evals cover-page data
+# command or dataset that does not exist.
+eval-index: ## Rebuild docs/internals/eval-index.md, the index of every eval and its results
 	$(GO) run ./scripts/evalindex
 
 # ── Agent-skill eval ─────────────────────────────────────────────────────────
@@ -2640,14 +2640,14 @@ BATCHEVAL_ARGS ?=
 batch-eval: ## Sweep batch size and score structural integrity (demo stub unless -models given)
 	$(GO) run $(GOTAGS) ./scripts/batcheval $(BATCHEVAL_ARGS)
 
-# The published sweep behind the /batch-eval dashboard. Re-run it when the models
+# The sweep behind bench/results/batch-eval.json. Re-run it when the models
 # move: an alias like `sonnet` or `gemini-3.5-flash` points at different weights
 # over time, so a ceiling measured once and never re-checked decays into folklore.
 # Same-day re-runs correct their entry rather than appending a second point.
 #
 # claude-code runs on the local Claude subscription (no API key); gemini needs
 # GEMINI_API_KEY.
-BATCHEVAL_DATA   ?= web/src/pages/batch-eval/_batcheval.json
+BATCHEVAL_DATA   ?= bench/results/batch-eval.json
 # The corpus has to be bigger than the largest batch swept, or the sweep saturates
 # and reports the *corpus's* ceiling as the models'. A 30-block corpus swept to N=32
 # is not testing a batch of 32; it is testing the whole document in one call, which
@@ -2667,7 +2667,7 @@ BATCHEVAL_BEDROCK ?= bedrock:eu.anthropic.claude-sonnet-4-6
 # APIs do not — introduced, superseded, retired — so it is curated, and curation
 # rots. check-models is the alarm: it lists what each provider serves today and
 # reports any catalogued model that is gone (should be marked retired) and any live
-# model the catalog omits (a candidate). The keyless half — every /batch-eval price
+# model the catalog omits (a candidate). The keyless half — every price in the batch eval
 # must be for a catalogued model — is also a unit test, so it runs in `make test`.
 #
 #   make check-models                          # catalog vs live provider lists (needs keys)
@@ -2694,7 +2694,7 @@ update-model-catalog: ## Refresh providers/ai/models.json against the providers'
 	@command -v claude >/dev/null || { echo "needs the claude CLI: brew install claude"; exit 1; }
 	claude -p "$$(cat scripts/prompts/update-model-catalog.md)"
 
-batch-eval-publish: ## Sweep the real models → /batch-eval dashboard data (costs calls)
+batch-eval-publish: ## Sweep the real models → bench/results/batch-eval.json (costs calls)
 	$(GO) run $(GOTAGS) ./scripts/batcheval -models $(BATCHEVAL_GEMINI) -blocks $(BATCHEVAL_BLOCKS) \
 		-n $(BATCHEVAL_N) -repeat 2 -concurrency 4 -append $(BATCHEVAL_DATA)
 	$(GO) run $(GOTAGS) ./scripts/batcheval -models $(BATCHEVAL_CLAUDE) -blocks $(BATCHEVAL_BLOCKS) \
@@ -2727,14 +2727,14 @@ CONTEXTEVAL_ARGS ?=
 context-eval: ## Measure context-adherence lift (demo stub unless -models given)
 	$(GO) run $(GOTAGS) ./scripts/contexteval $(CONTEXTEVAL_ARGS)
 
-# The published sweep behind the /context-eval dashboard. Steerability is model-
+# The sweep behind bench/results/context-eval.json. Steerability is model-
 # and time-specific — an alias like `sonnet` points at different weights over
 # time — so re-run it when the models move. Same-day re-runs correct their entry.
 #
 # Judges are cross-family by construction (self-preference bias): the Claude and
 # Bedrock sweeps are judged by Gemini, the Gemini sweep by Claude. Judged scores
-# stay unpublished until `-judge-validate` records agreement above the bar.
-CONTEXTEVAL_DATA    ?= web/src/pages/context-eval/_contexteval.json
+# stay out of use until `-judge-validate` records agreement above the bar.
+CONTEXTEVAL_DATA    ?= bench/results/context-eval.json
 CONTEXTEVAL_TARGETS ?= de,fr,en-GB,nb
 CONTEXTEVAL_GEMINI  ?= gemini:gemini-3.5-flash,gemini:gemini-3.1-flash-lite,gemini:gemini-3.1-pro-preview
 CONTEXTEVAL_CLAUDE  ?= claude-code:opus,claude-code:sonnet,claude-code:haiku
@@ -2744,7 +2744,7 @@ CONTEXTEVAL_JUDGE_FOR_GEMINI ?= claude-code:sonnet
 
 # ── Judge validation ─────────────────────────────────────────────────────────
 # A judged score cannot be trusted above the judge's measured agreement with a
-# person, and until that measurement exists the dashboard withholds the judged
+# person, and until that measurement exists nobody should read the judged
 # dimension. The plumbing to USE labels has been here since the judge was
 # written; what was missing is the part a person can do, because nobody
 # hand-writes 150 items of JSON.
@@ -2774,7 +2774,7 @@ judge-validate: ## Measure judge–human agreement over the labels and record it
 	$(GO) run $(GOTAGS) ./scripts/contexteval -judge $(CONTEXTEVAL_JUDGE_FOR_CLAUDE) \
 	    -judge-validate $(CONTEXTEVAL_LABELS) -append $(CONTEXTEVAL_DATA)
 
-context-eval-publish: ## Sweep real models for context adherence → /context-eval dashboard data (costs calls)
+context-eval-publish: ## Sweep real models for context adherence → bench/results/context-eval.json (costs calls)
 	$(GO) run $(GOTAGS) ./scripts/contexteval -models $(CONTEXTEVAL_GEMINI) -targets $(CONTEXTEVAL_TARGETS) \
 		-repeat 2 -concurrency 4 -judge $(CONTEXTEVAL_JUDGE_FOR_GEMINI) -append $(CONTEXTEVAL_DATA)
 	$(GO) run $(GOTAGS) ./scripts/contexteval -models $(CONTEXTEVAL_CLAUDE) -targets $(CONTEXTEVAL_TARGETS) \
@@ -2791,12 +2791,12 @@ endif
 	@echo "Published context-eval history → $(CONTEXTEVAL_DATA)"
 
 # Measure judge–human agreement on the committed Norwegian seed set and record
-# it (both cross-family judges). The judged voice dimension stays unpublished
+# it (both cross-family judges). The judged voice dimension stays out of use
 # until a judge clears kappa >= 0.6 over >= 30 verdicts — reporting an
 # unvalidated judge's opinion as a model's behaviour is how adherence evals rot.
 # -dump prints the per-item disagreements so a low kappa can be inspected.
 CONTEXTEVAL_LABELS ?= scripts/contexteval/evaldata/nb-labels.json
-context-eval-validate: ## Measure judge–human agreement on the labeled seed set → dashboard gate
+context-eval-validate: ## Measure judge–human agreement on the labeled seed set
 	$(GO) run $(GOTAGS) ./scripts/contexteval -judge $(CONTEXTEVAL_JUDGE_FOR_CLAUDE) \
 		-judge-validate $(CONTEXTEVAL_LABELS) -append $(CONTEXTEVAL_DATA) $(CONTEXTEVAL_VALIDATE_ARGS)
 	$(GO) run $(GOTAGS) ./scripts/contexteval -judge $(CONTEXTEVAL_JUDGE_FOR_GEMINI) \
@@ -2866,9 +2866,9 @@ publish-cdn-icu: ## Sync the ICU4X segmentation wasm (icu_capi.wasm) → CDN (ka
 	@bash scripts/publish-cdn-assets.sh icu
 
 # What the skill-eval agents produced (translated .docx, rewritten .pptx, …).
-# Staged by the sweep under web/static/skill-eval/artifacts (gitignored, ~50MB a
-# run) and linked from the report, so a reader can open the document rather than
-# read a byte count. Needs CDN_BUCKET + an aws session, like the others.
+# Staged by the sweep under bench/results/skill-eval/artifacts (gitignored, ~50MB a
+# run) and named in bench/results/skill-eval.json, so a person can open the
+# document rather than read a byte count. Needs CDN_BUCKET + an aws session, like the others.
 publish-cdn-eval-artifacts: ## Publish the skill-eval artefacts → CDN (needs CDN_BUCKET + aws session)
 	@bash scripts/publish-cdn-assets.sh eval-artifacts
 
@@ -3279,7 +3279,7 @@ docs-wasm:
 docs-verify-snippets: web-wasm-cli ## Verify every RunnableSnippet + scene smoke_contract runs green in wasm
 	node --experimental-strip-types scripts/verify-snippets/harness.ts
 
-kbf-smoke: web-wasm-cli ## Verify KBF Go(wasm)↔TS parity for the docs Tests page (serialization, preview, anchors, validation)
+kbf-smoke: web-wasm-cli ## Verify KBF Go(wasm)↔TS parity (serialization, preview, anchors, target validation, structure)
 	node --experimental-strip-types scripts/verify-snippets/kbf-smoke.ts
 
 # The learning labs (/learn) run the sample projects under samples/ in the

@@ -40,7 +40,7 @@ import (
 // like "formal_greeting" would hand the bare run the answer.
 
 // Dimensions attribute every expectation to the piece of context that carries
-// it, so the dashboard can say which part of the payload earns its tokens.
+// it, so the report can say which part of the payload earns its tokens.
 const (
 	// DimTerminology is carried by the term rules (term mandates and the identity
 	// pins that keep do-not-translate names verbatim).

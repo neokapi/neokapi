@@ -25,9 +25,7 @@
 //	-go-commit <sha>        neokapi git SHA for source links.
 //
 //	-out <path>             Output JSON path. Defaults to
-//	                        web/static/data/contract-audit.json so
-//	                        the legacy /test-comparison.json stays intact
-//	                        during the MVP.
+//	                        bench/results/contract-audit.json.
 //
 // Filter scope: each Surefire XML's package prefix
 // (net.sf.okapi.filters.<name>.*) selects the filter row it belongs to.
@@ -114,7 +112,7 @@ type goTestEvent struct {
 	Elapsed float64 `json:"Elapsed,omitempty"`
 }
 
-// ── Dashboard wire schema (mirrors web/src/pages/test-comparison/_types.ts) ──
+// ── The report schema ──
 
 type testComparisonData struct {
 	GeneratedAt    string             `json:"generatedAt"`
@@ -308,7 +306,7 @@ func main() {
 	okapiVersion := flag.String("okapi-version", "1.47.0", "Pinned Okapi version, surfaced in the dashboard header")
 	okapiTag := flag.String("okapi-tag", "", "Okapi git tag for source links (e.g. v1.47.0)")
 	goCommit := flag.String("go-commit", "", "neokapi git SHA for source links")
-	out := flag.String("out", "web/static/data/contract-audit.json", "Output JSON path")
+	out := flag.String("out", "bench/results/contract-audit.json", "Output JSON path")
 	expect := flag.String("expect-modules", "", "Okapi filter modules that must have test reports: a comma-separated list, or all (every module under -okapi-filters-dir with src/test/java). The run fails when one has none.")
 	filtersDir := flag.String("okapi-filters-dir", "", "The Okapi okapi/filters directory, for -expect-modules all")
 	baselinePath := flag.String("baseline", "", "Committed baseline of references checked per filter and format; the run fails when one checks fewer")

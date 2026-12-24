@@ -41,7 +41,7 @@ type CorrectionCaseResult struct {
 	Note             string `json:"note"`
 }
 
-// CorrectionsReport aggregates the corrections-stream eval for the dashboard.
+// CorrectionsReport aggregates the corrections-stream eval.
 type CorrectionsReport struct {
 	MinCount  int                    `json:"min_count"`
 	Total     int                    `json:"total"`

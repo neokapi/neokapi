@@ -10,14 +10,14 @@ import (
 // stampKeys lists the timestamp field names accepted across harness datasets.
 var stampKeys = []string{"generated", "generatedAt", "generated_at", "ranAt", "timestamp", "date"}
 
-// Freshness records the measurement date. The page computes age at render time
-// so a committed index remains valid as time passes.
+// Freshness records the measurement date. The index states the date and leaves
+// the age to the reader, so a committed index stays valid as time passes.
 type Freshness struct {
 	// Date is the measurement time the dataset records, RFC3339 or a bare day.
-	Date string `json:"date,omitempty"`
+	Date string
 	// Undated marks a dataset with no timestamp anywhere in it. Worse than an
 	// old date: an old date can be judged, and this cannot.
-	Undated bool `json:"undated,omitempty"`
+	Undated bool
 }
 
 // readFreshness finds a dataset's own timestamp.

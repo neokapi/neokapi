@@ -138,7 +138,7 @@ jobs:
         with:
           name: contract-audit
           path: |
-            neokapi/web/static/data/contract-audit.json
+            neokapi/bench/results/contract-audit.json
             neokapi/.contract-audit/baseline.json
           if-no-files-found: error
           retention-days: 90

@@ -96,7 +96,7 @@ write. Extend it only with the same specificity, and say why in the comment.
 
 An absolute path can reach a committed file indirectly. `go test -json` records
 subtest names, and the contract-audit dashboard dataset
-(`web/static/data/contract-audit.json`) is generated from that output, so a
+(`bench/results/contract-audit.json`) is generated from that output, so a
 subtest named after an absolute fixture path put a home directory into a
 tracked file. Name subtests after a repo-relative path (see `fixtureName` in
 `core/formats/openxml/validity_test.go`); the guard catches the artefact if a

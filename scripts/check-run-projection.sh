@@ -85,7 +85,6 @@ readonly PROJECTION_FILES=(
   # for anything unrecognised. Showing the discriminators *is* the feature.
   packages/ui/src/components/preview/RunSequence.tsx
   packages/kapi-lab/src/KbfExplorer.tsx
-  packages/kapi-lab/src/KbfConformance.tsx
   web/src/components/Lab/kbfAnatomyDoc.ts
 )
 

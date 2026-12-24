@@ -58,8 +58,8 @@ func TestASweepOverADifferentCorpusIsADifferentRun(t *testing.T) {
 }
 
 // The history is only meaningful if runs are comparable. Change the corpus and
-// they are not — so the digest must move, and the dashboard can then refuse to
-// draw one line through two different experiments.
+// they are not — so the digest must move, and a reader can then tell two
+// different experiments apart.
 func TestCorpusDigestMovesWithTheCorpus(t *testing.T) {
 	t.Parallel()
 
@@ -76,8 +76,8 @@ func TestCorpusDigestMovesWithTheCorpus(t *testing.T) {
 	assert.NotEqual(t, base.Digest(), edited.Digest(), "editing a case changes the corpus too")
 }
 
-// Runs are sorted by date so the dashboard can read the history in order without
-// re-sorting, and so the committed JSON has a stable diff.
+// Runs are sorted by date so the history reads in order and the committed JSON
+// has a stable diff.
 func TestHistoryIsOrderedByDate(t *testing.T) {
 	t.Parallel()
 

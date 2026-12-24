@@ -15,7 +15,7 @@ import (
 //   - HINDERED: the unaided arm passes and the kapi arm fails.
 //
 // These are observations of the evaluated runs, not proof that a task requires
-// kapi. AllContributions supplies the shared list for summaries and dashboards.
+// kapi. AllContributions supplies the shared list for summaries and reports.
 
 // armSkill and armUnaided name the two conditions.
 const (

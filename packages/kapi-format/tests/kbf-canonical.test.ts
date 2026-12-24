@@ -4,7 +4,7 @@ import type { Block, File } from "../src/index.ts";
 import { marshalFile, newFile, sourceEditions } from "../src/index.ts";
 
 // Regression guards for the canonical-serialization parity bugs the KBF
-// conformance suite (/kbf-tests) surfaced: the TypeScript mirror must match the
+// conformance cases (scripts/verify-snippets/kbf-cases.ts) surfaced: the TypeScript mirror must match the
 // canonical Go output (core/kbf) byte-for-byte.
 
 function fileWith(block: Block): File {

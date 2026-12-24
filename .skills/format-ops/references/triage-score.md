@@ -67,9 +67,9 @@ below when the run also includes a calibrated review of quality judgments.
 7. Preserve the certification dates. Renew a format's certification only when you
    have passing results for every gate it names. Record the run and revision
    in the ledger and copy the date into the published row.
-8. Regenerate the `/evals` index with `make eval-index`. It copies the
+8. Regenerate the eval index with `make eval-index`. It copies the
    dataset's `generated_at`, so the committed
-   `web/src/pages/evals/_index.json` goes stale with every publish and
+   `docs/internals/eval-index.md` goes stale with every publish and
    `TestCommittedIndexIsCurrent` fails until it is rebuilt.
    `scripts/format-ops/bootstrap-publish.mjs` runs it as its last step.
 
@@ -89,13 +89,13 @@ below when the run also includes a calibrated review of quality judgments.
 - `watermarks.model_id` = session model; `watermarks.prompt_sha` = sha256 of
   this reference file; `watermarks.axes_published` = the axes in the dataset.
 - Append the `runs[]` entry; commit dashboard + history + docs block +
-  ledger + `/evals` index **together**.
+  ledger + eval index **together**.
 
 ## Outputs
 
 Refreshed `web/static/data/format-maturity{,-history}.json`, regenerated docs
 snapshot block, ledger entry, regenerated
-`web/src/pages/evals/_index.json`. Tier-change
+`docs/internals/eval-index.md`. Tier-change
 *suggestions* the vector surfaces go to `tier-review` (note them in
 `followups[]`) — this ritual never edits tier fields.
 

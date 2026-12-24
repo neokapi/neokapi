@@ -314,8 +314,8 @@ for (const [file, bytes] of changed) {
   writeFileSync(stage, bytes)
   renameSync(stage, file)
 }
-const indexPath = 'web/src/pages/evals/_index.json'
-const indexStage = join(temp, 'index.json')
+const indexPath = 'docs/internals/eval-index.md'
+const indexStage = join(temp, 'eval-index.md')
 execFileSync('go', ['run', './scripts/evalindex', '-out', indexStage], { cwd: ROOT, stdio: 'inherit' })
 const index = readFileSync(indexStage, 'utf8')
 if (readFileSync(indexPath, 'utf8') !== index) {

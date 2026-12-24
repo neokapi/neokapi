@@ -43,8 +43,8 @@ type Run struct {
 	Corpus       string `json:"corpus"`
 	CorpusWords  int    `json:"corpus_words,omitempty"`
 	CorpusBlocks int    `json:"corpus_blocks,omitempty"`
-	// CorpusDigest identifies the corpus used by the sweep. The dashboard treats
-	// runs with different digests as incomparable.
+	// CorpusDigest identifies the corpus used by the sweep. Runs with different
+	// digests are not comparable.
 	CorpusDigest string `json:"corpus_digest"`
 
 	// Simulated marks a run against the offline stub. It measures the harness and
@@ -148,8 +148,8 @@ func recostHistory(path string) error {
 	}
 	fmt.Printf("re-priced %d/%d runs at rates as of %s → %s\n", priced, len(h.Runs), prices.AsOf, path)
 	for _, u := range unpriced {
-		// Named, not silently skipped: a model missing from the price table shows a
-		// blank on the dashboard, and a blank nobody was told about looks like zero.
+		// Named, not silently skipped: a model missing from the price table has a
+		// blank cost, and a blank nobody was told about looks like zero.
 		fmt.Printf("  no price for %s. Add it to scripts/batcheval/prices.json\n", u)
 	}
 	return nil

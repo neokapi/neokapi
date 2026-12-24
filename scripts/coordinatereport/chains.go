@@ -266,7 +266,7 @@ func systemSections(turns []prompt.Turn) []PromptSection {
 }
 
 // shortFP trims a fingerprint to something a reader can compare at a glance.
-// The dashboard is asking "are these two the same", never "what is this hash".
+// The report is asking "are these two the same", never "what is this hash".
 func shortFP(fp string) string {
 	if len(fp) <= 12 {
 		return fp

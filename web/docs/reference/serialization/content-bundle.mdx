@@ -54,9 +54,8 @@ shared golden fixtures:
   [`@neokapi/kapi-format`](https://github.com/neokapi/neokapi/tree/main/packages/kapi-format),
   used by the React extractor and the in-browser tooling.
 
-You can watch the two engines agree, live, on the
-[conformance page](/kbf-tests), which runs the spec conformance suite against
-both implementations in your browser.
+`make kbf-smoke` runs the conformance cases against both implementations and
+fails when they disagree. It runs on every pull request that touches either one.
 
 ## Detection and determinism {#detection-and-determinism}
 
@@ -538,8 +537,9 @@ Validation walks into nested plural forms and select cases as their own scopes.
 | `unmatched-close-code`  | A `pcClose` has no matching `pcOpen`.                                                                           |
 | `duplicate-paired-code` | Two `pcOpen` runs share the same id within a single runs scope.                                                 |
 
-You can exercise every one of these rules against both reference implementations
-on the [KBF Tests page](/kbf-tests).
+The conformance cases in
+[`scripts/verify-snippets/kbf-cases.ts`](https://github.com/neokapi/neokapi/blob/main/scripts/verify-snippets/kbf-cases.ts)
+exercise these rules.
 
 ## Companion annotation file (`.overlays.jsonl`) {#companion-annotation-file-overlaysjsonl}
 
@@ -910,10 +910,6 @@ annotation to resolve it against the live document and see exactly what it point
 at (or why it does not resolve).
 
 <KbfExplorer defaultSampleId="full" />
-
-For the cross-engine conformance suite, where these same operations run against
-both the Go engine and the TypeScript mirror, see the
-[KBF Tests page](/kbf-tests).
 
 ## See also {#see-also}
 

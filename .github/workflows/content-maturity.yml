@@ -130,7 +130,7 @@ jobs:
           git add -N bowrain/web/docs/static/data
           git diff --binary -- web/static/data/format-maturity*.json web/static/data/content-capabilities*.json \
             bowrain/web/docs/static/data/connector-capabilities*.json \
-            web/src/pages/evals/_index.json docs/internals/format-maturity.md \
+            docs/internals/eval-index.md docs/internals/format-maturity.md \
             docs/internals/format-ops-ledger.json > "$RUNNER_TEMP/maturity.patch"
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'
@@ -163,5 +163,5 @@ jobs:
             bash scripts/auto-pr.sh bot/content-maturity "Refresh content maturity measurements" -- \
               web/static/data/format-maturity*.json web/static/data/content-capabilities*.json \
               bowrain/web/docs/static/data/connector-capabilities*.json \
-              web/src/pages/evals/_index.json docs/internals/format-maturity.md docs/internals/format-ops-ledger.json
+              docs/internals/eval-index.md docs/internals/format-maturity.md docs/internals/format-ops-ledger.json
           fi
