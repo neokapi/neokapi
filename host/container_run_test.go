@@ -70,15 +70,15 @@ func TestRunToolOnFiles_AnArchive(t *testing.T) {
 		t.Cleanup(a.Shutdown)
 		return a
 	}
-	runOn := func(t *testing.T, a *App, cfg ToolRunConfig, entries ...[2]string) (string, error) {
+	runOn := func(ctx context.Context, t *testing.T, a *App, cfg ToolRunConfig, entries ...[2]string) (string, error) {
 		dir := t.TempDir()
 		in, out := filepath.Join(dir, "in.zip"), filepath.Join(dir, "out.zip")
 		writeArchive(t, in, entries...)
 		cfg.ToolName, cfg.Files, cfg.OutputTemplate = "case-transform", []string{in}, out
-		return out, a.RunToolOnFiles(t.Context(), cfg)
+		return out, a.RunToolOnFiles(ctx, cfg)
 	}
 	run := func(t *testing.T, cfg ToolRunConfig, entries ...[2]string) (string, error) {
-		return runOn(t, open(t), cfg, entries...)
+		return runOn(t.Context(), t, open(t), cfg, entries...)
 	}
 
 	t.Run("a Word file is written", func(t *testing.T) {
@@ -106,11 +106,41 @@ func TestRunToolOnFiles_AnArchive(t *testing.T) {
 	t.Run("a file that cannot be written fails the run", func(t *testing.T) {
 		a := open(t)
 		a.FormatReg.RegisterWriter("markdown", func() format.DataFormatWriter { return &brokenWriter{} })
-		out, err := runOn(t, a, ToolRunConfig{NewTool: upper}, [2]string{"a.md", "one\n"})
+		out, err := runOn(t.Context(), t, a, ToolRunConfig{NewTool: upper}, [2]string{"a.md", "one\n"})
 		require.ErrorContains(t, err, "in.zip!a.md")
 		require.ErrorContains(t, err, "no room")
 		assert.NoFileExists(t, out)
 	})
+	t.Run("a run cancelled while a file is read ends there", func(t *testing.T) {
+		a := open(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		read := 0
+		a.FormatReg.RegisterReader("markdown", func() format.DataFormatReader {
+			return &stoppedReader{stop: func() { read++; cancel() }}
+		}, format.FormatSignature{Extensions: []string{".md"}}, "Markdown")
+		out, err := runOn(ctx, t, a, ToolRunConfig{NewTool: upper}, [2]string{"a.md", "one\n"}, [2]string{"b.md", "two\n"})
+		require.ErrorIs(t, err, context.Canceled)
+		assert.Equal(t, 1, read, "the second file is not read")
+		assert.NoFileExists(t, out)
+	})
+}
+
+// stoppedReader is a reader whose run is cancelled while it reads.
+type stoppedReader struct {
+	format.BaseFormatReader
+	stop func()
+}
+
+func (*stoppedReader) Open(context.Context, *model.RawDocument) error { return nil }
+func (*stoppedReader) Close() error                                   { return nil }
+func (*stoppedReader) Signature() format.FormatSignature              { return format.FormatSignature{} }
+
+func (r *stoppedReader) Read(ctx context.Context) <-chan model.PartResult {
+	r.stop()
+	ch := make(chan model.PartResult, 1)
+	ch <- model.PartResult{Error: ctx.Err()}
+	close(ch)
+	return ch
 }
 
 // brokenWriter is a writer that writes nothing and says why.

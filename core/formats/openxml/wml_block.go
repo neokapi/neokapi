@@ -328,12 +328,20 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			// the source rPr context.
 			rawXML := after
 			subType := SubTypeNoBreakHyphen
-			switch {
-			case strings.Contains(rawXML, "softHyphen"):
+			switch rawElementName(rawXML) {
+			case "sym":
+				// The run's formatting goes with the symbol, which is drawn in
+				// its own font, size and colour.
+				b.AddPh(ids.placeholder(),
+					TypeRawRunMarkup, SubTypeSymbol,
+					serializeFullRPrXML(run.props)+rawXML, "symbol", "",
+					false, false, false)
+				continue
+			case "softHyphen":
 				subType = SubTypeSoftHyphen
-			case strings.Contains(rawXML, "cr"):
+			case "cr":
 				subType = SubTypeCR
-			case strings.Contains(rawXML, "bidi"):
+			case "bidi":
 				// `<w:bidi>` as direct `<w:r>` child (899.docx). See
 				// SubTypeBidi doc + the reader's `case "bidi":` in
 				// parseRunWithFieldState for the upstream-Okapi
