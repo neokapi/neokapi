@@ -12,8 +12,9 @@ describe("taskTarget", () => {
           data: { changeset_id: "ch-1" },
         }),
       ).toEqual({
-        to: "/$workspace/review/changes/$id",
-        params: { workspace: "acme", id: "ch-1" },
+        to: "/$workspace/review",
+        params: { workspace: "acme" },
+        search: { item: "change:ch-1" },
       });
     }
   });

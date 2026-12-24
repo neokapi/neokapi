@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vite-plus/test";
-import { DecideScreen, KeptRulesScreen, OverviewScreen, ReaderScreen } from "../screens";
+import {
+  DecideScreen,
+  KeptRulesScreen,
+  OverviewScreen,
+  QuestionScreen,
+  ReaderScreen,
+} from "../screens";
 import { GROUP_ABOVE } from "../KeptRulesView";
 import type { ProjectScreensPort } from "../port";
+import type { RuleDecideResult } from "../types";
 import {
   DECIDE_IDS,
   DECIDE_VIEW,
@@ -57,6 +64,86 @@ describe("the screens over a read-only port", () => {
     );
     await screen.findByRole("heading", { name: "Fernwell" });
     expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
+  });
+});
+
+describe("one question of the review queue", () => {
+  const press = (key: string) => fireEvent.keyDown(document.body, { key });
+
+  it("records an answer by the queue's keys and says so once it is recorded", async () => {
+    let recorded!: () => void;
+    const decide = vi.fn(
+      () =>
+        new Promise<RuleDecideResult>((resolve) => {
+          recorded = () => resolve({ answer: "keep", kept: 1, dropped: 0, later: 0 });
+        }),
+    );
+    const port = readOnly({ decide });
+    const onAnswered = vi.fn();
+    render(
+      <QuestionScreen port={port} id={DECIDE_IDS.quickcast} onAnswered={onAnswered} gone="gone" />,
+    );
+    await screen.findByText("Which spelling should the project use?");
+    press("2");
+    press("a");
+    expect(decide).toHaveBeenCalledWith(DECIDE_IDS.quickcast, "keep", "Quick cast");
+    expect(onAnswered).not.toHaveBeenCalled();
+    press("a");
+    expect(decide).toHaveBeenCalledTimes(1);
+    recorded();
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith("keep"));
+  });
+
+  it("stays on the question when the host refuses the answer, with the host's reason", async () => {
+    const port = readOnly({ decide: vi.fn().mockRejectedValue(new Error("a reason")) });
+    const onAnswered = vi.fn();
+    render(
+      <QuestionScreen port={port} id={DECIDE_IDS.business} onAnswered={onAnswered} gone="gone" />,
+    );
+    await screen.findByText("Keep this as a rule?");
+    press("r");
+    expect(await screen.findByText("The answer was not recorded")).toBeInTheDocument();
+    expect(onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("stays on the question when a teammate's change to it still waits for a reviewer", async () => {
+    const mira = { kind: "person", name: "Mira Holt" };
+    const decide = vi
+      .fn()
+      .mockResolvedValue({ answer: "drop", kept: 0, dropped: 1, later: 0, proposed_by: [mira] });
+    const onAnswered = vi.fn();
+    render(
+      <QuestionScreen
+        port={readOnly({ decide })}
+        id={DECIDE_IDS.business}
+        onAnswered={onAnswered}
+        gone="gone"
+      />,
+    );
+    await screen.findByText("Keep this as a rule?");
+    press("r");
+    const note = "Your answer is saved as a suggestion. A reviewer decides.";
+    expect(await screen.findByText(note)).toHaveAttribute("role", "status");
+    expect(onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("reads the questions once for a project, and records nothing for later", async () => {
+    const decideView = vi.fn(async () => DECIDE_VIEW);
+    const port = readOnly({ decideView, decide: vi.fn() });
+    const onAnswered = vi.fn();
+    const at = (id: string) => (
+      <QuestionScreen port={port} id={id} onAnswered={onAnswered} gone="gone" />
+    );
+    const { rerender } = render(at(DECIDE_IDS.quickcast));
+    await screen.findByText("Which spelling should the project use?");
+    rerender(at(DECIDE_IDS.business));
+    expect(screen.getByText("Keep this as a rule?")).toBeInTheDocument();
+    press("l");
+    expect(onAnswered).toHaveBeenCalledWith("later");
+    expect(port.decide).not.toHaveBeenCalled();
+    rerender(at("decided-by-now"));
+    expect(screen.getByText("gone")).toBeInTheDocument();
+    expect(decideView).toHaveBeenCalledTimes(1);
   });
 });
 

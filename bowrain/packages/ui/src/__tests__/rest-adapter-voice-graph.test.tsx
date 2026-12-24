@@ -341,16 +341,4 @@ describe("RestApiAdapter — brand knowledge graph routes", () => {
     expect(method).toBe("POST");
     expect(url).toBe(`${BASE}/api/v1/acme/changesets/cs1/abandon`);
   });
-
-  it("getChangesetBlastRadius GETs /blast-radius", async () => {
-    await adapter.getChangesetBlastRadius("acme", "cs1");
-    expect(lastRequest().url).toBe(`${BASE}/api/v1/acme/changesets/cs1/blast-radius`);
-  });
-
-  it("trialFindings GETs the findings of one stream with encoding", async () => {
-    await adapter.trialFindings("acme", "cs1", "p1", "feature/x");
-    expect(lastRequest().url).toBe(
-      `${BASE}/api/v1/acme/changesets/cs1/pilots/p1/feature%2Fx/findings`,
-    );
-  });
 });

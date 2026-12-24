@@ -131,6 +131,12 @@ function tsObjectKeys(source: string, declName: string): Set<string> {
   return out;
 }
 
+/** The string cases of the switch in a function. */
+function tsSwitchCases(source: string, declName: string): Set<string> {
+  const body = blockAfter(source, declName);
+  return new Set([...body.matchAll(/case "([^"]+)":/g)].map((m) => m[1]));
+}
+
 // ── Assertion ───────────────────────────────────────────────────────────────
 
 /** Set equality with a failure that names the drifting members and both files. */
@@ -322,7 +328,7 @@ describe("ChangeSetStatus mirrors knowledge.ChangeSetStatus", () => {
     expectSameMembers(
       "ChangeSetStatus labels",
       { path: GO.knowledgeTypes, members },
-      { path: TS.atoms, members: tsObjectKeys(src.atoms, "const CHANGESET_STATUS_LABEL") },
+      { path: TS.atoms, members: tsSwitchCases(src.atoms, "function changeSetStatusLabel(") },
     );
   });
 

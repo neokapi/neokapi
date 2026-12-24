@@ -3,6 +3,7 @@ import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router"
 import { VoiceDashboardView } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
 import { inProject } from "../project-scope";
+import { changeAddress } from "./review-address";
 
 export function ContextDashboardRoute() {
   const navigate = useNavigate();
@@ -21,12 +22,17 @@ export function ContextDashboardRoute() {
     <VoiceDashboardView
       onOpenChangeset={(id) =>
         void navigate({
-          to: "/$workspace/review/changes/$id",
-          params: { workspace: ws, id },
+          to: "/$workspace/review",
+          params: { workspace: ws },
+          search: { item: changeAddress(id) },
         })
       }
       onViewChanges={() =>
-        void navigate({ to: "/$workspace/review/changes", params: { workspace: ws } })
+        void navigate({
+          to: "/$workspace/review",
+          params: { workspace: ws },
+          search: { kind: "change" },
+        })
       }
       onViewConcepts={() =>
         void navigate({ to: "/$workspace/context/terms", params: { workspace: ws } })
@@ -37,11 +43,11 @@ export function ContextDashboardRoute() {
       onOpenConcept={(cid) =>
         void navigate({ to: "/$workspace/context/terms/$cid", params: { workspace: ws, cid } })
       }
-      onOpenReview={(profileId) =>
+      onOpenReview={() =>
         void navigate({
-          to: "/$workspace/review/voice-rules",
+          to: "/$workspace/review",
           params: { workspace: ws },
-          search: { profile: profileId },
+          search: { kind: "suggestion" },
         })
       }
       onViewActivity={() =>

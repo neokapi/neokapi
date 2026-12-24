@@ -43,9 +43,8 @@ audiences has one for each.
    through [a connected agent](/connect/mcp). Bowrain keeps the original, the
    correction, where it was made and who made it.
 2. **The same correction comes back**, and Bowrain suggests a rule.
-3. **You look at the effect.** Bowrain runs the rule over a project's content and
-   shows how much text would break it, how much would stop breaking a rule, and how
-   many of the new findings would fail a check.
+3. **You look at the effect.** Bowrain searches a project's source text for the
+   word and shows each place in its document.
 4. **You decide.** The rule joins the workspace's terms, with your name and the
    date. Every later draft is checked against it, in each language it covers. It
    belongs to a [concept](/server/context#concepts), whose
@@ -56,29 +55,18 @@ that gets worse.
 
 ## Deciding on suggestions {#where-it-shows-up}
 
-In **Review**, **Voice rules** lists what your corrections suggest for one voice
-profile, in groups. When you have several, choose the voice profile at the top of
-the page.
-
-| Group | What is in it |
-| --- | --- |
-| **Needs you** | A phrase your team corrected in more than one way. Choose the form to use |
-| **Suggested** | Waiting for a decision |
-| **Approved** | Accepted, and not yet a rule |
-| **Established** | Rules now |
-| **Rejected** | Not to be suggested again |
-
-Select one to see its corrections, then use the buttons in the detail pane or the
-keyboard:
+In [**Review**](/server/review), **Suggestions** lists what your corrections
+suggest, beside the other suggestions that wait. Select one to see how often it was
+corrected, and what to write instead. With a project picked, you also see where the
+project writes the word, one sentence at a time in its document.
 
 | Button | Key | What it does |
 | --- | --- | --- |
-| **Promote** | `a` | Makes it a rule |
-| **Change** | `c` | Lets you write another form first |
-| **Reject** | `d` | Turns it down |
+| **Keep** | `a` | Makes it a rule, in the wording in the field **Write instead** |
+| **Not a rule** | `r` | Turns it down. It is not suggested again |
+| **Later** | `l` | Leaves it in the list |
 
-To see the effect first, pick a project in the project picker, then choose
-**Preview impact**. Deciding needs the permission to manage the voice.
+Deciding needs the permission to manage the voice.
 
 An agent can read the suggestions that came from its own corrections, preview the
 effect and accept one. In a repository, the rule reaches
@@ -90,7 +78,7 @@ approves it.
 
 ## Letting Bowrain ask sooner {#progressive-autonomy}
 
-By default, a suggestion waits under **Voice rules** until you look. You can set
+By default, a suggestion waits under **Suggestions** until you look. You can set
 a number of corrections on the profile. When a phrase reaches it, Bowrain puts the
 question to the project where the correction was made, in that project's
 [review](/reviewing-a-large-project#2-context).

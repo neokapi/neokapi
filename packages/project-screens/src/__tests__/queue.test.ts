@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vite-plus/test";
+import { entryLine, type QueueEntry } from "../queue";
+
+const suggestion = (over: Partial<QueueEntry>): QueueEntry => ({
+  id: "s1",
+  kind: "suggestion",
+  line: "the server's words",
+  ...over,
+});
+const item = { kind: "term_proposal", id: "c-1" } as const;
+
+describe("the line of an item", () => {
+  it.each<[string, Partial<QueueEntry>, string]>([
+    [
+      "one word for another",
+      { term: { item, text: "use", avoid: "utilize" } },
+      "Write “use”, not “utilize”",
+    ],
+    ["a word to leave out", { term: { item, text: "", avoid: "easily" } }, "Avoid “easily”"],
+    [
+      "a word in another language",
+      { term: { item, text: "cart", translation: "kurv" } },
+      "Translate “cart” as “kurv”",
+    ],
+    ["a new term", { term: { item, text: "workbench" } }, "Add “workbench” to the terms"],
+    [
+      "what corrections repeat",
+      {
+        correction: {
+          profile_id: "vp",
+          term: "utilize",
+          replacement: "use",
+          corrections: 4,
+          dimension: "vocabulary",
+        },
+      },
+      "Write “use”, not “utilize”",
+    ],
+    ["an entry that says no more", {}, "the server's words"],
+  ])("says %s", (_, over, want) => {
+    expect(entryLine(suggestion(over))).toBe(want);
+  });
+});

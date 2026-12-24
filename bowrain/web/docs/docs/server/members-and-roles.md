@@ -200,7 +200,7 @@ Select **Edit governance** under **People** in **Settings**:
 ## Next steps {#next-steps}
 
 - [Workspaces](/server/workspaces): the workspace concept and settings.
-- [Review](/server/review): the session a reviewer works in, and what a
-  correction made there becomes.
+- [Review](/server/review): where a reviewer decides, and what a correction
+  made there becomes.
 - [Billing and credits](/server/billing-and-credits): plans, custodian seats,
   and AI credits.

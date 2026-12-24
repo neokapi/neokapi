@@ -6,10 +6,10 @@
 // question `kapi rules` asks (host/rules_decide.go): the forms of a name with
 // the blocks and files that write each, the most used first, and Other… for a
 // form of the person's own; or the two sides of a disagreement, each with what
-// keeping it does. What keeping the picked option does is stated above the
-// actions. Below them each place a check then reports is read in its document,
-// or the place the suggestion was seen in where nothing is reported, with who
-// filed it.
+// keeping it does. The pane's header holds the actions, and what keeping the
+// picked option does is stated under the options. Below them each place a
+// check then reports is read in its document, or the place the suggestion was
+// seen in where nothing is reported, with who filed it.
 //
 // Keep, Not a rule and Later answer it; k, n and l do the same, and the
 // option numbers pick an option. An answer is recorded at once through
@@ -20,7 +20,7 @@
 // it is assigned to, the detail pane holds a picker of the members, and the
 // header holds an Assigned to me filter. Later leaves the assignment as it is.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FileText } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
@@ -34,7 +34,6 @@ import {
   ListDetailItem,
   ListDetailList,
   ListDetailPane,
-  ListDetailToolbar,
   LoadingSpinner,
   PageContainer,
   PageHeader,
@@ -45,12 +44,14 @@ import {
   SelectValue,
   SimpleTooltip,
   Toggle,
+  When,
   cn,
   useListNavigation,
   type DigestKind,
 } from "@neokapi/ui-primitives";
 import { PassagePlaces, type PassageRead } from "@neokapi/ui-primitives/passage";
 import type { PassageAddress, PassageMarkKind } from "@neokapi/contract-types";
+import { DecisionBar, isPageKey } from "./DecisionBar";
 import { RecordedBy, unnamedMember } from "./RecordedBy";
 import { opens, type ScreenNavigation } from "./port";
 import type {
@@ -532,6 +533,7 @@ export function DecideView({
                   passage={passage}
                   onOpenDocument={onOpenDocument}
                   nameOf={nameOf}
+                  keys={DECIDE_KEYS}
                   failure={failure?.key === selectedKey ? failure.error : undefined}
                   suggested={suggested === selectedKey}
                   assignee={
@@ -654,7 +656,26 @@ interface QuestionProps {
   suggested?: boolean;
   /** The picker of who holds the question, on a host that assigns questions. */
   assignee?: React.ReactNode;
+  /** The key each answer takes. */
+  keys: AnswerKeys;
+  /** Take those keys: a page with a listener of its own leaves them. */
+  keyboard?: boolean;
+  /** An answer is being recorded. */
+  busy?: boolean;
 }
+
+/** The key each answer takes. */
+interface AnswerKeys {
+  keep: string;
+  drop: string;
+  later: string;
+}
+
+/** The keys of the Decide page, whose list does not move on k. */
+const DECIDE_KEYS: AnswerKeys = { keep: "k", drop: "n", later: "l" };
+
+/** The keys every kind of item is decided with in the review queue. */
+const QUEUE_KEYS: AnswerKeys = { keep: "a", drop: "r", later: "l" };
 
 /** The detail pane: the question, its options, what keeping does, the actions and the evidence. */
 function Question({
@@ -670,6 +691,9 @@ function Question({
   failure,
   suggested,
   assignee,
+  keys,
+  keyboard = false,
+  busy,
 }: QuestionProps) {
   const disagreement = d.kind === "disagreement";
   // A typed form is only ever kept, so a pane that keeps nothing takes none.
@@ -682,6 +706,7 @@ function Question({
   else kept = d.options.length > 0 ? d.options[pick.option] : d;
   // A disagreement states what keeping each side does on the side itself.
   const consequence = disagreement ? undefined : kept?.consequence;
+  const consequenceId = useId();
   const reported = kept?.reported?.places ?? [];
   const places = reported.length > 0 ? reported : d.seen_at ? [d.seen_at] : [];
 
@@ -689,16 +714,46 @@ function Question({
     <ListDetailPane
       data-slot="decide-question"
       data-id={d.id ?? d.options[0]?.id}
-      className="max-w-3xl"
+      className="*:not-first:max-w-3xl"
       toolbar={
-        <ListDetailToolbar
+        <DecisionBar
+          data-slot="decide-actions"
           title={<span data-slot="decide-question-text">{d.question}</span>}
-          actions={
-            d.reason && (
-              <span data-slot="decide-reason" className="text-[11px] text-muted-foreground">
-                {d.reason}
-              </span>
+          meta={
+            d.kind === "disagreement" ? (
+              d.reason && <span data-slot="decide-reason">{d.reason}</span>
+            ) : (
+              <SuggestedBy decision={d} nameOf={nameOf} />
             )
+          }
+          busy={busy}
+          keyboard={keyboard}
+          actions={
+            onAnswer && [
+              {
+                id: "decide-keep",
+                label: t("Keep", "answer a suggestion"),
+                role: "confirm",
+                shortcut: keys.keep,
+                describedBy: consequence ? consequenceId : undefined,
+                disabled: other !== null && !other.trim(),
+                onAct: () => onAnswer("keep"),
+              },
+              {
+                id: "decide-drop",
+                label: t("Not a rule", "answer a suggestion"),
+                role: "refuse",
+                shortcut: keys.drop,
+                onAct: () => onAnswer("drop"),
+              },
+              {
+                id: "decide-later",
+                label: t("Later", "answer a suggestion"),
+                role: "other",
+                shortcut: keys.later,
+                onAct: () => onAnswer("later"),
+              },
+            ]
           }
         />
       }
@@ -755,46 +810,11 @@ function Question({
         </div>
       )}
       {consequence && (
-        <p data-slot="decide-consequence" className="text-sm font-medium">
+        <p id={consequenceId} data-slot="decide-consequence" className="text-sm font-medium">
           {consequence}
         </p>
       )}
       <ProposedBy who={d.proposed_by} nameOf={nameOf} />
-      {onAnswer && (
-        <div data-slot="decide-actions" className="flex flex-wrap items-center gap-1.5">
-          <Button
-            size="sm"
-            variant="success"
-            data-slot="decide-keep"
-            aria-keyshortcuts="k"
-            disabled={other !== null && !other.trim()}
-            onClick={() => onAnswer("keep")}
-          >
-            Keep
-            <Shortcut k="k" />
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            data-slot="decide-drop"
-            aria-keyshortcuts="n"
-            onClick={() => onAnswer("drop")}
-          >
-            Not a rule
-            <Shortcut k="n" />
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            data-slot="decide-later"
-            aria-keyshortcuts="l"
-            onClick={() => onAnswer("later")}
-          >
-            Later
-            <Shortcut k="l" />
-          </Button>
-        </div>
-      )}
       {suggested && (
         <p role="status" data-slot="decide-suggested" className="text-sm text-muted-foreground">
           {t(
@@ -830,9 +850,124 @@ function Question({
         decision={d}
         shown={reported.length === 0 && !!d.seen_at}
         onOpenDocument={onOpenDocument}
-        nameOf={nameOf}
       />
     </ListDetailPane>
+  );
+}
+
+export interface QuestionPaneProps {
+  decision: RuleDecision;
+  /** Reads a place in its document. Another function reads the place on screen again. */
+  passage: PassageRead;
+  /** Record an answer. Absent, the pane draws the question and no way to answer it. */
+  onAnswer?: (answer: RuleAnswer, pick: DecidePick) => void;
+  /** An answer is being recorded. */
+  busy?: boolean;
+  /** Why the last answer was not recorded. */
+  failure?: unknown;
+  /** The last answer stands as a suggestion beside a teammate's change. */
+  suggested?: boolean;
+  otherConsequence?: (d: RuleDecision, form: string) => RuleConsequence | undefined;
+  onOtherForm?: (d: RuleDecision, form: string) => void;
+  onOpenDocument?: (at: PassageAddress) => void;
+  nameOf?: NameOf;
+  /** Assign the question to a member, or to no one. Absent, no assignment is drawn. */
+  onAssign?: (d: RuleDecision, userId: string | null) => Promise<unknown>;
+  members?: readonly ScreenMember[];
+  /** Take the keys: a keeps, r drops, l leaves it for later, and a number picks an option. */
+  keyboard?: boolean;
+}
+
+/**
+ * One question on its own, as the review queue shows it: the pane of Decide
+ * without its list. Render it with the question's key, so an option picked on
+ * one question is not carried to the next.
+ */
+export function QuestionPane({
+  decision: d,
+  passage,
+  onAnswer,
+  busy,
+  failure,
+  suggested,
+  otherConsequence,
+  onOtherForm,
+  onOpenDocument,
+  nameOf,
+  onAssign,
+  members = [],
+  keyboard = true,
+}: QuestionPaneProps) {
+  const [pick, setPick] = useState<DecidePick>({ option: d.chosen });
+  const onPick = (p: DecidePick) => {
+    setPick(p);
+    if ("other" in p) onOtherForm?.(d, p.other);
+  };
+  const otherField = useRef<HTMLInputElement>(null);
+
+  // An assignment made here, until the question is read again with it.
+  const [assigned, setAssigned] = useState<{ of: RuleDecision; to: string | null }>();
+  const [assignFailure, setAssignFailure] = useState<unknown>();
+  const assign = (userId: string | null) => {
+    setAssigned({ of: d, to: userId });
+    setAssignFailure(undefined);
+    onAssign?.(d, userId).catch((err: unknown) => {
+      setAssignFailure(err);
+      setAssigned(undefined);
+    });
+  };
+
+  const takesOther = d.other && !!onAnswer;
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e) => {
+    const n = /^[1-9]$/.test(e.key) && isPageKey(e) ? Number(e.key) : 0;
+    if (n >= 1 && n <= d.options.length) onPick({ option: n - 1 });
+    else if (n === d.options.length + 1 && takesOther) {
+      onPick({ other: "other" in pick ? pick.other : "" });
+      otherField.current?.focus();
+    } else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    if (!keyboard) return;
+    const listener = (e: KeyboardEvent) => onKey.current(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [keyboard]);
+
+  return (
+    <Question
+      decision={d}
+      pick={pick}
+      onPick={onPick}
+      onAnswer={
+        onAnswer &&
+        ((answer) => {
+          if (busy || (answer === "keep" && "other" in pick && !pick.other.trim())) return;
+          onAnswer(answer, pick);
+        })
+      }
+      busy={busy}
+      failure={failure}
+      suggested={suggested}
+      otherConsequence={otherConsequence}
+      otherField={otherField}
+      passage={passage}
+      onOpenDocument={onOpenDocument}
+      nameOf={nameOf}
+      keys={QUEUE_KEYS}
+      keyboard={keyboard}
+      assignee={
+        onAssign && (
+          <AssigneePicker
+            held={heldBy(d, assigned?.of === d ? assigned.to : undefined, members, nameOf)}
+            members={members}
+            onAssign={assign}
+            failure={assignFailure}
+          />
+        )
+      }
+    />
   );
 }
 
@@ -934,21 +1069,46 @@ function lostSentence(lost: NonNullable<RuleDecision["seen_lost"]>, doc: string)
   }
 }
 
+/** Who filed the suggestion, how often, and when last. */
+function SuggestedBy({ decision: d, nameOf }: { decision: RuleDecision; nameOf?: NameOf }) {
+  const times = d.times ?? 1;
+  return (
+    <>
+      <span data-slot="decide-recorded" className="inline-flex items-center gap-1.5">
+        <>Suggested by</>
+        <RecordedBy who={d.recorded_by} nameOf={nameOf} />
+      </span>
+      {times > 1 && (
+        <>
+          <span aria-hidden>·</span>
+          <span data-slot="decide-times">
+            {t("{count, plural, one {# time} other {# times}}", { count: times })}
+          </span>
+        </>
+      )}
+      {d.last_at && (
+        <>
+          <span aria-hidden>·</span>
+          <When data-slot="decide-when" iso={d.last_at} relative />
+        </>
+      )}
+    </>
+  );
+}
+
 /**
- * Who filed the suggestion, and the document it was seen in. Where its place
- * there is not known, the sentence is quoted and the reason stated.
+ * The document the suggestion was seen in. Where its place there is not known,
+ * the sentence is quoted and the reason stated.
  */
 function Evidence({
   decision: d,
   shown,
   onOpenDocument,
-  nameOf,
 }: {
   decision: RuleDecision;
   /** The place it was seen in is drawn above. */
   shown: boolean;
   onOpenDocument?: (at: PassageAddress) => void;
-  nameOf?: NameOf;
 }) {
   const at = d.seen_at;
   const path = at?.doc ?? d.seen?.path;
@@ -956,7 +1116,14 @@ function Evidence({
   const file = path ? path.slice(path.lastIndexOf("/") + 1) : "";
   const opensFile = path && onOpenDocument && d.seen_lost !== "document";
   const seen = !shown && !!(quote || path);
-  if (!seen && d.kind === "disagreement") return null;
+  if (!seen && !d.seen_lost) {
+    if (shown || d.kind === "disagreement") return null;
+    return (
+      <p data-slot="decide-no-place" className="text-sm text-muted-foreground">
+        No document was named with this suggestion.
+      </p>
+    );
+  }
   return (
     <div
       data-slot="decide-evidence"
@@ -991,17 +1158,6 @@ function Evidence({
             {file}
           </span>
         ))}
-      {d.kind !== "disagreement" && (
-        <span
-          data-slot="decide-recorded"
-          className="ml-auto inline-flex items-center gap-1.5 text-[11px]"
-        >
-          <span className="text-muted-foreground">
-            <>Suggested by</>
-          </span>
-          <RecordedBy who={d.recorded_by} nameOf={nameOf} />
-        </span>
-      )}
       {d.seen_lost && (
         <p data-slot="decide-lost" className="basis-full text-[11px] text-muted-foreground">
           {lostSentence(d.seen_lost, file)}
@@ -1057,18 +1213,5 @@ function AssigneePicker({
         </div>
       )}
     </div>
-  );
-}
-
-/** A key, shown on its button while the button is hovered or focused. */
-function Shortcut({ k }: { k: string }) {
-  return (
-    <kbd
-      aria-hidden
-      translate="no"
-      className="ml-1 hidden rounded border border-current/30 px-1 font-mono text-[10px] leading-4 group-hover/button:inline-block group-focus-visible/button:inline-block"
-    >
-      {k}
-    </kbd>
   );
 }

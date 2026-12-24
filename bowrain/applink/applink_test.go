@@ -14,12 +14,12 @@ func TestPages(t *testing.T) {
 	for want, got := range map[string]string{
 		"/acme":                          Workspace("acme"),
 		"/acme/tasks":                    Tasks("acme"),
-		"/acme/review/changes/cs1":       ChangeSet("acme", "cs1"),
+		"/acme/review?item=change%3Acs1": ChangeSet("acme", "cs1"),
 		"/acme/context/voice/compliance": Voice("acme"),
 		"/acme/content?project=p1":       Project("acme", "p1", ""),
 		"/acme/content/languages?project=p1&stream=spring":       Languages("acme", "p1", "spring"),
 		"/acme/review?project=p1":                                Review("acme", "p1", "main"),
-		"/acme/review?project=p1&proposals=true":                 SourceProposals("acme", "p1", "main"),
+		"/acme/review?project=p1&kind=source":                    SourceProposals("acme", "p1", "main"),
 		"/acme/runs?project=p1&stream=pr%2F12":                   Runs("acme", "p1", "pr/12"),
 		"/acme/p/p1/s/main/translate/a%20b/c.json?block=u-1%2F2": Block("acme", "p1", "main", "a b/c.json", "u-1/2"),
 	} {
@@ -39,7 +39,7 @@ func TestPagesAreRoutes(t *testing.T) {
 	table := string(src)
 	for page, route := range map[string]string{
 		Tasks("$workspace"):                               "tasks",
-		ChangeSet("$workspace", "$id"):                    "review/changes/$id",
+		ChangeSet("$workspace", "$id"):                    "review",
 		Voice("$workspace"):                               "compliance",
 		Project("$workspace", "$projectId", "$s"):         "content",
 		Languages("$workspace", "$projectId", "$s"):       "content/languages",

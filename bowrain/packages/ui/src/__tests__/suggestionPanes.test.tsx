@@ -1,0 +1,139 @@
+// The panes of the suggestions a workspace holds beside the project's own
+// questions: a proposed term, and a word rule from corrections.
+import { describe, it, expect, vi } from "vite-plus/test";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ContextCard } from "@neokapi/bowrain-client";
+import { CorrectionDetail } from "../components/review/CorrectionDetail";
+import { TermDetail } from "../components/review/TermDetail";
+import { apiErrorFromResponse } from "../errors/ApiError";
+import { createMockAdapter, type MockAdapter } from "../stories/mock-adapter";
+import {
+  correctionEntry,
+  sampleCorrection,
+  shopPlace,
+  termCard,
+  termEntry,
+  termItem,
+} from "../stories/reviewFixtures";
+import { act, paneProps, renderPane } from "./reviewPane";
+
+describe("a proposed term", () => {
+  function open(over: Partial<ContextCard> = {}, prepare?: (adapter: MockAdapter) => void) {
+    const adapter = createMockAdapter([]);
+    adapter.contextCards = [{ ...termCard, ...over }];
+    adapter.contextUses = { blocks: 12, places: [shopPlace], complete: false };
+    prepare?.(adapter);
+    const props = paneProps(termEntry);
+    renderPane(adapter, <TermDetail {...props} item={termItem} projectId="p1" stream="main" />);
+    return { adapter, ...props };
+  }
+
+  it("asks whether to keep it, and shows where the term is written", async () => {
+    const { read } = open();
+    expect(screen.getByText("Translate “tracking page” as “sporingsside”")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(read).toHaveBeenCalledWith(expect.objectContaining({ ref: shopPlace })),
+    );
+    // The walk stopped early, so the count is the least there are.
+    expect(screen.getByText(/at least 12/i)).toBeInTheDocument();
+  });
+
+  it("is kept in the reader's own wording, on the revision that was read", async () => {
+    const { adapter, onAnswered } = open();
+    const wording = await screen.findByRole("textbox", { name: "Wording to keep" });
+    await userEvent.clear(wording);
+    await userEvent.type(wording, "sporing{Enter}");
+    await waitFor(() =>
+      expect(onAnswered).toHaveBeenCalledWith(expect.objectContaining({ outcome: "decided" })),
+    );
+    expect(adapter.decideContextCardCalls).toMatchObject([
+      { item: termItem, action: "keep", text: "sporing", revision: "r1", base_revision: "c1" },
+    ]);
+  });
+
+  it("offers no Keep to its author, and says who keeps it", async () => {
+    open({ actions: ["reject"], keep_refused: "own_work" });
+    await waitFor(() => expect(act("keep")).toBeDisabled());
+    expect(act("keep").title).not.toBe("");
+    expect(screen.getByText(act("keep").title)).toBeInTheDocument();
+  });
+
+  it("reads the proposal again when it changed since it was read", async () => {
+    const stale = apiErrorFromResponse(
+      409,
+      JSON.stringify({ error: "the proposal has changed", code: "stale" }),
+    );
+    const reads = vi.fn();
+    const { onAnswered } = open({}, (adapter) => {
+      const read = adapter.getContextCard;
+      adapter.getContextCard = (...args) => {
+        reads();
+        return read(...args);
+      };
+      vi.spyOn(adapter, "decideContextCard").mockRejectedValue(stale);
+    });
+    await waitFor(() => expect(act("keep")).toBeEnabled());
+    await userEvent.click(act("keep"));
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("says that it no longer waits once it was decided", async () => {
+    open({ item: { kind: "term_proposal", id: "another" } });
+    expect(await screen.findByText("It no longer waits.")).toBeInTheDocument();
+  });
+});
+
+describe("a word rule from corrections", () => {
+  function open(scope?: { projectId: string; stream: string }) {
+    const adapter = createMockAdapter([]);
+    adapter.contextUses = { blocks: 0, places: [], complete: true };
+    const promote = vi.spyOn(adapter, "promoteVoiceRule");
+    const reject = vi.spyOn(adapter, "rejectVoiceRule");
+    const props = paneProps(correctionEntry);
+    renderPane(
+      adapter,
+      <CorrectionDetail {...props} correction={sampleCorrection} scope={scope} />,
+    );
+    return { promote, reject, ...props };
+  }
+
+  it("is kept in the wording the reader leaves in the field", async () => {
+    const { promote, onAnswered } = open();
+    expect(screen.getByText("Write “use”, not “utilize”")).toBeInTheDocument();
+    expect(screen.getByText("Corrected 4 times")).toBeInTheDocument();
+    const field = screen.getByRole("textbox", { name: "Write instead" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "apply");
+    await userEvent.click(act("keep"));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith({ outcome: "decided" }));
+    expect(promote).toHaveBeenCalledWith("demo", "vp-1", {
+      term: "utilize",
+      replacement: "apply",
+      correction_count: 4,
+    });
+  });
+
+  it("is dropped by its key", async () => {
+    const { reject, onAnswered } = open();
+    fireEvent.keyDown(document.body, { key: "r" });
+    await waitFor(() => expect(onAnswered).toHaveBeenCalled());
+    expect(reject).toHaveBeenCalledWith("demo", "vp-1", { term: "utilize", replacement: "use" });
+  });
+
+  it("says why it shows no document while no project is picked", () => {
+    open();
+    expect(document.querySelector("[data-slot='review-no-place']")).toHaveTextContent(
+      "This applies to the whole workspace. Pick a project to see where it writes “utilize”.",
+    );
+  });
+
+  it("looks the wording up in the picked project", async () => {
+    open({ projectId: "p1", stream: "main" });
+    await waitFor(() =>
+      expect(document.querySelector("[data-slot='review-no-place']")).toHaveTextContent(/.+/),
+    );
+  });
+});

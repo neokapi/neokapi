@@ -162,8 +162,8 @@ it becomes a rule. See [Voice and corrections](/server/context-voice).
 ## Changes {#changes}
 
 Some decisions reach a lot of content at once, such as forbidding a term. Bowrain
-holds these for a second person. In **Review**, **Changes** lists them by status,
-and nothing takes effect until the change is merged.
+holds these for a second person. In [**Review**](/server/review), **Changes** lists
+them, and nothing takes effect until the change is applied.
 
 | It comes from | How |
 | --- | --- |
@@ -173,11 +173,12 @@ and nothing takes effect until the change is merged.
 
 Open a change to decide on it:
 
-- **Blast radius** is the effect: how much stored text would then break a rule or
-  stop breaking one, by project, collection and language.
-- **Operations** lists each edit. While the change is a draft, you can remove one.
-- The reviews show who approved or rejected it. Depending on your permissions
-  you can submit, approve, reject, merge or abandon it.
+- **What it changes** lists each edit. While the change is a draft, you can remove
+  one.
+- **Where it applies** shows the text it affects, one place at a time in its
+  document, and how much must be written or reviewed again.
+- Below that is what reviewers said. Depending on your permissions you can send it
+  for review, approve it, reject it, apply it, or discard it.
 
 ## Which edits need review {#tiered-governance}
 
@@ -202,7 +203,7 @@ and approving a proposed term. These need a second person:
     { from: 0, to: 1, label: "send for review" },
     { from: 1, to: 1, label: "read the effect", detail: "nothing changes yet" },
     { from: 1, to: 1, label: "approve", detail: "reviewer ≠ author" },
-    { from: 1, to: 2, label: "merge", detail: "the edits apply" },
+    { from: 1, to: 2, label: "apply", detail: "the edits are in force" },
   ]}
   caption="Someone other than the author reviews the change before it applies."
 />
@@ -210,9 +211,9 @@ and approving a proposed term. These need a second person:
 Everyone who added an edit to a change counts as an author, so none of them can
 approve it. A workspace owner who is its only reviewer can.
 
-Bowrain checks each edit again when the change is merged. Suppose you ask to
-remove a German term, and a colleague forbids that term in the meantime. The
-merge stops, because the term is no longer what you decided about. Find out why it
+Bowrain checks each edit again when the change is applied. Suppose you ask to
+remove a German term, and a colleague forbids that term in the meantime. Applying
+stops, because the term is no longer what you decided about. Find out why it
 was forbidden before you ask again.
 
 While a change waits, only a reviewer, or the person who sent all of it, can take

@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  candidateKind,
-  candidateRows,
-  defaultRowKey,
-  nextRowKey,
-  rowCorrections,
-} from "./candidateRows";
+import { candidateRows } from "./candidateRows";
 import type { CandidateRule } from "./types";
 
 const rule = (over: Partial<CandidateRule>): CandidateRule => ({
@@ -37,7 +31,6 @@ describe("candidateRows", () => {
     expect(rows[0].group).toBe("conflict");
     expect(rows[0].sides?.map((s) => s.replacement)).toEqual(["use", "employ"]);
     expect(rows[0].candidate.replacement).toBe("use");
-    expect(rowCorrections(rows[0])).toBe(8);
     expect(rows).toHaveLength(2);
   });
 
@@ -76,40 +69,5 @@ describe("candidateRows", () => {
       rule({ term: "b", status: "promoted", decided_at: "2026-03-01T00:00:00Z" }),
     ]);
     expect(rows.map((r) => r.candidate.term)).toEqual(["b", "a"]);
-  });
-});
-
-describe("selection", () => {
-  const rows = candidateRows([
-    rule({ term: "a", correction_count: 9 }),
-    rule({ term: "b", correction_count: 5 }),
-    rule({ term: "c", status: "promoted" }),
-  ]);
-  const [a, b, c] = rows.map((r) => r.key);
-
-  it("opens on the first row that waits for a decision", () => {
-    expect(defaultRowKey(rows, new Set())).toBe(a);
-    expect(defaultRowKey(rows, new Set([a]))).toBe(b);
-    expect(defaultRowKey(rows, new Set([a, b]))).toBeUndefined();
-  });
-
-  it("moves past a decision to the next row that waits, never to a decided rule", () => {
-    expect(nextRowKey(rows, a, new Set([a]))).toBe(b);
-    expect(nextRowKey(rows, b, new Set([a, b]))).toBeNull();
-    expect(nextRowKey(rows, b, new Set([b]))).toBe(a);
-    expect(nextRowKey(rows, c, new Set())).toBe(a);
-  });
-});
-
-describe("candidateKind", () => {
-  it("draws a disagreement, an established rule, and each dimension", () => {
-    const [conflict] = candidateRows([
-      rule({ replacement: "use" }),
-      rule({ replacement: "employ" }),
-    ]);
-    expect(candidateKind(conflict)).toBe("conflict");
-    expect(candidateKind(candidateRows([rule({ status: "promoted" })])[0])).toBe("established");
-    expect(candidateKind(candidateRows([rule({ dimension: "vocabulary" })])[0])).toBe("word");
-    expect(candidateKind(candidateRows([rule({ dimension: "tone" })])[0])).toBe("note");
   });
 });

@@ -984,7 +984,7 @@ describe("ReviewPage review model", () => {
       </ErrorProvider>,
     );
     const empty = await waitFor(() => {
-      const el = document.querySelector("[data-slot='review-history-empty']");
+      const el = document.querySelector("[data-slot='review-history-unread']");
       expect(el).not.toBeNull();
       return el!;
     });
@@ -995,14 +995,14 @@ describe("ReviewPage review model", () => {
     expect(empty.textContent).toContain("kapi store import");
   });
 
-  it("names the provenance card and carries the decision in force", async () => {
+  it("says how it was written and carries the decision in force", async () => {
     renderWithContext();
     const card = await waitFor(() => {
       const el = document.querySelector("[data-slot='review-provenance']");
       expect(el).not.toBeNull();
       return el!;
     });
-    expect(card.textContent).toContain("Provenance");
+    expect(card.textContent).toContain("How it was written");
     expect(card.textContent).toContain("Rejected");
     expect(card.textContent).toContain("agent/desktop");
     expect(card.textContent).toContain("Too formal for this surface.");

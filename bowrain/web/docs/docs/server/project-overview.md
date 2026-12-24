@@ -110,7 +110,8 @@ read**.
 
 ## Suggestions {#suggestions}
 
-Open **Review**, then **Suggestions**, to see the questions about one project.
+Pick a project, open [**Review**](/server/review), then choose **Suggestions**, to
+see the questions about that project.
 
 <ThemedImage
   alt="The open questions about a project's suggestions"
@@ -122,7 +123,7 @@ Open **Review**, then **Suggestions**, to see the questions about one project.
 
 | Part | What it shows |
 | --- | --- |
-| Open questions | One row per suggestion waiting for a decision, beside the question about the selected one. |
+| The list | One row per suggestion waiting for a decision, beside the question about the selected one. |
 | **What becomes a finding** | The sentences a check would report once you keep the selected option, one at a time, each in its place on the page. **Open the document** opens the page in the Reader. |
 | **Where it was seen** | The sentence the suggestion came from, where keeping it turns nothing into a finding. |
 | **Assigned to** | The member a question is assigned to, or a dash. The picker in the question lists the workspace's members and **Nobody**. |
@@ -131,12 +132,7 @@ Open **Review**, then **Suggestions**, to see the questions about one project.
 
 Answering a question needs the permission for its kind: `manage_terms` for
 a name or a word, `manage_voice` for a note, and `manage_memory` for a
-memory pair. Without one of them, you can read the questions and not answer them.
-
-With **All projects** picked, [Review](/server/review#the-review-inbox) counts
-**Rules waiting** per project, with how many are assigned to you. A project's row
-opens its Suggestions, filtered to **Assigned to me** when you hold assignments
-there.
+memory pair. The list holds the questions you may answer.
 
 ## Rules {#rules}
 

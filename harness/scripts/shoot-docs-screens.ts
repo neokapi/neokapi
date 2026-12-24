@@ -397,25 +397,27 @@ const WEB_SHOTS: WebShot[] = [
   {
     name: "project-rules",
     open: async (c) => {
-      await go(c, `/review/suggestions?project=${c.pid}`, '[data-slot="decide-item"]');
-      await c.page.locator('[data-slot="decide-item"]').first().click();
+      const question = '[data-slot="review-item"][data-kind="suggestion"]';
+      await go(c, `/review?project=${c.pid}&kind=suggestion`, question);
+      await c.page.locator(question).first().click();
       await c.page.waitForSelector('[data-slot="decide-question"]', { timeout: 20_000 });
     },
   },
   {
     name: "review-inbox",
-    open: (c) => go(c, "/review", '[data-testid="review-inbox"]'),
+    open: (c) => go(c, "/review", '[data-slot="review-item"]'),
   },
   {
     name: "review-session",
     open: async (c) => {
       const pid = process.env.BOWRAIN_PROJECT_ID;
       if (!pid) throw new Error("BOWRAIN_PROJECT_ID is not set: run make -C harness seed");
-      await go(c, `/review?project=${pid}`, '[data-testid="review-session"]');
-      const row = c.page.locator('[data-testid^="queue-row-"]').first();
-      await row.waitFor({ timeout: 20_000 });
-      await row.click();
-      await c.page.waitForSelector('[data-testid="focused-reviewer"]', { timeout: 20_000 });
+      const translation = '[data-slot="review-item"][data-kind="translation"]';
+      await go(c, `/review?project=${pid}&kind=translation`, translation);
+      await c.page.locator(translation).first().click();
+      await c.page.waitForSelector('[data-slot="review-translation"] [data-passage-place]', {
+        timeout: 20_000,
+      });
     },
   },
   {

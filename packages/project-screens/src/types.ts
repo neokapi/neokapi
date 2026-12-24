@@ -255,6 +255,9 @@ export interface RuleDecision {
   /** Where a kept rule holds. */
   applies: string;
   recorded_by: ContextActor;
+  /** How often it was suggested, where the host counts, and when last. */
+  times?: number;
+  last_at?: string;
   /** The members whose decision on the suggestion waits for approval, where the host reviews one. */
   proposed_by?: ContextActor[];
   /** The member the question is assigned to, where the host assigns questions. */

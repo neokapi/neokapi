@@ -38,7 +38,7 @@ function mockAdapter(overrides: Partial<ApiAdapter> = {}): ApiAdapter {
     getConceptStatusCounts: vi.fn().mockResolvedValue({ total: 0, by_status: {} }),
     getConceptLocaleCoverage: vi.fn().mockResolvedValue({ total: 0, locales: [] }),
     getChangesetCounts: vi.fn().mockResolvedValue({ total: 0, by_status: {} }),
-    getChangesetBlastRadius: vi.fn(),
+    refreshChangesetBlastRadius: vi.fn(),
     getChangeset: vi.fn(),
     getConceptStory: vi.fn(),
     listActivities: vi.fn().mockResolvedValue({ activities: [], next_cursor: "" }),
@@ -139,7 +139,7 @@ describe("WhatsNew", () => {
     expect(screen.getByText("+12 new")).toBeInTheDocument();
     expect(screen.getByText("−7 resolved")).toBeInTheDocument();
     // The live walk is the slowest read in the platform; the dashboard never runs it.
-    expect(adapter.getChangesetBlastRadius).not.toHaveBeenCalled();
+    expect(adapter.refreshChangesetBlastRadius).not.toHaveBeenCalled();
   });
 
   it("reports a partial walk as a floor rather than a total", async () => {

@@ -5,7 +5,7 @@ import type { CreateSourceProposalRequest } from "../types/api";
 
 // react-query hooks for back-to-source review (RV-F). The list drives the source
 // owner's review surface; the mutations create and decide proposals, invalidating
-// the surface (and the review session, whose blocks change when a source is
+// the surface (and the translation under review, which changes when a source is
 // approved and every locale re-drafts).
 
 const proposalsKey = (ws: string, projectId: string) => ["source-proposals", ws, projectId];
@@ -55,8 +55,8 @@ export function useDecideSourceProposal(projectId: string) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: proposalsKey(ws, projectId) });
       // Approving a source change rewrites the source and demotes every
-      // locale's translation, so the review session's blocks change. Refresh it.
-      void qc.invalidateQueries({ queryKey: ["review-session"] });
+      // locale's translation, so a translation on screen is read again.
+      void qc.invalidateQueries({ queryKey: ["review-translation"] });
     },
   });
 }
