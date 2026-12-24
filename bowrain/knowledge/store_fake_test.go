@@ -415,6 +415,16 @@ func (s *memStore) ListOps(_ context.Context, ws, changesetID string) ([]*Change
 	return list, nil
 }
 
+func (s *memStore) OpsOf(ctx context.Context, ws string, changesetIDs []string) (map[string][]*ChangeSetOp, error) {
+	out := map[string][]*ChangeSetOp{}
+	for _, id := range changesetIDs {
+		if ops, _ := s.ListOps(ctx, ws, id); len(ops) > 0 {
+			out[id] = ops
+		}
+	}
+	return out, nil
+}
+
 // --- Reviews ---------------------------------------------------------------
 
 func (s *memStore) AddReview(_ context.Context, r *ChangeSetReview) error {

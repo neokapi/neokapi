@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/memory"
 )
@@ -56,8 +57,13 @@ func TestEveryCallDeclaresItsAccess(t *testing.T) {
 	assert.ElementsMatch(t, slices.Collect(maps.Keys(resourceAccess)), resources)
 	assert.ElementsMatch(t, slices.Collect(maps.Keys(promptAccess)), prompts)
 
-	for name, a := range toolAccess {
-		assert.NotEmpty(t, a.on, "%s says what it acts on", name)
+	for _, declared := range []map[string]access{toolAccess, resourceAccess, promptAccess} {
+		for name, a := range declared {
+			assert.NotEmpty(t, a.on, "%s says what it acts on", name)
+			if a.on == onWorkspace || a.on == onProject {
+				assert.True(t, a.need.Permission != 0 || a.suggests, "%s needs a permission", name)
+			}
+		}
 	}
 }
 
@@ -83,7 +89,8 @@ func TestConnectorTools_RefuseAProjectOfAnotherWorkspace(t *testing.T) {
 }
 
 // Each call that declares a permission is refused to a member who holds every
-// permission but that one, as its REST route refuses them.
+// permission but that one, as its REST route refuses them. A project they may
+// not view is not found.
 func TestAuthorize_RefusesAMemberWithoutTheDeclaredPermission(t *testing.T) {
 	for name, a := range toolAccess {
 		if a.need.Permission == 0 {
@@ -96,8 +103,12 @@ func TestAuthorize_RefusesAMemberWithoutTheDeclaredPermission(t *testing.T) {
 			if a.on == onProject {
 				project = "p1"
 			}
+			want := ErrNotPermitted
+			if a.on == onProject && a.need.Permission == platauth.PermViewContent {
+				want = principal.ErrNoMember
+			}
 			_, _, err := s.authorize(t.Context(), toolCall(callAs("user-a"), name), "ws-a", project)
-			require.ErrorIs(t, err, ErrNotPermitted)
+			require.ErrorIs(t, err, want)
 
 			all := platauth.PermAll
 			s.membership = &fakeMembership{members: map[string]bool{"ws-a/user-a": true}, permissions: &all}

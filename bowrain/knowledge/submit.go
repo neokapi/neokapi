@@ -124,16 +124,17 @@ func (e *Engine) submitDraft(ctx context.Context, st Store, cs *ChangeSet, ops [
 	return res, nil
 }
 
-// ChangeSetDigest is what an event about a change-set shows of it: its name
-// and the number of its ops by op type.
+// ChangeSetDigest is what an event about a change-set shows of it: its name,
+// the number of its ops by op type, and who may read it.
 type ChangeSetDigest struct {
-	Name string
-	Ops  map[string]int
+	Name     string
+	Ops      map[string]int
+	Audience Audience
 }
 
 // DigestChangeSet counts a change-set's ops by op type.
-func DigestChangeSet(name string, ops []*ChangeSetOp) *ChangeSetDigest {
-	sum := &ChangeSetDigest{Name: name, Ops: map[string]int{}}
+func DigestChangeSet(name string, ops []*ChangeSetOp, audience Audience) *ChangeSetDigest {
+	sum := &ChangeSetDigest{Name: name, Ops: map[string]int{}, Audience: audience}
 	for _, op := range ops {
 		if op != nil {
 			sum.Ops[string(op.Op)]++
@@ -146,7 +147,9 @@ func DigestChangeSet(name string, ops []*ChangeSetOp) *ChangeSetDigest {
 // activity recorder and the notification dispatcher key on the workspace slug,
 // so it rides in the data beside the ids the event names. fallbackActor
 // attributes an event that names no actor, and summary, when set, adds the
-// change-set's name and op counts so the feed can show what the set holds.
+// change-set's op counts, the project it is about, and its name where whoever
+// reads the event may read the change-set (Audience.File), so the feed can show
+// what the set holds.
 func PlatformEvent(ev MergeEvent, source, wsSlug, fallbackActor string, summary *ChangeSetDigest, at time.Time) platev.Event {
 	actor := ev.Actor
 	if actor == "" {
@@ -167,7 +170,11 @@ func PlatformEvent(ev MergeEvent, source, wsSlug, fallbackActor string, summary 
 	put("project_id", ev.ProjectID)
 	put("stream", ev.Stream)
 	if summary != nil {
-		put("changeset_name", summary.Name)
+		project, named := summary.Audience.File(ev.ProjectID)
+		put("project_id", project)
+		if named {
+			put("changeset_name", summary.Name)
+		}
 		if len(summary.Ops) > 0 {
 			if raw, err := json.Marshal(summary.Ops); err == nil {
 				data["changeset_ops"] = string(raw)

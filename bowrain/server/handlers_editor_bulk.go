@@ -293,7 +293,11 @@ func (s *Server) HandleBulkApplyMemory(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
-	lookup, err := newMemoryLookup(ctx, s.ContentStore, s.wsStores, ws, pid)
+	viewed, err := s.listInView(c)
+	if err != nil {
+		return err
+	}
+	lookup, err := newMemoryLookup(ctx, s.ContentStore, s.wsStores, ws, pid, viewed.memory())
 	if err != nil {
 		return serverErr(c, err)
 	}

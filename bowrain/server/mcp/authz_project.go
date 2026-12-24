@@ -15,10 +15,10 @@ import (
 )
 
 // ErrProjectNotFound is the one answer a project-scoped tool gives for a
-// project the caller cannot reach, whether it is absent or owned by a
-// workspace the caller does not belong to. The two cases read alike on
-// purpose: a separate "forbidden" would confirm that a guessed project id
-// names something real.
+// project the caller cannot reach, whether it is absent, owned by a workspace
+// the caller does not belong to, or one whose content they may not view. The
+// cases read alike on purpose: a separate "forbidden" would confirm that a
+// guessed project id names something real.
 var ErrProjectNotFound = errors.New("project not found")
 
 // callerID is the authenticated principal behind a tool call, empty when the
@@ -173,8 +173,9 @@ func (s *MCPServer) mayReachProject(ctx context.Context, userID, tokenID string,
 
 // visibleProjects lists the projects the caller may see: every project when no
 // membership checker is configured (a single-user or no-auth deployment has no
-// tenant to cross), otherwise the projects of each workspace the caller belongs
-// to. A caller with an API token sees only the token's workspace.
+// tenant to cross), otherwise those whose content the caller may view in each
+// workspace they belong to. A caller with an API token sees only the token's
+// workspace, and of it what the token's scopes reach.
 func (s *MCPServer) visibleProjects(ctx context.Context, userID, tokenID string) ([]*store.Project, error) {
 	if s.membership == nil {
 		return s.contentStore.ListProjects(ctx)
@@ -195,7 +196,15 @@ func (s *MCPServer) visibleProjects(ctx context.Context, userID, tokenID string)
 		if err != nil {
 			return nil, err
 		}
-		visible = append(visible, projects...)
+		view, err := s.membership.InView(ctx, wsID, userID, tokenID)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range projects {
+			if view.has(p.ID) {
+				visible = append(visible, p)
+			}
+		}
 	}
 	// One list by name, as ListProjects orders it, so a name lookup over it
 	// does not depend on the order the workspaces were listed in.

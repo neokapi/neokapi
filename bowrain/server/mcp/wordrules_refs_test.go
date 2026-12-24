@@ -48,7 +48,7 @@ func TestVoiceFindingsReadCharacterReferences(t *testing.T) {
 	for _, tc := range referenceCases {
 		t.Run(tc.text, func(t *testing.T) {
 			want := coreprofile.MatchTermRulesInText(sets, tc.text)
-			findings, err := ms.voiceFindings(t.Context(), profile, "en", tc.text)
+			findings, err := ms.voiceFindings(t.Context(), profile, "", "en", tc.text)
 			require.NoError(t, err)
 			require.Len(t, findings, len(want))
 			if tc.matched == "" {

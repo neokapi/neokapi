@@ -113,7 +113,11 @@ func (s *Server) HandleGetReviewContext(c *echo.Context) error {
 	decision := s.unitDecisionFor(ctx, pid, stream, sb, targetLocale)
 
 	// History: the wording the corpus already blessed.
-	out.History = s.reviewHistory(ctx, &out.Point, proj, ws, sb, loc, recordedGoverning(decision))
+	viewed, err := s.listInView(c)
+	if err != nil {
+		return err
+	}
+	out.History = s.reviewHistory(ctx, &out.Point, proj, ws, sb, loc, recordedGoverning(decision), viewed.memory())
 	names := &actorNames{s: s, workspaceID: proj.WorkspaceID}
 	out.Notes = names.notes(ctx, sb.Block)
 
@@ -295,7 +299,8 @@ func neighbourOf(b *model.Block, loc model.LocaleID) (review.Neighbour, bool) {
 
 // reviewHistory reads what the corpus already blessed for this unit: the prior
 // version from the memory's version chain, judged against the context the
-// current target was produced under, and the best match with its wording. Both are
+// current target was produced under, and the best match with its wording among
+// the entries of the projects allow lists. Both are
 // rendered through core/review, so this assembler and the host's cannot
 // disagree on a score or a chain. A memory that cannot be opened is a note on
 // the point rather than an empty history a reviewer would read as "nothing
@@ -308,6 +313,7 @@ func (s *Server) reviewHistory(
 	sb *venue.StoredBlock,
 	loc model.LocaleID,
 	recorded string,
+	allow *memory.ProjectAllowList,
 ) review.History {
 	var h review.History
 	tm, err := s.wsStores.getMemory(ctx, ws)
@@ -329,6 +335,7 @@ func (s *Server) reviewHistory(
 	opts := memory.DefaultLookupOptions()
 	opts.MaxResults = 1
 	opts.ProjectID = proj.ID // for scoring boost
+	opts.AllowProjects = allow
 	matches, lerr := tm.Lookup(ctx, sb.Block, source, loc, opts)
 	if lerr == nil && len(matches) > 0 {
 		h.Match = review.MatchOf(matches[0], source, loc)

@@ -13,6 +13,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -20,6 +21,10 @@ import (
 // project the use affects: the one it names, or the one the connector is
 // bound to.
 var errConnectorProject = fmt.Errorf("%w: you need the manage_connectors permission on the project the connector belongs to and on the project you use it for", principal.ErrNotPermitted)
+
+// errConnectorOutOfView is errConnectorProject for a project whose content the
+// caller may not view.
+var errConnectorOutOfView = fmt.Errorf("%w; you may not view it", errConnectorProject)
 
 // errConnectorPermissions reports that the caller's permissions on a project
 // the use affects could not be read. Nothing was learned about the caller.
@@ -39,7 +44,8 @@ func (s *Server) checkConnectorUse() {
 // caller needs manage_connectors on each. The server uses a connector for the
 // project it is bound to and no other, and says so with the system principal
 // of that project (principal.SystemOf). A context that carries neither a
-// member nor that is refused.
+// member nor that is refused. A connector bound to a project the caller may
+// not view does not exist to them.
 func (s *Server) connectorUse(ctx context.Context, workspaceID, connectorID, projectID string) error {
 	bound, err := s.connectorBinding(ctx, workspaceID, connectorID)
 	if err != nil {
@@ -62,7 +68,11 @@ func (s *Server) connectorUse(ctx context.Context, workspaceID, connectorID, pro
 		if id == "" {
 			continue
 		}
-		if err := s.mayManageConnectors(ctx, own, workspaceID, id); err != nil {
+		err := s.mayManageConnectors(ctx, own, workspaceID, id)
+		if errors.Is(err, errConnectorOutOfView) && id == bound {
+			return fmt.Errorf("connector %s: %w", connectorID, service.ErrConnectorNotFound)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -160,6 +170,8 @@ func (s *Server) mayManageConnectors(ctx context.Context, own principal.Principa
 		return errConnectorProject
 	case err != nil:
 		return fmt.Errorf("%w: %w", errConnectorPermissions, err)
+	case !p.Project.Has(platauth.PermViewContent):
+		return errConnectorOutOfView
 	case !p.Project.Has(platauth.PermManageConnectors):
 		return errConnectorProject
 	}

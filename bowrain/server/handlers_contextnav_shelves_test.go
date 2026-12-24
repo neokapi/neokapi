@@ -51,7 +51,7 @@ func TestContextNavShelves_ReadTheLedgerTextAndVersions(t *testing.T) {
 
 	// The block's earlier answer, approved before its source was edited, and
 	// an answer another project recorded under the same structural key.
-	tm, err := s.wsStores.getMemory(ctx, "test-ws")
+	tm, err := s.wsStores.getMemory(ctx, "test")
 	require.NoError(t, err)
 	at := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 	for _, e := range []memory.Entry{

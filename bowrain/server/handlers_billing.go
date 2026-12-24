@@ -281,6 +281,16 @@ func (s *Server) priceForPlan(plan billing.Plan) string {
 	}
 }
 
+// requireBillingOwner refuses anyone but the owner, who manages billing. An
+// owner's API token manages it when its scopes hold what managing the workspace
+// takes.
+func (s *Server) requireBillingOwner(c *echo.Context) error {
+	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
+		return err
+	}
+	return s.requirePermission(c, platauth.PermManageProject)
+}
+
 // HandleCreateCheckout creates a Stripe Checkout session and returns the URL.
 //
 // The client asks for a *plan*, never a price. The price is resolved here from
@@ -294,7 +304,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"})
 	}
 
-	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
+	if err := s.requireBillingOwner(c); err != nil {
 		return err
 	}
 
@@ -418,7 +428,7 @@ func (s *Server) HandleCreatePortal(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"})
 	}
 
-	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
+	if err := s.requireBillingOwner(c); err != nil {
 		return err
 	}
 
@@ -451,10 +461,7 @@ func (s *Server) HandleCreatePortal(c *echo.Context) error {
 // manages billing.
 // GET /api/v1/:ws/billing/invoices
 func (s *Server) HandleGetInvoices(c *echo.Context) error {
-	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
-		return err
-	}
-	if err := s.requirePermission(c, platauth.PermManageProject); err != nil {
+	if err := s.requireBillingOwner(c); err != nil {
 		return err
 	}
 	if s.StripeClient == nil {
@@ -489,7 +496,7 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "credit pack purchases not configured"})
 	}
 
-	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
+	if err := s.requireBillingOwner(c); err != nil {
 		return err
 	}
 

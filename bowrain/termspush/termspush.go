@@ -324,7 +324,11 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 	res.Outcome.ConceptsProposed = len(in.Ops)
 	res.Outcome.ChangesetID = submitted.ID
 	res.Outcome.ChangesetUnchanged = submitted.Unchanged
-	res.Digest = knowledge.DigestChangeSet(cs.Name, ops)
+	audience, err := engine.AudienceOf(ctx, *cs, ops)
+	if err != nil {
+		return fmt.Errorf("resolve who may read change-set %q: %w", cs.ID, err)
+	}
+	res.Digest = knowledge.DigestChangeSet(cs.Name, ops, audience)
 	if !submitted.Unchanged {
 		changeset(knowledge.EventChangeSetCreated, cs.ID)
 	}

@@ -60,6 +60,14 @@ func (s *tenancyAuthStore) ResolveDenies(context.Context, string, string, string
 	return 0, nil
 }
 
+func (s *tenancyAuthStore) ListProjectGrants(context.Context, string) (map[string]platauth.ProjectGrant, error) {
+	return nil, nil
+}
+
+func (s *tenancyAuthStore) ListProjectDenies(context.Context, string, string, platauth.Role) (map[string]platauth.Permission, error) {
+	return nil, nil
+}
+
 // Close satisfies auth.AuthStore so Server.Shutdown (invoked by
 // shutdownOnCleanup) closes the store without dispatching to the nil embedded
 // interface, which would nil-panic.

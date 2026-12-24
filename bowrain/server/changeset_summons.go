@@ -46,9 +46,8 @@ func changeSetGroupKey(changesetID string) string { return "changeset:" + change
 // resolves them: a per-workspace role override when one is set, and the role
 // default otherwise. So the members summoned are the members the gate admits.
 //
-// A change-set governs the terms of every project in the workspace, so the
-// list is not narrowed by region, unlike the review queue. A change-set with a
-// declared region would be narrowed here.
+// The list is not narrowed by region, unlike the review queue. reviewersInView
+// narrows it to the members who may read the change-set.
 func (s *Server) changeSetReviewers(ctx context.Context, wsID string, authors []string) []string {
 	if s.AuthStore == nil || wsID == "" {
 		return nil
@@ -111,17 +110,25 @@ func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL
 		return
 	}
 	authors := []string{cs.CreatedBy}
-	if ops, err := s.KnowledgeStore.ListOps(ctx, cs.WorkspaceID, cs.ID); err != nil {
-		slog.WarnContext(ctx, "change-set summons: cannot read the operations, so only the person who opened it is left out",
-			"workspace_id", cs.WorkspaceID, "change_set_id", cs.ID, "error", err)
-	} else {
+	// Who may read a change-set whose operations cannot be read is not known.
+	audience := knowledge.Audience{Unknown: true}
+	ops, err := s.KnowledgeStore.ListOps(ctx, cs.WorkspaceID, cs.ID)
+	if err == nil {
 		for _, op := range ops {
 			authors = append(authors, op.CreatedBy)
 		}
+		var known knowledge.Audience
+		if known, err = s.changeSetAudience(ctx, wsSlug, cs, ops); err == nil {
+			audience = known
+		}
 	}
-	reviewers := s.changeSetReviewers(ctx, cs.WorkspaceID, authors)
+	if err != nil {
+		slog.WarnContext(ctx, "change-set summons: cannot read what the change-set names, so only members who may view every project are told",
+			"workspace_id", cs.WorkspaceID, "change_set_id", cs.ID, "error", err)
+	}
+	reviewers := s.reviewersInView(ctx, cs.WorkspaceID, audience, s.changeSetReviewers(ctx, cs.WorkspaceID, authors))
 
-	task := s.openChangeSetReviewTask(ctx, cs, opCount, governed, reviewers)
+	task := s.openChangeSetReviewTask(ctx, cs, audience, opCount, governed, reviewers)
 	link := applink.ChangeSet(wsSlug, cs.ID)
 	title := changeSetReviewTitle(cs, opCount)
 	body := changeSetReviewBody(cs, opCount, governed)
@@ -143,9 +150,11 @@ func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL
 
 // openChangeSetReviewTask creates the workspace review task for a submitted
 // change-set, assigned to the first eligible reviewer (or left unassigned when
-// there is none, so the work is still visible in the queue). Data carries the
-// change-set id so the decision path can find and close it.
-func (s *Server) openChangeSetReviewTask(ctx context.Context, cs *knowledge.ChangeSet, opCount int, governed bool, reviewers []string) *bstore.Task {
+// there is none, so the work is still visible in the queue). A change-set about
+// one project files it there, and one about several is not named
+// (knowledge.Audience.File). Data carries the change-set id so the decision path
+// can find and close it.
+func (s *Server) openChangeSetReviewTask(ctx context.Context, cs *knowledge.ChangeSet, audience knowledge.Audience, opCount int, governed bool, reviewers []string) *bstore.Task {
 	if s.TaskStore == nil {
 		return nil
 	}
@@ -157,16 +166,19 @@ func (s *Server) openChangeSetReviewTask(ctx context.Context, cs *knowledge.Chan
 	if governed {
 		priority = bstore.TaskPriorityHigh
 	}
+	projectID, named := audience.File("")
+	shown := *cs
+	if !named {
+		shown.Name, shown.Description = "", ""
+	}
 	task := &bstore.Task{
 		WorkspaceID: cs.WorkspaceID,
-		// A change-set is workspace-scoped: it governs the terms every project
-		// resolves against, so it belongs to no single project.
-		ProjectID:   "",
+		ProjectID:   projectID,
 		Type:        bstore.TaskReviewTerms,
 		Status:      bstore.TaskStatusOpen,
 		Priority:    priority,
-		Title:       changeSetReviewTitle(cs, opCount),
-		Description: changeSetReviewBody(cs, opCount, governed),
+		Title:       changeSetReviewTitle(&shown, opCount),
+		Description: changeSetReviewBody(&shown, opCount, governed),
 		AssigneeID:  assignee,
 		CreatedBy:   cs.CreatedBy,
 		Data: map[string]string{
@@ -328,11 +340,11 @@ func pluralChanges(n int) string {
 	return fmt.Sprintf("%d changes", n)
 }
 
-// quoteName wraps a change-set name in quotes, or names it generically when the
-// change-set has no name to quote.
+// quoteName wraps a change-set name in quotes, or says what it is when there is
+// no name to quote.
 func quoteName(name string) string {
 	if name == "" {
-		return "an unnamed change-set"
+		return "a change-set"
 	}
 	return "“" + name + "”"
 }

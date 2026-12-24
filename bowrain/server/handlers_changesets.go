@@ -32,9 +32,10 @@ import (
 // change-set, which this surface drafts, submits, reviews, merges, pilots and
 // previews (blast radius).
 //
-// Permissions follow the data-model note: reads gate on workspace membership
-// (view_content); drafting and editing a change-set, its ops, and its pilots
-// gate on manage_terms; authoring a voice op additionally requires
+// Permissions follow the data-model note: reads gate on viewing the workspace
+// (view_content) and what the change-set names (changeSetsInView); drafting and
+// editing a change-set, its ops, and its pilots gate on manage_terms; authoring
+// a voice op additionally requires
 // manage_voice. Approving, rejecting and merging a governed change-set require
 // manage_voice and separation of duties (the reviewer must not be the
 // change-set's author). It reuses s.knowledgeEngineFor (blast radius,
@@ -231,15 +232,27 @@ func (s *Server) HandleListChangeSets(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if sets == nil {
-		sets = []*knowledge.ChangeSetSummary{}
+	held := make([]*knowledge.ChangeSet, len(sets))
+	for i, set := range sets {
+		held[i] = set.ChangeSet
 	}
-	return c.JSON(http.StatusOK, sets)
+	inView, err := s.changeSetsInView(c, held)
+	if err != nil {
+		return err
+	}
+	listed := make([]*knowledge.ChangeSetSummary, 0, len(sets))
+	for _, set := range sets {
+		if inView(set.ID) {
+			listed = append(listed, set)
+		}
+	}
+	return c.JSON(http.StatusOK, listed)
 }
 
-// HandleGetChangeSetCounts returns the workspace's change-sets bucketed by
-// status, from one grouped query, so a dashboard reads the buckets without
-// downloading the list to count it.
+// HandleGetChangeSetCounts returns the change-sets of the caller's list bucketed
+// by status, so a dashboard reads the buckets without downloading the list to
+// count it. One grouped query counts them for a caller who may view every
+// project.
 func (s *Server) HandleGetChangeSetCounts(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -248,9 +261,9 @@ func (s *Server) HandleGetChangeSetCounts(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: errKnowledgeUnavailable.Error()})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
-	counts, err := s.KnowledgeStore.CountChangeSetsByStatus(c.Request().Context(), wsID)
+	counts, err := s.changeSetCounts(c, wsID)
 	if err != nil {
-		return serverErr(c, err)
+		return err
 	}
 
 	resp := ChangeSetCountsResponse{ByStatus: make(map[string]int, len(changeSetStatusOrder))}
@@ -264,6 +277,38 @@ func (s *Server) HandleGetChangeSetCounts(c *echo.Context) error {
 		resp.Total += n
 	}
 	return c.JSON(http.StatusOK, resp)
+}
+
+// changeSetCounts counts the change-sets the caller may read by status. It
+// answers a read that failed itself.
+func (s *Server) changeSetCounts(c *echo.Context, wsID string) (map[knowledge.ChangeSetStatus]int, error) {
+	v, err := s.listInView(c)
+	if err != nil {
+		return nil, err
+	}
+	ctx := c.Request().Context()
+	if v.all {
+		counts, err := s.KnowledgeStore.CountChangeSetsByStatus(ctx, wsID)
+		if err != nil {
+			return nil, serverErr(c, err)
+		}
+		return counts, nil
+	}
+	sets, err := s.KnowledgeStore.ListChangeSets(ctx, wsID, "")
+	if err != nil {
+		return nil, serverErr(c, err)
+	}
+	inView, err := s.changeSetsInView(c, sets)
+	if err != nil {
+		return nil, err
+	}
+	counts := map[knowledge.ChangeSetStatus]int{}
+	for _, cs := range sets {
+		if inView(cs.ID) {
+			counts[cs.Status]++
+		}
+	}
+	return counts, nil
 }
 
 // HandleCreateChangeSet opens a new draft change-set and announces it.
@@ -316,7 +361,8 @@ func (s *Server) HandleCreateChangeSet(c *echo.Context) error {
 // under the origin every push once shared, as 1.3.0 does.
 const outdatedPushPlugin = "this version of the bowrain plugin cannot propose terms to this server; upgrade kapi and the bowrain plugin, then push again"
 
-// HandleGetChangeSet returns a change-set with its ops, reviews, and pilots.
+// HandleGetChangeSet returns a change-set with its ops, its reviews, and its
+// pilots in the projects the caller may view.
 func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -327,7 +373,7 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	ctx := c.Request().Context()
 
-	cs, resp := s.getChangeSetOr404(c, wsID, c.Param("id"))
+	cs, affected, resp := s.changeSetWithPlaces(c, wsID, c.Param("id"))
 	if cs == nil {
 		return resp
 	}
@@ -351,16 +397,22 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 	if reviews == nil {
 		reviews = []*knowledge.ChangeSetReview{}
 	}
-	if pilots == nil {
-		pilots = []*knowledge.Pilot{}
+	v, err := s.listInView(c)
+	if err != nil {
+		return err
+	}
+	shown := make([]*knowledge.Pilot, 0, len(pilots))
+	for _, p := range pilots {
+		if v.has(p.ProjectID) {
+			shown = append(shown, p)
+		}
 	}
 	viewer, _ := c.Get("user_id").(string)
 	also, err := s.releaseAuthors(ctx, *cs, changeSetOpValues(opPtrs))
 	if err != nil {
 		return serverErr(c, err)
 	}
-	visible := s.viewableProjects(c)
-	names, err := s.changeConceptNames(ctx, c.Param("ws"), opPtrs, visible)
+	names, err := s.changeConceptNames(ctx, c.Param("ws"), opPtrs, s.viewableProjects(c))
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -369,9 +421,9 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 		Governed:     governed,
 		Ops:          opPtrs,
 		Reviews:      reviews,
-		Pilots:       pilots,
+		Pilots:       shown,
 		ConceptNames: names,
-		Affected:     cs.Impact.PlacesIn(visible),
+		Affected:     affected,
 		SoloReview:   s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...),
 	})
 }
@@ -454,6 +506,9 @@ func (s *Server) HandleAddChangeSetOp(c *echo.Context) error {
 	}
 	if err := knowledge.ValidateOp(op); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if err := s.requireOpInView(c, cs, &op); err != nil {
+		return err
 	}
 	if err := s.pinDeleteRevision(c.Request().Context(), c.Param("ws"), &op); err != nil {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
@@ -1184,14 +1239,31 @@ func (s *Server) HandleTrialFindings(c *echo.Context) error {
 // ---------------------------------------------------------------------------
 
 // getChangeSetOr404 loads a change-set, or writes a 404 and returns a nil
-// change-set. The second return is the already-written response (nil on the
-// happy path, and nil-but-written on the 404 path) for the caller to return.
+// change-set, the same for one the caller may not read (changeSetsInView). The
+// second return is the already-written response (nil on the happy path, and
+// nil-but-written on the 404 path) for the caller to return.
 func (s *Server) getChangeSetOr404(c *echo.Context, wsID, id string) (*knowledge.ChangeSet, error) {
+	cs, _, err := s.changeSetWithPlaces(c, wsID, id)
+	return cs, err
+}
+
+// changeSetWithPlaces is getChangeSetOr404 with the first texts the change-set
+// affects in the projects the caller may view.
+func (s *Server) changeSetWithPlaces(c *echo.Context, wsID, id string) (*knowledge.ChangeSet, []knowledge.AffectedPlace, error) {
 	cs, err := s.KnowledgeStore.GetChangeSet(c.Request().Context(), wsID, id)
 	if err != nil {
-		return nil, notFoundOr(c, err, "change set")
+		return nil, nil, notFoundOr(c, err, "change set")
 	}
-	return cs, nil
+	// changeSetsInView takes the summary the places are read from off cs.
+	places := cs.Impact.PlacesIn(s.viewableProjects(c))
+	inView, err := s.changeSetsInView(c, []*knowledge.ChangeSet{cs})
+	if err != nil {
+		return nil, nil, err
+	}
+	if !inView(cs.ID) {
+		return nil, nil, s.notInView(c, platauth.PermViewContent, "change set not found")
+	}
+	return cs, places, nil
 }
 
 // refreshedChangeSet re-reads a change-set after a lifecycle transition and
@@ -1200,6 +1272,9 @@ func (s *Server) refreshedChangeSet(c *echo.Context, wsID, id string) error {
 	cs, err := s.KnowledgeStore.GetChangeSet(c.Request().Context(), wsID, id)
 	if err != nil {
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+	}
+	if v, err := s.listInView(c); err != nil || !v.all {
+		cs.Impact = nil
 	}
 	return c.JSON(http.StatusOK, cs)
 }
