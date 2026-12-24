@@ -22,7 +22,7 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
-import { contextCopy, contextRefusedText, decidedByText } from "../../lib/labels";
+import { contextCopy, contextRefusedText, decidedByText, stillWaitingText } from "../../lib/labels";
 import { useCSSVariable } from "uniwind";
 
 import { useAuth } from "../../lib/auth";
@@ -103,6 +103,7 @@ export const ProjectChanges = memo(function ProjectChanges({
               "Your wording is saved as a suggestion. This workspace asks a second person to keep it.",
             ),
           );
+        else if (result.outcome === "waiting") setNotice(stillWaitingText(result.proposed_by));
         else if (result.outcome === "decided_by")
           setNotice(decidedByText(result.action, result.name));
         else if (result.outcome === "gone") setNotice(t("Someone reviewed this item already."));

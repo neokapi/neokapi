@@ -57,6 +57,7 @@ const (
 	deckOutcomeDropped      = "dropped"
 	deckOutcomeProposed     = "proposed"
 	deckOutcomeSuggested    = "suggested"
+	deckOutcomeWaiting      = "waiting"
 )
 
 func (s *Server) registerContextDeckRoutes(g *echo.Group) {
@@ -106,11 +107,16 @@ type contextDeckDecideRequest struct {
 // contextDeckDecideResponse is what a decision did.
 type contextDeckDecideResponse struct {
 	// Outcome is attested, kept (a suggestion kept and attested), dropped,
-	// proposed (a change set waits for review), suggested (the reviewer's
+	// self_reviewed or later. Three more leave something to review. With
+	// proposed, a change set waits for review. With suggested, the reviewer's
 	// own wording waits for a second person under the workspace's
-	// separation-of-duties policy) or later.
+	// separation-of-duties policy. With waiting, the reject is a suggestion,
+	// and a change to the rule still waits for a reviewer.
 	Outcome     string `json:"outcome"`
 	ChangesetID string `json:"changeset_id,omitempty"`
+	// ProposedBy names the members whose change still waits, for the waiting
+	// outcome.
+	ProposedBy []string `json:"proposed_by,omitempty"`
 }
 
 // contextDeckSource reads what the deck of a project is dealt from.
@@ -490,8 +496,14 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		return serverErr(c, err)
 	}
 	s.emitDecidedContext(c, st, card.Item.ID, recorded)
-	if req.Action == deckActionReject && recorded.tookEffect() {
-		s.settleAnswered(ctx, src.project, src.key, rv.userID, card.waiting)
+	var proposers []string
+	if req.Action == deckActionReject && len(card.waiting) > 0 {
+		if recorded.tookEffect() {
+			s.settleAnswered(ctx, src.wsID, admission.Project{ID: src.project.ID, Key: src.key}, st.member.admissionPrincipal(src.project.ID), card.waiting)
+		} else {
+			outcome = deckOutcomeWaiting
+			proposers = s.namesOf(ctx, othersThan(c, card.waitingBy), map[string]string{})
+		}
 	}
 	if promoted {
 		outcome = deckOutcomeKept
@@ -503,7 +515,7 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	if req.Action == deckActionKeep {
 		s.recordSelfReview(c, src, rv, card)
 	}
-	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome})
+	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome, ProposedBy: proposers})
 }
 
 // approveCard puts in force the operations that wait for review to settle

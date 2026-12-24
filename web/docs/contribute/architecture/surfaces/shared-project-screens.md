@@ -46,6 +46,11 @@ types. These are read models for particular tasks. A client that wants
 to reconstruct a document still needs its [content model](../foundations/content-model.md)
 and format writer.
 
+The result of an answer on Decide counts what it recorded. On a host that
+holds changes for review, it also names the members whose change to the
+rule still waits. The answer is then a suggestion, and the screen keeps the
+question open and says so.
+
 ### Separate rendering from access {#access}
 
 A host that loads its own data passes it to a view together with the

@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 )
 
 // registerChangesetRoutes registers the change-set half of the brand
@@ -610,7 +611,11 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 		if err != nil {
 			return serverErr(c, err)
 		}
-		if err := s.withdrawReleases(ctx, wsID, actor, cs.ID, releases); err != nil {
+		person, err := s.admissionPrincipal(c, "")
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if err := s.withdrawReleases(ctx, wsID, person, cs.ID, releases); err != nil {
 			return serverErr(c, err)
 		}
 	}
@@ -770,8 +775,18 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if len(releases) > 0 && !mayWithdraw(c, *cs, changeSetOpValues(ops)) {
-		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "only the change-set's author or a reviewer may withdraw what waits in it"})
+	person, err := s.admissionPrincipal(c, "")
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if len(releases) > 0 {
+		allowed, err := s.mayWithdraw(ctx, person, *cs, changeSetOpValues(ops), releases)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if !allowed {
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: admission.ErrMayNotWithdraw.Error()})
+		}
 	}
 	engine, err := s.knowledgeEngineFor(c.Request().Context(), c.Param("ws"))
 	if err != nil {
@@ -784,7 +799,7 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if err := s.withdrawReleases(ctx, wsID, actor, cs.ID, releases); err != nil {
+	if err := s.withdrawReleases(ctx, wsID, person, cs.ID, releases); err != nil {
 		return serverErr(c, err)
 	}
 
@@ -794,22 +809,36 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	return s.refreshedChangeSet(c, wsID, cs.ID)
 }
 
-// mayWithdraw reports whether the request's person may withdraw what cs
-// releases: they hold the review permission, wrote any of it, or are the
-// member a tool that wrote it acted for.
-func mayWithdraw(c *echo.Context, cs knowledge.ChangeSet, ops []knowledge.ChangeSetOp) bool {
-	if hasPermission(c, reviewPermission) {
-		return true
+// mayWithdraw reports whether p may withdraw every operation the releases of
+// cs hold that still waits, by the rule admission.Withdraw applies to them.
+// A change-set none of whose operations waits is closed by a reviewer, an
+// author of it, or the member a tool that opened it acted for.
+func (s *Server) mayWithdraw(ctx context.Context, p principal.Principal, cs knowledge.ChangeSet, ops []knowledge.ChangeSetOp, releases []knowledge.LogReleasePayload) (bool, error) {
+	waits := false
+	for _, r := range releases {
+		_, _, waiting, err := s.projectWaiting(ctx, r.ProjectID)
+		if err != nil {
+			return false, err
+		}
+		var senders []string
+		for _, id := range r.Ops {
+			if sender, ok := waiting[id]; ok {
+				senders = append(senders, sender)
+			}
+		}
+		if len(senders) == 0 {
+			continue
+		}
+		waits = true
+		if !admission.MayWithdraw(p, admission.Project{ID: r.ProjectID}, senders) {
+			return false, nil
+		}
 	}
-	person, _ := c.Get("user_id").(string)
-	if person == "" {
-		return false
+	if waits || p.At("").Has(reviewPermission) {
+		return true, nil
 	}
-	if knowledge.AuthoredBy(cs, ops, person) {
-		return true
-	}
-	_, _, issuer, ok := knowledge.PushOriginOf(cs.Origin)
-	return ok && issuer == person
+	_, _, issuer, _ := knowledge.PushOriginOf(cs.Origin)
+	return knowledge.AuthoredBy(cs, ops, p.UserID, issuer), nil
 }
 
 // ---------------------------------------------------------------------------

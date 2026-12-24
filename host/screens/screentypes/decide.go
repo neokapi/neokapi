@@ -86,4 +86,8 @@ type RuleDecideResultDTO struct {
 	Dropped int `json:"dropped"`
 	// Later counts the suggestions left waiting, which records nothing.
 	Later int `json:"later"`
+	// ProposedBy are the members whose change to the rule still waits for a
+	// reviewer: the member who answered may not decide it, so the answer
+	// stands as a suggestion beside it.
+	ProposedBy []ContextActorDTO `json:"proposed_by,omitempty"`
 }

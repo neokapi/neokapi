@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -19,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -379,17 +381,43 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if waiting != nil && len(waiting.Waiting) > 0 {
-		return c.JSON(http.StatusOK, ContextObjectsPushResponse{Terms: waiting})
+	left, err := s.leftToReview(ctx, admission.Project{ID: projectID, Key: key}, judged)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if waiting != nil && len(waiting.Waiting) == 0 {
+		waiting = nil
+	}
+	if waiting != nil || len(left) > 0 {
+		return c.JSON(http.StatusOK, ContextObjectsPushResponse{Terms: waiting, LeftToReview: left})
 	}
 	return c.NoContent(http.StatusNoContent)
 }
 
-// ContextObjectsPushResponse answers a push of context objects whose
-// operations wait for review: the change-set that holds them, and the
-// governed terms they change.
+// leftToReview is termspush.LeftToReview in a transaction of its own.
+func (s *Server) leftToReview(ctx context.Context, project admission.Project, judged contextop.Judged) (left []string, err error) {
+	txs, ok := platstore.ContextTxs(s.ContentStore)
+	if !ok {
+		return nil, errNoContextTx
+	}
+	err = txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
+		left, err = termspush.LeftToReview(ctx, tx, project, judged)
+		return err
+	})
+	return left, err
+}
+
+// ContextObjectsPushResponse answers a push of context objects that left
+// something to a reviewer.
 type ContextObjectsPushResponse struct {
+	// Terms names the change-set that holds the pusher's operations that wait
+	// for review, and the governed terms they change. It is null when none
+	// waits.
 	Terms *venue.PushTermsOutcome `json:"terms"`
+	// LeftToReview names the rules the push answered whose answer stands as a
+	// suggestion, because a change somebody else sent to them waits for
+	// review.
+	LeftToReview []string `json:"left_to_review,omitempty"`
 }
 
 // acceptedContext is what a push accepted by acceptContextBatch carries: how

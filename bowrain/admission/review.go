@@ -558,36 +558,6 @@ func WaitingFrom(ctx context.Context, tx platstore.ContextTx, project Project, s
 	return out, nil
 }
 
-// Withdraw stops the waiting operations ids of a project from waiting: they
-// stay suggestions nobody has decided, and no approval puts them in force.
-// An id that no longer waits is left as it is.
-func Withdraw(ctx context.Context, tx platstore.ContextTx, project Project, by string, ids []string) error {
-	if err := tx.LockWorkspace(ctx, project.ID); err != nil {
-		return err
-	}
-	if err := tx.LockContext(ctx, project.ID); err != nil {
-		return err
-	}
-	entries, err := ReadProjectLog(ctx, tx, project.ID, project.Key)
-	if err != nil {
-		return err
-	}
-	waiting := waitingIn(entries)
-	still := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !waiting[id] })
-	if len(still) == 0 {
-		return nil
-	}
-	latest := ""
-	for _, e := range entries {
-		latest = max(latest, e.Op.ID)
-	}
-	verdict, err := VerdictSegment(project.Key, latest, still, nil, by)
-	if err != nil {
-		return err
-	}
-	return tx.PutContextObjects(ctx, project.ID, platstore.ServerPusher(), []platstore.ContextObject{verdict})
-}
-
 // Waiting lists the operations of a project's log that wait for review, in
 // the order the log holds them.
 func Waiting(ctx context.Context, tx platstore.ContextTx, project Project) ([]string, error) {

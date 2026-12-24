@@ -24,7 +24,10 @@ jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }));
 
 const mockHome = jest.fn<Promise<ReviewHome>, unknown[]>();
 const mockDeck = jest.fn<Promise<ContextDeck>, unknown[]>();
-const mockDecide = jest.fn<Promise<{ outcome: string }>, [string, string, ContextDecision]>();
+const mockDecide = jest.fn<
+  Promise<{ outcome: string; proposed_by?: string[] }>,
+  [string, string, ContextDecision]
+>();
 const mockImpact = jest.fn<Promise<ImpactAnswer>, unknown[]>();
 jest.mock("../lib/auth", () => ({
   useAuth: () => ({
@@ -197,6 +200,19 @@ describe("the Review tab's paths", () => {
     await fireEvent.press((await screen.findAllByTestId("change-drop"))[1]);
     await waitFor(() => expect(mockDecide).toHaveBeenCalledTimes(1));
     expect(mockDecide.mock.calls[0][2]).toMatchObject({ item: note.item, action: "reject" });
+    alert.mockRestore();
+  });
+
+  it("says whose change still waits when a drop is a suggestion", async () => {
+    mockDecide.mockResolvedValue({ outcome: "waiting", proposed_by: ["Mira Holt"] });
+    const alert = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => {
+      buttons?.find((b) => b.style === "destructive")?.onPress?.();
+    });
+    await render(withTestProviders(<ReviewInbox />));
+    await fireEvent.press((await screen.findAllByTestId("change-drop"))[1]);
+    expect(await screen.findByTestId("changes-notice")).toHaveTextContent(
+      "Saved as a suggestion. A reviewer decides the change proposed by Mira Holt.",
+    );
     alert.mockRestore();
   });
 

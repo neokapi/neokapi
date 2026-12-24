@@ -25,6 +25,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -511,12 +512,15 @@ func (s *Server) proposers(ctx context.Context, st *decideState, questions []rul
 	out := map[string][]screentypes.ContextActorDTO{}
 	for id, w := range waiting {
 		for _, userID := range w.senders {
-			out[id] = append(out[id], screentypes.ContextActorDTO{
-				Kind: string(optypes.ActorPerson), Name: s.personName(ctx, userID),
-			})
+			out[id] = append(out[id], s.memberActor(ctx, userID))
 		}
 	}
 	return out, nil
+}
+
+// memberActor is the member userID as a screen names them.
+func (s *Server) memberActor(ctx context.Context, userID string) screentypes.ContextActorDTO {
+	return screentypes.ContextActorDTO{Kind: string(optypes.ActorPerson), Name: s.personName(ctx, userID)}
 }
 
 // waitingDecision is what waits for review to settle one suggestion: the
@@ -536,7 +540,7 @@ func (s *Server) waitingOn(ctx context.Context, st *decideState, ids ...string) 
 	}
 	out := map[string]waitingDecision{}
 	for _, id := range ids {
-		if ops, senders := src.waitingFor(id, st.byID); len(ops) > 0 {
+		if ops, senders := src.waitingFor(id); len(ops) > 0 {
 			out[id] = waitingDecision{ops: ops, senders: senders}
 		}
 	}
@@ -656,6 +660,9 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 		if errors.Is(err, ErrOutsideReach) {
 			return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
 		}
+		if errors.Is(err, contextop.ErrRefused) {
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
+		}
 		return serverErr(c, err)
 	}
 	if req.Answer == ruleAnswerKeep {
@@ -675,7 +682,21 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 		for _, w := range proposed {
 			answered = append(answered, w.ops...)
 		}
-		s.settleAnswered(ctx, st.project, st.key, st.member.UserID, answered)
+		s.settleAnswered(ctx, st.project.WorkspaceID, admission.Project{ID: st.project.ID, Key: st.key}, st.member.admissionPrincipal(st.project.ID), answered)
+		return c.JSON(http.StatusOK, out)
+	}
+	// The answer stands as a suggestion. What waits is read again, because
+	// admission judged the answer against what waited then. The answer is
+	// recorded, so a failed read leaves what was read before it.
+	if now, err := s.waitingOn(ctx, st, questionIDs(d)...); err == nil {
+		proposed = now
+	}
+	var senders []string
+	for _, id := range slices.Sorted(maps.Keys(proposed)) {
+		senders = append(senders, proposed[id].senders...)
+	}
+	for _, userID := range othersThan(c, senders) {
+		out.ProposedBy = append(out.ProposedBy, s.memberActor(ctx, userID))
 	}
 	return c.JSON(http.StatusOK, out)
 }
@@ -1068,10 +1089,14 @@ type recordedPlan struct {
 	proposers []string
 }
 
-// tookEffect reports whether admission put any of the answer in force. An
-// answer that waits itself settles nothing a teammate proposed.
+// tookEffect reports whether admission put the answer in force. An answer
+// that stands as a suggestion settles nothing a teammate proposed. What
+// governs nothing, such as a review recorded beside a keep, does not count.
 func (p recordedPlan) tookEffect() bool {
-	return slices.ContainsFunc(p.judged.Ops, func(j contextop.Judgement) bool { return j.Outcome == contextop.Admitted })
+	return slices.ContainsFunc(p.judged.Ops, func(j contextop.Judgement) bool {
+		rule, err := contextop.RuleOf(j.Op.Kind)
+		return err == nil && rule.Governs() && j.Outcome == contextop.Admitted
+	})
 }
 
 // stagedLog is a project's log with the operations recorded through it held

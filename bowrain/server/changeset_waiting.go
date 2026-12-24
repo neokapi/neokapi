@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termspush"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -70,14 +71,17 @@ func (s *Server) proposeRelease(ctx context.Context, projectID string, key works
 	return res.Outcome, nil
 }
 
-// settleAnswered stops the operations ops of proj from waiting for review,
-// after the member by gave their own answer to what those operations would
-// settle, and brings the open change-sets up to what still waits. A
-// change-set left as it was would hold a change that its merge refuses as out
-// of date.
+// settleAnswered withdraws the operations ops of a project from review, after
+// p gave an answer that settles what those operations would settle, and
+// brings the open change-sets up to what still waits. A change-set left as it
+// was would hold a change that its merge refuses as out of date.
 //
-// The answer stands when this fails, so a failure is logged.
-func (s *Server) settleAnswered(ctx context.Context, proj *platstore.Project, key workspace.ProjectKey, by string, ops []string) {
+// Every withdrawal follows one rule, all of ops or none
+// (admission.MayWithdraw). Admission applied it to the answer too: an answer
+// by a member who may not withdraw ops stands as a suggestion and settles
+// nothing, and its caller names whose change still waits. The answer stands
+// when this fails, so a failure is logged.
+func (s *Server) settleAnswered(ctx context.Context, wsID string, project admission.Project, p principal.Principal, ops []string) {
 	if len(ops) == 0 {
 		return
 	}
@@ -88,14 +92,14 @@ func (s *Server) settleAnswered(ctx context.Context, proj *platstore.Project, ke
 		}
 		ids := slices.Compact(slices.Sorted(slices.Values(ops)))
 		if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-			return admission.Withdraw(ctx, tx, admission.Project{ID: proj.ID, Key: key}, by, ids)
+			return admission.Withdraw(ctx, tx, p, project, ids)
 		}); err != nil {
 			return err
 		}
-		return s.settleReleases(ctx, proj.WorkspaceID, by, proj.ID)
+		return s.settleReleases(ctx, wsID, p.UserID, project.ID)
 	}()
 	if err != nil {
-		slog.ErrorContext(ctx, "bring the open change-sets to an answered suggestion", "project_id", proj.ID, "error", err)
+		slog.ErrorContext(ctx, "bring the open change-sets to an answered suggestion", "project_id", project.ID, "error", err)
 	}
 }
 

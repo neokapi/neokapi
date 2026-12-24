@@ -714,7 +714,7 @@ func (o PushOutput) formatContext(w io.Writer) {
 		return
 	}
 	read := *o.Context
-	read.Sent = 0
+	read.Sent, read.LeftToReview = 0, nil
 	connector.WriteContext(w, &read)
 }
 
@@ -732,6 +732,9 @@ func (o PushOutput) formatContextLedger(w io.Writer) {
 		fmt.Fprint(w, ", and bound the server project's context to this project")
 	}
 	fmt.Fprintln(w)
+	if o.Context != nil {
+		connector.WriteLeftToReview(w, o.Context.LeftToReview)
+	}
 }
 
 // formatPartsPending says that the terms and context counts above are what

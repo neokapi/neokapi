@@ -29,7 +29,6 @@ import (
 	coreobserve "github.com/neokapi/neokapi/core/observe"
 	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
-	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -460,40 +459,10 @@ func (s *Server) namesOf(ctx context.Context, ids []string, names map[string]str
 	return out
 }
 
-// waitingFor is what waits for review to settle the ledger item id: the item
-// itself, or a decision on it. It returns the operations and the members
-// who sent them.
-func (src deckSource) waitingFor(id string, records map[string]contextop.Record) (ids, senders []string) {
-	if len(src.waiting) == 0 {
-		return nil, nil
-	}
-	for _, e := range src.log {
-		sender, ok := src.waiting[e.Op.ID]
-		if ok && (e.Op.ID == id || records[e.Op.ID].Target == id) {
-			ids = append(ids, e.Op.ID)
-			senders = addSender(senders, sender)
-		}
-	}
-	// A store write that carried out the rule, or a waiting operation on it
-	// (the terms a keep writes), waits with it, and the card approves both.
-	for _, e := range src.log {
-		sender, ok := src.waiting[e.Op.ID]
-		if !ok || slices.Contains(ids, e.Op.ID) {
-			continue
-		}
-		if origin, err := projector.OriginOf(e.Op); err == nil && origin.Cause != "" && (origin.Cause == id || slices.Contains(ids, origin.Cause)) {
-			ids = append(ids, e.Op.ID)
-			senders = addSender(senders, sender)
-		}
-	}
-	return ids, senders
-}
-
-func addSender(senders []string, sender string) []string {
-	if sender != "" && !slices.Contains(senders, sender) {
-		return append(senders, sender)
-	}
-	return senders
+// waitingFor is what waits for review to settle the ledger item id
+// (admission.WaitingOn).
+func (src deckSource) waitingFor(id string) (ids, senders []string) {
+	return admission.WaitingOn(src.log, src.waiting, id)
 }
 
 // opAuthor reads who wrote a ledger operation.
@@ -767,7 +736,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		default:
 			continue
 		}
-		card.waiting, card.waitingBy = src.waitingFor(r.ID, byID)
+		card.waiting, card.waitingBy = src.waitingFor(r.ID)
 		card.judge(rv, governingPermission(r.Subject.Kind), rv.reach.Unconstrained() || rv.reach.Reaches(r.Scope.Coordinates), bound, true)
 		cards = append(cards, card)
 	}

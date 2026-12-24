@@ -76,6 +76,21 @@ type Remote struct {
 	// them all.
 	mu      sync.Mutex
 	waiting *venue.PushTermsOutcome
+	// left collects the rules the batches answered and left with a reviewer,
+	// until LeftToReview reads them: the server names each only in the answer
+	// to the batch that carried it.
+	left []string
+}
+
+// LeftToReview names the rules answered through the remote since the last
+// call whose answer the server recorded as a suggestion, because a change
+// somebody else sent to them waits for a reviewer.
+func (r *Remote) LeftToReview() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	left := r.left
+	r.left = nil
+	return left
 }
 
 // WaitingForReview names the governed terms the latest push through the
@@ -347,6 +362,7 @@ func (r *Remote) Put(ctx context.Context, objs ...workspace.Object) error {
 		r.waiting = nil
 		if pushed != nil {
 			r.waiting = pushed.Terms
+			r.left = append(r.left, pushed.LeftToReview...)
 		}
 		r.mu.Unlock()
 		batch, size = nil, 0

@@ -77,8 +77,8 @@ project URL identifies the server in both cases.
   source connector serves `push` and `pull`. The plugin contributes
   `server-up` for [the update loop on the server](server-convergence.md).
   These three exchange the project's context with the content, and report it
-  as one `connector.ContextExchange`
-  ([Push and pull](push-and-pull.md#shared-context)).
+  as one `connector.ContextExchange`, with the decisions the server left to a
+  reviewer ([Push and pull](push-and-pull.md#shared-context)).
   It also supplies the server information shown by `status` and `ls`.
 - **Plugin features.** A request field an older plugin would ignore, and
   whose omission would change what the route writes, is sent only to a

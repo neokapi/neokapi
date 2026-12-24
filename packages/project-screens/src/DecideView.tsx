@@ -53,6 +53,7 @@ import { opens, type ScreenNavigation } from "./port";
 import type {
   ContextActor,
   RuleAnswer,
+  RuleDecideResult,
   RuleDecision,
   RuleOption,
   RulesDecideView,
@@ -160,10 +161,15 @@ export interface DecideViewProps extends ScreenNavigation {
   /** Take the keyboard. */
   keyboard?: boolean;
   /**
-   * Record an answer. A rejection puts the question back and says so. Absent,
-   * the pane draws no Keep, Not a rule or Later.
+   * Record an answer. A rejection puts the question back and says so, as does
+   * a result that names whose change still waits (proposed_by). Absent, the
+   * pane draws no Keep, Not a rule or Later.
    */
-  onAnswer?: (d: RuleDecision, answer: RuleAnswer, pick: DecidePick) => Promise<unknown>;
+  onAnswer?: (
+    d: RuleDecision,
+    answer: RuleAnswer,
+    pick: DecidePick,
+  ) => Promise<RuleDecideResult | null | undefined>;
   /** What keeping a name with a typed form does. Absent states nothing for Other…. */
   otherConsequence?: (d: RuleDecision, form: string) => string | undefined;
   /** Report the form typed for Other…, so its consequence can be read. */
@@ -270,6 +276,9 @@ export function DecideView({
   // An answer the host did not record, drawn in its question's pane with the
   // host's reason, such as a permission the member lacks for that subject.
   const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null);
+  // The question whose last answer stands as a suggestion, because a
+  // teammate's change to it still waits for a reviewer.
+  const [suggested, setSuggested] = useState<string | null>(null);
   const answer = (a: RuleAnswer) => {
     if (!selected || !onAnswer) return;
     if (a === "keep" && "other" in pick && !pick.other.trim()) return;
@@ -280,13 +289,24 @@ export function DecideView({
     else setAnswered({ of: view, keys: new Set([...gone, key]) });
     setChosen(next ? decisionKey(next) : null);
     setFailure(null);
-    onAnswer(selected, a, pick).catch((err: unknown) => {
-      setFailure({ key, error: err });
+    setSuggested(null);
+    const putBack = () => {
       const without = (s: ReadonlySet<string>) => new Set([...s].filter((k) => k !== key));
       setLater(without);
       setAnswered((s) => ({ ...s, keys: without(s.keys) }));
       setChosen(key);
-    });
+    };
+    onAnswer(selected, a, pick).then(
+      (result) => {
+        if (!result?.proposed_by?.length) return;
+        setSuggested(key);
+        putBack();
+      },
+      (err: unknown) => {
+        setFailure({ key, error: err });
+        putBack();
+      },
+    );
   };
 
   const [assignFailure, setAssignFailure] = useState<{ key: string; error: unknown } | null>(null);
@@ -495,6 +515,7 @@ export function DecideView({
                   onOpenFile={onOpenFile}
                   nameOf={nameOf}
                   failure={failure?.key === selectedKey ? failure.error : undefined}
+                  suggested={suggested === selectedKey}
                   assignee={
                     onAssign && (
                       <AssigneePicker
@@ -604,6 +625,8 @@ interface QuestionProps {
   nameOf?: NameOf;
   /** Why the last answer to this question was not recorded. */
   failure?: unknown;
+  /** The last answer stands as a suggestion beside a teammate's change. */
+  suggested?: boolean;
   /** The picker of who holds the question, on a host that assigns questions. */
   assignee?: React.ReactNode;
 }
@@ -619,6 +642,7 @@ function Question({
   onOpenFile,
   nameOf,
   failure,
+  suggested,
   assignee,
 }: QuestionProps) {
   const disagreement = d.kind === "disagreement";
@@ -742,6 +766,14 @@ function Question({
             <Shortcut k="l" />
           </Button>
         </div>
+      )}
+      {suggested && (
+        <p role="status" data-slot="decide-suggested" className="text-sm text-muted-foreground">
+          {t(
+            "Your answer is saved as a suggestion. A reviewer decides.",
+            "an answer on Decide while a teammate's change to the rule waits for review",
+          )}
+        </p>
       )}
       {failure !== undefined && (
         <div data-slot="decide-refused">

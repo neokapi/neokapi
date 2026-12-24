@@ -477,9 +477,23 @@ export interface ContextDecision {
 
 /** What a context decision did. */
 export interface ContextDecisionResult {
-  /** `suggested`: the reviewer's own wording waits for a second person (separation of duties). */
-  outcome: "attested" | "kept" | "dropped" | "proposed" | "suggested" | "self_reviewed" | "later";
+  /**
+   * `suggested`: the reviewer's own wording waits for a second person
+   * (separation of duties). `waiting`: a teammate's change to the rule still
+   * waits for a reviewer, so the reject is saved as a suggestion.
+   */
+  outcome:
+    | "attested"
+    | "kept"
+    | "dropped"
+    | "proposed"
+    | "suggested"
+    | "self_reviewed"
+    | "waiting"
+    | "later";
   changeset_id?: string;
+  /** Whose change still waits, for `waiting`. */
+  proposed_by?: string[];
 }
 
 /**

@@ -1,0 +1,255 @@
+package admission_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/bowrain/admission"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms/termtypes"
+)
+
+// termsOnly manages terms and holds no review permission.
+const termsOnly = platauth.PermViewContent | platauth.PermManageTerms
+
+// memberOf is the member userID of a project, with perms.
+func memberOf(projectID, userID string, perms platauth.Permission) principal.Principal {
+	p := person(projectID, perms)
+	p.UserID = userID
+	return p
+}
+
+// ledgerOp is one context operation the member by records.
+func ledgerOp(t *testing.T, by string, kind contextop.Kind, body map[string]any) workspace.Op {
+	t.Helper()
+	at = at.Add(time.Second)
+	body["actor"] = optypes.Actor{Kind: optypes.ActorPerson, Name: by}
+	raw, err := json.Marshal(body)
+	require.NoError(t, err)
+	return workspace.Op{ID: workspace.NewOpID(at, ""), Project: key, Kind: contextop.OpKindPrefix + string(kind), At: at, Payload: raw}
+}
+
+func decision(t *testing.T, by string, kind contextop.Kind, target string) workspace.Op {
+	t.Helper()
+	return ledgerOp(t, by, kind, map[string]any{"target": target})
+}
+
+// proposal pushes a suggestion of the term rule word as p, and p's keep of
+// it, which waits for review. It returns both ids.
+func proposal(t *testing.T, s store, proj admission.Project, p principal.Principal, word string) (rule, keep string) {
+	t.Helper()
+	seen := ledgerOp(t, p.UserID, contextop.KindObserve, map[string]any{"subject": map[string]any{
+		"kind": "term", "term": profile.TermRule{Term: word, Replacement: "vessel"},
+	}})
+	kept := decision(t, p.UserID, contextop.KindKeep, seen.ID)
+	judged, err := admit(t, s, p, proj, admission.Batch{Ops: []workspace.Op{seen, kept}, Pushed: true})
+	require.NoError(t, err)
+	require.Equal(t, []string{kept.ID}, judged.IDs(contextop.Suggested), "the keep waits for review")
+	return seen.ID, kept.ID
+}
+
+func withdraw(t *testing.T, s store, p principal.Principal, proj admission.Project, ids ...string) error {
+	t.Helper()
+	return s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
+		return admission.Withdraw(ctx, tx, p, proj, ids)
+	})
+}
+
+// waitingNow are the operations of the project that wait for review.
+func waitingNow(t *testing.T, s store, proj admission.Project) []string {
+	t.Helper()
+	entries, err := admission.ReadProjectLog(t.Context(), s, proj.ID, proj.Key)
+	require.NoError(t, err)
+	waiting := admission.WaitingIn(entries)
+	out := []string{}
+	for _, e := range entries {
+		if _, ok := waiting[e.Op.ID]; ok {
+			out = append(out, e.Op.ID)
+		}
+	}
+	return out
+}
+
+// What waits leaves review when a reviewer withdraws it, or the member who
+// sent all of it, and all of it leaves or none. On both stores.
+func TestWithdraw_AReviewerOrTheSenderOfAll(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			ada, ben := memberOf(proj.ID, "ada", termsOnly), memberOf(proj.ID, "ben", termsOnly)
+			_, adas := proposal(t, s, proj, ada, "boat")
+			_, bens := proposal(t, s, proj, ben, "ship")
+			_, more := proposal(t, s, proj, ben, "craft")
+
+			require.ErrorIs(t, withdraw(t, s, ben, proj, adas), admission.ErrMayNotWithdraw)
+			require.ErrorIs(t, withdraw(t, s, ben, proj, bens, adas), admission.ErrMayNotWithdraw, "one of them is somebody else's")
+			assert.Equal(t, []string{adas, bens, more}, waitingNow(t, s, proj), "a refusal withdraws none")
+
+			require.NoError(t, withdraw(t, s, ben, proj, bens))
+			assert.Equal(t, []string{adas, more}, waitingNow(t, s, proj))
+			require.NoError(t, withdraw(t, s, ben, proj, bens), "what no longer waits is left as it is")
+
+			require.NoError(t, withdraw(t, s, memberOf(proj.ID, "cat", manage), proj, adas, more), "a reviewer withdraws anybody's")
+			assert.Empty(t, waitingNow(t, s, proj))
+		})
+	}
+}
+
+// A decision on a suggestion somebody else's change waits to settle stands
+// as a suggestion, pushed or recorded by the server, unless its author may
+// withdraw that change. The change stays with its reviewer, who can still
+// approve it. On both stores.
+func TestAdmit_ADecisionOnWhatWaitsIsLeftToItsReviewer(t *testing.T) {
+	for name, open := range backends(t) {
+		for how, batch := range map[string]admission.Batch{"pushed": {Pushed: true}, "recorded": {Answer: true}} {
+			t.Run(name+" "+how, func(t *testing.T) {
+				s := open(t)
+				proj := project(t, s)
+				answer := func(p principal.Principal, kind contextop.Kind, rule string) (contextop.Judgement, contextop.Outcome) {
+					op := decision(t, p.UserID, kind, rule)
+					b := batch
+					b.Ops = []workspace.Op{op}
+					judged, err := admit(t, s, p, proj, b)
+					require.NoError(t, err)
+					require.Len(t, judged.Ops, 1)
+					return judged.Ops[0], judged.Ops[0].Outcome
+				}
+				ada, ben := memberOf(proj.ID, "ada", termsOnly), memberOf(proj.ID, "ben", termsOnly)
+				rule, keep := proposal(t, s, proj, ada, "boat")
+				shown := changes(t, s, proj, keep)
+				require.NotEmpty(t, shown)
+
+				dropped, outcome := answer(ben, contextop.KindDrop, rule)
+				assert.Equal(t, contextop.Suggested, outcome)
+				assert.Equal(t, admission.HeldWhy, dropped.Why)
+				kept, outcome := answer(ben, contextop.KindKeep, rule)
+				assert.Equal(t, contextop.Suggested, outcome)
+				waits := []string{keep}
+				if batch.Pushed {
+					// A pushed keep changes a governed rule, so it waits for
+					// review itself, beside the colleague's.
+					waits = append(waits, kept.Op.ID)
+				} else {
+					assert.Equal(t, admission.HeldWhy, kept.Why)
+				}
+				assert.Equal(t, waits, waitingNow(t, s, proj), "the colleague's change still waits")
+				require.NoError(t, release(t, s, proj, []string{keep}, shown), "and a reviewer approves it as it was shown")
+
+				own, _ := proposal(t, s, proj, ben, "ship")
+				_, outcome = answer(ben, contextop.KindDrop, own)
+				assert.Equal(t, contextop.Admitted, outcome, "a member decides what they proposed themselves")
+
+				theirs, _ := proposal(t, s, proj, ada, "craft")
+				_, outcome = answer(memberOf(proj.ID, "cat", manage), contextop.KindDrop, theirs)
+				assert.Equal(t, contextop.Admitted, outcome, "a reviewer decides anybody's")
+
+				free := ledgerOp(t, "ada", contextop.KindObserve, map[string]any{"subject": map[string]any{
+					"kind": "term", "term": profile.TermRule{Term: "yacht", Replacement: "vessel"},
+				}})
+				_, err := admit(t, s, ada, proj, admission.Batch{Ops: []workspace.Op{free}, Pushed: true})
+				require.NoError(t, err)
+				_, outcome = answer(ben, contextop.KindDrop, free.ID)
+				assert.Equal(t, contextop.Admitted, outcome, "nothing waits on it")
+			})
+		}
+	}
+}
+
+// Every operation that ends a suggestion is judged by the one rule: a drop of
+// the rule, a drop that names the waiting keep, a withdrawal, a reset of the
+// context to before it, and the drop of a suggestion in the terms store.
+// Pushed by a member who may not review, none of them takes a colleague's
+// change out of review. On both stores.
+func TestAdmit_NothingThatEndsASuggestionSkipsItsReviewer(t *testing.T) {
+	for name, open := range backends(t) {
+		for how, ending := range map[string]func(t *testing.T, by, rule, keep string) workspace.Op{
+			"drops the rule": func(t *testing.T, by, rule, _ string) workspace.Op {
+				return decision(t, by, contextop.KindDrop, rule)
+			},
+			"drops the keep": func(t *testing.T, by, _, keep string) workspace.Op {
+				return decision(t, by, contextop.KindDrop, keep)
+			},
+			"withdraws the rule": func(t *testing.T, by, rule, _ string) workspace.Op {
+				return decision(t, by, contextop.KindWithdraw, rule)
+			},
+			"resets the context": func(t *testing.T, by, rule, _ string) workspace.Op {
+				return ledgerOp(t, by, contextop.KindReset, map[string]any{"before": rule})
+			},
+		} {
+			t.Run(name+" "+how, func(t *testing.T) {
+				s := open(t)
+				proj := project(t, s)
+				rule, keep := proposal(t, s, proj, memberOf(proj.ID, "ada", termsOnly), "boat")
+				shown := changes(t, s, proj, keep)
+				require.NotEmpty(t, shown)
+
+				judged, err := admit(t, s, memberOf(proj.ID, "ben", termsOnly), proj,
+					admission.Batch{Ops: []workspace.Op{ending(t, "ben", rule, keep)}, Pushed: true})
+				require.NoError(t, err)
+				require.Len(t, judged.Ops, 1)
+				assert.Equal(t, contextop.Suggested, judged.Ops[0].Outcome)
+				assert.Equal(t, admission.HeldWhy, judged.Ops[0].Why)
+				assert.Equal(t, shown, changes(t, s, proj, keep), "the change still does what its reviewer was shown")
+				require.NoError(t, release(t, s, proj, []string{keep}, shown))
+			})
+		}
+		t.Run(name+" drops the suggestion in the terms store", func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			ban := scaleOp(t, proj.Key, "c-ban", model.TermForbidden, "")
+			judged, err := admit(t, s, memberOf(proj.ID, "ada", termsOnly), proj, admission.Batch{Ops: []workspace.Op{ban}, Pushed: true})
+			require.NoError(t, err)
+			require.Equal(t, []string{ban.ID}, judged.IDs(contextop.Suggested))
+			shown := changes(t, s, proj, ban.ID)
+
+			at = at.Add(time.Second)
+			drop, err := projector.DropSuggestion(ban, at)
+			require.NoError(t, err)
+			drop.ID = workspace.NewOpID(at, "")
+			judged, err = admit(t, s, memberOf(proj.ID, "ben", termsOnly), proj, admission.Batch{Ops: []workspace.Op{drop}, Pushed: true})
+			require.NoError(t, err)
+			assert.Equal(t, []string{drop.ID}, judged.IDs(contextop.Suggested))
+			require.NoError(t, release(t, s, proj, []string{ban.ID}, shown))
+		})
+	}
+}
+
+// What waits to settle a suggestion is the keep of it and the terms written
+// to carry out either. A waiting write of another cause, or of none, is not
+// part of it.
+func TestWaitingOn_AKeepsWritesWaitWithIt(t *testing.T) {
+	write := func(id, cause string) admission.Entry {
+		op, err := projector.TermsWrite(key, at, projector.Origin{By: "keep", Cause: cause},
+			projector.TermsChange{PutConcepts: []termtypes.Concept{{ID: "c-" + id}}})
+		require.NoError(t, err)
+		op.ID = id
+		return admission.Entry{Op: op}
+	}
+	keep := decision(t, "ada", contextop.KindKeep, "rule-1")
+	keep.ID = "op-keep"
+	entries := []admission.Entry{
+		{Op: keep}, write("op-write", "op-keep"), write("op-landed", "rule-1"),
+		write("op-other", "op-elsewhere"), write("op-plain", ""),
+	}
+	waiting := map[string]string{
+		"op-keep": "ada", "op-write": "ada", "op-landed": "ada", "op-other": "ada", "op-plain": "ada",
+	}
+
+	ids, senders := admission.WaitingOn(entries, waiting, "rule-1")
+	assert.Equal(t, []string{"op-keep", "op-write", "op-landed"}, ids)
+	assert.Equal(t, []string{"ada"}, senders)
+}
