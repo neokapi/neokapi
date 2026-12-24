@@ -89,6 +89,11 @@ with the workspace in memory.
 - **Loading `wasm_exec.js`.** The Worker imports it as a module, falling back
   to `importScripts` in a classic Worker. A host on another origin serves it
   with CORS, as it already does for the engine binary.
+- **Stack.** Go calls nest on the browser's own stack, and a Worker has far less
+  of it than a page. What goes deep when a package loads can end the engine
+  before it is ready: a regular expression with a repeat such as `{1,256}` takes
+  a call for each repeat to compile. `command-surface-smoke.ts` starts the engine
+  on 70 KB of stack to catch that.
 
 ## Storage {#storage}
 
