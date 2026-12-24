@@ -441,15 +441,19 @@ func (w *Writer) matchBlockEdit(block *model.Block) (editMatch, bool) {
 	return matchEdit(read, format.AuthoritativeRuns(block))
 }
 
-// pickRuns returns the value each text run takes from its source run, or nil
-// when values does not hold one value for each of the n text runs as read.
-func pickRuns[T any](values []T, source []int, n int) []T {
+// pickRuns returns the value each text run takes from its source run, and other
+// for a text run without one. It returns nil when values does not hold one value
+// for each of the n text runs as read.
+func pickRuns[T any](values []T, source []int, n int, other T) []T {
 	if len(values) != n || n == 0 {
 		return nil
 	}
 	out := make([]T, len(source))
 	for i, s := range source {
-		out[i] = values[s]
+		out[i] = other
+		if s >= 0 {
+			out[i] = values[s]
+		}
 	}
 	return out
 }

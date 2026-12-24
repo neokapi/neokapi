@@ -1829,16 +1829,21 @@ func (w *Writer) renderBlock(block *model.Block, dt docType) string {
 	perRunSourceHadRPr := blockPerRunSourceHadRPrFlags(block)
 
 	// An edit joins and splits text runs, so each text run takes the
-	// properties of the source run its characters were read in.
+	// properties of the source run its characters were read in. In a
+	// translation, an icon does (see translatedIcons).
+	var source []int
 	if m, ok := w.matchBlockEdit(block); ok {
+		runs, source = m.splitRuns(runs)
+	} else if split, from, ok := w.translatedIcons(block, runs); ok {
+		runs, source = split, from
+	}
+	if source != nil {
 		read, _ := w.sourceAsRead(block)
 		n := countTextRuns(read)
-		var source []int
-		runs, source = m.splitRuns(runs)
-		perRunRPr = pickRuns(perRunRPr, source, n)
-		perRunSrcStart = pickRuns(perRunSrcStart, source, n)
-		perRunInFieldDisplay = pickRuns(perRunInFieldDisplay, source, n)
-		perRunSourceHadRPr = pickRuns(perRunSourceHadRPr, source, n)
+		perRunRPr = pickRuns(perRunRPr, source, n, sourceRPr)
+		perRunSrcStart = pickRuns(perRunSrcStart, source, n, true)
+		perRunInFieldDisplay = pickRuns(perRunInFieldDisplay, source, n, false)
+		perRunSourceHadRPr = pickRuns(perRunSourceHadRPr, source, n, false)
 	}
 	// Cross-paragraph field straddle marker set by wml.go's
 	// flushPendingFieldBlock (see the "openxml:field-straddle" property
