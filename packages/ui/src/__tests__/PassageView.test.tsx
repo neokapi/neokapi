@@ -463,3 +463,49 @@ describe("PassageView: the rest of the document", () => {
     expect(place().textContent).toBe("Plain.");
   });
 });
+
+describe("PassageView: what the host draws at the place", () => {
+  const copy = "Copy link";
+
+  it("puts the host's acts beside the link, and Enter on the place takes the first", () => {
+    const onEnter = vi.fn();
+    const renderPlace = vi.fn(() => ({ actions: <button type="button">Edit</button>, onEnter }));
+    render(
+      <PassageView
+        passage={{ ...translated, container: { ...translated.container, kind: "document" } }}
+        linkOf={() => "https://content.example.com"}
+        onPlace={() => {}}
+        renderPlace={renderPlace}
+      />,
+    );
+    expect(renderPlace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ref: { doc: "docs/guide/alerts.md", block: "p1", edition: "nb" },
+        text: expect.objectContaining({ status: "translated", waiting: true }),
+        locale: "nb",
+      }),
+    );
+    expect([...place().querySelectorAll("button")].map((b) => b.textContent)).toEqual(
+      expect.arrayContaining(["Edit", copy]),
+    );
+    fireEvent.keyDown(place(), { key: "Enter" });
+    expect(onEnter).toHaveBeenCalledOnce();
+    // The button in it answers Enter itself.
+    fireEvent.keyDown(screen.getByRole("button", { name: "Edit" }), { key: "Enter" });
+    expect(onEnter).toHaveBeenCalledOnce();
+  });
+
+  it("shows the host's editor in place of the text, with the original beneath", () => {
+    render(
+      <PassageView
+        passage={translated}
+        linkOf={() => "https://content.example.com"}
+        renderPlace={() => ({ editor: <textarea aria-label="Text" /> })}
+      />,
+    );
+    expect(screen.getByRole("textbox", { name: "Text" })).toBeTruthy();
+    expect(place().textContent).not.toContain("Et varsel når én person.");
+    expect(place().textContent).toContain("An alert reaches one person.");
+    expect(screen.queryByRole("button", { name: copy })).toBeNull();
+  });
+});

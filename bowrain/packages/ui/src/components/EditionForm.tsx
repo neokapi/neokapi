@@ -1,6 +1,7 @@
 import { useRef, useState, type Ref } from "react";
 import {
   EditionEditor,
+  sameEdits,
   type EditionContent,
   type EditionEdit,
   type EditionEditorHandle,
@@ -63,6 +64,7 @@ export function EditionForm({
         locale={locale}
         reference={reference}
         onChange={(next) => {
+          if (sameEdits(next, edits.current)) return;
           edits.current = next;
           onChange?.(next);
         }}

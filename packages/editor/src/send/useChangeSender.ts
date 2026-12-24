@@ -105,8 +105,10 @@ export interface ChangeSender {
   /**
    * Send the held change again over the content as it stands, or `ops` in its
    * place: an editor's edits as they are now, typed after the refusal too.
+   * `opts` describes those, where what was said of the held change names its
+   * wording.
    */
-  reapply: (ops?: ChangeOp[]) => Promise<SendOutcome | null>;
+  reapply: (ops?: ChangeOp[], opts?: SendOptions) => Promise<SendOutcome | null>;
   /**
    * Save the change a rule refused anyway: the same change set, whose
    * findings the person was shown, sent with gate report, which the person at
@@ -215,12 +217,12 @@ export function useChangeSender(
   );
 
   const reapply = useCallback(
-    async (ops?: ChangeOp[]) => {
+    async (ops?: ChangeOp[], opts?: SendOptions) => {
       const held = staleRef.current;
       if (!held) return null;
       setStale(null);
       const { ops: heldOps, op, current, ...rest } = held;
-      return submit(rebaseOps(ops ?? heldOps, { op, current }, rebase), rest);
+      return submit(rebaseOps(ops ?? heldOps, { op, current }, rebase), opts ?? rest);
     },
     [submit, rebase, setStale],
   );

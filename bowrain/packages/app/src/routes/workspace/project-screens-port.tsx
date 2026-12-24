@@ -91,7 +91,7 @@ export function restScreensPort(
       listeners.clear();
     },
     overviewSummary: () => api.getOverviewSummary(ws, projectId, stream),
-    readerFile: (path) => api.getReaderFile(ws, projectId, path, stream),
+    readerFile: (path, language) => api.getReaderFile(ws, projectId, path, stream, language),
     decideView: () => api.getDecideView(ws, projectId, stream),
     passage: passageReader(api, scope),
     keptRules: () => api.getKeptRules(ws, projectId, stream),

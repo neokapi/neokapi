@@ -89,6 +89,8 @@ export interface VisualEditorCardProps {
   onNext?: () => void;
   /** Ref receiving the open target editor's imperative handle (term insert at cursor). */
   targetEditorRef?: React.Ref<TargetEditorHandle>;
+  /** Called with the translation in the open editor each time it changes. */
+  onWritten?: (result: TargetSaveResult) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -124,6 +126,7 @@ export function VisualEditorCard({
   onPrev,
   onNext,
   targetEditorRef,
+  onWritten,
 }: VisualEditorCardProps) {
   const [memoryExpanded, setTmExpanded] = useState(true);
   const [historyExpanded, setHistoryExpanded] = useState(false);
@@ -402,6 +405,7 @@ export function VisualEditorCard({
             onSave={onSave}
             onCancel={onCancel}
             handleRef={targetEditorRef}
+            onChange={onWritten}
           />
         ) : (
           <DirectionalText

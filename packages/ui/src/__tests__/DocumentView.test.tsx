@@ -6,7 +6,7 @@ import type { Passage, PassageAddress, PassageUnit } from "@neokapi/contract-typ
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { DocumentView, PassageAt, type PassageRead } from "../components/passage";
+import { DocumentView, PassageAt, type PassageRead, type PlaceText } from "../components/passage";
 import { chosenWords } from "../components/passage/selection";
 import { longDocument, readerOf } from "../stories/preview/documents";
 import { DOC, mark, text, unit, variable, wordsAt } from "../stories/preview/passages";
@@ -103,6 +103,23 @@ describe("DocumentView", () => {
     rerender(<Page key="nb" open={{ doc: DOC, block: "p1", edition: "nb" }} read={read} />);
     await waitFor(() => expect(place()?.textContent).toContain("Send et varsel."));
     expect(place()?.textContent).toContain("Translated");
+  });
+
+  it("gives the panel beside it the text at the place", async () => {
+    const { read } = readerOf(longDocument);
+    const panel = {
+      label: "About",
+      render: vi.fn((_: () => void, at?: PlaceText) => at?.ref.block),
+    };
+    render(<DocumentView at={{ doc: DOC }} read={read} onPlace={vi.fn()} panel={panel} />);
+    fireEvent.click(await screen.findByRole("button", { name: "About" }));
+    expect(panel.render.mock.lastCall?.[1]).toBeUndefined();
+    cleanup();
+    render(
+      <DocumentView at={{ doc: DOC, block: "p-12" }} read={read} onPlace={vi.fn()} panel={panel} />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "About" }));
+    expect(await screen.findByText("p-12")).toBeTruthy();
   });
 
   it("goes on to a text that is on screen without reading it again", async () => {

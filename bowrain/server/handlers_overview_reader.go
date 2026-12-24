@@ -6,6 +6,7 @@ package server
 // the project-wide check does item by item.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -300,9 +301,9 @@ var errNoItem = errors.New("item not found")
 
 // readItem reads one item of the stream for the Reader: its translatable
 // blocks with the findings of the checks at the source language on each,
-// and the rules that hold at the item. A finding names its fix where the
-// stream takes an edit of the item's source.
-func (s *Server) readItem(c *echo.Context, st *decideState, name string) (*screentypes.ReaderFileDTO, error) {
+// and the rules that hold at the item for text in language. A finding names its
+// fix where the stream takes an edit of the item's source.
+func (s *Server) readItem(c *echo.Context, st *decideState, name string, language model.LocaleID) (*screentypes.ReaderFileDTO, error) {
 	ctx := c.Request().Context()
 	item := itemFor(st.items, name)
 	if item == nil {
@@ -312,7 +313,7 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string) (*scree
 	if err != nil {
 		return nil, err
 	}
-	synced := collectionConnected(coll) || s.projectHasSourceConnector(ctx, st.project.WorkspaceID, st.project.ID)
+	synced := s.sourceSyncedFrom(ctx, st.project.WorkspaceID, st.project.ID, coll) != nil
 	var blocks []*model.Block
 	var findings []screens.CheckedFinding
 	// The fixes name the item by its name, as a change set to the stream does.
@@ -364,7 +365,7 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string) (*scree
 		Attention: []string{},
 		Refused:   []screentypes.ReaderRefusalDTO{},
 	}
-	out.Rules, out.RulesTotal, err = s.readerRules(ctx, st, checks, path)
+	out.Rules, out.RulesTotal, err = s.readerRules(ctx, st, checks, path, language)
 	if err != nil {
 		return nil, err
 	}
@@ -399,13 +400,13 @@ func checkedFinding(b *model.Block, f jobs.ItemFinding, source model.LocaleID) s
 	return cf
 }
 
-// readerRules lists the rules that hold at an item, in the order `kapi
-// context <path>` lists them. The voice bound at its point comes first. The
-// word rules of the terms and of the voice's own file follow
+// readerRules lists the rules that hold at an item for text in language, in the
+// order `kapi context <path> --locale` lists them. The voice bound at its point
+// comes first. The word rules of the terms and of the voice's own file follow
 // (rulesview.SayThisNotThat), capped at readerTermsLimit. Last come the term
 // rules and notes the ledger holds established at the item's point, each with
 // who recorded it and when. The total counts every rule.
-func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.PointChecks, path string) ([]screentypes.ReaderRuleDTO, int, error) {
+func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.PointChecks, path string, language model.LocaleID) ([]screentypes.ReaderRuleDTO, int, error) {
 	out := []screentypes.ReaderRuleDTO{}
 	if checks.Voice != nil {
 		if row, ok := screens.ReaderToneRule(coreprofile.RenderVoiceBrief(checks.Voice), checks.Voice.Name); ok {
@@ -416,7 +417,7 @@ func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.P
 	if err != nil {
 		return nil, 0, err
 	}
-	hits, _ := rulesview.TermsInForce(concepts, "", time.Now().UTC(), 0)
+	hits, _ := rulesview.TermsInForce(concepts, model.NormalizeLocale(language), time.Now().UTC(), 0)
 	words, wordsTotal := rulesview.SayThisNotThat(hits, nil, checks.Voice, readerTermsLimit)
 	for _, r := range words {
 		out = append(out, screens.ReaderWordRule(r))
@@ -453,8 +454,9 @@ func readerError(c *echo.Context, err error) error {
 }
 
 // HandleReaderFile answers GET /:ws/:id/reader/:ref?item=<name> with one
-// item as the Reader draws it (screentypes.ReaderFileDTO). It writes nothing,
-// so Refused is always empty.
+// item as the Reader draws it (screentypes.ReaderFileDTO). The rules are those
+// for text in the source language, or in the one language= names. It writes
+// nothing, so Refused is always empty.
 func (s *Server) HandleReaderFile(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -467,7 +469,8 @@ func (s *Server) HandleReaderFile(c *echo.Context) error {
 	if err != nil {
 		return decideError(c, err)
 	}
-	out, err := s.readItem(c, st, name)
+	language := cmp.Or(model.LocaleID(c.QueryParam("language")), st.project.DefaultSourceLanguage)
+	out, err := s.readItem(c, st, name, language)
 	if err != nil {
 		return readerError(c, err)
 	}

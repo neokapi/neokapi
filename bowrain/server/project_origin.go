@@ -10,6 +10,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/safehttp"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/passage"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -111,6 +112,53 @@ func (s *Server) projectSourceConnector(ctx context.Context, workspaceID, projec
 	return bstore.ConnectorConfig{}, false
 }
 
+// syncedSource is what owns a source that Bowrain takes no edit of.
+type syncedSource struct {
+	// connector is the project's source connector. Without one the collection
+	// itself is synced.
+	connector *bstore.ConnectorConfig
+	coll      *store.Collection
+}
+
+// sourceSyncedFrom reports what owns the source of an item in coll, and nil
+// when Bowrain does and takes edits of it. Every rule about who may change a
+// source asks here.
+func (s *Server) sourceSyncedFrom(ctx context.Context, workspaceID, projectID string, coll *store.Collection) *syncedSource {
+	if conn, ok := s.projectSourceConnector(ctx, workspaceID, projectID); ok {
+		return &syncedSource{connector: &conn, coll: coll}
+	}
+	if collectionConnected(coll) {
+		return &syncedSource{coll: coll}
+	}
+	return nil
+}
+
+// owner names the owner as a passage does.
+func (o *syncedSource) owner() *passage.Owner {
+	switch {
+	case o == nil:
+		return nil
+	case o.connector != nil:
+		return &passage.Owner{Kind: passage.OwnerRepository, Name: connectorLabel(*o.connector)}
+	case venue.IsRecipeOwned(o.coll.Owner):
+		return &passage.Owner{Kind: passage.OwnerRepository}
+	}
+	return &passage.Owner{Kind: passage.OwnerConnector}
+}
+
+// message explains why a change of the source was refused, naming the connector
+// it is synced from so that the reader knows where to edit instead.
+func (o *syncedSource) message() string {
+	if o.connector != nil {
+		return fmt.Sprintf(
+			"this project's source is synced from %s and is read-only in Bowrain; edit it at source, then it re-syncs here.",
+			connectorLabel(*o.connector))
+	}
+	return fmt.Sprintf(
+		"collection %q is synced from a connector and is read-only in Bowrain; edit it at source.",
+		o.coll.Name)
+}
+
 // projectHasSourceConnector reports whether the project is bound to at least one
 // source connector (signal #1).
 func (s *Server) projectHasSourceConnector(ctx context.Context, workspaceID, projectID string) bool {
@@ -171,30 +219,11 @@ func (s *Server) guardSourceMutation(c *echo.Context, projectID string, coll *st
 	ctx := c.Request().Context()
 	workspaceID, _ := c.Get("workspace_id").(string)
 
-	srcConn, projectSourced := s.projectSourceConnector(ctx, workspaceID, projectID)
-	if !projectSourced && !collectionConnected(coll) {
+	synced := s.sourceSyncedFrom(ctx, workspaceID, projectID, coll)
+	if synced == nil {
 		return false, nil
 	}
-	return true, c.JSON(http.StatusConflict, ErrorResponse{
-		Error: sourceSyncedMessage(srcConn, projectSourced, coll),
-	})
-}
-
-// sourceSyncedMessage explains why a source mutation was refused, naming the
-// connector the source is synced from so the user knows where to edit instead.
-func sourceSyncedMessage(srcConn bstore.ConnectorConfig, projectSourced bool, coll *store.Collection) string {
-	switch {
-	case projectSourced:
-		return fmt.Sprintf(
-			"this project's source is synced from %s and is read-only in Bowrain; edit it at source, then it re-syncs here.",
-			connectorLabel(srcConn))
-	case coll != nil:
-		return fmt.Sprintf(
-			"collection %q is synced from a connector and is read-only in Bowrain; edit it at source.",
-			coll.Name)
-	default:
-		return "this content is synced from a connector and is read-only in Bowrain; edit it at source."
-	}
+	return true, c.JSON(http.StatusConflict, ErrorResponse{Error: synced.message()})
 }
 
 // connectorLabel renders a human label for a source connector: the repository

@@ -1698,6 +1698,9 @@ importers:
       '@neokapi/contract-types':
         specifier: '*'
         version: link:../contract-types
+      '@neokapi/editor':
+        specifier: '*'
+        version: link:../editor
       '@neokapi/i18n-react':
         specifier: '*'
         version: link:../i18n-react

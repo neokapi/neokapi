@@ -29,8 +29,8 @@ function mockFetch(body: unknown, status = 200) {
 }
 
 /** The path, query and init of the first request the adapter made. */
-function call(fetchMock: ReturnType<typeof mockFetch>) {
-  const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit | undefined];
+function call(fetchMock: ReturnType<typeof mockFetch>, n = 0) {
+  const [url, init] = fetchMock.mock.calls[n] as [string, RequestInit | undefined];
   const u = new URL(url);
   return {
     path: u.pathname,
@@ -121,6 +121,8 @@ describe("the Overview and the Reader", () => {
       query: { item: "docs/release notes.md" },
     });
     expect(out.blocks).toHaveLength(readerFileFixture.blocks.length);
+    await api().getReaderFile("acme", "p1", "docs/faq.md", undefined, "fr-CA");
+    expect(call(fetchMock, 1).query).toEqual({ item: "docs/faq.md", language: "fr-CA" });
   });
 
   it("starts the project-wide check and follows its job", async () => {

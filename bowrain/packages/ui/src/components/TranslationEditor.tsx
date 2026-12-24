@@ -64,6 +64,7 @@ import { blockEdition } from "./blockAdapter";
 import { VisualEditorLayout } from "./editor/VisualEditorLayout";
 import { TableView } from "./editor/TableView";
 import { ChangePrompts } from "./editor/ChangePrompts";
+import { useWritten } from "../hooks/useWritten";
 import { ArrowUp, ArrowDown } from "./icons";
 import { type TargetSaveResult, type TargetEditorHandle } from "./TargetEditor";
 
@@ -170,6 +171,7 @@ export function TranslationEditor({
 
   const api = useEditorApi();
   const changes = useContentChanges(project.id);
+  const { written, onWritten } = useWritten(changes.sender, editingIndex);
   const { capture } = useAnalytics();
   const { getFileBlocks, getBlockCounts, getWordCount: getWordCountApi } = api;
 
@@ -415,12 +417,14 @@ export function TranslationEditor({
         errorTitle: string;
         extra?: Partial<BlockInfo>;
         edits?: EditionEdit[];
+        /** Save over the translation somebody else changed, which holds the last save. */
+        over?: boolean;
         onSaved?: () => void;
       },
     ): Promise<void> => {
       const fail = (cause: unknown) => setError({ title: opts.errorTitle, cause });
       try {
-        await changes.sender.send(
+        await (opts.over ? changes.sender.reapply : changes.sender.send)(
           translationOps(fileName, block, targetLocale, { runs: saved.runs, edits: opts.edits }),
           {
             context: {
@@ -461,11 +465,12 @@ export function TranslationEditor({
   // one are both saved as runs, the plural as one plural run with its forms.
   // See AD #408 / #409.
   const handleTargetSave = useCallback(
-    async (index: number, result: TargetSaveResult) => {
+    async (index: number, result: TargetSaveResult, over?: boolean) => {
       const block = blocks[index];
       if (!block) return;
       await saveTranslation(block, savedTranslation(result), {
         edits: result.edits,
+        over,
         errorTitle: "Couldn't save the translation",
         onSaved: () => {
           capture(AnalyticsEvents.translationSaved, { locale: targetLocale, method: "editor" });
@@ -862,7 +867,18 @@ export function TranslationEditor({
 
       {/* Messages, and the prompt for a change held because its translation
           moved or a check refused it. */}
-      <ChangePrompts sender={changes.sender} className="mb-2 space-y-2" />
+      <ChangePrompts
+        sender={changes.sender}
+        editing={
+          written && editingIndex !== null
+            ? {
+                written: savedTranslation(written),
+                onReapply: () => void handleTargetSave(editingIndex, written, true),
+              }
+            : undefined
+        }
+        className="mb-2 space-y-2"
+      />
       {error && (
         <ErrorNotice title={error.title} error={error.cause} variant="inline" className="mb-2" />
       )}
@@ -906,6 +922,7 @@ export function TranslationEditor({
                 onAddNote={handleAddNote}
                 onDeleteNote={handleDeleteNote}
                 onTermCreate={handleTermCreate}
+                onWritten={onWritten}
                 targetEditorRef={targetEditorRef}
               />
             </div>
@@ -922,7 +939,8 @@ export function TranslationEditor({
               onSelect={setSelectedIndex}
               onStartEditing={startEditing}
               onCancelEditing={() => setEditingIndex(null)}
-              onSave={handleTargetSave}
+              onSave={(index, result) => handleTargetSave(index, result)}
+              onWritten={onWritten}
               targetEditorRef={targetEditorRef}
             />
           )}

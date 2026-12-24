@@ -13,6 +13,7 @@ export {
   rebaseOps,
   refusalMessage,
   refusals,
+  sameEdits,
   setContentOps,
   staleRefusal,
   wordsInPlainText,
@@ -48,6 +49,8 @@ export type {
   ContentChangeSet,
   MarkedEntity,
 } from "./content";
+
+export { codeEntries, runsEdition } from "./edition";
 
 export { savedRuns, savedTranslation, statusAfterEdit, withSavedTranslation } from "./saved";
 export type { SavedTranslation } from "./saved";

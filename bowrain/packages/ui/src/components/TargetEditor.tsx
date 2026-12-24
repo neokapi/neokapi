@@ -37,6 +37,8 @@ export interface TargetEditorProps {
   locale: string;
   /** Save handler: the parent sends the edits as a change. */
   onSave: (result: TargetSaveResult) => void | Promise<void>;
+  /** Called with the translation as it stands in the editor, each time it changes. */
+  onChange?: (result: TargetSaveResult) => void;
   /** Cancel handler: Escape or the Cancel button. */
   onCancel: () => void;
   /** Hide the tag palette and the preview, for in-cell editing. */
@@ -52,11 +54,16 @@ export function TargetEditor({
   block,
   locale,
   onSave,
+  onChange,
   onCancel,
   compact,
   handleRef,
 }: TargetEditorProps): ReactElement {
   const { content, reference } = useMemo(() => blockEdition(block, locale), [block, locale]);
+  const result = (edits: EditionEdit[]): TargetSaveResult => ({
+    runs: editedRuns(block, locale, edits),
+    ...(edits.length > 0 && { edits }),
+  });
   return (
     <div data-testid="unified-target-editor">
       <EditionForm
@@ -64,12 +71,8 @@ export function TargetEditor({
         content={content}
         locale={locale}
         reference={reference}
-        onSave={(edits) =>
-          onSave({
-            runs: editedRuns(block, locale, edits),
-            ...(edits.length > 0 && { edits }),
-          })
-        }
+        onSave={(edits) => onSave(result(edits))}
+        onChange={onChange && ((edits) => onChange(result(edits)))}
         onCancel={onCancel}
         compact={compact}
         handleRef={handleRef}

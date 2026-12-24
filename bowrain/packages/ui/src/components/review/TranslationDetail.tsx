@@ -43,6 +43,7 @@ import type { BlockInfo, PendingReviewEntry, ProjectInfo } from "../../types/api
 import { blockToContentNode } from "../../preview/toContentTree";
 import { blockEdition } from "../blockAdapter";
 import { ChangePrompts } from "../editor/ChangePrompts";
+import { useWritten } from "../../hooks/useWritten";
 import { AlertTriangle, CircleCheck, FileText, Info, RefreshCw, Tag, Wand2 } from "../icons";
 import { TargetEditor, type TargetSaveResult } from "../TargetEditor";
 import { chosenText, type ChosenText } from "./chosenText";
@@ -224,6 +225,7 @@ function Waiting({
   const api = useEditorApi();
   const qc = useQueryClient();
   const { sender } = useContentChanges(project.id);
+  const { written, onWritten } = useWritten(sender, editing);
   const { can } = useCallerPermissions(project.id);
   const voiceProfileId = useMemo(() => voiceProfileOf(project, stream), [project, stream]);
   const sourceLocale = project.default_source_language;
@@ -329,7 +331,7 @@ function Waiting({
   );
 
   const save = useCallback(
-    async (result: TargetSaveResult) => {
+    async (result: TargetSaveResult, over = false) => {
       setBusy(true);
       setFailure(null);
       const show = (saved: BlockInfo) => {
@@ -341,8 +343,8 @@ function Waiting({
       try {
         const content = savedTranslation(result);
         // A held change leaves the editor open on the reviewer's wording until
-        // they answer the prompt.
-        await sender.send(
+        // they answer the prompt, which saves it over the text that changed.
+        await (over ? sender.reapply : sender.send)(
           translationOps(itemName, block, locale, { runs: content.runs, edits: result.edits }),
           {
             context: {
@@ -494,7 +496,16 @@ function Waiting({
             variant="inline"
           />
         )}
-        <ChangePrompts sender={sender} className="space-y-2" />
+        <ChangePrompts
+          sender={sender}
+          editing={
+            written && {
+              written: savedTranslation(written),
+              onReapply: () => void save(written, true),
+            }
+          }
+          className="space-y-2"
+        />
       </div>
       {done && (
         <p role="status" className="text-sm text-success">
@@ -548,7 +559,8 @@ function Waiting({
                     <TargetEditor
                       block={block}
                       locale={locale}
-                      onSave={save}
+                      onSave={(result) => save(result)}
+                      onChange={onWritten}
                       onCancel={() => onEditing(false)}
                       compact
                     />

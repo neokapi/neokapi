@@ -44,6 +44,17 @@ export type PassageExtent = "container" | "document";
 export const PASSAGE_EXTENTS: readonly PassageExtent[] = ["container", "document"];
 
 /**
+ * OwnerKind says what kind of place an owner is.
+ *
+ * Mirrors core/passage.OwnerKind.
+ *
+ * - `repository`: the text is a file, and a push or a sync brings it.
+ * - `connector`: the text is in another system that a connector reads.
+ */
+export type PassageOwnerKind = "repository" | "connector";
+export const PASSAGE_OWNER_KINDS: readonly PassageOwnerKind[] = ["repository", "connector"];
+
+/**
  * ContainerKind says what a passage's units are a stretch of.
  *
  * Mirrors core/passage.ContainerKind.
@@ -267,6 +278,25 @@ export interface PassageDocument {
    */
   collection?: string;
   collection_id?: string;
+  /**
+   * Owner is where the document's own text is edited, when that is outside the
+   * holder of the content. The holder takes no edit of that text then.
+   */
+  owner?: PassageOwner;
+}
+
+/**
+ * Owner is what a document's own text belongs to outside the holder.
+ *
+ * Mirrors core/passage.Owner.
+ */
+export interface PassageOwner {
+  kind: PassageOwnerKind;
+  /**
+   * Name is what a person calls it, such as a repository's path. Empty where
+   * nothing records one.
+   */
+  name?: string;
 }
 
 /**
