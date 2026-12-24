@@ -11,6 +11,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 )
@@ -40,9 +41,11 @@ func (r *contentStoreWorkspaceResolver) WorkspaceForProject(ctx context.Context,
 //
 // Auth and workspace membership are enforced by the route group middleware
 // (AuthMiddleware + WorkspaceAccessMiddleware), which sets workspace_id on the
-// context. The stream sends a JSON ChangeEvent per `data:` frame, emits a
-// periodic heartbeat comment to keep proxies from idling the connection, and
-// tears down cleanly when the client disconnects.
+// context. The stream sends a JSON ChangeEvent per `data:` frame for each event
+// of a project the caller may view and, to a caller who may view the
+// workspace, of the workspace itself. It emits a periodic heartbeat comment to
+// keep proxies from idling the connection, and tears down cleanly when the
+// client disconnects.
 func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 	if s.changeRelay == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "event relay not configured"})
@@ -53,11 +56,6 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 		// Should be set by WorkspaceAccessMiddleware; refuse rather than leak
 		// cross-workspace events.
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "workspace context unavailable"})
-	}
-	if s.AuthStore != nil { // no auth configured: the workspace stream stands as is
-		if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
-			return err
-		}
 	}
 	projectID := c.QueryParam("project")
 	if projectID != "" {
@@ -77,6 +75,16 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 
+	// A stream stays open for hours, so each event is judged when it is sent:
+	// access that is taken away stops a project's events within eventAccessTTL.
+	var filter *eventFilter
+	if s.AuthStore != nil {
+		who := caller{path: c.Path()}
+		who.userID, _ = c.Get("user_id").(string)
+		who.tokenID, _ = c.Get("api_token_id").(string)
+		filter = newEventFilter(s, who)
+	}
+
 	// Initial comment so the client's onopen fires immediately and any proxy
 	// flushes the response headers.
 	fmt.Fprint(c.Response(), ": connected\n\n")
@@ -92,6 +100,9 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 		case ce, ok := <-events:
 			if !ok {
 				return nil // relay closed (server shutdown)
+			}
+			if filter != nil && !filter.allows(ctx, platev.Event{WorkspaceID: workspaceID, ProjectID: ce.ProjectID}) {
+				continue
 			}
 			payload, err := json.Marshal(ce)
 			if err != nil {

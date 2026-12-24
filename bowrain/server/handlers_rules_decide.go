@@ -992,48 +992,6 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
-// projectsInView are the projects of a list, all of the request's workspace,
-// whose content the caller may view, resolved as the project access middleware
-// resolves them for a request that names the project. A read that spans the
-// workspace's projects goes through it, and answers for these and no other.
-// A project where the caller's stored grant does not parse is left out. It
-// answers a read that failed itself, with a 503. Without an auth store the
-// request's own permissions answer.
-func (s *Server) projectsInView(c *echo.Context, projects []*platstore.Project) ([]*platstore.Project, error) {
-	out := make([]*platstore.Project, 0, len(projects))
-	if s.AuthStore == nil {
-		if hasPermission(c, platauth.PermViewContent) {
-			out = append(out, projects...)
-		}
-		return out, nil
-	}
-	ctx := c.Request().Context()
-	userID, _ := c.Get("user_id").(string)
-	wsID, _ := c.Get("workspace_id").(string)
-	role, _ := c.Get("workspace_role").(platauth.Role)
-	plan, _ := c.Get("workspace_plan").(string)
-	at, err := s.principals().InWorkspace(ctx, requestPrincipal(c, principal.Request{
-		UserID: userID, WorkspaceID: wsID, Role: role, Plan: plan,
-	}))
-	if principal.Unresolved(err) {
-		return nil, permissionsUnavailable(c, err)
-	}
-	if err != nil {
-		return out, nil
-	}
-	for _, p := range projects {
-		if p == nil {
-			continue
-		}
-		pr, err := at(p.ID)
-		if err == nil && pr.Project.Has(platauth.PermViewContent) {
-			out = append(out, p)
-		}
-		scopeUnreadable(ctx, err, "path", c.Path(), "reference", requestID(c))
-	}
-	return out, nil
-}
-
 // recordPlan records the records of one answer in one write: the ledger
 // appends them to a staged log, which holds what it is given, and the staged
 // operations go to the project's log in one Record call. That call checks

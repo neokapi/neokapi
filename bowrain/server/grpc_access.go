@@ -97,6 +97,7 @@ const eventAccessTTL = 30 * time.Second
 type eventFilter struct {
 	srv *Server
 	who caller
+	now func() time.Time
 
 	mu    sync.Mutex
 	known map[string]eventVerdict
@@ -108,7 +109,7 @@ type eventVerdict struct {
 }
 
 func newEventFilter(srv *Server, who caller) *eventFilter {
-	return &eventFilter{srv: srv, who: who, known: map[string]eventVerdict{}}
+	return &eventFilter{srv: srv, who: who, now: time.Now, known: map[string]eventVerdict{}}
 }
 
 // allows reports whether the caller may receive ev. An event whose workspace
@@ -128,11 +129,11 @@ func (f *eventFilter) allows(ctx context.Context, ev platev.Event) bool {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if v, ok := f.known[key]; ok && time.Now().Before(v.until) {
+	if v, ok := f.known[key]; ok && f.now().Before(v.until) {
 		return v.allowed
 	}
 	allowed := f.judge(ctx, workspaceID, ev.ProjectID)
-	f.known[key] = eventVerdict{allowed: allowed, until: time.Now().Add(eventAccessTTL)}
+	f.known[key] = eventVerdict{allowed: allowed, until: f.now().Add(eventAccessTTL)}
 	return allowed
 }
 

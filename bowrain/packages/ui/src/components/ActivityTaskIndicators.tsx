@@ -112,7 +112,7 @@ export function ActivityIndicator({
           <div className="overflow-y-auto max-h-80">
             {activities.length === 0 ? (
               <div className="px-3 py-8 text-center text-sm text-muted-foreground">
-                No recent activity
+                No recent activity in the projects you can view
               </div>
             ) : (
               activities.slice(0, 20).map((a) => (

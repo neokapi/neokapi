@@ -278,7 +278,8 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 	return c.JSON(http.StatusOK, TermSearchResponse{Concepts: infos, TotalCount: total})
 }
 
-// HandleGetConceptCount returns the workspace concept count.
+// HandleGetConceptCount returns how many of the workspace's concepts the caller
+// may read.
 func (s *Server) HandleGetConceptCount(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -286,9 +287,9 @@ func (s *Server) HandleGetConceptCount(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
-	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	tb, err := s.termsInView(c)
 	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+		return err
 	}
 	count, err := tb.Count(c.Request().Context())
 	if err != nil {
@@ -322,9 +323,9 @@ func (s *Server) HandleGetConceptStatusCounts(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
-	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	tb, err := s.termsInView(c)
 	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+		return err
 	}
 
 	ctx := c.Request().Context()
@@ -357,9 +358,9 @@ func (s *Server) HandleGetConceptLocaleCoverage(c *echo.Context) error {
 	if s.wsStores == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
-	tb, err := s.wsStores.getTerms(c.Request().Context(), c.Param("ws"))
+	tb, err := s.termsInView(c)
 	if err != nil {
-		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+		return err
 	}
 
 	ctx := c.Request().Context()

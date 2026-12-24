@@ -301,6 +301,7 @@ func TestHandleNotificationPreferences_RoundTrip(t *testing.T) {
 // workspaces (production drill follow-up).
 func TestHandleListTasks_AssigneeMe(t *testing.T) {
 	srv := setupTestServerWithStores(t)
+	srv.AuthStore = nil // these projects are not stored, so nobody is judged on them
 	ctx := t.Context()
 
 	mine := &bstore.Task{
@@ -370,6 +371,7 @@ func seedReviewTasks(t *testing.T, srv *Server) {
 // client already downloaded.
 func TestHandleListTasks_TypesFilter(t *testing.T) {
 	srv := setupTestServerWithStores(t)
+	srv.AuthStore = nil // these projects are not stored, so nobody is judged on them
 	seedReviewTasks(t, srv)
 
 	e := srv.GetEcho()
@@ -405,6 +407,7 @@ func TestHandleListTasks_TypesFilter(t *testing.T) {
 // The kanban column headers count the whole column, not the page loaded.
 func TestHandleGetTaskCounts(t *testing.T) {
 	srv := setupTestServerWithStores(t)
+	srv.AuthStore = nil // these projects are not stored, so nobody is judged on them
 	seedReviewTasks(t, srv)
 
 	e := srv.GetEcho()

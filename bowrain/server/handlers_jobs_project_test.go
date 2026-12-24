@@ -65,7 +65,7 @@ func TestCreateTranslationJob_JudgesTheJobsProject(t *testing.T) {
 	}
 	queued := func(t *testing.T) int {
 		t.Helper()
-		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, 100)
+		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, nil, 100)
 		require.NoError(t, err)
 		return len(jobs)
 	}
@@ -177,7 +177,7 @@ func TestCreateProjectTranslationJob_NeedsTheTranslatePermission(t *testing.T) {
 	}
 	queued := func(t *testing.T) int {
 		t.Helper()
-		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, 100)
+		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, nil, 100)
 		require.NoError(t, err)
 		return len(jobs)
 	}

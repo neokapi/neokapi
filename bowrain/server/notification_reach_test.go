@@ -63,6 +63,13 @@ func TestNotifyActionWithoutAUserTellsTheProjectsMembers(t *testing.T) {
 	}, ev)
 	assert.Equal(t, []string{"owner"}, h.notes.recipients(), "a rule that names a person tells only that person")
 	assert.Equal(t, "Look at this", h.notes.sent[0].Title)
+
+	h.notes.sent = nil
+	h.srv.executeNotifyAction(t.Context(), event.AutomationAction{
+		Type: "notify", Config: map[string]string{"user_id": "nobody-here"},
+	}, ev)
+	assert.ElementsMatch(t, []string{"editor", "stripped", "guest"}, h.notes.recipients(),
+		"a rule that names someone who is no member tells the project's members")
 }
 
 // The decision on a change-set reads the review request in every reviewer's

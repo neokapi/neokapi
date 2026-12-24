@@ -92,7 +92,7 @@ func TestModelRecommendations_RefreshFlagGate(t *testing.T) {
 	assert.Equal(t, 2, resp.Enqueued)
 	assert.ElementsMatch(t, []string{"fr", "de"}, resp.Locales)
 
-	queued, err := srv.JobStore.ListJobs(ctx, "acme", 10)
+	queued, err := srv.JobStore.ListJobs(ctx, "acme", nil, 10)
 	require.NoError(t, err)
 	require.Len(t, queued, 2)
 	locales := []string{}

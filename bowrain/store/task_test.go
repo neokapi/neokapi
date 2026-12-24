@@ -397,6 +397,40 @@ func TestTaskStore_Counts(t *testing.T) {
 		assert.Equal(t, 0, counts.ByStatus[string(TaskStatusCompleted)])
 	})
 
+	t.Run("the projects in view, and tasks of no project", func(t *testing.T) {
+		for _, project := range []string{"proj-2", ""} {
+			require.NoError(t, store.Create(ctx, &Task{WorkspaceID: "ws-3", ProjectID: project, Type: TaskReview, Title: "of " + project, CreatedBy: "u0"}))
+		}
+		for _, tc := range []struct {
+			name string
+			set  []string
+			want []string
+		}{
+			{"unrestricted", nil, []string{"of ", "of proj-2"}},
+			{"the project", []string{"proj-2"}, []string{"of proj-2"}},
+			{"the project and no project", []string{"proj-2", ""}, []string{"of ", "of proj-2"}},
+			{"no project", []string{"proj-1", ""}, []string{"of "}},
+			{"another project", []string{"proj-1"}, nil},
+			{"empty set", []string{}, nil},
+		} {
+			q := TaskQuery{WorkspaceID: "ws-3", ProjectIDs: tc.set, Limit: 1}
+			counts, err := store.Counts(ctx, q)
+			require.NoError(t, err)
+			assert.Equal(t, len(tc.want), counts.Total, tc.name)
+			// Every page is full until the last, so the limit was applied to
+			// the rows in view.
+			var titles []string
+			for range tc.want {
+				page, err := store.List(ctx, q)
+				require.NoError(t, err)
+				require.Len(t, page.Tasks, 1, tc.name)
+				titles, q.Cursor = append(titles, page.Tasks[0].Title), page.NextCursor
+			}
+			assert.Empty(t, q.Cursor, tc.name)
+			assert.Equal(t, tc.want, titles, tc.name)
+		}
+	})
+
 	t.Run("counts the whole set, not the page", func(t *testing.T) {
 		counts, err := store.Counts(ctx, TaskQuery{WorkspaceID: "ws-1", Limit: 1})
 		require.NoError(t, err)
