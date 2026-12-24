@@ -310,7 +310,8 @@ for one project. The snapshot used least recently makes room for another, and
 one that no check has read for ten minutes is dropped. A project whose terms
 need more than 32 MB is checked by all of them, but every check reads them from
 the database. The server then logs one warning with the project and the size.
-As a guide, 3,000 concepts take about 5 MB in 4 languages and 20 MB in 20.
+As a guide, 3,000 concepts take about 5 MB in four languages and 20 MB in
+twenty.
 
 The writes of a change set, the block history and the change log are written in
 one transaction that holds the blocks' rows, and the revision each operation
