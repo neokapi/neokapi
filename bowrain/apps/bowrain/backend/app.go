@@ -44,6 +44,7 @@ type App struct {
 	pkceVerifier    string                     // PKCE code_verifier
 	pkceState       string                     // state the sign-in redirect must return
 	pkceResultCh    chan *pkceResult           // result from URL protocol callback
+	deepLink        *DeepLink                  // link the window has not taken yet (TakeDeepLink)
 	watcher         *ProjectWatcher            // active change-event (SSE) subscription
 	watchedProject  string                     // project the watcher subscribes to, kept across an outage so reconnect can restore it
 	presence        presenceFocus              // this user's last reported editing focus, re-reported after a reconnect

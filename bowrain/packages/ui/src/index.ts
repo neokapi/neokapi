@@ -225,6 +225,7 @@ export type {
 export { ProjectView } from "./components/ProjectView";
 export { FormattedFileName, formatIcon } from "./components/FormattedFileName";
 export { OpenInDesktop } from "./components/OpenInDesktop";
+export { serverOrigin, setServerOrigin } from "./serverOrigin";
 export { TranslationEditor } from "./components/TranslationEditor";
 export type { TranslateView } from "./components/TranslationEditor";
 

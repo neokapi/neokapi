@@ -13,9 +13,7 @@ import type { ConnectionState } from "@neokapi/ui";
  * `openExternal` and `analytics` are consumed by the shared routes today. The
  * remaining members are desktop capabilities the Wails shell provides (Phase 2);
  * they are optional so the web shell can omit them and callers must
- * feature-detect before use. `onDeepLink` is the one wired into the router in
- * this package (see BowrainApp); the rest are consumed by components migrated
- * to the seam in later phases.
+ * feature-detect before use.
  */
 export interface PlatformAdapter {
   kind: "web" | "desktop";
@@ -104,12 +102,6 @@ export interface PlatformAdapter {
     projectId: string | undefined,
     onChange: (event: { type: string }) => void,
   ): () => void;
-  /**
-   * OS deep links (e.g. bowrain://…) normalized by the shell to an in-app route
-   * path. BowrainApp subscribes and navigates the router. Returns an
-   * unsubscribe.
-   */
-  onDeepLink?(cb: (path: string) => void): () => void;
   checkForUpdates?(): Promise<void>;
 }
 

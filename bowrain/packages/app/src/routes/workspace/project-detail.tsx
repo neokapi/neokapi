@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams, useRouteContext, useSearch } from "@tanstack/react-router";
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useRouteContext,
+  useSearch,
+} from "@tanstack/react-router";
 import { useSuspenseQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert,
@@ -53,6 +59,7 @@ export function ProjectDetailRoute() {
   const { projectId } = useProjectScope();
   const adapter = useApi();
   const platform = usePlatform();
+  const here = useLocation({ select: (location) => location.href });
   const queryClient = useQueryClient();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const ws = activeWorkspace.slug;
@@ -443,11 +450,7 @@ export function ProjectDetailRoute() {
         // The "Open in Bowrain Desktop" banner is a web-only upsell — never show
         // it inside the desktop app itself (window.location.origin there is the
         // webview asset host, not the server).
-        serverMode={
-          platform.kind === "web" && ws
-            ? { serverURL: window.location.origin, workspaceSlug: ws }
-            : undefined
-        }
+        page={platform.kind === "web" ? window.location.origin + here : undefined}
         // Collection callbacks
         onCreateCollection={() => {
           setEditingCollection(undefined);

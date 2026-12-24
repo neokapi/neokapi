@@ -526,48 +526,6 @@ func (a *App) HandleAuthURL(rawURL string) {
 	deliver(&pkceResult{Code: code})
 }
 
-// HandleDeepLink processes a deep link web URL (after stripping the "bowrain:" prefix).
-// The URL is a standard web URL like https://bowrain.cloud/ws/acme/projects/proj_123.
-// It parses path components and emits a "deep-link-project" event to the frontend.
-func (a *App) HandleDeepLink(webURL string) {
-	parsed, err := url.Parse(webURL)
-	if err != nil {
-		slog.Info("bowrain: invalid deep link URL", "error", err)
-		return
-	}
-
-	// Reconstruct the server URL (scheme + host).
-	serverURL := parsed.Scheme + "://" + parsed.Host
-	if !deepLinkServerAllowed(parsed, devBuild()) {
-		slog.Info("bowrain: deep link names a server the app does not accept", "server_url", serverURL)
-		return
-	}
-
-	// Parse path: /ws/{workspace}/projects/{projectId}[/files/{fileId}]
-	segments := strings.Split(strings.Trim(parsed.Path, "/"), "/")
-
-	var workspace, projectID string
-	for i := range len(segments) - 1 {
-		switch segments[i] {
-		case "ws":
-			workspace = segments[i+1]
-		case "projects":
-			projectID = segments[i+1]
-		}
-	}
-
-	if projectID == "" {
-		slog.Info("bowrain: deep link missing project ID:", "value", webURL)
-		return
-	}
-
-	a.emit("deep-link-project", map[string]string{
-		"project_id": projectID,
-		"server_url": serverURL,
-		"workspace":  workspace,
-	})
-}
-
 // CancelLogin cancels any active PKCE login flow.
 func (a *App) CancelLogin() {
 	a.cleanupPKCE()
