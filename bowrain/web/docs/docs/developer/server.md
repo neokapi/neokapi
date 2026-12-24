@@ -141,6 +141,7 @@ it, the route answers `409` with the conflict as it reads now.
 
 ```
 POST /api/v1/:ws/projects/:id/streams/:stream/changes  # Apply a change set to a stream
+POST /api/v1/:ws/projects/:id/streams/:stream/changes/propose   # Propose a change set to the source owners
 POST /api/v1/:ws/projects/:id/streams/:stream/changes/read      # A page of an item's blocks
 POST /api/v1/:ws/projects/:id/streams/:stream/changes/describe  # What the stream accepts for a format
 POST /api/v1/:ws/projects/:id/streams/:stream/changes/history   # A translation's recorded changes
@@ -174,6 +175,14 @@ its first rejection's code maps to:
 | `guard`, `gate_failed`, `unsupported` | 422 |
 | `unreachable` | 503 |
 | `busy` | 503, with `Retry-After` |
+
+`propose` takes the same change set and writes none of it. It files one source
+proposal for each block, which a member with `edit_source` approves or rejects.
+It needs the `review` permission and permission to view the content. Its
+operations are `replace_text` and `set_content` on the source. The response lists
+the `proposals` it filed as `{id, at}` and the `refused` blocks as `{at, error}`.
+A wording that already waits for approval is answered with the proposal it waits
+in. The source of an item that a connector or a push owns takes no proposal here.
 
 The read routes answer what a change set needs before it is sent, and each
 needs permission to view the project's content. `read` takes `{doc, blocks,

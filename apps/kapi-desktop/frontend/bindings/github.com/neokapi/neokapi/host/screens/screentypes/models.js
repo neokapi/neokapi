@@ -8,6 +8,9 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as json$0 from "../../../../../../encoding/json/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as optypes$0 from "../../../core/contextop/optypes/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -1257,11 +1260,20 @@ export class ReaderFindingDTO {
         }
         if (!("fixable" in $$source)) {
             /**
-             * Fixable says the finding carries a fix.
+             * Fixable says the check knows a fix. Fix is the operation of a change set
+             * (kapi.change/v1) that writes it. It is absent where the file cannot be
+             * edited, such as on a server that receives it from a checkout.
              * @member
              * @type {boolean}
              */
             this["fixable"] = false;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {json$0.RawMessage | undefined}
+             */
+            this["fix"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**

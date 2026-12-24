@@ -18,6 +18,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -211,6 +212,7 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 		return false
 	}
 	sc.s.shipInputsChanged(ctx, sc.wsID, sc.proj.ID, sc.stream)
+	sc.markRewordedSource(ctx, res)
 	if sc.c != nil {
 		for doc, ids := range written {
 			for _, id := range ids {
@@ -227,6 +229,29 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 	}
 	slices.Sort(locales)
 	return sc.s.advanceReviewLoop(ctx, sc.proj, sc.stream, locales, sc.sender.userID)
+}
+
+// markRewordedSource marks the items whose source a request reworded as work
+// for the stream's drafting, as a push of the same edit does (pushWork). A
+// project that drafts on push takes the marks at once; another's next run does.
+func (sc *streamChange) markRewordedSource(ctx context.Context, res *change.Result) {
+	if sc.c == nil || sc.s.convergence == nil {
+		return
+	}
+	var marks []bstore.WorkMark
+	for _, op := range res.Ops {
+		// An edit of the source names the translations it leaves behind.
+		if op.Status != change.OpApplied || op.At == nil || len(op.Invalidates) == 0 {
+			continue
+		}
+		m := bstore.WorkMark{Item: op.At.Doc, Kind: bstore.WorkDraft, Source: true}
+		if !slices.Contains(marks, m) {
+			marks = append(marks, m)
+		}
+	}
+	if len(marks) > 0 {
+		sc.s.convergence.markWork(context.WithoutCancel(ctx), sc.proj.ID, sc.stream, marks...)
+	}
 }
 
 // stampNotes stamps each note a change set adds with its author and the time
@@ -302,16 +327,9 @@ func (s *Server) HandleApplyChanges(c *echo.Context) error {
 	}
 	// A stream that holds no item named by an operation answers it not_found.
 	stream := unescapeParam(c.Param("stream"))
-	set, err := change.Decode(http.MaxBytesReader(c.Response(), c.Request().Body, maxChangeSetBytes))
-	if err != nil {
-		ce, ok := errors.AsType[*change.Error](err)
-		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-			ce, ok = &change.Error{Code: change.CodeBudgetExceeded, Message: fmt.Sprintf("a change set is at most %d bytes; split it", maxChangeSetBytes)}, true
-		}
-		if !ok {
-			ce = &change.Error{Code: change.CodeInvalid, Message: err.Error()}
-		}
-		return c.JSON(ce.Code.HTTPStatus(), change.ErrorResult(ce))
+	set, refusal := decodeChangeSet(c)
+	if refusal != nil {
+		return c.JSON(refusal.Code.HTTPStatus(), change.ErrorResult(refusal))
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	sender := requestSender(c)
@@ -325,6 +343,22 @@ func (s *Server) HandleApplyChanges(c *echo.Context) error {
 		s.notifyNoteMentions(c, proj, stream, set, res)
 	}
 	return answerResult(c, res)
+}
+
+// decodeChangeSet reads the change set a request carries, or says why it is
+// none.
+func decodeChangeSet(c *echo.Context) (change.Set, *change.Error) {
+	set, err := change.Decode(http.MaxBytesReader(c.Response(), c.Request().Body, maxChangeSetBytes))
+	if err == nil {
+		return set, nil
+	}
+	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+		return set, &change.Error{Code: change.CodeBudgetExceeded, Message: fmt.Sprintf("a change set is at most %d bytes; split it", maxChangeSetBytes)}
+	}
+	if refusal, ok := errors.AsType[*change.Error](err); ok {
+		return set, refusal
+	}
+	return set, &change.Error{Code: change.CodeInvalid, Message: err.Error()}
 }
 
 // answerResult answers a request with a change set's result. A refusal for a

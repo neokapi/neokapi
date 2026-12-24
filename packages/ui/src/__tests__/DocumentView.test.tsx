@@ -131,6 +131,46 @@ describe("DocumentView", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("moves the page as little as it can for the reader, and shows what is around a place it is led to", async () => {
+    const { read } = readerOf(longDocument);
+    // Where each text stands on a page of 768 px.
+    const tops: Record<string, number> = { "p-11": 100, "p-12": 300, "p-13": 760, "p-14": 1400 };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return new DOMRect(0, tops[this.dataset.passageUnit ?? ""] ?? 0, 600, 40);
+    });
+    const moved: unknown[] = [];
+    Element.prototype.scrollIntoView ??= () => {};
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation((to) => {
+      moved.push((to as ScrollIntoViewOptions).block);
+    });
+    const led = (block: string) => fireEvent.click(screen.getByRole("button", { name: block }));
+    function Led() {
+      const [at, setAt] = React.useState<PassageAddress>({ doc: DOC, block: "p-12" });
+      return (
+        <>
+          {["p-11", "p-14"].map((block) => (
+            <button key={block} onClick={() => setAt({ doc: DOC, block })}>
+              {block}
+            </button>
+          ))}
+          <DocumentView at={at} read={read} onPlace={setAt} />
+        </>
+      );
+    }
+    render(<Led />);
+    await waitFor(() => expect(moved).toEqual(["center"]));
+    fireEvent.click(screen.getByText(/reads the log of export 13/));
+    expect(moved).toEqual(["center", "nearest"]);
+    led("p-14");
+    expect(moved).toEqual(["center", "nearest", "center"]);
+    led("p-11");
+    expect(place()?.textContent).toContain("export 11");
+    expect(moved).toHaveLength(3);
+    vi.restoreAllMocks();
+  });
+
   it("lets the keys start at the top of a document opened without a place", async () => {
     const { read } = readerOf(longDocument);
     render(<Page open={{ doc: DOC }} read={read} />);

@@ -43,7 +43,7 @@ import {
   type IntendedPlan,
 } from "./intended-plan";
 import { stashAcquisitionSource } from "./acquisition";
-import { passageSearch, signIn } from "../passage-link";
+import { passagePage, passageSearch, signIn } from "../passage-link";
 import type { PlatformAdapter } from "../platform";
 import { RootLayout } from "./root-layout";
 import { AuthLayout } from "./auth-layout";
@@ -767,17 +767,22 @@ const requireSplat = {
   parse: (raw: Record<string, string>) => (raw._splat ? raw : false),
 } as unknown as { parse?: undefined };
 
-// Reading a document, with its findings and the rules that apply. The splat is
-// the item's path and `?block=` names the block it opens at.
-const projectReaderRoute = createRoute({
+// The address a document had when its findings and rules were a page of their
+// own. Links and bookmarks to it open the document at the same block.
+const readRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "p/$projectId/s/$stream/read/$",
   params: requireSplat,
-  pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/project-reader"), "ProjectReaderRoute"),
-  validateSearch: (search: Record<string, unknown>): { block?: string } => ({
-    block: typeof search.block === "string" && search.block !== "" ? search.block : undefined,
-  }),
+  validateSearch: passageSearch,
+  beforeLoad: ({ params: { workspace, projectId, stream, _splat = "" }, search: { block } }) => {
+    throw redirect({
+      ...passagePage(
+        { ws: workspace, projectId, stream },
+        { doc: _splat, ...(block !== undefined && { block: String(block) }) },
+      ),
+      replace: true,
+    });
+  },
 });
 
 // A place in a document, by the link that opens it on every device. The address
@@ -1350,7 +1355,7 @@ const routeTree = rootRoute.addChildren([
         settingsBillingRoute,
       ]),
     ]),
-    projectReaderRoute,
+    readRoute,
     passageRoute,
     translateRoute,
     documentReviewRoute,

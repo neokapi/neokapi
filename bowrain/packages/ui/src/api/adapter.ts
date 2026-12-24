@@ -156,7 +156,7 @@ import type {
   PendingRecipeChange,
   ProjectCheckStarted,
   JobState,
-  ReaderFixResult,
+  ProposedChanges,
   DecideRuleRequest,
   SuggestionAssignment,
   ContextQueue,
@@ -715,6 +715,17 @@ export interface ApiAdapter {
     set: ContentChangeSet,
     stream?: string,
   ): Promise<ChangeResult>;
+  /**
+   * Propose a change set of the source to somebody who may edit it (POST
+   * /:ws/projects/:id/streams/:stream/changes/propose). Nothing is written: the
+   * new wording of each block waits as a source proposal.
+   */
+  proposeChanges(
+    workspaceSlug: string,
+    projectId: string,
+    set: ContentChangeSet,
+    stream?: string,
+  ): Promise<ProposedChanges>;
   pseudoTranslateFile(
     workspaceSlug: string,
     projectId: string,
@@ -1782,21 +1793,6 @@ export interface ApiAdapter {
   ): Promise<ProjectCheckStarted>;
   /** A job's state (GET /:ws/jobs/:id). */
   getJob(workspaceSlug: string, jobId: string): Promise<JobState>;
-  /** File one finding's fix as a source proposal (POST /:ws/:id/reader/:ref/fix). */
-  fixFinding(
-    workspaceSlug: string,
-    projectId: string,
-    itemName: string,
-    findingId: string,
-    stream?: string,
-  ): Promise<ReaderFixResult>;
-  /** File every fix in an item as source proposals, one per block (POST /:ws/:id/reader/:ref/fix-file). */
-  fixFile(
-    workspaceSlug: string,
-    projectId: string,
-    itemName: string,
-    stream?: string,
-  ): Promise<ReaderFixResult>;
   /** The questions waiting in each project of the workspace (GET /:ws/context/queue). */
   getContextQueue(workspaceSlug: string): Promise<ContextQueue>;
 

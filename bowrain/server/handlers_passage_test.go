@@ -243,6 +243,23 @@ func TestReadPassage_RevisionsAreTheChangeServices(t *testing.T) {
 	}
 }
 
+// A generated item answers to the file its content was lifted out of, which is
+// the path a checkout has. The passage names it as the stream does.
+func TestReadPassage_AGeneratedItemByItsSourceFile(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	proj := &platstore.Project{Name: "App", WorkspaceID: wsID, DefaultSourceLanguage: "en"}
+	require.NoError(t, s.ContentStore.CreateProject(t.Context(), proj))
+	require.NoError(t, s.ContentStore.StoreItem(t.Context(), proj.ID, "main", &platstore.Item{
+		Name: "src/App.kbf.json", Format: "kbf", ItemType: "file", Properties: map[string]string{platstore.ItemPropSourcePath: "src/App.tsx"},
+	}))
+	require.NoError(t, s.ContentStore.StoreBlocksForItem(t.Context(), proj.ID, "main", "src/App.kbf.json", []*model.Block{model.NewBlock("save", "Save changes")}))
+	for _, doc := range []string{"src/App.kbf.json", "src/App.tsx"} {
+		p := readPassage(t, s, wsID, proj.ID, passage.Request{Ref: addressOf(doc, "", ""), Extent: passage.ExtentDocument})
+		assert.Equal(t, "src/App.kbf.json", p.Ref.Doc)
+		require.Len(t, p.Units, 1)
+	}
+}
+
 func TestReadPassage_AComponentNamesWhereItRuns(t *testing.T) {
 	s, wsID, _ := newRecheckHarness(t)
 	projID, ids := containerProject(t, s, wsID)

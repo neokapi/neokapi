@@ -175,6 +175,7 @@ func (st *staged) run(ctx context.Context) error {
 		own.tmp, own.after, own.diff, err = st.write(ctx, s.doc.Path, s.ownSource(), func(out io.Writer) error {
 			p := s.ownPass(edit)
 			p.out = out
+			p.edits = func() bool { return ownChanged }
 			return p.run(ctx)
 		})
 	} else {
@@ -600,6 +601,7 @@ func (st *staged) writeEditionInPlace(ctx context.Context, f *stagedFile, je *jo
 	f.tmp, f.after, f.diff, err = st.write(ctx, je.file.Path, src, func(out io.Writer) error {
 		return pass{src: src, format: je.file.Format, locale: s.doc.SourceLocale, target: lang, encoding: s.doc.Encoding, out: out,
 			writeLocale: lang,
+			edits:       func() bool { return true },
 			fn: func(b *model.Block) error {
 				if _, ok := docBlock[ti]; ok {
 					written[b.ID] = ti

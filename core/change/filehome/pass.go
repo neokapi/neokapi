@@ -95,6 +95,9 @@ type pass struct {
 	// writerSource, for a write, is the file the writer may re-read the
 	// original from; empty is the source itself.
 	writerSource source
+	// edits, for a write that puts an edit back into the file it reads,
+	// reports whether the pass changed the document. Nil is any other write.
+	edits func() bool
 }
 
 // run makes the pass. A read with a writer available wires the writer's
@@ -186,9 +189,23 @@ func (p pass) run(ctx context.Context) (err error) {
 	// output options; only the locale it writes is the pass's.
 	writer.SetLocale(p.writeLocale)
 	if format.IsStreamingReader(reader) && format.IsStreamingWriter(writer) && original == nil {
-		return p.stream(ctx, reader, writer, doc)
+		err = p.stream(ctx, reader, writer, doc)
+	} else {
+		err = p.buffered(ctx, reader, writer, doc)
 	}
-	return p.buffered(ctx, reader, writer, doc)
+	if err != nil || p.edits == nil || !p.edits() {
+		return err
+	}
+	return refusedEdit(format.CheckEdit(writer))
+}
+
+// refusedEdit is a writer's refusal to edit its document in place as the
+// change service reports it. Any other error is returned as it is.
+func refusedEdit(err error) error {
+	if refused, ok := errors.AsType[*format.EditRefusedError](err); ok {
+		return &change.Error{Code: change.CodeUnsupported, Capability: refused.Capability, Message: refused.Reason}
+	}
+	return err
 }
 
 func setBytes(doc *model.RawDocument, data []byte) {

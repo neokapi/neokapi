@@ -144,6 +144,16 @@ Mer om varsler.
 Du betaler månedlig.
 `
 
+// page starts and ends with a heading that has nothing under it.
+const page = `# About us
+
+# Our mission
+
+We help people write.
+
+# Contact
+`
+
 func TestReadContainer(t *testing.T) {
 	bundle := func() string {
 		type props struct {
@@ -198,6 +208,21 @@ func TestReadContainer(t *testing.T) {
 			name: "a heading is read with what it heads", files: map[string]string{"guide.md": guide}, doc: "guide.md", at: "Billing",
 			kind: passage.ContainerSection, title: "Billing", rung: passage.RungLaidOut,
 			want: []string{"heading2: Billing", "paragraph: You pay monthly."},
+		},
+		{
+			name: "a heading with nothing under it comes with the text after it", files: map[string]string{"page.md": page}, doc: "page.md", at: "About us",
+			kind: passage.ContainerSection, title: "About us", rung: passage.RungLaidOut,
+			want: []string{"heading1: About us", "heading1: Our mission"},
+		},
+		{
+			name: "at the end of the document, with the text before it", files: map[string]string{"page.md": page}, doc: "page.md", at: "Contact",
+			kind: passage.ContainerSection, title: "Contact", rung: passage.RungLaidOut,
+			want: []string{"paragraph: We help people write.", "heading1: Contact"},
+		},
+		{
+			name: "a document that says one thing", files: map[string]string{"one.md": "# Hello\n"}, doc: "one.md", at: "Hello",
+			kind: passage.ContainerSection, title: "Hello", rung: passage.RungLaidOut,
+			want: []string{"heading1: Hello"},
 		},
 		{
 			name: "a translation in a file of its own", files: map[string]string{"guide.md": guide, "nb/guide.md": guideNB}, doc: "guide.md", at: "More about alerts.", edition: "nb",
@@ -454,6 +479,35 @@ func TestReadDocumentInPages(t *testing.T) {
 		got, c = append(got, lines(p)...), p.After
 	}
 	assert.Equal(t, want, got)
+}
+
+// Reading on from a section that came with a neighbour meets every text once.
+func TestContainerOfOneBlockReadsOn(t *testing.T) {
+	r := checkout(t, map[string]string{"page.md": page})
+	want := []string{"heading1: About us", "heading1: Our mission", "paragraph: We help people write.", "heading1: Contact"}
+	for _, start := range []string{"About us", "Contact"} {
+		at := passage.At("page.md", keyOf(t, r, "page.md", start), model.EditionKey{})
+		p, err := r.Read(t.Context(), passage.Request{Ref: at})
+		require.NoError(t, err)
+		assert.Len(t, p.Units, 2)
+		assert.False(t, p.Container.MoreBefore)
+		assert.False(t, p.Container.MoreAfter, "the section ends, whatever came with it")
+		got := lines(p)
+		read := func(cursor string) *passage.Passage {
+			more, err := r.Read(t.Context(), passage.Request{Ref: at, Cursor: cursor, Limit: 1})
+			require.NoError(t, err)
+			return more
+		}
+		for c := p.Before; c != ""; {
+			more := read(c)
+			got, c = append(lines(more), got...), more.Before
+		}
+		for c := p.After; c != ""; {
+			more := read(c)
+			got, c = append(got, lines(more)...), more.After
+		}
+		assert.Equal(t, want, got, start)
+	}
 }
 
 // A container is read no further than its reach, and says that it goes on.

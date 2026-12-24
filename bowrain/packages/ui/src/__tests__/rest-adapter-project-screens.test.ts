@@ -5,6 +5,7 @@ import {
   readerFileFixture,
   rulesDecideViewFixture,
 } from "@neokapi/project-screens/fixtures.ts";
+import { addNote, contentChangeSet } from "@neokapi/editor";
 import { RestApiAdapter } from "../api/rest-adapter";
 
 // The project screens' routes on the server (bowrain/server
@@ -81,30 +82,6 @@ describe("the Overview and the Reader", () => {
     });
     expect(call(job).path).toBe("/api/v1/acme/jobs/job-7");
   });
-
-  it("files one finding's fix and answers with the proposal", async () => {
-    const fetchMock = mockFetch({ proposals: ["sp-1"], refused: [] });
-    const out = await api().fixFinding("acme", "p1", "docs/a.md", "a1f0-1", "main");
-    expect(call(fetchMock)).toMatchObject({
-      path: "/api/v1/acme/p1/reader/main/fix",
-      method: "POST",
-      body: { item: "docs/a.md", finding_id: "a1f0-1" },
-    });
-    expect(out).toEqual({ proposals: ["sp-1"], refused: [] });
-  });
-
-  it("files every fix in an item, with the ones refused", async () => {
-    const fetchMock = mockFetch({
-      proposals: [],
-      refused: [{ finding_id: "c4d5-1", reason: "This finding has no fix." }],
-    });
-    const out = await api().fixFile("acme", "p1", "docs/a.md");
-    expect(call(fetchMock)).toMatchObject({
-      path: "/api/v1/acme/p1/reader/main/fix-file",
-      body: { item: "docs/a.md" },
-    });
-    expect(out.refused[0].reason).toBe("This finding has no fix.");
-  });
 });
 
 describe("Decide", () => {
@@ -143,6 +120,22 @@ describe("Decide", () => {
       query: {},
       method: "POST",
       body: request,
+    });
+  });
+
+  it("proposes a change set, with its words in the body and not in the URL", async () => {
+    const answer = {
+      proposals: [{ id: "sp-1", at: { doc: "docs/a.md", block: "b1" } }],
+      refused: [],
+    };
+    const fetchMock = mockFetch(answer);
+    const set = contentChangeSet([addNote("docs/a.md", "b1", "a secret launch")]);
+    expect(await api().proposeChanges("acme", "proj 1", set, "release")).toEqual(answer);
+    expect(call(fetchMock)).toEqual({
+      path: "/api/v1/acme/projects/proj%201/streams/release/changes/propose",
+      query: {},
+      method: "POST",
+      body: set,
     });
   });
 

@@ -93,7 +93,7 @@ kapi check guide.md --max-chars 500 --forbid "utilize"
 - **`stale`**: the block's revision differs from the `if_match` you sent; it changed since you read it. The result contains the current revision and text to rebase on.
 - **`guard`**: an edited `text` that drops, invents, duplicates, or unbalances an `<x id="…"/>` token, or flat text in place of a block that contains a plural or select. Edit one branch of a plural with the `path` that `inspect` lists under `structures`.
 - **`not_found`**: the reference matches no document or block, or a `find` matches nothing; the block may have been removed or renamed since you read it.
-- **`unsupported`**: the block takes no edit, such as a Markdown code block, which `inspect` lists with no `ops`.
+- **`unsupported`**: the block takes no edit, such as a Markdown code block, which `inspect` lists with no `ops`. A Word file that holds tracked changes takes no edit at all, because writing it would accept every one of them. Accept or reject the changes in Word first.
 
 A rejection exits with code `3`, distinct from an operational error: read the affected blocks again and resend with fresh revisions. A change set that does not decode exits `2` before anything is read. Resending a change set that was already written writes nothing: the revisions it contains have moved, so it is rejected as stale with each block's current text. An operation whose revision still matches and whose text the block already has reports `unchanged`. The same change set can include a term or a content memory pair ([Create content](/kapi/recipes/create-content)) or a review decision ([The kapi loop](/kapi/convergence#review-the-state-record)), applied after the content; `kapi apply --schema` prints every operation.
 

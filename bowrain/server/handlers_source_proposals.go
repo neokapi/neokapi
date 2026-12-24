@@ -126,6 +126,138 @@ func (s *Server) HandleCreateSourceProposal(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, proposal)
 }
 
+// ProposedChanges is what became of a change set sent to be proposed.
+type ProposedChanges struct {
+	// Proposals holds one source proposal for each block the set changes.
+	Proposals []ProposedChange `json:"proposals"`
+	// Refused are the blocks with an operation that does not apply. Nothing
+	// is proposed for them.
+	Refused []RefusedChange `json:"refused"`
+}
+
+// ProposedChange is the proposal of one block's new source.
+type ProposedChange struct {
+	ID string     `json:"id"`
+	At change.Ref `json:"at"`
+}
+
+// RefusedChange is a block nothing was proposed for, and why.
+type RefusedChange struct {
+	At    change.Ref    `json:"at"`
+	Error *change.Error `json:"error"`
+}
+
+// HandleProposeChanges takes the change set HandleApplyChanges takes and
+// writes none of it: the new wording of each block waits as a source proposal
+// for a source owner, with the set's note as the reason. Its operations change
+// the text of the document's own language, and each names the revision it read.
+//
+// The changes of one block are applied to a copy of it (change.ApplyBlock). The
+// proposal is the copy's source in edit-text form (model.RunsEditText), where
+// each inline code stands as a marker that approval maps back to the block's
+// own code, so an approved change keeps every code. A wording that waits
+// already is not proposed again: the answer names the proposal it waits in.
+//
+// POST /:ws/projects/:id/streams/:stream/changes/propose
+func (s *Server) HandleProposeChanges(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermReview); err != nil {
+		return err
+	}
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+	if s.SourceProposalStore == nil || s.ContentStore == nil {
+		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "source proposals not configured"})
+	}
+	ctx := c.Request().Context()
+	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
+	if err != nil || proj == nil {
+		return c.JSON(http.StatusNotFound, change.ErrorResult(&change.Error{Code: change.CodeNotFound, Message: "project not found"}))
+	}
+	set, refusal := decodeChangeSet(c)
+	if refusal != nil {
+		return c.JSON(refusal.Code.HTTPStatus(), change.ErrorResult(refusal))
+	}
+	stream := unescapeParam(c.Param("stream"))
+	wsID, _ := c.Get("workspace_id").(string)
+	rows := newRowLookup(s, proj.ID, stream)
+	policy := &streamPolicy{ctx: ctx, s: s, proj: proj, stream: stream, wsID: wsID, sender: requestSender(c), rows: rows}
+
+	var order []change.Ref
+	byBlock := map[change.Ref][]change.Op{}
+	for _, op := range set.Ops {
+		at := change.Ref{Doc: op.At.Doc, Block: op.At.Block}
+		if _, ok := byBlock[at]; !ok {
+			order = append(order, at)
+		}
+		byBlock[at] = append(byBlock[at], op)
+	}
+	out := ProposedChanges{Proposals: []ProposedChange{}, Refused: []RefusedChange{}}
+	for _, at := range order {
+		edited, refusal := policy.reworded(at, byBlock[at])
+		if refusal != nil {
+			out.Refused = append(out.Refused, RefusedChange{At: at, Error: refusal})
+			continue
+		}
+		block, proposed := rows.find(ctx, at.Doc, at.Block).Block, model.RunsEditText(edited.SourceRuns())
+		p, err := s.openTextFix(ctx, proj.ID, stream, block, proposed)
+		if err == nil && p == nil {
+			p, err = s.fileSourceProposal(ctx, c, proj, stream, at.Doc, block, bstore.SourceProposalTextFix, proposed, set.Note, "")
+		}
+		if err != nil {
+			return serverErr(c, err)
+		}
+		out.Proposals = append(out.Proposals, ProposedChange{ID: p.ID, At: at})
+	}
+	return c.JSON(http.StatusOK, out)
+}
+
+// openTextFix is the proposal of the same wording for the block's text as it is
+// that waits already, nil when there is none.
+func (s *Server) openTextFix(ctx context.Context, projectID, stream string, block *model.Block, proposed string) (*bstore.ProposedSourceChange, error) {
+	open, err := s.SourceProposalStore.ListOpenOn(ctx, projectID, stream, []string{block.ID})
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range open {
+		if p.Kind == bstore.SourceProposalTextFix && p.ProposedSource == proposed && p.OriginalSource == block.SourceText() {
+			return &p, nil
+		}
+	}
+	return nil, nil
+}
+
+// reworded is a copy of the block at names with ops applied to its source. It
+// refuses what a proposal cannot hold, and the source a connector syncs, whose
+// proposal nobody could approve.
+func (p *streamPolicy) reworded(at change.Ref, ops []change.Op) (*model.Block, *change.Error) {
+	row := p.rows.find(p.ctx, at.Doc, at.Block)
+	if row == nil {
+		return nil, &change.Error{Code: change.CodeNotFound, Field: "at/block", Message: "the item holds no such block"}
+	}
+	for _, op := range ops {
+		_, source := p.editionLocale(op.At.Edition)
+		if !source || op.Kind != change.KindReplaceText && op.Kind != change.KindSetContent {
+			return nil, &change.Error{Code: change.CodeUnsupported, Field: "op",
+				Message: "a proposal changes the text of the document's own language: send replace_text or set_content on its source"}
+		}
+	}
+	if err := p.sourceSynced(at.Doc); err != nil {
+		return nil, err
+	}
+	edited := row.Block.CopyEditionSet()
+	if edited.SourceLocale == "" {
+		// No row keeps the language its source is in, and a revision names it.
+		edited.SourceLocale = p.proj.DefaultSourceLanguage
+	}
+	for _, res := range change.ApplyBlock(edited, ops, change.BlockEnv{}) {
+		if res.Status == change.OpRefused {
+			return nil, res.Error
+		}
+	}
+	return edited, nil
+}
+
 // fileSourceProposal records a proposed change to one block's source, found
 // by the request's member, and puts a source-review task in the source
 // owners' queue. proj may be nil, which files the proposal under the

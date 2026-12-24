@@ -195,7 +195,9 @@ a caption under a section.
   a screen would show a sentence on its own. It draws a `Passage` and fetches
   nothing. A fill marks the words that led there. A line under words marks
   something recorded, in a pattern for each kind. A mark that asks the reader
-  for something has an icon too.
+  for something has an icon too. With `fixes`, a finding that has one shows its
+  old and new words and a button beneath the text. Leave `fixes` out for a
+  reader who may not change the text: they see the finding and no button.
 - **`PassagePlaces`** (`@neokapi/ui-primitives/passage`) shows several places one
   at a time, under a heading that says what they have in common. Use it where a
   person decides something that affects text in more than one place.
@@ -203,5 +205,7 @@ a caption under a section.
   document, opened at a place. It reads a page at a time as the reader scrolls.
   A click on a text, or an arrow key from the place, makes another text the
   place and gives the host its address (`onPlace`). With `linkOf` the place has
-  "Copy link", which names the words that are selected. Lead to it from
-  `onOpenDocument` of the two views above.
+  "Copy link", which names the words that are selected. `panel` is what holds
+  for the whole document, such as its rules. It stands beside the text when the
+  page is wide enough, and opens from one button when it is not. Lead to the page
+  from `onOpenDocument` of the two views above.
