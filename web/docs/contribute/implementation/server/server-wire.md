@@ -243,8 +243,8 @@ and one write each for bases, new conflicts and ended ones.
 record of the type `content.changed` means an edit on the server. A rollback
 of a translation writes no source row, so it does not hide an earlier edit.
 Neither log may lose those rows before the first push after the upgrade.
-`BOWRAIN_AUDIT_RETENTION_DAYS` cuts `audit_log`, so an edit older than the
-retention reads as a push and the file's text replaces it. Edits made before
+A server's audit retention cuts `audit_log`, so an edit older than the retention
+reads as a push and the file's text replaces it. Edits made before
 the change log recorded correlation ids read the same way.
 
 **The answer.** `PushStatusResponse` has `merges`, a `venue.PushMerges`, present
