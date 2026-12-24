@@ -172,4 +172,4 @@ search-replace and case-transform edit this way:
 
 ## The edit guard {#the-edit-guard}
 
-`scripts/editguard` type-checks every module. It reports each call that points a format writer at a file (`SetOutput(path string) error`) outside the format packages and the listed exceptions, with what each call writes. `make check-edit-writes` runs it in `make lint`, `make pre-push` and CI.
+`scripts/editguard` type-checks every module. It reports each call that points a format writer at a file (`SetOutput(path string) error`) outside the format packages and the listed exceptions, with what each call writes. It also reports each call that opens a document with a reader's own `Open`, where [`format.OpenDocument`](/contribute/formats) would settle the charset first. `make check-edit-writes` runs it in `make lint`, `make pre-push` and CI.

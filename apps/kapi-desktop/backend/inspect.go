@@ -14,6 +14,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/editor"
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -194,10 +195,10 @@ func (a *App) readPartsForInspect(ctx context.Context, pctx *project.ProjectCont
 	doc := &model.RawDocument{
 		URI:          path,
 		SourceLocale: model.LocaleID(sourceLang),
-		Encoding:     "UTF-8",
+		Encoding:     pctx.Encoding,
 		Reader:       io.NopCloser(bytes.NewReader(content)),
 	}
-	if err := reader.Open(ctx, doc); err != nil {
+	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		return nil, fmt.Errorf("open %q: %w", filepath.Base(path), err)
 	}
 

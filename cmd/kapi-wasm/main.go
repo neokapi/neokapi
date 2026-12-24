@@ -203,7 +203,7 @@ func run(filename string, input []byte, opts pseudoOpts) (runResult, error) {
 		Encoding:     "UTF-8",
 		Reader:       io.NopCloser(bytes.NewReader(input)),
 	}
-	if err := reader.Open(ctx, doc); err != nil {
+	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		reader.Close()
 		return runResult{}, fmt.Errorf("open %q: %w", filepath.Base(filename), err)
 	}

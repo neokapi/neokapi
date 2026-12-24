@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/neokapi/neokapi/core/format"
 	jsonformat "github.com/neokapi/neokapi/core/formats/json"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory/kmb"
@@ -122,7 +123,7 @@ func readCatalog(path string) (map[string][]model.Run, error) {
 	}
 	ctx := context.Background()
 	r := jsonformat.NewReader()
-	if err := r.Open(ctx, &model.RawDocument{URI: path, FormatID: "json", Reader: f}); err != nil {
+	if err := format.OpenDocument(ctx, r, &model.RawDocument{URI: path, FormatID: "json", Reader: f}); err != nil {
 		_ = f.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
