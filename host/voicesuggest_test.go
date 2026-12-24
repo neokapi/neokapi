@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/host/screens/screentypes"
 )
 
 // pulledLog is a project whose log holds what a team that used kapi 1.4.0 with
@@ -279,6 +280,15 @@ func TestRuleDecision_WriteShowsWhatWasSuggested(t *testing.T) {
 	assert.Contains(t, out.String(), `  Write use\u202e, not utilise.\n  Suggested by Ada`+"\n")
 	assert.Contains(t, out.String(), `  Seen in "docs/a\nb.md"`+"\n")
 	assert.Contains(t, out.String(), `  Suggested by claude\x1b[2K, twice, last on `)
+
+	// The listings a person decides from write the sentence the same way.
+	hidden := "Write use\u3164, not utilise."
+	var digest, found strings.Builder
+	writeDigestItem(&digest, screentypes.DigestItem{Sentence: hidden}, "")
+	writeSuggestLines(&found, []SuggestedFinding{{Outcome: SuggestFiled, Sentence: hidden}}, false)
+	for _, text := range []string{digest.String(), found.String(), RuleLine{Sentence: hidden}.text(false)} {
+		assert.Contains(t, text, `Write use\u3164, not utilise.`)
+	}
 }
 
 // Saying no leaves the voice as it is and asks nothing again.

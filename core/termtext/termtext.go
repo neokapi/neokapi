@@ -56,18 +56,6 @@ func Quoted(s string, limit int) string {
 	return strconv.Quote(Plain(s, limit))
 }
 
-// Shown returns s with each character a reader would not see written as a Go
-// escape: a control character as \x1b, a line break as \n, a bidirectional
-// override as \u202e, a zero-width space as \u200b. It is for text a person
-// reads before they accept it, which has to look like what it says, so it cuts
-// and removes nothing. Every space stays as it is, and so do the two joiners
-// that Persian, Indic scripts and emoji are written with.
-func Shown(s string) string {
-	return escaped(s, func(r rune) bool {
-		return printsOnLine(r) || unicode.Is(unicode.Zs, r) || r == '\u200c' || r == '\u200d'
-	})
-}
-
 // Path returns p as it is when every character in it prints, and otherwise in
 // double quotes with each character that does not print written as a Go
 // escape: a line break as \n, an escape as \x1b, a bidirectional override as
@@ -88,14 +76,12 @@ func printable(s string) bool {
 		return false
 	}
 	for _, r := range s {
-		if !printsOnLine(r) {
+		if r != ' ' && !strconv.IsPrint(r) {
 			return false
 		}
 	}
 	return true
 }
-
-func printsOnLine(r rune) bool { return r == ' ' || strconv.IsPrint(r) }
 
 // Error returns err's message as one line of text for a terminal. Each path
 // an operating-system error in err's chain names (an *fs.PathError or an
@@ -118,12 +104,12 @@ func Error(err error) string {
 	for _, p := range paths {
 		msg = strings.ReplaceAll(msg, p, Path(p))
 	}
-	return escaped(strings.NewReplacer("\n", " ", "\r", " ").Replace(msg), printsOnLine)
+	return escaped(msg)
 }
 
-// escaped returns s with every character that keep refuses as a Go escape,
-// without the quotes Path adds.
-func escaped(s string, keep func(rune) bool) string {
+// escaped returns s with each line break as a space and every other
+// character that does not print as a Go escape, without the quotes Path adds.
+func escaped(s string) string {
 	if printable(s) {
 		return s
 	}
@@ -133,7 +119,9 @@ func escaped(s string, keep func(rune) bool) string {
 		switch {
 		case r == utf8.RuneError && size == 1:
 			fmt.Fprintf(&b, `\x%02x`, s[i])
-		case keep(r):
+		case r == '\n' || r == '\r':
+			b.WriteByte(' ')
+		case r == ' ' || strconv.IsPrint(r):
 			b.WriteRune(r)
 		default:
 			q := strconv.QuoteRune(r)
