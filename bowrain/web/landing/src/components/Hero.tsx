@@ -1,4 +1,5 @@
 import { ArrowRight } from "lucide-react";
+import { t } from "@neokapi/i18n-react/runtime";
 import type { ReactNode } from "react";
 import { BowArc } from "./Logo";
 import { GITHUB_URL, KAPI_SITE_URL, SIGNUP_URL } from "../links";
@@ -101,7 +102,7 @@ export function Hero() {
               <Row
                 note={
                   <Note tone="finding" label="Finding">
-                    “Sign in”, not “Login”
+                    {t("“Sign in”, not “Login”")}
                   </Note>
                 }
               >
@@ -113,7 +114,7 @@ export function Hero() {
               <Row
                 note={
                   <Note tone="question" label="Question">
-                    “member” or “customer”?
+                    {t("“member” or “customer”?")}
                   </Note>
                 }
               >
@@ -125,7 +126,7 @@ export function Hero() {
               <Row
                 note={
                   <Note tone="ready" label="Norwegian">
-                    ready for review
+                    {t("ready for review")}
                   </Note>
                 }
               >
@@ -134,7 +135,7 @@ export function Hero() {
               <Row
                 note={
                   <Note tone="decision" label="Decided by Ada">
-                    “plan”, not “tier”
+                    {t("“plan”, not “tier”")}
                   </Note>
                 }
               >

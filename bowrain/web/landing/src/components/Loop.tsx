@@ -101,7 +101,7 @@ export function Loop() {
                 />
                 <div className="mt-4">
                   <Note tone="question" label="Note from the agent">
-                    “Login” here, “Sign in” in help/start.md and app/en.json
+                    {t("“Login” here, “Sign in” in help/start.md and app/en.json")}
                   </Note>
                 </div>
               </div>
@@ -133,9 +133,9 @@ export function Loop() {
                   </div>
                   <p className="mt-4 text-sm font-medium">Changes 3 sentences</p>
                   <div aria-hidden className="mt-4 flex gap-2">
-                    <FakeButton tone="plain">Drop</FakeButton>
-                    <FakeButton tone="plain">Edit</FakeButton>
-                    <FakeButton tone="main">Keep</FakeButton>
+                    <FakeButton tone="plain">{t("Drop")}</FakeButton>
+                    <FakeButton tone="plain">{t("Edit")}</FakeButton>
+                    <FakeButton tone="main">{t("Keep")}</FakeButton>
                   </div>
                 </div>
               </div>
@@ -166,7 +166,7 @@ export function Loop() {
               </ul>
               <div className="border-t border-border px-5 py-4 sm:px-7">
                 <Note tone="decision" label="Decided by Ada">
-                  for the docs, the app and the emails
+                  {t("for the docs, the app and the emails")}
                 </Note>
               </div>
             </Frame>
@@ -187,9 +187,9 @@ export function Loop() {
                   highlights={mark(TRANSLATED, "invoices", "Logg på", "Sign in", "warning", "nb")}
                 />
                 <div aria-hidden className="mt-5 flex max-w-sm gap-2">
-                  <FakeButton tone="plain">Reject</FakeButton>
-                  <FakeButton tone="plain">Edit</FakeButton>
-                  <FakeButton tone="main">Approve</FakeButton>
+                  <FakeButton tone="plain">{t("Reject")}</FakeButton>
+                  <FakeButton tone="plain">{t("Edit")}</FakeButton>
+                  <FakeButton tone="main">{t("Approve")}</FakeButton>
                 </div>
               </div>
             </Frame>
