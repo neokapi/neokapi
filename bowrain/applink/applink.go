@@ -61,6 +61,16 @@ func Voice(ws string) string { return in(Workspace(ws), "/context/voice/complian
 // workspace's own page.
 func Project(ws, project, stream string) string { return place(ws, "/content", project, stream) }
 
+// ToTranslate is a project's documents with a text that is not translated into
+// a language yet. With no language it is all of its documents.
+func ToTranslate(ws, project, stream, locale string) string {
+	link := Project(ws, project, stream)
+	if ws == "" || project == "" || locale == "" {
+		return link
+	}
+	return link + "&locale=" + url.QueryEscape(locale) + "&show=untranslated"
+}
+
 // Languages is the state of a project's languages on a stream.
 func Languages(ws, project, stream string) string {
 	return place(ws, "/content/languages", project, stream)

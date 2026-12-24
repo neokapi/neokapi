@@ -17,7 +17,7 @@ import { TEXTS_KEY } from "../queries";
  * `immediate` keys are read again with the frames that arrive together
  * (cheap, targeted queries: a single project's detail, task lists, member
  * lists). `debounced` keys are the heavier list and aggregate queries (the
- * workspace projects list, the translation dashboard), which wait until a
+ * workspace projects list, how the translations of a project stand), which wait until a
  * burst of events, such as the per-block frames of a sync, has passed.
  */
 export interface InvalidationPlan {
@@ -42,7 +42,8 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   const id = ev.projectId;
   // Project-scoped prefix: narrowed to one project when the event names it.
   const projectKey = id ? ["project", ws, id] : ["project", ws];
-  const dashboardKey = id ? ["translationDashboard", ws, id] : ["translationDashboard", ws];
+  // How the translations of a project stand: by language, and by document.
+  const figureKeys = ["translationDashboard", "documents"].map((k) => (id ? [k, ws, id] : [k, ws]));
   const plan: InvalidationPlan = { immediate: [], debounced: [] };
   const immediate = (...keys: unknown[][]) => plan.immediate.push(...keys);
   const debounced = (...keys: unknown[][]) => plan.debounced.push(...keys);
@@ -76,7 +77,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     // A draft that was asked for is not written yet.
     plan.sameTexts = t === "block.redraft_requested";
     immediate(projectKey);
-    debounced(dashboardKey);
+    debounced(...figureKeys);
     return plan;
   }
 
@@ -88,7 +89,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     immediate(["activities", ws], ["auditlog", ws]);
     if (ev.requestId) immediate(projectKey);
     else debounced(projectKey);
-    debounced(dashboardKey);
+    debounced(...figureKeys);
     return plan;
   }
 
@@ -103,21 +104,21 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   ) {
     plan.sameTexts = t.startsWith("quality.gate.");
     immediate(projectKey);
-    debounced(["projects", ws], dashboardKey, ["archived-projects", ws]);
+    debounced(["projects", ws], ...figureKeys, ["archived-projects", ws]);
     return plan;
   }
 
   // Item add/remove → project (item list) + list aggregates + dashboard.
   if (t.startsWith("item.") && t !== "item.converged") {
     immediate(projectKey);
-    debounced(["projects", ws], dashboardKey);
+    debounced(["projects", ws], ...figureKeys);
     return plan;
   }
 
   // Stream lifecycle → project (stream list lives on the project).
   if (t.startsWith("stream.")) {
     immediate(projectKey);
-    debounced(dashboardKey);
+    debounced(...figureKeys);
     return plan;
   }
 
@@ -153,7 +154,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   // Connector pull/push/sync → connectors + project content + items.
   if (t.startsWith("connector.")) {
     immediate(["connectors", ws], projectKey, ["activities", ws]);
-    debounced(["projects", ws], dashboardKey);
+    debounced(["projects", ws], ...figureKeys);
     return plan;
   }
 
@@ -166,7 +167,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   if (t === "convergence.stream.changed") {
     immediate(id ? ["convergenceRuns", ws, id] : ["convergenceRuns", ws], ["loopRollup", ws]);
     plan.sameTexts = ev.runState === "running";
-    debounced(projectKey, dashboardKey);
+    debounced(projectKey, ...figureKeys);
     return plan;
   }
 
@@ -184,7 +185,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     debounced(
       id ? ["convergenceRuns", ws, id] : ["convergenceRuns", ws],
       ["loopRollup", ws],
-      dashboardKey,
+      ...figureKeys,
     );
     return plan;
   }
@@ -197,7 +198,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     t.startsWith("source.review.")
   ) {
     immediate(["flows", ws], ["automation-runs", ws], projectKey);
-    debounced(dashboardKey);
+    debounced(...figureKeys);
     return plan;
   }
 

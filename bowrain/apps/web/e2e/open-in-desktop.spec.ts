@@ -118,7 +118,7 @@ test.describe("Open in Desktop", () => {
     await page.goto(`/${wsSlug}`);
     await expect(page.getByText("Desktop Test Project").first()).toBeVisible({ timeout: 10000 });
     await page.goto(`/${wsSlug}/content?project=${projectId}`);
-    await expect(page.getByTestId("file-drop-zone")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('[data-slot="documents"]')).toBeVisible({ timeout: 10000 });
 
     // Banner should still be hidden.
     await expect(page.getByTestId("open-in-desktop-banner")).not.toBeVisible();

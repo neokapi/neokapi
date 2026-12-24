@@ -1,6 +1,6 @@
 /**
  * Shared Storybook decorators that wire up the context providers
- * needed by higher-level components (TranslationEditor, ProjectView, etc.).
+ * needed by higher-level components (TranslationEditor, FilePreview, etc.).
  */
 
 import React from "react";

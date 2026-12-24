@@ -45,19 +45,13 @@ func (s *PostgresStore) NarrowItem(ctx context.Context, q platstore.ItemNarrowin
 	}
 	item := bind(q.ItemName)
 
-	// told is what was read of block b, by its id. The database looks an id up in
-	// an object, and would go through a list of them for every block.
-	told := func(read map[string]bool) (string, error) {
-		raw, err := json.Marshal(read)
-		return `(` + bind(string(raw)) + `::jsonb -> b.id)::boolean`, err
-	}
 	says := "TRUE"
 	if q.Only.Text != "" {
 		read, err := s.readForWords(ctx, q)
 		if err != nil {
 			return none, err
 		}
-		saidThere, err := told(read)
+		saidThere, err := told(bind, read, `b.id`)
 		if err != nil {
 			return none, err
 		}
@@ -70,18 +64,14 @@ func (s *PostgresStore) NarrowItem(ctx context.Context, q platstore.ItemNarrowin
 	}
 	join, untranslated, waiting, rejected := "", "FALSE", "FALSE", "FALSE"
 	if q.Locale != "" {
-		still, err := s.rejectedAsWritten(ctx, q)
-		if err != nil {
-			return none, err
-		}
-		stillRejected, err := told(still)
-		if err != nil {
-			return none, err
-		}
 		join = `LEFT JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.locale = ` + bind(q.Locale)
-		untranslated = `b.translatable AND COALESCE(jsonb_array_length(NULLIF(t.target_json->'runs', 'null'::jsonb)), 0) = 0`
-		waiting = `b.translatable AND NOT (` + untranslated + `) AND ` + pgUndecided
-		rejected = `b.translatable AND (COALESCE(` + stillRejected + `, FALSE) OR ` + pgRejected + `)`
+		untranslated = `b.translatable AND ` + pgUnwritten
+		waiting = `b.translatable AND ` + pgAwaits
+		rejectedNow, err := s.pgRejectedNow(ctx, bind, q.ProjectID, q.Stream, []string{q.Locale}, []string{q.ItemName})
+		if err != nil {
+			return none, err
+		}
+		rejected = `b.translatable AND ` + rejectedNow
 	}
 	keep := map[passage.Standing]string{
 		"": "x.says", passage.StandingUntranslated: "x.says AND x.untranslated",
@@ -150,28 +140,60 @@ func (s *PostgresStore) readForWords(ctx context.Context, q platstore.ItemNarrow
 	return out, rows.Err()
 }
 
-// rejectedAsWritten names the blocks of the item whose translation still has
-// the wording a reviewer rejected. The wording's revision is not in the
-// database, and the rejected translations are few.
-func (s *PostgresStore) rejectedAsWritten(ctx context.Context, q platstore.ItemNarrowing) (map[string]bool, error) {
+// told is what was read of a row, by the text expression that names the row.
+// The database looks a name up in an object, and would go through a list of
+// them for every row.
+func told(bind func(any) string, read map[string]bool, name string) (string, error) {
+	raw, err := json.Marshal(read)
+	return `(` + bind(string(raw)) + `::jsonb -> ` + name + `)::boolean`, err
+}
+
+// pgUnwritten says nobody has written translation t. It has no runs, or there
+// is no row.
+const pgUnwritten = `COALESCE(jsonb_array_length(NULLIF(t.target_json->'runs', 'null'::jsonb)), 0) = 0`
+
+// pgAwaits says translation t of block b waits for a reviewer, in a query over
+// the project ($1) and the stream ($2).
+var pgAwaits = `NOT (` + pgUnwritten + `) AND ` + pgUndecided
+
+// pgRejectedNow says a reviewer rejected translation t of block b, and it still
+// has that wording or waits for a new draft. It holds in a query over the
+// project ($1) and the stream ($2), for the locales and the items given, where
+// nil is every item.
+func (s *PostgresStore) pgRejectedNow(ctx context.Context, bind func(any) string, projectID, stream string, locales, items []string) (string, error) {
+	still, err := s.rejectedAsWritten(ctx, projectID, stream, locales, items)
+	if err != nil {
+		return "", err
+	}
+	asWritten, err := told(bind, still, `(b.id || ' ' || t.locale)`)
+	return `(COALESCE(` + asWritten + `, FALSE) OR ` + pgRejected + `)`, err
+}
+
+// rejectedAsWritten names, by the block's id and the locale, the translations
+// that still have the wording a reviewer rejected. The wording's revision is
+// not in the database, and the rejected translations are few.
+func (s *PostgresStore) rejectedAsWritten(ctx context.Context, projectID, stream string, locales, items []string) (map[string]bool, error) {
+	args, scope := []any{projectID, stream, locales}, ""
+	if items != nil {
+		args, scope = append(args, items), ` AND b.item_name = ANY($4)`
+	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.id, d.revision, t.target_json::text FROM unit_decisions d
+		`SELECT b.id, d.variant, d.revision, t.target_json::text FROM unit_decisions d
 		 JOIN blocks b ON b.project_id = d.project_id AND b.stream = d.stream AND b.item_id = d.item_id AND b.source_id = d.unit
 		 JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.locale = d.variant
-		 WHERE d.project_id = $1 AND d.stream = $2 AND d.variant = $3 AND d.review_state = 'rejected' AND b.item_name = $4`,
-		q.ProjectID, q.Stream, q.Locale, q.ItemName)
+		 WHERE d.project_id = $1 AND d.stream = $2 AND d.variant = ANY($3) AND d.review_state = 'rejected'`+scope, args...)
 	if err != nil {
-		return nil, fmt.Errorf("read the rejected translations of an item: %w", err)
+		return nil, fmt.Errorf("read the rejected translations as they are written: %w", err)
 	}
 	defer rows.Close()
 	out := map[string]bool{}
 	for rows.Next() {
-		var id, revision, target string
-		if err := rows.Scan(&id, &revision, &target); err != nil {
-			return nil, fmt.Errorf("scan a rejected translation of an item: %w", err)
+		var id, locale, revision, target string
+		if err := rows.Scan(&id, &locale, &revision, &target); err != nil {
+			return nil, fmt.Errorf("scan a rejected translation as it is written: %w", err)
 		}
-		if revision != "" && revision == TargetRevisionFromJSON(q.Locale, target) {
-			out[id] = true
+		if revision != "" && revision == TargetRevisionFromJSON(locale, target) {
+			out[id+" "+locale] = true
 		}
 	}
 	return out, rows.Err()

@@ -861,6 +861,26 @@ func (s *EventEmittingStore) NarrowItem(ctx context.Context, q store.ItemNarrowi
 	return n.NarrowItem(ctx, q)
 }
 
+var _ store.DocumentLister = (*EventEmittingStore)(nil)
+
+// ListDocuments forwards the optional DocumentLister capability.
+func (s *EventEmittingStore) ListDocuments(ctx context.Context, q store.DocumentQuery) (store.DocumentPage, error) {
+	l, err := capability[store.DocumentLister](s)
+	if err != nil {
+		return store.DocumentPage{}, err
+	}
+	return l.ListDocuments(ctx, q)
+}
+
+// CountStandings forwards the optional DocumentLister capability.
+func (s *EventEmittingStore) CountStandings(ctx context.Context, projectID, stream string, items, locales []string) (map[string]map[string]store.TranslationStandings, error) {
+	l, err := capability[store.DocumentLister](s)
+	if err != nil {
+		return nil, err
+	}
+	return l.CountStandings(ctx, projectID, stream, items, locales)
+}
+
 var _ store.CheckRedraftLedger = (*EventEmittingStore)(nil)
 
 // RecordCheckRedrafts forwards the optional CheckRedraftLedger capability.

@@ -29,9 +29,15 @@ describe("taskTarget", () => {
     }
   });
 
-  it("opens the project's languages for any other task", () => {
-    expect(taskTarget("acme", { type: "translate", project_id: "p-1", stream: "" })).toEqual({
-      to: "/$workspace/content/languages",
+  it("opens what there is to translate for any other task", () => {
+    const task = { type: "translate", project_id: "p-1", stream: "" } as const;
+    expect(taskTarget("acme", { ...task, data: { locale: "fr" } })).toEqual({
+      to: "/$workspace/content",
+      params: { workspace: "acme" },
+      search: { project: "p-1", locale: "fr", show: "untranslated" },
+    });
+    expect(taskTarget("acme", task)).toEqual({
+      to: "/$workspace/content",
       params: { workspace: "acme" },
       search: { project: "p-1" },
     });

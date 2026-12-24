@@ -17,7 +17,7 @@ import { TEXTS_KEY } from "../queries";
 
 describe("planInvalidations → query-key mapping", () => {
   const cases: Array<{ type: string; expectIncludes: string[] }> = [
-    { type: "block.updated", expectIncludes: ["project", "translationDashboard"] },
+    { type: "block.updated", expectIncludes: ["project", "translationDashboard", "documents"] },
     { type: "editor.block.updated", expectIncludes: ["project", "translationDashboard"] },
     { type: "project.updated", expectIncludes: ["projects", "project"] },
     { type: "collection.created", expectIncludes: ["projects", "project"] },
@@ -99,6 +99,7 @@ describe("planInvalidations → query-key mapping", () => {
     const plan = planInvalidations("acme", { type: "block.updated" });
     expect(plan.immediate).toContainEqual(["project", "acme"]);
     expect(plan.debounced).toContainEqual(["translationDashboard", "acme"]);
+    expect(plan.debounced).toContainEqual(["documents", "acme"]);
   });
 
   it("routes convergence events to the run + rollup keys, debounced", () => {
@@ -243,7 +244,7 @@ describe("createEventInvalidator (debounce)", () => {
     const client = new QueryClient();
     const [texts, detail] = [
       ["project", "acme", "p1", "main", TEXTS_KEY],
-      ["project", "acme", "p1", "main", "full"],
+      ["project", "acme", "p1", "main", "summary"],
     ];
     for (const key of [texts, detail]) client.setQueryData(key, 1);
     const inv = createEventInvalidator(client, "acme");

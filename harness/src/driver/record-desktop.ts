@@ -1417,8 +1417,8 @@ async function contextWalk(c: WalkCtx): Promise<void> {
 // (the bowrain sidebar uses testids, not aria-labels).
 
 /** Dismiss the web-only "Open in Desktop" banner if it's on screen. It renders
- *  at the top of every project view (ProjectView → OpenInDesktop) and would sit
- *  over the project header for the rest of a walk. */
+ *  at the top of a project's documents (DocumentsRoute → OpenInDesktop) and would sit
+ *  over the list for the rest of a walk. */
 async function dismissOpenInDesktop(page: Page): Promise<void> {
   const dismiss = page.getByTestId("dismiss-open-in-desktop");
   if (await dismiss.count()) {
@@ -1427,15 +1427,16 @@ async function dismissOpenInDesktop(page: Page): Promise<void> {
   }
 }
 
-/** Open a file from the project source view into the Translate workbench.
+/** Open the first document of the list in the Translate workbench.
  *
- *  A file on the source view opens in the preview sheet first (FilePreview:
- *  read the document, then choose a surface), and its Open in Translate button
- *  is the way into the workbench. Both arrivals are hard waits: a walk that
- *  stayed on the sheet, or never left the list, must fail the capture rather
- *  than film the wrong screen under the narration. */
+ *  A document's menu opens the preview sheet (FilePreview: read the document,
+ *  then choose a surface), and its Open in Translate button is the way into the
+ *  workbench. Both arrivals are hard waits: a walk that stayed on the sheet, or
+ *  never left the list, must fail the capture rather than film the wrong screen
+ *  under the narration. */
 async function openFileInTranslate(page: Page): Promise<void> {
-  await humanClick(page, page.locator('[data-testid^="open-file"]').first());
+  await humanClick(page, page.locator('[data-slot="document-actions"]').first());
+  await humanClick(page, page.getByRole("menuitem", { name: "Preview" }));
   await page.waitForSelector('[data-testid="file-preview"]', { timeout: 20_000 });
   await page.waitForTimeout(1200);
   await humanClick(page, page.getByTestId("file-preview-translate"));
@@ -1615,7 +1616,7 @@ async function bowrainGovernanceWalk(c: WalkCtx): Promise<void> {
 
 /**
  * Pick the first (or named) project from its card on Home, then open its
- * documents in Content, the only place `open-file` renders.
+ * documents in Content, the only place a `document` row renders.
  */
 async function openProjectSource(page: Page, name?: string): Promise<void> {
   const named = name
@@ -1626,7 +1627,7 @@ async function openProjectSource(page: Page, name?: string): Promise<void> {
   await page.waitForTimeout(1600);
   await dismissOpenInDesktop(page);
   await humanClick(page, page.getByTestId("nav-content"));
-  await page.waitForSelector('[data-testid^="open-file"]', { timeout: 20_000 }).catch(() => {});
+  await page.waitForSelector('[data-slot="document"]', { timeout: 20_000 }).catch(() => {});
   await page.waitForTimeout(1200);
 }
 
@@ -1875,7 +1876,7 @@ async function bowrainCollaborationWalk(c: WalkCtx): Promise<void> {
   } else {
     // No seed → land Alice on the first project's file via the dashboard.
     await openProjectSource(page);
-    const open = page.locator('[data-testid^="open-file"]').first();
+    const open = page.locator('[data-slot="document-open"]').first();
     if (await open.count()) await humanClick(page, open);
   }
   await page.waitForTimeout(1600);

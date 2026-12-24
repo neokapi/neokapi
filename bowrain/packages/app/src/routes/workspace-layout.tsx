@@ -38,7 +38,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { queueTotal } from "@neokapi/project-screens";
 import { useUIStore } from "../stores/ui-store";
 import { pageFromPath, pageTarget } from "./places";
-import { allProjects, inProject, useProjectScope } from "./project-scope";
+import { allProjects, inProject, usePickedSearch, useProjectScope } from "./project-scope";
 import { taskTarget } from "./task-target";
 import {
   activitiesQueryOptions,
@@ -235,15 +235,16 @@ export function WorkspaceLayout() {
     ? (fetchedProject ?? projects.find((p) => p.id === projectId))
     : undefined;
 
+  const pickedSearch = usePickedSearch();
   /** Opens a page of a place, on the picked project. */
   const openPage = useCallback(
     (to: Place, page?: string) =>
       void navigate({
         to: pageTarget(to, page),
         params: { workspace: ws },
-        search: inProject(projectId, stream),
+        search: pickedSearch,
       }),
-    [navigate, ws, projectId, stream],
+    [navigate, ws, pickedSearch],
   );
 
   /**

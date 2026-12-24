@@ -7,8 +7,8 @@ import { getTargetText } from "./blockStatus";
  * A KBF bundle records, per block, the component file its string was extracted
  * from. A published Storybook records, per story, the file the story was
  * written in. Neither points at the other, and neither needs to: the two files
- * sit side by side by convention (`CollectionRail.tsx` beside
- * `CollectionRail.stories.tsx`), so the basename joins them.
+ * sit side by side by convention (`CollectionSelect.tsx` beside
+ * `CollectionSelect.stories.tsx`), so the basename joins them.
  *
  * The join runs at read time, against the Storybook being displayed. A story
  * id written in at extraction would depend on the consuming Storybook's

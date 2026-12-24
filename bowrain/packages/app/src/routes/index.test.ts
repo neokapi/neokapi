@@ -63,13 +63,19 @@ describe("the places' pages", () => {
     },
   );
 
-  it("keeps the picked project's collection beside it", () => {
+  it("keeps what the documents are narrowed to beside the picked project", () => {
+    const search = {
+      project: "proj-1",
+      collection: "docs",
+      locale: "nb",
+      show: "waiting",
+    } as const;
     const { href } = newRouter().buildLocation({
-      to: "/$workspace/content/languages",
+      to: "/$workspace/content",
       params: { workspace: "acme" },
-      search: { project: "proj-1", stream: "main", collection: "docs" },
+      search,
     });
-    expect(opens(href).search).toMatchObject({ project: "proj-1", collection: "docs" });
+    expect(opens(href).search).toMatchObject(search);
   });
 
   it("opens Review on an item, and on a part of the queue", () => {
@@ -150,6 +156,11 @@ describe("addresses linked from outside", () => {
       "/acme/content/languages?project=proj-1&stream=spring",
     ],
     [
+      "a notification of an earlier server: a language of a project",
+      "/acme/content/languages?project=proj-1&locale=zh-Hant",
+      "/acme/content?project=proj-1&locale=zh-Hant",
+    ],
+    [
       "a notification about the voice scores",
       "/acme/context/dashboard",
       "/acme/context/voice/compliance",
@@ -207,6 +218,16 @@ describe("addresses linked from outside", () => {
   });
 
   const kept: [sender: string, address: string, route: string][] = [
+    [
+      "a notification about a translation task",
+      "/acme/content?project=proj-1&locale=nb&show=untranslated",
+      "/$workspace/content",
+    ],
+    [
+      "a notification that a language may not ship",
+      "/acme/content/languages?project=proj-1&stream=spring",
+      "/$workspace/content/languages",
+    ],
     ["the welcome email", "/acme", "/$workspace/"],
     ["task emails, notifications and kapi push", "/acme/tasks", "/$workspace/tasks"],
     [

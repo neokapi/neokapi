@@ -427,7 +427,8 @@ const WEB_SHOTS: WebShot[] = [
       await c.page.locator('[data-testid^="project-card"]', { hasText: "Company Website" }).first().click();
       await dismissDesktopPrompt(c.page);
       await c.page.getByTestId("nav-content").click();
-      await c.page.locator('[data-testid^="open-file"]').first().click();
+      await c.page.locator('[data-slot="document-actions"]').first().click();
+      await c.page.getByRole("menuitem", { name: "Preview" }).click();
       await c.page.waitForSelector('[data-testid="file-preview"]', { timeout: 20_000 });
       await c.page.getByTestId("file-preview-translate").click();
       await c.page.waitForSelector('[data-testid="view-switcher"]', { timeout: 30_000 });

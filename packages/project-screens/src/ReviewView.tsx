@@ -87,6 +87,8 @@ export interface ReviewViewProps {
   onFilter: (next: QueueFilter) => void;
   /** A filter of the host's own, after the language. */
   moreFilters?: ReactNode;
+  /** Opens the choice of the languages the reader reviews. */
+  onFollow?: () => void;
   /** What else the queue is narrowed to. */
   scopes?: readonly QueueScope[];
   /** Clears the filter and every scope. */
@@ -125,6 +127,7 @@ export function ReviewView({
   filter,
   onFilter,
   moreFilters,
+  onFollow,
   scopes = [],
   onShowAll,
   selected,
@@ -204,6 +207,7 @@ export function ReviewView({
               lanes={counts.languages.map((l) => ({ language: l.locale, pending: l.waiting }))}
               allowAll
               allPending={counts.languages.reduce((n, l) => n + l.waiting, 0)}
+              onFollow={onFollow}
               onChange={(l) => onFilter({ ...filter, locale: l === ALL_LANGUAGES ? undefined : l })}
             />
           )}
