@@ -471,8 +471,9 @@ describe("GithubSetupRoute starter prompt", () => {
 
     fireEvent.click(open);
     expect(router.navigate).toHaveBeenCalledWith({
-      to: "/$workspace/p/$projectId/s/$stream",
-      params: { workspace: "ada", projectId: "p-9", stream: "main" },
+      to: "/$workspace/content",
+      params: { workspace: "ada" },
+      search: { project: "p-9" },
     });
   });
 

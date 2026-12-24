@@ -94,7 +94,7 @@ function storyKindLabel(kind: ConceptStoryKind): string {
     case "comment":
       return t("Comment", "concept story kind");
     case "changeset":
-      return t("Change-set", "concept story kind");
+      return t("Change", "concept story kind");
     default:
       return kind;
   }

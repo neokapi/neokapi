@@ -16,8 +16,7 @@ import { useEditorSurfaceNav } from "./useEditorSurfaceNav";
 /**
  * ReviewRoute is the block-level translation review surface — a sibling of the
  * translate route, scoped to the same file. It lists blocks by status, runs the checks,
- * and supports bulk review actions. Brand-rule promotion stays in
- * /context/voice/review.
+ * and supports bulk review actions.
  */
 export function ReviewRoute() {
   const navigate = useNavigate();

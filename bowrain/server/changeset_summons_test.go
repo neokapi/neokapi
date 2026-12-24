@@ -278,7 +278,7 @@ func TestChangeSetReviewPath(t *testing.T) {
 	// test whose failure is forty pages of unrelated TSX is one people learn to
 	// scroll past. Reduce to a bool first so the failure is the sentence.
 	table := string(src)
-	assert.True(t, strings.Contains(table, `path: "changes/$id"`),
+	assert.True(t, strings.Contains(table, `path: "context/changes/$id"`),
 		"%s no longer declares path: \"changes/$id\" — the summons links /<ws>/context/changes/<id>, so that link now 404s for every reviewer it reaches", routes)
 	assert.False(t, strings.Contains(table, `path: "changesets/$id"`),
 		"%s declares path: \"changesets/$id\" — the route the summons wrongly used before; if it is back, changeSetReviewPath must be revisited", routes)

@@ -758,8 +758,8 @@ ci-frontend: ## Mirror the CI `frontend` job: check/test/build the bowrain web f
 	cd bowrain/packages/ui && vp run typecheck:stories
 	cd bowrain/packages/ui && vp test
 	# packages/app holds the routing every surface depends on. Without its
-	# suite here, a broken viewFromPath stops the sidebar highlighting on
-	# /terms and no job notices.
+	# suite here, a broken pageFromPath leaves the shell with no open place
+	# and no job notices.
 	cd bowrain/packages/app && vp check
 	cd bowrain/packages/app && vp test
 	cd bowrain/apps/web && vp check

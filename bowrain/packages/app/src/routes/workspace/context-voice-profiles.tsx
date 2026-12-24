@@ -60,8 +60,9 @@ export function ContextVoiceProfilesRoute() {
   const handleReview = useCallback(
     (profileId: string) => {
       void navigate({
-        to: "/$workspace/context/voice/review/$profileId",
-        params: { workspace: workspace ?? "", profileId },
+        to: "/$workspace/review/voice-rules",
+        params: { workspace: workspace ?? "" },
+        search: { profile: profileId },
       });
     },
     [navigate, workspace],
@@ -92,6 +93,18 @@ export function ContextVoiceProfilesRoute() {
         // CTA; the local lane (kapi Agent Skill) is always available.
         onScanVoice={contextScanAvailable ? handleScanVoice : undefined}
         onLocalLane={handleLocalLane}
+        onOpenApplies={() =>
+          void navigate({
+            to: "/$workspace/context/voice/applies",
+            params: { workspace: workspace ?? "" },
+          })
+        }
+        onOpenCompliance={() =>
+          void navigate({
+            to: "/$workspace/context/voice/compliance",
+            params: { workspace: workspace ?? "" },
+          })
+        }
       />
     </PageContainer>
   );

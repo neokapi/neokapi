@@ -1,8 +1,9 @@
 import { useCallback, useEffect } from "react";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { PageContainer, PinnedSection, useWorkspace } from "@neokapi/ui";
 import type { PinnedCollection, RelationSubject } from "@neokapi/context-explorer";
 import { refString } from "@neokapi/context-explorer";
+import { inProject, useProjectScope } from "../project-scope";
 
 /**
  * A project's pinned collections, shared with its team. The collection in the
@@ -10,10 +11,11 @@ import { refString } from "@neokapi/context-explorer";
  * page in the explorer.
  */
 export function ProjectPinnedRoute() {
-  const { projectId = "", stream = "main" } = useParams({ strict: false });
+  const { projectId = "", stream } = useProjectScope();
   const search = useSearch({ strict: false }) as { collection?: string };
   const { activeWorkspace } = useWorkspace();
   const navigate = useNavigate();
+  const router = useRouter();
   const ws = activeWorkspace?.slug ?? "";
 
   useEffect(() => {
@@ -35,25 +37,29 @@ export function ProjectPinnedRoute() {
       void navigate({
         to: "/$workspace/context/explorer",
         params: { workspace: ws },
-        search: { project: projectId, stream, view: "focus", node: refString(ref) },
+        search: { ...inProject(projectId, stream), view: "focus", node: refString(ref) },
       }),
     [navigate, ws, projectId, stream],
   );
 
   const linkOf = useCallback(
     (c: PinnedCollection) => {
-      const path = `/${ws}/p/${encodeURIComponent(projectId)}/s/${encodeURIComponent(stream)}/pinned`;
-      return `${window.location.origin}${path}?collection=${encodeURIComponent(c.id)}`;
+      const { href } = router.buildLocation({
+        to: "/$workspace/context/explorer/pinned",
+        params: { workspace: ws },
+        search: { ...inProject(projectId, stream), collection: c.id },
+      });
+      return `${window.location.origin}${href}`;
     },
-    [ws, projectId, stream],
+    [router, ws, projectId, stream],
   );
 
   const onStartReview = useCallback(
     (c: PinnedCollection) =>
       void navigate({
-        to: "/$workspace/p/$projectId/s/$stream/review",
-        params: { workspace: ws, projectId, stream },
-        search: { pinned: c.id },
+        to: "/$workspace/review",
+        params: { workspace: ws },
+        search: { ...inProject(projectId, stream), pinned: c.id },
       }),
     [navigate, ws, projectId, stream],
   );

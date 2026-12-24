@@ -6,7 +6,7 @@
 // dimension not pinned is free, so a surface that forgets to declare one gets a
 // movable dimension rather than a silently frozen view.
 
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { LADDER, FILTERS, contextAddress, withDimension } from "./scope";
 import type { Dimension, LadderRung, ScopeTuple } from "./scope";
@@ -26,6 +26,8 @@ export interface ScopeContextValue {
   pinned: Dimension[];
   /** Dimensions the reader may move. */
   free: Dimension[];
+  /** Free dimensions the page around the explorer has a control for. */
+  outside: Dimension[];
   /** The tuple's `context://` address. */
   address: string;
   ladder: LadderRung[];
@@ -41,7 +43,16 @@ export interface ScopeProviderProps {
    * Bowrain pins nothing.
    */
   pinned?: Dimension[];
-  /** The tuple to start at. Pinned dimensions must carry their values here. */
+  /**
+   * Free dimensions that a control outside the explorer moves, such as the
+   * project picker over Bowrain's pages. The filter bar draws no second control
+   * for them; a breadcrumb or a row still moves them.
+   */
+  outside?: Dimension[];
+  /**
+   * The tuple to start at, and to move to when it changes. Pinned dimensions
+   * must carry their values here.
+   */
   scope: ScopeTuple;
   /** Called whenever the tuple moves, for surfaces that mirror it into a URL. */
   onScopeChange?: (next: ScopeTuple) => void;
@@ -51,11 +62,16 @@ export interface ScopeProviderProps {
 export function ScopeProvider({
   source,
   pinned = [],
+  outside = [],
   scope: initial,
   onScopeChange,
   children,
 }: ScopeProviderProps) {
   const [scope, setScopeState] = useState<ScopeTuple>(initial);
+  // A mount that passes the same values under a new identity moves nothing, so
+  // a move the reader made inside stays.
+  const given = [...LADDER, ...FILTERS].map((d) => initial[d] ?? "").join("\n");
+  useEffect(() => setScopeState(initial), [given]);
 
   const free = useMemo(
     () => [...LADDER, ...FILTERS].filter((d) => !pinned.includes(d)),
@@ -108,10 +124,11 @@ export function ScopeProvider({
       capabilities,
       pinned,
       free: capabilities.free,
+      outside,
       address: contextAddress(scope, capabilities.free),
       ladder: ladderOf(scope, capabilities.free),
     }),
-    [scope, setDimension, setScope, source, capabilities, pinned.join(",")],
+    [scope, setDimension, setScope, source, capabilities, pinned.join(","), outside.join(",")],
   );
 
   return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;

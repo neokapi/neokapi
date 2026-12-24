@@ -95,7 +95,7 @@ export function VoiceDashboardView({
     {
       id: "concepts",
       value: conceptCounts?.total ?? 0,
-      label: t("{count, plural, one {concept} other {concepts}}", "a count on the dashboard", {
+      label: t("{count, plural, one {term} other {terms}}", "a count on the dashboard", {
         count: conceptCounts?.total ?? 0,
       }),
       onClick: onViewConcepts,
@@ -120,7 +120,7 @@ export function VoiceDashboardView({
       }),
       tone: needsYou > 0 ? "warning" : "muted",
       hint: t(
-        "Change-sets in review or approved and waiting to merge, and phrasings your team corrected to more than one form.",
+        "Changes in review or approved and waiting to merge, and phrasings your team corrected to more than one form.",
       ),
     },
     {
@@ -149,8 +149,8 @@ export function VoiceDashboardView({
 
   return (
     <ContextHub
-      title="Dashboard"
-      description="What your workspace's context holds, and what waits for a decision."
+      title="Compliance"
+      description="How closely your content keeps to its voice, and what waits for a decision."
       actions={
         onViewActivity && (
           <Button

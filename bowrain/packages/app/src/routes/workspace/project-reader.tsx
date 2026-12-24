@@ -37,8 +37,8 @@ export function ProjectReaderPage({
         focusBlockID={block}
         navigate={navigate}
         canNavigate={bowrainOpens}
-        onBack={() => navigate({ kind: "overview" })}
-        backLabel={t("Overview")}
+        onBack={() => navigate({ kind: "blocks" })}
+        backLabel={t("Documents")}
         onOpenProposal={() => setProposals(true)}
       />
       {proposals && (

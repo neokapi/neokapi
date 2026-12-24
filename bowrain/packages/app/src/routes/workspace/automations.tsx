@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useParams, useRouteContext } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
 import { Card, AutomationsPage, AutomationRunsPage, PageContainer } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
+import { useProjectScope } from "../project-scope";
 import { ProjectFlowsEditor } from "../../flows";
 import { usePlatform } from "../../platform";
 
@@ -21,7 +22,7 @@ const TABS: { id: Tab; label: string }[] = [
  *    connector-agnostic flow definitions that rules reference.
  */
 export function AutomationsRoute() {
-  const { projectId } = useParams({ strict: false });
+  const { projectId } = useProjectScope();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const platform = usePlatform();
   const [tab, setTab] = useState<Tab>("runs");

@@ -50,7 +50,7 @@ export function ChangeDetailView({ changesetId, onBack, onOpenChangeset }: Chang
       <ContextHub title="Change" width="wide">
         <EmptyState
           title="Change not found"
-          description="This change-set may have been abandoned or removed."
+          description="This change may have been abandoned or removed."
           action={
             <Button size="sm" variant="outline" onClick={onBack}>
               <ArrowLeft />

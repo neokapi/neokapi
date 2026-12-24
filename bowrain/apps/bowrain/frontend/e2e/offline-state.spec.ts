@@ -51,7 +51,7 @@ async function setupConnected(page: any) {
   await page.goto("/");
   await page
     .getByTestId("empty-projects")
-    .or(page.getByTestId("nav-translate"))
+    .or(page.getByTestId("nav-home"))
     .first()
     .waitFor({ state: "visible", timeout: 10000 });
 }

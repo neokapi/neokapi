@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
+import { useNavigate, useParams, useRouteContext, useSearch } from "@tanstack/react-router";
 import {
   CandidateReview,
   BlastRadiusSummary,
@@ -14,32 +14,33 @@ import {
   useRejectVoiceRule,
   useEvaluateVoiceRule,
   useVoiceDrift,
-  useVoiceProfile,
-  useProjects,
+  useVoiceProfiles,
   useUserDisplayNames,
   PageHeader,
   PageContainer,
 } from "@neokapi/ui";
 import type { CandidateRule, BlastRadius, DriftResult } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
+import { useProjectScope } from "../project-scope";
 
 /**
- * ContextReviewRoute is the correction-learning loop's review surface: the
- * rules a team's repeated corrections suggest for a voice profile, as a list
- * and a detail pane. Promote writes a rule into the workspace's terms as a
- * versioned check, Reject stops it surfacing again. Choose a project in the
- * header to preview a rule's blast radius over that project's content and to
- * see whether its compliance is drifting (AD-019).
+ * The correction-learning loop's review surface: the rules a team's repeated
+ * corrections suggest for a voice profile, as a list and a detail pane. Keeping
+ * one writes it into the workspace's terms as a versioned check, rejecting one
+ * stops it surfacing again. `?profile=` names the voice profile; without it the
+ * page opens on the first. With a project picked, a rule can be measured over
+ * that project's content, and the header says when its compliance is drifting.
  */
 export function ContextReviewRoute() {
   const navigate = useNavigate();
   const { activeWorkspace, user } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
-  const { workspace, profileId } = useParams({ strict: false });
-  const pid = profileId ?? "";
+  const { workspace } = useParams({ strict: false });
+  const { profile: named } = useSearch({ strict: false }) as { profile?: string };
+  const { projectId = "" } = useProjectScope();
+  const { data: profiles, isLoading: profilesLoading } = useVoiceProfiles();
+  const profile = profiles?.find((p) => p.id === named) ?? profiles?.[0];
+  const pid = profile?.id ?? "";
 
-  const { data: profile } = useVoiceProfile(pid);
-  const { data: projects = [] } = useProjects();
-  const [projectId, setProjectId] = useState("");
   // Decided rules are part of the list, in closed groups, so who decided what
   // stays one click away.
   const { data: candidates, isLoading, error } = useVoiceCandidates(pid, { all: true });
@@ -54,9 +55,9 @@ export function ContextReviewRoute() {
 
   useEffect(() => {
     if (activeWorkspace) {
-      document.title = `Review rules · ${profile?.name ?? "Voice"} · ${activeWorkspace.name} · Bowrain`;
+      document.title = `Voice rules · Review · ${activeWorkspace.name} · Bowrain`;
     }
-  }, [activeWorkspace, profile?.name]);
+  }, [activeWorkspace]);
 
   const onPromote = useCallback(
     (c: CandidateRule, replacement?: string) => {
@@ -106,20 +107,26 @@ export function ContextReviewRoute() {
     <PageContainer width="full" className="gap-4 px-6 py-5">
       <PageHeader
         className="mb-0"
-        eyebrow={profile?.name}
-        title="Review suggested rules"
+        title="Voice rules"
         actions={
           <>
             {projectId && drift?.drifted ? <DriftChip drift={drift} /> : null}
-            <label className="flex items-center gap-2 text-sm">
-              <span className="text-[11px] text-muted-foreground">Evaluate against</span>
+            <label className={pid ? "flex items-center gap-2 text-sm" : "hidden"}>
+              <span className="text-[11px] text-muted-foreground">Voice profile</span>
               <select
-                value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
+                value={pid}
+                data-testid="voice-rules-profile"
+                onChange={(e) =>
+                  void navigate({
+                    to: "/$workspace/review/voice-rules",
+                    params: { workspace: workspace ?? "" },
+                    search: { profile: e.target.value },
+                    replace: true,
+                  })
+                }
                 className="rounded-md border bg-background px-2 py-1 text-sm"
               >
-                <option value="">a project…</option>
-                {projects.map((p) => (
+                {profiles?.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
@@ -132,8 +139,9 @@ export function ContextReviewRoute() {
 
       <CandidateReview
         className="min-h-0 flex-1"
-        candidates={candidates ?? null}
-        loading={isLoading}
+        // A workspace with no voice profile has no suggested rule either.
+        candidates={pid || profilesLoading ? (candidates ?? null) : []}
+        loading={isLoading || profilesLoading}
         error={error}
         busyTerm={busyTerm}
         failed={failed}
@@ -142,7 +150,7 @@ export function ContextReviewRoute() {
         onEvaluate={projectId ? onEvaluate : undefined}
         onOpenConcept={(cid) =>
           void navigate({
-            to: "/$workspace/context/concepts/$cid",
+            to: "/$workspace/context/terms/$cid",
             params: { workspace: workspace ?? "", cid },
           })
         }
@@ -153,7 +161,7 @@ export function ContextReviewRoute() {
       <Dialog open={preview !== null} onOpenChange={(open) => !open && setPreview(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Blast radius: promoting &ldquo;{preview?.term}&rdquo;</DialogTitle>
+            <DialogTitle>If you keep &ldquo;{preview?.term}&rdquo;</DialogTitle>
           </DialogHeader>
           {preview ? <BlastRadiusSummary radius={preview.radius} /> : null}
         </DialogContent>

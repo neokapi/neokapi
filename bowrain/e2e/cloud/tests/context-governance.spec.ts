@@ -108,8 +108,8 @@ test.describe("Context governance", () => {
     expect(point, "the push declared a point on the channel axis").toBeTruthy();
     expect(point!.voice?.name).toBe("Acme support voice");
 
-    await page.goto(`/${wsSlug}/context/profiles`);
-    await expect(page.getByRole("heading", { name: "Profiles" })).toBeVisible({ timeout: 30_000 });
+    await page.goto(`/${wsSlug}/context/voice/applies`);
+    await expect(page.getByRole("heading", { name: "Where it applies" })).toBeVisible({ timeout: 30_000 });
 
     // The workspace's own point is labelled Brand, and each declared point
     // carries its conventional name.
@@ -136,7 +136,7 @@ test.describe("Context governance", () => {
     expect(raised.status).toBe("proposed");
     expect(raised.evidence).toBeTruthy();
 
-    await page.goto(`/${wsSlug}/context/profiles`);
+    await page.goto(`/${wsSlug}/context/voice/applies`);
     const panel = page.getByTestId("channel-proposals");
     await expect(panel).toBeVisible({ timeout: 30_000 });
     await expect(panel.getByText("help", { exact: true })).toBeVisible();

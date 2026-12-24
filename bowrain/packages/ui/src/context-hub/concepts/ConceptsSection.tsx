@@ -148,10 +148,10 @@ export function ConceptsSection({
   const header = (
     <PageHeader
       className="mb-0 shrink-0"
-      title="Concepts"
+      title="Terms"
       subtitle={
         workspaceTotal !== undefined
-          ? t("{count, plural, one {# concept} other {# concepts}}", { count: workspaceTotal })
+          ? t("{count, plural, one {# term} other {# terms}}", { count: workspaceTotal })
           : undefined
       }
     />
@@ -159,7 +159,7 @@ export function ConceptsSection({
 
   let body: React.ReactNode;
   if (list.error && !list.data) {
-    body = <ErrorNotice error={list.error} title={t("The concepts could not be read")} />;
+    body = <ErrorNotice error={list.error} title={t("The terms could not be read")} />;
   } else if (list.isLoading || !ws) {
     body = <LoadingSpinner />;
   } else if (concepts.length === 0 && !filtered) {
@@ -188,8 +188,8 @@ export function ConceptsSection({
                     ?.focus();
                 }
               }}
-              placeholder={t("Search concepts")}
-              aria-label={t("Search concepts")}
+              placeholder={t("Search terms")}
+              aria-label={t("Search terms")}
               data-testid="concept-search"
               className="h-8 pl-8 text-sm"
             />
@@ -242,13 +242,13 @@ export function ConceptsSection({
         </div>
         {concepts.length === 0 ? (
           <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-            No concept matches this search.
+            No term matches this search.
           </p>
         ) : (
           <ListDetailList
             selectedId={selectedId}
             onSelect={select}
-            aria-label={t("Concepts")}
+            aria-label={t("Terms")}
             data-testid="concept-list"
             className="pt-0"
           >
@@ -292,9 +292,9 @@ export function ConceptsSection({
               />
             ) : (
               <ListDetailEmpty
-                title={t("Choose a concept to see it here")}
+                title={t("Choose a term to see it here")}
                 description={t(
-                  "Its terms in every language, what it replaces, and where it came from.",
+                  "Its form in every language, what it replaces, and where it came from.",
                 )}
               />
             )
@@ -349,7 +349,7 @@ function ConceptRow({ concept: info, naming }: { concept: ConceptInfo; naming: C
 }
 
 /**
- * The two empty Concepts pages, which mean opposite things. With nothing
+ * The two empty Terms pages, which mean opposite things. With nothing
  * waiting, the workspace has no terms yet and the next move is to push some.
  * With a change-set in review, the terms exist and are one approval away.
  */
@@ -359,11 +359,11 @@ function ConceptsZeroState({ pendingCount }: { pendingCount: number }) {
     <EmptyState
       className={cn("mx-auto w-full max-w-md")}
       icon={waiting ? <Shield className="mx-auto size-5" /> : <Layers className="mx-auto size-5" />}
-      title={waiting ? t("Every concept here is waiting on a review") : t("No concepts yet")}
+      title={waiting ? t("Every term here is waiting on a review") : t("No terms yet")}
       description={
         waiting
-          ? t("Proposed concepts join this list once their change is approved.")
-          : t("Concepts arrive when you push terms from a project with kapi push.")
+          ? t("Proposed terms join this list once their change is approved.")
+          : t("Terms arrive when you push them from a project with kapi push.")
       }
     />
   );

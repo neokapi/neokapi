@@ -64,11 +64,11 @@ test.describe("Blank-workspace onboarding", () => {
     await expect(prompt).toContainText(BASE_URL);
   });
 
-  test("/context lands on Profiles and offers both onboarding lanes", async ({ page }) => {
+  test("/context lands on Explore and offers both onboarding lanes", async ({ page }) => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}/context`);
 
-    await expect(page).toHaveURL(new RegExp(`/${wsSlug}/context/profiles`), { timeout: 15000 });
+    await expect(page).toHaveURL(new RegExp(`/${wsSlug}/context/explorer`), { timeout: 15000 });
 
     const lanes = page.getByTestId("context-onboarding");
     await expect(lanes).toBeVisible({ timeout: 15000 });
@@ -85,7 +85,7 @@ test.describe("Blank-workspace onboarding", () => {
 
   test("the hosted lane opens the scan intake", async ({ page }) => {
     await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/context/profiles`);
+    await page.goto(`/${wsSlug}/context/explorer`);
 
     await page.getByTestId("context-onboarding-scan-btn").click();
 
@@ -95,7 +95,7 @@ test.describe("Blank-workspace onboarding", () => {
   test("the copy button puts the prompt on the clipboard", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/context/profiles`);
+    await page.goto(`/${wsSlug}/context/explorer`);
 
     await expect(page.getByTestId("context-onboarding")).toBeVisible({
       timeout: 15000,

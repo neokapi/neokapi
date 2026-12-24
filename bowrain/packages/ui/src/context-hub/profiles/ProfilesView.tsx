@@ -30,7 +30,7 @@ export function ProfilesView({ onOpenProfile, onScanVoice, serverUrl }: Profiles
 
   if (error) {
     return (
-      <ContextHub title="Profiles" width="wide">
+      <ContextHub title="Where it applies" width="wide">
         <EmptyState
           icon={<Layers />}
           title="Profiles could not be loaded"
@@ -55,8 +55,8 @@ export function ProfilesView({ onOpenProfile, onScanVoice, serverUrl }: Profiles
 
   return (
     <ContextHub
-      title="Profiles"
-      description="Every point your content sits at, and what governs it."
+      title="Where it applies"
+      description="Each part of your content, and the voice and terms that apply to it."
       width="wide"
       actions={
         onScanVoice && (
@@ -135,7 +135,7 @@ export function ProfilesView({ onOpenProfile, onScanVoice, serverUrl }: Profiles
 /** The loading shape of the profile grid. */
 export function ProfilesSkeleton() {
   return (
-    <ContextHub title="Profiles" width="wide">
+    <ContextHub title="Where it applies" width="wide">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-44 w-full rounded-xl" />

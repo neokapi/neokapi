@@ -1,9 +1,10 @@
 // Where the project screens lead in the web app: each ScreenTarget the app
-// opens, as one of the project's routes.
+// opens, as an address on the project.
 
 import { useCallback } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { ScreenTarget } from "@neokapi/project-screens";
+import { inProject } from "../project-scope";
 import type { ScreensScope } from "./project-screens-port";
 
 /** Opens a target the web app opens (bowrainOpens), and ignores any other. */
@@ -12,30 +13,31 @@ export function useScreenNavigate(scope: ScreensScope): (target: ScreenTarget) =
   const { ws, projectId, stream } = scope;
   return useCallback(
     (target: ScreenTarget) => {
-      const params = { workspace: ws, projectId, stream };
+      const params = { workspace: ws };
+      const search = inProject(projectId, stream);
       switch (target.kind) {
         case "overview":
-          void navigate({ to: "/$workspace/p/$projectId/s/$stream/overview", params });
+          void navigate({ to: "/$workspace", params, search });
           return;
         case "reader":
           void navigate({
             to: "/$workspace/p/$projectId/s/$stream/read/$",
-            params: { ...params, _splat: target.path },
+            params: { ...params, projectId, stream, _splat: target.path },
             search: target.block ? { block: target.block } : {},
           });
           return;
         case "rules":
           void navigate({
-            to: "/$workspace/p/$projectId/s/$stream/rules",
+            to: "/$workspace/review/suggestions",
             params,
-            search: target.row ? { row: target.row } : {},
+            search: { ...search, row: target.row },
           });
           return;
         case "kept":
-          void navigate({ to: "/$workspace/p/$projectId/s/$stream/rules", params, search: {} });
+          void navigate({ to: "/$workspace/context/rules", params, search });
           return;
         case "blocks":
-          void navigate({ to: "/$workspace/p/$projectId/s/$stream/source", params });
+          void navigate({ to: "/$workspace/content", params, search });
           return;
       }
     },

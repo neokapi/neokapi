@@ -2,7 +2,7 @@
 // over the server's REST routes.
 
 import { useEffect } from "react";
-import { useParams, useRouteContext } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useApi } from "@neokapi/ui";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@neokapi/project-screens";
 import type { WorkspaceRouteContext } from "..";
 import { projectQueryOptions } from "../../queries";
+import { useProjectScope } from "../project-scope";
 import { bowrainOpens, useProjectScreensPort } from "./project-screens-port";
 import { useScreenNavigate } from "./project-screens-nav";
 import { ReviewPlanPanel } from "./review-plan-panel";
@@ -35,7 +36,7 @@ export function ProjectOverviewPage({ port, projectName, navigate }: ProjectOver
 }
 
 export function ProjectOverviewRoute() {
-  const { projectId = "", stream = "main" } = useParams({ strict: false });
+  const { projectId = "", stream } = useProjectScope();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const ws = activeWorkspace.slug;
   const api = useApi();

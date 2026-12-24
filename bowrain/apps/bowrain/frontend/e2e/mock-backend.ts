@@ -652,7 +652,7 @@ export async function skipConnectionScreen(page: Page) {
   // fortnight red after the dashboard hero was reworded (#1363).
   await page
     .getByTestId("empty-projects")
-    .or(page.getByTestId("nav-translate"))
+    .or(page.getByTestId("nav-home"))
     .first()
     .waitFor({ state: "visible", timeout: 10000 });
 }
@@ -674,7 +674,7 @@ export async function setupLocalApp(page: Page) {
   // fortnight red after the dashboard hero was reworded (#1363).
   await page
     .getByTestId("empty-projects")
-    .or(page.getByTestId("nav-translate"))
+    .or(page.getByTestId("nav-home"))
     .first()
     .waitFor({ state: "visible", timeout: 10000 });
   // Launch is the path that rotted last time — getConfig and getCurrentUser are
@@ -705,27 +705,15 @@ export async function assertNoUnhandledRoutes(page: Page) {
 }
 
 /**
- * Opens the project's source view — its collections, the files inside them and
- * its streams. Opening a project lands on its overview, so every test that
- * works with files goes through here first.
- */
-/**
- * Opens a project from the workspace's project grid, by name.
- *
- * Scoped to the cards on purpose. `getByText(name).first()` used to do this,
- * and it worked only for as long as the name appeared exactly once: the shell
- * now also puts it in the breadcrumb trail and on the panel holding the
- * project's sections, so a bare text match can resolve to a heading that is not
- * a link to anywhere.
+ * Opens a project from the workspace's project grid, by name. Scoped to the
+ * cards: the project picker holds the same name.
  */
 export async function openProjectByName(page: Page, name: string) {
   await page.locator('[data-testid^="project-card-"]').filter({ hasText: name }).first().click();
 }
 
+/** Opens the picked project's documents: its collections and the files inside them. */
 export async function openProjectSource(page: Page) {
-  // Project sections live in the secondary panel beside the rail, not in the
-  // rail itself — the rail stays the workspace so Context/Insights/Settings
-  // remain reachable from inside a project.
-  await page.getByTestId("subnav-source").click();
+  await page.getByTestId("nav-content").click();
   await page.getByTestId("file-drop-zone").waitFor({ state: "visible", timeout: 10000 });
 }
