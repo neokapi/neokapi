@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { EditionEditor, sourceRuns } from "@neokapi/editor";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   Dialog,
@@ -20,7 +21,8 @@ import {
 import { useCreateSourceProposal } from "../../hooks/useSourceProposalsApi";
 import { ErrorNotice } from "../../errors";
 import { AlertTriangle } from "../icons";
-import type { SourceProposalKind } from "../../types/api";
+import type { BlockInfo, SourceProposalKind } from "../../types/api";
+import { sourceEdition } from "../blockAdapter";
 
 /** The kinds of source change a reviewer can propose, in the UI language. */
 function kindOptions(): { value: SourceProposalKind; label: string; hint: string }[] {
@@ -59,13 +61,12 @@ export interface ProposeSourceChangeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
-  blockId: string;
+  /** The block whose source the change is for. The editor opens on that source. */
+  block: BlockInfo;
   itemName: string;
   sourceLocale: string;
   /** The target locale the reviewer was working on (attribution). */
   foundInLocale?: string;
-  /** Prefills the proposed text with the current source (or the selection). */
-  initialSource?: string;
   /** How many target locales a source change re-drafts (blast-radius legibility). */
   localeCount?: number;
   /** Called with a status message on success. */
@@ -84,40 +85,41 @@ export function ProposeSourceChangeDialog({
   open,
   onOpenChange,
   projectId,
-  blockId,
+  block,
   itemName,
   sourceLocale,
   foundInLocale,
-  initialSource = "",
   localeCount,
   onDone,
 }: ProposeSourceChangeDialogProps) {
   const createProposal = useCreateSourceProposal(projectId);
-  const [proposed, setProposed] = useState(initialSource);
+  const source = useMemo(() => sourceEdition(sourceRuns(block)), [block]);
+  // The wording with each inline code as its marker, so an approval keeps them.
+  const [proposed, setProposed] = useState(source.text);
   const [rationale, setRationale] = useState("");
   const [kind, setKind] = useState<SourceProposalKind>("text-fix");
 
   useEffect(() => {
     if (open) {
-      setProposed(initialSource);
+      setProposed(source.text);
       setRationale("");
       setKind("text-fix");
       createProposal.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialSource]);
+  }, [open, source]);
 
   const options = kindOptions();
   const opt = options.find((o) => o.value === kind)!;
   const trimmed = proposed.trim();
-  const unchanged = trimmed === initialSource.trim();
+  const unchanged = trimmed === source.text.trim();
   const canSubmit =
     trimmed.length > 0 && !(kind === "text-fix" && unchanged) && !createProposal.isPending;
 
   const submit = () => {
     createProposal.mutate(
       {
-        block_id: blockId,
+        block_id: block.id,
         item_name: itemName,
         proposed_source: trimmed,
         kind,
@@ -164,17 +166,20 @@ export function ProposeSourceChangeDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="propose-source-text" className="flex items-center gap-1.5">
+            <Label id="propose-source-label" className="flex items-center gap-1.5">
               Proposed source
               <LocaleLabel locale={sourceLocale} source className="font-normal" />
             </Label>
-            <Textarea
-              id="propose-source-text"
-              value={proposed}
-              onChange={(e) => setProposed(e.target.value)}
-              rows={3}
-              data-testid="propose-source-text"
-            />
+            <div role="group" aria-labelledby="propose-source-label">
+              <EditionEditor
+                content={source}
+                locale={sourceLocale}
+                onChange={([edit]) => setProposed(edit?.text ?? source.text)}
+                compact
+                autoFocus={false}
+                data-slot="propose-source-text"
+              />
+            </div>
           </div>
 
           <div className="space-y-1.5">

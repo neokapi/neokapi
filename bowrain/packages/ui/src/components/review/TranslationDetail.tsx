@@ -27,6 +27,7 @@ import {
   revisionAfter,
   savedTranslation,
   sourceRuns,
+  structuresOf,
   withSavedTranslation,
 } from "@neokapi/editor";
 import { translationOps } from "../../api/contentChanges";
@@ -297,6 +298,8 @@ function Waiting({
   };
   const voiceFindings = context.data?.judgement.findings ?? [];
   const targetText = getTargetText(block, locale);
+  // A proposal is one text, which cannot stand for the forms of a plural.
+  const structured = structuresOf(sourceRuns(block)).length > 0;
   const node = useMemo(
     () =>
       blockToContentNode(block, {
@@ -631,10 +634,12 @@ function Waiting({
               Suggest a rule
             </Button>
           )}
-          <Button size="xs" variant="ghost" onClick={() => setOpen({ dialog: "source" })}>
-            <FileText aria-hidden />
-            Propose a source change
-          </Button>
+          {!structured && (
+            <Button size="xs" variant="ghost" onClick={() => setOpen({ dialog: "source" })}>
+              <FileText aria-hidden />
+              Propose a source change
+            </Button>
+          )}
         </div>
         {entities.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
@@ -735,11 +740,10 @@ function Waiting({
           open
           onOpenChange={(o) => !o && setOpen(undefined)}
           projectId={project.id}
-          blockId={block.id}
+          block={block}
           itemName={itemName}
           sourceLocale={sourceLocale}
           foundInLocale={locale}
-          initialSource={block.source}
           localeCount={project.target_languages?.length ?? 0}
           onDone={setDone}
         />

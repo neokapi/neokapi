@@ -547,6 +547,30 @@ func TestReviewQueue_FollowsTheChosenLanguages(t *testing.T) {
 	assert.Equal(t, map[string]int{"fr": 3}, languagesWaiting(w.read(t, w.owner(), "?locale=fr")))
 }
 
+// Nobody has to approve a translation into a test language, so the queue lists
+// one only for a member who asks for the language or follows it.
+func TestReviewQueue_LeavesTestLanguagesToWhoAsks(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	ctx := t.Context()
+	proj, err := w.srv.ContentStore.GetProject(ctx, w.beta)
+	require.NoError(t, err)
+	proj.TargetLanguages = []model.LocaleID{"fr", "qpa"}
+	require.NoError(t, w.srv.ContentStore.UpdateProject(ctx, proj))
+	b := pendingFrBlock("three", "Three", "Trois")
+	b.SetTargetText("qpa", "Ṭḥṛẹẹ")
+	b.SetEditionStatus(model.Variant("qpa"), model.Status(model.TargetStatusDraft))
+	require.NoError(t, w.srv.ContentStore.StoreBlocksForItem(ctx, w.beta, "main", "b.md", []*model.Block{b}))
+
+	in := "?project=" + w.beta
+	assert.Equal(t, map[string]int{"fr": 1}, languagesWaiting(w.read(t, w.owner(), in)))
+	assert.Equal(t, map[string]int{"qpa": 1}, languagesWaiting(w.read(t, w.owner(), in+"&locale=qpa")))
+
+	follow, ok := platstore.FollowedLanguages(w.srv.ContentStore)
+	require.True(t, ok)
+	require.NoError(t, follow.PutFollowedLanguages(ctx, w.ownerID, w.beta, []string{"fr", "qpa"}))
+	assert.Equal(t, map[string]int{"fr": 1, "qpa": 1}, languagesWaiting(w.read(t, w.owner(), in)))
+}
+
 // A keep that waits for approval is listed once, as the change that carries
 // it: for the members who may approve it, and as their own for the member who
 // sent it. The suggestion it keeps is not listed beside it.

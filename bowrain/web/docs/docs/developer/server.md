@@ -434,6 +434,12 @@ applying push to commit and a push waits for the block writes already in
 progress, and both complete. A write-back that waited skips the blocks the push
 removed or changed.
 
+`POST /:ws/:id/source-proposals` takes the new source as text in which each
+inline code stands as its marker, `<x id="…"/>`. It answers 422 when a code of
+the source is missing, because an approval would remove that code from the
+document. The words of the source sent without markers keep their codes. Neither
+this route nor `…/changes/propose` takes a proposal for a plural or a select.
+
 Approving a source proposal is rejected when the block's source differs from
 the source the proposal was made against, and the proposal stays open.
 The transaction that writes the new source also records the approval, so an
