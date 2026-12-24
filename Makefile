@@ -3058,14 +3058,15 @@ check-reference-docs: i18n-catalogs ## Drift gate: fail if the committed referen
 # KAPI_SERVER_TOKEN and KAPI_SERVER_URL from its secret, and on a developer's
 # machine the pull uses the developer's own sign-in, whose stored token it can
 # refresh. So this target alone leaves the KAPI_SERVER_* settings and
-# KAPI_CONFIG_DIR, which the sign-in belongs to, out of the isolation. Naming an
-# update channel keeps a prerelease build from recording one in the developer's
-# configuration. Every other setting holds. --no-files keeps
-# the sync from rewriting the checkout's committed rules files (.kapi/rules.md,
+# KAPI_CONFIG_DIR, which the sign-in belongs to, out of the isolation. Every other
+# setting holds. KAPI_UPDATE_CHANNEL and KAPI_NO_UPDATE_CHECK keep a release build
+# from recording a channel or an update check in the developer's configuration.
+# --no-files keeps the sync from rewriting the checkout's committed rules files
+# (.kapi/rules.md,
 # .claude/rules/) from the isolated store: the gates read the context from the
 # store, not from those files.
 import-dogfood-context: build ## Pull the repository's context from Bowrain into the isolated store the gates use
-	$(filter-out KAPI_SERVER_% KAPI_CONFIG_DIR=%,$(KAPI_ISO_ENV)) KAPI_UPDATE_CHANNEL=stable $(BIN_DIR)/kapi context sync --no-push --no-files -p $(CURDIR)/kapi.yaml
+	$(filter-out KAPI_SERVER_% KAPI_CONFIG_DIR=%,$(KAPI_ISO_ENV)) KAPI_UPDATE_CHANNEL=stable KAPI_NO_UPDATE_CHECK=1 $(BIN_DIR)/kapi context sync --no-push --no-files -p $(CURDIR)/kapi.yaml
 
 # Latency budgets: time kapi's everyday commands on this repository, cold and
 # warm, against scripts/perf-budgets.json (docs/internals/performance.md). It
