@@ -137,6 +137,10 @@ To answer the suggested changes, open [**Review**](/server/review) and choose
 **Source text**. **Approve** writes the new words and starts a run that drafts
 the translations again.
 
+When somebody writes exactly the words you suggested, the suggestion closes by
+itself. You get a notification when your suggestion is approved, rejected or
+written, with a link to the text.
+
 ### Findings and rules {#findings-and-rules}
 
 **Findings** and **Rules here** are under **Document**, beside the text.
