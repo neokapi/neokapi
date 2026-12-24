@@ -45,7 +45,7 @@ Two points that share one voice profile show the same score, and the card shows
 that they share it.
 
 Bowrain derives profiles from the content it stores. Each push from a checkout
-([`kapi push`](/cli/commands/push)) declares every collection's coordinates and
+([`kapi push`](/connect/push-and-pull#what-a-push-sends)) declares every collection's coordinates and
 the voice profile they resolved to, and Bowrain groups the collections by point
 to recover the profiles. A recipe's own `profiles:` regions stay in the
 project, which resolves them and sends only the result. One broad profile that
@@ -310,12 +310,11 @@ runs the same application and reads the same API. You edit concepts and
 relations in the hub against the server, so editing them needs a connection.
 
 Terms are also copied to a project's local files and CI through ordinary sync. A
-[`kapi pull`](/cli/commands/pull) snapshots the workspace's governed concepts and
+[`kapi pull`](/connect/push-and-pull#what-a-pull-writes) snapshots the workspace's governed concepts and
 their relations into the project's local terms store, and
-[`kapi check --ship`](/cli/use-cases/brand-terminology-ci) then gates offline
-against exactly the terms the hub shows, the pattern documented in
-[Gate governed terms in CI](/cli/use-cases/brand-terminology-ci). A
-[`kapi push`](/cli/commands/push) sends local term edits back: ordinary
+[`kapi check --ship`](/connect/ci#check-the-words-your-team-decided-on) then gates offline
+against exactly the terms the hub shows. A
+[`kapi push`](/connect/push-and-pull#what-a-push-sends) sends local term edits back: ordinary
 edits apply directly, and governed edits become a submitted change-set
 proposal. Your next push from the same project replaces your own open proposal,
 and other people's stay open. When two proposals change the same concept, the
@@ -324,7 +323,7 @@ started from. Edits from the hub and edits from a project are subject to the sam
 separation of duties.
 
 AI assistants retrieve the same approved context through the bowrain plugin's
-[MCP](/cli/mcp) tools: concept search, a concept's story and change-set status.
+[MCP](/connect/mcp) tools: concept search, a concept's story and change-set status.
 An assistant works from the hub's terms.
 
 ## Related {#related}

@@ -1,0 +1,172 @@
+---
+title: What push and pull do
+sidebar_label: What push and pull do
+sidebar_position: 2
+description: What a push sends to Bowrain, what a pull writes into your files, which of your decisions the server accepts, and what happens to a translation that cannot be written.
+keywords: [kapi, push, pull, up, status, deleted files, decisions, held translations, release tag, bundle]
+---
+
+import { KapiLink, PipelineDiagram } from "@neokapi/docs-shared";
+
+# What push and pull do
+
+| Command | What it does |
+| --- | --- |
+| `kapi up` | Pushes what changed, waits for the server's [run](/server/staying-up-to-date), and pulls the results |
+| `kapi push` | Sends your changes. By default the server then starts a run, and you do not wait for it |
+| `kapi pull` | Writes what the team and the server finished into your files |
+| `kapi status` | Shows how far each language has come, and what is waiting on either side |
+| `kapi diff` | Lists the text that changed in your checkout since the last push or pull |
+
+`kapi push` and `kapi pull` only move content. They draft nothing.
+
+<PipelineDiagram
+  channelLabel=""
+  stages={[
+    { label: "Push", sub: "your changes", role: "io" },
+    { label: "Run", sub: "reuse, draft, check", role: "translate" },
+    { label: "Review", sub: "a person decides", role: "qa" },
+    { label: "Pull", sub: "into your files", role: "io" },
+  ]}
+/>
+
+`kapi up` does the work on the server, with your organization's AI keys and the
+shared memory and terms. What needs a person waits in [Review](/server/review),
+and the command still succeeds. `kapi up --plan` shows what a run would do and
+what it would cost, and changes nothing.
+
+## What a push sends {#what-a-push-sends}
+
+| Sent | What the server does with it |
+| --- | --- |
+| The text of every file your collections cover | Stores what changed. It compares your files with its own first, so only changed files are uploaded |
+| Where each collection applies: product, channel and brand | Selects the voice and terms that apply to it |
+| Rules, suggestions and decisions recorded on your machine | Adds them to the project's context, after reading what others shared first |
+| Terms you edited | Applies ordinary edits. An edit to a preferred or forbidden term becomes a suggestion for a person |
+| The voice profile the recipe names | Adds a new version when it changed, and keeps the earlier ones |
+| Approvals you recorded | Checks each one. See [Which decisions count](#which-decisions-count) |
+| [Three settings](/connect#settings-a-push-carries) from the recipe | Applies them from the default stream |
+
+The server stores a push as a whole or not at all. If you may not send one part
+of it, the push is refused with the reason, and nothing changes. An approval is
+the exception: the content is stored, and the approval is reported as not
+accepted.
+
+`kapi push --dry-run` shows what would be sent.
+
+### Files you deleted or moved {#files-you-deleted-or-moved}
+
+- **Deleted.** After a push to `main`, the file leaves the project's lists,
+  counts and review. The server keeps its translations. Restore the file at the
+  same path and push, and they come back with it.
+- **Moved.** A file with the same content at a new path keeps its translations,
+  decisions and history.
+- **Missing, and not deleted.** The server keeps a file that git still tracks,
+  and the files of a pattern that matches nothing here, such as generated files
+  you did not build. The push names each one.
+
+A push to any other stream deletes nothing.
+
+### Which decisions count {#which-decisions-count}
+
+The server applies the same rules to an approval you push as to one made in the
+browser. You need review permission for that language, and the workspace's
+[separation of duties](/server/members-and-roles#governance-controls) applies to
+you.
+
+| You push | The server |
+| --- | --- |
+| An approval of a translation, with permission | Records it as yours |
+| An approval without permission, or of your own work where the workspace blocks that | Leaves the translation waiting for review |
+| An approval of a source text, without permission for the source language | Sends it to someone who has it |
+| An approval with an API token, as a pipeline does | Leaves it waiting. A person approves with their own sign-in |
+| A withdrawn approval | Needs the same permission as giving it |
+| A decision on a translation that someone replaced after your last pull | Keeps the newer translation. Pull, then decide again |
+
+The push reports each one it did not accept, with the reason:
+
+```text
+2 approvals not accepted for fr-FR: no review permission
+1 approval not accepted for de-DE: separation of duties
+```
+
+A translation you wrote counts as yours, so the workspace may ask someone else
+to approve it. A translation an agent wrote for you counts as work you directed.
+[What an approval leaves behind](/server/review#what-an-approval-leaves-behind)
+has the details.
+
+## What a pull writes {#what-a-pull-writes}
+
+| Written | Where |
+| --- | --- |
+| The project's rules, when they changed | `.kapi/rules.md` and `.claude/rules/`. A change you made there by hand is replaced |
+| Settings someone changed in Bowrain: the languages, when a run starts, and where the content applies, such as a brand | `kapi.yaml`. You review the change in git |
+| New and changed translations | The language files your collections name |
+| Decisions and terms | The project's context on your machine, so `kapi check` works offline |
+
+A pull never changes your source files. A correction to the original that
+someone approved in Bowrain has to be made in the file as well.
+
+When the recipe and the server disagree about where a collection applies, the
+recipe wins. The pull reports the difference.
+
+`kapi pull --locale fr` pulls one language, and `--collection docs` writes one
+collection's files.
+
+### Translations that are not written {#translations-that-are-not-written}
+
+Nobody reads what a build pulls, so a pull checks each translation against your
+source first.
+
+| Reported as | Why | What happens |
+| --- | --- | --- |
+| Held | It lost or added a placeholder, a tag, a link or a plural, or it was made from an earlier source | Your file keeps the text it had. In a new file that is the source |
+| Not written | The file has no place for it, or the recipe keeps that text out of translation | Every other translation is written |
+| Skipped | Its source file is not in this checkout | It is left out until the file is here |
+
+Each report names the file, the text and the reason. The next pull tries a held
+or unwritten translation again, and fixing it in Bowrain replaces it. None of
+these fail a pull. In a pipeline that should stop when a translation is not
+written, add `--fail-on-unwritten`.
+
+### When the server does not answer {#when-the-server-does-not-answer}
+
+A build should not fail because a server is down. If Bowrain cannot be reached,
+a pull writes the translations of the last pull that reached it. With none
+recorded, your files keep what they had. The output says which it wrote.
+
+A pipeline starts with an empty machine, so name a file for the last known
+translations and cache it between jobs:
+
+```bash
+kapi pull --last-known .cache/kapi/last-known.json.gz
+```
+
+An expired sign-in or a project that does not exist still fails the pull.
+
+### The translations of a release {#the-translations-of-a-release}
+
+Tag the translations when you cut a release. Every later build of that release
+then gets the same ones.
+
+```bash
+kapi stream tag v2.4.0
+kapi pull --at v2.4.0
+```
+
+A public project can also [publish its translations](/server/content-delivery).
+`kapi pull --bundle latest` reads the published ones without signing in.
+
+## Streams {#streams}
+
+A stream is a line of work on the server, as a branch is in git. kapi works in
+the stream named after your branch, or after the branch a pipeline runs for.
+`--stream`, the `KAPI_STREAM` variable and `server.stream` in the recipe choose
+another. [`kapi stream`](/connect/commands#stream) lists, compares and merges
+them.
+
+## Related {#related}
+
+- [How content stays up to date](/server/staying-up-to-date): what a run does
+- [Commands](/connect/commands): every option of these commands
+- <KapiLink to="/kapi/context-portability">Sharing a project's context</KapiLink>: `kapi context sync`, without the content

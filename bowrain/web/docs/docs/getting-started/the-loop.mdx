@@ -41,7 +41,7 @@ fails on it until a person decides.
 
 | Where | What you see | What you do |
 | --- | --- | --- |
-| Agent | It reads the project's rules before it writes, and records the note itself. | [Connect the agent](/cli/mcp) once. The note reaches Bowrain with the next `kapi push` or `kapi up`. |
+| Agent | It reads the project's rules before it writes, and records the note itself. | [Connect the agent](/connect/mcp) once. The note reaches Bowrain with the next `kapi push` or `kapi up`. |
 | Pull request | On a [connected GitHub repository](/server/pull-request-previews), the **Bowrain** check counts the text the pull request adds, changes and removes. | Nothing. The check never fails. |
 | Web | The project's [Overview](/server/project-overview) lists the note under **Suggestions**, with a quote from the page. | Select **Decide** to open the question. |
 
@@ -77,7 +77,7 @@ where it applies. Three sentences at Fernwell still say "Login":
 | Web | **Rules** states the effect above the buttons, and lists the rule under **Kept by** afterwards. Open a file to see each sentence that breaks the rule marked in place. | Choose **Keep**, **Not a rule** or **Later**. |
 | Phone | **Impact** gives the number of blocks the rule reaches, and how many approvals go back for review. | Tap **Keep** or **Drop**, or **Edit** to keep your own wording. |
 | Agent | `kapi pull` brings the rule to the repository, in the rules file the agent reads. `kapi check` names each file and sentence that breaks it. | Ask the agent to correct them. |
-| Pull request | A [pipeline that runs the check](/cli/use-cases/brand-terminology-ci) fails on a page that still says "Login". | Correct the page, then merge. |
+| Pull request | A [pipeline that runs the check](/connect/ci#check-the-words-your-team-decided-on) fails on a page that still says "Login". | Correct the page, then merge. |
 
 Correct a page where it is stored. For a page in a repository, that is the file
 itself.

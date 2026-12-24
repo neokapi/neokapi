@@ -48,8 +48,7 @@ To connect a checkout:
    recorded, and `kapi up` does both. `kapi context sync` exchanges the context
    without the content.
 
-The fields and the sign-in rules are in
-[The project model](/cli/project-model#sharing-the-projects-context-on-bowrain).
+[Connect a repository](/connect) has the setup.
 
 ## Overview {#overview}
 
@@ -117,6 +116,6 @@ filtered to **Assigned to me** when you hold assignments there.
 
 ## Related {#related}
 
-- [The project model](/cli/project-model): the recipe and the `server:` block
+- [Connect a repository](/connect): what the recipe records, and what a push may change
 - [Members and roles](/server/members-and-roles): the permissions named above
 - [Review](/server/review): the session and the inbox

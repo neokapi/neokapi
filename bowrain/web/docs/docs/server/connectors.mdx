@@ -24,11 +24,11 @@ and a product repository can share one set of terms.
 | [HubSpot](/server/connectors/hubspot) | CMS page title and meta description | Server-side | In and back out |
 | [Figma](/server/connectors/figma) | Design text layers | Server-side | In only |
 | [GitHub / GitLab](/server/connectors/github) | Repository content files | Server-side | In, back out as a pull/merge request |
-| [kapi](/server/connectors/kapi) | A developer's working checkout | On the developer's machine, or in CI | In and back out |
+| [kapi](/connect) | A developer's working checkout | On the developer's machine, or in CI | In and back out |
 
 Every row except the last runs **server-side**. Nobody installs anything or
 checks anything out, and the workspace connects to the source system over its API.
-The last row is the developer path: a person or a CI job moves content in and
+The last row is [a connected repository](/connect): a person or a CI job moves content in and
 out from a repository checkout.
 
 [Connector maturity](/connector-maturity) lists each connector's operations and
@@ -134,7 +134,7 @@ the work:
   pipeline. A push webhook triggers the server, and results are delivered as one open
   pull/merge request that every delivery updates in place. There is no CI
   configuration in the repository and no CLI on anyone's machine.
-- **[kapi](/server/connectors/kapi)** when a developer wants the work under
+- **[kapi](/connect)** when a developer wants the work under
   their own hand: running it locally before a commit, watching progress stream
   into their terminal, or gating a release in CI with an explicit exit code.
 

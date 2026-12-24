@@ -132,8 +132,8 @@ the setting applies.
 
 ## In the terminal {#in-the-terminal}
 
-[`kapi status`](/cli/commands/status) and a connected
-[`kapi up`](/cli/commands/up) print one line for a stream that is held, needs
+[`kapi status`](/connect/commands#status) and a connected
+[`kapi up`](/connect/commands#up) print one line for a stream that is held, needs
 a person or is behind. The reason in brackets is the hold reason:
 `needs_credits`, `quota_exceeded`, `ai_unavailable`, `provider_quota`,
 `needs_ai_key` or `source_not_ready`.

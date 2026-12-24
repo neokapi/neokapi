@@ -1,7 +1,7 @@
 import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
 
 // Each navbar section has its own sidebar. The browser and desktop share
-// the task guides. The checkout connector has its own command reference.
+// the task guides. Connecting a repository with kapi has its own section.
 // The developer sidebar separates architecture from implementation.
 // Static headings use `collapsible: false`.
 const sidebars: SidebarsConfig = {
@@ -83,7 +83,6 @@ const sidebars: SidebarsConfig = {
         "server/connectors/hubspot",
         "server/connectors/figma",
         "server/connectors/github",
-        "server/connectors/kapi",
         "server/publish-on-brand",
         "server/content-delivery",
         "server/flows",
@@ -131,80 +130,27 @@ const sidebars: SidebarsConfig = {
     },
   ],
 
-  cliSidebar: [
+  connectSidebar: [
     {
       type: "category",
-      label: "Overview",
+      label: "Connect a repository",
       collapsible: false,
       className: "sidebar-section-heading",
-      items: [
-        "cli/overview",
-        "cli/project-model",
-        "cli/mcp",
-      ],
-    },
-    {
-      type: "category",
-      label: "Commands",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "cli/commands/init",
-        "cli/commands/status",
-        "cli/commands/diff",
-        "cli/commands/pull",
-        "cli/commands/push",
-        "cli/commands/up",
-        "cli/commands/run",
-        "cli/commands/auth",
-        "cli/commands/config",
-        "cli/commands/workspace",
-        "cli/commands/plugins",
-      ],
-    },
-    {
-      type: "category",
-      label: "Flows",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "cli/flows/overview",
-        "cli/flows/custom-flows",
-      ],
+      items: ["connect/index", "connect/push-and-pull"],
     },
     {
       type: "category",
       label: "Continuous integration",
       collapsible: false,
       className: "sidebar-section-heading",
-      items: [
-        "cli/ci/overview",
-        "cli/use-cases/github-actions",
-        "cli/ci/gitlab",
-        "cli/ci/github-app",
-        "cli/use-cases/brand-terminology-ci",
-      ],
+      items: ["connect/ci", "connect/github-actions", "connect/gitlab", "connect/github-app"],
     },
     {
       type: "category",
-      label: "Guides",
+      label: "Agents and commands",
       collapsible: false,
       className: "sidebar-section-heading",
-      items: [
-        "cli/use-cases/website-translation",
-        "cli/use-cases/source-prep",
-      ],
-    },
-    {
-      type: "category",
-      label: "Walkthroughs",
-      collapsible: false,
-      className: "sidebar-section-heading",
-      items: [
-        "walkthroughs/bowrain-getting-started",
-        "walkthroughs/bowrain-auth",
-        "walkthroughs/bowrain-automation",
-      ],
+      items: ["connect/mcp", "connect/commands"],
     },
   ],
 

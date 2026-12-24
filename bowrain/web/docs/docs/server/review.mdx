@@ -135,7 +135,7 @@ target: block by block, over a selection, through **Approve everything
 passing**, and decisions pushed from a working copy.
 
 Decisions made in a working copy are sent to the workspace by
-[`kapi push`](/cli/commands/push). They need the same review permission and
+[`kapi push`](/connect/push-and-pull#what-a-push-sends). They need the same review permission and
 are subject to the same separation-of-duties policy as decisions made here.
 The push reports any approval the workspace did not accept, and the content is
 stored as a translation awaiting review.
@@ -217,7 +217,7 @@ the task lifts the affected source to the gate, and the next run translates the
 approved content, memory first. To translate without a source hold, set
 `translate_after: none`. The level is the recipe's `defaults.translate_after`,
 which every push sends to the server; see
-[Settings a push carries](/cli/project-model#settings-a-push-carries).
+[Settings a push carries](/connect#settings-a-push-carries).
 
 ## The review inbox {#the-review-inbox}
 
@@ -254,7 +254,7 @@ to, such as a target made only of inline codes, also keeps the locale at
 block whose target uses a forbidden term counts as a failing check, and so does
 one that misses a rendering the workspace terms or the recipe's `term_rules:`
 require, unless the rule is advisory. The recipe's rules are sent to the server
-with each push ([Settings a push carries](/cli/project-model#settings-a-push-carries)),
+with each push ([Settings a push carries](/connect#settings-a-push-carries)),
 so a language they list is checked here as it is in `kapi check --ship`.
 
 Otherwise the locale is `translated` while some targets await a person, and
@@ -277,7 +277,7 @@ states.
 Set the bar to suit the content. A legal notice needs a person's approval
 (`established`). A help article may ship when its checks pass (`translated`).
 The recipe's `ship_gate` and per-scope `ship_gates` store that setting (see
-[Project model](/cli/project-model)).
+[Ship gates](https://neokapi.github.io/reference/project-file#ship-gates)).
 
 ## Review in place {#review-in-place}
 
@@ -324,4 +324,4 @@ rule's author.
 - [How content stays up to date](/server/staying-up-to-date): what a run sets aside for review, and why
 - [Voice and corrections](/server/context-voice): how a correction becomes a rule
 - [Members and roles](/server/members-and-roles): who may review which point
-- [Continuous integration](/cli/ci/overview): the ship gate, in a pipeline
+- [Continuous integration](/connect/ci): the ship gate, in a pipeline

@@ -94,11 +94,6 @@ ALLOWLIST=(
   # SKILL.md tells an agent that reading a checkout's context files is the
   # person's to do.
   "host/skills/data/kapi/SKILL.md"
-  # The platform's CLI docs describe the same artifact layout for the same
-  # reason the framework's reference does.
-  "bowrain/web/docs/docs/cli/overview.md"
-  "bowrain/web/docs/docs/cli/project-model.md"
-  "bowrain/web/docs/docs/cli/commands/init.md"
   # The edit-model design lists what each home holds; the working tree holds
   # import-only context files, which it names as the import format they are.
   "docs/internals/edit-model.md"

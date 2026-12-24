@@ -26,7 +26,7 @@ Neither check ever fails. Pending translations never block a pull request.
 ## Before you start {#before-you-start}
 
 The repository must be connected through the
-[Bowrain GitHub App](/cli/ci/github-app), with its installation in your
+[Bowrain GitHub App](/connect/github-app), with its installation in your
 workspace, and bound to the project. The reports cover pull requests into the
 branch the connection tracks.
 
@@ -147,7 +147,7 @@ Decisions that find no match within 14 days are dropped.
 
 ## Related {#related}
 
-- [The Bowrain GitHub App](/cli/ci/github-app): installing the app and connecting a repository
-- [`kapi push`](/cli/commands/push): the preview options
+- [The GitHub App](/connect/github-app): installing the app and connecting a repository
+- [`kapi push`](/connect/commands#push): the preview options
 - [Run states](/server/runs): what *held* and *left for main* mean for a stream
 - [Review](/server/review): reviewing translations, in a preview or on main
