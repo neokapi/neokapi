@@ -1242,8 +1242,13 @@ func (w *Writer) flush() (retErr error) {
 				fmt.Fprintf(ew, "          <source>%s</source>\n", xmlEscapeText(model.FlattenRuns(alt.Source)))
 			}
 			if len(alt.Target) > 0 {
-				fmt.Fprintf(ew, `          <target xml:lang="%s">%s</target>`+"\n",
-					xmlesc.Attr(string(targetLang)), xmlEscapeText(model.FlattenRuns(alt.Target)))
+				// XLIFF 1.2 lets a candidate be in another language than the
+				// file. One of unknown language goes unlabelled.
+				fmt.Fprintf(ew, "          <target")
+				if !alt.Locale.IsEmpty() {
+					fmt.Fprintf(ew, ` xml:lang="%s"`, xmlesc.Attr(string(alt.Locale)))
+				}
+				fmt.Fprintf(ew, ">%s</target>\n", xmlEscapeText(model.FlattenRuns(alt.Target)))
 			}
 			fmt.Fprintf(ew, "        </alt-trans>\n")
 		}

@@ -17,6 +17,7 @@ import (
 // document holds one way an earlier writer changed a document it was given
 // unedited; the Okapi Framework's XLIFF test resources hold each in real files.
 var uneditedDocuments = map[string]string{
+	"candidates in several languages": candidateLanguages,
 	"empty targets": `<?xml version="1.0" encoding="UTF-8"?>
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
   <file original="a.txt" source-language="en" target-language="fr" datatype="plaintext">
