@@ -37,7 +37,13 @@
         "name": "claude-code",
         "session": "s-7f3a",
         "host": "build-01"
-      }
+      },
+      "proposed_by": [
+        {
+          "kind": "person",
+          "name": "Mira Holt"
+        }
+      ]
     },
     {
       "kind": "disagreement",

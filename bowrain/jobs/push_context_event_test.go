@@ -1,0 +1,148 @@
+package jobs
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/core/workspace"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
+)
+
+// ruleObserved and ruleKept are an assistant's suggestion of a term rule, and
+// a person's keep of it, as a checkout records them.
+var (
+	ruleAt       = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	ruleObserved = workspace.Op{
+		ID: "000000000000000000000022", Project: "prj_parts", Kind: "context.observe", At: ruleAt,
+		Payload: []byte(`{"actor":{"kind":"agent","name":"claude","session":"s1"},"subject":{"kind":"term","term":{"term":"cart","replacement":"basket"}}}`),
+	}
+	ruleKept = workspace.Op{
+		ID: "000000000000000000000023", Project: "prj_parts", Kind: "context.keep", At: ruleAt,
+		Payload: []byte(`{"actor":{"kind":"person"},"target":"000000000000000000000022"}`),
+	}
+)
+
+// ledgerParts is a push's ledger part that carries ops in one segment.
+func ledgerParts(t *testing.T, ops ...workspace.Op) map[string]any {
+	t.Helper()
+	data, err := workspace.EncodeSegment(ops)
+	require.NoError(t, err)
+	return map[string]any{
+		"context_objects":    []apiclient.ContextObjectWire{{Name: workspace.SegmentName("w1", ops[0].ID), Data: data}},
+		"context_operations": len(ops),
+		"actor_name":         "Bo",
+	}
+}
+
+// contextEvents are the context changes published on bus.
+func contextEvents(bus *recordingBus) []platev.Event {
+	var out []platev.Event
+	for _, ev := range bus.published() {
+		if ev.Type == platev.EventContextRecorded {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+// A push tells the feed what admission decided, so a keep that waits for
+// review is proposed and not kept. It is the same whatever the pusher may do:
+// one who may not manage terms leaves a suggestion, and a manager's change to
+// a governed rule waits for another member.
+func TestPushParts_TheFeedIsToldWhatAdmissionDecided(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		granted platauth.Permission
+	}{
+		{"translator", platauth.PermViewContent | platauth.PermTranslate},
+		{"manager", platauth.PermAll},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPartsEnvGranting(t, tc.granted)
+			bus := &recordingBus{}
+			e.deps.EventBus = bus
+
+			first := ledgerParts(t, ruleObserved)
+			first["context_key"] = "prj_parts"
+			require.NoError(t, e.push(t, "job-observe", first))
+			// The keep acts on an operation only the project's log holds.
+			require.NoError(t, e.push(t, "job-keep", ledgerParts(t, ruleKept)))
+
+			events := contextEvents(bus)
+			require.Len(t, events, 2)
+			for _, ev := range events {
+				assert.Equal(t, "user-1", ev.Actor)
+				assert.Equal(t, partsWorkspace, ev.WorkspaceID)
+				assert.Equal(t, partsSlug, ev.Data["workspace_slug"])
+				assert.Equal(t, "Bo", ev.Data["actor_name"])
+				assert.Equal(t, "push", ev.Data["source"])
+			}
+			assert.Equal(t, platev.ContextCounts{
+				platev.ContextItemTermRule: {platev.ContextOpAdd: 1},
+				platev.ContextItemBinding:  {platev.ContextOpAdd: 1},
+			}, platev.ParseContextChange(events[0].Data).Counts)
+			assert.Equal(t, "agent", events[0].Data["actor_kind"])
+
+			kept := platev.ParseContextChange(events[1].Data)
+			assert.Equal(t, platev.ContextCounts{
+				platev.ContextItemTermRule: {platev.ContextOpPropose: 1},
+			}, kept.Counts)
+			assert.Equal(t, ruleObserved.ID, kept.ItemID, "the event names the rule, not the operation on it")
+			assert.Equal(t, []platev.ContextSample{{
+				Kind: platev.ContextItemTermRule, Operation: platev.ContextOpPropose, Term: "cart", Replacement: "basket",
+			}}, kept.Samples)
+			assert.Equal(t, "person", events[1].Data["actor_kind"])
+		})
+	}
+}
+
+// A push job redelivered after its transaction committed admits nothing again,
+// and publishes the change the first run made.
+func TestPushParts_ARedeliveredJobTellsTheFeedTheSame(t *testing.T) {
+	e := newPartsEnv(t)
+	bus := &recordingBus{}
+	e.deps.EventBus = bus
+	real := e.deps.JobStore
+	e.deps.JobStore = &failCompletionOnce{JobStore: real}
+
+	parts := ledgerParts(t, ruleObserved, ruleKept)
+	parts["context_key"] = "prj_parts"
+	require.ErrorContains(t, e.push(t, "job-again", parts), "mark sync push job completed")
+	require.Empty(t, contextEvents(bus), "the first run ended before it published")
+
+	require.NoError(t, real.UpdateJobStatus(t.Context(), "job-again", StatusQueued, ""))
+	require.NoError(t, ProcessSyncPushJobForTest(t.Context(), e.deps, "job-again"))
+	events := contextEvents(bus)
+	require.Len(t, events, 1)
+	assert.Equal(t, platev.ContextCounts{
+		platev.ContextItemTermRule: {platev.ContextOpAdd: 1, platev.ContextOpPropose: 1},
+		platev.ContextItemBinding:  {platev.ContextOpAdd: 1},
+	}, platev.ParseContextChange(events[0].Data).Counts)
+	assert.Equal(t, "Bo", events[0].Data["actor_name"])
+}
+
+// A manifest an older server queued carries the change that server counted
+// before admission. The worker applies the push and counts for itself.
+func TestPushParts_AnOlderServersCountIsIgnored(t *testing.T) {
+	e := newPartsEnv(t)
+	bus := &recordingBus{}
+	e.deps.EventBus = bus
+
+	parts := ledgerParts(t, ruleObserved, ruleKept)
+	parts["context_key"] = "prj_parts"
+	parts["context_fresh"] = []string{ruleObserved.ID, ruleKept.ID}
+	parts["context_event"] = map[string]string{
+		"source": "push", "count": "2", "counts": `{"term_rule":{"add":1,"keep":1}}`,
+	}
+	delete(parts, "actor_name")
+	require.NoError(t, e.push(t, "job-older", parts))
+	events := contextEvents(bus)
+	require.Len(t, events, 1)
+	assert.Equal(t, 1, platev.ParseContextChange(events[0].Data).Counts[platev.ContextItemTermRule][platev.ContextOpPropose])
+	assert.Zero(t, platev.ParseContextChange(events[0].Data).Counts[platev.ContextItemTermRule][platev.ContextOpKeep])
+}

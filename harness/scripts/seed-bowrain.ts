@@ -28,7 +28,6 @@ import path from "node:path";
 import { run } from "../src/lib/exec.ts";
 import { KAPI_BIN, REPO_ROOT, kapiIsolationEnv } from "../src/lib/paths.ts";
 import {
-  keptBySeed,
   observationOf,
   queueShortfall,
   resetPoint,
@@ -804,8 +803,8 @@ const SCREENS_CONCEPT = {
   ],
 };
 
-/** Who a checkout command runs as: an assistant, or a person with their own sign-in. */
-type CheckoutActor = "agent" | "alice" | "bob";
+/** Who a checkout command runs as: an assistant, or Alice herself. */
+type CheckoutActor = "agent" | "alice";
 
 /** A scratch checkout of the screens project, outside the repository, and the kapi it runs. */
 interface Checkout {
@@ -821,13 +820,12 @@ interface Checkout {
  * checkout's own plugin root, as the bowrain CLI demos install it.
  *
  * The coding-agent markers of the shell the seed runs in are removed, so the
- * notes carry the seed's own session and a decision is a person's. A person
- * is named through the version-control identity kapi names a person by
- * (host/contextactor.go PersonName) and sends with their own sign-in. An
- * assistant's command runs with Alice's sign-in, as an assistant in her
- * checkout would.
+ * notes carry the seed's own session and a decision is a person's. Alice is
+ * named through the version-control identity kapi names a person by
+ * (host/contextactor.go PersonName). An assistant's command runs with her
+ * sign-in, as an assistant in her checkout would.
  */
-function openCheckout(tokens: { alice: string; bob: string }): Checkout {
+function openCheckout(aliceToken: string): Checkout {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "harness-screens-"));
   const dir = path.join(root, "help-center");
   fs.mkdirSync(dir, { recursive: true });
@@ -877,13 +875,7 @@ function openCheckout(tokens: { alice: string; bob: string }): Checkout {
     GIT_CONFIG_KEY_0: "user.name",
   };
   const kapi = async (args: string[], actor: CheckoutActor = "alice"): Promise<string> => {
-    // Bob works from a data root of his own: the server ties a workspace's
-    // writer id to the account that first pushes under it.
-    const signedIn = {
-      KAPI_SERVER_TOKEN: actor === "bob" ? tokens.bob : tokens.alice,
-      GIT_CONFIG_VALUE_0: actor === "bob" ? BOB.name : ALICE.name,
-      ...(actor === "bob" ? { KAPI_DATA_DIR: path.join(root, "data-bob") } : {}),
-    };
+    const signedIn = { KAPI_SERVER_TOKEN: aliceToken, GIT_CONFIG_VALUE_0: ALICE.name };
     const env: NodeJS.ProcessEnv =
       actor === "agent"
         ? {
@@ -941,7 +933,7 @@ async function contextLog(co: Checkout): Promise<LoggedOp[]> {
  * the decisions an earlier take made on the server set aside, every seed
  * suggestion recorded once, and the kept rule kept once.
  */
-async function settleScreensContext(co: Checkout): Promise<void> {
+async function settleScreensContext(co: Checkout, ws: string, pid: string, bobToken: string): Promise<void> {
   await co.kapi(["context", "sync"]);
   let ops = await contextLog(co);
 
@@ -964,17 +956,17 @@ async function settleScreensContext(co: Checkout): Promise<void> {
 
   const keep = observationOf(ops, SCREENS_IDENTITY, SCREENS_KEPT);
   if (!keep) throw new Error("screens project: the kept suggestion was not recorded");
-  if (keptBySeed(ops, SCREENS_IDENTITY, keep.id)) {
-    console.log(`  · "${SCREENS_KEPT.term}" already kept by ${SCREENS_IDENTITY.person}`);
-  } else {
-    // Alice's sync sends the notes; Bob's reads them, and his next sends his
-    // keep.
-    await co.kapi(["context", "sync"]);
-    await co.kapi(["context", "sync"], "bob");
-    await co.kapi(["context", "review", "--keep", keep.id], "bob");
+  await co.kapi(["context", "sync"]);
+  // Bob answers on the server, where his keep is in force at once. A keep he
+  // pushed from a checkout would wait for another member's approval.
+  const decide = `/${ws}/${pid}/rules/main/decide`;
+  const { decisions } = await jget<{ decisions?: DecideQuestion[] }>(decide, bobToken);
+  if (decisions?.some((q) => q.id === keep.id)) {
+    await jpost(decide, { id: keep.id, answer: "keep" }, bobToken);
     console.log(`  · kept "${SCREENS_KEPT.term}" as ${SCREENS_IDENTITY.person}`);
+  } else {
+    console.log(`  · "${SCREENS_KEPT.term}" already decided`);
   }
-  await co.kapi(["context", "sync"], "bob");
 }
 
 /**
@@ -1003,7 +995,7 @@ async function ensureScreensProject(
   profileId: string,
 ): Promise<string> {
   const pid = SCREENS_PROJECT.id;
-  const co = openCheckout({ alice: aliceToken, bob: bobToken });
+  const co = openCheckout(aliceToken);
   try {
     for (const [rel, body] of Object.entries(SCREENS_FILES)) {
       fs.mkdirSync(path.dirname(path.join(co.dir, rel)), { recursive: true });
@@ -1048,7 +1040,7 @@ async function ensureScreensProject(
       console.log(`  · granted ${BOB.email} the ${governs.name} role on ${SCREENS_PROJECT.name}`);
     }
 
-    await settleScreensContext(co);
+    await settleScreensContext(co, ws, pid, bobToken);
   } finally {
     co.dispose();
   }

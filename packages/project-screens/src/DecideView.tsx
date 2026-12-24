@@ -707,6 +707,7 @@ function Question({
           {consequence}
         </p>
       )}
+      <ProposedBy who={d.proposed_by} nameOf={nameOf} />
       {onAnswer && (
         <div data-slot="decide-actions" className="flex flex-wrap items-center gap-1.5">
           <Button
@@ -792,6 +793,7 @@ function OptionRow({
             {o.consequence}
           </span>
         )}
+        <ProposedBy who={o.proposed_by} nameOf={nameOf} />
       </span>
       <span className="flex items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
         {t(
@@ -802,6 +804,22 @@ function OptionRow({
         {o.recorded_by && <RecordedBy who={o.recorded_by} nameOf={nameOf} />}
       </span>
     </button>
+  );
+}
+
+/** The members who already decided on the suggestion, whose decision waits for approval. */
+function ProposedBy({ who, nameOf }: { who?: ContextActor[]; nameOf?: NameOf }) {
+  if (!who?.length) return null;
+  return (
+    <span
+      data-slot="decide-proposed"
+      className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground"
+    >
+      <>Proposed by</>
+      {who.map((a) => (
+        <RecordedBy key={a.name} who={a} nameOf={nameOf} />
+      ))}
+    </span>
   );
 }
 

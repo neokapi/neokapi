@@ -155,6 +155,10 @@ func TestChangesVoice(t *testing.T) {
 	assert.False(t, changesVoice(recorded(platev.ContextChange{ItemKind: platev.ContextItemTerm})),
 		"a terms change is left to terms.changed")
 	assert.False(t, changesVoice(recorded(platev.ContextChange{ItemKind: platev.ContextItemNote})))
+	kept := platev.ContextCounts{platev.ContextItemTermRule: {platev.ContextOpKeep: 1, platev.ContextOpPropose: 1}}
+	assert.True(t, changesVoice(recorded(platev.ContextChange{Counts: kept})))
+	proposed := platev.ContextCounts{platev.ContextItemTermRule: {platev.ContextOpPropose: 1}}
+	assert.False(t, changesVoice(recorded(platev.ContextChange{Counts: proposed})), "what waits for review changes no check")
 	assert.False(t, changesVoice(platev.Event{Type: platev.EventPushCompleted}))
 
 	recipe := func(c platev.RecipeChange) platev.Event {

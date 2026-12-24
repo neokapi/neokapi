@@ -6,7 +6,7 @@ const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString(
 
 const ada = { id: "u-ada", kind: "person" as const, name: "Ada Lindqvist" };
 
-/** One entry of every kind. */
+/** One entry of every kind, and a context change at each step of a review. */
 export const feedEveryKind: FeedEntry[] = [
   {
     id: "e-push",
@@ -49,6 +49,30 @@ export const feedEveryKind: FeedEntry[] = [
       { kind: "term_rule", operation: "add", term: "glossary", replacement: "terms store" },
     ],
     link: { screen: "context_deck", mode: "pending" },
+  },
+  {
+    id: "e-context-proposed",
+    kind: "context_change",
+    at: minutesAgo(40),
+    actor: ada,
+    counts: { term_rule: 3, keep: 1, propose: 2 },
+    samples: [
+      { kind: "term_rule", operation: "keep", term: "log in", replacement: "sign in" },
+      { kind: "term_rule", operation: "propose", term: "home screen", replacement: "dashboard" },
+    ],
+    link: { screen: "context_deck", mode: "replay" },
+  },
+  {
+    id: "e-context-approved",
+    kind: "context_change",
+    at: minutesAgo(50),
+    actor: { id: "u-sam", kind: "person", name: "Sam Okafor" },
+    proposed_by: [{ id: "u-ada", name: "Ada Lindqvist" }],
+    counts: { term_rule: 1, keep: 1 },
+    samples: [
+      { kind: "term_rule", operation: "keep", term: "home screen", replacement: "dashboard" },
+    ],
+    link: { screen: "context_deck", mode: "replay", items: ["r-1"] },
   },
   {
     id: "e-review",

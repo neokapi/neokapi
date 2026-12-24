@@ -2,12 +2,12 @@
  * What the screenshot project's context has to hold before a take,
  * read from the scratch checkout's `kapi context log --json`.
  *
- * The seed records its suggestions from a checkout (`kapi context note`), keeps
- * one as a person (`kapi context review --keep`), and shares them with
- * `kapi context sync`. A take then keeps a suggestion on the server, once per
- * theme. The next seed sets those decisions aside with `kapi context reset`, so
- * every take starts from the same queue. The predicates live here so they can
- * be tested without a stack.
+ * The seed records its suggestions from a checkout (`kapi context note`),
+ * shares them with `kapi context sync`, and keeps one on the server as a
+ * member. A take then keeps a suggestion there too, once per theme. The next
+ * seed sets those decisions aside with `kapi context reset`, so every take
+ * starts from the same queue. The predicates live here so they can be tested
+ * without a stack.
  */
 
 /** One operation of `kapi context log --json`, to the fields the seed reads. */
@@ -63,13 +63,6 @@ function seedObservations(ops: LoggedOp[], who: SeedIdentity): LoggedOp[] {
 /** The observation the seed recorded for note, if it has. */
 export function observationOf(ops: LoggedOp[], who: SeedIdentity, note: SeedNote): LoggedOp | undefined {
   return seedObservations(ops, who).find((op) => recordsNote(op, note));
-}
-
-/** Whether the seed's person has kept the observation id, and no reset set that aside. */
-export function keptBySeed(ops: LoggedOp[], who: SeedIdentity, id: string): boolean {
-  return ops.some(
-    (op) => op.kind === "keep" && op.target === id && op.actor?.name === who.person && op.status !== "reset",
-  );
 }
 
 /**

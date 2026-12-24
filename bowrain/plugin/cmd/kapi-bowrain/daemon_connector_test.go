@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
@@ -12,9 +14,9 @@ import (
 )
 
 // A recipe that names a server, with an auth token issued for another one:
-// the connector cannot be built, and a push says why. The daemon used to fall
-// back to a local-only connector and answer that the project was not
-// connected to a server at all, which sent the user looking at the recipe.
+// the connector cannot be built, and a push says why. An answer that the
+// project is not connected to a server would send the user to the recipe,
+// which is right as it is.
 func TestDaemonPushReportsWhyTheConnectorCouldNotBeBuilt(t *testing.T) {
 	daemonTestApp(t)
 	t.Setenv("KAPI_SERVER_PROJECT_URL", "")
@@ -188,4 +190,22 @@ func gitCheckout(t *testing.T, dir, branch string) {
 		out, err := cmd.CombinedOutput()
 		require.NoErrorf(t, err, "git %v: %s", args, out)
 	}
+}
+
+// A recipe whose server block has its earlier key: the push and the pull say
+// so, where asking for a server block would hide the one it has.
+func TestDaemonRefusesTheEarlierServerKey(t *testing.T) {
+	daemonTestApp(t)
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, coreproj.RecipeFileName),
+		[]byte("version: v1\nbowrain:\n  url: http://127.0.0.1:1/ws/prj_test\n"), 0o600))
+
+	d := newDaemonService(nil)
+	project := &pb.ProjectRef{Root: root}
+	const cause = "bowrain: is no longer a recipe key. Use server"
+
+	_, err := d.Push(t.Context(), &pb.PushRequest{Project: project})
+	require.ErrorContains(t, err, cause)
+	_, err = d.Pull(t.Context(), &pb.PullRequest{Project: project})
+	require.ErrorContains(t, err, cause)
 }

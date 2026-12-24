@@ -88,6 +88,7 @@ func approve(t *testing.T, cs *bstore.PostgresStore, projectID string, ids ...st
 		if err != nil {
 			return err
 		}
-		return admission.Release(ctx, tx, project, "reviewer", ids, admission.ChangeDigest(shown))
+		_, err = admission.Release(ctx, tx, project, "reviewer", ids, admission.ChangeDigest(shown))
+		return err
 	}))
 }

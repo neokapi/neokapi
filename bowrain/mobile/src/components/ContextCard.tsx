@@ -15,6 +15,7 @@ import { useCSSVariable } from "uniwind";
 
 import { keepRefusedReason, keepRefusedShown, reachShare } from "../lib/contextDeck";
 import { originLine } from "../lib/contextOrigin";
+import { proposedByNames } from "../lib/feed";
 import {
   contextFlagLabel,
   contextKindLabel,
@@ -31,14 +32,20 @@ import { RegexText } from "./RegexText";
 import { CARD_SHADOW } from "./ReviewCard";
 import { RuleExamples } from "./RuleExamples";
 
-// What keeping the card approves: each governed rule the waiting change
-// adds, changes or removes. The server refuses the keep when the change
-// differs from this list.
-function Approval({ changes }: { changes: NonNullable<Card["approval"]>["changes"] }) {
+// What keeping the card approves: who proposed the waiting change, and each
+// governed rule it adds, changes or removes. The server refuses the keep when
+// the change differs from this list.
+function Approval({ approval }: { approval: NonNullable<Card["approval"]> }) {
+  const proposed = proposedByNames(approval.proposed_by, activeLocale());
   return (
     <View testID="context-approval" className="gap-1">
       <Label>{t("Keeping this approves")}</Label>
-      {changes.map((c, i) => {
+      {proposed ? (
+        <Text testID="context-proposed" className="text-muted-foreground text-sm">
+          {proposed}
+        </Text>
+      ) : null}
+      {approval.changes.map((c, i) => {
         const name = [c.text || c.id, c.locale].filter(Boolean).join(" · ");
         return (
           <Text key={i} className="text-foreground text-sm">
@@ -448,7 +455,7 @@ export function ContextCard({
 
         <OriginLine card={card} onOpen={onOpenOrigin} />
 
-        {card.approval?.changes?.length ? <Approval changes={card.approval.changes} /> : null}
+        {card.approval?.changes?.length ? <Approval approval={card.approval} /> : null}
 
         {card.self_review ? (
           <View testID="context-self-review" className="bg-muted rounded-xl px-3 py-2">

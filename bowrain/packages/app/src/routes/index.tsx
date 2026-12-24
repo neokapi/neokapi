@@ -10,8 +10,10 @@ import {
   createRouter,
   lazyRouteComponent,
   Outlet,
+  parseSearchWith,
   redirect,
   retainSearchParams,
+  stringifySearchWith,
   type RouterHistory,
 } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
@@ -41,6 +43,7 @@ import {
   type IntendedPlan,
 } from "./intended-plan";
 import { stashAcquisitionSource } from "./acquisition";
+import { passageSearch, signIn } from "../passage-link";
 import type { PlatformAdapter } from "../platform";
 import { RootLayout } from "./root-layout";
 import { AuthLayout } from "./auth-layout";
@@ -400,10 +403,8 @@ const workspaceRoute = createRoute({
 
       if (!fetchedUser) {
         // A link into a workspace (an Explore page someone shared) opens again
-        // after sign-in: the server's callback redirects to this path.
-        const here = `${window.location.pathname}${window.location.search}`;
-        document.cookie = `bowrain_return_path=${encodeURIComponent(here)}; path=/; max-age=600; SameSite=Lax`;
-        window.location.href = "/api/v1/auth/login";
+        // after sign-in.
+        signIn();
         await new Promise(() => {});
         throw new Error("unreachable");
       }
@@ -777,6 +778,17 @@ const projectReaderRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { block?: string } => ({
     block: typeof search.block === "string" && search.block !== "" ? search.block : undefined,
   }),
+});
+
+// A place in a document, by the link that opens it on every device. The address
+// names no screen, so what the page draws can change and a link stays valid.
+const passageRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "p/$projectId/s/$stream/at/$",
+  params: requireSplat,
+  pendingComponent: DashboardSkeleton,
+  component: lazyRouteComponent(() => import("./workspace/project-reader"), "PassageRoute"),
+  validateSearch: passageSearch,
 });
 
 const translateRoute = createRoute({
@@ -1339,6 +1351,7 @@ const routeTree = rootRoute.addChildren([
       ]),
     ]),
     projectReaderRoute,
+    passageRoute,
     translateRoute,
     documentReviewRoute,
     preProcessRoute,
@@ -1378,10 +1391,25 @@ function RouteErrorComponent({ error, reset }: { error: unknown; reset: () => vo
   );
 }
 
+/**
+ * Reads a value of a query. The router takes JSON, so `404` is a number, and it
+ * writes the value back into the address. A number that would be written another
+ * way stays text: a block of a file can be called `1.10`.
+ */
+function readSearchValue(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  if (typeof value === "number" && String(value) !== text) {
+    throw new SyntaxError("not how this number is written");
+  }
+  return value;
+}
+
 export function createBowrainRouter(context: RouterContext, opts?: { history?: RouterHistory }) {
   const router = createRouter({
     routeTree,
     context,
+    parseSearch: parseSearchWith(readSearchValue),
+    stringifySearch: stringifySearchWith(JSON.stringify, readSearchValue),
     defaultPendingMinMs: 0,
     defaultPendingMs: 100,
     defaultErrorComponent: RouteErrorComponent,

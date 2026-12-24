@@ -26,14 +26,13 @@ func termsSegment(t *testing.T, writer string, changes ...projector.TermsChange)
 	t.Helper()
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	var ops []workspace.Op
-	fresh := []string{}
 	last := ""
 	for _, change := range changes {
 		op, err := projector.TermsWrite("prj_parts", at, projector.Origin{By: "import"}, change)
 		require.NoError(t, err)
 		op.ID = workspace.NewOpID(at, last)
 		last = op.ID
-		ops, fresh = append(ops, op), append(fresh, op.ID)
+		ops = append(ops, op)
 	}
 	data, err := workspace.EncodeSegment(ops)
 	require.NoError(t, err)
@@ -41,7 +40,6 @@ func termsSegment(t *testing.T, writer string, changes ...projector.TermsChange)
 		"context_objects":    []apiclient.ContextObjectWire{{Name: workspace.SegmentName(writer, ops[0].ID), Data: data}},
 		"context_key":        "prj_parts",
 		"context_operations": len(ops),
-		"context_fresh":      fresh,
 	}
 }
 

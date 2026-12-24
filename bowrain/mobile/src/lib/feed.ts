@@ -3,6 +3,7 @@
 // from the catalog, with the language's plural rules.
 import {
   ageOf,
+  contextChangeLead,
   mainCount,
   targetChanges,
   type FeedActor,
@@ -170,8 +171,6 @@ export function ageLabel(iso: string, uiLanguage: string, now = new Date()): str
   }
 }
 
-const CONTEXT_OPS = ["add", "edit", "keep", "drop", "retire", "attest"];
-
 /**
  * Whether an agent co-authored the entry for a member. As in git, the member
  * is then the entry's author and the agent a co-author.
@@ -202,6 +201,24 @@ export function authorByline(e: FeedEntry): string | undefined {
     return e.on_behalf_of.viewer ? t("for you") : t("for {name}", { name: e.on_behalf_of.name });
   }
   return undefined;
+}
+
+/** Who proposed what the entry's actor approved: "Proposed by Ana and Bo". */
+export function proposedByline(e: FeedEntry, uiLanguage: string): string | undefined {
+  const by = e.proposed_by ?? [];
+  if (by.length === 1 && by[0].viewer) return t("Proposed by you");
+  return proposedByNames(
+    by.flatMap((m) => m.name ?? []),
+    uiLanguage,
+  );
+}
+
+/** Who proposed a change that waits for review, by name; undefined for nobody known. */
+export function proposedByNames(
+  names: string[] | undefined,
+  uiLanguage: string,
+): string | undefined {
+  return names?.length ? t("Proposed by {names}", { names: listOf(names, uiLanguage) }) : undefined;
 }
 
 /** Whether the signed-in reader made the entry themselves, or directed it. */
@@ -259,15 +276,8 @@ function sentenceIn(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
       return reviewSentence(e, s, uiLanguage);
     case "recipe_change":
       return recipeSentence(e, s, uiLanguage);
-    case "context_change": {
-      const op = CONTEXT_OPS.find((o) => (c[o] ?? 0) > 0) ?? "add";
-      const main = mainCount(e);
-      const items = main ? countLabel(main, uiLanguage) : "";
-      if (op === "add" && e.actor.kind === "agent") {
-        return tx("{actor} proposed {items}", { ...s, items });
-      }
-      return contextSentence(op, s, items);
-    }
+    case "context_change":
+      return contextSentence(e, s, uiLanguage);
     case "change_set":
       return changeSetSentence(e.state, s, e.name || t("a change set"));
     case "coverage_milestone": {
@@ -474,8 +484,11 @@ function recipeSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode
 }
 
 /** What a context change did to its items: "Ana kept 6 term rules". */
-function contextSentence(op: string, s: Subject, items: string): ReactNode {
-  switch (op) {
+function contextSentence(e: FeedEntry, s: Subject, uiLanguage: string): ReactNode {
+  const lead = contextChangeLead(e);
+  if (!lead) return tx("{actor} changed the context", { ...s });
+  const items = countLabel(lead.count, uiLanguage);
+  switch (lead.op) {
     case "edit":
       return tx("{actor} edited {items}", { ...s, items });
     case "keep":
@@ -486,6 +499,8 @@ function contextSentence(op: string, s: Subject, items: string): ReactNode {
       return tx("{actor} retired {items}", { ...s, items });
     case "attest":
       return tx("{actor} reviewed {items}", { ...s, items });
+    case "propose":
+      return tx("{actor} proposed {items}", { ...s, items });
     default:
       return tx("{actor} added {items}", { ...s, items });
   }

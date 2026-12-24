@@ -150,6 +150,24 @@ onBootProgress(({ loaded, total, done }) => {
 });
 ```
 
+### An engine of your own
+
+`bootKapiRuntime` gives every caller on the page the same engine.
+`startKapiRuntime` starts another one. It keeps everything in memory, writes
+nothing to the browser's storage, and stops when its signal aborts:
+
+```ts
+import { startKapiRuntime } from "@neokapi/engine";
+
+const done = new AbortController();
+const own = await startKapiRuntime("/assets/wasm_exec.js", "/assets/kapi-cli.wasm", {
+  onProgress: ({ loaded, total }) => render(loaded, total),
+  signal: done.signal,
+});
+// …
+done.abort(); // stops its Worker
+```
+
 ## Using the runtime
 
 ```ts

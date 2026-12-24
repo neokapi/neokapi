@@ -7,7 +7,9 @@ import { useParams, useRouteContext, useSearch } from "@tanstack/react-router";
 import { SourceProposalsDialog } from "@neokapi/ui";
 import { ReaderScreen, type ProjectScreensPort, type ScreenTarget } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
+import { usePassageAddress } from "../../passage-link";
 import type { WorkspaceRouteContext } from "..";
+import { useProjectScope } from "../project-scope";
 import { bowrainOpens, useProjectScreensPort } from "./project-screens-port";
 import { useScreenNavigate } from "./project-screens-nav";
 
@@ -48,25 +50,37 @@ export function ProjectReaderPage({
   );
 }
 
-export function ProjectReaderRoute() {
-  const { projectId = "", stream = "main", _splat = "" } = useParams({ strict: false });
-  const { block } = useSearch({ strict: false }) as { block?: string };
+/** The Reader in the app: one document of the project and stream the address names. */
+function ReaderPage({ doc, block }: { doc: string; block?: string }) {
+  const { projectId = "", stream } = useProjectScope();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const scope = { ws: activeWorkspace.slug, projectId, stream };
   const port = useProjectScreensPort(scope);
   const navigate = useScreenNavigate(scope);
 
   useEffect(() => {
-    document.title = `${_splat} · Bowrain`;
-  }, [_splat]);
+    document.title = `${doc} · Bowrain`;
+  }, [doc]);
 
   return (
     <ProjectReaderPage
       port={port}
       projectId={projectId}
-      path={_splat}
+      path={doc}
       block={block}
       navigate={navigate}
     />
   );
+}
+
+export function ProjectReaderRoute() {
+  const { _splat = "" } = useParams({ strict: false });
+  const { block } = useSearch({ strict: false }) as { block?: string };
+  return <ReaderPage doc={_splat} block={block} />;
+}
+
+/** What a link to a place in a document opens: the document, at the block. */
+export function PassageRoute() {
+  const { doc, block } = usePassageAddress();
+  return <ReaderPage doc={doc} block={block} />;
 }

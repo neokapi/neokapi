@@ -45,6 +45,10 @@ type RuleDecisionDTO struct {
 	// Applies is where a kept rule holds.
 	Applies    string          `json:"applies"`
 	RecordedBy ContextActorDTO `json:"recorded_by"`
+	// ProposedBy are the members whose keep of the suggestion waits for
+	// another member's approval, on a surface that holds keeps for review.
+	// Each option of a disagreement carries its side's.
+	ProposedBy []ContextActorDTO `json:"proposed_by,omitempty"`
 	// Assignee is the member the question is assigned to, on a surface that
 	// assigns questions to members.
 	Assignee *ContextActorDTO `json:"assignee,omitempty"`
@@ -68,6 +72,8 @@ type RuleOptionDTO struct {
 	Consequence string `json:"consequence"`
 	// RecordedBy is who suggested the side, for a disagreement.
 	RecordedBy *ContextActorDTO `json:"recorded_by,omitempty"`
+	// ProposedBy are the members whose keep of the side waits for approval.
+	ProposedBy []ContextActorDTO `json:"proposed_by,omitempty"`
 }
 
 // RuleDecideResultDTO is what one answer recorded.

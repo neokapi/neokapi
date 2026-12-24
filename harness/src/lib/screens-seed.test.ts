@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keptBySeed, observationOf, queueShortfall, recordsNote, resetPoint } from "./screens-seed.ts";
+import { observationOf, queueShortfall, recordsNote, resetPoint } from "./screens-seed.ts";
 import type { LoggedOp, SeedIdentity, SeedNote } from "./screens-seed.ts";
 
 const who: SeedIdentity = { session: "harness-seed", person: "Alex Rivera" };
@@ -26,13 +26,6 @@ test("a term note matches on the wording it says to use, a prose note on its tex
   assert.equal(recordsNote(seeded[1], note), true);
   assert.equal(observationOf(seeded, who, kept)?.id, "k1");
   assert.equal(observationOf(seeded, who, { ...note, text: "another" }), undefined);
-});
-
-test("the seed's keep counts until a reset sets it aside", () => {
-  assert.equal(keptBySeed(seeded, who, "k1"), true);
-  assert.equal(keptBySeed(seeded, who, "t1"), false);
-  const undone = seeded.map((op) => (op.id === "keep1" ? { ...op, status: "reset" } : op));
-  assert.equal(keptBySeed(undone, who, "k1"), false);
 });
 
 test("a freshly seeded project has nothing to reset", () => {

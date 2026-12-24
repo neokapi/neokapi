@@ -87,4 +87,13 @@ func TestWaitingNames(t *testing.T) {
 		{Kind: "ledger", ID: "0way58"}, {Kind: "term", ID: "c1", Text: "dash board"}, {Kind: "term", ID: "c1", Text: "dashboard"}, {Kind: "term", ID: "c1", Text: "dashboard"},
 	}))
 	require.Equal(t, []string{"c2"}, waitingNames([]knowledge.LogReleaseChange{{Kind: "do_not_translate", ID: "c2"}}))
+	// A kept rule is named by what it says. One whose terms the release also
+	// changes is named by them.
+	require.Equal(t, []string{"dash board", "dashboard", `"sign in", not "log in"`}, waitingNames([]knowledge.LogReleaseChange{
+		{Kind: "ledger", ID: "0way58", Text: `"Dashboard", not "dash board"`}, {Kind: "ledger", ID: "0way59", Text: `"sign in", not "log in"`},
+		{Kind: "term", ID: "c1", Text: "dash board"}, {Kind: "term", ID: "c1", Text: "dashboard"},
+	}))
+	require.Equal(t, []string{`"sign in", not "log in"`}, waitingNames([]knowledge.LogReleaseChange{
+		{Kind: "ledger", ID: "0way59", Text: `"sign in", not "log in"`},
+	}))
 }

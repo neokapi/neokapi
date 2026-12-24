@@ -5,7 +5,7 @@
  * produces a sentence.
  */
 
-import type { FeedEntry } from "./types.ts";
+import type { FeedEntry, FeedSample } from "./types.ts";
 
 /**
  * The event types the server files feed entries from. A change event of one of
@@ -81,8 +81,70 @@ export function groupFeedByDay(entries: readonly FeedEntry[], now: Date = new Da
   return days;
 }
 
-/** The context operations a context change counts beside its item kinds. */
-const CONTEXT_OPERATIONS = ["add", "edit", "retire", "keep", "drop", "attest"];
+/**
+ * The context operations a context change counts beside its item kinds, in the
+ * order a sentence picks its verb. `propose` counts what waits for review, so
+ * it leads only when nothing in the change is in force.
+ */
+export const CONTEXT_OPERATIONS: readonly string[] = [
+  "add",
+  "edit",
+  "keep",
+  "drop",
+  "retire",
+  "attest",
+  "propose",
+];
+
+/** What a context change did, for its sentence. */
+export interface ContextChangeLead {
+  /** The operation the sentence names, one of CONTEXT_OPERATIONS. */
+  op: string;
+  /** How many items that operation covers, and their unit. */
+  count: FeedCount;
+  /** How many more wait for review. Zero when the sentence says so itself. */
+  waiting: number;
+}
+
+/**
+ * The operation a context change's sentence leads with and its own count, so
+ * an operation in force is never counted together with one that waits. What an
+ * agent adds is a suggestion and counts as proposed. Undefined when the entry
+ * holds no operation this client knows.
+ */
+export function contextChangeLead(entry: FeedEntry): ContextChangeLead | undefined {
+  const c = entry.counts ?? {};
+  const n = (op: string) => {
+    if (entry.actor.kind === "agent") {
+      if (op === "add") return 0;
+      if (op === "propose") return (c.add ?? 0) + (c.propose ?? 0);
+    }
+    return c[op] ?? 0;
+  };
+  const op = CONTEXT_OPERATIONS.find((o) => n(o) > 0);
+  if (!op) return undefined;
+  const kinds = Object.keys(c).filter((k) => c[k] > 0 && !CONTEXT_OPERATIONS.includes(k));
+  return {
+    op,
+    count: { key: kinds.length === 1 ? kinds[0] : "items", n: n(op) },
+    waiting: op === "propose" ? 0 : n("propose"),
+  };
+}
+
+/**
+ * The items a context change names, each once, and how many more its counts
+ * hold. A push that records a rule and keeps it names the rule for each of the
+ * two operations.
+ */
+export function contextSamples(entry: FeedEntry): { samples: FeedSample[]; more: number } {
+  const named = entry.samples ?? [];
+  const total = CONTEXT_OPERATIONS.reduce((n, op) => n + (entry.counts?.[op] ?? 0), 0);
+  const what = (s: FeedSample) => JSON.stringify([s.kind, s.term, s.replacement, s.text]);
+  return {
+    samples: named.filter((s, i) => named.findIndex((o) => what(o) === what(s)) === i),
+    more: Math.max(0, total - named.length),
+  };
+}
 
 /** The review decisions a review summary counts. */
 const REVIEW_COUNTS = [

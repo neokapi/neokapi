@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect } from "vite-plus/test";
+import { parsePassageLink } from "@neokapi/kapi-format";
 import { createBowrainRouter } from "./index";
 import { pageTargets } from "./places";
 
@@ -261,4 +264,58 @@ describe("a document's address", () => {
       "/$workspace/p/$projectId/s/$stream/review",
     );
   });
+});
+
+/**
+ * The link to a place in a document. Go writes it, and the cases are the ones
+ * Go is tested with. The words after the `#` are gone before the router reads
+ * the address (passage-link.test.tsx).
+ */
+describe("a passage link", () => {
+  interface Case {
+    name: string;
+    workspace: string;
+    project: string;
+    stream: string;
+    at: { doc: string; block?: string; edition?: string };
+    link: string;
+  }
+  const cases: Case[] = JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, "../../../../../core/passage/testdata/links.json"),
+      "utf8",
+    ),
+  );
+
+  it.each(cases)("$name opens its page", ({ workspace, project, stream, at, link }) => {
+    const { hash, pathname, search } = new URL(link);
+    const leaf = opens(link.slice(0, link.length - hash.length));
+    expect(leaf.fullPath).toBe("/$workspace/p/$projectId/s/$stream/at/$");
+    expect(leaf.params).toMatchObject({ workspace, projectId: project, stream, _splat: at.doc });
+    expect(leaf.search.block === undefined ? undefined : String(leaf.search.block)).toBe(at.block);
+    expect(leaf.search.edition).toBe(at.edition);
+
+    // The router writes the address again from what it read. It names the same
+    // place, and a block called 404 or 1.10 keeps its name.
+    const again = newRouter().buildLocation({
+      to: leaf.fullPath,
+      params: leaf.params,
+      search: leaf.search,
+    });
+    const read = parsePassageLink(again.publicHref);
+    const {
+      words: _words,
+      occurrence: _occurrence,
+      ...place
+    } = parsePassageLink(pathname + search)!;
+    expect(read).toEqual(place);
+  });
+
+  it.each(["404", "1.10", "1e5", "007", "true", "null", "12345678901234567890"])(
+    "keeps a block called %s",
+    (block) => {
+      const leaf = opens(`/acme/p/proj-1/s/main/at/a.json?block=${block}`);
+      expect(String(leaf.search.block)).toBe(block);
+    },
+  );
 });
