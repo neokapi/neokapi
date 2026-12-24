@@ -1692,7 +1692,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 }
 
 // serveSPAFile serves a static file from the given directory, falling back to index.html
-// for SPA client-side routing.
+// for SPA client-side routing (isAppRoute).
 //
 // This path exists only in development and E2E; production builds the SPAs in
 // CI and serves them from the CDN, which owns their content policy. The
@@ -1724,7 +1724,20 @@ func serveSPAFile(c *echo.Context, dir string) error {
 		}
 		return c.FileFS(filepath.ToSlash(rel), root)
 	}
+	if !isAppRoute(reqPath) {
+		return c.String(http.StatusNotFound, "not found")
+	}
 	return c.FileFS("index.html", root)
+}
+
+// isAppRoute reports whether reqPath, which names no file of the bundle, is a
+// page of the application. A path that ends in a name with a dot is a missing
+// file, except beneath /<workspace>/p/, where an address ends in the path of a
+// document. The CDN's router follows the same rule in production, so a page
+// that a browser cannot open there fails in development and E2E too.
+func isAppRoute(reqPath string) bool {
+	parts := strings.Split(strings.TrimPrefix(reqPath, "/"), "/")
+	return !strings.Contains(parts[len(parts)-1], ".") || len(parts) > 1 && parts[1] == "p"
 }
 
 // registerWorkspaceContentRoutes registers all workspace-scoped content routes
