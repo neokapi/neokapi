@@ -12,6 +12,7 @@ package server
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -245,9 +246,12 @@ func (st *decideState) placed(ctx context.Context, cs platstore.ContentStore) ([
 			}
 		}
 	}
-	source, err := st.read(ctx, cs, wanted)
-	if err != nil {
-		return nil, err
+	source := rulesview.NewSource(wanted)
+	if !wanted.Empty() {
+		var err error
+		if source, _, err = st.read(ctx, cs, wanted); err != nil {
+			return nil, err
+		}
 	}
 	for i := range questions {
 		counter := st.counter(source)
@@ -259,22 +263,74 @@ func (st *decideState) placed(ctx context.Context, cs platstore.ContentStore) ([
 	return questions, nil
 }
 
-// source reads the source text the questions are counted over: every block of
-// the files they were seen in, and in every other file the blocks that may
-// write one of their wordings. It reads every text of the stream, so members
-// who ask the same at the same moment share one read (sharedReads).
+// source is the source text the questions are counted over: every block of the
+// files they were seen in, and in every other file the blocks that may write
+// one of their wordings. To find them every text of the stream is read, so
+// members who ask the same at the same moment share one read (sharedReads), and
+// what it found stays for the next count (keptSources).
 func (st *decideState) source(ctx context.Context, s *Server, questions ...rulesview.Decision) (*rulesview.Source, error) {
 	wanted := rulesview.WantedBy(questions)
-	// A Source holds text and no answer: what the member's questions are and
-	// where a rule applies are read for each request, before and after it. The
-	// key holds all that Source depends on, the text of the stream aside.
-	key, err := json.Marshal([]any{st.project.ID, st.stream, wanted, st.itemPaths(), st.coordinates})
+	if wanted.Empty() {
+		return rulesview.NewSource(wanted), nil
+	}
+	places, err := json.Marshal([]any{st.itemPaths(), st.coordinates})
 	if err != nil {
 		return nil, err
 	}
-	return s.sourceReads.do(ctx, string(key), func(ctx context.Context) (*rulesview.Source, error) {
-		return st.read(ctx, s.ContentStore, wanted)
-	})
+	points := sha256.Sum256(places)
+	key, err := json.Marshal([]any{st.project.ID, st.stream, wanted, points})
+	if err != nil {
+		return nil, err
+	}
+	read := func(ctx context.Context) (*keptSource, error) { return st.keptOrRead(ctx, s, wanted, points) }
+	got, joined, err := s.sourceReads.do(ctx, string(key), read)
+	if err != nil {
+		return nil, err
+	}
+	if joined {
+		mark, err := s.ContentStore.SourceTextMark(ctx, st.texts(got.wanted))
+		if err != nil {
+			return nil, err
+		}
+		if mark != got.mark {
+			// A read under way now began after this one ended, and so after the
+			// caller asked.
+			if got, _, err = s.sourceReads.do(ctx, string(key), read); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return got.source, nil
+}
+
+// keptOrRead answers with what is kept of the stream when the stream's texts
+// are still those and it holds what is wanted, and reads them otherwise.
+func (st *decideState) keptOrRead(ctx context.Context, s *Server, wanted rulesview.Wanted, points [32]byte) (*keptSource, error) {
+	stream := sourceStream{project: st.project.ID, stream: st.stream}
+	// Without a wording only some documents are read, which is soon done and
+	// takes nobody's place.
+	whole := len(wanted.Words) > 0
+	if was := s.keptSources.of(stream); was != nil && was.points == points && (whole || was.wanted.Covers(wanted)) {
+		mark, err := s.ContentStore.SourceTextMark(ctx, st.texts(was.wanted))
+		if err != nil {
+			return nil, err
+		}
+		if mark == was.mark {
+			if was.wanted.Covers(wanted) {
+				return was, nil
+			}
+			wanted = was.wanted.With(wanted)
+		}
+	}
+	source, mark, err := st.read(ctx, s.ContentStore, wanted)
+	if err != nil {
+		return nil, err
+	}
+	got := &keptSource{source: source, mark: mark, wanted: wanted, points: points}
+	if whole {
+		s.keptSources.keep(stream, got)
+	}
+	return got, nil
 }
 
 // itemPaths is the path each of the stream's items is known by, by its name.
@@ -286,26 +342,28 @@ func (st *decideState) itemPaths() map[string]string {
 	return paths
 }
 
-// read reads what is wanted of the stream's source, each block with its address
-// and the path and coordinates of its item's point. The texts are read one at a
-// time, and those nobody wants are not kept.
-func (st *decideState) read(ctx context.Context, cs platstore.ContentStore, wanted rulesview.Wanted) (*rulesview.Source, error) {
-	out := rulesview.NewSource(wanted)
-	if wanted.Empty() {
-		return out, nil
-	}
+// texts names the texts of the stream that are read to find what is wanted.
+func (st *decideState) texts(wanted rulesview.Wanted) platstore.SourceTextQuery {
 	query := platstore.SourceTextQuery{ProjectID: st.project.ID, Stream: st.stream}
-	paths := st.itemPaths()
 	if len(wanted.Words) == 0 {
 		// A wording may stand in any file, and a file's own text in it alone.
 		query.Items = []string{}
 		for _, it := range st.items {
-			if slices.Contains(wanted.Files, paths[it.Name]) {
+			if slices.Contains(wanted.Files, itemSourcePath(it)) {
 				query.Items = append(query.Items, it.Name)
 			}
 		}
 	}
-	return out, cs.EachSourceText(ctx, query, func(t platstore.SourceText) error {
+	return query
+}
+
+// read reads what is wanted of the stream's source, each block with its address
+// and the path and coordinates of its item's point, and the mark of the texts
+// it went through. They are read one at a time, and those nobody wants are not
+// kept.
+func (st *decideState) read(ctx context.Context, cs platstore.ContentStore, wanted rulesview.Wanted) (*rulesview.Source, platstore.SourceMark, error) {
+	out, paths := rulesview.NewSource(wanted), st.itemPaths()
+	mark, err := cs.EachSourceText(ctx, st.texts(wanted), func(t platstore.SourceText) error {
 		if path, listed := paths[t.ItemName]; listed {
 			out.Add(rulesview.Block{
 				Path: path, Coordinates: st.coordinates[path], Text: t.Text,
@@ -314,6 +372,7 @@ func (st *decideState) read(ctx context.Context, cs platstore.ContentStore, want
 		}
 		return nil
 	})
+	return out, mark, err
 }
 
 // counter counts over source where the project's places say a rule applies.

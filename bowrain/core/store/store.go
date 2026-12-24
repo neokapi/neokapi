@@ -203,8 +203,13 @@ type BlockStore interface {
 	// query selects, by item name and then in document order. It reads only the
 	// source and keeps none of it, so a caller that looks for wordings in a
 	// whole project holds the texts it picks and no others. fn makes no call on
-	// the store: the query is open while it runs.
-	EachSourceText(ctx context.Context, query SourceTextQuery, fn func(SourceText) error) error
+	// the store: the query is open while it runs. It answers the mark of the
+	// texts it handed over, whatever is written while it reads.
+	EachSourceText(ctx context.Context, query SourceTextQuery, fn func(SourceText) error) (SourceMark, error)
+	// SourceTextMark answers the mark EachSourceText would answer now. A caller
+	// that kept texts asks it whether they are still the stream's. A write that
+	// leaves the source as it is, a translation above all, leaves the mark.
+	SourceTextMark(ctx context.Context, query SourceTextQuery) (SourceMark, error)
 	GetBlockStats(ctx context.Context, projectID, stream string) ([]BlockStatRow, error)
 	// CountItemBlocks answers each item's block count and the source words
 	// of its translatable blocks, keyed by item name, in one aggregate. It

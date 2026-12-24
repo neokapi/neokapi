@@ -529,7 +529,7 @@ body.
 #### Count over a stream {#decide-counts}
 
 A count reads the source text of every block of the stream, one row at a time,
-and keeps the texts that may write one of the wordings asked about. With
+and picks the texts that may write one of the wordings asked about. With
 `?counts=false` the `decide` route answers without it. It then reads the first
 50 files the suggestions were seen in, and marks each question with a count to
 come `uncounted`.
@@ -538,7 +538,22 @@ Requests that ask about the same wordings of the same stream while the texts are
 being read share one read. A server process runs two such reads at a time, and
 the others wait. The read holds texts and no answer: what a member may see is
 decided for each request. It ends when the last request that waits for it does,
-and a request its client closed is logged with status 499.
+and a request its client closed is logged with status 499. A request that joined
+a read under way asks for the mark below when the read ends, and reads again when
+a text was written in between.
+
+The picked texts stay in the process for the next count. Before each count the
+database answers a mark of the stream's source texts (`SourceTextMark`), and the
+kept texts are used only under the mark they were read with. The mark is a hash of the columns a text is
+read from and of its place in the order, over the same rows as the read. It is
+the same after a translation, an approval or a change of a block's access, so a
+drafting run reads no text again. The database goes through the rows for it and
+sends none. A question with a wording the kept texts were not read for is read
+for, whatever its spelling has in common with theirs.
+
+A process keeps 32 MB of texts in all and 8 MB for one stream. The stream longest
+without use makes room, a stream over its share is read for each count, and texts
+nobody counted over for ten minutes are dropped.
 
 The workspace's terms are read and curated under `/api/v1/<ws>/concepts`,
 `/api/v1/<ws>/changesets` and `/api/v1/<ws>/graph`. `client/knowledge.go` lists

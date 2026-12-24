@@ -378,7 +378,7 @@ type sourceTextStore struct {
 	hold  chan struct{}
 }
 
-func (s *sourceTextStore) EachSourceText(ctx context.Context, q platstore.SourceTextQuery, fn func(platstore.SourceText) error) error {
+func (s *sourceTextStore) EachSourceText(ctx context.Context, q platstore.SourceTextQuery, fn func(platstore.SourceText) error) (platstore.SourceMark, error) {
 	s.mu.Lock()
 	s.reads = append(s.reads, q)
 	s.mu.Unlock()
@@ -386,7 +386,7 @@ func (s *sourceTextStore) EachSourceText(ctx context.Context, q platstore.Source
 		select {
 		case <-s.hold:
 		case <-ctx.Done():
-			return ctx.Err()
+			return "", ctx.Err()
 		}
 	}
 	return s.SQLiteStore.EachSourceText(ctx, q, fn)
@@ -483,11 +483,11 @@ func TestRulesDecide_PlacesOfTheFirstFiles_SQLite(t *testing.T) {
 // who may not see the project gets nothing from it.
 func TestRulesDecide_OneReadForThoseWhoAskTogether_SQLite(t *testing.T) {
 	caller := &decideCaller{userID: "member-a", perms: decideAll}
-	_, inner := decideSQLiteServer(t, caller)
+	another, inner := decideSQLiteServer(t, caller)
 	cs := &sourceTextStore{SQLiteStore: inner}
 	e, srv := decideServer(caller, cs)
 	pid := seedDecideParity(t, e, cs)
-	want := readDecideView(t, e, pid)
+	want := readDecideView(t, another, pid)
 
 	cs.reads, cs.hold = nil, make(chan struct{})
 	views := make([]screentypes.RulesDecideViewDTO, 2)

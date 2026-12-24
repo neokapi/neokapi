@@ -580,8 +580,12 @@ func (s *EventEmittingStore) CountBlocksEach(ctx context.Context, query store.Bl
 	return s.inner.CountBlocksEach(ctx, query, words)
 }
 
-func (s *EventEmittingStore) EachSourceText(ctx context.Context, query store.SourceTextQuery, fn func(store.SourceText) error) error {
+func (s *EventEmittingStore) EachSourceText(ctx context.Context, query store.SourceTextQuery, fn func(store.SourceText) error) (store.SourceMark, error) {
 	return s.inner.EachSourceText(ctx, query, fn)
+}
+
+func (s *EventEmittingStore) SourceTextMark(ctx context.Context, query store.SourceTextQuery) (store.SourceMark, error) {
+	return s.inner.SourceTextMark(ctx, query)
 }
 
 func (s *EventEmittingStore) GetBlockStats(ctx context.Context, projectID, stream string) ([]store.BlockStatRow, error) {

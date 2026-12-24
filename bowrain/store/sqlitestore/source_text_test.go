@@ -36,10 +36,24 @@ func TestEachSourceText(t *testing.T) {
 		{[]string{}, nil},
 	} {
 		var got []string
-		require.NoError(t, s.EachSourceText(ctx, platstore.SourceTextQuery{ProjectID: p.ID, Stream: "main", Items: tc.items}, func(t platstore.SourceText) error {
+		_, err := s.EachSourceText(ctx, platstore.SourceTextQuery{ProjectID: p.ID, Stream: "main", Items: tc.items}, func(t platstore.SourceText) error {
 			got = append(got, t.ItemName+": "+t.Text)
 			return nil
-		}))
+		})
+		require.NoError(t, err)
 		assert.Equal(t, tc.want, got, "%v", tc.items)
 	}
+
+	mark := func() platstore.SourceMark {
+		m, err := s.SourceTextMark(ctx, platstore.SourceTextQuery{ProjectID: p.ID})
+		require.NoError(t, err)
+		return m
+	}
+	before := mark()
+	blocks := []*model.Block{block("z", "First"), code, block("a", "Second")}
+	blocks[0].SetTargetText("fr", "Premier")
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "", "a.md", blocks))
+	assert.Equal(t, before, mark(), "a translation leaves the mark")
+	require.NoError(t, s.SetBlockOrder(ctx, p.ID, "", "a.md", []string{"a", "z"}))
+	assert.NotEqual(t, before, mark(), "another order moves it")
 }
