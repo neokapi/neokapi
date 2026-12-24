@@ -5,7 +5,7 @@ import type { Anchor } from "@neokapi/contract-types";
 export type { Anchor };
 
 export interface ToneProfile {
-  personality: string[];
+  personality: string[] | null;
   formality: "casual" | "neutral" | "formal" | "technical";
   emotion: "warm" | "neutral" | "authoritative";
   humor: "none" | "light" | "frequent";
@@ -86,7 +86,7 @@ export interface VoiceProfile {
   description?: string;
   tone: ToneProfile;
   style: StyleRules;
-  examples: VoiceExample[];
+  examples: VoiceExample[] | null;
   locales?: Record<string, LocaleOverride>;
   channels?: Record<string, ChannelOverride>;
   personas?: Record<string, PersonaOverride>;
@@ -222,7 +222,7 @@ export interface CreateVoiceProfileRequest {
   description?: string;
   tone: ToneProfile;
   style: StyleRules;
-  examples: VoiceExample[];
+  examples: VoiceExample[] | null;
   personas?: Record<string, PersonaOverride>;
   /**
    * The profile's own compliance bar (0–100); omitted or 0 means the default

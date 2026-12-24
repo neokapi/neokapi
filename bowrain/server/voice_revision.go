@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -20,6 +21,40 @@ type VoiceProfileResponse struct {
 	Revision string `json:"revision,omitempty"`
 }
 
+// withLists returns p with an empty list in place of each list a voice file may
+// leave out: the examples, and the personality of its tone and of the tones a
+// channel or a persona brings. A client then reads a list wherever the profile
+// has one. The profile p itself keeps what it holds.
+func withLists(p *coreprofile.VoiceProfile) *coreprofile.VoiceProfile {
+	if p == nil {
+		return nil
+	}
+	tone := func(t *coreprofile.ToneProfile) *coreprofile.ToneProfile {
+		if t == nil || t.Personality != nil {
+			return t
+		}
+		out := *t
+		out.Personality = []string{}
+		return &out
+	}
+	out := *p
+	out.Tone = *tone(&p.Tone)
+	if out.Examples == nil {
+		out.Examples = []coreprofile.VoiceExample{}
+	}
+	out.Channels = maps.Clone(p.Channels)
+	for name, c := range out.Channels {
+		c.Tone = tone(c.Tone)
+		out.Channels[name] = c
+	}
+	out.Personas = maps.Clone(p.Personas)
+	for name, c := range out.Personas {
+		c.Tone = tone(c.Tone)
+		out.Personas[name] = c
+	}
+	return &out
+}
+
 // voiceRevisions is a voice store that keeps a revision per profile.
 type voiceRevisions interface {
 	Revisions(ctx context.Context, ids []string) (map[string]string, error)
@@ -29,7 +64,7 @@ type voiceRevisions interface {
 func (s *Server) withVoiceRevisions(ctx context.Context, profiles ...*coreprofile.VoiceProfile) ([]*VoiceProfileResponse, error) {
 	out := make([]*VoiceProfileResponse, len(profiles))
 	for i, p := range profiles {
-		out[i] = &VoiceProfileResponse{VoiceProfile: p}
+		out[i] = &VoiceProfileResponse{VoiceProfile: withLists(p)}
 	}
 	// A profile id names a profile within its workspace, so the revisions
 	// are read per workspace.

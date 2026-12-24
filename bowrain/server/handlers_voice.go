@@ -166,7 +166,11 @@ func (s *Server) HandleCreateVoiceProfile(c *echo.Context) error {
 	if res.Suggested {
 		return voiceSuggested(c, res)
 	}
-	return c.JSON(http.StatusCreated, res.Profile)
+	resp, err := s.withVoiceRevision(c.Request().Context(), res.Profile)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	return c.JSON(http.StatusCreated, resp)
 }
 
 // HandleUpsertVoiceProfile creates or updates the workspace voice profile
@@ -668,7 +672,11 @@ func (s *Server) HandleCreateFromStarter(c *echo.Context) error {
 	if res.Suggested {
 		return voiceSuggested(c, res)
 	}
-	return c.JSON(http.StatusCreated, res.Profile)
+	resp, err := s.withVoiceRevision(c.Request().Context(), res.Profile)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	return c.JSON(http.StatusCreated, resp)
 }
 
 // HandleGetVoiceScores returns voice compliance scores for a project.

@@ -249,7 +249,7 @@ function ContextScanReviewEditor({
             <FieldEvidence evidence={evidence.tone} />
           </div>
           <PersonalityTagPicker
-            tags={tone.personality}
+            tags={tone.personality ?? []}
             onChange={(personality) => setTone((prev) => ({ ...prev, personality }))}
           />
           <ToneSpectrumSelector
