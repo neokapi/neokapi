@@ -46,6 +46,51 @@ describe("RenderedDocument", () => {
     expect(a?.textContent).toBe("link");
   });
 
+  const link = (href: string): RenderNode => ({
+    role: "document",
+    children: [
+      {
+        role: "paragraph",
+        runs: [
+          { pcOpen: { id: "1", type: "link:hyperlink", attrs: { href } } },
+          { text: "the guide" },
+          { pcClose: { id: "1", type: "link:hyperlink" } },
+        ],
+      },
+    ],
+  });
+
+  it("follows a web or mail link in a new tab, and tells the site nothing of this page", () => {
+    for (const href of [
+      "https://example.com/guide",
+      "HTTP://example.com",
+      "mailto:a@example.com",
+    ]) {
+      const a = render(link(href)).querySelector("a");
+      expect(a?.getAttribute("href")).toBe(href);
+      expect(a?.getAttribute("target")).toBe("_blank");
+      expect(a?.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+  });
+
+  it("keeps the words of any other link, and leads nowhere", () => {
+    for (const href of [
+      "guide.md",
+      "/settings",
+      "#terms",
+      "//example.com/guide",
+      "javascript:alert(1)",
+      " JavaScript:alert(1)",
+      "data:text/html,<p>x</p>",
+      "file:///etc/hosts",
+      "",
+    ]) {
+      const a = render(link(href)).querySelector("a");
+      expect(a?.textContent).toBe("the guide");
+      expect(a?.hasAttribute("href"), href).toBe(false);
+    }
+  });
+
   const picture = (src: string): RenderNode => ({
     role: "document",
     children: [
