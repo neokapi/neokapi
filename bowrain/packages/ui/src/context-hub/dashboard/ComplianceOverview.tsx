@@ -43,7 +43,7 @@ export function ComplianceOverview() {
     isLoading: summaryLoading,
     isError: summaryFailed,
   } = useVoiceSummary(projectId, stream);
-  const { data: trends } = useVoiceTrends(projectId, stream);
+  const { data: trends, isError: trendsFailed } = useVoiceTrends(projectId, stream);
   const { data: drift } = useVoiceDrift(projectId, { stream });
   const { data: profiles } = useVoiceProfiles();
 
@@ -51,7 +51,7 @@ export function ComplianceOverview() {
   const waiting = summary?.waiting ?? 0;
   const dimensions = summary?.dimensions ?? [];
   const points = trendPoints(trends ?? []);
-  const hasData = texts > 0 || waiting > 0 || points.length > 0;
+  const hasData = texts > 0 || waiting > 0 || points.length > 0 || trendsFailed;
   // One bar for the whole project: that of the voice most translations are
   // held to.
   const main = summary?.languages.reduce<VoiceLanguageSummary | undefined>(
@@ -147,6 +147,10 @@ export function ComplianceOverview() {
                 <ScoreTrendChart points={points} />
                 {drift && <DriftAlert drift={drift} showStable />}
               </>
+            ) : trendsFailed ? (
+              <p className="text-xs text-muted-foreground" role="status">
+                The trend could not be read. Open this page again in a moment.
+              </p>
             ) : (
               <p className="text-xs text-muted-foreground">
                 No trend yet. It starts on the first day this project has a score for every

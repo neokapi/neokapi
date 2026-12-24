@@ -29,7 +29,7 @@ const day = (date: string, avg_score: number, waiting = 0): ScoreTrend => ({
   waiting,
 });
 
-function renderOverview(getVoiceSummary: () => Promise<VoiceSummary>, trend: ScoreTrend[]) {
+function renderOverview(getVoiceSummary: () => Promise<VoiceSummary>, trend: ScoreTrend[] | Error) {
   const adapter = {
     listProjects: vi
       .fn()
@@ -39,7 +39,10 @@ function renderOverview(getVoiceSummary: () => Promise<VoiceSummary>, trend: Sco
       { id: "large", name: "Large", min_score: 95 },
     ]),
     getVoiceSummary: vi.fn(getVoiceSummary),
-    getVoiceTrends: vi.fn().mockResolvedValue(trend),
+    getVoiceTrends: vi.fn(async () => {
+      if (trend instanceof Error) throw trend;
+      return trend;
+    }),
     getVoiceDrift: vi.fn().mockResolvedValue({
       drifted: false,
       recent_avg: 0,
@@ -113,6 +116,14 @@ describe("ComplianceOverview", () => {
 
     expect(await screen.findByText("The scores could not be read")).toBeInTheDocument();
     expect(screen.queryByText("No voice scores yet")).not.toBeInTheDocument();
+  });
+
+  it("does not call a failed read of the trend a trend that has not started", async () => {
+    renderOverview(async () => scored, new Error("503"));
+
+    expect(await screen.findByText(/The trend could not be read/)).toBeInTheDocument();
+    expect(screen.getByText("300 translations scored")).toBeInTheDocument();
+    expect(screen.queryByText(/No trend yet/)).not.toBeInTheDocument();
   });
 });
 
