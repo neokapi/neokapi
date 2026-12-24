@@ -39,9 +39,10 @@ function alongTheRow(box: HTMLElement, place: HTMLElement): number {
 
 /**
  * Brings the place into view: along the line inside a box of its own, such as a
- * wide table, and up or down the page when `page` is set.
+ * wide table, and up or down the page when `page` says where to: the middle, or
+ * no further than it takes.
  */
-export function revealPlace(root: HTMLElement | null, page: boolean): void {
+export function revealPlace(root: HTMLElement | null, page: "center" | "nearest" | false): void {
   const place = root?.querySelector<HTMLElement>(PLACE_SELECTOR);
   if (!place) return;
   const box = place.closest<HTMLElement>("[data-scroll-box]");
@@ -49,13 +50,15 @@ export function revealPlace(root: HTMLElement | null, page: boolean): void {
     if (!place.closest("[data-stays]")) box.scrollLeft += alongTheRow(box, place);
   }
   if (page && typeof place.scrollIntoView === "function") {
-    place.scrollIntoView({ block: "center", inline: "nearest" });
+    place.scrollIntoView({ block: page, inline: "nearest" });
   }
 }
 
 interface KeepPlaceProps {
-  /** Names the place. A new name is a new place, and nothing is held. */
-  place: string;
+  /** Names the text that is drawn, and how. Nothing is held into another one. */
+  within: string;
+  /** The unit that is the place, by its `data-passage-unit`. */
+  place: string | undefined;
   className?: string;
   children: React.ReactNode;
 }
@@ -64,7 +67,8 @@ interface KeepPlaceProps {
  * Holds the place where it is on the screen while the text around it changes.
  *
  * Text added above the place would push it down and out of sight. The box
- * scrolls by the same distance, before the reader sees either.
+ * scrolls by the same distance, before the reader sees either. A text the reader
+ * chooses as the place stays where it was, too.
  *
  * A class, because only `getSnapshotBeforeUpdate` can measure the page after
  * React knows what changes and before it changes it.
@@ -73,12 +77,16 @@ export class KeepPlace extends React.Component<KeepPlaceProps> {
   readonly root = React.createRef<HTMLDivElement>();
 
   private top(): number | null {
-    const place = this.root.current?.querySelector(PLACE_SELECTOR);
-    return place ? place.getBoundingClientRect().top : null;
+    const { place } = this.props;
+    if (place === undefined) return null;
+    for (const unit of this.root.current?.querySelectorAll("[data-passage-unit]") ?? []) {
+      if (unit.getAttribute("data-passage-unit") === place) return unit.getBoundingClientRect().top;
+    }
+    return null;
   }
 
   getSnapshotBeforeUpdate(previous: KeepPlaceProps): number | null {
-    return previous.place === this.props.place ? this.top() : null;
+    return previous.within === this.props.within ? this.top() : null;
   }
 
   componentDidUpdate(_props: KeepPlaceProps, _state: unknown, before: number | null): void {

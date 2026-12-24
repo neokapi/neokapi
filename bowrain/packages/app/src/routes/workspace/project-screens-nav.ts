@@ -4,6 +4,7 @@
 import { useCallback } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { ScreenTarget } from "@neokapi/project-screens";
+import { passagePage } from "../../passage-link";
 import { inProject } from "../project-scope";
 import type { ScreensScope } from "./project-screens-port";
 
@@ -20,6 +21,10 @@ export function useScreenNavigate(scope: ScreensScope): (target: ScreenTarget) =
           void navigate({ to: "/$workspace", params, search });
           return;
         case "reader":
+          if (target.at) {
+            void navigate(passagePage({ ws, projectId, stream }, target.at));
+            return;
+          }
           void navigate({
             to: "/$workspace/p/$projectId/s/$stream/read/$",
             params: { ...params, projectId, stream, _splat: target.path },

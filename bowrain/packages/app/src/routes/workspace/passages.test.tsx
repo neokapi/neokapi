@@ -12,6 +12,8 @@ import {
   readKapiMart,
   reportedIn,
 } from "@neokapi/project-screens/fixtures";
+import { passagePage } from "../../passage-link";
+import { createBowrainRouter } from "..";
 import { passageReader, useStreamPassages } from "./passages";
 import { SuggestionsPage } from "./project-rules";
 import { restScreensPort } from "./project-screens-port";
@@ -99,8 +101,14 @@ describe("the words of the content on Suggestions", () => {
 
     expect(urls.length).toBeGreaterThan(3);
     for (const url of urls) expect(url).not.toMatch(WORDS);
-    // The address the app opens names the document and the block alone.
-    expect(JSON.stringify(navigate.mock.calls)).not.toMatch(WORDS);
+    // The page of the document opens at the words, and its address names the
+    // document and the block alone.
+    const { at } = navigate.mock.lastCall![0];
+    const router = createBowrainRouter({ queryClient: undefined!, api: undefined! });
+    const { href, state } = router.buildLocation(passagePage(SCOPE, at));
+    expect(href).toContain(`/at/${at.doc}?block=${at.block}`);
+    expect(href).not.toMatch(WORDS);
+    expect(state.exactWords?.words).toMatch(WORDS);
     // A session recording masks what is under this attribute (apps/web posthog.ts).
     expect(
       container.querySelector("[data-passage-words]")!.closest("[data-sensitive]"),

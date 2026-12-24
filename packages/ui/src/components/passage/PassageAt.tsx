@@ -3,6 +3,7 @@ import {
   type ChangeError,
   type Passage,
   type PassageAddress,
+  type PassageExtent,
   type PassageMarkKind,
   type PassageRequest,
 } from "@neokapi/contract-types";
@@ -12,7 +13,7 @@ import * as React from "react";
 import { Button } from "../ui/button";
 import { ErrorNotice } from "../ui/error-notice";
 import { Skeleton } from "../ui/skeleton";
-import { growPassage, markPassage, type PassageSide } from "./grow";
+import { growPassage, markPassage, placeAt, reach, type PassageSide } from "./grow";
 import { PassageView, type PassageViewProps } from "./PassageView";
 import { addTableHeads, tablesWithoutHeads } from "./tables";
 
@@ -51,6 +52,14 @@ export interface PassageAtProps extends Omit<
    * it when the content has changed.
    */
   read: PassageRead;
+  /**
+   * How much to read: the text around the place, or the document it is in, a
+   * page at a time. In a document, going to another place that is on screen
+   * reads nothing.
+   */
+  extent?: PassageExtent;
+  /** Told what is read, each time it is read. */
+  onRead?: (passage: Passage) => void;
   /** The kinds of mark to gather. Every kind when left out. */
   marks?: readonly PassageMarkKind[];
   /**
@@ -60,6 +69,14 @@ export interface PassageAtProps extends Omit<
    * marks, and never one the reader has left.
    */
   textFirst?: boolean;
+}
+
+/** What was asked for, and how far it has come. */
+interface Answer {
+  asked: string;
+  /** The kinds and the extent it was asked with, which another place can share. */
+  how: string;
+  state: State;
 }
 
 type State =
@@ -77,6 +94,8 @@ export function PassageAt({
   at,
   read,
   marks,
+  extent = "container",
+  onRead,
   textFirst = false,
   onOpenDocument,
   className,
@@ -84,18 +103,25 @@ export function PassageAt({
 }: PassageAtProps): React.ReactElement {
   // The address and the kinds are often built afresh on each render, so the
   // reading follows what they say and not the objects.
-  const asked = JSON.stringify([at, marks ?? null]);
-  const [answer, setAnswer] = React.useState<{ asked: string; state: State }>({
+  const asked = JSON.stringify([at, marks ?? null, extent]);
+  const how = JSON.stringify([marks ?? null, extent]);
+  const [answer, setAnswer] = React.useState<Answer>({
     asked,
+    how,
     state: { status: "reading" },
   });
+  const held = answer.state.status === "read" ? answer.state.passage : undefined;
+  // Another place in the document on screen: the text is here already.
+  const moved =
+    held && answer.asked !== asked && answer.how === how ? placeAt(held, at) : undefined;
   const [again, setAgain] = React.useState(0);
   const [loadingMore, setLoadingMore] = React.useState<Partial<Record<PassageSide, boolean>>>({});
   const [moreError, setMoreError] = React.useState<unknown>(null);
-  // The place whose text is on screen. Reading it again brings text and marks
-  // together, so the marks do not go and come back.
-  const onScreen = React.useRef<string | null>(null);
-  onScreen.current = answer.state.status === "read" ? answer.asked : null;
+  // What is on screen. Reading it again brings text and marks together, so the
+  // marks do not go and come back.
+  const onScreen = React.useRef<{ asked: string; held?: Passage; moved?: Passage }>({ asked });
+  onScreen.current = { asked: answer.asked, held, moved };
+  const reader = React.useRef(read);
   // Answers to a place the reader has left are dropped, and nothing more is
   // asked for it.
   const turn = React.useRef(0);
@@ -110,29 +136,54 @@ export function PassageAt({
     [asked],
   );
 
+  React.useEffect(
+    () => () => {
+      turn.current++;
+    },
+    [],
+  );
+
   React.useEffect(() => {
+    const now = onScreen.current;
+    if (now.moved && reader.current === read) {
+      const { moved } = now;
+      setAnswer(({ state }) => {
+        // More of the document may have come since it was drawn.
+        const passage = state.status === "read" ? placeAt(state.passage, moved.ref) : undefined;
+        return { asked, how, state: { status: "read", passage: passage ?? moved } };
+      });
+      return;
+    }
+    reader.current = read;
     const mine = ++turn.current;
     const settle = (state: State) => {
-      if (turn.current === mine) setAnswer({ asked, state });
+      if (turn.current === mine) setAnswer({ asked, how, state });
     };
+    const before = now.asked === asked ? now.held : undefined;
     setLoadingMore({});
     setMoreError(null);
     const change = (to: (passage: Passage) => Passage) => {
       if (turn.current !== mine) return;
-      setAnswer((now) =>
-        now.asked === asked && now.state.status === "read"
-          ? { asked, state: { status: "read", passage: to(now.state.passage) } }
-          : now,
-      );
+      setAnswer((now) => {
+        if (now.state.status !== "read") return now;
+        // The reader may have gone on to another place in the document.
+        const passage = to(now.state.passage);
+        return {
+          ...now,
+          state: { status: "read", passage: placeAt(passage, now.state.passage.ref) ?? passage },
+        };
+      });
     };
-    const bare = textFirst && onScreen.current !== asked;
+    const bare = textFirst && !before;
     const noMarks = bare ? { marks: [] } : {};
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const rested = new Promise((resolve) => (timer = setTimeout(resolve, REST_MS)));
+    const rested = new Promise((resolve) => setTimeout(resolve, REST_MS));
     void (async () => {
       let passage: Passage;
       try {
-        passage = await read(request({ extent: "container", ...noMarks }));
+        passage = await read(request({ extent, ...noMarks }));
+        if (before && extent === "document") {
+          passage = await readAsFar(passage, reach(before), (cursor) => read(request({ cursor })));
+        }
       } catch (error) {
         settle(
           error instanceof PassageRefused
@@ -157,7 +208,7 @@ export function PassageAt({
       if (!bare) return;
       await Promise.all([rested, marking.current]);
       if (turn.current !== mine) return;
-      const marks = read(request({ extent: "container" })).then(
+      const marks = read(request({ extent })).then(
         (marked) => change((now) => markPassage(now, marked)),
         () =>
           change((now) => ({
@@ -170,13 +221,19 @@ export function PassageAt({
       );
       marking.current = Promise.all([marks, ...readHeads({})]);
     })();
-    return () => {
-      turn.current++;
-      clearTimeout(timer);
-    };
-  }, [asked, read, request, textFirst, again]);
+  }, [asked, how, extent, read, request, textFirst, again]);
 
-  const state = answer.asked === asked ? answer.state : ({ status: "reading" } as const);
+  const state: State = moved
+    ? { status: "read", passage: moved }
+    : answer.asked === asked
+      ? answer.state
+      : { status: "reading" };
+  const passage = state.status === "read" ? state.passage : undefined;
+  React.useEffect(() => {
+    if (passage) onRead?.(passage);
+    // A new function is not told again what it can see on screen.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [passage]);
 
   const showMore = (side: PassageSide, cursor: string) => {
     const mine = turn.current;
@@ -232,7 +289,7 @@ export function PassageAt({
               variant="outline"
               size="xs"
               onClick={() => {
-                setAnswer({ asked, state: { status: "reading" } });
+                setAnswer({ asked, how, state: { status: "reading" } });
                 setAgain((n) => n + 1);
               }}
             >
@@ -261,6 +318,29 @@ export function PassageAt({
         </div>
       );
   }
+}
+
+/**
+ * Reads on until a document reaches as far as it did on screen, so that reading
+ * it again takes no text away from a reader who has gone on in it. A page that
+ * cannot be read ends it there, with "Show more" for the rest.
+ */
+async function readAsFar(
+  passage: Passage,
+  far: Record<PassageSide, number>,
+  page: (cursor: string) => Promise<Passage>,
+): Promise<Passage> {
+  for (const side of ["before", "after"] as const) {
+    for (let has = reach(passage)[side]; passage[side] && has < far[side];) {
+      const next = await page(passage[side]).catch(() => undefined);
+      if (!next) break;
+      passage = growPassage(passage, next, side);
+      const now = reach(passage)[side];
+      if (now === has) break;
+      has = now;
+    }
+  }
+  return passage;
 }
 
 /** The shape of a paragraph while its text is on the way. */
