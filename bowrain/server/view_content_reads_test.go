@@ -89,7 +89,7 @@ func TestContentReads_TakeViewContent(t *testing.T) {
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: env.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: env.userID(t, "owner"),
 		DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	for _, r := range reads {
 		rec := send(r.method, r.path, r.body)
 		want := http.StatusForbidden

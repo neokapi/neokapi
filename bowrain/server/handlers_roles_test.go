@@ -104,7 +104,7 @@ func TestUpdateRoleTemplate(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
 
 	// Update name and permissions.
-	updateBody := `{"name":"updated-role","display_name":"Updated Role","permissions":["translate","review","manage_tm"]}`
+	updateBody := `{"name":"updated-role","display_name":"Updated Role","permissions":["translate","review","manage_memory"]}`
 	req = httptest.NewRequest(http.MethodPut, "/api/v1/"+wsSlug+"/roles/"+created.ID,
 		strings.NewReader(updateBody))
 	req.Header.Set("Content-Type", "application/json")

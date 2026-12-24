@@ -81,6 +81,10 @@ permissions of a built-in template, and create custom templates of your own;
 built-in templates cannot be deleted. A custom one can be deleted once no project
 member and no team has it.
 
+You change what a template gives when you hold it yourself, as it is and as you
+make it, in the workspace and in every project that uses the template. Its name
+and description you can always change.
+
 A template is assembled from individual permissions grouped by area:
 
 - **Content**: view content, edit source, translate, review. `translate` writes
@@ -216,11 +220,22 @@ Select **Edit governance** under **People** in **Settings**:
   follows the same rule. A term or rule you wrote yourself needs another
   person.
 - **Teams**: group members so they can be granted project roles in bulk.
-- **Deny rules**: negative permissions that always override grants. A rule
+- **Deny rules**: negative permissions that always override grants. A rule binds
+  the people it names, and not the people they add to the workspace. A rule
   targets a user, a workspace role, or a team, and removes specific permissions
-  from them.
+  from them, in one project or in the whole workspace. An owner or admin makes a
+  rule for people whose role they could change, and removes one when the people it
+  binds then hold no more than they do. Only an owner makes a rule that binds an
+  owner, or adds an owner to a team that has a rule.
 - **Workspace role overrides**: tune the default permissions of a workspace
-  role when the built-in defaults do not fit.
+  role when the built-in defaults do not fit. You change a role that holds no more
+  than you do, before and after the change. Only an owner changes the owner's
+  role, and it always keeps `manage_members`. An empty list restores the built-in
+  permissions.
+
+An owner can always see and remove the deny rules and change the role overrides,
+also when a rule binds them. It takes their own sign-in, or an API token with full
+access.
 
 ## Next steps {#next-steps}
 

@@ -363,8 +363,10 @@ type ResolvedPermission struct {
 // projects: what they are granted there, or, in Err, the
 // ScopeUnreadableError of a stored grant that does not parse.
 type ProjectGrant struct {
-	Granted *ResolvedPermission
-	Err     error
+	// WorkspaceID is the workspace the project is in.
+	WorkspaceID string
+	Granted     *ResolvedPermission
+	Err         error
 }
 
 // Group is a named set of users within a workspace that can be bound to project

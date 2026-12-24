@@ -1602,7 +1602,7 @@ export const sampleRoleTemplates: RoleTemplate[] = [
       "translate",
       "review",
       "manage_terms",
-      "manage_tm",
+      "manage_memory",
       "run_flows",
       "manage_files",
       "manage_streams",

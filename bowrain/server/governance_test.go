@@ -20,13 +20,13 @@ func TestPhase3_DenyRuleOverridesGrant(t *testing.T) {
 	require.NotEqual(t, http.StatusForbidden,
 		do(t, s, http.MethodPost, "/api/v1/test/translation-memory", ownerToken, memoryBody))
 
-	// Deny manage_tm for the owner user, workspace-wide.
+	// Deny manage_memory for the owner user, workspace-wide.
 	require.NoError(t, s.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: "test-ws",
 		SubjectType: platauth.DenySubjectUser,
 		SubjectID:   "test-user",
 		DeniedPerms: platauth.PermManageMemory,
-	}))
+	}, nil))
 
 	// Now the same action is denied.
 	assert.Equal(t, http.StatusForbidden,
@@ -66,19 +66,19 @@ func TestPhase3_WorkspaceRoleOverride(t *testing.T) {
 	s, ownerToken := newTestServer(t)
 	memberToken := addWorkspaceMember(t, s, "ovr-mem", "ovr-mem@example.com", platauth.RoleMember)
 
-	// Baseline: a member cannot add a content-memory entry (lacks manage_tm).
+	// Baseline: a member cannot add a content-memory entry (lacks manage_memory).
 	require.Equal(t, http.StatusForbidden,
 		do(t, s, http.MethodPost, "/api/v1/test/translation-memory", memberToken, memoryBody))
 
-	// Owner overrides the member role to include manage_tm (+ baseline perms).
-	body := `{"permissions":["view_content","translate","manage_files","run_flows","manage_tm"]}`
+	// Owner overrides the member role to include manage_memory (+ baseline perms).
+	body := `{"permissions":["view_content","translate","manage_files","run_flows","manage_memory"]}`
 	require.Equal(t, http.StatusOK,
 		do(t, s, http.MethodPut, "/api/v1/test/role-overrides/member", ownerToken, body))
 
 	// Now the member can add a content-memory entry.
 	assert.NotEqual(t, http.StatusForbidden,
 		do(t, s, http.MethodPost, "/api/v1/test/translation-memory", memberToken, memoryBody),
-		"member should gain manage_tm via the workspace role override")
+		"member should gain manage_memory via the workspace role override")
 }
 
 // TestPhase3_GroupBindingResolves proves a user in a group bound to a project
@@ -110,7 +110,7 @@ func TestPhase3_GroupBindingResolves(t *testing.T) {
 	// Create a group, add the user, bind it to project-admin on proj-x.
 	g := &platauth.Group{WorkspaceID: "test-ws", Name: "translators"}
 	require.NoError(t, s.AuthStore.CreateGroup(ctx, g))
-	require.NoError(t, s.AuthStore.AddGroupMember(ctx, g.ID, u.ID))
+	require.NoError(t, s.AuthStore.AddGroupMember(ctx, g.ID, u.ID, nil))
 	require.NoError(t, s.AuthStore.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
 		GroupID: g.ID, WorkspaceID: "test-ws", ProjectID: "proj-x", RoleID: adminRoleID,
 	}))

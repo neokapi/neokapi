@@ -62,7 +62,7 @@ func TestConnectorFetch_JudgesTheProjectItNames(t *testing.T) {
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: wsID, ProjectID: withheld, SubjectType: platauth.DenySubjectUser, SubjectID: admin.ID,
 		DeniedPerms: platauth.PermManageConnectors, Reason: "withheld on this project",
-	}))
+	}, nil))
 
 	conn := &callCountingConnector{id: "c1"}
 	srv.ConnectorReg.Register("counting", venueconn.CategoryCMS, func(map[string]string) (platconn.IntegrationConnector, error) {

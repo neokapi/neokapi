@@ -33,7 +33,7 @@ func TestCreateTranslationJob_JudgesTheJobsProject(t *testing.T) {
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: wsID, ProjectID: withheld, SubjectType: platauth.DenySubjectUser, SubjectID: owner.ID,
 		DeniedPerms: platauth.PermTranslate, Reason: "withheld on this project",
-	}))
+	}, nil))
 
 	viewer := &platauth.User{Email: "job-viewer@example.com", Name: "Viewer"}
 	require.NoError(t, srv.AuthStore.CreateUser(ctx, viewer))
@@ -105,7 +105,7 @@ func TestJob_JudgesTheJobsProject(t *testing.T) {
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: wsID, ProjectID: withheld, SubjectType: platauth.DenySubjectUser, SubjectID: viewer.ID,
 		DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	viewerJWT, err := platauth.GenerateToken(viewer, srv.Config.JWTSecret, time.Hour)
 	require.NoError(t, err)
 

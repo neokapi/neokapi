@@ -2376,10 +2376,6 @@ export type PermissionName =
   | "translate"
   | "review"
   | "manage_terms"
-  | "manage_tm"
-  // The server answers a caller's permissions (GET /:ws/:id/permissions) with
-  // the content memory permission spelled manage_memory; it still accepts
-  // manage_tm, the spelling role templates send.
   | "manage_memory"
   | "run_flows"
   | "manage_files"
@@ -2389,7 +2385,9 @@ export type PermissionName =
   | "manage_members"
   | "manage_project"
   | "manage_voice"
-  | "manage_assets";
+  | "manage_assets"
+  | "audit_read"
+  | "rollback_changes";
 
 /** All available permissions in display order */
 export const ALL_PERMISSIONS: readonly PermissionName[] = [
@@ -2398,7 +2396,7 @@ export const ALL_PERMISSIONS: readonly PermissionName[] = [
   "translate",
   "review",
   "manage_terms",
-  "manage_tm",
+  "manage_memory",
   "run_flows",
   "manage_files",
   "manage_streams",
@@ -2408,6 +2406,8 @@ export const ALL_PERMISSIONS: readonly PermissionName[] = [
   "manage_project",
   "manage_voice",
   "manage_assets",
+  "audit_read",
+  "rollback_changes",
 ] as const;
 
 /** Human-readable labels for permission names */
@@ -2417,7 +2417,6 @@ export const PERMISSION_LABELS: Record<PermissionName, string> = {
   translate: "Translate",
   review: "Review",
   manage_terms: "Manage terminology",
-  manage_tm: "Manage content memory",
   manage_memory: "Manage content memory",
   run_flows: "Run flows",
   manage_files: "Manage files",
@@ -2428,6 +2427,8 @@ export const PERMISSION_LABELS: Record<PermissionName, string> = {
   manage_project: "Manage project",
   manage_voice: "Manage voice",
   manage_assets: "Manage assets",
+  audit_read: "Read the audit log",
+  rollback_changes: "Roll back changes",
 };
 
 /** Workspace-scoped role template */
