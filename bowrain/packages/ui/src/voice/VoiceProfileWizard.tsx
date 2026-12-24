@@ -197,7 +197,7 @@ export function VoiceProfileWizard({ profile, onSave, onCancel }: VoiceProfileWi
                 </p>
               </div>
               <PersonalityTagPicker
-                tags={tone.personality}
+                tags={tone.personality ?? []}
                 onChange={(personality) => setTone((prev) => ({ ...prev, personality }))}
               />
               <ToneSpectrumSelector
