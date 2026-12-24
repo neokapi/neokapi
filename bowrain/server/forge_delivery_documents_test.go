@@ -51,6 +51,12 @@ func newDeliveryProject(t *testing.T, repos ...string) deliveryProject {
 	t.Helper()
 	s, _ := newForgeTestServer(t, "stub", "elsewhere", "s3cret")
 	require.NoError(t, s.ConnectorConfigStore.Delete(t.Context(), "ws1", "stub"))
+	return deliveryProjectOn(t, s, repos...)
+}
+
+// deliveryProjectOn creates the project on a server that has none.
+func deliveryProjectOn(t *testing.T, s *Server, repos ...string) deliveryProject {
+	t.Helper()
 	p := deliveryProject{Server: s, repos: map[string]string{}}
 	formatReg := registry.NewFormatRegistry()
 	formats.RegisterAll(formatReg)
