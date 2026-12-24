@@ -1097,6 +1097,11 @@ func (s *SQLiteStore) storeBlocksTx(ctx context.Context, tx *sql.Tx, projectID, 
 		if err := bstore.SyncBlockOverlays(ctx, tx, "sqlite", projectID, stream, internalID, b, nowTime); err != nil {
 			return err
 		}
+		if !isNew {
+			if err := markWritten(ctx, tx, projectID, stream, internalID, oldTargets, b); err != nil {
+				return err
+			}
+		}
 
 		// Append to change log.
 		if isNew {
@@ -1473,17 +1478,19 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 		limit = 200
 	}
 	// The SQLite twin of the Postgres predicate: below-established status is
-	// pending, empty status included, and the LEFT JOIN on items carries each
-	// block's collection without dropping a block whose item has no row for the
-	// stream. Positional placeholders bind in string order: the two JOINs'
-	// streams come before the WHERE's project.
-	const skeleton = `SELECT %s FROM blocks b JOIN translations t
+	// pending, empty status included and a rejected translation left out, and
+	// the LEFT JOIN on items carries each block's collection without dropping a
+	// block whose item has no row for the stream. Positional placeholders bind
+	// in string order: the two JOINs' streams come before the WHERE's project,
+	// and the rejected set's project and stream after it.
+	skeleton := `SELECT %s FROM blocks b JOIN translations t
 		ON t.project_id = b.project_id AND t.block_id = b.id AND t.stream = ?
 		LEFT JOIN items i
 		ON i.project_id = b.project_id AND i.stream = ? AND i.name = b.item_name
 		WHERE b.project_id = ? AND b.stream = ? AND b.translatable AND t.text <> ''
-		AND COALESCE(json_extract(t.target_json, '$.status'), '') <> 'established'%s`
-	args := []any{stream, stream, q.ProjectID, stream}
+		AND COALESCE(json_extract(t.target_json, '$.status'), '') <> 'established'
+		AND (b.id, t.locale) NOT IN (` + rejectedRefs + `)%s`
+	args := []any{stream, stream, q.ProjectID, stream, q.ProjectID, stream}
 	scope := ""
 	if len(q.Locales) > 0 {
 		scope = fmt.Sprintf(` AND t.locale IN (?%s)`, strings.Repeat(",?", len(q.Locales)-1))

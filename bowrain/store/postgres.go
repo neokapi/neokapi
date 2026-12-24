@@ -1360,6 +1360,8 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 	existingBlocks := map[string]existingBlock{}
 	oldTargetText := map[string]map[string]string{} // blockID → variant → prior text, for block_history
 	textFixes := map[string][]openTextFix{}         // blockID → the open proposals of a new wording
+	owed := map[platstore.TargetRef]string{}        // the translations owed a draft, by revision
+	var changed []platstore.TargetRef               // the translations this write changes
 	{
 		// Bound the prefetch to incoming blocks' resolved row IDs. Loading the
 		// whole item or project could exceed PostgreSQL's bind-parameter limit.
@@ -1441,6 +1443,12 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 				return err
 			}
 			maps.Copy(textFixes, fixes)
+
+			revisions, err := owedRevisions(ctx, tx, projectID, stream, present)
+			if err != nil {
+				return err
+			}
+			maps.Copy(owed, revisions)
 		}
 	}
 
@@ -1549,6 +1557,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		if err := recordTargetHistoryPg(ctx, tx, projectID, stream, internalID, oldTargetText[internalID], b, now); err != nil {
 			return err
 		}
+		changed = append(changed, changedTranslations(internalID, b, oldTargetText[internalID], owed)...)
 
 		if isNew {
 			if err := logChange(ctx, tx, projectID, stream, internalID, "source_added", "", identity.ContentHash); err != nil {
@@ -1619,7 +1628,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		}
 	}
 
-	return nil
+	return markWritten(ctx, tx, projectID, stream, changed)
 }
 
 // projectSourceLanguagePg is the language a project's source is written in,

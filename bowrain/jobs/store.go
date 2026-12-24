@@ -452,6 +452,19 @@ var JobMigrations = []storage.Migration{
 				ADD COLUMN IF NOT EXISTS recycle_only BOOLEAN NOT NULL DEFAULT FALSE;
 		`,
 	},
+	{
+		Version:     25,
+		Description: "the access state a re-draft was permitted at",
+		SQL: `
+			-- The access state the block of a re-draft had when somebody asked
+			-- for it (TranslationJob.RedraftAccess). The worker writes the
+			-- draft only while the block still has that state. A row written
+			-- before this was not judged by the state and reads as open, so it
+			-- writes to no restricted or published block.
+			ALTER TABLE translation_jobs
+				ADD COLUMN IF NOT EXISTS redraft_access TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }
 
 // jobStore implements JobStore using PostgreSQL.
@@ -488,11 +501,11 @@ func insertJob(ctx context.Context, db execer, job *TranslationJob) error {
 	_, err := db.ExecContext(ctx,
 		`INSERT INTO translation_jobs
 			(id, workspace_slug, project_id, item_name, target_locale, provider_config_id,
-			 model, push_id, step_id, status, progress, total_blocks, done_blocks, tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, recycle_only)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
+			 model, push_id, step_id, status, progress, total_blocks, done_blocks, tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, recycle_only, redraft_access)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`,
 		job.ID, job.WorkspaceSlug, job.ProjectID, job.ItemName, job.TargetLocale,
 		job.ProviderConfigID, job.Model, job.PushID, job.StepID, string(job.Status), job.Progress, job.TotalBlocks,
-		job.DoneBlocks, job.TokensUsed, job.Error, now, now, job.WorkspaceID, job.ViaMemory, job.ViaAI, job.Stream, job.CreatedBy, job.RedraftBlock, job.RedraftEdition, job.RedraftCleared, job.RecycleOnly)
+		job.DoneBlocks, job.TokensUsed, job.Error, now, now, job.WorkspaceID, job.ViaMemory, job.ViaAI, job.Stream, job.CreatedBy, job.RedraftBlock, job.RedraftEdition, job.RedraftCleared, job.RecycleOnly, job.RedraftAccess)
 	if err != nil {
 		return fmt.Errorf("insert job: %w", err)
 	}
@@ -503,7 +516,7 @@ func (s *jobStore) GetJob(ctx context.Context, id string) (*TranslationJob, erro
 	row := s.db.QueryRowContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only, redraft_access
 		 FROM translation_jobs WHERE id = $1`, id)
 	return scanJob(row)
 }
@@ -515,7 +528,7 @@ func (s *jobStore) ListJobs(ctx context.Context, workspaceSlug string, projectID
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only, redraft_access
 		 FROM translation_jobs
 		 WHERE workspace_slug = $1 AND ($2::text[] IS NULL OR project_id = ANY($2))
 		 ORDER BY created_at DESC
@@ -915,7 +928,7 @@ func (s *jobStore) ListJobsByPushID(ctx context.Context, pushID string) ([]*Tran
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, workspace_slug, project_id, item_name, target_locale,
 				provider_config_id, model, push_id, step_id, status, progress, total_blocks, done_blocks,
-				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only
+				tokens_used, error, created_at, updated_at, workspace_id, via_memory, via_ai, stream, created_by, redraft_block, redraft_edition, redraft_cleared, error_class, error_quota, recycle_only, redraft_access
 		 FROM translation_jobs
 		 WHERE `+pushJobsFilter+`
 		 ORDER BY created_at ASC`, pushID)
@@ -978,7 +991,7 @@ func scanJob(row *sql.Row) (*TranslationJob, error) {
 	err := row.Scan(
 		&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 		&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass, &j.ErrorQuota, &j.RecycleOnly)
+		&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass, &j.ErrorQuota, &j.RecycleOnly, &j.RedraftAccess)
 	if err != nil {
 		return nil, fmt.Errorf("scan job: %w", err)
 	}
@@ -995,7 +1008,7 @@ func scanJobs(rows *sql.Rows) ([]*TranslationJob, error) {
 		err := rows.Scan(
 			&j.ID, &j.WorkspaceSlug, &j.ProjectID, &j.ItemName, &j.TargetLocale,
 			&j.ProviderConfigID, &j.Model, &j.PushID, &j.StepID, &status, &j.Progress, &j.TotalBlocks, &j.DoneBlocks,
-			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass, &j.ErrorQuota, &j.RecycleOnly)
+			&j.TokensUsed, &j.Error, &j.CreatedAt, &j.UpdatedAt, &j.WorkspaceID, &j.ViaMemory, &j.ViaAI, &j.Stream, &j.CreatedBy, &j.RedraftBlock, &j.RedraftEdition, &j.RedraftCleared, &j.ErrorClass, &j.ErrorQuota, &j.RecycleOnly, &j.RedraftAccess)
 		if err != nil {
 			return nil, fmt.Errorf("scan job row: %w", err)
 		}

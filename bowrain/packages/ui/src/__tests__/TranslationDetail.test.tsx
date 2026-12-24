@@ -96,19 +96,25 @@ const pushing = (set: ContentChangeSet): ChangeResult => ({
 });
 
 describe("deciding a translation", () => {
-  it.each([
-    ["Approve", "a", "establish"],
-    ["Reject", "r", "reject"],
-  ])(
-    "%s records the decision on the wording that was read, by its key too",
-    async (name, key, sent) => {
-      const { adapter, onAnswered } = await open();
-      expect(act(name.toLowerCase())).toHaveTextContent(name);
-      fireEvent.keyDown(document.body, { key });
-      await waitFor(() => expect(onAnswered).toHaveBeenCalledWith({ outcome: "decided" }));
-      expect(adapter.opsOf("decide")).toMatchObject([{ outcome: sent }]);
-    },
-  );
+  it("approves the wording that was read, by its key too", async () => {
+    const { adapter, onAnswered } = await open();
+    expect(act("approve")).toHaveTextContent("Approve");
+    fireEvent.keyDown(document.body, { key: "a" });
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith({ outcome: "decided" }));
+    expect(adapter.opsOf("decide")).toMatchObject([{ outcome: "establish" }]);
+  });
+
+  it("rejects it with what is wrong, for the next draft", async () => {
+    const { adapter, onAnswered } = await open();
+    expect(act("reject")).toHaveTextContent("Reject");
+    fireEvent.keyDown(document.body, { key: "r" });
+    const asks = within(await screen.findByRole("dialog", { name: "What is wrong?" }));
+    await userEvent.click(asks.getByRole("button", { name: "Wrong term" }));
+    await userEvent.type(asks.getByRole("textbox"), "Mot de passe{Enter}");
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith({ outcome: "decided" }));
+    expect(adapter.opsOf("decide")).toMatchObject([{ outcome: "reject", reasons: ["wrong_term"] }]);
+    expect(adapter.changeSetCalls[0]).toMatchObject({ set: { note: "Mot de passe" } });
+  });
 
   it("records nothing for Later", async () => {
     const { adapter, onAnswered } = await open();
@@ -144,7 +150,7 @@ describe("deciding a translation", () => {
     expect(onAnswered).not.toHaveBeenCalled();
   });
 
-  it("disables Approve for a member who may not review the language", async () => {
+  it("leaves the decision to a member who may review the language", async () => {
     await open({
       prepare: (adapter) =>
         vi
@@ -153,6 +159,9 @@ describe("deciding a translation", () => {
     });
     await waitFor(() => expect(act("approve")).toBeDisabled());
     expect(act("approve")).toHaveAttribute("title", expect.stringContaining("review permission"));
+    expect(act("reject")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "r" });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("says that the item no longer waits when another member decided it", async () => {
@@ -498,6 +507,19 @@ describe("what is known about a translation", () => {
     });
     expect(document.querySelector("[data-verdict]")).toHaveTextContent("Passes every check");
     expect(cards()).toEqual([]);
+  });
+
+  it("counts what the checks report in the header, where none of it fails", async () => {
+    await open({
+      issues: [{ type: "length", severity: "warning", message: "The text is long" }],
+      prepare: (adapter) => {
+        adapter.blockEvidence = {
+          b1: { term_compliance: "compliant", voice_score: 94, voice_bar: 90 },
+        };
+      },
+    });
+    expect(document.querySelector("[data-verdict]")).toHaveTextContent("1 finding");
+    expect(cards()).toEqual(["review-findings"]);
   });
 
   it("says in the header why something was not checked", async () => {

@@ -64,6 +64,13 @@ describe("planInvalidations → query-key mapping", () => {
     }
   });
 
+  it("reads the project again once a run has written to it", () => {
+    const plan = planInvalidations("acme", { type: "content.changed", projectId: "p1" });
+    expect(plan.debounced).toContainEqual(["project", "acme", "p1"]);
+    expect(plan.debounced).toContainEqual(["translationDashboard", "acme", "p1"]);
+    expect(plan.immediate).not.toContainEqual(["project", "acme", "p1"]);
+  });
+
   it("ignores presence frames entirely", () => {
     const plan = planInvalidations("acme", { type: "editor.presence.focus" });
     expect(plan.immediate).toHaveLength(0);
@@ -100,6 +107,7 @@ describe("planInvalidations → query-key mapping", () => {
     expect(plan.immediate).toContainEqual(["convergenceRuns", "acme", "p1"]);
     expect(plan.immediate).toContainEqual(["loopRollup", "acme"]);
     expect(plan.debounced).not.toContainEqual(["convergenceRuns", "acme", "p1"]);
+    expect(plan.debounced).toContainEqual(["project", "acme", "p1"]);
     expect(plan.debounced).toContainEqual(["translationDashboard", "acme", "p1"]);
   });
 

@@ -16,10 +16,12 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// blockEditAllowed is the access state a person's edit of a block meets (ABAC),
-// as a predicate: the rule the stream's change policy applies to every
-// content operation (streamPolicy.access), asked by an action that skips one
-// protected block in its own result instead of refusing the whole request.
+// permissionTo reports whether somebody holds a permission, for a language when
+// one is named.
+type permissionTo func(p platauth.Permission, locale string) bool
+
+// accessPermits is the rule of a block's access state (ABAC) for somebody who
+// changes its content:
 //
 //   - open       → no extra requirement (normal perms apply)
 //   - restricted → requires PermReview for the locale, unless the actor owns
@@ -27,27 +29,44 @@ import (
 //   - published  → requires PermManageProject (re-opening published content is
 //     privileged)
 //
-// An error says that the state could not be read, which is no answer.
-func (s *Server) blockEditAllowed(c *echo.Context, projectID, blockID, locale string) (bool, error) {
-	as, ok := s.ContentStore.(platstore.BlockAccessStore)
-	if !ok {
-		return true, nil
-	}
-	access, owner, err := as.GetBlockAccess(c.Request().Context(), projectID, refParam(c), blockID)
-	if err != nil {
-		return false, fmt.Errorf("read the block's access state: %w", err)
-	}
-	switch access {
+// The change policy (streamPolicy.access), the actions beside it and the
+// document page read it here.
+func accessPermits(state, owner, actor, locale string, holds permissionTo) bool {
+	switch state {
 	case bstore.BlockAccessPublished:
-		return hasPermission(c, platauth.PermManageProject), nil
+		return holds(platauth.PermManageProject, "")
 	case bstore.BlockAccessRestricted:
-		if actor, _ := c.Get("user_id").(string); owner != "" && owner == actor {
-			return true, nil
-		}
-		return allowsLanguage(c, platauth.PermReview, locale), nil
-	default:
-		return true, nil
+		return (owner != "" && owner == actor) || holds(platauth.PermReview, locale)
 	}
+	return true
+}
+
+// callerHolds is what the caller of c holds.
+func callerHolds(c *echo.Context) permissionTo {
+	return func(p platauth.Permission, locale string) bool {
+		if locale == "" {
+			return hasPermission(c, p)
+		}
+		return allowsLanguage(c, p, locale)
+	}
+}
+
+// blockEditAllowed reports whether the caller may change the content of a
+// block of stream into locale at the access state it has (accessPermits), for
+// an action that is no content operation of a change set, and names the state
+// it judged. An error says that the state could not be read, which is no
+// answer.
+func (s *Server) blockEditAllowed(c *echo.Context, projectID, stream, blockID, locale string) (allowed bool, state string, err error) {
+	as, ok := platstore.Capability[platstore.BlockAccessStore](s.ContentStore)
+	if !ok {
+		return true, bstore.BlockAccessOpen, nil
+	}
+	state, owner, err := as.GetBlockAccess(c.Request().Context(), projectID, stream, blockID)
+	if err != nil {
+		return false, "", fmt.Errorf("read the block's access state: %w", err)
+	}
+	actor, _ := c.Get("user_id").(string)
+	return accessPermits(state, owner, actor, locale, callerHolds(c)), state, nil
 }
 
 // BlockAccessRequest moves a block along the access ladder (open, restricted,

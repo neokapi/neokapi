@@ -80,8 +80,8 @@ built-in templates cannot be deleted, but custom ones can.
 A template is assembled from individual permissions grouped by area:
 
 - **Content**: view content, edit source, translate, review. `translate` writes
-  and rejects a translation. Approving one needs `review`, so a template without
-  it can contribute and send work back, and only a reviewer signs it off.
+  a translation and asks for a new draft of one. Approving and rejecting one need
+  `review`, so a template without it can contribute, and only a reviewer decides.
   Reading a project needs `view_content`, whatever else the template holds: its
   text and translations, notes, history, previews, streams, assets, jobs and
   scores. So does reading what the projects share, such as the voice profiles,

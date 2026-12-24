@@ -1568,6 +1568,19 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
+  async redraft(
+    workspaceSlug: string,
+    projectId: string,
+    text: { block: string; document: string; locale: string },
+    stream?: string,
+  ): Promise<{ job_id: string }> {
+    const q = stream ? `?${new URLSearchParams({ stream }).toString()}` : "";
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/redraft${q}`, {
+      method: "POST",
+      body: JSON.stringify(text),
+    });
+  }
+
   async pseudoTranslateFile(
     workspaceSlug: string,
     projectId: string,

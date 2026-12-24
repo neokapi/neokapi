@@ -48,6 +48,9 @@ type streamPassages struct {
 	// anyEdition shows an edition in a language the project does not write,
 	// as one nobody has written.
 	anyEdition bool
+	// reader is who reads, for the texts not everybody may change. Without
+	// one, an answer says nothing about those.
+	reader *passageReaderOf
 
 	// What the last Stretch read, for the markers and the ladder: the item,
 	// its collection, the rows by id, and the decisions on them.
@@ -58,6 +61,12 @@ type streamPassages struct {
 	decided    error
 	// owner is where the source is edited, when that is not here.
 	owner *passage.Owner
+}
+
+// passageReaderOf is the member a passage is read for, and what they hold.
+type passageReaderOf struct {
+	userID string
+	holds  permissionTo
 }
 
 // decisionOn names the decision on one edition of a unit.
@@ -99,6 +108,14 @@ func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage
 		return nil, err
 	}
 	p.readDecisions(ctx, item.Name, rows, q.Edition)
+	awaits, err := p.awaitingDraft(ctx, rows, q.Edition)
+	if err != nil {
+		return nil, err
+	}
+	limited, err := p.limited(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
 	st := &passage.Stretch{Document: doc, At: at, MoreBefore: before, MoreAfter: after, Blocks: make([]passage.Block, 0, len(rows))}
 	p.rows = make(map[string]*venue.StoredBlock, len(rows))
 	for _, sb := range rows {
@@ -107,9 +124,37 @@ func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage
 			sb.Block.SourceLocale = p.proj.DefaultSourceLanguage
 		}
 		p.rows[sb.Block.ID] = sb
-		st.Blocks = append(st.Blocks, passage.Block{Block: sb.Block, ID: sb.Block.ID, Stale: p.stale(sb, q.Edition)})
+		st.Blocks = append(st.Blocks, passage.Block{
+			Block: sb.Block, ID: sb.Block.ID, Stale: p.stale(sb, q.Edition),
+			Rejected: awaits[sb.Block.ID] || p.rejected(sb, q.Edition), AwaitsDraft: awaits[sb.Block.ID],
+			Access:       p.access(limited[sb.Block.ID], q.Edition.Locale),
+			SourceAccess: p.access(limited[sb.Block.ID], p.proj.DefaultSourceLanguage),
+		})
 	}
 	return st, nil
+}
+
+// limited reads which of rows not everybody may change.
+func (p *streamPassages) limited(ctx context.Context, rows []*venue.StoredBlock) (map[string]store.BlockAccess, error) {
+	as, ok := store.Capability[store.BlockAccessStore](p.s.ContentStore)
+	if p.reader == nil || !ok || len(rows) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(rows))
+	for i, sb := range rows {
+		ids[i] = sb.Block.ID
+	}
+	return as.LimitedBlocks(ctx, p.proj.ID, p.stream, ids)
+}
+
+// access is a held-back block's state as the reader of a text in locale meets
+// it, and nil for an open block.
+func (p *streamPassages) access(a store.BlockAccess, locale model.LocaleID) *passage.Access {
+	if a.State == "" {
+		return nil
+	}
+	return &passage.Access{State: passage.AccessState(a.State),
+		Yours: accessPermits(a.State, a.OwnerID, p.reader.userID, string(locale), p.reader.holds)}
 }
 
 // document reads the item doc names. A generated item answers to its source
@@ -256,6 +301,40 @@ func (p *streamPassages) readDecisions(ctx context.Context, item string, rows []
 	}
 }
 
+// awaitingDraft reports, by block, the rows whose translation shown is
+// rejected and waits for a new draft.
+func (p *streamPassages) awaitingDraft(ctx context.Context, rows []*venue.StoredBlock, shown model.EditionKey) (map[string]bool, error) {
+	if shown.IsZero() || len(rows) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, 0, len(rows))
+	for _, sb := range rows {
+		ids = append(ids, sb.Block.ID)
+	}
+	rejected, err := rejectedAwaitingDraft(ctx, p.s.ContentStore, p.proj.ID, p.stream, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for ref := range rejected {
+		if ref.Locale == bstore.VariantKeyText(shown) {
+			out[ref.BlockID] = true
+		}
+	}
+	return out, nil
+}
+
+// rejected reports whether the decision on record rejects the edition shown in
+// the wording it has.
+func (p *streamPassages) rejected(sb *venue.StoredBlock, k model.EditionKey) bool {
+	d := p.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(k)}]
+	if k.IsZero() || d.ReviewState != venue.ReviewStateRejected {
+		return false
+	}
+	e, ok := sb.Block.Edition(k)
+	return ok && d.Revision == model.RunsRevision(k, e.Runs)
+}
+
 // stale reports whether the edition shown was made from a source that has
 // changed: by the source it records it was made from, else by the one its
 // decision names. An approval of the wording for the source as it is now holds,
@@ -340,9 +419,9 @@ func drawsTables(preview string, blocks []passage.Block) bool {
 }
 
 // passageReader answers requests for passages of one stream of proj, with the
-// marks the server keeps. slug is the workspace's.
-func (s *Server) passageReader(ctx context.Context, proj *store.Project, stream, slug string, q passage.Request) *passage.Reader {
-	src := &streamPassages{s: s, proj: proj, stream: stream, slug: slug}
+// marks the server keeps. slug is the workspace's, and by who reads.
+func (s *Server) passageReader(ctx context.Context, proj *store.Project, stream, slug string, by *passageReaderOf, q passage.Request) *passage.Reader {
+	src := &streamPassages{s: s, proj: proj, stream: stream, slug: slug, reader: by}
 	wording := &wordingChecks{src: src, points: s.newPointChecks(ctx, proj, stream)}
 	names := &actorNames{s: s, workspaceID: proj.WorkspaceID}
 	markers := []passage.Marker{
@@ -691,12 +770,16 @@ func (m *decisionMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]pass
 			at := change.Ref{Doc: q.Document.Doc, Block: change.BlockKey(b.Block), Edition: k}
 			said := venue.SplitNote(d)
 			title := decisionTitle(d)
+			if e, held := b.Edition(k); held && !k.IsZero() && d.Revision != "" && d.Revision != model.RunsRevision(k, e.Runs) {
+				title += ", in another wording"
+			}
 			if note := firstLine(said.Note); note != "" {
 				title += ": " + note
 			}
 			out = append(out, passage.Mark{
 				Kind: passage.MarkDecision, ID: at.String(), Ref: passage.Address{Ref: at},
-				State: cmp.Or(d.ReviewState, d.Status), Title: title, By: m.names.of(ctx, d.DecidedBy), At: d.DecidedAt,
+				State: cmp.Or(d.ReviewState, d.Status), Title: title, Reasons: d.Reasons,
+				By: m.names.of(ctx, d.DecidedBy), At: d.DecidedAt,
 			})
 		}
 		add(model.EditionKey{}, string(m.src.proj.DefaultSourceLanguage))

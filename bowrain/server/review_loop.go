@@ -15,13 +15,14 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// This file connects governed review and delivery (DECISIONS R11). Approving the
+// This file connects governed review and delivery (DECISIONS R11). Deciding the
 // last pending review continues the loop straight through to delivery with no
-// extra user action:
+// extra user action. A run that finds a rejected translation drafts it first,
+// and the new draft waits for review:
 //
-//	approve last block ──▶ review.completed ──▶ check marks, rechecked
-//	                                              ──▶ item.converged, main goes quiet
-//	                                              ──▶ forge delivery (approved content)
+//	decide last block ──▶ review.completed ──▶ check marks, rechecked
+//	                                             ──▶ item.converged, main goes quiet
+//	                                             ──▶ forge delivery (approved content)
 //
 // The helpers here are shared by the decide operations a stream's change
 // service applies (streamDecisions) and the bulk approve-passing endpoint
@@ -35,14 +36,29 @@ func targetApproved(b *model.Block, loc model.LocaleID) bool {
 	return ok && model.TargetStatus(t.Status).Rank() >= model.TargetStatusEstablished.Rank()
 }
 
+// rejectedAwaitingDraft reads the rejected translations that wait for a new
+// draft, of the named blocks, or of the whole stream for nil. A store that
+// keeps no rejections has none.
+func rejectedAwaitingDraft(ctx context.Context, cs platstore.ContentStore, projectID, stream string, blockIDs []string) (map[platstore.TargetRef]bool, error) {
+	rejections, ok := platstore.Capability[platstore.RejectionLedger](cs)
+	if !ok {
+		return nil, nil
+	}
+	return rejections.RejectedAwaitingDraft(ctx, projectID, stream, blockIDs)
+}
+
 // targetPendingReview reports whether a block's target for a locale is awaiting
 // human review: it has committed, non-empty content that has not yet reached the
 // established rung (i.e. draft or translated). An established target, or a
-// block with no non-empty target for the locale, is not pending. This is the
-// per-block "still needs a reviewer" predicate the review-loop continuation and
-// the bulk approve-passing endpoint both key on.
-func targetPendingReview(b *model.Block, loc model.LocaleID) bool {
+// block with no non-empty target for the locale, is not pending, and neither
+// is one of rejected, which waits for a new draft (rejectedAwaitingDraft).
+// This is the per-block "still needs a reviewer" predicate the review-loop
+// continuation and the bulk approve-passing endpoint both key on.
+func targetPendingReview(b *model.Block, loc model.LocaleID, rejected map[platstore.TargetRef]bool) bool {
 	if b == nil || !b.Translatable {
+		return false
+	}
+	if len(rejected) > 0 && rejected[platstore.TargetRef{BlockID: b.ID, Locale: bstore.VariantKeyText(model.Variant(loc))}] {
 		return false
 	}
 	t, ok := b.TargetEdition(loc)
@@ -57,7 +73,7 @@ func targetPendingReview(b *model.Block, loc model.LocaleID) bool {
 }
 
 // pendingReviewLocales answers, for every locale asked about, whether the
-// project still holds a translated-but-unreviewed target in it.
+// project still holds a translated target in it that waits for a reviewer.
 //
 // One walk answers for all of them: the loop needs the flag per touched locale
 // (to close that locale's review tasks) and across every configured target (the
@@ -79,11 +95,16 @@ func pendingReviewLocales(
 		return want, nil
 	}
 
+	rejected, err := rejectedAwaitingDraft(ctx, cs, projectID, stream, nil)
+	if err != nil {
+		return nil, err
+	}
+
 	// Once every locale has been answered yes there is nothing left to learn,
 	// and the walk stops rather than reading the rest of the corpus to confirm
 	// what it already knows.
 	remaining := len(want)
-	err := platstore.EachBlockBatch(ctx, cs,
+	err = platstore.EachBlockBatch(ctx, cs,
 		platstore.BlockQuery{ProjectID: projectID, Stream: stream},
 		platstore.DefaultBlockBatch,
 		func(batch []*venue.StoredBlock) error {
@@ -92,7 +113,7 @@ func pendingReviewLocales(
 					continue
 				}
 				for loc, already := range want {
-					if already || !targetPendingReview(sb.Block, loc) {
+					if already || !targetPendingReview(sb.Block, loc, rejected) {
 						continue
 					}
 					want[loc] = true
@@ -133,7 +154,8 @@ func anyPending(pending map[model.LocaleID]bool, targets []model.LocaleID) bool 
 }
 
 // advanceReviewLoop continues governed review after at least one target is
-// reviewed. touched identifies the locales approved by the current request.
+// approved or rejected. touched identifies the locales the current request
+// decided in.
 // It closes tasks for touched locales with no pending blocks. When every
 // configured locale has no pending review, it publishes review.completed to
 // trigger convergence and delivery, and returns true.

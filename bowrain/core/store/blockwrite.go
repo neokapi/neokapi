@@ -30,6 +30,9 @@ type BlockWrite interface {
 	// Hold reads the blocks of one item that keys name, as ItemBlocks does,
 	// and holds each row until the write ends: another write to them waits.
 	Hold(ctx context.Context, itemName string, keys []string) ([]*venue.StoredBlock, error)
+	// BlockAccess reads the access state (BlockAccessStore) of a row Hold
+	// holds, as the write finds it.
+	BlockAccess(ctx context.Context, blockID string) (string, error)
 	// Store writes blocks Hold read back to their rows, with the history and
 	// change-log rows of what changed, on the write's transaction. A
 	// translation or a block annotation a held row carried and its block no

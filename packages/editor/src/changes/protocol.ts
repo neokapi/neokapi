@@ -26,6 +26,7 @@ import type {
   FormatDescription,
   HistoryRequest,
   OpResult,
+  PersonReason,
   ReadPage,
   ReadRequest,
   RunPath,
@@ -155,8 +156,20 @@ export function setContentOps(
  * `absent`: the decision binds to the draft while the home still holds
  * nothing for it, and is refused as stale, with the text, once it does.
  */
-export function decideOp(ref: ChangeRef, rev: string, outcome: "establish" | "reject"): ChangeOp {
-  return { op: "decide", at: ref, if_match: rev, outcome };
+export function decideOp(
+  ref: ChangeRef,
+  rev: string,
+  outcome: "establish" | "reject",
+  /** What a person says is wrong with a text they reject. */
+  reasons?: readonly PersonReason[],
+): ChangeOp {
+  return {
+    op: "decide",
+    at: ref,
+    if_match: rev,
+    outcome,
+    ...(reasons?.length && { reasons: [...reasons] }),
+  };
 }
 
 /** The operation results of a change set that did not land. */

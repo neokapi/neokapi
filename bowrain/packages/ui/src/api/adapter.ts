@@ -696,6 +696,16 @@ export interface ApiAdapter {
     set: ContentChangeSet,
     stream?: string,
   ): Promise<ProposedChanges>;
+  /**
+   * Ask for a draft of one block in one language (POST
+   * /:ws/:id/context/redraft). A job writes it, and it waits for review.
+   */
+  redraft(
+    workspaceSlug: string,
+    projectId: string,
+    text: { block: string; document: string; locale: string },
+    stream?: string,
+  ): Promise<{ job_id: string }>;
   pseudoTranslateFile(
     workspaceSlug: string,
     projectId: string,

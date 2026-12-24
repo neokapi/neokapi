@@ -93,6 +93,17 @@ export type PassageRole =
 export const PASSAGE_ROLES: readonly PassageRole[] = ["heading", "paragraph", "list_item", "cell", "caption", "code", "button", "label", "link", "text"];
 
 /**
+ * AccessState is how far a text is held back from change.
+ *
+ * Mirrors core/passage.AccessState.
+ *
+ * - `restricted`: is a text its owner and the reviewers of its language change.
+ * - `published`: is a text only somebody who manages the project changes.
+ */
+export type PassageAccessState = "restricted" | "published";
+export const PASSAGE_ACCESS_STATES: readonly PassageAccessState[] = ["restricted", "published"];
+
+/**
  * Rung is one way to draw a passage. The ladder runs from the richest to the
  * plainest.
  *
@@ -412,10 +423,35 @@ export interface PassageText {
    * recorded.
    */
   status?: string;
-  /** Waiting marks a translation nobody has approved. */
+  /**
+   * Waiting marks a translation that waits for a reviewer: nobody has approved
+   * it, and it is not one that waits for a new draft.
+   */
   waiting?: boolean;
+  /**
+   * Rejected marks a translation whose wording a reviewer rejected. It waits
+   * for a new draft. Where it is Waiting too, the draft that came back says the
+   * same again, or the source is drafted no more, and a person writes it.
+   */
+  rejected?: boolean;
   /** Stale marks an edition made from a source that has changed since. */
   stale?: boolean;
+  /**
+   * Access is who may change the edition, where that is not everybody who may
+   * write in its language.
+   */
+  access?: PassageAccess;
+}
+
+/**
+ * Access limits who may change a text.
+ *
+ * Mirrors core/passage.Access.
+ */
+export interface PassageAccess {
+  state: PassageAccessState;
+  /** Yours reports that the reader may change it all the same. */
+  yours?: boolean;
 }
 
 /**
@@ -518,6 +554,11 @@ export interface PassageMark {
   state?: string;
   /** Title is the mark in one line. */
   title: string;
+  /**
+   * Reasons are the reason codes recorded with a decision, such as wrong_term
+   * or tone.
+   */
+  reasons?: string[];
   /** Suggestion is the wording it proposes, for a mark that proposes one. */
   suggestion?: string;
   /**

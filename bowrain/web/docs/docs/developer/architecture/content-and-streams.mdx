@@ -38,7 +38,9 @@ concerns: one publishes an event for every change (see
   wait in the same order and never deadlock.
 - **The change service** in the server applies edits and review decisions. It
   holds the rows a change set touches and compares the revision each operation
-  names with what it holds, so a stale write is refused, never merged.
+  names with what it holds, so a stale write is refused, never merged. A job
+  that writes later than its permission was given names the access state it was
+  permitted at, and writes nothing to a block that has another one by then.
 - **Runs** write drafted and checked translations through the same paths.
 
 A push doesn't undo a source text you corrected on the server. The store keeps

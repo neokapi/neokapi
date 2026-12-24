@@ -2107,6 +2107,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     getRuleAssignees: async () => DECIDE_MEMBERS,
     runProjectChecks: async () => ({ job_id: "job-check-1" }),
     getJob: async (_ws, jobId) => ({ id: jobId, status: "completed", progress: 100 }),
+    redraft: async () => ({ job_id: "job-draft-1" }),
     proposeChanges: async (_ws, _projectId, set) => ({
       proposals: set.ops.flatMap((op, i) =>
         "at" in op ? [{ id: `sp-fernwell-${i + 1}`, at: op.at }] : [],

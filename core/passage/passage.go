@@ -248,11 +248,39 @@ type Text struct {
 	// Status is where the edition stands on its ladder, and empty where none
 	// is recorded.
 	Status string `json:"status,omitempty"`
-	// Waiting marks a translation nobody has approved.
+	// Waiting marks a translation that waits for a reviewer: nobody has
+	// approved it, and it is not one that waits for a new draft.
 	Waiting bool `json:"waiting,omitempty"`
+	// Rejected marks a translation whose wording a reviewer rejected. It
+	// waits for a new draft. Where it is Waiting too, the draft that came back
+	// says the same again, or the source is drafted no more, and a person
+	// writes it.
+	Rejected bool `json:"rejected,omitempty"`
 	// Stale marks an edition made from a source that has changed since.
 	Stale bool `json:"stale,omitempty"`
+	// Access is who may change the edition, where that is not everybody who
+	// may write in its language.
+	Access *Access `json:"access,omitempty"`
 }
+
+// Access limits who may change a text.
+type Access struct {
+	State AccessState `json:"state"`
+	// Yours reports that the reader may change it all the same.
+	Yours bool `json:"yours,omitempty"`
+}
+
+// AccessState is how far a text is held back from change.
+type AccessState string
+
+const (
+	// AccessRestricted is a text its owner and the reviewers of its language
+	// change.
+	AccessRestricted AccessState = "restricted"
+	// AccessPublished is a text only somebody who manages the project
+	// changes.
+	AccessPublished AccessState = "published"
+)
 
 // Live is how a running component finds a string, and what to put there.
 type Live struct {
@@ -413,6 +441,9 @@ type Mark struct {
 	State string `json:"state,omitempty"`
 	// Title is the mark in one line.
 	Title string `json:"title"`
+	// Reasons are the reason codes recorded with a decision, such as
+	// wrong_term or tone.
+	Reasons []string `json:"reasons,omitempty"`
 	// Suggestion is the wording it proposes, for a mark that proposes one.
 	Suggestion string `json:"suggestion,omitempty"`
 	// Fix is the replace_text that puts right what a term, finding or voice

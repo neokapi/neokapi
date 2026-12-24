@@ -88,7 +88,7 @@ approved beside the text in your file.
 
 ### Which decisions count {#which-decisions-count}
 
-The server applies the same rules to an approval you push as to one made in the
+The server applies the same rules to a decision you push as to one made in the
 browser. You need review permission for that language, and the workspace's
 [separation of duties](/server/members-and-roles#governance-controls) applies to
 you.
@@ -97,9 +97,10 @@ you.
 | --- | --- |
 | An approval of a translation, with permission | Records it as yours |
 | An approval without permission, or of your own work where the workspace blocks that | Leaves the translation waiting for review |
+| A rejection without permission | Stores the text, and leaves the translation waiting for review |
 | An approval of a source text, without permission for the source language | Sends it to someone who has it |
-| An approval with an API token, as a pipeline does | Leaves it waiting. A person approves with their own sign-in |
-| A withdrawn approval | Needs the same permission as giving it |
+| A decision with an API token, as a pipeline does | Leaves the translation waiting. A person decides with their own sign-in |
+| A withdrawn approval or rejection | Needs the same permission as giving it |
 | A decision on a translation that someone replaced after your last pull | Keeps the newer translation. Pull, then decide again |
 
 The push reports each one it did not accept, with the reason:

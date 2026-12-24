@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vite-plus/test";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DecisionBar, type DecisionAction } from "../DecisionBar";
 
 function acts(over: Partial<DecisionAction> = {}) {
@@ -55,6 +55,26 @@ describe("the decision bar", () => {
     expect(first).toHaveAccessibleDescription("The second stays in its file.");
     expect(second).toHaveAccessibleDescription("Its translations are drafted again.");
     expect(first.className).toBe(second.className);
+  });
+
+  it("asks what is wrong before it takes an act that asks, on its button and on its key", async () => {
+    const { actions, onReject } = acts();
+    const asking = actions.map((a) => (a.id === "reject" ? { ...a, asksWhy: true } : a));
+    render(<DecisionBar title="Rename the plans" actions={asking} />);
+    press("r");
+    await screen.findByRole("dialog", { name: "What is wrong?" });
+    expect(onReject).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(onReject).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Reject/ }));
+    const asks = within(await screen.findByRole("dialog", { name: "What is wrong?" }));
+    // The Enter that opened the question answers nothing while it is held.
+    const go = asks.getByRole("button", { name: "Reject" });
+    expect(fireEvent.keyDown(go, { key: "Enter", repeat: true })).toBe(false);
+    fireEvent.click(go);
+    expect(onReject).toHaveBeenCalledExactlyOnceWith({});
   });
 
   it("takes an act by its key, and leaves the keys of a field, a dialog and a menu", () => {

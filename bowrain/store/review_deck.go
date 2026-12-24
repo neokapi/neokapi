@@ -25,15 +25,16 @@ var _ platstore.ReviewDeckStore = (*PostgresStore)(nil)
 //
 // $1 project, $2 stream, $3 the languages (an array), $4 policy; a collection
 // scope binds $5.
-const reviewDeckFrom = ` FROM (SELECT t.* FROM translations t
+var reviewDeckFrom = ` FROM (SELECT t.* FROM translations t
 		WHERE t.project_id = $1 AND t.stream = $2 AND t.locale = ANY($3) AND t.text <> ''` + reviewDeckPending + `
 		OFFSET 0) t
 	JOIN blocks b
 	ON b.project_id = t.project_id AND b.stream = $2 AND b.id = t.block_id` +
-	reviewDeckJoins + reviewDeckWhere + reviewDeckPending
+	reviewDeckJoins + reviewDeckWhere + reviewDeckPending + ` AND NOT ` + pgRejected
 
-// reviewDeckPending keeps, of reviewDeckTranslations, those waiting for
-// review: an established translation has been approved.
+// reviewDeckPending keeps, of reviewDeckTranslations, those nobody has
+// approved. Of these a rejected one waits for a new draft and not for a
+// reviewer (pgRejected).
 const reviewDeckPending = ` AND COALESCE(t.target_json->>'status', '') <> 'established'`
 
 // reviewDeckTranslations is every translation of one language, reviewed or
@@ -371,6 +372,7 @@ func (s *PostgresStore) ReviewDeckCopies(ctx context.Context, q platstore.Review
 			AND b.id <> r.id AND b.translatable
 		JOIN translations t ON t.project_id = b.project_id AND t.stream = $2 AND t.block_id = b.id AND t.locale = $3
 			AND t.text = rt.text AND COALESCE(t.target_json->>'status', '') <> 'established'
+			AND NOT ` + pgRejected + `
 		LEFT JOIN items i ON i.project_id = b.project_id AND i.stream = $2 AND i.name = b.item_name
 		WHERE r.project_id = $1 AND r.stream = $2 AND r.id = ANY($4) AND r.source_revision <> '' AND rt.text <> ''` +
 		scope + fmt.Sprintf(` ORDER BY r.id, b.item_name, b.position, b.id LIMIT $%d`, len(args))
@@ -529,10 +531,12 @@ func (s *PostgresStore) CountReviewDeckLanguage(ctx context.Context, q platstore
 // expression naming each row's group.
 func (s *PostgresStore) countReviewDeckCollections(ctx context.Context, q platstore.ReviewDeckQuery, coll string) (map[string]platstore.ReviewDeckCollectionCounts, error) {
 	scope, args := reviewDeckArgs(q)
-	// Rank -3 is an established translation, -2 one set aside, -1 one whose
-	// facts are missing or no longer hold.
+	// Rank -4 is a rejected translation, which waits for a new draft, -3 an
+	// established one, -2 one set aside, -1 one whose facts are missing or no
+	// longer hold.
 	rank := `CASE
 			WHEN COALESCE(t.target_json->>'status', '') = 'established' THEN -3
+			WHEN ` + pgRejected + ` THEN -4
 			WHEN ` + reviewDeckFresh + ` AND f.group_rank < 0 THEN -2
 			WHEN ` + reviewDeckFresh + ` THEN f.group_rank
 			ELSE -1 END`

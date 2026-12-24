@@ -268,7 +268,7 @@ func (r *writeRecorder) item(ctx context.Context, item string, writes []venue.Ed
 				}
 			}
 		}
-		if prev, had := marks[unitVariant{w.Unit, w.Variant}]; w.Produced() && had && prev != w.Basis {
+		if m, had := marks[unitVariant{w.Unit, w.Variant}]; w.Produced() && had && m.basis != w.Basis && !m.rejects(w) {
 			drafts = append(drafts, draftMark{unit: w.Unit, variant: w.Variant, basis: w.Basis})
 		}
 		if writer := writers[unitVariant{w.Unit, w.Variant}]; held != nil && writer.Author != "" && r.correlation != "" {
@@ -551,16 +551,32 @@ func (r *writeRecorder) translations(ctx context.Context, blockIDs map[string]st
 	return out, nil
 }
 
+// keptMark is what a ledger row says of the drafts of its unit: the source of
+// the latest, and for a row that rejects one, the wording rejected and the
+// source it was made from.
+type keptMark struct {
+	basis              string
+	rejected, madeFrom string
+}
+
+// rejects reports whether w describes the very draft the row rejects, as a
+// push sends it again. It is no new draft, so it leaves the unit owed one.
+func (m keptMark) rejects(w venue.EditionWrite) bool {
+	return m.rejected != "" && m.rejected == w.Revision && m.madeFrom == w.Basis
+}
+
 // draftMarks maps each ledger row the units hold in item to the draft mark
 // it carries. A unit with no row is absent: a draft mark lands on a row and
 // creates none.
-func (r *writeRecorder) draftMarks(ctx context.Context, item string, units []string) (map[unitVariant]string, error) {
-	out := map[unitVariant]string{}
+func (r *writeRecorder) draftMarks(ctx context.Context, item string, units []string) (map[unitVariant]keptMark, error) {
+	out := map[unitVariant]keptMark{}
 	for chunk := range chunked(units, writeLookupChunk) {
 		args := []any{r.projectID, r.stream, item}
 		args = append(args, anyStrings(chunk)...)
 		rows, err := r.tx.QueryContext(ctx,
-			`SELECT unit, variant, draft_basis FROM unit_decisions
+			`SELECT unit, variant, draft_basis,
+				CASE WHEN review_state = 'rejected' THEN revision ELSE '' END, rejection_basis
+			 FROM unit_decisions
 			 WHERE project_id=$1 AND stream=$2
 			   AND item_id = (SELECT id FROM items WHERE project_id=$1 AND stream=$2 AND name=$3)
 			   AND unit IN (`+placeholderList("pg", 4, len(chunk))+`)`,
@@ -568,20 +584,20 @@ func (r *writeRecorder) draftMarks(ctx context.Context, item string, units []str
 		if err != nil {
 			return nil, fmt.Errorf("read the draft marks of %s: %w", item, err)
 		}
-		type keptMark struct {
-			at    unitVariant
-			basis string
+		type row struct {
+			at   unitVariant
+			mark keptMark
 		}
-		held, err := storage.ScanRows(rows, func(sc storage.Scanner) (keptMark, error) {
-			var k keptMark
-			err := sc.Scan(&k.at.unit, &k.at.variant, &k.basis)
+		held, err := storage.ScanRows(rows, func(sc storage.Scanner) (row, error) {
+			var k row
+			err := sc.Scan(&k.at.unit, &k.at.variant, &k.mark.basis, &k.mark.rejected, &k.mark.madeFrom)
 			return k, err
 		})
 		if err != nil {
 			return nil, fmt.Errorf("read the draft marks of %s: %w", item, err)
 		}
 		for _, k := range held {
-			out[k.at] = k.basis
+			out[k.at] = k.mark
 		}
 	}
 	return out, nil

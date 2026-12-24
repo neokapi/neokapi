@@ -92,6 +92,9 @@ func (s *PostgresStore) ReviewBlock(ctx context.Context, projectID, stream, bloc
 			return sb, err
 		}
 	}
+	if prev, err = decidedByReviewer(ctx, tx, projectID, stream, prev); err != nil {
+		return sb, err
+	}
 	review, err := judge(sb, prev)
 	if err != nil {
 		return sb, err

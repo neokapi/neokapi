@@ -2,9 +2,15 @@
 //
 // The text at the place of a document, as somebody edits it, suggests another
 // wording and decides a translation. The host is a port of its own.
-import type { ChangeResult, ChangeSet, Passage, PassageUnit } from "@neokapi/contract-types";
+import type {
+  ChangeResult,
+  ChangeSet,
+  Passage,
+  PassageAccess,
+  PassageUnit,
+} from "@neokapi/contract-types";
 import { PassageView, type PlaceText } from "@neokapi/ui-primitives/passage";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
@@ -73,6 +79,10 @@ const button = (name: string | RegExp) => screen.queryByRole("button", { name })
 const press = async (name: string | RegExp) => {
   await userEvent.click(await screen.findByRole("button", { name }));
 };
+const why = async () => within(await screen.findByRole("dialog", { name: "What is wrong?" }));
+const reject = async () => {
+  await userEvent.click((await why()).getByRole("button", { name: "Reject" }));
+};
 const field = () =>
   document.querySelector<HTMLElement>("[data-slot='text-editor'] [contenteditable]");
 const place = () => document.querySelector("[data-passage-place]")!;
@@ -111,6 +121,21 @@ describe("the text at the place of a document", () => {
     // Its translations are written here.
     show(passageOf({}, { owner: { kind: "repository", name: "acme/site" } }, "nb"));
     expect(screen.queryByText(/^Edited/)).toBeNull();
+  });
+
+  it("says who may change a text that is held back, also to one who may", () => {
+    const held = (access: PassageAccess) =>
+      passageOf({ edition: { ...paragraph.edition!, access } }, {}, "nb");
+    const { show } = open(held({ state: "restricted" }), {});
+    expect(screen.getByText("Restricted: a reviewer can change it")).toBeTruthy();
+    show(held({ state: "published" }));
+    expect(screen.getByText("Published: a project manager can change it")).toBeTruthy();
+    show(held({ state: "restricted", yours: true }));
+    expect(screen.getByText("Restricted")).toBeTruthy();
+    show(held({ state: "published", yours: true }));
+    expect(screen.getByText("Published")).toBeTruthy();
+    show(norwegian);
+    expect(document.querySelector("[data-slot='text-kept']")).toBeNull();
   });
 
   it("saves the original with its formatting, and says what it outdates", async () => {
@@ -212,8 +237,7 @@ describe("the text at the place of a document", () => {
   it("asks to translate a text that has no translation", () => {
     open(passageOf({ edition: { rev: "absent", runs: [] } }, {}, "nb"), {
       edit: "write",
-      approve: true,
-      reject: true,
+      decide: true,
     });
     expect(button("Translate")).toBeTruthy();
     expect(button("Approve")).toBeNull();
@@ -248,17 +272,75 @@ describe("the text at the place of a document", () => {
 });
 
 describe("deciding a translation in its document", () => {
-  const all: TextRights = { edit: "write", approve: true, reject: true };
+  const all: TextRights = { edit: "write", decide: true };
 
   it("approves and rejects the wording on the page", async () => {
     const { apply } = open(norwegian, all);
     await press("Approve");
     await press("Reject");
+    await reject();
     const decided = { op: "decide", at: { ...at, edition: "nb" }, if_match: "r:2" };
     expect(apply.mock.calls.map(([set]: [ChangeSet]) => set.ops)).toEqual([
       [{ ...decided, outcome: "establish" }],
       [{ ...decided, outcome: "reject" }],
     ]);
+  });
+
+  it("rejects with what is wrong, which the next draft is written with", async () => {
+    const { apply } = open(norwegian, all);
+    await press("Reject");
+    const asks = await why();
+    expect(asks.getByRole("button", { name: "Reject" })).toHaveFocus();
+    await userEvent.click(asks.getByRole("button", { name: "Tone" }));
+    await userEvent.click(asks.getByRole("button", { name: "Meaning" }));
+    await userEvent.type(
+      asks.getByRole("textbox", { name: "Note for the next draft" }),
+      " Too formal {Enter}",
+    );
+    expect(apply.mock.calls[0][0]).toMatchObject({
+      note: "Too formal",
+      ops: [{ op: "decide", outcome: "reject", reasons: ["meaning", "tone"] }],
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("offers a new draft of a rejected translation, and to approve it after all", async () => {
+    const rejected = { ...paragraph.edition!, status: "draft", waiting: false, rejected: true };
+    const draft = vi.fn(async () => {});
+    const { show } = open(
+      passageOf({ edition: rejected }, {}, "nb"),
+      { ...all, draft: true },
+      { draft },
+    );
+    expect(button("Reject")).toBeNull();
+    expect(button("Approve")).toBeTruthy();
+    await press("Draft again");
+    expect(draft).toHaveBeenCalledOnce();
+    expect(await screen.findByText("Draft requested")).toBeTruthy();
+    expect(button("Draft again")).toBeNull();
+
+    // The draft that came back says the same, so it waits for a reviewer.
+    show(passageOf({ edition: { ...rejected, waiting: true } }, {}, "nb"));
+    expect(screen.queryByText("Draft requested")).toBeNull();
+    expect(button("Reject")).toBeTruthy();
+    expect(button("Draft again")).toBeTruthy();
+  });
+
+  it("offers a draft of a text that has no translation, and says why there is none", async () => {
+    const draft = vi.fn(async () => {
+      throw new Error("drafting is off for stream pr/1");
+    });
+    const none = passageOf({ edition: { rev: "absent", runs: [] } }, {}, "nb");
+    open(none, { ...all, draft: true }, { draft });
+    await press("Draft with AI");
+    expect(await screen.findByText("No draft was asked for")).toBeTruthy();
+    expect(screen.getByText("drafting is off for stream pr/1")).toBeTruthy();
+    expect(button("Draft with AI")).toBeTruthy();
+  });
+
+  it("offers no draft of a translation that is up to date", () => {
+    open(norwegian, { ...all, draft: true }, { draft: vi.fn(async () => {}) });
+    expect(button("Draft again")).toBeNull();
   });
 
   it("approves an outdated translation again, and leaves one that is up to date", () => {

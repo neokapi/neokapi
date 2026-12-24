@@ -63,6 +63,16 @@ const (
 	// language. The venue keeps the translation established; withdrawing that
 	// is a review-level action.
 	RefusedEstablishedWithdrawal = "withdrawing an established translation needs review permission"
+	// RefusedRejection: the push rejects a translation, and the pusher does not
+	// hold review permission for that language. A rejection ends the wait for
+	// a reviewer, as an approval does. The venue stores the translation as an
+	// undecided one, or keeps the decision it held and sends it back.
+	RefusedRejection = "rejecting a translation needs review permission"
+	// RefusedRejectionWithdrawal: the push takes back the rejection the venue
+	// holds of this wording, by a record that states no decision, and the
+	// pusher does not hold review permission for that language. The venue
+	// keeps the rejection and sends it back.
+	RefusedRejectionWithdrawal = "withdrawing a rejection needs review permission"
 	// RefusedStaleRejection: the push carries a rejection of a translation the
 	// venue has since replaced. A rejection judges one translation, so it
 	// changes nothing about the one the venue holds now; the venue keeps its

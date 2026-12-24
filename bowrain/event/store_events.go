@@ -829,6 +829,16 @@ func (s *EventEmittingStore) ListRejectionTallies(ctx context.Context, projectID
 	return rl.ListRejectionTallies(ctx, projectID, stream)
 }
 
+// RejectedAwaitingDraft forwards the optional RejectionLedger capability. A
+// store without it holds no rejection that waits for a draft.
+func (s *EventEmittingStore) RejectedAwaitingDraft(ctx context.Context, projectID, stream string, blockIDs []string) (map[store.TargetRef]bool, error) {
+	rl, ok := s.inner.(store.RejectionLedger)
+	if !ok {
+		return nil, nil
+	}
+	return rl.RejectedAwaitingDraft(ctx, projectID, stream, blockIDs)
+}
+
 var _ store.CheckRedraftLedger = (*EventEmittingStore)(nil)
 
 // RecordCheckRedrafts forwards the optional CheckRedraftLedger capability.
@@ -910,6 +920,15 @@ func (s *EventEmittingStore) GetBlockAccess(ctx context.Context, projectID, stre
 		return "", "", fmt.Errorf("content store %T keeps no access ladder", s.inner)
 	}
 	return as.GetBlockAccess(ctx, projectID, stream, blockID)
+}
+
+// LimitedBlocks forwards the optional BlockAccessStore capability.
+func (s *EventEmittingStore) LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]store.BlockAccess, error) {
+	as, ok := s.inner.(store.BlockAccessStore)
+	if !ok {
+		return nil, fmt.Errorf("content store %T keeps no access state", s.inner)
+	}
+	return as.LimitedBlocks(ctx, projectID, stream, blockIDs)
 }
 
 // SetBlockAccess forwards the optional BlockAccessStore capability.

@@ -23,23 +23,26 @@ export function useDocumentTextPort(scope: ScreensScope, languages?: number): Do
       languages,
       rights: (at) => {
         if (!held) return {};
+        // A restricted or published text takes neither an edit nor a draft from
+        // most people. Deciding on its translation stays a reviewer's.
+        const { access } = at.text;
+        const changes = !access || access.yours === true;
         if (at.ref.edition) {
           const { tone, channel } = parseEditionKey(at.ref.edition);
           return {
-            ...(can("translate", at.locale) && { edit: "write" }),
-            // The stream records decisions on the translation into a language,
-            // and none on its wording for one tone or channel.
+            ...(changes && can("translate", at.locale) && { edit: "write" }),
+            // The stream drafts and decides the translation into a language, and
+            // not its wording for one tone or channel.
             ...(!tone &&
               !channel && {
-                // Taking back an approval is a reviewer's decision.
-                reject: can(at.text.waiting ? "translate" : "review", at.locale),
-                approve: can("review", at.locale),
+                draft: changes && can("translate", at.locale),
+                decide: can("review", at.locale),
               }),
           };
         }
         // Nobody could approve a suggestion for a text that is edited elsewhere.
         if (at.document.owner) return {};
-        if (can("edit_source")) return { edit: "write" };
+        if (changes && can("edit_source")) return { edit: "write" };
         return can("review") && canSuggest(at) ? { edit: "suggest" } : {};
       },
       apply: (set) =>
@@ -50,6 +53,8 @@ export function useDocumentTextPort(scope: ScreensScope, languages?: number): Do
           .finally(readAgain);
         return proposalOf(proposed);
       },
+      draft: ({ unit, ref, locale = "" }) =>
+        api.redraft(ws, projectId, { block: unit.id ?? "", document: ref.doc, locale }, stream),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `can` reads `held`.
   }, [api, queries, ws, projectId, stream, held, languages]);

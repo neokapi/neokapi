@@ -128,6 +128,10 @@ overrides that, and a translation with no derivation is judged by its decision
 alone. In a checkout the change service reads the same from the block history and
 the decision ledger (`change.DocumentStates`).
 
+One more query reads which of the rows are restricted or published
+(`LimitedBlocks`). `accessPermits` then says for each edition whether the caller
+may change it. An edit and a re-draft are judged by the same function.
+
 `sourceSyncedFrom` finds the `owner`. The policies that refuse an edit or a
 suggestion of a source ask it too.
 
