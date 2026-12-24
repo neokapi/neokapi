@@ -76,7 +76,7 @@ services:
     # its provider jar has been built (`make -C bowrain keycloak-theme`), and
     # otherwise the realm's loginTheme is stripped so login still renders with
     # Keycloak's default theme. Either way the stack works with no theme build.
-    image: quay.io/keycloak/keycloak:26.8.4-0@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504
+    image: quay.io/keycloak/keycloak:26.8.4-2@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
     entrypoint: ["/bin/bash", "-c"]
     command:
       - |

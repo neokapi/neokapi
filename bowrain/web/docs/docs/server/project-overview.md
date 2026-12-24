@@ -2,7 +2,7 @@
 sidebar_position: 3
 title: Overview, Reader and Rules
 sidebar_label: Overview, Reader and Rules
-description: A project opens on its Overview. The Reader shows one file with its findings, and Rules shows the team queue and who kept each rule.
+description: A project opens on its Overview. The Reader shows one file with its findings, and Rules shows the open questions and who kept each rule.
 ---
 
 import { SwimlaneDiagram, ThemedImage } from "@neokapi/docs-shared";
@@ -73,25 +73,24 @@ To connect a checkout:
 The Reader shows one file: its blocks, each finding under the block it is in,
 and in the margin the rules that hold at that file.
 
-- **Fix** on a finding files a source proposal. The text stays as it is until
-  someone approves the proposal. Approving it changes the text Bowrain holds.
+- **Fix** on a finding suggests a correction to the source. The text stays as it
+  is until someone approves it. Approving it changes the text Bowrain holds.
   When the file is stored in a repository, correct it there too.
-- **Fix N in this file** files one proposal per block with a fixable finding.
-  It shows only while no fix on the page has been filed.
-- **Proposed** replaces **Fix** once it is filed, with the proposal's id as
-  its title; it opens **Source change proposals**.
-- **Approve & re-draft** in that list applies the change and keeps every
-  inline code. Approving needs the `edit_source` permission; filing needs
+- **Fix N in this file** suggests every correction it can make in the file. It
+  shows only while no fix on the page has been suggested.
+- **Proposed** replaces **Fix** afterwards. It opens **Source change proposals**.
+- **Approve & re-draft** in that list applies the correction and keeps every
+  inline code. Approving needs the `edit_source` permission. Suggesting needs
   `review`.
 - **Edit by hand** marks a finding that no automatic fix resolves.
 - **Overview** returns to the Overview.
 
 ## Rules {#rules}
 
-Rules shows the team queue above **Kept by**.
+Rules shows the open questions above **Kept by**, the rules you have.
 
 <ThemedImage
-  alt="Rules with the team queue above the Kept by list"
+  alt="Rules, with the open questions above the Kept by list"
   sources={{
     light: "/img/web-app/light/project-rules.png",
     dark: "/img/web-app/dark/project-rules.png",
@@ -100,22 +99,22 @@ Rules shows the team queue above **Kept by**.
 
 | Part | What it shows |
 | --- | --- |
-| The queue | One row per suggestion waiting for a decision, beside the question about the selected one. |
+| Open questions | One row per suggestion waiting for a decision, beside the question about the selected one. |
 | **Assigned to** | The member a question is assigned to, or a dash. The picker in the question lists the workspace's members and **Nobody**. |
-| **Assigned to me** | A filter on the queue: the questions assigned to you. |
+| **Assigned to me** | Shows only the questions assigned to you. |
 | **Keep**, **Not a rule**, **Later** | The answers. **Keep** and **Not a rule** record the decision as you, in the project's context. **Later** records nothing and keeps the assignee. |
 | **Kept by** | One row per active rule: its kind, the rule, who kept it, the day and where it applies, newest first. |
 
 Answering a question needs the permission for its kind: `manage_terms` for
 a name or a word, `manage_voice` for a note, and `manage_memory` for a
-memory pair. Without one of them, Rules shows the queue with no answers.
+memory pair. Without one of them, you can read the questions and not answer them.
 
-The workspace's [review inbox](/server/review) counts **Rules waiting** per
-project, with how many are assigned to you. A project's row opens Rules,
+The workspace's [review page](/server/review#the-review-inbox) counts **Rules
+waiting** per project, with how many are assigned to you. A project's row opens Rules,
 filtered to **Assigned to me** when you hold assignments there.
 
 ## Related {#related}
 
 - [Connect a repository](/connect): what the recipe records, and what a push may change
 - [Members and roles](/server/members-and-roles): the permissions named above
-- [Review](/server/review): the session and the inbox
+- [Review](/server/review): deciding on translations

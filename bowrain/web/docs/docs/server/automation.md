@@ -200,13 +200,12 @@ run:
 the cause and the exit code `kapi check` uses when a check did not run. Without
 it, the command prints the cause and the push goes ahead.
 
-### Catching up on every push {#catching-up-on-every-push}
+### A run after every push {#catching-up-on-every-push}
 
-The project's `server.converge` policy controls catching the project up on
-push. Automation rules have no part in it. With the default `on-push`, the
-server runs a full pass
-after every push: reuse, drafting, checks, terms, gates and review holds. Each
-pass is recorded as a run anyone can watch:
+Bringing a project up to date after a push needs no automation rule. The project's
+`server.converge` setting controls it. With the default, `on-push`, the server
+starts a [run](/server/staying-up-to-date) after every push, and anyone can watch
+it:
 
 ```yaml
 # kapi.yaml
@@ -215,8 +214,8 @@ server:
   converge: on-push        # on-push (default) | manual
 ```
 
-`kapi push` from CI only pushes, and the server catches the project up on its
-own schedule. `kapi up` pushes, *watches the run*, then pulls. See
+`kapi push` from CI only pushes, and the server then brings the project up to
+date on its own. `kapi up` pushes, *watches the run*, then pulls. See
 [How content stays up to date](/server/staying-up-to-date).
 
 The policy is sent with every push to the project's default stream. Setting
@@ -231,7 +230,7 @@ project's **Runs** view in the web and desktop app, with its state (*Running*,
 *Up to date*, *Waiting for review*), its trigger, the pass count, and a per-locale summary
 such as "3 shippable · 1 waiting for review". A **Run now** button starts a run from the
 app, and an in-flight run can be canceled. Translations waiting for review land in the
-[review session](/server/review).
+project's [review](/server/review).
 
 ## Quality gate events {#quality-gate-events}
 
