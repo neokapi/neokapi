@@ -111,7 +111,7 @@ describe("the difference between two versions of a text", () => {
     expect(b.details).toEqual(["city"]);
     const [c, d] = versions(
       [variable("1", "{name}"), ...words(" ")],
-      [{ ph: { id: "1", type: "struct:break", data: "<br>" } }, ...words(" ")],
+      [{ ph: { id: "1", type: "struct:break", data: "<br>", equiv: "" } }, ...words(" ")],
     );
     expect(c.changed.codes.size + d.changed.codes.size).toBe(2);
     expect([...c.details, ...d.details]).toEqual([]);
