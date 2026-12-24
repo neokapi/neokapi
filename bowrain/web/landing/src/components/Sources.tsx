@@ -2,7 +2,7 @@ import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_SOURCES } from "../sections";
 import { docsUrl } from "../links";
 
-// The systems Bowrain reads from, and what comes back to each. Connector
+// The systems Bowrain reads from, and how translations leave it. Connector
 // availability follows the server's connector registry.
 export function Sources() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_SOURCES);
@@ -16,7 +16,8 @@ export function Sources() {
           </h2>
           <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
             Bowrain reads the files and pages you already have. Translations come back to a
-            repository as a pull request. Approved text goes into the same page on your website.
+            repository as a pull request. A public project can also publish them as a bundle that a
+            build reads without signing in.
           </p>
         </div>
 
@@ -32,6 +33,7 @@ export function Sources() {
             <dd translate="no" className="mt-1 font-display text-2xl font-semibold">
               WordPress, HubSpot
             </dd>
+            <dd className="mt-1 text-sm text-muted-foreground">Bowrain reads the text only</dd>
           </div>
           <div>
             <dt className="text-sm text-muted-foreground">Design</dt>
