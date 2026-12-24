@@ -509,6 +509,7 @@ describe("PassageView: what the host draws at the place", () => {
         text: expect.objectContaining({ status: "translated", waiting: true }),
         locale: "nb",
       }),
+      expect.any(Function),
     );
     expect([...place().querySelectorAll("button")].map((b) => b.textContent)).toEqual(
       expect.arrayContaining(["Edit", copy]),
@@ -532,5 +533,21 @@ describe("PassageView: what the host draws at the place", () => {
     expect(place().textContent).not.toContain("Et varsel når én person.");
     expect(place().textContent).toContain("An alert reaches one person.");
     expect(screen.queryByRole("button", { name: copy })).toBeNull();
+  });
+
+  it("keeps the original in sight while its first translation is written", () => {
+    const view = (editor?: React.ReactNode) => (
+      <PassageView
+        passage={{ ...translated, ref: { ...translated.ref, block: "l2" } }}
+        renderPlace={() => ({ editor })}
+      />
+    );
+    const { rerender } = render(view());
+    const said = () => place().textContent!.split("Name the export that stopped.").length - 1;
+    expect(said()).toBe(1);
+    rerender(view(<textarea aria-label="Text" />));
+    expect(screen.getByRole("textbox", { name: "Text" })).toBeTruthy();
+    expect(said()).toBe(1);
+    expect(side(place(), "source").textContent).toBe("Name the export that stopped.");
   });
 });

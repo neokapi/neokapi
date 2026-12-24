@@ -87,3 +87,15 @@ export const Compact: Story = {
     compact: true,
   },
 };
+
+/** Editing in place: what the original holds and the text does not is a row of buttons. */
+export const MissingCodes: Story = {
+  args: {
+    initialCodedText: "Les hjelpesidene",
+    initialSpans: [],
+    sourceSpans: richSpans,
+    onSave: fn(),
+    onCancel: fn(),
+    compact: true,
+  },
+};

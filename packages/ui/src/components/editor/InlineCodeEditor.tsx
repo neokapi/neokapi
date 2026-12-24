@@ -27,6 +27,8 @@ import { directionAttrs } from "../../lib/text-direction";
 import { parseCodedSegments, segmentsToCodedText, type CodedSegment } from "./codedText";
 import { TagChipNode, $createTagChipNode, $isTagChipNode } from "./TagChipNode";
 import { isDeletable, isCloneable } from "./tagConstraints";
+import { MissingCodes, type PlacedCodes } from "./MissingCodes";
+import { $placeCodes } from "./placeCodes";
 import { TagPalette } from "./TagPalette";
 import { TagValidationBar } from "./TagValidationBar";
 import { InlinePreview } from "./InlinePreview";
@@ -68,7 +70,10 @@ export interface InlineCodeEditorProps {
    * compatible: callers that don't pass it observe identical behaviour.
    */
   onChange?: (codedText: string, spans: SpanInfo[]) => void;
-  /** When true, hides the tag palette and preview for compact inline editing. */
+  /**
+   * Editing in place: the codes that are missing from the text, instead of the
+   * palette of all of them, and no preview.
+   */
   compact?: boolean;
   /**
    * The target locale being typed, so the editable surface itself lays out
@@ -238,13 +243,7 @@ function TagShortcutPlugin({
         if (usedCount >= sourceCount) return;
       }
 
-      editor.update(() => {
-        const selection = $getSelection();
-        if ($isRangeSelection(selection)) {
-          const node = $createTagChipNode(span);
-          selection.insertNodes([node]);
-        }
-      });
+      editor.update(() => $placeCodes([span]));
     };
 
     const root = editor.getRootElement();
@@ -353,15 +352,11 @@ export function InlineCodeEditor({
     });
   }, [onSave]);
 
-  const handleInsertTag = useCallback((spanInfo: SpanInfo) => {
-    if (!editorRef.current) return;
-    editorRef.current.update(() => {
-      const selection = $getSelection();
-      if ($isRangeSelection(selection)) {
-        const node = $createTagChipNode(spanInfo);
-        selection.insertNodes([node]);
-      }
-    });
+  const place = useCallback((codes: PlacedCodes) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.update(() => $placeCodes(codes));
+    editor.focus();
   }, []);
 
   const handleEditorUpdate = useCallback(
@@ -425,18 +420,32 @@ export function InlineCodeEditor({
         <IntellisensePlugin sourceSpans={offeredSpans} usedSpans={currentSpans} />
         <EditorObserverPlugin sourceSpans={sourceSpans} onUpdate={handleEditorUpdate} />
       </LexicalComposer>
-      {!compact && (
+      {compact ? (
+        <MissingCodes wanted={sourceSpans} held={currentSpans} onPlace={place} />
+      ) : (
         <TagPalette
           sourceSpans={offeredSpans}
-          onInsert={handleInsertTag}
+          onInsert={(span) => place([span])}
           usedSpans={currentSpans}
         />
       )}
-      <TagValidationBar validation={validation} />
+      <TagValidationBar validation={compact ? besidesMissing(validation) : validation} />
       {!compact && (
         <InlinePreview codedText={currentCodedText} spans={currentSpans} locale={locale} />
       )}
     </div>
+  );
+}
+
+/** What is wrong with the codes, without the ones that are missing: a row of their own shows those. */
+function besidesMissing(validation: TagValidationResult | null): TagValidationResult | null {
+  return (
+    validation && {
+      ...validation,
+      errors: validation.errors.filter(
+        (e) => e.type !== "missing_tag" && e.type !== "deleted_non_deletable",
+      ),
+    }
   );
 }
 

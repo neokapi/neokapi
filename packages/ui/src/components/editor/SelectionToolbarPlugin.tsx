@@ -2,9 +2,10 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { createPortal } from "react-dom";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $getSelection, $isRangeSelection, $createTextNode } from "lexical";
+import { $getSelection, $isRangeSelection } from "lexical";
 import type { SpanInfo } from "../../types/span";
 import { $createTagChipNode } from "./TagChipNode";
+import { $placeCodes } from "./placeCodes";
 import { TagChipComponent } from "./TagChipComponent";
 import { useAvailableSpans, type PairGroup } from "./useAvailableSpans";
 import { cn } from "../../lib/utils";
@@ -57,22 +58,7 @@ export function SelectionToolbarPlugin({ sourceSpans, usedSpans }: SelectionTool
 
   const wrapWithPair = useCallback(
     (opening: SpanInfo, closing: SpanInfo) => {
-      editor.update(() => {
-        const selection = $getSelection();
-        if (!$isRangeSelection(selection) || selection.isCollapsed()) return;
-
-        // Get the selected text content before modifying
-        const selectedText = selection.getTextContent();
-
-        // Remove the selected content and insert opening + text + closing
-        selection.removeText();
-
-        const openNode = $createTagChipNode(opening);
-        const textNode = $createTextNode(selectedText);
-        const closeNode = $createTagChipNode(closing);
-
-        selection.insertNodes([openNode, textNode, closeNode]);
-      });
+      editor.update(() => $placeCodes([opening, closing]));
       setPosition(null);
     },
     [editor],
