@@ -702,7 +702,7 @@ func (f *fakeKnowledgeStore) AddObservation(_ context.Context, o *knowledge.Obse
 	return nil
 }
 
-func (f *fakeKnowledgeStore) DeleteObservation(_ context.Context, ws, id string) error {
+func (f *fakeKnowledgeStore) DeleteObservation(_ context.Context, ws, _, id string) error {
 	key := fakeKey(ws, id)
 	if _, ok := f.observations[key]; !ok {
 		return fmt.Errorf("observation %s not found: %w", id, sql.ErrNoRows)
@@ -736,7 +736,7 @@ func (f *fakeKnowledgeStore) AddComment(_ context.Context, c *knowledge.Comment)
 	return nil
 }
 
-func (f *fakeKnowledgeStore) DeleteComment(_ context.Context, ws, id string) error {
+func (f *fakeKnowledgeStore) DeleteComment(_ context.Context, ws, _, id string) error {
 	key := fakeKey(ws, id)
 	if _, ok := f.comments[key]; !ok {
 		return fmt.Errorf("comment %s not found: %w", id, sql.ErrNoRows)
@@ -745,7 +745,7 @@ func (f *fakeKnowledgeStore) DeleteComment(_ context.Context, ws, id string) err
 	return nil
 }
 
-func (f *fakeKnowledgeStore) ResolveComment(_ context.Context, ws, id string, resolved bool) error {
+func (f *fakeKnowledgeStore) ResolveComment(_ context.Context, ws, _, id string, resolved bool) error {
 	c, ok := f.comments[fakeKey(ws, id)]
 	if !ok {
 		return fmt.Errorf("comment %s not found: %w", id, sql.ErrNoRows)

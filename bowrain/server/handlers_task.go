@@ -66,7 +66,7 @@ func taskQueryFromRequest(c *echo.Context, ws, assignee string) bstore.TaskQuery
 
 // HandleListTasks returns tasks for a workspace, optionally filtered.
 func (s *Server) HandleListTasks(c *echo.Context) error {
-	if err := s.requireLandingPermission(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
+	if err := s.requireNamedProject(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
 		return err
 	}
 	// The same bstore.TaskResult the live path returns, so an unconfigured
@@ -106,7 +106,7 @@ func (s *Server) HandleListTasks(c *echo.Context) error {
 // so they read this rather than tallying the rows in hand.
 // GET /api/v1/:ws/tasks/counts
 func (s *Server) HandleGetTaskCounts(c *echo.Context) error {
-	if err := s.requireLandingPermission(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
+	if err := s.requireNamedProject(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
 		return err
 	}
 	empty := &bstore.TaskCounts{ByStatus: map[string]int{}}
@@ -157,7 +157,7 @@ func (s *Server) HandleCreateTask(c *echo.Context) error {
 	}
 	// The project is one of the request's workspace where the caller manages
 	// who does the work.
-	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageMembers); err != nil {
+	if err := s.requireNamedProject(c, req.ProjectID, platauth.PermManageMembers); err != nil {
 		return err
 	}
 
@@ -199,7 +199,8 @@ func (s *Server) HandleCreateTask(c *echo.Context) error {
 
 // taskInRoute loads the task the path names within the request's workspace
 // and checks that the caller may view the task's project. A task of another
-// workspace answers 404, the same as an id that does not exist. Every refusal
+// workspace, or of a project the caller may not view, answers 404, the same as
+// an id that does not exist. Every refusal
 // returns a non-nil error, which the handler returns: errAnswered once this
 // helper has written the response.
 func (s *Server) taskInRoute(c *echo.Context) (*bstore.Task, error) {
@@ -211,7 +212,7 @@ func (s *Server) taskInRoute(c *echo.Context) (*bstore.Task, error) {
 	if err != nil {
 		return nil, serverErr(c, err)
 	}
-	if err := s.requireLandingPermission(c, task.ProjectID, platauth.PermViewContent); err != nil {
+	if err := s.requireInView(c, task.ProjectID, "task not found"); err != nil {
 		return nil, err
 	}
 	return task, nil

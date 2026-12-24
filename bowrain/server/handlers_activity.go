@@ -27,7 +27,7 @@ type ActivityListResponse struct {
 
 // HandleListActivities returns activities for a workspace, optionally filtered.
 func (s *Server) HandleListActivities(c *echo.Context) error {
-	if err := s.requireLandingPermission(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
+	if err := s.requireNamedProject(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
 		return err
 	}
 	if s.ActivityStore == nil {

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"net/http"
 	"regexp"
@@ -19,8 +21,10 @@ import (
 // one with unannotate by its id, through the stream's changes route. The
 // server stamps who wrote it and when as it lands.
 type BlockNoteResponse struct {
-	ID        string `json:"id"`
-	BlockID   string `json:"blockId"`
+	ID      string `json:"id"`
+	BlockID string `json:"blockId"`
+	// Author is the writer's name, as their account gives it. It is empty for
+	// someone who has left the workspace.
 	Author    string `json:"author"`
 	Text      string `json:"text"`
 	CreatedAt string `json:"createdAt"`
@@ -44,10 +48,32 @@ func (s *Server) HandleListBlockNotes(c *echo.Context) error {
 	if err != nil {
 		return notFoundOr(c, err, "block")
 	}
-	return c.JSON(http.StatusOK, blockNotes(sb.Block))
+	wsID, _ := c.Get("workspace_id").(string)
+	return c.JSON(http.StatusOK, (&actorNames{s: s, workspaceID: wsID}).notes(c.Request().Context(), sb.Block))
 }
 
-// blockNotes reads the note annotations on b's own edition, oldest first.
+// notes are the notes of b with each writer named.
+func (n *actorNames) notes(ctx context.Context, b *model.Block) []BlockNoteResponse {
+	out := blockNotes(b)
+	for i := range out {
+		out[i].Author = n.ofNote(ctx, out[i])
+	}
+	return out
+}
+
+// ofNote is who wrote a note. A note kept in a file belongs to no account and
+// names its writer as the file does, and so does every note on a server
+// without accounts. Any other is named by its account: the name stored with it
+// can be an email address.
+func (n *actorNames) ofNote(ctx context.Context, note BlockNoteResponse) string {
+	if (note.authorID == "" || n.s.AuthStore == nil) && !strings.Contains(note.Author, "@") {
+		return note.Author
+	}
+	return n.of(ctx, cmp.Or(note.authorID, note.Author))
+}
+
+// blockNotes reads the note annotations on b's own edition, oldest first, with
+// the names stored in them.
 func blockNotes(b *model.Block) []BlockNoteResponse {
 	out := []BlockNoteResponse{}
 	if b == nil {

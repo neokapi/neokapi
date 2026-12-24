@@ -14,6 +14,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	bvoice "github.com/neokapi/neokapi/bowrain/voice"
 )
@@ -54,6 +55,13 @@ func TestReads_AskForAPermission(t *testing.T) {
 	task := &bstore.Task{WorkspaceID: pw.wsID, ProjectID: project, Type: "review", Title: "Review the guide"}
 	require.NoError(t, pw.srv.TaskStore.Create(t.Context(), task))
 
+	job := &jobs.TranslationJob{ID: "job", WorkspaceSlug: pw.slug, ProjectID: project, ItemName: "guide.md", TargetLocale: "nb", Status: jobs.StatusQueued}
+	require.NoError(t, pw.srv.JobStore.CreateJob(t.Context(), job))
+	// The reads of a thing that has an id of its own and is judged by the
+	// project it belongs to. To a caller who may not view that project it does
+	// not exist.
+	things := map[string]string{"/api/v1/:ws/tasks/:taskId": task.ID, "/api/v1/:ws/jobs/:id": job.ID}
+
 	nobody := pw.byRole[platauth.RoleMember]
 	require.NoError(t, pw.srv.AuthStore.SetWorkspaceRoleOverride(t.Context(), pw.wsID, platauth.RoleMember, 0))
 	bound := pw.mintToken(t, "bound", `["project:`+tokens+`:*"]`)
@@ -67,12 +75,23 @@ func TestReads_AskForAPermission(t *testing.T) {
 		routed[r.Path] = true
 		path := func(id string) string {
 			return strings.NewReplacer(
-				":ws", pw.slug, ":id", id, ":ref", "main", ":stream", "main", ":taskId", task.ID,
+				":ws", pw.slug, ":id", id, ":ref", "main", ":stream", "main",
 			).Replace(r.Path) + "?locale=nb&item=guide.md&ids=c1"
 		}
 		before, _, _ := strings.Cut(r.Path, "/:id")
 		namesProject := before == "/api/v1/:ws" || strings.HasSuffix(before, "/projects")
 		t.Run(r.Path, func(t *testing.T) {
+			if thing, ok := things[r.Path]; ok {
+				at := func(id string) string {
+					return strings.NewReplacer(":ws", pw.slug, ":id", id, ":taskId", id).Replace(r.Path)
+				}
+				for _, bearer := range []string{nobody, bound} {
+					gone, there := pw.read(t, at(noSuchThing), bearer), pw.read(t, at(thing), bearer)
+					assert.Equal(t, http.StatusNotFound, there.Code, there.Body.String())
+					assertAnsweredAlike(t, gone, noSuchThing, there, thing)
+				}
+				return
+			}
 			asNobody, asBound := pw.read(t, path(project), nobody), pw.read(t, path(project), bound)
 			if !namesProject {
 				asBound = pw.read(t, path(tokens), bound)

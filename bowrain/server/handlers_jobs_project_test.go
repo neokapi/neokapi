@@ -71,15 +71,16 @@ func TestCreateTranslationJob_JudgesTheJobsProject(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, jwt, project string
+		want               int
 	}{
-		{"a project of another workspace", ownerJWT, elsewhere},
-		{"a project that does not exist", ownerJWT, "no-such-project"},
-		{"a project the caller may not translate", ownerJWT, withheld},
-		{"a caller who may not translate", viewerJWT, pid},
-		{"a language the caller may not translate into", translatorJWT, pid},
+		{"a project of another workspace", ownerJWT, elsewhere, http.StatusNotFound},
+		{"a project that does not exist", ownerJWT, "no-such-project", http.StatusNotFound},
+		{"a project the caller may not translate", ownerJWT, withheld, http.StatusForbidden},
+		{"a caller who may not translate", viewerJWT, pid, http.StatusForbidden},
+		{"a language the caller may not translate into", translatorJWT, pid, http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, http.StatusForbidden, queue(t, tc.jwt, tc.project))
+			assert.Equal(t, tc.want, queue(t, tc.jwt, tc.project))
 			assert.Zero(t, queued(t))
 		})
 	}
@@ -117,7 +118,7 @@ func TestJob_JudgesTheJobsProject(t *testing.T) {
 	}
 	seen, hidden := route(pid), route(withheld)
 	assert.Equal(t, http.StatusOK, do(t, srv, http.MethodGet, seen, viewerJWT, ""))
-	assert.Equal(t, http.StatusForbidden, do(t, srv, http.MethodGet, hidden, viewerJWT, ""))
+	assert.Equal(t, http.StatusNotFound, do(t, srv, http.MethodGet, hidden, viewerJWT, ""))
 	assert.Equal(t, http.StatusOK, do(t, srv, http.MethodGet, hidden, ownerJWT, ""))
 	assert.Equal(t, http.StatusForbidden, do(t, srv, http.MethodDelete, seen, viewerJWT, ""))
 	assert.Equal(t, http.StatusNoContent, do(t, srv, http.MethodDelete, seen, ownerJWT, ""))

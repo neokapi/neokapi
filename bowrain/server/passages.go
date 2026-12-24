@@ -773,24 +773,14 @@ func (*noteMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passag
 func (m *noteMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
 	var out []passage.Mark
 	for _, b := range q.Blocks {
-		for _, n := range blockNotes(b.Block) {
+		for _, n := range m.names.notes(ctx, b.Block) {
 			out = append(out, passage.Mark{
 				Kind: passage.MarkNote, ID: n.ID, Ref: passage.Address{Ref: change.Ref{Block: change.BlockKey(b.Block)}},
-				Title: firstLine(n.Text), By: m.author(ctx, n), At: n.CreatedAt,
+				Title: firstLine(n.Text), By: n.Author, At: n.CreatedAt,
 			})
 		}
 	}
 	return out, nil
-}
-
-// author is who wrote a note. A note kept in a file belongs to no account and
-// names its writer as the file does. Any other is named by its account: the
-// name stored with it can be an email address.
-func (m *noteMarker) author(ctx context.Context, n BlockNoteResponse) string {
-	if n.authorID == "" && !strings.Contains(n.Author, "@") {
-		return n.Author
-	}
-	return m.names.of(ctx, cmp.Or(n.authorID, n.Author))
 }
 
 // timeLayout is how a mark writes a time.
@@ -818,9 +808,13 @@ type actorNames struct {
 
 // of is the name to show for actor. A tool names itself. A person goes by the
 // name of their account when they are a member of the workspace, and is left
-// out when not: a recorded email address reaches nobody.
+// out when not: a recorded email address reaches nobody. On a server without
+// accounts anything but an address stands as recorded.
 func (n *actorNames) of(ctx context.Context, actor string) string {
 	if actor == "" || strings.HasPrefix(actor, "ai/") || platauth.IsMachineIdentity(actor) {
+		return actor
+	}
+	if n.s.AuthStore == nil && !strings.Contains(actor, "@") {
 		return actor
 	}
 	name, ok := n.names[actor]

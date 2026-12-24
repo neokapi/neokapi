@@ -455,7 +455,8 @@ export function VisualEditorCard({
                     >
                       <div className="flex-1">
                         <div className="text-muted-foreground text-[10px] mb-0.5">
-                          {note.author} &middot; <When iso={note.createdAt} timeStyle="none" />
+                          {note.author ? <>{note.author} &middot; </> : null}
+                          <When iso={note.createdAt} timeStyle="none" />
                         </div>
                         <div>{note.text}</div>
                       </div>

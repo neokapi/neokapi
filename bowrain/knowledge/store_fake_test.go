@@ -102,7 +102,7 @@ func (s *memStore) AddObservation(_ context.Context, o *Observation) error {
 	return nil
 }
 
-func (s *memStore) DeleteObservation(_ context.Context, ws, id string) error {
+func (s *memStore) DeleteObservation(_ context.Context, ws, _, id string) error {
 	delete(s.observations, csKey(ws, id))
 	return nil
 }
@@ -124,12 +124,12 @@ func (s *memStore) AddComment(_ context.Context, c *Comment) error {
 	return nil
 }
 
-func (s *memStore) DeleteComment(_ context.Context, ws, id string) error {
+func (s *memStore) DeleteComment(_ context.Context, ws, _, id string) error {
 	delete(s.comments, csKey(ws, id))
 	return nil
 }
 
-func (s *memStore) ResolveComment(_ context.Context, ws, id string, resolved bool) error {
+func (s *memStore) ResolveComment(_ context.Context, ws, _, id string, resolved bool) error {
 	if c, ok := s.comments[csKey(ws, id)]; ok {
 		c.Resolved = resolved
 	}
