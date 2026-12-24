@@ -81,7 +81,7 @@ through the server.
 | --- | --- |
 | Check a draft while working offline | kapi or kapi-desktop, with the context available on your machine |
 | Review a proposed translation of a term | The project's context deck in Bowrain on your phone |
-| Inspect a concept's history or extend it to other projects | **Context** → **Concepts** in Bowrain web or Bowrain Desktop |
+| Inspect a concept's history or extend it to other projects | **Terms**, under **Context**, in Bowrain |
 | Control who may change terminology | [Members and roles](/server/members-and-roles) in Bowrain |
 | Deliver changes to a content system | The project's [connector](/server/connectors) |
 

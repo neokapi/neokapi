@@ -12,7 +12,8 @@ and writes approved text back to the same pages.
 
 :::note
 
-Add this connector in a project's **Connectors** view in the web app, or
+Add this connector for a project in the web app, in **Settings** under
+**Connectors**, or
 through the workspace **connectors API** described below. Saved credentials are
 write-only: Bowrain uses them for sync and never displays them again. All
 connector operations need the **manage connectors** permission. For the other
@@ -48,7 +49,8 @@ The connector accepts the following configuration keys:
 
 ## Setup {#setup}
 
-Add the connector from a project's **Connectors** view in the web app, or by
+Pick the project in the web app and add the connector in **Settings**, under
+**Connectors**, or by
 posting its type and configuration to `POST /api/v1/{workspace}/connectors`.
 Connectors are scoped to the workspace they are added in.
 
@@ -68,7 +70,7 @@ for subsequent fetch, publish, status, and remove calls.
 ## How sync works {#how-sync-works}
 
 Sync is explicit: content moves only when you fetch or publish, with **Fetch
-now** and **Publish** in the Connectors view or the endpoints below. The
+now** and **Publish** under **Connectors** or the endpoints below. The
 connector neither polls HubSpot nor receives HubSpot webhooks.
 
 **Fetch** requests site pages and stores each page's title and meta description
