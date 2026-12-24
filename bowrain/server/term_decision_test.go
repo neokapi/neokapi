@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -74,7 +75,7 @@ func TestTermDecision_ATranslationInTwoProjects(t *testing.T) {
 			assert.Equal(t, []string{"alert varsel"}, p.termsQueued(t, p.f, pManager))
 			status, raw := p.decide(t, card, deckActionReject, "", nil)
 			assert.Equal(t, http.StatusForbidden, status, raw)
-			assert.Contains(t, raw, "projects where you do not manage terms")
+			assert.Contains(t, raw, "also applies where you do not manage terms")
 
 			status, raw = p.decide(t, card, deckActionKeep, "melding", &[]string{"meldinger"})
 			require.Equal(t, http.StatusOK, status, raw)
@@ -214,7 +215,7 @@ func TestTermDecision_ACandidateInTwoProjects(t *testing.T) {
 			for _, action := range []string{deckActionKeep, deckActionReject} {
 				status, raw := decide(pManager, card, action)
 				assert.Equal(t, http.StatusForbidden, status, raw)
-				assert.Contains(t, raw, "projects where you do not manage terms")
+				assert.Contains(t, raw, "also applies where you do not manage terms")
 			}
 			assert.Equal(t, logged, env.loggedOps(t, f), "nothing is recorded")
 			project, err := env.s.ContentStore.GetProject(t.Context(), f.A)
@@ -255,8 +256,74 @@ func TestDecideRequest_WordingAMemberSuggested(t *testing.T) {
 	}
 }
 
+// acmeRegion is the region of one brand.
+var acmeRegion = platauth.CoordinateFilter{"brand": "acme"}
+
+// manages gives a user the project-admin role on a project, over the whole of
+// it or in one region.
+func (env *matrixEnv) manages(t *testing.T, user, projectID string, region platauth.CoordinateFilter) {
+	t.Helper()
+	setPlan(t, env.s, "test-ws", billing.PlanPro) // which rights in one region need
+	_ = env.s.AuthStore.RemoveProjectMember(t.Context(), projectID, user, nil, nil)
+	require.NoError(t, env.s.AuthStore.AddProjectMember(t.Context(), &platauth.ProjectMembership{
+		ProjectID: projectID, UserID: user, RoleID: roleIDNamed(t, env.s, "test-ws", "project-admin"), WorkspaceID: "test-ws", Coordinates: region,
+	}))
+}
+
+// A member whose rights are limited to a region in one of the projects a term
+// applies in suggests a wording for it, in the deck, the queue and the
+// decision alike. Holding the region of the term in each of them decides.
+func TestTermDecision_ALimitToARegion(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// a and b are the regions the manager holds in the two projects, and
+		// point the coordinates of the concept.
+		a, b, point platauth.CoordinateFilter
+		decides     bool
+	}{
+		{"no limit in either", nil, nil, nil, true},
+		{"limited in the other project", nil, acmeRegion, nil, false},
+		{"limited in this project", acmeRegion, nil, nil, false},
+		{"the same region in both, for a term of it", acmeRegion, acmeRegion, acmeRegion, true},
+		{"the same region in both, for a term of another", acmeRegion, acmeRegion, platauth.CoordinateFilter{"brand": "globex"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
+			owner, err := p.s.inboxPrincipal(t.Context(), matrixOwner, &platauth.Workspace{ID: "test-ws", Role: platauth.RoleOwner}, &platstore.Project{ID: p.f.A}, inboxToken{})
+			require.NoError(t, err)
+			cp, rev, _, err := p.tb.GetConceptAt(t.Context(), p.cid)
+			require.NoError(t, err)
+			cp.ScopeToPoint("", tc.point)
+			_, err = p.tb.UpdateConcept(principal.WithContext(platev.WithActor(t.Context(), owner.UserID, owner.UserID), owner), cp, "", rev)
+			require.NoError(t, err)
+			p.manages(t, matrixManager, p.f.A, tc.a)
+			p.manages(t, matrixManager, p.f.B, tc.b)
+
+			card := p.card(t)
+			assert.Equal(t, !tc.decides, card.Suggests)
+			assert.Equal(t, tc.decides, slices.Contains(card.Actions, deckActionReject))
+			assert.Equal(t, []string{"alert varsel"}, p.termsQueued(t, p.f, pManager))
+			if !tc.decides {
+				status, raw := p.decide(t, card, deckActionReject, "", nil)
+				assert.Equal(t, http.StatusForbidden, status, raw)
+			}
+			status, raw := p.decide(t, card, deckActionKeep, "", nil)
+			require.Equal(t, http.StatusOK, status, raw)
+			_, written := p.target(t)
+			assert.Equal(t, tc.decides, written)
+			assert.Empty(t, p.termsQueued(t, p.f, pManager))
+			rows, err := p.s.TermProposals.In(t.Context(), "test-ws")
+			require.NoError(t, err)
+			assert.Equal(t, !tc.decides, len(rows[p.cid]["nb"].Suggested) == 1)
+		})
+	}
+}
+
 // What the decider answers is what admission does with the write: it says
-// "decides" exactly where the write takes effect.
+// "decides" exactly where the write takes effect. Admission asks a terms write
+// for its author's permission in each project and not for the region it
+// reaches there, so for a member limited to a region the decider is the
+// stricter of the two.
 func TestTermDecider_AgreesWithAdmission(t *testing.T) {
 	env, f := writerEnv(t)
 	opened, err := env.s.wsStores.getTerms(t.Context(), "test")
@@ -273,64 +340,80 @@ func TestTermDecider_AgreesWithAdmission(t *testing.T) {
 	everywhere := func(at func(string) (principal.Principal, error)) context.Context {
 		p, err := at(f.A)
 		require.NoError(t, err)
-		other, err := at(f.B)
+		p, err = p.InProjects([]string{f.A, f.B}, at)
 		require.NoError(t, err)
-		p.Elsewhere = map[string]platauth.Permission{f.A: p.Project, f.B: other.Project}
 		return principal.WithContext(platev.WithActor(t.Context(), p.UserID, p.UserID), p)
 	}
 	owner := everywhere(at(matrixOwner, platauth.RoleOwner))
 	errUndo := errors.New("undo")
-	// both manages terms in every project there is, and not in the workspace.
-	const both = "mx-both"
-	memberToken(t, env.s, both, platauth.RoleMember)
-	for _, id := range []string{f.A, f.B} {
-		grantProjectRole(t, env.s, "test-ws", id, both, "project-admin", nil)
+	// These manage terms in every project there is, and not in the workspace.
+	const both, limitedThere, limitedHere, sameRegion = "mx-both", "mx-limited-there", "mx-limited-here", "mx-same-region"
+	for user, region := range map[string][2]platauth.CoordinateFilter{
+		both: {}, limitedThere: {nil, acmeRegion}, limitedHere: {acmeRegion, nil}, sameRegion: {acmeRegion, acmeRegion},
+	} {
+		memberToken(t, env.s, user, platauth.RoleMember)
+		env.manages(t, user, f.A, region[0])
+		env.manages(t, user, f.B, region[1])
 	}
 
 	for who, reader := range map[string]func(string) (principal.Principal, error){
 		"owner":      at(matrixOwner, platauth.RoleOwner),
 		"admin":      at(matrixAdmin, platauth.RoleAdmin),
 		"manager":    at(matrixManager, platauth.RoleMember),
-		"both":       at(both, platauth.RoleMember),
 		"translator": at(matrixTranslator, platauth.RoleMember),
+		both:         at(both, platauth.RoleMember),
+		limitedThere: at(limitedThere, platauth.RoleMember),
+		limitedHere:  at(limitedHere, platauth.RoleMember),
+		sameRegion:   at(sameRegion, platauth.RoleMember),
 	} {
 		for where, limits := range map[string][]string{"one project": {f.A}, "both projects": {f.A, f.B}, "the workspace": nil} {
-			for _, status := range []model.TermStatus{model.TermProposed, model.TermApproved} {
-				t.Run(who+"/"+where+"/"+string(status), func(t *testing.T) {
-					cp := termtypes.Concept{ID: id.New(), Terms: []termtypes.Term{{Text: "alert", Locale: "en", Status: status}}}
-					if limits != nil {
-						termscope.Limit(&cp, limits...)
-					}
-					require.NoError(t, tb.AddConcept(owner, cp))
-					cp, rev, _, err := tb.GetConceptAt(t.Context(), cp.ID)
-					require.NoError(t, err)
-					may, err := env.s.newTermDecider(t.Context(), "test-ws", reader).may(t.Context(), f.A, "en", cp)
-					require.NoError(t, err)
+			for _, point := range []platauth.CoordinateFilter{nil, acmeRegion} {
+				for _, status := range []model.TermStatus{model.TermProposed, model.TermApproved} {
+					t.Run(who+"/"+where+"/"+point.String()+"/"+string(status), func(t *testing.T) {
+						cp := termtypes.Concept{ID: id.New(), Terms: []termtypes.Term{{Text: "alert", Locale: "en", Status: status}}}
+						if limits != nil {
+							termscope.Limit(&cp, limits...)
+						}
+						if point != nil {
+							cp.ScopeToPoint("", point)
+						}
+						require.NoError(t, tb.AddConcept(owner, cp))
+						cp, rev, _, err := tb.GetConceptAt(t.Context(), cp.ID)
+						require.NoError(t, err)
+						may, err := env.s.newTermDecider(t.Context(), "test-ws", reader).may(t.Context(), f.A, "en", cp)
+						require.NoError(t, err)
 
-					candidate := termcandidate.IsCandidate(cp, "en")
-					assert.Equal(t, status == model.TermProposed, candidate)
-					if candidate {
-						termcandidate.PromoteAvoiding(&cp, "en", "")
-						if termscope.Workspace(cp) {
-							termscope.Limit(&cp, f.A)
+						candidate := termcandidate.IsCandidate(cp, "en")
+						assert.Equal(t, status == model.TermProposed, candidate)
+						if candidate {
+							termcandidate.PromoteAvoiding(&cp, "en", "")
+							if termscope.Workspace(cp) {
+								termscope.Limit(&cp, f.A)
+							}
+						} else {
+							termcandidate.KeepTranslation(&cp, "nb", "varsel", nil)
 						}
-					} else {
-						termcandidate.KeepTranslation(&cp, "nb", "varsel", nil)
-					}
-					ctx, out := termslog.WithOutcome(everywhere(reader))
-					err = tb.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
-						if _, err := bound.UpdateConcept(ctx, cp, "", rev); err != nil {
-							return err
+						ctx, out := termslog.WithOutcome(everywhere(reader))
+						err = tb.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
+							if _, err := bound.UpdateConcept(ctx, cp, "", rev); err != nil {
+								return err
+							}
+							return errUndo
+						})
+						takesEffect := errors.Is(err, errUndo) && !out.Suggested()
+						inProjects := where != "the workspace" || !candidate
+						permitted := map[string]bool{
+							"owner": true, "admin": true, "manager": where == "one project",
+							both: inProjects, limitedThere: inProjects, limitedHere: inProjects, sameRegion: inProjects,
 						}
-						return errUndo
+						assert.Equal(t, permitted[who], takesEffect, "%v, suggested %v", err, out.Suggested())
+						beyond := point == nil && (who == limitedHere || who == sameRegion || who == limitedThere && where != "one project")
+						assert.Equal(t, permitted[who] && !beyond, may == termDecides)
+						if beyond {
+							assert.Equal(t, termSuggests, may)
+						}
 					})
-					takesEffect := errors.Is(err, errUndo) && !out.Suggested()
-					assert.Equal(t, takesEffect, may == termDecides, "%v, suggested %v", err, out.Suggested())
-					decides := map[string]bool{
-						"owner": true, "admin": true, "manager": where == "one project", "both": where != "the workspace" || !candidate,
-					}
-					assert.Equal(t, decides[who], takesEffect)
-				})
+				}
 			}
 		}
 	}

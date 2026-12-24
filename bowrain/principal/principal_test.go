@@ -3,6 +3,7 @@ package principal_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -83,6 +84,60 @@ func TestResolve_ProjectMembershipAndWorkspaceRole(t *testing.T) {
 
 	tr := f.resolve(t, principal.Request{UserID: f.users["tr"], ProjectID: "p-a"})
 	assert.Equal(t, translator, tr.Project)
+}
+
+// What a principal holds on another project is its permission there with the
+// region that membership reaches. Whatever narrows the principal narrows both
+// and drops neither.
+func TestInProjects(t *testing.T) {
+	f := newFixture(t)
+	acme, widgets := platauth.CoordinateFilter{"brand": "acme"}, platauth.CoordinateFilter{"product": "widgets"}
+	templates, err := f.store.ListRoleTemplates(t.Context(), f.ws)
+	require.NoError(t, err)
+	admin := slices.IndexFunc(templates, func(rt *platauth.RoleTemplate) bool { return rt.Name == "project-admin" })
+	require.GreaterOrEqual(t, admin, 0)
+	require.NoError(t, f.store.AddProjectMember(t.Context(), &platauth.ProjectMembership{
+		ProjectID: "p-b", UserID: f.users["pm"], RoleID: templates[admin].ID, WorkspaceID: f.ws, Coordinates: acme,
+	}))
+	at := func(projectID string) (principal.Principal, error) {
+		return f.r.Resolve(t.Context(), principal.Request{UserID: f.users["pm"], WorkspaceID: f.ws, ProjectID: projectID, Plan: "pro"})
+	}
+	own, err := at("p-a")
+	require.NoError(t, err)
+	pm, err := own.InProjects([]string{"p-a", "p-b", "p-c", "p-d"}, func(projectID string) (principal.Principal, error) {
+		if projectID == "p-d" {
+			return principal.Principal{}, principal.ErrNoMember
+		}
+		return at(projectID)
+	})
+	require.NoError(t, err)
+	assert.Nil(t, own.Elsewhere, "the principal it starts from is left as it was")
+	assert.Equal(t, map[string]principal.Standing{
+		"p-b": {Permissions: own.Project, Coordinates: platauth.CoordinateReach{acme}},
+		"p-c": {Permissions: translator},
+		"p-d": {},
+	}, pm.Elsewhere)
+	assert.Equal(t, own.Project, pm.At("p-b"))
+	assert.True(t, pm.ReachIn("p-a").Unconstrained())
+	assert.True(t, pm.ReachIn("p-b").Reaches(acme))
+	assert.False(t, pm.ReachIn("p-b").Reaches(nil))
+
+	without := pm.Without(platauth.PermManageTerms)
+	for _, id := range []string{"", "p-a", "p-b", "p-c"} {
+		assert.False(t, without.At(id).Has(platauth.PermManageTerms), id)
+		assert.Equal(t, pm.ReachIn(id), without.ReachIn(id), id)
+	}
+	assert.True(t, pm.At("p-b").Has(platauth.PermManageTerms))
+
+	narrowed := pm.Narrow(platauth.PermViewContent, nil, platauth.CoordinateReach{widgets})
+	assert.Equal(t, platauth.PermViewContent, narrowed.At("p-b"))
+	assert.Equal(t, platauth.CoordinateReach{widgets}, narrowed.ReachIn("p-a"))
+	assert.Equal(t, platauth.CoordinateReach{{"brand": "acme", "product": "widgets"}}, narrowed.ReachIn("p-b"))
+	assert.Equal(t, principal.Nowhere, pm.Narrow(platauth.PermAll, nil, platauth.CoordinateReach{{"brand": "globex"}}).ReachIn("p-b"))
+
+	unread := errors.New("the store did not answer")
+	_, err = own.InProjects([]string{"p-b"}, func(string) (principal.Principal, error) { return principal.Principal{}, unread })
+	require.ErrorIs(t, err, unread)
 }
 
 func TestResolve_OverrideAndDenies(t *testing.T) {

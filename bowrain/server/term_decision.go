@@ -26,7 +26,8 @@ const (
 	// termNothing: the reader sees it and decides nothing.
 	termNothing termDecision = iota
 	// termSuggests: the reader manages terms in this project, and the concept
-	// applies in others where they do not. They may suggest a wording.
+	// applies further than they do: in a project where they manage none, or
+	// outside the region their rights reach. They may suggest a wording.
 	termSuggests
 	// termDecides: the reader keeps it or turns it down.
 	termDecides
@@ -59,7 +60,7 @@ func (d *termDecider) may(ctx context.Context, projectID string, source model.Lo
 	if err != nil {
 		return termNothing, err
 	}
-	if p.Kind != principal.Person || !p.Project.Has(platauth.PermManageTerms) || !p.Coordinates.Unconstrained() {
+	if p.Kind != principal.Person || !p.Project.Has(platauth.PermManageTerms) {
 		return termNothing, nil
 	}
 	landing := contextop.Landing{
@@ -73,21 +74,17 @@ func (d *termDecider) may(ctx context.Context, projectID string, source model.Lo
 		if err != nil {
 			return termNothing, err
 		}
-		// The map is this answer's own: the principal is kept for the next one.
-		p.Elsewhere = map[string]platauth.Permission{}
 		for _, id := range projects {
-			if id == projectID || !termscope.AppliesIn(cp, id) {
-				continue
+			if id != projectID && termscope.AppliesIn(cp, id) {
+				landing.Projects = append(landing.Projects, id)
 			}
-			there, err := d.principal(id)
-			if err != nil {
-				return termNothing, err
-			}
-			p.Elsewhere[id] = there.Project
-			landing.Projects = append(landing.Projects, id)
+		}
+		if p, err = p.InProjects(landing.Projects, d.principal); err != nil {
+			return termNothing, err
 		}
 	}
-	if admission.Principal(p, projectID).Authority.Holds(contextop.NeedTerms, landing) {
+	holds := admission.Principal(p, projectID).Authority
+	if holds.Holds(contextop.NeedTerms, landing) && holds.Reaches([]map[string]string{cp.Coordinates()}, landing) {
 		return termDecides, nil
 	}
 	return termSuggests, nil

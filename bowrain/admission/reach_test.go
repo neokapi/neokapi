@@ -12,10 +12,12 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms"
@@ -244,6 +246,40 @@ func TestAdmit_AnOperationBuildsOnEarlierOnesOfItsBatch(t *testing.T) {
 						assert.Equal(t, tc.want[i], got, "operation %d", i+1)
 					}
 				})
+			}
+		})
+	}
+}
+
+// A rule widened to the whole workspace takes effect in every project, so its
+// author's grants have to reach the point it governs in each of them.
+func TestAdmit_AWideningReachesEveryProjectItLandsIn(t *testing.T) {
+	acme := map[string]string{"brand": "acme"}
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			own, other := sharedWorkspace(t, s)
+			for _, tc := range []struct {
+				name  string
+				reach platauth.CoordinateReach
+				point map[string]string
+				want  contextop.Outcome
+			}{
+				{"no limit", nil, nil, contextop.Admitted},
+				{"a limit in the other project", platauth.CoordinateReach{acme}, nil, contextop.Suggested},
+				{"a rule of the region they hold there", platauth.CoordinateReach{acme}, acme, contextop.Admitted},
+				{"a rule of another region", platauth.CoordinateReach{acme}, map[string]string{"brand": "globex"}, contextop.Suggested},
+			} {
+				ada := person(own.ID, manage)
+				ada.Elsewhere = map[string]principal.Standing{other: {Permissions: manage, Coordinates: tc.reach}}
+				scope := map[string]any{"coordinates": tc.point}
+				seen := ledgerOp(t, "ada", contextop.KindObserve, map[string]any{"scope": scope, "subject": map[string]any{
+					"kind": "term", "term": profile.TermRule{Term: "boat " + tc.name, Replacement: "vessel"},
+				}})
+				widen := ledgerOp(t, "ada", contextop.KindWiden, map[string]any{"scope": scope, "target": seen.ID})
+				judged, err := admit(t, s, ada, own, admission.Batch{Ops: []workspace.Op{seen, widen}, Pushed: true})
+				require.NoError(t, err, tc.name)
+				assert.Equal(t, tc.want, judged.Ops[1].Outcome, "%s: %s", tc.name, judged.Ops[1].Why)
 			}
 		})
 	}

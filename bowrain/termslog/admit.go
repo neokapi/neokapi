@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
@@ -197,29 +196,22 @@ func (l *Log) asTool(p principal.Principal) principal.Principal {
 		return p
 	}
 	p.Kind, p.Tool = principal.Tool, l.Tool
-	p.Project &^= principal.ReviewDeniedToTools
-	p.Workspace &^= principal.ReviewDeniedToTools
-	for id, perm := range p.Elsewhere {
-		p.Elsewhere[id] = perm &^ principal.ReviewDeniedToTools
-	}
-	return p
+	return p.Without(principal.ReviewDeniedToTools)
 }
 
-// elsewhere completes a principal resolved from its stamp with what it may
-// do in each bound project the write can reach.
+// elsewhere completes a principal resolved from its stamp with what it holds
+// in each bound project the write can reach.
 func (l *Log) elsewhere(ctx context.Context, p principal.Principal, by platstore.Pusher, projects []platstore.ContextProject) (principal.Principal, error) {
-	out := map[string]platauth.Permission{}
+	var bound []string
 	for _, pr := range projects {
-		if pr.Key == "" || pr.ID == p.ProjectID {
-			continue
+		if pr.Key != "" {
+			bound = append(bound, pr.ID)
 		}
-		at, err := l.Principals(ctx, pr.ID, by)
-		if err != nil && !errors.Is(err, principal.ErrNoMember) {
-			return p, err
-		}
-		out[pr.ID] = at.Project
 	}
-	p.Elsewhere = out
+	p, err := p.InProjects(bound, func(projectID string) (principal.Principal, error) { return l.Principals(ctx, projectID, by) })
+	if err != nil {
+		return p, err
+	}
 	return l.asTool(p), nil
 }
 

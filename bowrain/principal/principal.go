@@ -18,6 +18,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
@@ -66,10 +67,11 @@ type Principal struct {
 	// it may do with an effect on the whole workspace.
 	Project   platauth.Permission `json:"project"`
 	Workspace platauth.Permission `json:"workspace"`
-	// Elsewhere is what the principal may do on other projects of the
-	// workspace, by project id, each resolved as Project is, where a caller
-	// resolved them (an effect that lands in several projects).
-	Elsewhere map[string]platauth.Permission `json:"elsewhere,omitempty"`
+	// Elsewhere is what the principal holds on other projects of the
+	// workspace, by project id, each resolved as Project and Coordinates are,
+	// where a caller resolved them for an effect that lands in several
+	// projects (InProjects).
+	Elsewhere map[string]Standing `json:"elsewhere,omitempty"`
 	// Languages are the languages a language-scoped permission reaches on
 	// ProjectID (empty: all), and Coordinates the region the principal's
 	// grants reach (empty: everywhere).
@@ -78,6 +80,13 @@ type Principal struct {
 	// CustodyLapsed reports that the workspace's plan suspended the
 	// principal's custodial authority, which the permissions then leave out.
 	CustodyLapsed bool `json:"custody_lapsed,omitempty"`
+}
+
+// Standing is what a principal holds on one project: what it may do, and the
+// region its grants reach there (empty: everywhere).
+type Standing struct {
+	Permissions platauth.Permission      `json:"permissions"`
+	Coordinates platauth.CoordinateReach `json:"coordinates,omitempty"`
 }
 
 // ClaimPermissions are what a claim principal holds on the project it claims:
@@ -119,10 +128,72 @@ func (p Principal) At(projectID string) platauth.Permission {
 	case p.ProjectID:
 		return p.Project
 	}
-	if perm, ok := p.Elsewhere[projectID]; ok {
-		return perm
+	if there, ok := p.Elsewhere[projectID]; ok {
+		return there.Permissions
 	}
 	return p.Project & p.Workspace
+}
+
+// ReachIn is the region the principal's grants reach in projectID (empty:
+// everywhere): what Elsewhere holds for the project, and otherwise the region
+// the principal was resolved with.
+func (p Principal) ReachIn(projectID string) platauth.CoordinateReach {
+	if there, ok := p.Elsewhere[projectID]; ok && projectID != p.ProjectID {
+		return there.Coordinates
+	}
+	return p.Coordinates
+}
+
+// InProjects is the principal with what it holds on each of projects besides
+// its own, as at resolves it there, so an effect that lands in several of them
+// is judged where it lands. It holds nothing where it has no standing. An
+// error is a read that failed (Unresolved).
+func (p Principal) InProjects(projects []string, at func(projectID string) (Principal, error)) (Principal, error) {
+	elsewhere := maps.Clone(p.Elsewhere)
+	if elsewhere == nil {
+		elsewhere = make(map[string]Standing, len(projects))
+	}
+	for _, id := range projects {
+		if id == p.ProjectID {
+			continue
+		}
+		there, err := at(id)
+		switch {
+		case Unresolved(err):
+			return p, err
+		case err != nil:
+			elsewhere[id] = Standing{}
+		default:
+			elsewhere[id] = Standing{Permissions: there.Project, Coordinates: there.Coordinates}
+		}
+	}
+	p.Elsewhere = elsewhere
+	return p, nil
+}
+
+// Without is the principal holding none of perm, on its project, in the
+// workspace or on any other project. The regions it reaches stay as they are.
+func (p Principal) Without(perm platauth.Permission) Principal {
+	p.Project &^= perm
+	p.Workspace &^= perm
+	p.Elsewhere = p.elsewhere(func(there Standing) Standing {
+		there.Permissions &^= perm
+		return there
+	})
+	return p
+}
+
+// elsewhere is what the principal holds on other projects, each as change
+// makes it.
+func (p Principal) elsewhere(change func(Standing) Standing) map[string]Standing {
+	if p.Elsewhere == nil {
+		return nil
+	}
+	out := make(map[string]Standing, len(p.Elsewhere))
+	for id, there := range p.Elsewhere {
+		out[id] = change(there)
+	}
+	return out
 }
 
 // Need is what a call asks its caller to hold. A zero Need asks for
@@ -193,22 +264,25 @@ func (p Principal) Actor() optypes.Actor {
 func (p Principal) Narrow(perms platauth.Permission, languages []string, reach platauth.CoordinateReach) Principal {
 	p.Project &= perms
 	p.Workspace &= perms
-	if len(p.Elsewhere) > 0 {
-		narrowed := make(map[string]platauth.Permission, len(p.Elsewhere))
-		for id, perm := range p.Elsewhere {
-			narrowed[id] = perm & perms
-		}
-		p.Elsewhere = narrowed
-	}
+	p.Elsewhere = p.elsewhere(func(there Standing) Standing {
+		return Standing{Permissions: there.Permissions & perms, Coordinates: narrowReach(there.Coordinates, reach)}
+	})
 	p.Languages = narrowLanguages(p.Languages, languages)
-	if !reach.Unconstrained() {
-		narrowed, anywhere := p.Coordinates.Intersect(reach)
-		if !anywhere {
-			narrowed = Nowhere
-		}
-		p.Coordinates = narrowed
-	}
+	p.Coordinates = narrowReach(p.Coordinates, reach)
 	return p
+}
+
+// narrowReach is the region have and limit share. An unconstrained limit
+// leaves have as it is.
+func narrowReach(have, limit platauth.CoordinateReach) platauth.CoordinateReach {
+	if limit.Unconstrained() {
+		return have
+	}
+	narrowed, anywhere := have.Intersect(limit)
+	if !anywhere {
+		return Nowhere
+	}
+	return narrowed
 }
 
 // Nowhere is a reach no content occupies. An empty intersection is carried
@@ -403,8 +477,7 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 		}
 	}
 	if p.Kind == Tool {
-		p.Project &^= ReviewDeniedToTools
-		p.Workspace &^= ReviewDeniedToTools
+		p = p.Without(ReviewDeniedToTools)
 	}
 	if role == "" && grant.Permissions == 0 {
 		return p, ErrNoMember

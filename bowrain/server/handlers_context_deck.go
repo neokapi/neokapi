@@ -458,7 +458,7 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	if !slices.Contains(card.Actions, req.Action) {
 		refusal := req.Action + " is not offered on this card"
 		if card.may == termSuggests {
-			refusal = "this term applies in projects where you do not manage terms, so somebody who manages them there decides it"
+			refusal = "this term also applies where you do not manage terms, so a member who manages them there decides it"
 		}
 		if card.KeepRefused == keepRefusedSuggested && req.Action == deckActionKeep {
 			refusal = "you already suggested a wording for this term, and another member decides it"
