@@ -199,3 +199,9 @@ a caption under a section.
 - **`PassagePlaces`** (`@neokapi/ui-primitives/passage`) shows several places one
   at a time, under a heading that says what they have in common. Use it where a
   person decides something that affects text in more than one place.
+- **`DocumentView`** (`@neokapi/ui-primitives/passage`) is the page of a whole
+  document, opened at a place. It reads a page at a time as the reader scrolls.
+  A click on a text, or an arrow key from the place, makes another text the
+  place and gives the host its address (`onPlace`). With `linkOf` the place has
+  "Copy link", which names the words that are selected. Lead to it from
+  `onOpenDocument` of the two views above.

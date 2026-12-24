@@ -1,4 +1,4 @@
-import type { Passage } from "@neokapi/contract-types";
+import type { Passage, PassageAddress } from "@neokapi/contract-types";
 import { blockOf, markOf } from "./same";
 import { inRowOrder } from "./tables";
 
@@ -43,6 +43,32 @@ export function growPassage(passage: Passage, page: Passage, side: PassageSide):
     marks: side === "before" ? [...newMarks, ...passage.marks] : [...passage.marks, ...newMarks],
     ...(unread.length > 0 ? { unread } : {}),
   };
+}
+
+/**
+ * The passage with another of its texts as the place, or with none. Nothing
+ * when that place has to be read: it is in another document or edition, the
+ * document on screen does not reach it, or its address names words, which only
+ * the holder of the content finds.
+ */
+export function placeAt(passage: Passage, at: PassageAddress): Passage | undefined {
+  const { doc, edition, block } = passage.ref;
+  if (passage.container.kind !== "document" || at.words) return undefined;
+  if (at.doc !== doc || (at.edition ?? "") !== (edition ?? "")) return undefined;
+  if (at.block && at.block !== block && !passage.units.some((u) => u.ref.block === at.block)) {
+    return undefined;
+  }
+  const { words: _words, ...rest } = passage;
+  return {
+    ...rest,
+    ref: { doc, ...(edition ? { edition } : {}), ...(at.block && { block: at.block }) },
+  };
+}
+
+/** How many texts a passage holds before its place and after it. */
+export function reach(passage: Passage): Record<PassageSide, number> {
+  const at = passage.units.findIndex((u) => u.ref.block === passage.ref.block);
+  return { before: Math.max(at, 0), after: passage.units.length - 1 - Math.max(at, 0) };
 }
 
 /**

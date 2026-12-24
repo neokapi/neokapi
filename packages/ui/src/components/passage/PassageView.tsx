@@ -35,10 +35,12 @@ import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { When } from "../ui/when";
+import { CopyLink } from "./CopyLink";
 import type { PassageSide } from "./grow";
-import { KeepPlace, revealPlace } from "./KeepPlace";
+import { KeepPlace, PLACE_SELECTOR, revealPlace } from "./KeepPlace";
 import { MarkHostContext, MarkIcon, MarkTrigger, useMaker, type MarkHost } from "./MarkPopover";
 import { PassageText } from "./PassageText";
+import type { ChosenWords } from "./selection";
 import {
   editionLocale,
   mainText,
@@ -74,6 +76,9 @@ export type DrawnRung = "live" | "rendered";
 
 const NOTHING_UNFOLDED: ReadonlySet<string> = new Set();
 
+/** How far from the edge of the screen the next page of a document is asked for. */
+const NEAR = "600px 0px";
+
 export interface PassageViewProps {
   /** The place in its document, as a checkout or a server answers it. */
   passage: Passage;
@@ -102,6 +107,18 @@ export interface PassageViewProps {
    * document can open on it. With only `passage.link`, the action follows that.
    */
   onOpenDocument?: (ref: PassageAddress) => void;
+  /**
+   * Makes another unit the place, on the page of a document. A click on a text
+   * chooses it, and so do the up and down arrows from the place. The host answers
+   * with a passage whose `ref` names the new place. The page also reads on by
+   * itself, with `onShowMore`.
+   */
+  onPlace?: (ref: PassageAddress) => void;
+  /**
+   * The link that opens a place. With it the place has "Copy link", which names
+   * the words the reader has selected there.
+   */
+  linkOf?: (ref: PassageAddress) => string | undefined;
   /** Opens the thing a mark stands for, from its details. */
   onOpenMark?: (mark: PassageMark) => void;
   /** The display name of whoever made a mark, for a host that knows people. */
@@ -116,6 +133,11 @@ export interface PassageViewProps {
    * unless a screen turns it off because it asks about something else there.
    */
   showStatus?: boolean;
+  /**
+   * Whether the view names the document above the text. Off for a page whose
+   * own title does.
+   */
+  titled?: boolean;
   /**
    * Scroll the page to the place when the view opens. On for a whole document,
    * and off for a container, which opens beside the thing that led to it.
@@ -141,10 +163,13 @@ export function PassageView({
   onShowMore,
   loadingMore,
   onOpenDocument,
+  onPlace,
+  linkOf,
   onOpenMark,
   nameOf,
   rev,
   showStatus = true,
+  titled = true,
   reveal,
   className,
 }: PassageViewProps): React.ReactElement {
@@ -160,6 +185,7 @@ export function PassageView({
   const [asText, setAsText] = React.useState(false);
   const picture = drawn && !asText ? drawn : undefined;
 
+  const whole = passage.container.kind === "document";
   const units = React.useMemo(() => placePassage(passage), [passage]);
   const place = `${passage.ref.doc}#${passage.ref.block ?? ""}@${asked ?? ""}`;
   const [unfolded, setUnfolded] = React.useState({ place, gaps: new Set<string>() });
@@ -169,9 +195,9 @@ export function PassageView({
     const focus = units.filter((u) => u.focus);
     if (picture && focus.length > 0) return { units: focus, gaps: [] };
     // A document is read from end to end, and the page scrolls to the place.
-    if (passage.container.kind === "document") return { units, gaps: [] };
+    if (whole) return { units, gaps: [] };
     return nearPlace(units, open);
-  }, [units, picture, passage.container.kind, open]);
+  }, [units, picture, whole, open]);
   const unfold = (gap: Gap) => setUnfolded({ place, gaps: new Set([...open, gap.id]) });
   const apart = picture ? undefined : headsApart(passage.units);
   const byId = React.useMemo(() => new Map(shown.map((u) => [u.id, u])), [shown]);
@@ -179,13 +205,72 @@ export function PassageView({
   const someWritten = units.some((u) => u.edition);
 
   const keeper = React.useRef<KeepPlace>(null);
-  const revealPage = reveal ?? passage.container.kind === "document";
-  const shape = `${place}|${picture ? "picture" : "text"}`;
+  const revealPage = reveal ?? whole;
+  const text = `${passage.ref.doc}@${asked ?? ""}`;
+  const drawnAs = picture ? "picture" : "text";
+  const shape = `${place}|${drawnAs}`;
+  // A document opens with its place in the middle of the page. A reader who
+  // then goes on to another place in it is moved no further than it takes.
+  const revealed = React.useRef("");
+  const followed = React.useRef(false);
   React.useEffect(() => {
-    revealPlace(keeper.current?.root.current ?? null, revealPage);
+    const root = keeper.current?.root.current ?? null;
+    revealPlace(root, revealPage && (revealed.current === text ? "nearest" : "center"));
+    revealed.current = text;
+    if (followed.current) {
+      root?.querySelector<HTMLElement>(PLACE_SELECTOR)?.focus({ preventScroll: true });
+      followed.current = false;
+    }
     // The place decides when to scroll. Growing and re-reading do not.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [shape]);
+
+  const { words: _words, occurrence: _occurrence, ...here } = passage.ref;
+  const goTo = whole ? onPlace : undefined;
+  const choose = (u: PlacedUnit) => goTo?.({ ...here, block: u.unit.ref.block });
+  /** What makes a unit a text the reader can choose, and the place one to go on from. */
+  const choosing = (u: PlacedUnit): React.HTMLAttributes<HTMLElement> => {
+    if (!goTo) return {};
+    // The keys go on from the place. Where there is none, they start at the top.
+    const start = u === shown[0] && !shown.some((s) => s.focus);
+    if (!u.focus) {
+      return {
+        ...(start && {
+          tabIndex: 0,
+          onKeyDown: (e) => {
+            if (e.target !== e.currentTarget || !["ArrowDown", "Enter"].includes(e.key)) return;
+            e.preventDefault();
+            followed.current = true;
+            choose(u);
+          },
+        }),
+        onClick: (e) => {
+          // The details of a mark are drawn elsewhere on the page.
+          if (e.currentTarget.contains(e.target as Element)) choose(u);
+        },
+      };
+    }
+    return {
+      tabIndex: 0,
+      onKeyDown: (e) => {
+        const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+        if (!by || e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        const next = shown[shown.findIndex((s) => s.id === u.id) + by];
+        if (!next) return;
+        followed.current = true;
+        choose(next);
+      },
+    };
+  };
+  const linkTo = (side: TextSide, words: ChosenWords | undefined) => {
+    // Words of the original are in the document's own edition.
+    if (words) {
+      return linkOf?.({ ...here, ...(side === "source" ? { edition: undefined } : {}), ...words });
+    }
+    // The words a link opened the place with are still what it is about.
+    return linkOf?.(passage.words?.found ? passage.ref : here);
+  };
 
   const markHost = React.useMemo<MarkHost>(
     () => ({
@@ -228,7 +313,9 @@ export function PassageView({
         className={cn(styles.unit, u.focus ? styles.place : styles.around)}
         data-both={reading === "both" && other ? "true" : undefined}
         data-role={u.unit.role}
+        data-passage-unit={u.id}
         {...(u.focus ? { "data-passage-place": "true", "aria-current": "location" } : {})}
+        {...choosing(u)}
       >
         <div>
           {block}
@@ -253,6 +340,15 @@ export function PassageView({
             showStatus={showStatus}
           />
         )}
+        {u.focus && linkOf && (
+          <CopyLink
+            key={place}
+            side={main.side}
+            // The forms of a plural are texts of their own beneath this one.
+            {...(runForms(main.runs).length === 0 ? { text: main.text } : {})}
+            linkTo={(words) => linkTo(main.side, words)}
+          />
+        )}
         {gap && !gapInTable(gap) && <Unfold gap={gap} onUnfold={unfold} />}
       </div>
     );
@@ -275,6 +371,7 @@ export function PassageView({
         cursor={side === "before" ? passage.before : passage.after}
         goesOn={side === "before" ? passage.container.more_before : passage.container.more_after}
         loading={loadingMore?.[side] ?? false}
+        onSight={goTo !== undefined}
         {...(onShowMore ? { onShowMore } : {})}
       />
     );
@@ -294,9 +391,10 @@ export function PassageView({
         // Content, which a host's session recording masks.
         data-sensitive=""
         data-passage-rung={picture?.rung ?? textRung(passage)}
+        data-page={goTo ? true : undefined}
       >
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Title passage={passage} units={units} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+          {titled && <Title passage={passage} units={units} />}
           {drawn && (
             <ToggleGroup
               type="single"
@@ -332,10 +430,17 @@ export function PassageView({
               <ToggleGroupItem value="both">{t("Both", "both languages")}</ToggleGroupItem>
             </ToggleGroup>
           )}
-          <OpenDocument passage={passage} {...(onOpenDocument ? { onOpenDocument } : {})} />
+          {!goTo && (
+            <OpenDocument passage={passage} {...(onOpenDocument ? { onOpenDocument } : {})} />
+          )}
         </div>
 
-        <KeepPlace ref={keeper} place={shape} className="flex min-w-0 flex-col gap-1.5">
+        <KeepPlace
+          ref={keeper}
+          within={`${text}|${drawnAs}`}
+          place={units.find((u) => u.focus)?.id}
+          className="flex min-w-0 flex-col gap-1.5"
+        >
           {picture && (
             <div className={styles.picture}>
               {drawers?.[picture.rung as DrawnRung]?.(picture, passage)}
@@ -449,6 +554,7 @@ function ShowMore({
   cursor,
   goesOn,
   loading,
+  onSight,
   onUnfold,
   onShowMore,
 }: {
@@ -456,11 +562,34 @@ function ShowMore({
   cursor: string | undefined;
   goesOn: boolean;
   loading: boolean;
+  /** Asks without a press when the reader comes near, on the page of a document. */
+  onSight: boolean;
   onUnfold?: () => void;
   onShowMore?: (side: PassageSide, cursor: string) => void;
 }): React.ReactElement | null {
   const ask = cursor && onShowMore ? () => onShowMore(side, cursor) : undefined;
   const onClick = onUnfold ?? ask;
+  const button = React.useRef<HTMLButtonElement>(null);
+  const latest = React.useRef(ask);
+  latest.current = ask;
+  // Each page is asked for once by itself. After one that failed, the press is
+  // the reader's.
+  const askedFor = React.useRef<string | undefined>(undefined);
+  React.useEffect(() => {
+    if (!onSight || !cursor || !button.current || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    const seen = new IntersectionObserver(
+      (entries) => {
+        if (askedFor.current === cursor || !entries.some((e) => e.isIntersecting)) return;
+        askedFor.current = cursor;
+        latest.current?.();
+      },
+      { rootMargin: NEAR },
+    );
+    seen.observe(button.current);
+    return () => seen.disconnect();
+  }, [onSight, cursor]);
   if (!onClick) {
     if (!goesOn && !cursor) return null;
     return (
@@ -472,6 +601,7 @@ function ShowMore({
   const Icon = side === "before" ? ChevronUp : ChevronDown;
   return (
     <Button
+      ref={button}
       variant="ghost"
       size="sm"
       className="w-full text-muted-foreground"

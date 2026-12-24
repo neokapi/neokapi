@@ -170,6 +170,19 @@ export function passageSearch(search: Record<string, unknown>): PassageSearch {
   };
 }
 
+/** Where the app opens a place, for the router. The words go in no address. */
+export function passagePage(
+  { ws, projectId, stream }: { ws: string; projectId: string; stream: string },
+  { doc, block, edition, words, occurrence }: PassageLinkAddress,
+) {
+  return {
+    to: "/$workspace/p/$projectId/s/$stream/at/$",
+    params: { workspace: ws, projectId, stream, _splat: doc },
+    search: { ...(block && { block }), ...(edition && { edition }) },
+    state: words ? { exactWords: { words, ...(occurrence && { occurrence }) } } : {},
+  } as const;
+}
+
 /**
  * The place the page was opened at: the document, and the block, the edition
  * and the exact words where the link names them.

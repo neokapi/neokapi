@@ -191,6 +191,9 @@ with words opens puts the words in the tab's storage and loads itself again at
 the address without them, before it starts either library. The words then live
 in the state of the history entry, which survives a reload.
 
+Inside the web app a place is opened with `passagePage`. It gives the router the
+words as history state, so no address the app goes to holds them.
+
 A link pasted over the address of an open page loads nothing. The page then
 calls the browser's own `replaceState` first. A reporting library wraps the
 function on `window.history`, and reads the address before it calls through.
