@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
@@ -86,7 +85,7 @@ func (s *Server) summonPushedChangeSet(ev platev.Event) error {
 		return event.ClassError("read_changeset", fmt.Errorf("read operations of change-set %s: %w", csID, err))
 	}
 	governed, _ := knowledge.ChangeSetIsGoverned(changeSetOpValues(ops))
-	s.summonChangeSetReviewersIn(ctx, wsSlug, strings.TrimSuffix(s.Config.AppPublicURL, "/"), cs, len(ops), governed)
+	s.summonChangeSetReviewersIn(ctx, wsSlug, s.ownOrigin(), cs, len(ops), governed)
 	s.recordChangeSetImpact(ctx, wsSlug, ev.WorkspaceID, csID)
 	return nil
 }

@@ -49,6 +49,7 @@ func newSummonsHarness(t *testing.T) *summonsHarness {
 	t.Cleanup(func() { _ = cs.Close() })
 
 	srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
+	srv.Config.AppPublicURL = "https://app.example.test"
 	srv.wsStores.termsFactory = func() terms.Store {
 		return &testTermStore{terms.NewInMemoryStore()}
 	}

@@ -5,12 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"html"
 	"log/slog"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/id"
@@ -123,9 +123,9 @@ func (s *Server) HandleCreateAnonymousProject(c *echo.Context) error {
 	// skip the outbound email.
 	if req.Email != "" && s.EmailSender != nil {
 		if s.claimEmailLimiter == nil || s.claimEmailLimiter.Allow(c.RealIP()) {
-			baseURL := requestBaseURL(c)
+			origin := s.mailOrigin(c)
 			s.goContained(context.WithoutCancel(ctx), "claim email", func(ctx context.Context) {
-				s.sendClaimEmail(ctx, req.Email, projectID, claimToken, baseURL)
+				s.sendClaimEmail(ctx, req.Email, projectID, claimToken, origin)
 			})
 		} else {
 			slog.Warn("claim-email rate limit hit; project created but email suppressed",
@@ -236,17 +236,13 @@ func (s *Server) HandleClaimProject(c *echo.Context) error {
 	})
 }
 
-// claimURL builds the web claim link for a claim token. The web app serves the
-// claim page at the path-form route /claim/<token> (bowrain/packages/app,
-// route "claim/$token"), and the CLI prints the same path form on `kapi init`
-// The emailed link must match, or the button lands on an unmatched route.
-func claimURL(baseURL, claimToken string) string {
-	return strings.TrimRight(baseURL, "/") + "/claim/" + url.PathEscape(claimToken)
-}
-
 // sendClaimEmail sends an HTML email with the claim token so the user can claim their project.
-func (s *Server) sendClaimEmail(ctx context.Context, email, projectID, claimToken, baseURL string) {
-	link := claimURL(baseURL, claimToken)
+func (s *Server) sendClaimEmail(ctx context.Context, email, projectID, claimToken string, origin mailOrigin) {
+	link := origin.linkFor(ctx, "claim email", applink.Claim(claimToken), "project", projectID)
+	if link == "" {
+		return
+	}
+	link = html.EscapeString(link)
 
 	subject := "Your Bowrain Project Claim Token"
 	body := fmt.Sprintf(`<!DOCTYPE html>
@@ -264,7 +260,7 @@ func (s *Server) sendClaimEmail(ctx context.Context, email, projectID, claimToke
   Or copy this link: <a href="%s">%s</a>
 </p>
 </body>
-</html>`, projectID, link, link, link)
+</html>`, html.EscapeString(projectID), link, link, link)
 
 	if err := s.EmailSender.Send(ctx, email, subject, body); err != nil {
 		slog.Info("failed to send claim email", "project", projectID, "error", err)

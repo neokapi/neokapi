@@ -50,7 +50,7 @@ func TestSendInviteEmail(t *testing.T) {
 		Role:  platauth.RoleMember,
 	}
 
-	s.sendInviteEmail(t.Context(), inv, "https://app.bowrain.dev", "Acme Inc.")
+	s.sendInviteEmail(t.Context(), inv, mailOrigin{"https://app.bowrain.dev"}, "Acme Inc.")
 
 	require.Len(t, mock.getSent(), 1)
 	email := mock.getSent()[0]

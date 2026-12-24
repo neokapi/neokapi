@@ -24,13 +24,13 @@ import (
 // with the same release leaves it as it is. It returns nil when nothing
 // waits, or when this server keeps no change-sets.
 func (s *Server) proposeWaiting(c *echo.Context, projectID string, key workspace.ProjectKey, sender string) (*venue.PushTermsOutcome, error) {
-	return s.proposeRelease(c.Request().Context(), projectID, key, sender, authorIdentity(c), onBehalfOf(c), requestBaseURL(c))
+	return s.proposeRelease(c.Request().Context(), projectID, key, sender, authorIdentity(c), onBehalfOf(c), s.mailOrigin(c))
 }
 
 // proposeRelease is proposeWaiting for the author actor, acting for
-// onBehalf when the author is a tool, with baseURL as the address review
-// summonses link to.
-func (s *Server) proposeRelease(ctx context.Context, projectID string, key workspace.ProjectKey, sender, actor, onBehalf, baseURL string) (*venue.PushTermsOutcome, error) {
+// onBehalf when the author is a tool, with origin as what the
+// links in the emails to its reviewers start with.
+func (s *Server) proposeRelease(ctx context.Context, projectID string, key workspace.ProjectKey, sender, actor, onBehalf string, origin mailOrigin) (*venue.PushTermsOutcome, error) {
 	if s.KnowledgeStore == nil || s.wsStores == nil || key == "" {
 		return nil, nil
 	}
@@ -67,7 +67,7 @@ func (s *Server) proposeRelease(ctx context.Context, projectID string, key works
 	}
 	s.publishKnowledgeEventsIn(ctx, slug, actor, res.Events)
 	if res.Submitted != nil {
-		s.summonChangeSetReviewersIn(context.WithoutCancel(ctx), slug, baseURL, res.Submitted, 1, true)
+		s.summonChangeSetReviewersIn(context.WithoutCancel(ctx), slug, origin, res.Submitted, 1, true)
 	}
 	return res.Outcome, nil
 }
@@ -173,7 +173,7 @@ func (s *Server) renewRelease(ctx context.Context, wsID, projectID string, cs *k
 	if err != nil {
 		return err
 	}
-	_, err = s.proposeRelease(ctx, projectID, key, sender, author, onBehalf, "")
+	_, err = s.proposeRelease(ctx, projectID, key, sender, author, onBehalf, s.ownOrigin())
 	return err
 }
 

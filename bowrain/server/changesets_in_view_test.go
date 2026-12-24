@@ -182,7 +182,7 @@ func TestChangeSetReview_ReachesWhoMayReadIt(t *testing.T) {
 			cs, err := srv.KnowledgeStore.GetChangeSet(ctx, env.wsID, id)
 			require.NoError(t, err)
 			cs.Description = "About " + tc.name
-			srv.summonChangeSetReviewersIn(ctx, env.ws, "", cs, len(tc.ops), true)
+			srv.summonChangeSetReviewersIn(ctx, env.ws, srv.ownOrigin(), cs, len(tc.ops), true)
 
 			list, err := srv.TaskStore.List(ctx, bstore.TaskQuery{WorkspaceID: env.wsID, Type: string(bstore.TaskReviewTerms), Limit: 100})
 			require.NoError(t, err)

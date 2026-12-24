@@ -12,11 +12,14 @@ import (
 
 func TestPages(t *testing.T) {
 	for want, got := range map[string]string{
-		"/acme":                          Workspace("acme"),
-		"/acme/tasks":                    Tasks("acme"),
-		"/acme/review?item=change%3Acs1": ChangeSet("acme", "cs1"),
-		"/acme/context/voice/compliance": Voice("acme"),
-		"/acme/content?project=p1":       Project("acme", "p1", ""),
+		"/acme":                                Workspace("acme"),
+		"/acme/tasks":                          Tasks("acme"),
+		"/join/c0de":                           Join("c0de"),
+		"/claim/clm_0123":                      Claim("clm_0123"),
+		"/account/confirm-email?token=ec_0123": ConfirmEmail("ec_0123"),
+		"/acme/review?item=change%3Acs1":       ChangeSet("acme", "cs1"),
+		"/acme/context/voice/compliance":       Voice("acme"),
+		"/acme/content?project=p1":             Project("acme", "p1", ""),
 		"/acme/content/languages?project=p1&stream=spring":       Languages("acme", "p1", "spring"),
 		"/acme/review?project=p1":                                Review("acme", "p1", "main"),
 		"/acme/review?project=p1&kind=source":                    SourceProposals("acme", "p1", "main"),
@@ -40,6 +43,9 @@ func TestPagesAreRoutes(t *testing.T) {
 	table := string(src)
 	for page, route := range map[string]string{
 		Tasks("$workspace"):                                  "tasks",
+		Join("$code"):                                        "join/$code",
+		Claim("$token"):                                      "claim/$token",
+		ConfirmEmail("$token"):                               "account/confirm-email",
 		ChangeSet("$workspace", "$id"):                       "review",
 		Voice("$workspace"):                                  "compliance",
 		Project("$workspace", "$projectId", "$s"):            "content",

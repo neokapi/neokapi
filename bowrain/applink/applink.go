@@ -30,6 +30,17 @@ func Workspace(ws string) string {
 	return "/" + url.PathEscape(ws)
 }
 
+// Join is where a person accepts an invite.
+func Join(code string) string { return "/join/" + url.PathEscape(code) }
+
+// Claim is where a person takes over a project made without an account.
+func Claim(token string) string { return "/claim/" + url.PathEscape(token) }
+
+// ConfirmEmail is where a person confirms a new email address.
+func ConfirmEmail(token string) string {
+	return "/account/confirm-email?token=" + url.QueryEscape(token)
+}
+
 // Tasks is the workspace's task board.
 func Tasks(ws string) string { return in(Workspace(ws), "/tasks") }
 
