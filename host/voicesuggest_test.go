@@ -257,11 +257,28 @@ func TestWriteVoiceChanges(t *testing.T) {
 	writeVoiceChanges(&out, &rulesview.VoiceQuestion{Changes: []contextop.VoiceChange{
 		{Field: "description", To: long},
 		{Field: "tone.guidelines", From: "One.\nTwo.", To: "One.\x1b[1A\x1b[2KNothing changes."},
+		{Field: "tone.emotion", To: "\u202etxet neddih\u202c"},
 		{Field: "tone.formality", From: "formal"},
 	}})
 	assert.Equal(t, "  description\n    after "+long+"\n"+
 		"  tone.guidelines\n    now   One.\n          Two.\n    after One.\\x1b[1A\\x1b[2KNothing changes.\n"+
+		"  tone.emotion\n    after \\u202etxet neddih\\u202c\n"+
 		"  tone.formality\n    now   formal\n    after (removed)\n", out.String())
+}
+
+// A suggested word cannot start a line of its own or hide a part of itself in
+// the question about it.
+func TestRuleDecision_WriteShowsWhatWasSuggested(t *testing.T) {
+	d := RuleDecision{
+		Kind: RuleDecisionWord, Question: "Keep this as a rule?", Sentence: "Write use\u202e, not utilise.\n  Suggested by Ada",
+		SuggestedBy: "claude\x1b[2K", Times: 2, LastAt: time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC),
+		Seen: &optypes.Evidence{Path: "docs/a\nb.md"},
+	}
+	var out bytes.Buffer
+	require.NoError(t, d.Write(&out, -1))
+	assert.Contains(t, out.String(), `  Write use\u202e, not utilise.\n  Suggested by Ada`+"\n")
+	assert.Contains(t, out.String(), `  Seen in "docs/a\nb.md"`+"\n")
+	assert.Contains(t, out.String(), `  Suggested by claude\x1b[2K, twice, last on `)
 }
 
 // Saying no leaves the voice as it is and asks nothing again.

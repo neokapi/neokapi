@@ -62,6 +62,30 @@ func TestQuoted(t *testing.T) {
 	assert.Equal(t, `"abc…"`, termtext.Quoted("abcdef", 3))
 }
 
+func TestShown(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"ordinary text is kept", "Skriv «du», og ikke «De».", "Skriv «du», og ikke «De»."},
+		{"a backslash is kept", `C:\work`, `C:\work`},
+		{"a cursor movement shows", "ok\x1b[2Kforged", `ok\x1b[2Kforged`},
+		{"a line break shows", "one\r\ntwo", `one\r\ntwo`},
+		{"a line separator shows", "a\u2028b", `a\u2028b`},
+		{"each embedding and override shows", "\u202aa\u202bb\u202cc\u202dd\u202e", `\u202aa\u202bb\u202cc\u202dd\u202e`},
+		{"each isolate shows", "\u2066a\u2067b\u2068c\u2069", `\u2066a\u2067b\u2068c\u2069`},
+		{"a direction mark shows", "a\u200eb\u200fc", `a\u200eb\u200fc`},
+		{"a character of no width shows", "a\u200bb\ufeffc", `a\u200bb\ufeffc`},
+		{"hidden tag characters show", "a\U000e0041b", `a\U000e0041b`},
+		{"a no-break space is a space", "10\u00a0%", "10\u00a0%"},
+		{"joined letters stay joined", "می\u200cخواهم 👩\u200d💻", "می\u200cخواهم 👩\u200d💻"},
+		{"bytes that are no text show", "a\xffb", `a\xffb`},
+		{"empty text stays empty", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, termtext.Shown(tt.in))
+		})
+	}
+}
+
 func TestPath(t *testing.T) {
 	assert.Equal(t, "site/locales/nb.json", termtext.Path("site/locales/nb.json"))
 	assert.Equal(t, "docs/a b/æøå.md", termtext.Path("docs/a b/æøå.md"), "a space and a letter print")
