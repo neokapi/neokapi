@@ -87,8 +87,9 @@ func (s sourceApprovals) document(scope string, blocks []*model.Block) approvedS
 		func(b *model.Block) state.Reading { return state.ReadSource(b, s.source) }, nil)}
 }
 
-// approves reports whether the approval given to the text of b still names it: by revision where the approval records one, so a changed link
-// withdraws it, and by hash where it was recorded before revisions.
+// approves reports whether the approval given to the text of b still names it:
+// by revision where the approval records one, so a changed link withdraws it,
+// and by hash where it was recorded before revisions.
 func (d approvedSource) approves(b *model.Block) bool {
 	unit, ok := d.names.Recorded(blockKey(b))
 	if !ok {

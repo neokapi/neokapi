@@ -14,9 +14,6 @@ import (
 	"github.com/neokapi/neokapi/core/state"
 )
 
-// PairTranslations puts each translation of a file that kapi wrote beside the
-// text it was made from, wherever that text stands now, and leaves a file it
-// has no record of as its places pair it.
 // recorded is a project that recorded records, and nothing before them.
 func recorded(records []state.UnitState) state.Records {
 	return state.Records{
@@ -25,6 +22,9 @@ func recorded(records []state.UnitState) state.Records {
 	}
 }
 
+// PairTranslations puts each translation of a file that kapi wrote beside the
+// text it was made from, wherever that text stands now, and leaves a file it
+// has no record of as its places pair it.
 func TestPairTranslations(t *testing.T) {
 	// The document kapi translated, and the record it kept of each text.
 	then := document(
@@ -48,7 +48,7 @@ func TestPairTranslations(t *testing.T) {
 		source, file []string
 		records      []state.UnitState
 		// want is the text each block of the file belongs to, with "?" behind
-		// a guess.
+		// a guess, or "-" for none.
 		want []string
 		// outdated says the file has another shape than its source.
 		outdated bool
@@ -133,14 +133,14 @@ func TestPairTranslations(t *testing.T) {
 			source:  []string{"Welcome.", "Call the office.", "Read this.", "And this.", "Sign the list.", "Moor the boat.", "Open.", "Open."},
 			file:    []string{"Ring kontoret.", "Signer listen.", "Les dette.", "Fortøy båten.", "Åpne.", "Åpen."},
 			records: records,
-			want:    []string{"1", "4", "-", "5", "6", "7"},
+			want:    []string{"1", "4", "-?", "5", "6", "7"},
 		},
 		{
 			name:    "a translation that reads as two paragraphs",
 			source:  []string{"Call the office.", "Sign the list.", "Moor the boat.", "Open.", "Open."},
 			file:    []string{"Ring kontoret.", "Signer", "listen.", "Fortøy båten.", "Åpne.", "Åpen."},
 			records: records,
-			want:    []string{"0", "1?", "-", "2", "3", "4"},
+			want:    []string{"0", "1?", "-?", "2", "3", "4"},
 		},
 		{
 			name:    "a file written again by hand",
@@ -182,6 +182,8 @@ func TestPairTranslations(t *testing.T) {
 			var places []string
 			for i, at := range got.At {
 				switch {
+				case at == reconcile.Lost && got.Guess[i]:
+					places = append(places, "-?")
 				case at == reconcile.Lost:
 					places = append(places, "-")
 				case got.Guess[i]:
@@ -357,4 +359,47 @@ func BenchmarkPairTranslations(b *testing.B) {
 	for b.Loop() {
 		state.PairTranslations(recorded(records), source, file)
 	}
+}
+
+// A record written since under the key a text had hides what was recorded of the
+// text. The writes before it still say where its translation belongs, and are
+// read only when the latest ones do not settle the pairs.
+func TestPairTranslations_AnEarlierWrite(t *testing.T) {
+	document := func(sources ...string) state.Document {
+		doc := state.Document{Read: func(i int) state.Reading { return state.ReadSource(texts(sources[i], ""), "en") }}
+		for i := range sources {
+			doc.Units = append(doc.Units, fmt.Sprintf("p#%d", i+1))
+		}
+		return doc
+	}
+	wrote := func(unit, source, translation string) state.UnitState {
+		r := state.ReadSource(texts(source, ""), "en")
+		return state.UnitState{Unit: unit, Basis: r.Basis, ContentHash: r.ContentHash,
+			Revision: model.RunsRevision(model.Variant("nb"), text(translation))}
+	}
+	pair := func(source state.Document, held ...string) (got state.Paired, earlier int) {
+		file := state.Translated{Revision: func(i int) string { return model.RunsRevision(model.Variant("nb"), text(held[i])) }}
+		for i := range held {
+			file.Units, file.Paired = append(file.Units, fmt.Sprintf("p#%d", i+1)), append(file.Paired, i)
+		}
+		got = state.PairTranslations(state.Records{
+			Latest: func() []state.UnitState {
+				return []state.UnitState{wrote("p#1", "Wear a vest.", "Ta på vest."), wrote("p#2", "Sign the list.", "Signer listen.")}
+			},
+			Earlier: func() []state.UnitState {
+				earlier++
+				return []state.UnitState{wrote("p#1", "Moor the boat.", "Fortøy båten.")}
+			},
+		}, source, file)
+		return got, earlier
+	}
+
+	got, earlier := pair(document("Wear a vest.", "Moor the boat.", "Sign the list."), "Fortøy båten.", "Signer listen.")
+	assert.Equal(t, []int{1, 2}, got.At)
+	assert.Equal(t, []bool{false, false}, got.Guess)
+	assert.Equal(t, 1, earlier)
+
+	got, earlier = pair(document("Wear a vest.", "Sign the list."), "Ta på vest.", "Signer listen.")
+	assert.Equal(t, []int{0, 1}, got.At)
+	assert.Zero(t, earlier, "the latest records settle it")
 }

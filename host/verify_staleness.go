@@ -259,10 +259,11 @@ func (a *App) scanStaleness(cmd Command, proj *project.KapiProject, root string,
 }
 
 // loopProvenance is the provenance of the translation a flow last wrote for
-// the block recorded as unit, from the producer's stamp the block history keeps for it. The
-// gate reads the source alone, as it reads a record, so the latest change to
-// the edition answers: a person's or an agent's carries no producer, and a
-// write that carries no stamp is no provenance, as a record with none is not.
+// the block recorded as unit, from the producer's stamp the block history keeps
+// for it. The gate reads the source alone, as it reads a record, so the latest
+// change to the edition answers: a person's or an agent's carries no producer,
+// and a write that carries no stamp is no provenance, as a record with none is
+// not.
 func loopProvenance(loop *loopWrites, document, unit string, locale model.LocaleID) (producedProvenance, bool) {
 	row, ok := loop.last(document, unit, editionText(model.EditionKey{Locale: locale}.Canonical()))
 	if !ok || row.Actor != string(change.ActorTool) || row.Producer == (model.Origin{}) {

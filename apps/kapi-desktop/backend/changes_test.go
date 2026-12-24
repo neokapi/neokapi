@@ -347,6 +347,50 @@ func TestApply_AStaleEditCarriesTheCurrentText(t *testing.T) {
 	assert.Contains(t, string(data), `"Hello"`)
 }
 
+// Review opens a translation of a page that gained a paragraph at the top since
+// the translation was written. The unit shows the translation of its own text,
+// and an edit to it leaves every other translation of the page alone.
+func TestApply_AnEditOfAnOutdatedPageStaysWithItsText(t *testing.T) {
+	app := NewApp()
+	const source, target = "docs/harbor.md", "i18n/fr/harbor.md"
+	tab, root := changeProject(t, app, map[string]string{
+		source: "Moor the boat.\n\nUnload the crates.\n\nSign the list.\n",
+	}, []string{"docs/*.md"}, "i18n/{lang}/*.md")
+	var ops []change.Op
+	for _, b := range readVia(t, app, tab, change.ReadRequest{Doc: source}).Blocks {
+		at := b.Ref
+		at.Edition = model.Variant("fr")
+		ops = append(ops, setText(at, model.AbsentRevision, map[string]string{
+			"Moor the boat.": "Amarrez le bateau.", "Unload the crates.": "Déchargez les caisses.", "Sign the list.": "Signez la liste.",
+		}[b.Text]))
+	}
+	require.Equal(t, change.SetApplied, applyVia(t, app, tab, change.Set{Ops: ops}).Status)
+	opened := blockVia(t, app, tab, target, "p#2")
+	require.Equal(t, "Déchargez les caisses.", opened.Text)
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, filepath.FromSlash(source)),
+		[]byte("Wear a vest.\n\nMoor the boat.\n\nUnload the crates.\n\nSign the list.\n"), 0o644))
+
+	// The unit was open when the page changed: the edit names a text that has
+	// another key now, and is refused.
+	res := applyVia(t, app, tab, change.Set{Ops: []change.Op{setText(opened.Ref, opened.Rev, "Déchargez tout.")}})
+	require.Equal(t, change.SetRefused, res.Status)
+	assert.Equal(t, change.CodeStale, res.Ops[0].Error.Code)
+
+	unit, err := app.GetReviewUnit(tab, "fr", filepath.FromSlash(target), "p#3")
+	require.NoError(t, err)
+	assert.Equal(t, "Unload the crates.", unit.Source)
+	assert.Equal(t, "Déchargez les caisses.", unit.Target)
+
+	at := opened.Ref
+	at.Block = "p#3"
+	res = applyVia(t, app, tab, change.Set{Ops: []change.Op{setText(at, opened.Rev, "Déchargez tout.")}})
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(target)))
+	require.NoError(t, err)
+	assert.Equal(t, "Amarrez le bateau.\n\nDéchargez tout.\n\nSignez la liste.\n", string(data))
+}
+
 // A formatted paragraph is edited in placeholder form, so its inline codes
 // survive the edit: the plain-text rewrite the desktop once had refused it.
 func TestApply_AFormattedParagraphKeepsItsCodes(t *testing.T) {
