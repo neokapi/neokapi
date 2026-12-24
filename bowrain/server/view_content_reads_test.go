@@ -87,7 +87,11 @@ func TestContentReads_TakeViewContent(t *testing.T) {
 	}))
 	for _, r := range reads {
 		rec := send(r.method, r.path, r.body)
-		assert.Equal(t, http.StatusForbidden, rec.Code, "%s %s: %s", r.method, r.path, rec.Body.String())
+		want := http.StatusForbidden
+		if r.path == "/jobs/"+job { // named by its own id, so it does not exist for them
+			want = http.StatusNotFound
+		}
+		assert.Equal(t, want, rec.Code, "%s %s: %s", r.method, r.path, rec.Body.String())
 		assert.NotContains(t, rec.Body.String(), "Hallo", "%s %s", r.method, r.path)
 	}
 }
