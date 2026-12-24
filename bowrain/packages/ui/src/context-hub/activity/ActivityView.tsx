@@ -81,7 +81,7 @@ function categoryLabel(category: ActivityCategory): string {
     case "change":
       return t("Changes", "activity category");
     case "concept":
-      return t("Concepts", "activity category");
+      return t("Terms", "activity category");
     case "observation":
       return t("Evidence", "activity category");
     case "comment":
@@ -95,7 +95,7 @@ function categoryCount(category: ActivityCategory, count: number): string {
     case "change":
       return t("{count, plural, one {# change} other {# changes}}", { count });
     case "concept":
-      return t("{count, plural, one {# concept} other {# concepts}}", { count });
+      return t("{count, plural, one {# term} other {# terms}}", { count });
     case "observation":
       return t("{count, plural, one {# piece of evidence} other {# pieces of evidence}}", {
         count,
@@ -290,7 +290,7 @@ export function ActivityView({
 
   return (
     <div data-slot="context-activity" className="flex min-h-0 flex-1 flex-col gap-3">
-      <PageHeader className="mb-0 shrink-0" title="Activity" actions={toolbar} />
+      <PageHeader className="mb-0 shrink-0" title="Changes to the context" actions={toolbar} />
       {body}
     </div>
   );

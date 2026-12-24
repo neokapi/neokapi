@@ -54,8 +54,8 @@ export function PendingConceptChanges({ onOpenChangeSet }: PendingConceptChanges
         <Shield className="size-3.5 shrink-0 text-primary" aria-hidden />
         <h2 className="text-[11px] font-semibold text-muted-foreground">
           <Plural count={pending.length}>
-            <One>A change to these concepts is waiting for review</One>
-            <Other>{pending.length} changes to these concepts are waiting for review</Other>
+            <One>A change to these terms is waiting for review</One>
+            <Other>{pending.length} changes to these terms are waiting for review</Other>
           </Plural>
         </h2>
         <SimpleTooltip

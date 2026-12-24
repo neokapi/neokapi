@@ -562,6 +562,7 @@ func isolationEnv(home string) []string {
 	return []string{
 		"KAPI_NO_PROJECT=1",
 		"KAPI_CONFIG_DIR=" + filepath.Join(home, "kapi-config"),
+		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(home, "kapi-config", "kapi-server"),
 		"XDG_DATA_HOME=" + filepath.Join(home, "xdg-data"),
 		"XDG_CACHE_HOME=" + filepath.Join(home, "xdg-cache"),
 		"KAPI_DATA_DIR=" + filepath.Join(home, "kapi-data"),

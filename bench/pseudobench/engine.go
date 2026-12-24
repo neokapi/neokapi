@@ -190,6 +190,7 @@ func nativeOnlyEnv() []string {
 		"KAPI_PLUGINS_DIR_ONLY=1",
 		"KAPI_PLUGINS_DIR=" + scratch,
 		"KAPI_CONFIG_DIR=" + filepath.Join(scratch, "config"),
+		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(scratch, "config", "kapi-server"),
 		"XDG_DATA_HOME=" + scratch,
 		"XDG_CACHE_HOME=" + filepath.Join(scratch, "cache"),
 		"HOME=" + scratch,

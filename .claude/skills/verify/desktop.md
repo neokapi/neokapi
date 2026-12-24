@@ -54,6 +54,7 @@ cat > "$D/iso" <<EOF
 for v in \$(compgen -e | grep '^KAPI_'); do unset "\$v"; done
 unset CLAUDECODE CLAUDE_CODE_SESSION_ID CODEX_SESSION_ID
 export HOME="$D/home" KAPI_HOME_DIR="$D/home" KAPI_CONFIG_DIR="$D/config" \\
+  KAPI_SERVER_CONFIG_DIR="$D/config/kapi-server" \\
   KAPI_DESKTOP_CONFIG_DIR="$D/desktop" KAPI_DATA_DIR="$D/data" \\
   XDG_CONFIG_HOME="$D/home/.config" XDG_DATA_HOME="$D/xdg-data" XDG_CACHE_HOME="$D/cache" \\
   KAPI_PLUGINS_DIR="$D/plugins" KAPI_PLUGINS_DIR_ONLY=1 KAPI_NO_PROJECT=1 \\

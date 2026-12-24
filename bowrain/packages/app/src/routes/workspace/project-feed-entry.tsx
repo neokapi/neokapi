@@ -6,6 +6,7 @@ import { FeedTouchedView, PageContainer, projectFeedKey, useWorkspace } from "@n
 import type { FeedEntry, FeedPage } from "@neokapi/ui";
 import { refString } from "@neokapi/context-explorer";
 import type { RelationSubject } from "@neokapi/context-explorer";
+import { inProject, useProjectScope } from "../project-scope";
 import { useOpenFeedLink } from "./project-feed";
 
 /**
@@ -14,7 +15,8 @@ import { useOpenFeedLink } from "./project-feed";
  * loaded, when the reader arrived from it; a direct link shows the list alone.
  */
 export function ProjectFeedEntryRoute() {
-  const { projectId = "", stream = "main", entry: entryId = "" } = useParams({ strict: false });
+  const { entry: entryId = "" } = useParams({ strict: false });
+  const { projectId = "", stream } = useProjectScope();
   const { activeWorkspace } = useWorkspace();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -43,7 +45,7 @@ export function ProjectFeedEntryRoute() {
       void navigate({
         to: "/$workspace/context/explorer",
         params: { workspace: ws },
-        search: { project: projectId, stream, view: "focus", node: refString(ref) },
+        search: { ...inProject(projectId, stream), view: "focus", node: refString(ref) },
       }),
     [navigate, ws, projectId, stream],
   );
@@ -60,8 +62,8 @@ export function ProjectFeedEntryRoute() {
         onOpenLink={openLink}
         onBack={() =>
           void navigate({
-            to: "/$workspace/p/$projectId/s/$stream/feed",
-            params: { workspace: ws, projectId, stream },
+            to: "/$workspace/activity",
+            params: { workspace: ws },
           })
         }
       />

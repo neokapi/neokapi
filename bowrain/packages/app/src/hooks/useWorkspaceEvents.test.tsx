@@ -58,6 +58,19 @@ describe("planInvalidations → query-key mapping", () => {
     });
   }
 
+  it("reads the notifications again after any event, once a burst has passed", () => {
+    for (const type of [
+      "block.updated",
+      "task.assigned",
+      "quality.gate.fail",
+      "something.unknown",
+    ]) {
+      const plan = planInvalidations("acme", { type });
+      expect(plan.debounced).toContainEqual(["notifications", "acme"]);
+      expect(plan.immediate).not.toContainEqual(["notifications", "acme"]);
+    }
+  });
+
   it("ignores presence frames entirely", () => {
     const plan = planInvalidations("acme", { type: "editor.presence.focus" });
     expect(plan.immediate).toHaveLength(0);

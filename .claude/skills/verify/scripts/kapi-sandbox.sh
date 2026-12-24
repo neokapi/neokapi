@@ -81,6 +81,7 @@ sandbox_env() {
 		DO_NOT_TRACK=1 \
 		KAPI_NO_UPDATE_CHECK=1 \
 		KAPI_CONFIG_DIR="$sandbox/config" \
+		KAPI_SERVER_CONFIG_DIR="$sandbox/config/kapi-server" \
 		KAPI_DATA_DIR="$sandbox/data/kapi" \
 		XDG_CONFIG_HOME="$sandbox/home/.config" \
 		XDG_DATA_HOME="$sandbox/data" \

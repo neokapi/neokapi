@@ -209,7 +209,7 @@ describe("ActivityView", () => {
     });
     expect(within(decisions).getByText("approved a change")).toBeInTheDocument();
     expect(within(decisions).getByText("Prefer ‘Paiement’ for fr-FR")).toBeInTheDocument();
-    expect(screen.getByText(/1 change · 1 concept/)).toBeInTheDocument();
+    expect(screen.getByText(/1 change · 1 term/)).toBeInTheDocument();
   });
 
   it("opens what an operation is about", async () => {

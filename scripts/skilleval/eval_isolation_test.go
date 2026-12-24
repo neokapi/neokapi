@@ -26,14 +26,15 @@ func TestEvalEnvKeepsEveryRootInsideTheCell(t *testing.T) {
 	env := evalEnv(paths)
 
 	for name, want := range map[string]string{
-		"KAPI_DATA_DIR":         paths.Data,
-		"KAPI_CONFIG_DIR":       paths.Config,
-		"XDG_CACHE_HOME":        paths.Cache,
-		"XDG_DATA_HOME":         filepath.Join(paths.Root, "xdg-data"),
-		"KAPI_PLUGINS_DIR":      paths.Plugins,
-		"KAPI_PLUGINS_DIR_ONLY": "1",
-		"HOME":                  paths.Home,
-		"PATH":                  paths.Bin,
+		"KAPI_DATA_DIR":          paths.Data,
+		"KAPI_CONFIG_DIR":        paths.Config,
+		"KAPI_SERVER_CONFIG_DIR": filepath.Join(paths.Config, "kapi-server"),
+		"XDG_CACHE_HOME":         paths.Cache,
+		"XDG_DATA_HOME":          filepath.Join(paths.Root, "xdg-data"),
+		"KAPI_PLUGINS_DIR":       paths.Plugins,
+		"KAPI_PLUGINS_DIR_ONLY":  "1",
+		"HOME":                   paths.Home,
+		"PATH":                   paths.Bin,
 	} {
 		assert.Equal(t, want, evalEnvValue(t, env, name), "%s names this cell's own directory", name)
 	}

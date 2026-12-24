@@ -40,6 +40,7 @@ import {
 } from "../../queries";
 import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
+import { allProjects, useProjectScope } from "../project-scope";
 
 /**
  * The project's source content: the collections it is organised into, the items
@@ -49,7 +50,8 @@ import type { WorkspaceRouteContext } from "..";
  */
 export function ProjectDetailRoute() {
   const navigate = useNavigate();
-  const { workspace, projectId } = useParams({ strict: false });
+  const { workspace } = useParams({ strict: false });
+  const { projectId } = useProjectScope();
   const adapter = useApi();
   const platform = usePlatform();
   const queryClient = useQueryClient();
@@ -69,8 +71,8 @@ export function ProjectDetailRoute() {
   const search = useSearch({ strict: false }) as { preview?: string; collection?: string };
   const setSourceSearch = (next: { preview?: string; collection?: string }) =>
     void navigate({
-      to: "/$workspace/p/$projectId/s/$stream/source",
-      params: { workspace: workspace ?? ws, projectId: project.id, stream: activeStream },
+      to: "/$workspace/content",
+      params: { workspace: workspace ?? ws },
       search: (prev: Record<string, unknown>) => ({ ...prev, ...next }),
     });
   const setPreview = (itemName: string | undefined) => setSourceSearch({ preview: itemName });
@@ -169,7 +171,11 @@ export function ProjectDetailRoute() {
     await adapter.deleteProject(ws, project.id);
     setShowArchiveProject(false);
     void queryClient.invalidateQueries({ queryKey: ["projects", ws] });
-    void navigate({ to: "/$workspace", params: { workspace: workspace ?? ws } });
+    void navigate({
+      to: "/$workspace",
+      params: { workspace: workspace ?? ws },
+      search: allProjects,
+    });
   }, [ws, adapter, project.id, queryClient, navigate, workspace]);
 
   // ── Collection handlers ──────────────────────────────────────────────
@@ -440,7 +446,6 @@ export function ProjectDetailRoute() {
       )}
       <ProjectView
         project={project}
-        onBack={() => navigate({ to: "/$workspace", params: { workspace: workspace ?? ws } })}
         onOpenFile={openItemIn("/$workspace/p/$projectId/s/$stream/translate/$")}
         // A row reads the file; the editors are entered from the preview's own
         // actions. Which file is open lives in the URL, so the reading
@@ -461,22 +466,6 @@ export function ProjectDetailRoute() {
         }}
         onUploadFiles={handleUploadFiles}
         onRemoveFile={handleRemoveFile}
-        onOpenOverview={() =>
-          navigate({
-            to: "/$workspace/p/$projectId/s/$stream",
-            params: {
-              workspace: workspace ?? ws,
-              projectId: project.id,
-              stream: activeStream || "main",
-            },
-          })
-        }
-        onOpenMemory={() =>
-          navigate({ to: "/$workspace/memory", params: { workspace: workspace ?? ws } })
-        }
-        onOpenTerms={() =>
-          navigate({ to: "/$workspace/terms", params: { workspace: workspace ?? ws } })
-        }
         // The "Open in Bowrain Desktop" banner is a web-only upsell — never show
         // it inside the desktop app itself (window.location.origin there is the
         // webview asset host, not the server).
@@ -491,12 +480,8 @@ export function ProjectDetailRoute() {
         onArchiveProject={() => setShowArchiveProject(true)}
         onOpenSettings={() =>
           navigate({
-            to: "/$workspace/p/$projectId/s/$stream/settings",
-            params: {
-              workspace: workspace ?? ws,
-              projectId: project.id,
-              stream: activeStream,
-            },
+            to: "/$workspace/settings/project",
+            params: { workspace: workspace ?? ws },
           })
         }
         // Collection callbacks

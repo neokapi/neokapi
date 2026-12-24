@@ -6,6 +6,7 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  PageHeader,
 } from "@neokapi/ui-primitives";
 import { useState, useCallback, useMemo } from "react";
 import type { VoiceProfile } from "./types";
@@ -28,6 +29,10 @@ interface VoiceProfileListProps {
   onScanVoice?: () => void;
   /** Opens the local-lane guidance (kapi Agent Skill). */
   onLocalLane?: () => void;
+  /** Opens the points content sits at, each with the voice bound there. */
+  onOpenApplies?: () => void;
+  /** Opens how closely the content keeps to the voice. */
+  onOpenCompliance?: () => void;
 }
 
 export function VoiceProfileList({
@@ -38,6 +43,8 @@ export function VoiceProfileList({
   onReview,
   onScanVoice,
   onLocalLane,
+  onOpenApplies,
+  onOpenCompliance,
 }: VoiceProfileListProps) {
   const [deleteTarget, setDeleteTarget] = useState<VoiceProfile | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -66,12 +73,26 @@ export function VoiceProfileList({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Voice profiles</h1>
-        <Button size="sm" onClick={onCreate}>
-          <Plus className="w-3.5 h-3.5 mr-1.5" /> New profile
-        </Button>
-      </div>
+      <PageHeader
+        title="Voice profiles"
+        actions={
+          <>
+            {onOpenApplies && (
+              <Button size="sm" variant="outline" onClick={onOpenApplies}>
+                Where it applies
+              </Button>
+            )}
+            {onOpenCompliance && (
+              <Button size="sm" variant="outline" onClick={onOpenCompliance}>
+                Compliance
+              </Button>
+            )}
+            <Button size="sm" onClick={onCreate}>
+              <Plus className="w-3.5 h-3.5 mr-1.5" /> New profile
+            </Button>
+          </>
+        }
+      />
 
       {/* Search — only shown when there are profiles to search through */}
       {profiles.length > 0 && (

@@ -237,7 +237,6 @@ describe("CollectionItemsView — a row opens the reading, not an editor", () =>
           title="All items"
           itemStats={itemStats}
           localeStats={localeStats}
-          onBack={vi.fn()}
           onOpenItem={onOpenItem}
           preview={{
             projectId: "proj-1",
@@ -264,7 +263,6 @@ describe("CollectionItemsView — a row opens the reading, not an editor", () =>
           title="All items"
           itemStats={itemStats}
           localeStats={localeStats}
-          onBack={vi.fn()}
           preview={{
             projectId: "proj-1",
             itemName: "docs/releasing.md",
@@ -296,7 +294,6 @@ describe("ProjectView — the row reads the file, the row's own action does not"
       wrap(
         <ProjectView
           project={project}
-          onBack={vi.fn()}
           onOpenFile={onOpenFile}
           onUploadFiles={vi.fn()}
           onRemoveFile={vi.fn()}
@@ -320,7 +317,6 @@ describe("ProjectView — the row reads the file, the row's own action does not"
       wrap(
         <ProjectView
           project={project}
-          onBack={vi.fn()}
           onOpenFile={vi.fn()}
           onUploadFiles={vi.fn()}
           onRemoveFile={onRemoveFile}
@@ -376,7 +372,6 @@ describe("ProjectView — the row reads the file, the row's own action does not"
       wrap(
         <ProjectView
           project={withCollections}
-          onBack={vi.fn()}
           onOpenFile={vi.fn()}
           onUploadFiles={vi.fn()}
           onRemoveFile={vi.fn()}
@@ -422,7 +417,6 @@ describe("ProjectView — the row reads the file, the row's own action does not"
       wrap(
         <ProjectView
           project={withCollections}
-          onBack={vi.fn()}
           onOpenFile={vi.fn()}
           onUploadFiles={vi.fn()}
           onRemoveFile={vi.fn()}
@@ -443,7 +437,6 @@ describe("ProjectView — the row reads the file, the row's own action does not"
       wrap(
         <ProjectView
           project={project}
-          onBack={vi.fn()}
           onOpenFile={onOpenFile}
           onUploadFiles={vi.fn()}
           onRemoveFile={vi.fn()}
@@ -539,7 +532,6 @@ describe("CollectionItemsView — in-context reading follows the collection", ()
           title="bowrain-app"
           itemStats={storiedStats}
           localeStats={localeStats}
-          onBack={vi.fn()}
           preview={openPreview}
         />,
         createMockAdapter(),
@@ -557,7 +549,6 @@ describe("CollectionItemsView — in-context reading follows the collection", ()
           title="neokapi-docs"
           itemStats={storiedStats}
           localeStats={localeStats}
-          onBack={vi.fn()}
           preview={openPreview}
         />,
         createMockAdapter(),
@@ -578,7 +569,6 @@ describe("CollectionItemsView — in-context reading follows the collection", ()
           title="bowrain-app"
           itemStats={storiedStats}
           localeStats={localeStats}
-          onBack={vi.fn()}
           preview={openPreview}
         />,
         createMockAdapter(),
@@ -604,7 +594,6 @@ describe("CollectionItemsView — in-context reading follows the collection", ()
           title="bowrain-app"
           itemStats={[...storiedStats, ...itemStats]}
           localeStats={localeStats}
-          onBack={vi.fn()}
           preview={{ ...openPreview, itemName: itemStats[0].item_name }}
         />,
         createMockAdapter(),

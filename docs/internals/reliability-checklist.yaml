@@ -662,7 +662,7 @@ items:
     check: >-
       Every in-repo kapi run that is not the dogfood workflow sets
       KAPI_NO_PROJECT=1, KAPI_PLUGINS_DIR_ONLY=1, and throwaway KAPI_CONFIG_DIR,
-      KAPI_DATA_DIR, XDG_DATA_HOME and XDG_CACHE_HOME; reuse $(KAPI_ISO_ENV),
+      KAPI_SERVER_CONFIG_DIR, KAPI_DATA_DIR, XDG_DATA_HOME and XDG_CACHE_HOME; reuse $(KAPI_ISO_ENV),
       kapi/e2e's isoEnv or harness kapiIsolationEnv(). Give a plugin-dispatched
       command (push, pull, up with a venue) a -p pointing at a scratch project,
       even with --help. Call ./bin/kapi by path: a kapi found on PATH is the

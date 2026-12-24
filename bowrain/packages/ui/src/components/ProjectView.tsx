@@ -66,7 +66,6 @@ function itemNoun(label: string, count: number): string {
 
 export interface ProjectViewProps {
   project: ProjectInfo;
-  onBack: () => void;
   /** Open one file's editor surfaces. The item name is the coordinate the
    *  server addresses an item by, so it is what travels in the route.
    *  Ignored when `preview` is set. */
@@ -79,8 +78,6 @@ export interface ProjectViewProps {
   /** Upload files via adapter. Web apps pass File objects; desktop passes file paths. */
   onUploadFiles: (files: File[]) => void;
   onRemoveFile: (fileName: string) => void;
-  onOpenMemory?: () => void;
-  onOpenTerms?: () => void;
   /** When set, shows "Open in Bowrain Desktop" banner with deep link. */
   serverMode?: { serverURL: string; workspaceSlug: string };
   /**
@@ -106,22 +103,17 @@ export interface ProjectViewProps {
   onDeleteStream?: (streamName: string) => void;
   /** Open project member management. */
   onManageMembers?: () => void;
-  /** Navigate to the project's overview. */
-  onOpenOverview?: () => void;
   /** Navigate to project settings page. */
   onOpenSettings?: () => void;
 }
 
 export function ProjectView({
   project,
-  onBack: _onBack,
   onOpenFile,
   preview,
   collection,
   onUploadFiles,
   onRemoveFile,
-  onOpenMemory,
-  onOpenTerms,
   serverMode,
   onCreateCollection,
   onEditCollection,
@@ -135,7 +127,6 @@ export function ProjectView({
   onDiffStream: _onDiffStream,
   onDeleteStream: _onDeleteStream,
   onManageMembers,
-  onOpenOverview,
   onOpenSettings,
 }: ProjectViewProps) {
   const { getDisplayName } = useLocales();
@@ -283,26 +274,6 @@ export function ProjectView({
             </p>
           </div>
           <div className="flex gap-2">
-            {onOpenOverview && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onOpenOverview}
-                data-testid="open-overview-btn"
-              >
-                Overview
-              </Button>
-            )}
-            {onOpenTerms && (
-              <Button variant="ghost" size="sm" onClick={onOpenTerms} data-testid="open-terms-btn">
-                Terminology
-              </Button>
-            )}
-            {onOpenMemory && (
-              <Button variant="ghost" size="sm" onClick={onOpenMemory} data-testid="open-tm-btn">
-                Content memory
-              </Button>
-            )}
             {(onEditProject || onArchiveProject || onManageMembers || onOpenSettings) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

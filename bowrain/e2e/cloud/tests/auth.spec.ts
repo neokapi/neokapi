@@ -9,7 +9,7 @@ test.describe("Authentication", () => {
   test("session cookie grants access to protected routes", async ({ authenticatedPage }) => {
     await authenticatedPage.goto("/");
     // Should see the app (not the login page) — look for the sidebar nav.
-    await expect(authenticatedPage.getByTestId("nav-translate")).toBeVisible({ timeout: 15_000 });
+    await expect(authenticatedPage.getByTestId("nav-home")).toBeVisible({ timeout: 15_000 });
   });
 
   // eslint-disable-next-line no-unused-vars

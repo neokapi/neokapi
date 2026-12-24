@@ -182,7 +182,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         .locator("#authenticateWebAuthnButton")
         .or(page.getByRole("button", { name: /^register$/i }));
       const inApp = page
-        .locator("[data-testid='nav-translate']")
+        .locator("[data-testid='nav-home']")
         .or(page.getByText(/workspace|create.*workspace/i));
 
       await expect(passkeyButton.or(inApp)).toBeVisible({ timeout: 20_000 });

@@ -166,6 +166,18 @@ export const myTasksQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
   });
 
 /**
+ * The caller's notifications and how many are unread. The server keeps one list
+ * per person, over every workspace they are in.
+ */
+export const notificationsQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
+  queryOptions({
+    queryKey: ["notifications", workspaceSlug],
+    queryFn: () => api.listNotifications(workspaceSlug),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+/**
  * The caller's open tasks counted over the whole set. The top bar's badge
  * reads `total` from this rather than the length of the page it happens to
  * show.
@@ -178,11 +190,15 @@ export const myTaskCountsQueryOptions = (api: ApiAdapter, workspaceSlug: string)
     refetchInterval: 60_000,
   });
 
-/** The workspace's tasks bucketed by status — the board's column headers. */
-export const taskCountsQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
+/** The board's column totals: tasks by status, in one project or in all of them. */
+export const taskCountsQueryOptions = (
+  api: ApiAdapter,
+  workspaceSlug: string,
+  projectId?: string,
+) =>
   queryOptions({
-    queryKey: ["taskCounts", workspaceSlug],
-    queryFn: () => api.getTaskCounts(workspaceSlug),
+    queryKey: ["taskCounts", workspaceSlug, projectId ?? ""],
+    queryFn: () => api.getTaskCounts(workspaceSlug, { project_id: projectId }),
     staleTime: 30_000,
   });
 

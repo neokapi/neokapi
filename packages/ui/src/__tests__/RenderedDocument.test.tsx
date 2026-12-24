@@ -3,10 +3,11 @@ import { describe, it, expect } from "vite-plus/test";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
+import FormatPreview, { type FormatPreviewProps } from "../components/preview/FormatPreview";
 import RenderedDocument, {
   type RenderedDocumentProps,
 } from "../components/preview/RenderedDocument";
-import type { RenderNode } from "../components/preview/types";
+import type { ContentTree, RenderNode } from "../components/preview/types";
 
 function render(node: RenderNode, props: Partial<RenderedDocumentProps> = {}): HTMLDivElement {
   const container = document.createElement("div");
@@ -136,5 +137,93 @@ describe("RenderedDocument", () => {
     const c = render(node);
     expect(c.querySelector("h2")?.textContent).toBe("Title");
     expect(c.querySelector("ol li")?.textContent).toBe("first");
+  });
+
+  it("draws list items that have no list around them as one list", () => {
+    const item = (text: string): RenderNode => ({ role: "list-item", runs: [{ text }] });
+    const c = render({
+      role: "document",
+      children: [item("one"), item("two"), { role: "paragraph", runs: [{ text: "end" }] }],
+    });
+    expect(c.querySelectorAll("ul")).toHaveLength(1);
+    expect([...c.querySelectorAll("ul > li")].map((li) => li.textContent)).toEqual(["one", "two"]);
+    expect(c.querySelector("p")?.textContent).toBe("end");
+  });
+});
+
+describe("FormatPreview on a projected document", () => {
+  const at = (run: number, start: number, end: number) => ({
+    kind: "range" as const,
+    start: { run, offset: start },
+    end: { run, offset: end },
+  });
+  const runs = [
+    { text: "Ask a " },
+    { pcOpen: { id: "1", type: "fmt:bold" } },
+    { text: "seller" },
+    { pcClose: { id: "1", type: "fmt:bold" } },
+    { text: " or " },
+    { ph: { id: "2", type: "code:variable", equiv: "team" } },
+  ];
+  const tree = (type: string, range: unknown): ContentTree =>
+    ({
+      format: "openxml",
+      stats: { layers: 0, groups: 0, blocks: 1, data: 0, media: 0, runs: 6 },
+      root: [
+        {
+          kind: "block",
+          id: "b1",
+          source: runs,
+          overlays: [{ type, side: "source", spans: [{ range, props: { message: "A rule" } }] }],
+        },
+      ],
+      render: {
+        role: "document",
+        children: [{ role: "paragraph", blockId: "b1", runs }],
+      },
+    }) as unknown as ContentTree;
+
+  function preview(props: FormatPreviewProps): HTMLDivElement {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    act(() => {
+      createRoot(container).render(createElement(FormatPreview, props));
+    });
+    return container;
+  }
+
+  it("marks a block's words inside its own formatting", () => {
+    const c = preview({ tree: tree("qa", at(2, 0, 6)), selectedBlockId: "b1" });
+    const mark = c.querySelector('strong mark[data-overlay-type="qa"]');
+    expect(mark?.textContent).toBe("seller");
+    const block = c.querySelector('[data-block-id="b1"]');
+    expect(block?.textContent).toBe("Ask a seller or team");
+    expect(block?.className).toContain("selected");
+  });
+
+  it("marks each stretch of a span that crosses formatting", () => {
+    const range = {
+      kind: "range",
+      start: { run: 0, offset: 4 },
+      end: { run: 4, offset: 3 },
+    };
+    const marks = [...preview({ tree: tree("qa", range) }).querySelectorAll("mark")];
+    expect(marks.map((m) => m.textContent)).toEqual(["a ", "seller", " or"]);
+  });
+
+  it("marks an inline code a span names", () => {
+    const c = preview({ tree: tree("qa", { kind: "run", runId: "2" }) });
+    expect(c.querySelector("mark")?.textContent).toBe("team");
+  });
+
+  it("marks a span of a type it does not know like any other", () => {
+    const mark = preview({ tree: tree("house-note", at(2, 0, 6)) }).querySelector("mark");
+    expect(mark?.textContent).toBe("seller");
+    expect(mark?.className).toContain("overlay");
+  });
+
+  it("draws no marks for a host that turns them off", () => {
+    const c = preview({ tree: tree("qa", at(2, 0, 6)), annotations: false });
+    expect(c.querySelector("mark")).toBeNull();
   });
 });

@@ -61,6 +61,11 @@ func TestMain(m *testing.M) {
 		// not notice or emit (the isolation contract, epic 018 workstream G).
 		"KAPI_TELEMETRY=0",
 		"KAPI_CONFIG_DIR=" + filepath.Join(iso, "config"),
+		// The server sign-in, which KAPI_CONFIG_DIR does not move, and an
+		// exported token, which signs in before any file is read.
+		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(iso, "config", "kapi-server"),
+		"KAPI_SERVER_TOKEN=",
+		"KAPI_SERVER_URL=",
 		// KAPI_DATA_DIR names the data root outright and WINS over
 		// XDG_DATA_HOME. It holds the workspace: every project's terms, voice
 		// profiles, content memory and recorded decisions. A released binary is

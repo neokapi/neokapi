@@ -183,6 +183,15 @@ the kapi process environment:
   prints their help without starting a daemon.
 - `KAPI_CONFIG_DIR`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` → throwaway dirs, so kapi
   can't read the developer's `~/.config/kapi`, plugins, or caches.
+- `KAPI_SERVER_CONFIG_DIR` → a throwaway dir. It holds the server sign-in
+  (`auth.json`), which `KAPI_CONFIG_DIR` does **not** move, so an in-repo kapi
+  without it signs in to the server as the developer.
+- `KAPI_SERVER_TOKEN=` and `KAPI_SERVER_URL=` (empty). An exported token signs in
+  before any file is read. `make import-dogfood-context` is the one target that
+  needs a sign-in, the developer's own or a CI job's token, so it leaves the
+  `KAPI_SERVER_*` settings out of the isolation. The tokens stay in the OS
+  keychain, one entry per server for the whole machine, so never run `kapi auth
+  login` or `logout` in an isolated run against a server the developer uses.
 - `KAPI_DATA_DIR` → a throwaway dir. It names the data root outright and **wins
   over `XDG_DATA_HOME`**, so setting only the latter leaves a developer's
   exported `KAPI_DATA_DIR` in force. The root holds the **workspace**
@@ -192,12 +201,13 @@ the kapi process environment:
   and vault). An in-repo kapi that reached it would read and write the
   developer's own context and the dogfood checkout's state.
 
-  A Go test binary is covered without the variables: `host.DataDir()` and
-  `host.ConfigDir()` answer with a per-process directory under `os.TempDir()`
-  unless `KAPI_DATA_DIR` or `KAPI_CONFIG_DIR` names one, so no `go test` run can
-  touch the real workspace or configuration. A released binary is
+  A Go test binary is covered without the variables: `host.DataDir()`,
+  `host.ConfigDir()` and the sign-in's `config.AuthFilePath()` answer with a
+  per-process directory under `os.TempDir()` unless `KAPI_DATA_DIR`,
+  `KAPI_CONFIG_DIR` or `KAPI_SERVER_CONFIG_DIR` names one, so no `go test` run
+  can touch the real workspace, configuration or sign-in. A released binary is
   not a test binary, which is why every surface that launches one (the Makefile,
-  `kapi/e2e`, `harness/`) sets it.
+  `kapi/e2e`, `harness/`) sets them.
 
   Workspaces resolve the same way in both: one workspace per data root, shared
   by every project an App opens there. The per-process root is shared by every

@@ -25,13 +25,20 @@ export const ROLE_CODE = "code";
 /**
  * InlineSeg is one structural inline event decoded from a run sequence — the
  * mirror of core/projection.InlineSink. `open`/`close` are balanced and nested
- * for well-formed runs; `close` carries the closing run's own type.
+ * for well-formed runs; `close` carries the closing run's own type. A code
+ * keeps the id of its run, which a mark on the code itself names.
  */
 export type InlineSeg =
   | { kind: "text"; text: string }
-  | { kind: "open"; type: string; attrs?: Record<string, string> }
+  | { kind: "open"; type: string; id?: string; attrs?: Record<string, string> }
   | { kind: "close"; type: string }
-  | { kind: "placeholder"; type: string; equiv?: string; attrs?: Record<string, string> };
+  | {
+      kind: "placeholder";
+      type: string;
+      id?: string;
+      equiv?: string;
+      attrs?: Record<string, string>;
+    };
 
 /**
  * inlineSegments decodes a run sequence into inline events, mirroring Go's
@@ -47,11 +54,17 @@ export function inlineSegments(runs: Run[] | undefined): InlineSeg[] {
 /** The inline-event reading, mirroring Go's projection.WalkInline. */
 const INLINE_EVENTS: RunSpec<Run, InlineSeg> = {
   text: (r) => ({ kind: "text", text: r.text ?? "" }),
-  pcOpen: (r) => ({ kind: "open", type: r.pcOpen?.type ?? "", attrs: r.pcOpen?.attrs }),
+  pcOpen: (r) => ({
+    kind: "open",
+    type: r.pcOpen?.type ?? "",
+    id: r.pcOpen?.id,
+    attrs: r.pcOpen?.attrs,
+  }),
   pcClose: (r) => ({ kind: "close", type: r.pcClose?.type ?? "" }),
   ph: (r) => ({
     kind: "placeholder",
     type: r.ph?.type ?? "",
+    id: r.ph?.id,
     equiv: r.ph?.equiv,
     attrs: r.ph?.attrs,
   }),

@@ -10,7 +10,7 @@ export function ChangesRoute() {
 
   useEffect(() => {
     if (activeWorkspace) {
-      document.title = `Changes · Context · ${activeWorkspace.name} · Bowrain`;
+      document.title = `Changes · Review · ${activeWorkspace.name} · Bowrain`;
     }
   }, [activeWorkspace]);
 
@@ -18,7 +18,7 @@ export function ChangesRoute() {
     <ChangesView
       onOpenChangeset={(id) =>
         void navigate({
-          to: "/$workspace/context/changes/$id",
+          to: "/$workspace/review/changes/$id",
           params: { workspace: workspace ?? "", id },
         })
       }

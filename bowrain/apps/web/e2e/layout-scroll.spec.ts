@@ -36,7 +36,7 @@ const BASE_URL = process.env.BOWRAIN_URL || "http://localhost:8080";
 
 // A shell only clips once its content stops fitting, so the short viewports are
 // the ones that carry the signal. 1280x440 is the size at which the settings
-// sub-nav (twelve entries) first outgrows its column — a browser window with
+// list (over a dozen entries) first outgrows its column — a browser window with
 // devtools docked, or a small desktop-app window.
 const VIEWPORTS = [
   { name: "very-short-desktop", width: 1280, height: 440 },
@@ -210,22 +210,25 @@ test.describe("Layout: no route clips content the user cannot reach", () => {
   // The routes whose shells own a secondary navigation column or a long form —
   // the shapes that outgrow a short viewport first.
   const routes = () => [
-    { name: "dashboard", path: `/${wsSlug}`, ready: "nav-translate" },
+    { name: "dashboard", path: `/${wsSlug}`, ready: "nav-home" },
     { name: "settings-index", path: `/${wsSlug}/settings`, ready: "nav-settings" },
     { name: "settings-languages", path: `/${wsSlug}/settings/languages`, ready: "nav-settings" },
     { name: "settings-members", path: `/${wsSlug}/settings/members`, ready: "nav-settings" },
     { name: "settings-system", path: `/${wsSlug}/settings/system`, ready: "nav-settings" },
     { name: "settings-billing", path: `/${wsSlug}/settings/billing`, ready: "nav-settings" },
-    { name: "context-concepts", path: `/${wsSlug}/context/concepts`, ready: "nav-context" },
+    { name: "context-terms", path: `/${wsSlug}/context/terms`, ready: "nav-context" },
     { name: "context-voice", path: `/${wsSlug}/context/voice`, ready: "nav-context" },
-    // Content memory is a Context surface now; `nav-memory` is not a rail
-    // entry any more, and waiting on it only bought an 8s timeout per sweep.
     { name: "memory", path: `/${wsSlug}/context/memory`, ready: "nav-context" },
-    { name: "project-overview", path: `/${wsSlug}/p/${projectId}/s/main`, ready: "nav-translate" },
+    { name: "project-overview", path: `/${wsSlug}?project=${projectId}`, ready: "nav-home" },
     {
-      name: "project-source",
-      path: `/${wsSlug}/p/${projectId}/s/main/source`,
-      ready: "nav-translate",
+      name: "project-review",
+      path: `/${wsSlug}/review?project=${projectId}`,
+      ready: "nav-review",
+    },
+    {
+      name: "project-documents",
+      path: `/${wsSlug}/content?project=${projectId}`,
+      ready: "nav-content",
     },
     // The editor replaces the shell's scroll container with overflow-hidden and
     // manages its own panes, so it is the route most likely to lose a scroller.
@@ -278,7 +281,7 @@ test.describe("Layout: no route clips content the user cannot reach", () => {
   test("the settings secondary nav can reach its last entry on a short viewport", async ({
     page,
   }) => {
-    // The concrete symptom behind the structural check: the settings sub-nav is
+    // The concrete symptom behind the structural check: the list of settings is
     // long enough to outgrow a 720px-tall window, so its bottom entries were
     // unreachable. Asserting the last one is scrollable-to keeps the fix honest
     // even if the detector's tolerances are ever loosened.
@@ -286,7 +289,7 @@ test.describe("Layout: no route clips content the user cannot reach", () => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}/settings`);
 
-    const lastEntry = page.getByTestId("subnav-system");
+    const lastEntry = page.getByTestId("tab-connectors");
     await lastEntry.waitFor({ state: "attached", timeout: 20000 });
     await lastEntry.scrollIntoViewIfNeeded();
     await expect(lastEntry).toBeInViewport({ ratio: 0.9 });

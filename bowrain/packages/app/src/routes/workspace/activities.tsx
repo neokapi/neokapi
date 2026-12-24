@@ -1,8 +1,17 @@
 import { useEffect, useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ActivityFeed, useWorkspace, useApi, Card, PageHeader, PageContainer } from "@neokapi/ui";
+import {
+  ActivityFeed,
+  Button,
+  useWorkspace,
+  useApi,
+  Card,
+  PageHeader,
+  PageContainer,
+} from "@neokapi/ui";
 import type { ActivityInfo } from "@neokapi/ui";
+import { inProject } from "../project-scope";
 
 export function ActivitiesRoute() {
   const { activeWorkspace } = useWorkspace();
@@ -56,12 +65,9 @@ export function ActivitiesRoute() {
     (activity: ActivityInfo) => {
       if (!activity.project_id) return;
       void navigate({
-        to: "/$workspace/p/$projectId/s/$stream",
-        params: {
-          workspace: ws,
-          projectId: activity.project_id,
-          stream: activity.stream || "main",
-        },
+        to: "/$workspace/activity",
+        params: { workspace: ws },
+        search: inProject(activity.project_id, activity.stream),
       });
     },
     [navigate, ws],
@@ -79,7 +85,21 @@ export function ActivitiesRoute() {
 
   return (
     <PageContainer width="wide">
-      <PageHeader title="Activity" />
+      <PageHeader
+        title="Activity"
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            data-testid="open-context-activity"
+            onClick={() =>
+              void navigate({ to: "/$workspace/activity/context", params: { workspace: ws } })
+            }
+          >
+            Changes to the context
+          </Button>
+        }
+      />
       <ActivityFeed
         activities={allActivities}
         loading={isFetching}
