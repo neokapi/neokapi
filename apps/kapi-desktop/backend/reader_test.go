@@ -364,7 +364,7 @@ func TestReaderRules(t *testing.T) {
 		rules, total = expected("fr")
 		assert.Equal(t, rules, french.Rules)
 		assert.Equal(t, total, french.RulesTotal)
-		assert.NotNil(t, french.Attention)
+		assert.Equal(t, []string{}, french.Attention)
 	}
 	last, err := app.LastProjectChecks(tabID)
 	require.NoError(t, err)
@@ -374,6 +374,19 @@ func TestReaderRules(t *testing.T) {
 	require.Error(t, err)
 	_, err = app.ReaderRules(tabID, "../outside.json", "fr")
 	require.Error(t, err)
+}
+
+// TestReaderRules_AVoiceThatIsNotThere: the page says why the list is short.
+func TestReaderRules_AVoiceThatIsNotThere(t *testing.T) {
+	app := NewApp()
+	tabID, _ := setupCheckProjectVoiced(t, app, `{"greeting":"Open the dashboard"}`, "")
+	op := app.getOpenProject(tabID)
+	op.Project.Defaults.Voice = &project.VoiceBinding{Profile: "gone"}
+	require.NoError(t, project.Save(op.Path, op.Project))
+	got, err := app.ReaderRules(tabID, "locales/en.json", "en")
+	require.NoError(t, err)
+	require.Len(t, got.Attention, 1)
+	assert.Contains(t, got.Attention[0], "The voice bound here could not be loaded")
 }
 
 // partialVoiceYAML asks for two replacements, one of which its own pattern

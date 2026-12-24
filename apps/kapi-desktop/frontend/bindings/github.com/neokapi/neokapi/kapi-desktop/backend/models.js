@@ -8866,6 +8866,7 @@ export class ReaderRules {
         }
         if (!("attention" in $$source)) {
             /**
+             * Attention says what could not be read, so that the list may be short.
              * @member
              * @type {string[]}
              */

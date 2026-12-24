@@ -45,11 +45,11 @@ type readerRead struct {
 	run *CheckRunResult
 }
 
-// ReaderFile reads one content file of the project a tab holds: its blocks,
-// the findings a checks run over that file reports on each, in the source and
-// in every translation, and the rules the context answer for it holds for text
-// in the source language. relPath is project-relative, or absolute inside the
-// project. A file the project keeps a translation in is refused: the source
+// ReaderFile reads one content file of the project a tab holds. It answers with
+// the file's blocks, with what a checks run over the file finds in each, in the
+// source and in every translation. With them come the rules that hold there for
+// text in the source language. relPath is project-relative, or absolute inside
+// the project. A file the project keeps a translation in is refused: the source
 // is what is read.
 //
 // The findings take the file's place in the last run over the project, so the
@@ -68,8 +68,9 @@ func (a *App) ReaderFile(tabID, relPath string) (*screentypes.ReaderFileDTO, err
 type ReaderRules struct {
 	Rules []screentypes.ReaderRuleDTO `json:"rules"`
 	// RulesTotal counts the rules that hold, also those the answer leaves out.
-	RulesTotal int      `json:"rules_total"`
-	Attention  []string `json:"attention"`
+	RulesTotal int `json:"rules_total"`
+	// Attention says what could not be read, so that the list may be short.
+	Attention []string `json:"attention"`
 }
 
 // ReaderRules reads the rules that hold in a content file for text in
@@ -98,7 +99,7 @@ func (a *App) readerRulesAt(tabID, rel, language string) (*ReaderRules, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the rules for %s: %w", rel, err)
 	}
-	out := &ReaderRules{Attention: append([]string{}, answer.Attention...)}
+	out := &ReaderRules{Attention: append([]string{}, answer.Unanswered...)}
 	out.Rules, out.RulesTotal = readerRules(answer)
 	return out, nil
 }

@@ -21,6 +21,7 @@ export interface ReaderFile {
   /** The context answer for the file, in the order `kapi context <path>` prints it. */
   rules: ReaderRule[];
   rules_total: number;
+  /** What could not be read, so that `rules` may not be all of them. */
   attention: string[];
   /** The fixes the change service refused in the last fix, with its reasons. */
   refused: ReaderRefusal[];
