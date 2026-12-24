@@ -162,7 +162,7 @@ func (h *blockHistory) docKey(doc change.DocInfo) string {
 // shows blocks (zero for every block). A project with no store, or a history
 // that cannot be read, vouches for no basis.
 func (h *blockHistory) Document(ctx context.Context, doc change.DocInfo, shows int) change.DocumentStates {
-	return &documentStates{ctx: ctx, h: h, doc: doc, byBlock: isShortRead(shows)}
+	return &documentStates{ctx: ctx, h: h, doc: doc, source: model.LocaleID(h.app.SourceLocale()), byBlock: isShortRead(shows)}
 }
 
 // isShortRead reports whether a read that shows at most shows blocks (zero
@@ -174,7 +174,9 @@ func isShortRead(shows int) bool { return shows > 0 && shows <= shortRead }
 // whatever the document's history holds, so a short read (a review pane, an
 // agent naming a block, a page) costs what it shows. A longer read reads the
 // most recent change to every block of the editions it shows in one pass over
-// the document's history, which costs what the document's history holds.
+// the document's history, which costs what the document's history holds. Either
+// makes one such pass for a language when a block holds a translation its own
+// history does not explain (documentStates.elsewhere).
 const shortRead = change.DefaultReadLimit
 
 // editionHeads reads the most recent recorded change to an edition, of one
@@ -193,6 +195,8 @@ type documentStates struct {
 	ctx context.Context
 	h   *blockHistory
 	doc change.DocInfo
+	// source is the project's source language.
+	source model.LocaleID
 
 	// byBlock says the read is short enough to look up each block.
 	byBlock bool
@@ -253,7 +257,7 @@ func (d *documentStates) Approves(b *model.Block, k model.EditionKey) bool {
 	if k.Canonical() != model.Variant(k.Locale).Canonical() || d.h.open(d.ctx) == nil {
 		return false
 	}
-	read := state.ReadTarget(b, k.Locale, model.LocaleID(d.h.app.SourceLocale()))
+	read := state.ReadTarget(b, k.Locale, d.source)
 	key := state.Key{Scope: d.h.docKey(d.doc), Unit: change.BlockKey(b), Variant: model.Variant(k.Locale)}
 	if u, found := d.h.ledger.Lookup(d.ctx, key, read); found {
 		return u.Status == model.TargetStatusEstablished
@@ -365,7 +369,7 @@ func (d *documentStates) elsewhere(b *model.Block, edition, rev string) (history
 		}
 		d.made[edition] = made
 	}
-	return madeOf(made[rev], state.ReadSource(b, model.LocaleID(d.h.app.SourceLocale())).HoldsBasis)
+	return madeOf(made[rev], state.ReadSource(b, d.source).HoldsBasis)
 }
 
 // EditionHistory returns the recorded changes to edition k of b, most recent
