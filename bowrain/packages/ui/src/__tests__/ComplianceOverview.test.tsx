@@ -79,7 +79,7 @@ describe("ComplianceOverview", () => {
     const { adapter, container } = renderOverview(async () => scored, [day("2026-12-20", 92)]);
 
     expect(await screen.findByText("300 translations scored")).toBeInTheDocument();
-    expect(screen.queryByText(/still waiting/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/still wait/)).not.toBeInTheDocument();
     expect(adapter.getVoiceSummary).toHaveBeenCalledWith("demo", "p-1", "live");
     expect(adapter.getVoiceTrends).toHaveBeenCalledWith("demo", "p-1", "live");
     expect(adapter.getVoiceDrift).toHaveBeenCalledWith("demo", "p-1", { stream: "live" });
@@ -93,7 +93,7 @@ describe("ComplianceOverview", () => {
       [day("2026-12-24", 40, 290)],
     );
 
-    expect(await screen.findByText("290 still waiting for a score")).toBeInTheDocument();
+    expect(await screen.findByText("290 still wait for a score")).toBeInTheDocument();
     expect(screen.getByText(/No trend yet\. It starts on the first day/)).toBeInTheDocument();
     expect(trendOf(container)).toBeNull();
     expect(screen.queryByText("0")).not.toBeInTheDocument();

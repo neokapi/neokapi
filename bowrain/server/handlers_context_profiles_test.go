@@ -141,8 +141,8 @@ func TestAttachCheckStanding(t *testing.T) {
 	cs := srv.ContentStore.(*bstore.PostgresStore)
 	putVoiceDay(t, cs, project.ID, 1, store.VoiceDay{Locale: "fr", ProfileID: "v-app", VoiceTally: scoredTexts(9, 20)})
 	putVoiceDay(t, cs, project.ID, 0,
-		store.VoiceDay{Locale: "de", ProfileID: "v-app", VoiceTally: store.VoiceTally{Texts: 1, Score: 80,
-			Lost: map[coreprofile.Dimension]store.VoiceLoss{coreprofile.DimensionTone: {Points: 20, Penalty: 20, Issues: 1}}}},
+		store.VoiceDay{Locale: "de", ProfileID: "v-app", Texts: 1, Score: 80,
+			Lost: map[coreprofile.Dimension]store.VoiceLoss{coreprofile.DimensionTone: {Points: 20, Penalty: 20, Issues: 1}}},
 		store.VoiceDay{Locale: "fr", ProfileID: "v-app", VoiceTally: scoredTexts(1, 90)},
 	)
 	// The states of a project nobody has changed for a while still stand.

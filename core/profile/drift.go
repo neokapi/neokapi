@@ -3,6 +3,7 @@ package profile
 import (
 	"math"
 	"sort"
+	"time"
 )
 
 // DriftConfig configures voice-compliance drift detection. A workspace sets a
@@ -30,7 +31,7 @@ type DriftResult struct {
 	BaselineAvg float64 `json:"baseline_avg"`
 	Drop        float64 `json:"drop"` // baseline_avg - recent_avg (positive = decline)
 	RecentDays  int     `json:"recent_days"`
-	RecentCount int     `json:"recent_count"` // blocks scored in the recent window
+	RecentCount int     `json:"recent_count"` // the counts of the recent window's days added up: the weight behind recent_avg
 	Reason      string  `json:"reason,omitempty"`
 }
 
@@ -38,8 +39,8 @@ type DriftResult struct {
 // preceding baseline window, computes the count-weighted average score of each,
 // and reports whether aggregate voice compliance has drifted — either by falling
 // below an absolute floor or by dropping materially from its baseline. It is the
-// detection kernel behind the voice.drift alert; trends come from the
-// store and can be in any date order.
+// detection kernel behind the voice.drift alert. The caller supplies the trend,
+// in any date order.
 func AnalyzeDrift(trends []*ScoreTrend, cfg DriftConfig) DriftResult {
 	cfg = cfg.withDefaults()
 	res := DriftResult{RecentDays: cfg.RecentDays}
@@ -47,11 +48,16 @@ func AnalyzeDrift(trends []*ScoreTrend, cfg DriftConfig) DriftResult {
 		return res
 	}
 
-	// Sort by date ascending so the last cfg.RecentDays entries are "recent".
+	// A trend can have no entry for a day, so the window is counted in days
+	// back from the last one and never in entries.
 	sorted := append([]*ScoreTrend(nil), trends...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Date < sorted[j].Date })
 
-	split := max(len(sorted)-cfg.RecentDays, 0)
+	split := 0
+	if last, err := time.Parse(time.DateOnly, sorted[len(sorted)-1].Date); err == nil {
+		before := last.AddDate(0, 0, -cfg.RecentDays).Format(time.DateOnly)
+		split = sort.Search(len(sorted), func(i int) bool { return sorted[i].Date > before })
+	}
 	baseline := sorted[:split]
 	recent := sorted[split:]
 

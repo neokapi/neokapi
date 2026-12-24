@@ -3,7 +3,7 @@
 // picker, and reuses the score gauge, the dimension breakdown and the drift
 // banner.
 import { useEffect, useState } from "react";
-import { One, Other, Plural, t } from "@neokapi/i18n-react/runtime";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   SectionHeading,
   Select,
@@ -118,17 +118,16 @@ export function ComplianceOverview() {
             )}
             <div className="space-y-1 text-center text-xs text-muted-foreground">
               <p>
-                <Plural count={texts}>
-                  <One>{texts} translation scored</One>
-                  <Other>{texts} translations scored</Other>
-                </Plural>
+                {t("{count, plural, one {# translation scored} other {# translations scored}}", {
+                  count: texts,
+                })}
               </p>
               {waiting > 0 && (
                 <p data-slot="compliance-waiting">
-                  <Plural count={waiting}>
-                    <One>{waiting} still waiting for a score</One>
-                    <Other>{waiting} still waiting for a score</Other>
-                  </Plural>
+                  {t(
+                    "{count, plural, one {# still waits for a score} other {# still wait for a score}}",
+                    { count: waiting },
+                  )}
                 </p>
               )}
             </div>

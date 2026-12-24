@@ -80,15 +80,15 @@ func TestVoiceRollup_AggregatesAndIsolates(t *testing.T) {
 
 	cs := srv.ContentStore.(*bstore.PostgresStore)
 	putVoiceDay(t, cs, alpha.ID, 0,
-		platstore.VoiceDay{Locale: "de", ProfileID: "vp-1", VoiceTally: platstore.VoiceTally{Texts: 1, Score: 80,
+		platstore.VoiceDay{Locale: "de", ProfileID: "vp-1", Texts: 1, Score: 80,
 			Lost: map[coreprofile.Dimension]platstore.VoiceLoss{
 				coreprofile.DimensionVocabulary: {Points: 30, Penalty: 30, Issues: 2},
 				coreprofile.DimensionTone:       {Points: 10, Penalty: 10, Issues: 1},
-			}}},
-		platstore.VoiceDay{Locale: "fr", ProfileID: "vp-1", VoiceTally: platstore.VoiceTally{Texts: 1, Score: 90,
+			}},
+		platstore.VoiceDay{Locale: "fr", ProfileID: "vp-1", Texts: 1, Score: 90,
 			Lost: map[coreprofile.Dimension]platstore.VoiceLoss{
 				coreprofile.DimensionVocabulary: {Points: 10, Penalty: 10, Issues: 1},
-			}}},
+			}},
 	)
 	putVoiceDay(t, cs, charlie.ID, 0, platstore.VoiceDay{Locale: "fr", ProfileID: "vp-1", VoiceTally: scoredTexts(1, 40)}) // wsB: never in a wsA rollup
 
