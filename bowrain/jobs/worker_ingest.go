@@ -62,7 +62,8 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 			publishJobFailed(deps.EventBus, job, "connector no longer exists")
 			return nil
 		}
-		return retryOrFailIngest(ctx, deps, job, epoch, fmt.Errorf("load connector config: %w", err))
+		err = fmt.Errorf("load connector config: %w", err)
+		return retryOrFail(ctx, deps, job, epoch, err.Error(), err)
 	}
 
 	params := ForgeIngestParams{
@@ -79,7 +80,7 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 		EventBus: deps.EventBus,
 	}
 	if err := ForgeIngest(ctx, ingestDeps, params); err != nil {
-		return retryOrFailIngest(ctx, deps, job, epoch, err)
+		return retryOrFail(ctx, deps, job, epoch, err.Error(), err)
 	}
 
 	if err := deps.JobStore.UpdateJobStatus(ctx, job.ID, StatusCompleted, ""); err != nil {
@@ -90,14 +91,14 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 	return nil
 }
 
-// retryOrFailIngest applies the shared transient-failure bookkeeping to an
-// ingest job: with attempt budget left the row goes back to 'queued' and a
-// transientError tells the worker loop to re-deliver; once the budget is
-// exhausted RetryOrFail has marked it failed.
-func retryOrFailIngest(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64, cause error) error {
-	retry, rerr := deps.JobStore.RetryOrFail(ctx, job.ID, epoch, deps.maxJobAttempts(), cause.Error())
+// retryOrFail applies the shared transient-failure bookkeeping to a job that
+// has its own handler: with attempt budget left the row goes back to 'queued'
+// and a transientError tells the worker loop to re-deliver; once the budget is
+// exhausted RetryOrFail has marked it failed, with the reason.
+func retryOrFail(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64, reason string, cause error) error {
+	retry, rerr := deps.JobStore.RetryOrFail(ctx, job.ID, epoch, deps.maxJobAttempts(), reason)
 	if rerr != nil {
-		slog.WarnContext(ctx, "forge ingest: retry bookkeeping failed", "job_id", job.ID, "error", rerr)
+		slog.WarnContext(ctx, "retry bookkeeping failed", "job_id", job.ID, "error", rerr)
 	}
 	if retry {
 		return &transientError{err: cause}

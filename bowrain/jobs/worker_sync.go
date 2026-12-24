@@ -3,6 +3,7 @@ package jobs
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -154,10 +155,41 @@ func markJobFailed(ctx context.Context, deps *WorkerDeps, jobID, reason string) 
 	}
 }
 
+// pushStream returns the stream a push lands on. It creates a stream the project
+// does not have, as an overlay of the push's origin for a preview, and reads it
+// back: a push beside this one may have created it first, with another kind.
+func pushStream(ctx context.Context, cs store.ContentStore, bs store.StreamBranchStore, projectID, name string, manifest *syncPushManifest) (*store.Stream, error) {
+	existing, err := cs.GetStream(ctx, projectID, name)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return existing, err
+	}
+	created := &store.Stream{
+		ProjectID:  projectID,
+		Name:       name,
+		Parent:     "main",
+		Visibility: store.StreamPublic,
+	}
+	if created.BaseCursor, err = cs.LatestCursor(ctx, projectID, "main"); err != nil {
+		return nil, fmt.Errorf("read the cursor of main: %w", err)
+	}
+	if manifest.Preview {
+		created.Kind = store.StreamKindOverlay
+		if manifest.Origin != nil {
+			created.SetOrigin(*manifest.Origin)
+		}
+	}
+	createErr := bs.CreateStream(ctx, created)
+	existing, err = cs.GetStream(ctx, projectID, name)
+	if err != nil {
+		return nil, errors.Join(createErr, err)
+	}
+	return existing, nil
+}
+
 // processSyncPushJob handles the sync protocol push (Bowrain AD-009).
 // It reads the manifest, downloads chunks, deserializes protobuf,
 // and stores content via the full model.
-func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJob) error {
+func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64) error {
 	manifestKey := job.Model
 	projectID := job.ProjectID
 	pushID := job.PushID
@@ -225,54 +257,22 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 	}
 
-	// Auto-create non-main streams. A stream that already exists is the common
-	// case here (GetStream failing does not distinguish "absent" from
-	// "unreachable"), so a create that loses that race is not an error. One
-	// that fails for any other reason leaves the chunks below writing into a
-	// stream that does not exist, which is worth a line in the log.
-	//
-	// A preview creates an overlay, and a stream keeps the kind it was made
-	// with. The commit handler refused a mismatch already; this refuses the
-	// one a push committed beside it could have made since.
+	// A stream keeps the kind it was made with. The commit handler refused a
+	// mismatch already; this refuses the one a push committed beside it could
+	// have made since. A stream that cannot be read is judged on the next run,
+	// and nothing is written before it.
 	bs, canBranch := deps.ContentStore.(store.StreamBranchStore)
 	if manifest.Preview && (!canBranch || stream == "main") {
 		markJobFailed(ctx, deps, job.ID, "a preview push needs an overlay stream, which this server cannot make here")
 		return fmt.Errorf("preview push to %q: no overlay stream", stream)
 	}
 	if canBranch && stream != "main" {
-		existing, err := deps.ContentStore.GetStream(ctx, projectID, stream)
+		existing, err := pushStream(ctx, deps.ContentStore, bs, projectID, stream, &manifest)
 		if err != nil {
-			var kind store.StreamKind
-			if manifest.Preview {
-				kind = store.StreamKindOverlay
-			}
-			baseCursor, _ := deps.ContentStore.LatestCursor(ctx, projectID, "main")
-			created := &store.Stream{
-				ProjectID:  projectID,
-				Name:       stream,
-				Kind:       kind,
-				Parent:     "main",
-				BaseCursor: baseCursor,
-				Visibility: store.StreamPublic,
-			}
-			if manifest.Preview && manifest.Origin != nil {
-				created.SetOrigin(*manifest.Origin)
-			}
-			if cerr := bs.CreateStream(ctx, created); cerr != nil {
-				slog.Warn("could not auto-create stream for sync push",
-					"project_id", projectID, "stream", stream, "error", cerr)
-			}
-			if manifest.Preview {
-				// A create that lost a race to a push that is no preview
-				// made a branch stream, which a preview may not write.
-				existing, err = deps.ContentStore.GetStream(ctx, projectID, stream)
-				if err != nil {
-					markJobFailed(ctx, deps, job.ID, "the overlay stream could not be created")
-					return fmt.Errorf("preview push to %q: create overlay: %w", stream, err)
-				}
-			}
+			return retryOrFail(ctx, deps, job, epoch, fmt.Sprintf("stream %q could not be read; push again", stream),
+				fmt.Errorf("push to %q: %w", stream, err))
 		}
-		if existing != nil && existing.IsOverlay() != manifest.Preview {
+		if existing.IsOverlay() != manifest.Preview {
 			reason := fmt.Sprintf("stream %q is a branch stream, and a preview push lands only in an overlay", stream)
 			if existing.IsOverlay() {
 				reason = fmt.Sprintf("stream %q is an overlay, which takes only a preview push", stream)
@@ -282,7 +282,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		// A create that lost a race to a preview of another origin made that
 		// origin's overlay, which this preview may not write.
-		if existing != nil && manifest.Preview && manifest.Origin != nil && existing.Origin() != *manifest.Origin {
+		if manifest.Preview && manifest.Origin != nil && existing.Origin() != *manifest.Origin {
 			reason := fmt.Sprintf("stream %q is the overlay of %s, and this preview is for %s", stream, existing.Origin(), *manifest.Origin)
 			markJobFailed(ctx, deps, job.ID, reason)
 			return errors.New(reason)
