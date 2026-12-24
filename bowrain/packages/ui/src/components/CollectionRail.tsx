@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,7 +19,8 @@ import { Plus, Pencil, Trash2, Plug, ChevronDown, ChevronRight, MoreHorizontal }
 export interface CollectionRailProps {
   collections: CollectionInfo[];
   activeCollectionId: string | null;
-  onSelectCollection: (id: string) => void;
+  /** Null is "All items", the row above the collections. */
+  onSelectCollection: (id: string | null) => void;
   onCreateCollection?: () => void;
   onEditCollection?: (collection: CollectionInfo) => void;
   onDeleteCollection?: (id: string) => void;
@@ -52,12 +54,12 @@ export function CollectionRail({
   onEditCollection,
   onDeleteCollection,
 }: CollectionRailProps) {
-  // The default collection stands for every point at once, so it is not one of
-  // the groups: it sits above them, the way "all" always does.
-  const { all, rest } = useMemo(() => split(collections), [collections]);
+  // The default collection holds what is in no other one, so it is not one of
+  // the groups: it sits below them, and only when it holds something.
+  const { unfiled, rest } = useMemo(() => split(collections), [collections]);
   const axis = useMemo(() => defaultGroupingAxis(rest), [rest]);
   const groups = useMemo(() => groupCollectionsByAxis(rest, axis), [rest, axis]);
-  const itemCount = rest.reduce((n, c) => n + c.item_count, 0);
+  const itemCount = collections.reduce((n, c) => n + c.item_count, 0);
   const activeGroup = groupValueOf(groups, activeCollectionId);
 
   // Collapsed groups are the reader's, not the URL's: which product is open is
@@ -85,20 +87,15 @@ export function CollectionRail({
         <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Collections
         </span>
-        <span className="text-xs tabular-nums text-muted-foreground/70">{itemCount}</span>
       </div>
 
-      {all && (
-        <CollectionRow
-          collection={all}
-          label="All items"
-          active={all.id === activeCollectionId}
-          indented={false}
-          onSelect={onSelectCollection}
-          onEditCollection={onEditCollection}
-          onDeleteCollection={onDeleteCollection}
-        />
-      )}
+      <RailRow
+        label={t("All items")}
+        count={itemCount}
+        active={activeCollectionId === null}
+        onSelect={() => onSelectCollection(null)}
+        testId="collection-all"
+      />
 
       {groups.map((group) => (
         <Group
@@ -117,6 +114,16 @@ export function CollectionRail({
         />
       ))}
 
+      {unfiled && unfiled.item_count > 0 && rest.length > 0 && (
+        <RailRow
+          label={t("No collection")}
+          count={unfiled.item_count}
+          active={unfiled.id === activeCollectionId}
+          onSelect={() => onSelectCollection(unfiled.id)}
+          testId={`collection-${unfiled.id}`}
+        />
+      )}
+
       {onCreateCollection && (
         <button
           type="button"
@@ -134,16 +141,16 @@ export function CollectionRail({
 
 /** The default collection, and the ones that can be grouped. */
 function split(collections: CollectionInfo[]): {
-  all: CollectionInfo | null;
+  unfiled: CollectionInfo | null;
   rest: CollectionInfo[];
 } {
-  let all: CollectionInfo | null = null;
+  let unfiled: CollectionInfo | null = null;
   const rest: CollectionInfo[] = [];
   for (const collection of collections) {
-    if (collection.is_default) all = collection;
+    if (collection.is_default) unfiled = collection;
     else rest.push(collection);
   }
-  return { all, rest };
+  return { unfiled, rest };
 }
 
 /**
@@ -241,6 +248,55 @@ function Group({
   );
 }
 
+/** One choice of what the list beside the rail shows, with its item count. */
+function RailRow({
+  label,
+  title,
+  icon,
+  count,
+  active,
+  indented = false,
+  onSelect,
+  testId,
+}: {
+  label: ReactNode;
+  title?: string;
+  icon?: ReactNode;
+  count: number;
+  active: boolean;
+  indented?: boolean;
+  onSelect: () => void;
+  testId: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-current={active ? "true" : undefined}
+      title={title}
+      className={cn(
+        "flex w-full min-w-0 items-center gap-1.5 rounded-md py-1.5 pr-2 text-left transition-colors",
+        indented ? "pl-6" : "pl-2",
+        active
+          ? "bg-accent font-medium text-foreground"
+          : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+      )}
+      data-testid={testId}
+    >
+      {icon}
+      <span className="truncate">{label}</span>
+      <span
+        className={cn(
+          "ml-auto pl-2 text-xs tabular-nums",
+          active ? "text-muted-foreground" : "text-muted-foreground/60",
+        )}
+      >
+        {count.toLocaleString()}
+      </span>
+    </button>
+  );
+}
+
 function CollectionRow({
   collection,
   label,
@@ -266,33 +322,16 @@ function CollectionRow({
 
   return (
     <div className="group/row flex items-center">
-      <button
-        type="button"
-        onClick={() => onSelect(collection.id)}
-        aria-current={active ? "true" : undefined}
+      <RailRow
+        label={<span translate="no">{label}</span>}
         title={collection.name}
-        className={cn(
-          "flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1.5 pr-2 text-left transition-colors",
-          indented ? "pl-6" : "pl-2",
-          active
-            ? "bg-accent font-medium text-foreground"
-            : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
-        )}
-        data-testid={`collection-${collection.id}`}
-      >
-        {collection.kind === "connected" && <Plug className="h-3 w-3 shrink-0 opacity-60" />}
-        <span className="truncate" translate="no">
-          {label}
-        </span>
-        <span
-          className={cn(
-            "ml-auto pl-2 text-xs tabular-nums",
-            active ? "text-muted-foreground" : "text-muted-foreground/60",
-          )}
-        >
-          {collection.item_count}
-        </span>
-      </button>
+        icon={collection.kind === "connected" && <Plug className="h-3 w-3 shrink-0 opacity-60" />}
+        count={collection.item_count}
+        active={active}
+        indented={indented}
+        onSelect={() => onSelect(collection.id)}
+        testId={`collection-${collection.id}`}
+      />
 
       {actions && (
         <DropdownMenu>

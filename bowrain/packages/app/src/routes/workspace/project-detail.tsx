@@ -67,7 +67,7 @@ export function ProjectDetailRoute() {
   // params rather than component state, so the reading survives a reload, can
   // be linked to, and Back returns to the one before. Each setter carries the
   // other parameter forward — closing a preview must not also throw the reader
-  // back to the first collection.
+  // back to every item.
   const search = useSearch({ strict: false }) as { preview?: string; collection?: string };
   const setSourceSearch = (next: { preview?: string; collection?: string }) =>
     void navigate({
@@ -462,7 +462,7 @@ export function ProjectDetailRoute() {
         }}
         collection={{
           id: search.collection ?? null,
-          onSelect: (id) => setSourceSearch({ collection: id }),
+          onSelect: (id) => setSourceSearch({ collection: id ?? undefined }),
         }}
         onUploadFiles={handleUploadFiles}
         onRemoveFile={handleRemoveFile}
