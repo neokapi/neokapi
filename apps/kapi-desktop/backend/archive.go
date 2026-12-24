@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/container"
 	"github.com/neokapi/neokapi/core/editor"
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
@@ -94,10 +95,10 @@ func (a *App) InspectArchiveEntry(tabID, archivePath, entry string) (string, err
 	doc := &model.RawDocument{
 		URI:          archivePath + "!" + entry,
 		SourceLocale: model.LocaleID(sourceLang),
-		Encoding:     "UTF-8",
+		Encoding:     pctx.Encoding,
 		Reader:       io.NopCloser(bytes.NewReader(content)),
 	}
-	if err := reader.Open(ctx, doc); err != nil {
+	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		return "", fmt.Errorf("open %s!%s: %w", archivePath, entry, err)
 	}
 	var parts []*model.Part

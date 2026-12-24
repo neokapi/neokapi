@@ -491,7 +491,9 @@ whitespace and attributes again, and can lose information doing so.
 
 A reader never decodes a charset. Every caller opens a document through
 `format.OpenDocument`, the ingestion seam, which settles the document's
-encoding against its bytes and hands the reader UTF-8:
+encoding against its bytes and hands the reader UTF-8. `make check-edit-writes`
+reports a caller outside the format packages that calls a reader's `Open` itself.
+The encoding is settled in this order:
 
 1. A byte-order mark wins. It is evidence in the file: a UTF-8 mark keeps the
    bytes as they are, a UTF-16 mark selects that decoder, whatever was

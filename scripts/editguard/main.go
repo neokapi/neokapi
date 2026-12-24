@@ -1,4 +1,5 @@
-// Command editguard checks where a document's bytes are written to a file.
+// Command editguard checks where a document's bytes are written to a file, and
+// that a document is read in its own charset.
 //
 // Content changes go through one function, change.ApplyBlock, and a format
 // writer turns the changed blocks back into bytes. Those bytes reach a content
@@ -23,6 +24,11 @@
 // A new place that writes a document to a file is reported until it is listed
 // here, so the list stays the complete set of places a document reaches disk
 // outside the file home.
+//
+// It also reports each call to a method Open(context.Context,
+// *model.RawDocument) error outside the format packages, with no exception.
+// format.OpenDocument makes that call after settling the document's charset;
+// without it, a UTF-16 file reads as one without text.
 //
 // Run from the repository root:
 //
@@ -102,11 +108,12 @@ func main() {
 		os.Exit(2)
 	}
 	if len(found) > 0 {
-		fmt.Fprintln(os.Stderr, "editguard: these write a document to a file outside the file home and the listed places:")
+		fmt.Fprintln(os.Stderr, "editguard: these write a document to a file outside the file home and the listed places, or open one without its charset:")
 		for _, f := range found {
 			fmt.Fprintln(os.Stderr, "  "+f)
 		}
 		fmt.Fprintln(os.Stderr, "Commit a document through core/change/filehome (a change set through the change service, a whole document a run produced through Home.Produce), or list the new place in scripts/editguard with what it writes.")
+		fmt.Fprintln(os.Stderr, "Open a document with format.OpenDocument(ctx, reader, doc).")
 		os.Exit(1)
 	}
 }
@@ -206,6 +213,11 @@ func checkPackage(fset *token.FileSet, imp types.Importer, path string, files []
 				if !ok {
 					return true
 				}
+				if recv, ok := opensReader(info, call); ok {
+					p := fset.Position(call.Pos())
+					found = append(found, fmt.Sprintf("%s:%d: %s.Open reads a document without settling its charset (in %s)", relFile(call.Pos()), p.Line, recv, fn.Name.Name))
+					return true
+				}
 				what := ""
 				if recv, ok := writesFile(info, call); ok {
 					what = recv + ".SetOutput writes a document to a file"
@@ -225,6 +237,30 @@ func checkPackage(fset *token.FileSet, imp types.Importer, path string, files []
 		}
 	}
 	return found, nil
+}
+
+// opensReader reports whether a call opens a document with a format reader: a
+// method Open taking a context and a *model.RawDocument, and returning an error.
+// It returns the receiver's type for the message.
+func opensReader(info *types.Info, call *ast.CallExpr) (string, bool) {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Open" {
+		return "", false
+	}
+	s, ok := info.Selections[sel]
+	if !ok || s.Kind() != types.MethodVal {
+		return "", false
+	}
+	sig, ok := s.Type().(*types.Signature)
+	if !ok || sig.Params().Len() != 2 || sig.Results().Len() != 1 {
+		return "", false
+	}
+	if types.TypeString(sig.Params().At(0).Type(), nil) != "context.Context" ||
+		types.TypeString(sig.Params().At(1).Type(), nil) != "*github.com/neokapi/neokapi/core/model.RawDocument" ||
+		!types.Identical(sig.Results().At(0).Type(), types.Universe.Lookup("error").Type()) {
+		return "", false
+	}
+	return types.TypeString(s.Recv(), func(p *types.Package) string { return p.Name() }), true
 }
 
 // writesFile reports whether a call points a writer at a file: a method named
