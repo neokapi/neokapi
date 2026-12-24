@@ -1436,7 +1436,7 @@ jobs:
 
             url "https://github.com/neokapi/neokapi/releases/download/bowrain-v#{version}/bowrain-#{version}-macOS-arm64.dmg"
             name "Bowrain"
-            desc "Your content, in context"
+            desc "Desktop client for a team's shared context graph, with offline editing"
             homepage "https://github.com/neokapi/neokapi"
 
           ${CONFLICTS}  depends_on formula: "neokapi/tap/${DEP}"

@@ -159,6 +159,9 @@ jobs:
           family: go-wasm
 
       - name: Build playground wasm
+        run: make web-wasm-demo
+
+      - name: Build CLI playground wasm
         run: make web-wasm-cli
 
       - name: Upload playground wasm
