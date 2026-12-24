@@ -37,24 +37,6 @@ func (f TermsResolverFunc) GetTB(workspaceSlug string) (terms.Terminology, error
 	return f(workspaceSlug)
 }
 
-// resolveJobVoiceProfile resolves the voice profile a translation job
-// should carry, via the platform's hierarchical binding ladder (voicescope):
-// an explicit collection/stream/project binding (voice_profile_id in
-// Properties) wins over the workspace-level default profile, and nothing bound
-// at any level means no profile — the same resolution the editor and MCP
-// scoring surfaces use. The job's target locale selects the profile's locale
-// override, so e.g. a per-locale formality adjustment reaches the prompt.
-//
-// It resolves through the shared binding, so a job scores its drafts against
-// the profile its translation was produced under.
-//
-// Returns nil (and logs) on any resolution failure: voice must never
-// fail a translation job.
-func resolveJobVoiceProfile(ctx context.Context, deps *WorkerDeps, job *TranslationJob) *coreprofile.VoiceProfile {
-	b := jobTranslateBinding(deps, job, nil)
-	return b.VoiceProfile(ctx, b.Collection(ctx))
-}
-
 // resolveJobTerms returns the terms a job's terminology derives from: the
 // workspace's concepts that apply in the job's project (termscope.View). It
 // returns nil when the worker has no resolver, the workspace has no store, or

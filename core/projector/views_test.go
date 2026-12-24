@@ -38,7 +38,6 @@ func TestViewsHideBackendWrites(t *testing.T) {
 	assert.False(t, ok)
 
 	assert.Implements(t, (*memory.VersionReader)(nil), mem)
-	assert.Implements(t, (*profile.BlockScoreReader)(nil), voice)
 }
 
 func TestVoiceViewRefusesWrites(t *testing.T) {
@@ -47,7 +46,6 @@ func TestVoiceViewRefusesWrites(t *testing.T) {
 	ctx := t.Context()
 	require.ErrorIs(t, v.CreateProfileTag(ctx, &profile.ProfileTag{}), projector.ErrReadOnlyView)
 	require.ErrorIs(t, v.DeleteProfileTag(ctx, "docs", "live"), projector.ErrReadOnlyView)
-	require.ErrorIs(t, v.StoreScore(ctx, &profile.StoredScore{}), projector.ErrReadOnlyView)
 	require.ErrorIs(t, v.StoreCorrection(ctx, &profile.Correction{}), projector.ErrReadOnlyView)
 	require.ErrorIs(t, v.RecordRuleDecision(ctx, &profile.RuleDecision{}), projector.ErrReadOnlyView)
 }

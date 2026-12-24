@@ -244,12 +244,6 @@ type Store interface {
     ListProfileTags(ctx context.Context, profileID string) ([]*ProfileTag, error)
     DeleteProfileTag(ctx context.Context, profileID, tagName string) error
 
-    // Scores
-    StoreScore(ctx context.Context, score *StoredScore) error
-    GetScores(ctx context.Context, projectID string, locale model.LocaleID) ([]*StoredScore, error)
-    GetScoreTrends(ctx context.Context, projectID string, days int) ([]*ScoreTrend, error)
-    GetScoresByStream(ctx context.Context, projectID, stream string) ([]*StoredScore, error)
-
     // Corrections and the candidate rules derived from them
     StoreCorrection(ctx context.Context, correction *Correction) error
     GetSuggestedRules(ctx context.Context, scope string, minCount int) ([]*SuggestedRule, error)
@@ -261,9 +255,8 @@ type Store interface {
 }
 ```
 
-`StoredScore`, `ScoreTrend`, and the other unqualified types are declared in the
-`profile` package; `model.LocaleID` is the BCP-47 locale type from
-`github.com/neokapi/neokapi/core/model`.
+The unqualified types are declared in the `profile` package. The store keeps no
+scores: a caller that shows an average or a trend adds the scores up itself.
 
 The framework ships a SQLite backend (`voice/sqlite.go`) built on
 the shared `core/storage` migration system, with JSON columns for the complex
@@ -277,12 +270,12 @@ add a scope-partitioned PostgreSQL backend behind the same interface.
 import "github.com/neokapi/neokapi/core/profile"
 
 findings := []profile.VoiceFinding{
-    {Dimension: profile.DimensionVocabulary, Severity: profile.SeverityMajor,
+    {Category: string(profile.DimensionVocabulary), Fails: true,
         Message: "Forbidden term: leverage", Suggestion: "use"},
-    {Dimension: profile.DimensionTone, Severity: profile.SeverityMinor,
+    {Category: string(profile.DimensionTone),
         Message: "Tone is too formal for this profile"},
 }
-score := profile.CalculateScore(findings) // score.Overall = 94 (100 - 5 - 1)
+score := profile.CalculateScore(findings) // score.Overall = 74 (100 - 25 - 1)
 
 // ResolveProfile layers locale, then channel, then persona overrides on a base
 // profile

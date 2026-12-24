@@ -964,19 +964,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		return fmt.Errorf("set total blocks: %w", err)
 	}
 
-	// Lazily resolve the standing voice profile once for draft scoring
-	// (persistDraftVoiceScores), resolved only when a draft actually persists,
-	// so a job with nothing to score costs no extra store reads.
-	var voiceProfile *coreprofile.VoiceProfile
-	voiceProfileResolved := false
-	draftProfile := func() *coreprofile.VoiceProfile {
-		if !voiceProfileResolved {
-			voiceProfile = resolveJobVoiceProfile(ctx, deps, job)
-			voiceProfileResolved = true
-		}
-		return voiceProfile
-	}
-
 	// Reuse eligible exact and near-exact content-memory matches before AI
 	// translation, matching the built-in translate flow. Persist reused targets
 	// immediately and pass the remaining blocks to AI. memoryFilled records the
@@ -1003,10 +990,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 				emitLog(deps, job.StepID, "info",
 					fmt.Sprintf("Recycled %d block(s) from content memory (skipping AI)", memoryFilled),
 					map[string]string{"via_memory": strconv.Itoa(memoryFilled)})
-				// Score the recycled drafts against the standing voice profile
-				// (deterministic vocabulary check, zero AI) so the compliant
-				// rate covers content memory output too.
-				persistDraftVoiceScores(ctx, deps, job, draftProfile(), filled, tgtLocale)
 			}
 			// Rebuild the stored-block slice for the AI loop as the remainder,
 			// only genuinely-new segments cost credits. StoredBlock carries more
@@ -1289,10 +1272,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			recordDraftMarks(ctx, deps.ContentStore, job.ProjectID, jobStream, ledger, unitByBlockID,
 				withoutFailedDrafts(repeats.without(blocks, unitByBlockID, tgtLocale), translateTool.FailedDrafts()), tgtLocale)
 			checkRedraft.stillFailing(ctx, blocks)
-			// Score the AI drafts against the standing voice profile (deterministic
-			// vocabulary check, zero AI) so the dashboard's compliance rate is
-			// voice-informed for every drafted block.
-			persistDraftVoiceScores(ctx, deps, job, draftProfile(), blocks, tgtLocale)
 			// AI drafts do NOT enter the content memory. The corpus has one door
 			// in, wording a decision approved (PromoteDecisionsToMemory), so a
 			// guess can never be offered back as approved wording. Draft reuse

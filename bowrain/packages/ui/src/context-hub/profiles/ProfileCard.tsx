@@ -115,8 +115,8 @@ export function ProfileCard({ profile, conceptCount, onSelect, className }: Prof
             <span className="truncate text-muted-foreground">
               <span className="font-medium text-foreground">{profile.checks.score}</span> from{" "}
               <Plural count={profile.checks.scored_blocks}>
-                <One>{profile.checks.scored_blocks} checked block</One>
-                <Other>{profile.checks.scored_blocks} checked blocks</Other>
+                <One>{profile.checks.scored_blocks} checked translation</One>
+                <Other>{profile.checks.scored_blocks} checked translations</Other>
               </Plural>
               {profile.checks.findings > 0 && (
                 <span className="opacity-60">

@@ -8,8 +8,6 @@ import type {
   DimensionScore,
   VoiceComplianceScore,
   VoiceExample,
-  ScoreTrend,
-  StoredScore,
 } from "../../voice/types";
 
 // ---------------------------------------------------------------------------
@@ -228,72 +226,3 @@ export const poorScore: VoiceComplianceScore = {
   word_count: 2100,
   profile_id: "vp-1",
 };
-
-// ---------------------------------------------------------------------------
-// Trends
-// ---------------------------------------------------------------------------
-
-export const sampleTrends: ScoreTrend[] = [
-  { date: "2026-03-08", avg_score: 58, count: 12 },
-  { date: "2026-03-09", avg_score: 62, count: 15 },
-  { date: "2026-03-10", avg_score: 60, count: 10 },
-  { date: "2026-03-11", avg_score: 68, count: 18 },
-  { date: "2026-03-12", avg_score: 72, count: 20 },
-  { date: "2026-03-13", avg_score: 75, count: 14 },
-  { date: "2026-03-14", avg_score: 71, count: 16 },
-];
-
-// ---------------------------------------------------------------------------
-// Stored Scores (recent checks)
-// ---------------------------------------------------------------------------
-
-export const sampleStoredScores: StoredScore[] = [
-  {
-    id: "sc-1",
-    project_id: "proj-1",
-    stream: "main",
-    block_id: "blk-hero-title",
-    profile_id: "vp-1",
-    locale: "en-US",
-    score: 92,
-    dimensions: excellentDimensions,
-    findings: [],
-    checked_at: "2026-03-14T10:00:00Z",
-  },
-  {
-    id: "sc-2",
-    project_id: "proj-1",
-    stream: "main",
-    block_id: "blk-intro-paragraph",
-    profile_id: "vp-1",
-    locale: "en-US",
-    score: 65,
-    dimensions: sampleDimensions,
-    findings: [sampleFindings[0], sampleFindings[3]],
-    checked_at: "2026-03-14T09:45:00Z",
-  },
-  {
-    id: "sc-3",
-    project_id: "proj-1",
-    stream: "main",
-    block_id: "blk-cta-button",
-    profile_id: "vp-1",
-    locale: "fr-FR",
-    score: 88,
-    dimensions: excellentDimensions,
-    findings: [sampleFindings[1]],
-    checked_at: "2026-03-14T09:30:00Z",
-  },
-  {
-    id: "sc-4",
-    project_id: "proj-1",
-    stream: "main",
-    block_id: "blk-footer-legal",
-    profile_id: "vp-1",
-    locale: "en-US",
-    score: 35,
-    dimensions: poorDimensions,
-    findings: sampleFindings,
-    checked_at: "2026-03-14T09:15:00Z",
-  },
-];

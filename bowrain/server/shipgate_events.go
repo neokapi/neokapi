@@ -21,9 +21,14 @@ const shipGatesOnPushGroup = "ship-gates-on-push"
 // landed push. It drops the project's cached dashboard and announces the gates
 // whose result the write changed. Reads derive ship states and never announce,
 // so a gate event follows the change that moved the gate, whoever reads next.
+//
+// A pass some minutes later records what the voice scores add up to by then.
 func (s *Server) shipInputsChanged(ctx context.Context, workspaceID, projectID, stream string) {
 	s.invalidateDashboardCache(workspaceID, projectID)
 	s.announceShipGatesForProject(context.WithoutCancel(ctx), projectID, stream)
+	if s.shipJudge != nil {
+		s.shipJudge.later(projectID, runStream(stream), shipJudgeAfterEdit)
+	}
 }
 
 // subscribeShipGatesOnPush announces the gates a landed push changed. The worker

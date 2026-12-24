@@ -25,7 +25,7 @@ import (
 // terminology of each verdict counted meanwhile: what a language ships as does
 // not wait for the scores. Raise it when the scoring's answer can change for
 // unchanged content. A verdict no scoring took part in holds 0.
-const ShipVoiceScoring = 1
+const ShipVoiceScoring = 2
 
 // ShipGateRef names one (block, locale) pair.
 type ShipGateRef struct {
@@ -62,6 +62,10 @@ type ShipGateVerdict struct {
 	// Voice is the pair's standing against the bar of the voice in force where
 	// the block sits.
 	Voice VoiceCompliance
+	// VoiceScore is the score behind that standing, as the tally of one
+	// translation, for the averages (VoiceTallyStore). It holds no text where
+	// Voice says that nothing was scored.
+	VoiceScore VoiceTally
 }
 
 // ShipGateCounts is one scope's tally of verdicts. A scope is a
@@ -88,6 +92,10 @@ type ShipGateCounts struct {
 	// Where a voice governs the scope they are not checked; elsewhere they owe
 	// no score.
 	VoicePending int
+	// FailingUnscored counts blocks that fail the gate and have no voice
+	// standing yet. It changes nothing they count for, and the averages of the
+	// voice wait for their scores.
+	FailingUnscored int
 	// NotJudged counts translated blocks with no verdict that holds: nothing has
 	// judged their present words under the present governance yet.
 	NotJudged int
@@ -101,12 +109,13 @@ func (c *ShipGateCounts) Add(o ShipGateCounts) {
 	c.TermsNotChecked += o.TermsNotChecked
 	c.NotChecked += o.NotChecked
 	c.VoicePending += o.VoicePending
+	c.FailingUnscored += o.FailingUnscored
 	c.NotJudged += o.NotJudged
 }
 
 // Pending is how many pairs are left to judge, whole or for their voice
 // standing alone.
-func (c ShipGateCounts) Pending() int { return c.NotJudged + c.VoicePending }
+func (c ShipGateCounts) Pending() int { return c.NotJudged + c.VoicePending + c.FailingUnscored }
 
 // ShipGateQuery scopes a read of stored verdicts.
 type ShipGateQuery struct {

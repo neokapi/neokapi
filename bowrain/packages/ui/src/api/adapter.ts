@@ -168,7 +168,7 @@ import type {
 } from "../types/api";
 import type {
   VoiceProfile,
-  StoredScore,
+  VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
   UpdateVoiceProfileRequest,
@@ -1185,12 +1185,12 @@ export interface ApiAdapter {
   updateVoiceProfile(workspaceSlug: string, data: UpdateVoiceProfileRequest): Promise<VoiceProfile>;
   /** Deletes a profile at the revision the caller read; the server refuses a stale one. */
   deleteVoiceProfile(workspaceSlug: string, profileId: string, baseRevision: string): Promise<void>;
-  getVoiceScores(workspaceSlug: string, projectId: string): Promise<StoredScore[]>;
-  getVoiceTrends(workspaceSlug: string, projectId: string): Promise<ScoreTrend[]>;
+  getVoiceSummary(workspaceSlug: string, projectId: string, stream?: string): Promise<VoiceSummary>;
+  getVoiceTrends(workspaceSlug: string, projectId: string, stream?: string): Promise<ScoreTrend[]>;
   /**
    * Workspace-wide voice compliance rollup: one row per project (effective
    * profile, latest score, per-dimension breakdown, trend, drift, last
-   * activity), aggregated from stored scores. Paginated for large workspaces.
+   * activity), as last recorded. Paginated for large workspaces.
    */
   getVoiceRollup(workspaceSlug: string, opts?: VoiceRollupOptions): Promise<VoiceRollup>;
   // Correction-learning loop (AD-019)
@@ -1224,7 +1224,7 @@ export interface ApiAdapter {
   getVoiceDrift(
     workspaceSlug: string,
     projectId: string,
-    opts?: { recentDays?: number; minScore?: number; dropPoints?: number },
+    opts?: { stream?: string; recentDays?: number; minScore?: number; dropPoints?: number },
   ): Promise<DriftResult>;
   /**
    * The workspace's governance profiles: every point its content occupies in

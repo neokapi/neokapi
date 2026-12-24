@@ -1200,6 +1200,8 @@ ship_verdicts.terms text NOT NULL DEFAULT ''::text
 ship_verdicts.updated_at timestamp with time zone NOT NULL DEFAULT now()
 ship_verdicts.voice text NOT NULL DEFAULT ''::text
 ship_verdicts.voice_at timestamp with time zone NULL
+ship_verdicts.voice_lost jsonb NULL
+ship_verdicts.voice_score integer NULL
 ship_verdicts.voice_scoring integer NOT NULL DEFAULT 0
 sod_settings.mode text NOT NULL DEFAULT 'warn'::text
 sod_settings.updated_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1606,6 +1608,16 @@ voice_corrections.id text NOT NULL
 voice_corrections.original_text text NOT NULL
 voice_corrections.profile_id text NOT NULL
 voice_corrections.workspace_id text NOT NULL
+voice_days.counted_at timestamp with time zone NOT NULL DEFAULT now()
+voice_days.day date NOT NULL
+voice_days.locale text NOT NULL
+voice_days.lost jsonb NOT NULL DEFAULT '{}'::jsonb
+voice_days.profile_id text NOT NULL
+voice_days.project_id text NOT NULL
+voice_days.score bigint NOT NULL
+voice_days.stream text NOT NULL
+voice_days.texts integer NOT NULL
+voice_days.waiting integer NOT NULL
 voice_profile_renames.new_id text NOT NULL
 voice_profile_renames.old_id text NOT NULL
 voice_profile_renames.renamed_at timestamp with time zone NOT NULL DEFAULT now()
@@ -2025,6 +2037,8 @@ version_blocks version_blocks_version_id_fkey FOREIGN KEY (version_id) REFERENCE
 versions versions_pkey PRIMARY KEY (id)
 versions versions_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 voice_corrections voice_corrections_pkey PRIMARY KEY (id)
+voice_days voice_days_pkey PRIMARY KEY (project_id, stream, day, locale, profile_id)
+voice_days voice_days_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 voice_profile_renames voice_profile_renames_pkey PRIMARY KEY (workspace_id, old_id)
 voice_profile_tags voice_profile_tags_pkey PRIMARY KEY (workspace_id, profile_id, name)
 voice_profile_versions voice_profile_versions_pkey PRIMARY KEY (workspace_id, profile_id, version)
@@ -2514,6 +2528,7 @@ CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
 CREATE UNIQUE INDEX version_blocks_pkey ON public.version_blocks USING btree (version_id, block_id)
 CREATE UNIQUE INDEX versions_pkey ON public.versions USING btree (id)
 CREATE UNIQUE INDEX voice_corrections_pkey ON public.voice_corrections USING btree (id)
+CREATE UNIQUE INDEX voice_days_pkey ON public.voice_days USING btree (project_id, stream, day, locale, profile_id)
 CREATE UNIQUE INDEX voice_profile_renames_pkey ON public.voice_profile_renames USING btree (workspace_id, old_id)
 CREATE UNIQUE INDEX voice_profile_tags_pkey ON public.voice_profile_tags USING btree (workspace_id, profile_id, name)
 CREATE UNIQUE INDEX voice_profile_versions_pkey ON public.voice_profile_versions USING btree (workspace_id, profile_id, version)

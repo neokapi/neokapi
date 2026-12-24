@@ -86,6 +86,7 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 			count(*) FILTER (WHERE clean AND NOT (voice_held AND voice = $9)
 				AND (terms_unchecked OR (voice_held AND voice = $10))),
 			count(*) FILTER (WHERE clean AND NOT terms_unchecked AND NOT voice_held),
+			count(*) FILTER (WHERE judged AND NOT clean AND NOT voice_held),
 			count(*) FILTER (WHERE NOT judged)
 		FROM held
 		GROUP BY collection_id, locale`
@@ -99,7 +100,7 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 	for rows.Next() {
 		var cid, loc string
 		var c platstore.ShipGateCounts
-		if err := rows.Scan(&cid, &loc, &c.Failing, &c.Clean, &c.CleanBelowBar, &c.TermsNotChecked, &c.NotChecked, &c.VoicePending, &c.NotJudged); err != nil {
+		if err := rows.Scan(&cid, &loc, &c.Failing, &c.Clean, &c.CleanBelowBar, &c.TermsNotChecked, &c.NotChecked, &c.VoicePending, &c.FailingUnscored, &c.NotJudged); err != nil {
 			return out, fmt.Errorf("scan ship verdict rollup: %w", err)
 		}
 		out.Put(cid, loc, c)
@@ -108,16 +109,14 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 }
 
 // StaleShipGate implements platstore.ShipVerdictStore: the pairs with no
-// verdict that holds, or whose verdict passes the gate and has no voice
-// standing yet. A verdict that fails the gate waits for no standing, because
-// none could change what it counts for.
+// verdict that holds, or whose verdict has no voice standing yet.
 func (s *PostgresStore) StaleShipGate(ctx context.Context, q platstore.ShipGateQuery, after platstore.ShipGateRef, limit int) ([]platstore.ShipGateStale, error) {
 	if len(q.Locales) == 0 || limit <= 0 {
 		return nil, nil
 	}
 	const staleSQL = `
 		SELECT t.block_id, t.locale, ` + pgShipBasis + shipGatePairs + shipGateScope + `
-			AND (v.block_id IS NULL OR (NOT v.fails AND NOT ` + pgShipVoiceHeld + `))
+			AND (v.block_id IS NULL OR NOT ` + pgShipVoiceHeld + `)
 			AND (t.block_id, t.locale) > ($8, $9)
 		ORDER BY t.block_id, t.locale
 		LIMIT $10`
@@ -144,6 +143,9 @@ func (s *PostgresStore) StaleShipGate(ctx context.Context, q platstore.ShipGateQ
 // was computing is therefore not recorded at all, and the next pass recomputes
 // it — the one outcome that cannot leave a verdict claiming to have judged
 // content it never saw.
+//
+// The rows are locked in one order, so two passes over the same pairs never
+// wait for each other.
 func (s *PostgresStore) PutShipGateVerdicts(ctx context.Context, projectID, stream string, verdicts []platstore.ShipGateVerdict) (int, error) {
 	if len(verdicts) == 0 {
 		return 0, nil
@@ -157,6 +159,8 @@ func (s *PostgresStore) PutShipGateVerdicts(ctx context.Context, projectID, stre
 	fails := make([]bool, 0, len(verdicts))
 	termVerdicts := make([]string, 0, len(verdicts))
 	voices := make([]string, 0, len(verdicts))
+	scores := make([]*int, 0, len(verdicts))
+	lost := make([]*string, 0, len(verdicts))
 	for _, v := range verdicts {
 		blockIDs = append(blockIDs, v.BlockID)
 		locales = append(locales, v.Locale)
@@ -165,26 +169,33 @@ func (s *PostgresStore) PutShipGateVerdicts(ctx context.Context, projectID, stre
 		fails = append(fails, v.Fails)
 		termVerdicts = append(termVerdicts, string(v.Terms))
 		voices = append(voices, string(v.Voice))
+		score, l, err := voiceScoreColumns(v.VoiceScore)
+		if err != nil {
+			return 0, fmt.Errorf("store ship verdicts: %w", err)
+		}
+		scores, lost = append(scores, score), append(lost, l)
 	}
 
 	const upsertSQL = `
 		INSERT INTO ship_verdicts (project_id, stream, block_id, locale, gate, basis, fails, terms,
-			voice, voice_scoring, updated_at, voice_at)
-		SELECT $1, $2, p.block_id, p.locale, p.gate, p.basis, p.fails, p.terms, p.voice, $10, NOW(), NOW()
-		FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::bool[], $8::text[], $9::text[])
-			AS p(block_id, locale, gate, basis, fails, terms, voice)
+			voice, voice_score, voice_lost, voice_scoring, updated_at, voice_at)
+		SELECT $1, $2, p.block_id, p.locale, p.gate, p.basis, p.fails, p.terms, p.voice, p.voice_score, p.voice_lost::jsonb, $12, NOW(), NOW()
+		FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::bool[], $8::text[], $9::text[], $10::int[], $11::text[])
+			AS p(block_id, locale, gate, basis, fails, terms, voice, voice_score, voice_lost)
 		JOIN blocks b ON b.project_id = $1 AND b.stream = $2 AND b.id = p.block_id
 		JOIN translations t ON t.project_id = $1 AND t.stream = $2
 			AND t.block_id = p.block_id AND t.locale = p.locale
 		WHERE ` + pgShipBasis + ` = p.basis
+		ORDER BY p.block_id, p.locale
 		ON CONFLICT (project_id, stream, block_id, locale) DO UPDATE
 		SET gate = EXCLUDED.gate, basis = EXCLUDED.basis,
 			fails = EXCLUDED.fails, terms = EXCLUDED.terms,
 			voice = EXCLUDED.voice, voice_scoring = EXCLUDED.voice_scoring,
+			voice_score = EXCLUDED.voice_score, voice_lost = EXCLUDED.voice_lost,
 			updated_at = EXCLUDED.updated_at, voice_at = EXCLUDED.voice_at`
 
 	res, err := s.db.ExecContext(ctx, upsertSQL,
-		projectID, stream, blockIDs, locales, gates, bases, fails, termVerdicts, voices, platstore.ShipVoiceScoring)
+		projectID, stream, blockIDs, locales, gates, bases, fails, termVerdicts, voices, scores, lost, platstore.ShipVoiceScoring)
 	if err != nil {
 		return 0, fmt.Errorf("store ship verdicts: %w", err)
 	}

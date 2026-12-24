@@ -593,6 +593,11 @@
         "rejections by a reviewer, the draft mark of a rejected translation somebody has written since, and blocks by item and unit"
       ]
     },
+    "116": {
+      "description": "the voice's averages are counted from the ship verdicts, one state per day",
+      "identity": "6318dd799472bea2538aa973b1e3ccfb",
+      "names": ["the voice's averages are counted from the ship verdicts, one state per day"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

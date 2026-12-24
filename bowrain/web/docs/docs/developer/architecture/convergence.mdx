@@ -85,6 +85,10 @@ again.
   be read, Bowrain stores no verdict and says the state is unavailable. When
   the voice bound to a place is gone or can't be used, its translations have no
   result, and the language doesn't ship until a usable voice is bound.
+- **An average counts the translations the project holds now.** A verdict keeps
+  the voice score of the words it judged, and the voice averages add those
+  scores up. The state each day ends with is kept, one per day. A day that ended
+  with translations still waiting is not compared with the others.
 - **The public manifest is steady while verdicts are made.** A language that
   waits for verdicts and for nothing else keeps its last finished entry for at
   most a day. After that it is withheld. A language with a known failure is
