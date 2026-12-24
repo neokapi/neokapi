@@ -8,6 +8,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/safehttp"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/venue"
@@ -75,8 +76,8 @@ func collectionConnected(coll *store.Collection) bool {
 }
 
 // projectSourceConnector returns the first source connector (forge/git/file)
-// bound to the project, if any — signal #1, the authoritative "this project's
-// source is synced from a repository" query. The binding is the connector
+// bound to the project, if any. It is signal #1, the authoritative "this
+// project's source is synced from a repository" query. The binding is the connector
 // config's project_id (set by the forge bind + GitHub-App setup and by the
 // generic connector bind), exactly as the forge delivery path enumerates it.
 //
@@ -155,16 +156,16 @@ func (s *Server) annotateProjectOrigin(ctx context.Context, workspaceID string, 
 }
 
 // guardSourceMutation refuses a SOURCE-content mutation (file upload, item
-// delete, direct source-text edit) when the target is connector-sourced —
+// delete, direct source-text edit) when the target is connector-sourced:
 // either the whole project is bound to a source connector (signal #1) or the
-// specific collection is connector-backed (signal #2). Review/approve, target
-// edits and configuration are never routed through here — only source content
-// is gated.
+// specific collection is connector-backed (signal #2). Only source content is
+// gated. Review/approve, target edits and configuration are never routed
+// through here.
 //
 // refused reports that the request has been answered with a 409 and the caller
 // must return immediately. The refusal cannot be carried by err alone: writing
 // the response is what c.JSON reports on, and it returns nil when the write
-// succeeds — a caller keyed on err would refuse in the response and mutate
+// succeeds. A caller keyed on err would refuse in the response and mutate
 // anyway.
 func (s *Server) guardSourceMutation(c *echo.Context, projectID string, coll *store.Collection) (refused bool, err error) {
 	ctx := c.Request().Context()
@@ -197,9 +198,10 @@ func sourceSyncedMessage(srcConn bstore.ConnectorConfig, projectSourced bool, co
 }
 
 // connectorLabel renders a human label for a source connector: the repository
-// for a forge, else its name, else its type.
+// for a forge, else its name, else its type. Every member reads it, so the
+// repository's address is given up to its path.
 func connectorLabel(cfg bstore.ConnectorConfig) string {
-	if repo := cfg.Config["repo"]; repo != "" {
+	if repo := safehttp.LogAddress(cfg.Config["repo"]); repo != "" {
 		return repo
 	}
 	if cfg.Name != "" {

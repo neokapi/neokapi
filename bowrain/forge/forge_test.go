@@ -45,6 +45,22 @@ func TestParseRepo(t *testing.T) {
 	require.Error(t, err)
 }
 
+// A refused repository is named without its credential and its query.
+func TestRepoRefusals_NameNoCredential(t *testing.T) {
+	app := &GitHubApp{webHost: "github.com"}
+	for _, address := range []string{
+		"https://user:secret@github.com/acme/site.git?token=secret",
+		"https://user:secret@other.example.com/acme/site.git",
+		"https://user:secret@github.com/?token=secret",
+		"ssh://user:secret@github.com/acme/site.git",
+		"https://user:sec/ret-secret@github.com/acme/site.git",
+	} {
+		_, err := app.AppRepo(address)
+		require.Error(t, err, address)
+		assert.NotContains(t, err.Error(), "secret", address)
+	}
+}
+
 func TestGitHubEnsureDeliveryPR_CreatesWhenNoneOpen(t *testing.T) {
 	var createdBody map[string]any
 	var labeled bool

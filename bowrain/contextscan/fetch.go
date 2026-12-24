@@ -46,7 +46,7 @@ type fetcher struct {
 }
 
 // newFetcher builds the fetcher FetchURL uses. Extra options are the test
-// seams (lookup, dial, TLS roots) — production passes none.
+// seams (lookup, dial, TLS roots); production passes none.
 func newFetcher(opts ...safehttp.Option) *fetcher {
 	base := []safehttp.Option{
 		safehttp.WithSchemes("https"),
@@ -86,7 +86,7 @@ func (f *fetcher) fetch(ctx context.Context, rawURL string) (string, error) {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("contextscan: fetch %s: %w", u.Host, err)
+		return "", fmt.Errorf("contextscan: fetch %s: %w", u.Host, safehttp.WithoutAddress(err))
 	}
 	defer resp.Body.Close()
 
