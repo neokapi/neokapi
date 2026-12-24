@@ -2751,13 +2751,25 @@ type MediaReplacementSetter interface {
 // targetMatchKey computes a stable key for matching a pulled translation to a
 // locally re-parsed source block. Server-assigned block IDs are not preserved
 // across push/pull, so matching on b.ID fails (translations would never land).
-// Keyed catalogs (JSON, YAML, .strings, …) carry a stable block name; nameless
-// prose blocks fall back to source-text identity.
-func targetMatchKey(name, sourceText string) string {
+// Keyed catalogs (JSON, YAML, .strings, …) carry a stable block name. A block
+// with no name is known by its source, inline codes included: two texts with
+// the same words and other links are two texts.
+func targetMatchKey(name string, source func() []model.Run) string {
 	if name != "" {
-		return "n:" + name
+		return namedMatch + name
 	}
-	return "s:" + sourceText
+	return "s:" + runsKey(source())
+}
+
+// namedMatch starts the match key of a block with a name.
+const namedMatch = "n:"
+
+// localMatchKey is the match key of a block this checkout reads.
+func localMatchKey(b *model.Block) string { return targetMatchKey(b.Name, b.SourceRuns) }
+
+// syncMatchKey is the match key of a block the server sent.
+func syncMatchKey(sb apiclient.SyncBlock) string {
+	return targetMatchKey(sb.Name, func() []model.Run { return apiclient.SyncBlockToBlock(sb).SourceRuns() })
 }
 
 // listMediaVariants reads the variants of an item's assets, once.

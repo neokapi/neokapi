@@ -138,7 +138,7 @@ func readLastKnownFile(path string) (*lastKnownFile, error) {
 type lastKnownKey struct{ item, match string }
 
 func lastKnownKeyOf(b apiclient.SyncBlock) lastKnownKey {
-	return lastKnownKey{item: b.ItemName, match: targetMatchKey(b.Name, b.SourceText)}
+	return lastKnownKey{item: b.ItemName, match: syncMatchKey(b)}
 }
 
 // recordLastKnown merges the blocks a pull brought into the last known file
@@ -178,10 +178,15 @@ func recordLastKnown(path string, owner lastKnownOwner, pulled []apiclient.SyncB
 		}
 		lk.Blocks[i] = b
 	}
-	slices.SortStableFunc(lk.Blocks, func(a, b apiclient.SyncBlock) int {
-		ka, kb := lastKnownKeyOf(a), lastKnownKeyOf(b)
-		return cmp.Or(cmp.Compare(ka.item, kb.item), cmp.Compare(ka.match, kb.match))
+	// Each key stands for one block now, and at its index.
+	order := slices.SortedFunc(maps.Keys(byKey), func(a, b lastKnownKey) int {
+		return cmp.Or(cmp.Compare(a.item, b.item), cmp.Compare(a.match, b.match))
 	})
+	sorted := make([]apiclient.SyncBlock, len(order))
+	for i, k := range order {
+		sorted[i] = lk.Blocks[byKey[k]]
+	}
+	lk.Blocks = sorted
 	lk.Version, lk.Owner, lk.Saved = lastKnownVersion, owner, now.UTC()
 
 	dir, err := openDirRoot(filepath.Dir(path))

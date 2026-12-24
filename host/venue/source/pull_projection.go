@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/format"
@@ -70,14 +71,22 @@ func (p projection) leave(file string, why leftAsItIs) []refusedEdition {
 // name is what the pull calls the text with a match key.
 func (p projection) name(match string) string { return cmp.Or(p.gate.blocks[match], match) }
 
-// projectedText is what a projection writes for one text of the source.
+// projectedText is what a projection writes for one text of the source. Texts
+// that share a match key (a key a JSON file holds twice) and differ in their
+// source are texts of their own.
 type projectedText struct {
+	match string
+	// own says that the served block with the match key is this text
+	// (pullGateFor.find).
+	own bool
 	// source is the text as this checkout reads it, and runs the translation
 	// to write for it, nil where the file gets the source.
 	source, runs []model.Run
-	// sent says that this pull brought runs, held that the gate held back the
-	// translation the server has, and kept that runs is what the file holds.
-	sent, held, kept bool
+	// hold is why the gate held back the translation the server has. sent
+	// says that this pull brought runs, and kept that runs is what the file
+	// holds.
+	hold       *gateHold
+	sent, kept bool
 }
 
 // written is what the file gets for the text.
@@ -88,6 +97,73 @@ func (t *projectedText) written() []model.Run {
 	return t.source
 }
 
+// projectedKey is a text of a projection: its match key and its source
+// (runsKey).
+type projectedKey struct{ match, source string }
+
+// projectedTexts are the texts of a projection, in the order the source holds
+// them.
+type projectedTexts struct {
+	all   []*projectedText
+	byKey map[projectedKey]*projectedText
+	// places counts the blocks of the source with a match key.
+	places map[string]int
+}
+
+// give returns the translation p writes for the block b of the source, nil for
+// a text that keeps its source. The gate measures it against that block, once.
+func (x *projectedTexts) give(p projection, b *model.Block) []model.Run {
+	match, own := p.gate.find(b)
+	key := projectedKey{match, runsKey(b.SourceRuns())}
+	if t, seen := x.byKey[key]; seen {
+		return t.runs
+	}
+	t := &projectedText{match: match, own: own, source: b.SourceRuns()}
+	if target, known := p.targets[match]; known {
+		_, brought := p.brought[match]
+		t.runs, t.hold = p.gate.admit(match, b, target)
+		t.sent = brought && t.hold == nil
+	}
+	x.byKey[key], x.all = t, append(x.all, t)
+	return t.runs
+}
+
+// settle ends the first read of the source: it records each translation this
+// pull brought and the gate held back, once. A text that is near a served block
+// another text is (pullGateFor.find) has no translation on the server, and
+// nothing of it is held.
+func (x *projectedTexts) settle(p projection) {
+	owned, told := map[string]bool{}, map[string]bool{}
+	for _, t := range x.all {
+		owned[t.match] = owned[t.match] || t.own
+	}
+	for _, t := range x.all {
+		if t.hold != nil && !t.own && owned[t.match] {
+			t.hold = nil
+		}
+		if _, brought := p.brought[t.match]; brought && t.hold != nil && !told[t.match] {
+			told[t.match] = true
+			p.gate.hold(t.match, t.hold)
+		}
+	}
+}
+
+// readsBack reports whether a file that names its texts says which one t is: t
+// has a name, and no other text of the source has it.
+func (x *projectedTexts) readsBack(t *projectedText) bool {
+	return strings.HasPrefix(t.match, namedMatch) && x.places[t.match] == 1
+}
+
+// names are what the pull calls the texts of texts, each once, in order.
+func (p projection) names(texts []*projectedText) []string {
+	var out []string
+	for _, t := range texts {
+		out = append(out, p.name(t.match))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // pullProjection writes p and reports whether the file changed. A text whose
 // translation this pull did not bring, or holds back, keeps what the file
 // holds for it. Where that cannot be told, because the format cannot be read
@@ -95,26 +171,14 @@ func (t *projectedText) written() []model.Run {
 // last known translations. It stays as it is, with a leftAsItIs error, when
 // one of those is held back, and when the file itself does not read.
 func (c *Connector) pullProjection(ctx context.Context, p projection) (bool, error) {
-	texts := map[string]*projectedText{}
+	texts := &projectedTexts{byKey: map[projectedKey]*projectedText{}, places: map[string]int{}}
+	first := true
 	give := func(b *model.Block) []model.Run {
-		match := targetMatchKey(b.Name, b.SourceText())
-		t, seen := texts[match]
-		if !seen {
-			t = &projectedText{source: b.SourceRuns()}
-			texts[match] = t
-			if target, known := p.targets[match]; known {
-				// The gate measures each translation against the block read
-				// here, and the block keeps its source when the gate holds the
-				// translation back.
-				runs, hold := p.gate.admit(match, b, target)
-				_, sent := p.brought[match]
-				t.runs, t.sent, t.held = runs, sent && hold == nil, hold != nil
-				if sent && hold != nil {
-					p.gate.hold(match, hold)
-				}
-			}
+		if first {
+			match, _ := p.gate.find(b)
+			texts.places[match]++
 		}
-		return t.runs
+		return texts.give(p, b)
 	}
 
 	// The translated file commits through the file home a flow commits
@@ -132,6 +196,8 @@ func (c *Connector) pullProjection(ctx context.Context, p projection) (bool, err
 	if err := c.renderProjection(ctx, p, give, &made); err != nil {
 		return false, err
 	}
+	first = false
+	texts.settle(p)
 	file, err := readInRoot(c.project.Root, p.out)
 	switch {
 	case errors.Is(err, fs.ErrNotExist) && !escapes(err):
@@ -175,27 +241,28 @@ func (c *Connector) pullProjection(ctx context.Context, p projection) (bool, err
 // the projection as it stands, holds for it. made is the projection as it
 // would be written without them. It reports whether a text changed.
 //
-// A text is found in the file by its name. The name counts only where made,
-// read back, holds under it what was written for the text, which says that
-// the format keeps the name and the text both.
-func (c *Connector) keepProjected(ctx context.Context, p projection, texts map[string]*projectedText, made, file []byte) (bool, error) {
-	open := false
-	var held []string
-	for match, t := range texts {
-		open = open || !t.sent
-		if t.held {
-			held = append(held, p.name(match))
+// A text is found in the file by its name, which has to stand once in the
+// source and once in the file. The name counts only where made, read back,
+// holds under it what was written for the text, which says that the format
+// keeps the name and the text both.
+func (c *Connector) keepProjected(ctx context.Context, p projection, texts *projectedTexts, made, file []byte) (bool, error) {
+	var open, held []*projectedText
+	for _, t := range texts.all {
+		if !t.sent {
+			open = append(open, t)
+		}
+		if t.hold != nil {
+			held = append(held, t)
 		}
 	}
-	if !open {
+	if len(open) == 0 {
 		return false, nil
 	}
-	slices.Sort(held)
 	fresh, err := c.readProjected(ctx, p, made)
 	if err != nil {
 		// The format cannot be read, as a compiled catalog cannot.
 		if len(held) > 0 {
-			return false, mayHold(held)
+			return false, mayHold(p.names(held))
 		}
 		return false, nil
 	}
@@ -204,39 +271,38 @@ func (c *Connector) keepProjected(ctx context.Context, p projection, texts map[s
 		return false, leftAsItIs("it cannot be read: " + termtext.Error(err))
 	}
 	kept := false
-	for _, match := range slices.Sorted(maps.Keys(texts)) {
-		t := texts[match]
-		if t.sent {
-			continue
-		}
-		now, ok := fresh[match]
-		if !ok || !sameProjected(now, t.written()) {
-			if t.held {
-				return false, mayHold(held)
+	var untold []*projectedText
+	for _, t := range open {
+		now, is := fresh[t.match]
+		if !texts.readsBack(t) || !is || now.twice || !sameProjected(now.runs, t.written()) || was[t.match].twice {
+			if t.hold != nil {
+				untold = append(untold, t)
 			}
 			continue
 		}
-		holds, ok := was[match]
-		if !ok || !hasText(holds) || sameProjected(holds, t.source) || sameProjected(holds, t.written()) {
+		holds := was[t.match].runs
+		if !hasText(holds) || sameProjected(holds, t.source) || sameProjected(holds, t.written()) {
 			continue
 		}
 		t.runs, t.kept, kept = holds, true, true
+	}
+	if len(untold) > 0 {
+		return false, mayHold(p.names(untold))
 	}
 	return kept, nil
 }
 
 // lostProjected names the texts made, read back, holds something else for than
 // what was kept of the file. The writer could not write those as they were.
-func (c *Connector) lostProjected(ctx context.Context, p projection, texts map[string]*projectedText, made []byte) []string {
+func (c *Connector) lostProjected(ctx context.Context, p projection, texts *projectedTexts, made []byte) []string {
 	read, err := c.readProjected(ctx, p, made)
-	var lost []string
-	for match, t := range texts {
-		if t.kept && (err != nil || !sameProjected(read[match], t.runs)) {
-			lost = append(lost, p.name(match))
+	var lost []*projectedText
+	for _, t := range texts.all {
+		if t.kept && (err != nil || read[t.match].twice || !sameProjected(read[t.match].runs, t.runs)) {
+			lost = append(lost, t)
 		}
 	}
-	slices.Sort(lost)
-	return lost
+	return p.names(lost)
 }
 
 // sameProjected reports whether two texts are written the same, their inline
@@ -245,10 +311,17 @@ func sameProjected(a, b []model.Run) bool {
 	return model.RenderRunsWithData(a) == model.RenderRunsWithData(b)
 }
 
+// namedText is what a file holds under one name. twice says that the name
+// stands there more than once, so it does not say which text is meant.
+type namedText struct {
+	runs  []model.Run
+	twice bool
+}
+
 // readProjected reads data, a file of the format p is written in, and returns
 // what it holds for each named text, by match key: the translation in a file
 // that holds both languages, and the text itself in any other.
-func (c *Connector) readProjected(ctx context.Context, p projection, data []byte) (map[string][]model.Run, error) {
+func (c *Connector) readProjected(ctx context.Context, p projection, data []byte) (map[string]namedText, error) {
 	name := string(c.formatReg.WriterFormatFor(registry.FormatID(p.format), p.out))
 	reader, err := c.formatReg.NewReader(registry.FormatID(name))
 	if err != nil {
@@ -263,7 +336,7 @@ func (c *Connector) readProjected(ctx context.Context, p projection, data []byte
 	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		return nil, err
 	}
-	out := map[string][]model.Run{}
+	out := map[string]namedText{}
 	var readErr error
 	for pr := range reader.Read(ctx) {
 		if pr.Error != nil {
@@ -278,7 +351,9 @@ func (c *Connector) readProjected(ctx context.Context, p projection, data []byte
 		if e, ok := b.TargetEdition(model.LocaleID(p.locale)); ok && hasText(e.Runs) {
 			runs = e.Runs
 		}
-		out[targetMatchKey(b.Name, "")] = runs
+		match := localMatchKey(b)
+		_, twice := out[match]
+		out[match] = namedText{runs: runs, twice: twice}
 	}
 	return out, readErr
 }
@@ -410,14 +485,14 @@ func projectedBlocks(known *lastKnownFile, itemName, locale string, sent []apicl
 	}
 	byMatch := make(map[string]apiclient.SyncBlock, len(sent))
 	for _, sb := range sent {
-		byMatch[targetMatchKey(sb.Name, sb.SourceText)] = sb
+		byMatch[syncMatchKey(sb)] = sb
 	}
 	var out []apiclient.SyncBlock
 	for _, sb := range known.Blocks {
 		if sb.ItemName != itemName || len(sb.Targets[locale]) == 0 {
 			continue
 		}
-		now, ok := byMatch[targetMatchKey(sb.Name, sb.SourceText)]
+		now, ok := byMatch[syncMatchKey(sb)]
 		if ok && (len(now.Targets[locale]) > 0 ||
 			runsKey(apiclient.SyncBlockToBlock(now).SourceRuns()) != runsKey(apiclient.SyncBlockToBlock(sb).SourceRuns())) {
 			continue

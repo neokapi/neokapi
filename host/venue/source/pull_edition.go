@@ -46,7 +46,7 @@ func pulledTargets(blocks []apiclient.SyncBlock, locale string) map[string][]mod
 		if !ok || !hasText(t.Runs) {
 			continue
 		}
-		out[targetMatchKey(sb.Name, sb.SourceText)] = t.Runs
+		out[syncMatchKey(sb)] = t.Runs
 	}
 	return out
 }
@@ -91,11 +91,11 @@ func pulledBases(blocks []apiclient.SyncBlock, locale string, records []venue.Un
 		}
 		if d, ok := byUnit[unitAt{sb.ItemName, unit, locale}]; ok && d.Basis != "" &&
 			d.Revision == model.RunsRevision(model.Variant(model.LocaleID(locale)), t.Runs) {
-			out[targetMatchKey(sb.Name, sb.SourceText)] = pulledBasis(d.Basis)
+			out[syncMatchKey(sb)] = pulledBasis(d.Basis)
 			continue
 		}
 		if t.Derived != nil && t.Derived.Rev != "" && derivedFromSource(b, t.Derived.From) {
-			out[targetMatchKey(sb.Name, sb.SourceText)] = pulledBasis(t.Derived.Rev)
+			out[syncMatchKey(sb)] = pulledBasis(t.Derived.Rev)
 		}
 	}
 	if len(out) == 0 {
@@ -135,7 +135,7 @@ func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBl
 	items := map[string]bool{}
 	for _, sb := range blocks {
 		if _, ok := sb.Targets[locale]; ok {
-			served[targetMatchKey(sb.Name, sb.SourceText)] = sb
+			served[syncMatchKey(sb)] = sb
 			items[sb.ItemName] = true
 		}
 	}
@@ -406,13 +406,19 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 	// A translation the pull gate holds back is never sent, so the block
 	// keeps what the file holds for it.
 	var refused []refusedEdition
+	found, near := map[string]bool{}, []refusedEdition(nil)
 	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: itemName, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
-		match := targetMatchKey(b.Name, b.SourceText())
+		match, own := gate.find(b)
 		runs, ok := targets[match]
 		if !ok {
 			return nil
 		}
 		runs, hold := gate.admit(match, b, runs)
+		if !own {
+			near = append(near, refusedEdition{match: match, block: r.Ref.Block, hold: hold})
+			return nil
+		}
+		found[match] = true
 		if hold != nil {
 			refused = append(refused, refusedEdition{match: match, block: r.Ref.Block, hold: hold})
 			return nil
@@ -431,6 +437,11 @@ func (c *Connector) pullEdition(ctx context.Context, services *pullServices, ite
 	})
 	if err != nil {
 		return false, nil, err
+	}
+	for _, r := range near {
+		if r.hold != nil && !found[r.match] {
+			refused = append(refused, r)
+		}
 	}
 	for len(ops) > 0 {
 		set := change.Set{Gate: change.GateReport, Note: "pull " + locale, Ops: ops}
