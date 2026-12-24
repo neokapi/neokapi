@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
@@ -25,6 +26,19 @@ var ValidBlockAccess = map[string]bool{
 	BlockAccessOpen:       true,
 	BlockAccessRestricted: true,
 	BlockAccessPublished:  true,
+}
+
+// sourceEditable is whether a member who may edit the project's source may edit
+// the source of block b, given sourceEditorArgs as $3, $4 and $5. It is the rule
+// of an edit (server.streamPolicy.access) for a statement that lists blocks, or
+// that holds one.
+const sourceEditable = `CASE b.access
+	 WHEN 'published' THEN $3::boolean
+	 WHEN 'restricted' THEN $4::boolean OR (b.owner_id <> '' AND b.owner_id = $5)
+	 ELSE TRUE END`
+
+func sourceEditorArgs(by platstore.SourceEditor) []any {
+	return []any{by.Manages, by.Reviews, by.UserID}
 }
 
 // NormalizeBlockAccess maps the retired vocabulary onto the current one, so a

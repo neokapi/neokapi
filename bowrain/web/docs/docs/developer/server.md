@@ -74,10 +74,11 @@ does not write answers `404`.
 GET /api/v1/:ws/review/queue  # Everything you may decide in the workspace (?project=&stream=&kind=&locale=&assigned=me&limit=&cursor=)
 ```
 
-The queue lists four kinds of entry, in this order: `change` (a proposed change
+The queue lists these kinds of entry, in this order: `change` (a proposed change
 to the shared context), `suggestion` (a rule or a term somebody or a scan
-proposes), `source` (a proposed change to a source text, or an approval of one)
-and `translation`. Without `project`, it reads each project you can view on its
+proposes), `conflict` (a source text that changed on the server and in its
+file), `source` (a proposed change to a source text, or an approval of one) and
+`translation`. Without `project`, it reads each project you can view on its
 default stream.
 
 An entry is an address and one line. `place` is the document, the block and the
@@ -123,6 +124,21 @@ texts are looked up when the change is submitted, so a draft lists none.
 many source texts write one of the wordings as whole words, and `places`, the
 first of them by document. A large project is read up to a limit. `complete` is
 then `false`, and there are at least as many as `blocks` says.
+
+A conflict comes with both texts in `conflict`: `server_runs` and `pushed_runs`.
+You need permission to edit that source text to see it and to answer it:
+
+```
+POST /api/v1/:ws/:id/conflicts/:conflict/decide  # Settle a conflict
+```
+
+Send `{"answer": "server", "shown": "…"}` to keep the server's text. Your file
+keeps its own. The answer `pushed` takes the file's text, and `text` stores the
+one you send in `runs`. For a text that its file no longer has, `pushed` removes
+it with its translations. `shown` is the conflict's `revision`.
+If one of the texts changed after you read it, the route answers `409` with the
+conflict as it reads now. You can answer in a collection that `kapi.yaml`
+declares, where you can't otherwise edit the source text.
 
 ### Content changes {#content-changes}
 

@@ -63,6 +63,7 @@ func TestContentReads_TakeViewContent(t *testing.T) {
 		{http.MethodGet, project + "/review-deck/main/pages?locale=de", ""},
 		{http.MethodGet, project + "/streams/main/diff", ""},
 		{http.MethodPost, "/projects/" + env.pid + "/streams/main/changes/propose", `{"schema":"kapi.change/v1","ops":[]}`},
+		{http.MethodPost, project + "/conflicts/none/decide", `{"answer":"server","shown":"r"}`},
 		{http.MethodGet, "/connectors/shared/content", ""},
 		{http.MethodGet, "/jobs", ""},
 		{http.MethodGet, "/jobs/" + job, ""},

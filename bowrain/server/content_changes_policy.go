@@ -52,6 +52,9 @@ type streamPolicy struct {
 	// onBehalf holds a tool's writes to the sender's permissions: the tool
 	// runs a flow someone asked for, so it may write only what they may.
 	onBehalf bool
+	// settlesPush says the write answers a conflict a push left, so it is taken
+	// where the source is synced too.
+	settlesPush bool
 }
 
 var _ change.Policy = (*streamPolicy)(nil)
@@ -138,7 +141,7 @@ func (p *streamPolicy) Permit(actor change.Actor, set *change.Set, op change.Op)
 		if err := p.need(platauth.PermEditSource, "", "edit the source"); err != nil {
 			return err
 		}
-		if err := p.sourceSynced(op.At.Doc); err != nil {
+		if err := p.sourceSynced(op.At.Doc); err != nil && !p.settlesPush {
 			return err
 		}
 	} else if err := p.need(platauth.PermTranslate, locale, "translate into "+string(locale)); err != nil {

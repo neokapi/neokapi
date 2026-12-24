@@ -145,7 +145,7 @@ push's **status** until the ingest is applied or a short time limit passes:
 
 | Part | Contents | Specified in |
 | --- | --- | --- |
-| Content | The changed blocks, with runs, overlays and skeleton, and the base of each | This AD, [Concurrent edits](#concurrent-edits) |
+| Content | The changed blocks, with runs, overlays and skeleton | This AD, [Concurrent edits](#concurrent-edits) |
 | Scope and tree | The paths the push covers, and every item read within them with its block keys | [The scope](#the-scope) |
 | Block property keys | The property keys this checkout's readers emit | [The scope](#the-scope) |
 | Declared context | The recipe's collections, their coordinates and resolved governance, when the context hash differs | [Coordinates and governance](../context/coordinates-and-governance.md) |
@@ -298,9 +298,6 @@ than on the sentence.
   name of the changed component. The checkout pulls and pushes again ([Freshness and the composite ref](../context/freshness.md#compare-and-swap-per-component)).
 - **A part is unsupported.** If the server did not list a part at init, the
   checkout itself rejects a push that contains it.
-- **The checkout sends no bases.** A checkout older than
-  [concurrent edits](#concurrent-edits) cannot say what it changed, so the
-  server refuses its content push at init and asks for a newer kapi.
 
 ### Other writes during a push {#writes-during-a-push}
 
@@ -318,80 +315,108 @@ together or not at all.
 
 ### Concurrent edits {#concurrent-edits}
 
-A block can change in two places between two syncs. A person edits a
-translation or a property in the web editor, a reviewer's source fix is
-applied on the server, and meanwhile a checkout edits the same file. The push
-must neither replace the server's change nor drop the checkout's.
+The source text of a block can change in two places between two syncs. A
+reviewer corrects it on the server, and meanwhile the file still holds the old
+text, or somebody edited it there too. A push must neither replace the
+server's change nor drop the file's.
 
-**The base.** For each block, kapi keeps the version of it that the checkout
-and the server last agreed on: the block as the last applied push stored it,
-with the translations the last pull or push brought. It keeps the fields the
-merge compares, not a copy of the file. The base belongs to one server,
-project and stream, and lives in the checkout's work store. It is never
-committed. A pull records the base of every block it reads, and an applied
-push records the base of every block it sent. A block the server does not
-hold needs no base, because the push overwrites nothing. The server refuses a
-pushed block that it holds and that comes without a base, as in a checkout
-that never pulled, and asks for a pull first. The pull records the bases, and
-the next push goes through as usual, so a block without a base never reaches
-the merge.
+**The base.** For each block of a stream, the server records the version its
+file held in the last push that read the file. That version is the base. Two
+rules follow from it:
 
-**What the server does.** A push carries, with each block it changes, that
-block's base. Inside the push's transaction, under the stream's lock, the
-server compares the base with what it holds:
+- A base is the version the *file* holds, never the version the server holds. A
+  pull that does not write the server's text into the file leaves the base where
+  it was. Otherwise a file that is only behind would read as a file somebody
+  edited, and the next push would undo the correction.
+- The base is the server's to keep. A push from a fresh clone or a build runner
+  is judged like one from the checkout that pushed last, because both read the
+  same files. A push names no base, so a kapi of any version gets the same
+  answer.
 
-| The server holds | Outcome |
-| --- | --- |
-| the block, and the push sends no base for it | The block is refused, with a request to pull first. The push's other blocks land. |
-| the base | Only the checkout changed the block. The pushed version lands. |
-| the pushed version | Both sides made the same change. Nothing changes. |
-| something else | Both sides changed the block. The server merges the two changes. |
+**What the server does.** Inside the push's transaction, under the stream's
+lock, the server compares three versions of the source text with its inline
+codes: the one the file holds now, the one it stores, and the base.
 
-A merge compares each field of the block with the base on both sides. A field
-that changed on one side takes that side's value. A field that changed on
-both sides to the same value takes it. A field that changed on both sides to
-different values is a **clash**: the server keeps its own value for that
-field, records a conflict, and lands every other field of the block.
+| The file holds | The server stores | Outcome |
+| --- | --- | --- |
+| the stored text | any text | Nothing changes. The two sides agree, and the text becomes the base. |
+| any text | the base | Only the file changed, or nobody did. The file's text lands and becomes the base. |
+| the base | another text | Only the server changed. The stored text stays, and the push reports the block as kept. |
+| another text | another text | Both changed. The stored text stays, and the server opens a **conflict** that holds the file's text. |
+| no such block | the base | The block is removed. |
+| no such block | another text | The block stays, and the server opens a conflict that asks whether to remove it. |
 
-| Field | Merged as |
-| --- | --- |
-| The source text with its inline codes | one value, compared by source revision |
-| The block's name, and its type | one value each |
-| Each property | one value per key; derived locators and the server's own stamps are not merged |
-| Each translation | one value per language, compared by revision |
-| Removal | a block the push removes and the server changed since the base is kept, as a clash |
+The rest of the push lands in every case: a conflict holds back one text and
+does not fail the push. The block's name, type, declared properties and place
+follow the file. The [verdict rules](#verdicts) judge the block's translations.
 
-A translation's status and the decision on it are not merged here. The
-[verdict rules](#verdicts) judge them.
+`kapi push --force` sends every block again and is judged by the same table.
 
-**What the push reports.** The push response names, for each block it merged,
-the fields that took the server's value, and, for each clash, the block, the
-field and the conflict, refused with `RefusedConcurrentEdit`. A clash does not fail the push, and `kapi push` exits
-zero. The next pull brings the server's values of the merged fields. A
-translation goes through the [pull gate](#the-pull-gate) as any translation
-does. A source field goes through
-[the change contract](../engine/the-change-contract.md), as a local edit of the
-file would. kapi then moves the block's base to the version the file now
-holds. A field with an open conflict keeps the checkout's value in its file,
-and its base stays where it was. The pull and `kapi status` list the block as
-in conflict, with a link to the review queue.
+**The translations of a block whose stored text stays.** The file's translations
+were made and approved beside the file's text. None of them counts as made or
+approved for the stored one:
 
-**Conflicts in the review queue.** A conflict holds the server's value and
-the pushed value of one field of one block, the base where the server's
-history has it, and who pushed it and when. It appears in the project's review queue
-([the review model](../surfaces/context-centric-review.md)). A person who may
-change that field (a source editor for the source text, name, type and
-properties; a reviewer of the language for a translation) resolves it by
-keeping one value or writing a third. The resolution is an ordinary edit, with
-its author in the block's history, and the next pull brings it to every
-checkout. A later push that changes the field again updates the open
-conflict's pushed value rather than opening another.
+- A translation the server holds stays, with its approval, if it was made or
+  approved for the stored text.
+- Any other pushed translation lands as made for the file's text, unapproved.
+- A decision that names no source text is recorded for the file's text. It
+  never replaces a verdict given for the stored one.
 
-**Older clients.** A kapi older than this rule sends no bases. The server
-refuses its content push at init with a message to update kapi, rather than
-apply it without the check. Its pull is unchanged. A kapi that knows the rule
-refuses to push to a server that does not list it at init, with a message
-that the server needs an update. Neither side keeps the previous behaviour.
+**A block without a base.** A block stored before the server kept bases has
+none. The server then reads the block's history. If the last change of its
+source was an edit on the server, the stored text stays, and a file that holds
+another text opens a conflict, because the server cannot tell whether the file
+changed too. If the last change was a push, the stored text counts as the base.
+The history of edits must therefore outlive the first push after that.
+
+**A conflict.** A block has at most one open conflict. It names the two texts,
+who pushed the file's, and when. A person who may edit the source text answers
+it by keeping the server's text, taking the file's, or writing a third. For a
+block the file no longer has, the answer keeps the block or removes it, and its
+translations go with it. An answer moves the base to the text the file holds, so
+a push that repeats that text does not ask again.
+
+Every answer is held to the rules of an edit of that block's source, the one
+that keeps the server's text too, because it discards what the file says. A
+restricted or published block keeps its own rules. A member sees the conflicts
+they can answer, and no others. An answer that changes the block is an edit with
+its author. Two rules differ, because an answer settles what a push brought:
+
+- It is taken in a collection whose source is edited in the repository, where
+  the server refuses any other edit of it.
+- The file's text lands with its findings, as the push would have landed it. A
+  text the person writes is held to the checks.
+
+The edit and the answer are one transaction. An answer holds for the two texts
+the person read: if either changed, it is refused and nothing is written. The
+server's text reaches the file with a pull, and the file keeps its own until
+then.
+
+An open conflict changes without an answer in two ways:
+
+- A later push that carries another text updates it.
+- A push whose file holds the server's text, or the base again, ends it.
+
+Conflicts wait in the project's review queue
+([the review model](../surfaces/context-centric-review.md)).
+
+**Bringing the correction to the file.** A pull compares the file with the base.
+If the file still holds the base, nobody edited it, and the pull may write the
+server's text into it through
+[the change contract](../engine/the-change-contract.md). If it holds another
+text, the file has an edit of its own. The pull leaves the file alone, and the
+next push opens the conflict.
+
+**Streams.** Each stream keeps its own bases. A new stream copies its parent's,
+because its files start as the parent's. A merge of streams moves content and
+leaves the parent's bases alone, because the parent's files did not change. A
+[preview stream](streams-and-previews.md#preview-streams) that still stores its
+parent's text takes the change request's text without a conflict. The
+correction on the parent meets the change when the change itself is pushed
+there. Two branches of a repository that push to one stream in turn share its
+bases, so each push reads the other branch's text as an edit of the file. The
+last push wins, as with any two pushes, and a correction made on the server
+stays through both.
 
 ### Verdicts {#verdicts}
 
