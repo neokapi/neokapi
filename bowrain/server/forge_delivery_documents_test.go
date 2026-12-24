@@ -159,7 +159,7 @@ func (p deliveryProject) translate(t *testing.T, item string, fr map[string][]st
 		require.Empty(t, parts, "the translation of %q has more runs than the text", text)
 		row.Block.SetTargetRuns("fr", runs)
 		row.Block.SetDerivation(model.Variant("fr"), &model.Derivation{
-			From: model.Variant("en"), Rev: row.Block.SourceRevisions("en")[0],
+			From: model.Variant("en"), Rev: row.SourceRevision,
 		})
 		changed = append(changed, row.Block)
 	}
