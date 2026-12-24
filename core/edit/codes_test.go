@@ -29,6 +29,10 @@ func wordLink(number, address, text string) []model.Run {
 	return pair("1", "link:hyperlink", `<w:hyperlink r:id="`+number+`">`, "</w:hyperlink>", map[string]string{model.AttrHref: address}, model.TextR(text))
 }
 
+func htmlLink(address, quote, text string) []model.Run {
+	return pair("1", "link:hyperlink", "<a href="+quote+address+quote+">", "</a>", map[string]string{model.AttrHref: address}, model.TextR(text))
+}
+
 func ph(typ, data, equiv string, attrs map[string]string) []model.Run {
 	return []model.Run{model.PhR(model.PlaceholderRun{ID: "1", Type: typ, Data: data, Equiv: equiv, Attrs: attrs})}
 }
@@ -74,6 +78,50 @@ func TestWithCodesOf(t *testing.T) {
 			want: lies(markdownLink(b, "den")), recoded: true,
 		},
 		{
+			name:   "a changed address goes from Markdown into HTML",
+			source: read(htmlLink(a, `"`, "it")), original: read(markdownLink(a, "it")), answer: lies(markdownLink(na, "den")),
+			want: lies(htmlLink(na, `"`, "den")),
+		},
+		{
+			name:   "one with a quote does not",
+			source: read(htmlLink(a, `"`, "it")), original: read(markdownLink(a, "it")), answer: lies(markdownLink(na+`"title="x`, "den")),
+			want: lies(htmlLink(a, `"`, "den")), recoded: true,
+		},
+		{
+			name:   "one with a bracket does not",
+			source: read(markdownLink(a, "it")), original: read(htmlLink(a, `"`, "it")), answer: lies(htmlLink(na+"(1)", `"`, "den")),
+			want: lies(markdownLink(a, "den")), recoded: true,
+		},
+		{
+			name:   "one with an ampersand is written with an escape in some formats",
+			source: read(htmlLink(a, `"`, "it")), original: read(markdownLink(a, "it")), answer: lies(markdownLink(na+"?x=1&y=2", "den")),
+			want: lies(htmlLink(a, `"`, "den")), recoded: true,
+		},
+		{
+			name:   "a changed address goes from single into double quotes",
+			source: read(htmlLink(a, `"`, "it")), original: read(htmlLink(a, "'", "it")), answer: lies(htmlLink(na, "'", "den")),
+			want: lies(htmlLink(na, `"`, "den")),
+		},
+		{
+			name:   "one with a double quote does not",
+			source: read(htmlLink(a, `"`, "it")), original: read(htmlLink(a, "'", "it")), answer: lies(htmlLink(na+`"x`, "'", "den")),
+			want: lies(htmlLink(a, `"`, "den")), recoded: true,
+		},
+		{
+			name:   "an address no edit may write is not carried",
+			source: read(markdownLink(a, "it")), original: read(markdownLink(a, "it")), answer: lies(markdownLink("javascript:x", "den")),
+			want: lies(markdownLink(a, "den")), recoded: true,
+		},
+		{
+			name:   "nor beside a translated description",
+			source: read(alt("chart", a, `<img src="`+a+`" alt="chart">`)), original: read(alt("chart", a, `<img src="`+a+`" alt="chart">`)), answer: lies(alt("diagram", "javascript:x", `<img src="javascript:x" alt="diagram">`)),
+		},
+		{
+			name:   "a letter of another alphabet stays in an address",
+			source: read(markdownLink(a, "it")), original: read(markdownLink(a, "it")), answer: lies(markdownLink("https://a.example/nb/språk", "den")),
+			want: lies(markdownLink("https://a.example/nb/språk", "den")),
+		},
+		{
 			name:   "a number means something in its own file only",
 			source: read(wordLink("rId4", a, "it")), original: read(wordLink("rId9", a, "it")), answer: lies(wordLink("rId9", a, "den")),
 			want: lies(wordLink("rId4", a, "den")),
@@ -111,6 +159,15 @@ func TestWithCodesOf(t *testing.T) {
 			name:   "the same image, whose description was translated",
 			source: read(alt("chart", a, `<img src="`+a+`" alt="chart">`)), original: read(alt("chart", a, `<img src="`+a+`" alt="chart">`)), answer: lies(alt("diagram", a, `<img src="`+a+`" alt="diagram">`)),
 			want: lies(alt("diagram", a, `<img src="`+a+`" alt="diagram">`)),
+		},
+		{
+			name:   "a description and an address changed for the language",
+			source: read(alt("chart", a, `<img src="`+a+`" alt="chart">`)), original: read(alt("chart", a, `<img src="`+a+`" alt="chart">`)), answer: lies(alt("l'image", na, `<img src="`+na+`" alt="l'image">`)),
+			want: lies(alt("l'image", na, `<img src="`+na+`" alt="l'image">`)),
+		},
+		{
+			name:   "a description that ends its attribute",
+			source: read(alt("chart", a, `<img src="`+a+`" alt="chart">`)), original: read(alt("chart", a, `<img src="`+a+`" alt="chart">`)), answer: lies(alt(`x" id="y`, a, `<img src="`+a+`" alt="x" id="y">`)),
 		},
 		{
 			name:   "a translated description in a code with another number",

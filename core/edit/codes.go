@@ -5,7 +5,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -16,8 +18,9 @@ import (
 // one text: the address of a link, an image, the number a Word file gives a
 // footnote. So every code of the result is the code of source with the same id.
 // One thing is taken from the translation: where source has the codes of
-// original, an address the translation changed on purpose is kept, if the code
-// itself writes the address, and so is a description it translated. A code
+// original, an address the translation changed on purpose is kept, and so is a
+// description it translated. The address is kept only if the code itself writes
+// it, and only if every format writes it as it is (carried). A code
 // that names something in its own file, as an Office link names its address by
 // a number, is never carried to another.
 //
@@ -291,16 +294,67 @@ func (c inlineCode) translatedAs(was, now inlineCode, differ bool) (code inlineC
 	_, to := now.address()
 	if now.words() != was.words() {
 		// The code goes in as it was translated when nothing else in it differs.
-		same := !differ && c.bare() == now.bare()
+		same := !differ && c.bare() == now.bare() && c.sameAttrs(now) && c.takesWords(now) &&
+			(to == from || carried(to))
 		return now, same, same
 	}
 	if to == before {
 		return c, true, true
 	}
-	if differ || from == "" || to == "" || strings.Count(c.data(), from) != 1 || !strings.Contains(now.data(), to) {
+	if differ || from == "" || !carried(to) || strings.Count(c.data(), from) != 1 || !strings.Contains(now.data(), to) {
 		return c, false, true
 	}
 	return c.leadingTo(key, from, to), true, true
+}
+
+// carried reports whether an address goes from one code into another: every
+// format writes it as it is, and an edit may write it (change.RunsCodeURL).
+// Quotes, brackets, spaces, ampersands and backslashes end an address in some
+// format, or are written with an escape there.
+func carried(address string) bool {
+	if address == "" || change.RunsCodeURL(address) {
+		return false
+	}
+	return !strings.ContainsFunc(address, func(r rune) bool {
+		if r > unicode.MaxASCII {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r)
+		}
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("-._~:/?#@!$*+,;=%", r)
+	})
+}
+
+// sameAttrs reports whether two codes record the same but for their address
+// and their words.
+func (c inlineCode) sameAttrs(o inlineCode) bool {
+	rest := func(attrs map[string]string) map[string]string {
+		attrs = maps.Clone(attrs)
+		for _, k := range []string{model.AttrHref, model.AttrSrc, model.AttrAlt, model.AttrTitle} {
+			delete(attrs, k)
+		}
+		return attrs
+	}
+	return maps.Equal(rest(c.attrs()), rest(o.attrs()))
+}
+
+// takesWords reports whether each text of o that differs from the one of c can
+// stand in its place in the bytes of c, which holds nothing that ends it there.
+func (c inlineCode) takesWords(o inlineCode) bool {
+	data := c.data()
+	if _, address := c.address(); address != "" {
+		data = strings.ReplaceAll(data, address, "")
+	}
+	mine, others := c.words(), o.words()
+	for i, w := range mine {
+		if w == others[i] {
+			continue
+		}
+		_, after, found := strings.Cut(data, w)
+		if w == "" || !found || after == "" || strings.Contains(after, w) ||
+			strings.ContainsAny(others[i], "\"<>\\`"+after[:1]) || strings.ContainsFunc(others[i], unicode.IsControl) {
+			return false
+		}
+	}
+	return true
 }
 
 // bare is the code without its address and its words.

@@ -214,7 +214,9 @@ codes. `edit.WithCodesOf` writes them: it pairs the codes of the source, of the
 entry's source and of its target by id and type, and puts the source's own code
 in each place of the target. When the source and the entry's source hold the
 same, an address the target changed is kept if the code's own data writes it
-once, as a Markdown link does. An Office link names its address by a number of
+once, as a Markdown link does. It must hold no character that some format
+escapes or ends an address with (a quote, a bracket, a space, an ampersand), and
+an edit must be allowed to write it (`change.RunsCodeURL`). An Office link names its address by a number of
 its own file, so it always takes the source's code. Of several exact matches,
 one approved with the codes of the source comes first. One that takes over other
 codes scores 0.99 at most.
