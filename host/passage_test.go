@@ -178,3 +178,23 @@ func TestPassageOfAPlaceThatChanged(t *testing.T) {
 	assert.Equal(t, change.CodeNotFound, refused.Code)
 	assert.Equal(t, "block", refused.Field)
 }
+
+// The strings of a catalog are texts under their keys, and the paragraphs of a
+// page that nothing heads stay paragraphs.
+func TestPassageOfACatalog(t *testing.T) {
+	root := writePassageProject(t, map[string]string{
+		"en/app.json": `{"nav": {"home": "Home"}, "bye": "Goodbye"}`, "en/note.md": "Close the lid.\n\nRestart it.\n",
+	})
+	units := func(doc string) []string {
+		p := readPassage(t, root, passage.Request{Ref: passage.Address{Doc: doc}, Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}})
+		var out []string
+		for _, u := range p.Units {
+			out = append(out, string(u.Role)+" "+u.Name+": "+model.RunsDisplayText(u.Source.Runs))
+		}
+		return out
+	}
+	assert.Equal(t, []string{"text nav.home: Home", "text bye: Goodbye"}, units("en/app.json"))
+	for _, u := range units("en/note.md") {
+		assert.True(t, strings.HasPrefix(u, "paragraph "), u)
+	}
+}

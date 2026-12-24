@@ -154,3 +154,16 @@ func TestConstructsExamplesAgreeWithTheRegistry(t *testing.T) {
 		}
 	}
 }
+
+// A catalog of strings names its blocks by key, under its own name or an alias.
+func TestCatalogsNameTheirBlocksByKey(t *testing.T) {
+	reg := registry.NewFormatRegistry()
+	RegisterAll(reg)
+	reg.RegisterAlias("old-json", "json")
+	for _, id := range []registry.FormatID{"json", "yaml", "properties", "po", "resx", "arb", "old-json"} {
+		assert.True(t, reg.NamesBlocksByKey(id), id)
+	}
+	for _, id := range []registry.FormatID{"markdown", "openxml", "kbf", "csv", "srt", "", "no-such-format"} {
+		assert.False(t, reg.NamesBlocksByKey(id), id)
+	}
+}

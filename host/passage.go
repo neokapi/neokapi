@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/registry"
 	coretools "github.com/neokapi/neokapi/core/tools"
 )
 
@@ -41,6 +42,7 @@ func (a *App) Passage(ctx context.Context, recipe string, q passage.Request) (*p
 	r := &passage.Reader{
 		Source:  &passage.Documents{Service: svc, Describe: layout.describe},
 		Markers: []passage.Marker{&checkMarks{app: a, recipe: recipe, layout: layout}},
+		Keyed:   func(format string) bool { return a.FormatReg.NamesBlocksByKey(registry.FormatID(format)) },
 	}
 	return r.Read(ctx, q)
 }
