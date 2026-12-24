@@ -125,6 +125,13 @@ type Origin struct {
 	TargetKind string `json:"targetKind,omitempty"`
 	// ItemPath is the file the block sat in (memory.Origin.ItemPath).
 	ItemPath string `json:"itemPath,omitempty"`
+	// Locale, ProjectID, Point and Unit say what the origin stands for on an
+	// entry that several languages, projects or texts share (memory.Origin). A
+	// reader of 1.0 that does not know them ignores them.
+	Locale    string `json:"locale,omitempty"`
+	ProjectID string `json:"projectId,omitempty"`
+	Point     string `json:"point,omitempty"`
+	Unit      string `json:"unit,omitempty"`
 }
 
 // ImportSession is the wire form of memory.ImportSession — per-file metadata

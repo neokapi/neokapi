@@ -25,6 +25,7 @@ func TestFrozenMigrationsMatchTheDescriptors(t *testing.T) {
 		"v7":  {memorySQLiteV7, schema.RenderMemorySQLiteV7()},
 		"v9":  {memorySQLiteV9, schema.RenderMemorySQLiteV9()},
 		"v10": {memorySQLiteV10, schema.RenderMemorySQLiteV10()},
+		"v11": {memorySQLiteV11, schema.RenderMemorySQLiteV11()},
 	} {
 		assert.Equal(t, tc[1], tc[0], name)
 	}

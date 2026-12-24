@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strings"
@@ -312,16 +313,18 @@ func (s *Server) reviewHistory(
 	}
 	source := proj.DefaultSourceLanguage
 
+	var priorErr error
 	if vr, versioned := tm.(memory.VersionReader); versioned {
 		// The target's own stamp first, then what the decision record says
 		// governed the answer. The host's assembler reads them in the same
 		// order, so a unit reviewed on the platform and one reviewed in a
 		// project are judged governed by the same rule.
 		fingerprint := review.GoverningFingerprint(sb.Block, loc, recorded)
-		h.Prior = review.PriorVersionOf(ctx, vr, proj.ID, sb.Block, source, loc, fingerprint)
+		h.Prior, priorErr = review.PriorVersionOf(ctx, vr, proj.ID, sb.Block, source, loc, fingerprint)
 	}
 
-	if h.Match, err = review.ApprovedFor(ctx, tm, sb.Block, source, loc, proj.ID, allow); err != nil {
+	h.Match, err = review.ApprovedFor(ctx, tm, sb.Block, source, loc, proj.ID, allow)
+	if err = cmp.Or(priorErr, err); err != nil {
 		point.Notes = append(point.Notes, "the content memory could not be read: "+err.Error())
 	}
 	return h

@@ -80,8 +80,8 @@ func compareDecisions(a, b Decision) int {
 	)
 }
 
-// compareOrigins orders origins by session, source, key, reference, time added
-// and who added them, field by field.
+// compareOrigins orders origins by session, source, key, reference, time added,
+// who added them and what they stand for, field by field.
 func compareOrigins(a, b Origin) int {
 	return cmp.Or(
 		strings.Compare(a.SessionID, b.SessionID),
@@ -90,6 +90,10 @@ func compareOrigins(a, b Origin) int {
 		strings.Compare(a.Reference, b.Reference),
 		strings.Compare(a.AddedAt, b.AddedAt),
 		strings.Compare(a.AddedBy, b.AddedBy),
+		strings.Compare(a.Locale, b.Locale),
+		strings.Compare(a.ProjectID, b.ProjectID),
+		strings.Compare(a.Point, b.Point),
+		strings.Compare(a.Unit, b.Unit),
 	)
 }
 
@@ -159,6 +163,10 @@ func originFromModel(o *memory.Origin) Origin {
 		ContextFP:  o.ContextFingerprint,
 		TargetKind: o.TargetKind,
 		ItemPath:   o.ItemPath,
+		Locale:     string(o.Locale),
+		ProjectID:  o.ProjectID,
+		Point:      o.Point,
+		Unit:       o.Unit,
 	}
 }
 
