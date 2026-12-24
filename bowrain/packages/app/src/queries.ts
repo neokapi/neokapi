@@ -166,6 +166,18 @@ export const myTasksQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
   });
 
 /**
+ * The caller's notifications and how many are unread. The server keeps one list
+ * per person, over every workspace they are in.
+ */
+export const notificationsQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
+  queryOptions({
+    queryKey: ["notifications", workspaceSlug],
+    queryFn: () => api.listNotifications(workspaceSlug),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+
+/**
  * The caller's open tasks counted over the whole set. The top bar's badge
  * reads `total` from this rather than the length of the page it happens to
  * show.

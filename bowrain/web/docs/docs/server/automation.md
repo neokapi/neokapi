@@ -78,7 +78,7 @@ the project can see. A rule that saves will fire.
 | `auto_translate`       | Starts translation jobs for the pushed items in every target language        |
 | `create_review_tasks`  | Opens a review task per target language for the project's reviewers          |
 | `create_source_review` | Opens a source review task                                                    |
-| `notify`               | Sends an in-app notification                                                 |
+| `notify`               | Tells the project's members in the app that the rule ran                     |
 
 A `run_flow` action takes these parameters:
 
@@ -257,10 +257,11 @@ reads the project dashboard or the ship feed, so an event follows the change it
 reports by at most one of these.
 
 The events report state and block nothing. A rule on `quality.gate.fail` can run
-a flow, and a failed gate notifies the project's members. To stop content that
-does not meet a bar, gate where it is produced: `kapi check --ship` exits
-non-zero when a ship gate is unmet, and a local `run_flow` action with
-`fail_on_error: true` aborts the command on the flow's findings.
+a flow, and a failed gate notifies the project's members in the app and by
+email, with a link to the project's languages. To stop content that does not
+meet a bar, gate where it is produced: `kapi check --ship` exits non-zero when a
+ship gate is unmet, and a local `run_flow` action with `fail_on_error: true`
+aborts the command on the flow's findings.
 
 ## When a job fails {#when-a-job-fails}
 

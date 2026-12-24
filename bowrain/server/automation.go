@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/applink"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -551,40 +553,42 @@ func (s *Server) queueTranslationJobs(ctx context.Context, proj *store.Project, 
 	return jobIDs, nil
 }
 
-// executeNotifyAction sends a notification to specified users. It runs inline,
-// under the run's context.
+// executeNotifyAction sends the notification an automation rule asks for: to the
+// user the rule or its event names, and to every member of the project when
+// neither names one, which is all a rule made in the rule editor can say. It
+// runs inline, under the run's context.
 func (s *Server) executeNotifyAction(ctx context.Context, action event.AutomationAction, ev platev.Event) {
-	if s.NotificationStore == nil {
+	if s.NotificationDispatcher == nil {
 		return
 	}
-
-	userID := action.Config["user_id"]
-	if userID == "" {
-		userID = ev.Data["user_id"]
-	}
-	if userID == "" {
-		return
-	}
-
-	title := action.Config["title"]
-	if title == "" {
-		title = "Automation notification"
-	}
-	body := action.Config["body"]
 
 	// Bounded by its own timeout, under the run's context.
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	n := &bstore.Notification{
-		UserID:    userID,
-		Type:      bstore.NotificationType(action.Config["notification_type"]),
-		Title:     title,
-		Body:      body,
+
+	body := "This automation rule ran after " + string(ev.Type) + "."
+	project, err := s.notifiedProject(ctx, ev.ProjectID)
+	if err != nil {
+		slog.WarnContext(ctx, "automation notify: cannot read the project; the notification has no link",
+			"project", ev.ProjectID, "rule", action.Name, "error", err)
+	} else {
+		body = project.Name + ": this automation rule ran after " + string(ev.Type) + "."
+	}
+	n := bstore.Notification{
+		Type:      bstore.NotificationType(cmp.Or(action.Config["notification_type"], string(bstore.NotificationGeneral))),
+		Title:     cmp.Or(action.Config["title"], action.Name, "An automation rule ran"),
+		Body:      cmp.Or(action.Config["body"], body),
 		ProjectID: ev.ProjectID,
+		LinkURL:   applink.Project(project.WorkspaceSlug, ev.ProjectID, ev.Data["stream"]),
+		Category:  string(bstore.CategoryAutomation),
+		Priority:  "normal",
 	}
-	if created, err := s.NotificationStore.Create(ctx, n); err == nil && created {
-		s.NotifyUser(userID, n)
+
+	if userID := cmp.Or(action.Config["user_id"], ev.Data["user_id"]); userID != "" {
+		s.NotificationDispatcher.DispatchToUsers(ctx, []string{userID}, n)
+		return
 	}
+	s.NotificationDispatcher.DispatchToProject(ctx, ev.ProjectID, "", n)
 }
 
 // extractionOverUsageLimit reports whether the workspace is over its monthly AI
@@ -878,8 +882,8 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 			if s.NotificationDispatcher != nil {
 				s.NotificationDispatcher.DispatchTaskNotification(
 					ctx, task, bstore.NotificationTaskAssigned,
-					fmt.Sprintf("New %s task: %s", mode, localeStr),
-					fmt.Sprintf("Content is ready for %s in %s.", mode, localeStr),
+					reviewTaskText(taskType, localeStr),
+					proj.Name+": the content is ready for you.",
 				)
 			}
 		}
@@ -889,6 +893,16 @@ func (s *Server) createReviewTasksForLocales(ctx context.Context, proj *store.Pr
 	if stepID != "" && s.AutomationRunStore != nil && len(taskIDs) > 0 {
 		_ = s.AutomationRunStore.RegisterStepTasks(ctx, stepID, taskIDs)
 	}
+}
+
+// reviewTaskText is the title of the notification that a language's review or
+// translation task was opened.
+func reviewTaskText(taskType bstore.TaskType, locale string) string {
+	language := event.LanguageName(locale)
+	if taskType == bstore.TaskTranslate {
+		return "Translate into " + language
+	}
+	return "Review the " + language + " translations"
 }
 
 // createSourceReviewTask creates a source review task before language fan-out (Bowrain AD-014).
@@ -942,7 +956,7 @@ func (s *Server) createSourceReviewTask(ctx context.Context, action event.Automa
 
 	s.notifySourceOwners(ctx, task, owners,
 		"Source review needed",
-		"New content needs source review before translation fan-out.",
+		proj.Name+": new content needs a source review before it is translated.",
 	)
 
 	if stepID != "" && s.AutomationRunStore != nil {

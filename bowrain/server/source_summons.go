@@ -8,6 +8,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
@@ -123,6 +124,7 @@ func (s *Server) notifySourceOwners(ctx context.Context, task *bstore.Task, owne
 		Title:     title,
 		Body:      body,
 		ProjectID: task.ProjectID,
+		LinkURL:   event.TaskLink(s.workspaceSlugOf(ctx, task.WorkspaceID), task),
 		Category:  string(bstore.CategoryTask),
 		TaskID:    task.ID,
 		ActorID:   task.CreatedBy,
@@ -224,6 +226,7 @@ func (s *Server) notifyDemotedApprovers(ctx context.Context, task *bstore.Task, 
 		Title:     "A proposed source change affects your approval",
 		Body:      "If the proposed source change is approved, the translations you approved for this content are re-drafted.",
 		ProjectID: task.ProjectID,
+		LinkURL:   event.TaskLink(s.workspaceSlugOf(ctx, task.WorkspaceID), task),
 		Category:  string(bstore.CategoryTask),
 		TaskID:    task.ID,
 		ActorID:   task.CreatedBy,
