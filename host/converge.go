@@ -84,6 +84,10 @@ type ConvergeLocaleResult struct {
 	// OutdatedFiles counts the translated files that still have the shape of an
 	// earlier source after the run (LocaleCoverage.OutdatedFiles).
 	OutdatedFiles int `json:"outdated_files,omitempty"`
+	// UnpairedFiles lists the translated files the run left as they are, because
+	// it had no translation for some of their texts and nothing says what the
+	// file's own translations belong to (LocaleCoverage.UnpairedFiles).
+	UnpairedFiles []string `json:"unpaired_files,omitempty"`
 	// Rejected counts units a reviewer turned down whose translation is still
 	// the one they turned down. Their basis names the source the project holds,
 	// so Stale does not count them, and they hold the locale out of Shippable
@@ -414,11 +418,18 @@ func (o ConvergeOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "%d block(s) had %d drafts rejected, so the loop drafts them no more. "+
 			"They wait for a person to write the translation, and do not ship until then.\n", held, tool.MaxRejections)
 	}
+	var unpaired []string
+	for _, lc := range o.Locales {
+		unpaired = append(unpaired, lc.UnpairedFiles...)
+	}
+	writeUnpairedFiles(w, unpaired)
 	writeUnreadMedia(w, o.UnreadMedia)
 	if o.Findings != nil {
 		o.formatPlaceholderFindings(w)
 	} else if len(o.UnreadMedia) > 0 {
 		fmt.Fprintln(w, "Not up to date: files wait for an engine to read them.")
+	} else if len(unpaired) > 0 {
+		fmt.Fprintf(w, "Not up to date: %d translated file(s) were left as they are.\n", len(unpaired))
 	} else if o.Converged {
 		fmt.Fprintln(w, o.upToDateLine())
 	} else if o.StallReason == convergence.StallSourceNotReady {
@@ -1700,6 +1711,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 			res.LeftForPerson += c.RejectedLeftForPerson
 			res.FailingChecks += c.FailingChecks
 			res.OutdatedFiles += c.OutdatedFiles
+			res.UnpairedFiles = append(res.UnpairedFiles, c.UnpairedFiles...)
 			// The verdict is the rollup's, unconditionally: a scope that does not
 			// ship does not ship, gate or no gate, and reading it only for gated
 			// scopes is how a locale held back by stale or failing units still

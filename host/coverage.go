@@ -779,6 +779,9 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 		if over.Outdated {
 			tally.NoteOutdatedFile(s)
 		}
+		if len(over.Guessed) > 0 {
+			tally.NoteUnpairedFile(s, u.DisplayPath)
+		}
 		recorded := reviewed.document(scope, blocks, u.Locale)
 		for _, b := range blocks {
 			if !b.Translatable {

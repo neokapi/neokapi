@@ -286,10 +286,10 @@ type Paired struct {
 	// At is, for each block of the file, the index of the source block, or
 	// reconcile.Lost for a translation of a text the source no longer holds.
 	At []int
-	// Guess marks the blocks whose name alone says what they translate, between
-	// two others for which more is known where the source holds more or fewer
-	// texts than the file. Such a pair is good enough to show, and says nothing
-	// for certain.
+	// Guess marks the blocks of which nothing is recorded, between two others for
+	// which more is known where the source holds more or fewer texts than the
+	// file. The name alone gives such a block its pair, or none. The pair is good
+	// enough to show, and says nothing for certain.
 	Guess []bool
 	// Outdated reports that the source changed its shape since the file was
 	// written: it lost or renamed a text the file still translates, or has two
@@ -297,26 +297,37 @@ type Paired struct {
 	Outdated bool
 }
 
+// Records is what a project recorded of the translations of one document into
+// one language. PairTranslations reads it where the pairs depend on it.
+type Records struct {
+	// Latest lists the decisions, and the latest write under each key.
+	Latest func() []UnitState
+	// Earlier lists the writes before those too, under no key. A text whose key
+	// changed is recorded under the key it had, where the next write hides it.
+	Earlier func() []UnitState
+}
+
+// once reads each list of the records at most once.
+func (r Records) once() Records {
+	return Records{Latest: sync.OnceValue(r.Latest), Earlier: sync.OnceValue(r.Earlier)}
+}
+
 // PairTranslations pairs the blocks of a translated file with its source by
 // what is known of the text each translation was made from (reconcile.Pair).
-// The file says it where it holds its source text. Else the records do: the
-// project's on one document in one language, its decisions, and the writes its
-// block history holds. They are read where the pairs depend on them. source is
-// the document's own text now (ReadSource).
+// The file says it where it holds its source text. Else the records do. source
+// is the document's own text now (ReadSource).
 //
 // A block keeps the place file.Paired gives it where every text is where it was,
 // and where nothing is known of it.
-func PairTranslations(records func() []UnitState, source Document, file Translated) Paired {
-	if file.Keyed && (slices.ContainsFunc(source.Units, inList) || slices.ContainsFunc(file.Units, inList)) {
-		return pairApart(sync.OnceValue(records), source, file)
+func PairTranslations(records Records, source Document, file Translated) Paired {
+	if file.Keyed && (slices.ContainsFunc(source.Units, InList) || slices.ContainsFunc(file.Units, InList)) {
+		return pairApart(records.once(), source, file)
 	}
+	asked := file.Source == nil && !(file.Keyed && !slices.Contains(file.Paired, reconcile.Lost))
 	var known []UnitState
-	if file.Source == nil && !(file.Keyed && !slices.Contains(file.Paired, reconcile.Lost)) {
-		known = slices.DeleteFunc(slices.Clone(records()), func(u UnitState) bool {
-			return u.Revision == "" || (u.Basis == "" && u.ContentHash == "")
-		})
+	if asked {
+		known = naming(records.Latest())
 	}
-	made := sourcesOf(known)
 	readings := make([]*Reading, len(source.Units))
 	read := func(i int) Reading {
 		if readings[i] == nil {
@@ -326,11 +337,15 @@ func PairTranslations(records func() []UnitState, source Document, file Translat
 		return *readings[i]
 	}
 	out := Paired{At: slices.Clone(file.Paired), Guess: make([]bool, len(file.Paired))}
-	if file.Keyed {
-		out.byKey(made, source, read, file)
+	if !file.Keyed && file.Source == nil && len(source.Units) == len(file.Units) && whereMade(known, source.Units, read) {
 		return out
 	}
-	if file.Source == nil && len(source.Units) == len(file.Units) && whereMade(known, source.Units, read) {
+	if asked {
+		known = append(known, naming(records.Earlier())...)
+	}
+	made := sourcesOf(known)
+	if file.Keyed {
+		out.byKey(made, source, read, file)
 		return out
 	}
 
@@ -385,7 +400,7 @@ func PairTranslations(records func() []UnitState, source Document, file Translat
 // pairApart pairs a file whose format names its texts by key and that has lists.
 // The items of a list are counted, so they pair as the texts of a page do, and
 // every other text by its key.
-func pairApart(records func() []UnitState, source Document, file Translated) Paired {
+func pairApart(records Records, source Document, file Translated) Paired {
 	out := Paired{At: make([]int, len(file.Units)), Guess: make([]bool, len(file.Units))}
 	for _, items := range []bool{true, false} {
 		texts, blocks := places(source.Units, items), places(file.Units, items)
@@ -424,20 +439,28 @@ func pairApart(records func() []UnitState, source Document, file Translated) Pai
 	return out
 }
 
+// naming lists the records that name a translation and the source it was made
+// from.
+func naming(records []UnitState) []UnitState {
+	return slices.DeleteFunc(slices.Clone(records), func(u UnitState) bool {
+		return u.Revision == "" || (u.Basis == "" && u.ContentHash == "")
+	})
+}
+
 // places lists the keys that are of an item in a list, or the ones that are not.
 func places(units []string, items bool) []int {
 	var out []int
 	for i, unit := range units {
-		if inList(unit) == items {
+		if InList(unit) == items {
 			out = append(out, i)
 		}
 	}
 	return out
 }
 
-// inList reports whether a key holds the number of an item in a list, as
+// InList reports whether a key holds the number of an item in a list, as
 // steps[3].title does.
-func inList(key string) bool {
+func InList(key string) bool {
 	for {
 		_, rest, ok := strings.Cut(key, "[")
 		if !ok {
@@ -468,7 +491,7 @@ func (p *Paired) guess(known []bool, texts int, recorded func(i int) bool) {
 		}
 		if i-from != next-place {
 			for n := from + 1; n < i; n++ {
-				p.Guess[n] = p.At[n] != reconcile.Lost && !recorded(n)
+				p.Guess[n] = !recorded(n)
 			}
 		}
 		from, place = i, next

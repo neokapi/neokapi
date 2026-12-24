@@ -66,6 +66,9 @@ type observedRead struct {
 	latest map[[2]string]history.Row
 	found  []observedChange
 	seen   map[[2]string]bool
+	// made holds, by edition, the revisions of the translations the document
+	// ever held, once a change needed them.
+	made map[string]map[string]bool
 }
 
 // observedChange is an edition whose revision the latest recorded change to
@@ -118,6 +121,27 @@ func (r *observedRead) Saw(b *model.Block, editions []model.EditionKey) {
 	}
 }
 
+// moved reports whether a translation was written in this document under another
+// name. A text added above it renames its block, and nobody edited it.
+func (r *observedRead) moved(ctx context.Context, f observedChange) bool {
+	if f.t.Role != change.RoleDerived {
+		return false
+	}
+	left, ok := r.made[f.at.Edition]
+	if !ok {
+		left = map[string]bool{}
+		rows, _ := r.hist.Made(ctx, r.key, f.at.Edition)
+		for _, row := range rows {
+			left[row.After] = true
+		}
+		if r.made == nil {
+			r.made = map[string]map[string]bool{}
+		}
+		r.made[f.at.Edition] = left
+	}
+	return left[f.at.Rev]
+}
+
 // Done records, as one observed edit of the document, the editions whose
 // revision no recorded change left. It asks the history when the read ends
 // rather than when it started, so a writer that recorded its own change while
@@ -140,7 +164,7 @@ func (r *observedRead) Done(ctx context.Context) {
 	}
 	var transitions []change.Transition
 	for _, f := range r.found {
-		if _, explained := reached[f.at]; !explained {
+		if _, explained := reached[f.at]; !explained && !r.moved(ctx, f) {
 			transitions = append(transitions, f.t)
 		}
 	}

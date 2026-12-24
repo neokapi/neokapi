@@ -39,6 +39,7 @@ type scopeTally struct {
 	// terminology result.
 	termsNotChecked int
 	outdatedFiles   int
+	unpairedFiles   []string
 }
 
 // CoverageTally accumulates unit states per (collection, locale) scope. Feed
@@ -137,6 +138,13 @@ func (t *CoverageTally) NoteTermsNotChecked(s Scope) { t.tally(s).termsNotChecke
 // ship is not a translation of the document there is.
 func (t *CoverageTally) NoteOutdatedFile(s Scope) { t.tally(s).outdatedFiles++ }
 
+// NoteUnpairedFile records a translated file that holds translations nothing
+// pairs with a text of its source for certain (LocaleCoverage.UnpairedFiles).
+func (t *CoverageTally) NoteUnpairedFile(s Scope, file string) {
+	st := t.tally(s)
+	st.unpairedFiles = append(st.unpairedFiles, file)
+}
+
 // Coverage returns the accumulated distribution for one scope, with ok=false
 // when the scope was never tallied.
 func (t *CoverageTally) Coverage(s Scope) (gate.Coverage, bool) {
@@ -215,6 +223,7 @@ func (t *CoverageTally) RollupGates(ship, established gate.RuleSet) []LocaleCove
 			BasisUnknown:          st.basisUnknown,
 			TermsNotChecked:       st.termsNotChecked,
 			OutdatedFiles:         st.outdatedFiles,
+			UnpairedFiles:         st.unpairedFiles,
 		}
 		lc.AtLeast = map[string]int{}
 		for _, rung := range ladder {

@@ -138,6 +138,11 @@ type LocaleCoverage struct {
 	// percentage shows it. A run writes such a file again from the source, and
 	// the scope is held out of Shippable until it has.
 	OutdatedFiles int `json:"outdated_files,omitempty"`
+	// UnpairedFiles lists the translated files of the scope that hold more or
+	// fewer texts than their source, where nothing recorded says which text some
+	// of their translations belong to. A run that cannot draft leaves such a file
+	// as it is. It withholds nothing.
+	UnpairedFiles []string `json:"unpaired_files,omitempty"`
 	// NotGoverned names the dimensions that govern nothing in the scope's
 	// locale: "terms" when no concept in the project's terms answers for it.
 	// It withholds nothing, and it is reported so a reader does not take the

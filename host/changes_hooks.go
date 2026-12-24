@@ -184,6 +184,7 @@ type editionHeads interface {
 	LastWrite(ctx context.Context, doc, block, edition string) (history.Row, bool, error)
 	Latest(ctx context.Context, doc string, editions ...string) ([]history.Row, error)
 	Wrote(ctx context.Context, doc, block, edition, rev string) (history.Row, bool, error)
+	Made(ctx context.Context, doc, edition string) ([]history.Row, error)
 }
 
 // documentStates answers for the editions of one document during one read,
@@ -201,6 +202,9 @@ type documentStates struct {
 	docKey string
 	// read holds the editions read whole: block to most recent change.
 	read map[string]map[string]history.Row
+	// made holds the changes that left each revision of an edition, under any
+	// block, once a translation needed them.
+	made map[string]map[string][]history.Row
 
 	// decided names the blocks the ledger holds entries for, by the content
 	// of the two halves each entry names, once a block needed it.
@@ -220,7 +224,8 @@ type decidedPair struct {
 // recent recorded change answers without another read when it left that
 // revision itself and was not an edit made outside kapi. An edition whose
 // revision no recorded change left, or one an edit made outside kapi left,
-// has no basis this history can vouch for.
+// has no basis this history can vouch for. A translation the document held under
+// another name has the basis it had there.
 func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (change.EditionState, bool) {
 	edition := editionText(b.EditionKeyOf(k))
 	if edition == "" {
@@ -228,11 +233,11 @@ func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (chang
 	}
 	rev := model.EditionRevision(b, k)
 	row, found := d.last(b, edition)
-	if !found {
-		return change.EditionState{}, false
-	}
-	if row.After != rev || row.Origin == history.OriginObserved {
+	if found && (row.After != rev || row.Origin == history.OriginObserved) {
 		row, found = d.wrote(b, edition, rev)
+	}
+	if !found || row.Origin == history.OriginObserved {
+		row, found = d.elsewhere(b, edition, rev)
 	}
 	if !found || row.Basis == "" {
 		return change.EditionState{}, false
@@ -338,6 +343,29 @@ func (d *documentStates) wrote(b *model.Block, edition, rev string) (history.Row
 	}
 	row, found, err := d.hist.Wrote(d.ctx, d.docKey, change.BlockKey(b), edition, rev)
 	return row, err == nil && found
+}
+
+// elsewhere returns the recorded change that left a translation at revision rev
+// in the document, whatever its block was named then (loopWrites.wrote).
+func (d *documentStates) elsewhere(b *model.Block, edition, rev string) (history.Row, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.hist == nil {
+		return history.Row{}, false
+	}
+	made, ok := d.made[edition]
+	if !ok {
+		made = map[string][]history.Row{}
+		rows, _ := d.hist.Made(d.ctx, d.docKey, edition)
+		for _, r := range rows {
+			made[r.After] = append(made[r.After], r)
+		}
+		if d.made == nil {
+			d.made = map[string]map[string][]history.Row{}
+		}
+		d.made[edition] = made
+	}
+	return madeOf(made[rev], state.ReadSource(b, model.LocaleID(d.h.app.SourceLocale())).HoldsBasis)
 }
 
 // EditionHistory returns the recorded changes to edition k of b, most recent

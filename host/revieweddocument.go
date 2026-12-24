@@ -30,10 +30,8 @@ type reviewedDocument struct {
 	readings []state.Reading
 	read     []bool
 
-	// decisions says which decision each block answers to. writes says it for
-	// the flow's writes, once a block needed it.
+	// decisions says which decision each block answers to.
 	decisions state.Names
-	writes    *state.Names
 }
 
 // document is the view of the document scope names, in locale, as blocks hold
@@ -63,57 +61,41 @@ func (d *reviewedDocument) reading(b *model.Block) state.Reading {
 	return d.readings[i]
 }
 
-// write is the recorded change a flow made that describes the block's
-// translation: the one filed under the block's own name, or, where that one
-// describes another translation, the one made of the same text under the name
-// it had then.
+// write is the recorded change that left the block's translation
+// (loopWrites.wrote).
 func (d *reviewedDocument) write(b *model.Block) (history.Row, bool) {
-	edition := editionText(model.EditionKey{Locale: model.LocaleID(d.locale)}.Canonical())
-	rev := d.reading(b).Revision
-	own, ok := d.index.loop.at(d.scope, blockKey(b), edition, rev)
-	if (ok && own.After == rev) || rev == model.AbsentRevision {
-		return own, ok
-	}
-	if d.writes == nil {
-		names := followBlocks(d.index.loop.written(d.scope, edition, d.locale), d.blocks, d.reading, nil)
-		d.writes = &names
-	}
-	was, recorded := d.writes.Recorded(blockKey(b))
-	if !recorded || was == blockKey(b) {
-		return own, ok
-	}
-	if row, found := d.index.loop.at(d.scope, was, edition, rev); found && row.After == rev {
-		return row, true
-	}
-	return own, ok
+	return d.index.loop.wrote(d.scope, blockKey(b), d.locale, d.reading(b))
 }
 
 // written lists the latest flow write of each translation of a document as the
 // records state.Follow matches.
-func (w *loopWrites) written(doc, edition, locale string) []state.UnitState {
-	return w.latest(doc, edition, locale, loopWrite)
+func (w *loopWrites) written(doc, locale string) []state.UnitState {
+	return w.latest(doc, locale, loopWrite)
 }
 
 // translations reads the latest write of each translation of a document into
 // locale that names its source, whoever made it (state.Document.Written).
 func (w *loopWrites) translations(doc, locale string) func() []state.UnitState {
 	return func() []state.UnitState {
-		edition := editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical())
-		return w.latest(doc, edition, locale, func(r history.Row) bool { return r.Basis != "" })
+		return w.latest(doc, locale, func(history.Row) bool { return true })
 	}
 }
 
-func (w *loopWrites) latest(doc, edition, locale string, of func(history.Row) bool) []state.UnitState {
+// latest lists the last write under each name that names its source and that of
+// accepts.
+func (w *loopWrites) latest(doc, locale string, of func(history.Row) bool) []state.UnitState {
 	if w == nil || w.open() == nil {
 		return nil
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var out []state.UnitState
-	for _, row := range w.rowsLocked(doc) {
-		if row.Edition != edition || !of(row) || row.After == model.AbsentRevision {
+	seen := map[string]bool{}
+	for _, row := range w.madeLocked(doc, editionText(model.EditionKey{Locale: model.LocaleID(locale)}.Canonical())).rows {
+		if seen[row.Block] || !of(row) {
 			continue
 		}
+		seen[row.Block] = true
 		out = append(out, state.UnitState{
 			Scope: doc, Unit: row.Block, Variant: model.Variant(model.LocaleID(locale)),
 			Basis: row.Basis, ContentHash: row.ContentHash, Revision: row.After,

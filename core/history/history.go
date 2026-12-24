@@ -354,16 +354,19 @@ type Translation struct {
 	Basis, ContentHash string
 }
 
-// Translations returns, for every block of a document whose most recent
-// recorded change to edition names the source it was made from, that source
-// and what the change left. An edition the change removed is left out.
+// Translations returns, for every block of a document with a recorded change to
+// edition that names the source it was made from, the most recent such change:
+// that source and what the change left. An edition the change removed is left
+// out.
 func (s *Store) Translations(ctx context.Context, doc, edition string) ([]Translation, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT h.block, h.after, h.basis, h.content_hash
-  FROM (SELECT block, MAX(op) AS op FROM block_history
-         WHERE doc = ?1 AND edition = ?2 GROUP BY block) l
- CROSS JOIN block_history h ON h.doc = ?1 AND h.block = l.block AND h.edition = ?2 AND h.op = l.op
- WHERE h.basis <> '' AND h.after <> ?3`, doc, edition, model.AbsentRevision)
+  FROM (SELECT DISTINCT block FROM block_history WHERE doc = ?1 AND edition = ?2) l
+ CROSS JOIN block_history h ON h.doc = ?1 AND h.block = l.block AND h.edition = ?2
+        AND h.op = (SELECT o.op FROM block_history o
+                     WHERE o.doc = ?1 AND o.block = l.block AND o.edition = ?2 AND o.basis <> ''
+                     ORDER BY o.op DESC LIMIT 1)
+ WHERE h.after <> ?3`, doc, edition, model.AbsentRevision)
 	if err != nil {
 		return nil, fmt.Errorf("history: read the translations of %s: %w", doc, err)
 	}
@@ -377,6 +380,24 @@ SELECT h.block, h.after, h.basis, h.content_hash
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// Made returns every translation a recorded change to edition left in a
+// document, once with each source it was made from: the most recent change that
+// left it so, under the name its block had then. A block takes another name when
+// a text is added above it, and the next change recorded under its old name is
+// about another text.
+func (s *Store) Made(ctx context.Context, doc, edition string) ([]Row, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+columns+`
+  FROM (SELECT block, MAX(op) AS op FROM block_history
+         WHERE doc = ?1 AND edition = ?2 AND basis <> '' AND after <> ?3 GROUP BY after, basis, content_hash) l
+ CROSS JOIN block_history h ON h.doc = ?1 AND h.block = l.block AND h.edition = ?2 AND h.op = l.op
+  LEFT JOIN block_history_op o ON o.op = h.op
+ ORDER BY h.op DESC, h.block`, doc, edition, model.AbsentRevision)
+	if err != nil {
+		return nil, fmt.Errorf("history: read what was made of %s: %w", doc, err)
+	}
+	return scan(rows)
 }
 
 // latestQuery is what Latest runs for a document (?1) and the editions named

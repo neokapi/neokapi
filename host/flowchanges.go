@@ -228,6 +228,11 @@ func (fc *flowChanges) Open(ctx context.Context, d flow.Document) (flow.Document
 	if fc.print != nil {
 		doc.entered = map[string]*model.Block{}
 	}
+	_, serr := statIn(fc.root, doc.dest)
+	doc.exists = serr == nil
+	for _, br := range doc.before {
+		doc.guesses = doc.guesses || br.guessed
+	}
 	return doc, nil
 }
 
@@ -288,6 +293,10 @@ type flowDoc struct {
 	// file as the run read it.
 	before revisions
 	read   *readBlocks
+	// exists says that dest was there before the run, and guesses that a pair of
+	// its translations is a guess. unsettled says that the run has no
+	// translation for a text the guesses are about.
+	exists, guesses, unsettled bool
 	// sources is a draft's document as the pass that drafted it read it,
 	// for the source each translation was made from.
 	sources revisions
@@ -317,7 +326,12 @@ type revisions map[string]blockRevs
 // For that edition it keeps its revision, which is the basis of a derived
 // edition made from it, and the content hash of its text.
 type blockRevs struct {
-	editions    map[string]string
+	editions map[string]string
+	// held is, for a run that writes a target-language file, the translation
+	// that file held, and guessed says that it is shown at this block by its
+	// place alone (change.EditionRead.Guessed).
+	held        []model.Run
+	guessed     bool
 	auth        model.EditionKey
 	authRev     string
 	contentHash string
@@ -459,9 +473,12 @@ func (doc *flowDoc) readDocument(ctx context.Context, keep bool) (revisions, *re
 	if !doc.inPlace {
 		q.Editions = []model.EditionKey{doc.edition}
 	}
-	_, err := doc.svc.ReadEach(ctx, q, func(b *model.Block, _ change.BlockRead) error {
+	_, err := doc.svc.ReadEach(ctx, q, func(b *model.Block, r change.BlockRead) error {
 		key := change.BlockKey(b)
 		br := blockRevs{editions: map[string]string{}}
+		if ed, ok := b.Edition(doc.edition); ok && !doc.inPlace {
+			br.held, br.guessed = ed.Runs, r.Editions[editionText(doc.edition)].Guessed
+		}
 		for _, k := range doc.tracked(b) {
 			br.editions[editionText(k)] = model.EditionRevision(b, k)
 		}
@@ -507,6 +524,7 @@ func (doc *flowDoc) Leave(b *model.Block) {
 		return
 	}
 	key := change.BlockKey(b)
+	doc.keepHeld(key, b)
 	lb := &leftBlock{editions: map[string]leftEdition{}, id: b.ID, source: b.SourceText()}
 	before := doc.before[key]
 	for _, k := range doc.tracked(b) {
@@ -552,6 +570,46 @@ func (doc *flowDoc) Leave(b *model.Block) {
 	doc.left[key] = lb
 }
 
+// keepHeld gives a block the run made no translation of the one its file holds,
+// which the writer would replace with the source. The run records nothing about
+// it, so an outdated translation stays outdated, and a rejected one rejected.
+//
+// Where the file's translations are paired by guess, nothing can be kept, and
+// the document is not written (unsettled).
+func (doc *flowDoc) keepHeld(key string, b *model.Block) {
+	if doc.inPlace || !b.Translatable || !doc.exists {
+		return
+	}
+	if ed, ok := b.Edition(doc.edition); ok && model.RunsHaveContent(ed.Runs) {
+		return
+	}
+	was := doc.before[key]
+	if doc.guesses && (was.guessed || was.held == nil) {
+		doc.mu.Lock()
+		doc.unsettled = true
+		doc.mu.Unlock()
+		return
+	}
+	if model.RunsHaveContent(was.held) {
+		b.SetEdition(doc.edition, model.Edition{Runs: model.CloneRuns(was.held)})
+	}
+}
+
+// leaveAlone ends a document the run cannot write without losing or misplacing
+// a translation (unsettled). A convergence run says so with the standing of the
+// locale, as kapi status does (Overlaid.Guessed). Any other run ends with it.
+func (doc *flowDoc) leaveAlone() error {
+	said := filehome.UnsettledPairs(doc.fc.displayPath(doc.dest), doc.ref) + ", so it was not written. " + filehome.SettlePairs
+	if doc.fc.print != nil {
+		doc.fc.print.note(said)
+		return nil
+	}
+	if slices.Contains(doc.d.Tools, convergeTapName) {
+		return nil
+	}
+	return errors.New(said)
+}
+
 // Abort ends a document the run did not produce.
 func (doc *flowDoc) Abort() {}
 
@@ -560,6 +618,9 @@ func (doc *flowDoc) Abort() {}
 // writes nothing.
 func (doc *flowDoc) Commit(ctx context.Context, p *filehome.Produced) error {
 	fc := doc.fc
+	if doc.unsettled {
+		return doc.leaveAlone()
+	}
 	if fc.print != nil && !doc.draft {
 		if doc.track {
 			return doc.printDocument(ctx, doc.dest, p.After())

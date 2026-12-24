@@ -144,10 +144,9 @@ type reviewScope struct {
 	docs   *DocumentIndex
 	loop   *loopWrites
 	st     *state.WorkStore
-	// drafted says, for each document whose records are filed under the names
-	// its texts have now, under which name the block history holds the flow's
-	// write of each translation.
-	drafted map[reviewDocument]state.Names
+	// refiled names each document whose records are filed under the names its
+	// texts have now.
+	refiled map[reviewDocument]bool
 	// batch holds decisions back for flush to record together. pending is
 	// the held decisions in order, and pendingAt the latest one per unit.
 	batch     bool
@@ -175,7 +174,7 @@ func (a *App) newReviewScope(ctx context.Context, projectPath, sourceLang string
 	return &reviewScope{
 		app: a, projectPath: projectPath, proj: proj, root: root,
 		units: map[string][]VerifyUnit{}, blocks: map[[3]string]scopeBlocks{},
-		loop: a.newLoopWrites(ctx, root), drafted: map[reviewDocument]state.Names{},
+		loop: a.newLoopWrites(ctx, root), refiled: map[reviewDocument]bool{},
 	}, nil
 }
 
@@ -183,7 +182,7 @@ func (a *App) newReviewScope(ctx context.Context, projectPath, sourceLang string
 // once per scope, so a decision never replaces the record of another text.
 func (s *reviewScope) refile(ctx context.Context, document string, blocks []*model.Block, locale string) error {
 	doc := reviewDocument{document, locale}
-	if _, done := s.drafted[doc]; done {
+	if s.refiled[doc] {
 		return nil
 	}
 	st, err := s.state(ctx)
@@ -191,7 +190,6 @@ func (s *reviewScope) refile(ctx context.Context, document string, blocks []*mod
 		return err
 	}
 	loc := model.LocaleID(locale)
-	source := model.LocaleID(s.app.SourceLocale())
 	records, err := s.app.translationRecords(ctx, st, s.root, document, blocks, loc)
 	if err != nil {
 		return err
@@ -199,8 +197,7 @@ func (s *reviewScope) refile(ctx context.Context, document string, blocks []*mod
 	if err := records.refile(ctx, st, document, model.Variant(loc)); err != nil {
 		return err
 	}
-	s.drafted[doc] = followBlocks(s.loop.written(document, editionText(model.EditionKey{Locale: loc}.Canonical()), locale), blocks,
-		func(b *model.Block) state.Reading { return state.ReadTarget(b, loc, source) }, nil)
+	s.refiled[doc] = true
 	return nil
 }
 
@@ -472,8 +469,7 @@ func (a *App) recordDecisionState(ctx context.Context, scope *reviewScope, file,
 		// and a decision on it starts from them as it would from a record. An
 		// undecided record that describes another translation (a basis the
 		// loop's last write superseded) yields to it, as coverage reads it.
-		drafted, _ := scope.drafted[reviewDocument{file, string(locale)}].Recorded(unit)
-		if loop, ok := scope.loop.record(file, drafted, locale, content.targetRev); ok {
+		if loop, ok := scope.loop.record(file, unit, locale, read); ok {
 			loop.Unit = unit
 			if hadPrev {
 				loop.SourceStatus, loop.ContextHash, loop.AIReview = prev.SourceStatus, prev.ContextHash, prev.AIReview

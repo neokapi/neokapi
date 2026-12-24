@@ -17,6 +17,14 @@ import (
 // PairTranslations puts each translation of a file that kapi wrote beside the
 // text it was made from, wherever that text stands now, and leaves a file it
 // has no record of as its places pair it.
+// recorded is a project that recorded records, and nothing before them.
+func recorded(records []state.UnitState) state.Records {
+	return state.Records{
+		Latest:  func() []state.UnitState { return records },
+		Earlier: func() []state.UnitState { return nil },
+	}
+}
+
 func TestPairTranslations(t *testing.T) {
 	// The document kapi translated, and the record it kept of each text.
 	then := document(
@@ -167,7 +175,7 @@ func TestPairTranslations(t *testing.T) {
 			for i := range units {
 				units[i] = fmt.Sprintf("p#%d", i+1)
 			}
-			got := state.PairTranslations(func() []state.UnitState { return tc.records }, now, state.Translated{
+			got := state.PairTranslations(recorded(tc.records), now, state.Translated{
 				Units: units, Paired: paired,
 				Revision: func(i int) string { return model.RunsRevision(model.Variant("nb"), text(tc.file[i])) },
 			})
@@ -218,7 +226,7 @@ func TestPairTranslations_AFileWithItsSource(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			file := list(tc.file...)
-			got := state.PairTranslations(func() []state.UnitState { return nil }, list(tc.source...), state.Translated{
+			got := state.PairTranslations(recorded(nil), list(tc.source...), state.Translated{
 				Units: file.Units, Paired: tc.paired,
 				Revision: func(int) string { return "" },
 				Source:   file.Read,
@@ -291,7 +299,7 @@ func TestPairTranslations_Keys(t *testing.T) {
 					paired[i] = place
 				}
 			}
-			got := state.PairTranslations(func() []state.UnitState { return tc.records }, source, state.Translated{
+			got := state.PairTranslations(recorded(tc.records), source, state.Translated{
 				Units: file.Units, Paired: paired, Keyed: true,
 				Revision: func(i int) string {
 					_, target, _ := strings.Cut(tc.file[i], "=")
@@ -313,7 +321,7 @@ func TestPairTranslations_ALinkThatMoved(t *testing.T) {
 	records := []state.UnitState{{Unit: "p#1", Basis: r.Basis, ContentHash: r.ContentHash, Revision: r.Revision}}
 	now := document(texts("Welcome.", ""), pair(linked("Read the ", "guide", "https://b.example"), nil))
 
-	got := state.PairTranslations(func() []state.UnitState { return records }, now, state.Translated{Units: []string{"p#1"}, Paired: []int{0}, Revision: func(int) string { return r.Revision }})
+	got := state.PairTranslations(recorded(records), now, state.Translated{Units: []string{"p#1"}, Paired: []int{0}, Revision: func(int) string { return r.Revision }})
 	assert.Equal(t, []int{1}, got.At)
 }
 
@@ -347,6 +355,6 @@ func BenchmarkPairTranslations(b *testing.B) {
 	source.Read = func(i int) state.Reading { return readings[kept[i]] }
 	file.Revision = func(i int) string { return held[i] }
 	for b.Loop() {
-		state.PairTranslations(func() []state.UnitState { return records }, source, file)
+		state.PairTranslations(recorded(records), source, file)
 	}
 }

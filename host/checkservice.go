@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
@@ -110,25 +112,7 @@ type Overlaid struct {
 // those keys and never by place. The items of a list in it are counted, and pair
 // as the texts of any other format do.
 func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sourceBlocks, targetBlocks []*model.Block) Overlaid {
-	source := model.LocaleID(a.SourceLocale())
-	names, fileNames := namesOf(sourceBlocks, source), namesOf(targetBlocks, tf.Locale)
-	file := state.Translated{
-		Units: fileNames.Keys, Keyed: a.namesTextsByKey(tf),
-		Revision: func(i int) string {
-			return model.RunsRevision(model.Variant(tf.Locale), targetHeld(targetBlocks[i], tf.Locale))
-		},
-	}
-	file.Paired = reconcile.Place(names, fileNames, !file.Keyed)
-	if slices.ContainsFunc(targetBlocks, func(b *model.Block) bool { return len(b.TargetRuns(tf.Locale)) > 0 }) {
-		// A bilingual file, such as kapi's own .kbf.json, holds each translation
-		// beside its source.
-		file.Source = func(i int) state.Reading { return state.ReadSource(targetBlocks[i], source) }
-	}
-	records := func() []state.UnitState { return a.madeTranslations(ctx, tf.Root, tf.Source, tf.Locale) }
-	paired := state.PairTranslations(records, state.Document{
-		Units: names.Keys,
-		Read:  func(i int) state.Reading { return state.ReadSource(sourceBlocks[i], source) },
-	}, file)
+	paired, _ := a.pairRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
 	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale)
 	over := Overlaid{Outdated: paired.Outdated, Guessed: map[*model.Block]bool{}}
 	for t, i := range paired.At {
@@ -139,34 +123,72 @@ func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sou
 	return over
 }
 
-// namesTextsByKey reports whether the format of a translated file names each
-// text by a key of the file.
-func (a *App) namesTextsByKey(file TranslatedFile) bool {
-	if a.FormatReg == nil {
-		return false
+// pairRecorded pairs the blocks of a translated file with those of its source,
+// which is in language source, as OverlayRecordedTargets describes. Every
+// surface that reads or writes a translated file of a project pairs it here.
+// keyed reports that the format names each text by a key of the file.
+func (a *App) pairRecorded(ctx context.Context, tf TranslatedFile, source model.LocaleID, sourceBlocks, targetBlocks []*model.Block) (paired state.Paired, keyed bool) {
+	names, fileNames := namesOf(sourceBlocks, source), namesOf(targetBlocks, tf.Locale)
+	format := a.formatOf(tf)
+	file := state.Translated{
+		Units: fileNames.Keys, Keyed: a.FormatReg != nil && a.FormatReg.NamesBlocksByKey(format),
+		Revision: func(i int) string {
+			return model.RunsRevision(model.Variant(tf.Locale), targetHeld(targetBlocks[i], tf.Locale))
+		},
 	}
-	format := registry.FormatID(file.Format)
-	if format == "" {
-		detected, err := a.detectReadFormat(file.Root, file.Path)
-		if err != nil {
-			return false
-		}
-		format = detected
+	file.Paired = reconcile.Place(names, fileNames, !file.Keyed)
+	if (a.FormatReg != nil && a.editionsOf(string(format)) == change.EditionsInFile) ||
+		slices.ContainsFunc(targetBlocks, func(b *model.Block) bool { return len(b.TargetRuns(tf.Locale)) > 0 }) {
+		// A bilingual file, such as kapi's own .kbf.json, holds each translation
+		// beside its source.
+		file.Source = func(i int) state.Reading { return state.ReadSource(targetBlocks[i], source) }
 	}
-	return a.FormatReg.NamesBlocksByKey(format)
+	return state.PairTranslations(a.madeTranslations(ctx, tf.Root, tf.Source, tf.Locale), state.Document{
+		Units: names.Keys,
+		Read:  func(i int) state.Reading { return state.ReadSource(sourceBlocks[i], source) },
+	}, file), file.Keyed
+}
+
+// editionPairs pairs the file of an edition with its document for the change
+// service (filehome.EditionFile.Pairs). sameFormat reports that the file is in
+// the format of the document, which writes it again where it has to.
+//
+// A file whose keys count nothing is never written again for a change: a key it
+// lacks is added to it, and the rest of it is a person's.
+func (a *App) editionPairs(tf TranslatedFile, source model.LocaleID, sameFormat bool) func(context.Context, []*model.Block, []*model.Block) filehome.Pairs {
+	return func(ctx context.Context, doc, file []*model.Block) filehome.Pairs {
+		paired, keyed := a.pairRecorded(ctx, tf, source, doc, file)
+		counted := func(b *model.Block) bool { return !keyed || state.InList(blockKey(b)) }
+		return filehome.Pairs{At: paired.At, Guess: paired.Guess,
+			Rebuild: sameFormat && !slices.Contains(paired.Guess, true) && (slices.ContainsFunc(doc, counted) || slices.ContainsFunc(file, counted))}
+	}
+}
+
+// formatOf is the format a translated file is read in, empty where none is
+// found.
+func (a *App) formatOf(file TranslatedFile) registry.FormatID {
+	if file.Format != "" || a.FormatReg == nil {
+		return registry.FormatID(file.Format)
+	}
+	detected, err := a.detectReadFormat(file.Root, file.Path)
+	if err != nil {
+		return ""
+	}
+	return detected
 }
 
 // madeTranslations is what the project recorded about the translations of the
 // document at sourcePath into locale: the source and the translation of every
-// decision, and of the latest change to each in the block history. Reading it
-// creates no store.
-func (a *App) madeTranslations(ctx context.Context, root, sourcePath string, locale model.LocaleID) []state.UnitState {
+// decision, and of each change in the block history. Reading it creates no
+// store.
+func (a *App) madeTranslations(ctx context.Context, root, sourcePath string, locale model.LocaleID) state.Records {
+	nothing := func() []state.UnitState { return nil }
 	if root == "" {
-		return nil
+		return state.Records{Latest: nothing, Earlier: nothing}
 	}
 	db := a.existingProjectDB(ctx, root)
 	if db == nil {
-		return nil
+		return state.Records{Latest: nothing, Earlier: nothing}
 	}
 	work, rel := db.Work(), DecisionScope(root, sourcePath)
 	scope := reconcile.DocumentKeyFor(rel)
@@ -176,17 +198,30 @@ func (a *App) madeTranslations(ctx context.Context, root, sourcePath string, loc
 		}
 	}
 	// A store that cannot be read says nothing of the file.
-	var out []state.UnitState
-	if work != nil {
-		out, _ = work.Pairings(ctx, scope, model.Variant(locale))
+	edition := editionText(model.EditionKey{Locale: locale}.Canonical())
+	return state.Records{
+		Latest: func() (out []state.UnitState) {
+			if work != nil {
+				out, _ = work.Pairings(ctx, scope, model.Variant(locale))
+			}
+			if hist := db.History(); hist != nil {
+				written, _ := hist.Translations(ctx, scope, edition)
+				for _, t := range written {
+					out = append(out, state.UnitState{Unit: t.Block, Basis: t.Basis, ContentHash: t.ContentHash, Revision: t.Revision})
+				}
+			}
+			return out
+		},
+		Earlier: func() (out []state.UnitState) {
+			if hist := db.History(); hist != nil {
+				made, _ := hist.Made(ctx, scope, edition)
+				for _, r := range made {
+					out = append(out, state.UnitState{Unit: r.Block, Basis: r.Basis, ContentHash: r.ContentHash, Revision: r.After})
+				}
+			}
+			return out
+		},
 	}
-	if hist := db.History(); hist != nil {
-		made, _ := hist.Translations(ctx, scope, editionText(model.EditionKey{Locale: locale}.Canonical()))
-		for _, t := range made {
-			out = append(out, state.UnitState{Unit: t.Block, Basis: t.Basis, ContentHash: t.ContentHash, Revision: t.Revision})
-		}
-	}
-	return out
 }
 
 // targetHeld is the translation a block of a translated file holds.

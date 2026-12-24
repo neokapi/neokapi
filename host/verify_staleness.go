@@ -198,7 +198,7 @@ func (a *App) scanStaleness(cmd Command, proj *project.KapiProject, root string,
 		rel := blockstore.SourceNamespace(root, u.SourcePath)
 		// What the project recorded about each text, whatever name it had then.
 		decided := followSources(byDocument[reviewDocument{document, u.Locale}], bl, source)
-		drafted := followSources(loop.written(document, editionText(model.EditionKey{Locale: model.LocaleID(u.Locale)}.Canonical()), u.Locale), bl, source)
+		drafted := followSources(loop.written(document, u.Locale), bl, source)
 		for _, b := range bl {
 			if !b.Translatable {
 				continue
