@@ -139,7 +139,7 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 
 	resp, err := s.approvePassing(c, proj, stream, req.Locales, nil, nil, scope)
 	if err != nil {
-		return serverErr(c, err)
+		return gateErr(c, err)
 	}
 	return c.JSON(http.StatusOK, resp)
 }

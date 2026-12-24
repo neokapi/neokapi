@@ -53,10 +53,11 @@ type pushGovernor struct {
 	selfReviews  []platstore.UnitVariant
 	// authority answers the pusher's review permission and the workspace
 	// policy, and mode is that policy, read before the transition
-	// (preparePushGovernor). A nil authority is a deployment that cannot
+	// (preparePushGovernor), with modeErr set when the read failed. A nil authority is a deployment that cannot
 	// resolve permissions.
 	authority review.Authority
 	mode      platauth.SoDMode
+	modeErr   error
 	// tool is the tool whose token made the push, empty for any other push.
 	tool string
 	// viaToken reports that an API token made the push: a tool's token, or
@@ -470,8 +471,10 @@ func preparePushGovernor(
 	// the push could exercise.
 	g.authority = boundAuthority(deps.ReviewAuthority, reach)
 	if actor != "" {
-		if mode, err := g.authority.GetSoDMode(ctx, workspaceID); err == nil {
-			g.mode = mode // an unreadable policy is not a reason to refuse a review (review.Open)
+		if mode, err := g.authority.GetSoDMode(ctx, workspaceID); err != nil {
+			g.modeErr = err // fails a push that carries a verdict (judge)
+		} else {
+			g.mode = mode
 		}
 	}
 	g.permits = review.NewLanguagePermits(ctx, g.authority, review.Query{
@@ -514,11 +517,15 @@ func pushLanguages(staged []stagedGroup, decisions []venue.UnitDecision, source 
 	return slices.Sorted(maps.Keys(set))
 }
 
-// fixedSoDMode is the separation-of-duties policy read before the transition.
-type fixedSoDMode platauth.SoDMode
+// readSoDMode is the separation-of-duties policy read before the transition, or
+// the error that read met.
+type readSoDMode struct {
+	mode platauth.SoDMode
+	err  error
+}
 
-func (m fixedSoDMode) GetSoDMode(context.Context, string) (platauth.SoDMode, error) {
-	return platauth.SoDMode(m), nil
+func (m readSoDMode) GetSoDMode(context.Context, string) (platauth.SoDMode, error) {
+	return m.mode, m.err
 }
 
 // judge resolves everything else the gate needs, on the push's transaction once
@@ -528,8 +535,8 @@ func (m fixedSoDMode) GetSoDMode(context.Context, string) (platauth.SoDMode, err
 // held, so nothing it reads changes before the push writes.
 //
 // It reports an error when a question could not be ASKED: an unreadable row,
-// authorship table or ledger, or a deployment with no way to resolve
-// permissions at all. That fails the push, which is the only safe reading:
+// authorship table, ledger or separation-of-duties policy, or a deployment with
+// no way to resolve permissions at all. That fails the push, which is the only safe reading:
 // demoting on an unanswerable question would silently discard an approval the
 // pusher was entitled to make, and the content is not lost by a failed push
 // (the producer still holds it and sends it again).
@@ -615,7 +622,7 @@ func (g *pushGovernor) judge(
 		Stream:      stream,
 		BlockIDs:    blockIDs,
 		Locales:     locales,
-		Policy:      fixedSoDMode(g.mode),
+		Policy:      readSoDMode{mode: g.mode, err: g.modeErr},
 		Solo:        g.soleReviewer(ctx),
 		Authors:     reads,
 		Permits:     g.permits.Allows,

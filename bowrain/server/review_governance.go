@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -59,9 +60,9 @@ func (g *reviewSoD) violations() int {
 // authorship of every (block, locale) pair the pass may touch in one query, so
 // a selection of a thousand blocks costs one round trip and not a thousand.
 //
-// It reports an error only when a store that keeps target authorship failed to
-// answer: a discarded error would disable the four-eyes check rather than
-// tighten it, so the caller refuses the request instead.
+// It reports an errGateUnread when the policy or the authorship could not be
+// read, so the caller refuses the request and asks for another try
+// (review.Open).
 func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, stream string, blockIDs, locales []string) (*reviewSoD, error) {
 	actor, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
@@ -89,9 +90,22 @@ func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, s
 	}
 	g, err := review.Open(ctx, cfg)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errGateUnread, err)
 	}
 	return &reviewSoD{gate: g}, nil
+}
+
+// errGateUnread marks a review gate that could not be opened, because the
+// policy or the authorship it judges by could not be read.
+var errGateUnread = errors.New("the review gate could not be opened")
+
+// gateErr answers 503 for a gate that could not be opened, and serverErr for
+// every other error.
+func gateErr(c *echo.Context, err error) error {
+	if errors.Is(err, errGateUnread) {
+		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+	}
+	return serverErr(c, err)
 }
 
 // vet asks the gate about one block's target and renders a refusal the way the

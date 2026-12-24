@@ -102,7 +102,7 @@ func TestReviewApproveOfDirectedWorkDecidesForTheOnlyReviewer(t *testing.T) {
 	assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, projID, ids["Hello"], "fr"))
 	require.Eventually(t, func() bool {
 		ev, ok := findEvent(snapshot(), platev.EventType(eventTranslationSelfReview))
-		return ok && ev.Data["actor"] == owner && ev.Data["decides"] == "true"
+		return ok && ev.Data["actor"] == owner && ev.Data["decides"] == "true" && ev.Data["mode"] == string(platauth.SoDBlock)
 	}, 2*time.Second, 20*time.Millisecond, "the deciding self-review is audited")
 
 	rec = callReviewBlockGoverned(t, s, wsID, projID, ids["Bye"], approveBody("fr"), testReviewer, owner)

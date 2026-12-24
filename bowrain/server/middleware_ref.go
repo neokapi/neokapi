@@ -1,6 +1,8 @@
 package server
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -29,6 +31,8 @@ type ResolvedRef struct {
 //  1. Exact stream name match → read-write
 //  2. Exact tag name match → read-only
 //  3. 404
+//
+// A name that could not be looked up is answered with a 503.
 //
 // Write operations through a tag ref return 409 Conflict.
 func RefResolutionMiddleware(contentStore store.ContentStore) echo.MiddlewareFunc {
@@ -60,6 +64,9 @@ func RefResolutionMiddleware(contentStore store.ContentStore) echo.MiddlewareFun
 
 			// Try stream first.
 			stream, err := contentStore.GetStream(ctx, pid, ref)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return serverErrStatus(c, http.StatusServiceUnavailable, err)
+			}
 			if err == nil && stream != nil {
 				c.Set("ref", &ResolvedRef{Name: ref, Kind: RefKindStream})
 				// Also set "stream" on context for backward compat with handlers
@@ -70,6 +77,9 @@ func RefResolutionMiddleware(contentStore store.ContentStore) echo.MiddlewareFun
 
 			// Try tag.
 			tag, err := contentStore.GetStreamTag(ctx, pid, "", ref)
+			if err != nil && !errors.Is(err, store.ErrTagNotFound) {
+				return serverErrStatus(c, http.StatusServiceUnavailable, err)
+			}
 			if err == nil && tag != nil {
 				c.Set("ref", &ResolvedRef{Name: ref, Kind: RefKindTag})
 				c.Set("resolved_stream", tag.Stream)

@@ -120,16 +120,6 @@ func TestGateAllow(t *testing.T) {
 			block:  "b1",
 			locale: "fr",
 		},
-		{
-			name: "an unreadable policy is not a reason to refuse a review",
-			cfg: review.Config{
-				Actor: actor, Permits: permits("fr"),
-				Policy: policy{err: errors.New("unreachable")}, Authors: wrote,
-				BlockIDs: []string{"b1"}, Locales: []string{"fr"},
-			},
-			block:  "b1",
-			locale: "fr",
-		},
 	}
 
 	for _, tt := range tests {
@@ -209,6 +199,18 @@ func TestGateAllowWithdrawal(t *testing.T) {
 
 	var nilGate *review.Gate
 	require.Error(t, nilGate.AllowWithdrawal("fr"), "no gate is no permission")
+}
+
+// A policy that could not be read refuses the whole pass, whoever wrote the
+// translation: the workspace may have it on.
+func TestGateOpenRefusesAnUnreadablePolicy(t *testing.T) {
+	unreachable := errors.New("unreachable")
+	_, err := review.Open(t.Context(), review.Config{
+		Actor: "u-1", Permits: permits("fr"),
+		Policy: policy{err: unreachable}, Authors: authors{},
+		BlockIDs: []string{"b1"}, Locales: []string{"fr"},
+	})
+	require.ErrorIs(t, err, unreachable)
 }
 
 // An authorship read that failed refuses the whole pass. Discarding the error

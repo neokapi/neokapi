@@ -39,9 +39,14 @@ type pushAuthority struct {
 	review   map[string]bool
 	mode     platauth.SoDMode
 	failWith error
+	// modeUnread is the error reading the policy meets.
+	modeUnread error
 }
 
 func (a pushAuthority) GetSoDMode(context.Context, string) (platauth.SoDMode, error) {
+	if a.modeUnread != nil {
+		return "", a.modeUnread
+	}
 	if a.mode == "" {
 		return platauth.SoDOff, nil
 	}
