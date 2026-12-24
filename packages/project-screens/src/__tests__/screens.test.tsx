@@ -208,11 +208,13 @@ describe("Kept by", () => {
     expect(rows).toHaveLength(KEPT_RULES.length);
     expect(within(rows[0]).getByText(KEPT_RULES[0].rule)).toBeInTheDocument();
     const by = rows.map((r) => r.querySelector("[data-slot='kept-by']")?.textContent);
-    // Each row names its keeper after the keeper's mark, and an assistant's session after its name.
+    // Each row names its keeper after the keeper's mark, and an assistant's session is in the
+    // tooltip of its name.
     expect(by[0]).toMatch(/you$/);
     expect(by[1]).toMatch(/ada$/);
     expect(by[2]).toMatch(/kapi$/);
-    expect(by[3]).toMatch(/claudes3$/);
+    expect(by[3]).toMatch(/claude$/);
+    expect(within(rows[3]).getByText("claude")).toHaveAttribute("title", "Session s3");
     expect(document.querySelector("[data-slot='kept-group']")).toBeNull();
   });
 
