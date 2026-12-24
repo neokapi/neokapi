@@ -102,7 +102,8 @@ test.describe("Settings", () => {
     await expect(page.getByTestId(`project-card-${projectId}`)).toHaveCount(0);
 
     await page.getByTestId("nav-settings").click();
-    await page.getByRole("button", { name: "See the archive" }).click();
+    // The archive holds at least this project, and the button says how many.
+    await page.getByRole("button", { name: /^See \d+ projects?$/ }).click();
     await expect(heading).toHaveText(`${wsName} · Archived projects`);
     const row = page.getByTestId(`archived-${projectId}`);
     await expect(row).toContainText("City guide");
