@@ -83,6 +83,9 @@ type gateProject struct {
 	// live stream instead.
 	tagged    map[string][]apiclient.SyncBlock
 	ignoresAt atomic.Bool
+	// feed, when set, answers a pull from cursor in place of served. The test
+	// sets it before its first pull.
+	feed func(cursor string) apiclient.RichPullResponse
 }
 
 func newGateProject(t *testing.T, more ...coreproj.Collection) *gateProject {
@@ -124,6 +127,10 @@ func newGateProject(t *testing.T, more ...coreproj.Collection) *gateProject {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(apiclient.RichPullResponse{Cursor: int64(len(tagged)), At: at, Blocks: tagged})
+			return
+		}
+		if p.feed != nil {
+			_ = json.NewEncoder(w).Encode(p.feed(r.URL.Query().Get("cursor")))
 			return
 		}
 		blocks := p.served

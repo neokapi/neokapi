@@ -384,25 +384,10 @@ func (p *streamPassages) rejected(sb *venue.StoredBlock, k model.EditionKey) boo
 }
 
 // stale reports whether the edition shown was made from a source that has
-// changed: by the source it records it was made from, else by the one its
-// decision names. An approval of the wording for the source as it is now holds,
-// whatever the wording was made from.
+// changed (venue.TranslationStale).
 func (p *streamPassages) stale(sb *venue.StoredBlock, k model.EditionKey) bool {
-	if k.IsZero() || sb.Block.IsSourceEdition(k) {
-		return false
-	}
-	e, ok := sb.Block.Edition(k)
-	if !ok {
-		return false
-	}
 	decision := p.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(k)}]
-	if e.Derived == nil || e.Derived.Rev == "" {
-		return store.BasisStale(decision.Basis, sb.SourceRevision)
-	}
-	approved := decision.ReviewState == venue.ReviewStateApproved &&
-		decision.Revision == model.RunsRevision(k, e.Runs) &&
-		store.BasisCurrent(decision.Basis, sb.SourceRevision)
-	return !approved && sb.Block.BasisStanding(*e.Derived) == model.StandingStale
+	return venue.TranslationStale(sb.Block, k, decision, sb.SourceRevision)
 }
 
 // host names where a component of the item's collection runs.

@@ -1,11 +1,13 @@
 package source
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/format"
@@ -99,6 +101,91 @@ func pulledBases(blocks []apiclient.SyncBlock, locale string, records []venue.Un
 		return nil
 	}
 	return out
+}
+
+// staleTranslations returns the rule by which the pull holds back a
+// translation of blocks into locale that the server made from an earlier
+// source and has not made again (venue.TranslationStale, the rule the server
+// shows a translation as stale by). A sentence can take the place of another,
+// so such a translation can be the one of other words altogether. The gate asks
+// once it knows that the server and this checkout hold one source.
+//
+// records is the venue's ledger as the pull carries it. whole says that it is
+// all there is to know: a pull from the start of the feed is sent the whole
+// ledger, and a release tag or a bundle is judged by what it says itself, so
+// that every build of it gets the same translations. Any other pull is sent
+// what changed, so for a translation it was sent no decision on, the one the
+// project recorded counts. A decision on another translation of the block says
+// nothing about this one.
+func (c *Connector) staleTranslations(ctx context.Context, blocks []apiclient.SyncBlock, locale string, records []venue.UnitDecision, whole bool) func(string, *model.Block) bool {
+	source := c.project.Recipe.Defaults.SourceLanguage
+	key := model.EditionKey{Locale: model.LocaleID(locale)}
+	// The last block of a match key is the one the pull writes, as in
+	// pulledTargets: one the server sent after a held one takes its place.
+	served := map[string]apiclient.SyncBlock{}
+	items := map[string]bool{}
+	for _, sb := range blocks {
+		if _, ok := sb.Targets[locale]; ok {
+			served[targetMatchKey(sb.Name, sb.SourceText)] = sb
+			items[sb.ItemName] = true
+		}
+	}
+	type unitOf struct{ item, unit string }
+	sent := map[unitOf]venue.UnitDecision{}
+	for _, d := range records {
+		if d.Variant == locale && items[d.ItemName] {
+			sent[unitOf{d.ItemName, d.Unit}] = d
+		}
+	}
+	recorded := sync.OnceValue(func() func(string, *model.Block) venue.UnitDecision {
+		return c.recordedDecisions(ctx, key)
+	})
+	return func(match string, local *model.Block) bool {
+		sb, ok := served[match]
+		if !ok {
+			return false
+		}
+		b := apiclient.SyncBlockToBlock(sb)
+		e, ok := b.TargetEdition(key.Locale)
+		if !ok {
+			return false
+		}
+		now := venue.SourceRevision(b, source)
+		d, ok := sent[unitOf{sb.ItemName, cmp.Or(sb.Unit, sb.Name)}]
+		if !ok && !whole {
+			if e.Derived != nil && !venue.TranslationStale(b, key, d, now) {
+				return false // its own record settles it
+			}
+			d = recorded()(sb.ItemName, local)
+		}
+		if d.Revision != model.RunsRevision(key, e.Runs) {
+			d = venue.UnitDecision{}
+		}
+		d.Basis = venue.Basis(b, source, d.Basis)
+		return venue.TranslationStale(b, key, d, now)
+	}
+}
+
+// recordedDecisions reads the decisions this project holds on the translations
+// key: for a block of an item, as this checkout reads it, its decision, or the
+// zero record where the project holds none or cannot be read.
+func (c *Connector) recordedDecisions(ctx context.Context, key model.EditionKey) func(string, *model.Block) venue.UnitDecision {
+	none := func(string, *model.Block) venue.UnitDecision { return venue.UnitDecision{} }
+	st, err := c.workingStore(ctx)
+	if err != nil {
+		return none
+	}
+	docs, err := c.app.DocumentIndex(ctx, c.project.Root)
+	if err != nil {
+		return none
+	}
+	return func(itemName string, b *model.Block) venue.UnitDecision {
+		u, ok := st.Get(ctx, state.Key{Scope: docs.Key(itemName), Unit: change.BlockKey(b), Variant: key})
+		if !ok {
+			return venue.UnitDecision{}
+		}
+		return venue.UnitDecision{Basis: u.Basis, Revision: u.Revision, ReviewState: u.Decision.ReviewState}
+	}
 }
 
 // derivedFromSource reports whether from names the edition b is written in:
@@ -282,9 +369,10 @@ func (c *Connector) applyPull(ctx context.Context, services *pullServices, svc *
 // bases (pulledBases) says which source the venue made each translation
 // from. A translation made from the source this checkout holds is recorded
 // with that source as its basis, so it reads stale here once the source
-// moves. Any other is recorded with none (host.WithStatedBases): the venue
-// made it from wording this checkout does not hold, and the source the
-// checkout holds would claim it current.
+// moves. Any other is recorded with none (host.WithStatedBases): the source
+// the checkout holds would claim it current, and nothing says that it was made
+// from it. One the venue made from an earlier source is held
+// (staleTranslations).
 func (c *Connector) pullEdition(ctx context.Context, services *pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
 	svc, err := c.pullService(ctx, services, locale, media)
 	if err != nil {

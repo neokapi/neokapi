@@ -29,6 +29,35 @@ func TestWriteUnwritten_WritesNothingForNone(t *testing.T) {
 	assert.Empty(t, out.String())
 }
 
+// A held translation whose source changed needs nobody, so it is counted, and
+// listed when the caller asks for every one. One that is unsound is listed
+// always.
+func TestWriteHeld_CountsTheOnesWhoseSourceChanged(t *testing.T) {
+	stale := connector.UnwrittenEdition{File: "site/nb.json", Block: "done", Language: "nb", Rule: connector.HeldStale, Reason: "from an earlier source"}
+	unsound := connector.UnwrittenEdition{File: "site/nb.json", Block: "saved", Language: "nb", Rule: "placeholders", Reason: "missing {path}"}
+	const counted = "2 translations were held back because the server made them from an earlier source. The file keeps what it held until a pull brings a new translation."
+
+	var out bytes.Buffer
+	connector.WriteHeld(&out, []connector.UnwrittenEdition{stale, stale}, false)
+	assert.Equal(t, counted+" Add --all to list each one.\n", out.String())
+
+	out.Reset()
+	connector.WriteHeld(&out, []connector.UnwrittenEdition{stale, stale}, true)
+	assert.Equal(t, counted+"\n"+strings.Repeat("  site/nb.json (nb), block done: stale: from an earlier source\n", 2), out.String())
+
+	out.Reset()
+	connector.WriteHeld(&out, []connector.UnwrittenEdition{stale, unsound}, false)
+	text := out.String()
+	assert.Contains(t, text, "1 translation was held back: each is unsound against its source")
+	assert.Contains(t, text, "  site/nb.json (nb), block saved: placeholders: missing {path}\n")
+	assert.Contains(t, text, "1 translation was held back because the server made it from an earlier source.")
+	assert.NotContains(t, text, "block done")
+
+	out.Reset()
+	connector.WriteHeld(&out, nil, true)
+	assert.Empty(t, out.String())
+}
+
 // A block's name, a language tag and the reason that quotes them come from
 // the server that sent the translation. None of them may act on the terminal
 // the list is printed to, or add a line of its own to it.

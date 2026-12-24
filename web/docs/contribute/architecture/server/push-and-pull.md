@@ -578,7 +578,8 @@ this checkout reads:
 
 | Rule | Skips a translation when |
 | --- | --- |
-| `source` | the server made it from a source other than the checkout's source |
+| `source` | the server's source is not the checkout's source |
+| `stale` | the server has the checkout's source, and its record says the translation was made from an earlier one |
 | `codes` | it drops or changes an inline code, or the plural or select used by its source |
 | `placeholders` | it drops an interpolation placeholder |
 | `markup` | its text adds or drops a tag, link or template action that is not in the source |
@@ -589,6 +590,15 @@ the server. Every code it writes comes from the source. The pull reports a
 skipped translation with its rule and does not fail. That language lags for
 that string. The block keeps the file's existing text. In a file no earlier
 pull wrote, that text is the source.
+
+A server records the source each translation was made from, or the source a
+decision approved it for, and sends that record along. The `stale` rule reads
+it. The server shows a translation as stale by the same function
+(`venue.TranslationStale`), so a pull never skips as stale a translation the
+server shows as current. An approval for the source as it is now settles the
+question. A translation with no record is written, and a bundle carries no
+record. The pull tries a skipped translation again each time, and writes the new
+one when the server has it.
 
 ### Pull levels {#pull-levels}
 

@@ -147,6 +147,9 @@ source first.
 A pull writes only the links your source has. A translation whose link somebody
 changed for the language in Bowrain, for example to a translated page, is held.
 
+After you change a sentence, a pull holds its old translation back until Bowrain
+has the new one. The output counts these translations, and `--all` lists them.
+
 Each report names the file, the text and the reason. The next pull tries a held
 or unwritten translation again, and fixing it in Bowrain replaces it. None of
 these fail a pull. In a pipeline that should stop when a translation is not

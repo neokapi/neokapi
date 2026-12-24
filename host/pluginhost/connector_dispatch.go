@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/venue/connector"
+	"github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/venue/overlay"
 	"github.com/spf13/pflag"
 )
@@ -46,6 +47,9 @@ type SourceConnectorCall struct {
 	Force   bool
 	DryRun  bool
 	Locales []string
+	// All makes pull list each translation it held back because its source
+	// changed (--all), rather than count them.
+	All bool
 	// FailOnUnwritten makes a pull that could not write a translation an
 	// error, after it has listed each one.
 	FailOnUnwritten bool
@@ -197,6 +201,7 @@ func sourceConnectorFlags(call *SourceConnectorCall) (flags *pflag.FlagSet, take
 		flags.BoolVar(&call.Force, "force", false, "re-download everything, even unchanged content")
 		flags.BoolVar(&call.DryRun, "dry-run", false, "show what would change without writing files")
 		flags.StringSliceVar(&call.Locales, "locale", nil, "languages to download (e.g. fr,de)")
+		flags.BoolVar(&call.All, output.AllFlag, false, "list each translation held back because its source changed; by default text output counts them, and --json is always complete")
 		flags.BoolVar(&call.FailOnUnwritten, "fail-on-unwritten", false, "exit 1 when a translation could not be written, or when the server could not be reached and no last known translations were recorded")
 		flags.StringVar(&call.Stream, "stream", "", "stream to pull from (default: the checkout's branch or CI branch)")
 		flags.StringVar(&call.LastKnown, "last-known", "", "file the last known translations are kept in, for a build to cache (default: the checkout's sync state)")
@@ -392,7 +397,7 @@ func (g *genericSourceConnectorDispatcher) Dispatch(ctx context.Context, client 
 		connector.WriteUnwritten(os.Stdout, unwritten)
 		// A translation the pull gate held back does not fail the pull, with
 		// or without --fail-on-unwritten: its language lags for that string.
-		connector.WriteHeld(os.Stdout, held)
+		connector.WriteHeld(os.Stdout, held, call.All)
 		connector.WriteContext(os.Stdout, contextExchange(resp.GetContext()))
 		if te := resp.GetTerminologyError(); te != "" {
 			return fmt.Errorf("the content above was pulled; the workspace terminology was not: %s", te)
