@@ -122,6 +122,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 ### Roles and tokens
 
 - Only an owner can make or change an owner, and a workspace always keeps one. ([#4766](https://github.com/neokapi/neokapi/pull/4766))
+- Checkout, the customer portal and buying credits need the owner. An owner's token needs a scope that manages the workspace, and one with the scope `read`, `translate`, `review` or `manage` gets 403. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
 - An API token works only in the workspace it was created in. Create one for each workspace. ([#4797](https://github.com/neokapi/neokapi/pull/4797))
 - A role or token can't grant more than its author holds. ([#4758](https://github.com/neokapi/neokapi/pull/4758), [#4760](https://github.com/neokapi/neokapi/pull/4760))
 
@@ -131,6 +132,8 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - Restoring a project to a point in time is now `POST /api/v1/<workspace>/<project>/restore-to-point`. `restore` unarchives a project. ([#4800](https://github.com/neokapi/neokapi/pull/4800))
 - gRPC `CreateProject` needs `workspace_id` and no longer takes `properties`. gRPC calls apply the permissions of the REST routes. ([#4698](https://github.com/neokapi/neokapi/pull/4698))
 - The MCP voice tools, prompts and resources need the workspace. A term or voice change in a workspace with no project answers 409. ([#4104](https://github.com/neokapi/neokapi/pull/4104), [#4209](https://github.com/neokapi/neokapi/pull/4209))
+- The MCP server's tools need the permission to view content, and refuse a client signed in without it. A token limited to one project works on that project, and the tools that act on the whole workspace refuse it. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
+- The MCP tools `tm_search` and `tm_import` use the workspace's content memory. Entries imported with `tm_import` before the upgrade went to a separate one that the web app and `kapi push` don't read, so import them again. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
 - Creating or removing a rule from corrections (`promote-rule`, `demote-rule`) needs permission to manage both terms and voice. ([#4126](https://github.com/neokapi/neokapi/pull/4126))
 - A provider configuration needs its API key again when its type or address changes, and answers 400 for an unknown type. ([#4955](https://github.com/neokapi/neokapi/pull/4955), [#4801](https://github.com/neokapi/neokapi/pull/4801))
 - `POST /api/v1/<workspace>/connectors` adds a connector and never replaces one. It answers 409 for an id in use, and when the project has connected the same repository, site, file or account. Change a connector with `PUT /api/v1/<workspace>/connectors/<id>`. ([#5068](https://github.com/neokapi/neokapi/pull/5068))
@@ -153,6 +156,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - A flow and every tool job keep approved translations. Drafting an approved translation again needs permission to review its language. ([#4775](https://github.com/neokapi/neokapi/pull/4775))
 - Under a policy that blocks approving your own work, you can't approve your wording after a push copies it to another file. ([#4772](https://github.com/neokapi/neokapi/pull/4772))
 - The lists of projects, tasks, activity, jobs and connectors, and their counts, hold the projects whose content you may view. So do the live updates of an open page, which follow a change to your access within 30 seconds. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
+- Over the MCP server and gRPC, a project whose content you may not view isn't found by id, by name or in a list. You see the change sets that concern only what you may view. ([#5089](https://github.com/neokapi/neokapi/pull/5089))
 - An API token limited to one project, with the scope `project:<id>:*`, reads that project's lists, counts and live updates, and nothing else of the workspace. ([#5058](https://github.com/neokapi/neokapi/pull/5058), [#5074](https://github.com/neokapi/neokapi/pull/5074))
 - API tokens can call the MCP server. ([#4193](https://github.com/neokapi/neokapi/pull/4193))
 
