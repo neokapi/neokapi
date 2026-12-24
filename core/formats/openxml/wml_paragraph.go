@@ -580,22 +580,6 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 					return nil
 				}
 
-				// Capture per-text-run rPr fragments AFTER mergeRuns
-				// so the sidecar aligns 1:1 with the model.TextRun
-				// stream the writer emits. mergeRuns updates the
-				// kept run's rPrChildren to the merged consensus, so
-				// the post-merge fragment is the correct rPr to emit
-				// for that <w:r>. Phase 1 only stashes the sidecar
-				// on the block; Phase 2 wires it into the writer.
-				// See PARITY_NOTES.md "1083-*" per-run rPr.
-				perRunRPrXML := perRunRPrFragments(merged)
-				// Capture per-text-run "starts new source <w:r>"
-				// flags AFTER mergeRuns so the slice aligns 1:1
-				// with the model.TextRun stream the writer sees
-				// (mergeRuns preserves the srcRunStart of the
-				// first run it keeps in a merge group).
-				perRunSrcRunStart := perRunSrcRunStartFlags(merged)
-
 				// Pre-extract translatable bits from any drawing
 				// sentinel runs in this paragraph so they reach
 				// the translation pipeline regardless of which
@@ -1131,7 +1115,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 					p.replayRegionEnd(d)
 				}
 
-				block := p.buildBlock(blockID, merged, partPath, commonRPrXML, perRunRPrXML, perRunSrcRunStart)
+				block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
 				p.applyParagraphRole(block, paraStyleID, paraProps, allHidden(merged))
 				emitBlock(block)
 				return nil

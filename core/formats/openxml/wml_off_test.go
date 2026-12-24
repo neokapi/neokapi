@@ -173,3 +173,30 @@ func TestTranslationSwitchesOnWhatTheTextHadOff(t *testing.T) {
 	assert.Equal(t, heading(runWith(black+`<w:b/>`, "ONE")),
 		translatedBody(t, heading(runWith(`<w:b w:val="0"/>`+black, "one")), bold))
 }
+
+func TestTranslationKeepsTheKindOfUnderline(t *testing.T) {
+	for _, kind := range []string{"single", "double", "dotted", "words"} {
+		u := `<w:u w:val="` + kind + `"/>`
+		body := heading(runWith("", "one ") + runWith(u, "two"))
+		assert.Equal(t, strings.NewReplacer(">one", ">ONE", ">two", ">TWO").Replace(body), translatedBody(t, body, upperRuns))
+	}
+}
+
+// The words beside a hidden one, and beside a run without characters, keep their
+// own size and color.
+func TestTranslationKeepsTheFormattingBesideARunWithoutText(t *testing.T) {
+	big, red := `<w:sz w:val="40"/>`, `<w:color w:val="FF0000"/>`
+	for name, between := range map[string]string{
+		"hidden": runWith(`<w:vanish/>`, "secret "),
+		"empty":  runWith(`<w:i/>`, ""),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := translatedBody(t, heading(runWith(big, "one ")+between+runWith(red, "two")), upperRuns)
+			assert.Contains(t, got, runWith(big, "ONE "))
+			assert.Contains(t, got, runWith(red, "TWO"))
+			if name == "hidden" {
+				assert.Contains(t, got, between, "a hidden word stays as it is")
+			}
+		})
+	}
+}

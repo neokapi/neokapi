@@ -655,8 +655,6 @@ func (p *wmlParser) flushPendingMergeable(partPath string, emitBlock func(*model
 	commonRPr := commonRPrChildren(runs)
 	commonRPrXML := joinRPrChildren(commonRPr)
 	merged := mergeRuns(runs)
-	perRunRPrXML := perRunRPrFragments(merged)
-	perRunSrcRunStart := perRunSrcRunStartFlags(merged)
 	for i := range merged {
 		if isDrawingSentinel(merged[i].text) && merged[i].data != "" {
 			merged[i].data = p.extractDrawingTranslations(merged[i].data, partPath, emitBlock)
@@ -687,7 +685,7 @@ func (p *wmlParser) flushPendingMergeable(partPath string, emitBlock func(*model
 	}
 	p.skelRef(blockID)
 	p.skelWriteString("</w:p>")
-	block := p.buildBlock(blockID, merged, partPath, commonRPrXML, perRunRPrXML, perRunSrcRunStart)
+	block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
 	p.applyParagraphRole(block, pm.paraStyleID, pm.paraProps, allHidden(merged))
 	emitBlock(block)
 	return nil
@@ -738,8 +736,6 @@ func (p *wmlParser) flushPendingFieldBlock(extraTailRuns []textRun, partPath str
 	commonRPr := commonRPrChildren(runs)
 	commonRPrXML := joinRPrChildren(commonRPr)
 	merged := mergeRuns(runs)
-	perRunRPrXML := perRunRPrFragments(merged)
-	perRunSrcRunStart := perRunSrcRunStartFlags(merged)
 	for i := range merged {
 		if isDrawingSentinel(merged[i].text) && merged[i].data != "" {
 			merged[i].data = p.extractDrawingTranslations(merged[i].data, partPath, emitBlock)
@@ -780,7 +776,7 @@ func (p *wmlParser) flushPendingFieldBlock(extraTailRuns []textRun, partPath str
 	}
 	p.skelRef(blockID)
 	p.skelWriteString("</w:p>")
-	block := p.buildBlock(blockID, merged, partPath, commonRPrXML, perRunRPrXML, perRunSrcRunStart)
+	block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
 	// Mark the block as a cross-paragraph field straddle so the
 	// writer can mirror upstream Okapi's flush(Run.Markup) artifact —
 	// an empty `<w:r/>` placeholder emitted before every `<w:br>`

@@ -6,6 +6,7 @@ package openxml
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -44,14 +45,7 @@ const (
 // the openxmlSourceRPrAnnotation on the block so the writer can
 // reapply it on every emitted <w:r>. This is the per-run rPr
 // preservation path required by Bowrain Issue #592.
-//
-// perRunRPrXML is the per-text-run rPr fragments sidecar (Phase 1 of
-// the per-run rPr work — see PARITY_NOTES.md "1083-*" cluster).
-// When non-empty it is stashed as the openxmlPerRunRPrAnnotation on
-// the block; the writer wire-up that consumes it lands in Phase 2.
-// Until then this annotation is read-only sidecar data and does not
-// change writer behaviour.
-func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML string, perRunRPrXML []string, perRunSrcRunStart []bool) *model.Block {
+func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML string) *model.Block {
 	// The paragraph's address: the part it lives in, the table/row/cell
 	// enclosing it, and its position among the paragraphs of that cell — or of
 	// the part body when it is not in a table. See structural_name.go.
@@ -833,18 +827,24 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 		})
 	}
 
-	// Stash the per-text-run rPr fragments sidecar (Phase 1 of the
-	// per-run rPr work — see PARITY_NOTES.md "1083-*" cluster). The
-	// writer wire-up (Phase 2) consumes this annotation; until then it
-	// is read-only sidecar data and does not change writer behaviour.
-	if len(perRunRPrXML) > 0 {
+	// The lists below have one entry for each text of the block. A hidden run
+	// is a code in it, and a run without characters is no part of it, so
+	// neither has one.
+	texts := slices.DeleteFunc(slices.Clone(runs), func(r textRun) bool {
+		return r.text == "" || !p.cfg.TranslateHiddenText && r.props.vanish
+	})
+
+	// Stash the per-text-run rPr fragments, one for each source run
+	// mergeRuns kept, for the writer to emit on the <w:r> of that text. See
+	// PARITY_NOTES.md "1083-*" per-run rPr.
+	if perRunRPrXML := perRunRPrFragments(texts); len(perRunRPrXML) > 0 {
 		block.SetAnno(openxmlPerRunRPrAnnotationKey, &model.GenericAnnotation{
 			Kind:   openxmlPerRunRPrAnnotationKey,
 			Fields: map[string]any{"fragments": perRunRPrXML},
 		})
 	}
 
-	if off := offRPrOf(runs); off.perRun != nil {
+	if off := offRPrOf(texts); off.perRun != nil {
 		block.SetAnno(openxmlOffRPrAnnotationKey, &model.GenericAnnotation{
 			Kind:   openxmlOffRPrAnnotationKey,
 			Fields: map[string]any{"fragments": off.perRun, "common": off.common},
@@ -855,7 +855,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	// so the writer can decide whether a text run reuses the still-open
 	// <w:r> from a preceding standalone <w:br/> / <w:tab/> Ph or opens
 	// a fresh <w:r>. See openxmlPerRunSrcRunStartAnnotationKey.
-	if len(perRunSrcRunStart) > 0 {
+	if perRunSrcRunStart := perRunSrcRunStartFlags(texts); len(perRunSrcRunStart) > 0 {
 		block.SetAnno(openxmlPerRunSrcRunStartAnnotationKey, &model.GenericAnnotation{
 			Kind:   openxmlPerRunSrcRunStartAnnotationKey,
 			Fields: map[string]any{"flags": perRunSrcRunStart},
@@ -867,7 +867,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	// each source run inside an extractable field's display text. See
 	// openxmlPerRunInFieldDisplayAnnotationKey for the upstream-Okapi
 	// rationale (parseComplexField at RunParser.java:461-542).
-	perRunInFieldDisplay := perRunInFieldDisplayFlags(runs)
+	perRunInFieldDisplay := perRunInFieldDisplayFlags(texts)
 	if len(perRunInFieldDisplay) > 0 {
 		anyTrue := false
 		for _, f := range perRunInFieldDisplay {
@@ -889,7 +889,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	// for in-field-display runs whose source declared an rPr even when
 	// nothing survived the strip pass. See
 	// openxmlPerRunSourceHadRPrAnnotationKey.
-	perRunSourceHadRPr := perRunSourceHadRPrFlags(runs)
+	perRunSourceHadRPr := perRunSourceHadRPrFlags(texts)
 	if len(perRunSourceHadRPr) > 0 {
 		anyTrue := false
 		for _, f := range perRunSourceHadRPr {

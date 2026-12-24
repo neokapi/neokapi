@@ -462,15 +462,6 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 			commonRPr := commonRPrChildren(runs)
 			commonRPrXML := joinRPrChildren(commonRPr)
 			merged := mergeRuns(runs)
-			// Per-run rPr sidecar (Phase 1) computed AFTER mergeRuns
-			// so the slice aligns 1:1 with the model.TextRun stream
-			// the writer emits. mergeRuns updates merged-away runs'
-			// rPr to the per-attribute consensus (RunMerger
-			// at RunMerger.java:156-229 + RunFonts.merge at
-			// RunFonts.java:267-288). See PARITY_NOTES.md.
-			perRunRPrXML := perRunRPrFragments(merged)
-			// Per-text-run srcRunStart flags align with merged runs.
-			perRunSrcRunStart := perRunSrcRunStartFlags(merged)
 			// Recurse extraction into nested drawing/pict
 			// payloads so e.g. a docPr name inside an image
 			// embedded within a textbox paragraph still reaches
@@ -522,7 +513,7 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 			out.WriteString(blockID)
 			out.WriteString(drawingMarkerSuffix)
 			out.WriteString("</w:p>")
-			block := p.buildBlock(blockID, merged, partPath, commonRPrXML, perRunRPrXML, perRunSrcRunStart)
+			block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
 			emitBlock(block)
 			return nil
 		}

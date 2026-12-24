@@ -4468,8 +4468,8 @@ func (w *Writer) removeWMLProp(current, spanType string) string {
 // form (`<w:b/>`) when the source authored it, or the explicit-on form
 // (`<w:b w:val="1"/>`) when the source carried a val of "1", "true" or
 // "on". An empty data or any non-toggle spanType falls back to
-// addWMLProp's hardcoded canonical form, preserving the legacy code path
-// for non-bold/italic toggles.
+// addWMLProp's hardcoded canonical form. An underline has its kind in the form
+// too (`<w:u w:val="double"/>`).
 //
 // Per ECMA-376-1 §17.3.2.1 (CT_OnOff <w:b>) and §17.3.2.13
 // (CT_OnOff <w:i>) the bare element and val="1"/"true"/"on" are
@@ -4487,6 +4487,12 @@ func (w *Writer) addWMLPropForm(current, spanType, data string, opens map[string
 		}
 		opens[spanType] = form
 		return current + form
+	case TypeUnderline:
+		// The kind of the line (single, double, dotted) is in the form.
+		if strings.HasPrefix(data, "<w:u ") {
+			opens[spanType] = data
+			return current + data
+		}
 	}
 	return w.addWMLProp(current, spanType)
 }
@@ -4496,7 +4502,7 @@ func (w *Writer) addWMLPropForm(current, spanType, data string, opens map[string
 // to removeWMLProp's hardcoded canonical form).
 func (w *Writer) removeWMLPropForm(current, spanType string, opens map[string]string) string {
 	switch spanType {
-	case TypeBold, TypeItalic:
+	case TypeBold, TypeItalic, TypeUnderline:
 		if form, ok := opens[spanType]; ok && form != "" {
 			delete(opens, spanType)
 			return strings.ReplaceAll(current, form, "")
