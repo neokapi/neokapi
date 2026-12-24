@@ -811,7 +811,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     },
     removeFile: notImpl,
 
-    // --- Archive / Recycle Bin ----------------------------------------------------
+    // --- Archived projects --------------------------------------------------------
     restoreProject: noop,
     permanentlyDeleteProject: noop,
     listArchivedProjects: async () => [],

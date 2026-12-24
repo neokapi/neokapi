@@ -40,6 +40,10 @@ function renderManager(members: ProjectMembership[]) {
     updateProjectMember: vi.fn(async (_ws: string, _p: string, userId: string, patch: object) =>
       member({ user_id: userId, ...patch }),
     ),
+    listMembers: vi.fn(async () => [
+      { user_id: "u1", workspace_id: "ws-1", role: "member", user: { id: "u1", name: "Ada" } },
+      { user_id: "u2", workspace_id: "ws-1", role: "member", user: { id: "u2", name: "Sam" } },
+    ]),
     addProjectMember: vi.fn(async (_ws: string, _p: string, input: object) => member(input)),
   } as unknown as ApiAdapter & Record<string, ReturnType<typeof vi.fn>>;
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -101,6 +105,28 @@ describe("ProjectMemberManager: the region a member governs", () => {
         "p1",
         "u1",
         expect.objectContaining({ coordinates: undefined }),
+      ),
+    );
+  });
+});
+
+describe("ProjectMemberManager: adding a person", () => {
+  it("offers the workspace's members who are not on the project, by name", async () => {
+    const api = renderManager([member({ user: { id: "u1", name: "Ada" } })]);
+    expect(await screen.findByText("Ada")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("project-member-add-btn"));
+    await waitFor(() => expect(api.listMembers).toHaveBeenCalledWith("northsea"));
+    await userEvent.click(screen.getByRole("combobox", { name: "Person" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Sam"]);
+    await userEvent.click(screen.getByRole("option", { name: "Sam" }));
+    await userEvent.click(screen.getByTestId("project-member-role-select"));
+    await userEvent.click(screen.getByRole("option", { name: "Reviewer" }));
+    await userEvent.click(screen.getByTestId("project-member-save-btn"));
+    await waitFor(() =>
+      expect(api.addProjectMember).toHaveBeenCalledWith(
+        "northsea",
+        "p1",
+        expect.objectContaining({ user_id: "u2", role_id: "role-reviewer" }),
       ),
     );
   });

@@ -12,20 +12,70 @@ import { projectsQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
 import { inProject, useProjectScope } from "../project-scope";
 
-/**
- * What a page about one project shows while every project is picked: the
- * projects, each opening the page on it. A workspace with one project opens on
- * that project.
- */
-function ChooseProject({ title }: { title: string }) {
+/** The workspace's projects, each picking itself and staying on the page. */
+export function ProjectChoices() {
   const navigate = useNavigate();
   const api = useApi();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const { data: projects } = useSuspenseQuery(projectsQueryOptions(api, activeWorkspace.slug));
 
+  if (projects.length === 0) {
+    return (
+      <EmptyState
+        title={t("No projects yet")}
+        action={
+          <Button
+            onClick={() =>
+              void navigate({ to: "/$workspace", params: { workspace: activeWorkspace.slug } })
+            }
+          >
+            {t("Create a project")}
+          </Button>
+        }
+      />
+    );
+  }
+  return (
+    <ul className="flex flex-col gap-2">
+      {projects.map((p) => (
+        <li key={p.id}>
+          <ItemCard
+            clickable
+            data-testid={`choose-project-${p.id}`}
+            onClick={() =>
+              void navigate({
+                to: ".",
+                search: (prev: Record<string, unknown>) => ({
+                  ...prev,
+                  ...inProject(p.id, p.default_stream),
+                }),
+              })
+            }
+          >
+            <span translate="no">{p.name}</span>
+          </ItemCard>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * What a page about one project shows while every project is picked: the
+ * projects, each opening the page on it. A workspace with one project opens on
+ * that project.
+ */
+function ChooseProject({ title, inSettings }: { title: string; inSettings: boolean }) {
+  const api = useApi();
+  const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
+  const { data: projects } = useSuspenseQuery(projectsQueryOptions(api, activeWorkspace.slug));
+
+  // A page of Settings starts with whose settings it shows.
+  const heading = inSettings ? `${activeWorkspace.name} · ${title}` : title;
+  const tabTitle = inSettings ? heading : `${title} · ${activeWorkspace.name}`;
   useEffect(() => {
-    document.title = `${title} · ${activeWorkspace.name} · Bowrain`;
-  }, [title, activeWorkspace.name]);
+    document.title = `${tabTitle} · Bowrain`;
+  }, [tabTitle]);
 
   if (projects.length === 1) {
     const [only] = projects;
@@ -43,54 +93,16 @@ function ChooseProject({ title }: { title: string }) {
 
   return (
     <PageContainer width="standard" data-testid="choose-project">
-      <PageHeader title={title} />
-      {projects.length === 0 ? (
-        <EmptyState
-          title={t("No projects yet")}
-          action={
-            <Button
-              onClick={() =>
-                void navigate({
-                  to: "/$workspace",
-                  params: { workspace: activeWorkspace.slug },
-                })
-              }
-            >
-              {t("Create a project")}
-            </Button>
-          }
-        />
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {projects.map((p) => (
-            <li key={p.id}>
-              <ItemCard
-                clickable
-                data-testid={`choose-project-${p.id}`}
-                onClick={() =>
-                  void navigate({
-                    to: ".",
-                    search: (prev: Record<string, unknown>) => ({
-                      ...prev,
-                      ...inProject(p.id, p.default_stream),
-                    }),
-                  })
-                }
-              >
-                <span translate="no">{p.name}</span>
-              </ItemCard>
-            </li>
-          ))}
-        </ul>
-      )}
+      <PageHeader title={heading} />
+      <ProjectChoices />
     </PageContainer>
   );
 }
 
 /** ChooseProject for the page `title` names. The name is read at each render. */
-export function chooseProject(title: () => string): RouteComponent {
+export function chooseProject(title: () => string, { inSettings = false } = {}): RouteComponent {
   return function ChooseForPage() {
-    return <ChooseProject title={title()} />;
+    return <ChooseProject title={title()} inSettings={inSettings} />;
   };
 }
 

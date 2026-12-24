@@ -59,7 +59,6 @@ export function ReviewSessionRoute() {
         stream={stream}
         initialFilter={initialFilter}
         initialShowProposals={search.proposals}
-        onBack={() => navigate({ to: "/$workspace/content", params })}
         onOpenDelivery={() => navigate({ to: "/$workspace/content/languages", params })}
         onOpenRuns={() => navigate({ to: "/$workspace/runs", params })}
         onOpenChangeset={(id) =>

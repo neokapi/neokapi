@@ -318,7 +318,7 @@ export function TranslationDashboardRoute() {
       localeStats={stats.locale_stats}
       connectors={deliveryConnectors}
       onOpenConnectors={() =>
-        navigate({ to: "/$workspace/settings/connectors", params: page, search: picked })
+        navigate({ to: "/$workspace/settings/connections", params: page, search: picked })
       }
       onOpenReview={() => openReview()}
     />

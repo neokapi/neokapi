@@ -52,7 +52,12 @@ async function readable<T>(read: Promise<T>): Promise<T | null> {
   }
 }
 
-export function GovernanceSettings() {
+export interface GovernanceSettingsProps {
+  /** The page's title. It names the workspace. */
+  title: string;
+}
+
+export function GovernanceSettings({ title }: GovernanceSettingsProps) {
   const api = useApi();
   const { capture } = useAnalytics();
   const { activeWorkspace } = useWorkspace();
@@ -98,10 +103,6 @@ export function GovernanceSettings() {
   useEffect(() => {
     void reload();
   }, [reload]);
-
-  useEffect(() => {
-    if (activeWorkspace) document.title = `Governance · ${activeWorkspace.name} · Bowrain`;
-  }, [activeWorkspace]);
 
   const changeSod = async (mode: SoDMode) => {
     setSavingSod(true);
@@ -163,11 +164,7 @@ export function GovernanceSettings() {
 
   return (
     <PageContainer width="standard" className="flex flex-col gap-6">
-      <PageHeader
-        title="Governance"
-        subtitle="Who may decide on content, and the teams decisions are granted to."
-        className="mb-0"
-      />
+      <PageHeader title={title} className="mb-0" />
 
       {error && <ErrorNotice title={error.title} error={error.cause} variant="panel" />}
 

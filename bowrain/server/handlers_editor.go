@@ -262,7 +262,7 @@ func (s *Server) HandleDeleteEditorProject(c *echo.Context) error {
 	}
 
 	// Archiving is the delete a person performs; permanent deletion empties the
-	// recycle bin afterwards. The funnel counts the first, so a project is
+	// archive afterwards. The funnel counts the first, so a project is
 	// counted deleted once whether or not its bytes are later dropped.
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
@@ -316,7 +316,7 @@ func (s *Server) HandleRestoreStream(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// HandleListArchivedProjects lists archived projects in a workspace (the "recycle bin").
+// HandleListArchivedProjects lists the archived projects of a workspace.
 func (s *Server) HandleListArchivedProjects(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})

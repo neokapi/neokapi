@@ -52,7 +52,7 @@ func Review(ws, project, stream string) string { return place(ws, "/review", pro
 
 // SourceProposals is the review queue opened on the proposed source changes.
 func SourceProposals(ws, project, stream string) string {
-	if project == "" {
+	if ws == "" || project == "" {
 		return Workspace(ws)
 	}
 	return Review(ws, project, stream) + "&proposals=true"

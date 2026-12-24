@@ -212,9 +212,22 @@ test.describe("Layout: no route clips content the user cannot reach", () => {
   const routes = () => [
     { name: "dashboard", path: `/${wsSlug}`, ready: "nav-home" },
     { name: "settings-index", path: `/${wsSlug}/settings`, ready: "nav-settings" },
-    { name: "settings-languages", path: `/${wsSlug}/settings/languages`, ready: "nav-settings" },
-    { name: "settings-members", path: `/${wsSlug}/settings/members`, ready: "nav-settings" },
-    { name: "settings-system", path: `/${wsSlug}/settings/system`, ready: "nav-settings" },
+    { name: "settings-people", path: `/${wsSlug}/settings/people`, ready: "nav-settings" },
+    {
+      name: "settings-governance",
+      path: `/${wsSlug}/settings/people/governance`,
+      ready: "nav-settings",
+    },
+    {
+      name: "settings-connections",
+      path: `/${wsSlug}/settings/connections`,
+      ready: "nav-settings",
+    },
+    {
+      name: "settings-project",
+      path: `/${wsSlug}/settings?project=${projectId}`,
+      ready: "nav-settings",
+    },
     { name: "settings-billing", path: `/${wsSlug}/settings/billing`, ready: "nav-settings" },
     { name: "context-terms", path: `/${wsSlug}/context/terms`, ready: "nav-context" },
     { name: "context-voice", path: `/${wsSlug}/context/voice`, ready: "nav-context" },
@@ -277,21 +290,4 @@ test.describe("Layout: no route clips content the user cannot reach", () => {
       expect(failures.join("\n\n"), failures.join("\n\n")).toBe("");
     });
   }
-
-  test("the settings secondary nav can reach its last entry on a short viewport", async ({
-    page,
-  }) => {
-    // The concrete symptom behind the structural check: the list of settings is
-    // long enough to outgrow a 720px-tall window, so its bottom entries were
-    // unreachable. Asserting the last one is scrollable-to keeps the fix honest
-    // even if the detector's tolerances are ever loosened.
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/settings`);
-
-    const lastEntry = page.getByTestId("tab-connectors");
-    await lastEntry.waitFor({ state: "attached", timeout: 20000 });
-    await lastEntry.scrollIntoViewIfNeeded();
-    await expect(lastEntry).toBeInViewport({ ratio: 0.9 });
-  });
 });
