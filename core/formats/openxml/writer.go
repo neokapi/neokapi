@@ -1024,6 +1024,10 @@ type Writer struct {
 	// each Write call.
 	blocks map[string]*model.Block
 
+	// expanded holds the blocks expandDrawingMarkers has written into the
+	// block being rendered. It is nil between renderings.
+	expanded map[string]bool
+
 	// partStrict reports whether the part whose blocks are being rendered
 	// binds the Strict OOXML WordprocessingML namespace, which decides
 	// whether stripWMLSkippableElements drops <w:lang> and <w:noProof>
@@ -1420,7 +1424,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 	// always happen. (The name is retained for stability with the
 	// faithful-writer design note; "non-WSO" describes the whole flush
 	// path.)
-	postNonWSOForName := func(data []byte) []byte {
+	postNonWSOForName := func(name string, data []byte) []byte {
 		if !isDOCX {
 			return data
 		}
@@ -1428,9 +1432,9 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 		// prevent stripWMLSkippableElements from collapsing
 		// `<w:rPr></w:rPr>` inside complex-field runs (see
 		// fieldRPrKeepEmptyMarker in wml.go for the upstream-Okapi
-		// citation). The marker only appears inside word/*.xml parts;
-		// the contains-check is the cheap fast path.
-		if bytes.Contains(data, []byte(fieldRPrKeepEmptyMarker)) {
+		// citation). The reader puts it into WordprocessingML parts
+		// alone; the contains-check is the cheap fast path.
+		if isWMLPart(name) && bytes.Contains(data, []byte(fieldRPrKeepEmptyMarker)) {
 			data = bytes.ReplaceAll(data, []byte(fieldRPrKeepEmptyMarker), nil)
 		}
 		// Reverse protectFieldPayloadFromStripping (see wml.go for the
@@ -1559,10 +1563,9 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 	// payload after skeleton reconstruction + lang strip/retarget. Native
 	// is FAITHFUL by default: there is no Word Style Optimisation pass;
 	// the only post-processing is the field-marker reversal + cross-source
-	// run fusions in postNonWSOForName. The name argument is retained for
-	// call-site symmetry.
-	postWML := func(_ string, data []byte) []byte {
-		return postNonWSOForName(data)
+	// run fusions in postNonWSOForName.
+	postWML := func(name string, data []byte) []byte {
+		return postNonWSOForName(name, data)
 	}
 
 	for _, f := range origZR.File {
@@ -1577,6 +1580,9 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 			}
 			content = postWML(f.Name, content)
 			content = restoreWMLReplays(content, replays[f.Name])
+			if isWMLPart(f.Name) {
+				content = showFileMarkers(content)
+			}
 			fh := safeio.RewriteHeader(&f.FileHeader)
 			fh.Method = zip.Deflate
 			fw, err := zw.CreateHeader(fh)
@@ -1604,7 +1610,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 			if err != nil {
 				return err
 			}
-			data := postWML(f.Name, stripWMLRevisionElementsCached(f.Name, source))
+			data := showFileMarkers(postWML(f.Name, stripWMLRevisionElementsCached(f.Name, hideFileMarkers(source))))
 			if bytes.Equal(data, source) {
 				if err := safeio.CopyEntry(zw, f); err != nil {
 					return err
@@ -2386,6 +2392,10 @@ func countTextRuns(runs []model.Run) int {
 //
 // Per ECMA-376-1 §17.3.2.
 func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []string, perRunSrcStart []bool, perRunInFieldDisplay []bool, perRunSourceHadRPr []bool, fieldStraddle bool) string {
+	if w.expanded == nil {
+		w.expanded = map[string]bool{}
+		defer func() { w.expanded = nil }()
+	}
 	// Alignment guard: the per-run sidecar is one fragment per
 	// text-bearing source run AFTER dedupe-on-collapse. The writer
 	// emits one <w:r> per text-bearing model.Run.Text. When the two
@@ -4674,6 +4684,11 @@ func stripEmptyDMLEndParaRPr(block string) string {
 // emitted blocks but they were filtered out before reaching the
 // writer) the marker is replaced with the empty string. This is
 // the same behaviour the skeleton flush has for unresolved refs.
+//
+// Each block has one marker, so a rendered block takes another block
+// once, at any depth. A second marker for it is replaced with the
+// empty string too, which ends the expansion of blocks that refer
+// to each other.
 func (w *Writer) expandDrawingMarkers(payload string) string {
 	if !strings.Contains(payload, drawingMarkerPropPrefix) &&
 		!strings.Contains(payload, drawingMarkerParaPrefix) &&
@@ -4687,9 +4702,10 @@ func (w *Writer) expandDrawingMarkers(payload string) string {
 		}
 		kind, id := m[1], m[2]
 		block, ok := w.blocks[id]
-		if !ok || block == nil {
+		if !ok || block == nil || w.expanded[id] {
 			return ""
 		}
+		w.expanded[id] = true
 		runs := w.preferredRuns(block)
 		if runs == nil {
 			return ""

@@ -482,14 +482,10 @@ the others.
   sentinel as a placeholder named "symbol". Its Ph.Data holds the source
   run's own `<w:rPr>`, and the writer gives it a `<w:r>` of its own.
   `testdata/symbols.docx`, written by LibreOffice, is the fixture.
-- Source text containing private-use sentinel codepoints
-  (U+E100..U+E10F) no longer gets misclassified as a synthetic
-  `<w:tab/>` / `<w:drawing/>`. The buildBlock dispatch now uses
-  EXACT match (`run.text == ""`) instead of `HasPrefix` for
-  the single-char sentinels. Cleared OkapiMarkers.docx,
-  1335-doc-properties.docx, 1440-default-formatting.docx — see
-  commit "openxml: don't misclassify source text starting with
-  private-use sentinel codepoints".
+- The sentinels of the reader are U+0010 to U+001F, characters XML 1.0 has
+  no way to hold, so no text of a file is one. Text of private-use
+  characters stays text (OkapiMarkers.docx, 1335-doc-properties.docx,
+  1440-default-formatting.docx).
 - `<w:br>` element attributes (`w:type="page"`, `w:type="column"`,
   `w:clear`) now survive round-trip in BOTH the canInline and the
   TypeBreak emit paths. Reader captures the full br element into
