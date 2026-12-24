@@ -520,15 +520,6 @@ jobs:
           - { image: bowrain-worker, arch: arm64, runner: ubuntu-24.04-arm, platform: linux/arm64, cache_from: '' }
           - { image: bowrain-web, arch: amd64, runner: ubuntu-latest, platform: linux/amd64, cache_from: 'type=gha,scope=bowrain-web' }
           - { image: bowrain-web, arch: arm64, runner: ubuntu-24.04-arm, platform: linux/arm64, cache_from: '' }
-          - { image: bravo-agent, arch: amd64, runner: ubuntu-latest, platform: linux/amd64, cache_from: 'type=gha,scope=bravo-agent' }
-          - { image: bravo-sandbox-node, arch: amd64, runner: ubuntu-latest, platform: linux/amd64, cache_from: 'type=gha,scope=bravo-sandbox-node' }
-          - {
-              image: bravo-sandbox-python,
-              arch: amd64,
-              runner: ubuntu-latest,
-              platform: linux/amd64,
-              cache_from: "type=gha,scope=bravo-sandbox-python",
-            }
     steps:
       - uses: actions/checkout@v7
 
@@ -607,16 +598,6 @@ jobs:
               -t "ghcr.io/neokapi/$IMAGE:$VERSION" \
               "ghcr.io/neokapi/$IMAGE:$VERSION-amd64" \
               "ghcr.io/neokapi/$IMAGE:$VERSION-arm64"
-          done
-
-      - name: Tag bravo images (amd64 only)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-        run: |
-          for IMAGE in bravo-agent bravo-sandbox-node bravo-sandbox-python; do
-            docker buildx imagetools create \
-              -t "ghcr.io/neokapi/$IMAGE:$VERSION" \
-              "ghcr.io/neokapi/$IMAGE:$VERSION-amd64"
           done
 
   docker-keycloak:
@@ -713,7 +694,7 @@ jobs:
         run: |
           set -uo pipefail
           moved=()
-          for IMAGE in bowrain-server bowrain-worker bowrain-web bravo-agent bravo-sandbox-node bravo-sandbox-python bowrain-keycloak; do
+          for IMAGE in bowrain-server bowrain-worker bowrain-web bowrain-keycloak; do
             if ! docker buildx imagetools create -t "ghcr.io/neokapi/$IMAGE:latest" "ghcr.io/neokapi/$IMAGE:$VERSION"; then
               echo "::error::could not move ghcr.io/neokapi/$IMAGE:latest to $VERSION; already moved: ${moved[*]:-none}"
               exit 1

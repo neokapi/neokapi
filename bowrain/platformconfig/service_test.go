@@ -56,7 +56,7 @@ func TestDBValuesOverrideDefaults(t *testing.T) {
 		KeyMaintenanceMsg:   "Back at 15:00 UTC",
 		KeyTrialDays:        30,
 		KeyDefaultPlan:      "team",
-		KeyFeatures:         map[string]bool{"bravo": true},
+		KeyFeatures:         map[string]bool{"sso-saml": true},
 	})
 	assert.Equal(t, "eu.anthropic.claude-opus-4-6-v1", svc.AIDefaultModel())
 	assert.Len(t, svc.AIEnabledModels(), 2)
@@ -67,7 +67,7 @@ func TestDBValuesOverrideDefaults(t *testing.T) {
 	assert.Equal(t, Maintenance{Enabled: true, Message: "Back at 15:00 UTC"}, svc.Maintenance())
 	assert.Equal(t, 30, svc.TrialDays())
 	assert.Equal(t, "team", svc.DefaultPlan())
-	assert.Equal(t, map[string]bool{"bravo": true}, svc.GlobalFeatures())
+	assert.Equal(t, map[string]bool{"sso-saml": true}, svc.GlobalFeatures())
 }
 
 func TestResolveWorkspaceModel(t *testing.T) {

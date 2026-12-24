@@ -98,12 +98,6 @@ import type {
   TaskPage,
   CreateTaskRequest,
   NotificationPreference,
-  BravoConversation,
-  BravoMessage,
-  BravoConfig,
-  BravoToolInfo,
-  BravoUsageSummary,
-  BravoSSEHandler,
   BillingOverview,
   BillingPlan,
   BillingPlansResponse,
@@ -1441,63 +1435,6 @@ export interface ApiAdapter {
     workspaceSlug: string,
     preferences: NotificationPreference[],
   ): Promise<void>;
-
-  // @bravo Agent
-  bravoCreateConversation(
-    workspaceSlug: string,
-    projectId?: string,
-    title?: string,
-  ): Promise<BravoConversation>;
-  bravoListConversations(
-    workspaceSlug: string,
-    limit?: number,
-    offset?: number,
-  ): Promise<{ conversations: BravoConversation[]; total: number }>;
-  bravoGetConversation(
-    workspaceSlug: string,
-    conversationId: string,
-  ): Promise<{ conversation: BravoConversation; messages: BravoMessage[] }>;
-  bravoDeleteConversation(workspaceSlug: string, conversationId: string): Promise<void>;
-  bravoSendMessage(
-    workspaceSlug: string,
-    conversationId: string,
-    content: string,
-  ): Promise<{ user_message: BravoMessage; assistant_message: BravoMessage }>;
-  bravoListMessages(
-    workspaceSlug: string,
-    conversationId: string,
-    limit?: number,
-    offset?: number,
-  ): Promise<{ messages: BravoMessage[] }>;
-  bravoApproveToolCall(
-    workspaceSlug: string,
-    conversationId: string,
-    toolCallId: string,
-  ): Promise<void>;
-  bravoDenyToolCall(
-    workspaceSlug: string,
-    conversationId: string,
-    toolCallId: string,
-  ): Promise<void>;
-  bravoCancelConversation(workspaceSlug: string, conversationId: string): Promise<void>;
-  bravoGetConfig(workspaceSlug: string): Promise<BravoConfig>;
-  bravoUpdateConfig(workspaceSlug: string, config: Partial<BravoConfig>): Promise<BravoConfig>;
-  bravoListTools(workspaceSlug: string): Promise<{ tools: BravoToolInfo[] }>;
-  bravoGetUsage(workspaceSlug: string, from?: string, to?: string): Promise<BravoUsageSummary>;
-  bravoUpdateMode(
-    workspaceSlug: string,
-    conversationId: string,
-    mode: string,
-  ): Promise<{ mode: string; permissions: string[] }>;
-  /** Send a message and stream the response via SSE. Returns an AbortController to cancel. */
-  bravoSendMessageSSE(
-    workspaceSlug: string,
-    conversationId: string,
-    content: string,
-    handler: BravoSSEHandler,
-    mode?: string,
-    context?: { projectId?: string; stream?: string; itemId?: string },
-  ): AbortController;
 
   // Billing
   billingGetOverview(workspaceSlug: string): Promise<BillingOverview>;

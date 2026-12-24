@@ -26,7 +26,6 @@ const preview = createPreview({
     "Pages",
     "Auth",
     "Brand",
-    "Bravo",
     "Billing",
     "Ctrl",
     "Emails",

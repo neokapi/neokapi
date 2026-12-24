@@ -21,7 +21,7 @@ type UsageHooks struct {
 
 // DeductTokens deducts token credits and reports to Stripe Meters.
 // workspaceID is the billing workspace, tokens is the raw token count,
-// op describes the operation (e.g. "ai_translation", "bravo_message"),
+// op describes the operation (e.g. "ai_translation", "ai_flow_run"),
 // and refID is a correlation ID (job ID, message ID, etc.).
 func (h *UsageHooks) DeductTokens(ctx context.Context, workspaceID string, tokens int, op, refID string) {
 	if h == nil || h.Store == nil {
@@ -39,18 +39,22 @@ func (h *UsageHooks) DeductTokens(ctx context.Context, workspaceID string, token
 	h.reportMeter(ctx, workspaceID, "ai_token_usage", int64(tokens), op, refID)
 }
 
-// DeductContainerTime deducts container-time credits and reports to Stripe.
+// OpAutomationRun is the ledger operation of an automation step's run time.
+const OpAutomationRun = "automation_run"
+
+// DeductContainerTime deducts the credits of an automation step's run time and
+// reports it to Stripe.
 func (h *UsageHooks) DeductContainerTime(ctx context.Context, workspaceID string, duration time.Duration, refID string) {
 	if h == nil || h.Store == nil {
 		return
 	}
 
 	credits := ContainerTimeCredits(duration)
-	if err := h.Store.DeductCredits(ctx, workspaceID, credits, "bravo_container", refID); err != nil {
+	if err := h.Store.DeductCredits(ctx, workspaceID, credits, OpAutomationRun, refID); err != nil {
 		slog.Info("billing: deduct container credits for", "id", workspaceID, "error", err)
 	}
 
-	h.reportMeter(ctx, workspaceID, "container_time_usage", int64(duration.Seconds()), "bravo_container", refID)
+	h.reportMeter(ctx, workspaceID, "container_time_usage", int64(duration.Seconds()), OpAutomationRun, refID)
 }
 
 // checkCreditThresholds sends notifications when credits cross warning/exhaustion

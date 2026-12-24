@@ -1,6 +1,6 @@
 ---
 title: Queues, workers and runtimes
-description: Where the Bowrain binaries connect the queue, durable jobs, agent pool and function runner.
+description: Where the Bowrain binaries connect the queue, durable jobs and function runner.
 ---
 
 # Queues, workers and runtimes
@@ -51,17 +51,9 @@ Trace the executable wiring before assuming a job ran a function. Both
 probe from `ProbeFromEnv`. A healthy probe reports availability. The
 ordinary job path does not invoke a module just because the probe is on.
 
-## Agent and tool requests {#agents}
+## Requests from remote tools {#mcp}
 
-`server/server.go` creates `service.AgentService` when an agent store is
-available. The Docker setting selects a direct container pool. An empty
-runtime selects mock mode. The queued agent worker in `jobs/agent_worker.go`
-is separate from the translation, extraction and context scan loops.
-Do not infer an active agent worker from the presence of that package.
-
-`core/agent` defines conversation records. `service/agent_gateway.go`
-streams the gateway response. For a remote MCP request, follow the
-workspace and project checks in `server/mcp/server.go` and
-`server/mcp/authz_project.go`. Tool policy in `server/mcp/tool_policy.go`
-distinguishes allow, deny and approval. A write still passes through its
-domain service.
+A remote tool connects to the MCP endpoint in `server/mcp`. For one of its
+requests, follow the workspace and project checks in `server/mcp/server.go`
+and `server/mcp/authz_project.go`. A write passes through its domain
+service, as a request from the web app does.

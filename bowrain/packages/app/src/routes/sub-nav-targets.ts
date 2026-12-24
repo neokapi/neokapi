@@ -35,7 +35,6 @@ export const subNavTargets = {
   providers: "/$workspace/settings/providers",
   tokens: "/$workspace/settings/tokens",
   system: "/$workspace/settings/system",
-  bravo: "/$workspace/settings/bravo",
   billing: "/$workspace/settings/billing",
   auditlog: "/$workspace/auditlog",
   bin: "/$workspace/bin",

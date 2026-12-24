@@ -58,7 +58,6 @@ var ReservedProjectSlugs = map[string]bool{
 	"tasks":                    true,
 	"jobs":                     true,
 	"ai-usage":                 true,
-	"bravo":                    true,
 	"graph":                    true,
 	"activities":               true,
 	"notifications":            true,

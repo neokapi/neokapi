@@ -29,7 +29,6 @@ function formatDuration(seconds: number): string {
 }
 
 const runnerOperationLabels: Record<string, string> = {
-  bravo_container: "@bravo Container",
   auto_translate: "Auto-Translate",
   auto_extract: "Auto-Extract",
   automation: "Automation",

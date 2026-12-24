@@ -19,68 +19,12 @@ export interface ActivityFeedProps {
   canNavigate?: (activity: ActivityInfo) => boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Agent-specific helpers
-// ---------------------------------------------------------------------------
-
-/** Whether an activity type belongs to the @bravo agent subsystem. */
-function isAgentActivity(type: string): boolean {
-  return type.startsWith("agent.");
-}
-
-/**
- * The sentence for an agent event the server recorded no summary for, with the
- * actor in it as `{actor}`, so a translator puts the name where the language
- * wants it. Each variant is a message of its own.
- */
-function agentSentence(activity: ActivityInfo, actor: ReactNode): ReactNode {
-  const data = activity.data ?? {};
-  switch (activity.type) {
-    case "agent.conversation.created":
-      return data.title
-        ? tx('{actor} started a conversation: "{title}"', { actor, title: data.title })
-        : tx("{actor} started a conversation with @bravo", { actor });
-    case "agent.message.sent": {
-      const count = Number(data.blocks_count);
-      return data.blocks_count && Number.isFinite(count)
-        ? tx(
-            "{count, plural, one {{actor} asked @bravo to process # block} other {{actor} asked @bravo to process # blocks}}",
-            { actor, count },
-          )
-        : tx("{actor} sent a message to @bravo", { actor });
-    }
-    case "agent.tool.executed":
-      if (!data.tool) return tx("{actor} ran a tool", { actor });
-      return data.duration
-        ? tx("{actor} ran {tool} ({duration})", { actor, tool: data.tool, duration: data.duration })
-        : tx("{actor} ran {tool}", { actor, tool: data.tool });
-    case "agent.tool.approved":
-      return data.tool
-        ? tx("{actor} approved @bravo to run {tool}", { actor, tool: data.tool })
-        : tx("{actor} approved a @bravo tool call", { actor });
-    case "agent.tool.denied":
-      return data.tool
-        ? tx("{actor} denied @bravo from running {tool}", { actor, tool: data.tool })
-        : tx("{actor} denied a @bravo tool call", { actor });
-    case "agent.code.executed":
-      if (!data.language) return tx("{actor} ran code in the sandbox", { actor });
-      return data.exit_code === "0"
-        ? tx("{actor} ran a {language} script", { actor, language: data.language })
-        : tx("{actor} ran a {language} script, which failed", { actor, language: data.language });
-    default:
-      return tx("{actor} performed an action", { actor });
-  }
-}
-
 /**
  * The sentence for a recorded activity. The server records a summary in
  * English that starts with the verb ("created a project"); the client cannot
  * word it, so the message only places the actor and the summary.
  */
 function activitySentence(activity: ActivityInfo, actor: ReactNode): ReactNode {
-  if (isAgentActivity(activity.type) && !activity.summary) {
-    return agentSentence(activity, actor);
-  }
   const summary = <span data-testid="activity-summary">{truncateSummary(activity.summary)}</span>;
   return tx("{actor} {summary}", "an activity: who acted, then what the server recorded", {
     actor,
@@ -88,27 +32,7 @@ function activitySentence(activity: ActivityInfo, actor: ReactNode): ReactNode {
   });
 }
 
-/** Actor display name — use "@bravo" when the actor is the agent itself. */
-function actorName(activity: ActivityInfo): string {
-  if (isAgentActivity(activity.type)) {
-    // For tool.executed and code.executed the actor is the agent.
-    if (activity.type === "agent.tool.executed" || activity.type === "agent.code.executed") {
-      return "@bravo";
-    }
-  }
-  return activity.actor_name || t("System");
-}
-
 function activityColor(type: string): string {
-  // Agent-specific colors
-  if (type === "agent.tool.denied") return "text-destructive";
-  if (type === "agent.tool.approved") return "text-success dark:text-success";
-  if (type === "agent.conversation.created") return "text-info dark:text-info";
-  if (type === "agent.tool.executed" || type === "agent.code.executed")
-    return "text-purple-600 dark:text-purple-400";
-  if (type === "agent.message.sent") return "text-info dark:text-info";
-
-  // General colors
   if (type.includes("failed") || type.includes("drift")) return "text-destructive";
   if (type.includes("completed") || type.includes("passed") || type.includes("merged"))
     return "text-success dark:text-success";
@@ -154,8 +78,9 @@ export function ActivityFeed({
   return (
     <div className="space-y-1">
       {activities.map((activity) => {
-        const isAgent = isAgentActivity(activity.type);
-        const actor = <span className="font-medium text-foreground">{actorName(activity)}</span>;
+        const actor = (
+          <span className="font-medium text-foreground">{activity.actor_name || t("System")}</span>
+        );
         const when = formatWhen(activity.created_at, { relative: true, uiLocale: locale }).text;
         const navigable = !!onActivityClick && (canNavigate ? canNavigate(activity) : true);
 
@@ -188,11 +113,6 @@ export function ActivityFeed({
                   {activity.project_id && activity.data?.name
                     ? t("{time} in {project}", { time: when, project: activity.data.name })
                     : when}
-                  {isAgent && (
-                    <span className="ml-1 text-purple-600 dark:text-purple-400 font-medium">
-                      @bravo
-                    </span>
-                  )}
                 </p>
               </div>
             </div>

@@ -88,7 +88,7 @@ func TestUsageHooks_DeductContainerTime(t *testing.T) {
 
 	assert.Equal(t, 1, store.deductCalls)
 	assert.Equal(t, ContainerTimeCredits(dur), store.deductedAmount)
-	assert.Equal(t, "bravo_container", store.deductedOp)
+	assert.Equal(t, OpAutomationRun, store.deductedOp)
 	assert.Equal(t, "run-99", store.deductedRefID)
 }
 

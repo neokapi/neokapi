@@ -358,7 +358,7 @@ func TestHandleGetBillingUsage_WithEntries(t *testing.T) {
 		ledger: []billing.LedgerEntry{
 			{Amount: -1000, Operation: "ai_translation"},
 			{Amount: -500, Operation: "ai_translation"},
-			{Amount: -200, Operation: "bravo_message"},
+			{Amount: -200, Operation: "ai_flow_run"},
 		},
 	}
 	s := newBillingTestServer(store)
@@ -377,7 +377,7 @@ func TestHandleGetBillingUsage_WithEntries(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	usage := resp["usage_by_operation"].(map[string]any)
 	assert.Equal(t, float64(1500), usage["ai_translation"])
-	assert.Equal(t, float64(200), usage["bravo_message"])
+	assert.Equal(t, float64(200), usage["ai_flow_run"])
 }
 
 // billingUsage drives HandleGetBillingUsage with the given query string.
@@ -404,8 +404,8 @@ func TestHandleGetBillingUsage_PagesAndFilters(t *testing.T) {
 		ledger: []billing.LedgerEntry{
 			{ID: 1, Amount: -1000, Operation: "ai_translation"},
 			{ID: 2, Amount: -500, Operation: "ai_translation"},
-			{ID: 3, Amount: -200, Operation: "bravo_message"},
-			{ID: 4, Amount: -100, Operation: "bravo_message"},
+			{ID: 3, Amount: -200, Operation: "ai_flow_run"},
+			{ID: 4, Amount: -100, Operation: "ai_flow_run"},
 			{ID: 5, Amount: 50_000, Operation: "grant"},
 		},
 	}
@@ -427,17 +427,17 @@ func TestHandleGetBillingUsage_PagesAndFilters(t *testing.T) {
 	})
 
 	t.Run("operation narrows entries and total", func(t *testing.T) {
-		resp := billingUsage(t, s, "?operation=bravo_message")
+		resp := billingUsage(t, s, "?operation=ai_flow_run")
 		assert.Len(t, resp["entries"], 2)
 		assert.Equal(t, float64(2), resp["total"])
 	})
 
 	t.Run("the breakdown covers the window, not the page", func(t *testing.T) {
-		resp := billingUsage(t, s, "?limit=1&operation=bravo_message")
+		resp := billingUsage(t, s, "?limit=1&operation=ai_flow_run")
 		require.Len(t, resp["entries"], 1)
 		usage := resp["usage_by_operation"].(map[string]any)
 		assert.Equal(t, float64(1500), usage["ai_translation"])
-		assert.Equal(t, float64(300), usage["bravo_message"])
+		assert.Equal(t, float64(300), usage["ai_flow_run"])
 	})
 
 	// The spend breakdown's key set is not the window's operation vocabulary:
@@ -453,7 +453,7 @@ func TestHandleGetBillingUsage_PagesAndFilters(t *testing.T) {
 		assert.Equal(t, float64(50_000), net["grant"], "a credit keeps its sign")
 		assert.Equal(t, float64(-1500), net["ai_translation"], "a debit keeps its sign")
 		assert.ElementsMatch(t,
-			[]string{"ai_translation", "bravo_message", "grant"},
+			[]string{"ai_translation", "ai_flow_run", "grant"},
 			slices.Collect(maps.Keys(net)))
 	})
 

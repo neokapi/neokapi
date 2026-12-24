@@ -683,7 +683,6 @@ entries:
     paths:
       - bowrain/proto/functionrunner/v1/runner.proto
       - bowrain/jobs/queue.go
-      - bowrain/core/agent/agent.go
   - ad: bowrain/architecture/content-and-streams.mdx
     paths:
       - bowrain/core/store/store.go

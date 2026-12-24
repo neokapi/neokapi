@@ -36,8 +36,6 @@ const (
 	// Tool is a tool token: an automated client acting for the member who
 	// issued it.
 	Tool Kind = "tool"
-	// Agent is an agent session acting for a member under a session grant.
-	Agent Kind = "agent"
 	// Claim is a project's claim token, before anyone claimed the project.
 	Claim Kind = "claim"
 	// System is the server writing on its own account.
@@ -53,14 +51,12 @@ const ReviewDeniedToTools = platauth.PermReview
 type Principal struct {
 	Kind Kind `json:"kind"`
 	// UserID is the member: the person, or the member who issued the tool's
-	// token or runs the agent session. Empty for a claim and the system.
+	// token. Empty for a claim and the system.
 	UserID string `json:"user_id,omitempty"`
 	// Tool is the tool's name and TokenID the API token that authenticated
 	// the request, for any token, not only a tool's.
 	Tool    string `json:"tool,omitempty"`
 	TokenID string `json:"token_id,omitempty"`
-	// Session is the agent session whose grant narrows the principal.
-	Session string `json:"session,omitempty"`
 	// WorkspaceID is the workspace the principal was resolved in, and
 	// ProjectID the project whose permissions the Project field holds (empty
 	// for a workspace resource).
@@ -185,8 +181,6 @@ func (p Principal) Actor() optypes.Actor {
 	switch p.Kind {
 	case Tool:
 		return optypes.Actor{Kind: optypes.ActorTool, Name: p.Tool, OnBehalfOf: p.UserID}
-	case Agent:
-		return optypes.Actor{Kind: optypes.ActorAgent, Name: p.Session, OnBehalfOf: p.UserID}
 	case Claim, System:
 		return optypes.Actor{Kind: optypes.ActorTool, Name: string(p.Kind)}
 	}
@@ -308,9 +302,6 @@ type Request struct {
 	// other the request resolves to ErrNoMember. With ScopesRead false the
 	// token's own record names it.
 	TokenWorkspace string
-	// Session names an agent session; its grant narrows the principal
-	// afterwards (Narrow).
-	Session string
 }
 
 // Resolve builds the principal of req. A member with no standing in the
@@ -321,13 +312,10 @@ type Request struct {
 func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) {
 	p := Principal{
 		Kind: Person, UserID: req.UserID, Tool: req.Tool, TokenID: req.TokenID,
-		Session: req.Session, WorkspaceID: req.WorkspaceID, ProjectID: req.ProjectID,
+		WorkspaceID: req.WorkspaceID, ProjectID: req.ProjectID,
 	}
-	switch {
-	case req.Tool != "":
+	if req.Tool != "" {
 		p.Kind = Tool
-	case req.Session != "":
-		p.Kind = Agent
 	}
 	if r == nil || r.Store == nil || req.UserID == "" {
 		return p, ErrNoMember

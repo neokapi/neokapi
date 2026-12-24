@@ -30,8 +30,9 @@ const operationLabels: Record<string, string> = {
   ai_quality_check: "AI Quality Check",
   ai_flow_run: "AI Flow Run",
   ai_extraction: "AI Entity Extraction",
-  bravo_message: "@bravo Message",
-  bravo_container: "@bravo Container",
+  automation_run: "Automation Run",
+  // Older ledger rows name the same operation bravo_container.
+  bravo_container: "Automation Run",
   purchase: "Credit Purchase",
   grant: "Credit Grant",
   expire: "Expired",

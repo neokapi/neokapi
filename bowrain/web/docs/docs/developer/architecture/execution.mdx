@@ -1,6 +1,6 @@
 ---
 title: Background execution
-description: How Bowrain separates durable jobs, queue delivery, provider limits, hosted functions and agent execution.
+description: How Bowrain separates durable jobs, queue delivery, provider limits and hosted functions.
 ---
 
 import { SwimlaneDiagram } from "@neokapi/docs-shared";
@@ -52,14 +52,6 @@ reports its wall-clock time and the CPU time it received, and a timeout
 message states both. A worker that ran out of CPU and code that ran slowly
 are then told apart. Runner readiness and the scheduling of a particular job
 are independent.
-
-A conversational agent instead works within a conversation, with tool
-policy and a stream of responses. A conversation belongs to the person
-who started it, in the workspace where they started it. Only that person,
-in that workspace, can read it, add to it, change its mode, decide its
-tool requests or remove it. Any other request for it is answered as if it
-did not exist. A tool request on a project still depends on that project's
-grants. A conversation cannot confer a person's authority to review.
 
 ## Implementation pages {#implementation-pages}
 

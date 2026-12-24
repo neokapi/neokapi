@@ -768,22 +768,6 @@ export type {
   ProjectMembership,
   NotificationPreference,
   DigestSettingsDTO,
-  BravoConversation,
-  BravoMessage,
-  BravoToolCall as BravoToolCallInfo,
-  BravoConfig,
-  BravoToolInfo,
-  BravoToolInfo as BravoToolListItem,
-  BravoUsageSummary,
-  BravoSSEEventType,
-  BravoSSEHandler,
-  BravoSSEMessageStart,
-  BravoSSEContentDelta,
-  BravoSSEToolCallStart,
-  BravoSSEToolCallEnd,
-  BravoSSENeedsApproval,
-  BravoSSEMessageEnd,
-  BravoSSEError,
   BillingPlan,
   BillingStatus,
   BillingSubscription,
@@ -1234,41 +1218,6 @@ export type {
   ConceptTermUse,
   ConceptUseRow,
 } from "./types/context-graph";
-
-// Bravo (@bravo agent) — assistant-ui powered components
-export {
-  BravoSidebar,
-  BravoAssistantThread,
-  BravoToolCallRenderer,
-  BravoFallbackToolUI,
-  useBravoRuntime,
-  useBravoThreadListAdapter,
-  BravoPanelTrigger,
-  BravoConversationList,
-  BravoConfigPanel,
-  BravoUsageDashboard,
-  BravoModeSelector,
-  BravoColdStart,
-} from "./components/bravo";
-export type {
-  BravoSidebarProps,
-  BravoRuntimeOptions,
-  BravoThreadListOptions,
-  BravoPanelTriggerProps,
-  BravoConversationListProps,
-  BravoConfigPanelProps,
-  BravoUsageDashboardProps,
-  BravoMode,
-  BravoModeSelectorProps,
-} from "./components/bravo";
-export {
-  BravoProvider,
-  useBravo,
-  useBravoAssistantRuntime,
-  useBravoAssistantThreadList,
-} from "./context/BravoContext";
-export { useBravoApi } from "./hooks/useBravoApi";
-export { BravoStepUpCard } from "./components/bravo/BravoStepUpCard";
 
 // Billing
 export {

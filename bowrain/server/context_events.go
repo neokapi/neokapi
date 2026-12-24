@@ -196,15 +196,6 @@ func pushedActor(actors []optypes.Actor) (platev.ContextActorKind, string) {
 	return kind, ""
 }
 
-// requestSession is the agent session a request carries, when it carries
-// one, and the actor kind the request acts as.
-func requestSession(c *echo.Context) (platev.ContextActorKind, string) {
-	if session, _ := c.Get("bravo_session_id").(string); session != "" {
-		return platev.ContextActorAgent, session
-	}
-	return platev.ContextActorPerson, ""
-}
-
 // emitContextChange publishes a context change made through the request,
 // attributed to the signed-in member and recorded by the audit logger and the
 // activity recorder. A change that counts no item is not published.
@@ -299,11 +290,9 @@ func (s *Server) emitDecidedContext(c *echo.Context, st *decideState, answered s
 		r, ok := st.byID[target]
 		return r.Subject.Kind, ok
 	})
-	kind, session := requestSession(c)
 	change := platev.ContextChange{
-		ActorKind: kind,
+		ActorKind: platev.ContextActorPerson,
 		ActorName: st.reader.Name,
-		Session:   session,
 		Source:    contextSourceDecide,
 		ItemID:    answered,
 		Counts:    counts,
@@ -318,16 +307,14 @@ func (s *Server) emitDecidedContext(c *echo.Context, st *decideState, answered s
 // voiceRuleChange is the context change a decision about one voice rule
 // makes: the rule's term is its id, and the profile it was decided for rides
 // in the event's detail.
-func voiceRuleChange(c *echo.Context, actor platev.ContextActorKind, op platev.ContextOperation, term string) platev.ContextChange {
-	_, session := requestSession(c)
+func voiceRuleChange(c *echo.Context, op platev.ContextOperation, term string) platev.ContextChange {
 	name, _ := c.Get("name").(string)
 	counts := platev.ContextCounts{}
 	counts.Add(platev.ContextItemVoiceRule, op, 1)
 	return platev.ContextChange{
 		WorkspaceSlug: c.Param("ws"),
-		ActorKind:     actor,
+		ActorKind:     platev.ContextActorPerson,
 		ActorName:     name,
-		Session:       session,
 		Source:        contextSourceVoice,
 		ItemID:        term,
 		Counts:        counts,
@@ -338,13 +325,11 @@ func voiceRuleChange(c *echo.Context, actor platev.ContextActorKind, op platev.C
 // voiceProfileChange is the context change an edit of a whole voice profile
 // makes.
 func voiceProfileChange(c *echo.Context, profileID string) platev.ContextChange {
-	actor, session := requestSession(c)
 	counts := platev.ContextCounts{}
 	counts.Add(platev.ContextItemVoiceProfile, platev.ContextOpEdit, 1)
 	return platev.ContextChange{
 		WorkspaceSlug: c.Param("ws"),
-		ActorKind:     actor,
-		Session:       session,
+		ActorKind:     platev.ContextActorPerson,
 		Source:        contextSourceVoice,
 		ItemID:        profileID,
 		Counts:        counts,

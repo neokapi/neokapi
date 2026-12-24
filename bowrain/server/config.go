@@ -206,17 +206,6 @@ type Config struct {
 	// when it saves, tests or translates with one. The zero value allows none.
 	PseudoAI jobs.PseudoAIAccess
 
-	// Agent (@bravo): container runtime for ZeroClaw.
-	// AgentRuntime selects the container backend: "docker".
-	// When empty, the agent falls back to local mock responses.
-	AgentRuntime string
-
-	// AgentImage is the ZeroClaw container image for @bravo.
-	AgentImage string // default: "ghcr.io/neokapi/bravo-agent:latest"
-
-	// AgentMaxConcurrent is the max concurrent agent containers per workspace.
-	AgentMaxConcurrent int // default: 3
-
 	// ConnectorDeliveryMax is how many forge file deliveries this instance
 	// runs at once, across workspaces. Each holds its files in memory.
 	ConnectorDeliveryMax int // default: 4
@@ -224,16 +213,6 @@ type Config struct {
 	// ConnectorDeliveryWorkspaceMax is how many of those one workspace may
 	// run, so one workspace cannot take every slot.
 	ConnectorDeliveryWorkspaceMax int // default: 2
-
-	// Docker runtime settings (when AgentRuntime == "docker").
-	AgentDockerHost    string // default: "unix:///var/run/docker.sock"
-	AgentDockerNetwork string // Docker network for agent containers (optional)
-
-	// Agent model configuration, injected into ZeroClaw containers.
-	AgentModelProvider string // e.g. "azure-openai", "anthropic"
-	AgentModelName     string // e.g. "gpt-4o", "claude-sonnet-4-20250514"
-	AgentModelAPIBase  string // provider API base URL
-	AgentModelAPIKey   string // provider API key
 
 	// Billing (Bowrain AD-018)
 	StripeSecretKey     string

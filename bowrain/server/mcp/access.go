@@ -26,9 +26,6 @@ const (
 	onWorkspace subject = "workspace"
 	// onProject acts on the project the call names, in its workspace.
 	onProject subject = "project"
-	// onHost runs on the server itself. No permission of a workspace covers
-	// it, so it is refused wherever membership is enforced.
-	onHost subject = "host"
 )
 
 // access is what one tool, resource or prompt asks of its caller. A zero need
@@ -100,8 +97,6 @@ var toolAccess = map[string]access{
 	"get_suggested_rules":    {on: onWorkspace, route: "GET /:ws/voice-profiles/suggested-rules"},
 	"promote_rule":           {on: onWorkspace, suggests: true, route: "POST /:ws/voice-profiles/:id/promote-rule"},
 	"evaluate_rule":          {on: onProject, need: principal.Need{Permission: platauth.PermManageVoice, Workspace: true}, route: "POST /:ws/voice-profiles/:id/evaluate-rule"},
-
-	"execute_script": {on: onHost},
 }
 
 // resourceAccess and promptAccess declare the same for resource templates and
@@ -164,7 +159,7 @@ func (s *MCPServer) authorize(ctx context.Context, c call, workspaceID, projectI
 	if c.userID == "" || workspaceID == "" {
 		return ctx, none, principal.ErrNoMember
 	}
-	if !c.declared || c.access.on == onHost {
+	if !c.declared {
 		return ctx, none, fmt.Errorf("%w: %s is not available here", ErrNotPermitted, c.name)
 	}
 	p, err := s.membership.Authorize(ctx, Call{
@@ -195,13 +190,4 @@ func (s *MCPServer) authorizeWorkspace(ctx context.Context, c call, workspaceID 
 		return ctx, fmt.Errorf("not authorized for workspace %q", workspaceID)
 	}
 	return ctx, err
-}
-
-// authorizeHost refuses a call that runs on the server itself wherever
-// membership is enforced.
-func (s *MCPServer) authorizeHost(c call) error {
-	if s.membership == nil {
-		return nil
-	}
-	return fmt.Errorf("%w: %s is not available here", ErrNotPermitted, c.name)
 }

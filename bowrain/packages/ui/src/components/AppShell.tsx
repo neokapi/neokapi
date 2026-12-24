@@ -38,8 +38,6 @@ export interface AppShellProps<V extends string = string> extends Omit<
    */
   breadcrumbs?: BreadcrumbItem[];
   headerSlot?: ReactNode;
-  /** Slot for a right-side panel (e.g. @bravo chat). Rendered inline beside main content. */
-  rightPanelSlot?: ReactNode;
   children: ReactNode;
   contentClassName?: string;
   topBar?: boolean;
@@ -130,7 +128,6 @@ export function AppShell<V extends string = string>({
   onCollapsedChange,
   breadcrumbs,
   headerSlot,
-  rightPanelSlot,
   children,
   contentClassName,
   activeSubNav,
@@ -148,12 +145,7 @@ export function AppShell<V extends string = string>({
   // a project is open, and otherwise the current workspace view's sub-nav. Both
   // are the same second level of navigation, which is why they share one strip
   // rather than the project's taking over the rail.
-  //
-  // hiddenSubNavIds arrives via sidebarProps (inherited from AppSidebarProps) and
-  // is also spread to AppSidebar below, so both sub-nav render paths stay in sync.
-  const workspaceSubNav = activeView
-    ? subNavConfig()[activeView]?.filter((item) => !sidebarProps.hiddenSubNavIds?.includes(item.id))
-    : undefined;
+  const workspaceSubNav = activeView ? subNavConfig()[activeView] : undefined;
 
   const panel:
     | { items: SubNavItem[]; title: string; activeId?: string; onSelect: (id: string) => void }
@@ -215,7 +207,6 @@ export function AppShell<V extends string = string>({
             >
               {children}
             </div>
-            {rightPanelSlot}
           </div>
         </SidebarInset>
       </BreadcrumbProvider>

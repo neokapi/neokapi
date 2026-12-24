@@ -1,8 +1,11 @@
-package agent
+package migrations
 
 import "github.com/neokapi/neokapi/bowrain/storage"
 
-// Migrations is the agent-store schema as a single consolidated baseline.
+// agentMigrations is the ledger of a retired feature, the workspace chat
+// agent: no code reads or writes its tables. The ledger stays because
+// databases record it and hold conversations in it, and because dropping the
+// tables, when that is decided, is a later version of this ledger.
 //
 // LEDGER — every version this subsystem has ever issued, now folded in:
 //
@@ -13,7 +16,7 @@ import "github.com/neokapi/neokapi/bowrain/storage"
 // repaired. Retired numbers are never reused; later versions follow it.
 //
 //	3  tool policies name apply_edits where they named update_block
-var Migrations = []storage.Migration{
+var agentMigrations = []storage.Migration{
 	{
 		Version:     2,
 		Description: "agent baseline (folds 1)",

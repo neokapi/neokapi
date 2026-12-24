@@ -365,14 +365,6 @@ const (
 	EventSourceApprovalDeclined EventType = "source.approval.declined"
 	EventSourceApprovalLapsed   EventType = "source.approval.lapsed"
 
-	// Agent events (Bowrain AD-016)
-	EventAgentConversationCreated EventType = "agent.conversation.created"
-	EventAgentMessageSent         EventType = "agent.message.sent"
-	EventAgentToolExecuted        EventType = "agent.tool.executed"
-	EventAgentToolApproved        EventType = "agent.tool.approved"
-	EventAgentToolDenied          EventType = "agent.tool.denied"
-	EventAgentCodeExecuted        EventType = "agent.code.executed"
-
 	// Membership & access-governance events (security audit)
 	EventMemberAdded         EventType = "member.added"
 	EventMemberRemoved       EventType = "member.removed"
@@ -385,12 +377,11 @@ const (
 	EventInviteRevoked       EventType = "invite.revoked"
 
 	// Identity & credential events (security audit)
-	EventTokenCreated        EventType = "token.created"
-	EventTokenRevoked        EventType = "token.revoked"
-	EventAuthLogin           EventType = "auth.login"
-	EventAuthLogout          EventType = "auth.logout"
-	EventAuthFailed          EventType = "auth.failed"
-	EventSessionGrantCreated EventType = "session.grant.created"
+	EventTokenCreated EventType = "token.created"
+	EventTokenRevoked EventType = "token.revoked"
+	EventAuthLogin    EventType = "auth.login"
+	EventAuthLogout   EventType = "auth.logout"
+	EventAuthFailed   EventType = "auth.failed"
 	// EventForgeInstallationConnected records a GitHub App installation
 	// connected to a workspace after its administrator signed in with GitHub.
 	EventForgeInstallationConnected EventType = "forge.installation.connected"

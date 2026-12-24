@@ -47,7 +47,7 @@ type LedgerEntry struct {
 	AllocationID string    `json:"allocation_id,omitempty"`
 	Amount       int64     `json:"amount"` // negative = debit, positive = credit
 	BalanceAfter int64     `json:"balance_after"`
-	Operation    string    `json:"operation"` // ai_translation, bravo_message, bravo_container, purchase, grant, trial_grant, expire
+	Operation    string    `json:"operation"` // ai_translation, automation_run, purchase, grant, trial_grant, expire
 	ReferenceID  string    `json:"reference_id,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 }

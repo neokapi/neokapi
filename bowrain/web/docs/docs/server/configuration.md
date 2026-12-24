@@ -155,20 +155,6 @@ Set `BOWRAIN_SMTP_HOST` + `BOWRAIN_SMTP_FROM` for an unauthenticated relay
 | `BOWRAIN_SMTP_USE_TLS` | `true`/`1` for implicit TLS (SMTPS); otherwise STARTTLS |
 | `BOWRAIN_RESEND_API_KEY` | Resend API key (used instead of SMTP when set; reuses `BOWRAIN_SMTP_FROM`) |
 
-### Agent (@bravo) {#agent-bravo}
-
-The in-product agent is dark by default on every plan. When enabled for a
-workspace, it runs in containers; when `BOWRAIN_AGENT_RUNTIME` is unset it
-falls back to local mock responses.
-
-| Variable | Description |
-| --- | --- |
-| `BOWRAIN_AGENT_RUNTIME` | `docker` |
-| `BOWRAIN_AGENT_IMAGE` | Agent container image |
-| `BOWRAIN_AGENT_MAX_CONCURRENT` | Max concurrent agent containers per workspace |
-| `BOWRAIN_AGENT_DOCKER_HOST` / `BOWRAIN_AGENT_DOCKER_NETWORK` | Docker runtime settings |
-| `BOWRAIN_AGENT_MODEL_PROVIDER` / `_MODEL_NAME` / `_MODEL_API_BASE` / `_MODEL_API_KEY` | Agent model configuration |
-
 ### Billing, analytics, audit {#billing-analytics-audit}
 
 | Variable | Description |
@@ -207,7 +193,7 @@ requests per minute except the claim-email cap, which is per hour.
 | `BOWRAIN_RL_AUTH_BURST` | `15` | Burst for the auth limiter |
 | `BOWRAIN_RL_INVITE_PER_MIN` | `20` | Invite routes (may send email) |
 | `BOWRAIN_RL_INVITE_BURST` | `10` | Burst for the invite limiter |
-| `BOWRAIN_RL_AI_PER_MIN` | `20` | AI-consuming routes (AI drafting, voice check, context scan, @bravo) |
+| `BOWRAIN_RL_AI_PER_MIN` | `20` | AI-consuming routes (AI drafting, voice check, context scan) |
 | `BOWRAIN_RL_AI_BURST` | `10` | Burst for the AI limiter |
 
 ## Worker environment variables {#worker-environment-variables}

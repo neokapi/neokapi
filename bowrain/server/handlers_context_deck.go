@@ -837,8 +837,7 @@ func (s *Server) recordRuleDecision(c *echo.Context, src deckSource, rv deckRevi
 		slog.WarnContext(ctx, "context deck: record the decision on a proposed rule", "profile_id", profileID, "term", rule.Term, "error", err)
 		return
 	}
-	actor, _ := requestSession(c)
-	s.publishVoiceRuleEvent(c, event, actor, op, src.wsID, rv.userID, profileID, rule.Term, rule.Replacement)
+	s.publishVoiceRuleEvent(c, event, op, src.wsID, rv.userID, profileID, rule.Term, rule.Replacement)
 }
 
 // refuseStaleDrop answers a drop whose candidate was written after the card

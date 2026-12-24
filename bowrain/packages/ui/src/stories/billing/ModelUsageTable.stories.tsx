@@ -55,7 +55,7 @@ const sampleEntries: ModelUsage[] = [
 ];
 
 const sampleRunnerEntries: RunnerUsage[] = [
-  { operation: "bravo_container", total_seconds: 2_340, count: 58 },
+  { operation: "automation", total_seconds: 2_340, count: 58 },
   { operation: "auto_translate", total_seconds: 845, count: 15 },
   { operation: "auto_extract", total_seconds: 120, count: 4 },
 ];
@@ -92,7 +92,7 @@ export const RunnerOnly: Story = {
   args: {
     entries: [],
     runnerEntries: [
-      { operation: "bravo_container", total_seconds: 7_200, count: 120 },
+      { operation: "automation", total_seconds: 7_200, count: 120 },
       { operation: "auto_translate", total_seconds: 3_600, count: 45 },
       { operation: "auto_extract", total_seconds: 180, count: 6 },
     ],

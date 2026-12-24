@@ -211,9 +211,6 @@ updates:
       - /bowrain/docker/bowrain-server
       - /bowrain/docker/bowrain-web
       - /bowrain/docker/bowrain-worker
-      - /bowrain/docker/bravo-agent
-      - /bowrain/docker/bravo-sandbox-node
-      - /bowrain/docker/bravo-sandbox-python
       - /bowrain/docker/function-runner
       - /bowrain/docker/keycloak
       - /docker/kapi
@@ -235,10 +232,6 @@ updates:
       # year (24.10) is an interim one whose support ends after nine months,
       # so neither is proposed.
       - dependency-name: ubuntu
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      # A Python minor release is a new language version: the sandbox image
-      # moves to one deliberately, with its packages checked against it.
-      - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   # ── Compose files ──────────────────────────────────────────────────────────

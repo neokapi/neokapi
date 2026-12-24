@@ -20,7 +20,6 @@ export const Free: Story = {
     description: "For an individual evaluating the platform or running a single project",
     credits: "200K one-time trial credits",
     features: [
-      { label: "@bravo chat (5 messages/day)", included: true },
       { label: "1 project", included: true },
       { label: "Git connectors", included: false },
       { label: "API access", included: false },
@@ -39,13 +38,11 @@ export const ProRecommended: Story = {
     credits: "2M credits / month",
     recommended: true,
     features: [
-      { label: "@bravo unlimited messages", included: true },
       { label: "Up to 10 projects", included: true },
       { label: "3 seats", included: true },
       { label: "Git connectors", included: true },
       { label: "API access", included: true },
       { label: "Bring your own AI key", included: true },
-      { label: "@bravo code execution", included: false },
     ],
   },
 };
@@ -62,7 +59,6 @@ export const Team: Story = {
       { label: "Everything in Pro", included: true },
       { label: "Unlimited projects", included: true },
       { label: "Unlimited seats", included: true },
-      { label: "@bravo code execution", included: true },
       { label: "Custom connectors", included: true },
       { label: "SSO/SAML", included: false },
     ],
@@ -96,7 +92,6 @@ export const CurrentPlan: Story = {
     credits: "2M credits / month",
     current: true,
     features: [
-      { label: "@bravo unlimited messages", included: true },
       { label: "Up to 10 projects", included: true },
       { label: "3 seats", included: true },
     ],
@@ -114,7 +109,6 @@ export const AllPlans: Story = {
         price="$0"
         credits="200K one-time trial credits"
         features={[
-          { label: "@bravo chat", included: true },
           { label: "1 project", included: true },
           { label: "Git connectors", included: false },
         ]}
@@ -127,7 +121,6 @@ export const AllPlans: Story = {
         credits="2M credits / month"
         recommended
         features={[
-          { label: "Unlimited @bravo", included: true },
           { label: "10 projects", included: true },
           { label: "Git connectors", included: true },
           { label: "API access", included: true },
