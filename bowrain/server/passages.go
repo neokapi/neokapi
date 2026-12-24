@@ -764,15 +764,12 @@ func (m *decisionMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]pass
 		}
 		add := func(k model.EditionKey, variant string) {
 			d, ok := m.src.decisions[decisionOn{sb.SourceID, variant}]
-			if !ok || d.Status == "" && d.ReviewState == "" {
+			title := decisionTitle(d, !k.IsZero() && onAnotherWording(d, b.Block, k))
+			if !ok || title == "" {
 				return
 			}
 			at := change.Ref{Doc: q.Document.Doc, Block: change.BlockKey(b.Block), Edition: k}
 			said := venue.SplitNote(d)
-			title := decisionTitle(d)
-			if e, held := b.Edition(k); held && !k.IsZero() && d.Revision != "" && d.Revision != model.RunsRevision(k, e.Runs) {
-				title += ", in another wording"
-			}
 			if note := firstLine(said.Note); note != "" {
 				title += ": " + note
 			}
@@ -790,15 +787,33 @@ func (m *decisionMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]pass
 	return out, nil
 }
 
-// decisionTitle is a decision in a word or two.
-func decisionTitle(d venue.UnitDecision) string {
-	switch d.ReviewState {
-	case venue.ReviewStateApproved:
-		return "Approved"
-	case venue.ReviewStateRejected:
-		return "Rejected"
+// onAnotherWording reports whether d was made on another wording than b's
+// edition k has now, so that it is no decision on this one.
+func onAnotherWording(d venue.UnitDecision, b *model.Block, k model.EditionKey) bool {
+	e, _ := b.Edition(k)
+	return d.Revision != "" && d.Revision != model.RunsRevision(k, e.Runs)
+}
+
+// decisionTitle is a decision in a word or two; moved says that the text has
+// another wording by now. It is empty for a record that decides nothing on the
+// text: what a push leaves of a verdict that was refused, which names no time,
+// and a decision that was taken back before the text was rewritten.
+func decisionTitle(d venue.UnitDecision, moved bool) string {
+	var title string
+	switch {
+	case d.ReviewState == venue.ReviewStateRejected:
+		title = "Rejected"
+	case d.CarriesVerdict():
+		title = "Approved"
+	case d.DecidedAt != "" && !moved:
+		return "Decision taken back"
+	default:
+		return ""
 	}
-	return "Marked " + d.Status
+	if moved {
+		title += ", in another wording"
+	}
+	return title
 }
 
 // changeMarker marks the latest recorded change of each block's shown edition.

@@ -394,7 +394,7 @@ func (s *Server) recheckProjectTargets(ctx context.Context, proj *platstore.Proj
 	}
 	s.shipInputsChanged(ctx, proj.WorkspaceID, proj.ID, "main")
 	for _, sb := range changed {
-		s.publishEditorBlockChange(proj.ID, sb.Block.ID, sb.ItemName, "main", "updated", actor, "")
+		s.publishEditorBlockChange(editorBlockChange(proj.ID, sb.Block.ID, sb.ItemName, "main", "updated", actor, ""))
 	}
 
 	locales := sortedLocales(affected)

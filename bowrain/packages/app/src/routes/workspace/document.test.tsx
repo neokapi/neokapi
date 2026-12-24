@@ -30,6 +30,7 @@ import {
   ApiProvider,
   RestApiAdapter,
   WorkspaceProvider,
+  type JobState,
   type PermissionName,
   type ProposedChanges,
   type Workspace,
@@ -195,7 +196,9 @@ describe("the page of a document", () => {
       result = written,
       owner,
       text,
+      job,
     }: {
+      job?: () => Partial<JobState>;
       may?: PermissionName[];
       result?: ChangeResult;
       owner?: PassageOwner;
@@ -222,6 +225,8 @@ describe("the page of a document", () => {
       if (url.endsWith("/p1?view=summary")) return Response.json(project);
       if (url.includes("/review/queue?")) return Response.json(queue);
       if (url.includes("/review-context?")) return Response.json(context);
+      if (url.endsWith("/context/redraft?stream=main")) return Response.json({ job_id: "j1" });
+      if (url.endsWith("/jobs/j1")) return Response.json({ id: "j1", ...job?.() });
       const change = /\/streams\/main\/(changes(?:\/propose)?)$/.exec(url);
       if (!change) return Response.json([]);
       sent.push({ to: change[1], set: JSON.parse(String(init?.body)) });
@@ -507,6 +512,47 @@ describe("the page of a document", () => {
       act(() => history.push("/elsewhere"));
       fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
       await waitFor(() => expect(history.location.href).toBe("/elsewhere"));
+    });
+  });
+
+  describe("a new draft", () => {
+    const rejected = { waiting: false, rejected: true };
+    const ask = async (job: () => Partial<JobState>, text: Partial<PassageText>) => {
+      const page = open(path({ block: "p2", edition: "nb" }), {
+        may: ["view_content", "translate"],
+        text,
+        job,
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Draft again" }));
+      return page;
+    };
+
+    it("is shown once its job has written it", async () => {
+      let status: JobState["status"] = "processing";
+      const text: Partial<PassageText> = { ...rejected };
+      const { asked, urls } = await ask(() => ({ status }), text);
+      expect(await screen.findByText("Draft requested")).toBeTruthy();
+      expect(asked).toHaveLength(1);
+      expect(urls.filter((u) => u.endsWith("/jobs/j1"))).toHaveLength(1);
+
+      status = "completed";
+      Object.assign(text, said("Spør oss først.", "r:7"), { waiting: true, rejected: false });
+      await waitFor(() => expect(place()).toContain("Spør oss først."), { timeout: 3000 });
+      expect(screen.queryByText("Draft requested")).toBeNull();
+      expect(asked[1]).toEqual({ ref: { doc: DOC, block: "p2", edition: "nb" }, marks: [] });
+    });
+
+    it("says that it came back with the same wording", async () => {
+      await ask(() => ({ status: "completed" }), rejected);
+      expect(await screen.findByText("The new draft says the same")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Draft again" })).toBeTruthy();
+    });
+
+    it("says why its job wrote none", async () => {
+      const error = "Who may change this text has changed since the draft was asked for.";
+      await ask(() => ({ status: "failed", error }), rejected);
+      expect(await screen.findByText("No draft was written")).toBeTruthy();
+      expect(screen.getByText(error)).toBeTruthy();
     });
   });
 

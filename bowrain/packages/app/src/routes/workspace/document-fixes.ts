@@ -18,6 +18,7 @@ import {
 import { parseEditionKey } from "@neokapi/kapi-format";
 import type { FixAll } from "@neokapi/project-screens";
 import type { FixOutcome, PassageFixes } from "@neokapi/ui-primitives/passage";
+import { ownRequest } from "../../own-requests";
 import { invalidateProjectQueries } from "../../queries";
 import type { ScreensScope } from "./project-screens-port";
 
@@ -68,11 +69,16 @@ export function sendFixes(
   api: Pick<ApiAdapter, "applyChanges" | "proposeChanges">,
   { ws, projectId, stream }: ScreensScope,
 ) {
-  return async (how: How, fixes: ReplaceTextOp[], why: string): Promise<FixOutcome> => {
+  return async (
+    how: How,
+    fixes: ReplaceTextOp[],
+    why: string,
+    requestId?: string,
+  ): Promise<FixOutcome> => {
     const set: ContentChangeSet = contentChangeSet(fixes, { note: why });
     return how === "write"
-      ? outcomeOf(await api.applyChanges(ws, projectId, set, stream))
-      : proposalOf(await api.proposeChanges(ws, projectId, set, stream));
+      ? outcomeOf(await api.applyChanges(ws, projectId, set, stream, requestId))
+      : proposalOf(await api.proposeChanges(ws, projectId, set, stream, requestId));
   };
 }
 
@@ -99,14 +105,11 @@ export function useDocumentFixes(scope: ScreensScope): DocumentFixes {
       : undefined;
 
   const send = useCallback(
-    async (how: How, fixes: ReplaceTextOp[], why: string) => {
-      try {
-        return await sendFixes(api, { ws, projectId, stream })(how, fixes, why);
-      } finally {
-        // Also a refusal can mean that the text on screen is an old one.
-        invalidateProjectQueries(queries, ws, projectId);
-      }
-    },
+    (how: How, fixes: ReplaceTextOp[], why: string) =>
+      ownRequest(
+        (id) => sendFixes(api, { ws, projectId, stream })(how, fixes, why, id),
+        () => invalidateProjectQueries(queries, ws, projectId),
+      ),
     [api, queries, ws, projectId, stream],
   );
 

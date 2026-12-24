@@ -379,24 +379,30 @@ func (s *Server) HandleUpdatePresence(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// emitEditorBlockChange publishes an editor.block.<changeType> event so watchers
-// refresh the affected block.
+// emitEditorBlockChange publishes an editor.block.<changeType> event of the
+// caller's change so watchers refresh the affected block.
 func (s *Server) emitEditorBlockChange(c *echo.Context, projectID, blockID, itemName, stream, changeType string) {
 	userName, _ := c.Get("name").(string)
 	userID, _ := c.Get("user_id").(string)
-	s.publishEditorBlockChange(projectID, blockID, itemName, stream, changeType, userID, userName)
+	ev := editorBlockChange(projectID, blockID, itemName, stream, changeType, userID, userName)
+	meta := requestMeta(c)
+	ev.RequestID, ev.IP, ev.UserAgent = meta.RequestID, meta.IP, meta.UserAgent
+	s.publishEditorBlockChange(ev)
 }
 
-// publishEditorBlockChange publishes the "editor.block.<changeType>" SSE-fanout
-// event without an echo.Context, so background callers (e.g. the RV-E review
-// re-check, which runs off the event bus with no request) can refresh watchers'
-// views after mutating a block. actorName is the human display name (empty for a
-// system actor).
-func (s *Server) publishEditorBlockChange(projectID, blockID, itemName, stream, changeType, actor, actorName string) {
-	if s.EventBus == nil {
-		return
+// publishEditorBlockChange publishes an editorBlockChange, also for a caller
+// without a request (the review re-check runs off the event bus).
+func (s *Server) publishEditorBlockChange(ev platev.Event) {
+	if s.EventBus != nil {
+		s.EventBus.Publish(ev)
 	}
-	s.EventBus.Publish(platev.Event{
+}
+
+// editorBlockChange is the "editor.block.<changeType>" event that has watchers
+// refresh a block. actorName is the human display name, and empty for a system
+// actor.
+func editorBlockChange(projectID, blockID, itemName, stream, changeType, actor, actorName string) platev.Event {
+	return platev.Event{
 		ID:        id.New(),
 		Type:      platev.EventType("editor.block." + changeType),
 		Source:    "editor-rest",
@@ -410,5 +416,5 @@ func (s *Server) publishEditorBlockChange(projectID, blockID, itemName, stream, 
 			"changed_by":  actorName,
 		},
 		Timestamp: time.Now(),
-	})
+	}
 }

@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -51,6 +52,18 @@ func TestChangeRelay_ProjectScopedDelivery(t *testing.T) {
 	assert.Equal(t, "proj-1", ce.ProjectID)
 	assert.Equal(t, "b1", ce.BlockID)
 	assert.Equal(t, "home.json", ce.ItemName)
+}
+
+// A client tells its own change by the request it came on, and a run that has
+// ended by its state.
+func TestRelayed_NamesTheRequestAndTheRunState(t *testing.T) {
+	own := Relayed(platev.Event{Type: platev.EventBlockUpdated, RequestID: "req-1"})
+	assert.Equal(t, "req-1", own.RequestID)
+	ended := Relayed(platev.Event{Type: platev.EventConvergenceStreamChanged, Data: map[string]string{"run_state": "converged"}})
+	assert.Equal(t, "converged", ended.RunState)
+	wire, err := json.Marshal(Relayed(platev.Event{Type: platev.EventContentChanged}))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"type":"content.changed"}`, string(wire))
 }
 
 func TestChangeRelay_FiltersByProject(t *testing.T) {

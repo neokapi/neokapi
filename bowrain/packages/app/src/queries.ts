@@ -88,6 +88,12 @@ export const projectDetailQueryOptions = (
   });
 
 /**
+ * The last part of the key that says when a project's texts last changed, for
+ * the pages that show a document (`useStreamPassages`).
+ */
+export const TEXTS_KEY = "texts";
+
+/**
  * Refetches every cached read of one project after a mutation: the project's
  * own entries (summary and full detail, every stream) and the workspace's
  * project list. The list carries each project's `item_count` and `word_count`,
