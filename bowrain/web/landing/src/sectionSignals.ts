@@ -1,9 +1,9 @@
-// Landing-page visibility and interaction signals.
+// Landing-page visibility signals.
 //
 // section_viewed fires once per section after a minimum visibility period;
 // position orders the analytics funnel. landing_engagement summarizes section
-// dwell and widget interactions once per visit when the page is hidden.
-// These events measure exposure and interaction, not comprehension.
+// dwell once per visit when the page is hidden. These events measure exposure,
+// not comprehension.
 //
 // captureLandingEvent disables collection and analytics loading in keyless builds.
 
@@ -18,20 +18,9 @@ export interface SectionSpec {
 const dwellMs = new Map<string, number>();
 const viewed = new Set<string>();
 const enteredAt = new Map<string, number>();
-const engaged = new Set<string>();
 let deepest: SectionSpec | null = null;
 let flushed = false;
 let flushInstalled = false;
-
-/**
- * Record that a visitor engaged with a named proof (a coordinate example, the
- * check widget, the ship-state selector) rather than only scrolling past it.
- * Each name is reported once per visit on the summary event; the caller also
- * fires its own event with the detail.
- */
-export function markEngaged(name: string): void {
-  engaged.add(name);
-}
 
 /** Note a section as arrived-at. Idempotent: the funnel counts visits, not scrolls. */
 export function markViewed(section: SectionSpec): void {
@@ -73,7 +62,6 @@ function installFlush(): void {
       sections_viewed: viewed.size,
       deepest_section: deepest?.id ?? null,
       deepest_position: deepest?.position ?? 0,
-      engaged_with: [...engaged].sort(),
       total_dwell_ms: [...dwellMs.values()].reduce((a, b) => a + b, 0),
     };
     for (const [id, ms] of dwellMs) props[`dwell_ms_${id.replace(/-/g, "_")}`] = ms;

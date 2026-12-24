@@ -1,78 +1,58 @@
-import { Shield, Server, Package } from "lucide-react";
 import { GITHUB_URL, KAPI_SITE_URL } from "../links";
-import { useReveal } from "../useReveal";
 import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_OPEN_SOURCE } from "../sections";
 
-// Licensing and export summary; link to kapi for toolchain details.
+// The engine, the licences and the way out.
 export function OpenSource() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_OPEN_SOURCE);
-  const ref = useReveal();
 
   // Hoisted so neokapi-i18n extracts the sentence as one block with a named
-  // {kapiLink} placeholder (see Hero.tsx).
-  const kapiLink = (
+  // {neokapiLink} placeholder (see Hero.tsx).
+  const neokapiLink = (
     <a
       href={KAPI_SITE_URL}
-      className="underline underline-offset-2 transition hover:text-foreground"
+      className="text-primary underline underline-offset-2 transition hover:opacity-80"
     >
-      kapi
+      neokapi
     </a>
   );
 
   return (
-    <section id="open-source" ref={sectionRef} className="mx-auto max-w-6xl px-6 py-24">
-      <div ref={ref} className="reveal">
-        <div className="mx-auto max-w-3xl text-center">
-          <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-            Built in the open.
-          </h2>
-          <p className="mt-3 text-muted-foreground">
-            Bowrain is built on {kapiLink}, the Apache-2.0 toolchain for format-aware content
-            processing: the same engine that reads and writes your formats, runs the checks, and
-            stores the content memory. Your content, terms and content memory stay in open formats
-            that other tools can read.
-          </p>
-        </div>
-
-        <div className="mt-12 grid gap-6 md:grid-cols-3">
-          <div className="rounded-xl border border-border bg-card p-6 text-center">
-            <Shield className="mx-auto mb-3 h-8 w-8 text-success" />
-            <h3 className="text-base font-semibold">Open toolchain</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              kapi and the neokapi framework are Apache-2.0. Inspect, fork, contribute, and run them
-              on their own, without Bowrain.
+    <section id="open-source" ref={sectionRef} className="border-t border-border/60">
+      <div className="mx-auto max-w-6xl px-6 py-24">
+        <h2 className="max-w-2xl font-display text-4xl font-semibold tracking-tight">
+          Built on neokapi, the open content engine.
+        </h2>
+        <div className="mt-10 grid gap-x-12 gap-y-8 leading-relaxed text-muted-foreground md:grid-cols-3">
+          <div>
+            <h3 className="font-semibold text-foreground">The engine is open source</h3>
+            <p className="mt-2">
+              {neokapiLink} opens your files, draws the pages on this site, runs the checks and
+              writes edits back. It is Apache-2.0, and it runs on your own machine without Bowrain.
             </p>
           </div>
-
-          <div className="rounded-xl border border-border bg-card p-6 text-center">
-            <Server className="mx-auto mb-3 h-8 w-8 text-primary" />
-            <h3 className="text-base font-semibold">Self-host the platform</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              The Bowrain platform is available under AGPL or a commercial license. Run it on your
-              own infrastructure with full control of your data.
+          <div>
+            <h3 className="font-semibold text-foreground">Host it yourself</h3>
+            <p className="mt-2">
+              The Bowrain server is available under AGPL-3.0 or a commercial licence, so you can run
+              it on your own infrastructure.
             </p>
           </div>
-
-          <div className="rounded-xl border border-border bg-card p-6 text-center">
-            <Package className="mx-auto mb-3 h-8 w-8 text-foreground" />
-            <h3 className="text-base font-semibold">Export your data</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Export projects, terms and content memory in open formats for use in other tools.
+          <div>
+            <h3 className="font-semibold text-foreground">Take your data with you</h3>
+            <p className="mt-2">
+              Content, terms and content memory export in open formats that other tools read.{" "}
+              <a
+                href={GITHUB_URL}
+                target="_blank"
+                rel="noopener"
+                className="text-primary underline underline-offset-2 transition hover:opacity-80"
+              >
+                github.com/neokapi
+              </a>
             </p>
           </div>
         </div>
-
-        <p className="mt-8 text-center text-sm text-muted-foreground/80">
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener"
-            className="underline underline-offset-2 transition hover:text-foreground"
-          >
-            github.com/neokapi
-          </a>
-        </p>
       </div>
     </section>
   );

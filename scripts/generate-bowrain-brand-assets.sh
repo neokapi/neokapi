@@ -111,7 +111,7 @@ cat > "$TMPDIR/og.svg" <<EOF
     $MARK_INNER
   </g>
   <text x="530" y="330" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="110" font-weight="700" fill="#242b3a">bowrain</text>
-  <text x="534" y="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="38" fill="#5b6474">On-brand, in every language.</text>
+  <text x="534" y="400" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="38" fill="#5b6474">Your content, in context.</text>
 </svg>
 EOF
 rsvg-convert -w 1200 -h 630 "$TMPDIR/og.svg" -o "$LANDING/og.png"
