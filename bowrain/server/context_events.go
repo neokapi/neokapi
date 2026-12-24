@@ -75,8 +75,7 @@ func (s *Server) emitDecidedContext(c *echo.Context, st *decideState, answered s
 		return r.Subject, ok
 	})
 	change.ItemID = answered
-	// An answer that waits itself settles nothing a teammate proposed.
-	if slices.ContainsFunc(recorded.judged.Ops, func(j contextop.Judgement) bool { return j.Outcome == contextop.Admitted }) {
+	if recorded.tookEffect() {
 		change.ProposedBy = othersThan(c, recorded.proposers)
 	}
 	s.emitContextChange(c, platev.EventContextRecorded, st.project.ID, answered, change)

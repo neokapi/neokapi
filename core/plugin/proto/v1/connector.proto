@@ -356,6 +356,10 @@ message ContextExchange {
   repeated RulesFileChange rules_files = 7;
   // Why the rules files could not be refreshed.
   string rules_files_error = 8;
+  // The rules this machine answered whose answer the venue recorded as a
+  // suggestion, because a change somebody else sent to them waits for a
+  // reviewer.
+  repeated string left_to_review = 9;
 }
 
 // One concept two members changed, neither having seen the other's change.

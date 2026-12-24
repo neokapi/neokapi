@@ -64,22 +64,39 @@ func (s *Server) withLogProjects(c *echo.Context, p principal.Principal) (princi
 	if err != nil {
 		return p, serverErr(c, err)
 	}
+	var ids []string
+	for _, pr := range projects {
+		if pr.Key != "" {
+			ids = append(ids, pr.ID)
+		}
+	}
+	return s.withProjects(c, p, ids)
+}
+
+// withProjects adds to p, the request's principal, what it may do on each of
+// projects (principal.Principal.Elsewhere): nothing on one it cannot reach. A
+// server that resolves nobody leaves p as it is. A permission that could not
+// be read is a 503.
+func (s *Server) withProjects(c *echo.Context, p principal.Principal, projects []string) (principal.Principal, error) {
+	if s.AuthStore == nil {
+		return p, nil
+	}
 	elsewhere := maps.Clone(p.Elsewhere)
 	if elsewhere == nil {
 		elsewhere = map[string]platauth.Permission{}
 	}
-	for _, pr := range projects {
-		if pr.Key == "" || pr.ID == p.ProjectID {
+	for _, id := range projects {
+		if id == p.ProjectID {
 			continue
 		}
-		at, err := s.principalAt(c, pr.ID)
+		at, err := s.principalAt(c, id)
 		switch {
 		case principal.Unresolved(err):
 			return p, permissionsUnavailable(c, err)
 		case err != nil:
-			elsewhere[pr.ID] = 0
+			elsewhere[id] = 0
 		default:
-			elsewhere[pr.ID] = at.Project
+			elsewhere[id] = at.Project
 		}
 	}
 	p.Elsewhere = elsewhere

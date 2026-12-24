@@ -40,6 +40,7 @@ import {
   contextRefusedText,
   decidedByText,
   keepRefusedText,
+  stillWaitingText,
 } from "../../../lib/labels";
 import {
   contextCardId,
@@ -184,6 +185,7 @@ export default function ContextSessionScreen() {
           if (result.outcome === "proposed") setNotice(t("Sent for review as a change set."));
           else if (result.outcome === "self_reviewed")
             setNotice(t("Self-reviewed. Another member decides it next."));
+          else if (result.outcome === "waiting") setNotice(stillWaitingText(result.proposed_by));
           // The item no longer waits either way, so it stays out of the deck.
           else if (result.outcome === "decided_by")
             setNotice(decidedByText(result.action, result.name));

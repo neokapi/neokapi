@@ -517,6 +517,12 @@ function SyncResultLine({ result }: { result: ContextSyncResult }) {
             })}
         </p>
       )}
+      {(result.push?.left_to_review?.length ?? 0) > 0 && (
+        <p data-slot="share-sync-left-to-review" className="mt-1 text-xs text-muted-foreground">
+          {t("Saved as a suggestion. A reviewer decides the change already proposed to:")}{" "}
+          <span translate="no">{result.push?.left_to_review?.join("; ")}</span>
+        </p>
+      )}
       {result.rules_files_error && (
         <p className="mt-1 text-[11px] text-muted-foreground">
           The rules files could not be written:{" "}

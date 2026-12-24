@@ -293,6 +293,11 @@ export interface RuleDecideResult {
   kept: number;
   dropped: number;
   later: number;
+  /**
+   * The members whose change to the rule still waits for a reviewer. The
+   * answer stands as a suggestion beside it, and the question stays open.
+   */
+  proposed_by?: ContextActor[];
 }
 
 /** One rule in force: what it says, where it comes from and holds, and who kept it when. */

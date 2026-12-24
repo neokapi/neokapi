@@ -18,12 +18,18 @@ import (
 	"github.com/neokapi/neokapi/host/screens/screentypes"
 )
 
-// proposeKeeps pushes, as the manager, a rule for each of terms and a keep of
-// each, which wait for review. It returns the rules' ids and the change-set
-// the push proposed them in.
+// proposeKeeps is proposeKeepsAs as the manager.
 func proposeKeeps(t *testing.T, env *matrixEnv, f *matrixFixture, terms ...string) (rules []string, changeSetID string) {
 	t.Helper()
-	person := payloadActor(pManager)
+	return proposeKeepsAs(t, env, f, pManager, terms...)
+}
+
+// proposeKeepsAs pushes, as p, a rule for each of terms and a keep of each,
+// which wait for review. It returns the rules' ids and the change-set the
+// push proposed them in.
+func proposeKeepsAs(t *testing.T, env *matrixEnv, f *matrixFixture, p principalKind, terms ...string) (rules []string, changeSetID string) {
+	t.Helper()
+	person := payloadActor(p)
 	var ops []workspace.Op
 	for _, term := range terms {
 		d, rule := recordRule(t, f.KeyA, person, term)
@@ -35,7 +41,7 @@ func proposeKeeps(t *testing.T, env *matrixEnv, f *matrixFixture, terms ...strin
 		rules, ops = append(rules, rule.ID), append(ops, desktopOps(t, d, f.KeyA)...)
 	}
 	workspace.SortOps(ops)
-	accepted, raw := env.pushOps(t, pManager, f, f.A, pushedWriter(pManager), ops...)
+	accepted, raw := env.pushOps(t, p, f, f.A, pushedWriter(p), ops...)
 	require.True(t, accepted, raw)
 	_, body, _ := strings.Cut(raw, " ")
 	var answer ContextObjectsPushResponse

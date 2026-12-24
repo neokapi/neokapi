@@ -127,7 +127,7 @@ Open **Review**, then **Suggestions**, to see the questions about one project.
 | **Where it was seen** | The sentence the suggestion came from, where keeping it turns nothing into a finding. |
 | **Assigned to** | The member a question is assigned to, or a dash. The picker in the question lists the workspace's members and **Nobody**. |
 | **Assigned to me** | Shows only the questions assigned to you. |
-| **Keep**, **Not a rule**, **Later** | The answers. **Keep** and **Not a rule** record the decision as you, in the project's context. **Later** records nothing and keeps the assignee. |
+| **Keep**, **Not a rule**, **Later** | The answers. **Keep** and **Not a rule** record the decision as you, in the project's context. While a teammate's change to the rule waits for review, only a reviewer's answer settles it, and yours is saved as a suggestion. **Later** records nothing and keeps the assignee. |
 
 Answering a question needs the permission for its kind: `manage_terms` for
 a name or a word, `manage_voice` for a note, and `manage_memory` for a

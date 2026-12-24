@@ -316,6 +316,31 @@ describe("Decide's answers", () => {
     // The reason is drawn in the question's own pane.
     expect(slot("decide-refused")!.textContent).toContain("the store is read-only");
   });
+
+  it("puts a question back when a teammate's change to it still waits for a reviewer", async () => {
+    const mira = { kind: "person", name: "Mira Holt" };
+    const word = { ...WORD_DECISION, proposed_by: [mira] };
+    const onAnswer = vi
+      .fn()
+      .mockResolvedValueOnce({ answer: "drop", kept: 0, dropped: 1, later: 0, proposed_by: [mira] })
+      .mockResolvedValue({ answer: "keep", kept: 1, dropped: 0, later: 0 });
+    renderDecide({ ...DECIDE_VIEW, decisions: [word, NAME_DECISION] }, { onAnswer });
+    key("n");
+    const note = await screen.findByText(
+      "Your answer is saved as a suggestion. A reviewer decides.",
+    );
+    expect(note.getAttribute("role")).toBe("status");
+    expect(selectedId()).toBe(DECIDE_IDS.business);
+    expect(slot("decide-proposed")!.textContent).toContain("Mira Holt");
+    expect(all("decide-item")).toHaveLength(2);
+
+    // The note belongs to that question, and an answer in force leaves none.
+    key("j");
+    expect(slot("decide-suggested")).toBeNull();
+    key("k");
+    await waitFor(() => expect(all("decide-item")).toHaveLength(1));
+    expect(slot("decide-suggested")).toBeNull();
+  });
 });
 
 describe("what an answer sends to DecideRule", () => {

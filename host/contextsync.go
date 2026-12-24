@@ -14,6 +14,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -302,6 +303,8 @@ type ContextPush struct {
 	// Review names what the push left waiting for review on a remote that
 	// reviews governed terms, nil when nothing waits.
 	Review *ContextReview `json:"review,omitempty"`
+	// LeftToReview is connector.ContextExchange's, for this push.
+	LeftToReview []string `json:"left_to_review,omitempty"`
 }
 
 // ContextReview names the governed terms a push left waiting for review,
@@ -316,6 +319,9 @@ type ContextReview struct {
 // reviewWaiter is a remote that reports what a push left waiting for review.
 type reviewWaiter interface {
 	WaitingForReview() (terms []string, changesetID, link string)
+	// LeftToReview names the rules answered since the last call whose answer
+	// stands as a suggestion, because somebody else's change to them waits.
+	LeftToReview() []string
 }
 
 // pushed is the report of a push through s that took seconds.
@@ -325,6 +331,7 @@ func pushed(s *workspace.Sync, report workspace.PushReport, seconds float64) *Co
 		if terms, id, link := rw.WaitingForReview(); id != "" {
 			out.Review = &ContextReview{Waiting: terms, ChangesetID: id, URL: link}
 		}
+		out.LeftToReview = rw.LeftToReview()
 	}
 	return out
 }
@@ -353,6 +360,7 @@ func (r ContextPush) FormatText(w io.Writer) error {
 			fmt.Fprintf(w, "Review it at %s\n", r.Review.URL)
 		}
 	}
+	connector.WriteLeftToReview(w, r.LeftToReview)
 	fmt.Fprintln(w, SyncLine(&r.SyncStatus))
 	return nil
 }

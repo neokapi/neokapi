@@ -625,6 +625,10 @@ The contracts are:
   is reported as `send_error`, apart from `sent`, because zero sent also means
   that there was nothing to send. The operations stay in the local log, and
   the next push sends them.
+- **A decision left to a reviewer is named.** The server records a decision on
+  a rule as a suggestion while
+  [somebody else's change to the rule waits](../context/terms.md#governed-writes-in-a-shared-log).
+  The report lists the rule under `left_to_review`, and the push succeeds.
 - **A refused context part is named.** The server answers with a code. The
   message then states the number of operations and that nothing was stored,
   content included (`transfer.ContextRefusedError`).
