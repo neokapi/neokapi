@@ -6,12 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/id"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,38 +19,6 @@ import (
 // ---------------------------------------------------------------------------
 // Pure aggregation helpers (no store; always run)
 // ---------------------------------------------------------------------------
-
-func score(s int, dims ...coreprofile.DimensionScore) *coreprofile.StoredScore {
-	return &coreprofile.StoredScore{Score: s, Dimensions: dims}
-}
-
-func TestRollupAverageScore(t *testing.T) {
-	assert.Equal(t, 0, rollupAverageScore(nil))
-	assert.Equal(t, 85, rollupAverageScore([]*coreprofile.StoredScore{score(80), score(90)}))
-	// 81 + 82 = 163 / 2 = 81.5 → rounds to 82.
-	assert.Equal(t, 82, rollupAverageScore([]*coreprofile.StoredScore{score(81), score(82)}))
-}
-
-func TestRollupAggregateDimensions(t *testing.T) {
-	dims := rollupAggregateDimensions([]*coreprofile.StoredScore{
-		score(0,
-			coreprofile.DimensionScore{Dimension: coreprofile.DimensionVocabulary, Score: 70, Penalty: 10, Issues: 2},
-			coreprofile.DimensionScore{Dimension: coreprofile.DimensionTone, Score: 90, Penalty: 0, Issues: 0},
-		),
-		score(0,
-			coreprofile.DimensionScore{Dimension: coreprofile.DimensionVocabulary, Score: 90, Penalty: 4, Issues: 1},
-			coreprofile.DimensionScore{Dimension: coreprofile.DimensionTone, Score: 80, Penalty: 2, Issues: 1},
-		),
-	})
-	// Canonical order: tone before vocabulary.
-	require.Len(t, dims, 2)
-	assert.Equal(t, coreprofile.DimensionTone, dims[0].Dimension)
-	assert.Equal(t, coreprofile.DimensionVocabulary, dims[1].Dimension)
-	// vocabulary: mean(70,90)=80, issues 2+1=3.
-	assert.Equal(t, 80, dims[1].Score)
-	assert.Equal(t, 3, dims[1].Issues)
-	assert.Nil(t, rollupAggregateDimensions(nil))
-}
 
 func TestRollupTrend(t *testing.T) {
 	assert.Equal(t, "flat", rollupTrend(coreprofile.DriftResult{RecentCount: 0, RecentAvg: 0, BaselineAvg: 90}))
@@ -89,17 +56,8 @@ func TestRollupPageParams(t *testing.T) {
 	assert.Equal(t, 0, offset)
 }
 
-func TestLatestCheckedAt(t *testing.T) {
-	assert.Nil(t, latestCheckedAt(nil))
-	t1 := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	t2 := time.Date(2026, 6, 9, 0, 0, 0, 0, time.UTC)
-	got := latestCheckedAt([]*coreprofile.StoredScore{{CheckedAt: t1}, {CheckedAt: t2}, {CheckedAt: t1}})
-	require.NotNil(t, got)
-	assert.True(t, got.Equal(t2))
-}
-
 // ---------------------------------------------------------------------------
-// Handler-level: aggregation over seeded scores + workspace isolation.
+// Handler-level: the recorded states + workspace isolation.
 // Container-gated (initTestStores → pgtest, skipped in -short).
 // ---------------------------------------------------------------------------
 
@@ -116,31 +74,23 @@ func TestVoiceRollup_AggregatesAndIsolates(t *testing.T) {
 		require.NoError(t, srv.Services.Project.CreateProject(ctx, p))
 		return p
 	}
-	alpha := mkProject("Alpha", wsA)     // scored
+	alpha := mkProject("Alpha", wsA)     // has a state recorded
 	mkProject("Bravo", wsA)              // never scored — asserted via the response
 	charlie := mkProject("Charlie", wsB) // other workspace — must not leak
 
-	storeScore := func(projectID string, s int, at time.Time, dims ...coreprofile.DimensionScore) {
-		require.NoError(t, srv.VoiceStore.StoreScore(ctx, &coreprofile.StoredScore{
-			ProjectID:  projectID,
-			BlockID:    id.New(),
-			ProfileID:  "vp-1",
-			Locale:     "",
-			Score:      s,
-			Dimensions: dims,
-			CheckedAt:  at,
-		}))
-	}
-	now := time.Now().UTC()
-	storeScore(alpha.ID, 80, now,
-		coreprofile.DimensionScore{Dimension: coreprofile.DimensionVocabulary, Score: 70, Penalty: 30, Issues: 2},
-		coreprofile.DimensionScore{Dimension: coreprofile.DimensionTone, Score: 90, Penalty: 10, Issues: 0},
+	cs := srv.ContentStore.(*bstore.PostgresStore)
+	putVoiceDay(t, cs, alpha.ID, 0,
+		platstore.VoiceDay{Locale: "de", ProfileID: "vp-1", VoiceTally: platstore.VoiceTally{Texts: 1, Score: 80,
+			Lost: map[coreprofile.Dimension]platstore.VoiceLoss{
+				coreprofile.DimensionVocabulary: {Points: 30, Penalty: 30, Issues: 2},
+				coreprofile.DimensionTone:       {Points: 10, Penalty: 10, Issues: 1},
+			}}},
+		platstore.VoiceDay{Locale: "fr", ProfileID: "vp-1", VoiceTally: platstore.VoiceTally{Texts: 1, Score: 90,
+			Lost: map[coreprofile.Dimension]platstore.VoiceLoss{
+				coreprofile.DimensionVocabulary: {Points: 10, Penalty: 10, Issues: 1},
+			}}},
 	)
-	storeScore(alpha.ID, 90, now,
-		coreprofile.DimensionScore{Dimension: coreprofile.DimensionVocabulary, Score: 90, Penalty: 10, Issues: 1},
-		coreprofile.DimensionScore{Dimension: coreprofile.DimensionTone, Score: 80, Penalty: 20, Issues: 1},
-	)
-	storeScore(charlie.ID, 40, now) // wsB — should never appear in a wsA rollup
+	putVoiceDay(t, cs, charlie.ID, 0, platstore.VoiceDay{Locale: "fr", ProfileID: "vp-1", VoiceTally: scoredTexts(1, 40)}) // wsB: never in a wsA rollup
 
 	call := func(ws, query string) VoiceRollupResponse {
 		req := httptest.NewRequest(http.MethodGet, "/?"+query, nil)
@@ -165,17 +115,18 @@ func TestVoiceRollup_AggregatesAndIsolates(t *testing.T) {
 		assert.NotEqual(t, "Charlie", p.ProjectName)
 	}
 
-	// Alpha: overall mean(80,90)=85, 2 blocks, dims aggregated in canonical order.
+	// Alpha: overall mean(80,90)=85 over 2 translations, dims in canonical order.
 	al := resp.Projects[0]
 	require.NotNil(t, al.Overall)
 	assert.Equal(t, 85, *al.Overall)
 	assert.Equal(t, 2, al.ScoredBlocks)
 	require.NotNil(t, al.LastScoredAt)
-	require.Len(t, al.Dimensions, 2)
+	require.Len(t, al.Dimensions, 5)
 	assert.Equal(t, coreprofile.DimensionTone, al.Dimensions[0].Dimension)
-	assert.Equal(t, coreprofile.DimensionVocabulary, al.Dimensions[1].Dimension)
-	assert.Equal(t, 80, al.Dimensions[1].Score) // mean(70,90)
-	assert.Equal(t, 3, al.Dimensions[1].Issues) // 2+1
+	assert.Equal(t, 95, al.Dimensions[0].Score) // mean(90,100)
+	assert.Equal(t, coreprofile.DimensionVocabulary, al.Dimensions[2].Dimension)
+	assert.Equal(t, 80, al.Dimensions[2].Score) // mean(70,90)
+	assert.Equal(t, 3, al.Dimensions[2].Issues) // 2+1
 	assert.Equal(t, "flat", al.Trend)           // single date → no baseline movement
 
 	// Bravo: never scored → null overall, no activity, unknown trend.

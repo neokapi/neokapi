@@ -104,9 +104,6 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	proj.Properties = map[string]string{"translate_after": "none", "voice_profile_id": profile.ID}
 	require.NoError(t, s.ContentStore.UpdateProject(ctx, proj))
 
-	// A score on record of words the translation no longer holds.
-	recordVoiceScore(t, s, projID, middleID, profile.ID, 100)
-
 	// A previous decision, and a note beside it.
 	sb := stored[1]
 	ds, ok := s.ContentStore.(platstore.DecisionStore)

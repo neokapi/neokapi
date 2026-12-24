@@ -3450,4 +3450,42 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     115,
+		Description: "the voice's averages are counted from the ship verdicts, one state per day",
+		SQL: `
+			-- voice_score is the score behind a verdict's voice standing, and
+			-- voice_lost what the findings took from each dimension
+			-- (core/store.VoiceTally), as numbers: no text and no finding.
+			-- voice_score is NULL where nothing was scored, voice_lost also
+			-- where nothing was found. They count while the standing does, and
+			-- the scoring that writes them has a revision of its own
+			-- (core/store.ShipVoiceScoring), so a row a server of an earlier
+			-- release writes has neither.
+			--
+			-- voice_days holds what they add up to at the end of each day, by
+			-- language and voice. A pass writes the day's rows in place of the
+			-- ones the day had, so a day is one state and never a sum of
+			-- several. A trend starts with the first day recorded.
+			--
+			-- voice_scores, where the averages were read from, is neither
+			-- written nor read any more and stays as it is.
+			ALTER TABLE ship_verdicts
+				ADD COLUMN IF NOT EXISTS voice_score INTEGER,
+				ADD COLUMN IF NOT EXISTS voice_lost  JSONB;
+			CREATE TABLE IF NOT EXISTS voice_days (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				day        DATE NOT NULL,
+				locale     TEXT NOT NULL,
+				profile_id TEXT NOT NULL,
+				texts      INTEGER NOT NULL,
+				waiting    INTEGER NOT NULL,
+				score      BIGINT NOT NULL,
+				lost       JSONB NOT NULL DEFAULT '{}',
+				counted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (project_id, stream, day, locale, profile_id)
+			);
+		`,
+	},
 }

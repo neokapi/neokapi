@@ -1856,7 +1856,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/projects/:id/recipe-changes/:changeID/applied", s.HandleMarkRecipeChangeApplied)
 
 	// Workspace voice compliance rollup, the all-surfaces board aggregating
-	// every project's stored scores/trends into one matrix: /:ws/voice/rollup
+	// the last recorded voice state of every project into one matrix: /:ws/voice/rollup
 	g.GET("/voice/rollup", s.HandleGetVoiceRollup)
 
 	// AI brand onboarding scans, epic 016: /:ws/context-scans. The scan
@@ -2200,8 +2200,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/:id/conflicts/:conflict/decide", s.refuseTool(s.HandleDecideConflict))
 
 	// Voice, Bowrain AD-011: /:ws/:id/voice/:ref
-	g.GET("/:id/voice/:ref/scores", s.HandleGetVoiceScores)
-	g.GET("/:id/voice/:ref/scores/:locale", s.HandleGetVoiceScoresByLocale)
+	g.GET("/:id/voice/:ref/summary", s.HandleGetVoiceSummary)
 	g.GET("/:id/voice/:ref/trends", s.HandleGetVoiceTrends)
 	g.GET("/:id/voice/:ref/drift", s.HandleGetVoiceDrift)
 	g.POST("/:id/voice/:ref/drift-check", s.HandleRunVoiceDriftCheck)

@@ -58,7 +58,8 @@ func TestShipStats_ARequestDoesNotWaitForALargePass(t *testing.T) {
 	french()
 	require.Len(t, s.shipJudge.queue, 1, "one pass is asked for, however often the page is read")
 
-	more, err := s.shipJudge.slice(t.Context(), s.shipJudge.next())
+	w, _ := s.shipJudge.next()
+	more, err := s.shipJudge.slice(t.Context(), w)
 	require.NoError(t, err)
 	assert.False(t, more)
 	fr = french()
@@ -94,7 +95,7 @@ func TestShipJudge_AStoppedPassGoesOnWhereItWas(t *testing.T) {
 	s.ContentStore = &stoppingStore{PostgresStore: cs, stop: cancel}
 	pass := func(ctx context.Context) (*shipJudgeWork, error) {
 		j := &shipJudge{s: s, db: cs.DB().DB}
-		w := &shipJudgeWork{projectID: proj.ID, stream: "main", locales: []string{"fr"}}
+		w := &shipJudgeWork{shipStream: shipStream{proj.ID, "main"}, locales: []string{"fr"}}
 		_, err := j.slice(ctx, w)
 		return w, err
 	}
@@ -118,7 +119,7 @@ func TestShipJudge_WaitsForTheStreamToBeRead(t *testing.T) {
 	s.ContentStore = unread
 	s.shipJudge = &shipJudge{s: s, db: cs.DB().DB, kick: make(chan struct{}, 1)}
 	pass := func() (int, error) {
-		w := &shipJudgeWork{projectID: proj.ID, stream: "main", locales: []string{"fr"}}
+		w := &shipJudgeWork{shipStream: shipStream{proj.ID, "main"}, locales: []string{"fr"}}
 		_, err := s.shipJudge.slice(t.Context(), w)
 		return w.stored, err
 	}
@@ -158,7 +159,7 @@ func TestShipJudge_AFinishedPassUpdatesThePublicManifest(t *testing.T) {
 	require.NoError(t, cs.PutShipFeed(t.Context(), proj.ID, "main", before))
 
 	j := &shipJudge{s: s, db: cs.DB().DB}
-	_, err = j.slice(t.Context(), &shipJudgeWork{projectID: proj.ID, stream: "main", locales: []string{"fr"}})
+	_, err = j.slice(t.Context(), &shipJudgeWork{shipStream: shipStream{proj.ID, "main"}, locales: []string{"fr"}})
 	require.NoError(t, err)
 	entries, err := cs.ShipFeed(t.Context(), proj.ID, "main")
 	require.NoError(t, err)

@@ -186,10 +186,17 @@ func TestResolveJobTermRules_DegradesGracefully(t *testing.T) {
 	assert.Nil(t, jobTermRules(t.Context(), empty, job, "", "fr"), "missing source locale → bare")
 }
 
-// TestResolveJobVoiceProfile_WorkspaceDefault resolves the base rung of the
+// jobVoice is the voice a job's drafts are asked for.
+func jobVoice(t *testing.T, deps *WorkerDeps, job *TranslationJob) *coreprofile.VoiceProfile {
+	t.Helper()
+	b := jobTranslateBinding(deps, job, nil)
+	return b.VoiceProfile(t.Context(), b.Collection(t.Context()))
+}
+
+// TestJobVoice_WorkspaceDefault resolves the base rung of the
 // ladder: no project/stream binding, but the workspace carries a default
 // profile, the job gets it, with the target locale's override applied.
-func TestResolveJobVoiceProfile_WorkspaceDefault(t *testing.T) {
+func TestJobVoice_WorkspaceDefault(t *testing.T) {
 	profile := &coreprofile.VoiceProfile{
 		ID:   "bp-1",
 		Name: "Acme Voice",
@@ -204,24 +211,24 @@ func TestResolveJobVoiceProfile_WorkspaceDefault(t *testing.T) {
 	}
 	job := &TranslationJob{ID: "j1", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "fr"}
 
-	got := resolveJobVoiceProfile(t.Context(), deps, job)
+	got := jobVoice(t, deps, job)
 	require.NotNil(t, got)
 	assert.Equal(t, "Acme Voice", got.Name)
 	assert.Equal(t, "formal", got.Tone.Formality, "the target locale's override must be applied")
 }
 
-// TestResolveJobVoiceProfile_DegradesGracefully pins the never-fail contract:
+// TestJobVoice_DegradesGracefully pins the never-fail contract:
 // no voice store, or nothing bound at any rung, yields nil, never an error.
-func TestResolveJobVoiceProfile_DegradesGracefully(t *testing.T) {
+func TestJobVoice_DegradesGracefully(t *testing.T) {
 	job := &TranslationJob{ID: "j1", WorkspaceID: "ws-1", ProjectID: "p", TargetLocale: "fr"}
 
-	assert.Nil(t, resolveJobVoiceProfile(t.Context(), &WorkerDeps{}, job), "no VoiceStore → bare")
+	assert.Nil(t, jobVoice(t, &WorkerDeps{}, job), "no VoiceStore → bare")
 
 	unbound := &WorkerDeps{
 		VoiceStore:       &fakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{}},
 		WorkspaceDefault: fakeWorkspaceDefault{id: ""},
 	}
-	assert.Nil(t, resolveJobVoiceProfile(t.Context(), unbound, job), "nothing bound anywhere → bare")
+	assert.Nil(t, jobVoice(t, unbound, job), "nothing bound anywhere → bare")
 }
 
 // TestJobTranslateConfig_BareWithoutVoiceDeps proves a deployment without the

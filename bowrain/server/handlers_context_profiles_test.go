@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -128,6 +129,8 @@ func TestAttachCheckStanding(t *testing.T) {
 		DefaultSourceLanguage: "en",
 	}
 	require.NoError(t, srv.ContentStore.CreateProject(ctx, project))
+	quiet := &store.Project{ID: "proj-quiet", Name: "Forum", WorkspaceID: "test-ws", DefaultSourceLanguage: "en"}
+	require.NoError(t, srv.ContentStore.CreateProject(ctx, quiet))
 	// A project in another workspace is not this workspace's standing.
 	other := &store.Project{
 		ID: "proj-elsewhere", Name: "Other", WorkspaceID: "other-ws",
@@ -135,30 +138,22 @@ func TestAttachCheckStanding(t *testing.T) {
 	}
 	require.NoError(t, srv.ContentStore.CreateProject(ctx, other))
 
-	checked := time.Now().UTC().Truncate(time.Second)
-	scores := []*coreprofile.StoredScore{
-		{
-			ID: "s1", ProjectID: project.ID, Stream: "main", BlockID: "b1",
-			ProfileID: "v-app", Score: 80, CheckedAt: checked.Add(-time.Hour),
-			Findings: []coreprofile.VoiceFinding{{Category: string(coreprofile.DimensionTone)}},
-		},
-		{
-			ID: "s2", ProjectID: project.ID, Stream: "main", BlockID: "b2",
-			ProfileID: "v-app", Score: 90, CheckedAt: checked,
-		},
-	}
-	for _, sc := range scores {
-		require.NoError(t, srv.VoiceStore.StoreScore(ctx, sc))
-	}
-	require.NoError(t, srv.VoiceStore.StoreScore(ctx, &coreprofile.StoredScore{
-		ID: "s3", ProjectID: other.ID, Stream: "main", BlockID: "b3",
-		ProfileID: "v-app", Score: 10, CheckedAt: checked,
-	}))
+	cs := srv.ContentStore.(*bstore.PostgresStore)
+	putVoiceDay(t, cs, project.ID, 1, store.VoiceDay{Locale: "fr", ProfileID: "v-app", VoiceTally: scoredTexts(9, 20)})
+	putVoiceDay(t, cs, project.ID, 0,
+		store.VoiceDay{Locale: "de", ProfileID: "v-app", VoiceTally: store.VoiceTally{Texts: 1, Score: 80,
+			Lost: map[coreprofile.Dimension]store.VoiceLoss{coreprofile.DimensionTone: {Points: 20, Penalty: 20, Issues: 1}}}},
+		store.VoiceDay{Locale: "fr", ProfileID: "v-app", VoiceTally: scoredTexts(1, 90)},
+	)
+	// The states of a project nobody has changed for a while still stand.
+	putVoiceDay(t, cs, quiet.ID, 60, store.VoiceDay{Locale: "fr", ProfileID: "v-quiet", VoiceTally: scoredTexts(3, 70)})
+	putVoiceDay(t, cs, other.ID, 0, store.VoiceDay{Locale: "fr", ProfileID: "v-app", VoiceTally: scoredTexts(1, 10)})
 
 	profiles := []ContextProfile{
 		{Slug: "default", Voice: &ContextProfileVoice{ID: "v-app"}},
 		{Slug: "channel~print", Voice: &ContextProfileVoice{ID: "v-print"}},
 		{Slug: "channel~docs"},
+		{Slug: "channel~forum", Voice: &ContextProfileVoice{ID: "v-quiet"}},
 	}
 	all, err := srv.Services.Project.ListWorkspaceProjects(ctx, "test-ws")
 	require.NoError(t, err)
@@ -169,10 +164,13 @@ func TestAttachCheckStanding(t *testing.T) {
 	assert.Equal(t, 2, profiles[0].Checks.ScoredBlocks)
 	assert.Equal(t, 1, profiles[0].Checks.Findings)
 	require.NotNil(t, profiles[0].Checks.LastCheckedAt)
-	assert.WithinDuration(t, checked, *profiles[0].Checks.LastCheckedAt, time.Second)
+	assert.WithinDuration(t, time.Now(), *profiles[0].Checks.LastCheckedAt, time.Minute)
 
 	assert.Nil(t, profiles[1].Checks, "a voice nothing has checked has no standing")
 	assert.Nil(t, profiles[2].Checks, "a point with no voice resolves no check")
+	require.NotNil(t, profiles[3].Checks)
+	assert.Equal(t, 70, profiles[3].Checks.Score)
+	assert.WithinDuration(t, time.Now().AddDate(0, 0, -60), *profiles[3].Checks.LastCheckedAt, 24*time.Hour)
 }
 
 // The endpoint is a read over the real stores, so it runs against the

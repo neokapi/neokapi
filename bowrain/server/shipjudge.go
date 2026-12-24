@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -26,6 +27,9 @@ const (
 	// shipJudgeSlice is how long the background pass stays with one stream
 	// before the next one waiting has its turn.
 	shipJudgeSlice = 30 * time.Second
+	// shipJudgeAfterEdit is how long after a change a pass records what the
+	// stream's voice scores add up to. The changes made meanwhile are in it.
+	shipJudgeAfterEdit = 5 * time.Minute
 )
 
 // shipStats reads a project's coverage on a stream and derives its ship states
@@ -45,15 +49,23 @@ func (s *Server) shipStats(ctx context.Context, proj *store.Project, stream, wsI
 	if s.shipJudge != nil {
 		budget = shipJudgeInline
 	}
-	waiting, err := applyShipStates(ctx, s.ContentStore, proj.ID, stream, gate, stats, budget)
+	pass, err := applyShipStates(ctx, s.ContentStore, proj.ID, stream, gate, stats, budget)
 	if err != nil {
 		return nil, err
 	}
-	if waiting > 0 && s.shipJudge != nil {
+	switch {
+	case s.shipJudge == nil:
+	case pass.waiting > 0:
 		s.shipJudge.want(proj.ID, runStream(stream), locales)
+	case pass.judged > 0:
+		s.shipJudge.later(proj.ID, runStream(stream), shipJudgeAfterEdit)
 	}
 	return stats, nil
 }
+
+// shipPass says what deriving a stream's ship states did about the pairs that
+// waited to be judged: how many it judged, and how many it left.
+type shipPass struct{ judged, waiting int }
 
 // deriveShipGate produces the per-(collection, locale) ship-gate tallies the
 // dashboard reports, judging as few blocks as it can.
@@ -65,10 +77,9 @@ func (s *Server) shipStats(ctx context.Context, proj *store.Project, stream, wsI
 // judged. Where the store keeps no verdicts, every translated pair is judged,
 // walking the corpus a batch at a time so peak memory is the batch rather than
 // the project.
-func deriveShipGate(ctx context.Context, cs store.ContentStore, projectID, stream string, gate *termGate, locales []string, collByItem map[string]string, budget int) (store.ShipGateRollup, error) {
+func deriveShipGate(ctx context.Context, cs store.ContentStore, projectID, stream string, gate *termGate, locales []string, collByItem map[string]string, budget int) (rollup store.ShipGateRollup, judged int, err error) {
 	vs, keepsVerdicts := store.ShipVerdicts(cs)
 	if !keepsVerdicts {
-		var rollup store.ShipGateRollup
 		err := store.EachBlockBatch(ctx, cs, store.BlockQuery{ProjectID: projectID, Stream: stream}, store.DefaultBlockBatch,
 			func(batch []*venue.StoredBlock) error {
 				for _, b := range batch {
@@ -84,34 +95,35 @@ func deriveShipGate(ctx context.Context, cs store.ContentStore, projectID, strea
 				return nil
 			})
 		if err != nil {
-			return rollup, fmt.Errorf("load blocks for ship-state checks: %w", err)
+			return rollup, judged, fmt.Errorf("load blocks for ship-state checks: %w", err)
 		}
-		return rollup, nil
+		return rollup, judged, nil
 	}
 
 	q := shipGateQuery(projectID, stream, gate, locales)
-	rollup, err := vs.ShipGateRollup(ctx, q)
+	rollup, err = vs.ShipGateRollup(ctx, q)
 	if err != nil {
-		return rollup, fmt.Errorf("roll up ship-gate verdicts: %w", err)
+		return rollup, judged, fmt.Errorf("roll up ship-gate verdicts: %w", err)
 	}
 	if waiting := rollup.Pending(); waiting == 0 || waiting > budget {
-		return rollup, nil
+		return rollup, judged, nil
 	}
 	var after store.ShipGateRef
 	for {
 		page, err := judgeShipGatePage(ctx, cs, vs, q, gate, after)
 		if err != nil {
-			return rollup, err
+			return rollup, judged, err
 		}
 		if page.done {
 			break
 		}
+		judged += page.stored
 		after = page.last
 	}
 	if rollup, err = vs.ShipGateRollup(ctx, q); err != nil {
-		return rollup, fmt.Errorf("roll up ship-gate verdicts: %w", err)
+		return rollup, judged, fmt.Errorf("roll up ship-gate verdicts: %w", err)
 	}
-	return rollup, nil
+	return rollup, judged, nil
 }
 
 // shipGateQuery asks for the verdicts judged under gate, each collection's
@@ -153,13 +165,17 @@ func ratedLocales(stats *store.TranslationDashboardStats) []string {
 func (g *termGate) judge(ctx context.Context, b *venue.StoredBlock, l string) store.ShipGateVerdict {
 	loc := model.LocaleID(l)
 	terms := g.compliance(ctx, b.Block, b.ItemName, loc)
-	voice, _ := g.voice(b.Block, b.ItemName, loc)
-	return store.ShipGateVerdict{
+	voice, score := g.voice(b.Block, b.ItemName, loc)
+	v := store.ShipGateVerdict{
 		BlockID: b.Block.ID, Locale: l,
 		Fails: blockFailsChecks(ctx, b.Block, loc) || terms == store.TermComplianceViolation,
 		Terms: terms,
 		Voice: voice,
 	}
+	if voice == store.VoiceCompliancePassing || voice == store.VoiceComplianceBelowBar {
+		v.VoiceScore = store.VoiceTallyOf(score)
+	}
+	return v
 }
 
 // shipGatePage is what judging one page of pairs did.
@@ -232,6 +248,10 @@ func judgeShipGatePage(ctx context.Context, cs store.ContentStore, vs store.Ship
 // pass. Every verdict it stores is counted at once, and it goes on from there
 // after a restart: what is judged is no longer listed.
 //
+// A pass that ends records what the stream's voice scores add up to
+// (recordVoiceDay). For what a request judged itself, a pass is asked for some
+// minutes later, which finds nothing to judge and records them.
+//
 // Every server task runs one. An advisory lock per stream keeps two of them
 // from judging the same content.
 type shipJudge struct {
@@ -240,6 +260,12 @@ type shipJudge struct {
 
 	mu    sync.Mutex
 	queue []*shipJudgeWork
+	// waits are the streams whose pass starts at a set time. A stream is in
+	// queue or in waits, and never in both.
+	waits []*shipJudgeWork
+	// asked are the streams a pass was asked for because nothing had recorded
+	// their voice scores (first).
+	asked map[shipStream]bool
 
 	kick chan struct{}
 	stop chan struct{}
@@ -247,10 +273,17 @@ type shipJudge struct {
 	once sync.Once
 }
 
+// shipStream names a stream of a project.
+type shipStream struct{ projectID, stream string }
+
 // shipJudgeWork is one stream waiting for the pass.
 type shipJudgeWork struct {
-	projectID, stream string
-	locales           []string
+	shipStream
+	// locales are the languages to judge, nil for a pass that reads them when
+	// it starts.
+	locales []string
+	// due is when a pass in waits starts.
+	due time.Time
 	// after is where the next slice goes on, and round how many verdicts were
 	// stored since the listing last started from the beginning.
 	after store.ShipGateRef
@@ -267,42 +300,113 @@ func (s *Server) startShipJudge(db *sql.DB) *shipJudge {
 	return j
 }
 
-// want asks for a pass over a stream. A stream already waiting keeps its place.
-func (j *shipJudge) want(projectID, stream string, locales []string) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	i := slices.IndexFunc(j.queue, func(w *shipJudgeWork) bool { return w.projectID == projectID && w.stream == stream })
-	if i >= 0 {
-		j.queue[i].locales = locales
-		return
+// workOn is the work on a stream among works, removed from them, or nil.
+func workOn(works *[]*shipJudgeWork, stream shipStream) *shipJudgeWork {
+	i := slices.IndexFunc(*works, func(w *shipJudgeWork) bool { return w.shipStream == stream })
+	if i < 0 {
+		return nil
 	}
-	j.queue = append(j.queue, &shipJudgeWork{projectID: projectID, stream: stream, locales: locales, since: time.Now()})
+	w := (*works)[i]
+	*works = slices.Delete(*works, i, i+1)
+	return w
+}
+
+// wake has the loop look at the queue again.
+func (j *shipJudge) wake() {
 	select {
 	case j.kick <- struct{}{}:
 	default:
 	}
 }
 
-func (j *shipJudge) next() *shipJudgeWork {
+// want asks for a pass over a stream. A stream already waiting keeps its place.
+func (j *shipJudge) want(projectID, stream string, locales []string) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if len(j.queue) == 0 {
-		return nil
+	at := shipStream{projectID, stream}
+	if i := slices.IndexFunc(j.queue, func(w *shipJudgeWork) bool { return w.shipStream == at }); i >= 0 {
+		j.queue[i].locales = locales
+		return
 	}
-	w := j.queue[0]
+	w := workOn(&j.waits, at)
+	if w == nil {
+		w = &shipJudgeWork{shipStream: at}
+	}
+	w.locales = locales
+	j.queue = append(j.queue, w)
+	j.wake()
+}
+
+// later asks for a pass over a stream in a while. A stream that has a pass
+// coming keeps that one.
+func (j *shipJudge) later(projectID, stream string, in time.Duration) {
+	j.putBack(&shipJudgeWork{shipStream: shipStream{projectID, stream}}, in)
+}
+
+// first asks, once in the life of the server, for a pass over a stream nobody
+// has recorded voice scores of: a list of projects shows them, and a project
+// that is neither opened nor changed would never have any.
+func (j *shipJudge) first(projectID, stream string) {
+	at := shipStream{projectID, stream}
+	j.mu.Lock()
+	asked := j.asked[at]
+	if j.asked == nil {
+		j.asked = map[shipStream]bool{}
+	}
+	j.asked[at] = true
+	j.mu.Unlock()
+	if !asked {
+		j.later(projectID, stream, 0)
+	}
+}
+
+// putBack has w go on in a while, or in the pass the stream has coming.
+func (j *shipJudge) putBack(w *shipJudgeWork, in time.Duration) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, coming := range slices.Concat(j.queue, j.waits) {
+		if coming.shipStream == w.shipStream {
+			coming.stored += w.stored
+			return
+		}
+	}
+	w.due = time.Now().Add(in)
+	j.waits = append(j.waits, w)
+	j.wake()
+}
+
+// next is the stream whose turn it is. When there is none, in is how long until
+// one is due, 0 for none.
+func (j *shipJudge) next() (w *shipJudgeWork, in time.Duration) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	now := time.Now()
+	for _, w := range slices.Clone(j.waits) {
+		left := w.due.Sub(now)
+		switch {
+		case left <= 0:
+			j.queue = append(j.queue, workOn(&j.waits, w.shipStream))
+		case in == 0 || left < in:
+			in = left
+		}
+	}
+	if len(j.queue) == 0 {
+		return nil, in
+	}
+	w = j.queue[0]
 	j.queue = j.queue[1:]
-	return w
+	return w, 0
 }
 
 // again puts a stream whose slice ended back at the end of the queue.
 func (j *shipJudge) again(w *shipJudgeWork) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if i := slices.IndexFunc(j.queue, func(o *shipJudgeWork) bool { return o.projectID == w.projectID && o.stream == w.stream }); i >= 0 {
+	if asked := workOn(&j.queue, w.shipStream); asked != nil {
 		// Asked for again meanwhile, perhaps for other languages.
-		w.locales = j.queue[i].locales
-		j.queue = slices.Delete(j.queue, i, i+1)
+		w.locales = asked.locales
 	}
+	workOn(&j.waits, w.shipStream)
 	j.queue = append(j.queue, w)
 }
 
@@ -315,12 +419,17 @@ func (j *shipJudge) loop() {
 		cancel()
 	}()
 	for {
-		w := j.next()
+		w, in := j.next()
 		if w == nil {
+			var due <-chan time.Time
+			if in > 0 {
+				due = time.After(in)
+			}
 			select {
 			case <-j.stop:
 				return
 			case <-j.kick:
+			case <-due:
 			}
 			continue
 		}
@@ -338,9 +447,6 @@ func (j *shipJudge) loop() {
 				"project", w.projectID, "stream", w.stream, "stored", w.stored, "error", err)
 		case more:
 			j.again(w)
-		case w.stored > 0:
-			slog.InfoContext(ctx, "ship judge: judged translations",
-				"project", w.projectID, "stream", w.stream, "count", w.stored, "took", time.Since(w.since).Round(time.Millisecond))
 		}
 	}
 }
@@ -364,6 +470,9 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 	if !ok {
 		return false, nil
 	}
+	if w.since.IsZero() {
+		w.since = time.Now()
+	}
 	conn, err := j.db.Conn(ctx)
 	if err != nil {
 		return false, fmt.Errorf("connect: %w", err)
@@ -375,7 +484,9 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 		return false, fmt.Errorf("lock: %w", err)
 	}
 	if !locked {
-		// Another server task judges this stream, and announces it.
+		// Another server task judges this stream. It announces and records what
+		// it finds, and may have nothing left to find of what this one stored.
+		j.putBack(w, shipJudgeSlice)
 		return false, nil
 	}
 	defer func() {
@@ -383,8 +494,19 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 	}()
 
 	proj, err := j.s.ContentStore.GetProject(ctx, w.projectID)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Deleted while the pass waited.
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("read the project: %w", err)
+	}
+	if w.locales == nil {
+		stats, err := editorGetDashboardStats(ctx, j.s.ContentStore, proj, w.stream)
+		if err != nil {
+			return false, fmt.Errorf("read the languages: %w", err)
+		}
+		w.locales = ratedLocales(stats)
 	}
 	gate, err := j.s.resolveTermGate(ctx, proj, w.stream, proj.WorkspaceID, localeIDs(w.locales))
 	if err != nil {
@@ -403,7 +525,7 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 			continue
 		}
 		if w.round == 0 {
-			j.finish(ctx, proj, w)
+			j.finish(ctx, proj, w, q, gate)
 			return false, nil
 		}
 		w.after, w.round = store.ShipGateRef{}, 0
@@ -415,11 +537,14 @@ func (j *shipJudge) slice(ctx context.Context, w *shipJudgeWork) (more bool, err
 
 // finish announces the gates a pass that judged something has changed. The
 // write that caused the pass left them unannounced, because their result was
-// not known.
-func (j *shipJudge) finish(ctx context.Context, proj *store.Project, w *shipJudgeWork) {
+// not known. It records what the voice scores add up to, whatever it judged.
+func (j *shipJudge) finish(ctx context.Context, proj *store.Project, w *shipJudgeWork, q store.ShipGateQuery, gate *termGate) {
 	if w.stored > 0 {
 		j.s.invalidateDashboardCache(proj.WorkspaceID, proj.ID)
 		j.s.announceShipGatesForProject(ctx, proj.ID, w.stream)
+		slog.InfoContext(ctx, "ship judge: judged translations",
+			"project", w.projectID, "stream", w.stream, "count", w.stored, "took", time.Since(w.since).Round(time.Millisecond))
 	}
 	j.s.refreshShipFeed(ctx, proj, w.stream)
+	j.s.recordVoiceDay(ctx, q, gate)
 }

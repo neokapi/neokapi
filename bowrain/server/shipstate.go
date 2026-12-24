@@ -48,15 +48,15 @@ import (
 // locales the stats hold; a nil gate governs nothing.
 //
 // It judges at most budget pairs, and none when more than that wait. The pairs
-// left are counted in CheckPendingBlocks, and their number is returned: a scope
-// that holds one is pending, never shippable, until a pass has judged them
-// (shipJudge).
+// left are counted in CheckPendingBlocks: a scope that holds one is pending,
+// never shippable, until a pass has judged them (shipJudge). It returns how many
+// it judged and how many it left.
 //
 // Staleness is graded by the ledger, not by this pass: TallyDecisionBasis joins
 // each decision's recorded basis to the revision of the block's current source.
 // It runs unbounded by the coverage gate because a stale unit withholds a scope
 // at any coverage, and it is one grouped query rather than a per-block read.
-func applyShipStates(ctx context.Context, cs store.ContentStore, projectID, stream string, gate *termGate, stats *store.TranslationDashboardStats, budget int) (int, error) {
+func applyShipStates(ctx context.Context, cs store.ContentStore, projectID, stream string, gate *termGate, stats *store.TranslationDashboardStats, budget int) (pass shipPass, err error) {
 	fullyCovered := func(ls store.LocaleTranslationStats) bool {
 		return ls.TotalBlocks > 0 && ls.TranslatedBlocks >= ls.TotalBlocks
 	}
@@ -103,13 +103,14 @@ func applyShipStates(ctx context.Context, cs store.ContentStore, projectID, stre
 	if locales := ratedLocales(stats); len(locales) > 0 {
 		g.Go(func() error {
 			var err error
-			rollup, err = deriveShipGate(gctx, cs, projectID, stream, gate, locales, collByItem, budget)
+			rollup, pass.judged, err = deriveShipGate(gctx, cs, projectID, stream, gate, locales, collByItem, budget)
 			return err
 		})
 	}
 	if err := g.Wait(); err != nil {
-		return 0, err
+		return shipPass{}, err
 	}
+	pass.waiting = rollup.Pending()
 
 	// Each collection's tallies are read against the governance of that
 	// collection, and the project's are their sum: every block belongs to
@@ -165,7 +166,7 @@ func applyShipStates(ctx context.Context, cs store.ContentStore, projectID, stre
 			stamp(ls, collections[coll.CollectionID][ls.Locale], basis.forCollection(coll.CollectionID, ls.Locale))
 		}
 	}
-	return rollup.Pending(), nil
+	return pass, nil
 }
 
 // shipTally is one scope's ship-gate counts read against the governance in

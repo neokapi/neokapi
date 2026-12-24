@@ -232,10 +232,10 @@ func TestShipGateRollup_AStandingOfAnotherScoringIsJudgedAgain(t *testing.T) {
 			_, err = s.db.ExecContext(t.Context(), moved, p.ID)
 			require.NoError(t, err)
 			got := rollupOf(t, s, q)
-			assert.Equal(t, platstore.ShipGateCounts{Clean: 1, Failing: 1, VoicePending: 1}, got.CountsFor("col-a", fr))
-			assert.Equal(t, 2, got.Pending())
+			assert.Equal(t, platstore.ShipGateCounts{Clean: 1, Failing: 1, VoicePending: 1, FailingUnscored: 1}, got.CountsFor("col-a", fr))
+			assert.Equal(t, 3, got.Pending())
 			stale := staleUnder(t, s, q)
-			assert.Equal(t, []string{"b1", "b4"}, staleNames(names, stale), "b2 fails, and no score would change that")
+			assert.Equal(t, []string{"b1", "b2", "b4"}, staleNames(names, stale), "b2 fails, and the averages wait for its score")
 
 			judge(stale)
 			assert.Equal(t, platstore.ShipGateCounts{Clean: 1, Failing: 1, CleanBelowBar: 1}, rollupOf(t, s, q).CountsFor("col-a", fr))
