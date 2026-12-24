@@ -218,7 +218,10 @@ func (s *Server) HandleListConcepts(c *echo.Context) error {
 	var total int
 	switch {
 	case stream != "" && stream != "main" && s.ContentStore != nil:
-		chain := buildStreamChain(ctx, s.ContentStore, c.QueryParam("project_id"), stream)
+		chain, cerr := buildStreamChain(ctx, s.ContentStore, c.QueryParam("project_id"), stream)
+		if cerr != nil {
+			return streamUnavailable(c, cerr)
+		}
 		concepts, total, err = tb.SearchForStream(ctx, query, locale, "", stream, chain[1:], offset, limit)
 	case sortBy == conceptSortUpdatedAt:
 		concepts, total, err = searchConceptsByRecency(ctx, tb, query, locale, offset, limit)

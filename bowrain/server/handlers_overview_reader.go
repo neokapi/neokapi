@@ -299,6 +299,9 @@ func (s *Server) HandleCheckProject(c *echo.Context) error {
 // errNoItem reports an item the stream does not hold.
 var errNoItem = errors.New("item not found")
 
+// errOwnerUnread reports an item whose source's owner could not be read.
+var errOwnerUnread = errors.New("the source's owner could not be read")
+
 // readItem reads one item of the stream for the Reader: its translatable
 // blocks with the findings of the checks at the source language on each,
 // and the rules that hold at the item for text in language. A finding names its
@@ -313,7 +316,11 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string, languag
 	if err != nil {
 		return nil, err
 	}
-	synced := s.sourceSyncedFrom(ctx, st.project.WorkspaceID, st.project.ID, coll) != nil
+	owner, err := s.sourceSyncedFrom(ctx, st.project.WorkspaceID, st.project.ID, coll)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errOwnerUnread, err)
+	}
+	synced := owner != nil
 	var blocks []*model.Block
 	var findings []screens.CheckedFinding
 	// The fixes name the item by its name, as a change set to the stream does.
@@ -449,6 +456,8 @@ func readerError(c *echo.Context, err error) error {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
 	case errors.Is(err, errNoItem):
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "item not found"})
+	case errors.Is(err, errOwnerUnread):
+		return ownerUnavailable(c, err)
 	}
 	return serverErr(c, err)
 }

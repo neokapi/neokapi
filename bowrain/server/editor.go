@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -1379,9 +1380,11 @@ func editorLookupTermsForBlock(ctx context.Context, cs store.ContentStore, wsSto
 // buildStreamChain resolves the parent chain for a stream by walking the
 // ContentStore. Returns a slice of stream names from most specific to least
 // (e.g., ["feature/rebrand", "main"]). For "main" or empty, returns ["main"].
-func buildStreamChain(ctx context.Context, cs store.ContentStore, projectID, stream string) []string {
+// A stream with no row sits over main. An error says that a stream of the chain
+// could not be read, so its parents are not known.
+func buildStreamChain(ctx context.Context, cs store.ContentStore, projectID, stream string) ([]string, error) {
 	if stream == "" || stream == "main" {
-		return []string{"main"}
+		return []string{"main"}, nil
 	}
 
 	chain := []string{stream}
@@ -1390,7 +1393,10 @@ func buildStreamChain(ctx context.Context, cs store.ContentStore, projectID, str
 	current := stream
 	for {
 		st, err := cs.GetStream(ctx, projectID, current)
-		if err != nil || st.Parent == "" {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("read stream %s: %w", current, err)
+		}
+		if err != nil || st == nil || st.Parent == "" {
 			// Add "main" as final fallback if not already there.
 			if current != "main" {
 				chain = append(chain, "main")
@@ -1405,7 +1411,7 @@ func buildStreamChain(ctx context.Context, cs store.ContentStore, projectID, str
 		current = st.Parent
 	}
 
-	return chain
+	return chain, nil
 }
 
 // ---------------------------------------------------------------------------

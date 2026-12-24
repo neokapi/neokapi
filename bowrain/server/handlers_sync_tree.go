@@ -1,6 +1,7 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,9 +66,13 @@ func (s *Server) HandleSyncTree(c *echo.Context) error {
 	// it, less the files its change removes: a preview then sends only what
 	// main lacks. Before its first preview an overlay has no row, and a
 	// producer about to preview into it asks for the overlay reading
-	// (?overlay=1), which is main's tree. A stream that cannot be read counts
-	// as having no row.
+	// (?overlay=1), which is main's tree. A tree without what lies beneath the
+	// overlay would have the producer send all of it, so a stream that cannot
+	// be read answers for another try.
 	st, err := s.ContentStore.GetStream(ctx, projectID, stream)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return streamUnavailable(c, err)
+	}
 	if err != nil {
 		st = nil
 	}

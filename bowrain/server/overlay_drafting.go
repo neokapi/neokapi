@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -125,6 +126,9 @@ func (s *Server) HandleSetOverlayDrafting(c *echo.Context) error {
 	}
 	projectID, stream := c.Param("id"), unescapeParam(c.Param("stream"))
 	st, err := s.ContentStore.GetStream(c.Request().Context(), projectID, stream)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return streamUnavailable(c, err)
+	}
 	if err != nil || st == nil {
 		return apiErr(c, http.StatusNotFound, fmt.Sprintf("stream %q not found", stream))
 	}

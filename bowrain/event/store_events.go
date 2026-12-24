@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -244,18 +245,23 @@ func (s *EventEmittingStore) MergeStream(ctx context.Context, projectID, streamN
 	if !ok {
 		return nil, fmt.Errorf("content store %T does not branch", s.inner)
 	}
+	// The event and the tag name the parent, so it is read before the merge: a
+	// failed read then merges nothing.
+	parentName := "main"
+	if !opts.DryRun {
+		stream, err := s.inner.GetStream(ctx, projectID, streamName)
+		if err != nil {
+			return nil, fmt.Errorf("get stream: %w", err)
+		}
+		if stream.Parent != "" {
+			parentName = stream.Parent
+		}
+	}
 	result, err := bs.MergeStream(ctx, projectID, streamName, opts)
 	if err != nil {
 		return nil, err
 	}
 	if !opts.DryRun {
-		// Get the stream to find parent name for the tag.
-		stream, _ := s.inner.GetStream(ctx, projectID, streamName)
-		parentName := "main"
-		if stream != nil && stream.Parent != "" {
-			parentName = stream.Parent
-		}
-
 		s.publish(ctx, platev.Event{
 			Type:      platev.EventStreamMerged,
 			Source:    "store",
@@ -263,11 +269,16 @@ func (s *EventEmittingStore) MergeStream(ctx context.Context, projectID, streamN
 			Data:      map[string]string{"stream": streamName, "parent": parentName},
 		})
 
-		// Auto-create a merge tag.
-		cursor, _ := s.inner.LatestCursor(ctx, projectID, streamName)
+		// Auto-create a merge tag. The merge stands without one.
+		cursor, err := s.inner.LatestCursor(ctx, projectID, streamName)
+		if err != nil {
+			slog.WarnContext(ctx, "merge: the stream's position could not be read, so the merge has no tag",
+				"project", projectID, "stream", streamName, "error", err)
+			return result, nil
+		}
 		actor := platev.ActorFromContext(ctx)
 		tagName := fmt.Sprintf("merged-%s-%s", parentName, time.Now().UTC().Format("20060102-150405"))
-		_ = s.inner.CreateStreamTag(ctx, &store.StreamTag{
+		err = s.inner.CreateStreamTag(ctx, &store.StreamTag{
 			ProjectID: projectID,
 			Stream:    streamName,
 			Name:      tagName,
@@ -282,6 +293,10 @@ func (s *EventEmittingStore) MergeStream(ctx context.Context, projectID, streamN
 			},
 			CreatedBy: actor,
 		})
+		if err != nil {
+			slog.WarnContext(ctx, "merge: the merge's tag could not be stored",
+				"project", projectID, "stream", streamName, "tag", tagName, "error", err)
+		}
 	}
 	return result, nil
 }

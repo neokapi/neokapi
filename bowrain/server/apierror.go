@@ -3,6 +3,7 @@ package server
 import (
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -137,6 +138,34 @@ func unavailableErr(c *echo.Context, err error) (error, bool) {
 		"retry_after_seconds": retry,
 	})
 	return errAnswered, true
+}
+
+// The stable codes for a read a request turns on that failed. Each has a
+// sentence that asks for another try.
+const (
+	codeStreamLookupFailed = "stream_lookup_failed"
+	codeOwnerLookupFailed  = "source_owner_lookup_failed"
+)
+
+// streamUnavailable answers a request whose stream could not be read.
+func streamUnavailable(c *echo.Context, err error) error {
+	return lookupFailed(c, codeStreamLookupFailed, err)
+}
+
+// ownerUnavailable answers a request when it could not be read who owns the
+// source it is about (sourceSyncedFrom).
+func ownerUnavailable(c *echo.Context, err error) error {
+	return lookupFailed(c, codeOwnerLookupFailed, err)
+}
+
+// lookupFailed answers a 503 with code and logs the cause.
+func lookupFailed(c *echo.Context, code string, err error) error {
+	if resp, ok := unavailableErr(c, err); ok {
+		return resp
+	}
+	slog.ErrorContext(c.Request().Context(), "a read the request turns on failed",
+		"code", code, "path", c.Path(), "reference", apierror.RequestID(c), "error", err)
+	return apiErr(c, http.StatusServiceUnavailable, code)
 }
 
 // notFoundOr answers 404 "<what> not found" when err says the row the request

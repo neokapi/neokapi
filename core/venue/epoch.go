@@ -20,6 +20,10 @@ package venue
 // After a stream receives the new epoch, older producers must upgrade or force
 // a downgrade. Record the compatibility reason for each increment below.
 //
+// Only a push states an epoch. Content that the server reads itself, from an
+// upload or from a repository it ingests, leaves the stream's epoch as it is.
+// The change that increments the epoch makes those two raise it too.
+//
 // Epoch 1 introduces this check. Producers that omit the epoch are treated as
 // epoch 0 and cannot replace content received from an epoch-1 producer.
 const ContentModelEpoch = 1

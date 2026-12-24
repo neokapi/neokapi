@@ -171,7 +171,10 @@ func (s *Server) HandleListCollections(c *echo.Context) error {
 	}
 
 	// Count items per collection.
-	items, _ := s.ContentStore.ListItems(ctx, pid, stream)
+	items, err := s.ContentStore.ListItems(ctx, pid, stream)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	itemCounts := map[string]int{}
 	for _, item := range items {
 		itemCounts[item.CollectionID]++
@@ -187,7 +190,11 @@ func (s *Server) HandleListCollections(c *echo.Context) error {
 	// every collection connector-sourced — read-only source — regardless of its
 	// own kind. Apply that project-level override to the origin/editable fields.
 	wsID, _ := c.Get("workspace_id").(string)
-	if s.projectHasSourceConnector(ctx, wsID, pid) {
+	projectSourced, err := s.projectHasSourceConnector(ctx, wsID, pid)
+	if err != nil {
+		return ownerUnavailable(c, err)
+	}
+	if projectSourced {
 		for i := range result {
 			result[i].Origin = collectionOriginConnected
 			result[i].Editable = false
@@ -383,8 +390,7 @@ func (s *Server) HandleUploadToCollection(c *echo.Context) error {
 	}
 	info.NotTaken = gate.Kept()
 
-	wsID, _ := c.Get("workspace_id").(string)
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }
 
