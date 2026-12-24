@@ -65,7 +65,7 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 	// Copy content, translations and approvals with their existing IDs so the
 	// branch remains comparable to its parent and retains review decisions.
 	parentStream := storeutil.DefaultStream(st.Parent)
-	if err := branchStreamContent(ctx, s.db.DB, st.ProjectID, parentStream, st.Name, now); err != nil {
+	if err := branchStreamContent(ctx, s.db.DB, st.ProjectID, parentStream, st.Name, true, now); err != nil {
 		return fmt.Errorf("branch %q from %q: %w", st.Name, parentStream, err)
 	}
 
@@ -73,7 +73,7 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 }
 
 // branchStreamCopies lists the tables and columns copied into a new stream.
-// Update these lists when adding a stream-scoped column.
+// Update them when adding a stream-scoped column.
 //
 // change_log is excluded: base_cursor records the branch point, and copying
 // history would mark inherited content as changed on the new branch.
@@ -85,10 +85,15 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 // where narrows the rows copied. A retired item's row and its decisions stay
 // on main alone: its content is not there to copy, and a branch that held the
 // row would list a file nobody has.
+//
+// ofFiles marks rows about the files that push to a stream. A new branch
+// starts from its parent's files, so it copies them. A merge brings the parent
+// content and no files, so the parent keeps its own rows.
 var branchStreamCopies = []struct {
 	table, columns, stamp string
 	mintID                bool
 	where                 string
+	ofFiles               bool
 }{
 	{table: "items", columns: "id, project_id, name, format, item_type, block_index, preview_html, properties, collection_id, created_at", stamp: "updated_at", where: itemIsLive},
 	{table: "blocks", columns: "id, project_id, item_name, item_id, source_id, name, type, mime_type, translatable, " +
@@ -100,14 +105,20 @@ var branchStreamCopies = []struct {
 	{table: "unit_decisions", columns: "project_id, item_id, item_name, unit, variant, status, " +
 		"revision, basis, review_state, decided_by, decided_at, note, parked, assignee, governing_fingerprint, updated, verdict_at", stamp: "updated_at",
 		where: decisionOnLiveItem},
+	{table: "pushed_blocks", columns: "project_id, block_id, content_hash, context_hash, source_revision, translatable, gone",
+		stamp: "updated_at", ofFiles: true},
 }
 
 // branchStreamContent copies one stream's content into another, ids intact.
 // Takes an Execer so a branch (its own statement) and a fast-forward merge
 // (inside the transaction that just cleared the target) share one definition
-// of what copying a stream means.
-func branchStreamContent(ctx context.Context, ex Execer, projectID, from, to string, now time.Time) error {
+// of what copying a stream means. files says whether what the files last
+// pushed comes too, which a merge leaves out.
+func branchStreamContent(ctx context.Context, ex Execer, projectID, from, to string, files bool, now time.Time) error {
 	for _, c := range branchStreamCopies {
+		if c.ofFiles && !files {
+			continue
+		}
 		cols, sel := "stream, "+c.columns, "$1, "+c.columns
 		args := []any{to}
 		next := 2
@@ -469,8 +480,11 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 	// fast-forward replaces state rather than merging into it. All of it is
 	// one transaction, so a failure leaves the parent exactly as it was.
 	for _, table := range storeutil.StreamScopedTables() {
-		if table == "change_log" {
+		switch table {
+		case "change_log":
 			continue // the parent's history is appended to below, not replaced
+		case "pushed_blocks":
+			continue // the parent's own files are what pushes to it next
 		}
 		//nolint:gosec // table is a fixed literal from storeutil, never user input
 		q := `DELETE FROM ` + table + ` WHERE project_id=$1 AND stream=$2`
@@ -485,8 +499,14 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 		}
 	}
 	now := time.Now().UTC()
-	if err := branchStreamContent(ctx, tx, projectID, streamName, parentStream, now); err != nil {
+	if err := branchStreamContent(ctx, tx, projectID, streamName, parentStream, false, now); err != nil {
 		return nil, fmt.Errorf("fast-forward %q onto %q: %w", parentStream, streamName, err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM pushed_blocks p WHERE p.project_id=$1 AND p.stream=$2
+		 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.project_id=$1 AND b.stream=$2 AND b.id=p.block_id)`,
+		projectID, parentStream); err != nil {
+		return nil, fmt.Errorf("drop what the files of %q pushed of the blocks the merge removed: %w", parentStream, err)
 	}
 
 	for _, blockID := range slices.Sorted(maps.Keys(blockChanges)) {

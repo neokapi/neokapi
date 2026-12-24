@@ -1,13 +1,25 @@
-import { render, screen, fireEvent, act, cleanup, waitFor } from "@testing-library/react";
+import {
+  render,
+  renderHook,
+  screen,
+  fireEvent,
+  act,
+  cleanup,
+  waitFor,
+} from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
 import { Events } from "@wailsio/runtime";
 
 const backend = vi.hoisted(() => ({
   GetDefaultServerURL: vi.fn(),
+  TakeDeepLink: vi.fn(),
 }));
 vi.mock("../api/backend", () => ({ Backend: backend }));
 
 import { ServerConnect } from "./ServerConnect";
+import { dropDeepLink, followDeepLinks, useDeepLink } from "../lib/deepLink";
+
+const waiting = () => renderHook(() => useDeepLink()).result.current;
 
 function setup(dev = true) {
   const onConnect = vi.fn().mockResolvedValue({ state: "connected" });
@@ -109,24 +121,33 @@ describe("ServerConnect server choice", () => {
     expect(screen.queryByTestId("server-option-local")).toBeNull();
   });
 
-  // The handler the screen registered for deep links, as the backend calls it.
-  function openLink(server_url: string) {
+  // A link the system hands over: the backend keeps it and says that it waits.
+  async function openLink(server_url: string) {
+    backend.TakeDeepLink.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      server_url,
+      path: "/acme/p/p1/s/main/at/a.md",
+    });
+    stopFollowing = followDeepLinks();
     const handler = vi
       .mocked(Events.On)
-      .mock.calls.findLast(([name]) => name === "deep-link-project")?.[1] as (e: {
-      data: unknown;
-    }) => void;
-    act(() => handler({ data: { server_url, project_id: "p1", workspace: "acme" } }));
+      .mock.calls.findLast(([name]) => name === "deep-link")?.[1] as () => void;
+    await act(async () => handler());
   }
+  let stopFollowing = () => {};
+  afterEach(() => {
+    stopFollowing();
+    act(dropDeepLink);
+  });
 
   it("switches at once to a server the app knows", async () => {
     const { onConnect } = setup();
     await act(async () => {});
 
-    openLink("http://localhost:8080");
+    await openLink("http://localhost:8080");
 
     expect(screen.queryByTestId("server-confirm")).toBeNull();
     expect(localStorage.getItem("bowrain.server")).toBe("http://localhost:8080");
+    expect(waiting()?.path).toBe("/acme/p/p1/s/main/at/a.md");
     signIn();
     await waitFor(() => expect(onConnect).toHaveBeenCalledWith("http://localhost:8080"));
   });
@@ -139,7 +160,7 @@ describe("ServerConnect server choice", () => {
     const { onConnect } = setup(false);
     await act(async () => {});
 
-    openLink("https://bowrain.acme.example/ws/acme/projects/p1");
+    await openLink("https://bowrain.acme.example");
 
     expect(screen.queryByTestId("server-confirm")).toBeNull();
     expect(localStorage.getItem("bowrain.server")).toBeNull();
@@ -151,7 +172,7 @@ describe("ServerConnect server choice", () => {
     const { onConnect } = setup();
     await act(async () => {});
 
-    openLink("https://bowrain.acme.example");
+    await openLink("https://bowrain.acme.example");
 
     expect(await screen.findByTestId("server-confirm")).toHaveTextContent("bowrain.acme.example");
     expect(localStorage.getItem("bowrain.server")).toBeNull();
@@ -166,11 +187,23 @@ describe("ServerConnect server choice", () => {
     const { onConnect } = setup();
     await act(async () => {});
 
-    openLink("https://bowrain.acme.example");
+    await openLink("https://bowrain.acme.example");
     fireEvent.click(await screen.findByTestId("server-confirm-cancel"));
+    expect(waiting()).toBeNull();
 
     await waitFor(() => expect(screen.queryByTestId("server-confirm")).toBeNull());
     expect(localStorage.getItem("bowrain.server")).toBeNull();
+    signIn();
+    await waitFor(() => expect(onConnect).toHaveBeenCalledWith("https://app.bowrain.cloud"));
+  });
+
+  it("judges a link once, so a server picked afterwards stays", async () => {
+    const { onConnect } = setup();
+    await act(async () => {});
+
+    await openLink("http://localhost:8080");
+    fireEvent.click(screen.getByTestId("server-option-cloud"));
+
     signIn();
     await waitFor(() => expect(onConnect).toHaveBeenCalledWith("https://app.bowrain.cloud"));
   });
@@ -179,8 +212,9 @@ describe("ServerConnect server choice", () => {
     const { onConnect } = setup();
     await act(async () => {});
 
-    openLink("http://bowrain.acme.example");
+    await openLink("http://bowrain.acme.example");
 
+    expect(waiting()).toBeNull();
     expect(screen.queryByTestId("server-confirm")).toBeNull();
     expect(localStorage.getItem("bowrain.server")).toBeNull();
     signIn();

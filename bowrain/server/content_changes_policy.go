@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -51,6 +52,9 @@ type streamPolicy struct {
 	// onBehalf holds a tool's writes to the sender's permissions: the tool
 	// runs a flow someone asked for, so it may write only what they may.
 	onBehalf bool
+	// settlesPush says the write answers a conflict a push left, so it is taken
+	// where the source is synced too.
+	settlesPush bool
 }
 
 var _ change.Policy = (*streamPolicy)(nil)
@@ -137,7 +141,7 @@ func (p *streamPolicy) Permit(actor change.Actor, set *change.Set, op change.Op)
 		if err := p.need(platauth.PermEditSource, "", "edit the source"); err != nil {
 			return err
 		}
-		if err := p.sourceSynced(op.At.Doc); err != nil {
+		if err := p.sourceSynced(op.At.Doc); err != nil && !p.settlesPush {
 			return err
 		}
 	} else if err := p.need(platauth.PermTranslate, locale, "translate into "+string(locale)); err != nil {
@@ -197,19 +201,22 @@ func (p *streamPolicy) need(perm platauth.Permission, locale model.LocaleID, wha
 
 // access is the block's access state (ABAC): a restricted block takes an edit
 // from its owner or a reviewer of the language, a published one from a
-// project manager.
+// project manager. A state that cannot be read refuses the operation for now.
 func (p *streamPolicy) access(op change.Op, locale model.LocaleID) *change.Error {
 	as, ok := p.s.ContentStore.(store.BlockAccessStore)
 	if !ok || op.At.Block == "" {
 		return nil
 	}
-	row := p.rows.find(p.ctx, op.At.Doc, op.At.Block)
+	row, err := p.rows.read(p.ctx, op.At.Doc, op.At.Block)
+	if err != nil {
+		return p.unread(op, err)
+	}
 	if row == nil {
 		return nil
 	}
 	state, owner, err := as.GetBlockAccess(p.ctx, p.proj.ID, p.stream, row.Block.ID)
 	if err != nil {
-		return nil
+		return p.unread(op, err)
 	}
 	switch state {
 	case bstore.BlockAccessPublished:
@@ -221,6 +228,16 @@ func (p *streamPolicy) access(op change.Op, locale model.LocaleID) *change.Error
 		return p.need(platauth.PermReview, locale, "edit a restricted block")
 	}
 	return nil
+}
+
+// unread refuses an operation whose permission could not be judged, because the
+// block or its access state could not be read. The code tells the sender to try
+// again.
+func (p *streamPolicy) unread(op change.Op, err error) *change.Error {
+	slog.ErrorContext(p.ctx, "change set: a block's access could not be read",
+		"project", p.proj.ID, "stream", p.stream, "item", op.At.Doc, "block", op.At.Block, "error", err)
+	return &change.Error{Code: change.CodeUnreachable,
+		Message: "whether you may change this block could not be read; try again"}
 }
 
 // mayChangeNote lets anyone who may read the content add a note, and a note's
@@ -237,7 +254,10 @@ func (p *streamPolicy) mayChangeNote(op change.Op) *change.Error {
 	if id == "" {
 		return nil
 	}
-	row := p.rows.find(p.ctx, op.At.Doc, op.At.Block)
+	row, err := p.rows.read(p.ctx, op.At.Doc, op.At.Block)
+	if err != nil {
+		return p.unread(op, err)
+	}
 	if row == nil {
 		return nil
 	}
@@ -321,19 +341,30 @@ func newRowLookup(s *Server, projectID, stream string) *rowLookup {
 	return &rowLookup{s: s, project: projectID, stream: stream, rows: map[[2]string]*venue.StoredBlock{}}
 }
 
-// find returns the row of item keyed key (its durable key, name or row id),
-// or nil.
-func (l *rowLookup) find(ctx context.Context, item, key string) *venue.StoredBlock {
+// read returns the row of item keyed key (its durable key, name or row id), or
+// nil when the item holds none. An error says that it could not be read.
+func (l *rowLookup) read(ctx context.Context, item, key string) (*venue.StoredBlock, error) {
 	k := [2]string{item, key}
 	if sb, ok := l.rows[k]; ok {
-		return sb
+		return sb, nil
 	}
 	var found *venue.StoredBlock
 	if ws, ok := l.s.ContentStore.(store.BlockWriteStore); ok && item != "" && key != "" {
-		if rows, err := ws.ItemBlocks(ctx, l.project, l.stream, item, []string{key}); err == nil && len(rows) > 0 {
+		rows, err := ws.ItemBlocks(ctx, l.project, l.stream, item, []string{key})
+		if err != nil {
+			return nil, fmt.Errorf("read block %s of %s: %w", key, item, err)
+		}
+		if len(rows) > 0 {
 			found = rows[0]
 		}
 	}
 	l.rows[k] = found
-	return found
+	return found, nil
+}
+
+// find is read for a caller that refuses a row it cannot read as it refuses
+// one that is not there.
+func (l *rowLookup) find(ctx context.Context, item, key string) *venue.StoredBlock {
+	row, _ := l.read(ctx, item, key)
+	return row
 }

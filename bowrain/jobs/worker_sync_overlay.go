@@ -15,15 +15,13 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
-// An overlay (#4487) holds only what differs from main. A
-// preview push declares the whole tree it read, as any push does. Before it is
-// applied, each declared item whose block keys and source content equal
-// main's is dropped from the push, and an item the overlay is about to take
-// for the first time is copied from main first, so the blocks the change
-// leaves alone keep main's translations. What the overlay held of an item
-// that is now equal to main, or that the push no longer declares, goes. The
-// items of main the push no longer declares are the change's removals,
-// kept on the overlay as a stream property.
+// An overlay (#4487) holds only what differs from main. A preview push
+// declares the whole tree it read. Before it is applied, each declared item
+// equal to main's is dropped from the push. An item the overlay takes for the
+// first time is copied from main first, so the blocks the change leaves alone
+// keep main's translations. What the overlay held of an item that now equals
+// main, or that the push no longer declares, goes. The items of main the push
+// no longer declares are the change's removals, kept as a stream property.
 
 // overlayChange is what a preview push changes relative to main.
 type overlayChange struct {
@@ -160,23 +158,40 @@ func recordOverlay(ctx context.Context, deps *WorkerDeps, projectID, stream stri
 
 // sameAsMain reports whether a declared item holds what main holds: blocks
 // with the same source text and, when the producer declared it, the same
-// context. Blocks are compared by their hashes, not their keys: a block the
-// overlay once held under a key of its own is main's block again when its
-// text returns to main's. Order is left out too, since the order main's tree
-// is read in need not be the document's, and a reorder alone changes no
-// translation. The source revision is left out, because each push names its
-// own.
+// context. Blocks are compared by hash, because a block the overlay held under
+// a key of its own is main's again when its text returns to main's. Order is
+// left out, since a reorder changes no translation, and so is the source
+// revision, because each push names its own.
+//
+// Main lists a block twice when somebody changed its source on the server: as
+// it is stored, and as main's file last pushed it (bowsync.LoadTree). The
+// change leaves the block alone when it holds either. The blocks main lists
+// once are matched first. Two blocks listed twice that share a text can still
+// miss a match, which only makes the overlay hold a copy of the item.
 func sameAsMain(main, declared venue.TreeItem) bool {
-	if len(main.Content) != len(declared.Content) {
+	withContext := len(declared.Context) == len(declared.Content) && len(main.Context) == len(main.Content)
+	var once, twice [][2][2]string
+	for i := 0; i < len(main.Content); i++ {
+		stored := blockHashes(main.Content[i], main.Context, i, withContext)
+		if i+1 < len(main.Keys) && main.Keys[i] == main.Keys[i+1] {
+			i++
+			twice = append(twice, [2][2]string{stored, blockHashes(main.Content[i], main.Context, i, withContext)})
+			continue
+		}
+		once = append(once, [2][2]string{stored, stored})
+	}
+	if len(once)+len(twice) != len(declared.Content) {
 		return false
 	}
-	withContext := len(declared.Context) == len(declared.Content) && len(main.Context) == len(main.Content)
-	held := make(map[[2]string]int, len(main.Content))
-	for i, c := range main.Content {
-		held[blockHashes(c, main.Context, i, withContext)]++
-	}
+	held := make(map[[2]string]int, len(declared.Content))
 	for i, c := range declared.Content {
-		k := blockHashes(c, declared.Context, i, withContext)
+		held[blockHashes(c, declared.Context, i, withContext)]++
+	}
+	for _, versions := range append(once, twice...) {
+		k := versions[0]
+		if held[k] == 0 {
+			k = versions[1]
+		}
 		if held[k] == 0 {
 			return false
 		}

@@ -2,6 +2,7 @@ import { render, screen, fireEvent, act, cleanup } from "@testing-library/react"
 import type { ComponentType } from "react";
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vite-plus/test";
 import { Events } from "@wailsio/runtime";
+import { serverOrigin } from "@neokapi/ui";
 
 // The gate mounts the real ServerConnect / OfflineLaunch screens and a stubbed
 // shared app, over mocked Wails bindings + composite adapter, so we can assert
@@ -25,7 +26,9 @@ const backend = vi.hoisted(() => ({
   AcknowledgeClose: vi.fn().mockResolvedValue(undefined),
   ConfirmClose: vi.fn().mockResolvedValue(undefined),
   CancelClose: vi.fn().mockResolvedValue(undefined),
+  TakeDeepLink: vi.fn().mockResolvedValue(null),
 }));
+const openExternal = vi.hoisted(() => vi.fn());
 
 // A stand-in for the composite adapter's typed connectivity error — App checks
 // `instanceof ProxyConnectivityError` against this same (mocked) class.
@@ -41,7 +44,9 @@ vi.mock("./api/desktopAdapter", () => ({
   createDesktopAdapter: () => ({ getConfig, getCurrentUser }),
   ProxyConnectivityError: FakeProxyConnectivityError,
 }));
-vi.mock("./api/desktopPlatform", () => ({ createDesktopPlatform: () => ({ kind: "desktop" }) }));
+vi.mock("./api/desktopPlatform", () => ({
+  createDesktopPlatform: () => ({ kind: "desktop", openExternal }),
+}));
 const saves = vi.hoisted(() => ({
   edits: [] as { key: string; label: string; scope: string; state: string; error: unknown }[],
 }));
@@ -244,6 +249,65 @@ describe("desktop launch gate (#1284)", () => {
 
     expect(backend.Disconnect).toHaveBeenCalled();
     expect(screen.getByText(/welcome to bowrain/i)).toBeInTheDocument();
+  });
+
+  // The link that started the app, or that the system hands over later.
+  const path = "/acme/p/p1/s/main/at/docs/a.md?block=u-1";
+  const linkTo = (server_url: string) =>
+    backend.TakeDeepLink.mockResolvedValueOnce({ server_url, path });
+  const signedIn = () => {
+    backend.GetConnectionState.mockResolvedValue({
+      state: "connected",
+      server_url: "https://acme.test",
+    });
+    getConfig.mockResolvedValue({ mode: "server" });
+  };
+
+  it("opens the page of the link that started it, once signed in", async () => {
+    linkTo("https://acme.test");
+    backend.GetConnectionState.mockResolvedValue({ state: "disconnected" });
+    await renderApp();
+    await flushUntil(() => screen.queryByTestId("server-confirm") !== null);
+    expect(window.location.hash).not.toContain("/at/");
+
+    // The first attempt finds a stored sign-in for that server.
+    signedIn();
+    backend.ConnectToServer.mockResolvedValueOnce(await backend.GetConnectionState());
+    fireEvent.click(screen.getByTestId("server-confirm-accept"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    });
+    await flushUntil(() => screen.queryByTestId("bowrain-app") !== null);
+
+    expect(window.location.hash).toBe(`#${path}`);
+    expect(screen.queryByTestId("link-elsewhere")).toBeNull();
+    expect(serverOrigin()).toBe("https://acme.test");
+  });
+
+  it("stays on its server for a link to another one, and asks", async () => {
+    window.location.hash = "#/acme";
+    signedIn();
+    linkTo("https://other.test");
+    await renderApp();
+    await flushUntil(() => screen.queryByTestId("link-elsewhere") !== null);
+
+    expect(screen.getByTestId("link-elsewhere")).toHaveTextContent("other.test");
+    fireEvent.click(screen.getByTestId("link-elsewhere-open"));
+    expect(openExternal).toHaveBeenCalledWith(`https://other.test${path}`);
+    expect(window.location.hash).toBe("#/acme");
+    expect(backend.ConnectToServer).not.toHaveBeenCalled();
+    await flushUntil(() => screen.queryByTestId("link-elsewhere") === null);
+  });
+
+  it("lets a link to another server go when the person cancels", async () => {
+    signedIn();
+    linkTo("https://other.test");
+    await renderApp();
+    await flushUntil(() => screen.queryByTestId("link-elsewhere") !== null);
+
+    fireEvent.click(screen.getByTestId("link-elsewhere-cancel"));
+    await flushUntil(() => screen.queryByTestId("link-elsewhere") === null);
+    expect(openExternal).not.toHaveBeenCalled();
   });
 
   it("keeps holding the window, and says so, when the session ends with an edit unsaved", async () => {

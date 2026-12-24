@@ -198,21 +198,9 @@ func (s *Server) HandleDeviceAuthPoll(c *echo.Context) error {
 	s.trackUserLogin(c, user.ID, user.Email, user.CreatedAt)
 	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
-	token, err := s.Services.Auth.GenerateToken(user, 15*time.Minute)
+	token, refreshToken, err := s.startSession(ctx, user)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("generate token: %w", err))
-	}
-
-	// Generate and store a refresh token.
-	refreshToken, err := platformAuth.GenerateRefreshToken()
-	if err != nil {
-		return serverErr(c, fmt.Errorf("generate refresh token: %w", err))
-	}
-	rtHash := sha256.Sum256([]byte(refreshToken))
-	if _, err := s.AuthStore.StoreRefreshToken(ctx, user.ID, hex.EncodeToString(rtHash[:]), time.Now().Add(30*24*time.Hour)); err != nil {
-		// Never hand the client a refresh token that was not persisted:
-		// it would be unredeemable (silent forced re-login).
-		return apiErr(c, http.StatusInternalServerError, "failed to store refresh token")
+		return sessionErr(c, err)
 	}
 
 	// Clean up the device code and its user code index.
@@ -222,7 +210,7 @@ func (s *Server) HandleDeviceAuthPoll(c *echo.Context) error {
 	return c.JSON(http.StatusOK, venueauth.TokenResponse{
 		AccessToken:  token,
 		TokenType:    "Bearer",
-		ExpiresIn:    900,
+		ExpiresIn:    int(accessTokenLifetime.Seconds()),
 		RefreshToken: refreshToken,
 	})
 }
@@ -558,21 +546,9 @@ func (s *Server) HandleDesktopCallback(c *echo.Context) error {
 		return s.redirectWithLoginCode(c, entry, user.ID)
 	}
 
-	token, err := s.Services.Auth.GenerateToken(user, 15*time.Minute)
+	token, refreshToken, err := s.startSession(ctx, user)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("generate token: %w", err))
-	}
-
-	// Generate and store a refresh token.
-	refreshToken, rtErr := platformAuth.GenerateRefreshToken()
-	if rtErr != nil {
-		return serverErr(c, fmt.Errorf("generate refresh token: %w", rtErr))
-	}
-	rtHash := sha256.Sum256([]byte(refreshToken))
-	if _, err := s.AuthStore.StoreRefreshToken(ctx, user.ID, hex.EncodeToString(rtHash[:]), time.Now().Add(30*24*time.Hour)); err != nil {
-		// Never hand the client a refresh token that was not persisted:
-		// it would be unredeemable (silent forced re-login).
-		return apiErr(c, http.StatusInternalServerError, "failed to store refresh token")
+		return sessionErr(c, err)
 	}
 
 	// Redirect to the desktop app's localhost callback with tokens.
@@ -1034,21 +1010,9 @@ func (s *Server) handleOIDCCodeExchange(c *echo.Context, code, state string) err
 	s.trackUserLogin(c, user.ID, user.Email, user.CreatedAt)
 	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
-	token, err := s.Services.Auth.GenerateToken(user, 15*time.Minute)
+	token, refreshToken, err := s.startSession(ctx, user)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("generate token: %w", err))
-	}
-
-	// Generate and store a refresh token.
-	refreshToken, rtErr := platformAuth.GenerateRefreshToken()
-	if rtErr != nil {
-		return serverErr(c, fmt.Errorf("generate refresh token: %w", rtErr))
-	}
-	rtHash := sha256.Sum256([]byte(refreshToken))
-	if _, err := s.AuthStore.StoreRefreshToken(ctx, user.ID, hex.EncodeToString(rtHash[:]), time.Now().Add(30*24*time.Hour)); err != nil {
-		// Never hand the client a refresh token that was not persisted:
-		// it would be unredeemable (silent forced re-login).
-		return apiErr(c, http.StatusInternalServerError, "failed to store refresh token")
+		return sessionErr(c, err)
 	}
 
 	// Set HttpOnly cookies and redirect to frontend (no tokens in URL).
@@ -1133,7 +1097,7 @@ func (s *Server) HandleTokenRefresh(c *echo.Context) error {
 	newHash := hex.EncodeToString(newHashArr[:])
 
 	ctx := c.Request().Context()
-	userID, err := s.AuthStore.RotateRefreshToken(ctx, tokenHash, newHash, time.Now().Add(30*24*time.Hour))
+	userID, sessionID, err := s.AuthStore.RotateRefreshToken(ctx, tokenHash, newHash, time.Now().Add(refreshTokenLifetime))
 	if err != nil {
 		switch {
 		case errors.Is(err, auth.ErrRefreshTokenReuse):
@@ -1157,7 +1121,7 @@ func (s *Server) HandleTokenRefresh(c *echo.Context) error {
 	}
 
 	// Generate new access token.
-	accessToken, err := s.Services.Auth.GenerateToken(user, 15*time.Minute)
+	accessToken, err := s.Services.Auth.GenerateSessionToken(user, sessionID, accessTokenLifetime)
 	if err != nil {
 		return apiErr(c, http.StatusInternalServerError, "failed to generate token")
 	}
@@ -1171,7 +1135,7 @@ func (s *Server) HandleTokenRefresh(c *echo.Context) error {
 	// CLI/desktop (body) path, which has no cookie jar, receives them in the body.
 	resp := venueauth.TokenResponse{
 		TokenType: "Bearer",
-		ExpiresIn: 900,
+		ExpiresIn: int(accessTokenLifetime.Seconds()),
 	}
 	if !fromCookie {
 		resp.AccessToken = accessToken

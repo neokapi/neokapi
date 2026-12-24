@@ -65,7 +65,8 @@ func (p *wmlParser) drawingAttrs(raw string) map[string]string {
 	}
 	if m := drawingDescrRE.FindStringSubmatch(raw); m != nil {
 		alt := xmlesc.UnescapeAttr(m[1])
-		if ref, ok := strings.CutPrefix(alt, drawingMarkerPropPrefix); ok {
+		// An attribute of the file has no bare "<", so only a marker matches.
+		if ref, ok := strings.CutPrefix(m[1], drawingMarkerPropPrefix); ok {
 			alt = p.drawingPropText[strings.TrimSuffix(ref, drawingMarkerSuffix)]
 		}
 		if alt != "" {

@@ -88,11 +88,11 @@ func (p *wmlParser) wrapHyperlinkRuns(runs []textRun, relID string, extraAttrs [
 	// Create wrapper with sentinel markers
 	var result []textRun
 	result = append(result, textRun{
-		text:  "\uE103:" + data,
+		text:  "\u0013:" + data,
 		props: runProps{},
 		attrs: p.hyperlinkAttrs(relID, extraAttrs),
 	}) // hyperlink open sentinel
 	result = append(result, runs...)
-	result = append(result, textRun{text: "\uE104:" + data, props: runProps{}}) // hyperlink close sentinel
+	result = append(result, textRun{text: "\u0014:" + data, props: runProps{}}) // hyperlink close sentinel
 	return result
 }

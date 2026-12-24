@@ -18,11 +18,11 @@ import (
 // type assertion on the server's content store then finds each capability
 // whether it asks the decorator or looks through it with store.Capability.
 //
-// The forwards below delegate and publish nothing, as the other capability
-// forwards do: these writes announce nothing on the bus wherever they are
-// made. store.Capability answers for the store underneath, so a forward is
-// reached only when that store has the capability; a direct assertion over a
-// store that lacks it gets an error rather than an empty answer.
+// The forwards below delegate and publish nothing: these writes announce
+// nothing on the bus wherever they are made. store.Capability answers for the
+// store underneath, so it reaches a forward only when that store has the
+// capability. A direct assertion over a store that lacks it gets an error
+// rather than an empty answer.
 
 // capability finds T in the store this one decorates.
 func capability[T any](s *EventEmittingStore) (T, error) {
@@ -775,4 +775,42 @@ func (s *EventEmittingStore) RecordClaimRedeemer(ctx context.Context, projectID 
 		return err
 	}
 	return c.RecordClaimRedeemer(ctx, projectID, userID)
+}
+
+var _ store.ConflictStore = (*EventEmittingStore)(nil)
+
+// CountOpenConflicts forwards the optional ConflictStore capability.
+func (s *EventEmittingStore) CountOpenConflicts(ctx context.Context, projectID string, stream string, by store.SourceEditor) (int, error) {
+	c, err := capability[store.ConflictStore](s)
+	if err != nil {
+		return 0, err
+	}
+	return c.CountOpenConflicts(ctx, projectID, stream, by)
+}
+
+// ListOpenConflicts forwards the optional ConflictStore capability.
+func (s *EventEmittingStore) ListOpenConflicts(ctx context.Context, projectID string, stream string, by store.SourceEditor, after *store.OpenConflictKey, limit int) ([]store.OpenConflict, error) {
+	c, err := capability[store.ConflictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.ListOpenConflicts(ctx, projectID, stream, by, after, limit)
+}
+
+// GetOpenConflict forwards the optional ConflictStore capability.
+func (s *EventEmittingStore) GetOpenConflict(ctx context.Context, projectID string, conflictID string, by store.SourceEditor) (*store.OpenConflict, error) {
+	c, err := capability[store.ConflictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.GetOpenConflict(ctx, projectID, conflictID, by)
+}
+
+// AnswerConflict forwards the optional ConflictStore capability.
+func (s *EventEmittingStore) AnswerConflict(ctx context.Context, projectID string, a store.ConflictAnswer) error {
+	c, err := capability[store.ConflictStore](s)
+	if err != nil {
+		return err
+	}
+	return c.AnswerConflict(ctx, projectID, a)
 }

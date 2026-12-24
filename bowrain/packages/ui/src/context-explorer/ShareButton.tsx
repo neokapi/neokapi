@@ -8,6 +8,7 @@ import type { RelationSubject } from "@neokapi/context-explorer";
 import { Button } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Check, Link as LinkIcon, Share2 } from "lucide-react";
+import { serverOrigin } from "../serverOrigin";
 
 export interface ShareButtonProps {
   workspace: string;
@@ -24,7 +25,7 @@ export function ShareButton({ workspace, projectId, target, title }: ShareButton
     const id = setTimeout(() => setCopied(false), 2000);
     return () => clearTimeout(id);
   }, [copied]);
-  const url = exploreLink(window.location.origin, { workspace, project: projectId, node: target });
+  const url = exploreLink(serverOrigin(), { workspace, project: projectId, node: target });
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   const copy = async () => {

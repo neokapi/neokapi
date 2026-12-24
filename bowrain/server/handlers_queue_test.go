@@ -27,10 +27,10 @@ import (
 )
 
 // reviewQueueWorkspace is a workspace with an entry of every kind the review
-// queue holds: project alpha with translations into French and German, two
-// source proposals, the questions of the parity ledger, a proposed term and a
-// term with a proposed translation, project beta with translations into French,
-// three changes, and a word rule from corrections.
+// queue holds. Project alpha has translations into French and German, two source
+// proposals, a conflict, the questions of the parity ledger, a proposed term and
+// a term with a proposed translation. Project beta has translations into French.
+// The workspace has three changes, and a word rule from corrections.
 type reviewQueueWorkspace struct {
 	*policyWorkspace
 	alpha, beta string
@@ -74,6 +74,8 @@ func newReviewQueueWorkspace(t *testing.T) *reviewQueueWorkspace {
 			Unit: "unit-" + string(kind), OriginalSource: "Colour", ProposedSource: `<x id="1"/>Color<x id="/1"/>`,
 		}))
 	}
+
+	leaveConflict(t, pw.srv.ContentStore, w.alpha, "intro", textRuns("Hello there"), textRuns("Hi"), "user-member")
 
 	for name, by := range map[string]string{"by owner": pw.ownerID, "by member": "user-member", "pushed from beta": "user-member"} {
 		cs := &knowledge.ChangeSet{WorkspaceID: pw.wsID, Name: name, CreatedBy: by}
@@ -181,7 +183,7 @@ func TestReviewQueue_ListsEveryKindWithItsPlace(t *testing.T) {
 	require.NotEmpty(t, view.Decisions)
 	assert.Equal(t, map[string]int{
 		// The owner's own change is listed and waits for somebody else.
-		queueChange: 2, queueSuggestion: len(view.Decisions) + 4, queueSource: 2, queueTranslation: 4,
+		queueChange: 2, queueSuggestion: len(view.Decisions) + 4, queueConflict: 1, queueSource: 2, queueTranslation: 4,
 	}, waiting(q))
 	assert.Equal(t, map[string]int{"fr": 3, "de": 1}, languagesWaiting(q))
 

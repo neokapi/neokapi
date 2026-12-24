@@ -249,12 +249,12 @@ export interface ApiAdapter {
   getCurrentUser(): Promise<User | null>;
   /**
    * Attempt a session refresh through the normal auth-refresh path, without
-   * carrying a request. Resolves true when the session is (again) valid.
-   * Consumers that cannot see HTTP status codes (the SSE EventSource, which
-   * silently reconnect-loops on 401 after session expiry) call this before
-   * reconnecting. Optional: only cookie/token adapters (web REST) implement
-   * it; the desktop's keychain-Bearer transport has no cookie session to
-   * refresh, and callers must treat an absent member as "nothing to refresh".
+   * carrying a request. Resolves true when the session is (again) valid and
+   * false when it is over, and rejects when the server did not answer. An event
+   * stream calls it after a 401. Optional: only cookie/token adapters (web
+   * REST) implement it; the desktop's keychain-Bearer transport has no cookie
+   * session to refresh, and callers must treat an absent member as "nothing to
+   * refresh".
    */
   refreshSession?(): Promise<boolean>;
 

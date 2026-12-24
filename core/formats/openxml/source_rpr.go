@@ -792,9 +792,9 @@ func minifyDrawingRunToggles(runs []textRun) {
 // wml.go's isDrawingSentinel (kept here to avoid widening the
 // surface area touched by this change): per the WML sentinel
 // allocation in `isSentinel` (wml.go:5506-5534), the run-level
-// drawing payload uses the sentinel rune U+E101 and the
+// drawing payload uses the sentinel rune U+0011 and the
 // paragraph-level opaque payload (math, paragraph-level
-// AlternateContent) uses U+E105. Both are valid carriers of
+// AlternateContent) uses U+0015. Both are valid carriers of
 // `<w:drawing>` / `<w:pict>` / `<w:object>` markup that the writer
 // re-emits verbatim from `run.data`.
 func isDrawingSentinelText(text string) bool {
@@ -805,7 +805,7 @@ func isDrawingSentinelText(text string) bool {
 	if len(r) == 0 {
 		return false
 	}
-	return r[0] == '' || r[0] == ''
+	return r[0] == '\u0011' || r[0] == '\u0015'
 }
 
 // removeBareOnByName returns a copy of children with the FIRST

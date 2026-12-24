@@ -74,6 +74,10 @@ func setClaimsOnContext(c *echo.Context, claims *platauth.Claims, authStore auth
 	var apiToken *platauth.APIToken
 	if claims.TokenID != "" {
 		t, err := exchangedToken(c.Request().Context(), claims, authStore)
+		if err != nil && !errors.Is(err, errExchangedToken) {
+			_ = permissionsUnavailable(c, err)
+			return false, nil
+		}
 		if err != nil {
 			slog.WarnContext(c.Request().Context(), "exchanged token refused",
 				"path", c.Path(), "reference", requestID(c), "token_id", claims.TokenID, "error", err)
@@ -87,6 +91,10 @@ func setClaimsOnContext(c *echo.Context, claims *platauth.Claims, authStore auth
 	c.Set("user_id", claims.Subject)
 	c.Set("email", claims.Email)
 	c.Set("name", claims.Name)
+	c.Set(sessionIDKey, claims.SessionID)
+	if claims.ExpiresAt != nil {
+		c.Set(sessionUntilKey, claims.ExpiresAt.Time)
+	}
 	// Propagate actor + request metadata into the request context so the
 	// EventEmittingStore (and handler-emitted audit events) can attribute
 	// events to the authenticated user and record where they came from.
@@ -107,14 +115,18 @@ func setClaimsOnContext(c *echo.Context, claims *platauth.Claims, authStore auth
 var errExchangedToken = errors.New("the api token the jwt was exchanged for no longer stands")
 
 // exchangedToken loads the API token claims was exchanged for. With no store
-// it cannot be checked, and is refused.
+// it cannot be checked, and is refused. An error that is not
+// errExchangedToken is a read that failed, which says nothing of the token.
 func exchangedToken(ctx context.Context, claims *platauth.Claims, authStore auth.AuthStore) (*platauth.APIToken, error) {
 	if authStore == nil {
 		return nil, fmt.Errorf("%w: no auth store", errExchangedToken)
 	}
 	t, err := authStore.GetAPITokenByID(ctx, claims.TokenID)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: %w", errExchangedToken, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the api token: %w", err)
 	}
 	if t.UserID != claims.Subject {
 		return nil, fmt.Errorf("%w: held by another member", errExchangedToken)
@@ -173,6 +185,13 @@ func setAPITokenOnContext(c *echo.Context, ctx context.Context, t *platauth.APIT
 	}
 	return ctx
 }
+
+// sessionIDKey and sessionUntilKey are the echo context keys of the sign-in a
+// session JWT belongs to and of the time the JWT expires.
+const (
+	sessionIDKey    = "session_id"
+	sessionUntilKey = "session_until"
+)
 
 // apiTokenKey is the echo context key holding the *platauth.APIToken that
 // authenticated the request, directly or through an exchanged JWT.
@@ -377,6 +396,7 @@ func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.Midd
 				}
 
 				c.Set("claim_project_id", unclaimed.ProjectID)
+				c.Set(claimTokenKey, tokenHash)
 				return next(c)
 			}
 

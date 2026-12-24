@@ -95,14 +95,12 @@ function NodeCard({ subject }: { subject: NavItem }) {
 function DocumentLink({
   ws,
   project,
-  block,
   document,
   unit,
   locales,
 }: {
   ws: string;
   project: string;
-  block: string;
   document: string;
   unit?: string;
   locales: string[];
@@ -115,7 +113,7 @@ function DocumentLink({
       onPress={() =>
         router.push({
           pathname: "/explore/[ws]/[project]/document",
-          params: { ws, project, item: document, block, unit, locales: locales.join(",") },
+          params: { ws, project, item: document, unit, locales: locales.join(",") },
         })
       }
       className="min-h-11 flex-row items-center self-start active:opacity-70"
@@ -238,7 +236,6 @@ export default function NodeScreen() {
                     <DocumentLink
                       ws={ws}
                       project={project}
-                      block={parsed.id}
                       document={subject.document}
                       unit={answer.data.content?.unit}
                       locales={(answer.data.content?.targets ?? []).flatMap((x) =>

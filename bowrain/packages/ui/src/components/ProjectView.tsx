@@ -63,8 +63,8 @@ export interface ProjectViewProps {
   /** Upload files via adapter. Web apps pass File objects; desktop passes file paths. */
   onUploadFiles: (files: File[]) => void;
   onRemoveFile: (fileName: string) => void;
-  /** When set, shows "Open in Bowrain Desktop" banner with deep link. */
-  serverMode?: { serverURL: string; workspaceSlug: string };
+  /** The address of this page. Given, the "Open in Bowrain Desktop" banner opens it there. */
+  page?: string;
   /**
    * The collection being read, and how to change it. Given, the selection is
    * the consumer's — a search param, so a reader can link to a collection and
@@ -92,7 +92,7 @@ export function ProjectView({
   collection,
   onUploadFiles,
   onRemoveFile,
-  serverMode,
+  page,
   onCreateCollection,
   onEditCollection,
   onDeleteCollection,
@@ -222,13 +222,7 @@ export function ProjectView({
 
   return (
     <div className="flex-1 min-h-0 overflow-auto">
-      {serverMode && (
-        <OpenInDesktop
-          projectId={project.id}
-          serverURL={serverMode.serverURL}
-          workspaceSlug={serverMode.workspaceSlug}
-        />
-      )}
+      {page && <OpenInDesktop page={page} />}
 
       {/* Project overview card */}
       <Card className={isMobile ? "p-4 mb-3" : "p-6 mb-4"}>

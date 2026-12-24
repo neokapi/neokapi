@@ -1,11 +1,12 @@
-import { Button, useIsMobile } from "@neokapi/ui-primitives";
+import { Button, cn, useIsMobile } from "@neokapi/ui-primitives";
 import { useState, useEffect, useCallback } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { X, Monitor } from "./icons";
 
 interface OpenInDesktopProps {
-  projectId: string;
-  serverURL: string;
-  workspaceSlug: string;
+  /** The address of the page the app opens, on the server that serves it. */
+  page: string;
+  className?: string;
 }
 
 const DISMISSED_KEY = "bowrain-open-in-desktop-dismissed";
@@ -18,11 +19,42 @@ function detectOS(): "Mac" | "Windows" | "Linux" | "unknown" {
   return "unknown";
 }
 
-function buildDeepLink(projectId: string, serverURL: string, workspaceSlug: string): string {
-  return `bowrain://project/${projectId}?server=${encodeURIComponent(serverURL)}&workspace=${encodeURIComponent(workspaceSlug)}`;
+/** The banner's sentences, whole for each system it names. */
+function wordsFor(os: ReturnType<typeof detectOS>) {
+  switch (os) {
+    case "Mac":
+      return {
+        offer: t("Open this page in the desktop app for Mac."),
+        open: t("Open in Bowrain for Mac"),
+        download: t("Download for Mac"),
+      };
+    case "Windows":
+      return {
+        offer: t("Open this page in the desktop app for Windows."),
+        open: t("Open in Bowrain for Windows"),
+        download: t("Download for Windows"),
+      };
+    case "Linux":
+      return {
+        offer: t("Open this page in the desktop app for Linux."),
+        open: t("Open in Bowrain for Linux"),
+        download: t("Download for Linux"),
+      };
+    default:
+      return {
+        offer: t("Open this page in the desktop app."),
+        open: t("Open in Bowrain"),
+        download: t("Download"),
+      };
+  }
 }
 
-export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDesktopProps) {
+/**
+ * Offers to open the page in Bowrain Desktop, which opens the same address. The
+ * address can hold the words of a sentence, so it stays out of the markup, which
+ * a session recording stores.
+ */
+export function OpenInDesktop({ page, className }: OpenInDesktopProps) {
   const isMobile = useIsMobile();
   const [dismissed, setDismissed] = useState(() => {
     try {
@@ -33,8 +65,8 @@ export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDes
   });
   const [showFallback, setShowFallback] = useState(false);
 
-  const os = detectOS();
-  const deepLink = buildDeepLink(projectId, serverURL, workspaceSlug);
+  const words = wordsFor(detectOS());
+  const deepLink = `bowrain:${page}`;
 
   const handleOpen = useCallback(() => {
     setShowFallback(false);
@@ -69,18 +101,19 @@ export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDes
     }
   }, []);
 
-  // Reset fallback when project changes.
+  // Reset the fallback when the page changes.
   useEffect(() => {
     setShowFallback(false);
-  }, [projectId]);
+  }, [page]);
 
   if (dismissed || isMobile) return null;
 
-  const osLabel = os !== "unknown" ? ` for ${os}` : "";
-
   return (
     <div
-      className="mb-4 flex items-center justify-between rounded-lg border border-border bg-muted/50 px-4 py-3"
+      className={cn(
+        "mb-4 flex items-center justify-between rounded-lg border border-border bg-muted/50 px-4 py-3",
+        className,
+      )}
       data-testid="open-in-desktop-banner"
     >
       <div className="flex items-center gap-3">
@@ -91,9 +124,7 @@ export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDes
             className="text-xs text-muted-foreground"
             data-testid={showFallback ? "editor-desktop-not-found" : undefined}
           >
-            {showFallback
-              ? `Bowrain Desktop not found.`
-              : `Edit this project in the desktop app${osLabel}.`}
+            {showFallback ? t("Bowrain Desktop not found.") : words.offer}
           </p>
         </div>
       </div>
@@ -106,7 +137,7 @@ export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDes
               rel="noopener noreferrer"
               data-testid="editor-desktop-download-link"
             >
-              Download{osLabel}
+              {words.download}
             </a>
           </Button>
         ) : (
@@ -115,9 +146,8 @@ export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDes
             size="sm"
             onClick={handleOpen}
             data-testid="open-in-desktop-btn"
-            data-href={deepLink}
           >
-            Open in Bowrain{osLabel}
+            {words.open}
           </Button>
         )}
         <button

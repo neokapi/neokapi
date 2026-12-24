@@ -91,7 +91,7 @@ func main() {
 	// Handle bowrain: URLs from the OS protocol handler.
 	// Two formats:
 	//   bowrain://auth/callback?...  → OIDC auth callback (unchanged)
-	//   bowrain:https://server/...   → deep link to web URL
+	//   bowrain:https://server/...   → a page of a server (HandleDeepLink)
 	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(event *application.ApplicationEvent) {
 		rawURL := event.Context().URL()
 		if rawURL == "" {
@@ -109,11 +109,9 @@ func main() {
 			// OIDC auth callback.
 			go appService.HandleAuthURL(rawURL)
 		case strings.HasPrefix(rawURL, "bowrain:"):
-			// Deep link: strip "bowrain:" prefix, rest is a web URL.
-			webURL := strings.TrimPrefix(rawURL, "bowrain:")
-			go appService.HandleDeepLink(webURL)
+			go appService.HandleDeepLink(strings.TrimPrefix(rawURL, "bowrain:"))
 		default:
-			slog.Info("bowrain: unrecognized URL:", "value", rawURL)
+			slog.Info("bowrain: ignored a URL of another scheme")
 		}
 	})
 

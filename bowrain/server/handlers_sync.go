@@ -1110,6 +1110,11 @@ func (s *Server) HandleSyncPushStatus(c *echo.Context) error {
 		if parts.Outside != nil {
 			resp["outside_recipe"] = parts.Outside
 		}
+		// The sources that stay as somebody changed them on the server, and
+		// the conflicts a person decides.
+		if !parts.Merges.Empty() {
+			resp["merges"] = parts.Merges
+		}
 	}
 	return c.JSON(http.StatusOK, resp)
 }

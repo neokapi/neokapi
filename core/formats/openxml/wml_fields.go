@@ -50,11 +50,11 @@ type complexFieldFrame struct {
 }
 
 // allFldCharEndOnly reports whether every entry in `runs` carries
-// only a fldChar-end marker (U+E108 field sentinel whose captured
+// only a fldChar-end marker (U+0018 field sentinel whose captured
 // payload contains `w:fldCharType="end"` and no other fldChar /
 // instrText). Returns false for empty slices and for sentinels
 // carrying non-end content (e.g. a `<w:r><w:rPr><w:rtl/></w:rPr>
-// </w:r>` empty placeholder run which is also a U+E108 sentinel but
+// </w:r>` empty placeholder run which is also a U+0018 sentinel but
 // represents the field's display area, not its closing marker —
 // 830-2.docx P2 / 830-6.docx P2). Used by the cross-paragraph
 // field-straddle reabsorption path to distinguish a true
@@ -105,7 +105,7 @@ func (p *wmlParser) isExtractableField(fieldCode string) bool {
 // isFieldSentinel reports whether a textRun's text marker indicates
 // captured complex-field markup: a <w:r> wrapping fldChar / instrText
 // (subtype suffix `fldChar`) or a <w:fldSimple>...</w:fldSimple>
-// (subtype suffix `fldSimple`). Carrier sentinel is U+E108. Per
+// (subtype suffix `fldSimple`). Carrier sentinel is U+0018. Per
 // upstream Okapi (RunParser.parseComplexField, lines 461-542 of
 // okapi/filters/openxml/src/main/java/net/sf/okapi/filters/openxml/
 // RunParser.java; BlockParser.parse for fldSimple, lines 242-250 of
@@ -122,7 +122,7 @@ func isFieldSentinel(text string) bool {
 	if size == 0 {
 		return false
 	}
-	return r0 == '\uE108'
+	return r0 == '\u0018'
 }
 
 // filterFieldRuns is currently a pass-through that documents the run

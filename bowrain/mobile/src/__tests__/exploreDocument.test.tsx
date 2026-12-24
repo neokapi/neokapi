@@ -4,7 +4,10 @@ import {
   type NeighboursAnswer,
 } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+import { Linking } from "react-native";
 
+import DocumentScreen from "../app/(tabs)/explore/[ws]/[project]/document";
 import NodeScreen from "../app/(tabs)/explore/[ws]/[project]/node";
 import { DocumentView } from "../components/explore/DocumentView";
 import { withTestProviders } from "./testProviders";
@@ -13,7 +16,10 @@ const mockPush = jest.fn();
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   router: { push: (...a: unknown[]) => mockPush(...a), dismissTo: jest.fn() },
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>
+      options?.headerRight?.() ?? null,
+  },
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -163,10 +169,44 @@ describe("View in document", () => {
         ws: "ws",
         project: "p",
         item: "ui/en.json",
-        block: "k1",
         unit: "actions.save",
         locales: "nb,de",
       },
     });
+  });
+});
+
+describe("the document's screen", () => {
+  it("opens at the place a link names, and opens the same place on the web", async () => {
+    // The app path of a link to a place (appPathForLink), as the router reads it.
+    mockParams = {
+      ws: "ws",
+      project: "p",
+      item: "ui/en.json",
+      unit: "actions.save",
+      locale: "nb",
+      locales: "nb",
+    };
+    mockDocument.mockResolvedValue({
+      blocks: [
+        {
+          id: "r1",
+          unit: "actions.save",
+          role: "paragraph",
+          source: [{ text: "Save" }],
+          target: [{ text: "Lagre" }],
+          translatable: true,
+        },
+      ],
+    } satisfies DocumentPage);
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await render(withTestProviders(<DocumentScreen />));
+
+    expect(await screen.findByText("Lagre")).toBeTruthy();
+    expect(screen.getByTestId("explore-document-focus")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("explore-document-web"));
+    expect(open).toHaveBeenCalledWith(
+      "https://h/ws/p/p/s/main/at/ui/en.json?block=actions.save&edition=nb&web=1",
+    );
   });
 });

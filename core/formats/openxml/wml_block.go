@@ -134,27 +134,10 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	for _, run := range runs {
 		// Handle sentinel markers for special content.
 		//
-		// The single-char sentinels (U+E100 tab, U+E101 image) are
-		// dispatched only on EXACT match, not HasPrefix, so source text
-		// that legitimately contains private-use characters in this
-		// range (e.g. fixture OkapiMarkers.docx whose first <w:t> body
-		// is U+E101 U+E102 U+E103) does not trip the sentinel branches
-		// and get rewritten as a phantom <w:tab/> / <w:drawing/>. The
-		// reader populates these sentinel runs with the codepoint as
-		// the WHOLE text (textRun{text:"\uE100"...} at the tab read
-		// site, {text:"\uE101"...} at the drawing/AlternateContent
-		// read sites); mergeRuns refuses to fuse sentinel runs with
-		// regular text (see isSentinel guard) so a true sentinel never
-		// grows past one rune. Per Unicode U+E000..U+F8FF (Private Use
-		// Area) these codepoints carry no inherent semantics — Okapi's
-		// reservation of them as internal markers must not collide
-		// with documents that author them as text. Mirrors upstream
-		// Okapi which never substitutes a synthetic element for source
-		// text containing PUA chars: RunParser.parseText
-		// (RunParser.java lines 820-836) emits the source text
-		// verbatim into the RunText body chunk regardless of code
-		// point.
-		if run.text == "\uE100" {
+		// A sentinel is a character XML 1.0 has no way to hold
+		// (\u00A72.2), so the text of a file never is one. A symbol
+		// font's private-use character stays text.
+		if run.text == "\u0010" {
 			// Tab placeholder. Upstream Okapi RunMerger fuses
 			// adjacent same-rPr runs even when one begins with
 			// <w:tab/> (Document-with-tabs.docx reference output:
@@ -218,7 +201,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				false, false, false)
 			continue
 		}
-		if run.text == "\uE105" {
+		if run.text == "\u0015" {
 			// Paragraph-level opaque sentinel \u2014 captures
 			// `<m:oMath>` / `<m:oMathPara>` (ECMA-376 Part 1 \u00A722.1)
 			// or paragraph-level `<mc:AlternateContent>` (ECMA-376
@@ -226,11 +209,11 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			// child rather than wrapped in a `<w:r>` (parseParagraph
 			// dispatch at the `case "oMathPara", "oMath":` and
 			// `case "AlternateContent":` arms emits the run with
-			// `text: "\uE105", data: <captured raw XML>`).
+			// `text: "\u0015", data: <captured raw XML>`).
 			//
 			// Without an explicit case here the run falls through to
 			// the formatting/AddText branches below, where
-			// `b.AddText("\uE105")` swallows the sentinel as plain
+			// `b.AddText("\u0015")` swallows the sentinel as plain
 			// text and the captured paragraph-level payload would be
 			// lost on round-trip. Mirrors upstream Okapi BlockParser
 			// (BlockParser.java:240-260) which routes `<m:oMath>`
@@ -250,7 +233,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			// The captured payload begins with the source element's
 			// start tag \u2014 `<m:oMath`, `<m:oMathPara`, or
 			// `<mc:AlternateContent`. Most paragraph-level AC sits
-			// inside `<w:r>` and reaches the `\uE101` image sentinel
+			// inside `<w:r>` and reaches the `\u0011` image sentinel
 			// path; the rare `<w:p>`-direct-child AC variant lands
 			// here. Tag the subtype so downstream consumers can
 			// distinguish the two without reparsing Ph.Data.
@@ -272,7 +255,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				false, false, false)
 			continue
 		}
-		if run.text == "\uE101" {
+		if run.text == "\u0011" {
 			// Image/drawing/pict/object/oMath/AlternateContent
 			// placeholder. The original element's full XML is in
 			// run.data so the writer can restore it byte-for-byte.
@@ -314,7 +297,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				p.drawingAttrs(data))
 			continue
 		}
-		if after, ok := strings.CutPrefix(run.text, "\uE10D:"); ok {
+		if after, ok := strings.CutPrefix(run.text, "\u001D:"); ok {
 			// Raw run-child markup (TypeRawRunMarkup) for empty
 			// CT_Empty elements that round-trip verbatim:
 			// <w:noBreakHyphen/> (ECMA-376-1 \u00A717.3.3.18) and
@@ -422,7 +405,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				false, false, false)
 			continue
 		}
-		if after, ok := strings.CutPrefix(run.text, "\uE102:"); ok {
+		if after, ok := strings.CutPrefix(run.text, "\u0012:"); ok {
 			// Footnote/endnote reference. The per-run rPr children
 			// (e.g. <w:rStyle w:val="FootnoteReference"/>) travel
 			// alongside the marker so the writer can emit the marker
@@ -432,7 +415,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			// rPr to precede children).
 			// The sentinel may tag the element kind ("f" for
 			// footnoteReference, "e" for endnoteReference). Older
-			// callers emit the untagged form ("\uE102:<id>"); treat
+			// callers emit the untagged form ("\u0012:<id>"); treat
 			// those as footnote references for back-compat.
 			rest := after
 			markerElem := "footnoteReference"
@@ -455,7 +438,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				false, false, false)
 			continue
 		}
-		if after, ok := strings.CutPrefix(run.text, "\uE103:"); ok {
+		if after, ok := strings.CutPrefix(run.text, "\u0013:"); ok {
 			// Hyperlink open. A run stands on one side of the link's start
 			// tag, so its formatting closes before the link opens and opens
 			// again inside it.
@@ -471,7 +454,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				run.attrs)
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE104:") {
+		if strings.HasPrefix(run.text, "\u0014:") {
 			// Hyperlink close
 			if activeProps != nil && !activeProps.isEmpty() {
 				// Close formatting before hyperlink close
@@ -483,7 +466,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				"</w:hyperlink>", "")
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE109:") {
+		if strings.HasPrefix(run.text, "\u0019:") {
 			// SmartTag open \u2014 paired-code open emitted as opaque
 			// markup. Per ECMA-376 Part 1 \u00A717.5.1.9 and upstream
 			// Okapi RunContainer (RunContainer.java lines 29-43)
@@ -495,14 +478,14 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				activeProps.appendClosingRuns(b, ids)
 				activeProps = nil
 			}
-			data := strings.TrimPrefix(run.text, "\uE109:")
+			data := strings.TrimPrefix(run.text, "\u0019:")
 			b.AddPcOpen(ids.openSpan(),
 				TypeSmartTag, SubTypeSmartTag,
 				data, "", "",
 				true, true, true)
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE10A:") {
+		if strings.HasPrefix(run.text, "\u001A:") {
 			// SmartTag close \u2014 paired-code close emitted as opaque
 			// markup. Same close-active-rPr discipline as the open
 			// half so the end tag isn't trapped inside an open
@@ -511,13 +494,13 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				activeProps.appendClosingRuns(b, ids)
 				activeProps = nil
 			}
-			data := strings.TrimPrefix(run.text, "\uE10A:")
+			data := strings.TrimPrefix(run.text, "\u001A:")
 			b.AddPcClose(ids.closeSpan(),
 				TypeSmartTag, SubTypeSmartTag,
 				data, "")
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE10E:") {
+		if strings.HasPrefix(run.text, "\u001E:") {
 			// Generic opaque paired-code OPEN. Currently dispatches:
 			//   - "ins" / "moveTo": Strict-OOXML revision-insertion
 			//     wrapper. Per ECMA-376-1 \u00A717.13.5.16 the wrapper
@@ -532,12 +515,12 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			//     verbatim (upstream Okapi RunContainer.java:97-176).
 			// Close any active rPr toggle so the wrapper start tag
 			// doesn't sit inside an open <w:r>. Sentinel payload format:
-			// "\uE10E:<localName>:<rawStartTagOrPrefix>".
+			// "\u001E:<localName>:<rawStartTagOrPrefix>".
 			if activeProps != nil && !activeProps.isEmpty() {
 				activeProps.appendClosingRuns(b, ids)
 				activeProps = nil
 			}
-			rest := strings.TrimPrefix(run.text, "\uE10E:")
+			rest := strings.TrimPrefix(run.text, "\u001E:")
 			localName, data, _ := strings.Cut(rest, ":")
 			pcType := TypeRevisionIns
 			subType := SubTypeRevisionIns
@@ -557,15 +540,15 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				true, true, true)
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE10F:") {
+		if strings.HasPrefix(run.text, "\u001F:") {
 			// Generic opaque paired-code CLOSE. See the OPEN dispatch
 			// above for the full localName \u2192 Type/SubType mapping.
-			// Sentinel payload format: "\uE10F:<localName>:<rawEndTag>".
+			// Sentinel payload format: "\u001F:<localName>:<rawEndTag>".
 			if activeProps != nil && !activeProps.isEmpty() {
 				activeProps.appendClosingRuns(b, ids)
 				activeProps = nil
 			}
-			rest := strings.TrimPrefix(run.text, "\uE10F:")
+			rest := strings.TrimPrefix(run.text, "\u001F:")
 			localName, data, _ := strings.Cut(rest, ":")
 			pcType := TypeRevisionIns
 			subType := SubTypeRevisionIns
@@ -584,7 +567,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				data, "")
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE106:") || strings.HasPrefix(run.text, "\uE107:") {
+		if strings.HasPrefix(run.text, "\u0016:") || strings.HasPrefix(run.text, "\u0017:") {
 			// Bookmark start/end placeholder. Per ECMA-376 Part 1
 			// \u00A717.13.6 these are direct children of <w:p> rather
 			// than <w:r>. The writer's `default` Ph branch emits
@@ -601,7 +584,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				activeProps = nil
 			}
 			subType := SubTypeBookmarkStart
-			if strings.HasPrefix(run.text, "\uE107:") {
+			if strings.HasPrefix(run.text, "\u0017:") {
 				subType = SubTypeBookmarkEnd
 			}
 			b.AddPh(ids.placeholder(),
@@ -610,7 +593,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				false, false, false)
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE10B:") || strings.HasPrefix(run.text, "\uE10C:") {
+		if strings.HasPrefix(run.text, "\u001B:") || strings.HasPrefix(run.text, "\u001C:") {
 			// Comment-range start/end placeholder. Per ECMA-376
 			// Part 1 \u00A717.13.4.3 / \u00A717.13.4.4 (CT_MarkupRangeStart
 			// / CT_MarkupRange) these are direct children of <w:p>
@@ -629,7 +612,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				activeProps = nil
 			}
 			subType := SubTypeCommentRangeStart
-			if strings.HasPrefix(run.text, "\uE10C:") {
+			if strings.HasPrefix(run.text, "\u001C:") {
 				subType = SubTypeCommentRangeEnd
 			}
 			b.AddPh(ids.placeholder(),
@@ -659,7 +642,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				activeProps = nil
 			}
 			subType := SubTypeFieldChar
-			if strings.HasPrefix(run.text, "\uE108:fldSimple") {
+			if strings.HasPrefix(run.text, "\u0018:fldSimple") {
 				subType = SubTypeFieldSimple
 			}
 			b.AddPh(ids.placeholder(),

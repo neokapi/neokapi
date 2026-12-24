@@ -419,12 +419,16 @@ func (g *GRPCServer) Subscribe(req *pb.SubscribeRequest, stream pb.NeokapiServic
 	// fields the workspace event stream sends. With no auth store there is no
 	// tenant to cross and every event is sent whole.
 	var filter *eventFilter
+	held := stream.Context()
 	if g.srv.AuthStore != nil {
 		who, err := grpcCaller(stream.Context(), "Subscribe")
 		if err != nil {
 			return err
 		}
 		filter = newEventFilter(g.srv, who)
+		var release func()
+		held, release = g.srv.holdOpen(stream.Context(), who, "", "", principal.Need{})
+		defer release()
 	}
 
 	// Determine which event types to listen for.
@@ -481,8 +485,14 @@ func (g *GRPCServer) Subscribe(req *pb.SubscribeRequest, stream pb.NeokapiServic
 		}
 	}()
 
-	// Block until client disconnects.
-	<-stream.Context().Done()
+	// Block until the client disconnects, or its sign-in no longer stands.
+	<-held.Done()
+	switch cause := context.Cause(held); {
+	case errors.Is(cause, errAccessEnded), errors.Is(cause, errSignInExpired):
+		return status.Error(codes.Unauthenticated, "the sign-in no longer stands")
+	case errors.Is(cause, errAccessUnread):
+		return status.Error(codes.Unavailable, "your permissions could not be read; try again")
+	}
 	return nil
 }
 

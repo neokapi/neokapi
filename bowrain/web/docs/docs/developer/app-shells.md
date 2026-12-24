@@ -37,8 +37,8 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
   (`bowrain/packages/app/src/passage-link.ts`).
 - The account pages and the pricing page, reached by their URLs.
 - Live updates over a same-origin event stream.
-- The **Open in Bowrain Desktop** banner on a project, which hands the project
-  off through a `bowrain://` deep link.
+- The **Open in Bowrain Desktop** banner on a project and on a document, which
+  opens the same page in the desktop app through a `bowrain:` link.
 - Error reporting and product analytics for the hosted service.
 
 ## What the desktop shell adds {#what-the-desktop-shell-adds}
@@ -60,8 +60,12 @@ browser.
   backend reconnects on its own.
 - A close guard: closing the window or quitting waits while the page still has
   saves on their way to the server.
-- Native menus, the in-app updater, deep links from the OS, and a telemetry
-  notice with an opt-out in Settings.
+- Links from the operating system. A `bowrain:` link is the address of a page
+  with that prefix, and opens the same page in the app. The app opens it only on
+  the server you are signed in to. For another server it asks first, and sends
+  that server nothing until you answer.
+- Native menus, the in-app updater, and a telemetry notice with an opt-out in
+  Settings.
 - A flow that needs a browser origin, such as registering a passkey, opens the
   same page of the web app in the browser.
 
@@ -87,6 +91,10 @@ then a suggestion, and the app says whose change a reviewer still decides
 retrieves results through the kapi plugin. The public activity dashboard and operator console have
 separate API clients. None of these clients mounts the shared browser
 and desktop application.
+
+The phone app reads the link to a place in a document
+(`bowrain/mobile/src/lib/exploreLink.ts`). It opens the document at the block and
+in the language the link names, on the `main` stream only.
 
 ## Implementation pages {#implementation-pages}
 

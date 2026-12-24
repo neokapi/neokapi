@@ -135,20 +135,55 @@ func TestAWebEditBetweenStagingAndTheTransactionIsAConflict(t *testing.T) {
 }
 
 // A property a web edit sets after the push was staged and before its
-// transaction is one the push does not declare, and it stays.
+// transaction is one the push does not declare, and it stays. The push's own
+// property and its text land.
 func TestAPropertySetBetweenStagingAndTheTransactionIsKept(t *testing.T) {
-	deps := newTestWorkerDeps(t)
-	const pid = "keyed-late-properties"
-	row := keyedRow(t, deps, pid)
-	editBeforeTheTransition(t, deps, pid, row.ID)
+	row := pushOverALateEdit(t, "keyed-late-properties", func(cur *venue.StoredBlock) {
+		cur.Block.Properties = map[string]string{"web-note": "kept"}
+	})
+	assert.Equal(t, "Hello, world", row.Block.SourceText())
+	assert.Equal(t, "kept", row.Block.Properties["web-note"])
+	assert.Equal(t, "2", row.Block.Properties["level"])
+}
 
-	job := uploadPush(t, deps, "job-late", pid, []*pb.SyncBlock{venue.BlockToProto(keyedBlock("Hello, world"), "en.json")},
+// A text a web edit corrects in that moment stays like one corrected before the
+// push, and the two texts are a conflict. The rest of the block is merged as
+// ever.
+func TestATextCorrectedBetweenStagingAndTheTransactionIsKept(t *testing.T) {
+	row := pushOverALateEdit(t, "keyed-late-text", func(cur *venue.StoredBlock) {
+		cur.Block.SetSourceText("Hello there")
+		cur.Block.Properties = map[string]string{"web-note": "kept"}
+	})
+	assert.Equal(t, "Hello there", row.Block.SourceText())
+	assert.Equal(t, "kept", row.Block.Properties["web-note"])
+	assert.Equal(t, "2", row.Block.Properties["level"])
+}
+
+// pushOverALateEdit pushes a new text and the property level of the keyed block,
+// with a web edit of its row between the staging and the transaction, and
+// returns the row the server holds afterwards.
+func pushOverALateEdit(t *testing.T, pid string, edit func(*venue.StoredBlock)) *venue.StoredBlock {
+	t.Helper()
+	deps := newTestWorkerDeps(t)
+	held := keyedRow(t, deps, pid)
+	deps.PushTransition = func(ctx context.Context, fn func(PushStores) error) error {
+		_, err := deps.ContentStore.UpdateBlock(ctx, pid, "main", held.ID, func(cur *venue.StoredBlock) error {
+			edit(cur)
+			return nil
+		})
+		require.NoError(t, err)
+		return deps.ContentStore.(store.PushApplyStore).ApplyPush(ctx, func(tx store.PushApplier) error {
+			return fn(PushStores{Content: tx})
+		})
+	}
+	pushed := keyedBlock("Hello, world")
+	pushed.Properties = map[string]string{"level": "2"}
+	job := uploadPush(t, deps, "job-late", pid, []*pb.SyncBlock{venue.BlockToProto(pushed, "en.json")},
 		map[string]any{"block_property_keys": []string{"level"}})
 	require.NoError(t, ProcessSyncPushJobForTest(t.Context(), deps, job.ID))
 
 	rows, err := deps.ContentStore.GetBlocks(t.Context(), store.BlockQuery{ProjectID: pid, Stream: "main", ItemName: "en.json"})
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
-	assert.Equal(t, "Hello, world", rows[0].Block.SourceText())
-	assert.Equal(t, "kept", rows[0].Block.Properties["web-note"])
+	return rows[0]
 }

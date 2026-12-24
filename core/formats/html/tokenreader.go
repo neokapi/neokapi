@@ -577,7 +577,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 						body = trimLeadingHTMLWhitespace(text)
 					}
 					if len(leading) > 0 || len(body) != len(text) {
-						s.store.WriteOriginal([]byte(body), append(leading, text...))
+						s.store.WriteOriginal([]byte(codeData([]byte(body))), append(leading, codeData(raw)...))
 					}
 					blockID := s.nextBlockID()
 					s.store.WriteRef(blockID)
@@ -887,7 +887,7 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 				strconv.Itoa(idCounter),
 				"code:comment",
 				"html:comment",
-				string(tokenRaw), // includes <!-- -->
+				codeData(tokenRaw), // includes <!-- -->
 				"", "", model.RunConstraints{},
 			)
 
@@ -911,7 +911,7 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 					strconv.Itoa(idCounter),
 					"code:markup",
 					"html:"+childTag,
-					string(tokenRaw)+string(innerRaw),
+					codeData(tokenRaw)+codeData(innerRaw),
 					"", "", model.RunConstraints{},
 				)
 				continue
@@ -932,7 +932,7 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 						strconv.Itoa(idCounter),
 						"code:markup",
 						"html:"+childTag,
-						string(tokenRaw)+string(innerRaw),
+						codeData(tokenRaw)+codeData(innerRaw),
 						"", "", model.RunConstraints{},
 					)
 					continue
@@ -1057,7 +1057,7 @@ func (s *tokenReaderState) processLeafBlock(tokenizer *html.Tokenizer, tag strin
 				strconv.Itoa(idCounter),
 				endSemType,
 				endSubType,
-				string(tokenRaw),
+				codeData(tokenRaw),
 				endInfo.Display.Placeholder,
 				endInfo.Equiv,
 				model.RunConstraints{
@@ -1170,7 +1170,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 				strconv.Itoa(*idCounter),
 				"code:comment",
 				"html:comment",
-				string(tokenRaw),
+				codeData(tokenRaw),
 				"", "", model.RunConstraints{},
 			)
 
@@ -1190,7 +1190,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 					strconv.Itoa(*idCounter),
 					"code:markup",
 					"html:"+childTag,
-					string(tokenRaw)+string(innerRaw),
+					codeData(tokenRaw)+codeData(innerRaw),
 					"", "", model.RunConstraints{},
 				)
 				continue
@@ -1203,7 +1203,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 					strconv.Itoa(*idCounter),
 					"code:markup",
 					"html:"+childTag,
-					string(tokenRaw)+string(innerRaw),
+					codeData(tokenRaw)+codeData(innerRaw),
 					"", "", model.RunConstraints{},
 				)
 				continue
@@ -1306,7 +1306,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 					findOpeningRunID(b, semType),
 					semType,
 					subType,
-					string(tokenRaw),
+					codeData(tokenRaw),
 					parentInfo.Equiv,
 				)
 				return
@@ -1333,7 +1333,7 @@ func (s *tokenReaderState) collectInlineTokens(tokenizer *html.Tokenizer, parent
 				strconv.Itoa(*idCounter),
 				endSemType,
 				endSubType,
-				string(tokenRaw),
+				codeData(tokenRaw),
 				endInfo.Display.Placeholder,
 				endInfo.Equiv,
 				model.RunConstraints{
@@ -1766,11 +1766,11 @@ func (s *tokenReaderState) extractTokenAttrsNoSkeleton(tag, elemName string, _ a
 // rewriteInlineTagWithRefs rewrites raw inline-tag bytes to replace each
 // translatable attribute value with a `\x00BLOCK:tuN\x00` sentinel. The
 // html writer detects these sentinels in placeholder data and substitutes
-// each with the corresponding block's translated text. NUL bytes don't
-// appear in well-formed HTML, so they're a safe in-band signal.
+// each with the corresponding block's translated text. The rest of the tag is
+// written as codeData writes it.
 func rewriteInlineTagWithRefs(raw []byte, transAttrs []transAttrEntry) []byte {
 	if len(transAttrs) == 0 {
-		return raw
+		return []byte(codeData(raw))
 	}
 	type replacement struct {
 		offset  int
@@ -1786,7 +1786,7 @@ func rewriteInlineTagWithRefs(raw []byte, transAttrs []transAttrEntry) []byte {
 		}
 	}
 	if len(repls) == 0 {
-		return raw
+		return []byte(codeData(raw))
 	}
 	slices.SortFunc(repls, func(a, b replacement) int {
 		return cmp.Compare(a.offset, b.offset)
@@ -1794,7 +1794,7 @@ func rewriteInlineTagWithRefs(raw []byte, transAttrs []transAttrEntry) []byte {
 	var buf bytes.Buffer
 	pos := 0
 	for _, r := range repls {
-		buf.Write(raw[pos:r.offset])
+		buf.WriteString(codeData(raw[pos:r.offset]))
 		buf.WriteString(blockRefSentinelStart)
 		buf.WriteString(r.blockID)
 		if r.raw != "" {
@@ -1804,8 +1804,15 @@ func rewriteInlineTagWithRefs(raw []byte, transAttrs []transAttrEntry) []byte {
 		buf.WriteString(blockRefSentinelEnd)
 		pos = r.offset + r.length
 	}
-	buf.Write(raw[pos:])
+	buf.WriteString(codeData(raw[pos:]))
 	return buf.Bytes()
+}
+
+// codeData returns the markup of an inline code for its Data. Where the
+// document itself holds the characters a sentinel starts with, they become a
+// sentinel that names no block, and the writer writes them back.
+func codeData(raw []byte) string {
+	return strings.ReplaceAll(string(raw), blockRefSentinelStart, blockRefSentinelStart+blockRefSentinelEnd)
 }
 
 // blockRefSentinelStart marks the start of a `\x00BLOCK:tuN\x00`-style
@@ -2161,8 +2168,9 @@ func hasNonWhitespace(s string) bool {
 // Used by addTextWithEntities to peel entities out of bare text into
 // inline placeholder runs so they survive pseudo-translation as
 // opaque codes (rather than getting their letters substituted to
-// `&ĺţ;` etc.).
-var htmlEntityRE = regexp.MustCompile(`&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);`)
+// `&ĺţ;` etc.). It also matches the characters a sentinel starts with, so
+// text never holds them (codeData).
+var htmlEntityRE = regexp.MustCompile(`&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);|` + blockRefSentinelStart)
 
 // buildBlockWithEntities wraps NewBlock so bare-text blocks (the
 // processTokenStream top-level path) get the same entity peeling as
@@ -2192,7 +2200,7 @@ func buildBlockWithEntities(blockID, text string) *model.Block {
 			strconv.Itoa(idCounter),
 			"code:entity",
 			"html:entity",
-			text[start:end],
+			codeData([]byte(text[start:end])),
 			"", "", model.RunConstraints{},
 		)
 		pos = end
@@ -2233,7 +2241,7 @@ func addTextWithEntities(b *runBuilder, text string, idCounter *int) {
 			strconv.Itoa(*idCounter),
 			"code:entity",
 			"html:entity",
-			text[start:end],
+			codeData([]byte(text[start:end])),
 			"", "", model.RunConstraints{},
 		)
 		pos = end
