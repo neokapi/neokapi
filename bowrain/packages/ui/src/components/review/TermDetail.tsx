@@ -17,6 +17,7 @@ import {
 import {
   DecisionBar,
   RecordedBy,
+  isSubmitKey,
   proposalLine,
   unnamedMember,
   type DecisionAction,
@@ -191,6 +192,7 @@ export function TermDetail({
       action,
       text: action === "keep" && wording.trim() !== proposed ? wording.trim() : undefined,
     });
+  const mayKeep = card.actions.includes("keep") && (!editable || !!wording.trim());
   const why = keepRefused(card.keep_refused);
   const { author } = card;
   return (
@@ -207,7 +209,7 @@ export function TermDetail({
               label: t("Keep", "answer a suggestion"),
               role: "confirm",
               shortcut: "a",
-              disabled: !card.actions.includes("keep") || (editable && !wording.trim()),
+              disabled: !mayKeep,
               title: why,
               onAct: () => send("keep"),
             },
@@ -236,7 +238,7 @@ export function TermDetail({
           translate="no"
           onChange={(e) => setTyped({ revision: card.revision, text: e.target.value })}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && wording.trim() && card.actions.includes("keep")) send("keep");
+            if (isSubmitKey(e) && !decide.isPending && mayKeep) send("keep");
           }}
           {...directionAttrs(card.translation?.locale ?? "")}
         />

@@ -1180,7 +1180,7 @@ func (s *Server) sourceSection(p *queueProject, kinds []bstore.SourceProposalKin
 					entry: queueEntry{
 						ID: o.ID, Kind: queueSource, Project: p.ID, ProjectName: p.Name, Stream: p.stream,
 						Place: &at, BlockID: o.BlockID, At: &o.CreatedAt, Mine: userID != "" && o.FinderUser == userID,
-						Line: queueLine(cmp.Or(o.ProposedSource, o.OriginalSource)),
+						Line: queueLine(cmp.Or(proposedWords(&o), o.OriginalSource)),
 					},
 				})
 			}

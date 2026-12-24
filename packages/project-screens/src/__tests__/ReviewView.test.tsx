@@ -123,6 +123,13 @@ describe("the review queue", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("keeps the item while its text is edited", () => {
+    const onSelect = vi.fn();
+    renderReview({ onSelect, detail: <div data-editing /> });
+    key("j");
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it("reads the next page when the selection comes near the end", () => {
     const onMore = vi.fn();
     const entries = Array.from({ length: 40 }, (_, i) => ({

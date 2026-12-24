@@ -118,6 +118,9 @@ function ChangePane({
     role: "refuse",
     onAct: () => discard.mutate(undefined, { onSuccess: () => onAnswered({ outcome: "decided" }) }),
   };
+  // The same change stays open for its next step, so of the steps only the
+  // approval has a key. A second press of it neither approves a draft that was
+  // just sent nor puts an approved change in force.
   const actions: DecisionAction[] = [
     {
       id: "review-later",
@@ -132,7 +135,6 @@ function ChangePane({
       id: "review-submit",
       label: t("Send for review"),
       role: "confirm",
-      shortcut: "a",
       disabled: change.ops.length === 0,
       title: change.ops.length === 0 ? t("This draft changes nothing yet.") : undefined,
       onAct: () => submit.mutate(undefined, { onSuccess: () => onAnswered({ outcome: "moved" }) }),
@@ -165,7 +167,6 @@ function ChangePane({
       id: "review-apply",
       label: t("Apply", "put a change in force"),
       role: "confirm",
-      shortcut: "a",
       onAct: () =>
         apply.mutate(undefined, {
           onSuccess: (res) => {

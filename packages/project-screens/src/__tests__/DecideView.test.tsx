@@ -386,6 +386,9 @@ describe("Decide's answers", () => {
     );
     // A letter typed in the field is a letter, not an answer.
     expect(onAnswer).not.toHaveBeenCalled();
+    // This Enter ends the composition of a character.
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    expect(onAnswer).not.toHaveBeenCalled();
     await userEvent.type(field, "{Enter}");
     expect(onAnswer).toHaveBeenLastCalledWith(NAME_DECISION, "keep", { other: "Quick-cast" });
   });

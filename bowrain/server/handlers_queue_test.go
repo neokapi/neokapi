@@ -71,7 +71,7 @@ func newReviewQueueWorkspace(t *testing.T) *reviewQueueWorkspace {
 	for _, kind := range []bstore.SourceProposalKind{bstore.SourceProposalTextFix, bstore.SourceProposalApprove} {
 		require.NoError(t, pw.srv.SourceProposalStore.Create(ctx, &bstore.ProposedSourceChange{
 			WorkspaceID: pw.wsID, ProjectID: w.alpha, Kind: kind, ItemName: "zz-review.md", BlockID: "b-" + string(kind),
-			Unit: "unit-" + string(kind), OriginalSource: "Colour", ProposedSource: "Color",
+			Unit: "unit-" + string(kind), OriginalSource: "Colour", ProposedSource: `<x id="1"/>Color<x id="/1"/>`,
 		}))
 	}
 
@@ -165,6 +165,9 @@ func TestReviewQueue_ListsEveryKindWithItsPlace(t *testing.T) {
 		kinds = append(kinds, e.Kind)
 		assert.NotEmpty(t, e.ID)
 		assert.NotEmpty(t, e.Line, "%s %s", e.Kind, e.ID)
+		if e.Kind == queueSource {
+			assert.Equal(t, "Color", e.Line, "the words proposed, without the codes between them")
+		}
 	}
 	assert.Equal(t, queueKinds, slices.Compact(slices.Clone(kinds)))
 

@@ -118,7 +118,25 @@ export function TranslationDetail(props: TranslationDetailProps) {
     locale: entry.locale ?? "",
   });
   const { data, error, refetch } = useQuery(query);
+  const now = data?.block && { ...data, block: data.block };
+  // The translation as it was when the reader opened the editor. The text they
+  // write is kept with it, whatever the next read answers.
+  const [opened, setOpened] = useState<WaitingTranslation>();
+  const shown = opened ?? now;
 
+  if (shown) {
+    return (
+      <Waiting
+        {...props}
+        waiting={shown}
+        editing={!!opened}
+        onEditing={(on) => setOpened(on ? shown : undefined)}
+        since={opened && changedSince(opened, data)}
+        queryKey={query.queryKey}
+        onReadAgain={() => void refetch()}
+      />
+    );
+  }
   if (error) {
     return (
       <ListDetailPane>
@@ -131,25 +149,26 @@ export function TranslationDetail(props: TranslationDetailProps) {
     );
   }
   if (data === null) return <>{gone}</>;
-  if (!data?.block) {
-    return (
-      <ListDetailPane toolbar={<DecisionBar title={<Title entry={entry} />} />}>
-        <div role="status" className="grid gap-3 @2xl:grid-cols-2">
-          <span className="sr-only">Reading the translation</span>
-          <Skeleton className="h-20" />
-          <Skeleton className="h-20" />
-        </div>
-      </ListDetailPane>
-    );
-  }
   return (
-    <Waiting
-      {...props}
-      waiting={{ ...data, block: data.block }}
-      queryKey={query.queryKey}
-      onReadAgain={() => void refetch()}
-    />
+    <ListDetailPane toolbar={<DecisionBar title={<Title entry={entry} />} />}>
+      <div role="status" className="grid gap-3 @2xl:grid-cols-2">
+        <span className="sr-only">Reading the translation</span>
+        <Skeleton className="h-20" />
+        <Skeleton className="h-20" />
+      </div>
+    </ListDetailPane>
   );
+}
+
+/** What happened to a translation since `opened` was read, as the last read says. */
+function changedSince(
+  opened: WaitingTranslation,
+  data: PendingReviewEntry | null | undefined,
+): "decided" | "changed" | undefined {
+  if (data === null) return "decided";
+  const { locale } = opened;
+  const revision = data?.block?.target_revisions?.[locale];
+  return revision && revision !== opened.block.target_revisions?.[locale] ? "changed" : undefined;
 }
 
 function Title({ entry }: { entry: TranslationDetailProps["entry"] }) {
@@ -188,8 +207,15 @@ function usePlace(read: PassageRead, revision: string) {
   return { readPlace, placeRead, onPlaceRead };
 }
 
+type WaitingTranslation = PendingReviewEntry & { block: BlockInfo };
+
 interface WaitingProps extends TranslationDetailProps {
-  waiting: PendingReviewEntry & { block: BlockInfo };
+  waiting: WaitingTranslation;
+  /** The editor is open, on `waiting`. */
+  editing: boolean;
+  onEditing: (on: boolean) => void;
+  /** What another member did to the translation since the editor opened. */
+  since?: "decided" | "changed";
   queryKey: readonly unknown[];
   onReadAgain: () => void;
 }
@@ -205,6 +231,9 @@ function Waiting({
   project,
   stream,
   waiting,
+  editing,
+  onEditing,
+  since,
   queryKey,
   read,
   onOpenDocument,
@@ -220,7 +249,6 @@ function Waiting({
   const voiceProfileId = useMemo(() => voiceProfileOf(project, stream), [project, stream]);
   const sourceLocale = project.default_source_language;
 
-  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
   const [done, setDone] = useState<string>();
@@ -234,6 +262,12 @@ function Waiting({
   useEffect(() => {
     if (editing) pair.current?.scrollIntoView?.({ block: "nearest" });
   }, [editing]);
+  // What the server answers, and what it asks, stand above what is read.
+  const answer = useRef<HTMLDivElement>(null);
+  const answers = failure != null || !!sender.stale || !!sender.gated;
+  useEffect(() => {
+    if (answers) answer.current?.scrollIntoView?.({ block: "nearest" });
+  }, [answers]);
   const { readPlace, placeRead, onPlaceRead } = usePlace(
     read,
     block.target_revisions?.[locale] ?? "",
@@ -318,8 +352,10 @@ function Waiting({
       setBusy(true);
       setFailure(null);
       const show = (saved: BlockInfo) => {
-        setEditing(false);
+        onEditing(false);
         qc.setQueryData(queryKey, { ...waiting, block: saved });
+        // Whether it waits is not what it was when the editor opened.
+        if (since) onReadAgain();
       };
       try {
         const content = savedTranslation(result);
@@ -344,7 +380,7 @@ function Waiting({
               show(saved);
             },
             onKept: () => {
-              setEditing(false);
+              onEditing(false);
               onReadAgain();
             },
             onRefused: setFailure,
@@ -356,7 +392,20 @@ function Waiting({
         setBusy(false);
       }
     },
-    [api, sender, qc, queryKey, waiting, project.id, itemName, block, locale, onReadAgain],
+    [
+      api,
+      sender,
+      qc,
+      queryKey,
+      waiting,
+      since,
+      project.id,
+      itemName,
+      block,
+      locale,
+      onEditing,
+      onReadAgain,
+    ],
   );
 
   const mayApprove = can("review", locale);
@@ -382,7 +431,7 @@ function Waiting({
       label: t("Edit"),
       role: "other",
       shortcut: "e",
-      onAct: () => setEditing(true),
+      onAct: () => onEditing(true),
     },
     {
       id: "review-later",
@@ -404,6 +453,7 @@ function Waiting({
   return (
     <ListDetailPane
       data-slot="review-translation"
+      data-editing={editing || undefined}
       className="@container max-w-5xl"
       toolbar={
         <DecisionBar
@@ -455,10 +505,16 @@ function Waiting({
         />
       }
     >
-      {failure != null && (
-        <ErrorNotice error={failure} title={t("The decision was not recorded")} variant="inline" />
-      )}
-      <ChangePrompts sender={sender} className="space-y-2" />
+      <div ref={answer} className="flex scroll-mt-24 flex-col gap-3 empty:hidden">
+        {failure != null && (
+          <ErrorNotice
+            error={failure}
+            title={t("The decision was not recorded")}
+            variant="inline"
+          />
+        )}
+        <ChangePrompts sender={sender} className="space-y-2" />
+      </div>
       {done && (
         <p role="status" className="text-sm text-success">
           {done}
@@ -495,11 +551,24 @@ function Waiting({
                     className="rounded-md border border-primary/40 bg-card p-2"
                     data-slot="review-editor"
                   >
+                    {since && (
+                      <p
+                        role="status"
+                        data-slot="review-since"
+                        className="mb-2 text-xs text-muted-foreground"
+                      >
+                        {since === "decided"
+                          ? t("This was decided after you opened it. Saving changes it again.")
+                          : t(
+                              "This text changed after you opened it. Save shows you the new text.",
+                            )}
+                      </p>
+                    )}
                     <TargetEditor
                       block={block}
                       locale={locale}
                       onSave={save}
-                      onCancel={() => setEditing(false)}
+                      onCancel={() => onEditing(false)}
                       compact
                     />
                   </div>

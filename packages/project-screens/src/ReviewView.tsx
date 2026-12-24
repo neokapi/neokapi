@@ -106,7 +106,7 @@ export interface ReviewViewProps {
   later?: { count: number; onShow: () => void };
   /** Where the reader goes when nothing waits. */
   emptyAction?: ReactNode;
-  /** Take j, k and the arrows. */
+  /** Take j, k and the arrows, unless the detail holds an open editor (`data-editing`). */
   keyboard?: boolean;
   className?: string;
 }
@@ -147,6 +147,7 @@ export function ReviewView({
     if (nearEnd) more.current?.();
   }, [nearEnd, keys.length]);
 
+  const root = useRef<HTMLDivElement>(null);
   const nav = useListNavigation({ ids: keys, selectedId: selected, onSelect });
   useEffect(() => {
     if (!keyboard) return;
@@ -154,6 +155,8 @@ export function ReviewView({
       // The arrows scroll a pane or move inside a control that has the focus.
       const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
       if (e.key !== "j" && e.key !== "k" && !(arrow && e.target === document.body)) return;
+      // Another item would take the text that is being written.
+      if (root.current?.querySelector("[data-editing]")) return;
       if (isPageKey(e) && nav.handleKey(e)) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
@@ -162,7 +165,6 @@ export function ReviewView({
 
   // A list that opens on an item shows its row. The list itself follows the
   // selection from there.
-  const root = useRef<HTMLDivElement>(null);
   const read = entries !== null;
   useEffect(() => {
     if (!read) return;

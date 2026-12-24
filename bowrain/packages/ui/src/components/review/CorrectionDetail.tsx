@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { DecisionBar, proposalLine, type QueueCorrection } from "@neokapi/project-screens";
+import {
+  DecisionBar,
+  isSubmitKey,
+  proposalLine,
+  type QueueCorrection,
+} from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Input, Label, ListDetailPane } from "@neokapi/ui-primitives";
 import { usePromoteVoiceRule, useRejectVoiceRule, useVoiceProfiles } from "../../hooks/useVoiceApi";
@@ -36,6 +41,7 @@ export function CorrectionDetail({
       { term: c.term, replacement: form.trim(), correction_count: c.corrections },
       decided,
     );
+  const busy = promote.isPending || reject.isPending;
   const failure = promote.error ?? reject.error;
   return (
     <ListDetailPane
@@ -47,7 +53,7 @@ export function CorrectionDetail({
           meta={t("{count, plural, one {Corrected # time} other {Corrected # times}}", {
             count: c.corrections,
           })}
-          busy={promote.isPending || reject.isPending}
+          busy={busy}
           actions={[
             {
               id: "review-keep",
@@ -84,7 +90,7 @@ export function CorrectionDetail({
           value={form}
           translate="no"
           onChange={(e) => setForm(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && keep()}
+          onKeyDown={(e) => isSubmitKey(e) && !busy && keep()}
         />
       </div>
       <Facts>

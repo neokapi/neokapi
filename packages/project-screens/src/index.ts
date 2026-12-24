@@ -63,7 +63,13 @@ export {
   type ReaderScreenProps,
 } from "./screens";
 
-export { DecisionBar, isPageKey, type DecisionAction, type DecisionBarProps } from "./DecisionBar";
+export {
+  DecisionBar,
+  isPageKey,
+  isSubmitKey,
+  type DecisionAction,
+  type DecisionBarProps,
+} from "./DecisionBar";
 export {
   QUEUE_KINDS,
   entryLine,

@@ -151,7 +151,7 @@ function InProject({ entry, scope, waits: _waits, picked: _picked, ws, ...pane }
   if (entry.term) {
     return <TermDetail {...shared} projectId={projectId} stream={stream} item={entry.term.item} />;
   }
-  if (error) {
+  if (error && !project) {
     return (
       <ListDetailPane>
         <ErrorNotice

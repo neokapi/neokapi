@@ -4,7 +4,7 @@
 // before it (page-patterns "Hierarchy"). The bar stays at the top of the pane
 // while the item scrolls beneath it.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent as FieldKeyEvent, type ReactNode } from "react";
 import { Button, ListDetailToolbar, cn } from "@neokapi/ui-primitives";
 
 /** One act of a decision. */
@@ -38,7 +38,18 @@ export function isPageKey(e: KeyboardEvent): boolean {
   return !(e.target instanceof Element && e.target.closest(KEEPS_KEYS));
 }
 
-/** Takes an act when its key is pressed on the page. */
+/**
+ * Whether a key press in a field sends what the field holds: Enter, pressed
+ * once, and not the Enter that ends the composition of a character.
+ */
+export function isSubmitKey(e: FieldKeyEvent): boolean {
+  return e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing;
+}
+
+/**
+ * Takes an act when its key is pressed on the page. A key that is held takes
+ * one: the item after it is drawn at once, and nobody has read it.
+ */
 export function useDecisionKeys(actions: readonly DecisionAction[], enabled = true) {
   // Read through a ref, so the listener is bound once and takes the act of
   // the item on screen now.
@@ -47,7 +58,7 @@ export function useDecisionKeys(actions: readonly DecisionAction[], enabled = tr
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!isPageKey(e)) return;
+      if (e.repeat || !isPageKey(e)) return;
       const act = latest.current.find((a) => a.shortcut === e.key);
       if (!act || act.disabled) return;
       e.preventDefault();
@@ -147,6 +158,8 @@ function DecisionButton({
       title={title}
       aria-describedby={describedBy}
       onClick={onAct}
+      // A held Enter presses a button again, which can be the next item's.
+      onKeyDown={(e) => e.repeat && e.key === "Enter" && e.preventDefault()}
       className={className}
     >
       {label}

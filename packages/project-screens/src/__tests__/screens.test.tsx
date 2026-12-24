@@ -88,7 +88,7 @@ describe("one question of the review queue", () => {
     await screen.findByText("Which spelling should the project use?");
     press("2");
     press("a");
-    expect(decide).toHaveBeenCalledWith(DECIDE_IDS.quickcast, "keep", "Quick cast");
+    expect(decide).toHaveBeenCalledWith(DECIDE_IDS.quickcast, "keep", "Quick cast", undefined);
     expect(onAnswered).not.toHaveBeenCalled();
     press("a");
     expect(decide).toHaveBeenCalledTimes(1);
@@ -106,6 +106,35 @@ describe("one question of the review queue", () => {
     press("r");
     expect(await screen.findByText("The answer was not recorded")).toBeInTheDocument();
     expect(onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("accepts a change to a voice with the revision it showed, and reads it again when refused", async () => {
+    const changed = { ...VOICE_DECISION, voice: { ...VOICE_DECISION.voice!, revision: "r2" } };
+    const decideView = vi
+      .fn()
+      .mockResolvedValueOnce(VOICE_VIEW)
+      .mockResolvedValue({ ...VOICE_VIEW, decisions: [changed] });
+    const decide = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("the question changed, read it again"))
+      .mockResolvedValue({ answer: "keep", kept: 1, dropped: 0, later: 0 });
+    const onAnswered = vi.fn();
+    render(
+      <QuestionScreen
+        port={readOnly({ decide, decideView })}
+        id={VOICE_DECISION.id!}
+        onAnswered={onAnswered}
+        gone="gone"
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /^Accept/ }));
+    const sent = (revision: string) => [VOICE_DECISION.id, "keep", undefined, revision];
+    expect(decide).toHaveBeenLastCalledWith(...sent(VOICE_DECISION.voice!.revision));
+    expect(await screen.findByText("The answer was not recorded")).toBeInTheDocument();
+    await waitFor(() => expect(decideView).toHaveBeenCalledTimes(2));
+    press("a");
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith("keep"));
+    expect(decide).toHaveBeenLastCalledWith(...sent("r2"));
   });
 
   it("stays on the question when a teammate's change to it still waits for a reviewer", async () => {

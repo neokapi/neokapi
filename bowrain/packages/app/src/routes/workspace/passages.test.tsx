@@ -11,7 +11,13 @@ import {
   useNavigate,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { ApiProvider, RestApiAdapter, type ApiAdapter } from "@neokapi/ui";
+import {
+  ApiProvider,
+  RestApiAdapter,
+  WorkspaceProvider,
+  type ApiAdapter,
+  type Workspace,
+} from "@neokapi/ui";
 import { PassageRefused } from "@neokapi/ui-primitives/passage";
 import { QuestionScreen } from "@neokapi/project-screens";
 import {
@@ -22,9 +28,10 @@ import {
 } from "@neokapi/project-screens/fixtures";
 import { passagePage } from "../../passage-link";
 import { passageReader, useStreamPassages } from "./passages";
-import { restScreensPort } from "./project-screens-port";
+import { restScreensPort, useProjectScreensPort } from "./project-screens-port";
 
 const SCOPE = { ws: "acme", projectId: "p1", stream: "main" };
+const WORKSPACE = { id: "w1", slug: "acme", name: "Acme" } as Workspace;
 const [SHOP] = reportedIn("shop").places;
 
 /** A server over the KapiMart fixtures, and every URL it was asked for. */
@@ -75,6 +82,40 @@ describe("passages of a project stream", () => {
     await act(() => client.invalidateQueries({ queryKey: ["project", "acme", "p1"] }));
     await waitFor(() => expect(result.current).not.toBe(first));
     vi.restoreAllMocks();
+  });
+});
+
+describe("the port of a project stream", () => {
+  async function ports(permissions: string[]) {
+    const client = new QueryClient();
+    const getCallerPermissions = vi.fn(async () => ({ permissions, languages: [] }));
+    const api = { getCallerPermissions, listMembers: async () => [] } as unknown as ApiAdapter;
+    const { result } = renderHook(() => useProjectScreensPort({ ...SCOPE }), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>
+          <ApiProvider adapter={api}>
+            <WorkspaceProvider initialWorkspace={WORKSPACE}>{children}</WorkspaceProvider>
+          </ApiProvider>
+        </QueryClientProvider>
+      ),
+    });
+    const before = result.current;
+    await waitFor(() => expect(getCallerPermissions).toHaveBeenCalled());
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    return { before, after: result.current };
+  }
+
+  // A screen reads its data again on another port.
+  it("stays the same when the member may do what was assumed", async () => {
+    const { before, after } = await ports(["view_content", "review", "manage_terms"]);
+    expect(after).toBe(before);
+  });
+
+  it("drops the actions the member turns out not to have", async () => {
+    const { before, after } = await ports(["view_content"]);
+    expect(before.decide).toBeDefined();
+    expect(after.decide).toBeUndefined();
+    expect(after.runChecks).toBeUndefined();
   });
 });
 

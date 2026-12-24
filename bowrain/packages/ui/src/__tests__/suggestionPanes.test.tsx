@@ -52,6 +52,19 @@ describe("a proposed term", () => {
     ]);
   });
 
+  it("is kept once by Enter, and never by the Enter that ends a composition", async () => {
+    const { adapter } = open({}, (a) => {
+      a.decideContextCard = vi.fn(() => new Promise<never>(() => {}));
+    });
+    const wording = await screen.findByRole("textbox", { name: "Wording to keep" });
+    fireEvent.keyDown(wording, { key: "Enter", isComposing: true });
+    expect(adapter.decideContextCard).not.toHaveBeenCalled();
+    fireEvent.keyDown(wording, { key: "Enter" });
+    await waitFor(() => expect(act("keep")).toBeDisabled());
+    fireEvent.keyDown(wording, { key: "Enter" });
+    expect(adapter.decideContextCard).toHaveBeenCalledTimes(1);
+  });
+
   it("offers no Keep to its author, and says who keeps it", async () => {
     open({ actions: ["reject"], keep_refused: "own_work" });
     await waitFor(() => expect(act("keep")).toBeDisabled());
@@ -114,6 +127,17 @@ describe("a word rule from corrections", () => {
       replacement: "apply",
       correction_count: 4,
     });
+  });
+
+  it("is kept once by Enter, and never by the Enter that ends a composition", async () => {
+    const { promote } = open();
+    promote.mockImplementation(() => new Promise<never>(() => {}));
+    const field = screen.getByRole("textbox", { name: "Write instead" });
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(act("keep")).toBeDisabled());
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(promote).toHaveBeenCalledTimes(1);
   });
 
   it("is dropped by its key", async () => {

@@ -43,6 +43,20 @@ describe("the decision bar", () => {
     expect(onApprove).toHaveBeenCalledTimes(1);
   });
 
+  // The next item is drawn as soon as one is decided, and nobody has read it.
+  it("takes one act of a key that is held", () => {
+    const { actions, onApprove } = acts();
+    render(<DecisionBar title="Rename the plans" actions={actions} />);
+    press("a");
+    fireEvent.keyDown(document.body, { key: "a", repeat: true });
+    fireEvent.keyDown(document.body, { key: "a", repeat: true });
+    expect(onApprove).toHaveBeenCalledTimes(1);
+    const button = screen.getByRole("button", { name: /Approve/ });
+    // A browser presses a button again for each repeat that is not prevented.
+    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+  });
+
   it("takes no act that is disabled, nor any while one is recorded", () => {
     const { actions, onApprove, onReject } = acts({ disabled: true, title: "You wrote this" });
     const { rerender } = render(<DecisionBar title="Rename the plans" actions={actions} />);

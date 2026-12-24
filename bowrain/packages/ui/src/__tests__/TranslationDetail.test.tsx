@@ -4,7 +4,7 @@
  * document shows it. A part with nothing to say is left out, and one that could
  * not be read says that.
  */
-import { describe, it, expect, vi } from "vite-plus/test";
+import { describe, it, expect, onTestFinished, vi } from "vite-plus/test";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ContentChangeSet } from "@neokapi/editor";
@@ -47,11 +47,16 @@ async function open({ read, block, issues = [], context, entry: over, prepare }:
     ...paneProps(entry({ ...(read && { place: waitingPlace }), ...over })),
     ...(read && { read: vi.fn(read) }),
   };
-  renderPane(adapter, <TranslationDetail {...props} project={sampleProject} stream="main" />);
+  const { client } = renderPane(
+    adapter,
+    <TranslationDetail {...props} project={sampleProject} stream="main" />,
+  );
   await waitFor(() =>
     expect(document.querySelector("[data-slot='review-verdict']")).not.toBeNull(),
   );
-  return { adapter, ...props };
+  // What the app does when its window gets the focus back.
+  const readAgain = () => client.refetchQueries({ queryKey: ["review-translation"] });
+  return { adapter, readAgain, ...props };
 }
 
 const source = () => document.querySelector<HTMLElement>("[data-slot='review-source']")!;
@@ -176,6 +181,58 @@ describe("correcting a translation", () => {
     await userEvent.click(screen.getByTestId("unified-save"));
     await waitFor(() => expect(target()).toHaveTextContent("Du serveur"));
     expect(onAnswered).not.toHaveBeenCalled();
+  });
+
+  describe("while another member works on it", () => {
+    const editor = () => document.querySelector<HTMLElement>("[data-slot='review-editor']")!;
+    const field = () => editor().querySelector<HTMLElement>("[contenteditable='true'], textarea")!;
+    const since = () => document.querySelector("[data-slot='review-since']");
+
+    async function write() {
+      const opened = await open();
+      await userEvent.click(act("edit"));
+      const typed = field();
+      return { ...opened, typed };
+    }
+
+    it("keeps the editor when it was approved meanwhile, and says so", async () => {
+      const { adapter, readAgain, typed } = await write();
+      vi.spyOn(adapter, "getPendingTranslation").mockResolvedValue(null);
+      await readAgain();
+      await waitFor(() => expect(since()).toHaveTextContent(/decided after you opened it/));
+      expect(field()).toBe(typed);
+      expect(typed).toBeInTheDocument();
+      await userEvent.click(screen.getByTestId("unified-save"));
+      expect(await screen.findByText("It no longer waits.")).toBeInTheDocument();
+      expect(adapter.opsOf("set_content")).toHaveLength(1);
+    });
+
+    it("keeps the editor when it was rewritten meanwhile, and shows both texts on Save", async () => {
+      const { adapter, readAgain, typed } = await write();
+      adapter.editElsewhere("b1", "fr-FR", "Changez votre mot de passe");
+      await readAgain();
+      await waitFor(() => expect(since()).toHaveTextContent(/changed after you opened it/));
+      expect(field()).toBe(typed);
+      const scrolled = vi.fn();
+      Element.prototype.scrollIntoView = scrolled;
+      onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "scrollIntoView"));
+      await userEvent.click(screen.getByTestId("unified-save"));
+      const dialog = await screen.findByTestId("stale-prompt");
+      expect(within(dialog).getByTestId("stale-current")).toHaveTextContent(
+        "Changez votre mot de passe",
+      );
+      expect(field()).toBe(typed);
+      // The question opens above the editor, which can be all that is on screen.
+      expect(scrolled.mock.contexts).toContain(dialog.closest("[class*='scroll-mt']"));
+    });
+
+    it("keeps the editor when the translation cannot be read again", async () => {
+      const { adapter, readAgain, typed } = await write();
+      vi.spyOn(adapter, "getPendingTranslation").mockRejectedValue(new Error("offline"));
+      await readAgain();
+      expect(field()).toBe(typed);
+      expect(screen.queryByText("The translation could not be read")).toBeNull();
+    });
   });
 
   it("keeps the saved wording when that read fails", async () => {

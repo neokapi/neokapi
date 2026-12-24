@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEditorApi } from "./useEditorApi";
 import { useWorkspace } from "../context/WorkspaceContext";
-import type { CreateSourceProposalRequest } from "../types/api";
+import type { CreateSourceProposalRequest, SourceProposal } from "../types/api";
 
 // react-query hooks for back-to-source review (RV-F). The list drives the source
 // owner's review surface; the mutations create and decide proposals, invalidating
@@ -20,6 +20,19 @@ export function useSourceProposals(projectId: string, enabled = true) {
     queryFn: () => api.listSourceProposals(projectId),
     enabled: enabled && !!ws && !!projectId,
     staleTime: 5_000,
+  });
+}
+
+/** The block a proposal is about, whose codes its wordings hold. */
+export function useProposalBlock(projectId: string, proposal?: SourceProposal) {
+  const api = useEditorApi();
+  const { activeWorkspace } = useWorkspace();
+  const ws = activeWorkspace?.slug ?? "";
+  return useQuery({
+    queryKey: [...proposalsKey(ws, projectId), "block", proposal?.id],
+    queryFn: () => api.getBlock(projectId, proposal!.block_id),
+    enabled: !!ws && !!proposal,
+    retry: false,
   });
 }
 

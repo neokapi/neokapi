@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readKapiMart } from "@neokapi/project-screens/fixtures";
 import type { ApiAdapter } from "../api/adapter";
@@ -46,6 +46,18 @@ describe("a change to the terms", () => {
       expect(onAnswered).toHaveBeenCalledWith(expect.objectContaining({ outcome: "moved" })),
     );
     expect(approve).toHaveBeenCalledWith("demo", "cs-1", { comment: "Reads well" });
+  });
+
+  it.each([
+    ["draft", "submit"],
+    ["approved", "apply"],
+  ] as const)("moves on from %s by its button alone, and never by a key", async (status, id) => {
+    const moved = vi.fn();
+    open({ status }, { submitChangeset: moved, mergeChangeset: moved });
+    await screen.findByText("Avoid “store”");
+    fireEvent.keyDown(document.body, { key: "a" });
+    expect(moved).not.toHaveBeenCalled();
+    expect(act(id)).not.toHaveAttribute("aria-keyshortcuts");
   });
 
   it("offers its author to take it back, and never to approve it", async () => {

@@ -1,11 +1,18 @@
 import { t } from "@neokapi/i18n-react/runtime";
+import { FormattedSourceDisplay, sourceRuns } from "@neokapi/editor";
+import type { Run } from "@neokapi/kapi-format";
 import { ListDetailPane, Skeleton, directionAttrs } from "@neokapi/ui-primitives";
 import { PassageAt } from "@neokapi/ui-primitives/passage";
 import { DecisionBar, RecordedBy } from "@neokapi/project-screens";
 import { useUserDisplayNames } from "../../hooks/useMembersApi";
-import { useDecideSourceProposal, useSourceProposals } from "../../hooks/useSourceProposalsApi";
-import { ErrorNotice } from "../../errors";
+import {
+  useDecideSourceProposal,
+  useProposalBlock,
+  useSourceProposals,
+} from "../../hooks/useSourceProposalsApi";
+import { ErrorNotice, parseAppError } from "../../errors";
 import type { ProjectInfo, SourceProposal } from "../../types/api";
+import { proposedSourceRuns } from "../blockAdapter";
 import { DocumentName, Fact, Facts, LanguageName, type EntryDetailProps } from "./entryDetail";
 
 export interface SourceDetailProps extends EntryDetailProps {
@@ -43,6 +50,7 @@ export function SourceDetail({
   const decide = useDecideSourceProposal(project.id);
   const { nameOf } = useUserDisplayNames();
   const p = open?.find((o) => o.id === entry.id);
+  const { data: block, isLoading: readingBlock } = useProposalBlock(project.id, p);
 
   if (error) {
     return (
@@ -55,7 +63,7 @@ export function SourceDetail({
       </ListDetailPane>
     );
   }
-  if (!open) {
+  if (!open || readingBlock) {
     return (
       <ListDetailPane toolbar={<DecisionBar title={entry.line} />}>
         <Skeleton className="h-24" />
@@ -65,6 +73,15 @@ export function SourceDetail({
   if (!p) return <>{gone}</>;
 
   const approval = p.kind === "approve";
+  // The proposal keeps the words it was made on. The codes between them are
+  // the block's, while it still holds those words.
+  const before: Run[] =
+    block?.source === p.original_source ? sourceRuns(block) : [{ text: p.original_source }];
+  const wording = (runs: Run[]) => (
+    <div className={CELL} {...directionAttrs(project.default_source_language)}>
+      <FormattedSourceDisplay runs={runs} locale={project.default_source_language} />
+    </div>
+  );
   const languages = project.target_languages?.length ?? 0;
   const act = (decision: "approve" | "reject") =>
     decide.mutate(
@@ -74,7 +91,18 @@ export function SourceDetail({
         // An approval holds for the wording the reader read.
         sourceRevision: approval ? p.source_revision : undefined,
       },
-      { onSuccess: () => onAnswered({ outcome: "decided" }) },
+      {
+        onSuccess: () => onAnswered({ outcome: "decided" }),
+        onError: async (err) => {
+          if (parseAppError(err).status !== 409) return;
+          // Another member decided it, or wrote the wording it asks for. The
+          // answer says which, and the queue goes on to the next item.
+          const { data: still } = await refetch();
+          if (still && !still.some((o) => o.id === p.id)) {
+            onAnswered({ outcome: "decided", message: parseAppError(err).title });
+          }
+        },
+      },
     );
   return (
     <ListDetailPane
@@ -122,23 +150,17 @@ export function SourceDetail({
       {p.kind === "text-fix" && (
         <div className="grid gap-4 @xl:grid-cols-2">
           {[
-            { name: t("Now"), text: p.original_source },
-            { name: t("Proposed"), text: p.proposed_source },
-          ].map(({ name, text }) => (
+            { name: t("Now"), runs: before },
+            { name: t("Proposed"), runs: proposedSourceRuns(block, p.proposed_source) },
+          ].map(({ name, runs }) => (
             <section key={name} className="flex min-w-0 flex-col gap-1.5">
               <span className="text-xs text-muted-foreground">{name}</span>
-              <div className={CELL} {...directionAttrs(project.default_source_language)}>
-                {text}
-              </div>
+              {wording(runs)}
             </section>
           ))}
         </div>
       )}
-      {approval && !entry.place && (
-        <div className={CELL} {...directionAttrs(project.default_source_language)}>
-          {p.original_source}
-        </div>
-      )}
+      {approval && !entry.place && wording(before)}
       {!approval && languages > 0 && (
         <p id="review-source-reach" className="text-sm font-medium">
           {t(
