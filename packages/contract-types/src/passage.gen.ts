@@ -118,9 +118,17 @@ export const PASSAGE_WHYS: readonly PassageWhy[] = ["no_component", "no_host", "
  * - `proposal`: a wording somebody has proposed and nobody has decided.
  * - `decision`: a recorded decision on an edition.
  * - `change`: a recorded change of an edition's wording.
+ * - `note`: what a person or an agent wrote about the block.
  */
-export type PassageMarkKind = "term" | "finding" | "voice" | "proposal" | "decision" | "change";
-export const PASSAGE_MARK_KINDS: readonly PassageMarkKind[] = ["term", "finding", "voice", "proposal", "decision", "change"];
+export type PassageMarkKind =
+  | "term"
+  | "finding"
+  | "voice"
+  | "proposal"
+  | "decision"
+  | "change"
+  | "note";
+export const PASSAGE_MARK_KINDS: readonly PassageMarkKind[] = ["term", "finding", "voice", "proposal", "decision", "change", "note"];
 
 /**
  * UnreadWhy is why a kind of mark was not read.
@@ -386,7 +394,7 @@ export interface PassageMark {
   kind: PassageMarkKind;
   /**
    * ID opens the thing the mark stands for: the concept of a term, the rule of
-   * a finding, a proposal, a decision or a change.
+   * a finding, a proposal, a decision, a change or a note.
    */
   id: string;
   /**

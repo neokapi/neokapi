@@ -1,6 +1,7 @@
 package passage
 
 import (
+	"net/url"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/change"
@@ -28,7 +29,7 @@ func TestLinkRoundTrip(t *testing.T) {
 		{
 			"exact words of a translation", site,
 			Address{Doc: "docs/guide.md", Block: "u-1a", Edition: model.Variant("nb"), Words: "vær & vind", Occurrence: 2},
-			"https://content.example.com/acme/p/p1/s/main/at/docs/guide.md?block=u-1a&edition=nb&words=v%C3%A6r%20%26%20vind&occurrence=2",
+			"https://content.example.com/acme/p/p1/s/main/at/docs/guide.md?block=u-1a&edition=nb#words=v%C3%A6r%20%26%20vind&occurrence=2",
 		},
 		{
 			"names that need encoding", Site{Server: "http://localhost:8080", Workspace: "acme", Project: "p1", Stream: "feature/x"},
@@ -53,6 +54,17 @@ func TestLinkRoundTrip(t *testing.T) {
 	}
 }
 
+// The words are content. No part of a link a browser sends to a server holds
+// them.
+func TestLinkSendsNoWordsToTheServer(t *testing.T) {
+	at := At("docs/guide.md", "u-1", model.Variant("nb"))
+	at.Words, at.Occurrence = "hemmelig pris", 2
+	u, err := url.Parse(Site{Server: "https://x.example", Workspace: "w", Project: "p1"}.Link(at))
+	require.NoError(t, err)
+	assert.Equal(t, "/w/p/p1/s/main/at/docs/guide.md?block=u-1&edition=nb", u.RequestURI())
+	assert.Contains(t, u.Fragment, "hemmelig pris")
+}
+
 func TestLinkDefaultsAndGaps(t *testing.T) {
 	at := At("a.md", "u-1", model.EditionKey{})
 	assert.Equal(t, "https://x.example/w/p/p1/s/main/at/a.md?block=u-1",
@@ -65,8 +77,9 @@ func TestParseLinkRefuses(t *testing.T) {
 	for _, raw := range []string{
 		"", "docs/guide.md#u-1", "https://x.example/", "https://x.example/w/p/p1/s/main/read/a.md",
 		"https://x.example/w/p/p1/s/main/at/a.md?block=u-1&edition=not%20a%20language",
-		"https://x.example/w/p/p1/s/main/at/a.md?words=hello",
-		"https://x.example/w/p/p1/s/main/at/a.md?block=u-1&words=x&occurrence=two",
+		"https://x.example/w/p/p1/s/main/at/a.md#words=hello",
+		"https://x.example/w/p/p1/s/main/at/a.md?block=u-1#words=x&occurrence=two",
+		"https://x.example/w/p/p1/s/main/at/a.md?block=u-1#words=%zz",
 	} {
 		_, _, err := ParseLink(raw)
 		var refusal *change.Error

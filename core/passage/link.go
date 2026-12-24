@@ -31,7 +31,11 @@ const linkMark = "at"
 // Link is the one link that opens a on s, on the web, on a phone and on a
 // desktop:
 //
-//	<server>/<workspace>/p/<project>/s/<stream>/at/<document>?block=…&edition=…&words=…&occurrence=…
+//	<server>/<workspace>/p/<project>/s/<stream>/at/<document>?block=…&edition=…#words=…&occurrence=…
+//
+// The words are content, so they travel in the fragment, which a browser sends
+// to no server. A page can still read the fragment: a client that opens a link
+// takes it out of the address before it reports the address anywhere.
 //
 // Each part is percent-encoded, and the parts the address does not name are
 // left out. It is empty when s names no server, workspace or project, or a no
@@ -67,6 +71,7 @@ func (s Site) Link(a Address) string {
 	}
 	add("block", a.Block)
 	add("edition", a.EditionText())
+	sep = '#'
 	add("words", a.Words)
 	if a.Occurrence > 0 {
 		add("occurrence", strconv.Itoa(a.Occurrence))
@@ -103,8 +108,12 @@ func ParseLink(raw string) (Site, Address, error) {
 		return refuse("the link names no edition: " + err.Error())
 	}
 	a := At(strings.Join(segments[6:], "/"), q.Get("block"), edition)
-	a.Words = q.Get("words")
-	if n := q.Get("occurrence"); n != "" {
+	exact, err := url.ParseQuery(u.EscapedFragment())
+	if err != nil {
+		return refuse("the link's words do not decode")
+	}
+	a.Words = exact.Get("words")
+	if n := exact.Get("occurrence"); n != "" {
 		if a.Occurrence, err = strconv.Atoi(n); err != nil {
 			return refuse("the link's occurrence is no number")
 		}

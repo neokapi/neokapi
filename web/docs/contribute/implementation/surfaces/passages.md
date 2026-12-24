@@ -16,8 +16,8 @@ Implements [Passages: a place in its document](../../architecture/surfaces/passa
 
 | File | Contents |
 | --- | --- |
-| `address.go` | `Address`, its strict JSON form and `Validate` |
-| `passage.go` | `Request`, `Passage` and the types inside it, with the closed vocabularies: extents, container kinds, roles, rungs, mark kinds and the reasons |
+| `address.go` | `Address`, its JSON form and `Validate` |
+| `passage.go` | `Request` with its strict reading, `Passage` and the types inside it, with the closed vocabularies: extents, container kinds, roles, rungs, mark kinds and the reasons |
 | `link.go` | `Site`, `Site.Link` and `ParseLink` |
 
 `Address` embeds `change.Ref`. Both marshal themselves, and an address with no
@@ -37,7 +37,8 @@ or when the text after it is no edition.
 
 The server part of a link is an origin. Each segment of the document name is
 one path segment, so a link reads like the path it names. A space is written
-as `%20` in the path and in the query.
+as `%20` everywhere in a link. The fragment is encoded as a query is, so one
+parser reads both.
 
 ## The TypeScript contract {#the-typescript-contract}
 

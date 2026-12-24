@@ -61,8 +61,14 @@ surface can copy it into an operation.
   not, and the answer says which. The answer gives their position as a run
   anchor ([the content model](../foundations/content-model.md)).
 - **The parts agree.** Words need a block, an occurrence needs words, and an
-  address always names a document. A reader rejects any other combination, and
-  any field it does not know.
+  address always names a document. A request with any other combination is
+  rejected.
+- **A request is read strictly, and an answer is not.** A request with a field
+  nobody knows is rejected, because a misspelled field would otherwise answer
+  another question than the one asked. A reader of an answer passes over a
+  field it does not know, so an older client reads the answer of a newer
+  server. The reference inside each unit is the change contract's, which stays
+  strict: a new part of a reference is a new version of that contract.
 - **The text form is `doc#block@edition`.** Commands print it and accept it.
   The signs `%`, `#` and `@` are percent-encoded inside a document name or a
   block key. The words travel in the JSON form and in the link.
@@ -77,6 +83,9 @@ A request (`passage.Request`) names an address and an **extent**:
   page is the one around it. Without a block, it is the start of the document.
 
 `marks` limits which kinds of mark are gathered. An empty list asks for none.
+
+The address can hold words from the content. Over HTTP, a request therefore
+travels in the body and never in the URL, which servers and proxies log.
 
 ### The answer {#the-answer}
 
@@ -137,6 +146,7 @@ them in its address and gives their run anchor.
 | `proposal` | a wording somebody proposed and nobody has decided | `state` | the proposal |
 | `decision` | a recorded decision on an edition | `state`, the status it gave | the decision |
 | `change` | a recorded change of an edition's wording | `state`, the status it left | the change |
+| `note` | what a person or an agent wrote about the block | `by`, `at` | the note |
 
 `fails` and `suggested` mean what they mean in a check report. A mark that fails
 breaks the check. One raised by a rule nobody has established is a suggestion
@@ -164,7 +174,7 @@ show a part of one.
 One link opens a place on every device:
 
 ```text
-<server>/<workspace>/p/<project>/s/<stream>/at/<document>?block=…&edition=…&words=…&occurrence=…
+<server>/<workspace>/p/<project>/s/<stream>/at/<document>?block=…&edition=…#words=…&occurrence=…
 ```
 
 `passage.Site.Link` writes it and `passage.ParseLink` reads it. Each part is
@@ -173,6 +183,21 @@ link names the place and no screen, so it stays valid when a screen moves. It
 grants nothing: whoever opens it sees what they may see on that server. A
 project that is not connected to a server has no link, and its surfaces print
 the text form.
+
+**The words are content, so they stay out of every log.** They travel in the
+fragment, the part after `#`, which a browser sends to no server and leaves out
+of the referrer. A script on the page can still read the fragment, and
+analytics and error reporting often send the whole address. So a client that
+opens a link has three duties:
+
+- It reads the words, and takes them out of the address, before it reports an
+  address to anyone.
+- It keeps them on the device across sign-in, and never in a cookie or a URL.
+- It has a test that no analytics event and no error report holds them.
+
+The document, the block key and the edition stay in the address. A block key
+from a catalog is the name its author gave the string, so it can be read there,
+as in every other address of the project.
 
 ### When a place is gone {#when-a-place-is-gone}
 

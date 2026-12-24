@@ -196,5 +196,5 @@
       "why": "not_kept"
     }
   ],
-  "link": "https://content.example.com/acme/p/p1/s/main/at/docs/guide.md?block=u-b2&edition=nb&words=varsel"
+  "link": "https://content.example.com/acme/p/p1/s/main/at/docs/guide.md?block=u-b2&edition=nb#words=varsel"
 }

@@ -1,6 +1,8 @@
 package passage
 
 import (
+	"bytes"
+	"encoding/json"
 	"slices"
 
 	"github.com/neokapi/neokapi/core/change"
@@ -43,6 +45,24 @@ type Request struct {
 	// Limit is the most units a page of the document holds: DefaultLimit when
 	// zero, and never more than MaxLimit.
 	Limit int `json:"limit,omitempty"`
+}
+
+// UnmarshalJSON reads a request strictly. A field nobody knows, in the request
+// or in its address, is an error rather than a part of the question left
+// unanswered, and the parts of the address agree (Address.Validate).
+func (q *Request) UnmarshalJSON(b []byte) error {
+	type plain Request
+	w := struct {
+		*plain
+		Ref strictAddress `json:"ref"`
+	}{plain: (*plain)(q)}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&w); err != nil {
+		return err
+	}
+	q.Ref = Address(w.Ref)
+	return q.Ref.Validate()
 }
 
 // Passage is a stretch of a document around a place, with everything known
@@ -282,6 +302,8 @@ const (
 	MarkDecision MarkKind = "decision"
 	// MarkChange: a recorded change of an edition's wording.
 	MarkChange MarkKind = "change"
+	// MarkNote: what a person or an agent wrote about the block.
+	MarkNote MarkKind = "note"
 )
 
 // MarkKinds returns every kind of mark.
@@ -289,14 +311,14 @@ func MarkKinds() []MarkKind {
 	return slices.Clone(markKinds)
 }
 
-var markKinds = []MarkKind{MarkTerm, MarkFinding, MarkVoice, MarkProposal, MarkDecision, MarkChange}
+var markKinds = []MarkKind{MarkTerm, MarkFinding, MarkVoice, MarkProposal, MarkDecision, MarkChange, MarkNote}
 
 // Mark is one thing recorded about a unit. It carries what a surface draws,
 // and the id that opens the rest.
 type Mark struct {
 	Kind MarkKind `json:"kind"`
 	// ID opens the thing the mark stands for: the concept of a term, the rule
-	// of a finding, a proposal, a decision or a change.
+	// of a finding, a proposal, a decision, a change or a note.
 	ID string `json:"id"`
 	// Ref is what the mark is about: the block and the edition, with the
 	// exact words when the mark sits on some.

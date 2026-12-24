@@ -58,11 +58,27 @@ func (a Address) MarshalJSON() ([]byte, error) {
 	return bytes.TrimRight(buf.Bytes(), "\n"), nil
 }
 
-// UnmarshalJSON reads an address strictly: an unknown field is an error, the
-// edition is parsed with model.ParseEditionKey, and the parts agree (Validate).
+// UnmarshalJSON reads an address and passes over a field it does not know, so
+// an older reader understands the answer of a newer one. A request is held to
+// more (Request.UnmarshalJSON). The edition is parsed with
+// model.ParseEditionKey.
 func (a *Address) UnmarshalJSON(b []byte) error {
+	return a.decode(b, false)
+}
+
+// strictAddress is an Address that refuses a field it does not know.
+type strictAddress Address
+
+// UnmarshalJSON reads the address of a request.
+func (a *strictAddress) UnmarshalJSON(b []byte) error {
+	return (*Address)(a).decode(b, true)
+}
+
+func (a *Address) decode(b []byte, strict bool) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
+	if strict {
+		dec.DisallowUnknownFields()
+	}
 	var w addressWire
 	if err := dec.Decode(&w); err != nil {
 		return err
@@ -71,14 +87,8 @@ func (a *Address) UnmarshalJSON(b []byte) error {
 	if err != nil {
 		return fmt.Errorf("edition: %w", err)
 	}
-	out := Address{
-		Doc: w.Doc, Block: w.Block, Edition: k,
-		Words: w.Words, Occurrence: w.Occurrence,
-	}
-	if err := out.Validate(); err != nil {
-		return err
-	}
-	*a = out
+	*a = At(w.Doc, w.Block, k)
+	a.Words, a.Occurrence = w.Words, w.Occurrence
 	return nil
 }
 

@@ -52,7 +52,9 @@ func TestAddressAndRefShareOneJSON(t *testing.T) {
 	assert.Equal(t, ref, back)
 }
 
-func TestAddressRefuses(t *testing.T) {
+// A request is refused for what it does not say clearly. A misspelled field
+// would otherwise answer another question than the one asked.
+func TestRequestRefusesAnAddress(t *testing.T) {
 	tests := []struct {
 		name, json, says string
 	}{
@@ -65,8 +67,21 @@ func TestAddressRefuses(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var got Address
-			require.ErrorContains(t, json.Unmarshal([]byte(tt.json), &got), tt.says)
+			var got Request
+			require.ErrorContains(t, json.Unmarshal([]byte(`{"ref":`+tt.json+`}`), &got), tt.says)
 		})
 	}
+	var got Request
+	require.ErrorContains(t, json.Unmarshal([]byte(`{"ref":{"doc":"a.md"},"size":"document"}`), &got), "size")
+	require.NoError(t, json.Unmarshal([]byte(`{"ref":{"doc":"a.md","block":"u-1"},"extent":"document","limit":5}`), &got))
+	assert.Equal(t, Request{Ref: At("a.md", "u-1", model.EditionKey{}), Extent: ExtentDocument, Limit: 5}, got)
+}
+
+// An answer from a newer release may say more than this one knows.
+func TestAnswerToleratesAnUnknownField(t *testing.T) {
+	var p Passage
+	require.NoError(t, json.Unmarshal([]byte(`{"schema":"kapi.passage/v1","ref":{"doc":"a.md","block":"u-1","later":true},"later":1,
+		"marks":[{"kind":"note","id":"n1","ref":{"doc":"a.md","block":"u-1","later":true},"title":"Check the price"}]}`), &p))
+	assert.Equal(t, "u-1", p.Ref.Block)
+	assert.Equal(t, MarkNote, p.Marks[0].Kind)
 }
