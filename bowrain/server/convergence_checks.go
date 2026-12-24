@@ -104,8 +104,8 @@ func (c *derivePointChecks) resolve(ctx context.Context, item string, loc model.
 		if !c.termsRead {
 			c.termsRead = true
 			if tb, err := c.s.projectTermsByID(ctx, c.workspace, c.projectID); err == nil && tb != nil {
-				if snap, _, err := c.s.termSnapshots.snapshot(ctx, termSnapshotKey(c.workspace, c.projectID), tb); err == nil {
-					c.terms = snap
+				if snap, err := c.s.termSnapshots.snapshot(ctx, termSnapshotKey(c.workspace, c.projectID), tb); err == nil && snap.terms != nil {
+					c.terms = snap.terms
 				}
 			}
 		}

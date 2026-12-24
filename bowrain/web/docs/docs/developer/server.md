@@ -297,18 +297,26 @@ finding rejects the change set with
 `gate_failed` and the findings, unless a person sends `gate: report`. Only
 deterministic checks run at commit.
 
-The term gate keeps an in-memory snapshot of the workspace's terms, which the
-commit check, the ship-state pass and the review queue share. Every write to
-the terms store gives the workspace's terms a new revision (`tb_revision`, in
-the transaction of the write), and the server keeps one snapshot per workspace
-under the revision it was read at. A call reads the revision first and reads
-the whole terms again only when it changed, so a check costs one query while
-nobody writes the terms, on every replica. The migration that adds
-`tb_revision` gives every workspace that already has terms a first revision.
-A server keeps snapshots for at most 32 workspaces, dropping the one used least
-recently, and drops a workspace's snapshot when its revision reads empty. A
+The term gate keeps an in-memory snapshot of the terms that apply in a project,
+which the commit check, the ship-state pass and the review queue share. Every
+write to the terms store gives the workspace's terms a new revision
+(`tb_revision`, in the transaction of the write), and the server keeps one
+snapshot per project under the revision it was read at. A call reads the
+revision first and reads the whole terms again only when it changed, so a check
+costs one query while nobody writes the terms, on every replica. The migration
+that adds `tb_revision` gives every workspace that already has terms a first
+revision.
+A server drops a project's snapshot when the workspace's revision reads empty. A
 write made outside the store, such as one-off SQL, moves no revision; the next
 write through the store, or a restart, brings the snapshot up to date.
+
+What a server keeps is limited by size: 64 MB of snapshots in all, and 32 MB
+for one project. The snapshot used least recently makes room for another, and
+one that no check has read for ten minutes is dropped. A project whose terms
+need more than 32 MB is checked by all of them, but every check reads them from
+the database. The server then logs one warning with the project and the size.
+As a guide, 3,000 concepts take about 5 MB in four languages and 20 MB in
+twenty.
 
 The writes of a change set, the block history and the change log are written in
 one transaction that holds the blocks' rows, and the revision each operation

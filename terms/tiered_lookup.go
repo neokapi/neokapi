@@ -309,10 +309,12 @@ func declaresFormOf(term termtypes.Term, query string, cased bool) bool {
 
 // LocaleTerm is one term with its owning concept, the unit the shared LookupAll
 // scan consumes. Concept carries at least ProjectID (for the project-priority
-// preference); Term carries at least Text and Validity.
+// preference); Term carries at least Text and Validity. It points at both,
+// because a store that keeps its lists keeps one for each language, and the scan
+// changes neither.
 type LocaleTerm struct {
-	Concept termtypes.Concept
-	Term    termtypes.Term
+	Concept *termtypes.Concept
+	Term    *termtypes.Term
 }
 
 // LookupAllTiered locates eligible terms and their declared forms in sourceText.
@@ -334,7 +336,7 @@ func LookupAllTiered(sourceText string, opts LookupOptions, terms []LocaleTerm) 
 	seen := make(map[matchKey]int)
 
 	for _, entry := range terms {
-		if !opts.includesConcept(entry.Concept.ID) || !matchesDomain(entry.Concept, opts.Domains) || !matchesSource(entry.Concept, opts.SourceFilter) || !MatchesScope(entry.Term.Validity, opts.Scope) {
+		if !opts.includesConcept(entry.Concept.ID) || !matchesDomain(*entry.Concept, opts.Domains) || !matchesSource(*entry.Concept, opts.SourceFilter) || !MatchesScope(entry.Term.Validity, opts.Scope) {
 			continue
 		}
 		surfaces := entry.Term.Surfaces()
@@ -349,8 +351,8 @@ func LookupAllTiered(sourceText string, opts LookupOptions, terms []LocaleTerm) 
 			k := matchKey{text: key, pos: hit[0]}
 
 			m := TermMatch{
-				Concept:   entry.Concept,
-				Term:      entry.Term,
+				Concept:   *entry.Concept,
+				Term:      *entry.Term,
 				Score:     1.0,
 				MatchType: model.MatchStrategyExact,
 				Position:  model.TextRange{Start: hit[0], End: hit[1]},
