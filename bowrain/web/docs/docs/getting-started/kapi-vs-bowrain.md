@@ -56,8 +56,8 @@ what to do if a translation is missing or a name must stay unchanged.
 
 ## Connecting a checkout {#kapi-in-two-roles}
 
-Install the [kapi connector](/server/connectors/kapi) to work with files in
-your checkout. Its `kapi-bowrain` plugin connects the project and transfers
+[Connect the checkout](/connect) to work with files in
+your repository. The `kapi-bowrain` plugin connects the project and transfers
 content. A writer can push new source and pull reviewed results. When the
 files live in a content system, a [server-side connector](/server/connectors)
 can bring them in directly.

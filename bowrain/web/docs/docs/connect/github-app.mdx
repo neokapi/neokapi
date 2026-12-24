@@ -1,0 +1,113 @@
+---
+title: The GitHub App
+sidebar_label: The GitHub App
+sidebar_position: 6
+description: Keep a repository's languages up to date with no pipeline and no command. Bowrain reads each push and keeps one pull request open with the results.
+keywords: [GitHub App, GitLab, no pipeline, pull request, merge request, webhook, self-hosting]
+---
+
+import { SwimlaneDiagram } from "@neokapi/docs-shared";
+
+# The GitHub App
+
+Bowrain can follow a repository with nothing added to it: no workflow file, no
+token to renew and no command to run. It reads each push to the branch you name,
+and keeps **one pull request** open with the languages.
+
+<SwimlaneDiagram
+  actors={[
+    { label: "Repository", sub: "your branch", role: "io" },
+    { label: "Bowrain", sub: "a run", role: "translate" },
+    { label: "Your team", sub: "Review", role: "qa" },
+  ]}
+  messages={[
+    { from: 0, to: 1, label: "someone pushes" },
+    { from: 1, to: 1, label: "read the change, draft, check" },
+    { from: 1, to: 2, label: "what needs a person" },
+    { from: 1, to: 0, label: "one pull request, kept current", detail: "you merge it" },
+  ]}
+  caption="A push reaches Bowrain, a run brings the languages up to date, and one pull request carries the results back."
+/>
+
+Choose [a pipeline](/connect/ci) when you want to decide yourself when the work
+runs, or want a check that can stop a merge. You can use both: the app keeps
+the languages up to date, and a small job checks each pull request.
+
+## Connect a GitHub repository {#connect-a-github-repository}
+
+You need to be an owner of the GitHub account the repository belongs to.
+
+1. [Install the Bowrain app](https://github.com/apps/bowrain-cloud/installations/new)
+   on GitHub, and choose which repositories it may read. GitHub then returns you
+   to **Connect your repositories** in Bowrain.
+2. Choose your workspace, and select **Sign in with GitHub**. This shows that
+   the installation is yours.
+3. Choose a repository, and the project it belongs to. Bowrain suggests which
+   files to read.
+4. Under **On each push**, choose whether a push only imports the changes, or
+   imports them and also starts a run that keeps the pull request current. You
+   can change this later in the project's settings.
+
+An installation belongs to the first workspace that connects it.
+
+## What to expect {#what-to-expect}
+
+- Bowrain never pushes to your branch. It writes to a branch of its own,
+  `bowrain/translations` by default, and you merge the pull request.
+- There is one pull request for each project. A later run updates it, so old
+  ones do not pile up.
+- Nothing is delivered when nothing changed.
+- When some text waits for a person, the pull request says so. Your decision is
+  part of the next delivery.
+- A correction to the original text that you approve in Bowrain is not written
+  back to the repository. Make it in the file as well.
+
+The app also reports on the pull requests your team opens. See
+[Pull request previews](/server/pull-request-previews).
+
+## GitLab {#gitlab}
+
+GitLab has no app. Bowrain uses a project access token with the **api** scope,
+and a webhook you add to the project. The merge request then works the same way.
+An admin sets this up through the connectors API, described on
+[the GitHub and GitLab connector](/server/connectors/github).
+
+GitHub can be connected with a token and a webhook too, on a server that has no
+app of its own.
+
+## Register an app for your own server {#self-hosting-register-the-app}
+
+Bowrain Cloud has its app already. For a server you host, register one under
+**GitHub → Settings → Developer settings → GitHub Apps**.
+
+| Setting | Value |
+| --- | --- |
+| Webhook URL | `$SERVER/api/webhooks/github-app`, with a secret |
+| Events | Push, pull request, installation, installation repositories |
+| Setup URL | `$SERVER/github/setup`, with **Redirect on update** |
+| Callback URL | `$SERVER/github/setup`, and a client secret |
+| Repository permissions | Contents: read and write. Pull requests: read and write. Checks: read and write. Metadata: read |
+| Organization permissions | Members: read. Bowrain uses it to see that the person who connects an organization's installation is an owner |
+
+Without the checks permission, the report on a pull request appears only as a
+comment. Without the installation event, Bowrain does not notice when someone
+removes the app.
+
+Then give the server the app's details:
+
+```bash
+GITHUB_APP_ID=<app id>
+GITHUB_APP_PRIVATE_KEY_FILE=/etc/bowrain/github-app.pem  # or GITHUB_APP_PRIVATE_KEY
+GITHUB_APP_WEBHOOK_SECRET=<webhook secret>
+GITHUB_APP_CLIENT_ID=<client id>
+GITHUB_APP_CLIENT_SECRET=<client secret>
+GITHUB_API_URL=https://<host>/api/v3  # GitHub Enterprise Server only
+```
+
+The worker needs the first three as well. `BOWRAIN_APP_PUBLIC_URL` must be the
+address people open Bowrain at, because GitHub sends them back there.
+
+## Related {#related}
+
+- [The GitHub and GitLab connector](/server/connectors/github): every field, and deliveries from your own CI
+- [How content stays up to date](/server/staying-up-to-date): what a run does

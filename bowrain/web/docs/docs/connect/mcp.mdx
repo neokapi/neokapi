@@ -1,0 +1,69 @@
+---
+title: Connect an agent
+sidebar_label: Connect an agent
+sidebar_position: 8
+description: Give an AI agent your team's rules, in a checkout through kapi or without one through the Bowrain server.
+keywords: [MCP, agent, AI assistant, Claude Code, Cursor, kapi mcp, server MCP endpoint, API token]
+---
+
+import { KapiLink } from "@neokapi/docs-shared";
+
+# Connect an agent
+
+An agent that is connected reads what applies to a page before it writes, checks
+its work, and records what it noticed. What it records is a suggestion, and a
+person decides. [The loop](/the-loop) shows this on one sentence.
+
+| The agent works | Connect it to |
+| --- | --- |
+| In a repository, on files | kapi, on the same machine |
+| Without the files, for example in a chat or a service | The Bowrain server |
+
+## In a repository {#in-a-repository}
+
+`kapi init` sets this up for Claude Code, and for the other coding agents the
+repository already has settings for. The agent then starts `kapi mcp` itself.
+<KapiLink to="/reference/mcp">The kapi MCP server</KapiLink> describes the setup
+for each agent and the tools for reading, checking and editing files.
+
+A connected project adds these tools to the same server:
+
+| Tool | What the agent can do |
+| --- | --- |
+| `project_status` | See what waits to be pushed and pulled |
+| `project_ls` | List the project's files. `dirty: true` lists only the changed ones |
+| `project_push` | Send changes to Bowrain. `dry_run: true` shows them first |
+| `project_pull` | Write the results into the files, for the languages it names |
+| `concept_story` | Read how a term got its status: who changed it, when, and what was said |
+| `experiment_status` | Read a set of suggested term changes and how much text each one reaches |
+
+The agent uses your sign-in, so it can do what you can do. It cannot decide for
+you: a rule it keeps is recorded as a suggestion.
+
+## Without the files {#without-the-files}
+
+The server has an MCP endpoint of its own, at `/mcp/` on the address you open
+Bowrain at. An agent signs in with an
+[API token](/connect/commands#auth):
+
+```json
+{
+  "mcpServers": {
+    "bowrain": {
+      "type": "http",
+      "url": "https://app.bowrain.cloud/mcp/",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+Its tools read a project's content, terms and voice, score a text against the
+voice, suggest a rule, and score a translation before a person reviews it. Each
+tool asks for the permission the same action needs in the browser.
+[The MCP endpoint](/developer/server#mcp-endpoint) lists them.
+
+## Related {#related}
+
+- [Voice and corrections](/server/context-voice): how a correction becomes a rule
+- [Members and roles](/server/members-and-roles): what an agent's token may do

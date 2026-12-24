@@ -64,11 +64,11 @@ per-repository step is to install the app on the repository and bind it to a
 project.
 
 See the [GitHub / GitLab connector](/server/connectors/github) for setup, and
-[The Bowrain GitHub App](/cli/ci/github-app) for the walkthrough.
+[The Bowrain GitHub App](/connect/github-app) for the walkthrough.
 
 ## From a checkout {#from-a-checkout}
 
-Use the [kapi connector](/server/connectors/kapi#setting-it-up) when
+[Connect the checkout with kapi](/connect#set-it-up) when
 the writer needs the result back in a working tree. Connect the checkout
 to the intended workspace and check the languages and files in the recipe.
 Send the source to Bowrain. Use the same [review plan](/reviewing-a-large-project)
@@ -81,5 +81,5 @@ results and inspect the changed files before committing them.
 - [The loop](/the-loop): one sentence, from the first draft to the next
 - [How content stays up to date](/server/staying-up-to-date): what a run does and who starts it
 - [Publish on brand](/server/publish-on-brand): the content route, end to end
-- [Continuous integration](/cli/ci/overview): pipelines and the ship gate
-- [Walkthrough](/walkthroughs/bowrain-getting-started): the developer route on video
+- [Continuous integration](/connect/ci): pipelines and the ship gate
+- [Connect a repository](/connect): every step, with a video

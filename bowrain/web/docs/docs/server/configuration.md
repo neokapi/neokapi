@@ -175,7 +175,7 @@ Set `BOWRAIN_SMTP_HOST` + `BOWRAIN_SMTP_FROM` for an unauthenticated relay
 | `GITHUB_API_URL` | Base URL of the GitHub REST API the app calls. Defaults to `https://api.github.com`; a GitHub Enterprise Server deployment sets `https://<host>/api/v3` |
 
 The worker reads the same variables for app-mode ingest. See
-[The Bowrain GitHub App](/cli/ci/github-app) for registering the app.
+[Register an app for your own server](/connect/github-app#self-hosting-register-the-app).
 
 ### Rate limiting {#rate-limiting}
 

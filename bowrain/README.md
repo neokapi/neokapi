@@ -183,7 +183,7 @@ Most are also reachable from the repo root as `make -C bowrain <target>`.
 
 - **[bowrain docs](https://bowrain.cloud/docs/)** — published Docusaurus site
 - **[bowrain landing](https://bowrain.cloud/)** — marketing/intro site
-- **[Server reference](web/docs/docs/server/)**, **[CLI reference](web/docs/docs/cli/)**, **[Developer reference](web/docs/docs/developer/)**
+- **[Server reference](web/docs/docs/server/)**, **[Connect a repository](web/docs/docs/connect/)**, **[Developer reference](web/docs/docs/developer/)**
 
 ## License
 

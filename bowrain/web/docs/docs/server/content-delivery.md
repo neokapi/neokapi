@@ -126,7 +126,7 @@ fails a build.
 
 A build runs `kapi pull --bundle` in the project's checkout. It reads the
 bundle from the delivery address and writes each translation through the same
-checks and format writers as an ordinary [`kapi pull`](/cli/commands/pull). It
+checks and format writers as an ordinary [`kapi pull`](/connect/push-and-pull#what-a-pull-writes). It
 reads nothing from the server and needs no sign-in.
 
 ```bash
@@ -178,7 +178,7 @@ operator configures; see
 
 ## Related {#related}
 
-- [`kapi pull`](/cli/commands/pull): every source a pull reads, and how it falls back
+- [`kapi pull`](/connect/push-and-pull#what-a-pull-writes): every source a pull reads, and how it falls back
 - [Review](/server/review): ship states, and the approvals a delivery bar can require
 - [How content stays up to date](/server/staying-up-to-date): the runs that bring a stream up to date
 - [Members and roles](/server/members-and-roles): who holds the manage project permission

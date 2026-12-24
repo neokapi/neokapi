@@ -165,8 +165,8 @@ kapi auth login    # the hosted service is the default; --server for self-hosted
 ```
 
 Complete sign-in in the browser that opens. On a machine without a browser,
-[login](/cli/commands/auth#auth-login) offers a code to enter on another
-device. You can now [connect a checkout](/server/connectors/kapi#setting-it-up)
+[login](/connect/commands#auth) offers a code to enter on another
+device. You can now [connect a checkout](/connect#set-it-up)
 to a workspace project.
 
 ### Claiming anonymous projects {#claiming-anonymous-projects}
@@ -174,7 +174,7 @@ to a workspace project.
 If you created an anonymous project on this server, run `kapi auth claim`
 in its checkout after signing in. The saved claim token moves that project
 into your personal workspace. A local project created without `--server`
-has no claim token. [Connect it to a workspace or an existing project](/cli/commands/init#examples).
+has no claim token. [Connect it to a workspace or an existing project](/connect#set-it-up).
 
 ## What's next {#whats-next}
 

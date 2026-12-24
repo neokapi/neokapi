@@ -1,0 +1,125 @@
+---
+title: GitHub Actions
+sidebar_label: GitHub Actions
+sidebar_position: 4
+description: Two workflows for a connected repository, one that brings the languages up to date and opens a pull request, and one that checks a pull request before it merges.
+keywords: [GitHub Actions, setup-kapi, kapi-action, kapi-workflows, pull request, ship gate]
+---
+
+# GitHub Actions
+
+First [make a token](/connect/ci#sign-in-a-runner) and store it as a repository
+secret:
+
+```bash
+gh secret set KAPI_SERVER_TOKEN
+```
+
+## Bring the languages up to date {#bring-the-languages-up-to-date}
+
+This workflow runs after each merge, and opens or updates one pull request with
+the results.
+
+```yaml title=".github/workflows/languages.yml"
+name: Languages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  up:
+    uses: neokapi/kapi-workflows/.github/workflows/up.yml@v1
+    permissions:
+      contents: write
+      pull-requests: write
+    secrets:
+      bowrain-auth-token: ${{ secrets.KAPI_SERVER_TOKEN }}
+```
+
+To run it at a fixed time instead, replace `push` with a `schedule`. For your
+own server, add its address under `with: server:`.
+
+The workflow checks out the last commit only, so it does not send a change to
+`kapi.yaml`, such as a new language. To send those too, use
+[the actions directly](#shape-the-job-yourself), with the full history.
+
+GitHub starts no workflows for a pull request that a workflow's own token
+opened. If your other checks should run on it, pass a token of your own as the
+`deliver-token` secret.
+
+## Check a pull request {#check-a-pull-request}
+
+This job stops a merge that breaks a rule your team keeps in Bowrain, or that
+leaves a language short of the project's bar.
+
+```yaml title=".github/workflows/content-check.yml"
+name: Content check
+
+on: pull_request
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: neokapi/setup-kapi@v1
+        with:
+          auth-token: ${{ secrets.KAPI_SERVER_TOKEN }}
+      - run: kapi pull
+      - run: kapi check --ship
+```
+
+GitHub gives no secrets to a pull request from a fork, so `kapi pull` cannot
+sign in there.
+
+## Shape the job yourself {#shape-the-job-yourself}
+
+The reusable workflow combines two actions. Use them directly when you want
+another delivery, such as a commit to the branch:
+
+```yaml
+steps:
+  - uses: actions/checkout@v7
+    with:
+      fetch-depth: 0
+  - uses: neokapi/setup-kapi@v1
+    with:
+      auth-token: ${{ secrets.KAPI_SERVER_TOKEN }}
+  - uses: neokapi/kapi-action@v1
+    id: up
+  - name: Commit the results
+    if: steps.up.outputs.has-changes == 'true'
+    run: |
+      git config user.name "github-actions[bot]"
+      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      git add -A
+      git commit -m "Update the languages"
+      git push
+```
+
+| Action | What it does |
+| --- | --- |
+| [`setup-kapi`](https://github.com/neokapi/setup-kapi) | Installs kapi and the Bowrain plugin, and signs the job in |
+| [`kapi-action`](https://github.com/neokapi/kapi-action) | Runs `kapi up` and reports what changed. It commits nothing |
+| [`kapi-workflows`](https://github.com/neokapi/kapi-workflows) | The two actions as one line, with the pull request |
+
+Their pages list every input and output. Two of `kapi-action`'s are worth
+knowing:
+
+- `plan: true` with `pr-comment: true` posts what a change would cost as a
+  comment on its pull request, and changes nothing.
+- `outcome` is `converged` when every language is up to date, `parked` when text
+  waits for a person, and `still_running` when the job stopped waiting before
+  the run ended.
+
+By default `setup-kapi` installs the newest stable release. To keep a job on one
+version, set `version` and pin the plugin with it, as in
+`plugins: bowrain@<version>`.
+
+## Related {#related}
+
+- [Continuous integration](/connect/ci): exit codes, and how a runner signs in
+- [The GitHub App](/connect/github-app): the same result with no workflow
+- [Pull request previews](/server/pull-request-previews)

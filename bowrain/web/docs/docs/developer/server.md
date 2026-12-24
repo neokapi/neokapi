@@ -333,7 +333,7 @@ batch revert or a flow run over the project's blocks.
 
 The same routes exist under `/api/v1/projects/:id/sync/:ref/...` for a project
 that has not yet been claimed into a workspace, authenticated by its claim token.
-See [`kapi push`](/cli/commands/push) for the protocol as a client sees it.
+See [`kapi push`](/connect/push-and-pull#what-a-push-sends) for the protocol as a client sees it.
 
 ### Connectors {#connectors}
 

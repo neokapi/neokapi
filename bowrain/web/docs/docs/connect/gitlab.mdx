@@ -1,0 +1,88 @@
+---
+title: GitLab CI
+sidebar_label: GitLab CI
+sidebar_position: 5
+description: Two jobs for a connected repository, one that brings the languages up to date and opens a merge request, and one that checks a merge request before it merges.
+keywords: [GitLab CI, kapi-components, merge request, CI/CD Catalog, ship gate]
+---
+
+# GitLab CI
+
+The jobs on this page run in an image that has kapi and the Bowrain plugin, so
+there is nothing to install. The first one is a component from
+[`kapi-components`](https://gitlab.com/neokapi/kapi-components) in the CI/CD
+Catalog.
+
+Set these under **Settings → CI/CD → Variables**, and mask both tokens:
+
+| Variable | Value |
+| --- | --- |
+| `KAPI_SERVER_TOKEN` | The token [you made for CI](/connect/ci#sign-in-a-runner) |
+| `GITLAB_API_TOKEN` | A project access token with the **api** scope. It pushes the branch, opens the merge request and writes the notes |
+| `KAPI_SERVER_URL` | Only for your own Bowrain server |
+
+## Bring the languages up to date {#bring-the-languages-up-to-date}
+
+```yaml title=".gitlab-ci.yml"
+stages: [build, test, kapi, deploy]
+
+include:
+  - component: gitlab.com/neokapi/kapi-components/up@0.2.0
+    inputs:
+      stage: kapi
+      deliver: mr
+```
+
+The job runs on scheduled pipelines, on pipelines you start, and on pushes to
+the default branch. When a run changed something, it opens a merge request with
+a short report. Text that waits for a person does not fail the job, and what was
+finished is still delivered.
+
+| Input | Effect |
+| --- | --- |
+| `deliver: mr` | Open a merge request |
+| `deliver: commit` | Commit to the pipeline's branch |
+| No `deliver` | Only report what changed, for a job of your own |
+| `fail_on_parked: true` | Fail the job when text waits for a person |
+| `plan: true` | Change nothing, and post what the change would cost as a note on the merge request |
+
+The `stage` you name has to be in the pipeline's `stages:` list. Add the job's
+report files (`kapi.env`, `kapi-up.ndjson` and `kapi-changed-files.txt`) to
+`.gitignore`, or the merge request will contain them.
+
+Later jobs can read the result from `KAPI_OUTCOME` (`converged`, or `parked` when
+text waits for a person), `KAPI_PARKED_LOCALES` and `KAPI_HAS_CHANGES`.
+
+## Check a merge request {#check-a-merge-request}
+
+This job stops a merge that breaks a rule your team keeps in Bowrain, or that
+leaves a language short of the project's bar.
+
+```yaml title=".gitlab-ci.yml"
+content_check:
+  stage: test
+  image:
+    name: ghcr.io/neokapi/kapi:1
+    entrypoint: [""]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - kapi pull
+    - kapi check --ship
+```
+
+The catalog also has a `check` component, which keeps a note on the merge
+request with what it found. It runs the check alone, so it does not read your
+team's rules from Bowrain first.
+
+## Without a pipeline {#without-a-pipeline}
+
+Bowrain can read each push itself and open the merge request, with no job in the
+repository. See
+[GitHub and GitLab without a pipeline](/connect/github-app#gitlab).
+
+## Related {#related}
+
+- [Continuous integration](/connect/ci): exit codes, and how a runner signs in
+- [What push and pull do](/connect/push-and-pull)

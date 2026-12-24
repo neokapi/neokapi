@@ -1,0 +1,101 @@
+---
+title: Continuous integration
+sidebar_label: Continuous integration
+sidebar_position: 3
+description: Run Bowrain from a pipeline. The jobs to add, what each exit code means, how a runner signs in, and how to stop a merge that uses the wrong word.
+keywords: [CI, pipeline, kapi up, kapi check, ship gate, exit codes, KAPI_SERVER_TOKEN, GitHub Actions, GitLab CI]
+---
+
+import { KapiLink } from "@neokapi/docs-shared";
+
+# Continuous integration
+
+A pipeline can do two separate jobs for a connected project. Add either one, or
+both.
+
+| Job | Command | When it fails |
+| --- | --- | --- |
+| **Bring the languages up to date** after a merge or on a schedule | `kapi up` | The work did not happen. Text that waits for a person is not a failure |
+| **Check a pull request** before it merges | `kapi check --ship` | The content does not meet the project's bar |
+
+An ordinary build never fails because a language is behind. Only the check does,
+and only where you add it.
+
+| Your pipeline | Page |
+| --- | --- |
+| GitHub Actions | [GitHub Actions](/connect/github-actions) |
+| GitLab CI | [GitLab CI](/connect/gitlab) |
+| Any runner that takes a container | The `ghcr.io/neokapi/kapi` image has the Bowrain plugin installed. Run the two commands directly |
+| None | [The GitHub App](/connect/github-app). Bowrain reads each push and opens the pull request itself |
+
+<KapiLink to="/kapi/convergence-in-ci">Continuous integration with kapi</KapiLink>
+covers schedules, caches and cost reports. This section covers what a Bowrain
+project changes.
+
+## Sign in a runner {#sign-in-a-runner}
+
+Make a token once, in the connected checkout on your own machine:
+
+```bash
+kapi auth login
+kapi auth token create --name "ci" --expire-days 90
+```
+
+kapi shows the token once. Store it as a secret in your CI system, and give it
+to the job as `KAPI_SERVER_TOKEN`.
+
+| Variable | Set it |
+| --- | --- |
+| `KAPI_SERVER_TOKEN` | Always |
+| `KAPI_SERVER_URL` | For your own server. A token is sent only to the server it is for, which is Bowrain Cloud unless this names another |
+
+`kapi auth token list` and `kapi auth token delete` list and withdraw tokens.
+
+The runs happen on the server, so a job needs no key for an AI provider. A job
+that runs `kapi up --local` does the work itself, and needs one.
+
+## Check the words your team decided on {#check-the-words-your-team-decided-on}
+
+`kapi pull` brings the rules your team keeps in Bowrain to the runner. The check
+then reads them without calling the server again.
+
+```bash
+kapi pull
+kapi check --ship
+```
+
+A page that still says "Login" after your team kept "Sign in" fails the check.
+A rule marked as advisory is reported and does not fail it. To check one
+language, add `--locale fr`.
+
+Because the job pulls first, it always uses the rules as they stand now.
+
+## Exit codes {#exit-codes}
+
+| Command | `0` | Other |
+| --- | --- | --- |
+| `kapi up` | The run finished, or left text waiting for a person, or is still going on the server | `1`: the push, the run or the pull failed |
+| `kapi check --ship` | The content meets the bar | `3`: it does not. `4`: a check could not run. `1`: an error, such as a project that was not found |
+| `kapi pull` | The files are written. It may list translations it held back | `1`: an error |
+| `kapi status` | Always, when the project was found | `1`: an error |
+
+Two options make `kapi up` stricter:
+
+- `--fail-on-incomplete-watch` pulls nothing and fails when the connection ends
+  before the run does.
+- `--fail-on-unwritten` fails when a translation could not be written into its
+  file.
+
+## Changes to the recipe {#changes-to-the-recipe}
+
+A new language in `kapi.yaml` reaches Bowrain with the next push from CI. kapi
+sends the change when the runner can see the commit the server last read the
+recipe from, so check out the full history: `fetch-depth: 0` for
+`actions/checkout`, `GIT_DEPTH: 0` on GitLab. With a shallow clone the push says
+the recipe is behind the server, and leaves it.
+
+## Related {#related}
+
+- [What push and pull do](/connect/push-and-pull)
+- [Pull request previews](/server/pull-request-previews): what a pull request would change, before it merges
+- [How content stays up to date](/server/staying-up-to-date)

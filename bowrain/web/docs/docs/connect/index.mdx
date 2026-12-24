@@ -1,0 +1,181 @@
+---
+title: Connect a repository
+sidebar_label: Connect a repository
+sidebar_position: 1
+slug: /connect
+description: Connect the files in a repository to a Bowrain project, from a checkout or a pipeline with kapi, and choose what is committed and what a push may change.
+keywords: [kapi, repository, checkout, connect, kapi init, kapi.yaml, server, sign in]
+---
+
+import { KapiLink, ThemedVideo } from "@neokapi/docs-shared";
+
+# Connect a repository
+
+A repository can reach a Bowrain project in two ways. Both keep the files where
+they are, and you can use both on the same project.
+
+| Way | Choose it when | What you set up |
+| --- | --- | --- |
+| [The GitHub App or a GitLab token](/connect/github-app) | Nobody wants a command or a pipeline. Bowrain reads each push and keeps one pull request open with the languages | An installation, or a token and a webhook |
+| kapi, in a checkout or a pipeline | You edit the files yourself, want the results in your working tree, or want a check that can stop a merge | The steps on this page |
+
+kapi is a command line tool of its own, and Bowrain is a plugin for it. This
+section covers what a connected project adds. For everything else kapi does, see
+<KapiLink to="/kapi/overview">the kapi documentation</KapiLink>.
+
+<ThemedVideo
+  sources={{
+    light: "/video/bowrain-cli/bowrain-cli-getting-started-light.webm",
+    dark: "/video/bowrain-cli/bowrain-cli-getting-started-dark.webm",
+  }}
+  outdated="wording"
+/>
+
+## Set it up {#set-it-up}
+
+1. **Install** kapi with the Bowrain plugin.
+
+   ```bash
+   brew install neokapi/tap/bowrain-cli
+   ```
+
+   [Installation](/installation#kapi-for-a-repository) has the other
+   platforms.
+
+2. **Sign in.** Your browser opens, and the terminal continues when you are done.
+
+   ```bash
+   kapi auth login
+   ```
+
+3. **Connect the checkout.** Run this in the root of the repository, with your
+   workspace in place of `fernwell`.
+
+   ```bash
+   kapi init --server --workspace fernwell --source-locale en --target-locale fr --target-locale de
+   ```
+
+   To join a project your team already has, add `--project` and its ID. Your
+   existing `kapi.yaml` keeps its collections.
+
+4. **Check `kapi.yaml`.** Read which files its collections include and which
+   languages it names, before you send anything.
+
+5. **Send the files, and bring the languages back.**
+
+   ```bash
+   kapi up
+   ```
+
+From then on, `kapi up` is the one command you need.
+[What push and pull do](/connect/push-and-pull) describes each half of it.
+
+### On your own server {#on-your-own-server}
+
+Name the server when you sign in and when you connect. Both default to Bowrain
+Cloud.
+
+```bash
+kapi auth login --server https://bowrain.example.com
+kapi init --server https://bowrain.example.com --workspace fernwell
+```
+
+### Without an account {#without-an-account}
+
+`kapi init --server --anonymous` creates a project on the server and prints a
+claim link. Keep the link private. When you want to share the project, sign in
+to that server and run `kapi auth claim` in the checkout. The project moves to
+your personal workspace.
+
+A project you created without `--server` is local and has no link. Connect it
+with step 3.
+
+## What the recipe records {#what-the-recipe-records}
+
+`kapi.yaml` is the recipe. Connecting adds two entries to it:
+
+```yaml title="kapi.yaml"
+requires:
+  bowrain: "*"
+server:
+  url: https://app.bowrain.cloud/fernwell/abc123
+```
+
+| Key | What it does |
+| --- | --- |
+| `requires.bowrain` | A kapi without the plugin stops with a message, instead of ignoring the connection |
+| `server.url` | The server, the workspace and the project |
+| `server.stream` | The stream to work in. By default the branch you are on, or the branch a pipeline runs for |
+| `server.converge` | When the server starts a run: `on-push` (the default) or `manual` |
+| `automations` | [Local rules](#local-rules) that run before or after a push or a pull |
+| `assets` | Whether images are sent (`enabled`), up to what size (`max_size`), and which are left out (`exclude`) |
+
+Collections, languages, gates and flows are kapi's own keys, described in
+<KapiLink to="/reference/project-file">the project file reference</KapiLink>.
+
+## What to commit {#what-to-commit}
+
+| Commit | Keep out of git |
+| --- | --- |
+| `kapi.yaml` | Your sign-in and any claim link |
+| The files kapi writes for coding agents: `.kapi/rules.md`, `.claude/rules/`, the skill, the MCP entry, and the lines in `AGENTS.md` and `CLAUDE.md` | The checkout's own state. kapi keeps it outside the repository, where `kapi state path` prints |
+| The languages' files, when your build reads them from the repository | |
+
+The project's terms, voice profiles and decisions are stored in Bowrain, where
+every checkout and every teammate reads the same ones. In the browser,
+[Rules](/server/project-overview) shows them.
+
+## Settings a push carries {#settings-a-push-carries}
+
+Three settings in the recipe control what the server does with the project. A
+push sends them, and the server applies them when you push to the project's
+default stream, which is `main` unless the project records another.
+
+| Setting | From strict to loose |
+| --- | --- |
+| `defaults.translate_after` | `established`, `written`, `none` |
+| `server.converge` | `manual`, `on-push` |
+| `term_rules` on flow steps and tools | Rules added, rules removed or changed |
+
+Anyone who may push can make a setting stricter. Only a workspace owner or admin
+can make one looser. For anyone else the server keeps its value, and the push
+says so:
+
+```text
+Server setting translate_after stays established: the recipe asks for none, which allows more than the project does. A workspace owner or admin (manage_project) applies it by pushing the recipe.
+```
+
+The audit log records each change with the person who pushed it.
+
+## Local rules {#local-rules}
+
+An automation runs on your machine before or after a push or a pull. This one
+runs the checks in a flow named `qa` before each push, and a finding stops the
+push. Without `fail_on_error`, the findings are only printed.
+
+```yaml title="kapi.yaml"
+automations:
+  - name: check-before-push
+    trigger: pre-push
+    actions:
+      - type: run_flow
+        config:
+          flow: qa
+          fail_on_error: true
+```
+
+| Key | Values |
+| --- | --- |
+| `trigger` | `pre-push`, `post-push`, `pre-pull`, `post-pull` |
+| `actions` | `run_flow`, `pull`, `push` |
+| `enabled` | `true` (the default) or `false` |
+
+`kapi up` runs the `pre-push` and `post-pull` rules. Rules that run on the
+server are under [Automation](/server/automation).
+
+## Next {#next}
+
+- [What push and pull do](/connect/push-and-pull)
+- [Continuous integration](/connect/ci): the same work in a pipeline, and a check that can stop a merge
+- [Connect an agent](/connect/mcp)
+- [Commands](/connect/commands)

@@ -50,11 +50,11 @@ in env.
 | kapi shell recordings (`kapi-checks-guardrail`, `toolbox-explainer`) | checks / toolbox pages | harness demos `05`,`09` (scripted shell) | `web/static/video/kapi/` |
 | kapi checks over prose (`monolingual-governance`) | `kapi/recipes/keep-source-on-brand.mdx` | harness demo `s0-northsea-checks` (scripted shell, seeded from `samples/northsea`) | `web/static/video/kapi/` |
 | Kapi Desktop tour (`kapi-desktop-*`) | `kapi/desktop/overview.mdx`, `kapi/desktop/tour.mdx` | harness desktop demos `kapi-desktop-{context,projects,flows,config,review}` | `web/static/video/kapi/` |
-| bowrain CLI videos (`/video/bowrain-cli/bowrain-cli-*`) | bowrain walkthroughs | harness demos `bowrain-cli-getting-started`, `bowrain-cli-auth-and-workspaces` (need a server) | `bowrain/web/docs/static/video/bowrain-cli/` |
+| bowrain CLI videos (`/video/bowrain-cli/bowrain-cli-*`) | `connect/index.mdx`, `server/staying-up-to-date.mdx` | harness demos `bowrain-cli-getting-started`, `bowrain-cli-auth-and-workspaces` (need a server) | `bowrain/web/docs/static/video/bowrain-cli/` |
 | bowrain web framed videos (`/video/bowrain-web/bowrain-web-*`) | `server/web-overview.mdx` | harness demos `bowrain-web-{editor,governance,review,correction-loop,collaboration}` (need a server) | `bowrain/web/docs/static/video/bowrain-web/` |
 | bowrain desktop framed videos (`/video/bowrain-desktop/bowrain-desktop-*`) | `server/desktop-app.mdx` | harness demos `bowrain-desktop-{dashboard,automations}` | `bowrain/web/docs/static/video/bowrain-desktop/` |
 | bowrain walkthrough scenes (`bowrain/web/docs/scenes/<id>/0N-*.webm`) | bowrain walkthroughs | committed recordings; no recorder is checked in, so a change means re-recording by hand and committing the file | `bowrain/web/docs/scenes/<id>/` |
-| bowrain web screenshots (`/img/web-app/{light,dark}/*.png`) | `server/web-overview.mdx`, `walkthroughs/bowrain-automation.mdx` | `make docs-screenshots` (`harness/scripts/shoot-docs-screens.ts bowrain`, from the seeded stack) | `bowrain/web/docs/static/img/web-app/` |
+| bowrain web screenshots (`/img/web-app/{light,dark}/*.png`) | `server/web-overview.mdx` | `make docs-screenshots` (`harness/scripts/shoot-docs-screens.ts bowrain`, from the seeded stack) | `bowrain/web/docs/static/img/web-app/` |
 | Kapi Desktop screenshots (`/img/desktop/{light,dark}/*.png`) | `kapi/desktop/` pages | `make docs-screenshots` (`harness/scripts/shoot-docs-screens.ts desktop`, from the Kapi Storybook build) | `web/static/img/desktop/` |
 | bowrain desktop screenshots (`/img/bowrain/{light,dark}/*.png`) | `server/desktop-app.mdx` | same: no producer is checked in | `bowrain/web/docs/static/img/bowrain/` |
 
