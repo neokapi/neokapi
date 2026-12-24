@@ -777,6 +777,17 @@ func TestTallyDecisionBasis_RejectionOwesADraft(t *testing.T) {
 	assert.Zero(t, got.RejectedOwed, "rejected as often as drafts are made of it")
 	assert.Equal(t, 2, got.Rejected)
 	assert.Equal(t, 1, got.RejectedForPerson)
+
+	// The record of "bare" names no wording. It rejects the translation there
+	// is as long as nobody has written one since.
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
+		blockWithTarget("bare", "Sign out", "Logg ut", model.TargetStatusDraft),
+	}))
+	assert.Equal(t, 2, tally().Rejected, "it was written after the rejection")
+	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
+		{ItemName: "en.json", Unit: "bare", Variant: "nb"},
+	}))
+	assert.Equal(t, 3, tally().Rejected)
 }
 
 // TestUnitDecisions_RevisionPairingRoundTrips: a decision carries the revision

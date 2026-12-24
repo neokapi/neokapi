@@ -344,6 +344,11 @@ often or because the last draft gave the rejected wording once more. Locally,
 person settles. SQL cannot compute the revision of a translation, so
 the store reads the rejected ones and compares them in Go.
 
+A rejection from before records had a revision names no wording. On the server
+it holds the translation back until the ledger row has a draft mark for the
+current source, which every new wording leaves (`platstore.RejectsTranslation`).
+The ship state and a delivery both ask that function.
+
 **A decided block is redrafted once per source change.** A redraft cannot make
 a decision. So a stale decision stays stale until a person reviews it again. A
 loop that read only the decision would draft the block again on every pass. So

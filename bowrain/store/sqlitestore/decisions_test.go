@@ -644,6 +644,17 @@ func TestTallyDecisionBasis_RejectionOwesADraft_SQLite(t *testing.T) {
 	assert.Zero(t, got.RejectedOwed, "rejected as often as drafts are made of it")
 	assert.Equal(t, 1, got.Rejected)
 	assert.Equal(t, 1, got.RejectedForPerson)
+
+	// The record of "bare" names no wording. It rejects the translation there
+	// is as long as nobody has written one since.
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
+		block("bare", "Sign out", "Logg ut"),
+	}))
+	assert.Equal(t, 1, tally().Rejected, "it was written after the rejection")
+	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
+		{ItemName: "en.json", Unit: "bare", Variant: "nb"},
+	}))
+	assert.Equal(t, 2, tally().Rejected)
 }
 
 // TestUnitDecisions_RevisionPairingRoundTrips_SQLite: the revision pairing a

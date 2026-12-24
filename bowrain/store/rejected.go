@@ -77,17 +77,18 @@ func (s *PostgresStore) RejectedAwaitingDraft(ctx context.Context, projectID, st
 
 // TallyRejected adds the rejected translations of rows to tallies
 // (platstore.AddRejected) and closes rows. A row is a rejection: its item, its
-// variant, the revision of the wording it rejects, whether no pass drafts the
-// unit again, and the target_json of the translation now, or NULL for none.
-// The tables hold no revision of a translation, so the wording is compared
-// here, by the rule a delivery goes by (venue.RejectsWording).
+// variant, the revision of the wording it rejects, whether the unit has a
+// current draft mark, whether no pass drafts it again, and the target_json of
+// the translation now, or NULL for none. The tables hold no revision of a
+// translation, so the wording is compared here, by the rule a delivery goes by
+// (platstore.RejectsTranslation).
 func TallyRejected(tallies []platstore.DecisionBasisTally, rows *sql.Rows) ([]platstore.DecisionBasisTally, error) {
 	defer rows.Close()
 	for rows.Next() {
 		d := venue.UnitDecision{ReviewState: venue.ReviewStateRejected}
-		var forPerson bool
+		var written, forPerson bool
 		var target []byte
-		if err := rows.Scan(&d.ItemName, &d.Variant, &d.Revision, &forPerson, &target); err != nil {
+		if err := rows.Scan(&d.ItemName, &d.Variant, &d.Revision, &written, &forPerson, &target); err != nil {
 			return nil, fmt.Errorf("scan a rejected translation: %w", err)
 		}
 		key, err := model.ParseEditionKey(d.Variant)
@@ -98,7 +99,7 @@ func TallyRejected(tallies []platstore.DecisionBasisTally, rows *sql.Rows) ([]pl
 		if err != nil {
 			return nil, fmt.Errorf("read a rejected translation of %s into %s: %w", d.ItemName, d.Variant, err)
 		}
-		if venue.RejectsWording(d, key, now.Runs) {
+		if platstore.RejectsTranslation(d, key, now.Runs, written) {
 			tallies = platstore.AddRejected(tallies, d.ItemName, d.Variant, forPerson)
 		}
 	}

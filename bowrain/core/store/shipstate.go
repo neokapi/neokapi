@@ -71,7 +71,7 @@ type ShipStateInputs struct {
 // would ship a translation on the strength of a machine's opinion over a
 // person's (#2564). It clears when somebody or the loop writes another wording,
 // or a person approves this one. A delivery leaves out the same translations
-// (venue.RejectsWording).
+// (RejectsTranslation).
 func DeriveShipState(in ShipStateInputs) ShipState {
 	state, _ := EvaluateShipState(in)
 	return state

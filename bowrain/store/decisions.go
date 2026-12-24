@@ -769,7 +769,7 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 // rejected.
 func tallyRejected(ctx context.Context, tx *sql.Tx, projectID, stream string, tallies []platstore.DecisionBasisTally) ([]platstore.DecisionBasisTally, error) {
 	rows, err := tx.QueryContext(ctx,
-		`SELECT d.item_name, d.variant, d.revision,
+		`SELECT d.item_name, d.variant, d.revision, `+pgDraftCurrent+`,
 			NOT `+pgBasisStale+` AND (`+pgDraftCurrent+` OR `+pgRejectionHeld+`),
 			(SELECT t.target_json::text FROM translations t
 				WHERE t.project_id = $1 AND t.stream = $2 AND t.block_id = b.id AND t.locale = d.variant)
