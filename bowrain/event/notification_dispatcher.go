@@ -1,6 +1,7 @@
 package event
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"strconv"
@@ -34,23 +35,19 @@ type TaskAssignmentEmailer interface {
 	SendTaskAssigned(ctx context.Context, userID string, task *bstore.Task, workspaceSlug string) error
 }
 
-// WorkspaceSlugResolver maps a workspace id to its slug.
-//
-// The two are not interchangeable: tasks are keyed
-// by workspace id, notification preferences by slug (that is what the
-// preferences API writes). A preference check that passed a task's WorkspaceID
-// straight through would match no stored row and silently read as "default".
+// WorkspaceSlugResolver maps a workspace id to the slug its pages are under.
 type WorkspaceSlugResolver func(ctx context.Context, workspaceID string) (string, error)
 
 // ProjectRef is what a notification says about the project it concerns: the
 // name a person knows it by, and the workspace its pages are under.
 type ProjectRef struct {
 	Name          string
+	WorkspaceID   string
 	WorkspaceSlug string
 }
 
-// ProjectResolver reads the project an event names. Few events carry the
-// workspace slug, and a link and a preference both need it.
+// ProjectResolver reads the project an event names, and where its workspace is
+// now.
 type ProjectResolver func(ctx context.Context, projectID string) (ProjectRef, error)
 
 // NotificationDispatcher bridges events to user-targeted notifications
@@ -120,8 +117,8 @@ func (d *NotificationDispatcher) SetProjectResolver(fn ProjectResolver) {
 // projectOf reads the project a notification concerns. A read that fails is
 // logged and leaves the notification without a name and a link: it is still
 // worth sending.
-func (d *NotificationDispatcher) projectOf(ctx context.Context, projectID, slug string) ProjectRef {
-	ref := ProjectRef{WorkspaceSlug: slug}
+func (d *NotificationDispatcher) projectOf(ctx context.Context, projectID string, event ProjectRef) ProjectRef {
+	ref := event
 	if d.projectFn == nil || projectID == "" {
 		return ref
 	}
@@ -131,9 +128,8 @@ func (d *NotificationDispatcher) projectOf(ctx context.Context, projectID, slug 
 			"project", projectID, "error", err)
 		return ref
 	}
-	if p.WorkspaceSlug == "" {
-		p.WorkspaceSlug = slug
-	}
+	p.WorkspaceID = cmp.Or(p.WorkspaceID, event.WorkspaceID)
+	p.WorkspaceSlug = cmp.Or(p.WorkspaceSlug, event.WorkspaceSlug)
 	return p
 }
 
@@ -200,7 +196,9 @@ func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	project := d.projectOf(ctx, ev.ProjectID, ev.Data["workspace_slug"])
+	project := d.projectOf(ctx, ev.ProjectID, ProjectRef{
+		WorkspaceID: cmp.Or(ev.WorkspaceID, ev.Data["workspace_id"]), WorkspaceSlug: ev.Data["workspace_slug"],
+	})
 	n.LinkURL = eventLink(ev, project.WorkspaceSlug)
 	if project.Name != "" {
 		n.Body = project.Name + ": " + n.Body
@@ -225,7 +223,7 @@ func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 
 		// Check preferences if preference store is available.
 		if d.prefStore != nil && notification.Category != "" {
-			pref, err := d.prefStore.Get(ctx, userID, project.WorkspaceSlug, bstore.NotificationCategory(notification.Category))
+			pref, err := d.prefStore.Get(ctx, userID, project.WorkspaceID, bstore.NotificationCategory(notification.Category))
 			if err == nil && !pref.Web {
 				continue // User opted out of web notifications for this category.
 			}
@@ -243,7 +241,7 @@ func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 
 		// Send immediate email for high-priority notifications.
 		if notification.Priority == "high" {
-			d.mailImmediate(ctx, project.WorkspaceSlug, &notification)
+			d.mailImmediate(ctx, project.WorkspaceID, project.WorkspaceSlug, &notification)
 		}
 	}
 	return failed
@@ -435,13 +433,13 @@ func (d *NotificationDispatcher) DispatchDeadlineApproaching(ctx context.Context
 	}
 
 	// Deadline notifications are always high-priority, send immediate email.
-	d.mailImmediate(ctx, d.taskWorkspace(ctx, task), n)
+	d.mailImmediate(ctx, task.WorkspaceID, d.taskWorkspace(ctx, task), n)
 }
 
 // mailImmediate emails a notification to the person it is for, unless they
 // turned the emails of its category off in the workspace.
-func (d *NotificationDispatcher) mailImmediate(ctx context.Context, slug string, n *bstore.Notification) {
-	if d.mailer == nil || !d.prefStore.WantsEmail(ctx, n.UserID, slug, bstore.NotificationCategory(n.Category)) {
+func (d *NotificationDispatcher) mailImmediate(ctx context.Context, workspaceID, slug string, n *bstore.Notification) {
+	if d.mailer == nil || !d.prefStore.WantsEmail(ctx, n.UserID, workspaceID, bstore.NotificationCategory(n.Category)) {
 		return
 	}
 	if err := d.mailer.SendImmediate(ctx, n.UserID, slug, n); err != nil {
@@ -517,7 +515,7 @@ func (d *NotificationDispatcher) mailTaskAssignment(ctx context.Context, task *b
 	if slug == "" {
 		return
 	}
-	if !d.prefStore.WantsEmail(ctx, task.AssigneeID, slug, bstore.CategoryTask) {
+	if !d.prefStore.WantsEmail(ctx, task.AssigneeID, task.WorkspaceID, bstore.CategoryTask) {
 		return
 	}
 	if err := d.taskMailer.SendTaskAssigned(ctx, task.AssigneeID, task, slug); err != nil {
@@ -565,7 +563,7 @@ func (d *NotificationDispatcher) DispatchToProject(ctx context.Context, projectI
 	}
 
 	if prototype.LinkURL == "" {
-		prototype.LinkURL = applink.Project(d.projectOf(ctx, projectID, "").WorkspaceSlug, projectID, "")
+		prototype.LinkURL = applink.Project(d.projectOf(ctx, projectID, ProjectRef{}).WorkspaceSlug, projectID, "")
 	}
 	d.DispatchToUsers(ctx, userIDs, prototype)
 }
@@ -634,7 +632,7 @@ func qualityGateFailText(data map[string]string) (title, body string) {
 	case gate == "stale":
 		body = blocks("holds", "hold") + " a decision on source that has changed."
 	case gate == "rejected":
-		body = blocks("was rejected and waits", "were rejected and wait") + " for a new draft."
+		body = blocks("was rejected and has", "were rejected and have") + " no new translation yet."
 	default:
 		body = language + " does not meet the " + gate + " gate."
 	}

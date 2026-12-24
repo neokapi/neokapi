@@ -2,15 +2,20 @@ package jobs
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/neokapi/neokapi/bowrain/storekey"
 )
 
 // UsageQuery selects the AI usage a report covers: a time range, optionally
 // one workspace, bucketed by day or hour and split by one dimension.
 type UsageQuery struct {
 	From, To time.Time
-	// Workspace narrows to one workspace slug; empty covers every workspace.
+	// Workspace narrows to the workspace with this address (slug); empty
+	// covers every workspace.
 	Workspace string
 	// Bucket is "day" or "hour".
 	Bucket string
@@ -116,8 +121,12 @@ func (s *QuotaStoreDB) UsageReport(ctx context.Context, q UsageQuery) (*UsageRep
 	}
 	out := &UsageReport{From: q.From, To: q.To, Bucket: q.Bucket, Split: q.Split,
 		Series: []UsagePoint{}, Jobs: []JobUsage{}, Quotas: []WorkspaceQuota{}}
+	stored, err := s.storedNameAt(ctx, q.Workspace)
+	if err != nil {
+		return nil, err
+	}
 
-	// $3 is the workspace or ''; the planner keeps the index on created_at
+	// $3 is the workspace's key or ''; the planner keeps the index on created_at
 	// or on (workspace_slug, created_at), and the range bounds both.
 	where := `created_at >= $1 AND created_at < $2 AND ($3 = '' OR workspace_slug = $3)`
 	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
@@ -125,7 +134,7 @@ func (s *QuotaStoreDB) UsageReport(ctx context.Context, q UsageQuery) (*UsageRep
 			COUNT(*), COALESCE(SUM(prompt_tokens), 0), COALESCE(SUM(output_tokens), 0), COALESCE(SUM(total_tokens), 0)
 		FROM ai_usage WHERE %s
 		GROUP BY 1, 2 ORDER BY 1, 2 LIMIT %d`, q.Bucket, col, where, maxSeriesRows+1),
-		q.From, q.To, q.Workspace)
+		q.From, q.To, stored)
 	if err != nil {
 		return nil, fmt.Errorf("usage series: %w", err)
 	}
@@ -156,7 +165,7 @@ func (s *QuotaStoreDB) UsageReport(ctx context.Context, q UsageQuery) (*UsageRep
 		FROM ai_usage WHERE `+where+`
 		GROUP BY job_id, operation, project_id, workspace_slug
 		ORDER BY SUM(total_tokens) DESC, job_id LIMIT $4`,
-		q.From, q.To, q.Workspace, q.TopJobs)
+		q.From, q.To, stored, q.TopJobs)
 	if err != nil {
 		return nil, fmt.Errorf("usage by job: %w", err)
 	}
@@ -182,7 +191,7 @@ func (s *QuotaStoreDB) UsageReport(ctx context.Context, q UsageQuery) (*UsageRep
 		      GROUP BY workspace_slug) u
 		LEFT JOIN ai_quotas q ON q.workspace_slug = u.workspace_slug
 		ORDER BY u.used DESC, u.workspace_slug LIMIT $4`,
-		monthStart, q.Workspace, DefaultMonthlyQuota, maxQuotaRows)
+		monthStart, stored, DefaultMonthlyQuota, maxQuotaRows)
 	if err != nil {
 		return nil, fmt.Errorf("usage against quota: %w", err)
 	}
@@ -197,5 +206,50 @@ func (s *QuotaStoreDB) UsageReport(ctx context.Context, q UsageQuery) (*UsageRep
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("usage against quota: %w", err)
 	}
-	return out, nil
+	return out, s.nameWorkspaces(ctx, out)
+}
+
+// storedNameAt is the name that usage rows hold for the workspace at an
+// address. An address no workspace has is returned as it is: a workspace since
+// deleted may have left rows under it.
+func (s *QuotaStoreDB) storedNameAt(ctx context.Context, slug string) (string, error) {
+	if slug == "" {
+		return "", nil
+	}
+	var workspaceID string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE slug = $1`, slug).Scan(&workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return slug, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("usage of one workspace: %w", err)
+	}
+	return s.key(ctx, workspaceID)
+}
+
+// nameWorkspaces puts the address each workspace has at present in the place of
+// the name its rows are stored under.
+func (s *QuotaStoreDB) nameWorkspaces(ctx context.Context, r *UsageReport) error {
+	stored := make([]string, 0, len(r.Jobs)+len(r.Quotas))
+	for _, j := range r.Jobs {
+		stored = append(stored, j.Workspace)
+	}
+	for _, q := range r.Quotas {
+		stored = append(stored, q.Workspace)
+	}
+	owners, err := storekey.Owners(ctx, s.db, stored)
+	if err != nil {
+		return err
+	}
+	for i := range r.Jobs {
+		if o, ok := owners[r.Jobs[i].Workspace]; ok {
+			r.Jobs[i].Workspace = o.Slug
+		}
+	}
+	for i := range r.Quotas {
+		if o, ok := owners[r.Quotas[i].Workspace]; ok {
+			r.Quotas[i].Workspace = o.Slug
+		}
+	}
+	return nil
 }

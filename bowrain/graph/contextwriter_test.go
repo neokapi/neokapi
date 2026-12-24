@@ -13,6 +13,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	bterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/contextgraph"
@@ -39,7 +40,7 @@ func newWriterFixture(t *testing.T) *writerFixture {
 	db := pgtest.NewTestDB(t)
 	cs, err := bstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
-	tb, err := bterms.NewPostgresStoreFromDB(db, writerWorkspace)
+	tb, err := bterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, writerWorkspace))
 	require.NoError(t, err)
 	pool := db.Pool()
 	require.NotNil(t, pool)

@@ -197,13 +197,13 @@ func (r *termsGraphRefresher) flush(ctx context.Context) {
 		if r.s.AuthStore == nil {
 			break
 		}
-		ws, err := r.s.AuthStore.GetWorkspaceBySlug(ctx, slug)
-		if err != nil || ws == nil {
+		wsID, err := r.s.workspaceAt(ctx, slug)
+		if err != nil || wsID == "" {
 			slog.Warn("context graph: terms change names no workspace", "workspace", slug, "error", err)
 			continue
 		}
-		workspaces[ws.ID] = slug
-		concepts[ws.ID] = nil
+		workspaces[wsID] = slug
+		concepts[wsID] = nil
 	}
 	for _, wsID := range slices.Sorted(maps.Keys(workspaces)) {
 		if ctx.Err() != nil {
@@ -220,7 +220,7 @@ func (r *termsGraphRefresher) flush(ctx context.Context) {
 			}
 			// The default stream: the one a push lands on unless it names
 			// another, and the one navigation reads by default.
-			r.s.materializeContextGraph(ctx, r.g, proj, pushedStream("", proj), workspaces[wsID])
+			r.s.materializeContextGraph(ctx, r.g, proj, pushedStream("", proj))
 		}
 		r.s.publishTermsChanged(wsID, workspaces[wsID], concepts[wsID])
 	}

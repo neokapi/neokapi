@@ -12,10 +12,10 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 )
 
-// Usage is read by workspace id. Workspace "ws-a" has the slug "ws-b", which
-// is also workspace "ws-b"'s id; each workspace reads its own usage only. A
-// legacy row recorded with no workspace id is read by the slug its workspace
-// holds, resolved from the id.
+// Usage is recorded and read by workspace id. Workspace "ws-a" has the slug
+// "ws-b", which is also workspace "ws-b"'s id; each workspace reads its own
+// usage only. A row recorded before usage had ids is read by the key of its
+// workspace.
 func TestGetUsageByModel_ASlugThatSpellsAnotherWorkspacesIDReadsOnlyItsOwn(t *testing.T) {
 	ctx := t.Context()
 	db := pgtest.NewTestDB(t)
@@ -26,16 +26,18 @@ func TestGetUsageByModel_ASlugThatSpellsAnotherWorkspacesIDReadsOnlyItsOwn(t *te
 	quota, err := NewQuotaStore(db)
 	require.NoError(t, err)
 
-	record := func(id, slug, model string, tokens int) {
+	record := func(id, model string, tokens int) {
 		t.Helper()
 		require.NoError(t, quota.RecordUsage(ctx, AIUsageRecord{
-			WorkspaceID: id, WorkspaceSlug: slug, Model: model, Operation: "translate", TotalTokens: tokens,
+			WorkspaceID: id, Model: model, Operation: "translate", TotalTokens: tokens,
 		}))
 	}
-	record("ws-a", "ws-b", "model-a", 10)
-	record("ws-b", "bee", "model-b", 20)
-	record("", "ws-b", "legacy-a", 1) // workspace A's legacy row, by slug
-	record("", "bee", "legacy-b", 2)  // workspace B's legacy row, by slug
+	record("ws-a", "model-a", 10)
+	record("ws-b", "model-b", 20)
+	for key, model := range map[string]string{"ws-b": "legacy-a", "bee": "legacy-b"} {
+		_, err := db.ExecContext(ctx, `INSERT INTO ai_usage (workspace_slug, project_id, model, total_tokens) VALUES ($1, '', $2, 1)`, key, model)
+		require.NoError(t, err)
+	}
 
 	models := func(wsID string) []string {
 		t.Helper()

@@ -452,6 +452,12 @@ export interface ArchivedProject {
  */
 export type ProjectType = "connected" | "managed" | "hybrid";
 
+/**
+ * What new content starts, whether a push, an upload or a fetch brings it:
+ * `on-push` a run that drafts it, `manual` nothing until somebody starts one.
+ */
+export type ConvergePolicy = "on-push" | "manual";
+
 /** Project info */
 export interface ProjectInfo {
   id: string;
@@ -461,6 +467,13 @@ export interface ProjectInfo {
   target_language_mode?: string;
   default_stream?: string;
   dashboard_visibility?: string;
+  converge_policy?: ConvergePolicy;
+  /**
+   * Who holds the target languages and the converge policy (detail response
+   * only): `recipe` once a push has brought the project's kapi.yaml, whose
+   * next pull then writes a change made here into the file.
+   */
+  settings_owner?: "recipe" | "workspace";
   properties?: Record<string, string>;
   workspace_id?: string;
   path?: string;
@@ -1015,6 +1028,11 @@ export interface LocaleTranslationStats {
    * block still carries moves neither hash.
    */
   rejected_awaiting_draft_blocks?: number;
+  /**
+   * Pairs that still have the wording a reviewer turned down and that no pass
+   * drafts again, disjoint from the counts above. A person settles them.
+   */
+  rejected_awaiting_person_blocks?: number;
   /** Derived ship state; absent from producers that do not derive it. */
   ship_state?: ShipState;
   /**
@@ -1351,6 +1369,8 @@ export interface BlockNote {
   author: string;
   text: string;
   createdAt: string;
+  /** The signed-in member may remove the note: they wrote it, or manage the project. */
+  removable?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -1703,9 +1723,9 @@ export interface ConvergenceRun {
   id: string;
   project_id: string;
   /**
-   * What started the run: cli or manual from a client; push, preview, recheck,
-   * try-again, review, drafting, source-change, hold_released or reconcile
-   * from the server.
+   * What started the run: cli or manual from a client; push, preview, upload,
+   * fetch, recheck, try-again, review, drafting, source-change, hold_released
+   * or reconcile from the server.
    */
   trigger: string;
   state: ConvergenceRunState;

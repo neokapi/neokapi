@@ -18,6 +18,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
@@ -117,17 +118,17 @@ func (tb *PostgresStore) begin(ctx context.Context) (storage.WriteTx, error) {
 
 // NewPostgresStoreFromDB creates a PostgresStore using an existing shared PgDB
 // connection. The schema migration runs under storage.DefaultMigrationTimeout.
-func NewPostgresStoreFromDB(db *storage.PgDB, workspaceID string) (*PostgresStore, error) {
-	return NewPostgresStoreFromDBContext(context.Background(), db, workspaceID)
+func NewPostgresStoreFromDB(db *storage.PgDB, key storekey.Key) (*PostgresStore, error) {
+	return NewPostgresStoreFromDBContext(context.Background(), db, key)
 }
 
 // NewPostgresStoreFromDBContext is NewPostgresStoreFromDB with the schema
 // migration bounded by the caller's context.
-func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, workspaceID string) (*PostgresStore, error) {
+func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, key storekey.Key) (*PostgresStore, error) {
 	if err := MigratePostgres(ctx, db); err != nil {
 		return nil, err
 	}
-	return ForWorkspace(db, workspaceID), nil
+	return ForWorkspace(db, key), nil
 }
 
 // MigratePostgres brings the terms schema of db up to date. Every
@@ -143,8 +144,8 @@ func MigratePostgres(ctx context.Context, db *storage.PgDB) error {
 // ForWorkspace returns the terms store of one workspace on db, whose schema
 // the caller has migrated with MigratePostgres. It runs no statement, so a
 // caller inside a transaction can open one without reaching the pool.
-func ForWorkspace(db *storage.PgDB, workspaceID string) *PostgresStore {
-	return &PostgresStore{db: db, workspaceID: workspaceID}
+func ForWorkspace(db *storage.PgDB, key storekey.Key) *PostgresStore {
+	return &PostgresStore{db: db, workspaceID: key.String()}
 }
 
 //go:embed pilot_upgrade.sql

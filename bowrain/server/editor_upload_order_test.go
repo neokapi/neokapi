@@ -35,7 +35,7 @@ func TestEditorUpload_ServesBlocksInTheFilesOrder(t *testing.T) {
 	pid := createProject(t, srv, token)
 	const name = "strings.json"
 	upload := func(data string) {
-		_, err := editorAddFiles(t.Context(), srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: []byte(data)})
+		_, _, err := editorAddFiles(t.Context(), srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: []byte(data)})
 		require.NoError(t, err)
 	}
 

@@ -26,7 +26,7 @@ func TestActivityRecorder_MapsContextChanges(t *testing.T) {
 	a := mapEvent(ev)
 	require.NotNil(t, a)
 	assert.Equal(t, bstore.ActivityContextChanged, a.Type)
-	assert.Equal(t, "acme", a.WorkspaceID)
+	assert.Equal(t, "ws-id", a.WorkspaceID)
 	assert.Equal(t, "p1", a.ProjectID)
 	assert.Equal(t, "term_rule", a.EntityType)
 	assert.Equal(t, "op-1", a.EntityID)

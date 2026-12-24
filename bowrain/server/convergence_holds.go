@@ -204,7 +204,7 @@ func (o *convergenceOrchestrator) budgetGateOpen(ctx context.Context, projectID,
 		providerConfigID, _ := s.translationJobProvider(ctx, proj)
 		return !s.insufficientPlatformCredits(ctx, proj.WorkspaceID, providerConfigID)
 	case StallQuotaExceeded:
-		return !s.projectAIMetered(ctx, proj) || !s.overAIQuota(ctx, o.workspaceSlug(ctx, proj))
+		return !s.projectAIMetered(ctx, proj) || !s.overAIQuota(ctx, proj.WorkspaceID)
 	}
 	return false
 }
@@ -212,14 +212,14 @@ func (o *convergenceOrchestrator) budgetGateOpen(ctx context.Context, projectID,
 // overAIQuota reports whether the workspace has used its monthly AI quota. A
 // check that fails reports false, as the pre-check in createTranslationJobs
 // does: the worker checks again.
-func (s *Server) overAIQuota(ctx context.Context, wsSlug string) bool {
+func (s *Server) overAIQuota(ctx context.Context, workspaceID string) bool {
 	if s.QuotaStore == nil {
 		return false
 	}
-	remaining, err := s.QuotaStore.CheckQuota(ctx, wsSlug)
+	remaining, err := s.QuotaStore.CheckQuota(ctx, workspaceID)
 	if err != nil {
 		slog.WarnContext(ctx, "reading the workspace's AI quota failed; treating it as available",
-			"workspace", wsSlug, "error", err)
+			"workspace", workspaceID, "error", err)
 		return false
 	}
 	return remaining <= 0

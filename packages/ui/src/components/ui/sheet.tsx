@@ -63,6 +63,8 @@ function SheetContent({
           className,
         )}
         {...props}
+        // Drawn outside the page, which marks its own content for a session recording.
+        data-sensitive=""
       >
         {children}
         {showCloseButton && (

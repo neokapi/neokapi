@@ -51,6 +51,12 @@ func newDeliveryProject(t *testing.T, repos ...string) deliveryProject {
 	t.Helper()
 	s, _ := newForgeTestServer(t, "stub", "elsewhere", "s3cret")
 	require.NoError(t, s.ConnectorConfigStore.Delete(t.Context(), "ws1", "stub"))
+	return deliveryProjectOn(t, s, repos...)
+}
+
+// deliveryProjectOn creates the project on a server that has none.
+func deliveryProjectOn(t *testing.T, s *Server, repos ...string) deliveryProject {
+	t.Helper()
 	p := deliveryProject{Server: s, repos: map[string]string{}}
 	formatReg := registry.NewFormatRegistry()
 	formats.RegisterAll(formatReg)
@@ -153,7 +159,7 @@ func (p deliveryProject) translate(t *testing.T, item string, fr map[string][]st
 		require.Empty(t, parts, "the translation of %q has more runs than the text", text)
 		row.Block.SetTargetRuns("fr", runs)
 		row.Block.SetDerivation(model.Variant("fr"), &model.Derivation{
-			From: model.Variant("en"), Rev: row.Block.SourceRevisions("en")[0],
+			From: model.Variant("en"), Rev: row.SourceRevision,
 		})
 		changed = append(changed, row.Block)
 	}

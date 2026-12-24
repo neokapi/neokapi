@@ -110,12 +110,17 @@ describe("ShipStateBadge", () => {
         approvedBlocks={40}
         totalBlocks={50}
         rejectedAwaitingDraft={3}
+        rejectedAwaitingPerson={1}
       />,
     );
     await user.hover(screen.getByTestId("ship-state-pending"));
-    expect((await screen.findAllByText(/3 turned down, awaiting a draft/)).length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      (
+        await screen.findAllByText(
+          /3 turned down, awaiting a draft · 1 turned down, awaiting a person/,
+        )
+      ).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText(/stale, awaiting a draft/)).toBeNull();
   });
 

@@ -260,7 +260,9 @@ decisions.
   revision it names. The server reads each decision's edition in its canonical
   spelling, so `FR` and `fr` name one edition, and fails a push whose decision
   names no edition. A decision that names no revision is judged, and recorded,
-  as the translation the push lands, a unit's first translation included.
+  as the translation the push lands, a unit's first translation included. A
+  rejection the server holds already, sent again without a revision, keeps the
+  translation it was recorded for. It says nothing about a newer one.
 - **Retiring and restoring are part of the push's transaction.** If any part of
   the push fails, no item changes.
 - **The push reports both.** Its status names the retired and the returned
@@ -578,7 +580,9 @@ this checkout reads:
 
 | Rule | Skips a translation when |
 | --- | --- |
-| `source` | the server made it from a source other than the checkout's source |
+| `source` | the server's source is not the checkout's source |
+| `stale` | the server has the checkout's source, and its record says the translation was made from an earlier one |
+| `rejected` | the latest decision on this wording is a rejection |
 | `codes` | it drops or changes an inline code, or the plural or select used by its source |
 | `placeholders` | it drops an interpolation placeholder |
 | `markup` | its text adds or drops a tag, link or template action that is not in the source |
@@ -589,6 +593,35 @@ the server. Every code it writes comes from the source. The pull reports a
 skipped translation with its rule and does not fail. That language lags for
 that string. The block keeps the file's existing text. In a file no earlier
 pull wrote, that text is the source.
+
+The `stale` and `rejected` rules read the server's record of the translation: the
+source it was made from, and the latest decision on it. The server shows a
+translation as stale or rejected by the same functions (`venue.TranslationStale`,
+`venue.RejectsWording`), so a pull never skips by them a translation the server
+shows as current. An approval for the source as it is now ends both. A
+translation with no record is written. A pull of a release tag or a bundle reads
+only what the release says itself, so every build of it gets the same
+translations. The pull tries a skipped translation again each time, and writes
+the new one when the server has it.
+
+### Targets in another format {#targets-in-another-format}
+
+A target in another format than its source, such as `nb.yaml` for `en.json`, is
+written whole by its writer, while the server sends only what changed. The pull
+takes every other translation from the [last known](#pull-levels) file, through
+the same gate. Without that file, it reads the stream from the start.
+
+A text the pull has no translation to write for keeps what the target holds. The
+pull finds it by its name, in a format that keeps the names of the source. A
+format that cannot be read back, such as a compiled catalog, is written from the
+last known translations alone.
+
+The pull leaves a target as it is in two cases: the target does not read in its
+format, or its texts cannot be read back and the pull skips one of them, so the
+target may hold that text's earlier translation. It reports the translations
+that wait for the target and tries them again on the next pull.
+
+A pull of a release tag or a bundle writes the target from the release alone.
 
 ### Pull levels {#pull-levels}
 

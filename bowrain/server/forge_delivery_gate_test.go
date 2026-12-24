@@ -6,6 +6,7 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -116,17 +117,16 @@ func TestMaterializeDelivery_EachLocaleShipsItsOwnTranslation(t *testing.T) {
 	assert.Equal(t, "Hello", stored[0].Block.SourceText(), "delivery leaves the stored source alone")
 }
 
-// A delivery says of each translation whether it is recorded as made for the
-// text as it stands. An approval says so of none: it outlives an edit to the
-// text.
-func TestMaterializeDelivery_SaysWhatEachTranslationWasMadeFor(t *testing.T) {
+// A delivery takes the translations made for the text as it stands, and those
+// that say nothing of what they were made for, which it marks. A translation of
+// other words is left out.
+func TestMaterializeDelivery_LeavesOutTheTranslationOfAnotherText(t *testing.T) {
 	s, _ := newForgeTestServer(t, "conn1", "proj1", "s3cret")
 	fr := model.Variant("fr")
 	block := func(id, text string, madeFrom func(b *model.Block) string) *model.Block {
 		b := model.NewBlock(id, text)
 		b.SourceLocale = "en"
 		b.SetTargetText("fr", "fr "+text)
-		b.SetEditionStatus(fr, model.Status(model.TargetStatusEstablished))
 		if madeFrom != nil {
 			require.True(t, b.SetDerivation(fr, &model.Derivation{From: model.Variant("en"), Rev: madeFrom(b)}))
 		}
@@ -137,15 +137,60 @@ func TestMaterializeDelivery_SaysWhatEachTranslationWasMadeFor(t *testing.T) {
 	seedDeliveryBlocks(t, s, []*model.Block{
 		block("a", "present", now), block("b", "changed since", earlier), block("c", "not recorded", nil),
 	})
+	assert.Equal(t, map[string]bool{"fr present": true, "fr not recorded": false}, shippedInFrench(t, s, "false"))
+}
+
+// An approval is given for a text. It ends when the text changes, and one given
+// for the changed text counts, though nobody wrote the translation again.
+func TestMaterializeDelivery_AnApprovalCountsForItsText(t *testing.T) {
+	s, _ := newForgeTestServer(t, "conn1", "proj1", "s3cret")
+	store := func(text string, made bool) {
+		b := model.NewBlock("a", text)
+		b.SourceLocale = "en"
+		if made {
+			b.SetTargetText("fr", "Bonjour")
+			b.SetDerivation(model.Variant("fr"), &model.Derivation{From: model.Variant("en"), Rev: enSourceRevision(text)})
+		}
+		seedDeliveryBlocks(t, s, []*model.Block{b})
+	}
+	ledger, ok := platstore.Capability[platstore.DecisionStore](s.ContentStore)
+	require.True(t, ok)
+	approve := func(text, at string) {
+		_, err := ledger.UpsertUnitDecisions(t.Context(), "proj1", "main", []venue.UnitDecision{{
+			ItemName: "locales/en/app.json", Unit: "a", Variant: "fr", Revision: textRevision("fr", "Bonjour"),
+			Basis: enSourceRevision(text), Status: string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
+			DecidedBy: "reviewer-1", Updated: at,
+		}})
+		require.NoError(t, err)
+	}
+
+	store("Hello", true)
+	assert.Empty(t, shippedInFrench(t, s, "true"), "nobody approved it")
+	approve("Hello", "2026-01-01T00:00:00Z")
+	assert.Equal(t, map[string]bool{"Bonjour": true}, shippedInFrench(t, s, "true"))
+	store("Hello there", false)
+	assert.Empty(t, shippedInFrench(t, s, "true"), "it was approved for another text")
+	assert.Empty(t, shippedInFrench(t, s, "false"), "it was made for another text")
+	approve("Hello there", "2026-01-02T00:00:00Z")
+	assert.Equal(t, map[string]bool{"Bonjour": true}, shippedInFrench(t, s, "true"))
+}
+
+// shippedInFrench are the French translations a delivery takes, by whether it
+// knows each as one of the present text. review is the project's setting.
+func shippedInFrench(t *testing.T, s *Server, review string) map[string]bool {
+	t.Helper()
 	proj, err := s.ContentStore.GetProject(t.Context(), "proj1")
 	require.NoError(t, err)
-
+	proj.TargetLanguages, proj.Properties = []model.LocaleID{"fr"}, map[string]string{"workflow_enabled": review}
 	docs, err := s.materializeDelivery(t.Context(), proj, "main")
 	require.NoError(t, err)
-	require.Len(t, docs, 1)
-	current := map[string]bool{}
-	for _, text := range docs[0].Texts {
-		current[model.RunsText(text.Translation)] = text.Current
+	shipped := map[string]bool{}
+	for _, doc := range docs {
+		for _, text := range doc.Texts {
+			if len(text.Translation) > 0 {
+				shipped[model.RunsText(text.Translation)] = text.Current
+			}
+		}
 	}
-	assert.Equal(t, map[string]bool{"fr present": true, "fr changed since": false, "fr not recorded": false}, current)
+	return shipped
 }

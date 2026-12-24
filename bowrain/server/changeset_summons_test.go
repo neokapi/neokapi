@@ -19,6 +19,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/mailer"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -27,9 +29,9 @@ import (
 // who can approve it. Without one, a `kapi push` that proposes governed
 // concepts flips a status and leaves the reviewer with nothing to find.
 
-// summonsHarness wires a server with a SQLite task store, a fake knowledge
-// store, a scripted auth store, and a recording mail sender — everything the
-// submit path touches, with no Postgres and no network.
+// summonsHarness wires a server with a SQLite task store, the email choices on
+// PostgreSQL, a fake knowledge store, a scripted auth store and a recording mail
+// sender: everything the submit path touches, with no network.
 type summonsHarness struct {
 	srv   *Server
 	fake  *fakeKnowledgeStore
@@ -56,7 +58,9 @@ func newSummonsHarness(t *testing.T) *summonsHarness {
 	fake := newFakeKnowledgeStore()
 	srv.KnowledgeStore = fake
 	srv.TaskStore = bstore.NewTaskStore(cs.DB())
-	srv.PreferenceStore = bstore.NewPreferenceStore(cs.DB())
+	db := pgtest.NewTestDB(t)
+	storekeytest.Workspace(t, db, summonsWSID, summonsWSSlug)
+	srv.PreferenceStore = bstore.NewPreferenceStore(db.DB)
 
 	as := &summonsAuthStore{
 		workspace: &platauth.Workspace{ID: summonsWSID, Slug: summonsWSSlug, Name: "Acme"},
@@ -260,7 +264,7 @@ func TestReviewRequestMailRespectsPreference(t *testing.T) {
 	assert.Contains(t, h.sends.messages()[0].body, `href="https://app.example.test/acme/user-settings?show=emails"`)
 
 	require.NoError(t, h.srv.PreferenceStore.Upsert(t.Context(), &bstore.NotificationPreference{
-		UserID: "owner", WorkspaceID: summonsWSSlug, Category: bstore.CategoryTask, Web: true,
+		UserID: "owner", WorkspaceID: summonsWSID, Category: bstore.CategoryTask, Web: true,
 	}))
 	submit("second")
 	assert.Len(t, h.sends.messages(), 1)

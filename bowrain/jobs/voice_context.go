@@ -23,18 +23,18 @@ import (
 // TermsResolver returns the workspace's server terms, so a translation job can
 // build the per-locale term rules that reach the model's prompt. It mirrors the
 // server's workspaceStores.getTerms: a per-workspace, PostgreSQL-backed terms
-// keyed by the workspace slug. Optional on WorkerDeps — when nil the job
-// translates without terminology.
+// store, asked for by the workspace's id. Optional on WorkerDeps: when nil the
+// job translates without terminology.
 type TermsResolver interface {
-	GetTB(workspaceSlug string) (terms.Terminology, error)
+	GetTB(workspaceID string) (terms.Terminology, error)
 }
 
 // TermsResolverFunc adapts a plain function to the TermsResolver interface.
-type TermsResolverFunc func(workspaceSlug string) (terms.Terminology, error)
+type TermsResolverFunc func(workspaceID string) (terms.Terminology, error)
 
 // GetTB implements TermsResolver.
-func (f TermsResolverFunc) GetTB(workspaceSlug string) (terms.Terminology, error) {
-	return f(workspaceSlug)
+func (f TermsResolverFunc) GetTB(workspaceID string) (terms.Terminology, error) {
+	return f(workspaceID)
 }
 
 // resolveJobTerms returns the terms a job's terminology derives from: the
@@ -42,17 +42,13 @@ func (f TermsResolverFunc) GetTB(workspaceSlug string) (terms.Terminology, error
 // returns nil when the worker has no resolver, the workspace has no store, or
 // the read fails: terminology must never fail a translation job.
 func resolveJobTerms(deps *WorkerDeps, job *TranslationJob) terms.Terminology {
-	if deps == nil || deps.TermsResolver == nil {
+	if deps == nil || deps.TermsResolver == nil || job.workspaceUnknown() {
 		return nil
 	}
-	slug := job.WorkspaceSlug
-	if slug == "" {
-		slug = "_anon"
-	}
-	tb, err := deps.TermsResolver.GetTB(slug)
+	tb, err := deps.TermsResolver.GetTB(job.WorkspaceID)
 	if err != nil {
 		slog.Warn("terms resolution failed; translating without terminology",
-			"job_id", job.ID, "workspace", slug, "error", err)
+			"job_id", job.ID, "workspace", job.WorkspaceSlug, "error", err)
 		return nil
 	}
 	if tb == nil {

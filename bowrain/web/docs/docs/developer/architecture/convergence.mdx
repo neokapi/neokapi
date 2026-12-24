@@ -16,11 +16,11 @@ This page says how Bowrain is built to keep it.
 
 Bowrain never looks for stale content by reading a project. Every change that
 creates machine work marks it in the **needs-work set**: one row per stream,
-item and language. A push marks what it changed, a new language marks every
-item, and a terms, voice or decision change marks what it reaches. A run
-reads the marks for its stream, works them, and clears the rows it found
-current. A mark made after that read survives, so no change is lost to a race
-with a run.
+item and language. A push, an upload and a fetch mark what they changed, a new
+language marks every item, and a terms, voice or decision change marks what it
+reaches. A run reads the marks for its stream, works them, and clears the rows
+it found current. A mark made after that read survives, so no change is lost to
+a race with a run.
 
 ## One server per stream {#one-server-per-stream}
 
@@ -85,6 +85,11 @@ again.
   be read, Bowrain stores no verdict and says the state is unavailable. When
   the voice bound to a place is gone or can't be used, its translations have no
   result, and the language doesn't ship until a usable voice is bound.
+- **A rejected wording holds its language back.** The state counts the
+  translations that still have the wording their latest decision rejects. A
+  delivery leaves out the same translations by the same rule. An approval or
+  another wording ends it. A text that runs no longer draft, because its drafts
+  were rejected too often, still holds the language back.
 - **An average counts the translations the project holds now.** A verdict keeps
   the voice score of the words it judged, and the voice averages add those
   scores up. The state each day ends with is kept, one per day. A day that ended

@@ -106,6 +106,14 @@ If a translation leads to another address on purpose, such as a page in its own
 language, that address is reused only for a text with the same link as the
 approved source.
 
+A fill whose links or images differ from the approved text's is a draft that
+waits for review. A sentence that your content repeats with other links is
+therefore reviewed once for each of them.
+
+The same holds when a stored translation is written into a file. If you correct
+a link in the source after a translation was drafted or approved, `kapi merge`
+writes the corrected link beside the approved words.
+
 Every match recycle finds is recorded as an `AltTranslation` annotation
 (matched source/target runs, score, match type), and a filled target is
 committed with provenance (`Origin{Kind: "memory", Tool: "recycle"}`), its

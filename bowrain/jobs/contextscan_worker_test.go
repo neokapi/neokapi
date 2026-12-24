@@ -335,7 +335,6 @@ func TestContextScanWorker_RecordsAbuseUsage(t *testing.T) {
 	require.Len(t, records, 3, "one abuse-cap record per phase (infer, terms, axes)")
 	for _, rec := range records {
 		assert.Equal(t, "context_scan", rec.Operation)
-		assert.Equal(t, "acme", rec.WorkspaceSlug)
 		assert.Equal(t, "ws-quota", rec.WorkspaceID)
 		assert.Equal(t, job.ID, rec.JobID)
 		assert.Positive(t, rec.TotalTokens)

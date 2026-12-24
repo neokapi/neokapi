@@ -72,6 +72,7 @@ var linkedDocs = []linkedDoc{
 			body, err := os.ReadFile(file)
 			require.NoError(t, err)
 			assert.Contains(t, string(body), ">guiden</a>", "the words are recycled")
+			assert.Contains(t, string(body), "<p>Se <img", "the words are recycled")
 			assert.Contains(t, string(body), `alt="et diagram"`, "the description is a text of its own")
 			return submatches(`(?:href|src)="([^"]*)"`, string(body))
 		},
@@ -181,12 +182,13 @@ func readWordFile(t *testing.T, file string) (string, map[string]string) {
 	return part("word/document.xml"), targets
 }
 
-// readRuns reads the source runs of a document's texts, in order, those with a
-// link or an image only.
+// readRuns reads the source runs of a document's texts, in order, as a project
+// reads them.
 func readRuns(t *testing.T, a *App, format registry.FormatID, doc string) [][]model.Run {
 	t.Helper()
 	r, err := a.FormatReg.NewReader(format)
 	require.NoError(t, err)
+	project.WireReadSkeleton(a.FormatReg, string(format), r)
 	require.NoError(t, r.Open(t.Context(), &model.RawDocument{
 		SourceLocale: "en", TargetLocale: "nb", Encoding: "UTF-8", Reader: io.NopCloser(strings.NewReader(doc)),
 	}))

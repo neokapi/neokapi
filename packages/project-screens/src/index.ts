@@ -30,6 +30,7 @@ export type {
   ScreenMember,
   VoiceChange,
   VoiceQuestion,
+  VoiceBrief,
 } from "./types";
 
 export type { ProjectScreensPort, ScreenNavigation, ScreenTarget } from "./port";

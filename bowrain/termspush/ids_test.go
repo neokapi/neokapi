@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/terms/termstest"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -67,9 +68,9 @@ func TestApply_ACreateTheWorkspaceHoldsIsSkipped(t *testing.T) {
 func TestApply_AnIDReachesOnlyItsOwnWorkspace(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	ctx := t.Context()
-	ours, err := sqlterms.NewPostgresStoreFromDB(db, "ours")
+	ours, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ours"))
 	require.NoError(t, err)
-	theirs, err := sqlterms.NewPostgresStoreFromDB(db, "theirs")
+	theirs, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "theirs"))
 	require.NoError(t, err)
 	for _, c := range []termtypes.Concept{
 		conceptOf("c-shared", "Their definition.", "Secret name", model.TermForbidden),
@@ -383,7 +384,7 @@ func TestValidate_ReservedIDs(t *testing.T) {
 // it although no list does.
 func TestApply_APilotsRelationIsNotReplaced(t *testing.T) {
 	ctx := t.Context()
-	pg, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws")
+	pg, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws"))
 	require.NoError(t, err)
 	for name, st := range map[string]sqlterms.Store{"memory": termstest.Memory(), "postgres": pg} {
 		t.Run(name, func(t *testing.T) {
@@ -478,7 +479,7 @@ func TestApply_AStoredDateOutOfRangeFailsOnlyThePush(t *testing.T) {
 // relation is still the one the push named.
 func TestApply_ARelationsDatesCompareAsInstants(t *testing.T) {
 	ctx := t.Context()
-	st, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws")
+	st, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws"))
 	require.NoError(t, err)
 	for _, id := range []string{"a", "b"} {
 		require.NoError(t, st.AddConcept(ctx, conceptOf(id, "", id, model.TermApproved)))

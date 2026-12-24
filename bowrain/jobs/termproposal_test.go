@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -133,11 +134,11 @@ func newProposalFixture(t *testing.T) *proposalFixture {
 	t.Helper()
 	f := &proposalFixture{contextScanFixture: newContextScanFixture(t)}
 	ctx := t.Context()
-	_, err := f.db.ExecContext(ctx, `INSERT INTO workspaces (id, name, slug) VALUES ($1, 'Acme', 'acme')`, proposalWorkspace)
-	require.NoError(t, err)
+	storekeytest.Workspace(t, f.db, proposalWorkspace, "acme")
+	var err error
 	f.cs, err = bstore.NewPostgresStoreFromDB(f.db)
 	require.NoError(t, err)
-	opened, err := sqlterms.NewPostgresStoreFromDB(f.db, "acme")
+	opened, err := sqlterms.NewPostgresStoreFromDB(f.db, storekeytest.Of(t, f.db, proposalWorkspace))
 	require.NoError(t, err)
 	f.tb = opened.WithRecorder(&termslog.Log{WorkspaceID: proposalWorkspace, Content: f.cs})
 	worker := opened.WithRecorder(&termslog.Log{WorkspaceID: proposalWorkspace, Content: f.cs, Tool: "bowrain-worker"})

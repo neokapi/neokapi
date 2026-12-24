@@ -8,6 +8,7 @@ import type { ChangeRun, SetContentOp } from "@neokapi/contract-types";
 import { projectRuns, type ModelRunSpec, type Run } from "@neokapi/kapi-format";
 import type { EditorBlock } from "../model";
 import { renderedRevision, translationRef } from "./content";
+import { readCodes } from "./edition";
 
 /**
  * The runs a change set carries: the block's runs with every code named by its
@@ -62,12 +63,53 @@ const CHANGE_RUN_SPEC: ModelRunSpec<ChangeRun> = {
       ),
     },
   }),
-  fallback: (kind, why) => {
-    // A run this build cannot name would leave the change set without it: the
-    // edit is not sent rather than sent short.
-    throw new Error(`a "${kind}" run cannot be sent in a change: ${why}`);
-  },
+  fallback: unsendable,
 };
+
+/**
+ * A run this build cannot name would leave the change set without it: the edit
+ * is not sent rather than sent short.
+ */
+function unsendable(kind: string, why: string): never {
+  throw new Error(`a "${kind}" run cannot be sent in a change: ${why}`);
+}
+
+/**
+ * An earlier wording of an edition, to write over the one it has now. Each code
+ * that `now` still holds, the edition or the text it answers to, is named by its
+ * id and type alone, so what the code says today stays: a link that leads
+ * elsewhere since is not taken back.
+ */
+export function earlierWording(runs: readonly Run[], now: readonly Run[]): Run[] {
+  const held = readCodes(now);
+  const named = ({ id, type }: { id: string; type: string }) => ({ id, type, data: "", equiv: "" });
+  const again = (runs: readonly Run[]): Run[] => projectRuns(runs, spec);
+  const spec: ModelRunSpec<Run> = {
+    text: (r) => r,
+    ph: (r) => (`${r.ph.id}/` in held ? { ph: named(r.ph) } : r),
+    pcOpen: (r) => (r.pcOpen.id in held ? { pcOpen: named(r.pcOpen) } : r),
+    pcClose: (r) => (r.pcClose.id in held ? { pcClose: named(r.pcClose) } : r),
+    sub: (r) => r,
+    plural: ({ plural }) => ({
+      plural: {
+        ...plural,
+        forms: Object.fromEntries(
+          Object.entries(plural.forms).map(([form, runs]) => [form, again(runs ?? [])]),
+        ),
+      },
+    }),
+    select: ({ select }) => ({
+      select: {
+        ...select,
+        cases: Object.fromEntries(
+          Object.entries(select.cases).map(([key, runs]) => [key, again(runs)]),
+        ),
+      },
+    }),
+    fallback: unsendable,
+  };
+  return again(runs);
+}
 
 /** What a save carries: the runs the editor produced, or plain text. */
 export type TranslationContent = { runs: readonly Run[] } | { text: string };

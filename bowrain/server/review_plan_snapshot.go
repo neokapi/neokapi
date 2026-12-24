@@ -444,11 +444,9 @@ func (r *planSnapshotRefresher) resolveSlugs(ctx context.Context) {
 	r.slugs = nil
 	r.mu.Unlock()
 	for slug := range slugs {
-		ws, err := r.s.AuthStore.GetWorkspaceBySlug(ctx, slug)
-		if err != nil || ws == nil {
-			continue
+		if wsID, err := r.s.workspaceAt(ctx, slug); err == nil {
+			r.touch(nil, []string{wsID})
 		}
-		r.touch(nil, []string{ws.ID})
 	}
 }
 

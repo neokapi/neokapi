@@ -330,7 +330,7 @@ func (p *streamPolicy) mayChangeNote(op change.Op) *change.Error {
 		// unannotate that names none.
 		return nil
 	}
-	if author := span.Props[notePropAuthorID]; author != "" && author == p.sender.userID {
+	if wroteNote(span.Props[notePropAuthorID], p.sender.userID) {
 		return nil
 	}
 	if err := p.need(platauth.PermManageProject, "", what+" another person's note"); err != nil {

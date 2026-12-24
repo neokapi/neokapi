@@ -47,6 +47,44 @@ export class AutonomyConfig {
 }
 
 /**
+ * BriefExample is a wording and what it becomes in the voice.
+ */
+export class BriefExample {
+    /**
+     * Creates a new BriefExample instance.
+     * @param {Partial<BriefExample>} [$$source = {}] - The source object to create the BriefExample.
+     */
+    constructor($$source = {}) {
+        if (!("before" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["before"] = "";
+        }
+        if (!("after" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["after"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BriefExample instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {BriefExample}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new BriefExample(/** @type {Partial<BriefExample>} */($$parsedSource));
+    }
+}
+
+/**
  * ChannelOverride provides channel-specific adjustments to a voice profile:
  * a tone and style that replace the resolved ones where the channel applies.
  */
@@ -1257,6 +1295,120 @@ export class ToneProfile {
 }
 
 /**
+ * VoiceBrief is a profile in the parts a writer reads before changing a file.
+ * A part the profile does not set is empty.
+ * 
+ * Vocabulary is left out. A caller that shows a brief shows the word rules
+ * beside it in one list, merged with the terms in force at the same point, so
+ * the same rule is never stated twice. RenderVoiceGuide is the full guide.
+ */
+export class VoiceBrief {
+    /**
+     * Creates a new VoiceBrief instance.
+     * @param {Partial<VoiceBrief>} [$$source = {}] - The source object to create the VoiceBrief.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * About says what the voice is for: the profile's description.
+             * @member
+             * @type {string | undefined}
+             */
+            this["about"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Manner is the tone and style fields as one sentence.
+             * @member
+             * @type {string | undefined}
+             */
+            this["manner"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["guidelines"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Avoid and Requires are the patterns, one line each.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["avoid"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["requires"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Comments states the limits of code comments.
+             * @member
+             * @type {string | undefined}
+             */
+            this["comments"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {BriefExample[] | undefined}
+             */
+            this["examples"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Constraints are the rules several voices share that hold here, each as its
+             * statement. The guide says beside them what a check verifies.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["constraints"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VoiceBrief instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {VoiceBrief}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType12;
+        const $$createField5_0 = $$createType12;
+        const $$createField7_0 = $$createType24;
+        const $$createField8_0 = $$createType12;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("avoid" in $$parsedSource) {
+            $$parsedSource["avoid"] = $$createField4_0($$parsedSource["avoid"]);
+        }
+        if ("requires" in $$parsedSource) {
+            $$parsedSource["requires"] = $$createField5_0($$parsedSource["requires"]);
+        }
+        if ("examples" in $$parsedSource) {
+            $$parsedSource["examples"] = $$createField7_0($$parsedSource["examples"]);
+        }
+        if ("constraints" in $$parsedSource) {
+            $$parsedSource["constraints"] = $$createField8_0($$parsedSource["constraints"]);
+        }
+        return new VoiceBrief(/** @type {Partial<VoiceBrief>} */($$parsedSource));
+    }
+}
+
+/**
  * VoiceExample shows a before/after transformation for voice profile.
  */
 export class VoiceExample {
@@ -1474,14 +1626,14 @@ export class VoiceProfile {
      * @returns {VoiceProfile}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType23;
+        const $$createField0_0 = $$createType25;
         const $$createField4_0 = $$createType0;
         const $$createField5_0 = $$createType2;
         const $$createField6_0 = $$createType14;
-        const $$createField7_0 = $$createType25;
-        const $$createField8_0 = $$createType27;
-        const $$createField9_0 = $$createType29;
-        const $$createField11_0 = $$createType30;
+        const $$createField7_0 = $$createType27;
+        const $$createField8_0 = $$createType29;
+        const $$createField9_0 = $$createType31;
+        const $$createField11_0 = $$createType32;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("constraints" in $$parsedSource) {
             $$parsedSource["constraints"] = $$createField0_0($$parsedSource["constraints"]);
@@ -1541,11 +1693,13 @@ const $$createType19 = CommentRules.createFrom;
 const $$createType20 = $Create.Nullable($$createType19);
 const $$createType21 = Rendering.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = $Create.Array($$createType11);
-const $$createType24 = LocaleOverride.createFrom;
-const $$createType25 = $Create.Map($Create.Any, $$createType24);
-const $$createType26 = ChannelOverride.createFrom;
+const $$createType23 = BriefExample.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = $Create.Array($$createType11);
+const $$createType26 = LocaleOverride.createFrom;
 const $$createType27 = $Create.Map($Create.Any, $$createType26);
-const $$createType28 = PersonaOverride.createFrom;
+const $$createType28 = ChannelOverride.createFrom;
 const $$createType29 = $Create.Map($Create.Any, $$createType28);
-const $$createType30 = AutonomyConfig.createFrom;
+const $$createType30 = PersonaOverride.createFrom;
+const $$createType31 = $Create.Map($Create.Any, $$createType30);
+const $$createType32 = AutonomyConfig.createFrom;

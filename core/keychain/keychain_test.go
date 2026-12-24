@@ -1,6 +1,7 @@
 package keychain
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -48,6 +49,80 @@ func TestATestBinaryKeepsSecretsInMemory(t *testing.T) {
 	require.NoError(t, Delete("kapi-test", "user"))
 	_, err = Get("kapi-test", "user")
 	require.ErrorIs(t, err, ErrNotFound)
+}
+
+// Without $KAPI_CONFIG_DIR a secret keeps the plain service name, so an
+// ordinary install finds what it stored before this package knew of the
+// variable, and nobody signs in again.
+func TestAnOrdinaryInstallKeepsThePlainServiceName(t *testing.T) {
+	t.Setenv(configDirEnv, "")
+	Reset()
+
+	require.NoError(t, keyring.Set("kapi", "stored-earlier", "token"))
+	got, err := Get("kapi", "stored-earlier")
+	require.NoError(t, err)
+	assert.Equal(t, "token", got)
+
+	require.NoError(t, Set("kapi", "stored-now", "token"))
+	_, err = keyring.Get("kapi", "stored-now")
+	require.NoError(t, err)
+
+	require.NoError(t, Delete("kapi", "stored-earlier"))
+	_, err = keyring.Get("kapi", "stored-earlier")
+	require.ErrorIs(t, err, keyring.ErrNotFound)
+}
+
+// A configuration of its own reads none of the person's secrets, and storing
+// or deleting one there leaves the person's in place.
+func TestAConfigurationOfItsOwnKeepsItsOwnSecrets(t *testing.T) {
+	t.Setenv(configDirEnv, "")
+	Reset()
+	require.NoError(t, Set("kapi", "server", "the person's"))
+
+	first, second := t.TempDir(), t.TempDir()
+	t.Setenv(configDirEnv, first)
+	_, err := Get("kapi", "server")
+	require.ErrorIs(t, err, ErrNotFound, "the person's secret is out of reach")
+	require.NoError(t, Set("kapi", "server", "the first's"))
+
+	t.Setenv(configDirEnv, second)
+	_, err = Get("kapi", "server")
+	require.ErrorIs(t, err, ErrNotFound, "two configurations share nothing")
+	require.ErrorIs(t, Delete("kapi", "server"), ErrNotFound)
+
+	t.Setenv(configDirEnv, first)
+	got, err := Get("kapi", "server")
+	require.NoError(t, err)
+	assert.Equal(t, "the first's", got)
+	require.NoError(t, Delete("kapi", "server"))
+
+	t.Setenv(configDirEnv, "")
+	got, err = Get("kapi", "server")
+	require.NoError(t, err)
+	assert.Equal(t, "the person's", got)
+}
+
+// Every way to write one directory names the same secrets, also when the
+// directory is created after the first one is stored.
+func TestOneDirectoryIsOneConfiguration(t *testing.T) {
+	Reset()
+	base := t.TempDir()
+	dir := filepath.Join(base, "config")
+	t.Setenv(configDirEnv, dir)
+	require.NoError(t, Set("kapi", "server", "token"))
+	before := serviceName("kapi")
+	assert.LessOrEqual(t, len(before), len("kapi")+17)
+
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	t.Chdir(base)
+	for _, spelling := range []string{dir, dir + string(filepath.Separator), link, "config"} {
+		t.Setenv(configDirEnv, spelling)
+		assert.Equal(t, before, serviceName("kapi"), spelling)
+	}
 }
 
 // Reset in a binary `go test` did not build panics: the real keychain is

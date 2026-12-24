@@ -88,8 +88,8 @@ content, and excerpt as blocks on the target project's main content stream. Call
 ```
 
 The response reports how many items were fetched. A fetch stores source content
-and starts no run. Start a [run](/server/staying-up-to-date) afterwards to check
-the posts and draft their translations.
+and starts a [run](/server/staying-up-to-date#who-starts-a-run), which checks
+the posts and drafts their translations.
 
 A script of your own can take the translations to the site. See
 [Taking translations to a website or a design](/server/connectors#taking-translations-out).

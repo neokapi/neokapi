@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/blockstore"
+	coreedit "github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/project"
@@ -224,9 +225,10 @@ type recordAnswer struct {
 // recordPair collects every answer the committed record gives for one source
 // content key, in one locale.
 type recordPair struct {
-	order      int
-	locale     model.LocaleID
-	sourceRuns []model.Run
+	order        int
+	sourceLocale model.LocaleID
+	locale       model.LocaleID
+	sourceRuns   []model.Run
 	// unit is the block this pairing was read off, so the entry it writes joins
 	// that block's version chain rather than standing alone as a source string
 	// somebody once approved. Empty when the format resolved no durable
@@ -237,7 +239,91 @@ type recordPair struct {
 	// twice, two keys of one catalog holding the same English and different
 	// Norwegian, and two points can give the same answer.
 	answers map[[2]string]*recordAnswer
-	origin  memory.Origin
+	// texts are the texts of the record this source stands for, one for each
+	// answer and each set of codes. They have the same words and can hold other
+	// links (runsBeside).
+	texts  []recordText
+	origin memory.Origin
+}
+
+// recordText is one text of the record beside its translation.
+type recordText struct {
+	source, target []model.Run
+	// codes is what the codes of source hold (edit.CodesKey), and answer the
+	// normalized wording of target.
+	codes, answer string
+}
+
+// addText keeps the first text that gives an answer beside a set of codes.
+func (p *recordPair) addText(source, target []model.Run, answer string) {
+	t := recordText{source: source, target: target, codes: coreedit.CodesKey(source), answer: answer}
+	if !slices.ContainsFunc(p.texts, func(o recordText) bool { return o.codes == t.codes && o.answer == t.answer }) {
+		p.texts = append(p.texts, t)
+	}
+}
+
+// runsBeside returns answer as the translation of source, which has the words
+// of the pair and codes of its own. Where the record holds a text with these
+// codes, the translation is that text's (own), a link a person changed for the
+// language included. Otherwise it is the translation of another text with the
+// codes of source. ok is false when the answer's codes do not fit source.
+func (p *recordPair) runsBeside(source []model.Run, answer string) (runs []model.Run, own, ok bool) {
+	codes := coreedit.CodesKey(source)
+	for _, own := range []bool{true, false} {
+		for _, t := range p.texts {
+			if t.answer != answer || (t.codes == codes) != own {
+				continue
+			}
+			if runs, _, ok := coreedit.WithCodesOf(source, t.source, t.target, p.locale); ok {
+				return runs, own, true
+			}
+		}
+	}
+	return nil, false, false
+}
+
+// sourceOf is the first text that gives answer, which an entry made for the
+// answer holds as its source.
+func (p *recordPair) sourceOf(answer string) []model.Run {
+	for _, t := range p.texts {
+		if t.answer == answer {
+			return t.source
+		}
+	}
+	return p.sourceRuns
+}
+
+// set writes answer into e, as the translation of the source e holds. So the
+// two halves of an entry have the same links, except where a person changed
+// one for the language. It reports false, and leaves e alone, when the codes
+// of the answer do not fit that source.
+func (p *recordPair) set(e *memory.Entry, answer string, now time.Time) bool {
+	runs, _, ok := p.runsBeside(p.sourceIn(e), answer)
+	if !ok {
+		return false
+	}
+	e.Variants[p.locale] = runs
+	e.Origins = withRecordOrigin(e.Origins, p.origin, now)
+	e.UpdatedAt = now
+	return true
+}
+
+// holds reports whether e gives answer, with the codes it has in the text of
+// the record that e stands for, if there is one.
+func (p *recordPair) holds(e *memory.Entry, answer string) bool {
+	if memory.NormalizeText(e.VariantText(p.locale)) != answer {
+		return false
+	}
+	runs, own, ok := p.runsBeside(p.sourceIn(e), answer)
+	return !ok || !own || coreedit.CodesKey(runs) == coreedit.CodesKey(e.Variant(p.locale))
+}
+
+// sourceIn is the text of e in the language the record is translated from.
+func (p *recordPair) sourceIn(e *memory.Entry) []model.Run {
+	if runs, ok := e.Variants[p.sourceLocale]; ok {
+		return runs
+	}
+	return e.Variant(p.sourceLocale)
 }
 
 // answerKey is the identity of one answer: the point that approved it and the
@@ -505,11 +591,12 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			if !ok {
 				order++
 				p = &recordPair{
-					order:      order,
-					locale:     u.locale,
-					sourceRuns: srcRuns,
-					unit:       recordChainKey(b),
-					answers:    map[[2]string]*recordAnswer{},
+					order:        order,
+					sourceLocale: sourceLocale,
+					locale:       u.locale,
+					sourceRuns:   srcRuns,
+					unit:         recordChainKey(b),
+					answers:      map[[2]string]*recordAnswer{},
 					origin: memory.Origin{
 						Source:    recordOriginSource,
 						Key:       u.targetRel,
@@ -529,6 +616,7 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 				pairs[key] = p
 			}
 			text := memory.NormalizeText(model.FlattenRuns(tgtRuns))
+			p.addText(srcRuns, tgtRuns, text)
 			if _, ok := p.answers[answerKey(u.point, text)]; !ok {
 				order++
 				p.answers[answerKey(u.point, text)] = &recordAnswer{
@@ -658,13 +746,29 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 	// would put the first locale back the way it was. Correcting one staged copy
 	// keeps both.
 	staged := map[string]int{}
-	stage := func(e memory.Entry) (entry *memory.Entry, fresh bool) {
-		if i, ok := staged[e.ID]; ok {
-			return &write[i], false
+	//
+	// stage puts an answer of p into the staged copy of e, and reports whether it
+	// staged the first one. ok is false when the codes of the answer do not fit
+	// the source e holds, and then nothing is staged.
+	stage := func(e memory.Entry, p *recordPair, answer string) (fresh, ok bool) {
+		if i, held := staged[e.ID]; held {
+			return false, p.set(&write[i], answer, now)
+		}
+		if !p.set(&e, answer, now) {
+			return false, false
 		}
 		staged[e.ID] = len(write)
 		write = append(write, e)
-		return &write[len(write)-1], true
+		return true, true
+	}
+	// learn stages an entry the absorber owns.
+	learn := func(e memory.Entry, p *recordPair, answer string) {
+		switch fresh, ok := stage(e, p, answer); {
+		case !ok:
+			res.Refused++
+		case fresh:
+			res.Learned++
+		}
 	}
 
 	for _, k := range keys {
@@ -693,7 +797,7 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 				if !e.HasLocale(p.locale) {
 					continue
 				}
-				if memory.NormalizeText(e.VariantText(p.locale)) == win.text {
+				if p.holds(&e, win.text) {
 					asserted[e.ID] = true
 					held = true
 					continue
@@ -704,10 +808,10 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 				// the ambiguity rule (AD-009) would demote both and a full-score
 				// fill policy would take neither, the disagreement would cost
 				// the translation instead of resolving it.
-				s, fresh := stage(e)
-				s.Variants[p.locale] = win.runs
-				s.Origins = withRecordOrigin(s.Origins, p.origin, now)
-				s.UpdatedAt = now
+				fresh, ok := stage(e, p, win.text)
+				if !ok {
+					continue
+				}
 				if fresh {
 					res.Reconciled++
 				}
@@ -728,29 +832,17 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 				// a seed did. It is corrected rather than replaced, so its
 				// origins and the instants it records about its own history stay
 				// as they arrived.
-				s, fresh := stage(e)
-				s.Variants[p.locale] = win.runs
-				s.Origins = withRecordOrigin(s.Origins, p.origin, now)
-				s.UpdatedAt = now
-				if fresh {
-					res.Learned++
-				}
+				learn(e, p, win.text)
 				continue
 			}
-			s, fresh := stage(memory.Entry{
+			learn(memory.Entry{
 				ID:          id,
 				HintSrcLang: sourceLocale,
 				Variants:    map[model.LocaleID][]model.Run{sourceLocale: p.sourceRuns},
 				Unit:        p.unit,
 				CreatedAt:   now,
 				UpdatedAt:   now,
-			})
-			s.Variants[p.locale] = win.runs
-			s.Origins = withRecordOrigin(s.Origins, p.origin, now)
-			s.UpdatedAt = now
-			if fresh {
-				res.Learned++
-			}
+			}, p, win.text)
 			continue
 		}
 
@@ -770,37 +862,31 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 			written[id] = true
 			asserted[id] = true
 			if e, ok := byID[id]; ok {
-				if recordEntryHolds(e, point, p.locale, answer.text, p.origin) {
+				if p.holds(&e, answer.text) && recordEntryHolds(e, point, p.locale, answer.text, p.origin) {
 					// The store already says exactly this.
 					continue
 				}
 				// The store already holds this point's entry: correct it in
 				// place, so the other locales it carries survive the write.
-				s, fresh := stage(e)
-				s.Point = point
-				s.Variants[p.locale] = answer.runs
-				s.Origins = withRecordOrigin(s.Origins, p.origin, now)
-				s.UpdatedAt = now
-				if fresh && memory.NormalizeText(e.VariantText(p.locale)) != answer.text {
+				same := memory.NormalizeText(e.VariantText(p.locale)) == answer.text
+				e.Point = point
+				switch fresh, ok := stage(e, p, answer.text); {
+				case !ok:
+					res.Refused++
+				case fresh && !same:
 					res.Reconciled++
 				}
 				continue
 			}
-			s, fresh := stage(memory.Entry{
+			learn(memory.Entry{
 				ID:          id,
 				HintSrcLang: sourceLocale,
-				Variants:    map[model.LocaleID][]model.Run{sourceLocale: p.sourceRuns},
+				Variants:    map[model.LocaleID][]model.Run{sourceLocale: p.sourceOf(answer.text)},
 				Point:       point,
 				Unit:        p.unit,
 				CreatedAt:   now,
 				UpdatedAt:   now,
-			})
-			s.Variants[p.locale] = answer.runs
-			s.Origins = withRecordOrigin(s.Origins, p.origin, now)
-			s.UpdatedAt = now
-			if fresh {
-				res.Learned++
-			}
+			}, p, answer.text)
 		}
 
 		// Every other entry the store answers this source with (a seed, an
@@ -813,14 +899,10 @@ func (a *App) writeRecordPairs(ctx context.Context, tm *projector.Memory, pairs 
 				continue
 			}
 			answer := p.resolve(e.Point)
-			if memory.NormalizeText(e.VariantText(p.locale)) == answer.text {
+			if p.holds(&e, answer.text) {
 				continue
 			}
-			s, fresh := stage(e)
-			s.Variants[p.locale] = answer.runs
-			s.Origins = withRecordOrigin(s.Origins, p.origin, now)
-			s.UpdatedAt = now
-			if fresh {
+			if fresh, _ := stage(e, p, answer.text); fresh {
 				res.Reconciled++
 			}
 		}

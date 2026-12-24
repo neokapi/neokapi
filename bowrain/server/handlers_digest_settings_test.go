@@ -203,12 +203,12 @@ func TestDigestGoesToAMemberOfTheWorkspace(t *testing.T) {
 	ctx := t.Context()
 	require.NoError(t, srv.AuthStore.CreateUser(ctx, &platauth.User{ID: "nils", Email: "nils@example.com", Name: "Nils"}))
 
-	to, err := srv.digestRecipient(ctx, "test-user", "test")
+	to, err := srv.digestRecipient(ctx, "test-user", "test-ws")
 	require.NoError(t, err)
-	assert.Equal(t, &event.DigestRecipient{Email: "test@example.com", WorkspaceID: "test-ws", WorkspaceName: "Test"}, to)
+	assert.Equal(t, &event.DigestRecipient{Email: "test@example.com", WorkspaceSlug: "test", WorkspaceName: "Test"}, to)
 
 	for name, args := range map[string][2]string{
-		"not in the workspace":  {"nils", "test"},
+		"not in the workspace":  {"nils", "test-ws"},
 		"the workspace is gone": {"test-user", "gone"},
 	} {
 		t.Run(name, func(t *testing.T) {

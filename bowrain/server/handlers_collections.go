@@ -389,12 +389,13 @@ func (s *Server) HandleUploadToCollection(c *echo.Context) error {
 	}
 
 	gate := uploadGate(c)
-	info, err := editorAddFilesToCollection(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), cid, files)
+	info, changed, err := editorAddFilesToCollection(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), cid, files)
+	wsID, _ := c.Get("workspace_id").(string)
+	s.contentArrived(ctx, triggerUpload, wsID, pid, streamParam(c), changed)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	info.NotTaken = gate.Kept()
-
 	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }

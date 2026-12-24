@@ -159,6 +159,7 @@ SURFACES = [
     Surface("bowrain", "bowrain/apps/*/build/darwin/Info*.plist", "CFBundleGetInfoString", info_plist),
     Surface("bowrain", "bowrain/apps/*/build/linux/nfpm/nfpm.yaml", "description", yaml_text("description")),
     Surface("bowrain", "bowrain/apps/*/build/linux/Taskfile.yml", "COMMENT", yaml_text("COMMENT")),
+    Surface("bowrain", ".github/workflows/release-bowrain.yml", "cask desc", CASK_DESC),
     # The header of every email.
     Surface(
         "bowrain", "bowrain/emails/src/*.tsx", "header tagline", pattern(r"<Text style=\{tagline\}>(.*?)</Text>")

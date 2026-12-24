@@ -58,5 +58,5 @@ export type { SavedTranslation } from "./saved";
 export { placeholderTextRuns, pluralEdit, selectEdit } from "./structure";
 export { structuresOf } from "./structures";
 
-export { setTranslation, toChangeRuns } from "./translation";
+export { earlierWording, setTranslation, toChangeRuns } from "./translation";
 export type { TranslationContent } from "./translation";

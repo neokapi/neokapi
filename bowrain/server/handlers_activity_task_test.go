@@ -11,6 +11,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/mailer"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -28,6 +29,9 @@ func setupTestServerWithStores(t *testing.T) *Server {
 	srv.ActivityStore = bstore.NewActivityStore(db)
 	srv.TaskStore = bstore.NewTaskStore(db)
 	srv.PreferenceStore = bstore.NewPreferenceStore(db)
+	for _, name := range []string{"demo", "other"} {
+		storekeytest.Workspace(t, db, name, name)
+	}
 
 	return srv
 }
@@ -279,6 +283,7 @@ func TestHandleNotificationPreferences_RoundTrip(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := srv.GetEcho().NewContext(req, rec)
 		c.SetPathValues(echo.PathValues{{Name: "ws", Value: ws}})
+		c.Set("workspace_id", ws)
 		c.Set("user_id", "user-1")
 		require.NoError(t, handle(c))
 		var resp struct {

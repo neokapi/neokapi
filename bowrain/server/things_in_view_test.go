@@ -52,7 +52,7 @@ func newThingsEnv(t *testing.T) *thingsEnv {
 
 	env.job = "job-feeds"
 	require.NoError(t, srv.JobStore.CreateJob(ctx, &jobs.TranslationJob{
-		ID: env.job, WorkspaceSlug: env.ws, ProjectID: feeds, ItemName: "en.json", TargetLocale: "fr", Status: jobs.StatusQueued,
+		ID: env.job, WorkspaceID: env.wsID, WorkspaceSlug: env.ws, ProjectID: feeds, ItemName: "en.json", TargetLocale: "fr", Status: jobs.StatusQueued,
 	}))
 
 	srv.ConnectorDeliveries = bstore.NewConnectorDeliveryStore(db)

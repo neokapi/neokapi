@@ -145,10 +145,10 @@ export OKAPI_REPO
 # where the workspace holding every project's terms, voice profiles, content
 # memory and recorded decisions lives, so an in-repo kapi that left it alone
 # would act on the developer's own context whenever they have it exported.
-# KAPI_SERVER_CONFIG_DIR holds the server sign-in (auth.json). KAPI_CONFIG_DIR
-# does not move that file, so without it an in-repo kapi signs in as the
-# developer. KAPI_SERVER_TOKEN and KAPI_SERVER_URL are set empty for the same
-# reason: an exported token signs in before any file is read.
+# KAPI_SERVER_CONFIG_DIR names the place of the server sign-in (auth.json), and
+# it wins over KAPI_CONFIG_DIR, so a developer's exported value would otherwise
+# stay in force. KAPI_SERVER_TOKEN and KAPI_SERVER_URL are set empty for the
+# same reason: an exported token signs in before any file is read.
 # KAPI_PARSE_CACHE_DIR is set empty, so the parse cache stays in each checkout's
 # own state rather than in a directory a developer exported.
 # KAPI_NO_PROGRESS hides progress lines, so a target that compares or keeps
@@ -320,8 +320,7 @@ check-bowrain: ## Bowrain-only quality checks
 # `make pre-push` had passed. Compile only: no link, no gzip, ~1s warm.
 check-wasm: i18n-catalogs ## Compile-check the in-browser CLI for js/wasm (the docs playground target)
 	@cd kapi && GOOS=js GOARCH=wasm $(GO) build -o /dev/null ./cmd/kapi-wasm-cli
-	@GOOS=js GOARCH=wasm $(GO) build -o /dev/null ./cmd/kapi-wasm
-	@echo "✓ js/wasm builds (kapi-wasm-cli, kapi-wasm)"
+	@echo "✓ js/wasm build (kapi-wasm-cli)"
 
 # The store suites: every package whose state is SQL behind core/storage. Each
 # build's driver declares a profile (core/storage/profile.go), and the browser's
@@ -2860,7 +2859,7 @@ bowrain-logo: ## Regenerate all bowrain logo/icon/favicon assets from the vector
 # wasm is also published by CI on each push-to-main docs build (versioned by
 # sha). The rest are published from the desktop where the harness produces them;
 # the vision model set is pulled from the pinned vision-models-v1 release.
-publish-cdn-wasm: web-wasm-demo web-wasm-cli web-pdfium-wasm ## Build + sync the playground wasm → CDN (kapi/wasm/<version>/)
+publish-cdn-wasm: web-wasm-cli ## Build + sync the playground wasm → CDN (kapi/wasm/<version>/)
 	@bash scripts/publish-cdn-assets.sh wasm
 
 publish-cdn-vision-models: ## Sync the Vision Lab ONNX models → CDN (kapi/models/vision/<web/models.version>/)
@@ -3058,13 +3057,16 @@ check-reference-docs: i18n-catalogs ## Drift gate: fail if the committed referen
 # term rules. A pull writes nothing there. It needs a sign-in: CI sets
 # KAPI_SERVER_TOKEN and KAPI_SERVER_URL from its secret, and on a developer's
 # machine the pull uses the developer's own sign-in, whose stored token it can
-# refresh. So this target alone leaves the KAPI_SERVER_* settings out of the
-# isolation and keeps the caller's. Every other setting holds. --no-files keeps
-# the sync from rewriting the checkout's committed rules files (.kapi/rules.md,
+# refresh. So this target alone leaves the KAPI_SERVER_* settings and
+# KAPI_CONFIG_DIR, which the sign-in belongs to, out of the isolation. Every other
+# setting holds. KAPI_UPDATE_CHANNEL and KAPI_NO_UPDATE_CHECK keep a release build
+# from recording a channel or an update check in the developer's configuration.
+# --no-files keeps the sync from rewriting the checkout's committed rules files
+# (.kapi/rules.md,
 # .claude/rules/) from the isolated store: the gates read the context from the
 # store, not from those files.
 import-dogfood-context: build ## Pull the repository's context from Bowrain into the isolated store the gates use
-	$(filter-out KAPI_SERVER_%,$(KAPI_ISO_ENV)) $(BIN_DIR)/kapi context sync --no-push --no-files -p $(CURDIR)/kapi.yaml
+	$(filter-out KAPI_SERVER_% KAPI_CONFIG_DIR=%,$(KAPI_ISO_ENV)) KAPI_UPDATE_CHANNEL=stable KAPI_NO_UPDATE_CHECK=1 $(BIN_DIR)/kapi context sync --no-push --no-files -p $(CURDIR)/kapi.yaml
 
 # Latency budgets: time kapi's everyday commands on this repository, cold and
 # warm, against scripts/perf-budgets.json (docs/internals/performance.md). It
@@ -3209,12 +3211,6 @@ fetch-vision-models: ## Stage Vision Lab models (OCR whole + layout chunked) →
 # Output dir for the in-browser playground (gitignored; built locally or in CI).
 WASM_DEMO_DIR := web/static/wasm
 
-web-wasm-demo: i18n-catalogs ## Build the in-browser playground wasm + JS glue → web/static/wasm/
-	@mkdir -p $(WASM_DEMO_DIR)
-	GOOS=js GOARCH=wasm $(GO) build -o $(WASM_DEMO_DIR)/kapi.wasm ./cmd/kapi-wasm
-	@cp "$$($(GO) env GOROOT)/lib/wasm/wasm_exec.js" $(WASM_DEMO_DIR)/wasm_exec.js
-	@ls -lh $(WASM_DEMO_DIR)/kapi.wasm | awk '{print "  built",$$NF,$$5}'
-
 # Self-host @embedpdf/pdfium's wasm next to the kapi wasm so the browser PDF
 # reader's bridge (packages/kapi-playground/src/pdfiumBridge.ts) can fetch it
 # locally — no CDN, no Content-Type/streaming-compile constraints. Requires
@@ -3264,19 +3260,19 @@ web-wasm-cli: web-pdfium-wasm web-sqlite-wasm i18n-catalogs ## Build the in-brow
 # than the built wasm). The freshness check means changing the engine and
 # re-running `docs-dev` rebuilds automatically, instead of silently serving an
 # old binary (which surfaced as missing exports / unsegmented output). Force a
-# rebuild anytime with `make web-wasm-demo web-wasm-cli`.
+# rebuild anytime with `make web-wasm-cli`.
 #
 # sqlite3.wasm is checked on its own: it changes with the pinned package (a
 # lockfile bump, no Go change), and the staged copy has to match the JavaScript
 # glue the docs bundle from that package.
-WASM_SRC_DIRS := core cli kapi host providers memory terms voice cmd
+WASM_SRC_DIRS := core cli kapi host providers memory terms voice
 docs-wasm:
-	@if [ -f $(WASM_DEMO_DIR)/kapi.wasm ] && [ -f $(WASM_DEMO_DIR)/kapi-cli.wasm.gz ] && \
+	@if [ -f $(WASM_DEMO_DIR)/kapi-cli.wasm.gz ] && \
 	   [ -z "$$(find $(WASM_SRC_DIRS) -name '*.go' -newer $(WASM_DEMO_DIR)/kapi-cli.wasm.gz 2>/dev/null | head -1)" ]; then \
 		echo "  wasm up to date in $(WASM_DEMO_DIR)"; \
 	else \
 		echo "  staging in-browser wasm (missing or engine sources changed)…"; \
-		$(MAKE) web-wasm-demo web-wasm-cli; \
+		$(MAKE) web-wasm-cli; \
 	fi
 	@if [ -f "$(SQLITE_WASM_SRC)" ] && ! cmp -s "$(SQLITE_WASM_SRC)" $(WASM_DEMO_DIR)/sqlite3.wasm; then \
 		echo "  staging sqlite3.wasm (missing or the package changed)…"; \
@@ -3341,7 +3337,7 @@ landing-build: ## Build the bowrain landing page (en + nb variants) with its pro
 	cd bowrain/web/landing && VITE_BASE=$(BOWRAIN_LANDING_BASE) vp run build
 	cd bowrain/web/landing && VITE_BASE=$(BOWRAIN_LANDING_BASE) vp run build:nb
 
-docs-build-prod: web-wasm-demo web-wasm-cli ## Build the kapi docs+landing site with the production base (set DOCS_CDN_URL so videos/models/images resolve from R2) → web/build
+docs-build-prod: web-wasm-cli ## Build the kapi docs+landing site with the production base (set DOCS_CDN_URL so videos/models/images resolve from R2) → web/build
 	cd web && DOCS_BASE_URL=$(NEOKAPI_DOCS_BASE) vp run build
 
 bowrain-docs-build-prod: ## Build the standalone bowrain docs site with the production base → bowrain/web/docs/build

@@ -1,6 +1,7 @@
 package sqlitestore
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -607,16 +608,53 @@ func TestTallyDecisionBasis_RejectionOwesADraft_SQLite(t *testing.T) {
 	assert.Equal(t, 1, got.Stale)
 	assert.Equal(t, 1, got.Owed)
 	assert.Equal(t, 1, got.RejectedOwed, "the rejection on an unmoved source is owed a draft")
+	assert.Equal(t, 1, got.Rejected, "the wording somebody rejected is still there")
+	assert.Zero(t, got.RejectedForPerson)
 
 	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
 		{ItemName: "en.json", Unit: "refused", Variant: "nb", Basis: sourceRevision("Hello")},
 	}))
-	assert.Zero(t, tally().RejectedOwed, "drafted since the rejection")
+	got = tally()
+	assert.Zero(t, got.RejectedOwed, "drafted since the rejection")
+	assert.Equal(t, 1, got.Rejected, "the draft gave the rejected wording again")
+	assert.Equal(t, 1, got.RejectedForPerson)
 
 	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
 		{ItemName: "en.json", Unit: "refused", Variant: "nb"},
 	}))
 	assert.Equal(t, 1, tally().RejectedOwed, "a second rejection owes a second draft")
+
+	for i, text := range []string{"God dag", "Hallo"} {
+		require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
+			block("refused", "Hello", text),
+		}))
+		assert.Zero(t, tally().Rejected, "another wording is not the rejected one")
+		_, err = s.UpsertUnitDecisions(ctx, p.ID, "main", []venue.UnitDecision{{
+			ItemName: "en.json", Unit: "refused", Variant: "nb",
+			Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected,
+			DecidedBy: "reviewer-1", Revision: nbTextRevision(text),
+			Basis: sourceRevision("Hello"), Updated: fmt.Sprintf("2026-09-01T1%d:00:00Z", 2+i),
+		}})
+		require.NoError(t, err)
+		require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
+			{ItemName: "en.json", Unit: "refused", Variant: "nb"},
+		}))
+	}
+	got = tally()
+	assert.Zero(t, got.RejectedOwed, "rejected as often as drafts are made of it")
+	assert.Equal(t, 1, got.Rejected)
+	assert.Equal(t, 1, got.RejectedForPerson)
+
+	// The record of "bare" names no wording. It rejects the translation there
+	// is as long as nobody has written one since.
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
+		block("bare", "Sign out", "Logg ut"),
+	}))
+	assert.Equal(t, 1, tally().Rejected, "it was written after the rejection")
+	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
+		{ItemName: "en.json", Unit: "bare", Variant: "nb"},
+	}))
+	assert.Equal(t, 2, tally().Rejected)
 }
 
 // TestUnitDecisions_RevisionPairingRoundTrips_SQLite: the revision pairing a

@@ -67,7 +67,8 @@ func (s *Server) HandleGetNotificationPreferences(c *echo.Context) error {
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "not authenticated"})
 	}
 
-	prefs, err := s.PreferenceStore.List(c.Request().Context(), userID, c.Param("ws"))
+	wsID, _ := c.Get("workspace_id").(string)
+	prefs, err := s.PreferenceStore.List(c.Request().Context(), userID, wsID)
 	if err != nil {
 		return serverErr(c, err)
 	}
@@ -92,7 +93,8 @@ func (s *Server) HandleUpdateNotificationPreferences(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	prefs, err := s.PreferenceStore.List(ctx, userID, c.Param("ws"))
+	wsID, _ := c.Get("workspace_id").(string)
+	prefs, err := s.PreferenceStore.List(ctx, userID, wsID)
 	if err != nil {
 		return serverErr(c, err)
 	}

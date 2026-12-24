@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -61,7 +62,7 @@ var backends = []struct {
 		return tb
 	}},
 	{"postgres", func(t *testing.T) terms.Store {
-		tb, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-termscope-"+id.New())
+		tb, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-termscope-"+id.New()))
 		require.NoError(t, err)
 		return tb
 	}},

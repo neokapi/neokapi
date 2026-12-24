@@ -7,6 +7,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -220,7 +221,7 @@ func TestRecycleBlocks_FillsUnambiguousLeavesAmbiguous(t *testing.T) {
 // production: the Bowrain PostgreSQL store, on a database of its own.
 func promotionMemory(t *testing.T) *bmemory.PostgresStore {
 	t.Helper()
-	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-promote")
+	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-promote"))
 	require.NoError(t, err)
 	return tm
 }
@@ -488,7 +489,7 @@ func TestRejectionOfAnApprovalFromAnEarlierVersion(t *testing.T) {
 					VALUES ('ws-promote', $1, 'fr', $2, 'approved', $3, $4, $5, $6)`, id, text.unit, a.person, a.at, text.project, hash)
 			}
 
-			tm, err := bmemory.NewPostgresStoreFromDB(db, "ws-promote")
+			tm, err := bmemory.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws-promote"))
 			require.NoError(t, err)
 			pair := newSharedPair(t, tm, tc.texts)
 			assert.Equal(t, tc.held, pair.held(false))

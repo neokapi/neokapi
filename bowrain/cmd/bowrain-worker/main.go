@@ -44,6 +44,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/storage/blobcfg"
 	bloblocal "github.com/neokapi/neokapi/bowrain/storage/localblob"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
@@ -860,22 +861,26 @@ func buildWorkerBillingHooks(pgdb *storage.PgDB) *billing.UsageHooks {
 	return hooks
 }
 
-// newWorkerMemoryResolver returns a per-workspace content memory resolver backed by the same
-// PostgreSQL content memory the server uses (NewPostgresStoreFromDB). It caches one Store per
-// workspace slug so a convergence pass does not rebuild the store per job. A
-// resolution failure yields a nil store so the job degrades to AI-only rather
-// than failing.
+// newWorkerMemoryResolver returns a content memory resolver by workspace id,
+// backed by the same PostgreSQL content memory the server uses
+// (NewPostgresStoreFromDB). It caches one store per workspace, so a convergence
+// pass does not rebuild the store per job. A resolution failure yields a nil
+// store so the job degrades to AI-only rather than failing.
 func newWorkerMemoryResolver(pgdb *storage.PgDB) jobs.MemoryResolver {
-	var cache sync.Map // workspaceSlug -> fwmemory.Store
-	return jobs.MemoryResolverFunc(func(workspaceSlug string) (fwmemory.Store, error) {
-		if v, ok := cache.Load(workspaceSlug); ok {
+	var cache sync.Map // workspace id -> fwmemory.Store
+	return jobs.MemoryResolverFunc(func(workspaceID string) (fwmemory.Store, error) {
+		if v, ok := cache.Load(workspaceID); ok {
 			return v.(fwmemory.Store), nil
 		}
-		tm, err := sqlmemory.NewPostgresStoreFromDB(pgdb, workspaceSlug)
+		key, err := storekey.Of(context.Background(), storekey.In(pgdb), workspaceID)
 		if err != nil {
 			return nil, err
 		}
-		actual, _ := cache.LoadOrStore(workspaceSlug, fwmemory.Store(tm))
+		tm, err := sqlmemory.NewPostgresStoreFromDB(pgdb, key)
+		if err != nil {
+			return nil, err
+		}
+		actual, _ := cache.LoadOrStore(workspaceID, fwmemory.Store(tm))
 		return actual.(fwmemory.Store), nil
 	})
 }
@@ -896,42 +901,45 @@ func (a *workerWorkspaceDefault) WorkspaceVoiceProfileID(ctx context.Context, wo
 	return ws.VoiceProfileID, nil
 }
 
-// newWorkerTermsResolver returns a per-workspace terms resolver backed by the
+// newWorkerTermsResolver returns a terms resolver by workspace id, backed by the
 // same PostgreSQL terms the server uses (NewPostgresStoreFromDB), so a
 // translation job's prompt reads the very terminology the editor and
-// term-check enforce. It caches one store per workspace slug (mirrors
+// term-check enforce. It caches one store per workspace (mirrors
 // newWorkerMemoryResolver); a resolution failure yields nil so the job degrades to
 // a translation without terminology rather than failing.
 //
 // Every write through a resolved store is recorded in the operation log of
-// the projects of the workspace the slug resolves to through the auth store
-// (termslog.ResolveWorkspace). Without the auth store no workspace resolves,
-// and every job runs without terminology rather than writing terms unrecorded.
+// the projects of the workspace. Without the auth store there is nobody to
+// record it for, and every job runs without terminology rather than writing
+// terms unrecorded.
 func newWorkerTermsResolver(pgdb *storage.PgDB, content *bstore.PostgresStore, workspaces *auth.PostgresAuthStore) jobs.TermsResolver {
-	var cache sync.Map // workspaceSlug -> fwterms.Terminology
+	var cache sync.Map // workspace id -> fwterms.Terminology
 	principals := &principal.Resolver{Store: workspaces}
-	return jobs.TermsResolverFunc(func(workspaceSlug string) (fwterms.Terminology, error) {
-		if v, ok := cache.Load(workspaceSlug); ok {
+	return jobs.TermsResolverFunc(func(workspaceID string) (fwterms.Terminology, error) {
+		if v, ok := cache.Load(workspaceID); ok {
 			return v.(fwterms.Terminology), nil
-		}
-		opened, err := sqlterms.NewPostgresStoreFromDB(pgdb, workspaceSlug)
-		if err != nil {
-			return nil, err
 		}
 		if workspaces == nil {
 			return nil, errors.New("the auth store is unavailable, so terms writes cannot be recorded")
 		}
-		wsID, err := termslog.ResolveWorkspace(context.Background(), workspaces, workspaceSlug)
+		if workspaceID == "" {
+			return nil, errors.New("the project is in no workspace, so terms writes cannot be recorded")
+		}
+		key, err := storekey.Of(context.Background(), storekey.In(pgdb), workspaceID)
+		if err != nil {
+			return nil, err
+		}
+		opened, err := sqlterms.NewPostgresStoreFromDB(pgdb, key)
 		if err != nil {
 			return nil, err
 		}
 		// A job writes as a tool, so what it files stands as a suggestion
 		// until a person keeps it.
 		tb := opened.WithRecorder(&termslog.Log{
-			WorkspaceID: wsID, Content: content, Tool: "bowrain-worker",
-			Principals: principals.PusherPrincipals(wsID),
+			WorkspaceID: workspaceID, Content: content, Tool: "bowrain-worker",
+			Principals: principals.PusherPrincipals(workspaceID),
 		})
-		actual, _ := cache.LoadOrStore(workspaceSlug, fwterms.Terminology(tb))
+		actual, _ := cache.LoadOrStore(workspaceID, fwterms.Terminology(tb))
 		return actual.(fwterms.Terminology), nil
 	})
 }

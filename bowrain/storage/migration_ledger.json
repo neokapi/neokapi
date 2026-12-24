@@ -21,6 +21,11 @@
       "description": "linked forge accounts",
       "identity": "1a94fdfdb3e54a5ef428182c99517306",
       "names": ["linked forge accounts"]
+    },
+    "14": {
+      "description": "the key of a workspace's rows",
+      "identity": "5f843e1627b5ffd30e7c18ce13dd69e5",
+      "names": ["the key of a workspace's rows"]
     }
   },
   "billing_schema_migrations": {
@@ -35,6 +40,11 @@
       "description": "context scan jobs baseline (folds 1) + the rename off the former name",
       "identity": "273f8c19015e8e508fa9143f03ffc896",
       "names": ["context scan jobs baseline (folds 1) + the rename off the former name"]
+    },
+    "4": {
+      "description": "list a workspace's scans by its id",
+      "identity": "f393484bb4cc8f5f045b68caf73e6a85",
+      "names": ["list a workspace's scans by its id"]
     }
   },
   "extraction_schema_migrations": {
@@ -139,6 +149,11 @@
       "description": "the access state a re-draft was permitted at",
       "identity": "a6e8f28cfd646a61e2a731e2ab0ad26b",
       "names": ["the access state a re-draft was permitted at"]
+    },
+    "26": {
+      "description": "list a workspace's jobs by its id",
+      "identity": "fd193a2a2087f3924d59bb4c21d7637e",
+      "names": ["list a workspace's jobs by its id"]
     }
   },
   "knowledge_schema_migrations": {
@@ -1061,7 +1076,7 @@
   "term_proposal_schema_migrations": {
     "1": {
       "description": "the target terms the server proposes for a concept",
-      "identity": "32713956bf298e6b5ae40e3dd3318b96",
+      "identity": "663a7c834ad8ae13ccaccabdeaabb7ed",
       "names": ["the target terms the server proposes for a concept"]
     }
   },

@@ -180,10 +180,10 @@ func TestDataDirNeverResolvesToTheRealUserRootInATest(t *testing.T) {
 //
 // $KAPI_DATA_DIR wins over $XDG_DATA_HOME, so an environment that sets only the
 // latter leaves a developer's exported KAPI_DATA_DIR in force and an in-repo
-// kapi writing into their own workspace. $KAPI_SERVER_CONFIG_DIR holds the
-// server sign-in, which $KAPI_CONFIG_DIR does not move, and an exported
-// $KAPI_SERVER_TOKEN signs in before that file is read, so each environment
-// also clears the token and the server's address. These surfaces launch a
+// kapi writing into their own workspace. $KAPI_SERVER_CONFIG_DIR, which names
+// the place of the server sign-in, wins over $KAPI_CONFIG_DIR in the same way,
+// and an exported $KAPI_SERVER_TOKEN signs in before that file is read, so each
+// environment also clears the token and the server's address. These surfaces launch a
 // binary that is not a test binary and resolves the platform default, so the
 // variables are the only thing standing between them and the developer's
 // context and account.
@@ -242,7 +242,7 @@ func TestOnlyTheContextImportKeepsTheCallersSignIn(t *testing.T) {
 	}
 	require.NoError(t, err)
 
-	const keeps = "$(filter-out KAPI_SERVER_%,$(KAPI_ISO_ENV))"
+	const keeps = "$(filter-out KAPI_SERVER_% KAPI_CONFIG_DIR=%,$(KAPI_ISO_ENV))"
 	var target string
 	var kept []string
 	for line := range strings.Lines(string(body)) {

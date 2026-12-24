@@ -121,6 +121,28 @@ func TestLegacyConfigLocationStillRead(t *testing.T) {
 		"the documented legacy location must still be read")
 }
 
+// TestAConfigDirIsTheWholeConfiguration: a run that names its own configuration
+// directory takes no setting from the person's, so it never runs with their AI
+// provider.
+func TestAConfigDirIsTheWholeConfiguration(t *testing.T) {
+	home := isolateRealConfigHome(t)
+	t.Chdir(t.TempDir())
+
+	legacy := filepath.Join(home, ".config", "kapi", "kapi.yaml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(legacy), 0o755))
+	require.NoError(t, os.WriteFile(legacy, []byte("ai:\n    provider: ollama\n"), 0o644))
+
+	cfg := NewAppConfig()
+	require.NoError(t, cfg.Load())
+	require.Equal(t, "ollama", ResolveAIDefault(cfg).Provider, "the person's own run reads it")
+
+	t.Setenv(EnvConfigDir, t.TempDir())
+	cfg = NewAppConfig()
+	require.NoError(t, cfg.Load())
+	assert.False(t, ResolveAIDefault(cfg).Any())
+	assert.Empty(t, legacyConfigPaths(), "the machine-wide file is not read either")
+}
+
 // TestPinnedConfigBeatsLegacyLocation: the file kapi writes wins key by key over
 // a legacy layer, so `kapi models default` is never overruled by a stale file.
 func TestPinnedConfigBeatsLegacyLocation(t *testing.T) {

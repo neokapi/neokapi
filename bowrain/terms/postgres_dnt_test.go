@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/terms"
 
 	storage "github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 )
 
@@ -83,7 +84,7 @@ func TestPostgresTerms_MigratesASchemaWithoutDoNotTranslate(t *testing.T) {
 		VALUES ('ws', 'kapi', 'kapi', 'kapi', 'en', 'preferred')`)
 	require.NoError(t, err)
 
-	tb, err := pgterms.NewPostgresStoreFromDB(db, "ws")
+	tb, err := pgterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws"))
 	require.NoError(t, err)
 
 	c, rev, ok, err := tb.GetConceptAt(ctx, "kapi")
@@ -113,7 +114,7 @@ func TestPostgresTerms_NormalizedLookupAcrossMigration(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	tb, err := pgterms.NewPostgresStoreFromDB(db, "ws")
+	tb, err := pgterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws"))
 	require.NoError(t, err)
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "new", Terms: []termtypes.Term{{Text: "Café Au Lait", Locale: "en"}}}))
 	var key string

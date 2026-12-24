@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -192,6 +193,7 @@ func TestNotificationStore_MarkReadByGroupKey_EmptyKey(t *testing.T) {
 
 func TestNotificationStore_ListUnreadIn(t *testing.T) {
 	ns := newTestNotificationStore(t)
+	storekeytest.Workspace(t, ns.db, "ws-1", "fernwell")
 	ctx := t.Context()
 
 	t0 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -211,19 +213,20 @@ func TestNotificationStore_ListUnreadIn(t *testing.T) {
 	}))
 
 	// Since t2 should return only the notification created after t2.
-	notifs, err := ns.ListUnreadIn(ctx, "user-1", "ws-1", "fernwell", t2)
+	notifs, err := ns.ListUnreadIn(ctx, "user-1", "ws-1", t2)
 	require.NoError(t, err)
 	assert.Len(t, notifs, 1)
 	assert.Equal(t, "New", notifs[0].Title)
 
 	// Since t0 should return all three.
-	notifs, err = ns.ListUnreadIn(ctx, "user-1", "ws-1", "fernwell", t0)
+	notifs, err = ns.ListUnreadIn(ctx, "user-1", "ws-1", t0)
 	require.NoError(t, err)
 	assert.Len(t, notifs, 3)
 }
 
 func TestNotificationStore_ListUnreadIn_SkipsRead(t *testing.T) {
 	ns := newTestNotificationStore(t)
+	storekeytest.Workspace(t, ns.db, "ws-1", "fernwell")
 	ctx := t.Context()
 
 	t0 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -243,7 +246,7 @@ func TestNotificationStore_ListUnreadIn_SkipsRead(t *testing.T) {
 	require.NoError(t, ns.MarkRead(ctx, n1.ID, "user-1"))
 
 	// ListUnreadIn should only return the unread one.
-	notifs, err := ns.ListUnreadIn(ctx, "user-1", "ws-1", "fernwell", t0)
+	notifs, err := ns.ListUnreadIn(ctx, "user-1", "ws-1", t0)
 	require.NoError(t, err)
 	assert.Len(t, notifs, 1)
 	assert.Equal(t, "Unread", notifs[0].Title)

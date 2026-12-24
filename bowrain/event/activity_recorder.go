@@ -1,6 +1,7 @@
 package event
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -169,12 +170,10 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		ActorID:   ev.Actor,
 		ActorName: ev.Data["actor_name"],
 		Data:      ev.Data,
-		// An explicit slug on the event wins, then the event's workspace id,
-		// then (in handleEvent) the workspace of the project it names. Every
-		// feed reads a workspace by both its slug and its id, so a row under
-		// either is listed. A row under an empty workspace is listed nowhere,
-		// which is why the project fallback exists.
-		WorkspaceID: ev.Data["workspace_slug"],
+		// The event's workspace id, or (in handleEvent) the id of the workspace
+		// of the project it names. A row under an empty workspace is listed
+		// nowhere, which is why the project fallback exists.
+		WorkspaceID: cmp.Or(ev.WorkspaceID, ev.Data["workspace_id"]),
 		// The time the event happened, so a redelivered event sorts where it
 		// happened rather than where it was recorded.
 		CreatedAt: ev.Timestamp,
@@ -183,12 +182,6 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 	}
 	if a.ActorID == "" {
 		a.ActorID = "system"
-	}
-	if a.WorkspaceID == "" {
-		a.WorkspaceID = ev.WorkspaceID
-	}
-	if a.WorkspaceID == "" {
-		a.WorkspaceID = ev.Data["workspace_id"]
 	}
 
 	switch ev.Type {
@@ -860,7 +853,7 @@ func qualityGateSummary(data map[string]string, met bool) string {
 		case store.ShipGateNameStale:
 			return "found no " + language + " decision on source text that has changed"
 		case store.ShipGateNameRejected:
-			return "found no rejected " + language + " translation waiting for a new draft"
+			return "found no rejected " + language + " translation"
 		default:
 			return "found the " + gate + " gate met for " + language
 		}
@@ -884,7 +877,7 @@ func qualityGateSummary(data map[string]string, met bool) string {
 	case gate == store.ShipGateNameStale:
 		return "found " + pluralCount(actual, language+" decision") + " on source text that has changed"
 	case gate == store.ShipGateNameRejected:
-		return "found " + pluralCount(actual, "rejected "+language+" translation") + " waiting for a new draft"
+		return "found " + pluralCount(actual, "rejected "+language+" translation")
 	default:
 		return "found the " + gate + " gate not met for " + language
 	}

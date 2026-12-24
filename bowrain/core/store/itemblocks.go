@@ -27,12 +27,23 @@ type ItemBlockReplacer interface {
 // push to the stream lands entirely before the replacement reads the item or
 // entirely after it commits. ReplaceItemBlocks uses it when the store has it.
 type ItemBlockReplaceStore interface {
-	ReplaceItemBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) (int, error)
+	ReplaceItemBlocks(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) (Replaced, error)
+}
+
+// Replaced is what a replacement of an item's block set did to the item.
+type Replaced struct {
+	// Removed counts the stored blocks the fresh read no longer has.
+	Removed int
+	// Changed reports that the item's texts to translate are not the ones it
+	// held before: the fresh read adds one, changes one, its inline codes
+	// included (TextsChanged), or no longer has a block. A read of an
+	// unchanged file leaves it false, so the item needs no work.
+	Changed bool
 }
 
 // ReplaceItemBlocks makes blocks, a fresh read of one item's file, the item's
-// whole block set, and reports how many stored blocks it removed. The item
-// row must exist before the call when blocks is not empty.
+// whole block set, and reports what that changed. The item row must exist
+// before the call when blocks is not empty.
 //
 // Each block is first given the durable key a push would give it
 // (ResolveItemBlockKeys), resolved against the item's stored rows. A block
@@ -41,9 +52,9 @@ type ItemBlockReplaceStore interface {
 // and the decisions about it. A block that matches nothing adds a row. A row no
 // block matched is removed with everything scoped to it. An empty blocks slice
 // removes every block of the item.
-func ReplaceItemBlocks(ctx context.Context, bs ItemBlockReplacer, projectID, stream, itemName string, blocks []*model.Block) (int, error) {
+func ReplaceItemBlocks(ctx context.Context, bs ItemBlockReplacer, projectID, stream, itemName string, blocks []*model.Block) (Replaced, error) {
 	if itemName == "" {
-		return 0, errors.New("replace item blocks: no item name")
+		return Replaced{}, errors.New("replace item blocks: no item name")
 	}
 	if rs, ok := bs.(ItemBlockReplaceStore); ok {
 		return rs.ReplaceItemBlocks(ctx, projectID, stream, itemName, blocks)
@@ -58,20 +69,23 @@ func ReplaceItemBlocks(ctx context.Context, bs ItemBlockReplacer, projectID, str
 // the read and the prune can be removed by the prune.
 //
 // It stores under the import rules (ImportGate) the context carries, or a
-// fetch's when it carries none.
-func ReplaceItemBlocksInSteps(ctx context.Context, bs ItemBlockReplacer, projectID, stream, itemName string, blocks []*model.Block) (int, error) {
+// fetch's when it carries none. A failure after the store has committed
+// answers what was stored beside the error.
+func ReplaceItemBlocksInSteps(ctx context.Context, bs ItemBlockReplacer, projectID, stream, itemName string, blocks []*model.Block) (Replaced, error) {
+	var out Replaced
 	if itemName == "" {
-		return 0, errors.New("replace item blocks: no item name")
+		return out, errors.New("replace item blocks: no item name")
 	}
 	ctx, gate := Governed(ctx)
+	changed := false
 	if len(blocks) > 0 {
 		item, err := bs.GetItem(ctx, projectID, stream, itemName)
 		if err != nil {
-			return 0, fmt.Errorf("read item %q: %w", itemName, err)
+			return out, fmt.Errorf("read item %q: %w", itemName, err)
 		}
 		rows, err := bs.GetBlocks(ctx, BlockQuery{ProjectID: projectID, Stream: stream, ItemName: itemName})
 		if err != nil {
-			return 0, fmt.Errorf("read the blocks of %q: %w", itemName, err)
+			return out, fmt.Errorf("read the blocks of %q: %w", itemName, err)
 		}
 		priors := make([]reconcile.Prior, 0, len(rows))
 		for _, sb := range rows {
@@ -81,27 +95,55 @@ func ReplaceItemBlocksInSteps(ctx context.Context, bs ItemBlockReplacer, project
 			priors = append(priors, ItemBlockPrior(item.ID, sb.SourceID, sb.Block.ID, sb.ContentHash, sb.ContextHash))
 		}
 		ResolveItemBlockKeys(item.ID, itemName, blocks, priors)
-		gate.Govern(itemName, blocks, HeldByUnit(rows))
+		held := HeldByUnit(rows)
+		changed = TextsChanged(held, blocks)
+		gate.Govern(itemName, blocks, held)
 		KeepRecordedMarks(rows, blocks)
 	}
 	keep := ItemBlockKeys(itemName, blocks)
 	if len(blocks) > 0 {
 		if err := bs.StoreBlocksForItem(ctx, projectID, stream, itemName, blocks); err != nil {
-			return 0, fmt.Errorf("store blocks for %q: %w", itemName, err)
+			return out, fmt.Errorf("store blocks for %q: %w", itemName, err)
 		}
 	}
+	out.Changed = changed
 	n, err := bs.PruneItemBlocks(ctx, projectID, stream, itemName, keep)
 	if err != nil {
-		return 0, fmt.Errorf("remove the blocks %q no longer has: %w", itemName, err)
+		return out, fmt.Errorf("remove the blocks %q no longer has: %w", itemName, err)
 	}
+	out.Removed, out.Changed = n, changed || n > 0
 	// A fresh read is the whole file in order, so it places every block, as a
 	// push places the blocks it declares.
 	if orderer, ok := bs.(BlockOrderSetter); ok && len(blocks) > 0 {
 		if err := orderer.SetBlockOrder(ctx, projectID, stream, itemName, DocumentOrderKeys(blocks)); err != nil {
-			return n, fmt.Errorf("record the order of %q: %w", itemName, err)
+			return out, fmt.Errorf("record the order of %q: %w", itemName, err)
 		}
 	}
-	return n, nil
+	return out, nil
+}
+
+// TextsChanged reports whether blocks, a fresh read of an item with its keys
+// resolved (ResolveItemBlockKeys), hold a text to translate that held, the
+// item's stored blocks by key (HeldByUnit), does not hold as it is: a new
+// one, or one whose source differs in its wording or its inline codes. Take it
+// before the read is stored.
+func TextsChanged(held map[string]*model.Block, blocks []*model.Block) bool {
+	for _, b := range blocks {
+		if b == nil || !b.Translatable {
+			continue
+		}
+		have := held[convergence.BlockKey(b)]
+		if have == nil || !have.Translatable || textRevision(have) != textRevision(b) {
+			return true
+		}
+	}
+	return false
+}
+
+// textRevision is the revision of b's source runs under no language, so two
+// blocks of one item compare whatever language each read declared.
+func textRevision(b *model.Block) string {
+	return model.RunsRevision(model.Variant(""), b.SourceRuns())
 }
 
 // ItemBlockPrior is one stored row of an item as a reconcile prior, in the
@@ -174,18 +216,18 @@ type ItemWriter interface {
 // replacing its block set in one transaction, under the stream's shared write
 // lock, with one item write. ReplaceItem uses it when the store has it.
 type ItemReplaceStore interface {
-	ReplaceItem(ctx context.Context, projectID, stream string, item *Item, blocks []*model.Block, render func() string) (int, error)
+	ReplaceItem(ctx context.Context, projectID, stream string, item *Item, blocks []*model.Block, render func() string) (Replaced, error)
 }
 
 // ReplaceItem stores item and makes blocks, a fresh read of the item's file,
-// its whole block set (ReplaceItemBlocks), and reports how many stored blocks
-// it removed. A non-nil render is called once the blocks' keys are resolved,
-// and its result is stored as the item's preview and set on
-// item.PreviewHTML. A preview rendered then marks each block by the key its
-// row is stored under as source id.
-func ReplaceItem(ctx context.Context, w ItemWriter, projectID, stream string, item *Item, blocks []*model.Block, render func() string) (int, error) {
+// its whole block set (ReplaceItemBlocks), and reports what that changed. A
+// non-nil render is called once the blocks' keys are resolved, and its result
+// is stored as the item's preview and set on item.PreviewHTML. A preview
+// rendered then marks each block by the key its row is stored under as source
+// id.
+func ReplaceItem(ctx context.Context, w ItemWriter, projectID, stream string, item *Item, blocks []*model.Block, render func() string) (Replaced, error) {
 	if item == nil || item.Name == "" {
-		return 0, errors.New("replace item: no item name")
+		return Replaced{}, errors.New("replace item: no item name")
 	}
 	if rs, ok := w.(ItemReplaceStore); ok {
 		return rs.ReplaceItem(ctx, projectID, stream, item, blocks, render)
@@ -195,35 +237,36 @@ func ReplaceItem(ctx context.Context, w ItemWriter, projectID, stream string, it
 
 // ReplaceItemInSteps is ReplaceItem for a store without ItemReplaceStore. It
 // writes the item row, replaces the blocks, and writes the row again with the
-// preview when render is not nil, each in its own transaction.
-func ReplaceItemInSteps(ctx context.Context, w ItemWriter, projectID, stream string, item *Item, blocks []*model.Block, render func() string) (int, error) {
+// preview when render is not nil, each in its own transaction. A failure after
+// the blocks are stored answers what was stored beside the error.
+func ReplaceItemInSteps(ctx context.Context, w ItemWriter, projectID, stream string, item *Item, blocks []*model.Block, render func() string) (Replaced, error) {
 	if item == nil || item.Name == "" {
-		return 0, errors.New("replace item: no item name")
+		return Replaced{}, errors.New("replace item: no item name")
 	}
 	// The item row comes first: ReplaceItemBlocks scopes the keys it
 	// resolves to the item's id.
 	if err := w.StoreItem(ctx, projectID, stream, item); err != nil {
-		return 0, fmt.Errorf("store item %q: %w", item.Name, err)
+		return Replaced{}, fmt.Errorf("store item %q: %w", item.Name, err)
 	}
-	n, err := ReplaceItemBlocks(ctx, w, projectID, stream, item.Name, blocks)
+	out, err := ReplaceItemBlocks(ctx, w, projectID, stream, item.Name, blocks)
 	if err != nil {
-		return n, err
+		return out, err
 	}
 	if render == nil {
-		return n, nil
+		return out, nil
 	}
 	item.PreviewHTML = render()
 	if err := w.StoreItem(ctx, projectID, stream, item); err != nil {
-		return n, fmt.Errorf("store the preview of %q: %w", item.Name, err)
+		return out, fmt.Errorf("store the preview of %q: %w", item.Name, err)
 	}
-	return n, nil
+	return out, nil
 }
 
 // StoreReadItem stores item with read, a parse of the item's file, as its
-// whole block set and its preview (ReplaceItem).
-func StoreReadItem(ctx context.Context, w ItemWriter, projectID, stream string, item *Item, read *editor.ParseResult) error {
-	_, err := ReplaceItem(ctx, w, projectID, stream, item, read.Blocks, read.PreviewHTML)
-	return err
+// whole block set and its preview, and reports what that changed
+// (ReplaceItem).
+func StoreReadItem(ctx context.Context, w ItemWriter, projectID, stream string, item *Item, read *editor.ParseResult) (Replaced, error) {
+	return ReplaceItem(ctx, w, projectID, stream, item, read.Blocks, read.PreviewHTML)
 }
 
 // BlockListPreview is the preview of an item that has no stored preview and

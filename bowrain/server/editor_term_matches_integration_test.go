@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
@@ -36,7 +37,7 @@ func TestEditorLookupTermsForBlock_TargetTerms(t *testing.T) {
 	b.SetSourceText("Turn on encryption from the dashboard")
 	require.NoError(t, cs.StoreBlocksForItem(ctx, "p1", "main", "about-us.html", []*model.Block{b}))
 
-	tb, err := sqlterms.NewPostgresStoreFromDB(db, "acme")
+	tb, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, "acme"))
 	require.NoError(t, err)
 	for _, c := range []termtypes.Concept{
 		{ID: "c-enc", Domain: "security", Terms: []termtypes.Term{

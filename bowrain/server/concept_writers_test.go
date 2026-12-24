@@ -34,7 +34,7 @@ func interleaveTerms(t *testing.T, srv *Server, slug string) sqlterms.Store {
 	t.Helper()
 	base, err := srv.wsStores.getTerms(t.Context(), slug)
 	require.NoError(t, err)
-	w := srv.wsStores.getOrCreate(slug)
+	w := storesAt(t, srv, slug)
 	w.mu.Lock()
 	w.terms = termstest.Interleaved(base, termstest.SetDefinition(t, personsEdit))
 	w.mu.Unlock()

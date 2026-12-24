@@ -70,6 +70,7 @@ func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init PostgreSQL auth store: %w", err)
 	}
+	as.SetRowsUnder(hasRowsUnderAddress)
 
 	tps, err := termproposal.NewStore(context.Background(), db)
 	if err != nil {

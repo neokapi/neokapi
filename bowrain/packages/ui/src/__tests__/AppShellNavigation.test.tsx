@@ -71,6 +71,21 @@ describe("the places", () => {
   });
 });
 
+describe("the bar at the top", () => {
+  // It names the project and the document, which a session recording masks.
+  it("is marked as content, all of it", () => {
+    renderShell({
+      pickerSlot: (
+        <ProjectPicker projects={[{ id: "p1", name: "Merger" }]} projectId="p1" onPick={vi.fn()} />
+      ),
+      breadcrumbs: [{ label: "Documents" }, { label: "merger-plan.md" }],
+    });
+    const named = [...screen.getAllByText(/merger/i), ...screen.getAllByLabelText(/merger/i)];
+    expect(named).toHaveLength(3);
+    expect(named.filter((el) => !el.closest("[data-sensitive]"))).toEqual([]);
+  });
+});
+
 describe("the tabs of a place", () => {
   it("are its pages, with the open one marked", async () => {
     const { onOpen } = renderShell({ place: "context", tab: "terms" });

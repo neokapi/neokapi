@@ -33,8 +33,8 @@ target files in two passes.
    `host/venue/source/pull_edition.go:233`, `pullService`). The file is
    rendered from the source's skeleton, so every value outside the blocks
    comes from the current source. Any other target is written by
-   `writeTranslatedFile` (`source.go:2649`), which reads the current source and
-   writes the target through a skeleton wired from that read.
+   `pullProjection` (`host/venue/source/pull_projection.go`), which reads the
+   current source and writes the target through a skeleton wired from that read.
 2. **Every other existing translation.** `followSources`
    (`host/venue/source/pull_follow.go:28`, called at `source.go:1901`) writes
    each existing target of a recipe item again from its source's skeleton,

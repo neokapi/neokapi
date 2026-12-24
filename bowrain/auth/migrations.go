@@ -352,4 +352,17 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     14,
+		Description: "the key of a workspace's rows",
+		SQL: `
+			-- The name a workspace's rows are stored under (package storekey).
+			-- It is empty while that is the address the workspace has, and
+			-- holds the first address once the address changed.
+			ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS store_key TEXT NOT NULL DEFAULT '';
+			-- No two workspaces ever share it.
+			CREATE UNIQUE INDEX IF NOT EXISTS workspaces_store_key
+				ON workspaces (COALESCE(NULLIF(store_key, ''), slug));
+		`,
+	},
 }

@@ -1756,6 +1756,7 @@ workspaces.preferred_model text NOT NULL DEFAULT ''::text
 workspaces.pulse_access_key text NOT NULL DEFAULT ''::text
 workspaces.pulse_term_sources text NOT NULL DEFAULT '{"terminology":true,"brand_vocabulary":false}'::text
 workspaces.slug text NOT NULL
+workspaces.store_key text NOT NULL DEFAULT ''::text
 workspaces.stripe_customer_id text NULL
 workspaces.type text NOT NULL DEFAULT 'team'::text
 workspaces.updated_at timestamp with time zone NOT NULL DEFAULT now()
@@ -2171,6 +2172,7 @@ CREATE INDEX idx_context_objects_written ON public.context_objects USING btree (
 CREATE INDEX idx_context_scan_jobs_processing_updated ON public.context_scan_jobs USING btree (updated_at) WHERE (status = 'processing'::text)
 CREATE INDEX idx_context_scan_jobs_status ON public.context_scan_jobs USING btree (status)
 CREATE INDEX idx_context_scan_jobs_workspace ON public.context_scan_jobs USING btree (workspace_slug, created_at DESC)
+CREATE INDEX idx_context_scan_jobs_workspace_created ON public.context_scan_jobs USING btree (workspace_id, created_at DESC)
 CREATE INDEX idx_convergence_activity_stream ON public.convergence_activity USING btree (project_id, stream, at)
 CREATE INDEX idx_convergence_runs_project ON public.convergence_runs USING btree (project_id, created_at DESC)
 CREATE INDEX idx_convergence_work_held ON public.convergence_work USING btree (hold_reason, marked_at) WHERE (state = 'held'::text)
@@ -2274,6 +2276,7 @@ CREATE INDEX idx_tm_ws_unit ON public.tm_entries USING btree (workspace_id, unit
 CREATE INDEX idx_tm_ws_updated ON public.tm_entries USING btree (workspace_id, updated_at DESC)
 CREATE INDEX idx_translation_jobs_scope_active ON public.translation_jobs USING btree (project_id, item_name, target_locale) WHERE (status = ANY (ARRAY['queued'::text, 'processing'::text]))
 CREATE INDEX idx_translation_jobs_workspace_active ON public.translation_jobs USING btree (status, workspace_slug) WHERE (status = ANY (ARRAY['queued'::text, 'processing'::text]))
+CREATE INDEX idx_translation_jobs_workspace_created ON public.translation_jobs USING btree (workspace_id, created_at DESC)
 CREATE INDEX idx_translations_project_block ON ONLY public.translations USING btree (project_id, stream, block_id)
 CREATE INDEX idx_translations_project_locale ON ONLY public.translations USING btree (project_id, stream, locale, updated_at DESC)
 CREATE INDEX idx_translations_waiting ON ONLY public.translations USING btree (project_id, stream, locale, block_id) WHERE ((text <> ''::text) AND (COALESCE((target_json ->> 'status'::text), ''::text) <> 'established'::text))
@@ -2570,3 +2573,4 @@ CREATE UNIQUE INDEX workspace_role_overrides_pkey ON public.workspace_role_overr
 CREATE UNIQUE INDEX workspace_slug_reservations_pkey ON public.workspace_slug_reservations USING btree (slug)
 CREATE UNIQUE INDEX workspaces_pkey ON public.workspaces USING btree (id)
 CREATE UNIQUE INDEX workspaces_slug_key ON public.workspaces USING btree (slug)
+CREATE UNIQUE INDEX workspaces_store_key ON public.workspaces USING btree (COALESCE(NULLIF(store_key, ''::text), slug))

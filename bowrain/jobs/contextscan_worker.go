@@ -219,7 +219,7 @@ func processContextScanJob(ctx context.Context, deps *ContextScanWorkerDeps, job
 	// credits, so without this pre-check a scan would bypass the abuse cap
 	// entirely. Mirrors the translation worker's pre-check.
 	if deps.QuotaStore != nil {
-		remaining, qerr := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceSlug)
+		remaining, qerr := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceID)
 		if qerr != nil {
 			slog.WarnContext(ctx, "brand-scan quota check failed", "workspace", job.WorkspaceSlug, "error", qerr)
 		} else if remaining <= 0 {
@@ -523,10 +523,11 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	setContextScanLogDone(deps, job.ID, len(terms), totalTokens)
 	if proj != nil && deps.EventBus != nil {
 		deps.EventBus.Publish(platev.Event{
-			Type:      platev.EventContextScanCompleted,
-			Source:    "context-scan-worker",
-			ProjectID: proj.project.ID,
-			Data:      map[string]string{"job_id": job.ID, "workspace_slug": job.WorkspaceSlug},
+			Type:        platev.EventContextScanCompleted,
+			Source:      "context-scan-worker",
+			WorkspaceID: job.WorkspaceID,
+			ProjectID:   proj.project.ID,
+			Data:        map[string]string{"job_id": job.ID, "workspace_slug": job.WorkspaceSlug},
 		})
 	}
 	return nil
@@ -819,14 +820,13 @@ func recordContextScanUsage(ctx context.Context, deps *ContextScanWorkerDeps, jo
 		return
 	}
 	if err := deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
-		WorkspaceSlug: job.WorkspaceSlug,
-		WorkspaceID:   job.WorkspaceID,
-		JobID:         job.ID,
-		Model:         usageModel,
-		Operation:     "context_scan",
-		PromptTokens:  usage.InputTokens,
-		OutputTokens:  usage.OutputTokens,
-		TotalTokens:   totalTokens,
+		WorkspaceID:  job.WorkspaceID,
+		JobID:        job.ID,
+		Model:        usageModel,
+		Operation:    "context_scan",
+		PromptTokens: usage.InputTokens,
+		OutputTokens: usage.OutputTokens,
+		TotalTokens:  totalTokens,
 	}); err != nil {
 		observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(totalTokens), err,
 			"operation", "context_scan", "job_id", job.ID,

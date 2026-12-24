@@ -2,6 +2,9 @@ package auth
 
 import (
 	"context"
+	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -234,9 +237,50 @@ func TestCreateWorkspace_SlugUniqueness(t *testing.T) {
 	ctx := context.Background()
 
 	require.NoError(t, s.CreateWorkspace(ctx, &platauth.Workspace{ID: "ws-1", Name: "A", Slug: "dup"}))
-	// Second workspace claiming the same slug must violate the UNIQUE constraint.
 	err := s.CreateWorkspace(ctx, &platauth.Workspace{ID: "ws-2", Name: "B", Slug: "dup"})
-	require.Error(t, err)
+	require.EqualError(t, err, AddressTaken("dup").Error())
+}
+
+// A name stands for one workspace: an address is not the id of another one.
+func TestCreateWorkspace_AddressIsNoID(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	seedWorkspace(t, s, "k3v9x2mq", "acme")
+
+	err := s.CreateWorkspace(ctx, &platauth.Workspace{Name: "B", Slug: "k3v9x2mq"})
+	require.EqualError(t, err, AddressTaken("k3v9x2mq").Error())
+	taken, err := s.ListTakenSlugs(ctx, []string{"k3v9x2mq", "k3v9x2mr"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"k3v9x2mq": true}, taken)
+}
+
+func TestCreateWorkspace_IDIsNoAddress(t *testing.T) {
+	s := newTestStore(t)
+	for i := range 200 {
+		w := &platauth.Workspace{Name: "A", Slug: fmt.Sprintf("a-%d", i)}
+		require.NoError(t, s.CreateWorkspace(t.Context(), w))
+		assert.Error(t, platauth.ValidateSlug(w.ID), w.ID)
+	}
+}
+
+// Of two requests for one address at the same moment, one gets it and the
+// other learns that it is in use.
+func TestCreateWorkspace_SameAddressAtOnce(t *testing.T) {
+	s := newTestStore(t)
+	var made atomic.Int32
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			err := s.CreateWorkspace(t.Context(), &platauth.Workspace{Name: "A", Slug: "harbour"})
+			if err == nil {
+				made.Add(1)
+				return
+			}
+			assert.EqualError(t, err, AddressTaken("harbour").Error())
+		})
+	}
+	wg.Wait()
+	assert.EqualValues(t, 1, made.Load())
 }
 
 func TestGetWorkspaceBySlug_Roundtrip(t *testing.T) {

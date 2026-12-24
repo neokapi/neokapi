@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -60,8 +61,25 @@ func TestCreateWorkspaceRefusesAReservedSlug(t *testing.T) {
 	code, _ = postJSON(t, srv.GetEcho(), token, "/api/v1/workspaces", `{"name":"Harbour","slug":"harbour"}`)
 	assert.Equal(t, http.StatusCreated, code)
 	code, body = postJSON(t, srv.GetEcho(), token, "/api/v1/workspaces", `{"name":"Harbour","slug":"harbour"}`)
-	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Equal(t, http.StatusConflict, code)
 	assert.Contains(t, body["error"], "not available")
+}
+
+// Whatever a name is in use for, a new workspace and a new account are refused it
+// with the same answer.
+func TestAnAddressInUseHasOneAnswer(t *testing.T) {
+	srv, token := newTestServerWithWorkspace(t, platauth.WorkspaceTypeTeam)
+	require.NoError(t, srv.AuthStore.CreateWorkspace(t.Context(), &platauth.Workspace{ID: "k3v9x2mq", Name: "Harbour", Slug: "harbour1"}))
+	for path, body := range map[string]string{
+		"/api/v1/workspaces":         `{"name":"New","slug":"%s"}`,
+		"/api/v1/auth/me/onboarding": `{"display_name":"New","slug":"%s"}`,
+	} {
+		for _, slug := range []string{"harbour1", "k3v9x2mq"} {
+			code, answer := postJSON(t, srv.GetEcho(), token, path, fmt.Sprintf(body, slug))
+			assert.Equal(t, http.StatusConflict, code, path)
+			assert.Equal(t, fmt.Sprintf("%q is not available. Choose another name for the address of the workspace", slug), answer["error"], path)
+		}
+	}
 }
 
 // A workspace that has a word the web app reserves keeps its API. The word of an

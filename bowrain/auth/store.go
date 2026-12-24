@@ -96,7 +96,12 @@ type AuthStore interface {
 	// ListAllWorkspaces returns every workspace of the instance, newest first,
 	// for the control plane.
 	ListAllWorkspaces(ctx context.Context, limit, offset int) ([]*platauth.Workspace, error)
+	// UpdateWorkspace saves everything of a workspace but its address.
 	UpdateWorkspace(ctx context.Context, w *platauth.Workspace) error
+	// ChangeAddress gives a workspace another address and reserves the one it
+	// had for it until until. It answers ErrAddressTaken when another
+	// workspace has the address or has it reserved.
+	ChangeAddress(ctx context.Context, workspaceID, slug string, until time.Time) error
 	DeleteWorkspace(ctx context.Context, id string) error
 
 	// Membership
@@ -239,7 +244,7 @@ type AuthStore interface {
 	ReserveSlug(ctx context.Context, workspaceID, slug string, until time.Time) error
 	IsSlugReserved(ctx context.Context, slug string) (workspaceID string, reservedUntil time.Time, ok bool, err error)
 	// ListTakenSlugs returns the subset of `candidates` currently unavailable
-	// because they're either active workspace slugs or live rename
+	// because they're active workspace slugs, ids of workspaces or live rename
 	// reservations. Used by suggestion logic to test many candidates in one
 	// round trip.
 	ListTakenSlugs(ctx context.Context, candidates []string) (map[string]bool, error)

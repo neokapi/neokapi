@@ -187,7 +187,12 @@ func readerFile() screentypes.ReaderFileDTO {
 		Fixable:  1,
 		Verdict:  "failed",
 		Rules: []screentypes.ReaderRuleDTO{
-			{Kind: "tone", Rule: "Formal, plain register; short sentences.", Status: "established", From: "voice profile"},
+			{Kind: "tone", Rule: "Explain what a page does.", Status: "established", Voice: &profile.VoiceBrief{
+				Name: "Acme docs", About: "Explain what a page does. State capabilities plainly.",
+				Manner:   "Formal register, short sentences.",
+				Avoid:    []string{"hype words (such as powerful, blazing)"},
+				Examples: []profile.BriefExample{{Before: "Utilize the export", After: "Use the export"}},
+			}},
 			{Kind: "name", Rule: "Write Quickcast, not Quick cast.", Status: "established", From: "terms", By: "maria", At: "2026-10-21T14:02:00Z"},
 			{Kind: "note", Rule: "Keep sentences in release notes under 25 words.", Status: "suggested", From: "workspace"},
 		},

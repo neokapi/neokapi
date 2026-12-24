@@ -140,9 +140,22 @@ source first.
 
 | Reported as | Why | What happens |
 | --- | --- | --- |
-| Held | It lost or added a placeholder, a tag, a link or a plural, or it was made from an earlier source | Your file keeps the text it had. In a new file that is the source |
+| Held | It lost or added a placeholder, a tag, a link or a plural, it was made from an earlier source, or a reviewer rejected it | Your file keeps the text it had. In a new file that is the source |
 | Not written | The file has no place for it, or the recipe keeps that text out of translation | Every other translation is written |
 | Skipped | Its source file is not in this checkout | It is left out until the file is here |
+
+A pull writes only the links your source has. A translation whose link somebody
+changed for the language in Bowrain, for example to a translated page, is held.
+
+After you change a sentence, a pull holds its old translation back until Bowrain
+has the new one. It also holds back a translation that a reviewer rejected. The
+output counts these translations, and `--all` lists them.
+
+A language file can have another format than its source, such as `nb.yaml` for
+`en.json`. A pull writes such a file whole, and a text with no new translation
+keeps what the file holds. When the file does not read, or when kapi cannot tell
+which text a held translation belongs to, the pull leaves the file as it is and
+names the translations that wait for it.
 
 Each report names the file, the text and the reason. The next pull tries a held
 or unwritten translation again, and fixing it in Bowrain replaces it. None of

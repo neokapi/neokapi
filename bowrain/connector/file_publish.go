@@ -9,10 +9,10 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"maps"
 	"slices"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
@@ -320,13 +320,30 @@ func translateDocument(doc platconn.DocumentTranslation, blocks []*model.Block) 
 	for _, r := range reconcile.Blocks(doc.Source, doc.Source, blocks, priors) {
 		t := texts[r.Key]
 		same := r.Kind == reconcile.Unchanged || r.Kind == reconcile.Moved
-		if !same || len(t.Translation) == 0 || !maps.Equal(model.RunCodeCounts(r.Block.SourceRuns()), t.Codes) {
+		if !same || len(t.Translation) == 0 {
 			continue
 		}
-		r.Block.SetTargetRuns(doc.Locale, t.Translation)
-		written++
+		if runs, ok := translationInto(r.Block, t, doc.Locale); ok {
+			r.Block.SetTargetRuns(doc.Locale, runs)
+			written++
+		}
 	}
 	return written
+}
+
+// translationInto is the translation t as text, a text of the file with the
+// same words, takes it. A link, an image or another inline code belongs to the
+// file and not to the words, so the translation takes over the file's own
+// (edit.WithCodesOf). Where the file holds the very codes the translation was
+// made with, the translation is written as it is, with what a person changed in
+// them on purpose. It answers false for a text with other codes.
+func translationInto(text *model.Block, t platconn.TranslatedText, language model.LocaleID) ([]model.Run, bool) {
+	own := text.SourceRuns()
+	if bytes.Equal(model.CanonicalRunsJSON(edit.CodesOnly(own)), model.CanonicalRunsJSON(t.Codes)) {
+		return t.Translation, true
+	}
+	runs, _, ok := edit.WithCodesOf(own, t.Codes, t.Translation, language)
+	return runs, ok
 }
 
 // translateByKey gives each entry of a translation catalog the translation of
@@ -334,7 +351,9 @@ func translateDocument(doc platconn.DocumentTranslation, blocks []*model.Block) 
 // file has no entry of that key, or more than one, or nothing says that the
 // translation was made for the present text. An entry with no translation here
 // keeps what the file holds. bilingual says that each entry names its source
-// text too, which then has to be the one translated.
+// text too, which then has to be the one translated, and whose inline codes the
+// translation takes over. Any other entry holds a translation and nothing of
+// its source, so the new one goes in as it was made.
 func translateByKey(doc platconn.DocumentTranslation, blocks []*model.Block, bilingual bool) (written, missed int) {
 	entries := make(map[string]*model.Block, len(blocks))
 	for _, b := range blocks {
@@ -349,12 +368,18 @@ func translateByKey(doc platconn.DocumentTranslation, blocks []*model.Block, bil
 			continue
 		}
 		entry := entries[t.Name]
-		if t.Name == "" || entry == nil || !t.Current ||
-			(bilingual && model.ComputeIdentity(entry).ContentHash != t.ContentHash) {
+		runs, ok := t.Translation, t.Name != "" && entry != nil && t.Current
+		if ok && bilingual {
+			ok = model.ComputeIdentity(entry).ContentHash == t.ContentHash
+			if ok {
+				runs, ok = translationInto(entry, t, doc.Locale)
+			}
+		}
+		if !ok {
 			missed++
 			continue
 		}
-		entry.SetTargetRuns(doc.Locale, t.Translation)
+		entry.SetTargetRuns(doc.Locale, runs)
 		written++
 	}
 	return written, missed

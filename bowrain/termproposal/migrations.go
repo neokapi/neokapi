@@ -40,8 +40,9 @@ var Migrations = []storage.Migration{
 			-- A proposal and the terms turned down may stand as properties of
 			-- the concept: term_proposal.<locale> and, one term per line,
 			-- term_proposal_rejected.<locale>. Both are read over once. The
-			-- properties stay on their concepts and nothing reads them. A new
-			-- database has no terms table yet, and nothing to read over.
+			-- properties stay on their concepts and nothing reads them. A concept
+			-- names its workspace by its key (bowrain/storekey). A new database
+			-- has no terms table yet, and nothing to read over.
 			DO $$ BEGIN
 				IF to_regclass('tb_concepts') IS NULL THEN
 					RETURN;
@@ -52,7 +53,7 @@ var Migrations = []storage.Migration{
 					COALESCE(jsonb_agg(DISTINCT lower(btrim(line.text)))
 						FILTER (WHERE p.key LIKE 'term\_proposal\_rejected.%' AND btrim(line.text) <> ''), '[]')
 				FROM tb_concepts c
-				JOIN workspaces w ON w.slug = c.workspace_id OR w.id = c.workspace_id
+				JOIN workspaces w ON COALESCE(NULLIF(w.store_key, ''), w.slug) = c.workspace_id
 				CROSS JOIN LATERAL jsonb_each_text(CASE
 					WHEN strpos(COALESCE(c.properties, ''), '"term_proposal') > 0 AND pg_input_is_valid(c.properties, 'jsonb') THEN
 						CASE WHEN jsonb_typeof(c.properties::jsonb) = 'object' THEN c.properties::jsonb ELSE '{}' END

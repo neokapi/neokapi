@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/viper"
 
-	"github.com/neokapi/neokapi/core/dataroot"
 	"github.com/neokapi/neokapi/core/keychain"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	hostconfig "github.com/neokapi/neokapi/host/config"
@@ -75,12 +74,13 @@ const (
 // AuthFilePath returns the path to the auth metadata file. The file
 // holds non-secret fields only; access and refresh tokens live in the OS
 // keychain.
+//
+// It lies beside the server client's settings, wherever those are: in
+// $KAPI_SERVER_CONFIG_DIR, else beneath $KAPI_CONFIG_DIR, else in the user
+// configuration directory. A run with a configuration of its own therefore has
+// a sign-in of its own.
 func AuthFilePath() string {
-	if dir := os.Getenv(ConfigDirEnvVar); dir != "" {
-		return filepath.Join(dir, "auth.json")
-	}
-	configDir := dataroot.UserConfigDir()
-	return filepath.Join(configDir, ConfigApp, "auth.json")
+	return filepath.Join(filepath.Dir(hostconfig.GlobalConfigFilePath(ConfigApp)), "auth.json")
 }
 
 // SaveAuth persists auth credentials. Tokens go to the OS keychain;

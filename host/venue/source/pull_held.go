@@ -236,7 +236,7 @@ func (h *heldEditions) refuse(blocks []apiclient.SyncBlock, r refusedEdition, fi
 	// a block the server sent after a held one takes its place.
 	for _, sb := range slices.Backward(blocks) {
 		segments, ok := sb.Targets[locale]
-		if !ok || targetMatchKey(sb.Name, sb.SourceText) != r.match {
+		if !ok || syncMatchKey(sb) != r.match {
 			continue
 		}
 		sb.Targets = map[string][]apiclient.SyncSegment{locale: segments}

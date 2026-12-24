@@ -133,6 +133,24 @@ func (s *Server) governanceHeadOf(ctx context.Context, projectID string) (*proje
 	return head, workspace.ProjectKey(key), nil
 }
 
+// projectSettingsOwner says who holds the project's target languages and its
+// converge policy: venue.ContextOwnerRecipe once a push has written the
+// project's governance, whose head they come from, and
+// venue.ContextOwnerWorkspace before that. It reads the one row that
+// materializing a head writes, and not the log governanceHeadOf reads.
+func (s *Server) projectSettingsOwner(ctx context.Context, projectID string) (string, error) {
+	if r, ok := platstore.Governance(s.ContentStore); ok {
+		g, err := r.GetProjectGovernance(ctx, projectID, "")
+		if err != nil {
+			return "", err
+		}
+		if g != nil {
+			return venue.ContextOwnerRecipe, nil
+		}
+	}
+	return venue.ContextOwnerWorkspace, nil
+}
+
 // proposeRecipeOwned files ch as pending recipe changes, one per field it
 // sets, which the next pull writes into kapi.yaml.
 func (s *Server) proposeRecipeOwned(ctx context.Context, workspaceID, projectID, createdBy string, ch recipeOwnedChange) error {

@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	"github.com/neokapi/neokapi/core/edit"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // androidSource is a strings.xml whose frame no text of it holds: the XML
@@ -84,9 +86,54 @@ func TestPublishLeavesATextWhoseCodesDiffer(t *testing.T) {
 	c := setupFileConnector(t, base)
 	writeFile(t, base, "page.md", "Hello\n\nGoodbye\n")
 	doc := translated(t, c, "page.md", "page.fr.md", map[string]string{"Hello": "Bonjour", "Goodbye": "Au revoir"})
-	doc.Texts[0].Codes = map[string]int{"open:bold": 1}
+	doc.Texts[0].Codes = []model.Run{
+		model.PcOpenR(model.PcOpenRun{ID: "1", Type: "fmt:bold", Data: "**"}), model.PcCloseR(model.PcCloseRun{ID: "1", Type: "fmt:bold", Data: "**"}),
+	}
 
 	_, err := c.Publish(t.Context(), []platconn.DocumentTranslation{doc}, platconn.PublishOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, "Hello\n\nAu revoir\n", readFile(t, base, "page.fr.md"))
+}
+
+// An entry that names its source text has the codes of that text, and the
+// translation of its key takes them over. An entry of any other catalog holds
+// the earlier translation, whose codes say nothing about the present text.
+func TestATranslationByKeyTakesTheCodesOfTheEntrysText(t *testing.T) {
+	linked := func(before, words, address string) []model.Run {
+		link := `<a href="` + address + `">`
+		return []model.Run{
+			model.TextR(before),
+			model.PcOpenR(model.PcOpenRun{ID: "1", Type: "link:hyperlink", Data: link, Attrs: map[string]string{model.AttrHref: address}}),
+			model.TextR(words), model.PcCloseR(model.PcCloseRun{ID: "1", Type: "link:hyperlink", Data: "</a>"}),
+		}
+	}
+	made := linked("Read ", "the guide", "/v1")
+	doc := platconn.DocumentTranslation{Locale: "fr", Texts: []platconn.TranslatedText{{
+		Name: "guide", ContentHash: model.ComputeContentHash("Read the guide"), Codes: edit.CodesOnly(made),
+		Translation: linked("Lisez ", "le guide", "/v1"), Current: true,
+	}}}
+	entry := func(runs []model.Run) *model.Block {
+		b := model.NewRunsBlock("b1", runs)
+		b.Name = "guide"
+		return b
+	}
+
+	for _, tc := range []struct {
+		name      string
+		entry     []model.Run
+		bilingual bool
+		want      []model.Run
+	}{
+		{"the text leads elsewhere", linked("Read ", "the guide", "/v2"), true, linked("Lisez ", "le guide", "/v2")},
+		{"the text has no link", []model.Run{model.TextR("Read the guide")}, true, nil},
+		{"the entry holds the earlier translation", linked("Lire ", "le guide", "/v0"), false, linked("Lisez ", "le guide", "/v1")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := entry(tc.entry)
+			written, missed := translateByKey(doc, []*model.Block{b}, tc.bilingual)
+			assert.Equal(t, 1, written+missed)
+			assert.Equal(t, tc.want != nil, written == 1)
+			assert.Equal(t, tc.want, b.TargetRuns("fr"))
+		})
+	}
 }

@@ -20,7 +20,9 @@
 // HTTP, so it deliberately refuses to run unless:
 //   - KAPI_CONFIG_DIR and KAPI_SERVER_CONFIG_DIR are set to ISOLATED dirs (never
 //     the user's real config or server sign-in), so it can only ever operate on
-//     throwaway data; and
+//     throwaway data;
+//   - a token in the environment (KAPI_SERVER_TOKEN) is for a server on this
+//     machine, so it never serves a real account; and
 //   - it binds to 127.0.0.1 only, with CORS limited to the local dev origin.
 package main
 
@@ -39,6 +41,7 @@ import (
 
 	// Parity with the desktop app: register bowrain recipe schema extensions.
 	"github.com/neokapi/neokapi/host/desktopclose"
+	"github.com/neokapi/neokapi/host/venue/config"
 	_ "github.com/neokapi/neokapi/host/venue/schema"
 	"github.com/neokapi/neokapi/kapi-desktop/backend"
 )
@@ -131,8 +134,28 @@ func requireIsolatedDir(env, app string) {
 	}
 }
 
+// remoteTokenRefusal is the reason not to start when the environment holds a
+// token for a server that is not on this machine: whoever reaches the bridge
+// would work on that server as the person who exported it. A recording against
+// the local stack names a server here.
+func remoteTokenRefusal() error {
+	if os.Getenv(config.TokenEnvVar) != "" {
+		auth, err := config.LoadAuth()
+		if err != nil {
+			return fmt.Errorf("%s is set: %w", config.TokenEnvVar, err)
+		}
+		if err := config.CheckTokenStaysLocal(config.TokenEnvVar, auth.ServerURL); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func main() {
 	requireIsolatedConfig()
+	if err := remoteTokenRefusal(); err != nil {
+		log.Fatalf("wbridge refuses to run: %v", err)
+	}
 	// CORS origin limited to the local dev server (overridable for other ports).
 	allowOrigin := os.Getenv("WBRIDGE_ORIGIN")
 	if allowOrigin == "" {

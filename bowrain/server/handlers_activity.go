@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -36,22 +35,23 @@ func (s *Server) HandleListActivities(c *echo.Context) error {
 		return c.JSON(http.StatusOK, ActivityListResponse{Activities: []bstore.Activity{}})
 	}
 
-	ws := c.Param("ws")
 	ctx := c.Request().Context()
-	wsID := s.activityWorkspaceID(ctx, c, ws)
+	wsID, err := s.activityWorkspaceID(c)
+	if err != nil {
+		return err
+	}
 
 	// ?type is one prefix ("block" matches block.*); ?types is a comma-separated
 	// set of prefixes, for feeds that span families: a review inbox wants
 	// review.* and task.*, which no single prefix expresses.
 	q := bstore.ActivityQuery{
-		WorkspaceID:   ws,
-		WorkspaceKeys: []string{wsID},
-		ProjectIDs:    projects,
-		Stream:        c.QueryParam("stream"),
-		ActorID:       c.QueryParam("actor_id"),
-		Type:          c.QueryParam("type"),
-		Types:         csvParam(c, "types"),
-		Cursor:        c.QueryParam("cursor"),
+		WorkspaceID: wsID,
+		ProjectIDs:  projects,
+		Stream:      c.QueryParam("stream"),
+		ActorID:     c.QueryParam("actor_id"),
+		Type:        c.QueryParam("type"),
+		Types:       csvParam(c, "types"),
+		Cursor:      c.QueryParam("cursor"),
 	}
 
 	q.Limit, _ = pageParams(c, 0, maxListPageSize)
@@ -83,29 +83,28 @@ func (s *Server) HandleListActivities(c *echo.Context) error {
 		if err != nil {
 			return err
 		}
-		newCount, _ := s.ActivityStore.CountNewActivities(ctx, userID, wsID, listed.projects, ws)
+		newCount, _ := s.ActivityStore.CountNewActivities(ctx, userID, wsID, listed.projects)
 		resp.NewCount = &newCount
 	}
 
 	return c.JSON(http.StatusOK, resp)
 }
 
-// activityWorkspaceID returns the id of the workspace whose slug is slug, or
-// "" when it cannot be found. The recorder files an activity under the slug
-// when the event carries one and under the workspace id otherwise, so every
-// activity read matches both keys.
-func (s *Server) activityWorkspaceID(ctx context.Context, c *echo.Context, slug string) string {
+// activityWorkspaceID returns the id of the workspace the request names, and
+// answers the request itself when it cannot. A server without accounts has no
+// workspaces, and files under the address.
+func (s *Server) activityWorkspaceID(c *echo.Context) (string, error) {
 	if wsID, _ := c.Get("workspace_id").(string); wsID != "" {
-		return wsID
+		return wsID, nil
 	}
 	if s.AuthStore == nil {
-		return ""
+		return c.Param("ws"), nil
 	}
-	wsObj, err := s.AuthStore.GetWorkspaceBySlug(ctx, slug)
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return wsObj.ID
+	return w.ID, nil
 }
 
 // HandleMarkActivitiesSeen records that the user has viewed the activity feed.

@@ -1,6 +1,7 @@
 package screens
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/rulesview"
 )
 
@@ -81,18 +83,15 @@ func SortCheckedFindings(fs []CheckedFinding) {
 	})
 }
 
-// ReaderToneRule is the margin's row for the voice at a file: its brief, as
-// coreprofile.RenderVoiceBrief writes it, held in the voice named name.
-func ReaderToneRule(brief, name string) (screentypes.ReaderRuleDTO, bool) {
-	brief = strings.TrimSpace(brief)
-	if brief == "" {
+// ReaderToneRule is the margin's row for the voice at a file: one line of its
+// brief, with the brief itself for a reader who opens it.
+func ReaderToneRule(brief *coreprofile.VoiceBrief) (screentypes.ReaderRuleDTO, bool) {
+	if brief == nil {
 		return screentypes.ReaderRuleDTO{}, false
 	}
-	row := screentypes.ReaderRuleDTO{Kind: "tone", Rule: brief, Status: "established"}
-	if name != "" {
-		row.From = "voice " + name
-	}
-	return row, true
+	return screentypes.ReaderRuleDTO{
+		Kind: "tone", Rule: cmp.Or(brief.Line(), brief.Name), Status: "established", Voice: brief,
+	}, true
 }
 
 // ReaderWordRule is the margin's row for one word rule: "say, not avoided",

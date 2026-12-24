@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -22,6 +23,9 @@ type PostgresAuthStore struct {
 	db *storage.PgDB
 	// tx, when set, is the transaction the permission reads run on (Bind).
 	tx storage.Runner
+	// rowsUnder, when set, reports whether stored rows name an address
+	// (SetRowsUnder).
+	rowsUnder func(ctx context.Context, tx storage.Runner, slug string) (bool, error)
 }
 
 // Bind returns this store with its permission reads (memberships, workspaces,
@@ -164,9 +168,29 @@ func (s *PostgresAuthStore) MarkUserOnboarded(ctx context.Context, userID string
 // Workspaces
 // ---------------------------------------------------------------------------
 
+// SetRowsUnder gives the store the look-up of the rows that workspaces since
+// deleted have left under their address. A new workspace at such an address
+// keeps its own rows under its id. Call it before the store serves.
+func (s *PostgresAuthStore) SetRowsUnder(f func(ctx context.Context, tx storage.Runner, slug string) (bool, error)) {
+	s.rowsUnder = f
+}
+
+// newWorkspaceID makes the id of a workspace. It holds a capital, which an
+// address (slug) never does, so no address is ever the id of a workspace made
+// later.
+func newWorkspaceID() string {
+	for {
+		if made := id.New(); made != strings.ToLower(made) {
+			return made
+		}
+	}
+}
+
+// CreateWorkspace adds a workspace. It answers AddressTaken when another
+// workspace has the address, has it reserved, or has it as its id.
 func (s *PostgresAuthStore) CreateWorkspace(ctx context.Context, w *platauth.Workspace) error {
 	if w.ID == "" {
-		w.ID = id.New()
+		w.ID = newWorkspaceID()
 	}
 	now := time.Now().UTC()
 	if w.CreatedAt.IsZero() {
@@ -180,13 +204,47 @@ func (s *PostgresAuthStore) CreateWorkspace(ctx context.Context, w *platauth.Wor
 	if w.Plan == "" {
 		w.Plan = "free"
 	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO workspaces (id, name, slug, description, logo_url, type, plan, stripe_customer_id, preferred_model, voice_profile_id, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("insert workspace: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	left := false
+	if s.rowsUnder != nil {
+		if left, err = s.rowsUnder(ctx, tx, w.Slug); err != nil {
+			return fmt.Errorf("insert workspace: %w", err)
+		}
+	}
+	// The rows go under the id when others have the address as their key: a
+	// workspace that has moved to another address, or one since deleted. The
+	// index on the key refuses a move that is not committed yet.
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO workspaces (id, name, slug, description, logo_url, type, plan, stripe_customer_id, preferred_model, voice_profile_id, created_at, updated_at, store_key)
+		 SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz,
+		   CASE WHEN $13 OR EXISTS (SELECT 1 FROM workspaces WHERE store_key = $3) THEN $1 ELSE '' END
+		 WHERE NOT EXISTS (SELECT 1 FROM workspaces WHERE id = $3)`,
 		w.ID, w.Name, w.Slug, w.Description, w.LogoURL, string(w.Type),
 		w.Plan, w.StripeCustomerID,
-		w.PreferredModel, w.VoiceProfileID, w.CreatedAt, w.UpdatedAt)
+		w.PreferredModel, w.VoiceProfileID, w.CreatedAt, w.UpdatedAt, left)
+	if addressTaken(err) {
+		return AddressTaken(w.Slug)
+	}
 	if err != nil {
+		return fmt.Errorf("insert workspace: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("insert workspace: %w", err)
+	} else if n == 0 {
+		return AddressTaken(w.Slug)
+	}
+	reserved, err := reservedForAnother(ctx, tx, w.Slug, w.ID)
+	if err != nil {
+		return fmt.Errorf("insert workspace: %w", err)
+	}
+	if reserved {
+		return AddressTaken(w.Slug)
+	}
+	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("insert workspace: %w", err)
 	}
 	return nil
@@ -253,11 +311,13 @@ func (s *PostgresAuthStore) ListAllWorkspaces(ctx context.Context, limit, offset
 	return result, rows.Err()
 }
 
+// UpdateWorkspace saves everything of a workspace but its address, which
+// ChangeAddress changes.
 func (s *PostgresAuthStore) UpdateWorkspace(ctx context.Context, w *platauth.Workspace) error {
 	w.UpdatedAt = time.Now().UTC()
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE workspaces SET name=$1, slug=$2, description=$3, logo_url=$4, plan=$5, stripe_customer_id=$6, preferred_model=$7, voice_profile_id=$8, updated_at=$9 WHERE id=$10`,
-		w.Name, w.Slug, w.Description, w.LogoURL, w.Plan, w.StripeCustomerID,
+		`UPDATE workspaces SET name=$1, description=$2, logo_url=$3, plan=$4, stripe_customer_id=$5, preferred_model=$6, voice_profile_id=$7, updated_at=$8 WHERE id=$9`,
+		w.Name, w.Description, w.LogoURL, w.Plan, w.StripeCustomerID,
 		w.PreferredModel, w.VoiceProfileID, w.UpdatedAt, w.ID)
 	if err != nil {
 		return fmt.Errorf("update workspace: %w", err)

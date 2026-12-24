@@ -264,7 +264,15 @@ func TestMigration_ReadsOverTheProperties(t *testing.T) {
 	}
 	text := func(s string) sql.NullString { return sql.NullString{String: s, Valid: true} }
 	insert("ws-a-slug", "c1", text(`{"term_proposal.nb":" arbeidsområde ","term_proposal_rejected.nb":"arbeidsflate\nlokale\n\narbeidsflate","term_proposal_rejected.de":"Raum","project_ids":"p"}`))
-	insert("ws-b", "c1", text(`{"term_proposal.pt-BR":"espaço de trabalho"}`))
+	insert("ws-b-slug", "c1", text(`{"term_proposal.pt-BR":"espaço de trabalho"}`))
+	// ws-c has a new address, and its rows stay under the first one. ws-d
+	// took that address since, and its rows are under its id.
+	for _, w := range [][3]string{{"ws-c", "ws-c-new", "ws-c-first"}, {"ws-d", "ws-c-first", "ws-d"}} {
+		_, err := db.ExecContext(ctx, `INSERT INTO workspaces (id, name, slug, store_key) VALUES ($1, $1, $2, $3)`, w[0], w[1], w[2])
+		require.NoError(t, err)
+	}
+	insert("ws-c-first", "c1", text(`{"term_proposal.nb":"mappe","term_proposal_rejected.nb":"perm"}`))
+	insert("ws-d", "c1", text(`{"term_proposal.nb":"skuff"}`))
 	insert("ws-a-slug", "c2", text(`{"term_proposal.nb": broken`))
 	insert("ws-a-slug", "c3", text(`["term_proposal.nb"]`))
 	insert("ws-a-slug", "c4", sql.NullString{})
@@ -285,8 +293,18 @@ func TestMigration_ReadsOverTheProperties(t *testing.T) {
 	b, err := s.In(ctx, "ws-b")
 	require.NoError(t, err)
 	assert.Equal(t, "espaço de trabalho", b["c1"]["pt-BR"].Text)
+	c, err := s.In(ctx, "ws-c")
+	require.NoError(t, err)
+	require.Len(t, c, 1)
+	assert.Equal(t, "mappe", c["c1"]["nb"].Text)
+	assert.Equal(t, []string{"perm"}, c["c1"]["nb"].TurnedDown)
+	d, err := s.In(ctx, "ws-d")
+	require.NoError(t, err)
+	require.Len(t, d, 1)
+	assert.Equal(t, "skuff", d["c1"]["nb"].Text)
+	assert.Empty(t, d["c1"]["nb"].TurnedDown)
 	var left string
-	require.NoError(t, db.QueryRowContext(ctx, `SELECT properties FROM tb_concepts WHERE workspace_id = 'ws-b'`).Scan(&left))
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT properties FROM tb_concepts WHERE workspace_id = 'ws-b-slug'`).Scan(&left))
 	assert.Contains(t, left, "term_proposal.pt-BR", "the concept is left as it was")
 
 	_, err = db.ExecContext(ctx, `DROP TABLE tb_concepts CASCADE`)

@@ -221,8 +221,7 @@ func (s *Server) notifyChangeSetReviewer(ctx context.Context, userID string, cs 
 //
 // Send-on-submit is the default: the task category ships with email enabled
 // (store.DefaultPreferences), and a reviewer who wants no mail turns it off in
-// notification preferences. Preferences key on the workspace slug, matching what
-// the preferences API writes.
+// notification preferences.
 func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string, cs *knowledge.ChangeSet, wsSlug string, opCount int, origin mailOrigin) {
 	if s.Mailer == nil || s.AuthStore == nil {
 		return
@@ -238,7 +237,7 @@ func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string,
 	authorName := s.personInProse(ctx, cs.CreatedBy)
 
 	for _, userID := range reviewers {
-		if !s.PreferenceStore.WantsEmail(ctx, userID, wsSlug, bstore.CategoryTask) {
+		if !s.PreferenceStore.WantsEmail(ctx, userID, cs.WorkspaceID, bstore.CategoryTask) {
 			continue
 		}
 		u, err := s.AuthStore.GetUser(ctx, userID)
