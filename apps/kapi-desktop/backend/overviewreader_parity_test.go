@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ import (
 //	reader-file.json   the Reader of readerParityFile
 //
 // The fields the server cannot know are blanked in both files: the paths on
-// disk, and when the files were read and checked. Regenerate after an
+// disk, the blocks' keys, and when the files were read and checked. Regenerate after an
 // intended change with
 //
 //	KAPI_UPDATE_GOLDEN=1 go test ./backend -run TestOverviewReaderParity
@@ -263,9 +264,14 @@ func OverviewParityView(m screentypes.OverviewSummaryDTO) screentypes.OverviewSu
 	return m
 }
 
-// ReaderParityView is the Reader without the path on disk.
+// ReaderParityView is the Reader without the path on disk and the blocks'
+// keys: a push stores a block under its key, so the server's id is the key.
 func ReaderParityView(r screentypes.ReaderFileDTO) screentypes.ReaderFileDTO {
 	r.Abs = ""
+	r.Blocks = slices.Clone(r.Blocks)
+	for i := range r.Blocks {
+		r.Blocks[i].Key = ""
+	}
 	return r
 }
 

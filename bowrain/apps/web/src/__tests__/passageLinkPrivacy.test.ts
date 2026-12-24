@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { gunzipSync } from "node:zlib";
 import { passageHistory, reopenWithoutWords, signIn } from "@neokapi/bowrain-app/passage-link.ts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { bodyOf, decoded } from "./requests";
 
 // A link to a place in a document can hold words of the document, after the `#`.
 // They reach no analytics event and no error report. This opens such a link the
@@ -19,36 +19,14 @@ interface Sent {
 
 const sent: Sent[] = [];
 
-async function read(body: unknown): Promise<string> {
-  if (body == null) return "";
-  if (typeof body === "string") return unwrapped(body);
-  const bytes = Buffer.from(await new Response(body as BodyInit).arrayBuffer());
-  const text = (bytes[0] === 0x1f ? gunzipSync(bytes) : bytes).toString("utf8");
-  return unwrapped(text);
-}
-
-/** posthog-js sends some requests with the JSON in base64, alone or in a form. */
-function unwrapped(body: string): string {
-  const json = new URLSearchParams(body).get("data") ?? body;
-  return json.startsWith("ey") ? Buffer.from(json, "base64").toString("utf8") : body;
-}
-
 /** What went to a host, with each percent escape decoded, however often it was encoded. */
 function sentTo(host: string): string {
-  let text = sent
-    .filter(({ to }) => to.includes(host))
-    .map(({ to, body }) => `${to}\n${body}`)
-    .join("\n");
-  for (let i = 0; i < 3; i++) {
-    text = text.replace(/(?:%[0-9a-f]{2})+/giu, (escaped) => {
-      try {
-        return decodeURIComponent(escaped);
-      } catch {
-        return escaped;
-      }
-    });
-  }
-  return text;
+  return decoded(
+    sent
+      .filter(({ to }) => to.includes(host))
+      .map(({ to, body }) => `${to}\n${body}`)
+      .join("\n"),
+  );
 }
 
 describe("the words of a link that opens the app", () => {
@@ -61,7 +39,7 @@ describe("the words of a link that opens the app", () => {
     vi.stubEnv("VITE_SENTRY_DSN", "https://key@sentry.test/1");
     vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
       const address = url instanceof Request ? url.url : String(url);
-      sent.push({ to: address, body: await read(init?.body) });
+      sent.push({ to: address, body: await bodyOf(init?.body) });
       return new Response(JSON.stringify({ autocapture_opt_out: false }), { status: 200 });
     });
 
@@ -139,16 +117,18 @@ describe("the words of a link that opens the app", () => {
     [
       "analytics",
       "ph.test",
+      "/at/*",
       ["$pageview", "$autocapture", "$pageleave", "$initial_current_url", "the place again"],
     ],
     [
       "error reports",
       "sentry.test",
+      "/at/docs/prices.md",
       ["failed at sign-in", "failed at a pasted link", "failed at the place again"],
     ],
-  ])("are not in %s, though the place is", (_name, host, reported) => {
+  ])("are not in %s, though the page is", (_name, host, page, reported) => {
     const text = sentTo(host);
-    expect(text).toContain("/at/docs/prices.md");
+    expect(text).toContain(page);
     for (const what of reported) expect(text).toContain(what);
     expect(text).not.toContain("hemmelig");
     expect(text).not.toContain("#words");

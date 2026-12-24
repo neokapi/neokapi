@@ -18,13 +18,16 @@ import {
   WORD_VIEW,
   MAP_PENDING,
   READER_WITH_FIXES,
+  SEVERAL_VIEW,
+  readKapiMart,
 } from "./fixtures";
 
 /**
  * Decide: each suggestion waiting for a person as one question. The list on
  * the left holds one row per suggestion; the pane on the right asks the
  * question `kapi rules` asks, with the evidence as its options, what keeping
- * the picked one does, and Keep, Not a rule and Later.
+ * the picked one does, Keep, Not a rule and Later, and each text a check then
+ * reports, read in its document.
  */
 const meta: Meta<typeof DecideView> = {
   title: "Project screens/Rules",
@@ -32,13 +35,14 @@ const meta: Meta<typeof DecideView> = {
   tags: ["autodocs"],
   args: {
     view: DECIDE_VIEW,
+    passage: readKapiMart,
     keyboard: false,
     onAnswer: fn(async () => undefined),
     navigate: fn(),
   },
   decorators: [
     (Story) => (
-      <div className="h-[560px] overflow-hidden rounded-lg border border-border bg-background">
+      <div className="h-[760px] overflow-hidden rounded-lg border border-border bg-background">
         <Story />
       </div>
     ),
@@ -67,6 +71,11 @@ export const NameWithForms: Story = {
     await expect(canvasElement.querySelector("[data-slot='decide-consequence']")).toHaveTextContent(
       'If you keep "Quick cast"',
     );
+    // The first text the picked form would change is read where it stands.
+    await expect(canvas.getByText("1 of the first 10, 13 in all")).toBeInTheDocument();
+    await expect(
+      await canvas.findByText(/puts your products beside your stream/),
+    ).toBeInTheDocument();
   },
 };
 
@@ -91,6 +100,14 @@ export const YesOrNoRuleDark: Story = {
   name: "Yes-or-no rule (dark)",
   args: { view: WORD_VIEW },
 };
+
+/** A note, which no check reads: the text it was written about. */
+export const Note: Story = {
+  args: { view: DECIDE_VIEW, defaultSelected: `suggested:${DECIDE_IDS.tone}` },
+};
+
+/** The document says the sentence more than once, so no place is shown. */
+export const PlaceNotKnown: Story = { args: { view: SEVERAL_VIEW } };
 
 /** Two assistants disagree: each side with its own uses and what keeping it does. */
 export const Disagreement: Story = {
@@ -161,6 +178,7 @@ const READ_ONLY: ProjectScreensPort = {
   overviewSummary: async () => MAP_PENDING,
   readerFile: async () => READER_WITH_FIXES,
   decideView: async () => DECIDE_VIEW,
+  passage: readKapiMart,
 };
 
 /** A read-only preview: each question and its evidence, and no Keep, Not a rule or Later. */

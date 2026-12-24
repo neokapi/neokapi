@@ -6,11 +6,13 @@ import {
   normalizeFeedEntry,
 } from "@neokapi/bowrain-client";
 import { CHANGE_RESULT_SCHEMA_ID } from "@neokapi/contract-types";
+import type { Passage, PassageRequest } from "@neokapi/contract-types";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
   OverviewSummary,
   ReaderFile,
+  RuleConsequence,
   RuleDecideResult,
   RulesDecideView,
   ScreenMember,
@@ -1964,12 +1966,23 @@ export class RestApiAdapter implements ApiAdapter {
     id: string,
     form: string,
     stream?: string,
-  ): Promise<string> {
-    const q = new URLSearchParams({ id, form });
-    const res = await this.fetchJSON<{ consequence: string }>(
-      `${this.projectEp(workspaceSlug, projectId)}/rules/${this.ref(stream)}/decide/consequence?${q.toString()}`,
+  ): Promise<RuleConsequence> {
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/rules/${this.ref(stream)}/decide/consequence`,
+      { method: "POST", body: JSON.stringify({ id, form }) },
     );
-    return res.consequence;
+  }
+
+  async readPassage(
+    workspaceSlug: string,
+    projectId: string,
+    request: PassageRequest,
+    stream?: string,
+  ): Promise<Passage> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/passages/read`,
+      { method: "POST", body: JSON.stringify(request) },
+    );
   }
 
   async decideRule(

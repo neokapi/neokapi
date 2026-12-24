@@ -106,26 +106,28 @@ func (a *App) DecideRule(tabID, id, answer, form string) (*screentypes.RuleDecid
 }
 
 // RulesDecideConsequence states what keeping a name with a form the person
-// typed does, counted over the blocks the last read of the questions counted.
-func (a *App) RulesDecideConsequence(tabID, id, form string) (string, error) {
+// typed does, counted over the blocks the last read of the questions counted,
+// and where a check then reports it.
+func (a *App) RulesDecideConsequence(tabID, id, form string) (*screentypes.RuleConsequenceDTO, error) {
 	op, err := a.decideTab(tabID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	op.decideMu.Lock()
 	view := op.decideView
 	op.decideMu.Unlock()
 	if view == nil {
-		return "", errors.New("read the questions before asking what an answer does")
+		return nil, errors.New("read the questions before asking what an answer does")
 	}
 	d, _, ok := view.Find(id)
 	if !ok {
-		return "", fmt.Errorf("no suggestion %s waits for a decision", contextop.ShortID(id))
+		return nil, fmt.Errorf("no suggestion %s waits for a decision", contextop.ShortID(id))
 	}
 	if d.Kind != host.RuleDecisionName {
-		return "", errors.New("only a name takes a form of its own")
+		return nil, errors.New("only a name takes a form of its own")
 	}
-	return view.Consequence(d, form), nil
+	consequence, reported := view.Consequence(d, form)
+	return &screentypes.RuleConsequenceDTO{Consequence: consequence, Reported: screens.ReportedFrom(reported)}, nil
 }
 
 // decideTab is the tab a Decide call is for, which holds a checkout: a tab

@@ -426,6 +426,12 @@ There are two agent tools:
 
 `context_note` rejects a term rule or a change without a `path` or a `quote`.
 
+`RecordContextObservation` and `RecordContextCorrection` find the block of each
+quote (`withBlocks`) and set `Evidence.Unit` to its key. `kapi context suggest`
+sets it from the block it counted in. An operation recorded without a block is
+read by its quote: `rulesview` looks for the one block of the file that holds it.
+The block recorded comes first while it still holds the quote.
+
 The MCP server sets the actor: kind `agent`, the name from the client's
 `initialize`, and one session per server process. It rejects an actor
 argument. Shell commands detect the actor from the environment. A person is

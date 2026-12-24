@@ -81,3 +81,50 @@ func TestSourceProposalStore_CRUD(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, SourceProposalApproved, got.Status, "resolve only acts on an open proposal")
 }
+
+// The open proposals of a stream are counted by kind and paged oldest first,
+// each kind only where it is asked for.
+func TestSourceProposalStore_OpenByKindAndPage(t *testing.T) {
+	store := newTestSourceProposalStore(t)
+	ctx := t.Context()
+	add := func(project, stream string, kind SourceProposalKind) string {
+		t.Helper()
+		p := &ProposedSourceChange{
+			WorkspaceID: "ws-1", ProjectID: project, Stream: stream, Kind: kind,
+			ItemName: "ui.json", BlockID: "b1", OriginalSource: "Colour", ProposedSource: "Color",
+		}
+		require.NoError(t, store.Create(ctx, p))
+		return p.ID
+	}
+	fix := add("p1", "main", SourceProposalTextFix)
+	approve := add("p1", "main", SourceProposalApprove)
+	dnt := add("p1", "main", SourceProposalMarkDNT)
+	decided := add("p1", "main", SourceProposalTextFix)
+	add("p1", "spring", SourceProposalTextFix)
+	add("p2", "main", SourceProposalTextFix)
+	ok, err := store.Resolve(ctx, decided, SourceProposalRejected, "u", "")
+	require.NoError(t, err)
+	require.True(t, ok)
+
+	counts, err := store.CountOpenByKind(ctx, "p1", "")
+	require.NoError(t, err)
+	assert.Equal(t, map[SourceProposalKind]int{SourceProposalTextFix: 1, SourceProposalApprove: 1, SourceProposalMarkDNT: 1}, counts)
+
+	read := func(kinds ...SourceProposalKind) []string {
+		t.Helper()
+		var ids []string
+		var after *OpenProposalKey
+		for {
+			page, err := store.ListOpenAfter(ctx, "p1", "main", kinds, after, 1)
+			require.NoError(t, err)
+			if len(page) == 0 {
+				return ids
+			}
+			require.Len(t, page, 1)
+			ids = append(ids, page[0].ID)
+			after = &OpenProposalKey{CreatedAt: page[0].CreatedAt, ID: page[0].ID}
+		}
+	}
+	assert.Equal(t, []string{fix, approve, dnt}, read(SourceProposalTextFix, SourceProposalMarkDNT, SourceProposalApprove))
+	assert.Equal(t, []string{approve}, read(SourceProposalApprove))
+}

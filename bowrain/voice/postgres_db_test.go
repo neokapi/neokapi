@@ -564,3 +564,48 @@ func revisionOf(t *testing.T, store *PostgresVoiceStore, id string) string {
 	require.NotEmpty(t, revs[id])
 	return revs[id]
 }
+
+// ListWaitingRules lists a rule the same correction was made often enough to
+// suggest, once, under the profile most of the corrections were made against,
+// until that profile keeps or drops it.
+func TestPostgresVoiceStore_ListWaitingRules(t *testing.T) {
+	root := newVoiceStore(t)
+	ctx := t.Context()
+	store := root.InWorkspace("ws-wait")
+	docs, app := newTestProfile("ws-wait", "Docs"), newTestProfile("ws-wait", "App")
+	require.NoError(t, store.CreateProfile(ctx, docs))
+	require.NoError(t, store.CreateProfile(ctx, app))
+	other := root.InWorkspace("ws-other")
+	foreign := newTestProfile("ws-other", "Foreign")
+	require.NoError(t, other.CreateProfile(ctx, foreign))
+
+	correct := func(s *PostgresVoiceStore, profile, from, to string, times int) {
+		t.Helper()
+		for range times {
+			require.NoError(t, s.StoreCorrection(ctx, &coreprofile.Correction{
+				ProfileID: profile, BlockID: "b1", Dimension: coreprofile.DimensionVocabulary,
+				OriginalText: from, CorrectedText: to, CorrectedBy: "ada",
+			}))
+		}
+	}
+	correct(store, docs.ID, "utilise", "use", 2)
+	correct(store, app.ID, "utilise", "use", 1)
+	correct(store, app.ID, "leverage", "use", 2)
+	correct(other, foreign.ID, "synergy", "work", 5)
+
+	waiting, err := store.ListWaitingRules(ctx, "ws-wait", 3)
+	require.NoError(t, err)
+	require.Len(t, waiting, 1, "a rule below the count and one of another workspace are left out")
+	assert.Equal(t, "utilise", waiting[0].Term)
+	assert.Equal(t, "use", waiting[0].Replacement)
+	assert.Equal(t, 3, waiting[0].Corrections)
+	assert.Equal(t, docs.ID, waiting[0].ProfileID)
+	assert.False(t, waiting[0].Since.IsZero())
+
+	require.NoError(t, store.RecordRuleDecision(ctx, &coreprofile.RuleDecision{
+		ProfileID: docs.ID, Term: " Utilise ", Status: coreprofile.RuleDecisionRejected, DecidedBy: "ada",
+	}))
+	waiting, err = store.ListWaitingRules(ctx, "ws-wait", 3)
+	require.NoError(t, err)
+	assert.Empty(t, waiting)
+}

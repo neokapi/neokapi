@@ -39,6 +39,9 @@ type ReaderFileDTO struct {
 type ReaderBlockDTO struct {
 	// ID is the block's id as the check names it.
 	ID string `json:"id"`
+	// Key is the key an address names the block by (change.BlockKey), where it
+	// is not the ID.
+	Key string `json:"key,omitempty"`
 	// Runs are the block's source runs, which the Reader projects for display.
 	Runs     []model.Run        `json:"runs"`
 	Findings []ReaderFindingDTO `json:"findings"`

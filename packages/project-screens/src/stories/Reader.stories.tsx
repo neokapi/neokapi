@@ -10,6 +10,7 @@ import {
   READER_REFUSED,
   READER_WITH_FIXES,
   READER_WITHOUT_FIXES,
+  readKapiMart,
 } from "./fixtures";
 
 /**
@@ -55,6 +56,7 @@ const READ_ONLY: ProjectScreensPort = {
   overviewSummary: async () => MAP_PENDING,
   readerFile: async () => READER_WITH_FIXES,
   decideView: async () => DECIDE_VIEW,
+  passage: readKapiMart,
 };
 
 /** A read-only preview: the findings, and no Fix, through a port with no actions. */

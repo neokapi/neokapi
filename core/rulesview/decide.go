@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/profile"
 )
 
@@ -58,10 +59,15 @@ type Decision struct {
 	// form the suggestion names, or the side the files use most.
 	Options []Option `json:"options,omitempty"`
 	Chosen  int      `json:"chosen"`
-	// Consequence says what keeping it does, for a decision with no options.
-	Consequence string `json:"consequence,omitempty"`
-	// Seen is where the suggestion was seen.
-	Seen *optypes.Evidence `json:"seen,omitempty"`
+	// Consequence says what keeping it does, for a decision with no options,
+	// and Reported where a check then reports it.
+	Consequence string   `json:"consequence,omitempty"`
+	Reported    Reported `json:"reported"`
+	// Seen is where the suggestion was seen. SeenAt is its place in the
+	// project's source as it is now, and SeenLost why there is none.
+	Seen     *optypes.Evidence `json:"seen,omitempty"`
+	SeenAt   *passage.Address  `json:"seen_at,omitempty"`
+	SeenLost Lost              `json:"seen_lost,omitempty"`
 	// Applies is where a kept rule holds.
 	Applies string `json:"applies"`
 	// SuggestedBy names who suggested it.
@@ -87,8 +93,10 @@ type Option struct {
 	// the wording the side says to use.
 	Blocks int `json:"blocks"`
 	Files  int `json:"files"`
-	// Consequence says what keeping this option does.
-	Consequence string `json:"consequence"`
+	// Consequence says what keeping this option does, and Reported where a
+	// check then reports it.
+	Consequence string   `json:"consequence"`
+	Reported    Reported `json:"reported"`
 
 	// Subject, Scope and RecordedBy are the side's, for a disagreement. An
 	// option that is a form of a name carries the question's scope alone.
@@ -98,11 +106,17 @@ type Option struct {
 }
 
 // Block is one block of the project's source as a count reads it: the file it
-// sits in, the coordinates of that file's point, and its source text.
+// sits in, the coordinates of that file's point, and its source text. Doc and
+// Key address it, where Path is what a person knows its file by. Name is the
+// name its format gives it, which a record made in another copy of the project
+// can hold instead of the key.
 type Block struct {
 	Path        string
 	Coordinates map[string]string
 	Text        string
+	Doc         string
+	Key         string
+	Name        string
 }
 
 // Questions reads the suggestions waiting in a digest as questions, without
@@ -141,14 +155,6 @@ func Questions(d Digest, records []contextop.Record) []Decision {
 		out = append(out, suggestion(it, byID[it.ID].Scope))
 	}
 	return out
-}
-
-// NeedsBlocks reports whether any question counts uses of a wording, and so
-// whether the blocks of the project's source are worth reading.
-func NeedsBlocks(decisions []Decision) bool {
-	return slices.ContainsFunc(decisions, func(d Decision) bool {
-		return d.Kind == DecisionDisagreement || d.Subject.Kind == optypes.SubjectTerm
-	})
 }
 
 // disagreement asks which side of a disagreement holds.
@@ -262,9 +268,13 @@ type Counter struct {
 	Blocks iter.Seq[Block]
 }
 
-// Fill counts each option's uses and states what keeping it does.
+// Fill counts each option's uses, states what keeping it does, and finds the
+// place the suggestion was seen in.
 func (c Counter) Fill(d *Decision) {
 	d.Applies = c.applies(d.Scope)
+	if c.Blocks != nil {
+		d.SeenAt, d.SeenLost = seenAt(c.Blocks, *d)
+	}
 	switch d.Kind {
 	case DecisionName:
 		rule, _ := d.Subject.Rule()
@@ -272,7 +282,7 @@ func (c Counter) Fill(d *Decision) {
 		for i := range d.Options {
 			o := &d.Options[i]
 			o.Blocks, o.Files = c.Uses(d.Scope, []string{o.Form}, caseSensitive)
-			o.Consequence = c.Consequence(*d, o.Form)
+			o.Consequence, o.Reported = c.Consequence(*d, o.Form)
 		}
 	case DecisionDisagreement:
 		best := -1
@@ -285,20 +295,21 @@ func (c Counter) Fill(d *Decision) {
 			if rule, ok := o.Subject.Rule(); ok {
 				label = rule.Replacement
 			}
-			o.Consequence = c.keepConsequence(o.Subject, o.Scope, label, ThemeOf(o.Subject) == ThemeNames)
+			o.Consequence, o.Reported = c.keepConsequence(o.Subject, o.Scope, label, ThemeOf(o.Subject) == ThemeNames)
 			if best < 0 || o.Blocks > d.Options[best].Blocks {
 				best = i
 			}
 		}
 		d.Chosen = max(best, 0)
 	default:
-		d.Consequence = c.keepConsequence(d.Subject, d.Scope, "", false)
+		d.Consequence, d.Reported = c.keepConsequence(d.Subject, d.Scope, "", false)
 	}
 }
 
-// Consequence states what keeping a name with form as the one to write does.
-// The form may be one the person typed rather than one of the options.
-func (c Counter) Consequence(d Decision, form string) string {
+// Consequence states what keeping a name with form as the one to write does,
+// and where a check then reports it. The form may be one the person typed
+// rather than one of the options.
+func (c Counter) Consequence(d Decision, form string) (string, Reported) {
 	subject := d.Subject
 	if form != "" {
 		subject, _ = EditSubject(subject, form, nil)
@@ -317,22 +328,23 @@ func (c Counter) applies(scope contextop.Scope) string {
 }
 
 // keepConsequence says what keeping subject at scope does: the blocks a check
-// then reports, and where it applies. label is the wording the kept rule
+// then reports, with their places, and where the rule applies. label is the wording the kept rule
 // writes, empty to call it "it"; name counts the avoided wordings as the
 // other forms of one name rather than listing them.
-func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope, label string, name bool) string {
+func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope, label string, name bool) (string, Reported) {
 	where := " Applies to " + c.applies(scope) + "."
 	switch subject.Kind {
 	case optypes.SubjectNote, optypes.SubjectNone:
-		return "If you keep it: it is stated to writers and assistants where it applies. No check reads it." + where
+		return "If you keep it: it is stated to writers and assistants where it applies. No check reads it." + where, Reported{}
 	case optypes.SubjectMemory:
-		return "If you keep it: the content memory holds this wording." + where
+		return "If you keep it: the content memory holds this wording." + where, Reported{}
 	}
 	rule, _ := subject.Rule()
 	avoided := slices.DeleteFunc(append([]string{rule.Term}, rule.Forms...), func(f string) bool {
 		return strings.TrimSpace(f) == "" || f == rule.Replacement
 	})
-	blocks, _ := c.Uses(scope, avoided, rule.MatchesCase())
+	reported := c.reported(scope, avoided, rule.MatchesCase())
+	blocks := reported.Blocks
 	lead := "If you keep it: "
 	if label != "" {
 		lead = "If you keep " + strconv.Quote(label) + ": "
@@ -351,7 +363,23 @@ func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope,
 	if rule.Advisory {
 		what += " They report and fail nothing."
 	}
-	return lead + what + where
+	return lead + what + where, reported
+}
+
+// reported is every block at scope that writes one of forms.
+func (c Counter) reported(scope contextop.Scope, forms []string, caseSensitive bool) Reported {
+	var out Reported
+	re := FormMatcher(forms, caseSensitive)
+	if re == nil || c.Blocks == nil {
+		return out
+	}
+	for b := range usesIn(c.Blocks, c.Space, scope, re) {
+		out.Blocks++
+		if len(out.Places) < MaxPlaces {
+			out.Places = append(out.Places, placeOf(b, re))
+		}
+	}
+	return out
 }
 
 // Uses counts the blocks at scope that write any of forms, and the files they
@@ -369,14 +397,22 @@ func (c Counter) Uses(scope contextop.Scope, forms []string, caseSensitive bool)
 func countBlocks(blocks iter.Seq[Block], space axis.Space, scope contextop.Scope, re *regexp.Regexp) (int, int) {
 	n := 0
 	inFiles := map[string]bool{}
-	for b := range blocks {
-		if !scope.CoversIn(space, b.Coordinates) || !re.MatchString(b.Text) {
-			continue
-		}
+	for b := range usesIn(blocks, space, scope, re) {
 		n++
 		inFiles[b.Path] = true
 	}
 	return n, len(inFiles)
+}
+
+// usesIn yields the blocks at scope whose text re matches.
+func usesIn(blocks iter.Seq[Block], space axis.Space, scope contextop.Scope, re *regexp.Regexp) iter.Seq[Block] {
+	return func(yield func(Block) bool) {
+		for b := range blocks {
+			if scope.CoversIn(space, b.Coordinates) && re.MatchString(b.Text) && !yield(b) {
+				return
+			}
+		}
+	}
 }
 
 // otherForms names the forms a kept name avoids: "the other form", "the other

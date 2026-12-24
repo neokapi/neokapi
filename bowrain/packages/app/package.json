@@ -26,6 +26,7 @@
     "@neokapi/kapi-format": "*",
     "@neokapi/project-screens": "*",
     "@neokapi/ui": "*",
+    "@neokapi/ui-primitives": "*",
     "@tanstack/react-query": "^5.108.8",
     "@tanstack/react-router": "^1.171.0",
     "lucide-react": "^1.94.0",
