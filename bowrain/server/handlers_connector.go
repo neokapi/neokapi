@@ -135,6 +135,11 @@ func (s *Server) HandleListActiveConnectors(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
 	wsID, _ := c.Get("workspace_id").(string)
+	listed, err := s.connectorsInView(c)
+	if err != nil {
+		return err
+	}
+	result := []connectorInfo{}
 
 	// When persistence is wired, the persisted set is the source of truth: it
 	// carries type + name + redacted config even for connectors not yet touched
@@ -145,27 +150,34 @@ func (s *Server) HandleListActiveConnectors(c *echo.Context) error {
 		if err != nil {
 			return serverErr(c, err)
 		}
-		result := make([]connectorInfo, len(configs))
-		for i, cfg := range configs {
-			result[i] = connectorInfo{
+		for _, cfg := range configs {
+			if ok, err := listed(cfg.Config["project_id"]); err != nil {
+				return serverErr(c, err)
+			} else if !ok {
+				continue
+			}
+			result = append(result, connectorInfo{
 				ID:       cfg.ID,
 				Type:     cfg.Type,
 				Name:     cfg.Name,
 				Category: s.connectorCategory(cfg.Type),
 				Config:   cfg.Config, // secrets already redacted by the store
-			}
+			})
 		}
 		return c.JSON(http.StatusOK, result)
 	}
 
-	active := s.Services.Connector.ListActive(wsID)
-	result := make([]connectorInfo, len(active))
-	for i, conn := range active {
-		result[i] = connectorInfo{
+	for _, conn := range s.Services.Connector.ListActive(wsID) {
+		if ok, err := listed(s.Services.Connector.BoundProject(wsID, conn.ID)); err != nil {
+			return serverErr(c, err)
+		} else if !ok {
+			continue
+		}
+		result = append(result, connectorInfo{
 			ID:       conn.ID,
 			Name:     conn.Name,
 			Category: conn.Category,
-		}
+		})
 	}
 	return c.JSON(http.StatusOK, result)
 }

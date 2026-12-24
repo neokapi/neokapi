@@ -241,7 +241,7 @@ describe("ActivityView", () => {
         listActivities: vi.fn().mockResolvedValue({ activities: [], next_cursor: "" }),
       }),
     );
-    expect(await screen.findByText("No activity yet")).toBeInTheDocument();
+    expect(await screen.findByText("No activity in the projects you can view")).toBeInTheDocument();
   });
 
   it("reads older activity a page at a time", async () => {

@@ -219,7 +219,7 @@ export function ActivityView({
       <EmptyState
         className="mx-auto w-full max-w-md"
         icon={<Activity className="mx-auto size-5" />}
-        title={t("No activity yet")}
+        title={t("No activity in the projects you can view")}
         description={t(
           "When someone changes a concept, records evidence or reviews a change, it appears here.",
         )}

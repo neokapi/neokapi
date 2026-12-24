@@ -1594,8 +1594,11 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// namedHistoryEntry is a history entry with the name of the member who made the
-// change, empty when no member of the workspace did.
+// namedHistoryEntry is a history entry as a reader gets it. Author is the user
+// id of who made the change or the name of a tool, and AuthorName the member's
+// name, empty when no member of the workspace made it. A decision that arrived
+// with a push can name its author by address, which reaches nobody: Author is
+// empty then.
 type namedHistoryEntry struct {
 	store.BlockHistoryEntry
 
@@ -1627,10 +1630,17 @@ func (s *Server) HandleGetBlockHistory(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
-	names := s.feedMemberNames(ctx, wsID)
+	names := &actorNames{s: s, workspaceID: wsID}
 	named := make([]namedHistoryEntry, 0, len(entries))
 	for _, e := range entries {
-		named = append(named, namedHistoryEntry{BlockHistoryEntry: e, AuthorName: names(e.Author)})
+		name := names.of(ctx, e.Author)
+		switch {
+		case name == e.Author: // a tool, which goes by its own name
+			name = ""
+		case strings.Contains(e.Author, "@"):
+			e.Author = ""
+		}
+		named = append(named, namedHistoryEntry{BlockHistoryEntry: e, AuthorName: name})
 	}
 	return c.JSON(http.StatusOK, named)
 }

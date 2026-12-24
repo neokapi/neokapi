@@ -115,13 +115,37 @@ func (s *Server) connectorViewProject(ctx context.Context, workspaceID, connecto
 	if err != nil || bound == "" || s.ContentStore == nil {
 		return "", err
 	}
-	switch _, err := s.ContentStore.GetProject(ctx, bound); {
-	case errors.Is(err, sql.ErrNoRows):
-		return "", nil
-	case err != nil:
-		return "", fmt.Errorf("read the connector's project: %w", err)
+	gone, err := s.projectGone(ctx, bound)
+	if err != nil || gone {
+		return "", err
 	}
 	return bound, nil
+}
+
+// projectGone reports whether a connector's project no longer exists.
+func (s *Server) projectGone(ctx context.Context, projectID string) (bool, error) {
+	_, err := s.ContentStore.GetProject(ctx, projectID)
+	if err == nil || errors.Is(err, sql.ErrNoRows) {
+		return err != nil, nil
+	}
+	return false, fmt.Errorf("read the connector's project: %w", err)
+}
+
+// connectorsInView is connectorInView for a list: it reports whether the
+// caller may know of a connector that is bound to a project. It answers a read
+// that failed itself.
+func (s *Server) connectorsInView(c *echo.Context) (func(bound string) (bool, error), error) {
+	listed, err := s.listInView(c)
+	if err != nil {
+		return nil, err
+	}
+	return func(bound string) (bool, error) {
+		if bound == "" || listed.has(bound) {
+			return listed.has(bound), nil
+		}
+		gone, err := s.projectGone(c.Request().Context(), bound)
+		return gone && listed.has(""), err
+	}, nil
 }
 
 // mayManageConnectors refuses a member without manage_connectors on a project

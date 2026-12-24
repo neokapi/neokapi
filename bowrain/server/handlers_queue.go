@@ -189,9 +189,8 @@ func (s *Server) HandleReviewQueue(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 	projects, err := s.queueProjects(c, f)
-	if principal.Unresolved(err) {
-		_ = permissionsUnavailable(c, err)
-		return nil
+	if errors.Is(err, errAnswered) {
+		return err
 	}
 	if err != nil {
 		return serverErr(c, err)
@@ -417,7 +416,8 @@ func (p *queueProject) governs() bool {
 }
 
 // queueProjects lists the workspace's projects the caller may view, or the one
-// the request names, by name.
+// the request names, by name. It answers a failed read of their permissions
+// itself (errAnswered).
 func (s *Server) queueProjects(c *echo.Context, f queueFilter) ([]*queueProject, error) {
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
@@ -432,18 +432,15 @@ func (s *Server) queueProjects(c *echo.Context, f queueFilter) ([]*queueProject,
 			return nil, err
 		}
 	}
+	access, err := s.accessInView(c, slices.DeleteFunc(all, func(p *platstore.Project) bool {
+		return p == nil || p.Archived || f.project != "" && p.ID != f.project
+	}))
+	if err != nil {
+		return nil, err
+	}
 	var out []*queueProject
-	for _, p := range all {
-		if p == nil || p.Archived || f.project != "" && p.ID != f.project {
-			continue
-		}
-		may, err := s.callerOn(c, p.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !may.Project.Has(platauth.PermViewContent) {
-			continue
-		}
+	for _, a := range access {
+		p, may := a.Project, a.Caller
 		q := &queueProject{Project: p, may: may, stream: cmp.Or(p.DefaultStream, "main")}
 		if f.project != "" && f.stream != "" {
 			q.stream = f.stream
@@ -464,31 +461,6 @@ func (s *Server) queueProjects(c *echo.Context, f queueFilter) ([]*queueProject,
 		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
 	})
 	return out, nil
-}
-
-// callerOn is the caller as a request that names the project resolves them.
-// Someone with no access to it holds nothing there. Without an auth store the
-// request's own permissions answer. An error is a read that failed
-// (principal.Unresolved).
-func (s *Server) callerOn(c *echo.Context, projectID string) (principal.Principal, error) {
-	if s.AuthStore == nil {
-		p, _ := principalOf(c)
-		return p, nil
-	}
-	userID, _ := c.Get("user_id").(string)
-	wsID, _ := c.Get("workspace_id").(string)
-	role, _ := c.Get("workspace_role").(platauth.Role)
-	plan, _ := c.Get("workspace_plan").(string)
-	p, err := s.resolvePrincipal(c.Request().Context(), requestPrincipal(c, principal.Request{
-		UserID: userID, ProjectID: projectID, WorkspaceID: wsID, Role: role, Plan: plan,
-	}))
-	if principal.Unresolved(err) {
-		return principal.Principal{}, err
-	}
-	if err != nil {
-		return principal.Principal{}, nil
-	}
-	return p, nil
 }
 
 // queueSections lists the sections the caller may decide entries of, in queue

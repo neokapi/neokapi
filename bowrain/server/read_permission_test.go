@@ -28,6 +28,11 @@ var openReads = map[string]string{
 	"/api/v1/:ws/archived-projects": "lists the projects the caller may view",
 	"/api/v1/:ws/context/queue":     "counts in the projects the caller may view",
 	"/api/v1/:ws/review/queue":      "lists what the caller may decide in the projects they may view",
+	"/api/v1/:ws/tasks":             "lists the tasks of the projects the caller may view",
+	"/api/v1/:ws/tasks/counts":      "counts the tasks of the projects the caller may view",
+	"/api/v1/:ws/activities":        "lists the activity of the projects the caller may view",
+	"/api/v1/:ws/jobs":              "lists the jobs of the projects the caller may view",
+	"/api/v1/:ws/events":            "sends the events of the projects the caller may view",
 	"/api/v1/:ws/loop-rollup":       "sums the projects the caller may view",
 	"/api/v1/:ws/voice/rollup":      "sums the projects the caller may view",
 
@@ -174,8 +179,9 @@ func (pw *policyWorkspace) roleID(t *testing.T, name string) string {
 	return ""
 }
 
-// read makes a GET request and leaves after five seconds, since a stream of
-// events answers until its reader does.
+// read makes a GET request. A stream of events answers until its reader leaves,
+// so this one leaves once the stream is open, and after five seconds whatever
+// happens.
 func (pw *policyWorkspace) read(t *testing.T, path, bearer string) *httptest.ResponseRecorder {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -183,6 +189,19 @@ func (pw *policyWorkspace) read(t *testing.T, path, bearer string) *httptest.Res
 	req := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
 	req.Header.Set("Authorization", "Bearer "+bearer)
 	rec := httptest.NewRecorder()
-	pw.srv.GetEcho().ServeHTTP(rec, req)
+	pw.srv.GetEcho().ServeHTTP(streamLeaver{rec, cancel}, req)
 	return rec
+}
+
+// streamLeaver calls leave when an event stream sends its first bytes.
+type streamLeaver struct {
+	*httptest.ResponseRecorder
+	leave func()
+}
+
+func (w streamLeaver) Flush() {
+	w.ResponseRecorder.Flush()
+	if strings.HasPrefix(w.Header().Get("Content-Type"), "text/event-stream") {
+		w.leave()
+	}
 }

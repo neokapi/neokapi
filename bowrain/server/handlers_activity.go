@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -25,9 +24,12 @@ type ActivityListResponse struct {
 	NewCount   *int              `json:"new_count,omitempty"`
 }
 
-// HandleListActivities returns activities for a workspace, optionally filtered.
+// HandleListActivities returns a workspace's activities in the projects the
+// caller may view, optionally filtered. Activities of no project are listed to
+// a caller who may view the workspace.
 func (s *Server) HandleListActivities(c *echo.Context) error {
-	if err := s.requireNamedProject(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
+	projects, err := s.projectsOfList(c)
+	if err != nil {
 		return err
 	}
 	if s.ActivityStore == nil {
@@ -44,7 +46,7 @@ func (s *Server) HandleListActivities(c *echo.Context) error {
 	q := bstore.ActivityQuery{
 		WorkspaceID:   ws,
 		WorkspaceKeys: []string{wsID},
-		ProjectID:     c.QueryParam("project_id"),
+		ProjectIDs:    projects,
 		Stream:        c.QueryParam("stream"),
 		ActorID:       c.QueryParam("actor_id"),
 		Type:          c.QueryParam("type"),
@@ -73,10 +75,15 @@ func (s *Server) HandleListActivities(c *echo.Context) error {
 		Activities: result.Activities,
 		NextCursor: result.NextCursor,
 	}
-	// The indicator badge's unseen count, for an identified user only.
+	// The indicator badge's unseen count, for an identified user only. It is of
+	// the workspace whatever project the list is narrowed to.
 	userID, _ := c.Get("user_id").(string)
 	if userID != "" && wsID != "" {
-		newCount, _ := s.ActivityStore.CountNewActivities(ctx, userID, wsID, ws)
+		listed, err := s.listInView(c)
+		if err != nil {
+			return err
+		}
+		newCount, _ := s.ActivityStore.CountNewActivities(ctx, userID, wsID, listed.projects, ws)
 		resp.NewCount = &newCount
 	}
 

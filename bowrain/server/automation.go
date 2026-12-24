@@ -554,9 +554,9 @@ func (s *Server) queueTranslationJobs(ctx context.Context, proj *store.Project, 
 }
 
 // executeNotifyAction sends the notification an automation rule asks for: to the
-// user the rule or its event names, and to every member of the project when
-// neither names one, which is all a rule made in the rule editor can say. It
-// runs inline, under the run's context.
+// user the rule or its event names, as long as they are a member who may view
+// the project, and to every member of the project otherwise. A rule made in the
+// rule editor names nobody. It runs inline, under the run's context.
 func (s *Server) executeNotifyAction(ctx context.Context, action event.AutomationAction, ev platev.Event) {
 	if s.NotificationDispatcher == nil {
 		return
@@ -585,8 +585,13 @@ func (s *Server) executeNotifyAction(ctx context.Context, action event.Automatio
 	}
 
 	if userID := cmp.Or(action.Config["user_id"], ev.Data["user_id"]); userID != "" {
-		s.NotificationDispatcher.DispatchToUsers(ctx, []string{userID}, n)
-		return
+		ok, err := s.memberMayView(ctx, userID, ev.ProjectID)
+		if ok && err == nil {
+			s.NotificationDispatcher.DispatchToUsers(ctx, []string{userID}, n)
+			return
+		}
+		slog.WarnContext(ctx, "automation notify: the person the rule names is not a member who may view the project; its members are told instead",
+			"project", ev.ProjectID, "rule", action.Name, "error", err)
 	}
 	s.NotificationDispatcher.DispatchToProject(ctx, ev.ProjectID, "", n)
 }
@@ -922,12 +927,19 @@ func (s *Server) createSourceReviewTask(ctx context.Context, action event.Automa
 	}
 
 	// Who the summons reaches. A rule that names a reviewer routes to exactly
-	// that person; otherwise it reaches every member entitled to edit the
-	// source (sourceOwners), with the first of them carrying the assignment.
-	// A run held below the translate_after level is blocked until somebody settles the
-	// source, so telling one arbitrary member and nobody else made the hold
-	// depend on that member being available.
+	// that person, as long as they are a member who may view the project.
+	// Otherwise it reaches every member entitled to edit the source
+	// (sourceOwners), with the first of them carrying the assignment. A run held
+	// below the translate_after level is blocked until somebody settles the
+	// source, so the hold must not depend on one member being available.
 	reviewer := action.Config["reviewer"]
+	if reviewer != "" {
+		if ok, err := s.memberMayView(ctx, reviewer, proj.ID); err != nil || !ok {
+			slog.WarnContext(ctx, "create-source-review: the reviewer the rule names is not a member who may view the project; the source's editors are told instead",
+				"project", proj.ID, "rule", action.Name, "error", err)
+			reviewer = ""
+		}
+	}
 	owners := []string{reviewer}
 	if reviewer == "" {
 		owners = s.sourceOwners(ctx, proj)

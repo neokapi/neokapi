@@ -85,8 +85,11 @@ A template is assembled from individual permissions grouped by area:
   Reading a project needs `view_content`, whatever else the template holds: its
   text and translations, notes, history, previews, streams, assets, jobs and
   scores. So does reading what the projects share, such as the voice profiles,
-  the connectors and the plan. A deny rule on `view_content` hides all of it. The
-  list of projects holds the ones whose content you may view.
+  the connectors and the plan. A deny rule on `view_content` hides all of it.
+  Lists that cover the workspace hold the projects whose content you may view:
+  projects, tasks, activity, jobs, connectors and the number of terms. So do the
+  live updates of an open page, which follow a change to your access within 30
+  seconds.
 - **Knowledge**: manage terms (`manage_terms`), content memory
   (`manage_memory`), voice profiles (`manage_voice`), and assets.
 - **Operations**: run flows, manage files, manage streams, manage connectors,

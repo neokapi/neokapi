@@ -56,8 +56,13 @@ const refused = answering(403, {
 
 describe("a page whose read is refused", () => {
   it.each([
-    ["Tasks", TasksRoute, "The tasks could not be read", "No tasks yet"],
-    ["Activity", ActivitiesRoute, "The activity could not be read", "No activities yet"],
+    ["Tasks", TasksRoute, "The tasks could not be read", "No tasks in the projects you can view"],
+    [
+      "Activity",
+      ActivitiesRoute,
+      "The activity could not be read",
+      "No activity in the projects you can view",
+    ],
     [
       "Voice",
       ContextVoiceProfilesRoute,
