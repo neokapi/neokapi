@@ -297,7 +297,9 @@ func approveProposalPg(ctx context.Context, tx Runner, review bool) error {
 		return fmt.Errorf("approve the proposal %s: %w", a.ID, err)
 	}
 	if SourceProposalKind(kind) == SourceProposalMarkDNT {
-		if err := addDNTEntry(ctx, tx, projectID, proposed, "", locale, "source-proposal"); err != nil {
+		// The list holds words, and the proposal names the codes between them.
+		words := model.RunsText(model.ParseRunsEditText(proposed, nil))
+		if err := addDNTEntry(ctx, tx, projectID, words, "", locale, "source-proposal"); err != nil {
 			return fmt.Errorf("keep the text of proposal %s from translation: %w", a.ID, err)
 		}
 	}

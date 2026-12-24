@@ -111,6 +111,20 @@ export function blockEdition(
   };
 }
 
+/**
+ * A source text as the shared editor edits it. It answers to no other text, so
+ * the editor takes it without a reference.
+ */
+export function sourceEdition(source: readonly Run[], rev = ""): EditionContent {
+  return {
+    ref: { doc: "", block: "" },
+    rev,
+    text: placeholderText(source),
+    codes: readCodes(source),
+    structures: structuresOf(source),
+  };
+}
+
 /** One `<x id="…"/>` token of placeholder text. */
 const TOKEN = /<x id="([^"]+)"\/>/g;
 
@@ -139,11 +153,17 @@ function textRuns(text: string, codes: ReadonlyMap<string, Run>): Run[] {
 
 /**
  * A wording proposed for a block's source, which arrives in placeholder form,
- * as runs: each token is the code the source holds under it.
+ * as runs: each token is the code the source holds under it. The source can
+ * have lost a code since, and nothing says what that one was, so its token is
+ * left out.
  */
 export function proposedSourceRuns(block: BlockInfo | undefined, text: string): Run[] {
-  const held = block ? codeEntries(sourceRuns(block)) : [];
-  return textRuns(text, new Map(held.map(([token, { run }]) => [token, run])));
+  const held = new Map<string, Run>();
+  for (const [token, { run }] of block ? codeEntries(sourceRuns(block)) : []) held.set(token, run);
+  return textRuns(
+    text.replace(TOKEN, (tag, token: string) => (held.has(token) ? tag : "")),
+    held,
+  );
 }
 
 /** Runs a change carries, each code the one the block holds under its id. */
