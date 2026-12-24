@@ -130,6 +130,13 @@ An operation addresses `{doc, block, edition}`:
 - `edition` is an edition key such as `fr` or `en;channel=short`. An empty
   value means the document's own edition.
 
+In text, a reference is `doc#block@edition`, with `%`, `#` and `@`
+percent-encoded inside a document name or a block key. `change.Ref.String`
+writes this form and `change.ParseRef` reads it. A surface that needs the exact
+words inside a block uses
+[an address](../surfaces/passages.md#the-address), which adds them to the
+reference.
+
 An operation that changes existing content includes `if_match`, the revision
 of the edition its sender read. `model.EditionRevision` hashes the edition key
 and its runs, including codes and their attributes, and nothing else. So the

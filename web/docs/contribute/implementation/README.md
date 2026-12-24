@@ -95,6 +95,7 @@ The notes are grouped by the same areas as the decisions, one directory each.
 | [Toolbox utilities: dispatch and batch output](surfaces/toolbox.md) | [Toolbox utilities](../architecture/surfaces/toolbox.md) |
 | [Visual editor: render path and overlay marks](surfaces/visual-editor.md) | [The visual editor data model](../architecture/surfaces/visual-editor.md) |
 | [Project screen bindings](surfaces/project-screen-bindings.md) | [Shared project screens](../architecture/surfaces/shared-project-screens.md) |
+| [Passages: the package and the link](surfaces/passages.md) | [Passages: a place in its document](../architecture/surfaces/passages.md) |
 | [Browser labs and the learning player](surfaces/browser-labs.md) | [The kapi CLI](../architecture/surfaces/kapi-cli.md), [Testing and documentation](../architecture/assurance/testing-and-documentation.md) |
 
 ## Multilingual {#multilingual}

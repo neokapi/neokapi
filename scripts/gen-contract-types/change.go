@@ -207,7 +207,7 @@ func emitChange() (string, error) {
 		reflect.TypeFor[change.Kind]():   "ChangeOpKind",
 		// A time marshals as RFC 3339 text.
 		reflect.TypeFor[time.Time](): "string",
-	}, used: map[fieldKey]bool{}}
+	}, fields: changeFieldTypes, used: map[fieldKey]bool{}}
 	for _, e := range changeExternalShapes {
 		g.names[e.typ] = e.name
 	}
@@ -261,10 +261,8 @@ func emitChange() (string, error) {
 			replies.WriteString(decl)
 		}
 	}
-	for k := range changeFieldTypes {
-		if !g.used[k] {
-			return "", fmt.Errorf("changeFieldTypes names %s.%s, which no emitted type has", k.typ, k.field)
-		}
+	if err := g.unusedFields(); err != nil {
+		return "", err
 	}
 
 	var b strings.Builder
@@ -324,15 +322,11 @@ func emitChangeVocabularies(docs *goDocs, root *jnode) (string, error) {
 	b.WriteString(resultKinds)
 
 	for _, u := range changeUnions {
-		consts, err := docs.stringConsts(u.typ)
+		union, err := renderConstUnion(docs, u)
 		if err != nil {
 			return "", err
 		}
-		var members []unionMember
-		for _, c := range consts {
-			members = append(members, unionMember{value: c.value, doc: constDoc(c)})
-		}
-		b.WriteString(renderUnion(u.name, docs.typeDoc(u.typ)+"\n\nMirrors "+goPath(u.typ)+".", members, u.constant))
+		b.WriteString(union)
 	}
 
 	codes := change.Codes()
@@ -353,6 +347,20 @@ func emitChangeVocabularies(docs *goDocs, root *jnode) (string, error) {
 	b.WriteString("\n/** The exit code a command line returns for each refusal. Mirrors core/change.Code.ExitCode. */\n")
 	fmt.Fprintf(&b, "export const CHANGE_ERROR_EXIT_CODE: Readonly<Record<ChangeErrorCode, number>> = {\n%s};\n", exit.String())
 	return b.String(), nil
+}
+
+// renderConstUnion renders a Go string type as the union of the constants its
+// source declares.
+func renderConstUnion(docs *goDocs, u changeUnion) (string, error) {
+	consts, err := docs.stringConsts(u.typ)
+	if err != nil {
+		return "", err
+	}
+	var members []unionMember
+	for _, c := range consts {
+		members = append(members, unionMember{value: c.value, doc: constDoc(c)})
+	}
+	return renderUnion(u.name, docs.typeDoc(u.typ)+"\n\nMirrors "+goPath(u.typ)+".", members, u.constant), nil
 }
 
 // renderResultOpKind renders ResultOpKind, the operation an OpResult names:
@@ -508,7 +516,10 @@ func emitResultRef(docs *goDocs) (string, error) {
 type goTS struct {
 	docs  *goDocs
 	names map[reflect.Type]string
-	used  map[fieldKey]bool
+	// fields overrides the reflected type of a field, and used records the
+	// overrides a declaration took.
+	fields map[fieldKey]string
+	used   map[fieldKey]bool
 	// external names are declared in content.gen.ts; one a field uses is
 	// added to imported.
 	external map[string]bool
@@ -536,7 +547,7 @@ func (g *goTS) declare(e emitType) (string, error) {
 		}
 		omit := hasOption(opts, "omitempty") || hasOption(opts, "omitzero")
 		key := fieldKey{t, f.Name}
-		ts, override := changeFieldTypes[key]
+		ts, override := g.fields[key]
 		if override {
 			g.used[key] = true
 		} else {
@@ -569,6 +580,16 @@ func (g *goTS) declare(e emitType) (string, error) {
 	}
 	fmt.Fprintf(&b, "export interface %s {\n%s}\n", e.name, strings.Join(fields, ""))
 	return b.String(), nil
+}
+
+// unusedFields reports an override that names no field of a declared type.
+func (g *goTS) unusedFields() error {
+	for k := range g.fields {
+		if !g.used[k] {
+			return fmt.Errorf("an override names %s.%s, which no emitted type has", k.typ, k.field)
+		}
+	}
+	return nil
 }
 
 // tsOf maps a Go type to its TypeScript rendering. A type that marshals itself

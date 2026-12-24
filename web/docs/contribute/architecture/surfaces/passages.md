@@ -1,0 +1,216 @@
+---
+id: passages
+sidebar_position: 10
+title: "Passages: a place in its document"
+description: "Architecture decision: how every surface names a place in a document, asks for it, and links to it. An address names a document, a block, an edition and the exact words. A passage answers with the units around the place, the ways to draw them, and everything recorded about them."
+keywords: [neokapi, architecture decision, passage, address, block, edition, container, context ladder, marks, link, core/passage]
+---
+
+# Passages: a place in its document
+
+## Summary {#summary}
+
+A **passage** is a stretch of a document around one place, with everything
+recorded about it. Every surface that shows a finding, a suggestion, a decision
+or a change shows it inside its passage. The contract has three parts:
+
+- An **address** names the place: a document, a block, an edition, and
+  optionally the exact words.
+- A **request** asks for the place in its container, or in the whole document
+  a page at a time. The answer holds the units in reading order, how they can
+  be drawn, and the marks on them.
+- A **link** opens the same place on the web, on a phone and on a desktop.
+
+The contract is the Go package `core/passage`. A checkout and a server answer
+with the same shape, so a surface draws one answer wherever the content is
+held.
+
+## Context {#context}
+
+A block means little on its own. "Open" is a verb on a button and an adjective
+in a status line. [The review model](context-centric-review.md#a-block-is-reviewed-inside-its-container)
+states the rule for reviewers: content is decided inside its container. The
+same rule holds for everybody else. An author reading a finding, a manager
+reading a list of changes and an agent reading a suggestion each need the
+sentence, the text around it, and what is already known about both.
+
+Three things have to agree for that. The surfaces must name a place in one way,
+or a finding from one cannot be opened in another. One request must return the
+surroundings and the marks together, or each surface gathers its own part and
+they differ. And the place must have one link, or a message about it leads
+nowhere on some devices.
+
+## Decision {#decision}
+
+### The address {#the-address}
+
+An address extends the reference that [the change contract](../engine/the-change-contract.md#addressing-and-revisions)
+defines (`change.Ref`). An address with no words is that reference, so a
+surface can copy it into an operation.
+
+| Part | Meaning |
+| --- | --- |
+| `doc` | the document, as the change contract names it: a project-relative path, `container!entry` for an archive member, or an item of a stream |
+| `block` | the block key a read reports |
+| `edition` | the edition, such as `nb` or `en;channel=short`; left out, the document's own |
+| `words` | the exact words, as the edition reads with its inline codes left out |
+| `occurrence` | which of several places that say the words, counting from 1; left out, the first |
+
+- **The words are text and never an offset.** An offset is silently wrong
+  after an edit earlier in the sentence. Words either are still there or are
+  not, and the answer says which. The answer gives their position as a run
+  anchor ([the content model](../foundations/content-model.md)).
+- **The parts agree.** Words need a block, an occurrence needs words, and an
+  address always names a document. A reader rejects any other combination, and
+  any field it does not know.
+- **The text form is `doc#block@edition`.** Commands print it and accept it.
+  The signs `%`, `#` and `@` are percent-encoded inside a document name or a
+  block key. The words travel in the JSON form and in the link.
+
+### The request {#the-request}
+
+A request (`passage.Request`) names an address and an **extent**:
+
+- `container`, the default, is the component, the section or the stretch of
+  the document a reader meets the block in. It needs a block.
+- `document` is the whole document, a page at a time. With a block, the first
+  page is the one around it. Without a block, it is the start of the document.
+
+`marks` limits which kinds of mark are gathered. An empty list asks for none.
+
+### The answer {#the-answer}
+
+A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
+
+- **The canonical address.** The holder of the content may know the block by
+  another key than the one sent. The answer names it as every later request
+  should.
+- **The document**: its name, title, format, language and collection.
+- **The container**: its kind (component, section, window or document), its
+  title, and whether it goes on past the units on either side.
+- **The units**, one per block, in reading order. A unit has its address, its
+  role and heading level, the document's own edition, and the edition asked
+  for. Each edition holds its runs, the revision an operation sends back, and
+  its status. Text that stays the same in every language, such as a code
+  sample, is a unit too, because a reader sees it.
+- **The ladder**, described below.
+- **The marks**, described below.
+- **The link**, when the project is connected to a server.
+
+The content travels as runs, and a surface draws them through a declared run
+projection. No field holds a flattened copy of a unit's text.
+
+**A surface draws each unit by its `role`.** The holder of the content reads the
+role from what the format recorded. A surface never works one out from a unit's
+type or its position. A section can begin at a paragraph, so the first unit of
+an answer is a title only when its role is `heading`.
+
+#### How it can be drawn {#the-ladder}
+
+The [context ladder](context-centric-review.md#a-block-is-reviewed-inside-its-container)
+has four rungs, richest first. The answer lists all four, with where each one
+is served, or why it is not reached.
+
+| Rung | Reached when | Otherwise |
+| --- | --- | --- |
+| `live` | the block comes from a component, and its collection names a place where components run | `no_component`, `no_host` |
+| `rendered` | the format renders a document, and the holder can serve it in the edition asked for | `no_rendering` |
+| `laid_out` | something records a component or a heading around the block | `no_structure` |
+| `neighbours` | always | |
+
+`rung` names the richest rung reached. A surface that cannot draw it, such as a
+phone with no component host, takes the next one the ladder marks as reached.
+The reasons are codes, so each surface can phrase them in its reader's
+language.
+
+#### The marks {#the-marks}
+
+A mark is one thing recorded about a unit. Every mark has a kind, an address, an
+`id` that opens the rest, and a title of one line. A mark about some words gives
+them in its address and gives their run anchor.
+
+| Kind | What it records | How it stands | What the `id` opens |
+| --- | --- | --- | --- |
+| `term` | a term the wording uses, misses or should avoid | `state`, `fails`, `suggested` | the concept, or the rule |
+| `finding` | what a check found | `fails`, `suggested` | the rule |
+| `voice` | what a voice rule or a voice score found | `fails`, `suggested` | the rule or the dimension |
+| `proposal` | a wording somebody proposed and nobody has decided | `state` | the proposal |
+| `decision` | a recorded decision on an edition | `state`, the status it gave | the decision |
+| `change` | a recorded change of an edition's wording | `state`, the status it left | the change |
+
+`fails` and `suggested` mean what they mean in a check report. A mark that fails
+breaks the check. One raised by a rule nobody has established is a suggestion
+and never fails.
+
+The engine records each position, and a surface draws the position it is given.
+It never searches the text for the words again
+([positions from the engine](context-centric-review.md#a-surface-draws-the-positions-the-engine-recorded)).
+
+### Bounds {#bounds}
+
+A passage never reads a whole project, and it never reads a whole document to
+show a part of one.
+
+- A container has a fixed reach on either side of the block. When the
+  container goes on past it, the answer says so.
+- A document is read in pages. `before` and `after` are cursors to the units on
+  either side of an answer, and an empty one means the document ends there. A
+  container's answer has them too, so a surface can grow the view outwards from
+  the place it opened.
+- Marks are gathered for the units in the answer and for no others.
+
+### The link {#the-link}
+
+One link opens a place on every device:
+
+```text
+<server>/<workspace>/p/<project>/s/<stream>/at/<document>?block=…&edition=…&words=…&occurrence=…
+```
+
+`passage.Site.Link` writes it and `passage.ParseLink` reads it. Each part is
+percent-encoded, and a part the address leaves out is left out of the link. The
+link names the place and no screen, so it stays valid when a screen moves. It
+grants nothing: whoever opens it sees what they may see on that server. A
+project that is not connected to a server has no link, and its surfaces print
+the text form.
+
+### When a place is gone {#when-a-place-is-gone}
+
+The refusals are the change contract's (`change.Error`), so a caller handles
+one set of codes.
+
+| Situation | Answer |
+| --- | --- |
+| The document does not exist, or the caller may not see it | `not_found` on `doc`. The two cases read the same |
+| The document exists and the block has gone | `not_found` on `block`. A surface can still open the document |
+| The project does not write the edition's language | `not_found` on `edition`, with the editions it does write |
+| The edition has not been written for a unit | an answer. The unit's edition has the revision `absent` and no runs |
+| The edition no longer says the words | an answer, with `words.found` false. The block is still the place |
+| The block a cursor continues from has gone | `stale` on `cursor`. Read the passage again |
+| A kind of mark could not be read | an answer. `unread` names the kind, and says whether it is never kept or could not be read this time |
+
+The last row matters most. An empty list of findings means that a check found
+nothing, so a surface must be able to tell it from a check that did not run.
+
+## Consequences {#consequences}
+
+- A finding printed on a command line, a row in a review queue and a line in an
+  email name the same place in the same way, and each can open the other's.
+- The containers are chosen in one package, for a checkout and for a server.
+  They cannot disagree about where a section ends.
+- A surface needs no knowledge of formats. It draws roles and runs, or shows a
+  rendering it is given.
+- A new kind of mark is one more value in `passage.MarkKind`. The generated
+  TypeScript union makes each surface say how it draws it.
+
+## Related {#related}
+
+- [The change contract](../engine/the-change-contract.md): references, revisions and refusals
+- [The review model](context-centric-review.md): why a block is decided inside its container
+- [The content model](../foundations/content-model.md): runs, anchors and overlays
+- [Agent surfaces: MCP and skills](agent-surfaces.md): the tools an agent reads a place with
+- [Server protocol](../server/server-protocol.md): the boundary between a checkout and a server
+
+## Implementation notes {#implementation-notes}
+
+- [Passages: the package and the link](../../implementation/surfaces/passages.md): the types, the TypeScript contract and the encoding of an address

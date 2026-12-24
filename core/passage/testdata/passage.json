@@ -1,0 +1,200 @@
+{
+  "schema": "kapi.passage/v1",
+  "ref": {
+    "doc": "docs/guide.md",
+    "block": "u-b2",
+    "edition": "nb",
+    "words": "varsel"
+  },
+  "words": {
+    "found": true,
+    "span": {
+      "kind": "range",
+      "start": {
+        "run": 0,
+        "offset": 8
+      },
+      "end": {
+        "run": 0,
+        "offset": 14
+      }
+    },
+    "count": 1
+  },
+  "document": {
+    "doc": "docs/guide.md",
+    "title": "guide.md",
+    "format": "markdown",
+    "language": "en",
+    "collection": "docs"
+  },
+  "container": {
+    "kind": "section",
+    "title": "Alerts",
+    "more_before": false,
+    "more_after": false
+  },
+  "units": [
+    {
+      "ref": {
+        "doc": "docs/guide.md",
+        "block": "u-b1"
+      },
+      "role": "heading",
+      "level": 2,
+      "source": {
+        "rev": "r:0a1b2c3d4e5f6071",
+        "runs": [
+          {
+            "text": "Alerts"
+          }
+        ],
+        "status": "established"
+      },
+      "edition": {
+        "rev": "r:1a1b2c3d4e5f6071",
+        "runs": [
+          {
+            "text": "Varsler"
+          }
+        ],
+        "status": "established"
+      }
+    },
+    {
+      "ref": {
+        "doc": "docs/guide.md",
+        "block": "u-b2"
+      },
+      "role": "paragraph",
+      "source": {
+        "rev": "r:2a1b2c3d4e5f6071",
+        "runs": [
+          {
+            "text": "Send an alert to "
+          },
+          {
+            "ph": {
+              "id": "1",
+              "type": "code:variable",
+              "data": "{name}",
+              "equiv": "name"
+            }
+          },
+          {
+            "text": "."
+          }
+        ]
+      },
+      "edition": {
+        "rev": "r:3a1b2c3d4e5f6071",
+        "runs": [
+          {
+            "text": "Send et varsel til "
+          },
+          {
+            "ph": {
+              "id": "1",
+              "type": "code:variable",
+              "data": "{name}",
+              "equiv": "name"
+            }
+          },
+          {
+            "text": "."
+          }
+        ],
+        "status": "translated",
+        "waiting": true,
+        "stale": true
+      }
+    },
+    {
+      "ref": {
+        "doc": "docs/guide.md",
+        "block": "u-b3"
+      },
+      "role": "code",
+      "fixed": true,
+      "source": {
+        "rev": "r:4a1b2c3d4e5f6071",
+        "runs": [
+          {
+            "text": "notify --to ada"
+          }
+        ]
+      },
+      "edition": {
+        "rev": "absent",
+        "runs": []
+      }
+    }
+  ],
+  "before": "p1:eyJzaWRlIjoiYmVmb3JlIiwiYmxvY2siOiJ1LWIxIn0",
+  "rung": "rendered",
+  "ladder": [
+    {
+      "rung": "live",
+      "reached": false,
+      "why": "no_component"
+    },
+    {
+      "rung": "rendered",
+      "reached": true,
+      "url": "/preview/main?item=docs%2Fguide.md&locale=nb"
+    },
+    {
+      "rung": "laid_out",
+      "reached": true
+    },
+    {
+      "rung": "neighbours",
+      "reached": true
+    }
+  ],
+  "marks": [
+    {
+      "kind": "term",
+      "id": "concept-alert",
+      "ref": {
+        "doc": "docs/guide.md",
+        "block": "u-b2",
+        "edition": "nb",
+        "words": "varsel"
+      },
+      "span": {
+        "kind": "range",
+        "start": {
+          "run": 0,
+          "offset": 8
+        },
+        "end": {
+          "run": 0,
+          "offset": 14
+        }
+      },
+      "state": "used",
+      "title": "alert: varsel"
+    },
+    {
+      "kind": "decision",
+      "id": "d-17",
+      "ref": {
+        "doc": "docs/guide.md",
+        "block": "u-b2",
+        "edition": "nb"
+      },
+      "state": "translated",
+      "title": "Sent back",
+      "by": "ada",
+      "at": "2026-12-24T09:30:00Z"
+    }
+  ],
+  "unread": [
+    {
+      "kind": "voice",
+      "why": "not_kept"
+    }
+  ],
+  "link": "https://content.example.com/acme/p/p1/s/main/at/docs/guide.md?block=u-b2&edition=nb&words=varsel"
+}

@@ -1,0 +1,346 @@
+package passage
+
+import (
+	"slices"
+
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
+)
+
+// Schema is the tag every Passage carries.
+const Schema = "kapi.passage/v1"
+
+// Extent is how much of the document a request asks for.
+type Extent string
+
+const (
+	// ExtentContainer: the component, the section or the stretch of the
+	// document a reader meets the block in. It is the default.
+	ExtentContainer Extent = "container"
+	// ExtentDocument: the whole document, a page at a time.
+	ExtentDocument Extent = "document"
+)
+
+// DefaultLimit and MaxLimit bound the units of one page of a document.
+const (
+	DefaultLimit = 100
+	MaxLimit     = 500
+)
+
+// Request asks for a place in its document.
+type Request struct {
+	// Ref is the place. A container needs a block; a document may be asked for
+	// by name alone.
+	Ref Address `json:"ref"`
+	// Extent is how much of the document to return, a container when omitted.
+	Extent Extent `json:"extent,omitempty"`
+	// Marks are the kinds of mark to gather: every kind when omitted, and
+	// none for an empty list.
+	Marks []MarkKind `json:"marks,omitzero"`
+	// Cursor continues from the Before or After cursor of an earlier answer
+	// about the same document. It asks for a page of the document.
+	Cursor string `json:"cursor,omitempty"`
+	// Limit is the most units a page of the document holds: DefaultLimit when
+	// zero, and never more than MaxLimit.
+	Limit int `json:"limit,omitempty"`
+}
+
+// Passage is a stretch of a document around a place, with everything known
+// about its units.
+type Passage struct {
+	// Schema is always kapi.passage/v1.
+	Schema string `json:"schema"`
+	// Ref is the place asked for, by its canonical address: the document and
+	// block as the holder of the content names them.
+	Ref Address `json:"ref"`
+	// Words says where the exact words are, when the address names some.
+	Words *Words `json:"words,omitempty"`
+	// Document is the document the units belong to.
+	Document Document `json:"document"`
+	// Container is what the units are a stretch of.
+	Container Container `json:"container"`
+	// Units are the blocks in reading order.
+	Units []Unit `json:"units"`
+	// Before and After are cursors to the units on either side of these, and
+	// empty where the document begins or ends.
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
+	// Rung is the richest way the units can be drawn, and Ladder says how
+	// each way is reached, or why it is not, richest first.
+	Rung   Rung   `json:"rung"`
+	Ladder []Step `json:"ladder"`
+	// Marks are what is recorded about the units, in reading order.
+	Marks []Mark `json:"marks"`
+	// Unread names the kinds of mark that were asked for and could not be
+	// read. A kind left out of Marks and Unread was read and has none.
+	Unread []Unread `json:"unread,omitempty"`
+	// Link opens the place on the server that holds the project, and is empty
+	// for a project that is not connected to one.
+	Link string `json:"link,omitempty"`
+}
+
+// Document describes the document a passage is from.
+type Document struct {
+	Doc string `json:"doc"`
+	// Title is what to call the document: its title where its format records
+	// one, else the last part of its name.
+	Title string `json:"title"`
+	// Format is the name of the document's format.
+	Format string `json:"format,omitempty"`
+	// Language is the language the document is written in.
+	Language string `json:"language,omitempty"`
+	// Collection is the collection the document belongs to: its name, and the
+	// id a server gives it.
+	Collection   string `json:"collection,omitempty"`
+	CollectionID string `json:"collection_id,omitempty"`
+}
+
+// ContainerKind says what a passage's units are a stretch of.
+type ContainerKind string
+
+const (
+	// ContainerComponent: an interface component's strings, in the order it
+	// renders them.
+	ContainerComponent ContainerKind = "component"
+	// ContainerSection: a section of a document, from the heading at or above
+	// the block to the next heading of the same or a higher level.
+	ContainerSection ContainerKind = "section"
+	// ContainerWindow: the blocks on either side, for a document that
+	// records neither components nor headings around the block.
+	ContainerWindow ContainerKind = "window"
+	// ContainerDocument: a page of the whole document.
+	ContainerDocument ContainerKind = "document"
+)
+
+// Container is what a passage's units are a stretch of.
+type Container struct {
+	Kind ContainerKind `json:"kind"`
+	// Title names it: the component, the section's heading, or the document.
+	Title string `json:"title"`
+	// MoreBefore and MoreAfter report that the container itself goes on past
+	// the units on that side.
+	MoreBefore bool `json:"more_before"`
+	MoreAfter  bool `json:"more_after"`
+}
+
+// Role is what a unit is to a reader of its document. A surface draws a unit
+// by its role and never by its position: the first unit of a passage is often
+// a paragraph from the middle of the document.
+type Role string
+
+// The roles. A block whose role nothing records is a paragraph.
+const (
+	RoleHeading   Role = "heading"
+	RoleParagraph Role = "paragraph"
+	RoleListItem  Role = "list_item"
+	RoleCell      Role = "cell"
+	RoleCaption   Role = "caption"
+	RoleCode      Role = "code"
+	RoleButton    Role = "button"
+	RoleLabel     Role = "label"
+	RoleLink      Role = "link"
+	RoleText      Role = "text"
+)
+
+// Unit is one block of a passage.
+type Unit struct {
+	// Ref names the block. Its edition is left out: a client adds the one it
+	// means, the document's own or the one asked for.
+	Ref change.Ref `json:"ref"`
+	// ID is the handle the holder's other routes take for the block, where it
+	// has one of its own.
+	ID string `json:"id,omitempty"`
+	// Name is the name the format gives the block: a catalog's key path.
+	Name string `json:"name,omitempty"`
+	Role Role   `json:"role"`
+	// Level is a heading's level, 1 to 6.
+	Level int `json:"level,omitempty"`
+	// Markup is the markup language the text is written in, such as markdown,
+	// and empty for plain text.
+	Markup string `json:"markup,omitempty"`
+	// Fixed marks a block that stays as it is in every language, such as a
+	// code sample.
+	Fixed bool `json:"fixed,omitempty"`
+	// Source is the document's own edition.
+	Source Text `json:"source"`
+	// Edition is the edition asked for, and nil when that is the document's
+	// own. Its rev is "absent" while the block has none.
+	Edition *Text `json:"edition,omitempty"`
+	// Live is how a running component finds the string, for a block one looks
+	// up.
+	Live *Live `json:"live,omitempty"`
+}
+
+// Text is one edition of a unit.
+type Text struct {
+	// Rev is the revision an operation on the edition sends as if_match.
+	Rev string `json:"rev"`
+	// Runs are the content. Draw them through a run projection.
+	Runs []model.Run `json:"runs"`
+	// Status is where the edition stands on its ladder, and empty where none
+	// is recorded.
+	Status string `json:"status,omitempty"`
+	// Waiting marks a translation nobody has approved.
+	Waiting bool `json:"waiting,omitempty"`
+	// Stale marks an edition made from a source that has changed since.
+	Stale bool `json:"stale,omitempty"`
+}
+
+// Live is how a running component finds a string, and what to put there.
+type Live struct {
+	// Key is the key the component looks the string up by.
+	Key string `json:"key"`
+	// Text is the edition asked for in the form the component's catalog holds
+	// it, inline codes in their native syntax. It goes to the running
+	// component and no surface draws it.
+	Text string `json:"text,omitempty"`
+}
+
+// Rung is one way to draw a passage. The ladder runs from the richest to the
+// plainest.
+type Rung string
+
+const (
+	// RungLive: the component running with the edition in place.
+	RungLive Rung = "live"
+	// RungRendered: the document as its format renders it, with each block
+	// marked.
+	RungRendered Rung = "rendered"
+	// RungLaidOut: the container drawn from its units by role.
+	RungLaidOut Rung = "laid_out"
+	// RungNeighbours: the blocks before and after, in order.
+	RungNeighbours Rung = "neighbours"
+)
+
+// Rungs returns the ladder, richest first.
+func Rungs() []Rung {
+	return []Rung{RungLive, RungRendered, RungLaidOut, RungNeighbours}
+}
+
+// Why is why a rung is not reached.
+type Why string
+
+const (
+	// WhyNoComponent: the block comes from no interface component.
+	WhyNoComponent Why = "no_component"
+	// WhyNoHost: the collection names no place where its components run.
+	WhyNoHost Why = "no_host"
+	// WhyNoRendering: the format renders no document, or the holder keeps no
+	// rendering of this one.
+	WhyNoRendering Why = "no_rendering"
+	// WhyNoStructure: nothing records a component or a heading around the
+	// block.
+	WhyNoStructure Why = "no_structure"
+)
+
+// Whys returns every reason a rung is not reached.
+func Whys() []Why {
+	return []Why{WhyNoComponent, WhyNoHost, WhyNoRendering, WhyNoStructure}
+}
+
+// Step is one rung of a passage's ladder.
+type Step struct {
+	Rung    Rung `json:"rung"`
+	Reached bool `json:"reached"`
+	// Why says why the rung is not reached.
+	Why Why `json:"why,omitempty"`
+	// Host is the kind of place a live component runs, such as storybook.
+	Host string `json:"host,omitempty"`
+	// URL is where the rung is served: the place a component runs, or the
+	// rendered document in the edition asked for.
+	URL string `json:"url,omitempty"`
+	// File is the source file of a live component, which names what to open
+	// at the host.
+	File string `json:"file,omitempty"`
+}
+
+// Words is where the exact words of an address are.
+type Words struct {
+	// Found reports whether the edition says the words, as many times as the
+	// address counts. When it does not, the wording has changed and the block
+	// is still the place.
+	Found bool `json:"found"`
+	// Span is where the words are in the edition's runs, when they are found.
+	Span *model.Anchor `json:"span,omitempty"`
+	// Count is how many times the edition says them.
+	Count int `json:"count,omitempty"`
+}
+
+// MarkKind is a kind of thing recorded about a unit.
+type MarkKind string
+
+const (
+	// MarkTerm: a term the wording uses, misses or should avoid.
+	MarkTerm MarkKind = "term"
+	// MarkFinding: what a check found.
+	MarkFinding MarkKind = "finding"
+	// MarkVoice: what a voice rule or a voice score found.
+	MarkVoice MarkKind = "voice"
+	// MarkProposal: a wording somebody has proposed and nobody has decided.
+	MarkProposal MarkKind = "proposal"
+	// MarkDecision: a recorded decision on an edition.
+	MarkDecision MarkKind = "decision"
+	// MarkChange: a recorded change of an edition's wording.
+	MarkChange MarkKind = "change"
+)
+
+// MarkKinds returns every kind of mark.
+func MarkKinds() []MarkKind {
+	return slices.Clone(markKinds)
+}
+
+var markKinds = []MarkKind{MarkTerm, MarkFinding, MarkVoice, MarkProposal, MarkDecision, MarkChange}
+
+// Mark is one thing recorded about a unit. It carries what a surface draws,
+// and the id that opens the rest.
+type Mark struct {
+	Kind MarkKind `json:"kind"`
+	// ID opens the thing the mark stands for: the concept of a term, the rule
+	// of a finding, a proposal, a decision or a change.
+	ID string `json:"id"`
+	// Ref is what the mark is about: the block and the edition, with the
+	// exact words when the mark sits on some.
+	Ref Address `json:"ref"`
+	// Span is where those words are in the edition's runs. Absent, the mark
+	// is about the whole edition.
+	Span *model.Anchor `json:"span,omitempty"`
+	// Fails marks a term, finding or voice mark that fails the check. One that
+	// does not fail only reports.
+	Fails bool `json:"fails,omitempty"`
+	// Suggested marks one a rule raised that nobody has established. It never
+	// fails.
+	Suggested bool `json:"suggested,omitempty"`
+	// State is where the thing stands: how a term is met, whether a proposal
+	// is open, the status a decision or a change left the edition with.
+	State string `json:"state,omitempty"`
+	// Title is the mark in one line.
+	Title string `json:"title"`
+	// Suggestion is the wording it proposes, for a mark that proposes one.
+	Suggestion string `json:"suggestion,omitempty"`
+	// By is who made it and At when (RFC 3339), where they are recorded.
+	By string `json:"by,omitempty"`
+	At string `json:"at,omitempty"`
+}
+
+// Unread is a kind of mark that was asked for and is not in the answer.
+type Unread struct {
+	Kind MarkKind `json:"kind"`
+	// Why says why.
+	Why UnreadWhy `json:"why"`
+}
+
+// UnreadWhy is why a kind of mark was not read.
+type UnreadWhy string
+
+const (
+	// UnreadNotKept: the holder of the content keeps none of this kind.
+	UnreadNotKept UnreadWhy = "not_kept"
+	// UnreadFailed: reading them failed. The units are complete, and a later
+	// read may bring the marks.
+	UnreadFailed UnreadWhy = "failed"
+)
+
+// UnreadWhys returns every reason a kind of mark was not read.
+func UnreadWhys() []UnreadWhy {
+	return []UnreadWhy{UnreadNotKept, UnreadFailed}
+}
