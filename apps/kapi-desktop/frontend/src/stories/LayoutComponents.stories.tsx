@@ -6,7 +6,6 @@ import {
   PageHeader,
   SectionHeading,
   EmptyState,
-  SkeletonCard,
   PanelHeader,
   LoadingSpinner,
 } from "@neokapi/ui-primitives";
@@ -143,30 +142,6 @@ export const EmptyStateWithAction: Story = {
           </div>
         }
       />
-    </div>
-  ),
-};
-
-// ─── SkeletonCard ───────────────────────────────────────────────
-
-export const SkeletonCardDefault: Story = {
-  name: "SkeletonCard / Default",
-  render: () => (
-    <div className="grid grid-cols-2 gap-3" style={{ maxWidth: 500 }}>
-      <SkeletonCard />
-      <SkeletonCard />
-      <SkeletonCard />
-    </div>
-  ),
-};
-
-export const SkeletonCardVariants: Story = {
-  name: "SkeletonCard / Line Variants",
-  render: () => (
-    <div className="space-y-3" style={{ maxWidth: 300 }}>
-      <SkeletonCard lines={2} />
-      <SkeletonCard lines={3} />
-      <SkeletonCard lines={5} />
     </div>
   ),
 };

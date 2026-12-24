@@ -1,5 +1,5 @@
-/* FormatPreview — structure-aware, annotation-aware document preview shared by
-   the DocumentViewer, FileBrowser, and the docs landing. */
+/* FormatPreview: the document preview that DocumentViewer and the docs landing
+   share. It follows the document's structure and draws its annotations. */
 
 .root {
   --doc-accent: var(--ifm-color-primary, #2e8b57);
