@@ -444,7 +444,7 @@ func TestHandleDesktopCallbackMissingState(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "Authentication Failed")
+	assert.Contains(t, rec.Body.String(), signInIncomplete.text)
 }
 
 func TestHandleDesktopCallbackInvalidState(t *testing.T) {
@@ -464,7 +464,7 @@ func TestHandleDesktopCallbackInvalidState(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "Invalid or Expired")
+	assert.Contains(t, rec.Body.String(), signInExpired.text)
 }
 
 func TestDesktopAuthStatesCleanup(t *testing.T) {
@@ -587,7 +587,7 @@ func TestWebFlowCallbackWithoutState(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "Invalid or Expired")
+	assert.Contains(t, rec.Body.String(), signInExpired.text)
 }
 
 // --- PKCE + Nonce in OIDC redirects ---
@@ -963,6 +963,7 @@ func TestOIDCCodeExchangeUsesInternalURL(t *testing.T) {
 			tokenHits.Add(1)
 			// Malformed on purpose: reaching this endpoint at all proves the
 			// rewrite; the handler then fails fast without a real IdP.
+			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
 		}
@@ -991,10 +992,11 @@ func TestOIDCCodeExchangeUsesInternalURL(t *testing.T) {
 	// on a 400, so assert at-least-one arrival rather than an exact count.
 	assert.GreaterOrEqual(t, tokenHits.Load(), int32(1),
 		"the code exchange must reach the token endpoint via the public→internal rewrite client")
-	// The mock rejects the grant, so the handler reports the exchange error —
-	// but over the INTERNAL transport, not a dial to the public host.
+	// The mock rejects the grant, so the handler says that the sign-in has
+	// expired: the answer came over the INTERNAL transport, not from a dial to
+	// the public host.
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Contains(t, rec.Body.String(), "invalid_grant")
+	assert.Contains(t, rec.Body.String(), signInExpired.text)
 	assert.NotContains(t, rec.Body.String(), "public-keycloak.invalid",
 		"no request may dial the public hostname directly")
 }

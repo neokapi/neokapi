@@ -769,7 +769,7 @@ func (s *Server) HandleAddConceptRelation(c *echo.Context) error {
 		if resp, ok := termsWriteRefused(c, err); ok {
 			return resp
 		}
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 
 	if !out.Suggested() {

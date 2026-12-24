@@ -295,3 +295,25 @@ func TestValidateAPITokenSurvivesPanickingLastUsedWrite(t *testing.T) {
 	// this test never reports a result at all.
 	time.Sleep(100 * time.Millisecond)
 }
+
+// TestPersonalWorkspaceOfACoOwner covers a person whom the owner of another
+// personal workspace made an owner beside them. That workspace is theirs to
+// govern, and their own stays the one they made, whatever the names are.
+func TestPersonalWorkspaceOfACoOwner(t *testing.T) {
+	ctx := t.Context()
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "secret")
+	kari, err := svc.GetOrCreateUser(ctx, "kari@example.com", "Kari", "", "sub-kari", "en")
+	require.NoError(t, err)
+	ola, err := svc.GetOrCreateUser(ctx, "ola@example.com", "Ola", "", "sub-ola", "en")
+	require.NoError(t, err)
+	first, _, err := svc.CompleteOnboarding(ctx, kari.ID, "kari", "A first name")
+	require.NoError(t, err)
+	own, _, err := svc.CompleteOnboarding(ctx, ola.ID, "ola", "Ola")
+	require.NoError(t, err)
+	require.NoError(t, store.AddMember(ctx, first.ID, ola.ID, platauth.RoleOwner))
+
+	again, _, err := svc.CompleteOnboarding(ctx, ola.ID, "ola", "Ola")
+	require.NoError(t, err)
+	assert.Equal(t, own.Slug, again.Slug)
+}

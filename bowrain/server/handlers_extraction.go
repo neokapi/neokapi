@@ -27,10 +27,9 @@ func (s *Server) HandleGetExtractionSettings(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
 
-	projectID := c.Param("id")
-	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectID)
+	proj, err := s.requestProject(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return err
 	}
 
 	settings := ExtractionSettings{

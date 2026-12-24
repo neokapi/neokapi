@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -31,6 +32,11 @@ type ProjectStore interface {
 	UpdateProject(ctx context.Context, p *Project) error
 	EditProject(ctx context.Context, id string, edit ProjectEdit) (project *Project, changed bool, err error)
 	DeleteProject(ctx context.Context, id string) error
+	// DeleteUnclaimedProject deletes a project that is in no workspace. The
+	// workspace is judged by the deletion itself, so a claim that lands beside
+	// it either keeps the project or finds it gone. deleted is false when there
+	// is no such project, or a workspace holds it.
+	DeleteUnclaimedProject(ctx context.Context, id string) (deleted bool, err error)
 	ArchiveProject(ctx context.Context, id string) error
 	RestoreProject(ctx context.Context, id string) error
 	ListArchivedProjects(ctx context.Context, workspaceID string) ([]*Project, error)
@@ -108,6 +114,9 @@ type TagSnapshotPage struct {
 
 // ErrTagNotFound reports a tag the stream does not have.
 var ErrTagNotFound = errors.New("tag not found")
+
+// ErrTagExists refuses a tag whose name the stream already has.
+var ErrTagExists = refusal.New("the stream has a tag of that name already")
 
 // ErrNoTagSnapshot reports a tag that holds no copy of its stream's
 // translations: a tag of a kind other than release, or one made before release

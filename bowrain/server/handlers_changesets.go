@@ -511,7 +511,7 @@ func (s *Server) HandleAddChangeSetOp(c *echo.Context) error {
 		return err
 	}
 	if err := s.pinDeleteRevision(c.Request().Context(), c.Param("ws"), &op); err != nil {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusConflict, err)
 	}
 	if err := s.KnowledgeStore.AppendOp(c.Request().Context(), &op); err != nil {
 		return serverErr(c, err)
@@ -738,7 +738,10 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 		status, eventType = knowledge.ChangeSetDraft, knowledge.EventChangeSetRejected
 	}
 	if err := s.KnowledgeStore.SetChangeSetStatus(ctx, wsID, cs.ID, status); err != nil {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		if noSuch(err) {
+			return notFoundOr(c, err, "change-set")
+		}
+		return refusedOr(c, http.StatusConflict, err)
 	}
 	if err := s.withdrawReleases(ctx, wsID, declines.by, cs.ID, declines.releases); err != nil {
 		return serverErr(c, err)

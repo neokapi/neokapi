@@ -119,7 +119,7 @@ func (s *Server) HandleSetDeliveryOptIn(c *echo.Context) error {
 	actor, _ := c.Get("user_id").(string)
 	ctx := c.Request().Context()
 	if err := s.DeliveryBars.SetOptIn(ctx, c.Param("id"), req.Enabled, actor, req.Reason); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 	if !req.Enabled {
 		wsID, _ := c.Get("workspace_id").(string)
@@ -199,7 +199,7 @@ func (s *Server) HandleSetDeliveryBar(c *echo.Context) error {
 	actor, _ := c.Get("user_id").(string)
 	bar := bundle.Bar{Origins: req.Origins, MinReview: req.MinReview, NoFailingChecks: req.NoFailingChecks}
 	if err := s.DeliveryBars.Set(c.Request().Context(), c.Param("id"), c.Param("locale"), bar, actor, req.Reason); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 	bars, err := s.DeliveryBars.Current(c.Request().Context(), c.Param("id"), []string{c.Param("locale")})
 	if err != nil {

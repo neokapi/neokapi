@@ -103,16 +103,14 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
 
-	pid := projectParam(c)
 	var req ApprovePassingRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
-	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, pid)
+	proj, err := s.requestProject(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found: " + err.Error()})
+		return err
 	}
 	stream := refParamWithProject(c, proj)
 	if req.Stream != "" {

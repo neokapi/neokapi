@@ -404,7 +404,10 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d: hash is not a sha256 digest", chunk.Index))
 		}
 		exists, err := s.BlobStore.Exists(c.Request().Context(), chunkKey(chunk.Hash))
-		if err != nil || !exists {
+		if err != nil {
+			return serverErr(c, fmt.Errorf("look chunk %d up: %w", chunk.Index, err))
+		}
+		if !exists {
 			return apiErr(c, http.StatusBadRequest, fmt.Sprintf("chunk %d (hash %s) not found in storage", chunk.Index, chunk.Hash))
 		}
 	}

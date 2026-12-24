@@ -124,7 +124,7 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 	ctx := c.Request().Context()
 	rt, err := s.AuthStore.GetRoleTemplate(ctx, workspaceID, roleID)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "role template not found"})
+		return notFoundOr(c, err, "role template")
 	}
 	beforePerms := rt.Permissions.String()
 
@@ -186,11 +186,8 @@ func (s *Server) HandleDeleteRoleTemplate(c *echo.Context) error {
 	if used, ok := errors.AsType[*roleInUse](err); ok {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: roleInUseSentence(used), Code: codeRoleInUse})
 	}
-	if errors.Is(err, auth.ErrRoleNotCustom) {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: auth.ErrRoleNotCustom.Error()})
-	}
 	if err != nil {
-		return serverErr(c, err)
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 	return c.NoContent(http.StatusNoContent)
 }

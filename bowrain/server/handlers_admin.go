@@ -590,7 +590,7 @@ func (s *Server) HandleAdminGetUser(c *echo.Context) error {
 
 	user, err := s.AuthStore.GetUser(ctx, userID)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "user not found"})
+		return notFoundOr(c, err, "user")
 	}
 
 	workspaces, err := s.AuthStore.ListWorkspaces(ctx, userID)
@@ -696,7 +696,7 @@ func (s *Server) HandleAdminImpersonate(c *echo.Context) error {
 	// Look up workspace.
 	ws, err := s.AuthStore.GetWorkspace(ctx, wsID)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "workspace not found"})
+		return notFoundOr(c, err, "workspace")
 	}
 
 	// Find the workspace owner to impersonate as.
@@ -799,7 +799,7 @@ func (s *Server) HandleAdminAddMember(c *echo.Context) error {
 
 	// Verify user exists.
 	if _, err := s.AuthStore.GetUser(ctx, req.UserID); err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "user not found"})
+		return notFoundOr(c, err, "user")
 	}
 
 	// Check if already a member — update role instead.

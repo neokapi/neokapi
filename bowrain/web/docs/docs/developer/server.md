@@ -23,6 +23,11 @@ endpoint alike. A token works only in the workspace it was created in. A
 token's scopes narrow what an MCP tool may write, and a tool token's governed
 edits are kept as suggestions.
 
+A `4xx` answer is about the request, and the same request gets it again. When
+the server can't read or write something the answer is a `5xx`, and you can send
+the request again. Its body names a `reference`: quote it when you report the
+problem.
+
 ### Health {#health}
 
 ```

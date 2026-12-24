@@ -148,6 +148,11 @@ func (s *Server) HandleAddProjectMember(c *echo.Context) error {
 
 	workspaceID, _ := c.Get("workspace_id").(string)
 	projectID := projectParam(c)
+	if s.ContentStore != nil {
+		if _, err := s.requestProject(c); err != nil {
+			return err
+		}
+	}
 
 	coords, err := coordinatesFrom(req.Coordinates)
 	if err != nil {

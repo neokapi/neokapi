@@ -191,9 +191,9 @@ func (s *Server) HandleConvergenceEstimate(c *echo.Context) error {
 	if s.convergence == nil || s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "convergence not configured"})
 	}
-	proj, err := s.ContentStore.GetProject(c.Request().Context(), c.Param("id"))
+	proj, err := s.requestProject(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return err
 	}
 	view, err := s.convergence.buildConvergenceEstimate(c.Request().Context(), proj, c.QueryParam("stream"))
 	if err != nil {

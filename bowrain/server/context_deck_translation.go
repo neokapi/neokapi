@@ -330,7 +330,10 @@ func (s *Server) HandleProposeTermTranslations(c *echo.Context) error {
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
 	project, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || project == nil || (wsID != "" && project.WorkspaceID != wsID) {
+	if err != nil {
+		return notFoundOr(c, err, "project")
+	}
+	if wsID != "" && project.WorkspaceID != wsID {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
 	}
 	tb, err := s.wsStores.getTerms(ctx, c.Param("ws"))

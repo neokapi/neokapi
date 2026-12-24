@@ -131,8 +131,11 @@ func (s *Server) HandleDesktopTokenExchange(c *echo.Context) error {
 	}
 
 	user, err := s.AuthStore.GetUser(ctx, entry.UserID)
-	if err != nil {
+	if noSuch(err) {
 		return invalid("user not found")
+	}
+	if err != nil {
+		return serverErr(c, fmt.Errorf("read the user of a sign-in code: %w", err))
 	}
 	token, refreshToken, err := s.startSession(ctx, user)
 	if err != nil {

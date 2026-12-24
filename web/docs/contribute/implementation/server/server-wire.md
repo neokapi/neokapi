@@ -609,6 +609,9 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 | `authorization_pending`, `slow_down`, `expired_token` | 4xx | device-grant polling, as defined in RFC 8628 |
 | the context object codes | as listed | see [Context objects](#context-objects) |
 
+A read or a write that fails on the server is a 500 with the request reference,
+or a 503 where the table names a code.
+
 A push can be rejected for an older content-model epoch, a source-language
 mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 409 with a message for a person to read.

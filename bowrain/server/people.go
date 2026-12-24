@@ -98,8 +98,8 @@ func (s *Server) HandleUpdateMe(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	u, err := s.AuthStore.GetUser(ctx, userID)
-	if err != nil || u == nil {
-		return apiErr(c, http.StatusNotFound, "user not found")
+	if err != nil {
+		return notFoundOr(c, err, "user")
 	}
 	if req.Name != nil {
 		name, err := platauth.CleanPersonName(*req.Name)

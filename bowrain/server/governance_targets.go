@@ -286,7 +286,10 @@ func (s *Server) applyRecipeOwnedEdit(c *echo.Context, pid, wsID string, targets
 	}
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil || proj == nil || (wsID != "" && proj.WorkspaceID != wsID) {
+	if err != nil && !noSuch(err) {
+		return recipeOwnedEdit{}, false, fmt.Errorf("read the project: %w", err)
+	}
+	if err != nil || (wsID != "" && proj.WorkspaceID != wsID) {
 		return recipeOwnedEdit{}, false, &recipeOwnedRefusal{status: http.StatusNotFound, msg: errNoProject.Error()}
 	}
 	return s.editRecipeOwned(ctx, proj, s.ledgerMemberOf(c), requestActorOf(c).UserID, "web", recipeChangeActor(c), targets, converge)
@@ -363,7 +366,10 @@ func (s *Server) refuseRecipeOwnedProperties(ctx context.Context, pid, wsID stri
 		return nil
 	}
 	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil || proj == nil || (wsID != "" && proj.WorkspaceID != wsID) {
+	if err != nil && !noSuch(err) {
+		return fmt.Errorf("read the project: %w", err)
+	}
+	if err != nil || (wsID != "" && proj.WorkspaceID != wsID) {
 		return nil
 	}
 	head, _, err := s.governanceHeadOf(ctx, proj.ID)

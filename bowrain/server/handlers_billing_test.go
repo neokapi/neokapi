@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -54,7 +56,7 @@ func (m *mockBillingStore) GetSubscription(_ context.Context, workspaceID string
 			return sub, nil
 		}
 	}
-	return nil, assert.AnError
+	return nil, fmt.Errorf("get subscription: %w", sql.ErrNoRows)
 }
 func (m *mockBillingStore) UpsertSubscription(_ context.Context, sub *billing.Subscription) error {
 	m.upsertedSub = sub

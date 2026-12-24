@@ -97,7 +97,9 @@ func GoverningFingerprint(b *model.Block, loc model.LocaleID, recorded string) s
 // because nothing vouches for it.
 //
 // project is the block's project where several share the memory, and empty
-// where the memory is one project's own (memory.VersionQuery.Project).
+// where the memory is one project's own (memory.VersionQuery.Project). An error
+// says the chain could not be read, which is not the same as having no earlier
+// version.
 func PriorVersionOf(
 	ctx context.Context,
 	vr memory.VersionReader,
@@ -105,17 +107,20 @@ func PriorVersionOf(
 	b *model.Block,
 	source, target model.LocaleID,
 	fingerprint string,
-) *PriorVersion {
+) (*PriorVersion, error) {
 	if vr == nil || b == nil {
-		return nil
+		return nil, nil
 	}
 	chain := b.ChainKey()
 	if chain == "" {
-		return nil
+		return nil, nil
 	}
 	versions, err := vr.Versions(ctx, memory.VersionQuery{Unit: chain, Project: project, Locale: target, Limit: 1}, "")
-	if err != nil || len(versions) == 0 {
-		return nil
+	if err != nil {
+		return nil, err
+	}
+	if len(versions) == 0 {
+		return nil, nil
 	}
 	v := versions[0]
 	prior := &PriorVersion{
@@ -124,8 +129,8 @@ func PriorVersionOf(
 		ContextFingerprint: v.ContextFingerprint,
 	}
 	if prior.Source == "" || prior.Target == "" {
-		return nil
+		return nil, nil
 	}
 	prior.Governed = v.GovernedBy(fingerprint)
-	return prior
+	return prior, nil
 }

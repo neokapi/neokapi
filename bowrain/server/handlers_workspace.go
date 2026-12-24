@@ -159,9 +159,9 @@ func (s *Server) HandleGetWorkspace(c *echo.Context) error {
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 	// Enrich with the current user's role if available.
 	if userID, ok := c.Get("user_id").(string); ok && userID != "" {
@@ -191,9 +191,9 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	}
 
 	// Look up workspace by slug.
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 
 	if req.Name != "" {
@@ -280,9 +280,9 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 		return err
 	}
 
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 	if w.Type == platauth.WorkspaceTypePersonal {
 		return apiErr(c, http.StatusForbidden, "cannot delete personal workspace")
@@ -321,9 +321,9 @@ func (s *Server) HandleListMembers(c *echo.Context) error {
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 	members, err := s.AuthStore.ListMembers(c.Request().Context(), w.ID)
 	if err != nil {
@@ -353,9 +353,9 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	w, err := s.AuthStore.GetWorkspaceBySlug(ctx, c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 
 	// No seat cap. Members are free and uncapped on every plan: the people most
@@ -382,7 +382,7 @@ func (s *Server) HandleAddMember(c *echo.Context) error {
 	err = s.AuthStore.AddMember(ctx, w.ID, req.UserID, role)
 	audit.done(err)
 	if err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 	return c.JSON(http.StatusCreated, map[string]string{"status": "added"})
 }
@@ -403,9 +403,9 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 
 	role := platauth.Role(req.Role)
@@ -431,8 +431,11 @@ func (s *Server) HandleUpdateMemberRole(c *echo.Context) error {
 	if memberChangeRefused(c, err) {
 		return nil
 	}
+	if noSuch(err) {
+		return notFoundOr(c, err, "membership")
+	}
 	if err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"status": "updated"})
 }
@@ -447,9 +450,9 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 	if s.AuthStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
 	}
-	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	w, err := s.requestWorkspace(c)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return err
 	}
 	may, err := s.rolesWithinCaller(c)
 	if err != nil {
@@ -471,7 +474,7 @@ func (s *Server) HandleRemoveMember(c *echo.Context) error {
 		return nil
 	}
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return notFoundOr(c, err, "membership")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -609,7 +612,11 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 	// second clone of a recipe this workspace knows. It is answered with the
 	// existing project, before the abuse cap, which counts projects made.
 	if req.ID != "" {
-		if existing, err := s.Services.Project.GetProject(ctx, req.ID); err == nil {
+		existing, err := s.Services.Project.GetProject(ctx, req.ID)
+		if err != nil && !noSuch(err) {
+			return serverErr(c, err)
+		}
+		if err == nil {
 			if existing.WorkspaceID != workspaceID {
 				return apiErr(c, http.StatusConflict, "a project with this id already exists outside this workspace")
 			}
@@ -618,12 +625,15 @@ func (s *Server) HandleCreateWorkspaceProject(c *echo.Context) error {
 	}
 
 	plan, _ := c.Get("workspace_plan").(string)
-	if err := s.projectLimit(ctx, workspaceID, plan); err != nil {
-		limit, _ := errors.AsType[*projectLimitError](err)
+	limitErr := s.projectLimit(ctx, workspaceID, plan)
+	if limit, ok := errors.AsType[*projectLimitError](limitErr); ok {
 		return apiErr(c, http.StatusForbidden, "project_limit_reached", map[string]any{
 			"current": limit.Current,
 			"limit":   limit.Limit,
 		})
+	}
+	if limitErr != nil {
+		return serverErr(c, limitErr)
 	}
 
 	p := &store.Project{

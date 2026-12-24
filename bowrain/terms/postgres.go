@@ -16,6 +16,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
@@ -695,7 +696,7 @@ func (tb *PostgresStore) AddRelation(ctx context.Context, rel termtypes.ConceptR
 // AddRelationWithStream inserts or updates a relation associated with a stream.
 func (tb *PostgresStore) AddRelationWithStream(ctx context.Context, rel termtypes.ConceptRelation, stream string) error {
 	if err := fw.ValidateRelation(rel); err != nil {
-		return err
+		return refusal.From(err)
 	}
 	if projected, err := tb.projected(ctx); err != nil {
 		return err
@@ -745,7 +746,7 @@ func (tb *PostgresStore) requireConcept(ctx context.Context, role, id string) er
 		return fmt.Errorf("check %s concept: %w", role, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("%s concept not found: %s", role, id)
+		return refusal.Newf("%s concept not found: %s", role, id)
 	}
 	return nil
 }

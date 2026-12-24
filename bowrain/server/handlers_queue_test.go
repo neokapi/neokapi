@@ -15,8 +15,10 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -39,7 +41,14 @@ type reviewQueueWorkspace struct {
 
 func newReviewQueueWorkspace(t *testing.T) *reviewQueueWorkspace {
 	t.Helper()
-	pw := newPolicyWorkspace(t)
+	return newReviewQueueWorkspaceOn(t, pgtest.NewTestDB(t))
+}
+
+// newReviewQueueWorkspaceOn is newReviewQueueWorkspace over a caller-supplied
+// database.
+func newReviewQueueWorkspaceOn(t *testing.T, db *storage.PgDB) *reviewQueueWorkspace {
+	t.Helper()
+	pw := newPolicyWorkspaceOn(t, db)
 	w := &reviewQueueWorkspace{policyWorkspace: pw, changes: map[string]*knowledge.ChangeSet{}}
 	ctx := t.Context()
 	pg, ok := pw.srv.ContentStore.(*bstore.PostgresStore)

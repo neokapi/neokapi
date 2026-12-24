@@ -448,7 +448,8 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 
 	// History: one prior version, one score, one scale.
 	fingerprint := review.GoverningFingerprint(unit, "fr", record.GoverningContext())
-	wantPrior := review.PriorVersionOf(ctx, localMemory, "", unit, "en", "fr", fingerprint)
+	wantPrior, err := review.PriorVersionOf(ctx, localMemory, "", unit, "en", "fr", fingerprint)
+	require.NoError(t, err)
 	require.NotNil(t, wantPrior)
 	assert.Equal(t, wantPrior, got.History.Prior)
 	assert.True(t, got.History.Prior.Governed, "produced under the context still in force")

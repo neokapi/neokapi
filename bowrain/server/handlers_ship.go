@@ -80,10 +80,13 @@ func (s *Server) HandlePublicShipManifest(c *echo.Context) error {
 	pid := projectParam(c)
 
 	proj, err := s.ContentStore.GetProject(ctx, pid)
+	if err != nil && !noSuch(err) {
+		return serverErr(c, err)
+	}
 	// A project that has not opted in is answered exactly like one that does not
 	// exist, 404, never 403, so the feed reveals nothing about projects that
 	// did not choose to publish it.
-	if err != nil || proj == nil || proj.Properties[ShipFeedProperty] != "true" {
+	if err != nil || proj.Properties[ShipFeedProperty] != "true" {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "not found"})
 	}
 	allowed, err := s.workspaceMayPublishProjects(ctx, proj.WorkspaceID)

@@ -191,12 +191,12 @@ func (s *Server) HandleRollbackBlock(c *echo.Context) error {
 	}
 
 	sb, err := s.ContentStore.GetBlock(ctx, pid, stream, bid)
-	if err != nil || sb == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "block not found"})
-	}
-	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return notFoundOr(c, err, "block")
+	}
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	// The restore is a set_content of the entry's runs on the revision the
 	// target holds now, or on the one the caller read; an entry that records
@@ -364,13 +364,13 @@ func (s *Server) HandleRestoreToPoint(c *echo.Context) error {
 	case req.ToVersion != "":
 		t, err := pg.VersionTime(ctx, pid, req.ToVersion)
 		if err != nil {
-			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+			return refusedOr(c, http.StatusBadRequest, err)
 		}
 		cutoff, label = t, "version:"+req.ToVersion
 	case req.ToCursor != nil:
 		t, err := pg.CursorTime(ctx, pid, stream, *req.ToCursor)
 		if err != nil {
-			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+			return refusedOr(c, http.StatusBadRequest, err)
 		}
 		cutoff, label = t, "cursor:"+strconv.FormatInt(*req.ToCursor, 10)
 	case req.ToTime != "":

@@ -320,14 +320,14 @@ func (s *Server) executeWriteOverlay(ctx context.Context, action event.Automatio
 
 	bs, err := s.OpenBlockstore(ev.ProjectID, stream)
 	if err != nil {
-		s.appendAutomationLog(ctx, stepID, "error", "write_overlay: open blockstore: "+err.Error(), nil)
+		s.overlayStepFailed(ctx, stepID, "open the block store", err)
 		return
 	}
 	defer func() { _ = bs.Close() }()
 
 	sess, err := bs.Begin(ctx)
 	if err != nil {
-		s.appendAutomationLog(ctx, stepID, "error", "write_overlay: begin session: "+err.Error(), nil)
+		s.overlayStepFailed(ctx, stepID, "begin a session", err)
 		return
 	}
 	defer func() { _ = sess.Close() }()
@@ -337,17 +337,25 @@ func (s *Server) executeWriteOverlay(ctx context.Context, action event.Automatio
 		BlockHash: blockID,
 		Payload:   []byte(payload),
 	}); err != nil {
-		s.appendAutomationLog(ctx, stepID, "error", "write_overlay: put overlay: "+err.Error(), nil)
+		s.overlayStepFailed(ctx, stepID, "write the overlay", err)
 		_ = sess.Rollback()
 		return
 	}
 	if err := sess.Commit(); err != nil {
-		s.appendAutomationLog(ctx, stepID, "error", "write_overlay: commit: "+err.Error(), nil)
+		s.overlayStepFailed(ctx, stepID, "commit the overlay", err)
 		return
 	}
 	s.appendAutomationLog(ctx, stepID, "info", "write_overlay: wrote "+kind+" on "+blockID, map[string]string{
 		"kind": kind, "block": blockID, "stream": stream,
 	})
+}
+
+// overlayStepFailed records on a write_overlay step that the server could not
+// do what it names, and logs the cause against the step.
+func (s *Server) overlayStepFailed(ctx context.Context, stepID, what string, err error) {
+	slog.ErrorContext(ctx, "automation: write_overlay failed", "step", stepID, "doing", what, "error", err)
+	s.appendAutomationLog(ctx, stepID, "error",
+		"write_overlay: the server could not "+what+". Its log holds the cause under this step.", nil)
 }
 
 // appendAutomationLog records one AutomationLog entry against a step

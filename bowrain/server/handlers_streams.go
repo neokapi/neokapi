@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -453,7 +454,7 @@ func (s *Server) HandleCreateStreamTag(c *echo.Context) error {
 	}
 
 	if err := s.ContentStore.CreateStreamTag(c.Request().Context(), tag); err != nil {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusConflict, err)
 	}
 
 	return c.JSON(http.StatusCreated, tag)
@@ -470,10 +471,9 @@ func (s *Server) HandleGetStreamTag(c *echo.Context) error {
 	}
 
 	projectID := c.Param("id")
-	streamName := c.Param("stream") // empty for new routes, present for legacy
 	tagName := c.Param("tag")
 
-	tag, err := s.ContentStore.GetStreamTag(c.Request().Context(), projectID, streamName, tagName)
+	tag, err := s.ContentStore.GetStreamTag(c.Request().Context(), projectID, tagStream(c), tagName)
 	if errors.Is(err, store.ErrTagNotFound) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "tag not found"})
 	}
@@ -496,10 +496,9 @@ func (s *Server) HandleDeleteStreamTag(c *echo.Context) error {
 	}
 
 	projectID := c.Param("id")
-	streamName := c.Param("stream") // empty for new routes, present for legacy
 	tagName := c.Param("tag")
 
-	if err := s.ContentStore.DeleteStreamTag(c.Request().Context(), projectID, streamName, tagName); err != nil {
+	if err := s.ContentStore.DeleteStreamTag(c.Request().Context(), projectID, tagStream(c), tagName); err != nil {
 		return notFoundOr(c, err, "tag", store.ErrTagNotFound)
 	}
 
@@ -551,3 +550,7 @@ func streamErr(c *echo.Context, err error) error {
 	}
 	return serverErr(c, err)
 }
+
+// tagStream is the stream a tag named in the path is on: main, or the one the
+// stream parameter names. HandleCreateStreamTag has the same default.
+func tagStream(c *echo.Context) string { return cmp.Or(c.QueryParam("stream"), "main") }

@@ -129,20 +129,26 @@ type Workspace struct {
 	VoiceProfileID   string        `json:"voice_profile_id,omitempty"` // default voice profile for workspace
 	PreferredModel   string        `json:"preferred_model,omitempty"`  // per-workspace platform AI model (customer model choice; empty = platform default)
 	Role             Role          `json:"role,omitempty"`             // current user's role (populated by list/get with user context)
+	JoinedAt         time.Time     `json:"-"`                          // when the current user became a member (populated by list with user context)
 	CreatedAt        time.Time     `json:"created_at"`
 	UpdatedAt        time.Time     `json:"updated_at"`
 }
 
 // PersonalWorkspace is the personal workspace of the person whose workspaces
 // these are, nil when they have none. A person may be a member of somebody
-// else's personal workspace, and owns only their own.
+// else's personal workspace, and an owner there may make them an owner beside
+// them. Their own is the one they have owned since it was made.
 func PersonalWorkspace(workspaces []*Workspace) *Workspace {
+	var own *Workspace
 	for _, w := range workspaces {
-		if w.Type == WorkspaceTypePersonal && w.Role == RoleOwner {
-			return w
+		if w.Type != WorkspaceTypePersonal || w.Role != RoleOwner {
+			continue
+		}
+		if own == nil || w.JoinedAt.Sub(w.CreatedAt) < own.JoinedAt.Sub(own.CreatedAt) {
+			own = w
 		}
 	}
-	return nil
+	return own
 }
 
 // Role defines a member's permission level within a workspace.

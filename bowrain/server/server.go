@@ -854,17 +854,14 @@ func NewServer(cfg Config) *Server {
 		s.subscribeReviewRecheck()
 	}
 
-	// Unclaimed-project purge (epic 003 item 6): periodically remove expired
-	// anonymous projects, both the unclaimed auth records
-	// (auth.PurgeExpiredUnclaimed, which nothing else calls) and the orphaned
-	// content-store projects the anonymous-create flow leaves behind
-	// (handlers_claim.go). Claimed projects are guarded. Same ticker/goroutine
-	// lifecycle as the convergence sweep and the other periodic cleaners; the
-	// deletions run through the event-emitting content store wired above.
+	// Unclaimed-project purge: periodically remove the expired projects the
+	// anonymous-create flow leaves behind (handlers_claim.go), with their claim
+	// records. A claimed project stays. The deletions run through the
+	// event-emitting content store wired above.
 	if s.AuthStore != nil && s.ContentStore != nil && s.wsStores.pgDB != nil {
 		s.unclaimedPurger = jobs.NewUnclaimedProjectPurger(jobs.UnclaimedPurgeConfig{
 			Lister:   jobs.NewPgUnclaimedLister(s.wsStores.pgDB),
-			Auth:     s.AuthStore,
+			Records:  s.AuthStore,
 			Projects: s.ContentStore,
 			Interval: time.Hour,
 		})

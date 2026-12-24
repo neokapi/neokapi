@@ -54,9 +54,8 @@ func (s *Server) HandleListCandidates(c *echo.Context) error {
 	includeResolved := boolParam(c, "all")
 
 	ctx := c.Request().Context()
-	profile, err := s.requestVoice(c).GetProfile(ctx, profileID)
-	if err != nil || !profileInRequestWorkspace(c, profile) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	if _, err := s.requestProfile(c, profileID); err != nil {
+		return err
 	}
 	suggestions, err := s.VoiceStore.GetSuggestedRules(ctx, wsID, minCount)
 	if err != nil {
@@ -89,9 +88,8 @@ func (s *Server) HandleRejectSuggestedRule(c *echo.Context) error {
 	}
 
 	profileID := c.Param("id")
-	profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), profileID)
-	if err != nil || !profileInRequestWorkspace(c, profile) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	if _, err := s.requestProfile(c, profileID); err != nil {
+		return err
 	}
 	userID, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
@@ -142,12 +140,15 @@ func (s *Server) HandleEvaluateRulePromotion(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	profile, err := s.requestVoice(c).GetProfile(ctx, c.Param("id"))
-	if err != nil || !profileInRequestWorkspace(c, profile) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	profile, err := s.requestProfile(c, c.Param("id"))
+	if err != nil {
+		return err
 	}
 	project, err := s.ContentStore.GetProject(ctx, req.ProjectID)
-	if err != nil || project == nil || project.WorkspaceID != profile.Scope {
+	if err != nil {
+		return notFoundOr(c, err, "project")
+	}
+	if project.WorkspaceID != profile.Scope {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	// The evaluation reads the project's content, so the caller needs view

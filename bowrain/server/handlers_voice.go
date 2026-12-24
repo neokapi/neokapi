@@ -429,12 +429,9 @@ func (s *Server) HandleGetVoiceProfile(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}
 
-	profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), c.Param("id"))
+	profile, err := s.requestProfile(c, c.Param("id"))
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
-	}
-	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
+		return err
 	}
 	resp, err := s.withVoiceRevision(c.Request().Context(), profile)
 	if err != nil {
@@ -465,7 +462,7 @@ func (s *Server) HandleUpdateVoiceProfile(c *echo.Context) error {
 		return s.refuseMovedOrGone(c, c.Param("id"))
 	}
 	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
+		return notFound(c, "voice profile not found")
 	}
 	// Asked only of a profile the caller can see, so the answer says nothing
 	// about a profile in another workspace.
@@ -526,7 +523,7 @@ func (s *Server) HandleDeleteVoiceProfile(c *echo.Context) error {
 		return s.refuseMovedOrGone(c, c.Param("id"))
 	}
 	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
+		return notFound(c, "voice profile not found")
 	}
 	// Asked only of a profile the caller can see.
 	base := c.QueryParam("base_revision")
@@ -560,13 +557,9 @@ func (s *Server) HandleCheckVoice(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, "text is required")
 	}
 
-	ctx := c.Request().Context()
-	profile, err := s.requestVoice(c).GetProfile(ctx, c.Param("id"))
+	profile, err := s.requestProfile(c, c.Param("id"))
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
-	}
-	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
+		return err
 	}
 
 	// Run the whole deterministic gate: whole-word, Unicode-aware matching of the

@@ -209,8 +209,8 @@ func (s *Server) deckRequest(c *echo.Context) (deckSource, deckReviewer, error) 
 	}
 	ctx := c.Request().Context()
 	project, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || project == nil {
-		return deckSource{}, deckReviewer{}, errNoProject
+	if err != nil {
+		return deckSource{}, deckReviewer{}, noSuchProject(err)
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	rv := s.requestReviewer(c, wsID)

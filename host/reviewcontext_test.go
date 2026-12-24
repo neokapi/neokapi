@@ -1,6 +1,8 @@
 package host
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -69,7 +71,8 @@ func TestAssembleReviewContextComposesTheSharedLayers(t *testing.T) {
 	assert.Equal(t, []string{"one", "two"}, neighbourKeys(got.Neighbourhood.Before))
 	assert.Equal(t, []string{"four", "five"}, neighbourKeys(got.Neighbourhood.After))
 
-	wantPrior := review.PriorVersionOf(ctx, tm, "", blocks[2], "en", "nb", review.GoverningFingerprint(blocks[2], "nb", unit.GoverningContext()))
+	wantPrior, err := review.PriorVersionOf(ctx, tm, "", blocks[2], "en", "nb", review.GoverningFingerprint(blocks[2], "nb", unit.GoverningContext()))
+	require.NoError(t, err)
 	require.NotNil(t, wantPrior)
 	assert.Equal(t, wantPrior, got.History.Prior)
 	assert.True(t, got.History.Prior.Governed)
@@ -120,11 +123,52 @@ func TestReviewHistoryThreadsTheGoverningFingerprint(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			h := a.reviewHistory(ctx, ReviewContextRequest{Memory: tm, SourceLang: "en", Unit: tc.unit}, block, "nb")
+			h := a.reviewHistory(ctx, &review.Point{}, ReviewContextRequest{Memory: tm, SourceLang: "en", Unit: tc.unit}, block, "nb")
 			require.NotNil(t, h.Prior)
 			assert.Equal(t, "Lagre filen", h.Prior.Target)
 			assert.Equal(t, tc.wantGoverned, h.Prior.Governed)
 			assert.Nil(t, h.Match, "nothing was approved for these words, and the changed text has its earlier version")
+		})
+	}
+}
+
+// unreadMemory is a content memory whose reads fail.
+type unreadMemory struct{ memory.ContentMemory }
+
+func (unreadMemory) Lookup(context.Context, *model.Block, model.LocaleID, model.LocaleID, memory.LookupOptions) ([]memory.Match, error) {
+	return nil, errors.New("open /srv/dana/store.db: disk I/O error")
+}
+
+// unreadChain is one whose version chain fails, and whose lookups answer.
+type unreadChain struct{ *memory.InMemoryStore }
+
+func (unreadChain) Versions(context.Context, memory.VersionQuery, string) ([]memory.Version, error) {
+	return nil, errors.New("open /srv/dana/store.db: disk I/O error")
+}
+
+// A content memory that cannot be read is a note on the point, in words that
+// name no file of the machine. Without it the empty history reads as "nothing
+// was approved before".
+func TestReviewContextSaysWhenTheMemoryCouldNotBeRead(t *testing.T) {
+	for name, tm := range map[string]memory.ContentMemory{
+		"the lookup":  unreadMemory{memory.NewInMemoryStore()},
+		"the chain":   unreadChain{memory.NewInMemoryStore()},
+		"it was read": memory.NewInMemoryStore(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			blocks := fiveBlockDoc()
+			blocks[2].Key = "doc.three"
+			got := (&App{}).AssembleReviewContext(t.Context(), ReviewContextRequest{
+				Locale: "nb", SourceLang: "en", Blocks: blocks, Key: "doc.three", Memory: tm,
+			})
+			require.NotNil(t, got)
+			assert.Nil(t, got.History.Prior)
+			assert.Nil(t, got.History.Match)
+			if name == "it was read" {
+				assert.Empty(t, got.Point.Notes)
+				return
+			}
+			assert.Equal(t, []string{"the content memory could not be read"}, got.Point.Notes)
 		})
 	}
 }
@@ -188,14 +232,14 @@ func TestReviewHistoryReportsAnUnreadStore(t *testing.T) {
 	writeMemoryBundle(t, root, "docs-nb", map[string]string{"Hello": "Hei"})
 	block := docBlock("greeting", "Hello", "")
 
-	before := a.reviewHistory(ctx, ReviewContextRequest{Root: root, Memory: a.ReviewMemory(ctx, root)}, block, "nb")
+	before := a.reviewHistory(ctx, &review.Point{}, ReviewContextRequest{Root: root, Memory: a.ReviewMemory(ctx, root)}, block, "nb")
 	assert.True(t, before.Unread, "a store that has never held context is unread, not empty")
 	assert.Nil(t, before.Match, "the store holds nothing until the files are read in")
 
 	_, err := a.seedContext(ctx, recipe)
 	require.NoError(t, err)
 
-	after := a.reviewHistory(ctx, ReviewContextRequest{Root: root, Memory: a.ReviewMemory(ctx, root)}, block, "nb")
+	after := a.reviewHistory(ctx, &review.Point{}, ReviewContextRequest{Root: root, Memory: a.ReviewMemory(ctx, root)}, block, "nb")
 	assert.False(t, after.Unread, "once read in, an empty answer means absent")
 	require.NotNil(t, after.Match, "the committed wording is what the store now answers with")
 	assert.Equal(t, "Hei", after.Match.Target)

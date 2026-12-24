@@ -9,8 +9,10 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/id"
 )
@@ -206,7 +208,7 @@ func (s *PostgresAuthStore) GetWorkspaceBySlug(ctx context.Context, slug string)
 
 func (s *PostgresAuthStore) ListWorkspaces(ctx context.Context, userID string) ([]*platauth.Workspace, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT w.id, w.name, w.slug, w.description, w.logo_url, w.type, w.plan, w.stripe_customer_id, w.preferred_model, w.voice_profile_id, w.created_at, w.updated_at, wm.role
+		`SELECT w.id, w.name, w.slug, w.description, w.logo_url, w.type, w.plan, w.stripe_customer_id, w.preferred_model, w.voice_profile_id, w.created_at, w.updated_at, wm.role, wm.joined_at
 		 FROM workspaces w
 		 JOIN workspace_members wm ON w.id = wm.workspace_id
 		 WHERE wm.user_id = $1
@@ -283,11 +285,19 @@ func (s *PostgresAuthStore) DeleteWorkspace(ctx context.Context, id string) erro
 
 func (s *PostgresAuthStore) AddMember(ctx context.Context, workspaceID, userID string, role platauth.Role) error {
 	if !platauth.ValidRoles[role] {
-		return fmt.Errorf("invalid role: %s", role)
+		return refusal.Newf("invalid role: %s", role)
 	}
 	_, err := s.audited(ctx).ExecContext(ctx,
 		`INSERT INTO workspace_members (workspace_id, user_id, role, joined_at) VALUES ($1, $2, $3, $4)`,
 		workspaceID, userID, string(role), time.Now().UTC())
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		switch pgErr.Code {
+		case "23505": // unique_violation
+			return refusal.New("already a member of the workspace")
+		case "23503": // foreign_key_violation
+			return refusal.New("no such workspace or user")
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("add member: %w", err)
 	}
@@ -330,7 +340,7 @@ func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, us
 		`SELECT role FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`,
 		workspaceID, userID).Scan(&role)
 	if errors.Is(err, sql.ErrNoRows) {
-		return errors.New("membership not found")
+		return fmt.Errorf("membership not found: %w", err)
 	}
 	if err != nil {
 		return fmt.Errorf("read membership: %w", err)
@@ -353,7 +363,7 @@ func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, us
 // change to the member's role.
 func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, may []platauth.Role) error {
 	if !platauth.ValidRoles[role] {
-		return fmt.Errorf("invalid role: %s", role)
+		return refusal.Newf("invalid role: %s", role)
 	}
 	res, err := s.audited(ctx).ExecContext(ctx,
 		`WITH owners AS (`+lockOwners+`)
@@ -434,16 +444,6 @@ func (s *PostgresAuthStore) DeleteUnclaimed(ctx context.Context, projectID strin
 		return fmt.Errorf("delete unclaimed project: %w", err)
 	}
 	return nil
-}
-
-func (s *PostgresAuthStore) PurgeExpiredUnclaimed(ctx context.Context) (int, error) {
-	res, err := s.db.ExecContext(ctx,
-		`DELETE FROM unclaimed_projects WHERE expires_at < NOW()`)
-	if err != nil {
-		return 0, fmt.Errorf("purge expired unclaimed: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	return int(n), nil
 }
 
 // ---------------------------------------------------------------------------
@@ -942,7 +942,7 @@ func (s *PostgresAuthStore) UpdateRoleTemplate(ctx context.Context, rt *platauth
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return errors.New("role template not found")
+		return fmt.Errorf("role template not found: %w", sql.ErrNoRows)
 	}
 	return nil
 }
@@ -1375,7 +1375,7 @@ func scanWorkspaceWithRolePg(row scanner) (*platauth.Workspace, error) {
 	var w platauth.Workspace
 	var wsType, role string
 	var stripeCustomerID *string
-	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Description, &w.LogoURL, &wsType, &w.Plan, &stripeCustomerID, &w.PreferredModel, &w.VoiceProfileID, &w.CreatedAt, &w.UpdatedAt, &role)
+	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Description, &w.LogoURL, &wsType, &w.Plan, &stripeCustomerID, &w.PreferredModel, &w.VoiceProfileID, &w.CreatedAt, &w.UpdatedAt, &role, &w.JoinedAt)
 	if err != nil {
 		return nil, fmt.Errorf("scan workspace with role: %w", err)
 	}

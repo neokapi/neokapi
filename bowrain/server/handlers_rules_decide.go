@@ -102,8 +102,8 @@ func (s *Server) decideState(c *echo.Context) (*decideState, error) {
 	ctx := c.Request().Context()
 	pid := projectParam(c)
 	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil || proj == nil {
-		return nil, errNoProject
+	if err != nil {
+		return nil, noSuchProject(err)
 	}
 	member := s.ledgerMemberOf(c)
 	st := &decideState{
@@ -582,10 +582,9 @@ func (s *Server) HandleRuleAssignees(c *echo.Context) error {
 		s.emitAuthzDenied(c, governingPermissions, "insufficient_permissions")
 		return deny(c, "insufficient project permissions")
 	}
-	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	out, _, err := s.projectDeciders(c, proj)
 	if err != nil {

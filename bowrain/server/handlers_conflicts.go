@@ -186,9 +186,9 @@ func (s *Server) HandleDecideConflict(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, "project not found")
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	// The store judges the member, whichever answer they give, by the access of
 	// the conflict's own block: here, and again in the transaction that settles

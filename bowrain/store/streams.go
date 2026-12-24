@@ -762,6 +762,9 @@ func (s *PostgresStore) CreateStreamTag(ctx context.Context, tag *platstore.Stre
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 		tag.ID, tag.ProjectID, tag.Stream, tag.Name, string(tag.Kind),
 		tag.Cursor, string(metaJSON), tag.CreatedBy, now)
+	if isUniqueViolation(err) {
+		return platstore.ErrTagExists
+	}
 	if err != nil {
 		return fmt.Errorf("insert stream tag: %w", err)
 	}

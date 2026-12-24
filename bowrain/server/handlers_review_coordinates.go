@@ -215,9 +215,9 @@ func (s *Server) HandleGetReviewCoordinates(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	stream := strings.TrimSpace(c.QueryParam("stream"))
 	if stream == "" {

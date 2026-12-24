@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -121,7 +122,7 @@ func (tb *PostgresStore) recordRelation(ctx context.Context, rel termtypes.Conce
 	for _, end := range []struct{ role, id string }{{"source", rel.SourceID}, {"target", rel.TargetID}} {
 		c, err := bound.scanConcept(ctx, end.id)
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%s concept not found: %s", end.role, end.id)
+			return refusal.Newf("%s concept not found: %s", end.role, end.id)
 		}
 		if err != nil {
 			return err

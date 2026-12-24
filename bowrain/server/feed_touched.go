@@ -74,9 +74,9 @@ func (s *Server) HandleFeedTouched(c *echo.Context) error {
 	if s.ActivityStore == nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "this server keeps no feed"})
 	}
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	entry, err := s.ActivityStore.Get(ctx, c.Param("entry"))
 	if err != nil {

@@ -111,7 +111,7 @@ func ClassifyFailure(err error, platform bool) FailureClass {
 	if err == nil || errors.Is(err, context.Canceled) || !fromProvider(err) {
 		return FailureOwn
 	}
-	status := statusOf(err)
+	status := ProviderStatus(err)
 	account := accountStatus(status) || IsProviderQuota(err)
 	switch {
 	case account && platform:
@@ -181,8 +181,8 @@ func fromProvider(err error) bool {
 	return errors.As(err, &aws)
 }
 
-// statusOf is the HTTP status a provider's typed error carries, or 0.
-func statusOf(err error) int {
+// ProviderStatus is the HTTP status a provider's typed error carries, or 0.
+func ProviderStatus(err error) int {
 	var hs httpStatuser
 	if errors.As(err, &hs) && hs.HTTPStatus() != 0 {
 		return hs.HTTPStatus()

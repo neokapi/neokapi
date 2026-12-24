@@ -147,7 +147,7 @@ func (s *Server) HandleDecideReviewItem(c *echo.Context) error {
 		UserID:   userID,
 	})
 	if err != nil {
-		return c.JSON(http.StatusUnprocessableEntity, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusUnprocessableEntity, err)
 	}
 
 	wsSlug, _ := c.Get("workspace_slug").(string)
@@ -242,7 +242,7 @@ func (s *Server) HandleAssignReviewItem(c *echo.Context) error {
 	}
 
 	if err := s.ReviewQueueStore.Assign(ctx, projectID, itemID, req.UserID); err != nil {
-		return c.JSON(http.StatusUnprocessableEntity, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusUnprocessableEntity, err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]any{"ok": true})
@@ -296,7 +296,7 @@ func (s *Server) HandleSplitReviewItem(c *echo.Context) error {
 	projectID := projectParam(c)
 	newItem, err := s.ReviewQueueStore.SplitItem(ctx, projectID, itemID, req.OccurrenceIDs)
 	if err != nil {
-		return c.JSON(http.StatusUnprocessableEntity, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusUnprocessableEntity, err)
 	}
 
 	original, _ := s.ReviewQueueStore.GetItem(ctx, projectID, itemID)
