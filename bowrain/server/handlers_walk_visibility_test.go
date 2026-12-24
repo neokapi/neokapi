@@ -59,7 +59,7 @@ func newWalkFixture(t *testing.T) walkFixture {
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "member-walk",
 		ProjectID: "p-closed", DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 
 	synergy := termtypes.Concept{ID: "c-synergy", Terms: []termtypes.Term{
 		{Text: "synergy", Locale: "en", Status: model.TermForbidden},

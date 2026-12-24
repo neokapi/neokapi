@@ -382,14 +382,7 @@ func (p *wmlParser) extractTxbxContent(
 // citation. Mirrors parseParagraph's use of `p.partCfs` for body-text
 // paragraphs.
 func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, partPath string, emitBlock func(*model.Block), cfs *complexFieldState) error {
-	// Reset per-paragraph style-chain context — see parseParagraph
-	// for the rationale.
-	savedStyleChainNames := p.currentStyleChainNames
-	p.currentStyleChainNames = nil
-	defer func() { p.currentStyleChainNames = savedStyleChainNames }()
-
 	var paraProps string
-	var paraStyleID string
 	var runs []textRun
 	var bms bookmarkSkipState
 
@@ -402,19 +395,11 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "pPr":
-				raw, styleID, err := captureParaProps(dec, t)
+				raw, _, err := captureParaProps(dec, t)
 				if err != nil {
 					return err
 				}
 				paraProps = raw
-				paraStyleID = styleID
-				// See parseParagraph for the upstream-Okapi citation;
-				// textbox paragraphs share the same run-property
-				// minification path and need the same style-chain
-				// awareness.
-				if p.styles != nil {
-					p.currentStyleChainNames = p.styles.effectiveRPrChildNames(paraStyleID)
-				}
 			case "r":
 				rawStart := p.names().startElementToRaw(t)
 				rs, err := p.parseRunWithFieldState(dec, cfs, rawStart)
@@ -474,92 +459,9 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 			if t.Name.Local != "p" {
 				continue
 			}
-			// Apply style optimisation as parseParagraph does. The
-			// parse-time minify in parseRunProps runs in deferred mode
-			// (any default-valued rPr child whose name is absent from
-			// the paragraph chain is KEPT, expecting a later minify
-			// to fold in the rStyle chain before deciding). Run the
-			// late minify here for textbox paragraphs too — without
-			// it, an explicit-off WPML toggle (e.g. `<w:rtl w:val=
-			// "0"/>` on a textbox run inside a header — fixture
-			// HiddenTablesApachePoi.docx, header1.xml MERGEFORMAT
-			// run) lingers in rPrChildren and round-trips to the
-			// output, while upstream Okapi
-			// `RunProperties.minified()` strips it because the
-			// resolved style chain has no rtl by name
-			// (RunProperties.java:497-540, the
-			// `WpmlToggleRunProperty && !getToggleValue()` branch
-			// gated by `!preCombined.contains(p.getName())`).
-			//
-			// Mirrors the parseParagraph late-minify block (see
-			// the long doc comment at the rStyle chain merge site
-			// around line 1985) — same upstream-Okapi citation.
-			if p.styles != nil {
-				paraStyleProps := p.styles.resolveProps(paraStyleID)
-				paraChainNames := p.styles.effectiveRPrChildNames(paraStyleID)
-				for i := range runs {
-					if isSentinel(runs[i].text) {
-						continue
-					}
-					rStyleID := extractRStyleID(runs[i].props.rPrChildren)
-					styleProps := paraStyleProps
-					chainNames := paraChainNames
-					if rStyleID != "" {
-						rStyleProps := p.styles.resolveProps(rStyleID)
-						mergeProps(&styleProps, rStyleProps)
-						chainNames = mergeChainNames(paraChainNames, p.styles.effectiveRPrChildNames(rStyleID))
-					}
-					subtractProps(&runs[i].props, styleProps)
-					runs[i].props.rPrChildren = minifyRPrChildren(runs[i].props.rPrChildren, chainNames)
-					if !chainNames["vanish"] {
-						runs[i].props.rPrChildren = stripExplicitOffVanish(runs[i].props.rPrChildren)
-					}
-					// Mirror the szCs strip from the body-text run loop
-					// (see the canonical comment above the corresponding
-					// stripChainAbsentSzCs call) — same chain + non-CS
-					// gate, applied here for nested-block / textbox-body
-					// run loops so MissingPara-style fixtures (and any
-					// nested paragraph that authors `<w:szCs/>` on non-
-					// CS text without chain support) don't slip through.
-					if !chainNames["szCs"] && !containsComplexScriptText(runs[i].text) {
-						runs[i].props.rPrChildren = stripChainAbsentSzCs(runs[i].props.rPrChildren)
-					}
-					if rStyleID != "" || paraStyleID != "" {
-						children := runs[i].props.rPrChildren
-						out := children[:0]
-						for _, c := range children {
-							if c.name == "rStyle" {
-								out = append(out, c)
-								continue
-							}
-							chainXML := ""
-							if rStyleID != "" {
-								chainXML = p.styles.effectiveRPrChildXML(rStyleID, c.name)
-							}
-							if chainXML == "" && paraStyleID != "" {
-								chainXML = p.styles.effectiveRPrChildXML(paraStyleID, c.name)
-							}
-							if chainXML != "" && chainXML == c.xml {
-								continue
-							}
-							out = append(out, c)
-						}
-						runs[i].props.rPrChildren = out
-					}
-				}
-			}
 			commonRPr := commonRPrChildren(runs)
 			commonRPrXML := joinRPrChildren(commonRPr)
 			merged := mergeRuns(runs)
-			// Per-run rPr sidecar (Phase 1) computed AFTER mergeRuns
-			// so the slice aligns 1:1 with the model.TextRun stream
-			// the writer emits. mergeRuns updates merged-away runs'
-			// rPr to the per-attribute consensus (RunMerger
-			// at RunMerger.java:156-229 + RunFonts.merge at
-			// RunFonts.java:267-288). See PARITY_NOTES.md.
-			perRunRPrXML := perRunRPrFragments(merged)
-			// Per-text-run srcRunStart flags align with merged runs.
-			perRunSrcRunStart := perRunSrcRunStartFlags(merged)
 			// Recurse extraction into nested drawing/pict
 			// payloads so e.g. a docPr name inside an image
 			// embedded within a textbox paragraph still reaches
@@ -590,13 +492,7 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 			// inside a wps:txbx body) get extracted as translatable, then
 			// the writer reconstructs the paragraph without the original
 			// rPr structure and WSO no longer sees the vanish to promote.
-			// inheritedVanish is computed the same way as the outer
-			// parseParagraph path — see allHidden() and styleMap.effectiveProps().
-			inheritedVanish := false
-			if p.styles != nil && paraStyleID != "" {
-				inheritedVanish = p.styles.effectiveProps(paraStyleID).vanish
-			}
-			if !p.cfg.TranslateHiddenText && allHidden(merged, inheritedVanish) {
+			if !p.cfg.TranslateHiddenText && allHidden(merged) {
 				out.WriteString("<w:p>")
 				if paraProps != "" {
 					out.WriteString(paraProps)
@@ -617,7 +513,7 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 			out.WriteString(blockID)
 			out.WriteString(drawingMarkerSuffix)
 			out.WriteString("</w:p>")
-			block := p.buildBlock(blockID, merged, partPath, commonRPrXML, perRunRPrXML, perRunSrcRunStart)
+			block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
 			emitBlock(block)
 			return nil
 		}

@@ -82,8 +82,9 @@ whole text with its headings, lists and tables. Words with a finding are
 underlined.
 
 The menu at the top switches the language. Each language shows how many of its
-translations wait for your approval. In a translation, **With original** puts the
-original beside each text. Select a text to see its original beneath it.
+translations wait for your approval. In a translation, select a text to see its
+original beneath it. **With original** shows the original of every text, beside
+it on a wide page.
 
 To see part of the document, use the row under its name:
 
@@ -101,15 +102,20 @@ allows:
 
 | Button | Key | Needs | What happens |
 | --- | --- | --- | --- |
-| **Edit**, or **Translate** for a text without a translation | <kbd>E</kbd> or <kbd>Enter</kbd> | `translate`, or `edit_source` for the original | The text becomes a field. **Save** or <kbd>Enter</kbd> writes it, and <kbd>Esc</kbd> closes it. After a change to the original, the page says how many translations need an update. |
+| **Edit**, or **Translate** for a text without a translation | <kbd>E</kbd> or <kbd>Enter</kbd> | `translate`, or `edit_source` for the original | The text becomes a field. **Save** or <kbd>Enter</kbd> writes it. **Save and next**, or <kbd>Enter</kbd> with <kbd>Ctrl</kbd> or <kbd>⌘</kbd>, writes it and opens the next text you may edit. <kbd>Esc</kbd> closes the field. |
 | **Suggest a change** | <kbd>E</kbd> or <kbd>Enter</kbd> | `review`, on the original | Your wording waits for somebody who may edit the original. |
 | **Approve** | <kbd>A</kbd> | `review` | The translation is approved for the original as it is now. |
 | **Reject** | <kbd>R</kbd> | `review` | You say what is wrong, if you like, and the translation leaves **Review** until a new draft is written with your answer. |
 | **Draft again** | <kbd>D</kbd> | `translate` | On a rejected translation, and on one whose original has changed: a new draft is written now, and it waits for approval. |
 | **Draft with AI** | <kbd>D</kbd> | `translate` | On a text without a translation: the first draft is written now, and it waits for approval. |
 
-**The original has changed since** marks a translation of an older original.
-**Approve** says that the translation still holds, and the mark goes.
+**Missing**, under the field, shows the formatting, links and variables of the
+original that your translation does not have yet. Select one to put it where the
+cursor is, or around the words you selected.
+
+After a change to the original, the page says how many translations need an
+update. **The original has changed since** marks a translation of an older
+original. **Approve** says that the translation still holds, and the mark goes.
 
 **Restricted** or **Published** beside the buttons means that not everybody may
 change the text. A restricted text takes an edit or a new draft from its owner

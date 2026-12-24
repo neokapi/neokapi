@@ -107,7 +107,7 @@ func (e *connectorEnv) deny(t *testing.T, who, project string) {
 	require.NoError(t, e.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: e.wsID, ProjectID: project, SubjectType: platauth.DenySubjectUser, SubjectID: e.userID(t, who),
 		DeniedPerms: platauth.PermManageConnectors, Reason: "withheld on this project",
-	}))
+	}, nil))
 }
 
 // memberCtx carries a member, as the middleware leaves it on a workspace

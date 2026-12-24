@@ -182,7 +182,7 @@ func TestChangeSetReview_ReachesWhoMayReadIt(t *testing.T) {
 			cs, err := srv.KnowledgeStore.GetChangeSet(ctx, env.wsID, id)
 			require.NoError(t, err)
 			cs.Description = "About " + tc.name
-			srv.summonChangeSetReviewersIn(ctx, env.ws, "", cs, len(tc.ops), true)
+			srv.summonChangeSetReviewersIn(ctx, env.ws, srv.ownOrigin(), cs, len(tc.ops), true)
 
 			list, err := srv.TaskStore.List(ctx, bstore.TaskQuery{WorkspaceID: env.wsID, Type: string(bstore.TaskReviewTerms), Limit: 100})
 			require.NoError(t, err)
@@ -216,13 +216,13 @@ func TestChangeSetReview_ReachesWhoMayReadIt(t *testing.T) {
 	}
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: env.wsID, ProjectID: env.feeds, SubjectType: platauth.DenySubjectUser, SubjectID: admin, DeniedPerms: platauth.PermAll,
-	}))
+	}, nil))
 	assert.Equal(t, []string{owner}, srv.reviewersInView(ctx, env.wsID, knowledge.Audience{Unknown: true}, []string{admin, member, owner}),
 		"what cannot be placed goes to members who may view every project")
 
 	require.NoError(t, srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: env.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: member, DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	assert.Equal(t, []string{admin, owner}, srv.reviewersInView(ctx, env.wsID, knowledge.Audience{}, []string{admin, member, owner}),
 		"a change set without a limit goes to members who may view the workspace")
 }

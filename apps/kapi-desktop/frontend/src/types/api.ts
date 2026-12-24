@@ -42,6 +42,9 @@ export type {
   RulesDecideView,
 } from "@neokapi/project-screens";
 
+/** The rules in a file for text in one language (backend/reader.go). */
+export type ReaderRules = Pick<ReaderFile, "rules" | "rules_total" | "attention">;
+
 export interface KapiProject {
   version: string;
   name: string;

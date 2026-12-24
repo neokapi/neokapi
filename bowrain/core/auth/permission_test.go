@@ -92,52 +92,33 @@ func TestPermissionString(t *testing.T) {
 	}
 }
 
-func TestParsePermission(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  Permission
+func TestParsePermissions(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		names   []string
+		want    Permission
+		unknown string
 	}{
-		{"view_content", "view_content", PermViewContent},
-		{"translate", "translate", PermTranslate},
-		{"manage_assets", "manage_assets", PermManageAssets},
-		{"unknown", "fly", 0},
-		{"empty", "", 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, ParsePermission(tt.input))
+		{"one name", []string{"manage_assets"}, PermManageAssets, ""},
+		{"several", []string{"translate", "review", "manage_memory"}, PermTranslate | PermReview | PermManageMemory, ""},
+		{"every name there is", PermAll.Strings(), PermAll, ""},
+		{"none", nil, 0, ""},
+		{"a name that is none, beside one that is", []string{"translate", "reveiw"}, 0, `unknown permission "reveiw"; the permissions are view_content, edit_source, `},
+		{"two of them", []string{"fly", ""}, 0, `unknown permissions "fly", ""; the permissions are `},
+		{"a retired spelling", []string{"manage_tm"}, 0, `unknown permission "manage_tm"; `},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ParsePermissions(tc.names)
+			assert.Equal(t, tc.want, got)
+			if tc.unknown == "" {
+				require.NoError(t, err)
+				return
+			}
+			var unknown *UnknownPermissionError
+			require.ErrorAs(t, err, &unknown)
+			assert.ErrorContains(t, err, tc.unknown)
 		})
 	}
-}
-
-func TestParsePermissions(t *testing.T) {
-	t.Run("multiple names", func(t *testing.T) {
-		got := ParsePermissions([]string{"translate", "review", "manage_memory"})
-		want := PermTranslate | PermReview | PermManageMemory
-		assert.Equal(t, want, got)
-	})
-
-	t.Run("retired spelling still parses", func(t *testing.T) {
-		// The bitmask is what role templates and deny rules persist, so the
-		// rename is free in the database and costly on the wire: a client or a
-		// stored request body naming manage_tm must resolve to the same bit.
-		assert.Equal(t, PermManageMemory, ParsePermission("manage_tm"))
-		assert.Equal(t, PermManageMemory, ParsePermissions([]string{"manage_tm"}))
-	})
-
-	t.Run("retired spelling is never emitted", func(t *testing.T) {
-		assert.Equal(t, []string{"manage_memory"}, PermManageMemory.Strings())
-	})
-
-	t.Run("unknown names ignored", func(t *testing.T) {
-		got := ParsePermissions([]string{"translate", "bogus"})
-		assert.Equal(t, PermTranslate, got)
-	})
-
-	t.Run("empty slice", func(t *testing.T) {
-		assert.Equal(t, Permission(0), ParsePermissions(nil))
-	})
 }
 
 func TestPermAll(t *testing.T) {

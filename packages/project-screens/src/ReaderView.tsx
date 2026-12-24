@@ -9,7 +9,7 @@
 // host answers with. Without onFix and onFixAll it draws no Fix, so a host
 // that applies no change shows the file and its findings alone.
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { ArrowLeft, AudioLines, FileText, ListChecks, Lock, Wand2 } from "lucide-react";
 import {
   ActorMark,
@@ -423,9 +423,28 @@ export function KindMark({ kind, short }: { kind: string; short?: boolean }) {
   );
 }
 
-/** The rules the context answer for the file holds, in its order. */
-export function RulesHere({ reader, nav }: { reader: ReaderFile; nav: ScreenNavigation }) {
+/**
+ * The rules the context answer for the file holds, in its order. `pending`
+ * stands in their place until they are read.
+ */
+export function RulesHere({
+  reader,
+  nav,
+  pending,
+}: {
+  reader: ReaderFile;
+  nav: ScreenNavigation;
+  pending?: ReactNode;
+}) {
   const more = reader.rules_total - reader.rules.length;
+  if (pending) {
+    return (
+      <section data-slot="reader-rules" className="space-y-2">
+        <SectionHeading>Rules here</SectionHeading>
+        {pending}
+      </section>
+    );
+  }
   return (
     <section data-slot="reader-rules" className="space-y-2">
       <SectionHeading>Rules here</SectionHeading>

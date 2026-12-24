@@ -1692,8 +1692,8 @@ The browser build runs the same service and the same stores.
 - The offline outbox stores change sets instead of 13 operation kinds
   (`bowrain/apps/bowrain/backend/offlineop.go:13-27`) and replays them with their preconditions, so a
   stale offline edit is refused instead of silently winning.
-- Jobs that write targets (`ai-translate`, `pseudo-translate`, `tm-translate`, `bulk-apply-memory`,
-  the convergence orchestrator) run tools whose views apply operations and commit through the
+- Jobs that write targets (`ai-translate`, `pseudo-translate`, `tm-translate`, the convergence
+  orchestrator) run tools whose views apply operations and commit through the
   service.
 - Rollback writes a `set_content` with the runs from history and the current revision, a new edit as
   today (`handlers_rollback.go:95`).

@@ -99,13 +99,12 @@ func (s *Server) workspaceRolePermissions(ctx context.Context, wsID string, role
 // configured must not turn a successful submit into a failed request. Every
 // failure is logged against the change-set so a missing summons is diagnosable.
 func (s *Server) summonChangeSetReviewers(c *echo.Context, cs *knowledge.ChangeSet, opCount int, governed bool) {
-	s.summonChangeSetReviewersIn(context.WithoutCancel(c.Request().Context()), c.Param("ws"), requestBaseURL(c), cs, opCount, governed)
+	s.summonChangeSetReviewersIn(context.WithoutCancel(c.Request().Context()), c.Param("ws"), s.mailOrigin(c), cs, opCount, governed)
 }
 
 // summonChangeSetReviewersIn is summonChangeSetReviewers for a caller outside a
-// request: the workspace slug, and the base URL the review link in the mail is
-// resolved against.
-func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL string, cs *knowledge.ChangeSet, opCount int, governed bool) {
+// request: the workspace slug, and what the review link in the mail starts with.
+func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug string, origin mailOrigin, cs *knowledge.ChangeSet, opCount int, governed bool) {
 	if cs == nil {
 		return
 	}
@@ -145,7 +144,7 @@ func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL
 			"workspace_id", cs.WorkspaceID, "change_set_id", cs.ID, "author", cs.CreatedBy)
 		return
 	}
-	s.mailChangeSetReviewers(ctx, reviewers, cs, wsSlug, opCount, baseURL+link)
+	s.mailChangeSetReviewers(ctx, reviewers, cs, wsSlug, opCount, origin)
 }
 
 // openChangeSetReviewTask creates the workspace review task for a submitted
@@ -224,8 +223,12 @@ func (s *Server) notifyChangeSetReviewer(ctx context.Context, userID string, cs 
 // (store.DefaultPreferences), and a reviewer who wants no mail turns it off in
 // notification preferences. Preferences key on the workspace slug, matching what
 // the preferences API writes.
-func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string, cs *knowledge.ChangeSet, wsSlug string, opCount int, reviewURL string) {
+func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string, cs *knowledge.ChangeSet, wsSlug string, opCount int, origin mailOrigin) {
 	if s.Mailer == nil || s.AuthStore == nil {
+		return
+	}
+	reviewURL := origin.linkFor(ctx, "review-request email", applink.ChangeSet(wsSlug, cs.ID), "change_set_id", cs.ID)
+	if reviewURL == "" {
 		return
 	}
 	wsName := wsSlug

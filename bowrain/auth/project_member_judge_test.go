@@ -207,3 +207,78 @@ func TestDeleteRoleTemplate_AgainstARoleGiven(t *testing.T) {
 		assert.Equal(t, map[string]int{"proj-2": 1}, used.Members)
 	})
 }
+
+// Two changes to a role template are made one after the other, so a change of
+// its names keeps the permissions the change before it gave.
+func TestUpdateRoleTemplate_InTurn(t *testing.T) {
+	s, _ := memberStore(t)
+	ctx := t.Context()
+	require.NoError(t, s.CreateRoleTemplate(ctx, &platauth.RoleTemplate{
+		ID: "custom", WorkspaceID: "ws-1", Name: "custom", Permissions: platauth.PermViewContent | platauth.PermReview,
+	}))
+	require.NoError(t, s.AddProjectMember(ctx, &platauth.ProjectMembership{ProjectID: "proj-2", UserID: "sam", RoleID: "custom", WorkspaceID: "ws-1"}))
+	require.NoError(t, s.CreateGroup(ctx, &platauth.Group{ID: "team", WorkspaceID: "ws-1", Name: "team"}))
+	require.NoError(t, s.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{GroupID: "team", ProjectID: "proj-3", RoleID: "custom", WorkspaceID: "ws-1"}))
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `UPDATE role_templates SET permissions = $1 WHERE id = 'custom'`, int64(platauth.PermViewContent))
+	require.NoError(t, err)
+	answered := make(chan error, 1)
+	var used []string
+	go func() {
+		_, err := s.UpdateRoleTemplate(ctx, "ws-1", "custom", func(rt *platauth.RoleTemplate, projects []string) error {
+			used, rt.DisplayName = projects, "Readers"
+			return nil
+		})
+		answered <- err
+	}()
+	waitsForALock(t, s)
+	require.NoError(t, tx.Commit())
+	require.NoError(t, <-answered)
+	assert.ElementsMatch(t, []string{"proj-2", "proj-3"}, used)
+	got, err := s.GetRoleTemplate(ctx, "ws-1", "custom")
+	require.NoError(t, err)
+	assert.Equal(t, platauth.PermViewContent, got.Permissions)
+	assert.Equal(t, "Readers", got.DisplayName)
+
+	refused := errors.New("refused")
+	_, err = s.UpdateRoleTemplate(ctx, "ws-1", "custom", func(rt *platauth.RoleTemplate, _ []string) error {
+		rt.DisplayName = "changed"
+		return refused
+	})
+	require.ErrorIs(t, err, refused)
+	got, err = s.GetRoleTemplate(ctx, "ws-1", "custom")
+	require.NoError(t, err)
+	assert.Equal(t, "Readers", got.DisplayName, "a refusal changes nothing")
+	_, err = s.UpdateRoleTemplate(ctx, "ws-1", "none", func(*platauth.RoleTemplate, []string) error { return nil })
+	require.ErrorIs(t, err, sql.ErrNoRows)
+}
+
+// Roles, rules and overrides hold their permissions as bits, so a row written
+// under a spelling that was retired since loads as before.
+func TestStoredPermissions_OutliveTheirNames(t *testing.T) {
+	s, _ := memberStore(t)
+	ctx := t.Context()
+	const memoryBit = 1 << 5 // manage_tm until it became manage_memory
+	for _, insert := range []string{
+		`INSERT INTO role_templates (id, workspace_id, name, permissions) VALUES ('old', 'ws-1', 'old', $1)`,
+		`INSERT INTO deny_rules (id, workspace_id, subject_type, subject_id, denied_perms) VALUES ('old', 'ws-1', 'user', 'sam', $1)`,
+		`INSERT INTO workspace_role_overrides (workspace_id, role, permissions) VALUES ('ws-1', 'viewer', $1)`,
+	} {
+		_, err := s.db.ExecContext(ctx, insert, memoryBit)
+		require.NoError(t, err)
+	}
+	rt, err := s.GetRoleTemplate(ctx, "ws-1", "old")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"manage_memory"}, rt.Permissions.Strings())
+	rules, err := s.ListDenyRules(ctx, "ws-1")
+	require.NoError(t, err)
+	require.Len(t, rules, 1)
+	assert.Equal(t, platauth.PermManageMemory, rules[0].DeniedPerms)
+	override, ok, err := s.GetWorkspaceRoleOverride(ctx, "ws-1", platauth.RoleViewer)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, platauth.PermManageMemory, override)
+}

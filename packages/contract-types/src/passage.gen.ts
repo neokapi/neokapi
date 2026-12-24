@@ -247,8 +247,7 @@ export interface PassageRequest {
 export interface PassageOnly {
   /**
    * Text keeps the units that say these words, in the document's own edition or
-   * in the one asked for, in upper or lower case. Inline codes have no text, so
-   * words match across them.
+   * in the one asked for (Says).
    */
   text?: string;
   /** Standing keeps the units whose edition asked for stands so. */

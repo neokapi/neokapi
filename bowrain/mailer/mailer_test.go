@@ -457,11 +457,15 @@ func TestRenderWelcomeCarriesTheOrientation(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Contains(t, html, "Bowrain", "should contain brand name")
-	assert.Contains(t, html, "context graph", "should say what Bowrain is")
+	assert.Contains(t, html, "on the page it belongs to", "should say what Bowrain is")
 	assert.Contains(t, html, "Three things to do first")
-	assert.Contains(t, html, "Point an AI assistant at your material")
-	assert.Contains(t, html, "Create a project")
-	assert.Contains(t, html, "Run the loop")
+	assert.Contains(t, html, "Bring in your content")
+	assert.Contains(t, html, "Answer a question in Review")
+	assert.Contains(t, html, "Read it in its document")
+	// The steps send the reader to places of the app by their names there.
+	for _, place := range []string{"Home", "Review", "Content", "Context", "Settings"} {
+		assert.Contains(t, html, place, "should name the place %s", place)
+	}
 	assert.Contains(t, html, "TestWS", "should contain workspace name")
 	assert.Contains(t, html, "https://example.com/testws", "should contain workspace URL")
 
@@ -657,4 +661,34 @@ func TestRenderAllTemplatesAllLocales(t *testing.T) {
 			})
 		}
 	}
+}
+
+// The address of a link stays inside its href, and only a web address is one.
+func TestLinkAddress(t *testing.T) {
+	m, err := mailer.New(&recordingSender{})
+	require.NoError(t, err)
+	for address, want := range map[string]string{
+		"https://bowrain.test/join/c0de":     "https://bowrain.test/join/c0de",
+		"http://localhost:8080/a?b=1&c=2":    "http://localhost:8080/a?b=1&amp;c=2",
+		`https://bowrain.test/a?b="c"&d=<e>`: "https://bowrain.test/a?b=&#34;c&#34;&amp;d=&lt;e&gt;",
+		"mailto:ada@fernwell.test":           "",
+		"ftp://bowrain.test/a":               "",
+		"/join/c0de":                         "",
+	} {
+		html, err := m.RenderInvite("", mailer.InviteData{WorkspaceName: "Fernwell", JoinURL: address})
+		require.NoError(t, err)
+		assert.Contains(t, html, `href="`+want+`"`, address)
+	}
+}
+
+// A notification whose address is no web address is sent without its button.
+func TestNotificationWithoutAWebAddressHasNoButton(t *testing.T) {
+	m, err := mailer.New(&recordingSender{})
+	require.NoError(t, err)
+	html, err := m.RenderNotification("", mailer.NotificationData{
+		Title: "Quality gate failed", ActionURL: "ftp://bowrain.test/a", ActionLabel: "Review Issues",
+	})
+	require.NoError(t, err)
+	assert.Contains(t, html, "Quality gate failed")
+	assert.NotContains(t, html, "Review Issues")
 }

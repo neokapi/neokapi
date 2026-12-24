@@ -62,6 +62,29 @@ func TestRenderDigest(t *testing.T) {
 	assert.Contains(t, body, "border-left:3px solid #ef4444") // high priority styling
 }
 
+// A title and a text can hold what a person typed, so a tag, an ampersand and a
+// quote have to read in the email as they were written.
+func TestRenderDigestShowsTextAsWritten(t *testing.T) {
+	groups := []categoryGroup{{
+		Category: `<i>other</i>`,
+		Items: []bstore.Notification{{
+			Title: `Use <b>Sign in</b> & not "Login"`,
+			Body:  `Fernwell's page says <a href="https://example.com">Login</a>`,
+		}},
+	}}
+
+	for _, frequency := range []bstore.DigestFrequency{bstore.DigestDaily, bstore.DigestWeekly} {
+		t.Run(string(frequency), func(t *testing.T) {
+			w := &DigestWorker{frequency: frequency}
+			_, body := w.renderDigest(groups, bstore.DigestSettings{Frequency: frequency})
+
+			assert.Contains(t, body, `>Use &lt;b&gt;Sign in&lt;/b&gt; &amp; not &#34;Login&#34;</p>`)
+			assert.Contains(t, body, `>Fernwell&#39;s page says &lt;a href=&#34;https://example.com&#34;&gt;Login&lt;/a&gt;</p>`)
+			assert.Contains(t, body, `>&lt;i&gt;other&lt;/i&gt; (1)</h2>`)
+		})
+	}
+}
+
 func TestDigestWorkerStartStop(t *testing.T) {
 	w := NewDigestWorker(nil, nil, nil, nil, bstore.DigestDaily, time.Hour)
 	w.Start()

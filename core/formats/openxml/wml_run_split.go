@@ -8,6 +8,7 @@ package openxml
 
 import (
 	"encoding/xml"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -81,8 +82,9 @@ func parseWMLTextRun(run string) (wmlTextRun, bool) {
 // text run that stands for several source runs is matched to them by its
 // text. Where it rendered as from the source, the source runs go back as
 // written. Where only its text changed, the text that changed is written into
-// the source run that held it, and the others go back as written. It reports
-// false when the children do not align.
+// the source run that held it, and the others go back as written, unless the
+// source runs differ in what they switch off (switchOffAlike). It reports false
+// when the children do not align.
 func replaySplitRuns(rendered, sourceRendered string, span []byte, src []wmlChild) (string, bool) {
 	const open, close = "<w:p>", "</w:p>"
 	got, ok := wmlParagraphChildren([]byte(open + rendered + close))
@@ -115,7 +117,7 @@ func replaySplitRuns(rendered, sourceRendered string, span []byte, src []wmlChil
 		switch {
 		case gotChild == wantChild && src[j].name == want[i].name:
 			out.Write(span[first.start:last.end])
-		case len(group) > 1:
+		case len(group) > 1 && switchOffAlike(span, group):
 			edited, ok := editSourceRuns(gotChild, wantChild, span, group, runs)
 			if !ok {
 				edited = gotChild
@@ -165,6 +167,33 @@ func sourceGroup(wantChild, name string, span []byte, src []wmlChild) ([]wmlChil
 		}
 	}
 	return nil, nil, false
+}
+
+// switchOffAlike reports whether the source runs of one text switch off the same
+// properties, such as the bold of a heading. When they do not, a letter that the
+// source and its translation happen to share would look different from the rest
+// of its word.
+func switchOffAlike(span []byte, group []wmlChild) bool {
+	var first []string
+	for k, c := range group {
+		var names []string
+		run := string(span[c.start:c.end])
+		if i, j := strings.Index(run, "<w:rPr>"), strings.Index(run, "</w:rPr>"); i >= 0 && j > i {
+			props, err := parseRunPropsFromRaw(run[i:j+len("</w:rPr>")], true, false)
+			if err != nil {
+				return false
+			}
+			for _, p := range props.rPrOff {
+				names = append(names, p.name)
+			}
+			slices.Sort(names)
+		}
+		if k > 0 && !slices.Equal(first, names) {
+			return false
+		}
+		first = names
+	}
+	return true
 }
 
 // editSourceRuns writes the text edit that turned wantChild into gotChild into

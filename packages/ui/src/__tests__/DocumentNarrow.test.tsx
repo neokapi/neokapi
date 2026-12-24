@@ -160,8 +160,11 @@ describe("a document narrowed to some of its texts", () => {
     render(<Page open={{ ...NB, block: "e" }} read={read} />);
     await screen.findByRole("button", named("All 8"));
     await userEvent.type(field(), "ladder");
-    expect(await screen.findByText("Nothing found")).toBeTruthy();
+    const nothing = await screen.findByText("Nothing found");
     expect(asked).toHaveLength(2);
+    // The sentence stands alone: no frame, no text and no word on how a text is shown.
+    expect(nothing.nextElementSibling ?? nothing.previousElementSibling).toBeNull();
+    expect(document.querySelector("[data-passage-rung], [data-passage-unit]")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Clear" }));
     await waitFor(() => expect(place()).toBe("e"));
   });
@@ -250,5 +253,16 @@ describe("the words a document was searched for", () => {
     expect(ranges(`<p>hook</p>${line("lid")}`, "hook")).toEqual([]);
     expect(ranges(line("one") + line("two"), "onetwo")).toEqual([]);
     expect(ranges(line("a hook"), "  ")).toEqual([]);
+  });
+  it("are found as the page shows them, however the file writes them", () => {
+    const line = (inside: string) => `<div data-passage-side="edition">${inside}</div>`;
+    const ref = (chars: string) =>
+      `<span data-inline-code="placeholder" data-characters="true">${chars}</span>`;
+    expect(ranges(line(`The caf${ref("\u00e9")} is`), "CAF\u00c9 IS")).toEqual(["caf\u00e9 is"]);
+    expect(ranges(line(`from 8${ref("\u00a0")}AM`), "8 am")).toEqual(["8\u00a0AM"]);
+    expect(ranges(line("We are open\n  from"), "open  from")).toEqual(["open\n  from"]);
+    expect(ranges(line("Donau\u00adwellen"), "donauwellen")).toEqual(["Donau\u00adwellen"]);
+    expect(ranges(line("\u0130stanbul, hook"), "hook")).toEqual(["hook"]);
+    expect(ranges(line(`caf${ref("\u00e9")}`), "caf ")).toEqual(["caf"]);
   });
 });

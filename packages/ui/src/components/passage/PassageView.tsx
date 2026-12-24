@@ -40,7 +40,7 @@ import { CopyLink } from "./CopyLink";
 import { UnitFixes, type PassageFixes } from "./Fixes";
 import { useFoundWords } from "./found";
 import type { PassageSide } from "./grow";
-import { KeepPlace, PLACE_SELECTOR, revealPlace } from "./KeepPlace";
+import { KeepPlace, PLACE_SELECTOR, revealPlace, scrollBox } from "./KeepPlace";
 import { MarkHostContext, MarkIcon, MarkTrigger, useMaker, type MarkHost } from "./MarkPopover";
 import { PassageText } from "./PassageText";
 import type { ChosenWords } from "./selection";
@@ -106,7 +106,15 @@ export interface PlaceParts {
   actions?: React.ReactNode;
   /** Enter, pressed on the place. */
   onEnter?: () => void;
+  /** A text to go on to. The page makes it the place, and presses Enter there. */
+  goOn?: ChangeRef;
 }
+
+/**
+ * The first text after the place that `fits`, of those that are on the page.
+ * None where the page has another place only when it is opened there.
+ */
+export type NextText = (fits: (at: PlaceText) => boolean) => PlaceText | undefined;
 
 export interface PassageViewProps {
   /** The place in its document, as a checkout or a server answers it. */
@@ -154,7 +162,7 @@ export interface PassageViewProps {
    */
   fixes?: PassageFixes;
   /** What the reader can do with the text at the place, for a host that takes changes. */
-  renderPlace?: (at: PlaceText) => PlaceParts | undefined;
+  renderPlace?: (at: PlaceText, next: NextText) => PlaceParts | undefined;
   /** Opens the thing a mark stands for, from its details. */
   onOpenMark?: (mark: PassageMark) => void;
   /** The display name of whoever made a mark, for a host that knows people. */
@@ -253,6 +261,8 @@ export function PassageView({
   const revealed = React.useRef("");
   const chosen = React.useRef<string | undefined>(undefined);
   const followed = React.useRef(false);
+  // The text a host asked to go on to, until the page is there.
+  const entered = React.useRef<string | undefined>(undefined);
   React.useEffect(() => {
     const root = keeper.current?.root.current ?? null;
     const to = chosen.current === passage.ref.block ? "nearest" : "seen";
@@ -284,8 +294,39 @@ export function PassageView({
 
   useFoundWords(() => keeper.current?.root.current, passage.only?.text);
 
+  const { words: _words, occurrence: _occurrence, ...here } = passage.ref;
+  const goTo = whole ? onPlace : undefined;
+  const choose = (u: PlacedUnit) => {
+    chosen.current = u.unit.ref.block;
+    goTo?.({ ...here, block: u.unit.ref.block });
+  };
   const focused = shown.find((u) => u.focus);
-  const parts = focused && renderPlace?.(placeText(passage, focused));
+  const next: NextText = (fits) => {
+    if (!goTo || !focused) return undefined;
+    for (const u of shown.slice(shown.indexOf(focused) + 1)) {
+      const at = placeText(passage, u);
+      if (fits(at)) return at;
+    }
+    return undefined;
+  };
+  const parts = focused && renderPlace?.(placeText(passage, focused), next);
+  const goOn = parts?.goOn?.block;
+  // A host that holds words back until they are saved lets go of them in an
+  // effect of its own, and React cleans up every effect before it runs this one.
+  React.useEffect(() => {
+    const to = goOn && shown.find((u) => u.unit.ref.block === goOn);
+    if (!to || to.focus) return;
+    entered.current = goOn;
+    choose(to);
+    // It goes there once, however often the page is drawn before it is there.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [goOn]);
+  React.useLayoutEffect(() => {
+    if (entered.current === undefined) return;
+    if (entered.current === passage.ref.block) parts?.onEnter?.();
+    entered.current = undefined;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [place]);
   const writing = !!parts?.editor;
   const wrote = React.useRef(false);
   React.useEffect(() => {
@@ -298,12 +339,6 @@ export function PassageView({
     wrote.current = writing;
   }, [writing]);
 
-  const { words: _words, occurrence: _occurrence, ...here } = passage.ref;
-  const goTo = whole ? onPlace : undefined;
-  const choose = (u: PlacedUnit) => {
-    chosen.current = u.unit.ref.block;
-    goTo?.({ ...here, block: u.unit.ref.block });
-  };
   /** What makes a unit a text the reader can choose, and the place one to go on from. */
   const choosing = (u: PlacedUnit): React.HTMLAttributes<HTMLElement> => {
     if (!goTo) return {};
@@ -387,12 +422,16 @@ export function PassageView({
     if (!u) return block;
     const main = mainText(u, first);
     const other = u.focus || reading === "both" ? otherText(u, first) : undefined;
+    // A text without a translation is its original, which the first words
+    // written for it stand in the place of.
+    const beside = other ?? (u.focus && writing && here.edition ? u.source : undefined);
     // The lines left out after the place have the button beneath the text.
     const gap = gaps.find((g) => g.side === "before" && g.after === u.id);
     return (
       <div
         className={cn(styles.unit, u.focus ? styles.place : styles.around)}
-        data-both={reading === "both" && other ? "true" : undefined}
+        data-both={reading === "both" && beside ? "true" : undefined}
+        data-writing={(u.focus && writing) || undefined}
         data-role={u.unit.role}
         data-passage-unit={u.id}
         {...(u.focus ? { "data-passage-place": "true", "aria-current": "location" } : {})}
@@ -409,14 +448,14 @@ export function PassageView({
             </>
           )}
         </div>
-        {other && (
+        {beside && (
           <div className={styles.other}>
             {u.focus && (
-              <span className={styles.otherName}>{editionName(other.edition, uiLocale)}</span>
+              <span className={styles.otherName}>{editionName(beside.edition, uiLocale)}</span>
             )}
-            <PassageText placed={other} focus={u.focus} />
-            {u.focus && <Forms placed={other} />}
-            {fixesFor(u, other)}
+            <PassageText placed={beside} focus={u.focus} />
+            {u.focus && <Forms placed={beside} />}
+            {fixesFor(u, beside)}
           </div>
         )}
         {u.focus && (
@@ -690,13 +729,16 @@ function ShowMore({
     if (!onSight || !cursor || !button.current || typeof IntersectionObserver === "undefined") {
       return;
     }
+    // The margin counts from the box that scrolls, which on a page with a bar at
+    // the top is not the window.
+    const box = scrollBox(button.current);
     const seen = new IntersectionObserver(
       (entries) => {
         if (askedFor.current === cursor || !entries.some((e) => e.isIntersecting)) return;
         askedFor.current = cursor;
         latest.current?.();
       },
-      { rootMargin: NEAR },
+      { root: box === document.scrollingElement ? null : box, rootMargin: NEAR },
     );
     seen.observe(button.current);
     return () => seen.disconnect();

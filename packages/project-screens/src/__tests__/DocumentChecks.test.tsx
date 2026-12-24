@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { DocumentChecks, type DocumentChecksProps } from "../DocumentChecks";
@@ -85,6 +85,41 @@ describe("what stands beside a document", () => {
     await open(READER_NOT_CHECKED);
     expect(findings().getByText(/^Nothing is checked here/)).toBeInTheDocument();
     expect(findings().queryByText("The checks found nothing.")).toBeNull();
+  });
+
+  it("shows no rules of the language before, and keeps the findings of the original", async () => {
+    const answers = new Map<string, (file: ReaderFile) => void>();
+    const port = {
+      overviewSummary: async () => MAP_PENDING,
+      readerFile: (_: string, language = "") =>
+        new Promise<ReaderFile>((resolve) => void answers.set(language, resolve)),
+      decideView: async () => DECIDE_VIEW,
+      passage: readKapiMart,
+    };
+    const rule = (text: string): ReaderFile => ({
+      ...READER_WITH_MANY,
+      rules: [{ kind: "note", rule: text, status: "established" }],
+      rules_total: 1,
+    });
+    const at = (translation: string) => (
+      <DocumentChecks
+        port={port}
+        path="docs/billing.md"
+        translation={translation}
+        onPlace={vi.fn()}
+        navigate={vi.fn()}
+      />
+    );
+    const { rerender } = render(at("fr"));
+    await act(async () => answers.get("fr")!(rule("Say vous.")));
+    expect(screen.getByText("Say vous.")).toBeInTheDocument();
+
+    rerender(at("de"));
+    expect(screen.queryByText("Say vous.")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Rules here" })).toBeInTheDocument();
+    expect(findings().getByRole("button", { name: /Sign in, not Login/ })).toBeInTheDocument();
+    await act(async () => answers.get("de")!(rule("Say Sie.")));
+    expect(screen.getByText("Say Sie.")).toBeInTheDocument();
   });
 
   it("sends every fix together, and says what became of them", async () => {

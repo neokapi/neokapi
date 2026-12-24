@@ -91,8 +91,8 @@ type Server struct {
 	// recheckQueue lets one review recheck answer for a burst of concept
 	// events (review_recheck_queue.go). Set by subscribeReviewRecheck.
 	recheckQueue *recheckQueue
-	// termSnapshots keeps each workspace's terms snapshot under the revision
-	// it was read at (termSnapshotCache).
+	// termSnapshots keeps the terms of the projects checked lately, each under
+	// the revision it was read at.
 	termSnapshots termSnapshotCache
 	// sourceReads runs the reads that count what a suggestion changes.
 	sourceReads sharedReads[*keptSource]
@@ -2068,7 +2068,6 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/:id/blocks/:ref", s.HandleGetFileBlocks) // ?item=&locale=&status=&q=&translatable=
 	g.GET("/:id/blocks/:ref/counts", s.HandleGetBlockCounts)
 	g.POST("/:id/blocks/:ref/bulk-review", s.refuseTool(s.HandleBulkReviewBlocks))
-	g.POST("/:id/blocks/:ref/bulk-apply-memory", s.HandleBulkApplyMemory)
 	g.GET("/:id/blocks/:ref/:bid", s.HandleGetBlock)
 	// Who may change a block's content (the access ladder), which a change set
 	// does not move.
@@ -2506,6 +2505,9 @@ func (s *Server) resolveNotificationTargets(ctx context.Context, projectID strin
 // requestBaseURL returns the base URL (scheme + host) for the current request,
 // respecting X-Forwarded-Host and X-Forwarded-Proto headers set by reverse
 // proxies. Falls back to the direct request host and scheme.
+//
+// It is for an answer to the client that made the request. The links of an
+// email start with mailOrigin.
 func requestBaseURL(c *echo.Context) string {
 	host := c.Request().Header.Get("X-Forwarded-Host")
 	if host == "" {

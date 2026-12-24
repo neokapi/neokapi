@@ -57,15 +57,15 @@ func TestRoleGrants_StayWithinTheCallersPermissions(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &tmpl))
 
 	// The admin holds every permission until a deny rule takes manage_memory.
-	rec = pw.do(t, http.MethodPost, roles, admin, `{"name":"before-deny","permissions":["manage_tm"]}`)
+	rec = pw.do(t, http.MethodPost, roles, admin, `{"name":"before-deny","permissions":["manage_memory"]}`)
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	require.NoError(t, pw.srv.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: pw.wsID, SubjectType: platauth.DenySubjectUser, SubjectID: "user-admin",
 		DeniedPerms: platauth.PermManageMemory,
-	}))
+	}, nil))
 
 	t.Run("create refuses a permission a deny rule takes", func(t *testing.T) {
-		rec := pw.do(t, http.MethodPost, roles, admin, `{"name":"sneaky","permissions":["view_content","manage_tm"]}`)
+		rec := pw.do(t, http.MethodPost, roles, admin, `{"name":"sneaky","permissions":["view_content","manage_memory"]}`)
 		assert.Equal(t, http.StatusForbidden, rec.Code)
 		assert.JSONEq(t, grantRefused, rec.Body.String())
 		rec = pw.do(t, http.MethodPost, roles, admin, `{"name":"plain","permissions":["view_content"]}`)
@@ -73,7 +73,7 @@ func TestRoleGrants_StayWithinTheCallersPermissions(t *testing.T) {
 	})
 
 	t.Run("update refuses a permission a deny rule takes", func(t *testing.T) {
-		rec := pw.do(t, http.MethodPut, roles+"/"+tmpl.ID, admin, `{"permissions":["view_content","manage_tm"]}`)
+		rec := pw.do(t, http.MethodPut, roles+"/"+tmpl.ID, admin, `{"permissions":["view_content","manage_memory"]}`)
 		assert.Equal(t, http.StatusForbidden, rec.Code)
 		assert.JSONEq(t, grantRefused, rec.Body.String())
 		got, err := pw.srv.AuthStore.GetRoleTemplate(ctx, pw.wsID, tmpl.ID)
@@ -85,7 +85,7 @@ func TestRoleGrants_StayWithinTheCallersPermissions(t *testing.T) {
 	})
 
 	t.Run("override refuses a permission a deny rule takes", func(t *testing.T) {
-		rec := pw.do(t, http.MethodPut, memberOverride, admin, `{"permissions":["view_content","manage_tm"]}`)
+		rec := pw.do(t, http.MethodPut, memberOverride, admin, `{"permissions":["view_content","manage_memory"]}`)
 		assert.Equal(t, http.StatusForbidden, rec.Code)
 		assert.JSONEq(t, grantRefused, rec.Body.String())
 		_, ok, err := pw.srv.AuthStore.GetWorkspaceRoleOverride(ctx, pw.wsID, platauth.RoleMember)
@@ -128,10 +128,10 @@ func TestRoleGrants_StayWithinTheCallersPermissions(t *testing.T) {
 			UserID: "user-admin", WorkspaceID: pw.wsID, Name: "admin-token",
 			TokenPrefix: adminToken[:8], Scopes: `["admin"]`,
 		}, hex.EncodeToString(hash[:])))
-		rec = pw.do(t, http.MethodPost, roles, adminToken, `{"name":"by-admin-token","permissions":["view_content","manage_tm"]}`)
+		rec = pw.do(t, http.MethodPost, roles, adminToken, `{"name":"by-admin-token","permissions":["view_content","manage_memory"]}`)
 		assert.Equal(t, http.StatusForbidden, rec.Code)
 		assert.JSONEq(t, grantRefused, rec.Body.String())
-		rec = pw.do(t, http.MethodPut, memberOverride, adminToken, `{"permissions":["view_content","manage_tm"]}`)
+		rec = pw.do(t, http.MethodPut, memberOverride, adminToken, `{"permissions":["view_content","manage_memory"]}`)
 		assert.Equal(t, http.StatusForbidden, rec.Code)
 		assert.JSONEq(t, grantRefused, rec.Body.String())
 		overrideAfter, _, err = pw.srv.AuthStore.GetWorkspaceRoleOverride(ctx, pw.wsID, platauth.RoleMember)
@@ -191,4 +191,39 @@ func TestDenyRule_NamesOnlyAProjectOfItsWorkspace(t *testing.T) {
 	assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	rec = pw.do(t, http.MethodPost, denyRules, owner, `{"subject_type":"role","subject_id":"member","permissions":["translate"]}`)
 	assert.Equal(t, http.StatusCreated, rec.Code, "a workspace-wide rule names no project")
+}
+
+// The four routes that take permissions by name refuse one that is none, and say
+// which. Nothing is stored. A deny rule names at least one.
+func TestPermissionNames_OnesThatAreNoneAreRefused(t *testing.T) {
+	g := newGrantWorkspace(t)
+	ctx := t.Context()
+	people, err := g.srv.AuthStore.GetRoleTemplate(ctx, g.wsID, "role-people")
+	require.NoError(t, err)
+	templates, err := g.srv.AuthStore.ListRoleTemplates(ctx, g.wsID)
+	require.NoError(t, err)
+	for _, tc := range []struct{ method, path, body, says string }{
+		{http.MethodPost, "/roles", `{"name":"x","permissions":["translate","reveiw"]}`, `unknown permission \"reveiw\"; the permissions are view_content, `},
+		{http.MethodPut, "/roles/role-people", `{"display_name":"x","permissions":["translate","reveiw"]}`, `unknown permission \"reveiw\"`},
+		{http.MethodPost, "/deny-rules", `{"subject_type":"role","subject_id":"member","permissions":["translate","reveiw"]}`, `unknown permission \"reveiw\"`},
+		{http.MethodPut, "/role-overrides/member", `{"permissions":["translate","reveiw"]}`, `unknown permission \"reveiw\"`},
+		{http.MethodPut, "/role-overrides/member", `{"permissions":["manage_tm"]}`, `unknown permission \"manage_tm\"`},
+		{http.MethodPost, "/deny-rules", `{"subject_type":"role","subject_id":"member","permissions":[]}`, "name what the rule takes away"},
+	} {
+		rec := g.do(t, tc.method, "/api/v1/"+g.slug+tc.path, g.bearer["owner"], tc.body)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, "%s %s: %s", tc.method, tc.path, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), tc.says)
+	}
+	got, err := g.srv.AuthStore.GetRoleTemplate(ctx, g.wsID, "role-people")
+	require.NoError(t, err)
+	assert.Equal(t, people, got)
+	after, err := g.srv.AuthStore.ListRoleTemplates(ctx, g.wsID)
+	require.NoError(t, err)
+	assert.Len(t, after, len(templates))
+	rules, err := g.srv.AuthStore.ListDenyRules(ctx, g.wsID)
+	require.NoError(t, err)
+	assert.Empty(t, rules)
+	overrides, err := g.srv.AuthStore.ListWorkspaceRoleOverrides(ctx, g.wsID)
+	require.NoError(t, err)
+	assert.Empty(t, overrides)
 }

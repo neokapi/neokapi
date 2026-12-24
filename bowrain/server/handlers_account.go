@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/mailer"
@@ -204,12 +205,17 @@ func (s *Server) HandleRequestEmailChange(c *echo.Context) error {
 	hash := sha256.Sum256([]byte(plaintext))
 	tokenHash := hex.EncodeToString(hash[:])
 
+	confirmURL := s.mailOrigin(c).linkFor(ctx, "address confirmation email", applink.ConfirmEmail(plaintext), "user_id", userID)
+	if confirmURL == "" {
+		return apiErr(c, http.StatusServiceUnavailable,
+			"this server does not know its own address, so it cannot send the confirmation email; set BOWRAIN_APP_PUBLIC_URL")
+	}
+
 	chReq := &platauth.EmailChangeRequest{UserID: userID, NewEmail: newEmail}
 	if err := s.AuthStore.CreateEmailChangeRequest(ctx, chReq, tokenHash); err != nil {
 		return serverErr(c, fmt.Errorf("persist request: %w", err))
 	}
 
-	confirmURL := s.confirmEmailURL(c, plaintext)
 	// Render in the requesting user's locale (the recipient is that same
 	// user's new address); English when unset.
 	locale := ""
@@ -323,30 +329,6 @@ func (s *Server) HandleConfirmEmailChange(c *echo.Context) error {
 		"status":    "email updated",
 		"new_email": pending.NewEmail,
 	})
-}
-
-// confirmEmailURL builds the URL the user clicks in the verification mail.
-// Defaults to the request scheme+host; overridable via PUBLIC_BASE_URL when
-// the server lives behind a different ingress hostname.
-func (s *Server) confirmEmailURL(c *echo.Context, token string) string {
-	base := strings.TrimRight(s.Config.OIDCPublicURL, "/")
-	if base == "" {
-		req := c.Request()
-		scheme := "https"
-		if req.TLS == nil {
-			if forwarded := req.Header.Get("X-Forwarded-Proto"); forwarded != "" {
-				scheme = forwarded
-			} else {
-				scheme = "http"
-			}
-		}
-		base = scheme + "://" + req.Host
-	}
-	// Drop any /realms/... path that OIDCPublicURL might carry.
-	if i := strings.Index(base, "/realms/"); i >= 0 {
-		base = base[:i]
-	}
-	return base + "/account/confirm-email?token=" + token
 }
 
 // looksLikeEmail is a permissive check (RFC-5321/5322 are not worth

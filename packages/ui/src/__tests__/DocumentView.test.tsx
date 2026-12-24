@@ -5,7 +5,7 @@
 import type { Passage, PassageAddress, PassageUnit } from "@neokapi/contract-types";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { DocumentView, PassageAt, type PassageRead, type PlaceText } from "../components/passage";
 import { chosenWords } from "../components/passage/selection";
 import { longDocument, readerOf } from "../stories/preview/documents";
@@ -484,6 +484,81 @@ describe("DocumentView", () => {
       await waitFor(() => expect(place()?.textContent).toContain("Edited since."));
       expect(units()).toBe(80);
       expect([...seen]).toEqual([80]);
+    });
+
+    it("reads again as far for a reader who has gone on while it was reading", async () => {
+      const { read } = readerOf(longDocument);
+      const view = (reader: PassageRead, block: string) => (
+        <DocumentView at={{ doc: DOC, block }} read={reader} onPlace={() => {}} />
+      );
+      const { rerender } = render(view(read, "p-12"));
+      await waitFor(() => expect(units()).toBe(40));
+      await comeNear("after");
+      await waitFor(() => expect(units()).toBe(80));
+      const saying = (text: string) =>
+        readerOf(
+          longDocument.map((u) => (u.ref.block === "p-13" ? unit("p-13", "paragraph", text) : u)),
+        ).read;
+      let arrive = () => {};
+      const first = saying("Edited once.");
+      const slow: PassageRead = async (request) => {
+        if (!request.cursor) await new Promise<void>((r) => (arrive = r));
+        return first(request);
+      };
+      rerender(view(slow, "p-12"));
+      rerender(view(slow, "p-13"));
+      await act(async () => arrive());
+      await waitFor(() => expect(place()?.textContent).toContain("Edited once."));
+      rerender(view(saying("Edited twice."), "p-13"));
+      await waitFor(() => expect(place()?.textContent).toContain("Edited twice."));
+      expect(units()).toBeGreaterThanOrEqual(80);
+    });
+
+    it("tells the host once of a text that arrives after the reader has gone on", async () => {
+      let arrive = () => {};
+      const { read } = readerOf(longDocument);
+      const slow: PassageRead = async (request) => {
+        await new Promise<void>((r) => (arrive = r));
+        return read(request);
+      };
+      const onRead = vi.fn();
+      const view = (reader: PassageRead, block: string) => (
+        <PassageAt at={{ doc: DOC, block }} read={reader} extent="document" onRead={onRead} />
+      );
+      const { rerender } = render(view(read, "p-12"));
+      await waitFor(() => expect(units()).toBe(40));
+      rerender(view(slow, "p-12"));
+      rerender(view(slow, "p-13"));
+      onRead.mockClear();
+      await act(async () => arrive());
+      expect(onRead).toHaveBeenCalledOnce();
+      rerender(view(slow, "p-13"));
+      expect(onRead).toHaveBeenCalledOnce();
+      expect(onRead.mock.calls[0][0].ref.block).toBe("p-13");
+    });
+
+    it("comes near the end by the box that scrolls the document", async () => {
+      const roots: unknown[] = [];
+      const Told = IntersectionObserver;
+      vi.stubGlobal(
+        "IntersectionObserver",
+        class extends Told {
+          constructor(tell: IntersectionObserverCallback, how?: IntersectionObserverInit) {
+            super(tell, how);
+            roots.push(how?.root);
+          }
+        },
+      );
+      const tall = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(4000);
+      onTestFinished(() => tall.mockRestore());
+      const { read } = readerOf(longDocument);
+      render(
+        <main style={{ overflowY: "auto" }}>
+          <Page open={{ doc: DOC, block: "p-12" }} read={read} />
+        </main>,
+      );
+      await waitFor(() => expect(roots.length).toBeGreaterThan(0));
+      expect(roots.every((root) => root === screen.getByRole("main"))).toBe(true);
     });
 
     it("shows the text it has when it cannot read again as far", async () => {

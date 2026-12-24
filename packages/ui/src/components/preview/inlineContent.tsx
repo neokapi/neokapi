@@ -56,7 +56,11 @@ export function InlineCodeChip({
 }): React.ReactElement {
   const characters = referenceCharacters(code.span);
   if (characters !== undefined) {
-    return <span data-inline-code={code.span.span_type}>{characters}</span>;
+    return (
+      <span data-inline-code={code.span.span_type} data-characters="true">
+        {characters}
+      </span>
+    );
   }
   const isBreak = isLineBreakCode(code.span);
   const pill = (

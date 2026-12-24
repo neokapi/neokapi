@@ -134,8 +134,9 @@ func (o InitOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Workspace: %s\n", o.Workspace)
 	}
 	if o.ClaimEmail != "" {
-		fmt.Fprintf(w, "A claim link has been sent to %s\n", o.ClaimEmail)
-	} else if o.ClaimURL != "" {
+		fmt.Fprintf(w, "The server was asked to send a claim link to %s\n", o.ClaimEmail)
+	}
+	if o.ClaimURL != "" {
 		fmt.Fprintf(w, "Claim URL: %s\n", o.ClaimURL)
 	}
 
@@ -143,10 +144,7 @@ func (o InitOutput) FormatText(w io.Writer) error {
 	if o.Server != "" {
 		fmt.Fprintln(w, "Next steps:")
 		fmt.Fprintln(w, "  1. Run: kapi push    (upload content to the server)")
-		if o.ClaimEmail != "" {
-			fmt.Fprintln(w, "  2. Check your email for the claim link to take ownership")
-			fmt.Fprintln(w, "  3. Invite translators from the web dashboard")
-		} else if o.ClaimURL != "" {
+		if o.ClaimURL != "" {
 			fmt.Fprintln(w, "  2. Open the claim URL to take ownership of the project")
 			fmt.Fprintln(w, "  3. Invite translators from the web dashboard")
 		} else {

@@ -139,10 +139,12 @@ A document that is counted or narrowed takes one more statement
 rows on either side of the place, so an answer reads no more rows than one of
 the whole document. The statement searches the text of the runs in the database.
 
-The framework's own functions judge two kinds of row first. `passage.Says` reads
-the forms of a text with a plural or a select. A rejection counts only for the
-wording it was made on, so the revision of each rejected translation is worked
-out again. A store without `ItemNarrower` gives no `counts`.
+The framework's own functions judge two kinds of row first, one row at a time.
+`passage.Says` reads a text with a plural or a select, which has several forms,
+and one with a character reference, whose characters the database does not know.
+A rejection counts only for the wording it was made on, so the revision of each
+rejected translation is worked out again. A store without `ItemNarrower` gives no
+`counts`.
 
 A translation is `stale` when the revision it was derived from is not the one its
 source has now. An approval of the same wording at the source's present revision

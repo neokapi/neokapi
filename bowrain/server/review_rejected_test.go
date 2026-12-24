@@ -167,6 +167,36 @@ func narrowsAsItSays(t *testing.T, s *Server, wsID, projID, doc, edition string)
 		Waiting: len(want[passage.StandingWaiting]), Rejected: len(want[passage.StandingRejected])}, whole.Counts)
 }
 
+// The filter finds what the page shows: words written with a character
+// reference, and a translation of codes alone, which waits as any other does.
+func TestReadPassage_FindsWhatThePageShows(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, _ := plansProject(t, s, wsID)
+	ref := func(data string) model.Run {
+		return model.Run{Ph: &model.PlaceholderRun{ID: "1", Type: "code:entity", Data: data}}
+	}
+	price := []model.Run{{Ph: &model.PlaceholderRun{ID: "1", Type: "jsx:var", Data: "{price}"}}}
+	cafe := model.NewRunsBlock("", []model.Run{model.TextR("Open at the caf"), ref("&eacute;"), model.TextR(",\nfrom 8"), ref("&nbsp;"), model.TextR("AM")})
+	only := model.NewRunsBlock("", price)
+	for name, b := range map[string]*model.Block{"cafe": cafe, "only": only} {
+		b.ID, b.Name, b.Translatable = name, name, true
+	}
+	cafe.SetTargetRuns("fr", []model.Run{model.TextR("Ouvert d"), ref("&egrave;"), model.TextR("s 8"), ref("&#160;"), model.TextR("h")})
+	only.SetTargetRuns("fr", price)
+	const doc = "docs/cafe.md"
+	require.NoError(t, s.ContentStore.StoreItem(t.Context(), projID, "main", &platstore.Item{Name: doc, Format: "markdown"}))
+	require.NoError(t, s.ContentStore.StoreBlocksForItem(t.Context(), projID, "main", doc, []*model.Block{cafe, only}))
+
+	narrowsAsItSays(t, s, wsID, projID, doc, "fr")
+	for words, want := range map[string]int{
+		"CAF\u00c9, from 8 AM": 1, "d\u00e8s 8 h": 1, "caf,": 0, "eacute": 0, "price": 0,
+	} {
+		p := readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf(doc, "", "fr"), Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}, Only: &passage.Only{Text: words}})
+		assert.Len(t, p.Units, want, words)
+		assert.Equal(t, &passage.Counts{All: want, Waiting: want}, p.Counts, words)
+	}
+}
+
 func TestDecisionTitle(t *testing.T) {
 	const at = "2026-12-24T10:00:00Z"
 	for want, d := range map[string]venue.UnitDecision{

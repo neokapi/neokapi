@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -54,6 +55,17 @@ func (s *Server) HandleListRoleTemplates(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
+// permissionsNamed reads the permissions a request names. A name that is none is
+// a 400 that says which, and it returns errAnswered.
+func permissionsNamed(c *echo.Context, names []string) (platauth.Permission, error) {
+	perms, err := platauth.ParsePermissions(names)
+	if err != nil {
+		_ = c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return 0, errAnswered
+	}
+	return perms, nil
+}
+
 // HandleCreateRoleTemplate creates a custom role template. Admin/owner only.
 func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 	if err := s.requireRole(c, platauth.RoleAdmin, platauth.RoleOwner); err != nil {
@@ -72,7 +84,10 @@ func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 	}
 
 	workspaceID, _ := c.Get("workspace_id").(string)
-	perms := platauth.ParsePermissions(req.Permissions)
+	perms, err := permissionsNamed(c, req.Permissions)
+	if err != nil {
+		return err
+	}
 	if err := s.requireGrantWithinCaller(c, "", platauth.ResolvedPermission{Permissions: perms}); err != nil {
 		return err
 	}
@@ -96,7 +111,7 @@ func (s *Server) HandleCreateRoleTemplate(c *echo.Context) error {
 		Data:         map[string]string{"name": rt.Name},
 		After:        map[string]string{"permissions": rt.Permissions.String()},
 	})
-	err := s.AuthStore.CreateRoleTemplate(ctx, rt)
+	err = s.AuthStore.CreateRoleTemplate(ctx, rt)
 	audit.done(err)
 	if err != nil {
 		return serverErr(c, err)
@@ -121,43 +136,49 @@ func (s *Server) HandleUpdateRoleTemplate(c *echo.Context) error {
 	workspaceID, _ := c.Get("workspace_id").(string)
 	roleID := c.Param("rid")
 
-	ctx := c.Request().Context()
-	rt, err := s.AuthStore.GetRoleTemplate(ctx, workspaceID, roleID)
+	perms, err := permissionsNamed(c, req.Permissions)
 	if err != nil {
-		return notFoundOr(c, err, "role template")
+		return err
 	}
-	beforePerms := rt.Permissions.String()
-
-	if req.Name != "" {
-		rt.Name = req.Name
+	reach, err := s.callerGrantsIn(c)
+	if err != nil {
+		return err
 	}
-	if req.DisplayName != "" {
-		rt.DisplayName = req.DisplayName
-	}
-	if req.Description != "" {
-		rt.Description = req.Description
-	}
-	if len(req.Permissions) > 0 {
-		perms := platauth.ParsePermissions(req.Permissions)
-		if err := s.requireGrantWithinCaller(c, "", platauth.ResolvedPermission{Permissions: perms}); err != nil {
-			return err
-		}
-		rt.Permissions = perms
-	}
-	rt.Position = req.Position
-
-	ctx, audit := s.stageAudit(ctx, c, auditEvent{
+	// The change fills these in from the locked row, before the audit entry is
+	// written with it.
+	data, before, after := map[string]string{}, map[string]string{}, map[string]string{}
+	ctx, audit := s.stageAudit(c.Request().Context(), c, auditEvent{
 		Type:         platev.EventRoleTemplateUpdated,
 		ResourceType: "role_template",
-		ResourceID:   rt.ID,
-		Data:         map[string]string{"name": rt.Name},
-		Before:       map[string]string{"permissions": beforePerms},
-		After:        map[string]string{"permissions": rt.Permissions.String()},
+		ResourceID:   roleID,
+		Data:         data,
+		Before:       before,
+		After:        after,
 	})
-	err = s.AuthStore.UpdateRoleTemplate(ctx, rt)
+	rt, err := s.AuthStore.UpdateRoleTemplate(ctx, workspaceID, roleID, func(rt *platauth.RoleTemplate, projects []string) error {
+		before["permissions"] = rt.Permissions.String()
+		rt.Name = cmp.Or(req.Name, rt.Name)
+		rt.DisplayName = cmp.Or(req.DisplayName, rt.DisplayName)
+		rt.Description = cmp.Or(req.Description, rt.Description)
+		rt.Position = req.Position
+		if len(req.Permissions) > 0 && perms != rt.Permissions {
+			if err := reach.judgeRole(rt.Permissions, perms, projects); err != nil {
+				return err
+			}
+			rt.Permissions = perms
+		}
+		data["name"], after["permissions"] = rt.Name, rt.Permissions.String()
+		return nil
+	})
 	audit.done(err)
+	if beyond, ok := errors.AsType[*roleBeyond](err); ok {
+		return s.refuseChange(c, beyond.sentence)
+	}
+	if _, ok := errors.AsType[*beyondCaller](err); ok {
+		return s.refuseGrant(c, err)
+	}
 	if err != nil {
-		return serverErr(c, err)
+		return notFoundOr(c, err, "role template")
 	}
 	return c.JSON(http.StatusOK, rt)
 }

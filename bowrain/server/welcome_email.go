@@ -6,6 +6,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/applink"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/mailer"
 )
@@ -34,16 +35,20 @@ func (s *Server) greetNewAccount(c *echo.Context, userID string, w *platauth.Wor
 	if s.Mailer == nil || s.AuthStore == nil {
 		return
 	}
-	link := requestBaseURL(c) + "/" + w.Slug
+	origin := s.mailOrigin(c)
 	s.goContained(context.WithoutCancel(c.Request().Context()), "welcome email", func(ctx context.Context) {
-		s.sendWelcomeEmail(ctx, userID, w.Name, link)
+		s.sendWelcomeEmail(ctx, userID, w, origin)
 	})
 }
 
 // sendWelcomeEmail renders and sends the greeting in the new member's own
 // locale. Every failure is logged and swallowed: nothing downstream of a
 // completed onboarding depends on the mail arriving.
-func (s *Server) sendWelcomeEmail(ctx context.Context, userID, workspaceName, workspaceURL string) {
+func (s *Server) sendWelcomeEmail(ctx context.Context, userID string, w *platauth.Workspace, origin mailOrigin) {
+	link := origin.linkFor(ctx, "welcome email", applink.Workspace(w.Slug), "user_id", userID)
+	if link == "" {
+		return
+	}
 	u, err := s.AuthStore.GetUser(ctx, userID)
 	if err != nil || u == nil || u.Email == "" {
 		slog.WarnContext(ctx, "welcome email: no address for the new account; it goes ungreeted",
@@ -51,8 +56,8 @@ func (s *Server) sendWelcomeEmail(ctx context.Context, userID, workspaceName, wo
 		return
 	}
 	data := mailer.WelcomeData{
-		WorkspaceName: workspaceName,
-		WorkspaceURL:  workspaceURL,
+		WorkspaceName: w.Name,
+		WorkspaceURL:  link,
 	}
 	if err := s.Mailer.SendWelcome(ctx, u.Email, u.Locale, data); err != nil {
 		slog.WarnContext(ctx, "welcome email failed", "user_id", userID, "error", err)

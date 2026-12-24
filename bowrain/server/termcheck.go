@@ -10,12 +10,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	coretools "github.com/neokapi/neokapi/core/tools"
 	"github.com/neokapi/neokapi/terms"
@@ -70,9 +72,9 @@ type termGate struct {
 	srcLoc  model.LocaleID
 	tb      terms.Terminology // in-memory snapshot; nil = the workspace holds no terms
 	termsFP string            // digest of the snapshot, for the gate fingerprint
-	// concepts is what tb indexes, and governs caches per target locale
-	// whether any of them answers for it. mandated caches the rules a
-	// translation must render (mandatedRules).
+	// concepts is what tb indexes. Other gates read the same ones, so nothing
+	// changes them. governs caches per target locale whether any of them answers
+	// for it, and mandated the rules a translation must render (mandatedRules).
 	concepts []termtypes.Concept
 	governs  map[model.LocaleID]bool
 	mandated map[model.LocaleID][]coreprofile.TermRule
@@ -111,20 +113,15 @@ func (g *termGate) declaredFor(loc model.LocaleID) []coreprofile.TermRule {
 }
 
 // newTermGate builds a gate around an already-resolved terms snapshot, which
-// may be absent. termsFP digests the snapshot so the gate can name the
-// governance a stored verdict was computed under.
-func newTermGate(ctx context.Context, srcLoc model.LocaleID, tb terms.Terminology, termsFP string) (*termGate, error) {
-	g := &termGate{srcLoc: srcLoc, tb: tb, termsFP: termsFP,
+// may hold nothing. Its digest lets the gate name the governance a stored
+// verdict was computed under.
+func newTermGate(srcLoc model.LocaleID, snap termSnapshot) *termGate {
+	g := &termGate{srcLoc: srcLoc, termsFP: snap.fp,
 		governs: map[model.LocaleID]bool{}, mandated: map[model.LocaleID][]coreprofile.TermRule{}}
-	if tb == nil {
-		return g, nil
+	if snap.terms != nil {
+		g.tb, g.concepts = snap.terms, snap.terms.Shared()
 	}
-	concepts, err := tb.Concepts(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("read the terms: %w", err)
-	}
-	g.concepts = concepts
-	return g, nil
+	return g
 }
 
 // shipGateAlgorithm names the revision of the per-block ship-gate predicate.
@@ -369,8 +366,7 @@ func (s *Server) resolveTermGate(ctx context.Context, proj *store.Project, strea
 	// per-block LookupAll calls never touch the database. A server with no terms
 	// store, one that holds none, and a project in no workspace leave the
 	// snapshot nil.
-	var snap terms.Terminology
-	var snapFP string
+	var snap termSnapshot
 	if wsID != "" {
 		tb, err := s.projectTermsByID(ctx, wsID, proj.ID)
 		switch {
@@ -378,7 +374,7 @@ func (s *Server) resolveTermGate(ctx context.Context, proj *store.Project, strea
 		case err != nil:
 			return nil, fmt.Errorf("%w: %w", errRulesUnread, err)
 		case tb != nil:
-			if snap, snapFP, err = s.termSnapshots.snapshot(ctx, termSnapshotKey(wsID, proj.ID), tb); err != nil {
+			if snap, err = s.termSnapshots.snapshot(ctx, termSnapshotKey(wsID, proj.ID), tb); err != nil {
 				return nil, fmt.Errorf("%w: %w", errRulesUnread, err)
 			}
 		}
@@ -387,14 +383,12 @@ func (s *Server) resolveTermGate(ctx context.Context, proj *store.Project, strea
 	// The term rules the recipe declares, carried by the push that applied them.
 	declared := store.RecipeTermRulesOf(proj)
 
-	if snap == nil && s.VoiceStore == nil && declared.Empty() {
+	if snap.terms == nil && s.VoiceStore == nil && declared.Empty() {
 		return nil, nil
 	}
-	gate, err := newTermGate(ctx, proj.DefaultSourceLanguage, snap, snapFP)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errRulesUnread, err)
-	}
+	gate := newTermGate(proj.DefaultSourceLanguage, snap)
 	if s.VoiceStore != nil {
+		var err error
 		words := func(loc model.LocaleID) []coreprofile.TermRule { return terms.SourceWordRules(gate.concepts, loc) }
 		if gate.voices, err = s.readGateVoices(ctx, proj, stream, wsID, locales, words); err != nil {
 			return nil, fmt.Errorf("%w: %w", errRulesUnread, err)
@@ -405,22 +399,22 @@ func (s *Server) resolveTermGate(ctx context.Context, proj *store.Project, strea
 
 // readTermSnapshot reads every concept from a workspace terms and indexes them
 // in a fresh in-memory terms, so the ship/compliant pass can run LookupAll per
-// block offline. Returns nil for an empty terms. Relations are not copied: the
-// shared predicate does not follow USE_INSTEAD / REPLACED_BY redirection, matching
-// the review loop's primitive check.
+// block offline. A store with no terms has no snapshot. Relations are not
+// copied: the shared predicate does not follow USE_INSTEAD / REPLACED_BY
+// redirection, matching the review loop's primitive check.
 //
-// The second return is a digest of exactly what was indexed, the concepts as
+// The digest is of exactly what was indexed, the concepts as
 // the snapshot holds them, not as the store spells them, so a gate fingerprint
 // changes if and only if the governance the predicate actually applies changed.
 // A concept dropped by AddConcept is therefore absent from both the snapshot and
 // the digest, which is the honest pairing: verdicts are counted as computed.
-func readTermSnapshot(ctx context.Context, tb terms.Store) (terms.Terminology, string, error) {
+func readTermSnapshot(ctx context.Context, tb terms.Store) (termSnapshot, error) {
 	concepts, err := tb.Concepts(ctx)
 	if err != nil {
-		return nil, "", err
+		return termSnapshot{}, err
 	}
 	if len(concepts) == 0 {
-		return nil, "", nil
+		return termSnapshot{}, nil
 	}
 	mem := terms.NewInMemoryStore()
 	h := sha256.New()
@@ -451,7 +445,7 @@ func readTermSnapshot(ctx context.Context, tb terms.Store) (terms.Terminology, s
 		}
 		h.Write([]byte{'\n'})
 	}
-	return mem, hex.EncodeToString(h.Sum(nil)), nil
+	return termSnapshot{terms: mem, fp: hex.EncodeToString(h.Sum(nil))}, nil
 }
 
 // revisionedTerms is a terms store that names the revision of what it holds
@@ -461,9 +455,35 @@ type revisionedTerms interface {
 	Revision(ctx context.Context) (string, error)
 }
 
-// termSnapshotCache keeps each workspace's terms snapshot under the revision
+const (
+	// maxKeptTerms is how many bytes of terms a server keeps in all.
+	maxKeptTerms = 64 << 20
+	// maxKeptTermsOf is how many of them one project may take. The terms of a
+	// larger one are read for each check.
+	maxKeptTermsOf = maxKeptTerms / 2
+	// keptTermsFor is how long the terms of a project nobody checks stay.
+	keptTermsFor = 10 * time.Minute
+)
+
+// termSnapshot is the terms of one project, read at revision, and their digest.
+// Checks share it, so nothing changes it. terms is nil where there are none.
+type termSnapshot struct {
+	revision string
+	terms    *terms.InMemoryStore
+	fp       string
+}
+
+// size is about how many bytes the snapshot takes.
+func (s termSnapshot) size() int {
+	if s.terms == nil {
+		return 0
+	}
+	return s.terms.Size()
+}
+
+// termSnapshotCache keeps each project's terms snapshot under the revision
 // of the terms it was read at, so the checks that resolve the term gate (a
-// commit, the ship and review passes) read a workspace's whole terms once per
+// commit, the ship and review passes) read a project's whole terms once per
 // revision rather than once per call. A store that names no revision, or
 // names none yet, is read every time.
 //
@@ -472,58 +492,68 @@ type revisionedTerms interface {
 // leaves a snapshot that already holds it under the revision before it, which
 // the next call reads past. Every replica of the server checks the revision
 // on every call, so a write through another one is seen at the next call.
+// Checks that ask for the same revision at the same time wait for one read.
 //
-// It keeps at most termSnapshotWorkspaces snapshots, dropping the least
-// recently used, and drops a snapshot whose revision reads empty or fails.
+// What it keeps is bounded in bytes (maxKeptTerms), and so is the share of one
+// project. A project with more terms than that is read on every call, which the
+// log says once. A snapshot whose revision reads empty or fails is dropped.
 type termSnapshotCache struct {
-	mu   sync.Mutex
-	byWS map[snapshotKey]termSnapshot
-	// clock orders the snapshots by their last use.
-	clock uint64
+	kept  kept[snapshotKey, termSnapshot]
+	reads sharedReads[termSnapshot]
+
+	mu sync.Mutex
+	// large are the projects whose terms were over their share when they were
+	// last read.
+	large map[snapshotKey]bool
 }
 
-// termSnapshotWorkspaces is the most workspaces whose terms a server keeps a
-// snapshot of. A workspace past it reads its terms again on its next call.
-const termSnapshotWorkspaces = 32
-
-// termSnapshot is one workspace's snapshot and its digest, read at revision.
-type termSnapshot struct {
-	revision string
-	snap     terms.Terminology
-	fp       string
-	used     uint64
-}
-
-// snapshot returns the snapshot of tb, the terms of workspace wsID, and its
-// digest: the one kept for the revision tb holds now, else a fresh read,
-// kept when it read cleanly. Terms that cannot be read are an error.
-func (c *termSnapshotCache) snapshot(ctx context.Context, key snapshotKey, tb terms.Store) (terms.Terminology, string, error) {
+// snapshot returns the snapshot of tb, the terms of project key: the one kept
+// for the revision tb holds now, else a fresh read, kept when it read cleanly.
+// Terms that cannot be read are an error.
+func (c *termSnapshotCache) snapshot(ctx context.Context, key snapshotKey, tb terms.Store) (termSnapshot, error) {
 	rt, ok := tb.(revisionedTerms)
 	if !ok {
 		return readTermSnapshot(ctx, tb)
 	}
 	rev, err := rt.Revision(ctx)
 	if err != nil || rev == "" {
-		c.drop(key)
+		c.kept.drop(key)
 		return readTermSnapshot(ctx, tb)
 	}
+	if held, ok := c.kept.of(key); ok && held.revision == rev {
+		return held, nil
+	}
+	snap, _, err := c.reads.do(ctx, partjoin.NUL(key.workspace, key.project, rev), func(ctx context.Context) (termSnapshot, error) {
+		snap, err := readTermSnapshot(ctx, tb)
+		if err != nil {
+			c.kept.drop(key)
+			return termSnapshot{}, err
+		}
+		snap.revision = rev
+		c.keep(ctx, key, snap)
+		return snap, nil
+	})
+	return snap, err
+}
+
+// keep keeps snap as the project's, and says so once when it is too large.
+func (c *termSnapshotCache) keep(ctx context.Context, key snapshotKey, snap termSnapshot) {
+	size := snap.size()
+	fits := c.kept.keepWithin(keptLimits{all: maxKeptTerms, one: maxKeptTermsOf, unused: keptTermsFor}, key, snap, size)
 	c.mu.Lock()
-	kept, ok := c.byWS[key]
-	if ok && kept.revision == rev {
-		c.clock++
-		kept.used = c.clock
-		c.byWS[key] = kept
-		c.mu.Unlock()
-		return kept.snap, kept.fp, nil
+	defer c.mu.Unlock()
+	if fits {
+		delete(c.large, key)
+		return
 	}
-	c.mu.Unlock()
-	snap, fp, err := readTermSnapshot(ctx, tb)
-	if err != nil {
-		c.drop(key)
-		return nil, "", err
+	if !c.large[key] {
+		slog.WarnContext(ctx, "termcheck: the terms of a project are too large to keep; each check reads them again",
+			"workspace", key.workspace, "project", key.project, "bytes", size, "limit", maxKeptTermsOf)
 	}
-	c.keep(key, termSnapshot{revision: rev, snap: snap, fp: fp})
-	return snap, fp, nil
+	if c.large == nil {
+		c.large = map[snapshotKey]bool{}
+	}
+	c.large[key] = true
 }
 
 // termSnapshotKey is the key a project's terms snapshot is kept under. The
@@ -535,33 +565,3 @@ func termSnapshotKey(wsID, projectID string) snapshotKey {
 
 // snapshotKey is a terms snapshot's key: the workspace and the project.
 type snapshotKey struct{ workspace, project string }
-
-// keep keeps s as workspace wsID's snapshot, dropping the snapshot used least
-// recently when the cache is full.
-func (c *termSnapshotCache) keep(key snapshotKey, s termSnapshot) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.byWS == nil {
-		c.byWS = map[snapshotKey]termSnapshot{}
-	}
-	if _, held := c.byWS[key]; !held && len(c.byWS) >= termSnapshotWorkspaces {
-		var oldest snapshotKey
-		found := false
-		for ws, kept := range c.byWS {
-			if !found || kept.used < c.byWS[oldest].used {
-				oldest, found = ws, true
-			}
-		}
-		delete(c.byWS, oldest)
-	}
-	c.clock++
-	s.used = c.clock
-	c.byWS[key] = s
-}
-
-// drop forgets workspace key's snapshot.
-func (c *termSnapshotCache) drop(key snapshotKey) {
-	c.mu.Lock()
-	delete(c.byWS, key)
-	c.mu.Unlock()
-}

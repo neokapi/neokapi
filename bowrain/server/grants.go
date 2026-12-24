@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -92,15 +93,30 @@ func (g *granter) judgeBy(give platauth.ResolvedPermission, within func(give, ha
 // It returns errAnswered once it has written a response, a 503 for a read that
 // failed among them.
 func (s *Server) callerGrants(c *echo.Context, projectID string) (*granter, error) {
-	own, err := s.callerGrantsOn(c, projectID)
+	reach, err := s.callerGrantsIn(c)
 	if err != nil {
 		return nil, err
 	}
-	return own[projectID], nil
+	own, err := reach.on(projectID)
+	if err != nil {
+		return nil, permissionsUnavailable(c, err)
+	}
+	return own, nil
 }
 
-// callerGrantsOn is callerGrants for several projects, in one set of reads.
-func (s *Server) callerGrantsOn(c *echo.Context, projectIDs ...string) (map[string]*granter, error) {
+// callerStands is callerGrants for every project of the workspace.
+type callerStands struct {
+	// on is what the caller holds on a project. It reads nothing.
+	on func(projectID string) (*granter, error)
+	// all reports that they hold everything on each of them.
+	all bool
+	// denied are the projects a deny rule takes something from them on.
+	denied []string
+}
+
+// callerGrantsIn is callerGrants for every project of the workspace, in one set
+// of reads.
+func (s *Server) callerGrantsIn(c *echo.Context) (*callerStands, error) {
 	workspace, err := s.callerWorkspace(c)
 	if err != nil {
 		return nil, err
@@ -124,8 +140,7 @@ func (s *Server) callerGrantsOn(c *echo.Context, projectIDs ...string) (map[stri
 			return nil, permissionsUnavailable(c, fmt.Errorf("read deny rules: %w", err))
 		}
 	}
-	out := make(map[string]*granter, len(projectIDs))
-	for _, id := range projectIDs {
+	on := func(id string) (*granter, error) {
 		g := &granter{project: id}
 		if id == "" || administers {
 			g.held = append(g.held, platauth.ResolvedPermission{
@@ -136,7 +151,7 @@ func (s *Server) callerGrantsOn(c *echo.Context, projectIDs ...string) (map[stri
 		if id != "" {
 			p, err := at(id)
 			if principal.Unresolved(err) {
-				return nil, permissionsUnavailable(c, err)
+				return nil, err
 			}
 			if err == nil {
 				g.held = append(g.held, platauth.ResolvedPermission{
@@ -144,9 +159,45 @@ func (s *Server) callerGrantsOn(c *echo.Context, projectIDs ...string) (map[stri
 				})
 			}
 		}
-		out[id] = g
+		return g, nil
 	}
-	return out, nil
+	own, err := on("")
+	if err != nil {
+		return nil, permissionsUnavailable(c, err)
+	}
+	return &callerStands{
+		on: on, all: administers && len(denied) == 0 && own.holdsAll(), denied: slices.Collect(maps.Keys(denied)),
+	}, nil
+}
+
+// roleBeyond refuses a change to a role template that gives, before or after
+// it, what the caller does not hold.
+type roleBeyond struct{ sentence string }
+
+func (e *roleBeyond) Error() string { return e.sentence }
+
+// judgeRole judges a change of what a role template gives. The caller holds in
+// the workspace what it gives now and what it will give, and on each of the
+// projects that use it as well. It returns a *roleBeyond, or a *beyondCaller for
+// permissions that only the new ones hold.
+func (r *callerStands) judgeRole(present, next platauth.Permission, projects []string) error {
+	for _, id := range append([]string{""}, projects...) {
+		own, err := r.on(id)
+		if err != nil {
+			return fmt.Errorf("resolve what the caller holds: %w", err)
+		}
+		if own.judge(platauth.ResolvedPermission{Permissions: present}) != nil {
+			return &roleBeyond{"this role holds more than you do, so you cannot change its permissions"}
+		}
+		err = own.judge(platauth.ResolvedPermission{Permissions: next})
+		if err != nil && id != "" {
+			return &roleBeyond{"this role is used in a project where you hold less than that, so you cannot give it these permissions"}
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // requireGrantWithinCaller refuses a grant on a project, or on the workspace
@@ -205,28 +256,80 @@ func (e *standingBeyond) Error() string {
 	return "what the person has afterwards reaches beyond the caller's own"
 }
 
-// standingWithin judges what the people users have on the projects of own once
-// something was taken from them (auth.StandingJudge). It is nil, which judges
-// nothing, for a caller who holds everything there. A grant that is left and
-// does not parse counts as everything.
-func (s *Server) standingWithin(c *echo.Context, own map[string]*granter, users ...string) auth.StandingJudge {
-	projects := make([]string, 0, len(own))
-	for id, g := range own {
-		if !g.holdsAll() {
-			projects = append(projects, id)
+// taking is where a change takes something from people, a grant or a deny rule,
+// and what the caller holds there.
+type taking struct {
+	caller *callerStands
+	// projects are the projects it is taken on. everywhere is set for a deny
+	// rule on the whole workspace: a person is then judged by their workspace
+	// role, and on every project of the workspace where they were given
+	// something or the caller is denied something.
+	projects   []string
+	everywhere bool
+}
+
+// from adds the projects a deny rule reaches.
+func (t *taking) from(r *platauth.DenyRule) {
+	if r.ProjectID == "" {
+		t.everywhere = true
+	} else {
+		t.projects = append(t.projects, r.ProjectID)
+	}
+}
+
+// of are the projects a person is judged on, "" for their workspace role.
+func (t *taking) of(ctx context.Context, after auth.AuthStore, workspaceID, userID string) ([]string, error) {
+	if !t.everywhere {
+		return t.projects, nil
+	}
+	grants, err := after.ListProjectGrants(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	on := slices.Concat([]string{""}, t.projects, t.caller.denied)
+	for id, g := range grants {
+		if g.WorkspaceID == workspaceID {
+			on = append(on, id)
 		}
 	}
-	if len(projects) == 0 {
+	slices.Sort(on)
+	return slices.Compact(on), nil
+}
+
+// standingWithin judges what the people users have once something was taken from
+// them (auth.StandingJudge). It is nil, which judges nothing, for a caller who
+// holds everything in the workspace. A grant that is left and does not parse
+// counts as everything.
+func (s *Server) standingWithin(c *echo.Context, t *taking, users ...string) auth.StandingJudge {
+	return s.standingWithinOf(c, t, func(context.Context, auth.AuthStore) ([]string, error) { return users, nil })
+}
+
+// standingWithinOf is standingWithin for people the store names once the change
+// is made.
+func (s *Server) standingWithinOf(c *echo.Context, t *taking, who func(ctx context.Context, after auth.AuthStore) ([]string, error)) auth.StandingJudge {
+	if t.caller.all {
 		return nil
 	}
 	workspaceID, _ := c.Get("workspace_id").(string)
 	return func(ctx context.Context, after auth.AuthStore) error {
+		users, err := who(ctx, after)
+		if err != nil {
+			return fmt.Errorf("read whom the change concerns: %w", err)
+		}
 		for _, user := range users {
 			at, err := (&principal.Resolver{Store: after}).InWorkspace(ctx, principal.Request{UserID: user, WorkspaceID: workspaceID})
 			if err != nil {
 				return fmt.Errorf("resolve what is left: %w", err)
 			}
+			projects, err := t.of(ctx, after, workspaceID, user)
+			if err != nil {
+				return fmt.Errorf("resolve what is left: %w", err)
+			}
 			for _, id := range projects {
+				own, err := t.caller.on(id)
+				if err != nil {
+					return fmt.Errorf("resolve what the caller holds: %w", err)
+				}
 				p, err := at(id)
 				holds := platauth.ResolvedPermission{Permissions: p.Project, Languages: p.Languages, Coordinates: p.Coordinates}
 				if _, damaged := errors.AsType[*platauth.ScopeUnreadableError](err); damaged {
@@ -236,7 +339,7 @@ func (s *Server) standingWithin(c *echo.Context, own map[string]*granter, users 
 				} else if err != nil {
 					return fmt.Errorf("resolve what is left: %w", err)
 				}
-				if own[id].judgeAlone(holds) != nil {
+				if own.judgeAlone(holds) != nil {
 					_, err := after.ResolveProjectPermissions(ctx, id, user)
 					return &standingBeyond{byGroup: !errors.Is(err, sql.ErrNoRows)}
 				}
@@ -261,24 +364,23 @@ func (s *Server) refuseStanding(c *echo.Context, err *standingBeyond, without st
 // named, is judged on its own project. A binding whose role is gone gives
 // nothing. One whose scope does not parse is judged as everything, so whoever
 // holds the whole workspace can take it away. A bindingID the group does not
-// have is a 404. It returns what the caller holds on those projects.
+// have is a 404. It returns where the change takes something.
 //
 // A deny rule on the group takes something from its members, and ends for a
-// person who leaves it. Its projects are among those returned, "" for a rule on
-// the whole workspace, so that what is left to the person is judged there too.
-func (s *Server) requireGroupWithinCaller(c *echo.Context, groupID, bindingID string) (map[string]*granter, error) {
+// person who leaves it, so what is left to the person counts there too.
+func (s *Server) requireGroupWithinCaller(c *echo.Context, groupID, bindingID string) (*taking, error) {
 	ctx := c.Request().Context()
 	const refusal = "the team holds more than you do in one of its projects, so you cannot change it"
 	bindings, err := s.AuthStore.ListGroupRoleBindings(ctx, groupID)
 	if _, damaged := errors.AsType[*platauth.ScopeUnreadableError](err); damaged {
-		own, err := s.callerGrants(c, "")
+		reach, err := s.callerGrantsIn(c)
 		if err != nil {
 			return nil, err
 		}
-		if own.judge(platauth.ResolvedPermission{Permissions: platauth.PermAll}) != nil {
+		if !reach.all {
 			return nil, s.refuseChange(c, refusal)
 		}
-		return nil, nil
+		return &taking{caller: reach}, nil
 	}
 	if err != nil {
 		return nil, serverErr(c, fmt.Errorf("read the group's bindings: %w", err))
@@ -290,10 +392,11 @@ func (s *Server) requireGroupWithinCaller(c *echo.Context, groupID, bindingID st
 			return nil, errAnswered
 		}
 	}
-	projects := make([]string, len(bindings))
-	for i, b := range bindings {
-		projects[i] = b.ProjectID
+	reach, err := s.callerGrantsIn(c)
+	if err != nil {
+		return nil, err
 	}
+	t := &taking{caller: reach}
 	if bindingID == "" {
 		workspaceID, _ := c.Get("workspace_id").(string)
 		rules, err := s.AuthStore.ListDenyRules(ctx, workspaceID)
@@ -302,15 +405,16 @@ func (s *Server) requireGroupWithinCaller(c *echo.Context, groupID, bindingID st
 		}
 		for _, r := range rules {
 			if r.SubjectType == platauth.DenySubjectGroup && r.SubjectID == groupID {
-				projects = append(projects, r.ProjectID)
+				t.from(r)
 			}
 		}
 	}
-	own, err := s.callerGrantsOn(c, projects...)
-	if err != nil {
-		return nil, err
-	}
 	for _, b := range bindings {
+		t.projects = append(t.projects, b.ProjectID)
+		own, err := reach.on(b.ProjectID)
+		if err != nil {
+			return nil, permissionsUnavailable(c, err)
+		}
 		role, err := s.AuthStore.GetRoleTemplate(ctx, b.WorkspaceID, b.RoleID)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
@@ -318,13 +422,13 @@ func (s *Server) requireGroupWithinCaller(c *echo.Context, groupID, bindingID st
 		if err != nil {
 			return nil, serverErr(c, fmt.Errorf("read role %s: %w", b.RoleID, err))
 		}
-		if own[b.ProjectID].judge(platauth.ResolvedPermission{
+		if own.judge(platauth.ResolvedPermission{
 			Permissions: role.Permissions, Languages: b.Languages, Coordinates: platauth.CoordinateReach{b.Coordinates},
 		}) != nil {
 			return nil, s.refuseChange(c, refusal)
 		}
 	}
-	return own, nil
+	return t, nil
 }
 
 // namedLanguages and namedRegions name what the caller may choose from. They

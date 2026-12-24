@@ -103,6 +103,27 @@ func TestReadOnlyAcrossACode(t *testing.T) {
 	}
 }
 
+// A reader types what the page shows, which is not how the file writes it.
+func TestReadOnlyTheWordsOnThePage(t *testing.T) {
+	r := checkout(t, map[string]string{
+		"cafe.md":  "The caf&eacute; is open\nfrom 8&nbsp;AM to 6\u202fPM.\n\nTea &amp; Donau&shy;wellen.\n",
+		"cafe.vtt": "WEBVTT\n\n00:01.000 --> 00:02.000\nAt the caf&eacute;&nbsp;now\n",
+		"cafe.arb": `{"@@locale": "en", "cups": "{n, plural, one{one cup} other{{n} cups at the caf\u00e9}} today"}`,
+	})
+	for _, tt := range []struct {
+		doc, text string
+		want      int
+	}{
+		{"cafe.md", "CAF\u00c9 is", 1}, {"cafe.md", "open from 8 AM", 1}, {"cafe.md", "8\u00a0am TO  6 pm", 1},
+		{"cafe.md", "tea & donauwellen", 1}, {"cafe.md", "caf is", 0}, {"cafe.md", "eacute", 0}, {"cafe.md", "8AM", 0},
+		{"cafe.md", "\u00ad", 2}, {"cafe.vtt", "caf\u00e9 now", 1}, {"cafe.arb", "caf\u00e9 today", 1}, {"cafe.arb", "one cup today", 1},
+	} {
+		p, err := r.Read(t.Context(), passage.Request{Ref: passage.At(tt.doc, "", model.EditionKey{}), Extent: passage.ExtentDocument, Only: &passage.Only{Text: tt.text}})
+		require.NoError(t, err)
+		assert.Len(t, p.Units, tt.want, "%q in %s", tt.text, tt.doc)
+	}
+}
+
 // Pages of a narrowed document join up to all it was narrowed to.
 func TestReadOnlyInPages(t *testing.T) {
 	var md strings.Builder

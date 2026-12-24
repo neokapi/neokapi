@@ -157,7 +157,11 @@ type AuthStore interface {
 	CreateRoleTemplate(ctx context.Context, rt *platauth.RoleTemplate) error
 	GetRoleTemplate(ctx context.Context, workspaceID, roleID string) (*platauth.RoleTemplate, error)
 	ListRoleTemplates(ctx context.Context, workspaceID string) ([]*platauth.RoleTemplate, error)
-	UpdateRoleTemplate(ctx context.Context, rt *platauth.RoleTemplate) error
+	// UpdateRoleTemplate changes a role template and returns it. change gets the
+	// template as it is, locked in the transaction that writes it, with the
+	// projects where a membership or a group's binding names it, and edits it in
+	// place. An error of change is returned with nothing changed.
+	UpdateRoleTemplate(ctx context.Context, workspaceID, roleID string, change func(rt *platauth.RoleTemplate, projects []string) error) (*platauth.RoleTemplate, error)
 	// DeleteRoleTemplate deletes a custom role that nothing uses. A role that a
 	// project membership or a group's binding names is a *RoleInUseError. The
 	// ones on a project in gone do not count: a deleted project leaves them
@@ -192,7 +196,9 @@ type AuthStore interface {
 	// DeleteGroup, RemoveGroupMember and RemoveGroupRoleBinding take a judge of
 	// what the group's members hold once the change is made.
 	DeleteGroup(ctx context.Context, workspaceID, groupID string, after StandingJudge) error
-	AddGroupMember(ctx context.Context, groupID, userID string) error
+	// AddGroupMember binds the person to the group's deny rules. When it has
+	// any, their workspace role is among may, as for CreateDenyRule.
+	AddGroupMember(ctx context.Context, groupID, userID string, may []platauth.Role) error
 	RemoveGroupMember(ctx context.Context, groupID, userID string, after StandingJudge) error
 	ListGroupMembers(ctx context.Context, groupID string) ([]string, error)
 	AddGroupRoleBinding(ctx context.Context, b *platauth.GroupRoleBinding) error
@@ -200,9 +206,14 @@ type AuthStore interface {
 	RemoveGroupRoleBinding(ctx context.Context, workspaceID, bindingID string, after StandingJudge) error
 
 	// Deny rules (negative permissions)
-	CreateDenyRule(ctx context.Context, r *platauth.DenyRule) error
+	// CreateDenyRule binds only people whose workspace role is among may. It is
+	// ErrOwnerOnly when the rule binds an owner and that role is not, and
+	// ErrRoleBeyond for another role. A nil may judges nothing.
+	CreateDenyRule(ctx context.Context, r *platauth.DenyRule, may []platauth.Role) error
 	ListDenyRules(ctx context.Context, workspaceID string) ([]*platauth.DenyRule, error)
-	DeleteDenyRule(ctx context.Context, workspaceID, ruleID string) error
+	// DeleteDenyRule has after judge what the people the rule bound hold once
+	// it is gone.
+	DeleteDenyRule(ctx context.Context, workspaceID, ruleID string, after StandingJudge) error
 	// ResolveDenies returns the union of permissions denied to a user for a
 	// project, considering user-, role-, and group-subject rules.
 	ResolveDenies(ctx context.Context, workspaceID, projectID, userID string, wsRole platauth.Role) (platauth.Permission, error)
@@ -213,6 +224,8 @@ type AuthStore interface {
 	// Workspace role overrides (tune the workspace-role permission fallback)
 	GetWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) (platauth.Permission, bool, error)
 	SetWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role, perms platauth.Permission) error
+	// ClearWorkspaceRoleOverride gives the role its built-in permissions again.
+	ClearWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) error
 	ListWorkspaceRoleOverrides(ctx context.Context, workspaceID string) (map[platauth.Role]platauth.Permission, error)
 
 	// Separation-of-duties policy

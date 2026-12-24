@@ -27,7 +27,8 @@ data and callbacks. The `*Screen` components in `screens.tsx` read through
 The desktop paths above start in `apps/kapi-desktop/`. The API module
 loads the generated Wails bindings. For example, a local file read reaches
 `App.ReaderFile` in `backend/reader.go`. It answers with ordered blocks,
-findings on blocks, findings about the whole file, and the rules in scope.
+findings on blocks, findings about the whole file, and the rules for its
+original. `App.ReaderRules` reads the rules for a translation.
 `host/screens/readerbuild.go` places findings and computes their keys.
 The verdict can be `passed`, `failed` or `did_not_run`.
 

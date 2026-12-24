@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"cmp"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,7 +84,7 @@ func TestReaderFile_KapiMart(t *testing.T) {
 	row := summary.FileRows[0]
 	require.Positive(t, row.Findings, "the sample holds findings")
 
-	got, err := app.ReaderFile(tab.ID, row.Relative, "")
+	got, err := app.ReaderFile(tab.ID, row.Relative)
 	require.NoError(t, err)
 	assert.Equal(t, row.Relative, got.Path)
 	assert.Equal(t, row.Path, got.Abs)
@@ -170,7 +169,7 @@ func TestFixFile_TermRule(t *testing.T) {
 	source := "{\n    \"greeting\":   \"Please utilize the dashboard\",\n  \"other\": \"Keep  this\"\n}\n"
 	tabID, srcPath := setupCheckProject(t, app, source)
 
-	before, err := app.ReaderFile(tabID, "locales/en.json", "")
+	before, err := app.ReaderFile(tabID, "locales/en.json")
 	require.NoError(t, err)
 	assert.Equal(t, "failed", before.Verdict)
 	assert.Equal(t, 1, before.Fixable)
@@ -181,10 +180,10 @@ func TestFixFile_TermRule(t *testing.T) {
 	require.NotNil(t, f.Span)
 	assert.Equal(t, screentypes.ReaderSpan{Start: 7, End: 14}, *f.Span, "the span covers the word")
 
-	again, err := app.ReaderFile(tabID, "locales/en.json", "")
+	again, err := app.ReaderFile(tabID, "locales/en.json")
 	require.NoError(t, err)
 	assert.Equal(t, f.ID, readerFinding(t, again, "use, not utilize").ID, "a finding keeps its id between reads")
-	byAbs, err := app.ReaderFile(tabID, srcPath, "")
+	byAbs, err := app.ReaderFile(tabID, srcPath)
 	require.NoError(t, err, "the Checks page names the file by its absolute path")
 	assert.Equal(t, "locales/en.json", byAbs.Path)
 
@@ -238,7 +237,7 @@ func TestFixFile_RefusedIsReported(t *testing.T) {
 	source := `{"greeting":"Please utilize the dashboard"}`
 	tabID, srcPath := gatedProject(t, app, wsRoot, source, refusingVoiceYAML)
 
-	before, err := app.ReaderFile(tabID, "locales/en.json", "")
+	before, err := app.ReaderFile(tabID, "locales/en.json")
 	require.NoError(t, err)
 	f := readerFinding(t, before, "leverage, not utilize")
 	require.True(t, f.Fixable)
@@ -260,7 +259,7 @@ func TestFixFile_AppliesEveryFix(t *testing.T) {
 	source := `{"a":"Please utilize the dashboard","b":"We utilize it daily"}`
 	tabID, srcPath := setupCheckProject(t, app, source)
 
-	before, err := app.ReaderFile(tabID, "locales/en.json", "")
+	before, err := app.ReaderFile(tabID, "locales/en.json")
 	require.NoError(t, err)
 	assert.Equal(t, 2, before.Fixable)
 
@@ -322,7 +321,7 @@ func TestReaderFile_UpdatesTheProjectsRun(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, os.WriteFile(srcPath, []byte(`{"a":"Please open the dashboard","b":"We utilize it daily"}`), 0o644))
-	read, err := app.ReaderFile(tabID, "locales/en.json", "")
+	read, err := app.ReaderFile(tabID, "locales/en.json")
 	require.NoError(t, err)
 	assert.Equal(t, 1, read.Findings)
 
@@ -337,20 +336,41 @@ func TestReaderFile_UpdatesTheProjectsRun(t *testing.T) {
 	assert.Len(t, last.Files[0].Findings, 1)
 }
 
-// TestReaderFile_RulesForALanguage: the page of a translation asks for the
-// rules that hold for text in its language.
-func TestReaderFile_RulesForALanguage(t *testing.T) {
+// TestReaderRules: the page of a translation asks for the rules that hold for
+// text in its language, and that read leaves the project's last run as it is.
+func TestReaderRules(t *testing.T) {
 	app := NewApp()
-	tabID, _ := setupCheckProject(t, app, `{"greeting":"Please utilize the dashboard"}`)
-	for _, language := range []string{"", "fr"} {
-		got, err := app.ReaderFile(tabID, "locales/en.json", language)
+	tabID, srcPath := setupCheckProject(t, app, `{"greeting":"Please utilize the dashboard"}`)
+	expected := func(language string) ([]screentypes.ReaderRuleDTO, int) {
+		answer, err := app.ContextAt(tabID, "locales/en.json", language, 0)
 		require.NoError(t, err)
-		answer, err := app.ContextAt(tabID, "locales/en.json", cmp.Or(language, "en"), 0)
-		require.NoError(t, err)
-		rules, _ := readerRules(answer)
-		assert.Equal(t, rules, got.Rules, language)
+		return readerRules(answer)
 	}
-	_, err := app.ReaderFile(tabID, "locales/en.json", "not a language")
+
+	source, err := app.ReaderFile(tabID, "locales/en.json")
+	require.NoError(t, err)
+	rules, total := expected("en")
+	assert.Equal(t, rules, source.Rules)
+	assert.Equal(t, total, source.RulesTotal)
+
+	before, err := app.RunChecks(tabID, ProjectFilter{})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(srcPath, []byte(`{"greeting":"Please open the dashboard"}`), 0o644))
+	for _, name := range []string{"locales/en.json", srcPath} {
+		french, err := app.ReaderRules(tabID, name, "fr")
+		require.NoError(t, err)
+		rules, total = expected("fr")
+		assert.Equal(t, rules, french.Rules)
+		assert.Equal(t, total, french.RulesTotal)
+		assert.NotNil(t, french.Attention)
+	}
+	last, err := app.LastProjectChecks(tabID)
+	require.NoError(t, err)
+	assert.Equal(t, before, last)
+
+	_, err = app.ReaderRules(tabID, "locales/en.json", "not a language")
+	require.Error(t, err)
+	_, err = app.ReaderRules(tabID, "../outside.json", "fr")
 	require.Error(t, err)
 }
 
@@ -380,7 +400,7 @@ func TestFixFile_PartialRefusal(t *testing.T) {
 	app.hostEngine().SetWorkspaceRoot(wsRoot)
 	tabID, srcPath := gatedProject(t, app, wsRoot, `{"a":"Please utilize the dashboard","b":"Read it whilst you wait"}`, partialVoiceYAML)
 
-	before, err := app.ReaderFile(tabID, "locales/en.json", "")
+	before, err := app.ReaderFile(tabID, "locales/en.json")
 	require.NoError(t, err)
 	require.Equal(t, 2, before.Fixable)
 	refusedID := readerFinding(t, before, "leverage, not utilize").ID
@@ -404,10 +424,10 @@ func TestReaderFile_RefusesACommentsOnlyFile(t *testing.T) {
 	isolateCheckPlugins(t)
 	app := NewApp()
 	tabID, _ := commentsOnlyTab(t, app, "{only: true}")
-	_, err := app.ReaderFile(tabID, "config/app.yaml", "")
+	_, err := app.ReaderFile(tabID, "config/app.yaml")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "comments alone")
-	_, err = app.ReaderFile(tabID, "locales/en.json", "")
+	_, err = app.ReaderFile(tabID, "locales/en.json")
 	require.NoError(t, err, "the project's other files read")
 }
 
@@ -461,10 +481,10 @@ func TestReaderFile_RefusesATranslation(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { app.CloseProject(tab.ID) })
 	tabID := tab.ID
-	_, err = app.ReaderFile(tabID, "locales/en.json", "")
+	_, err = app.ReaderFile(tabID, "locales/en.json")
 	require.NoError(t, err, "the source reads")
 
-	_, err = app.ReaderFile(tabID, "locales/fr.json", "")
+	_, err = app.ReaderFile(tabID, "locales/fr.json")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "translation of locales/en.json")
 
@@ -474,9 +494,9 @@ func TestReaderFile_RefusesATranslation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, frSource, string(data), "the translation is untouched")
 
-	_, err = app.ReaderFile(tabID, "../outside.json", "")
+	_, err = app.ReaderFile(tabID, "../outside.json")
 	require.Error(t, err)
-	_, err = app.ReaderFile(tabID, "locales/missing.json", "")
+	_, err = app.ReaderFile(tabID, "locales/missing.json")
 	require.Error(t, err)
 }
 

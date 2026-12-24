@@ -292,7 +292,7 @@ func TestThings_OfAProjectOutOfViewDoNotExist(t *testing.T) {
 			require.NoError(t, env.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 				WorkspaceID: env.wsID, ProjectID: env.feeds, SubjectType: platauth.DenySubjectUser,
 				SubjectID: env.userID(t, "member"), DeniedPerms: denied,
-			}))
+			}, nil))
 
 			same := func(t *testing.T, r thingRequest, prefix string) {
 				t.Helper()
@@ -360,7 +360,7 @@ func TestNamedProject_OutOfViewDoesNotExist(t *testing.T) {
 	require.NoError(t, env.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: env.wsID, ProjectID: env.feeds, SubjectType: platauth.DenySubjectUser,
 		SubjectID: env.userID(t, "member"), DeniedPerms: platauth.PermAll,
-	}))
+	}, nil))
 	for _, r := range []thingRequest{
 		{"", "GET", "/tasks?project_id=%s", ""},
 		{"", "GET", "/tasks/counts?project_id=%s", ""},
@@ -396,7 +396,7 @@ func TestMemoryEntry_ChangeNeedsThePermissionOnItsProject(t *testing.T) {
 	require.NoError(t, env.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: env.wsID, ProjectID: env.feeds, SubjectType: platauth.DenySubjectUser,
 		SubjectID: env.userID(t, "member"), DeniedPerms: platauth.PermManageMemory,
-	}))
+	}, nil))
 	entry := `"source":"a","target":"b","source_locale":"en","target_locale":"fr"`
 	for _, r := range []thingRequest{
 		{env.entry, "PUT", "/translation-memory/%s", `{` + entry + `,"base_revision":"1"}`},

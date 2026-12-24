@@ -70,7 +70,7 @@ func TestMemoryReads_NeedViewPermission(t *testing.T) {
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "member-mem",
 		DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	for _, path := range []string{memoryList, "/api/v1/test/translation-memory/count"} {
 		rec := memoryReq(t, s, http.MethodGet, path, memberToken, "")
 		assert.Equal(t, http.StatusForbidden, rec.Code, path)
@@ -80,7 +80,7 @@ func TestMemoryReads_NeedViewPermission(t *testing.T) {
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "test-user",
 		ProjectID: "p-mem", DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	rec := memoryReq(t, s, http.MethodGet, memoryList+"&project_id=p-mem", ownerToken, "")
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 	assertOnlyRefusal(t, rec.Body.Bytes(), entry.ID)
@@ -97,7 +97,7 @@ func TestMemoryReads_LeaveOutProjectsTheCallerMayNotView(t *testing.T) {
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "member-deny",
 		ProjectID: "p-mem", DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 
 	count := func(token string) int {
 		t.Helper()

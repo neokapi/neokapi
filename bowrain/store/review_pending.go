@@ -32,7 +32,10 @@ var pendingReviewSelect = `SELECT %s FROM blocks b JOIN translations t
 
 // pgWaits says translation t of block b waits for a review decision, in a
 // query over the project ($1) and the stream ($2).
-var pgWaits = `t.text <> '' AND COALESCE(t.target_json->>'status', '') <> 'established' AND NOT ` + pgRejected
+var pgWaits = `t.text <> '' AND ` + pgUndecided
+
+// pgUndecided says nobody has decided translation t of block b.
+var pgUndecided = `COALESCE(t.target_json->>'status', '') <> 'established' AND NOT ` + pgRejected
 
 // pendingReviewOrder reads the waiting translations in document order.
 const pendingReviewOrder = BlockListOrder + `, t.locale`

@@ -40,6 +40,7 @@ import type {
   DeeperLookModel,
   DeeperLookResult,
   ReaderFile,
+  ReaderRules,
   RulesDecideView,
   KeptRule,
   VenuePreviewAnswer,
@@ -291,11 +292,12 @@ export const api = {
   /** The last checks run over every file and target language, the Overview's findings. */
   lastProjectChecks: (tabID: string) => call<CheckRunResult>("LastProjectChecks", tabID),
 
-  // One file's blocks, the findings on them and the rules that hold there for
-  // text in a language ("" is the original's), and every fix it has at once.
+  // One file's blocks, the findings on them in every language and the rules for
+  // its original, the rules alone for text in a language, and every fix at once.
   // See backend/reader.go.
-  readerFile: (tabID: string, relPath: string, language: string) =>
-    call<ReaderFile>("ReaderFile", tabID, relPath, language),
+  readerFile: (tabID: string, relPath: string) => call<ReaderFile>("ReaderFile", tabID, relPath),
+  readerRules: (tabID: string, relPath: string, language: string) =>
+    call<ReaderRules>("ReaderRules", tabID, relPath, language),
   fixFile: (tabID: string, relPath: string) => call<ReaderFile>("FixFile", tabID, relPath),
 
   // Runner (scoped to tab)

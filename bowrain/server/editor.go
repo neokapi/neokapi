@@ -1242,34 +1242,9 @@ func editorGetWordCount(ctx context.Context, cs store.ContentStore, projectID, s
 	return result, nil
 }
 
-// editorLookupMemoryForBlock looks up content-memory matches for a specific block.
+// editorLookupMemoryForBlock looks up a block's content-memory matches, best
+// score first, among the entries of the projects allow names.
 func editorLookupMemoryForBlock(ctx context.Context, cs store.ContentStore, wsStores *workspaceStores, ws, projectID, stream, blockID, targetLocale string, allow *memory.ProjectAllowList) ([]MemoryMatchInfoResponse, error) {
-	lookup, err := newMemoryLookup(ctx, cs, wsStores, ws, projectID, allow)
-	if err != nil || lookup == nil {
-		return nil, err
-	}
-
-	sb, err := cs.GetBlock(ctx, projectID, stream, blockID)
-	if err != nil {
-		return nil, err
-	}
-	return lookup.matches(ctx, sb.Block, targetLocale)
-}
-
-// memoryLookup binds a workspace's content memory to a project's source
-// language once, so a run of blocks costs one lookup each rather than a fresh
-// project read and store open per block.
-type memoryLookup struct {
-	tm           memory.Store
-	projectID    string
-	sourceLocale model.LocaleID
-	// allow are the projects whose entries the lookup answers from.
-	allow *memory.ProjectAllowList
-}
-
-// newMemoryLookup resolves the project and its workspace memory. It returns a
-// nil lookup (and no error) when the memory holds nothing to match against.
-func newMemoryLookup(ctx context.Context, cs store.ContentStore, wsStores *workspaceStores, ws, projectID string, allow *memory.ProjectAllowList) (*memoryLookup, error) {
 	proj, err := cs.GetProject(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -1279,35 +1254,29 @@ func newMemoryLookup(ctx context.Context, cs store.ContentStore, wsStores *works
 		return nil, fmt.Errorf("init content memory: %w", err)
 	}
 	count, err := tm.Count(ctx)
+	if err != nil || count == 0 {
+		return nil, err
+	}
+	sb, err := cs.GetBlock(ctx, projectID, stream, blockID)
 	if err != nil {
 		return nil, err
 	}
-	if count == 0 {
-		return nil, nil
-	}
-	return &memoryLookup{tm: tm, projectID: projectID, sourceLocale: proj.DefaultSourceLanguage, allow: allow}, nil
-}
 
-// matches returns the block's content-memory matches, best score first. The
-// runs of a match hold the block's own links and images (edit.WithCodesOf), so
-// a person who uses it writes no other text's. A match whose codes do not pair
-// up with the block's has its words alone.
-func (m *memoryLookup) matches(ctx context.Context, b *model.Block, targetLocale string) ([]MemoryMatchInfoResponse, error) {
 	opts := memory.DefaultLookupOptions()
 	opts.MaxResults = 5
-	opts.ProjectID = m.projectID // for scoring boost
-	opts.AllowProjects = m.allow
+	opts.ProjectID = projectID // for scoring boost
+	opts.AllowProjects = allow
 	tgtLoc := model.LocaleID(targetLocale)
-	matches, err := m.tm.Lookup(ctx, b, m.sourceLocale, tgtLoc, opts)
+	matches, err := tm.Lookup(ctx, sb.Block, proj.DefaultSourceLanguage, tgtLoc, opts)
 	if err != nil {
 		return nil, err
 	}
 
 	result := make([]MemoryMatchInfoResponse, len(matches))
 	for i, mt := range matches {
-		own, _, _ := edit.WithCodesOf(b.SourceRuns(), mt.Entry.Variant(m.sourceLocale), mt.Entry.Variant(tgtLoc), tgtLoc)
+		own, _, _ := edit.WithCodesOf(sb.Block.SourceRuns(), mt.Entry.Variant(proj.DefaultSourceLanguage), mt.Entry.Variant(tgtLoc), tgtLoc)
 		result[i] = MemoryMatchInfoResponse{
-			Source:     mt.Entry.VariantText(m.sourceLocale),
+			Source:     mt.Entry.VariantText(proj.DefaultSourceLanguage),
 			Target:     mt.Entry.VariantText(tgtLoc),
 			TargetRuns: codedRuns(own),
 			Score:      mt.Score,

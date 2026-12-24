@@ -41,17 +41,14 @@ type Config struct {
 	// same, which every consumer already re-derives as
 	// `!= "" && != OIDCIssuerURL`.
 	//
-	// It is NOT this application's origin, and it is not defaulted to
-	// OIDCIssuerURL. The documentation claimed that default for a long time and
-	// no assignment ever existed; the claim is now removed rather than
-	// implemented, because implementing it would change confirmEmailURL (which
-	// falls back to the request host) into one that emits the IdP's origin in
-	// verification-email links. AppPublicURL names this application's own origin.
+	// It is NOT this application's origin, which is AppPublicURL, and it is not
+	// defaulted to OIDCIssuerURL.
 	OIDCPublicURL string
 
 	// AppPublicURL is the browser-facing origin of *this* application (e.g.
 	// "https://app.bowrain.cloud"). It is what the CORS allowlist and the
-	// WebSocket origin allowlist are built from in production.
+	// WebSocket origin allowlist are built from in production, and what the
+	// links in emails start with.
 	//
 	// It exists because those two policies previously used OIDCPublicURL as a
 	// stand-in. That was the wrong value twice over: it names the identity

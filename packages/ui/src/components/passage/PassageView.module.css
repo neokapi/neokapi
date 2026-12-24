@@ -154,12 +154,19 @@ td .gap {
   margin-block-end: 0.35rem;
 }
 
+/* Beneath the buttons of an editor. */
+.unit[data-writing] > .other {
+  margin-block-start: 0.85rem;
+}
+
 @container (min-width: 44rem) {
   .unit[data-both] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 1.75rem;
-    align-items: start;
+    /* The first line of the original stands beside the first line of the text,
+       which a heading or the field of an editor sets lower. */
+    align-items: first baseline;
   }
 
   .unit[data-both] > .other {

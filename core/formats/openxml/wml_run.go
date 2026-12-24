@@ -255,7 +255,7 @@ func (p *wmlParser) parseRunWithFieldState(d *rawDecoder, cfs *complexFieldState
 					emitRaw(stripped)
 				}
 				// Re-parse the captured rPr for typed properties.
-				props, err = p.parseRunPropsFromRawCached(rPrRaw, p.currentStyleChainNames)
+				props, err = p.parseRunPropsFromRawCached(rPrRaw)
 				if err != nil {
 					return nil, err
 				}

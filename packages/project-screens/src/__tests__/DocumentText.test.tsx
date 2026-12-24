@@ -13,6 +13,7 @@ import type {
 import { PassageView, type PlaceText } from "@neokapi/ui-primitives/passage";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
   canSuggest,
@@ -269,6 +270,124 @@ describe("the text at the place of a document", () => {
     expect(await screen.findByText("The suggestion was not sent")).toBeTruthy();
     expect(screen.getByText("Formatting would be lost.")).toBeTruthy();
     expect(field()).toBeTruthy();
+  });
+});
+
+describe("writing one text after the other", () => {
+  const line = (block: string, text: string, over: Partial<PassageUnit> = {}): PassageUnit => ({
+    ...paragraph,
+    ref: { doc: DOC, block },
+    edition: { rev: `r:${block}`, runs: [{ text }], status: "draft" },
+    ...over,
+  });
+  const units = [
+    line("p1", "Betal i dag."),
+    line("p2", "BETAL", { fixed: "a name" }),
+    line("p3", "Skrevet av andre."),
+    line("p4", "Vi svarer i morgen."),
+  ];
+
+  /** The page of a document that goes where it is told, as the web app's does. */
+  function walk(over: Partial<DocumentTextPort> = {}, edition = "nb") {
+    const apply = vi.fn(over.apply ?? (async () => answer({ after: "r:9" })));
+    const port: DocumentTextPort = {
+      rights: ({ ref }) => (ref.block === "p3" ? {} : { edit: "write" }),
+      ...over,
+      apply,
+    };
+    const kept = vi.fn();
+    function Page() {
+      const [block, setBlock] = useState("p1");
+      const text = useDocumentText(port, block);
+      return (
+        <PassageView
+          passage={{ ...norwegian, ref: { doc: DOC, block, ...(edition && { edition }) }, units }}
+          onPlace={(to) => (text.unsaved ? kept() : setBlock(to.block!))}
+          renderPlace={text.renderPlace}
+        />
+      );
+    }
+    render(<Page />);
+    return { apply, kept };
+  }
+  const here = () => place().getAttribute("data-passage-unit");
+
+  it("saves, and opens the next text the reader may write", async () => {
+    const { apply, kept } = walk();
+    await press("Edit");
+    rewrite("i dag", "i morgen");
+    await press("Save and next");
+    await waitFor(() => expect(here()).toBe("p4"));
+    expect(field()?.textContent).toBe("Vi svarer i morgen.");
+    expect(kept).not.toHaveBeenCalled();
+    expect(apply).toHaveBeenCalledOnce();
+    expect(apply.mock.calls[0][0].ops).toEqual([
+      expect.objectContaining({ at: { ...at, edition: "nb" }, text: "Betal i morgen." }),
+    ]);
+    // It is the last one.
+    expect(button("Save and next")).toBeNull();
+    expect(button("Save")).toBeDisabled();
+  });
+
+  it.each(["{Meta>}{Enter}{/Meta}", "{Control>}{Enter}{/Control}"])(
+    "goes on with %s, and saves nothing where nothing was written",
+    async (keys) => {
+      const { apply } = walk();
+      await press("Edit");
+      field()!.focus();
+      await userEvent.keyboard(keys);
+      await waitFor(() => expect(here()).toBe("p4"));
+      expect(field()?.textContent).toBe("Vi svarer i morgen.");
+      expect(apply).not.toHaveBeenCalled();
+      // With no text after it, the keys save.
+      rewrite("i morgen", "i dag");
+      field()!.focus();
+      await userEvent.keyboard(keys);
+      await waitFor(() => expect(apply).toHaveBeenCalledOnce());
+      expect(here()).toBe("p4");
+    },
+  );
+
+  it("stays with a text that was not saved, and goes on once it is", async () => {
+    const apply = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ...answer({ status: "refused", error: { code: "gate_failed", message: "no" } }),
+        docs: [
+          { doc: DOC, findings: [{ rule: "terms.vocabulary", message: "Say frist", fails: true }] },
+        ],
+      })
+      .mockResolvedValue(answer({ after: "r:9" }));
+    walk({ apply });
+    await press("Edit");
+    rewrite("i dag", "i morgen");
+    await press("Save and next");
+    expect(await screen.findByText("Say frist")).toBeTruthy();
+    expect(here()).toBe("p1");
+    expect(field()?.textContent).toBe("Betal i morgen.");
+    await press("Save anyway");
+    await waitFor(() => expect(here()).toBe("p4"));
+    expect(field()?.textContent).toBe("Vi svarer i morgen.");
+  });
+
+  it("stays where it is after an ordinary save", async () => {
+    walk();
+    await press("Edit");
+    rewrite("i dag", "i morgen");
+    await press("Save");
+    await waitFor(() => expect(field()).toBeNull());
+    expect(here()).toBe("p1");
+    expect(place().textContent).toContain("Betal i morgen.");
+  });
+
+  it("offers it to nobody who only suggests", async () => {
+    walk(
+      { rights: () => ({ edit: "suggest" }), suggest: async () => ({ status: "proposed" }) },
+      "",
+    );
+    await press("Suggest a change");
+    expect(button("Send suggestion")).toBeTruthy();
+    expect(button("Save and next")).toBeNull();
   });
 });
 

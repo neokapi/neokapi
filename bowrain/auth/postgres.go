@@ -385,7 +385,7 @@ func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID 
 }
 
 func (s *PostgresAuthStore) ListMembers(ctx context.Context, workspaceID string) ([]*platauth.Membership, error) {
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := s.reads().QueryContext(ctx,
 		`SELECT workspace_id, user_id, role, joined_at
 		 FROM workspace_members WHERE workspace_id = $1
 		 ORDER BY joined_at`, workspaceID)
@@ -932,21 +932,40 @@ func (s *PostgresAuthStore) ListRoleTemplates(ctx context.Context, workspaceID s
 	return result, rows.Err()
 }
 
-func (s *PostgresAuthStore) UpdateRoleTemplate(ctx context.Context, rt *platauth.RoleTemplate) error {
+func (s *PostgresAuthStore) UpdateRoleTemplate(ctx context.Context, workspaceID, roleID string, change func(rt *platauth.RoleTemplate, projects []string) error) (*platauth.RoleTemplate, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("update role template: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	rt, err := scanRoleTemplatePg(tx.QueryRowContext(ctx,
+		`SELECT id, workspace_id, name, display_name, description, permissions, is_builtin, position, created_at, updated_at
+		 FROM role_templates WHERE workspace_id = $1 AND id = $2 FOR UPDATE`, workspaceID, roleID))
+	if err != nil {
+		return nil, err
+	}
+	var projects []string
+	err = roleInUse(ctx, tx, workspaceID, roleID, nil)
+	if used, ok := errors.AsType[*RoleInUseError](err); ok {
+		projects = used.Projects()
+	} else if err != nil {
+		return nil, err
+	}
+	if err := change(rt, projects); err != nil {
+		return nil, err
+	}
 	rt.UpdatedAt = time.Now().UTC()
-	res, err := s.audited(ctx).ExecContext(ctx,
+	if _, err := tx.ExecContext(ctx,
 		`UPDATE role_templates SET name=$1, display_name=$2, description=$3, permissions=$4, position=$5, updated_at=$6
 		 WHERE workspace_id=$7 AND id=$8`,
 		rt.Name, rt.DisplayName, rt.Description, int64(rt.Permissions), rt.Position, rt.UpdatedAt,
-		rt.WorkspaceID, rt.ID)
-	if err != nil {
-		return fmt.Errorf("update role template: %w", err)
+		workspaceID, roleID); err != nil {
+		return nil, fmt.Errorf("update role template: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("role template not found: %w", sql.ErrNoRows)
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
+		return nil, fmt.Errorf("update role template: %w", err)
 	}
-	return nil
+	return rt, nil
 }
 
 // DeleteRoleTemplate locks the role before it counts what names it. A statement
@@ -1241,12 +1260,12 @@ func (s *PostgresAuthStore) projectGrants(ctx context.Context, userID, projectID
 		args, memberOf, boundTo = append(args, projectID), " AND pm.project_id = $2", " AND grb.project_id = $2"
 	}
 	rows, err := s.reads().QueryContext(ctx,
-		`SELECT 'project_members', '', pm.project_id, rt.permissions, pm.languages, pm.coordinates
+		`SELECT 'project_members', '', pm.workspace_id, pm.project_id, rt.permissions, pm.languages, pm.coordinates
 		 FROM project_members pm
 		 JOIN role_templates rt ON rt.workspace_id = pm.workspace_id AND rt.id = pm.role_id
 		 WHERE pm.user_id = $1`+memberOf+`
 		 UNION ALL
-		 SELECT 'group_role_bindings', grb.id, grb.project_id, rt.permissions, grb.languages, grb.coordinates
+		 SELECT 'group_role_bindings', grb.id, grb.workspace_id, grb.project_id, rt.permissions, grb.languages, grb.coordinates
 		 FROM group_role_bindings grb
 		 JOIN group_members gm ON gm.group_id = grb.group_id
 		 JOIN role_templates rt ON rt.workspace_id = grb.workspace_id AND rt.id = grb.role_id
@@ -1260,13 +1279,13 @@ func (s *PostgresAuthStore) projectGrants(ctx context.Context, userID, projectID
 	unions := map[string]*grantUnion{}
 	for rows.Next() {
 		var p int64
-		var table, bindingID, project, langsStr, coordsStr string
-		if err := rows.Scan(&table, &bindingID, &project, &p, &langsStr, &coordsStr); err != nil {
+		var table, bindingID, workspace, project, langsStr, coordsStr string
+		if err := rows.Scan(&table, &bindingID, &workspace, &project, &p, &langsStr, &coordsStr); err != nil {
 			return nil, fmt.Errorf("scan project permissions: %w", err)
 		}
 		u := unions[project]
 		if u == nil {
-			u = &grantUnion{}
+			u = &grantUnion{workspace: workspace}
 			unions[project] = u
 		}
 		if column, err := u.add(platauth.Permission(p), langsStr, coordsStr); err != nil && u.err == nil {
@@ -1293,6 +1312,7 @@ func (s *PostgresAuthStore) projectGrants(ctx context.Context, userID, projectID
 // union across the sources: two narrow memberships add up, and a source that
 // names none opens every language, or the whole space.
 type grantUnion struct {
+	workspace    string
 	perms        platauth.Permission
 	languages    []string
 	allLanguages bool
@@ -1326,7 +1346,7 @@ func (u *grantUnion) add(perms platauth.Permission, languages, coordinates strin
 
 func (u *grantUnion) grant() platauth.ProjectGrant {
 	if u.err != nil {
-		return platauth.ProjectGrant{Err: u.err}
+		return platauth.ProjectGrant{WorkspaceID: u.workspace, Err: u.err}
 	}
 	g := &platauth.ResolvedPermission{Permissions: u.perms, Languages: u.languages, Coordinates: u.reach}
 	if u.allLanguages {
@@ -1335,7 +1355,7 @@ func (u *grantUnion) grant() platauth.ProjectGrant {
 	if u.reach.Unconstrained() {
 		g.Coordinates = nil
 	}
-	return platauth.ProjectGrant{Granted: g}
+	return platauth.ProjectGrant{WorkspaceID: u.workspace, Granted: g}
 }
 
 // ---------------------------------------------------------------------------

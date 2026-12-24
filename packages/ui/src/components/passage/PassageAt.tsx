@@ -124,9 +124,14 @@ export function PassageAt({
     state: { status: "reading" },
   });
   const held = answer.state.status === "read" ? answer.state.passage : undefined;
-  // Another place in the document on screen: the text is here already.
-  const moved =
-    held && answer.asked !== asked && answer.how === how ? placeAt(held, at) : undefined;
+  // Another place in the document on screen: the text is here already. It is one
+  // object for as long as it stays, because the host is told of each new one.
+  const elsewhere = answer.asked !== asked && answer.how === how;
+  const moved = React.useMemo(() => {
+    if (!held || !elsewhere) return undefined;
+    const [to] = JSON.parse(asked) as [PassageAddress];
+    return placeAt(held, to);
+  }, [held, elsewhere, asked]);
   const [again, setAgain] = React.useState(0);
   const [loadingMore, setLoadingMore] = React.useState<Partial<Record<PassageSide, boolean>>>({});
   const [moreError, setMoreError] = React.useState<unknown>(null);
@@ -177,7 +182,8 @@ export function PassageAt({
     const settle = (state: State) => {
       if (turn.current === mine) setAnswer({ asked, how, of, state });
     };
-    const before = now.asked === asked ? now.held : undefined;
+    // The reader can have gone on in the document since it was read.
+    const before = now.asked === asked ? now.held : now.moved;
     setLoadingMore({});
     setMoreError(null);
     const change = (to: (passage: Passage) => Passage) => {

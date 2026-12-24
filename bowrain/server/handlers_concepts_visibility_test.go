@@ -41,7 +41,7 @@ func conceptVisibilityFixture(t *testing.T) (*Server, string, string) {
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "member-cv",
 		ProjectID: "p-hidden", DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	tb, err := s.wsStores.getTerms(ctx, "test")
 	require.NoError(t, err)
 	add := func(cid, text string, projects ...string) {
