@@ -4,12 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"log/slog"
+	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 )
@@ -19,7 +20,7 @@ import (
 // the caller does not belong to, or one whose content they may not view. The
 // cases read alike on purpose: a separate "forbidden" would confirm that a
 // guessed project id names something real.
-var ErrProjectNotFound = errors.New("project not found")
+var ErrProjectNotFound = refusal.New("project not found")
 
 // callerID is the authenticated principal behind a tool call, empty when the
 // call carries no bearer token. It is deliberately not extractUserID, whose
@@ -132,25 +133,25 @@ func (s *MCPServer) findProject(ctx context.Context, userID, tokenID, projectID 
 	p, err := s.contentStore.GetProject(ctx, projectID)
 	switch {
 	case err == nil && p != nil:
-		if !s.mayReachProject(ctx, userID, tokenID, p) {
+		reaches, err := s.mayReachProject(ctx, userID, tokenID, p)
+		if err != nil {
+			return nil, "", err
+		}
+		if !reaches {
 			return nil, "", ErrProjectNotFound
 		}
 		return p, projectID, nil
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
-		// A genuine store failure, not "no such project". Fail closed: a
-		// transient error must not open the workspace boundary.
-		slog.WarnContext(ctx, "mcp: project lookup failed; denying",
-			"project_id", projectID, "error", err)
-		return nil, "", ErrProjectNotFound
+		// Nobody passes on a read that failed, and nobody is told that the
+		// project does not exist.
+		return nil, "", fmt.Errorf("read project %q: %w", projectID, err)
 	}
 
 	// The id names no project. Agents pass project names here, so match one
 	// among the projects this caller may see.
 	projects, err := s.visibleProjects(ctx, userID, tokenID)
 	if err != nil {
-		slog.WarnContext(ctx, "mcp: project listing failed; denying",
-			"project_id", projectID, "error", err)
-		return nil, "", ErrProjectNotFound
+		return nil, "", fmt.Errorf("look for a project named %q: %w", projectID, err)
 	}
 	for _, p := range projects {
 		if strings.EqualFold(p.Name, projectID) {
@@ -164,11 +165,14 @@ func (s *MCPServer) findProject(ctx context.Context, userID, tokenID, projectID 
 // owns p, and, calling with an API token, whether it is the token's
 // workspace. Without a membership checker every project is reachable,
 // matching authorize: a deployment with no auth has no tenant to cross.
-func (s *MCPServer) mayReachProject(ctx context.Context, userID, tokenID string, p *store.Project) bool {
+func (s *MCPServer) mayReachProject(ctx context.Context, userID, tokenID string, p *store.Project) (bool, error) {
 	if s.membership == nil {
-		return true
+		return true, nil
 	}
-	return userID != "" && p.WorkspaceID != "" && s.membership.IsMember(ctx, p.WorkspaceID, userID, tokenID)
+	if userID == "" || p.WorkspaceID == "" {
+		return false, nil
+	}
+	return s.membership.IsMember(ctx, p.WorkspaceID, userID, tokenID)
 }
 
 // visibleProjects lists the projects the caller may see: every project when no

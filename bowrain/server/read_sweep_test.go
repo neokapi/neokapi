@@ -30,7 +30,7 @@ import (
 // context, so only the statements of that request count.
 type storeFault struct {
 	// at is the statement that fails, counted from 1. 0 fails none.
-	at int64
+	at atomic.Int64
 	// sent counts the statements.
 	sent atomic.Int64
 }
@@ -42,7 +42,7 @@ type storeFaultKey struct{}
 
 func faultHere(ctx context.Context) error {
 	f, ok := ctx.Value(storeFaultKey{}).(*storeFault)
-	if ok && f.sent.Add(1) == f.at {
+	if ok && f.sent.Add(1) == f.at.Load() {
 		return errors.New(storeFaultText)
 	}
 	return nil
@@ -148,7 +148,8 @@ func TestReads_AStoreThatFailsIsNotAnAnswer(t *testing.T) {
 		).Replace(route) + "?" + cmp.Or(asks[route], names)
 	}
 	ask := func(route string, at int64) (*httptest.ResponseRecorder, int64) {
-		f := &storeFault{at: at}
+		f := &storeFault{}
+		f.at.Store(at)
 		req := httptest.NewRequest(http.MethodGet, fill(route), nil)
 		req = req.WithContext(context.WithValue(req.Context(), storeFaultKey{}, f))
 		req.Header.Set("Authorization", "Bearer "+w.owner())

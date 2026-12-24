@@ -706,6 +706,9 @@ var projectCreators = []platauth.Role{platauth.RoleOwner, platauth.RoleAdmin, pl
 func (s *Server) createProjectAs(ctx context.Context, userID string, p *store.Project) error {
 	if s.AuthStore != nil {
 		m, err := s.AuthStore.GetMembership(ctx, p.WorkspaceID, userID)
+		if err != nil && !noSuch(err) {
+			return fmt.Errorf("read the membership: %w", err)
+		}
 		if err != nil || m == nil {
 			return principal.ErrNoMember
 		}

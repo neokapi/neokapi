@@ -2,11 +2,11 @@ package service
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/registry"
@@ -17,7 +17,7 @@ import (
 // has nothing left to spend. It ends the run with that reason, which the
 // step log and the run's event stream carry, so a run that stopped for want
 // of credits says so instead of failing somewhere in the provider.
-var ErrOutOfCredits = errors.New("workspace is out of AI credits")
+var ErrOutOfCredits = refusal.New("the workspace is out of AI credits")
 
 // AIAccountant accounts for the AI a platform run spends.
 //

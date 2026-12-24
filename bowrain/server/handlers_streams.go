@@ -548,7 +548,7 @@ func streamErr(c *echo.Context, err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "stream not found"})
 	}
-	return serverErr(c, err)
+	return refusedOr(c, http.StatusConflict, err)
 }
 
 // tagStream is the stream a tag named in the path is on: main, or the one the

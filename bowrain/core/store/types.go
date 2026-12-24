@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -463,7 +464,7 @@ type Stream struct {
 const StreamRetired = "~retired"
 
 // ErrReservedStream answers a request that names StreamRetired as a stream.
-var ErrReservedStream = errors.New("the stream name \"" + StreamRetired + "\" is reserved")
+var ErrReservedStream = refusal.New("the stream name \"" + StreamRetired + "\" is reserved")
 
 // ReservedStream reports whether name is a value no stream may have.
 func ReservedStream(name string) bool { return name == StreamRetired }
