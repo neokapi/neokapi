@@ -133,7 +133,8 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
 - `GET /api/v1/<workspace>/<project>/preview/<item>` with a `locale` returns that language, and 404 for a language the project doesn't write. ([#5025](https://github.com/neokapi/neokapi/pull/5025))
 - The list of a project's members needs the permission to view its content. ([#5037](https://github.com/neokapi/neokapi/pull/5037))
-- A route that returns the text of content needs the permission to view content. ([#4792](https://github.com/neokapi/neokapi/pull/4792))
+- Every read needs a permission. Reading a project, or what the projects share, such as the connectors, voice profiles and activity, needs the permission to view content. Without it, an address that names the project answers 403. A job, task, connector or memory entry of that project answers 404, as one that doesn't exist does. ([#4792](https://github.com/neokapi/neokapi/pull/4792), [#5058](https://github.com/neokapi/neokapi/pull/5058))
+- A project's extraction settings and its AI usage need the permission to manage the project. Invoices are for the workspace's owner. ([#5058](https://github.com/neokapi/neokapi/pull/5058))
 
 ## Other changes
 
