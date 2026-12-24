@@ -49,6 +49,15 @@ export function referenceCharacters(span: SpanInfo): string | undefined {
   return span.span_type === "placeholder" ? referenceWord(span.data) : undefined;
 }
 
+/**
+ * Whether a code is a character reference, by its data or, where the native form
+ * of a code is left out, by its type. A text may leave one out, as it may any
+ * other character.
+ */
+export function isReference(span: SpanInfo): boolean {
+  return span.type === "code:entity" || referenceCharacters(span) !== undefined;
+}
+
 /** A chip's label, with a space drawn so that the chip is not empty. */
 const inChip = (label: string) => (label.trim() === "" ? "\u2423" : label);
 
@@ -105,8 +114,7 @@ export function isLineBreakCode(span: SpanInfo): boolean {
 
 /** Tooltip with the semantic name and role, e.g. "Bold open". A code's raw data is never shown. */
 export function semanticTooltip(span: SpanInfo): string {
-  if (span.type === "code:entity" || referenceCharacters(span) !== undefined)
-    return t("Special character");
+  if (isReference(span)) return t("Special character");
   const registry = getDefaultRegistry();
   const info = registry.lookupOrFallback(span.type);
   const spanTypeLabel =
@@ -207,7 +215,7 @@ export function validateTags(
   // Check for missing tags
   for (const [key, sourceCount] of sourceCounts) {
     const targetCount = targetCounts.get(key) || 0;
-    if (targetCount < sourceCount) {
+    if (targetCount < sourceCount && !isReference(sourceSpanByKey.get(key)!)) {
       const sepIdx = key.lastIndexOf("|");
       const tagType = key.slice(0, sepIdx);
       const spanType = key.slice(sepIdx + 1);

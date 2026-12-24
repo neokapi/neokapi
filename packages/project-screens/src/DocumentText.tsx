@@ -2,8 +2,9 @@
 // shows the document: write it, suggest another wording of the original, and
 // decide a translation. The page asks `renderPlace` what to draw there.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type {
+  ChangeRef,
   ChangeResult,
   ChangeSet,
   CodeRead,
@@ -34,13 +35,14 @@ import { Button, ErrorNotice, formatLocale } from "@neokapi/ui-primitives";
 import {
   FixSaid,
   type FixOutcome,
+  type NextText,
   type PlaceParts,
   type PlaceText,
 } from "@neokapi/ui-primitives/passage";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Languages, Lock } from "lucide-react";
 import type { Why } from "./AskWhy";
-import { DecisionActs, type DecisionAction } from "./DecisionBar";
+import { DecisionActs, isSubmitKey, type DecisionAction } from "./DecisionBar";
 
 /** What the reader may do with a text. */
 export interface TextRights {
@@ -95,7 +97,7 @@ interface Request {
 
 export interface DocumentText {
   /** What stands at the place: the editor, or what the reader can do. */
-  renderPlace: (at: PlaceText) => PlaceParts;
+  renderPlace: (at: PlaceText, next: NextText) => PlaceParts;
   /** The reader has written something that is not saved. */
   unsaved: boolean;
   /** Says beside the editor that its text is not saved, for a page that stays there. */
@@ -127,6 +129,9 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
   // How often the page was told to stay, since the words were last saved.
   const [held, setHeld] = useState(0);
   const hold = () => setHeld((n) => n + 1);
+  // The text to go on to once the words are saved, and the one to go to now.
+  const afterSave = useRef<ChangeRef>(undefined);
+  const [goOn, setGoOn] = useState<ChangeRef>();
   const [said, setSaid] = useState<ReactNode>();
   const [failure, setFailure] = useState<Failure>();
   // The reader can be at another text by the time a draft is there, so what came
@@ -139,10 +144,12 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
     setHeld(0);
   }, []);
   const { clear } = sender;
-  useEffect(
+  // Before the page presses Enter at the place it went on to.
+  useLayoutEffect(
     () => () => {
       close();
       clear();
+      setGoOn(undefined);
       setSaid(undefined);
       setFailure(undefined);
     },
@@ -177,6 +184,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
             ? undefined
             : { at, how: "write", saved: { text: mine, codes: content.codes } },
         );
+        setGoOn(afterSave.current);
       },
       onKept: close,
       onRefused: (error) => setFailure({ title: t("The change was not saved"), error }),
@@ -229,15 +237,19 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
     unsaved,
     hold,
     save: async (at, runs) => {
-      if (unsaved) hold();
-      else await send(at, [{ runs: toChangeRuns(runs) }]);
+      if (unsaved) return hold();
+      afterSave.current = undefined;
+      await send(at, [{ runs: toChangeRuns(runs) }]);
     },
-    renderPlace: (at) => {
+    renderPlace: (at, next) => {
       if (at.unit.fixed) return {};
       const open = writing && sameText(writing.at, at) ? writing : undefined;
       // The page has read the text again, with the saved wording in it.
       if (open?.saved && open.at.text.rev === at.text.rev) {
-        return { editor: <PlaceholderText {...open.saved} locale={at.locale} /> };
+        return {
+          editor: <PlaceholderText {...open.saved} locale={at.locale} />,
+          ...(goOn && { goOn }),
+        };
       }
       const rights = port.rights(at);
       const edit =
@@ -260,7 +272,12 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
         />
       );
       if (open && !open.saved) {
+        const after =
+          open.how === "write"
+            ? next((to) => !to.unit.fixed && port.rights(to).edit === "write")?.ref
+            : undefined;
         return {
+          ...(goOn && { goOn }),
           editor: (
             <TextEditor
               key={open.at.text.rev}
@@ -274,8 +291,17 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
                 // What a rule said was about the words as they were.
                 if (sender.gated) clear();
               }}
-              onSave={(edits) =>
-                open.how === "suggest" ? suggest(open.at, edits) : send(open.at, edits)
+              onSave={async (edits) => {
+                afterSave.current = undefined;
+                await (open.how === "suggest" ? suggest(open.at, edits) : send(open.at, edits));
+              }}
+              onNext={
+                after &&
+                (async (edits) => {
+                  afterSave.current = after;
+                  if (edits.length > 0) await send(open.at, edits);
+                  else setGoOn(after);
+                })
               }
               onCancel={() => {
                 clear();
@@ -300,6 +326,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
           : request?.end === "same" && t("The new draft says the same"));
       return {
         ...(edit && { onEnter: edit }),
+        ...(goOn && { goOn }),
         actions: (
           <>
             <TextActs
@@ -521,6 +548,7 @@ function TextEditor({
   busy,
   onChanged,
   onSave,
+  onNext,
   onCancel,
   answers,
 }: {
@@ -532,6 +560,8 @@ function TextEditor({
   busy: boolean;
   onChanged: (edits: EditionEdit[]) => void;
   onSave: (edits: EditionEdit[]) => Promise<void>;
+  /** Saves what is written, and goes on to write the text after this one. */
+  onNext?: (edits: EditionEdit[]) => Promise<void>;
   onCancel: () => void;
   /** What was said to the words, for the ones that stand in the editor. */
   answers: (edits: EditionEdit[]) => ReactNode;
@@ -550,15 +580,17 @@ function TextEditor({
     setEdits(next);
     onChanged(next);
   };
-  const save = async () => {
-    if (!changed || sending) return;
+  const send = async (how: (edits: EditionEdit[]) => Promise<void>) => {
+    if (sending) return;
     setSending(true);
     try {
-      await onSave(edits);
+      await how(edits);
     } finally {
       setSending(false);
     }
   };
+  const save = () => (changed ? send(onSave) : undefined);
+  const goOn = () => (onNext ? send(onNext) : save());
   // The reader can have scrolled on, to what asked the page to go elsewhere.
   const says = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -575,7 +607,17 @@ function TextEditor({
   }, [waits]);
   return (
     <div data-slot="text-editor" className="flex flex-col gap-2">
-      <div inert={waits} onFocus={(e) => (typing.current = e.target)}>
+      <div
+        inert={waits}
+        onFocus={(e) => (typing.current = e.target)}
+        // The field takes any other Enter.
+        onKeyDownCapture={(e) => {
+          if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (isSubmitKey(e)) void goOn();
+        }}
+      >
         <EditionEditor
           content={content}
           locale={at.locale}
@@ -596,6 +638,18 @@ function TextEditor({
         >
           {how === "suggest" ? t("Send suggestion") : t("Save")}
         </Button>
+        {onNext && (
+          <Button
+            size="xs"
+            variant="outline"
+            data-slot="text-next"
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+            disabled={waits}
+            onClick={() => void goOn()}
+          >
+            {t("Save and next")}
+          </Button>
+        )}
         <Button
           size="xs"
           variant="ghost"

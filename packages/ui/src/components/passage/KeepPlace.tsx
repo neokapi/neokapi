@@ -4,7 +4,7 @@ import * as React from "react";
 export const PLACE_SELECTOR = "[data-passage-place]";
 
 /** The box that scrolls `el` up and down, which is the page when no other does. */
-function scrollBox(el: Element): Element | null {
+export function scrollBox(el: Element): Element | null {
   for (let at = el.parentElement; at; at = at.parentElement) {
     const { overflowY } = getComputedStyle(at);
     if ((overflowY === "auto" || overflowY === "scroll") && at.scrollHeight > at.clientHeight) {

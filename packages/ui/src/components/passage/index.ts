@@ -4,6 +4,7 @@
 export { PassageView } from "./PassageView";
 export type {
   DrawnRung,
+  NextText,
   PassageReading,
   PassageViewProps,
   PlaceParts,

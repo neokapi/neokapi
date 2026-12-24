@@ -98,7 +98,8 @@ function Page({ rights, owner, access, edition, block = "p3" }: PageProps) {
 /**
  * The text at the place of a document. A member edits it there, suggests
  * another wording of the original, and approves or rejects a translation. Enter
- * opens the editor, and the keys on the buttons take the acts.
+ * opens the editor, the keys on the buttons take the acts, and Save and next
+ * goes from one text to the next.
  */
 const meta: Meta<typeof Page> = {
   title: "Project screens/Document text",
