@@ -27,10 +27,10 @@ import (
 )
 
 // reviewQueueWorkspace is a workspace with an entry of every kind the review
-// queue holds: project alpha with translations into French and German, two
-// source proposals, the questions of the parity ledger, a proposed term and a
-// term with a proposed translation, project beta with translations into French,
-// three changes, and a word rule from corrections.
+// queue holds. Project alpha has translations into French and German, two source
+// proposals, a conflict, the questions of the parity ledger, a proposed term and
+// a term with a proposed translation. Project beta has translations into French.
+// The workspace has three changes, and a word rule from corrections.
 type reviewQueueWorkspace struct {
 	*policyWorkspace
 	alpha, beta string

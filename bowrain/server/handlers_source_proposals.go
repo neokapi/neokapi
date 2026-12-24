@@ -387,7 +387,6 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	if p.OriginalSource != "" && sb.Block.SourceText() != p.OriginalSource {
 		return false, &blockChangedError{current: sb}
 	}
-	// A plain text fix is a single text run; this lane carries no inline markup.
 	text := p.ProposedSource
 	if err := s.writeSource(c, proj, stream, "source-proposal:"+p.ID, sb, change.Content{Text: &text}); err != nil {
 		return false, err

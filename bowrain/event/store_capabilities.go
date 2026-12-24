@@ -18,11 +18,11 @@ import (
 // type assertion on the server's content store then finds each capability
 // whether it asks the decorator or looks through it with store.Capability.
 //
-// The forwards below delegate and publish nothing, as the other capability
-// forwards do: these writes announce nothing on the bus wherever they are
-// made. store.Capability answers for the store underneath, so a forward is
-// reached only when that store has the capability; a direct assertion over a
-// store that lacks it gets an error rather than an empty answer.
+// The forwards below delegate and publish nothing: these writes announce
+// nothing on the bus wherever they are made. store.Capability answers for the
+// store underneath, so it reaches a forward only when that store has the
+// capability. A direct assertion over a store that lacks it gets an error
+// rather than an empty answer.
 
 // capability finds T in the store this one decorates.
 func capability[T any](s *EventEmittingStore) (T, error) {
