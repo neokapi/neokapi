@@ -99,7 +99,7 @@ Reuse approved wording to keep drafts consistent and reduce effort.
 
 ## Translate a website from English to French {#translate-a-website-from-english-to-french}
 
-The steps run from project creation to file export.
+The steps run from project creation to the French files.
 
 ### Steps {#steps-3}
 
@@ -116,7 +116,7 @@ The steps run from project creation to file export.
 11. Click a target cell and type the French text
 12. Press **Enter** to save and move to the next block
 13. Continue through all blocks, using the progress bar to track completion
-14. Click **Export** in the toolbar to download the French HTML file
+14. In a [connected folder](/connect) that holds the HTML files, run `kapi pull` to write the French ones
 
 ### What you learned {#what-you-learned-3}
 
