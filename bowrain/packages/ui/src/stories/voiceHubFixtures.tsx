@@ -388,19 +388,19 @@ const sampleMembers: Membership[] = [
     user_id: "you",
     workspace_id: "ws-1",
     role: "owner",
-    user: { id: "you", email: "you@acme.example", name: "You", avatar_url: "" },
+    user: { id: "you", name: "You" },
   },
   {
     user_id: "sam",
     workspace_id: "ws-1",
     role: "member",
-    user: { id: "sam", email: "sam@acme.example", name: "Sam Okafor", avatar_url: "" },
+    user: { id: "sam", name: "Sam Okafor" },
   },
   {
     user_id: "alex",
     workspace_id: "ws-1",
     role: "admin",
-    user: { id: "alex", email: "alex@acme.example", name: "Alex Romero", avatar_url: "" },
+    user: { id: "alex", name: "Alex Romero" },
   },
 ];
 

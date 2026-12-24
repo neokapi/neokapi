@@ -1,14 +1,4 @@
-import {
-  Badge,
-  Button,
-  Card,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  useIsMobile,
-} from "@neokapi/ui-primitives";
+import { Badge, Button, Card, useIsMobile } from "@neokapi/ui-primitives";
 import { useState, useRef, useCallback, useMemo } from "react";
 import type { ProjectInfo, CollectionInfo, StreamInfo } from "../types/api";
 import { useLocales } from "../hooks/useLocales";
@@ -22,19 +12,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { FilePreview, type ItemPreviewBinding } from "./FilePreview";
 import { useInContextItems } from "../hooks/useInContextItems";
 import { ListCapRow } from "./ListCapRow";
-import {
-  ArrowRight,
-  X,
-  Package,
-  Plug,
-  Upload,
-  MonitorPlay,
-  MoreHorizontal,
-  Pencil,
-  Settings,
-  Trash2,
-  Users,
-} from "./icons";
+import { ArrowRight, X, Package, Plug, Upload, MonitorPlay } from "./icons";
 
 /** Hard cap on rendered file/item rows; larger collections show a ListCapRow. */
 const MAX_ITEM_ROWS = 500;
@@ -99,19 +77,12 @@ export interface ProjectViewProps {
   onEditCollection?: (collection: CollectionInfo) => void;
   onDeleteCollection?: (id: string) => void;
   onUploadToCollection?: (collectionId: string, files: File[]) => void;
-  /** Project actions */
-  onEditProject?: () => void;
-  onArchiveProject?: () => void;
   /** Stream callbacks */
   onCreateStream?: () => void;
   onEditStream?: (stream: StreamInfo) => void;
   onMergeStream?: (streamName: string) => void;
   onDiffStream?: (streamName: string) => void;
   onDeleteStream?: (streamName: string) => void;
-  /** Open project member management. */
-  onManageMembers?: () => void;
-  /** Navigate to project settings page. */
-  onOpenSettings?: () => void;
 }
 
 export function ProjectView({
@@ -126,15 +97,11 @@ export function ProjectView({
   onEditCollection,
   onDeleteCollection,
   onUploadToCollection,
-  onEditProject,
-  onArchiveProject,
   onCreateStream: _onCreateStream,
   onEditStream: _onEditStream,
   onMergeStream: _onMergeStream,
   onDiffStream: _onDiffStream,
   onDeleteStream: _onDeleteStream,
-  onManageMembers,
-  onOpenSettings,
 }: ProjectViewProps) {
   const { getDisplayName } = useLocales();
   const isMobile = useIsMobile();
@@ -288,54 +255,6 @@ export function ProjectView({
               <ArrowRight className="w-3.5 h-3.5 inline-block" />{" "}
               {project.target_languages.map((l) => getDisplayName(l)).join(", ")}
             </p>
-          </div>
-          <div className="flex gap-2">
-            {(onEditProject || onArchiveProject || onManageMembers || onOpenSettings) && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button className="p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors cursor-pointer bg-transparent border-none">
-                    <MoreHorizontal className="w-4 h-4" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-[150px]">
-                  {onOpenSettings && (
-                    <DropdownMenuItem
-                      onClick={onOpenSettings}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Settings className="w-3.5 h-3.5" /> Settings
-                    </DropdownMenuItem>
-                  )}
-                  {onManageMembers && (
-                    <DropdownMenuItem
-                      onClick={onManageMembers}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Users className="w-3.5 h-3.5" /> Members
-                    </DropdownMenuItem>
-                  )}
-                  {onEditProject && (
-                    <DropdownMenuItem
-                      onClick={onEditProject}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Pencil className="w-3.5 h-3.5" /> Edit project
-                    </DropdownMenuItem>
-                  )}
-                  {onArchiveProject && (
-                    <>
-                      {(onEditProject || onOpenSettings) && <DropdownMenuSeparator />}
-                      <DropdownMenuItem
-                        onClick={onArchiveProject}
-                        className="flex items-center gap-2 text-sm text-destructive"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> Archive
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
           </div>
         </div>
 

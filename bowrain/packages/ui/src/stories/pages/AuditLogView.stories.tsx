@@ -87,6 +87,7 @@ const sampleEntries: AuditEntry[] = [
 const meta: Meta<typeof AuditLogView> = {
   title: "Pages/Audit/AuditLogView",
   component: AuditLogView,
+  args: { title: "Northsea · Audit log" },
   tags: ["autodocs"],
   decorators: [
     withProviders,

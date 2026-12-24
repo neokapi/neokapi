@@ -166,7 +166,10 @@ describe("ConnectorsPanel status reads", () => {
       getConnectorStatuses,
     });
 
-    renderWithProviders(<ConnectorsPanel workspaceSlug="demo" projectId="proj-1" />, adapter);
+    renderWithProviders(
+      <ConnectorsPanel title="Docs site · Connections" workspaceSlug="demo" projectId="proj-1" />,
+      adapter,
+    );
 
     await waitFor(() => expect(screen.getByText("12 items")).toBeInTheDocument());
     expect(screen.getByText("2 to push")).toBeInTheDocument();
@@ -192,7 +195,10 @@ describe("ConnectorsPanel status reads", () => {
       getConnectorStatuses,
     });
 
-    renderWithProviders(<ConnectorsPanel workspaceSlug="demo" projectId="proj-1" />, adapter);
+    renderWithProviders(
+      <ConnectorsPanel title="Docs site · Connections" workspaceSlug="demo" projectId="proj-1" />,
+      adapter,
+    );
 
     await waitFor(() => expect(getConnectorStatuses).toHaveBeenCalledTimes(2));
     expect(getConnectorStatuses.mock.calls[0][1]).toHaveLength(100);
@@ -210,7 +216,10 @@ describe("ConnectorsPanel status reads", () => {
       fetchConnector: vi.fn().mockResolvedValue({ items_fetched: 3 }),
     });
 
-    renderWithProviders(<ConnectorsPanel workspaceSlug="demo" projectId="proj-1" />, adapter);
+    renderWithProviders(
+      <ConnectorsPanel title="Docs site · Connections" workspaceSlug="demo" projectId="proj-1" />,
+      adapter,
+    );
 
     await waitFor(() => expect(getConnectorStatuses).toHaveBeenCalledTimes(1));
 
@@ -227,7 +236,10 @@ describe("ConnectorsPanel status reads", () => {
       getConnectorStatuses: vi.fn().mockResolvedValue({ statuses: {}, unknown: ["conn-1"] }),
     });
 
-    renderWithProviders(<ConnectorsPanel workspaceSlug="demo" projectId="proj-1" />, adapter);
+    renderWithProviders(
+      <ConnectorsPanel title="Docs site · Connections" workspaceSlug="demo" projectId="proj-1" />,
+      adapter,
+    );
 
     await waitFor(() => expect(screen.getByText("Status unavailable")).toBeInTheDocument());
   });

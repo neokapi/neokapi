@@ -20,7 +20,9 @@ import { useState, useEffect, useCallback } from "react";
 import type { ApiToken, CreateApiTokenResponse, Workspace } from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
+import { SettingsSection } from "./SettingsSection";
 import { KeyRound, Trash2, Copy, Clock, Shield } from "./icons";
+import { t } from "@neokapi/i18n-react/runtime";
 
 interface ApiTokenManagerProps {
   workspace: Workspace;
@@ -280,129 +282,130 @@ export function ApiTokenManager({ workspace }: ApiTokenManagerProps) {
 
   return (
     <>
-      <Card className="p-6" data-testid="api-token-manager">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h3 className="text-lg font-semibold flex items-center gap-2">
-              <KeyRound className="h-4 w-4" />
-              API Tokens
-            </h3>
-            <p className="text-[13px] text-muted-foreground mt-1">
-              Manage API tokens for programmatic access
-            </p>
-          </div>
-          <Button size="sm" onClick={() => setShowDialog(true)} data-testid="token-open-dialog-btn">
-            Create Token
+      <SettingsSection
+        title={t("API tokens")}
+        icon={<KeyRound size={14} />}
+        data-testid="api-token-manager"
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowDialog(true)}
+            data-testid="token-open-dialog-btn"
+          >
+            Create token
           </Button>
-        </div>
-
+        }
+      >
         {error && (
           <ErrorNotice title={error.title} error={error.cause} variant="panel" className="mb-4" />
         )}
 
-        {/* Token list */}
-        {loading ? (
-          <div className="text-sm text-muted-foreground">Loading tokens...</div>
-        ) : tokens.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">No API tokens</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Name
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Used by
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Prefix
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Scopes
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Last Used
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Expires
-                  </th>
-                  <th className="px-4 py-2.5 text-sm font-medium text-muted-foreground w-[60px]"></th>
-                </tr>
-              </thead>
-              <tbody data-testid="token-list">
-                {tokens.map((t) => {
-                  const expired = isExpired(t);
-                  const fullAccess = isFullAccessScopes(t.scopes);
-                  return (
-                    <tr
-                      key={t.id}
-                      className={`border-b border-border/50 transition-colors hover:bg-accent/50 ${expired ? "opacity-50" : ""}`}
-                    >
-                      <td className="px-4 py-2.5 text-sm font-medium">{t.name}</td>
-                      <td className="px-4 py-2.5 text-sm" data-testid="token-used-by">
-                        {t.tool_name ? (
-                          <>
-                            <span className="font-mono">{t.tool_name}</span>
-                            {t.issuer_name && (
-                              <span className="block text-xs text-muted-foreground">
-                                Issued by {t.issuer_name}
+        <Card className="p-4">
+          {loading ? (
+            <div className="text-sm text-muted-foreground">Loading tokens...</div>
+          ) : tokens.length === 0 ? (
+            <div className="py-2 text-center text-sm text-muted-foreground">No API tokens</div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Name
+                    </th>
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Used by
+                    </th>
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Prefix
+                    </th>
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Scopes
+                    </th>
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Last Used
+                    </th>
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Expires
+                    </th>
+                    <th className="px-4 py-2.5 text-sm font-medium text-muted-foreground w-[60px]"></th>
+                  </tr>
+                </thead>
+                <tbody data-testid="token-list">
+                  {tokens.map((t) => {
+                    const expired = isExpired(t);
+                    const fullAccess = isFullAccessScopes(t.scopes);
+                    return (
+                      <tr
+                        key={t.id}
+                        className={`border-b border-border/50 transition-colors hover:bg-accent/50 ${expired ? "opacity-50" : ""}`}
+                      >
+                        <td className="px-4 py-2.5 text-sm font-medium">{t.name}</td>
+                        <td className="px-4 py-2.5 text-sm" data-testid="token-used-by">
+                          {t.tool_name ? (
+                            <>
+                              <span className="font-mono">{t.tool_name}</span>
+                              {t.issuer_name && (
+                                <span className="block text-xs text-muted-foreground">
+                                  Issued by {t.issuer_name}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-muted-foreground">{t.issuer_name}</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-sm font-mono text-muted-foreground">
+                          {t.token_prefix}...
+                        </td>
+                        <td className="px-4 py-2.5 text-sm text-muted-foreground">
+                          <span
+                            className="inline-flex items-center gap-1.5"
+                            title={formatScopes(t.scopes)}
+                          >
+                            <Shield className="h-3 w-3" />
+                            {fullAccess ? (
+                              "Full access"
+                            ) : (
+                              <span className="truncate max-w-[180px]">
+                                {formatScopes(t.scopes)}
                               </span>
                             )}
-                          </>
-                        ) : (
-                          <span className="text-muted-foreground">{t.issuer_name}</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 text-sm font-mono text-muted-foreground">
-                        {t.token_prefix}...
-                      </td>
-                      <td className="px-4 py-2.5 text-sm text-muted-foreground">
-                        <span
-                          className="inline-flex items-center gap-1.5"
-                          title={formatScopes(t.scopes)}
-                        >
-                          <Shield className="h-3 w-3" />
-                          {fullAccess ? (
-                            "Full access"
-                          ) : (
-                            <span className="truncate max-w-[180px]">{formatScopes(t.scopes)}</span>
-                          )}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5 text-sm text-muted-foreground">
-                        {t.last_used_at ? new Date(t.last_used_at).toLocaleDateString() : "Never"}
-                      </td>
-                      <td className="px-4 py-2.5 text-sm text-muted-foreground">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock className="h-3 w-3" />
-                          {formatExpiry(t.expires_at)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex gap-1 justify-end">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 w-7 p-0 text-destructive hover:text-destructive"
-                            onClick={() => setDeleteTokenId(t.id)}
-                            title="Delete token"
-                            data-testid="token-delete-btn"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 text-sm text-muted-foreground">
+                          {t.last_used_at ? new Date(t.last_used_at).toLocaleDateString() : "Never"}
+                        </td>
+                        <td className="px-4 py-2.5 text-sm text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="h-3 w-3" />
+                            {formatExpiry(t.expires_at)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="flex gap-1 justify-end">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0 text-destructive hover:text-destructive"
+                              onClick={() => setDeleteTokenId(t.id)}
+                              title="Delete token"
+                              data-testid="token-delete-btn"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </SettingsSection>
 
       {/* Create token dialog */}
       <Dialog open={showDialog} onOpenChange={handleDialogChange}>

@@ -9,6 +9,7 @@ import {
   DialogTitle,
   Input,
   Label,
+  PageHeader,
   Textarea,
 } from "@neokapi/ui-primitives";
 import { useState, useEffect, useCallback } from "react";
@@ -16,10 +17,12 @@ import type { RoleTemplate, Workspace, PermissionName } from "../types/api";
 import { ALL_PERMISSIONS, PERMISSION_LABELS } from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
-import { Shield, Pencil, Trash2, Plus } from "./icons";
+import { Pencil, Trash2, Plus } from "./icons";
 import { t } from "@neokapi/i18n-react/runtime";
 
 interface RoleTemplateManagerProps {
+  /** The page's title. It names the workspace. */
+  title: string;
   workspace: Workspace;
 }
 
@@ -37,7 +40,7 @@ const emptyForm: RoleFormData = {
   permissions: [],
 };
 
-export function RoleTemplateManager({ workspace }: RoleTemplateManagerProps) {
+export function RoleTemplateManager({ title, workspace }: RoleTemplateManagerProps) {
   const api = useApi();
   const [roles, setRoles] = useState<RoleTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -144,24 +147,16 @@ export function RoleTemplateManager({ workspace }: RoleTemplateManagerProps) {
 
   return (
     <>
-      <Card className="p-6" data-testid="role-template-manager">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h3 className="text-lg font-semibold flex items-center gap-2">
-              <Shield className="h-4 w-4" />
-              Role Templates
-            </h3>
-            <p className="text-[13px] text-muted-foreground mt-1">
-              Manage permission bundles for project members
-            </p>
-          </div>
+      <PageHeader
+        title={title}
+        actions={
           <Button size="sm" onClick={handleCreate} data-testid="role-create-btn">
             <Plus className="h-3.5 w-3.5 mr-1" />
-            Create Role
+            Create role
           </Button>
-        </div>
-
+        }
+      />
+      <Card className="p-4" data-testid="role-template-manager">
         {error && (
           <ErrorNotice title={error.title} error={error.cause} variant="panel" className="mb-4" />
         )}
@@ -170,9 +165,7 @@ export function RoleTemplateManager({ workspace }: RoleTemplateManagerProps) {
         {loading ? (
           <div className="text-sm text-muted-foreground">Loading roles...</div>
         ) : roles.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">
-            No role templates defined
-          </div>
+          <div className="py-8 text-center text-sm text-muted-foreground">No roles yet</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse">
@@ -257,7 +250,7 @@ export function RoleTemplateManager({ workspace }: RoleTemplateManagerProps) {
           onInteractOutside={(e: Event) => e.preventDefault()}
         >
           <DialogHeader>
-            <DialogTitle>{editingRole ? "Edit Role" : "Create Role"}</DialogTitle>
+            <DialogTitle>{editingRole ? "Edit role" : "Create role"}</DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-4 py-2">

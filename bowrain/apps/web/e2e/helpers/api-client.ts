@@ -154,7 +154,7 @@ export async function getOrCreateWorkspace(
   token: string,
   name: string,
   slug: string,
-): Promise<{ id: string; slug: string }> {
+): Promise<{ id: string; slug: string; name: string }> {
   // GET first; only attempt create on a true 404. Any other failure
   // (403 — exists but not yours, 5xx — server error) should propagate
   // rather than silently colliding via duplicate-slug INSERT.
@@ -163,12 +163,12 @@ export async function getOrCreateWorkspace(
   });
   if (resp.ok) {
     const ws = await resp.json();
-    return { id: ws.id, slug: ws.slug };
+    return { id: ws.id, slug: ws.slug, name: ws.name };
   }
   if (resp.status !== 404) {
     throw new Error(`GET /${slug} failed: ${resp.status} ${await resp.text()}`);
   }
-  return createWorkspace(token, name, slug);
+  return { ...(await createWorkspace(token, name, slug)), name };
 }
 
 // --- Editor Projects ---

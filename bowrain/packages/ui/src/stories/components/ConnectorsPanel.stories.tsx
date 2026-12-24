@@ -5,7 +5,11 @@ import { createProvidersDecorator } from "../decorators";
 const meta: Meta<typeof ConnectorsPanel> = {
   title: "Components/ConnectorsPanel",
   component: ConnectorsPanel,
-  args: { workspaceSlug: "acme", projectId: "proj-1" },
+  args: {
+    title: "Docs site · Connections",
+    workspaceSlug: "acme",
+    projectId: "proj-1",
+  },
   decorators: [
     createProvidersDecorator(undefined, {
       listConnectors: async () => [

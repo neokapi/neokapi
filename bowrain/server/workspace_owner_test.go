@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"sync"
@@ -34,6 +36,86 @@ func (pw *policyWorkspace) inviteCount(t *testing.T) int {
 	invites, err := pw.srv.AuthStore.ListInvites(t.Context(), pw.wsID)
 	require.NoError(t, err)
 	return len(invites)
+}
+
+// The member lists name each person, and give nobody's email address away.
+func TestMemberListsNameThePeople(t *testing.T) {
+	pw := newPolicyWorkspace(t)
+	ctx := t.Context()
+	proj := &platstore.Project{Name: "Docs", WorkspaceID: pw.wsID, DefaultSourceLanguage: "en"}
+	require.NoError(t, pw.srv.ContentStore.CreateProject(ctx, proj))
+	roles, err := pw.srv.AuthStore.ListRoleTemplates(ctx, pw.wsID)
+	require.NoError(t, err)
+	require.NoError(t, pw.srv.AuthStore.AddProjectMember(ctx, &platauth.ProjectMembership{
+		ProjectID: proj.ID, UserID: "user-member", RoleID: roles[0].ID, WorkspaceID: pw.wsID,
+	}))
+
+	for _, tc := range []struct {
+		path string
+		want []string
+	}{
+		{"/members", []string{"user-admin", "user-member", "user-other-member", "user-owner"}},
+		{"/" + proj.ID + "/members", []string{"user-member"}},
+	} {
+		rec := pw.do(t, http.MethodGet, "/api/v1/"+pw.slug+tc.path, pw.byRole[platauth.RoleOwner], "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "@example.com")
+		var members []struct {
+			UserID string `json:"user_id"`
+			User   struct{ ID, Name string }
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &members))
+		names := []string{}
+		for _, m := range members {
+			assert.Equal(t, m.UserID, m.User.ID)
+			names = append(names, m.User.Name)
+		}
+		assert.ElementsMatch(t, tc.want, names, tc.path)
+	}
+}
+
+// The list of a project's members answers only a caller who may read the
+// project, whether they sign in or come with a token of theirs.
+func TestProjectMemberList_NeedsViewContent(t *testing.T) {
+	pw := newPolicyWorkspace(t)
+	ctx := t.Context()
+	proj := &platstore.Project{Name: "Docs", WorkspaceID: pw.wsID, DefaultSourceLanguage: "en"}
+	require.NoError(t, pw.srv.ContentStore.CreateProject(ctx, proj))
+	blind := &platauth.RoleTemplate{
+		ID: "role-blind", WorkspaceID: pw.wsID, Name: "blind", DisplayName: "Blind", Permissions: platauth.PermRunFlows,
+	}
+	require.NoError(t, pw.srv.AuthStore.CreateRoleTemplate(ctx, blind))
+	require.NoError(t, pw.srv.AuthStore.AddProjectMember(ctx, &platauth.ProjectMembership{
+		ProjectID: proj.ID, UserID: "user-member", RoleID: blind.ID, WorkspaceID: pw.wsID,
+	}))
+	tokenOf := func(userID, scopes string) string {
+		seed := sha256.Sum256([]byte(userID + scopes))
+		plaintext := "bwt_" + hex.EncodeToString(seed[:])
+		hash := sha256.Sum256([]byte(plaintext))
+		require.NoError(t, pw.srv.AuthStore.CreateAPIToken(ctx, &platauth.APIToken{
+			UserID: userID, WorkspaceID: pw.wsID, Name: userID, TokenPrefix: plaintext[:8], Scopes: scopes,
+		}, hex.EncodeToString(hash[:])))
+		return plaintext
+	}
+
+	for _, tc := range []struct {
+		name, bearer string
+		want         int
+	}{
+		{"a role without view_content", pw.byRole[platauth.RoleMember], http.StatusForbidden},
+		{"a token of that person", tokenOf("user-member", `["*"]`), http.StatusForbidden},
+		{"a member who may read", pw.otherMember, http.StatusOK},
+		{"a token that may read", tokenOf(pw.ownerID, `["read"]`), http.StatusOK},
+		{"someone outside the workspace", pw.outsider, http.StatusForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := pw.do(t, http.MethodGet, "/api/v1/"+pw.slug+"/"+proj.ID+"/members", tc.bearer, "")
+			assert.Equal(t, tc.want, rec.Code, rec.Body.String())
+			if tc.want != http.StatusOK {
+				assert.NotContains(t, rec.Body.String(), "user-member")
+			}
+		})
+	}
 }
 
 // Only an owner makes an owner or changes an owner's membership, on every

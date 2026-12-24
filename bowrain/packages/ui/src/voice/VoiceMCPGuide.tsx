@@ -88,15 +88,6 @@ export function VoiceMCPGuide({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold">MCP Connection Guide</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Connect your AI coding assistant to Bowrain for brand-aware translations and compliance
-          checking via the Model Context Protocol (MCP). The kapi CLI serves the MCP endpoint; the
-          kapi-bowrain plugin adds the project-sync and brand knowledge tools.
-        </p>
-      </div>
-
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">Prerequisites</CardTitle>

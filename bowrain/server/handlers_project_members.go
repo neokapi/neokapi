@@ -117,8 +117,20 @@ func coordinatesFrom(raw map[string]string) (platauth.CoordinateFilter, error) {
 	return out, nil
 }
 
-// HandleListProjectMembers returns all members of a project.
+// projectMember is a project membership with the name of the person who holds
+// it.
+type projectMember struct {
+	*platauth.ProjectMembership
+	User memberUser `json:"user"`
+}
+
+// HandleListProjectMembers returns all members of a project. Requires
+// PermViewContent.
 func (s *Server) HandleListProjectMembers(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+
 	projectID := projectParam(c)
 	ctx := c.Request().Context()
 
@@ -126,7 +138,11 @@ func (s *Server) HandleListProjectMembers(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusOK, members)
+	named := make([]projectMember, 0, len(members))
+	for _, m := range members {
+		named = append(named, projectMember{ProjectMembership: m, User: s.memberUser(ctx, m.UserID)})
+	}
+	return c.JSON(http.StatusOK, named)
 }
 
 // HandleAddProjectMember adds a member to a project. Requires PermManageMembers.

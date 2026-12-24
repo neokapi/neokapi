@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Skeleton, When } from "@neokapi/ui-primitives";
+import { Badge, Button, Card, PageHeader, Skeleton, When } from "@neokapi/ui-primitives";
 import { useState, useMemo, useCallback } from "react";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import type { AuditEntry, AuditChainVerification, ProjectInfo } from "../types/api";
@@ -173,7 +173,11 @@ function buildDetails(_eventType: string, data: Record<string, string>): string 
 // ---------------------------------------------------------------------------
 
 export interface AuditLogViewProps {
+  /** The page's title. It names the workspace. */
+  title: string;
   entries: AuditEntry[];
+  /** The name to show for an entry's actor, which the log holds as a user id. */
+  nameOf?: (actor: string) => string;
   projects?: ProjectInfo[];
   loading?: boolean;
   hasMore?: boolean;
@@ -191,7 +195,9 @@ export interface AuditLogViewProps {
 }
 
 export function AuditLogView({
+  title,
   entries,
+  nameOf = (actor) => actor,
   projects,
   loading,
   hasMore,
@@ -309,15 +315,10 @@ export function AuditLogView({
 
   return (
     <div className="flex-1 min-h-0 overflow-auto">
-      <Card className="p-6 mb-4">
-        <div className="mb-6 flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-semibold">Audit Log</h2>
-            <p className="text-[13px] text-muted-foreground mt-1">
-              Tamper-evident record of all activity and access changes in this workspace
-            </p>
-          </div>
-          {onVerify && (
+      <PageHeader
+        title={title}
+        actions={
+          onVerify && (
             <div className="flex items-center gap-2 shrink-0">
               {verifyError && !verifying && (
                 <Badge variant="destructive" className="gap-1 text-[11px]" title={verifyError}>
@@ -342,9 +343,10 @@ export function AuditLogView({
                 {verifying ? "Verifying…" : "Verify integrity"}
               </Button>
             </div>
-          )}
-        </div>
-
+          )
+        }
+      />
+      <Card className="p-4 mb-4">
         {/* FilterBar */}
         <FilterBar
           filters={activeFilters}
@@ -443,7 +445,9 @@ export function AuditLogView({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         {entry.actor && (
-                          <span className="text-sm font-medium text-primary">{entry.actor}</span>
+                          <span className="text-sm font-medium text-primary">
+                            {nameOf(entry.actor)}
+                          </span>
                         )}
                         {entry.actor && <span className="text-muted-foreground/40">·</span>}
                         <Badge variant="secondary" className="text-[11px] font-mono px-1.5 py-0">
