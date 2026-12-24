@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { ProposeSourceChangeDialog } from "../../components/review/ProposeSourceChangeDialog";
 import { withProviders } from "../decorators";
+import { waitingBlock } from "../reviewFixtures";
 
 const meta: Meta<typeof ProposeSourceChangeDialog> = {
   title: "Review/ProposeSourceChangeDialog",
@@ -11,11 +12,18 @@ const meta: Meta<typeof ProposeSourceChangeDialog> = {
     open: true,
     onOpenChange: fn(),
     projectId: "proj-1",
-    blockId: "b1",
+    block: waitingBlock({
+      source: "Colour picker",
+      source_runs: [
+        { text: "Colour " },
+        { pcOpen: { id: "1", type: "fmt:bold", data: "<b>", equiv: "" } },
+        { text: "picker" },
+        { pcClose: { id: "1", type: "fmt:bold", data: "</b>", equiv: "" } },
+      ],
+    }),
     itemName: "ui.json",
     sourceLocale: "en-US",
     foundInLocale: "fr-FR",
-    initialSource: "Colour picker",
     localeCount: 3,
     onDone: fn(),
   },

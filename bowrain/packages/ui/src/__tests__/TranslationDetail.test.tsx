@@ -352,7 +352,19 @@ describe("a translation in its document", () => {
     select(inPlace("source"), "password");
     fireEvent.mouseUp(inPlace("source"));
     await userEvent.click(screen.getByRole("button", { name: "Propose a source change" }));
-    expect(await screen.findByDisplayValue("Reset your password")).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /Proposed source/ })).toHaveTextContent(
+      "Reset your password",
+    );
+  });
+
+  it("offers no proposal for a source with a form for each number", async () => {
+    await open({
+      block: {
+        source_runs: [{ plural: { pivot: "n", forms: { other: [{ text: "passwords" }] } } }],
+      },
+    });
+    expect(await screen.findByRole("button", { name: "Mark as term" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Propose a source change" })).toBeNull();
   });
 });
 

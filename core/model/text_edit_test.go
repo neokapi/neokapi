@@ -73,7 +73,7 @@ func TestApplyTextEdits(t *testing.T) {
 			want:  "HelX<1>ly</1> world",
 		},
 		{
-			// The whole bold span is consumed; deletable, so it collapses — no
+			// The whole bold span is consumed; deletable, so it collapses: no
 			// empty <b></b>.
 			name:  "emptied deletable span collapses",
 			runs:  boldSpan(),
@@ -135,6 +135,46 @@ func TestApplyTextEdits(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := ApplyTextEdits(tc.runs, tc.edits)
 			assert.Equal(t, tc.want, sig(got))
+		})
+	}
+}
+
+// TestApplyTextEdits_KeepsAPairWithoutText covers a paired code that holds no
+// text: a link around an image, a content control around a field. An edit of the
+// words beside it leaves it.
+func TestApplyTextEdits_KeepsAPairWithoutText(t *testing.T) {
+	image := func(deletable bool) Run {
+		return Run{Ph: &PlaceholderRun{ID: "2", Type: "media:image", Constraints: &RunConstraints{Deletable: deletable}}}
+	}
+	link := func(inside ...Run) []Run {
+		runs := append([]Run{{Text: &TextRun{Text: "See "}}, {PcOpen: &PcOpenRun{ID: "1", Type: "link:hyperlink"}}}, inside...)
+		return append(runs, Run{PcClose: &PcCloseRun{ID: "1", Type: "link:hyperlink"}}, Run{Text: &TextRun{Text: " here"}})
+	}
+	nested := []Run{
+		{PcOpen: &PcOpenRun{ID: "3", Type: "fmt:bold"}}, image(true), {PcClose: &PcCloseRun{ID: "3", Type: "fmt:bold"}},
+	}
+	tests := []struct {
+		name  string
+		runs  []Run
+		edits []TextEdit
+		want  string
+	}{
+		{"a word before it", link(image(true)), []TextEdit{{0, 3, "Look"}}, "Look <1>{2}</1> here"},
+		{"a word after it", link(image(true)), []TextEdit{{5, 9, "there"}}, "See <1>{2}</1> there"},
+		{"text up to its start", link(image(true)), []TextEdit{{0, 4, "X"}}, "X<1>{2}</1> here"},
+		{"text on both sides", link(image(true)), []TextEdit{{0, 4, "X"}, {4, 9, "Y"}}, "X<1>{2}</1>Y"},
+		{"text inserted where it stands", link(image(true)), []TextEdit{{4, 4, "X"}}, "See X<1>{2}</1> here"},
+		{"nothing in it", link(), []TextEdit{{0, 3, "Look"}}, "Look <1></1> here"},
+		{"a pair in it", link(nested...), []TextEdit{{0, 3, "Look"}}, "Look <1><3>{2}</3></1> here"},
+		{"the text around it", link(image(true)), []TextEdit{{0, 9, "X"}}, "X"},
+		{"the text beside a code that stays", link(Run{Text: &TextRun{Text: "map"}}, image(false)), []TextEdit{{4, 7, ""}}, "See <1>{2}</1> here"},
+		{"the text of a pair in it", link(Run{Text: &TextRun{Text: "map"}}), []TextEdit{{4, 7, ""}}, "See  here"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ApplyTextEdits(tc.runs, tc.edits)
+			assert.Equal(t, tc.want, sig(got))
+			assert.True(t, pairedCodesNested(got))
 		})
 	}
 }

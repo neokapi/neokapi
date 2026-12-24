@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -43,25 +44,25 @@ func SequenceText(runs []Run) string {
 	return b.String()
 }
 
-// ApplyTextEdits rewrites a run sequence by applying code-point edits to its
-// own text (SequenceText), then repositioning the inline codes that survive.
-// Edits must be sorted by Start and be non-overlapping; malformed input returns
-// the runs unchanged.
+// ApplyTextEdits applies code-point edits to a run sequence's own text
+// (SequenceText) and repositions the inline codes that survive. Edits must be
+// sorted by Start and be non-overlapping; malformed input returns the runs
+// unchanged.
 //
-// A code survives by its Deletable constraint (runDeletable), as an Okapi
-// translator may drop only a deleteable Code:
+// A code survives by its Deletable constraint (runDeletable):
 //
 //   - A paired code keeps its span over the text. A span the edit empties is
-//     removed when deletable, so no empty <b></b> is left, and kept empty
-//     otherwise.
+//     removed when deletable, unless a code that survives is left in it.
+//   - A paired code without text, such as a link around an image, is removed
+//     only when it is deletable and strictly inside a replaced range.
 //   - A standalone code strictly inside a replaced range is removed when
 //     deletable and kept at the range boundary otherwise. A plural or a select
 //     is never deletable.
-//   - Codes outside every edited range are shifted and otherwise untouched.
+//   - Every other code is shifted.
 //
 // Untouched text keeps its TextRun.NoTranslate. Replacement text is marked
 // when every code point it replaces was, an insertion when both its
-// neighbours are.
+// neighbors are.
 func ApplyTextEdits(runs []Run, edits []TextEdit) []Run {
 	if len(edits) == 0 {
 		return runs
@@ -127,10 +128,12 @@ func ApplyTextEdits(runs []Run, edits []TextEdit) []Run {
 
 	// Pair PcOpen with its PcClose by ID and resolve each as a span; anything
 	// left over (placeholders, subs, structures, unbalanced halves) is handled
-	// standalone.
+	// standalone, and first, because a span is kept around a code that survives.
 	openAt := make(map[string]int, len(codes))
+	openOf := make([]int, len(codes)) // for a paired close, the index of its open
 	paired := make([]bool, len(codes))
 	for i, c := range codes {
+		openOf[i] = -1
 		switch {
 		case c.run.PcOpen != nil:
 			openAt[c.run.PcOpen.ID] = i
@@ -141,35 +144,49 @@ func ApplyTextEdits(runs []Run, edits []TextEdit) []Run {
 			}
 			delete(openAt, c.run.PcClose.ID)
 			paired[oi], paired[i] = true, true
-			op := codes[oi]
-			newOpen := ix.mapPos(op.pos, biasRight)
-			newClose := ix.mapPos(c.pos, biasLeft)
-			switch {
-			case newClose > newOpen:
-				// Span still covers text: keep both halves, balanced.
-				places = append(places,
-					placement{newOpen, op.runIdx, op.run},
-					placement{newClose, c.runIdx, c.run})
-			case !runDeletable(op.run):
-				// Collapsed but must survive: keep an empty pair in place.
-				places = append(places,
-					placement{newOpen, op.runIdx, op.run},
-					placement{newOpen, c.runIdx, c.run})
-			}
-			// Collapsed and deletable: drop both halves.
+			openOf[i] = oi
 		}
 	}
 
-	// Standalone codes: placeholders, subs, structures, and any unbalanced pc
-	// halves.
+	// keptAt is the new position of a code that survives, -1 for one that does
+	// not.
+	keptAt := make([]int, len(codes))
+	keep := func(i, newPos int) {
+		keptAt[i] = newPos
+		places = append(places, placement{newPos, codes[i].runIdx, codes[i].run})
+	}
 	for i, c := range codes {
-		if paired[i] {
+		keptAt[i] = -1
+		if paired[i] || ix.strictlyInside(c.pos) && runDeletable(c.run) {
+			continue // a half of a span, or a code that may go with its text
+		}
+		keep(i, ix.mapPos(c.pos, biasLeft))
+	}
+
+	// Spans, in the order they close, so an inner one is resolved before the
+	// span around it.
+	for i, c := range codes {
+		oi := openOf[i]
+		if oi < 0 {
 			continue
 		}
-		if ix.strictlyInside(c.pos) && runDeletable(c.run) {
-			continue // sat in deleted text and may go with it
+		op := codes[oi]
+		newOpen := ix.mapPos(op.pos, biasRight)
+		newClose := ix.mapPos(c.pos, biasLeft)
+		switch {
+		case newClose > newOpen:
+			// Span still covers text: keep both halves, balanced.
+			keep(oi, newOpen)
+			keep(i, newClose)
+		case !runDeletable(op.run),
+			op.pos == c.pos && !ix.strictlyInside(op.pos),
+			slices.Contains(keptAt[oi+1:i], newOpen):
+			// It covers no text and stays: it may not be deleted, no edit
+			// removed text around or in it, or a code is left in it.
+			keep(oi, newOpen)
+			keep(i, newOpen)
 		}
-		places = append(places, placement{ix.mapPos(c.pos, biasLeft), c.runIdx, c.run})
+		// Otherwise the edit emptied it and it may go: drop both halves.
 	}
 
 	sort.SliceStable(places, func(a, b int) bool {

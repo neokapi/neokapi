@@ -6,14 +6,17 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // The back-to-source lane (RV-F). Every other review effect is scoped to one
@@ -27,8 +30,10 @@ import (
 // CreateSourceProposalRequest proposes a change to a block's source. Sent from
 // the review session by any reviewer.
 type CreateSourceProposalRequest struct {
-	BlockID        string `json:"block_id"`
-	ItemName       string `json:"item_name,omitempty"`
+	BlockID  string `json:"block_id"`
+	ItemName string `json:"item_name,omitempty"`
+	// ProposedSource is the new source in edit-text form (model.RunsEditText):
+	// each inline code of the block stands in it as its marker.
 	ProposedSource string `json:"proposed_source"`
 	Kind           string `json:"kind,omitempty"`
 	Rationale      string `json:"rationale,omitempty"`
@@ -71,7 +76,8 @@ func (s *Server) HandleListSourceProposals(c *echo.Context) error {
 
 // HandleCreateSourceProposal records a reviewer's proposed source change and
 // surfaces it to source owners as a source-review task. It applies nothing: a
-// PermEditSource owner must approve first.
+// PermEditSource owner must approve first. A text that leaves out a code of the
+// source is refused (proposedEditText), since its approval would remove it.
 //
 // POST /:ws/:id/source-proposals
 func (s *Server) HandleCreateSourceProposal(c *echo.Context) error {
@@ -113,7 +119,11 @@ func (s *Server) HandleCreateSourceProposal(c *echo.Context) error {
 	if itemName == "" {
 		itemName = sb.ItemName
 	}
-	if strings.TrimSpace(req.ProposedSource) == sb.Block.SourceText() && kind == bstore.SourceProposalTextFix {
+	proposed, refusal := proposedEditText(sb.Block, req.ProposedSource)
+	if refusal != "" {
+		return c.JSON(http.StatusUnprocessableEntity, ErrorResponse{Error: refusal})
+	}
+	if proposed == model.RunsEditText(sb.Block.SourceRuns()) && kind == bstore.SourceProposalTextFix {
 		return c.JSON(http.StatusUnprocessableEntity, ErrorResponse{Error: "proposed_source is identical to the current source"})
 	}
 
@@ -121,11 +131,41 @@ func (s *Server) HandleCreateSourceProposal(c *echo.Context) error {
 	if perr != nil {
 		proj = nil
 	}
-	proposal, err := s.fileSourceProposal(ctx, c, proj, stream, itemName, sb.Block, kind, req.ProposedSource, req.Rationale, req.FoundInLocale)
+	proposal, err := s.fileSourceProposal(ctx, c, proj, stream, itemName, sb.Block, kind, proposed, req.Rationale, req.FoundInLocale)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	return c.JSON(http.StatusCreated, proposal)
+}
+
+// proposalHoldsOneText refuses a proposal for a plural or a select. A proposal
+// is one text, which its approval could not put in place of several.
+const proposalHoldsOneText = "a proposal cannot change a text that has a form for each number or case"
+
+// proposedEditText is the source a member proposes for a block, in edit-text
+// form, or why it cannot be proposed. The words of the source sent without their
+// codes ask for no other wording, so they keep the codes.
+func proposedEditText(block *model.Block, text string) (proposed, refusal string) {
+	source := block.SourceRuns()
+	if model.HasStructuredRuns(source) {
+		return "", proposalHoldsOneText
+	}
+	if text = strings.TrimSpace(text); text == strings.TrimSpace(block.SourceText()) {
+		return model.RunsEditText(source), ""
+	}
+	// A character reference is a character of the text, which a rewording may
+	// leave out.
+	codes := slices.DeleteFunc(slices.Clone(source), func(r model.Run) bool {
+		if r.Ph == nil {
+			return false
+		}
+		_, char := model.CharacterReference(r.Ph)
+		return char
+	})
+	if model.DiffRunCodes(codes, model.ParseRunsEditText(text, source)).Lossy() {
+		return "", "formatting or a variable of this text would be lost; to remove it, change the text in its file"
+	}
+	return text, ""
 }
 
 // ProposedChanges is what became of a change set sent to be proposed.
@@ -253,6 +293,9 @@ func (p *streamPolicy) reworded(at change.Ref, ops []change.Op) (*model.Block, *
 	if err := p.sourceSynced(at.Doc); err != nil {
 		return nil, err
 	}
+	if model.HasStructuredRuns(row.Block.SourceRuns()) {
+		return nil, &change.Error{Code: change.CodeUnsupported, Field: "at/block", Message: proposalHoldsOneText}
+	}
 	edited := row.Block.CopyEditionSet()
 	if edited.SourceLocale == "" {
 		// No row keeps the language its source is in, and a revision names it.
@@ -371,6 +414,9 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 		if now := s.decidedMeanwhile(ctx, proposalID); now != nil {
 			return s.answerProposalDecided(c, now)
 		}
+		if written, ok := errors.AsType[*wordingWrittenError](err); ok {
+			return s.settleWrittenProposal(c, proposal, written.current)
+		}
 		if changed, ok := asBlockChanged(err); ok {
 			return s.answerBlockChanged(c, pid, changed, proposal.FoundInLocale)
 		}
@@ -399,6 +445,37 @@ func (s *Server) decidedMeanwhile(ctx context.Context, proposalID string) *bstor
 		return nil
 	}
 	return p
+}
+
+// wordingWrittenError is the refusal to approve a wording the text already has.
+type wordingWrittenError struct{ current *venue.StoredBlock }
+
+func (e *wordingWrittenError) Error() string { return "the text already has this wording" }
+
+// settleWrittenProposal closes a proposal whose wording the text has, and
+// answers as for one a write settled. The write of a wording closes its open
+// proposals (settleTextFixesPg), so few reach this: those from before the server
+// did that. No record says who wrote the wording, and the approver did not.
+func (s *Server) settleWrittenProposal(c *echo.Context, p *bstore.ProposedSourceChange, current *venue.StoredBlock) error {
+	ctx := c.Request().Context()
+	const writer = "system"
+	settled, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalSettled, writer, "the text already had this wording")
+	if err != nil {
+		return serverErr(c, err)
+	}
+	now, err := s.SourceProposalStore.Get(ctx, p.ID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if settled {
+		// The event closes the task and tells who proposed it, as it does
+		// after a write.
+		jobs.EmitLapsedSourceApprovals(context.WithoutCancel(ctx), s.EventBus, "server", writer, []platstore.LapsedSourceApproval{{
+			ID: p.ID, ProjectID: p.ProjectID, Stream: p.Stream, ItemName: p.ItemName, BlockID: p.BlockID,
+			Current: model.EditionRevision(current.Block, model.EditionKey{}), Proposer: p.FinderUser, Settled: true,
+		}})
+	}
+	return s.answerProposalDecided(c, now)
 }
 
 // answerProposalDecided answers a decision on a proposal that holds one, and
@@ -444,6 +521,11 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	if err != nil || sb == nil {
 		return false, &change.Error{Code: change.CodeNotFound, Message: "the block the proposal names is gone"}
 	}
+	// No row keeps the language its source is in, and a revision names it.
+	sb.Block.SourceLocale = proj.DefaultSourceLanguage
+	if p.Kind == bstore.SourceProposalTextFix && model.RunsEditText(sb.Block.SourceRuns()) == p.ProposedSource {
+		return false, &wordingWrittenError{current: sb}
+	}
 	// A proposal made against source that has since been rewritten is refused
 	// with the current block, and nothing is applied over the newer wording.
 	if p.OriginalSource != "" && sb.Block.SourceText() != p.OriginalSource {
@@ -456,7 +538,6 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	// every target's projection against the ledger in the same write, so each
 	// target's recorded basis names wording the block no longer holds. A plain
 	// text fix is a single text run; this lane carries no inline markup.
-	sb.Block.SourceLocale = proj.DefaultSourceLanguage
 	text := p.ProposedSource
 	set := change.Set{Note: "source-proposal:" + p.ID, Ops: []change.Op{{
 		Kind: change.KindSetContent, At: change.Ref{Doc: sb.ItemName, Block: sb.Block.ID},

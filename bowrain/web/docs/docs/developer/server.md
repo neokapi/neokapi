@@ -409,6 +409,12 @@ applying push to commit and a push waits for the block writes already in
 progress, and both complete. A write-back that waited skips the blocks the push
 removed or changed.
 
+`POST /:ws/:id/source-proposals` takes the new source as text in which each
+inline code stands as its marker, `<x id="…"/>`. It answers 422 when a code of
+the source is missing, because an approval would remove that code from the
+document. The words of the source sent without markers keep their codes. Neither
+this route nor `…/changes/propose` takes a proposal for a plural or a select.
+
 Approving a source proposal is rejected when the block's source differs from
 the source the proposal was made against, and the proposal stays open.
 The transaction that writes the new source also records the approval, so an
@@ -419,7 +425,10 @@ batch revert or a flow run over the project's blocks.
 A write that gives a block's source exactly the wording an open proposal asks
 for, inline codes included, closes the proposal with the status `settled`. It
 does not matter who writes it: a member, an assistant, or a push. `decided_by`
-names the writer, and the audit log records `source.proposal.settled`. The member
+names the writer, and the audit log records `source.proposal.settled`. Approving
+an open proposal whose wording the source already has closes it the same way:
+the answer is status 409 with "the text already has this wording", and
+`decided_by` is `system`, because no record says who wrote it. The member
 who proposed a change gets a notification when it is approved, rejected or
 settled by somebody else, as long as they may still read the content.
 
