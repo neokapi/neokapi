@@ -114,7 +114,6 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - Only an owner can make or change an owner, and a workspace always keeps one. ([#4766](https://github.com/neokapi/neokapi/pull/4766))
 - An API token works only in the workspace it was created in. Create one for each workspace. ([#4797](https://github.com/neokapi/neokapi/pull/4797))
 - A role or token can't grant more than its author holds. ([#4758](https://github.com/neokapi/neokapi/pull/4758), [#4760](https://github.com/neokapi/neokapi/pull/4760))
-- A token limited to a project reaches that project only. ([#4779](https://github.com/neokapi/neokapi/pull/4779))
 
 ### API clients
 
