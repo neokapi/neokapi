@@ -69,10 +69,11 @@ func (op *openProject) recordCheck(res *CheckRunResult, at time.Time) {
 // once nothing in them fails. With no whole-project run recorded there
 // is nothing to replace.
 func (op *openProject) replaceCheckedFile(path string, one *CheckRunResult) {
-	var found []DesktopFinding
+	file := CheckFileResult{Path: path}
 	for _, f := range one.Files {
 		if f.Path == path {
-			found = append(found, f.Findings...)
+			file.Doc = f.Doc
+			file.Findings = append(file.Findings, f.Findings...)
 		}
 	}
 	op.mapMu.Lock()
@@ -87,7 +88,7 @@ func (op *openProject) replaceCheckedFile(path string, one *CheckRunResult) {
 	for _, f := range last.result.Files {
 		if f.Path == path {
 			if !placed {
-				res.Files = append(res.Files, CheckFileResult{Path: path, Findings: found})
+				res.Files = append(res.Files, file)
 				placed = true
 			}
 			continue
@@ -95,7 +96,7 @@ func (op *openProject) replaceCheckedFile(path string, one *CheckRunResult) {
 		res.Files = append(res.Files, f)
 	}
 	if !placed {
-		res.Files = append(res.Files, CheckFileResult{Path: path, Findings: found})
+		res.Files = append(res.Files, file)
 	}
 	var scored []check.Finding
 	failing := false

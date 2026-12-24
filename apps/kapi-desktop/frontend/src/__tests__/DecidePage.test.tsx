@@ -26,15 +26,14 @@ const selectedId = () =>
 const key = (k: string) => fireEvent.keyDown(window, { key: k });
 
 describe("Decide wired to the backend", () => {
-  it("opens the Reader at the block, with the question for the way back", async () => {
+  it("opens the document at the text, with the question for the way back", async () => {
     vi.spyOn(api, "rulesDecideView").mockResolvedValue(WORD_VIEW);
     vi.spyOn(api, "markProjectContextDigestSeen").mockResolvedValue("");
-    const onOpenReader = vi.fn();
-    render(<DecidePage tabID="t1" onOpenReader={onOpenReader} />);
+    const onOpenDocument = vi.fn();
+    render(<DecidePage tabID="t1" onOpenDocument={onOpenDocument} />);
     await userEvent.click(await screen.findByRole("button", { name: "about.html" }));
-    expect(onOpenReader).toHaveBeenCalledWith(
-      "site/about.html",
-      "p2",
+    expect(onOpenDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ doc: "site/about.html", block: "p2" }),
       `review:suggestions:suggested:${DECIDE_IDS.business}`,
     );
   });

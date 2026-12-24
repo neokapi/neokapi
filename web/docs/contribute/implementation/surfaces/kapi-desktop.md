@@ -77,9 +77,9 @@ database and WAL files.
 
 `frontend/src/lib/places.ts` holds the places, the pages of each and the
 address of a page: `<place>:<page>`, or `<place>:<page>:<detail>` for a page
-that opens on one thing. `content:document:<path>:<block>` is the Reader on one
-block, with each part URI-encoded, and `home:activity:<session>` one session of
-the feed. The prefix `all:` marks a page of All projects, such as
+that opens on one thing. `content:document:<path>:<block>:<edition>:<back>` is a
+[document](#document-page) at one text, with each part URI-encoded and the empty
+ones at the end left out. `home:activity:<session>` is one session of the feed. The prefix `all:` marks a page of All projects, such as
 `all:settings:plugins`. `ViewSwitch` draws the page an address names inside
 `PlaceFrame`, which draws the tabs.
 
@@ -107,7 +107,7 @@ that takes the place of two, gets a name of its own.
 
 Documents lists the files from the same summary: the name with its folder,
 blocks, and findings when above zero, the most findings first, then by path. A
-file with blocks opens in the Reader, and any other in a preview. An empty list
+file with blocks opens as a [document](#document-page), and any other in a preview. An empty list
 shows **Add files**, or **Set up the project** if the project is not set up yet.
 A project with no file yet shows that list on its Home as well.
 
@@ -130,6 +130,38 @@ or its written content change.
 
 A project with nothing translated yet has several findings on every block. The list
 shows the first twelve of each file and adds fifty for each **Show more**.
+
+## The page of a document {#document-page}
+
+`DocumentPage` draws the shared `DocumentView`. `useDocumentAccess` in
+`frontend/src/lib/document.ts` gives it what it reads and writes:
+
+| What | From |
+| --- | --- |
+| The text and its marks | the `Passage` binding, through `usePassages` |
+| Whether the format takes edits | `DescribeFormat`: a format with `set_content` does |
+| An edit, a fix and a decision | `ApplyChanges`, one change set each |
+| **Fix all** | `FixFile`, which sets a fix aside that would break another rule and writes the rest |
+| The findings of the file and the rules at its place | `ReaderFile`, for text in the language on the page |
+| What is known about one translation | `GetReviewUnit`, with the document's own path |
+| What changed in a text | `BlockHistory` |
+
+`ReaderFile` checks the file in every target language and puts the result in the
+last run over the project (`recordChecked`). The shared `DocumentChecks` lists the
+findings of the original. Those with a `locale` are taken out of what it reads, and
+`TranslationFindings` lists them: by language on the original, and by finding on a
+translation.
+
+The backend's events tell of a file, a rule or a run. A decision writes none of
+them, so after each change set the page reads the text and the findings again
+itself. The port it gives `DocumentChecks` stays the same from one read to the next,
+since that panel starts anew with another port and would forget what became of a fix.
+
+`TypedTextProvider` holds the tab whose page has words that are not saved. The tab
+manager and the close of a tab ask through its `leave`, and the window's close dialog
+lists the tab. `ViewSwitch` keys the page by the document alone, so a step from one
+text to another keeps the page. Review keeps its filters and its place in the list
+per tab while the app runs (`lastPosition`), for the way back.
 
 ## Pages that read the context {#pages-that-read-the-context}
 

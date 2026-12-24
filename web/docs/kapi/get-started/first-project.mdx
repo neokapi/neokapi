@@ -160,8 +160,8 @@ A new project has no rules yet. kapi looks at how your files are already
 written and suggests rules from that, without using an AI model. In
 `acme-docs`, **Suggestions** lists *email*, used in 5 of 7 places.
 The two uses of *e-mail* show up as findings, but they don't fail anything
-yet. Open **Content** and click `docs/guide.md` to open it in the **Reader**,
-where each finding is marked on its words.
+yet. Open **Content** and click `docs/guide.md` to see each finding underlined
+on its words.
 
 <ThemedImage
   alt="A project's Home: the files, blocks, rules and findings counts, and the Suggestions list"
@@ -297,11 +297,11 @@ one. Only a person can keep or drop a suggestion. See
 Before you kept the rule, *e-mail* was only reported. Now each use of it
 fails. Click **Run on everything** on **Home** to check the whole project.
 Click the findings count to see each finding with its rule and where it is,
-like a test report. In the **Reader**, each finding is marked on its words,
-and the rule is shown under the block.
+like a test report. **Open the document** shows the finding in its place, with
+the rule's wording under the text.
 
 <ThemedImage
-  alt="A file in the Reader with a finding marked on its words, the rule's wording under the block and Fix beside it"
+  alt="A document with a finding marked on its words, the rule's wording under the text and Fix beside it"
   sources={{
     light: "/img/desktop/light/reader.png",
     dark: "/img/desktop/dark/reader.png",
@@ -345,13 +345,14 @@ when something fails, so you can use them as a CI step. See
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-In the **Reader**, click **Fix** next to a finding to replace the words with
-the rule's wording. **Fix 2 in this file** fixes every finding in the file at
-once. The rest of the file stays exactly as it was.
+In the document, click **Fix** under a text to replace the words with the
+rule's wording. **Fix all**, beside the text, fixes every finding in the
+document at once. The rest of the file stays exactly as it was.
 
 Some findings have no **Fix** button: findings about tone or style, and
 findings on words that contain a link or other formatting, which a plain
-replacement would remove. Edit those words yourself.
+replacement would remove. Click the text, then **Edit**, and write those words
+yourself.
 
 </TabItem>
 <TabItem value="cli" label="CLI">

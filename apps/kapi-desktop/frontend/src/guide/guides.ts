@@ -33,9 +33,9 @@ export const railItem = (place: Place) => `[data-slot="sidebar-item"][data-view=
 /** How long a step waits for a page that reads from the backend, in ms. */
 const PAGE_WAIT = 8000;
 
-/** Open the first of the listed documents in the Reader, unless the Reader is already open. */
+/** Open the first of the listed documents, unless one is already open. */
 function openFirstFile(): void {
-  if (document.querySelector(slot("reader"))) return;
+  if (document.querySelector(slot("document-page"))) return;
   document.querySelector<HTMLElement>(slot("overview-file-open"))?.click();
 }
 
@@ -207,7 +207,7 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
     {
       id: GUIDE_IDS.check,
       title: t("Check the files and fix a finding", "a guided tour"),
-      summary: t("Run the checks, open a file in the Reader and fix what failed.", "a guided tour"),
+      summary: t("Run the checks, open a document and fix what failed.", "a guided tour"),
       available: needsProject,
       topic: "checks",
       steps: [
@@ -248,26 +248,27 @@ export function buildGuides({ navigate, hasProject }: GuideNavigation): Guide[] 
         },
         {
           id: "finding",
-          target: slot("reader-finding"),
+          // Every mark in an original is a finding, of whichever kind of rule.
+          target: `${slot("document-page")} [data-passage-mark]`,
           optional: true,
           waitFor: PAGE_WAIT,
           before: openFirstFile,
           placement: "bottom",
           title: t("A finding", "tour step title"),
           body: t(
-            "The Reader shows the file's blocks in order. A finding is marked on its words, with a row under the block that shows what failed.",
+            "This is the document, in the order it is read. A finding is underlined on its words. Click it to see what failed.",
             "tour step",
           ),
         },
         {
           id: "fix",
-          target: slot("reader-fix"),
+          target: `${slot("document-page")} [data-passage-fix="open"] button`,
           optional: true,
           waitFor: 1500,
           placement: "left",
           title: t("Fix", "tour step title"),
           body: t(
-            "**Fix** appears when the rule has a replacement. Click it to write the replacement into the file. The Reader then shows the file as it is now.",
+            "**Fix** appears when the rule has a replacement. Click it to write the replacement into the file. The page then shows the text as it is now.",
             "tour step",
           ),
         },

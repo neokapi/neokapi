@@ -220,7 +220,6 @@ const PROJECT_ROUTES: Readonly<Record<string, string>> = {
   "review:suggestions": "context",
   "review:translations": "review",
   "content:checks": "checks",
-  "content:document": "reader",
   "content:run": "runner",
   "context:explore": "context",
   "context:atlas": "context",

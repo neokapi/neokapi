@@ -53,8 +53,8 @@ type ReaderBlockDTO struct {
 
 // ReaderFindingDTO is one finding, placed on its block.
 type ReaderFindingDTO struct {
-	// ID names the finding for FixFinding. It is the same in every read of
-	// the file while the finding stands.
+	// ID names the finding. It is the same in every read of the file while the
+	// finding stands.
 	ID      string `json:"id"`
 	BlockID string `json:"block_id,omitempty"`
 	// Position is the run range the finding is about, over the block's

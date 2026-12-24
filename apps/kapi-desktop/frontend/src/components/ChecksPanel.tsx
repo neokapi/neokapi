@@ -51,8 +51,9 @@ import { usePageKeys } from "@neokapi/project-screens";
 import { tabChanges } from "../lib/changes";
 import { filterLanguages } from "../lib/filter";
 import { resolvedTargetLanguages } from "../lib/languages";
-import { useTabPassages } from "../lib/passages";
+import { parsePlace, useTabPassages } from "../lib/passages";
 import { qk } from "../lib/queryKeys";
+import type { OpenDocument } from "../lib/screenTargets";
 import type { ChangeOp, CurrentEdition } from "@neokapi/contract-types";
 import type {
   CheckFileResult,
@@ -113,11 +114,8 @@ export interface ChecksPanelProps {
    * inspecting the file, so a finding can be opened without a backend.
    */
   previewTree?: ContentTree;
-  /**
-   * Open a file in the Reader, at one block when a finding names it. Absent,
-   * a file opens in the document preview.
-   */
-  onOpenReader?: (path: string, blockID?: string) => void;
+  /** Open a document at the text a finding is on. Absent, the preview shows it. */
+  onOpenDocument?: OpenDocument;
   /** Reads passages (Storybook/tests pass their own); defaults to the tab's. */
   passages?: PassageRead;
 }
@@ -283,8 +281,8 @@ const LISTED = 12;
 const LISTED_MORE = 50;
 
 /**
- * Where the reader was in each tab's findings. Opening a document in the Reader
- * leaves this page, and going back returns to the same finding.
+ * Where the person was in each tab's findings. Opening a document leaves this
+ * page, and going back returns to the same finding.
  */
 const lastRead = new Map<
   string,
@@ -391,7 +389,7 @@ export function ChecksPanel({
   changes,
   onOpenContext,
   previewTree,
-  onOpenReader,
+  onOpenDocument,
   passages,
 }: ChecksPanelProps) {
   const { showError } = useError();
@@ -542,14 +540,14 @@ export function ChecksPanel({
   const fixable = (r: FindingRow | undefined) =>
     !!r?.finding.fix && !(fixer.stale && fixFinding.current === r.finding);
 
-  // The document a finding is on opens in the Reader when the host gives one.
   // A finding on a comment carries the lines it sits on and opens in the sheet,
-  // which shows a comment by line; the Reader draws blocks and no comment.
+  // which shows a comment by line. A document's page shows its texts and no
+  // comment.
   const [documentAt, setDocumentAt] = useState<FindingRow | null>(null);
   const [documentOpen, setDocumentOpen] = useState(false);
   const openDocument = (r: FindingRow) => {
-    if (onOpenReader && !r.finding.lines) {
-      onOpenReader(r.file.path, r.finding.block_id || undefined);
+    if (onOpenDocument && !r.finding.lines) {
+      onOpenDocument(parsePlace(r.finding.place) ?? { doc: r.file.doc }, "content:checks");
       return;
     }
     setDocumentAt(r);

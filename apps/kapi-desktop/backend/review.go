@@ -66,9 +66,10 @@ type ReviewUnitDetail struct {
 	Context *host.ReviewContext `json:"context,omitempty"`
 }
 
-// findReviewSource locates the resolved content file whose expanded target path
-// (for the locale) matches a review item's File, returning the source file and
-// the absolute target path.
+// findReviewSource locates the resolved content file a unit is in, and answers
+// with the source file and the absolute path of its translation into locale.
+// file names the unit's document by the path of that translation, as the review
+// queue does, or by the source's own project-relative path, as a passage does.
 func (a *App) findReviewSource(op *openProject, locale, file string) (project.ResolvedFile, string, error) {
 	pctx := project.NewProjectContext(op.Project, op.Path)
 	resolved, err := pctx.ResolveContent(a.formatReg)
@@ -76,6 +77,8 @@ func (a *App) findReviewSource(op *openProject, locale, file string) (project.Re
 		return project.ResolvedFile{}, "", fmt.Errorf("resolve content: %w", err)
 	}
 	root := filepath.Dir(op.Path)
+	var named project.ResolvedFile
+	var namedTarget string
 	for _, rf := range resolved {
 		if rf.Item == nil || rf.Item.Target == "" {
 			continue
@@ -88,6 +91,12 @@ func (a *App) findReviewSource(op *openProject, locale, file string) (project.Re
 		if rel == file || tgt == file {
 			return rf, tgt, nil
 		}
+		if filepath.ToSlash(rf.Relative) == filepath.ToSlash(file) {
+			named, namedTarget = rf, tgt
+		}
+	}
+	if namedTarget != "" {
+		return named, namedTarget, nil
 	}
 	return project.ResolvedFile{}, "", fmt.Errorf("no content file resolves to target %q (%s)", file, locale)
 }
@@ -96,6 +105,8 @@ func (a *App) findReviewSource(op *openProject, locale, file string) (project.Re
 // returns both document-ordered blocks and a lookup by stable unit key. This is
 // the same source/target pairing used by RunChecks. The ordered slice preserves
 // neighboring content for the review pane; the map supports direct unit lookup.
+// Before the first translation there is no target file, and no unit has a
+// target.
 func (a *App) reviewUnitBlocks(ctx context.Context, op *openProject, rf project.ResolvedFile, tgtPath, locale string) ([]*model.Block, map[string]*model.Block, error) {
 	pctx := project.NewProjectContext(op.Project, op.Path)
 	sourceLang := string(pctx.SourceLocale)
@@ -106,14 +117,17 @@ func (a *App) reviewUnitBlocks(ctx context.Context, op *openProject, rf project.
 	if err != nil {
 		return nil, nil, host.NoReaderError(err, rf.Relative, rf.Format, a.discoveredPlugins()...)
 	}
-	if _, serr := os.Stat(tgtPath); serr != nil {
-		return nil, nil, fmt.Errorf("target file %q not found: %w", tgtPath, serr)
+	switch _, serr := os.Stat(tgtPath); {
+	case errors.Is(serr, os.ErrNotExist):
+	case serr != nil:
+		return nil, nil, fmt.Errorf("target file %q: %w", tgtPath, serr)
+	default:
+		targetBlocks, err := a.readBlocksForChecks(ctx, tgtPath, rf.Format, fmtCfg, sourceLang)
+		if err != nil {
+			return nil, nil, host.NoReaderError(err, rf.Relative, rf.Format, a.discoveredPlugins()...)
+		}
+		host.OverlayTargets(passBlocks, targetBlocks, model.LocaleID(locale))
 	}
-	targetBlocks, err := a.readBlocksForChecks(ctx, tgtPath, rf.Format, fmtCfg, sourceLang)
-	if err != nil {
-		return nil, nil, host.NoReaderError(err, rf.Relative, rf.Format, a.discoveredPlugins()...)
-	}
-	host.OverlayTargets(passBlocks, targetBlocks, model.LocaleID(locale))
 	byKey := make(map[string]*model.Block, len(passBlocks))
 	for _, b := range passBlocks {
 		if b.Translatable {
@@ -156,8 +170,9 @@ func (a *App) blockCheckFindings(ctx context.Context, points *host.ReviewPointRe
 	return findings
 }
 
-// GetReviewUnit returns the full review picture for one queue unit, addressed
-// by (locale, file, key) as the review queue lists it (ReviewUnitDetail).
+// GetReviewUnit returns the full review picture for one unit, addressed by
+// (locale, file, key) as the review queue lists it, or with the source's path as
+// file (findReviewSource).
 func (a *App) GetReviewUnit(tabID, locale, file, key string) (*ReviewUnitDetail, error) {
 	op := a.getOpenProject(tabID)
 	if op == nil {

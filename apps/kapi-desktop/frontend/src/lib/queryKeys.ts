@@ -144,12 +144,15 @@ export const qk = {
   overviewSummary: (tabID: string) => ["overview-summary", tabID] as const,
   keptRules: (tabID: string) => ["kept-rules", tabID] as const,
   deeperLookModel: (tabID: string) => ["ai", "deeper-look-model", tabID] as const,
+  /** What is found in a file, in whichever language its rules are read for. */
   readerFile: (tabID: string, relPath: string) => ["reader-file", tabID, relPath] as const,
+  documentFormat: (tabID: string, doc: string) => ["document-format", tabID, doc] as const,
   checks: (tabID: string, filterID: string) => ["checks", tabID, filterID] as const,
 
   // Places read in their documents, by request.
   passages: (tabID: string) => ["passages", tabID] as const,
   reviewQueue: (tabID: string) => ["review-queue", tabID] as const,
+  reviewUnits: (tabID: string) => ["review-unit", tabID] as const,
   reviewUnit: (tabID: string, locale: string, file: string, key: string) =>
     ["review-unit", tabID, locale, file, key] as const,
 
