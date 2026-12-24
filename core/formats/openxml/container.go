@@ -44,8 +44,10 @@ type containerInfo struct {
 	docType           docType
 	translatableParts []string // ordered list of XML part paths to extract
 	mainDocumentPart  string   // e.g., "word/document.xml"
+	corePropsPart     string   // the core properties, e.g., "docProps/core.xml"
 	relationships     map[string][]relationship
-	sharedStrings     []string // XLSX: shared string table (populated during parsing)
+	partTypes         map[string]string // the relationship type each part is named with
+	sharedStrings     []string          // XLSX: shared string table (populated during parsing)
 	// sheetNames maps an XLSX worksheet part path to the sheet's display name.
 	// The name is in xl/workbook.xml and the part path is behind a relationship
 	// id, so only joining the two yields "which sheet is this part".
@@ -72,9 +74,15 @@ type containerInfo struct {
 
 // relationship represents an OpenXML relationship entry.
 type relationship struct {
-	ID     string
-	Type   string
+	ID   string
+	Type string
+	// Target is the target as the package writes it: a path relative to the
+	// part the relationship is from, a path from the root of the package, or,
+	// for a target outside it, a URL.
 	Target string
+	// Part is the package part Target names, "" for a target outside the
+	// package. A part is always looked up by this name.
+	Part string
 }
 
 // contentType represents an entry in [Content_Types].xml.
@@ -90,35 +98,33 @@ const (
 	ctSpreadDoc  = "application/vnd.openxmlformats-officedocument.spreadsheetml"
 )
 
-// Well-known relationship types. Both the Transitional (ECMA-376
-// Part 1 §A.1, schemas.openxmlformats.org URIs) and Strict
-// (ISO/IEC 29500-1 §A.1, purl.oclc.org URIs) variants are accepted.
-// .docx files saved as "Strict Open XML" by Word use the purl form
-// for the officeDocument relationship type even though the inner
-// [Content_Types].xml still declares Transitional content types
-// (859.docx is the canonical fixture). Upstream Okapi accepts both
-// via the Namespaces enum (StrictDocumentRelationships and
-// DocumentRelationships, in Namespaces.class of
-// okapi-filter-openxml-1.48.0).
+// Well-known relationship types, in the Transitional form (ECMA-376 Part 1
+// §A.1). parseRelationships gives a relationship of a Strict package
+// (ISO/IEC 29500-1 §A.1) the Transitional type of the same name, so nothing
+// else tells the two apart. Word, Excel and PowerPoint write the Strict form
+// for a file saved as "Strict Open XML", even where [Content_Types].xml still
+// declares Transitional content types (859.docx is the canonical fixture).
 const (
-	relTypeMainDoc           = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
-	relTypeMainDocStrict     = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument"
-	relTypeHeader            = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
-	relTypeHeaderStrict      = "http://purl.oclc.org/ooxml/officeDocument/relationships/header"
-	relTypeFooter            = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"
-	relTypeFooterStrict      = "http://purl.oclc.org/ooxml/officeDocument/relationships/footer"
-	relTypeFootnotes         = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
-	relTypeFootnotesStrict   = "http://purl.oclc.org/ooxml/officeDocument/relationships/footnotes"
-	relTypeEndnotes          = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes"
-	relTypeEndnotesStrict    = "http://purl.oclc.org/ooxml/officeDocument/relationships/endnotes"
-	relTypeComments          = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
-	relTypeCommentsStrict    = "http://purl.oclc.org/ooxml/officeDocument/relationships/comments"
-	relTypeHyperlink         = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
-	relTypeHyperlinkStrict   = "http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink"
-	relTypeChart             = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart"
-	relTypeChartStrict       = "http://purl.oclc.org/ooxml/officeDocument/relationships/chart"
-	relTypeDiagramData       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData"
-	relTypeDiagramDataStrict = "http://purl.oclc.org/ooxml/officeDocument/relationships/diagramData"
+	transitionalRelTypes = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+	strictRelTypes       = "http://purl.oclc.org/ooxml/officeDocument/relationships/"
+
+	relTypeMainDoc       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+	relTypeHeader        = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
+	relTypeFooter        = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer"
+	relTypeFootnotes     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
+	relTypeEndnotes      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes"
+	relTypeComments      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
+	relTypeHyperlink     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
+	relTypeChart         = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart"
+	relTypeDiagramData   = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData"
+	relTypeStyles        = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+	relTypeSettings      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings"
+	relTypeWorksheet     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+	relTypeSharedStrings = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings"
+	relTypeTable         = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
+	// The core properties belong to the packaging standard (ECMA-376 Part 2
+	// §11), whose types have one form.
+	relTypeCoreProps = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties"
 	// Glossary document: a parallel WordprocessingML package containing
 	// AutoText/building-block entries (ECMA-376 Part 1 §17.12.7). The
 	// translatable content is the building-block run text inside
@@ -126,14 +132,14 @@ const (
 	// adds /glossaryDocument to its styled-text-part set, so the same
 	// reader path handles it (the GLOSSARY_DOCUMENT relationship at
 	// line 100-107 and isGlossaryStyledTextPart at line 208-211).
-	relTypeGlossaryDocument       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/glossaryDocument"
-	relTypeGlossaryDocumentStrict = "http://purl.oclc.org/ooxml/officeDocument/relationships/glossaryDocument"
+	relTypeGlossaryDocument = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/glossaryDocument"
 )
 
 // parseContainer analyzes the ZIP archive and returns container metadata.
 func parseContainer(zr *zip.Reader, cfg *Config) (*containerInfo, error) {
 	info := &containerInfo{
 		relationships: make(map[string][]relationship),
+		partTypes:     make(map[string]string),
 	}
 
 	// Parse [Content_Types].xml
@@ -156,11 +162,21 @@ func parseContainer(zr *zip.Reader, cfg *Config) (*containerInfo, error) {
 				return nil, fmt.Errorf("openxml: parsing %s: %w", f.Name, err)
 			}
 			info.relationships[f.Name] = rels
+			for _, rel := range rels {
+				info.partTypes[rel.Part] = rel.Type
+			}
 		}
 	}
 
 	// Find main document part
-	info.mainDocumentPart = findMainDocumentPart(info.relationships)
+	info.mainDocumentPart = info.related("", relTypeMainDoc)
+	if info.mainDocumentPart == "" {
+		return nil, errors.New("openxml: the package names no main part in _rels/.rels")
+	}
+	info.corePropsPart = info.related("", relTypeCoreProps)
+	if info.corePropsPart == "" {
+		info.corePropsPart = "docProps/core.xml"
+	}
 	if info.docType == docTypePPTX {
 		info.slideOrder = parseSlideOrder(zr, info)
 		info.hiddenParts = parseHiddenSlideParts(zr, info)
@@ -170,6 +186,13 @@ func parseContainer(zr *zip.Reader, cfg *Config) (*containerInfo, error) {
 	// Build ordered list of translatable parts
 	info.translatableParts = buildTranslatableParts(info, cfg)
 
+	// A part a relationship names and the package does not hold is text the
+	// reader would leave out unsaid. A package may have no core properties.
+	for _, part := range append([]string{info.mainDocumentPart}, info.translatableParts...) {
+		if part != info.corePropsPart && zipFileByName(zr, part) == nil {
+			return nil, fmt.Errorf("openxml: the package names the part %s and does not hold it", part)
+		}
+	}
 	return info, nil
 }
 
@@ -258,6 +281,7 @@ func parseRelationships(f *zip.File) ([]relationship, error) {
 		}
 		if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "Relationship" {
 			rel := relationship{}
+			external := false
 			for _, a := range se.Attr {
 				switch a.Name.Local {
 				case "Id":
@@ -266,7 +290,15 @@ func parseRelationships(f *zip.File) ([]relationship, error) {
 					rel.Type = a.Value
 				case "Target":
 					rel.Target = a.Value
+				case "TargetMode":
+					external = a.Value == "External"
 				}
+			}
+			if name, ok := strings.CutPrefix(rel.Type, strictRelTypes); ok {
+				rel.Type = transitionalRelTypes + name
+			}
+			if !external {
+				rel.Part = resolveRelTarget(f.Name, rel.Target)
 			}
 			rels = append(rels, rel)
 		}
@@ -274,18 +306,24 @@ func parseRelationships(f *zip.File) ([]relationship, error) {
 	return rels, nil
 }
 
-// findMainDocumentPart finds the main document part path from root relationships.
-func findMainDocumentPart(allRels map[string][]relationship) string {
-	rootRels := allRels["_rels/.rels"]
-	for _, rel := range rootRels {
-		if rel.Type == relTypeMainDoc || rel.Type == relTypeMainDocStrict {
-			return rel.Target
+// related returns the part that source, a part of the package, names with a
+// relationship of this type, or "" when it names none. The source "" is the
+// package itself.
+func (info *containerInfo) related(source, relType string) string {
+	for _, rel := range info.relationships[partRelsPath(source)] {
+		if rel.Type == relType {
+			return rel.Part
 		}
 	}
 	return ""
 }
 
-// buildTranslatableParts returns an ordered list of ZIP entry paths that contain
+// glossaryPart is a Word file's part of building blocks, or "".
+func (info *containerInfo) glossaryPart() string {
+	return info.related(info.mainDocumentPart, relTypeGlossaryDocument)
+}
+
+// buildTranslatableParts returns an ordered list of the package parts that contain
 // translatable XML content for the given document type.
 func buildTranslatableParts(info *containerInfo, cfg *Config) []string {
 	switch info.docType {
@@ -322,7 +360,7 @@ func buildDOCXParts(info *containerInfo, cfg *Config) []string {
 
 	// Document properties (core.xml)
 	if cfg.TranslateDocProperties {
-		parts = append(parts, "docProps/core.xml")
+		parts = append(parts, info.corePropsPart)
 	}
 
 	return parts
@@ -339,56 +377,38 @@ func docxTextParts(info *containerInfo, cfg *Config) []string {
 		parts = append(parts, info.mainDocumentPart)
 	}
 
-	// Get document-level relationships
-	mainDir := ""
-	if idx := strings.LastIndex(info.mainDocumentPart, "/"); idx >= 0 {
-		mainDir = info.mainDocumentPart[:idx+1]
-	}
-	relsPath := mainDir + "_rels/" + info.mainDocumentPart[len(mainDir):] + ".rels"
-	docRels := info.relationships[relsPath]
-
 	// Collect parts by type
 	var headers, footers []string
 	var footnotes, endnotes, comments, glossary string
 
-	for _, rel := range docRels {
-		target := rel.Target
-		if !strings.Contains(target, "/") {
-			target = mainDir + target
-		}
-
+	for _, rel := range info.relationships[partRelsPath(info.mainDocumentPart)] {
 		switch rel.Type {
-		case relTypeHeader, relTypeHeaderStrict:
+		case relTypeHeader:
 			if cfg.TranslateHeadersFooters {
-				headers = append(headers, target)
+				headers = append(headers, rel.Part)
 			}
-		case relTypeFooter, relTypeFooterStrict:
+		case relTypeFooter:
 			if cfg.TranslateHeadersFooters {
-				footers = append(footers, target)
+				footers = append(footers, rel.Part)
 			}
-		case relTypeFootnotes, relTypeFootnotesStrict:
+		case relTypeFootnotes:
 			if cfg.TranslateFootnotes {
-				footnotes = target
+				footnotes = rel.Part
 			}
-		case relTypeEndnotes, relTypeEndnotesStrict:
+		case relTypeEndnotes:
 			if cfg.TranslateFootnotes {
-				endnotes = target
+				endnotes = rel.Part
 			}
-		case relTypeComments, relTypeCommentsStrict:
+		case relTypeComments:
 			if cfg.TranslateComments {
-				comments = target
+				comments = rel.Part
 			}
-		case relTypeGlossaryDocument, relTypeGlossaryDocumentStrict:
+		case relTypeGlossaryDocument:
 			// Glossary part contains AutoText/building-block runs
 			// (ECMA-376-1 §17.12.7); Okapi's WordDocument treats it
 			// as just another styled-text part (see the `[Type text]`
-			// placeholder in Practice2.docx glossary/document.xml). The
-			// glossary target is a *subdirectory*-relative path
-			// (e.g. `glossary/document.xml`), so the naive
-			// `!strings.Contains(target, "/")` prefix branch above
-			// won't apply mainDir. Use resolveRelTarget which honors
-			// the rels file path for sibling-of-_rels resolution.
-			glossary = resolveRelTarget(relsPath, rel.Target)
+			// placeholder in Practice2.docx glossary/document.xml).
+			glossary = rel.Part
 		}
 	}
 
@@ -415,13 +435,14 @@ func docxTextParts(info *containerInfo, cfg *Config) []string {
 
 // wmlParts returns a test for the parts of a Word package the writer accepts
 // the revisions of: every part the reader can take text from, whatever a
-// configuration leaves out, and the parts wmlProcessedPart names.
+// configuration leaves out, their styles, and the parts wmlProcessedPart names.
 func wmlParts(info *containerInfo) func(name string) bool {
 	if info.docType != docTypeDOCX {
 		return func(string) bool { return false }
 	}
-	text := docxTextParts(info, &Config{TranslateHeadersFooters: true, TranslateFootnotes: true, TranslateComments: true})
-	return func(name string) bool { return wmlProcessedPart(name) || slices.Contains(text, name) }
+	parts := docxTextParts(info, &Config{TranslateHeadersFooters: true, TranslateFootnotes: true, TranslateComments: true})
+	parts = append(parts, info.related(info.mainDocumentPart, relTypeStyles), info.related(info.glossaryPart(), relTypeStyles))
+	return func(name string) bool { return wmlProcessedPart(name) || slices.Contains(parts, name) }
 }
 
 // appendChartAndDiagramParts scans every .rels file for chart and
@@ -453,17 +474,17 @@ func appendChartAndDiagramParts(parts []string, info *containerInfo) []string {
 		seen[p] = struct{}{}
 	}
 	var charts, diagrams []string
-	for relsPath, rels := range info.relationships {
+	for _, rels := range info.relationships {
 		for _, rel := range rels {
-			target := resolveRelTarget(relsPath, rel.Target)
+			target := rel.Part
 			if _, dup := seen[target]; dup {
 				continue
 			}
 			switch rel.Type {
-			case relTypeChart, relTypeChartStrict:
+			case relTypeChart:
 				charts = append(charts, target)
 				seen[target] = struct{}{}
-			case relTypeDiagramData, relTypeDiagramDataStrict:
+			case relTypeDiagramData:
 				diagrams = append(diagrams, target)
 				seen[target] = struct{}{}
 			}
@@ -515,9 +536,9 @@ func buildPPTXParts(info *containerInfo, cfg *Config) []string {
 		*list = append(*list, target)
 	}
 
-	for relsPath, rels := range info.relationships {
+	for _, rels := range info.relationships {
 		for _, rel := range rels {
-			target := resolveRelTarget(relsPath, rel.Target)
+			target := rel.Part
 			switch rel.Type {
 			case relTypeSlide:
 				collect(&slides, target)
@@ -561,7 +582,7 @@ func buildPPTXParts(info *containerInfo, cfg *Config) []string {
 
 	// Document properties
 	if cfg.TranslateDocProperties {
-		parts = append(parts, "docProps/core.xml")
+		parts = append(parts, info.corePropsPart)
 	}
 
 	return parts
@@ -597,14 +618,9 @@ func orderSlides(slides, show []string) []string {
 // those collected for the deck.
 func notesOf(slide string, notes []string, rels map[string][]relationship) []string {
 	var out []string
-	relsPath := partRelsPath(slide)
-	for _, rel := range rels[relsPath] {
-		if rel.Type != relTypeNotesSlide {
-			continue
-		}
-		target := resolveRelTarget(relsPath, rel.Target)
-		if slices.Contains(notes, target) {
-			out = append(out, target)
+	for _, rel := range rels[partRelsPath(slide)] {
+		if rel.Type == relTypeNotesSlide && slices.Contains(notes, rel.Part) {
+			out = append(out, rel.Part)
 		}
 	}
 	return out
@@ -657,10 +673,9 @@ func parseSlideOrder(zr *zip.Reader, info *containerInfo) []string {
 	}
 	defer rc.Close()
 
-	relsPath := partRelsPath(main)
 	byID := make(map[string]string)
-	for _, rel := range info.relationships[relsPath] {
-		byID[rel.ID] = resolveRelTarget(relsPath, rel.Target)
+	for _, rel := range info.relationships[partRelsPath(main)] {
+		byID[rel.ID] = rel.Part
 	}
 
 	dec := xml.NewDecoder(rc)
@@ -707,12 +722,12 @@ func parseHiddenSlideParts(zr *zip.Reader, info *containerInfo) map[string]bool 
 	// A slide is the target of presentation.xml and of its notes slide, so
 	// each part is read once whatever the number of relationships naming it.
 	checked := make(map[string]bool)
-	for relsPath, rels := range info.relationships {
+	for _, rels := range info.relationships {
 		for _, rel := range rels {
 			if rel.Type != relTypeSlide {
 				continue
 			}
-			slide := resolveRelTarget(relsPath, rel.Target)
+			slide := rel.Part
 			if checked[slide] {
 				continue
 			}
@@ -724,10 +739,9 @@ func parseHiddenSlideParts(zr *zip.Reader, info *containerInfo) map[string]bool 
 				out = make(map[string]bool)
 			}
 			out[slide] = true
-			slideRels := partRelsPath(slide)
-			for _, r := range info.relationships[slideRels] {
+			for _, r := range info.relationships[partRelsPath(slide)] {
 				if r.Type == relTypeNotesSlide || r.Type == relTypeComments {
-					out[resolveRelTarget(slideRels, r.Target)] = true
+					out[r.Part] = true
 				}
 			}
 		}
@@ -796,7 +810,7 @@ func leadingDigits(s string) int {
 // → "ppt/slides/slide1.xml"
 func resolveRelTarget(relsPath, target string) string {
 	if after, ok := strings.CutPrefix(target, "/"); ok {
-		return after
+		return cleanZipPath(after)
 	}
 	// The .rels file is in a _rels/ subdirectory. The base dir for resolution
 	// is the parent of _rels/. E.g., "ppt/_rels/foo.xml.rels" → base is "ppt/".
@@ -830,13 +844,13 @@ func cleanZipPath(p string) string {
 var workbookSheetRE = regexp.MustCompile(`<sheet\b[^>]*>`)
 
 // parseSheetNames maps each worksheet part path to its display name by joining
-// xl/workbook.xml's <sheet name= r:id=> entries against the workbook's
+// the workbook's <sheet name= r:id=> entries against the workbook's
 // relationships. Returns nil when the workbook part is absent or unreadable,
 // and a sheet with no recoverable name gets none. hidden holds the parts
 // whose <sheet> carries state="hidden" or state="veryHidden" (ECMA-376-1
 // §18.2.19), nil when none does.
-func parseSheetNames(zr *zip.Reader, rels map[string][]relationship) (names map[string]string, hidden map[string]bool) {
-	f := zipFileByName(zr, "xl/workbook.xml")
+func parseSheetNames(zr *zip.Reader, info *containerInfo) (names map[string]string, hidden map[string]bool) {
+	f := zipFileByName(zr, info.mainDocumentPart)
 	if f == nil {
 		return nil, nil
 	}
@@ -845,8 +859,8 @@ func parseSheetNames(zr *zip.Reader, rels map[string][]relationship) (names map[
 		return nil, nil
 	}
 	byID := map[string]string{}
-	for _, rel := range rels["xl/_rels/workbook.xml.rels"] {
-		byID[rel.ID] = resolveRelTarget("xl/_rels/workbook.xml.rels", rel.Target)
+	for _, rel := range info.relationships[partRelsPath(info.mainDocumentPart)] {
+		byID[rel.ID] = rel.Part
 	}
 	out := map[string]string{}
 	for _, tag := range workbookSheetRE.FindAllString(string(data), -1) {
@@ -887,65 +901,45 @@ func attrFromTag(tag, name string) string {
 
 // buildXLSXParts returns the ordered translatable parts for an XLSX document.
 func buildXLSXParts(info *containerInfo, cfg *Config) []string {
-	var parts []string
-
-	// Shared strings first (if configured)
-	if cfg.TranslateSharedStrings {
-		for relsPath, rels := range info.relationships {
-			for _, rel := range rels {
-				if rel.Type == "http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" {
-					parts = append(parts, resolveRelTarget(relsPath, rel.Target))
-				}
-			}
-		}
-	}
-
-	// Worksheets
-	var sheets []string
-	for relsPath, rels := range info.relationships {
+	var strs, sheets, tables, comments []string
+	for _, rels := range info.relationships {
 		for _, rel := range rels {
-			if rel.Type == "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" {
-				sheets = append(sheets, resolveRelTarget(relsPath, rel.Target))
+			switch rel.Type {
+			case relTypeSharedStrings:
+				strs = append(strs, rel.Part)
+			case relTypeWorksheet:
+				sheets = append(sheets, rel.Part)
+			case relTypeTable:
+				tables = append(tables, rel.Part)
+			case relTypeComments:
+				comments = append(comments, rel.Part)
 			}
 		}
 	}
 	slices.Sort(sheets)
-	parts = append(parts, sheets...)
-
-	// Tables (column names must stay in sync with header row cell values)
-	var tables []string
-	for relsPath, rels := range info.relationships {
-		for _, rel := range rels {
-			if rel.Type == "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" {
-				tables = append(tables, resolveRelTarget(relsPath, rel.Target))
-			}
-		}
-	}
 	slices.Sort(tables)
+
+	// Shared strings come first. A table's column names must stay in sync with
+	// the cells of its header row.
+	var parts []string
+	if cfg.TranslateSharedStrings {
+		parts = append(parts, strs...)
+	}
+	parts = append(parts, sheets...)
 	parts = append(parts, tables...)
-
-	// Comments
 	if cfg.TranslateComments {
-		for relsPath, rels := range info.relationships {
-			for _, rel := range rels {
-				if rel.Type == "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" {
-					parts = append(parts, resolveRelTarget(relsPath, rel.Target))
-				}
-			}
-		}
+		parts = append(parts, comments...)
 	}
-
-	// Document properties
 	if cfg.TranslateDocProperties {
-		parts = append(parts, "docProps/core.xml")
+		parts = append(parts, info.corePropsPart)
 	}
-
 	return parts
 }
 
-// parseSharedStrings parses xl/sharedStrings.xml and returns the string table.
-func parseSharedStrings(zr *zip.Reader) ([]string, error) {
-	f := zipFileByName(zr, "xl/sharedStrings.xml")
+// parseSharedStrings parses part, the workbook's shared strings (usually
+// xl/sharedStrings.xml), and returns the string table.
+func parseSharedStrings(zr *zip.Reader, part string) ([]string, error) {
+	f := zipFileByName(zr, part)
 	if f == nil {
 		return nil, nil // no shared strings is not an error
 	}

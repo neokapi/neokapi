@@ -1254,16 +1254,12 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 
 	// Load the docDefaults toggles before the render loop below reads them.
 	w.docDefaults = docDefaultsToggles{}
-	for _, f := range origZR.File {
-		if f.Name == "word/styles.xml" {
-			data, err := readZipFile(f)
-			if err == nil {
-				w.docDefaults = docDefaultsToggles{
-					bCsExplicitOff: extractDocDefaultsToggleExplicitOff(data, "bCs"),
-					iCsExplicitOff: extractDocDefaultsToggleExplicitOff(data, "iCs"),
-				}
+	if f := zipFileByName(origZR, info.related(info.mainDocumentPart, relTypeStyles)); f != nil {
+		if data, err := readZipFile(f); err == nil {
+			w.docDefaults = docDefaultsToggles{
+				bCsExplicitOff: extractDocDefaultsToggleExplicitOff(data, "bCs"),
+				iCsExplicitOff: extractDocDefaultsToggleExplicitOff(data, "iCs"),
 			}
-			break
 		}
 	}
 

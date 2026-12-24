@@ -41,6 +41,8 @@ func TestProjectStream_LeavesMetadataBlocksOut(t *testing.T) {
 	assert.True(t, IsMetadata(name))
 	assert.True(t, IsMetadata(alt))
 	assert.True(t, IsMetadata(creator))
+	creator.Properties["partPath"] = "package/services/metadata/core-properties/0f8a.psmdcp"
+	assert.True(t, IsMetadata(creator), "the name the .NET packaging library gives the part")
 	assert.False(t, IsMetadata(textpath))
 	assert.False(t, IsMetadata(caption))
 }
