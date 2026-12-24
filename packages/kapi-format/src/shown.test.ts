@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import cases from "../../../../core/termtext/testdata/shown.json";
-import { shown } from "../shown";
+import cases from "../../../core/termtext/testdata/shown.json";
+import { shown } from "./shown.ts";
 
 describe("shown", () => {
   // The same cases as termtext.Shown, so that a page and a terminal agree.

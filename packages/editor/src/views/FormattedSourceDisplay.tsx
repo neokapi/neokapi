@@ -4,6 +4,7 @@ import type { EditorEntity } from "../model";
 import {
   DirectionalText,
   getDefaultRegistry,
+  referenceCharacters,
   runsToSegments,
   semanticLabel,
   semanticTooltip,
@@ -139,7 +140,9 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i];
 
-      if (seg.type === "text") {
+      const characters = seg.type === "tag" ? referenceCharacters(seg.spanInfo) : undefined;
+
+      if (seg.type === "text" || characters !== undefined) {
         // Build merged style from all currently-open spans
         const mergedStyle: React.CSSProperties = {};
         const textDecorations: string[] = [];
@@ -170,12 +173,15 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
         const tooltip =
           stack.length > 0 ? semanticTooltip(stack[stack.length - 1].span) : undefined;
 
+        // A character reference reads as text, and has no width in the plain
+        // text the marks are stated over.
+        const text = seg.type === "text" ? seg.value : "";
         const offset = plainOffset;
-        plainOffset += Array.from(seg.value).length;
+        plainOffset += Array.from(text).length;
 
         elements.push(
           <span key={i} style={mergedStyle} title={tooltip}>
-            {markEntities(seg.value, offset, marks)}
+            {characters ?? markEntities(text, offset, marks)}
           </span>,
         );
       } else {

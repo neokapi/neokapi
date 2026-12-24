@@ -1,5 +1,5 @@
 import React from "react";
-import { CODE_KIND_WORDS, codeKind, humanCodeName } from "@neokapi/kapi-format";
+import { CODE_KIND_WORDS, codeKind, humanCodeName, placeholderWord } from "@neokapi/kapi-format";
 import { cn } from "../../lib/utils";
 import type { Run, SegmentSpan } from "./types";
 
@@ -46,8 +46,8 @@ export default function RunSequence({ runs, segments }: RunSequenceProps): React
 }
 
 /**
- * What a chip says for a code: its human name, else its kind. A code's native
- * data and a synthesized identifier never reach the screen.
+ * What a chip says for one half of a pair: its human name, else its kind. A
+ * code's native data and a synthesized identifier never reach the screen.
  */
 function codeWordOf(code: {
   type?: string;
@@ -67,7 +67,7 @@ function RunChip({ run }: { run: Run }): React.ReactElement {
     return <span className="whitespace-pre-wrap">{run.text}</span>;
   }
   if (run.ph) {
-    const label = codeWordOf(run.ph);
+    const label = placeholderWord(run.ph);
     return (
       <span className={cn(CHIP, CHIP_PH)} title={`placeholder ${run.ph.type ?? ""}`}>
         {label}

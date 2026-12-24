@@ -449,6 +449,7 @@ export {
   chipStyle,
   semanticLabel,
   semanticTooltip,
+  referenceCharacters,
   semanticCategory,
   buildPairs,
   validateTags,

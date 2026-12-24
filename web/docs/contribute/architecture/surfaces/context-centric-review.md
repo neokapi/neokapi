@@ -322,6 +322,11 @@ So one rule controls how a code is shown, in both languages
 - A code without a human name shows the word for its **kind**: link, bold,
   italic, code, line break, image, value, content or styled text.
 - A paired code shows its content as marked text, with no tags.
+- A **character reference** (`&mdash;`, `&amp;`) shows the character it stands
+  for, as text. A character a reader would not see is written as its code
+  (`\u202e`). A reference that no table knows is shown as written, as a browser
+  shows it. In an editor the character sits in a chip, so that a save keeps the
+  reference as the file wrote it.
 
 `codeDisplays` returns a branded `CodeDisplay`, the only value that a chip
 widget accepts, so a raw string cannot reach a chip. `RunsDisplayText` applies

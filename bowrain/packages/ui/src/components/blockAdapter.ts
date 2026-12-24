@@ -13,7 +13,12 @@
 
 import type { ChangeRun, CodeRead, PathStep, RunPath } from "@neokapi/contract-types";
 import type { Run } from "@neokapi/kapi-format";
-import { projectRuns, unescapeLiteralTags, type ModelRunSpec } from "@neokapi/kapi-format";
+import {
+  projectRuns,
+  referenceWord,
+  unescapeLiteralTags,
+  type ModelRunSpec,
+} from "@neokapi/kapi-format";
 
 import {
   placeholderText,
@@ -29,7 +34,10 @@ import type { BlockInfo } from "../types/api";
 
 type Entry<T> = [string, T];
 
-/** A code as a change read lists it; a text equivalent equal to the data is not one. */
+/**
+ * A code as a change read lists it; a text equivalent equal to the data is not
+ * one. A character reference is labelled with the character it stands for.
+ */
 function readCode(
   kind: string,
   c: {
@@ -44,7 +52,9 @@ function readCode(
   if (c.type) out.type = c.type;
   if (c.attrs) out.attrs = c.attrs;
   if (c.equiv && c.equiv !== c.data) out.equiv = c.equiv;
-  if (c.disp && c.disp !== c.data) out.disp = c.disp;
+  const character = referenceWord(c.data);
+  if (character !== undefined) out.disp = character;
+  else if (c.disp && c.disp !== c.data) out.disp = c.disp;
   return out;
 }
 

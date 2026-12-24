@@ -54,7 +54,7 @@ import type { PassageAddress, PassageMarkKind } from "@neokapi/contract-types";
 import { DecisionBar, isPageKey, isSubmitKey } from "./DecisionBar";
 import { RecordedBy, unnamedMember } from "./RecordedBy";
 import { opens, type ScreenNavigation } from "./port";
-import { shown } from "./shown";
+import { shown } from "@neokapi/kapi-format";
 import type {
   ContextActor,
   RuleAnswer,

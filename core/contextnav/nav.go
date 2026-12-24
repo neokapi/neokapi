@@ -433,7 +433,7 @@ func listedByKey(ctx context.Context, cat blockstore.Catalog, key string) (block
 func (s Sources) blockItem(b *blockstore.Block, collection string) Item {
 	it := Item{
 		Ref:        Ref{Kind: KindBlock, ID: b.Hash, Label: b.ID},
-		Text:       snippet(model.FlattenRuns(b.SourceRuns())),
+		Text:       snippet(model.RunsDisplayText(b.SourceRuns())),
 		Document:   b.Properties.File,
 		Collection: collection,
 		Point:      s.placementOf(collection).Point(),

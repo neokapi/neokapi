@@ -15,6 +15,8 @@ const CODE_WORDS: Record<CodeKind, () => string> = {
   image: () => t("image"),
   variable: () => t("value"),
   content: () => t("content"),
+  // A character reference always has its characters as its name.
+  character: () => t("character"),
   element: () => t("styled text"),
   unknown: () => t("code"),
 };

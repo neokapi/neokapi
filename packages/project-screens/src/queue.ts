@@ -4,7 +4,7 @@
 
 import type { PassageAddress } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
-import { shown } from "./shown";
+import { shown } from "@neokapi/kapi-format";
 
 /**
  * The kinds of item, in the order the queue lists them: what governs the

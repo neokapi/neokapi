@@ -76,7 +76,7 @@ func contentOf(b *blockstore.Block, sourceLocale model.LocaleID) *BlockContent {
 }
 
 func capText(locale string, e kbf.Edition) ContentText {
-	text, cut := capRunes(model.FlattenRuns(e.Runs), ContentRunes)
+	text, cut := capRunes(model.RunsDisplayText(e.Runs), ContentRunes)
 	out := ContentText{Locale: locale, Text: text, Status: e.Status, Truncated: cut}
 	if !cut && len(e.Runs) > 0 {
 		out.Runs = e.Runs
@@ -127,10 +127,11 @@ func (n *nav) previousVersions(ctx context.Context, b *blockstore.Block, off int
 	all := []Item{}
 	for _, v := range versions {
 		e := v.Entry
-		prior := e.VariantText(source)
-		if source == "" {
-			prior = e.VariantText(e.HintSrcLang)
+		from := source
+		if from == "" {
+			from = e.HintSrcLang
 		}
+		prior := e.VariantText(from)
 		for _, loc := range sortedVariants(e, source) {
 			target := e.VariantText(loc)
 			if target == "" || (prior == current && targets[string(loc)] == target) {
@@ -139,8 +140,8 @@ func (n *nav) previousVersions(ctx context.Context, b *blockstore.Block, off int
 			at := e.UpdatedAt
 			it := Item{
 				Ref:    Ref{Kind: KindVersion, ID: e.ID + "/" + string(loc)},
-				Text:   snippetOf(prior, ContentRunes),
-				Target: snippetOf(target, ContentRunes),
+				Text:   snippetOf(model.RunsDisplayText(e.Variant(from)), ContentRunes),
+				Target: snippetOf(model.RunsDisplayText(e.Variant(loc)), ContentRunes),
 				Locale: string(loc),
 				Point:  e.Point,
 			}

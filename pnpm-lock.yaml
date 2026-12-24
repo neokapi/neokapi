@@ -1520,6 +1520,10 @@ importers:
         version: 7.1.2
 
   packages/kapi-format:
+    dependencies:
+      entities:
+        specifier: ^9.0.0
+        version: 9.0.0
     devDependencies:
       esbuild:
         specifier: ^0.28.2
@@ -1701,6 +1705,9 @@ importers:
       '@neokapi/i18n-react':
         specifier: '*'
         version: link:../i18n-react
+      '@neokapi/kapi-format':
+        specifier: '*'
+        version: link:../kapi-format
       '@neokapi/ui-primitives':
         specifier: '*'
         version: link:../ui

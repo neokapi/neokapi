@@ -85,5 +85,5 @@ export {
   type QueuePage,
   type QueueTerm,
 } from "./queue";
-export { shown } from "./shown";
+export { shown } from "@neokapi/kapi-format";
 export { ReviewView, queueKindLabel, type QueueScope, type ReviewViewProps } from "./ReviewView";

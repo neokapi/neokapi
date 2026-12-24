@@ -15,9 +15,8 @@ import "github.com/neokapi/neokapi/core/model"
 // spreadsheet does. The display has no locale variant, so it wins over
 // whichever side the caller chose.
 //
-// A character reference (`&amp;`, `&rsquo;`) kept as an inline code is, to any
-// other serializer, the character, so it arrives here as text
-// (model.CharacterReference).
+// A character reference (`&amp;`) kept as an inline code leaves here as the
+// text a page shows for it (model.ReferenceText).
 func DisplayRuns(b *model.Block, runs []model.Run) []model.Run {
 	if b != nil {
 		if display, ok := b.Properties[model.PropCellDisplay]; ok {
@@ -61,9 +60,9 @@ func displayPlaceholders(runs []model.Run) []model.Run {
 }
 
 // displayPlaceholder returns the run a serializer renders for one
-// placeholder: a character reference as a text run of its characters, a
-// placeholder with a display form and no equivalent as a copy whose Equiv
-// is that display form, and any other placeholder unchanged.
+// placeholder: a character reference as a text run of what a page shows for
+// it, a placeholder with a display form and no equivalent as a copy whose
+// Equiv is that display form, and any other placeholder unchanged.
 //
 // Every inline sink renders a placeholder's Equiv. A Word footnote reference
 // carries Disp "[1]" and no Equiv, so giving it its display form keeps the
@@ -71,8 +70,8 @@ func displayPlaceholders(runs []model.Run) []model.Run {
 // neither renders nothing: its Data is markup in the source format and means
 // nothing in another one.
 func displayPlaceholder(r model.Run) model.Run {
-	if chars, ok := model.CharacterReference(r.Ph); ok {
-		return model.Run{Text: &model.TextRun{Text: chars}}
+	if text, ok := model.ReferenceText(r.Ph); ok {
+		return model.Run{Text: &model.TextRun{Text: text}}
 	}
 	if showsDisp(r.Ph) {
 		ph := *r.Ph
@@ -92,7 +91,7 @@ func hasDisplayPlaceholder(runs []model.Run) bool {
 	for _, r := range runs {
 		switch r.Kind() {
 		case model.RunKindPh:
-			if _, ok := model.CharacterReference(r.Ph); ok || showsDisp(r.Ph) {
+			if _, ok := model.ReferenceText(r.Ph); ok || showsDisp(r.Ph) {
 				return true
 			}
 		case model.RunKindPlural:

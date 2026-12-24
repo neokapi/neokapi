@@ -61,6 +61,25 @@ describe("blockEdition: a translation as the change service reads it", () => {
     expect(content).toMatchObject({ rev: "absent", text: "", structures: [] });
   });
 
+  it("labels a character reference with its character, and an edit keeps the reference", () => {
+    const amp: Run = { ph: { id: "1", type: "code:entity", data: "&amp;", equiv: "" } };
+    const text = runs([{ text: "Terms " }, amp, { text: " conditions" }]);
+    const b = block({
+      source_runs: text,
+      targets: { nb: { text: "Terms  conditions", status: "draft" } },
+      targets_runs: { nb: text },
+      target_revisions: { nb: "r1" },
+    });
+    const { content } = blockEdition(b, "nb");
+    expect(content.codes?.["1/"].disp).toBe("&");
+    const edit = { text: 'Vilkår <x id="1/"/> betingelser' };
+    expect(editedRuns(b, "nb", [edit])).toEqual([
+      { text: "Vilkår " },
+      amp,
+      { text: " betingelser" },
+    ]);
+  });
+
   it("lists a plural translation's branches with the path that reaches each", () => {
     const { content } = blockEdition(translated(), "nb");
     expect(content.rev).toBe("r7");

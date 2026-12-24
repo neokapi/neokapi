@@ -104,6 +104,17 @@ func TestContentOfCarriesRunsAndMarkup(t *testing.T) {
 	assert.Equal(t, "p1", c.Unit, "the structural key a document preview marks the block with")
 }
 
+func TestABlockReadsACharacterReferenceAsItsCharacter(t *testing.T) {
+	b := &kbf.Block{ID: "p1", Hash: "k1"}
+	b.SetSourceRuns([]model.Run{
+		model.TextR("Fast "),
+		model.PhR(model.PlaceholderRun{ID: "1", Type: "code:entity", SubType: "html:entity", Data: "&mdash;"}),
+		model.TextR(" and safe"),
+	})
+	assert.Equal(t, "Fast \u2014 and safe", contentOf(b, "en").Source.Text)
+	assert.Equal(t, "Fast \u2014 and safe", Sources{}.blockItem(b, "").Text)
+}
+
 func TestSortDecisionsNewestPagesAlike(t *testing.T) {
 	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	ds := []Decision{

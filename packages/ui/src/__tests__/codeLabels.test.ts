@@ -45,3 +45,20 @@ describe("labelCodesFromRuns", () => {
     expect(labelCodesFromRuns(codes, runs)).toBe(codes);
   });
 });
+
+describe("the chip of a character reference", () => {
+  const label = (disp: string) => {
+    const codes = { "1/": { kind: "placeholder", type: "code:entity", disp } };
+    const [tag] = editTextToSegments('<x id="1/"/>', codes);
+    return tag.type === "tag" ? semanticLabel(tag.spanInfo) : undefined;
+  };
+  it.each([
+    ["\u2014", "\u2014"],
+    ["&", "&"],
+    ["<", "<"],
+    ['"', '"'],
+    ["\u00a0", "\u2423"],
+    ["\\u202e", "\\u202e"],
+    ["&foo;", "&foo;"],
+  ])("reads %j as %j", (disp, want) => expect(label(disp)).toBe(want));
+});

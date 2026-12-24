@@ -1,0 +1,15 @@
+[
+  {"name": "an HTML name", "type": "code:entity", "sub_type": "html:entity", "data": "&mdash;", "word": "\u2014"},
+  {"name": "the ampersand itself", "type": "code:entity", "sub_type": "html:entity", "data": "&amp;", "word": "&"},
+  {"name": "a no-break space", "type": "code:entity", "sub_type": "html:entity", "data": "&nbsp;", "word": "\u00a0"},
+  {"name": "a decimal number", "type": "code:entity", "sub_type": "html:entity", "data": "&#8212;", "word": "\u2014"},
+  {"name": "a hexadecimal number", "type": "code:entity", "sub_type": "html:entity", "data": "&#x2014;", "word": "\u2014"},
+  {"name": "a number of the Windows code page", "type": "code:entity", "sub_type": "html:entity", "data": "&#x80;", "word": "\u20ac"},
+  {"name": "a number no character has", "type": "code:entity", "sub_type": "html:entity", "data": "&#0;", "word": "\ufffd"},
+  {"name": "a character that reorders the text", "type": "code:entity", "sub_type": "html:entity", "data": "&#x202e;", "word": "\\u202e"},
+  {"name": "a character that draws nothing", "type": "code:entity", "sub_type": "html:entity", "data": "&zwj;", "word": "\\u200d"},
+  {"name": "a name nobody knows", "type": "code:entity", "sub_type": "html:entity", "data": "&foo;", "word": "&foo;"},
+  {"name": "an unknown name that starts with a known one, as a browser reads it", "type": "code:entity", "sub_type": "html:entity", "data": "&notit;", "word": "\u00acit;"},
+  {"name": "a name in a WebVTT cue", "type": "code:entity", "sub_type": "vtt:entity", "data": "&lt;", "word": "<"},
+  {"name": "a name in Markdown", "type": "code:html", "sub_type": "md:entity", "data": "&copy;", "word": "\u00a9"}
+]
