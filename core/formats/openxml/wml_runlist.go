@@ -289,47 +289,15 @@ func isEmptyRuns(runs []textRun) bool {
 	return true
 }
 
-// allHidden returns true if all runs have the vanish property — either
-// directly on the run's rPr OR inherited via inheritedVanish from the
-// paragraph style chain. Mirrors upstream Okapi's
-// `RunPropertyHidden.containsRunPropertyHidden(combinedRunProperties)`
-// pattern (Block.java / RunBuilder), where an inherited <w:vanish/> from
-// the paragraph's pStyle marks every run in the paragraph as hidden
-// regardless of the run's own rPr.
-//
-// inheritedVanish lets the caller signal that the paragraph-style
-// chain (resolved via styleMap.resolveProps) has <w:vanish/> set —
-// required so a paragraph whose vanish travels via pStyle (e.g.
-// PageBreak.docx after WSO promotes <w:vanish/> into a synthesised
-// Standard1 pStyle) still gets skipped by the hidden-text filter on
-// re-read. Callers without style context pass false.
-//
-// Vanish-clear semantics: a run carrying an explicit
-// `<w:vanish w:val="0"/>` (runProps.vanishExplicit && !runProps.vanish)
-// CLEARS any inherited vanish — that run is visible. Per ECMA-376-1
-// §17.3.2.45 (CT_OnOff) the closer (more specific) authoring level
-// wins. Mirrors upstream Okapi RunParser.clarifyVisibility
-// (RunParser.java:310-316) where the run's direct vanish overrides
-// inheritance. Without this, paragraph 18 of HiddenExcluded.docx
-// (`<w:pPr><w:pStyle w:val="FranzJosef"/></w:pPr>` — FranzJosef
-// has vanish — `<w:r><w:rPr><w:vanish w:val="0"/></w:rPr><w:t>…</w:t>`)
-// would be incorrectly filtered as wholly hidden, when in fact the
-// run's clear-override makes it visible and the paragraph must emit a
-// translatable Block.
-func allHidden(runs []textRun, inheritedVanish bool) bool {
+// allHidden reports whether every text in the runs is hidden by a <w:vanish/>
+// of its own run. A paragraph that a style hides is read like any other: the
+// reader takes no properties from a style.
+func allHidden(runs []textRun) bool {
 	for _, r := range runs {
-		if isSentinel(r.text) {
+		if isSentinel(r.text) || strings.TrimSpace(r.text) == "" {
 			continue
 		}
-		if strings.TrimSpace(r.text) == "" {
-			continue
-		}
-		// Run with an explicit vanish-clear overrides paragraph-style
-		// inheritance — visible.
-		if r.props.vanishExplicit && !r.props.vanish {
-			return false
-		}
-		if !r.props.vanish && !inheritedVanish {
+		if !r.props.vanish {
 			return false
 		}
 	}
@@ -559,8 +527,7 @@ func isEmptyTextPlaceholder(r textRun) bool {
 	}
 	if r.props.bold || r.props.italic || r.props.strike ||
 		r.props.vanish || r.props.underline != "" ||
-		r.props.vertAlign != "" || r.props.fontName != "" ||
-		r.props.boldClear || r.props.italicClear || r.props.strikeClear {
+		r.props.vertAlign != "" || r.props.fontName != "" {
 		return false
 	}
 	return true

@@ -157,9 +157,6 @@ fixture `1311.docx`), and all faithful-path + parity tests stayed green.
 - `extractDocDefaultsToggleExplicitOff` + the per-Write `docDefaultsToggles`
   it fills on the `Writer` — in `writer.go`; the faithful
   `stripToggleMirrorChildren` / `stripBCsBlockedByPairing` consume them.
-- The `styleMap` resolution methods (`effectiveProps`, `resolveProps`,
-  `effectiveRPrChild*`, `mergeProps`, `subtractProps`, …) — still used by
-  `wml.go`/`runprops.go` when a styleMap is supplied, and by unit tests.
 - okapi-bridge `parity/roundtrip/normalizers_openxml.go` (the effective-rPr parity
   normalizer) — the COMPARATOR, untouched. It proves equivalence with
   Okapi's synth-pStyle form on both sides.

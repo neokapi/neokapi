@@ -170,24 +170,14 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		}
 	}
 
-	// Native is faithful: source rPr is preserved inline and the writer
-	// does no style synthesis (Word Style Optimisation was removed). The
-	// reader therefore does NOT resolve the style chain to subtract
-	// style-inherited formatting: every run's direct rPr travels through
-	// to the writer via the per-run rPr sidecar. styles stays nil; the
-	// wmlParser handles a nil styleMap (no subtraction). The styleMap /
-	// parseStyles machinery is retained for the parity comparator's
-	// effective-rPr resolution and unit tests.
-	var styles *styleMap
-
 	// Build the paragraph-style → semantic-role map from word/styles.xml
 	// (WS2). This is additive stand-off metadata used by semantic export
 	// (e.g. DOCX → clean Markdown) and the visual editor; it is NEVER
-	// serialized back, so byte-faithful round-trip is unaffected. It is
-	// deliberately kept separate from the rPr `styles` map (which stays nil
-	// so the faithful writer does no style subtraction). Absent/unreadable
-	// styles.xml leaves the map nil; roleForParaStyle's built-in styleId
-	// heuristic still resolves headings.
+	// serialized back, so byte-faithful round-trip is unaffected. It is the
+	// only thing read from a style: the properties a run states itself go
+	// through to the writer, and what a style adds is left to the style.
+	// Absent/unreadable styles.xml leaves the map nil; roleForParaStyle's
+	// built-in styleId heuristic still resolves headings.
 	var roleStyles styleRoleMap
 	if info.docType == docTypeDOCX {
 		if zf := zipFileByName(zr, info.related(info.mainDocumentPart, relTypeStyles)); zf != nil {
@@ -310,7 +300,6 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				skeletonStore: r.skeletonStore,
 				rels:          relsMap,
 				codeFinder:    cf,
-				styles:        styles,
 				roleStyles:    roleStyles,
 				// Detect Strict OOXML conformance by searching the
 				// part bytes for the strict WPML namespace URI.

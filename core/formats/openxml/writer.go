@@ -2133,13 +2133,9 @@ func stripToggleMirrorChildren(s string, dd docDefaultsToggles) string {
 	if s == "" {
 		return s
 	}
-	// #607 KEEP (confirmed): reimplementing canBeSkipped against the real
-	// resolved style chain (docDefaults ∪ pStyle basedOn-walk ∪ rStyle, which
-	// styles.go already computes) showed ZERO divergence from this heuristic
-	// across all 185 fixtures. A structural chain-resolver would regress
-	// 1341-textbox-with-a-hyperlink.docx, whose latent "Hyperlink" rStyle is
-	// absent from styles.xml: Okapi's preCombined includes latent-style props,
-	// while a styleMap lookup resolves absent→"" and would wrongly strip.
+	// Reading the styles instead of the pair gives the same result on all 185
+	// fixtures but one: 1341-textbox-with-a-hyperlink.docx uses a latent
+	// "Hyperlink" style that styles.xml does not hold (#607).
 
 	// The text gate stays at WRITE time because it inspects post-translation run
 	// text: AI translation into Arabic/Hebrew injects complex-script content a
