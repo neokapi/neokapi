@@ -72,7 +72,7 @@ The server stops at start when it can't open or update its database. 1.4.0 logge
 
 ### Upgrade kapi and the plugin together
 
-The recipe key `bowrain:` is now `server:`, the `BOWRAIN_*` variables are now `KAPI_*`, and everyone signs in again. The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0) have the full table and the changes to pull, push and target languages. kapi 1.5.0 refuses the 1.4.0 plugin in a connected project. ([#4608](https://github.com/neokapi/neokapi/pull/4608), [#4679](https://github.com/neokapi/neokapi/pull/4679))
+The recipe key `bowrain:` is now `server:`, and everyone signs in again. The variables that kapi and the plugin read have new names, such as `KAPI_SERVER_TOKEN` for `BOWRAIN_AUTH_TOKEN`, and the old ones are ignored without a message. The server's own `BOWRAIN_*` settings keep their names. The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0) have the full table and the changes to pull, push and target languages. kapi 1.5.0 refuses the 1.4.0 plugin in a connected project. ([#4608](https://github.com/neokapi/neokapi/pull/4608), [#4679](https://github.com/neokapi/neokapi/pull/4679))
 
 ### Preferred and forbidden terms wait for review
 
