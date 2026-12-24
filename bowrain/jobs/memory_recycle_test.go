@@ -224,33 +224,45 @@ func promotionMemory(t *testing.T) *bmemory.PostgresStore {
 }
 
 // Two projects that approve the same pair share its entry, and the entry names
-// the first. Each reads the pair as its own text's earlier version, and a
-// project that holds the same key and approved nothing reads none.
+// the first. Each reads the pair as its own text's earlier version, under the
+// rules it approved it by, and a project that holds the same key and approved
+// nothing reads none. German is approved last, and French still finds its own.
 func TestPromotionGivesEachProjectItsEarlierVersion(t *testing.T) {
 	deps := newTestWorkerDeps(t)
 	ctx := t.Context()
 	tm := promotionMemory(t)
-	approval := venue.UnitDecision{
-		ItemName: "en.json", Unit: "greeting", Variant: "fr",
-		ReviewState: "approved", Status: "established",
-		Revision: frRevision("Bonjour"), Basis: srcRevision("Hello"),
-		DecidedBy: "reviewer@example.com",
-	}
+	text := map[string]string{"fr": "Bonjour", "de": "Hallo"}
 	for _, project := range []string{"docs", "app"} {
 		b := model.NewBlock("greeting", "Hello")
-		b.SetEdition(model.Variant("fr"), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Bonjour"}}}})
+		b.SetTargetText("fr", text["fr"])
+		b.SetTargetText("de", text["de"])
 		require.NoError(t, deps.ContentStore.CreateProject(ctx, &store.Project{ID: project, Name: project}))
 		require.NoError(t, deps.ContentStore.StoreBlocksForItem(ctx, project, "main", "en.json", []*model.Block{b}))
-		promoted, _ := PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, project, "main", "en", []venue.UnitDecision{approval})
-		require.Equal(t, 1, promoted)
+		for _, language := range []string{"fr", "de"} {
+			promoted, _ := PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, project, "main", "en", []venue.UnitDecision{{
+				ItemName: "en.json", Unit: "greeting", Variant: language,
+				ReviewState: "approved", Status: "established",
+				Revision: store.VariantRevision(language, []model.Run{model.TextR(text[language])}), Basis: srcRevision("Hello"),
+				DecidedBy: "reviewer@example.com", GoverningFingerprint: "fp-" + project,
+			}})
+			require.Equal(t, 1, promoted)
+		}
 	}
 	count, err := tm.Count(ctx)
 	require.NoError(t, err)
-	require.Equal(t, 1, count, "one entry for the pair")
-	for project, want := range map[string]int{"docs": 1, "app": 1, "site": 0} {
-		got, err := tm.Versions(ctx, memory.VersionQuery{Unit: "greeting", Project: project}, "")
-		require.NoError(t, err)
-		assert.Len(t, got, want, project)
+	require.Equal(t, 2, count, "one entry for each pair")
+	for language, want := range text {
+		ask := func(project string) []memory.Version {
+			got, err := tm.Versions(ctx, memory.VersionQuery{Unit: "greeting", Project: project, Locale: model.LocaleID(language), Limit: 1}, "")
+			require.NoError(t, err)
+			return got
+		}
+		for _, project := range []string{"docs", "app"} {
+			require.Len(t, ask(project), 1, "%s %s", project, language)
+			assert.Equal(t, want, ask(project)[0].Entry.VariantText(model.LocaleID(language)))
+		}
+		assert.Equal(t, "fp-app", ask("app")[0].ContextFingerprint, "from its own approval")
+		assert.Empty(t, ask("site"))
 	}
 }
 

@@ -81,7 +81,7 @@ func PriorVersionOf(
 	if chain == "" {
 		return nil
 	}
-	versions, err := vr.Versions(ctx, memory.VersionQuery{Unit: chain, Project: project, Limit: 1}, "")
+	versions, err := vr.Versions(ctx, memory.VersionQuery{Unit: chain, Project: project, Locale: target, Limit: 1}, "")
 	if err != nil || len(versions) == 0 {
 		return nil
 	}

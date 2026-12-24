@@ -194,16 +194,18 @@ one point or across every point where the block has been. Where several
 projects share a memory, a chain is one project's: two projects that hold the
 same file give its blocks the same history key, and what the one approved is
 no history of the other. A match can come from any project. An earlier version
-comes from the block's own.
+comes from the block's own. A chain can also be asked for one language. Its
+newest version is then the newest one in that language, whatever another
+language approved after it.
 
 A chain is not a matcher. A lookup ranks candidates. A chain returns the
 block's earlier text and has no score.
 
-`PriorVersionFor` returns the last translation approved for a block, with the
-source it was approved for. It returns it only when that translation's context
-fingerprint equals the current one. An empty fingerprint on either side
-returns nothing. The check is inside the lookup, because callers can forget a
-check that each of them must apply. That failure is silent: wording approved
+`PriorVersionFor` returns the last translation approved for a block in the
+target language, with the source it was approved for. It returns it only when
+that translation's context fingerprint equals the current one. An empty
+fingerprint on either side returns nothing. The check is inside the lookup,
+because callers can forget a check that each of them must apply. That failure is silent: wording approved
 under superseded rules steers a translation that looks fresh. The source and
 target are returned as a pair, because a target without its source cannot be
 read as an edit.
