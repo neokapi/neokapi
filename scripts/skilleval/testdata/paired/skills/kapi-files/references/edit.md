@@ -171,7 +171,10 @@ refused, nothing in the change set is written, the refused operation carries an
   `replace_text`. An edit that would write `�` over the bytes you cannot see,
   a `replace_text` or a `set_content` whose text still holds `�`, is refused
   with capability `encoding`. Send the block's whole text with `set_content`,
-  every character stated, or ask the user to convert the file to UTF-8.
+  every character stated, or ask the user to convert the file to UTF-8. A Word
+  file that holds tracked changes takes no edit (capability `tracked_changes`),
+  because the edit would accept all of them. Ask the user to accept or reject
+  them in Word first.
 
 A refusal exits **3**, distinct from an operational error: fix the operation
 and resend, against the `current` of a `stale` one. A change set that does not

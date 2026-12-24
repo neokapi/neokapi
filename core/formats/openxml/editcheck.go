@@ -1,8 +1,11 @@
 package openxml
 
 import (
-	"bytes"
-	"regexp"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
 )
@@ -22,15 +25,24 @@ func (w *Writer) CheckEdit() error {
 		return err
 	}
 	defer closePkg()
+	info, err := parseContainer(pkg, &Config{})
+	if err != nil {
+		return err
+	}
+	isWMLPart := wmlParts(info)
 	for _, f := range pkg.File {
-		if !wmlProcessedPart(f.Name) {
+		if !isWMLPart(f.Name) {
 			continue
 		}
 		data, err := readZipFile(f)
 		if err != nil {
 			return err
 		}
-		if wmlHoldsRevisions(data) {
+		held, err := wmlHoldsRevisions(data)
+		if err != nil {
+			return fmt.Errorf("openxml: read %s: %w", f.Name, err)
+		}
+		if held {
 			return &format.EditRefusedError{
 				Capability: CapabilityTrackedChanges,
 				Reason:     "the file holds tracked changes, and an edit would accept all of them; accept or reject them in Word first",
@@ -40,23 +52,37 @@ func (w *Writer) CheckEdit() error {
 	return nil
 }
 
-// wmlRevisionElementRE matches what wmlRevisionMarkupRE matches, under any
-// namespace prefix.
-var wmlRevisionElementRE = regexp.MustCompile(`<([A-Za-z_][\w.-]*):(?:ins|del|moveTo|moveFrom|[A-Za-z]+Change|move(?:To|From)Range(?:Start|End))[\s/>]`)
-
 // wmlHoldsRevisions reports whether a WordprocessingML part holds a tracked
-// change. The prefix is the producer's choice, so one other than w counts when
-// the part binds it to the WordprocessingML namespace.
-func wmlHoldsRevisions(part []byte) bool {
-	for _, m := range wmlRevisionElementRE.FindAllSubmatch(part, -1) {
-		if string(m[1]) == "w" {
-			return true
+// change that an edit loses. It reads the part up to the first one.
+func wmlHoldsRevisions(part []byte) (bool, error) {
+	d := newRawDecoder(part)
+	for {
+		tok, err := d.Token()
+		if errors.Is(err, io.EOF) {
+			return false, nil
 		}
-		for _, ns := range []string{wmlNamespace, wmlStrictNamespace} {
-			if bytes.Contains(part, []byte(`xmlns:`+string(m[1])+`="`+ns+`"`)) {
-				return true
-			}
+		if err != nil {
+			return false, err
+		}
+		if t, ok := tok.(xml.StartElement); ok && (isWML(t) || isWMLNoNS(t)) && isRevisionElement(t.Name.Local) {
+			return true, nil
 		}
 	}
-	return false
+}
+
+// isRevisionElement reports whether a WordprocessingML element of this name
+// records a tracked change that an edit loses. The write accepts an insertion, a
+// deletion, a move and a snapshot of the formatting before a change
+// (wmlRevisionMarkupRE), and a paragraph it renders has no custom XML range. A
+// tracked change of a table cell (cellIns, cellDel, cellMerge) stays in the
+// cell's properties, so it is not one.
+func isRevisionElement(local string) bool {
+	switch local {
+	case "ins", "del", "moveTo", "moveFrom",
+		"moveToRangeStart", "moveToRangeEnd", "moveFromRangeStart", "moveFromRangeEnd",
+		"customXmlInsRangeStart", "customXmlInsRangeEnd", "customXmlDelRangeStart", "customXmlDelRangeEnd",
+		"customXmlMoveToRangeStart", "customXmlMoveToRangeEnd", "customXmlMoveFromRangeStart", "customXmlMoveFromRangeEnd":
+		return true
+	}
+	return strings.HasSuffix(local, "Change")
 }

@@ -92,14 +92,14 @@ const (
 
 // Well-known relationship types. Both the Transitional (ECMA-376
 // Part 1 §A.1, schemas.openxmlformats.org URIs) and Strict
-// (ISO/IEC 29500-1 §A.1, purl.oclc.org URIs) variants are accepted —
+// (ISO/IEC 29500-1 §A.1, purl.oclc.org URIs) variants are accepted.
 // .docx files saved as "Strict Open XML" by Word use the purl form
 // for the officeDocument relationship type even though the inner
 // [Content_Types].xml still declares Transitional content types
 // (859.docx is the canonical fixture). Upstream Okapi accepts both
-// via the Namespaces enum (StrictDocumentRelationships +
-// DocumentRelationships) — see Namespaces.class in
-// okapi-filter-openxml-1.48.0.
+// via the Namespaces enum (StrictDocumentRelationships and
+// DocumentRelationships, in Namespaces.class of
+// okapi-filter-openxml-1.48.0).
 const (
 	relTypeMainDoc           = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
 	relTypeMainDocStrict     = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument"
@@ -119,14 +119,13 @@ const (
 	relTypeChartStrict       = "http://purl.oclc.org/ooxml/officeDocument/relationships/chart"
 	relTypeDiagramData       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData"
 	relTypeDiagramDataStrict = "http://purl.oclc.org/ooxml/officeDocument/relationships/diagramData"
-	// Glossary document — a parallel WordprocessingML package containing
+	// Glossary document: a parallel WordprocessingML package containing
 	// AutoText/building-block entries (ECMA-376 Part 1 §17.12.7). The
 	// translatable content is the building-block run text inside
 	// <w:docParts><w:docPart><w:docPartBody>. Okapi's WordDocument.java
 	// adds /glossaryDocument to its styled-text-part set, so the same
-	// reader path handles it — see GLOSSARY_DOCUMENT relationship in
-	// WordDocument.java line 100-107 and isGlossaryStyledTextPart at
-	// line 208-211.
+	// reader path handles it (the GLOSSARY_DOCUMENT relationship at
+	// line 100-107 and isGlossaryStyledTextPart at line 208-211).
 	relTypeGlossaryDocument       = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/glossaryDocument"
 	relTypeGlossaryDocumentStrict = "http://purl.oclc.org/ooxml/officeDocument/relationships/glossaryDocument"
 )
@@ -306,6 +305,33 @@ func buildTranslatableParts(info *containerInfo, cfg *Config) []string {
 
 // buildDOCXParts returns the ordered translatable parts for a DOCX document.
 func buildDOCXParts(info *containerInfo, cfg *Config) []string {
+	parts := docxTextParts(info, cfg)
+
+	// Chart and diagram parts. These contain DrawingML <a:p> paragraphs
+	// with translatable text (chart titles, axis labels, SmartArt node
+	// labels). Mirrors okapi WordDocument.java line 202-203 / 369:
+	//
+	//	type.equals(Drawing.DIAGRAM_DATA_TYPE) ||
+	//	type.equals(Drawing.CHART_TYPE) ||
+	//
+	// Charts and diagrams can be referenced from the main document OR
+	// from header/footer parts (a header containing a chart is rare but
+	// allowed by ECMA-376). We scan every .rels file for the relevant
+	// relationship types and de-duplicate.
+	parts = appendChartAndDiagramParts(parts, info)
+
+	// Document properties (core.xml)
+	if cfg.TranslateDocProperties {
+		parts = append(parts, "docProps/core.xml")
+	}
+
+	return parts
+}
+
+// docxTextParts returns the WordprocessingML parts cfg takes text from, in
+// order: the main document and the parts its relationships name. A part has the
+// name its producer gave it, so the main document can be word/document2.xml.
+func docxTextParts(info *containerInfo, cfg *Config) []string {
 	var parts []string
 
 	// Main document is always first
@@ -355,8 +381,8 @@ func buildDOCXParts(info *containerInfo, cfg *Config) []string {
 		case relTypeGlossaryDocument, relTypeGlossaryDocumentStrict:
 			// Glossary part contains AutoText/building-block runs
 			// (ECMA-376-1 §17.12.7); Okapi's WordDocument treats it
-			// as just another styled-text part — see Practice2.docx
-			// glossary/document.xml `[Type text]` placeholder. The
+			// as just another styled-text part (see the `[Type text]`
+			// placeholder in Practice2.docx glossary/document.xml). The
 			// glossary target is a *subdirectory*-relative path
 			// (e.g. `glossary/document.xml`), so the naive
 			// `!strings.Contains(target, "/")` prefix branch above
@@ -384,26 +410,18 @@ func buildDOCXParts(info *containerInfo, cfg *Config) []string {
 	if glossary != "" {
 		parts = append(parts, glossary)
 	}
-
-	// Chart and diagram parts. These contain DrawingML <a:p> paragraphs
-	// with translatable text (chart titles, axis labels, SmartArt node
-	// labels). Mirrors okapi WordDocument.java line 202-203 / 369:
-	//
-	//	type.equals(Drawing.DIAGRAM_DATA_TYPE) ||
-	//	type.equals(Drawing.CHART_TYPE) ||
-	//
-	// Charts and diagrams can be referenced from the main document OR
-	// from header/footer parts (a header containing a chart is rare but
-	// allowed by ECMA-376). We scan every .rels file for the relevant
-	// relationship types and de-duplicate.
-	parts = appendChartAndDiagramParts(parts, info)
-
-	// Document properties (core.xml)
-	if cfg.TranslateDocProperties {
-		parts = append(parts, "docProps/core.xml")
-	}
-
 	return parts
+}
+
+// wmlParts returns a test for the parts of a Word package the writer accepts
+// the revisions of: every part the reader can take text from, whatever a
+// configuration leaves out, and the parts wmlProcessedPart names.
+func wmlParts(info *containerInfo) func(name string) bool {
+	if info.docType != docTypeDOCX {
+		return func(string) bool { return false }
+	}
+	text := docxTextParts(info, &Config{TranslateHeadersFooters: true, TranslateFootnotes: true, TranslateComments: true})
+	return func(name string) bool { return wmlProcessedPart(name) || slices.Contains(text, name) }
 }
 
 // appendChartAndDiagramParts scans every .rels file for chart and
@@ -929,7 +947,7 @@ func buildXLSXParts(info *containerInfo, cfg *Config) []string {
 func parseSharedStrings(zr *zip.Reader) ([]string, error) {
 	f := zipFileByName(zr, "xl/sharedStrings.xml")
 	if f == nil {
-		return nil, nil // No shared strings — not an error
+		return nil, nil // no shared strings is not an error
 	}
 
 	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
@@ -974,7 +992,7 @@ func parseSharedStrings(zr *zip.Reader) ([]string, error) {
 					inT = true
 				}
 			case "r":
-				// Rich text run inside <si> — the <t> inside <r> contributes text
+				// A rich text run inside <si>: the <t> inside <r> contributes text
 			}
 		case xml.CharData:
 			if inSI && inT && phoneticDepth == 0 {

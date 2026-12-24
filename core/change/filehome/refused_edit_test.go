@@ -3,8 +3,10 @@ package filehome_test
 import (
 	"archive/zip"
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -35,7 +37,27 @@ func TestFileHome_AWordFileWithTrackedChangesIsNotEdited(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, z.Close())
 
-	f := newFixture(t, map[string]string{"contract.docx": tracked, "plain.docx": plain, "a.zip": archive.String()})
+	// The same file with its main part under the name SharePoint gives one.
+	var renamed bytes.Buffer
+	from, err := zip.NewReader(strings.NewReader(tracked), int64(len(tracked)))
+	require.NoError(t, err)
+	to := zip.NewWriter(&renamed)
+	for _, part := range from.File {
+		r, err := part.Open()
+		require.NoError(t, err)
+		data, err := io.ReadAll(r)
+		require.NoError(t, err)
+		if part.Name == "[Content_Types].xml" || part.Name == "_rels/.rels" {
+			data = bytes.ReplaceAll(data, []byte("word/document.xml"), []byte("word/document2.xml"))
+		}
+		w, err := to.Create(strings.Replace(part.Name, "document.xml", "document2.xml", 1))
+		require.NoError(t, err)
+		_, err = w.Write(data)
+		require.NoError(t, err)
+	}
+	require.NoError(t, to.Close())
+
+	f := newFixture(t, map[string]string{"contract.docx": tracked, "renamed.docx": renamed.String(), "plain.docx": plain, "a.zip": archive.String()})
 	apply := func(t *testing.T, doc, text string, mode change.Mode) *change.Result {
 		page, err := f.svc.Read(t.Context(), change.ReadRequest{Doc: doc})
 		require.NoError(t, err)
@@ -59,6 +81,10 @@ func TestFileHome_AWordFileWithTrackedChangesIsNotEdited(t *testing.T) {
 	t.Run("a document", func(t *testing.T) {
 		refused(t, apply(t, "contract.docx", "The partner signs first.", change.ModeApply))
 		assert.Equal(t, tracked, f.read(t, "contract.docx"))
+	})
+	t.Run("a document with a main part of another name", func(t *testing.T) {
+		refused(t, apply(t, "renamed.docx", "The partner signs first.", change.ModeApply))
+		assert.Equal(t, renamed.String(), f.read(t, "renamed.docx"))
 	})
 	t.Run("a member of an archive", func(t *testing.T) {
 		refused(t, apply(t, "a.zip!contract.docx", "The partner signs first.", change.ModeApply))
