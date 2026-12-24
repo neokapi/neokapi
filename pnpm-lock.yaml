@@ -794,6 +794,9 @@ importers:
       '@neokapi/ui':
         specifier: '*'
         version: link:../ui
+      '@neokapi/ui-primitives':
+        specifier: '*'
+        version: link:../../../packages/ui
       '@tanstack/react-query':
         specifier: 5.108.8
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)

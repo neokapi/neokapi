@@ -95,7 +95,8 @@ func askRule(w io.Writer, in *bufio.Reader, a *App, cmd *cobra.Command, projectP
 				continue
 			}
 			chosen, other = -1, form
-			fmt.Fprintln(w, "  "+view.Consequence(d, form))
+			consequence, _ := view.Consequence(d, form)
+			fmt.Fprintln(w, "  "+consequence)
 		}
 	}
 }

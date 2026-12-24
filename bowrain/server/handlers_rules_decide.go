@@ -10,6 +10,7 @@ package server
 // one sits at, and the stream's blocks, read one item at a time.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,7 +48,9 @@ const (
 // /:ws. The stream is the :ref segment, as the item routes take it.
 func (s *Server) registerRulesDecideRoutes(g *echo.Group) {
 	g.GET("/:id/rules/:ref/decide", s.HandleRulesDecideView)
-	g.GET("/:id/rules/:ref/decide/consequence", s.HandleRulesDecideConsequence)
+	// The form is content, so it travels in the body and never in the URL,
+	// which is logged.
+	g.POST("/:id/rules/:ref/decide/consequence", s.HandleRulesDecideConsequence)
 	// A tool's decision is admitted as a suggestion (admission).
 	g.POST("/:id/rules/:ref/decide", s.HandleDecideRule)
 	g.POST("/:id/rules/:ref/assign", s.HandleAssignRule)
@@ -203,23 +206,30 @@ func (st *decideState) questions() []rulesview.Decision {
 	return rulesview.Questions(digest, st.records)
 }
 
-// blocks reads the source text of every block of the stream, one item at a
-// time and in batches within an item, with the path and coordinates of the
+// blocks reads the source text of every block of the stream's items whose path
+// wanted names, one item at a time and in batches within an item, in reading
+// order, with the address of the block and the path and coordinates of the
 // item's point. Only the text is kept.
-func (st *decideState) blocks(ctx context.Context, cs platstore.ContentStore) ([]rulesview.Block, error) {
+func (st *decideState) blocks(ctx context.Context, cs platstore.ContentStore, wanted func(path string) bool) ([]rulesview.Block, error) {
 	var out []rulesview.Block
 	translatable := true
 	for _, it := range st.items {
 		path := itemSourcePath(it)
+		if !wanted(path) {
+			continue
+		}
 		coordinates := st.coordinates[path]
-		err := platstore.EachBlockBatch(ctx, cs, platstore.BlockQuery{
+		err := platstore.EachItemBlockBatch(ctx, cs, platstore.BlockQuery{
 			ProjectID: st.project.ID, Stream: st.stream, ItemName: it.Name, Translatable: &translatable,
 		}, 0, func(batch []*venue.StoredBlock) error {
 			for _, b := range batch {
 				if b == nil || b.Block == nil {
 					continue
 				}
-				out = append(out, rulesview.Block{Path: path, Coordinates: coordinates, Text: b.SourceText()})
+				out = append(out, rulesview.Block{
+					Path: path, Coordinates: coordinates, Text: b.SourceText(),
+					Doc: it.Name, Key: cmp.Or(b.SourceID, b.Block.ID), Name: b.Block.Name,
+				})
 			}
 			return nil
 		})
@@ -240,9 +250,9 @@ func (st *decideState) counter(blocks []rulesview.Block) rulesview.Counter {
 func (st *decideState) counted(ctx context.Context, cs platstore.ContentStore) ([]rulesview.Decision, []rulesview.Block, error) {
 	questions := st.questions()
 	var blocks []rulesview.Block
-	if rulesview.NeedsBlocks(questions) {
+	if wanted := rulesview.BlocksWanted(questions); wanted != nil {
 		var err error
-		if blocks, err = st.blocks(ctx, cs); err != nil {
+		if blocks, err = st.blocks(ctx, cs, wanted); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -488,16 +498,24 @@ func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
-// ruleConsequence is the body of GET /:ws/:id/rules/:ref/decide/consequence.
-type ruleConsequence struct {
-	Consequence string `json:"consequence"`
+// ruleConsequenceRequest is the body of POST
+// /:ws/:id/rules/:ref/decide/consequence.
+type ruleConsequenceRequest struct {
+	// ID names the suggestion, and Form is the form to write.
+	ID   string `json:"id"`
+	Form string `json:"form"`
 }
 
-// HandleRulesDecideConsequence answers GET
-// /:ws/:id/rules/:ref/decide/consequence?id=&form= with what keeping the name
-// id names, with form as the one to write, does: the sentence
-// rulesview.Counter.Consequence writes, counted over the stream's blocks.
+// HandleRulesDecideConsequence answers POST
+// /:ws/:id/rules/:ref/decide/consequence with what keeping the name id names,
+// with form as the one to write, does (screentypes.RuleConsequenceDTO): the
+// sentence rulesview.Counter.Consequence writes, counted over the stream's
+// blocks, and where a check then reports it. It records nothing.
 func (s *Server) HandleRulesDecideConsequence(c *echo.Context) error {
+	var req ruleConsequenceRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+	}
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
@@ -506,19 +524,19 @@ func (s *Server) HandleRulesDecideConsequence(c *echo.Context) error {
 	if err != nil {
 		return decideError(c, err)
 	}
-	id := c.QueryParam("id")
-	d, _, ok := find(st.questions(), id)
+	d, _, ok := find(st.questions(), req.ID)
 	if !ok {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("no suggestion %s waits for a decision", contextop.ShortID(id))})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("no suggestion %s waits for a decision", contextop.ShortID(req.ID))})
 	}
 	if d.Kind != rulesview.DecisionName {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "only a name takes a form of its own"})
 	}
-	blocks, err := st.blocks(ctx, s.ContentStore)
+	blocks, err := st.blocks(ctx, s.ContentStore, func(string) bool { return true })
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusOK, ruleConsequence{Consequence: st.counter(blocks).Consequence(d, c.QueryParam("form"))})
+	consequence, reported := st.counter(blocks).Consequence(d, req.Form)
+	return c.JSON(http.StatusOK, screentypes.RuleConsequenceDTO{Consequence: consequence, Reported: screens.ReportedFrom(reported)})
 }
 
 // ruleDecideRequest is the body of POST /:ws/:id/rules/:ref/decide.

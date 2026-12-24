@@ -398,7 +398,7 @@ func (a *App) RecordContextObservation(ctx context.Context, req ContextObserveRe
 		Actor:    actor,
 		Kind:     contextop.KindObserve,
 		Subject:  subject,
-		Evidence: req.Evidence,
+		Evidence: s.withBlocks(ctx, req.Evidence),
 		Note:     note,
 		Import:   req.Import,
 	}, req.Evidence)
@@ -614,6 +614,37 @@ func holdsAnyForm(text string, forms []string) bool {
 	return slices.ContainsFunc(forms, func(f string) bool { return strings.Contains(body, f) })
 }
 
+// withBlocks is evidence with the block of each quote that names its file and
+// no block: the one block of the file that holds the quote. A quote that none
+// holds, or several do, keeps no block. Call it once the evidence has been
+// weighed, because entriesContradict weighs the blocks the caller named.
+func (s *contextOpsSession) withBlocks(ctx context.Context, evidence []optypes.Evidence) []optypes.Evidence {
+	out := slices.Clone(evidence)
+	for i, e := range out {
+		if e.Path == "" || e.Quote == "" || e.Unit != "" || !s.checkedOut() {
+			continue
+		}
+		svc, err := s.app.ChangeService(ctx, ChangeServiceOptions{Project: s.recipe, Origin: "context"})
+		if err != nil {
+			return out
+		}
+		var holding []string
+		_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: e.Path, OwnEdition: true}, func(b *model.Block, r change.BlockRead) error {
+			if rulesview.Quotes(b.SourceText(), e.Quote) {
+				holding = append(holding, r.Ref.Block)
+			}
+			if len(holding) > 1 {
+				return change.ErrStop
+			}
+			return nil
+		})
+		if err == nil && len(holding) == 1 {
+			out[i].Unit = holding[0]
+		}
+	}
+	return out
+}
+
 // maxContradictionPages bounds how much of a file entriesContradict reads.
 const maxContradictionPages = 10
 
@@ -716,7 +747,7 @@ func (a *App) RecordContextCorrection(ctx context.Context, req ContextCorrectReq
 		Actor:      actor,
 		Kind:       contextop.KindCorrect,
 		Correction: &contextop.Correction{From: req.From, To: req.To},
-		Evidence:   req.Evidence,
+		Evidence:   s.withBlocks(ctx, req.Evidence),
 		Note:       note,
 	}
 	if req.Suggest {

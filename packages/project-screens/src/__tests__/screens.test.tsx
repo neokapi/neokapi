@@ -12,14 +12,16 @@ import {
   MAP_PENDING,
   READER_CLEAN,
   READER_WITH_FIXES,
+  readKapiMart,
 } from "../stories/fixtures";
 
-/** A port with the three reads and no action: a read-only preview. */
+/** A port with the reads and no action: a read-only preview. */
 function readOnly(over: Partial<ProjectScreensPort> = {}): ProjectScreensPort {
   return {
     overviewSummary: async () => MAP_PENDING,
     readerFile: async () => READER_WITH_FIXES,
     decideView: async () => DECIDE_VIEW,
+    passage: readKapiMart,
     ...over,
   };
 }

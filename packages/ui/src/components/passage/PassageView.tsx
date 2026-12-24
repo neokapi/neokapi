@@ -278,6 +278,8 @@ export function PassageView({
       <section
         className={cn(styles.view, "flex min-w-0 flex-col gap-3", className)}
         aria-label={passage.document.title}
+        // Content, which a host's session recording masks.
+        data-sensitive=""
         data-passage-rung={picture?.rung ?? textRung(passage)}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

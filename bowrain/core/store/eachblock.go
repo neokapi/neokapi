@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/neokapi/neokapi/core/venue"
@@ -51,27 +52,60 @@ func EachBlockBatch(
 	batch int,
 	fn func(blocks []*venue.StoredBlock) error,
 ) error {
-	if cs == nil {
-		return nil
-	}
-	if batch <= 0 {
-		batch = DefaultBlockBatch
-	}
-
 	q := scope
 	q.Offset = 0
-	q.Limit = batch
 	// A walk is a keyset over ids. A page ordered by anything else would visit
 	// a block twice or not at all, so the walk states its own order rather than
 	// inheriting whatever the caller's scope asked a listing for, and drops a
 	// positional cursor that would have bounded it to one unit's neighbours.
 	q.Order = ""
 	q.DocumentBefore, q.DocumentAfter = "", ""
+	return walkBlocks(ctx, cs, q, batch, func(q *BlockQuery) *string { return &q.AfterID }, fn)
+}
 
+// EachItemBlockBatch is EachBlockBatch over the blocks of the one item
+// scope.ItemName names, in the order its document is read. The cursor is a
+// place in the document, so a walk ends early when the block it stands on is
+// removed while it runs, where EachBlockBatch goes on.
+func EachItemBlockBatch(
+	ctx context.Context,
+	cs ContentStore,
+	scope BlockQuery,
+	batch int,
+	fn func(blocks []*venue.StoredBlock) error,
+) error {
+	if scope.ItemName == "" {
+		return errors.New("a walk in document order names its item")
+	}
+	q := scope
+	q.Offset = 0
+	q.Order = BlockOrderDocument
+	q.AfterID, q.BeforeID, q.DocumentBefore, q.DocumentAfter = "", "", "", ""
+	return walkBlocks(ctx, cs, q, batch, func(q *BlockQuery) *string { return &q.DocumentAfter }, fn)
+}
+
+// walkBlocks calls fn with each page of q. cursor is the field of the query
+// that names the block a page continues after.
+func walkBlocks(
+	ctx context.Context,
+	cs ContentStore,
+	q BlockQuery,
+	batch int,
+	cursor func(*BlockQuery) *string,
+	fn func(blocks []*venue.StoredBlock) error,
+) error {
+	if cs == nil {
+		return nil
+	}
+	if batch <= 0 {
+		batch = DefaultBlockBatch
+	}
+	q.Limit = batch
+	after := cursor(&q)
 	for {
 		page, err := cs.GetBlocks(ctx, q)
 		if err != nil {
-			return fmt.Errorf("read blocks after %q: %w", q.AfterID, err)
+			return fmt.Errorf("read blocks after %q: %w", *after, err)
 		}
 		if len(page) == 0 {
 			return nil
@@ -84,15 +118,14 @@ func EachBlockBatch(
 			return nil
 		}
 
-		last := page[len(page)-1]
-		next := blockCursorID(last)
-		if next == "" || next == q.AfterID {
+		next := blockCursorID(page[len(page)-1])
+		if next == "" || next == *after {
 			// Without a cursor to advance past, asking again returns the same
 			// page forever. Stopping is the only safe answer, and it is loud:
 			// a store that cannot name its rows cannot be walked.
-			return fmt.Errorf("block walk stalled after %q: batch ends with a block that has no id", q.AfterID)
+			return fmt.Errorf("block walk stalled after %q: batch ends with a block that has no id", *after)
 		}
-		q.AfterID = next
+		*after = next
 	}
 }
 

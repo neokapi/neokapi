@@ -14,6 +14,7 @@ import {
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
+  readKapiMart,
 } from "@neokapi/project-screens/fixtures";
 import type { ApiAdapter } from "../api/adapter";
 import {
@@ -2125,8 +2126,10 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     getOverviewSummary: async () => MAP_PENDING,
     getReaderFile: async () => READER_WITH_FIXES,
     getDecideView: async () => DECIDE_VIEW,
-    getDecideConsequence: async (_ws, _projectId, _id, form) =>
-      `${form} becomes the name in 3 blocks.`,
+    getDecideConsequence: async (_ws, _projectId, _id, form) => ({
+      consequence: `${form} becomes the name in 3 blocks.`,
+    }),
+    readPassage: async (_ws, _projectId, request) => readKapiMart(request),
     decideRule: async (_ws, _projectId, req) => ({
       answer: req.answer,
       kept: req.answer === "keep" ? 1 : 0,

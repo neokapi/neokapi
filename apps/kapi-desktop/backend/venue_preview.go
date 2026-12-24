@@ -15,8 +15,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/host/screens/screentypes"
-
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
 	"github.com/neokapi/neokapi/host/venue/schema"
@@ -28,6 +29,7 @@ const (
 	PreviewReader   = "reader"
 	PreviewDecide   = "decide"
 	PreviewKept     = "kept"
+	PreviewPassage  = "passage"
 )
 
 // The actions a refusal names.
@@ -48,7 +50,9 @@ type VenuePreviewAnswer struct {
 	Reader   *screentypes.ReaderFileDTO      `json:"reader,omitempty"`
 	Decide   *screentypes.RulesDecideViewDTO `json:"decide,omitempty"`
 	Kept     []screentypes.KeptRuleDTO       `json:"kept,omitempty"`
-	Refusal  *PreviewRefusal                 `json:"refusal,omitempty"`
+	// Passage is what the Passage binding answers, as its JSON.
+	Passage string          `json:"passage,omitempty"`
+	Refusal *PreviewRefusal `json:"refusal,omitempty"`
 }
 
 // PreviewRefusal is why the server, or this Mac, read nothing.
@@ -65,7 +69,7 @@ type PreviewRefusal struct {
 
 // VenuePreview reads one part of a tab's project from the Bowrain server
 // its recipe connects to: part is "overview", "reader" (item names the file),
-// "decide" or "kept". The DTOs are the server's own. A tab whose recipe names
+// "decide", "kept" or "passage" (item is a passage.Request). The DTOs are the server's own. A tab whose recipe names
 // no project in a workspace on a server is an error; a missing sign-in and a
 // refusal from the server are a Refusal.
 func (a *App) VenuePreview(tabID, part, item string) (*VenuePreviewAnswer, error) {
@@ -73,14 +77,19 @@ func (a *App) VenuePreview(tabID, part, item string) (*VenuePreviewAnswer, error
 	if op == nil {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
 	}
+	var place passage.Request
 	switch part {
 	case PreviewOverview, PreviewDecide, PreviewKept:
+	case PreviewPassage:
+		if err := decodeStrict(item, &place); err != nil {
+			return nil, fmt.Errorf("passage request: %w", err)
+		}
 	case PreviewReader:
 		if item == "" {
 			return nil, errors.New("the reader part names a file")
 		}
 	default:
-		return nil, fmt.Errorf("%q is not a part of the preview (map, reader, decide or kept)", part)
+		return nil, fmt.Errorf("%q is not a part of the preview (overview, reader, decide, kept or passage)", part)
 	}
 	if op.Project == nil {
 		return nil, errors.New("this tab has no kapi.yaml to connect to Bowrain")
@@ -112,6 +121,12 @@ func (a *App) VenuePreview(tabID, part, item string) (*VenuePreviewAnswer, error
 		out.Decide, err = c.RulesDecideView(ctx)
 	case PreviewKept:
 		out.Kept, err = c.KeptRules(ctx)
+	case PreviewPassage:
+		var p *passage.Passage
+		p, err = c.ReadPassage(ctx, place)
+		if gone, ok := errors.AsType[*change.Error](err); ok || err == nil {
+			out.Passage, err = encodeChange(passageAnswer{Passage: p, Error: gone})
+		}
 	}
 	if err != nil {
 		refusal := previewRefusal(err)

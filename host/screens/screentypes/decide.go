@@ -38,10 +38,18 @@ type RuleDecisionDTO struct {
 	Chosen  int             `json:"chosen"`
 	// Other reports a question that takes a form the person types: a name.
 	Other bool `json:"other"`
-	// Consequence says what keeping it does, for a question with no options.
-	Consequence string `json:"consequence,omitempty"`
-	// Seen is the sentence the suggestion was seen in, and its file.
-	Seen *ContextEvidenceDTO `json:"seen,omitempty"`
+	// Consequence says what keeping it does, for a question with no options,
+	// and Reported where a check then reports it.
+	Consequence string      `json:"consequence,omitempty"`
+	Reported    ReportedDTO `json:"reported"`
+	// Seen is the sentence the suggestion was seen in, and its file. SeenAt
+	// is its place in the project's source as it is now, and SeenLost why
+	// there is none: "document" for a file the project does not hold, "text"
+	// for one that does not hold the sentence, and "several" for one that
+	// holds it more than once.
+	Seen     *ContextEvidenceDTO `json:"seen,omitempty"`
+	SeenAt   *PlaceDTO           `json:"seen_at,omitempty"`
+	SeenLost string              `json:"seen_lost,omitempty"`
 	// Applies is where a kept rule holds.
 	Applies    string          `json:"applies"`
 	RecordedBy ContextActorDTO `json:"recorded_by"`
@@ -64,10 +72,35 @@ type RuleOptionDTO struct {
 	// Blocks and Files count where the project's source writes it.
 	Blocks int `json:"blocks"`
 	Files  int `json:"files"`
-	// Consequence says what keeping this option does.
-	Consequence string `json:"consequence"`
+	// Consequence says what keeping this option does, and Reported where a
+	// check then reports it.
+	Consequence string      `json:"consequence"`
+	Reported    ReportedDTO `json:"reported"`
 	// RecordedBy is who suggested the side, for a disagreement.
 	RecordedBy *ContextActorDTO `json:"recorded_by,omitempty"`
+}
+
+// ReportedDTO is what a check reports once a rule is kept.
+type ReportedDTO struct {
+	// Blocks counts the blocks that write a wording the rule avoids, and
+	// Places are the first of them, each at such a wording.
+	Blocks int        `json:"blocks"`
+	Places []PlaceDTO `json:"places"`
+}
+
+// PlaceDTO is the address of a place in a document, in the fields of a
+// kapi.passage/v1 address.
+type PlaceDTO struct {
+	Doc        string `json:"doc"`
+	Block      string `json:"block,omitempty"`
+	Words      string `json:"words,omitempty"`
+	Occurrence int    `json:"occurrence,omitempty"`
+}
+
+// RuleConsequenceDTO is what keeping a name with a form the person typed does.
+type RuleConsequenceDTO struct {
+	Consequence string      `json:"consequence"`
+	Reported    ReportedDTO `json:"reported"`
 }
 
 // RuleDecideResultDTO is what one answer recorded.

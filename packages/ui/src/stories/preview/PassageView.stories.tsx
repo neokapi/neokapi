@@ -5,6 +5,7 @@ import {
   addTableHeads,
   growPassage,
   PassageAt,
+  PassagePlaces,
   PassageRefused,
   PassageView,
   type PassageSide,
@@ -31,8 +32,10 @@ import {
   translated,
   unit,
   unread,
+  wordsAt,
   wordsGone,
 } from "./passages";
+import type { Run } from "../../components/preview/types";
 
 const meta = {
   title: "Preview/Passage",
@@ -219,6 +222,18 @@ const onAPhone: Story["decorators"] = [
 export const ChangedSince: Story = { args: { rev: "r:1111111111111111" } };
 
 const readGuide = () => Promise.resolve(guide);
+/** One step of the long document, with its words found. */
+const readStep: React.ComponentProps<typeof PassagePlaces>["read"] = async ({ ref }) => {
+  const at = Number(ref.block!.slice("doc-p".length));
+  const page = documentPage(at, at + 1);
+  const said = page.units[1].source;
+  return {
+    ...page,
+    ref,
+    container: { ...page.container, kind: "section" },
+    words: { found: true, count: 1, span: wordsAt(said.runs as Run[], ref.words!) },
+  };
+};
 const neverHere = () => new Promise<Passage>(() => {});
 const blockGone = () =>
   Promise.reject(
@@ -238,6 +253,23 @@ export const ReadFromItsAddress: Story = {
       <PassageAt at={guide.ref} read={blockGone} onOpenDocument={() => {}} />
       <PassageAt at={guide.ref} read={offline} />
     </div>
+  ),
+};
+
+/** Three places read one at a time, where a list names more of them than it holds. */
+export const SeveralPlaces: Story = {
+  render: () => (
+    <PassagePlaces
+      label="What becomes a finding"
+      places={["doc-p3", "doc-p9", "doc-p21"].map((block) => ({
+        doc: guide.ref.doc,
+        block,
+        words: "The person on duty",
+      }))}
+      total={4046}
+      read={readStep}
+      onOpenDocument={() => {}}
+    />
   ),
 };
 

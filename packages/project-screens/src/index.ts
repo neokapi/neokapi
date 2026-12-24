@@ -23,9 +23,11 @@ export type {
   ReaderRefusal,
   ReaderRule,
   RuleAnswer,
+  RuleConsequence,
   RuleDecideResult,
   RuleDecision,
   RuleOption,
+  RuleReported,
   RulesDecideView,
   ScreenMember,
 } from "./types";
