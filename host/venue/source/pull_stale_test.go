@@ -272,3 +272,75 @@ func TestPull_WritesATranslationApprovedAgainAfterItsSourceChanged(t *testing.T)
 		require.Len(t, pullNb(t, p).Held, 1)
 	})
 }
+
+// TestPull_HoldsATranslationAReviewerRejected pins that a pull writes no
+// wording whose latest decision is a rejection, and the next wording again.
+func TestPull_HoldsATranslationAReviewerRejected(t *testing.T) {
+	const at, later = "2026-12-20T10:00:00Z", "2026-12-21T10:00:00Z"
+	verdict := func(state, target, when string) venue.UnitDecision {
+		d := approvedDone(target, "Done", when)
+		d.ReviewState = state
+		if state != venue.ReviewStateApproved {
+			d.Status = string(model.TargetStatusDraft)
+		}
+		return d
+	}
+	page := func(d []venue.UnitDecision, bs ...apiclient.SyncBlock) apiclient.RichPullResponse {
+		return apiclient.RichPullResponse{Blocks: bs, Decisions: d, DecisionsPosition: 1}
+	}
+	drafted := doneBlock("Done", "Gjort", "Done")
+	rejection := []venue.UnitDecision{verdict(venue.ReviewStateRejected, "Gjort", at)}
+	held := func(t *testing.T, res *venueconn.PullResult) {
+		t.Helper()
+		require.Len(t, res.Held, 1)
+		assert.Equal(t, venueconn.HeldRejected, res.Held[0].Rule)
+		assert.Equal(t, `a reviewer rejected "Gjort" as the translation of "Done", and the server has no newer translation`, res.Held[0].Reason)
+	}
+	const withSource, withDraft = `{"saved": "Lagret i {path}", "done": "Done"}`, `{"saved": "Lagret i {path}", "done": "Gjort"}`
+
+	t.Run("a new file gets the source, and the next wording after it", func(t *testing.T) {
+		p := newGateProject(t)
+		p.feed = staleFeed(page(rejection, savedBlock(), drafted), page(nil, doneBlock("Done", "Ferdig", "Done")))
+		held(t, pullNb(t, p))
+		assert.JSONEq(t, withSource, p.read(t, "msgs/nb.json"))
+		assert.Empty(t, pullNb(t, p).Held)
+		assert.JSONEq(t, `{"saved": "Lagret i {path}", "done": "Ferdig"}`, p.read(t, "msgs/nb.json"))
+	})
+
+	t.Run("an earlier pull brought the rejection", func(t *testing.T) {
+		p := newGateProject(t)
+		p.feed = staleFeed(page(rejection, savedBlock()), page(nil, drafted))
+		pullNb(t, p)
+		held(t, pullNb(t, p))
+		assert.JSONEq(t, withSource, p.read(t, "msgs/nb.json"))
+	})
+
+	t.Run("a file that held the wording keeps it", func(t *testing.T) {
+		p := newGateProject(t)
+		p.feed = staleFeed(page(nil, savedBlock(), drafted), page(rejection, drafted))
+		assert.Empty(t, pullNb(t, p).Held)
+		held(t, pullNb(t, p))
+		assert.JSONEq(t, withDraft, p.read(t, "msgs/nb.json"))
+	})
+
+	for name, state := range map[string]string{"approved after it": venue.ReviewStateApproved, "taken back": ""} {
+		t.Run(name, func(t *testing.T) {
+			p := newGateProject(t)
+			p.feed = staleFeed(page(rejection, savedBlock(), drafted), page([]venue.UnitDecision{verdict(state, "Gjort", later)}))
+			held(t, pullNb(t, p))
+			assert.Empty(t, pullNb(t, p).Held)
+			assert.JSONEq(t, withDraft, p.read(t, "msgs/nb.json"))
+		})
+	}
+
+	t.Run("a release keeps the translations it was made with", func(t *testing.T) {
+		p := newGateProject(t)
+		p.feed = staleFeed(page(rejection, savedBlock()))
+		p.tagged["v1"] = []apiclient.SyncBlock{savedBlock(), drafted}
+		pullNb(t, p)
+		res, err := p.conn.Pull(context.Background(), venueconn.PullOptions{Locales: []model.LocaleID{"nb"}, At: "v1"})
+		require.NoError(t, err)
+		assert.Empty(t, res.Held)
+		assert.JSONEq(t, withDraft, p.read(t, "msgs/nb.json"))
+	})
+}

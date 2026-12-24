@@ -29,10 +29,9 @@ func TestWriteUnwritten_WritesNothingForNone(t *testing.T) {
 	assert.Empty(t, out.String())
 }
 
-// A held translation whose source changed needs nobody, so it is counted, and
-// listed when the caller asks for every one. One that is unsound is listed
-// always.
-func TestWriteHeld_CountsTheOnesWhoseSourceChanged(t *testing.T) {
+// A held translation that waits for a new one is counted, and listed when the
+// caller asks for every one. One that is unsound is listed always.
+func TestWriteHeld_CountsTheOnesThatWaitForANewTranslation(t *testing.T) {
 	stale := connector.UnwrittenEdition{File: "site/nb.json", Block: "done", Language: "nb", Rule: connector.HeldStale, Reason: "from an earlier source"}
 	unsound := connector.UnwrittenEdition{File: "site/nb.json", Block: "saved", Language: "nb", Rule: "placeholders", Reason: "missing {path}"}
 	const counted = "2 translations were held back because the server made them from an earlier source. The file keeps what it held until a pull brings a new translation."
@@ -52,6 +51,12 @@ func TestWriteHeld_CountsTheOnesWhoseSourceChanged(t *testing.T) {
 	assert.Contains(t, text, "  site/nb.json (nb), block saved: placeholders: missing {path}\n")
 	assert.Contains(t, text, "1 translation was held back because the server made it from an earlier source.")
 	assert.NotContains(t, text, "block done")
+
+	out.Reset()
+	rejected := connector.UnwrittenEdition{File: "site/nb.json", Block: "send", Language: "nb", Rule: connector.HeldRejected, Reason: "rejected"}
+	connector.WriteHeld(&out, []connector.UnwrittenEdition{rejected, stale}, false)
+	assert.Equal(t, "1 translation was held back because the server made it from an earlier source. The file keeps what it held until a pull brings a new translation. Add --all to list each one.\n"+
+		"1 translation was held back because a reviewer rejected it. The file keeps what it held until a pull brings a new translation. Add --all to list each one.\n", out.String())
 
 	out.Reset()
 	connector.WriteHeld(&out, nil, true)

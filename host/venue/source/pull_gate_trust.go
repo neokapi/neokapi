@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"maps"
 	"regexp"
@@ -14,7 +13,6 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/termtext"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
@@ -35,15 +33,11 @@ type pullGateFor struct {
 	served map[string][]model.Run
 	blocks map[string]string
 	held   []refusedEdition
-	// stale reports whether the server made the translation with a match key
-	// from an earlier source of the local block b (staleTranslations). It is
-	// nil for a gate that has no record of what a translation was made from.
-	stale func(match string, b *model.Block) bool
+	// record returns why the server's record holds back the translation with
+	// a match key, for the local block b, or nil (recordedHolds). It is nil
+	// for a gate that has no record of its translations.
+	record func(match string, b *model.Block) *gateHold
 }
-
-// staleQuoteLimit is the longest the reason of a stale translation quotes the
-// translation and its source, in characters.
-const staleQuoteLimit = 100
 
 // newPullGateFor is the gate for the translations into locale of the blocks
 // the server sent for one item.
@@ -65,9 +59,10 @@ func (g *pullGateFor) admit(match string, b *model.Block, target []model.Run) ([
 	if served, ok := g.served[match]; ok && runsKey(served) != runsKey(local) {
 		return nil, &gateHold{Rule: gateSource, Detail: "the server made this translation from a source other than the one this checkout holds"}
 	}
-	if g.stale != nil && g.stale(match, b) {
-		return nil, &gateHold{Rule: gateStale, Detail: fmt.Sprintf("the server made %s from an earlier source than %s, and has no newer translation",
-			termtext.Quoted(model.RunsText(target), staleQuoteLimit), termtext.Quoted(model.RunsText(local), staleQuoteLimit))}
+	if g.record != nil {
+		if hold := g.record(match, b); hold != nil {
+			return nil, hold
+		}
 	}
 	if hold := pullGate(local, target, g.locale); hold != nil {
 		return nil, hold

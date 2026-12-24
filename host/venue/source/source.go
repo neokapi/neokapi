@@ -1915,7 +1915,7 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 				var refused []refusedEdition
 				done[pulledItem{itemName, loc}] = true
 				gate := newPullGateFor(blocks, loc)
-				gate.stale = c.staleTranslations(ctx, blocks, loc, decisions, fixed || from == 0 && offline == nil)
+				gate.record = c.recordedHolds(ctx, blocks, loc, decisions, fixed || from == 0 && offline == nil)
 				if c.pullsAnEdition(itemName, outPath) {
 					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, gate, pulledBases(blocks, loc, decisions), mediaRepl)
 				} else {

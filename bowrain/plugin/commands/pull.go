@@ -72,10 +72,10 @@ in --json. A held translation never makes pull exit non-zero,
 
 Pull also holds back a translation the server made from an earlier source and
 has not made again, so a file never gets the translation of a sentence that no
-longer stands there. The file keeps what it held, and the pull that brings the
-new translation writes it. Pull counts these in one line; --all lists them, and
---json carries each one with the rule "stale". A translation with no recorded
-source is written.
+longer stands there, and a translation a reviewer rejected. The file keeps what
+it held, and the pull that brings a new translation writes it. Pull counts
+these; --all lists them, and --json carries each one with the rule "stale" or
+"rejected". A translation with no recorded source is written.
 
 When the server cannot be reached, or answers with a 5xx error, pull writes
 the translations of the last pull that reached it, through the same checks.
@@ -209,7 +209,7 @@ func runPull(cmd *cobra.Command, args []string) error {
 func init() {
 	addProjectFlag(pullCmd)
 	pullCmd.Flags().StringSliceVar(&pullLocales, "locale", nil, "languages to download (e.g. fr,de)")
-	pullCmd.Flags().BoolVar(&pullAll, "all", false, "list each translation held back because its source changed; by default text output counts them, and --json is always complete")
+	pullCmd.Flags().BoolVar(&pullAll, "all", false, "list each translation held back because its source changed or a reviewer rejected it; by default text output counts them, and --json is always complete")
 	pullCmd.Flags().BoolVar(&pullForce, "force", false, "Re-download everything, even unchanged content")
 	pullCmd.Flags().BoolVar(&pullDryRun, "dry-run", false, "Show what would change without writing files")
 	pullCmd.Flags().StringVar(&pullStream, "stream", "", "Source stream (default: auto-detect from git/CI)")

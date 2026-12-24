@@ -83,6 +83,18 @@ func TranslationStale(b *model.Block, k model.EditionKey, d UnitDecision, source
 	return !approved && b.BasisStanding(*e.Derived) == model.StandingStale
 }
 
+// RejectsWording reports whether d, the latest decision on a translation, is a
+// rejection of runs, the wording the translation k has now. A rejection of
+// another wording says nothing about this one. A venue keeps the latest
+// decision alone, so an approval after the rejection, or its withdrawal, ends
+// it.
+//
+// The server shows a translation as rejected by this rule, and a pull holds
+// one back by it.
+func RejectsWording(d UnitDecision, k model.EditionKey, runs []model.Run) bool {
+	return d.ReviewState == ReviewStateRejected && d.Revision == model.RunsRevision(k, runs)
+}
+
 // RecordHash is the transfer hash of b: its content and context hashes, the
 // revision of its source under the project's source language and whether it is
 // translatable, folded by model.ComputeRecordHash. A push sends a block whose record hash the venue

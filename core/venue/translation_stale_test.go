@@ -9,6 +9,21 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
+// TestRejectsWording pins the one rule the server shows a translation as
+// rejected by and a pull holds one back by.
+func TestRejectsWording(t *testing.T) {
+	nb := model.EditionKey{Locale: "nb"}
+	runs := []model.Run{model.TextR("Slett alt")}
+	d := venue.UnitDecision{ReviewState: venue.ReviewStateRejected, Revision: model.RunsRevision(nb, runs)}
+	assert.True(t, venue.RejectsWording(d, nb, runs))
+	assert.False(t, venue.RejectsWording(d, nb, []model.Run{model.TextR("Ferdig")}), "another wording")
+	d.ReviewState = venue.ReviewStateApproved
+	assert.False(t, venue.RejectsWording(d, nb, runs), "approved after it")
+	d.ReviewState = ""
+	assert.False(t, venue.RejectsWording(d, nb, runs), "taken back")
+	assert.False(t, venue.RejectsWording(venue.UnitDecision{ReviewState: venue.ReviewStateRejected}, nb, runs), "a rejection that names no wording")
+}
+
 // TestTranslationStale pins the one rule the server shows a translation as
 // stale by and a pull holds one back by.
 func TestTranslationStale(t *testing.T) {

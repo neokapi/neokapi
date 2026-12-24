@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	coreproj "github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/state"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -103,12 +104,20 @@ func pulledBases(blocks []apiclient.SyncBlock, locale string, records []venue.Un
 	return out
 }
 
-// staleTranslations returns the rule by which the pull holds back a
-// translation of blocks into locale that the server made from an earlier
-// source and has not made again (venue.TranslationStale, the rule the server
-// shows a translation as stale by). A sentence can take the place of another,
-// so such a translation can be the one of other words altogether. The gate asks
-// once it knows that the server and this checkout hold one source.
+// holdQuoteLimit is the longest the reason of a held translation quotes the
+// translation and its source, in characters.
+const holdQuoteLimit = 100
+
+// recordedHolds returns the rule by which the pull holds back a translation of
+// blocks into locale for what the server's record says of it:
+//
+//   - The server made it from an earlier source and has not made it again
+//     (venue.TranslationStale). A sentence can take the place of another, so it
+//     can be the translation of other words altogether. The gate asks once it
+//     knows that the server and this checkout hold one source.
+//   - A reviewer rejected this wording (venue.RejectsWording).
+//
+// The server shows a translation as stale and as rejected by the same rules.
 //
 // records is the venue's ledger as the pull carries it. whole says that it is
 // all there is to know: a pull from the start of the feed is sent the whole
@@ -117,7 +126,7 @@ func pulledBases(blocks []apiclient.SyncBlock, locale string, records []venue.Un
 // what changed, so for a translation it was sent no decision on, the one the
 // project recorded counts. A decision on another translation of the block says
 // nothing about this one.
-func (c *Connector) staleTranslations(ctx context.Context, blocks []apiclient.SyncBlock, locale string, records []venue.UnitDecision, whole bool) func(string, *model.Block) bool {
+func (c *Connector) recordedHolds(ctx context.Context, blocks []apiclient.SyncBlock, locale string, records []venue.UnitDecision, whole bool) func(string, *model.Block) *gateHold {
 	source := c.project.Recipe.Defaults.SourceLanguage
 	key := model.EditionKey{Locale: model.LocaleID(locale)}
 	// The last block of a match key is the one the pull writes, as in
@@ -140,29 +149,35 @@ func (c *Connector) staleTranslations(ctx context.Context, blocks []apiclient.Sy
 	recorded := sync.OnceValue(func() func(string, *model.Block) venue.UnitDecision {
 		return c.recordedDecisions(ctx, key)
 	})
-	return func(match string, local *model.Block) bool {
+	return func(match string, local *model.Block) *gateHold {
 		sb, ok := served[match]
 		if !ok {
-			return false
+			return nil
 		}
 		b := apiclient.SyncBlockToBlock(sb)
 		e, ok := b.TargetEdition(key.Locale)
 		if !ok {
-			return false
+			return nil
 		}
-		now := venue.SourceRevision(b, source)
 		d, ok := sent[unitOf{sb.ItemName, cmp.Or(sb.Unit, sb.Name)}]
 		if !ok && !whole {
-			if e.Derived != nil && !venue.TranslationStale(b, key, d, now) {
-				return false // its own record settles it
-			}
 			d = recorded()(sb.ItemName, local)
 		}
 		if d.Revision != model.RunsRevision(key, e.Runs) {
 			d = venue.UnitDecision{}
 		}
 		d.Basis = venue.Basis(b, source, d.Basis)
-		return venue.TranslationStale(b, key, d, now)
+		held := func(rule, why string) *gateHold {
+			return &gateHold{Rule: rule, Detail: fmt.Sprintf(why,
+				termtext.Quoted(model.RunsText(e.Runs), holdQuoteLimit), termtext.Quoted(b.SourceText(), holdQuoteLimit))}
+		}
+		switch {
+		case venue.TranslationStale(b, key, d, venue.SourceRevision(b, source)):
+			return held(gateStale, "the server made %s from an earlier source than %s, and has no newer translation")
+		case venue.RejectsWording(d, key, e.Runs):
+			return held(gateRejected, "a reviewer rejected %s as the translation of %s, and the server has no newer translation")
+		}
+		return nil
 	}
 }
 
@@ -371,8 +386,7 @@ func (c *Connector) applyPull(ctx context.Context, services *pullServices, svc *
 // with that source as its basis, so it reads stale here once the source
 // moves. Any other is recorded with none (host.WithStatedBases): the source
 // the checkout holds would claim it current, and nothing says that it was made
-// from it. One the venue made from an earlier source is held
-// (staleTranslations).
+// from it. One the venue made from an earlier source is held (recordedHolds).
 func (c *Connector) pullEdition(ctx context.Context, services *pullServices, itemName, locale string, targets map[string][]model.Run, gate *pullGateFor, bases map[string]pulledBasis, media []MediaReplacement) (bool, []refusedEdition, error) {
 	svc, err := c.pullService(ctx, services, locale, media)
 	if err != nil {

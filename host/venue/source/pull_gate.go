@@ -41,6 +41,7 @@ import (
 const (
 	gateSource       = "source"
 	gateStale        = venueconn.HeldStale
+	gateRejected     = venueconn.HeldRejected
 	gateCodes        = "codes"
 	gatePlaceholders = "placeholders"
 	gateMarkup       = "markup"
