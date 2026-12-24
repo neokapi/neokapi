@@ -208,7 +208,9 @@ func (s *PostgresAuthStore) GetWorkspaceBySlug(ctx context.Context, slug string)
 
 func (s *PostgresAuthStore) ListWorkspaces(ctx context.Context, userID string) ([]*platauth.Workspace, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT w.id, w.name, w.slug, w.description, w.logo_url, w.type, w.plan, w.stripe_customer_id, w.preferred_model, w.voice_profile_id, w.created_at, w.updated_at, wm.role, wm.joined_at
+		`SELECT w.id, w.name, w.slug, w.description, w.logo_url, w.type, w.plan, w.stripe_customer_id, w.preferred_model, w.voice_profile_id, w.created_at, w.updated_at, wm.role, wm.joined_at,
+		        EXISTS (SELECT 1 FROM workspace_members o
+		                WHERE o.workspace_id = w.id AND o.role = 'owner' AND o.joined_at < wm.joined_at)
 		 FROM workspaces w
 		 JOIN workspace_members wm ON w.id = wm.workspace_id
 		 WHERE wm.user_id = $1
@@ -1375,7 +1377,7 @@ func scanWorkspaceWithRolePg(row scanner) (*platauth.Workspace, error) {
 	var w platauth.Workspace
 	var wsType, role string
 	var stripeCustomerID *string
-	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Description, &w.LogoURL, &wsType, &w.Plan, &stripeCustomerID, &w.PreferredModel, &w.VoiceProfileID, &w.CreatedAt, &w.UpdatedAt, &role, &w.JoinedAt)
+	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Description, &w.LogoURL, &wsType, &w.Plan, &stripeCustomerID, &w.PreferredModel, &w.VoiceProfileID, &w.CreatedAt, &w.UpdatedAt, &role, &w.JoinedAt, &w.EarlierOwner)
 	if err != nil {
 		return nil, fmt.Errorf("scan workspace with role: %w", err)
 	}

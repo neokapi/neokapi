@@ -199,6 +199,15 @@ func TestClaimProject_IntoTheWorkspaceThePersonOwns(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, needs, "and is offered one, whatever an earlier visit recorded")
 
+	// Nor when they are an owner of Ada's beside her.
+	require.NoError(t, s.AuthStore.UpdateRole(t.Context(), adas, "cyd", platauth.RoleOwner, platauth.WorkspaceRoles))
+	code, answer = claimWith(t, s, cyds, claim)
+	assert.Equal(t, http.StatusBadRequest, code, "%v", answer)
+	assert.Equal(t, "no personal workspace found", answer["error"])
+	assert.Empty(t, s.personHandle(t.Context(), "cyd"))
+	require.NoError(t, s.AuthStore.RemoveMember(t.Context(), adas, "ada", platauth.WorkspaceRoles))
+	assert.Equal(t, "ada", s.personHandle(t.Context(), "cyd"), "once Ada has left, it is Cyd's")
+
 	code, answer = claimWith(t, s, ben, claim)
 	require.Equal(t, http.StatusOK, code, "%v", answer)
 	assert.Equal(t, "ben", answer["workspace_slug"])
