@@ -79,12 +79,12 @@ rely on an operation the page marks as failed or unverified.
 <RoundTripDiagram
   forward={[
     { label: "Source system", sub: "content platform · design · repository · checkout" },
-    { label: "Bowrain workspace", sub: "governed content store", role: "io" },
+    { label: "Bowrain workspace", sub: "your content and its context", role: "io" },
     { label: "People & agents", sub: "web · desktop · MCP", role: "translate" },
   ]}
   back={[
     { label: "Source system", sub: "content platform · design · repository · checkout" },
-    { label: "Bowrain workspace", sub: "governed content store", role: "io" },
+    { label: "Bowrain workspace", sub: "your content and its context", role: "io" },
     { label: "People & agents", sub: "web · desktop · MCP", role: "translate" },
   ]}
   hub={{ label: "Connector" }}
@@ -93,7 +93,7 @@ rely on an operation the page marks as failed or unverified.
   forwardLabel="fetch"
   backLabel="publish"
   ariaLabel="Round trip: a connector fetches source into the workspace, people and agents work on it, and approved results publish back."
-  caption="Every connector is the same round trip: source in, governed work in the middle, approved results back out."
+  caption="Every connector is the same round trip: source in, the work in the middle, approved results back out."
 />
 
 ## Managing connectors {#managing-connectors}

@@ -1,141 +1,132 @@
 ---
 sidebar_position: 5
 title: Review on your phone
-description: Review project terms and translations on your phone. Decide a term for many uses or review one sentence at a time.
-keywords: [review, mobile app, phone, iOS, review deck, swipe, fix, bowrain]
+description: Answer a question about a word, or decide on a translation, in a few seconds on your phone. What you see on each tab, and what each button does.
+keywords: [review, mobile app, phone, iOS, swipe, fix, bowrain]
 ---
 
 # Review on your phone
 
-Start with the project's **Review plan**. Choose **Review context** to
-[decide what a term means and how to translate it](/server/terminology#review-a-term).
-Keeping a term here can affect many sentences. These decisions require
-permission to manage terms.
-
-For individual sentences, open the translation deck for a language you
-review. Use a swipe or a button to decide each card. These decisions use
-the same review permission as the [review session](/server/review).
+Most decisions take a few seconds. The Bowrain app shows them one at a time, with what
+you need to decide. They count the same as decisions on the web, with the same
+permissions and the same record.
 
 The app is in beta on iOS.
 
 ## Sign in {#sign-in}
 
-The app signs in to Bowrain Cloud. If your workspace runs on its own server,
-tap the cog on the sign-in screen to open **Server settings**, choose
-**Specify a different server** and enter its web address. Tap **Sign in** to finish in the browser
-with the account you use for the web app.
+Tap **Sign in**, and finish in the browser with the account you use on the web.
 
-## Find the work {#find-the-work}
+If your workspace runs on its own server, first tap the cog on the sign-in screen. Under
+**Server settings**, choose **Specify a different server** and enter its web address.
 
-The app has four tabs: **Home**, **Review**, **Activity** and **Account**.
+## Find your work {#find-the-work}
 
-**Review** lists each language you can review that has translations waiting,
-across all your projects and workspaces. The language with the most waiting
-comes first. Tap a row to open that language's deck.
+| Tab | What it shows |
+| --- | --- |
+| **Home** | Your next step, then your workspaces and projects. Your picture opens your account |
+| **Review** | Everything that waits for you, in two lists |
+| **Explore** | A map of a project's content, its terms and its rules |
+| **Activity** | What happened in a project |
+| **Pinned** | What your team keeps at hand |
 
-**Home** lists your workspaces, their projects and each project's target
-languages. Each language shows how many cards are quick and how many need a
-computer. Tap a language to open its deck.
+**Review** has two lists. Start with the first, because one answer there can change many
+sentences:
 
-## The deck {#the-deck}
+- **Context changes**: questions about words, terms and the voice, for each project.
+- **Content**: the languages you review, with the translations that wait in each. The
+  language with the most comes first.
 
-Bowrain sorts the cards by how much attention each needs. The deck starts with
-the cards you can judge at a glance:
+## Answer a question {#answer-a-question}
 
-- **Quick**: no check findings and a high pre-review score.
-- **Look closer**: a low or missing pre-review score, or findings that do not
-  fail a check.
+Each card shows **What changes**, **Where it applies** and **Impact**, which is how much
+text it affects.
 
-Some translations need a closer look than a phone allows. These are listed
-below the deck as cards for the desk, and you review them in Bowrain on a
-computer. A translation goes to the desk when it fails a check, when its source
-changed after it was approved, when it is a new draft after a rejection, or
-when its source is long.
+| Button | Result |
+| --- | --- |
+| **Keep** | It becomes a rule, with your name |
+| **Edit** | You write another wording first |
+| **Drop** | It is turned down |
 
-Each card shows the source and the translation, with placeholders and inline
-codes drawn as labels. When they exist, the card also shows the pre-review
-score, the number of failing checks, and notes on checks, terms and the voice
-profile. The key and the file appear at the bottom of the card. A card with
-none of these notes shows that it has no context, which means the app cannot
-show where the text appears.
+Some answers [need a second person](/server/context#tiered-governance). The card then says
+that it was sent for review. Answering needs the permission to manage terms or the voice.
+[Review a term in each language](/server/terminology#review-a-term) shows an example from
+start to finish.
 
-## Decide on a card {#decide-on-a-card}
+## Decide on translations {#the-deck}
 
-| Action | Swipe | Button | Result |
-| --- | --- | --- | --- |
-| Approve | Right | **Approve** | The translation is approved. |
-| Reject | Left | **Reject** | The fix sheet opens on the rejection. You choose a reason, add a note if you want, and Bowrain requests a new draft. |
-| Later | Up | **Later** | Nothing is recorded. The card moves to the end of the deck. |
-| Fix | None | **Fix** | The fix sheet opens on the fixes. |
+Tap a language to start. The cards you can judge at a glance come first, marked
+**Quick**, then the ones marked **Look closer**.
 
-Your note goes to the AI model with the next draft as you wrote it, so leave
-out anything the model should not read.
+Each card shows the source and the translation. Placeholders and codes are drawn as
+labels. When there is something to know, the card also shows a score from an assistant,
+the checks that fail, and notes about terms and the voice. **In context** opens the
+text on its page.
 
-**Undo** takes back your last decision, and the card returns to the deck.
+Some translations need a larger screen. They are listed below the cards as
+**for the desk**, and you decide on them on a computer. That happens when a check fails,
+when the source changed after an approval, after a rejection, and for long texts.
 
-**Approve** is turned off on a translation you wrote. Another reviewer
-approves it. You can still fix or reject it.
+### What each button does {#decide-on-a-card}
 
-## Fix a translation {#fix-a-translation}
+| Action | Swipe | What happens |
+| --- | --- | --- |
+| **Approve** | Right | The translation is approved |
+| **Reject** | Left | You choose a reason and can add a note. Bowrain writes a new draft |
+| **Later** | Up | Nothing is recorded. The card moves to the end |
+| **Fix** | None | You correct it yourself |
 
-Tap **Fix** to open the fix sheet. Under **Why**, choose what is wrong: wrong
-term, meaning, tone, placeholder or grammar. Bowrain offers ready-made fixes
-for that reason. A fix can be a term fix from the terms store or a match from
-the content memory. Tap **Suggest a rewrite** for an AI rewrite, which uses AI
-credits.
+Your note goes to the AI model as you wrote it, so leave out anything it should not read.
 
-Tap **Use this fix** to take a suggestion. To write the correction yourself,
-tap **Edit the translation**. The editor locks placeholders and inline codes,
-so you change only the words around them. A translation with plural or select
-forms can only be edited on a computer.
+**Undo** takes back your last decision. You cannot approve a translation you wrote
+yourself. Another reviewer does that.
 
-**Approve the correction** saves your wording and approves it in one step. If
-your workspace requires another reviewer for it, the app shows that the
-correction is saved and needs their approval.
+### Correct a translation {#fix-a-translation}
 
-A correction sets the text immediately. A rejection leaves the block without
-approved text until a new draft is ready. Choose a correction when you can see
-the right wording.
+Tap **Fix**, and choose what is wrong: the term, the meaning, the tone, a placeholder or
+the grammar. Bowrain then offers corrections it has ready, such as the right term or an
+earlier translation. **Suggest a rewrite** asks the AI for another, which uses credits.
 
-## What happens after a decision {#what-happens-after-a-decision}
+Take one with **Use this fix**, or tap **Edit the translation** to write your own.
+Placeholders and codes are locked, so you change only the words. A text with plural forms
+can only be edited on a computer.
 
-An approval from the phone writes the same records as one from the review
-session: a decision in the project's ledger and an entry in the workspace audit
-log. The approved wording goes into the workspace
-[content memory](/server/translation-memory). Later runs reuse it before they
-spend credits on a new draft. A correction you approve adds your wording the
-same way. See [What an approval leaves behind](/server/review#what-an-approval-leaves-behind).
+Correct a translation when you can see the right wording. It applies at once. After a
+rejection, the text has no approved translation until the new draft is ready.
 
-A decision applies to the wording you read. If someone changed the translation
-after you opened the card, Bowrain records nothing. The app shows a message,
-and the new version is added back to the deck.
+## What happens next {#what-happens-after-a-decision}
+
+Your approval is recorded with your name, and later drafts reuse the wording. See
+[What an approval leaves behind](/server/review#what-an-approval-leaves-behind).
+
+Your decision applies to the text you read. If someone changed it in the meantime, nothing
+is recorded. The app says so, and the new version comes back as a card.
 
 ## Without a connection {#without-a-connection}
 
-You can keep deciding when the phone is offline. Your decisions wait on the
-phone, the deck shows how many are queued, and the app sends them in order
-when the connection returns. Ready-made fixes need a connection, but you can
-still edit or reject.
+You can keep deciding offline. Your decisions wait on the phone and are sent, in order,
+when the connection returns. The app needs a connection to offer corrections.
 
-If you sign out with decisions still queued, the app shows a confirmation
-first, because signing out discards them.
+If you sign out with decisions still waiting, the app asks first, because signing out
+deletes them.
 
-## Activity {#activity}
+## See what happened {#activity}
 
-The **Activity** tab shows what changed in a project: pushes, runs, review
-sessions, context changes, change sets and coverage milestones. It shows the
-project you opened last. Tap the project name to choose another. From a review
-entry, **Open the review deck** takes you to the deck for that language.
+**Activity** shows pushes, runs, reviews and decisions in the project you opened last. Tap
+the project's name to choose another. A review that waits has a button that starts it.
 
-## Account {#account}
+## Your account {#account}
 
-The **Account** tab shows the server you use, the appearance setting and the
-app version. The app shows its text in your device's language when it has a
-translation for it, and in English otherwise. **Manage account** opens your account settings in
-the browser. **Sign out** is at the bottom.
+Your picture on **Home** opens your account: the languages you review, the server, the
+appearance and the app's version. **Manage account** opens your settings in the browser.
+**Sign out** is at the bottom.
+
+The app follows your phone's language when it has a translation for it, and is in
+English otherwise.
 
 ## Related {#related}
 
-- [Review](/server/review): the review session, bulk approval and ship states
-- [Content memory](/server/translation-memory): how approved wording is reused
-- [Members and roles](/server/members-and-roles): who can review which language
+- [The loop](/the-loop): one question, from start to finish
+- [Review](/server/review): the same decisions on the web
+- [Reviewing a large project](/reviewing-a-large-project): what to decide first
+- [Members and roles](/server/members-and-roles): who may review which language
