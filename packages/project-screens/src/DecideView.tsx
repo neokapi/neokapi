@@ -62,6 +62,7 @@ import type {
   RuleOption,
   RulesDecideView,
   ScreenMember,
+  VoiceQuestion,
 } from "./types";
 
 /** The option a keep takes: one of the options, or a form the person typed. */
@@ -88,18 +89,22 @@ export function decisionForRow(
 }
 
 /**
- * The arguments an answer is recorded with: the id it names and the form a
- * kept name writes. A keep on a disagreement names the side it chooses; every
- * other answer on one names its first side, which reaches all of them.
+ * The arguments an answer is recorded with: the id it names, the form a kept
+ * name writes, and the revision of a change to a voice that a keep accepts. A
+ * keep on a disagreement names the side it chooses; every other answer on one
+ * names its first side, which reaches all of them.
  */
 export function answerArgs(
   d: RuleDecision,
   answer: RuleAnswer,
   pick: DecidePick,
-): { id: string; form: string } {
+): { id: string; form: string; revision?: string } {
   if (d.kind === "disagreement") {
     const side = answer === "keep" && "option" in pick ? d.options[pick.option] : d.options[0];
     return { id: side?.id ?? "", form: "" };
+  }
+  if (answer === "keep" && d.voice) {
+    return { id: d.id ?? "", form: "", revision: d.voice.revision };
   }
   if (answer !== "keep" || d.kind !== "name") return { id: d.id ?? "", form: "" };
   const form = "other" in pick ? pick.other.trim() : (d.options[pick.option]?.form ?? "");
@@ -108,7 +113,9 @@ export function answerArgs(
 
 /** The kind mark a question's row takes. */
 function decisionKind(d: RuleDecision): DigestKind {
-  return d.kind === "disagreement" ? "conflict" : d.kind;
+  if (d.kind === "disagreement") return "conflict";
+  // A voice says how the project writes, as a note does.
+  return d.kind === "voice" ? "note" : d.kind;
 }
 
 /** The name a person is shown by, where the host knows one. */
@@ -297,7 +304,8 @@ export function DecideView({
   const [suggested, setSuggested] = useState<string | null>(null);
   const answer = (a: RuleAnswer) => {
     if (!selected || !onAnswer) return;
-    if (a === "keep" && "other" in pick && !pick.other.trim()) return;
+    if (a === "keep" && (selected.voice?.refused || ("other" in pick && !pick.other.trim())))
+      return;
     const key = decisionKey(selected);
     const at = shown.indexOf(selected);
     const next = shown[at + 1] ?? shown[at - 1];
@@ -636,6 +644,103 @@ function RowMeta({ decision: d }: { decision: RuleDecision }) {
  */
 const NO_MARKS: PassageMarkKind[] = [];
 
+/**
+ * What a suggested edit changes in a voice, one field per row: the field, how
+ * the voice reads now, and how it reads once the change is accepted.
+ */
+function VoiceChanges({ voice }: { voice: VoiceQuestion }) {
+  if (voice.changes.length === 0) return null;
+  // A voice the edit adds has nothing to read before it.
+  const now = voice.changes.some((c) => c.from);
+  return (
+    <div data-slot="decide-voice" className="space-y-1">
+      <table className="w-full table-fixed text-sm">
+        <thead>
+          <tr className="text-left text-xs text-muted-foreground">
+            <th scope="col" className="w-1/4 py-1 pr-3 font-medium">
+              {t("Field", "a field of a voice")}
+            </th>
+            {now && (
+              <th scope="col" className="py-1 pr-3 font-medium">
+                {t("Now", "how a voice reads before a change")}
+              </th>
+            )}
+            <th scope="col" className="py-1 font-medium">
+              {t("With the change", "how a voice reads after a change")}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {voice.changes.map((c) => (
+            <tr key={c.field} data-slot="decide-voice-change" className="border-t align-top">
+              <th
+                scope="row"
+                className="py-1.5 pr-3 text-left font-mono text-xs font-normal break-words"
+                translate="no"
+              >
+                {c.field}
+              </th>
+              {now && (
+                <td className="py-1.5 pr-3 text-muted-foreground">
+                  <VoiceValue text={c.from} />
+                </td>
+              )}
+              <td className="py-1.5">
+                <VoiceValue text={c.to} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!!voice.omitted && (
+        <p className="text-xs text-muted-foreground">
+          {t("{count, plural, one {# more field changes.} other {# more fields change.}}", {
+            count: voice.omitted,
+          })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The length and the lines past which a value is folded. */
+const LONG_VALUE = 240;
+const LONG_LINES = 4;
+
+/** One value of a voice, whole. A long one is folded until it is opened. */
+function VoiceValue({ text }: { text?: string }) {
+  const [open, setOpen] = useState(false);
+  if (!text) {
+    return (
+      <span className="text-muted-foreground italic">
+        {t("nothing", "a field of a voice that is empty")}
+      </span>
+    );
+  }
+  const long = text.length > LONG_VALUE || text.split("\n").length > LONG_LINES;
+  return (
+    <>
+      <div
+        className={cn("break-words whitespace-pre-wrap", long && !open && "line-clamp-4")}
+        translate="no"
+      >
+        {text}
+      </div>
+      {long && (
+        <button
+          type="button"
+          data-slot="decide-voice-unfold"
+          aria-expanded={open}
+          className="text-xs font-medium text-primary hover:underline"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? t("Show less") : t("Show all")}
+        </button>
+      )}
+    </>
+  );
+}
+
 interface QuestionProps {
   decision: RuleDecision;
   pick: DecidePick;
@@ -703,7 +808,9 @@ function Question({
         />
       }
     >
-      {d.options.length === 0 && (
+      {d.voice && <VoiceChanges key={d.voice.revision} voice={d.voice} />}
+      {/* The changes say more than the sentence that sums them up. */}
+      {d.options.length === 0 && (!d.voice || d.voice.missing) && (
         <p data-slot="decide-sentence" className="text-sm">
           {d.sentence}
         </p>
@@ -767,10 +874,10 @@ function Question({
             variant="success"
             data-slot="decide-keep"
             aria-keyshortcuts="k"
-            disabled={other !== null && !other.trim()}
+            disabled={!!d.voice?.refused || (other !== null && !other.trim())}
             onClick={() => onAnswer("keep")}
           >
-            Keep
+            {d.voice ? t("Accept", "take a suggested change to a voice") : t("Keep")}
             <Shortcut k="k" />
           </Button>
           <Button
@@ -780,7 +887,9 @@ function Question({
             aria-keyshortcuts="n"
             onClick={() => onAnswer("drop")}
           >
-            Not a rule
+            {d.voice
+              ? t("Leave it as it is", "set a suggested change to a voice aside")
+              : t("Not a rule")}
             <Shortcut k="n" />
           </Button>
           <Button

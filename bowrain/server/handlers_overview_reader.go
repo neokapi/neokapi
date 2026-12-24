@@ -135,7 +135,7 @@ func (s *Server) HandleOverviewSummary(c *echo.Context) error {
 	}
 
 	if st.key != "" {
-		digest := rulesview.BuildDigest(st.records, st.key, time.Time{}, time.Now().UTC(), st.collectionFor())
+		digest := rulesview.BuildDigest(st.records, st.key, time.Time{}, time.Now().UTC(), st.collectionFor(), st.waiting)
 		evidence := make(map[string][]optypes.Evidence, len(st.records))
 		for _, r := range st.records {
 			evidence[r.ID] = r.Evidence

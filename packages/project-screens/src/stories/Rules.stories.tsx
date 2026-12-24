@@ -19,6 +19,8 @@ import {
   MAP_PENDING,
   READER_WITH_FIXES,
   SEVERAL_VIEW,
+  VOICE_REFUSED_VIEW,
+  VOICE_VIEW,
   readKapiMart,
 } from "./fixtures";
 
@@ -105,6 +107,25 @@ export const YesOrNoRuleDark: Story = {
 export const Note: Story = {
   args: { view: DECIDE_VIEW, defaultSelected: `suggested:${DECIDE_IDS.tone}` },
 };
+
+/** An edit of a voice: each field as the voice reads now and as the change leaves it. */
+export const VoiceEdit: Story = {
+  args: { view: VOICE_VIEW },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: /^Accept/ })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: /^Leave it as it is/ })).toBeEnabled();
+  },
+};
+
+export const VoiceEditDark: Story = {
+  ...dark,
+  name: "Voice edit (dark)",
+  args: { view: VOICE_VIEW },
+};
+
+/** An edit of a voice nobody can accept, with why. */
+export const VoiceEditRefused: Story = { args: { view: VOICE_REFUSED_VIEW } };
 
 /** The document says the sentence more than once, so no place is shown. */
 export const PlaceNotKnown: Story = { args: { view: SEVERAL_VIEW } };

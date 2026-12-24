@@ -352,3 +352,38 @@ func TestPostgresMemory_SearchAllowProjects(t *testing.T) {
 		assert.ElementsMatch(t, tc.want, ids)
 	}
 }
+
+// TestPostgresMemory_LookupAllowProjects: a lookup with an allow list answers
+// from the entries of no project and of the listed ones, in every tier.
+func TestPostgresMemory_LookupAllowProjects(t *testing.T) {
+	tm := openTestPostgresMemory(t)
+	for _, e := range []struct{ id, project string }{{"e-a", "p-a"}, {"e-b", "p-b"}, {"e-none", ""}} {
+		entry := trilingual(e.id, "Hello there, reader", "Bonjour "+e.id, "Hallo")
+		entry.ProjectID = e.project
+		require.NoError(t, tm.Add(t.Context(), entry))
+	}
+	allow := func(ids ...string) *memory.ProjectAllowList { return &memory.ProjectAllowList{IDs: ids} }
+	for _, tc := range []struct {
+		opts memory.LookupOptions
+		want []string
+	}{
+		{memory.LookupOptions{}, []string{"e-a", "e-b", "e-none"}},
+		{memory.LookupOptions{AllowProjects: allow("p-a")}, []string{"e-a", "e-none"}},
+		{memory.LookupOptions{AllowProjects: allow()}, []string{"e-none"}},
+		{memory.LookupOptions{AllowProjects: allow("p-a"), ProjectID: "p-a", ProjectScope: memory.ProjectScopeOnly}, []string{"e-a"}},
+		{memory.LookupOptions{AllowProjects: allow("p-a"), ProjectID: "p-b", ProjectScope: memory.ProjectScopeOnly}, nil},
+		{memory.LookupOptions{ProjectID: "p-a", ProjectScope: memory.ProjectScopeExclude}, []string{"e-b", "e-none"}},
+	} {
+		for tier, text := range map[string]string{"exact": "Hello there, reader", "fuzzy": "Hello there, readers", "cosmetic": "hello there reader"} {
+			opts := tc.opts
+			opts.MinScore, opts.ExactOrCosmetic = 0.5, tier == "cosmetic"
+			matches, err := tm.LookupText(t.Context(), text, "en", "fr", opts)
+			require.NoError(t, err)
+			var ids []string
+			for _, m := range matches {
+				ids = append(ids, m.Entry.ID)
+			}
+			assert.ElementsMatch(t, tc.want, ids, tier)
+		}
+	}
+}

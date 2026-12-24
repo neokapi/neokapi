@@ -5,6 +5,7 @@ package openxml
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -196,6 +197,17 @@ func translateKeepingCodes(t *testing.T, original []byte, uri string) []byte {
 	return buf.Bytes()
 }
 
+// relsOf is a relationships part, given a type and a target for each entry.
+func relsOf(typeAndTarget ...string) string {
+	var b strings.Builder
+	b.WriteString(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
+	for i := 0; i+1 < len(typeAndTarget); i += 2 {
+		fmt.Fprintf(&b, `<Relationship Id="rId%d" Type="%s" Target="%s"/>`, i+1, typeAndTarget[i], typeAndTarget[i+1])
+	}
+	b.WriteString(`</Relationships>`)
+	return b.String()
+}
+
 // docxWithParts clones testdata/simple.docx and replaces or adds the named
 // entries, so a test can author a part byte for byte.
 func docxWithParts(t *testing.T, parts map[string]string) []byte {
@@ -243,7 +255,10 @@ const skippableStylesPart = `<?xml version="1.0" encoding="UTF-8" standalone="ye
 // The styles part is the single most common place a docx lost bytes: every
 // <w:lang> in every style went, and the containers with them.
 func TestSkippableStrip_StylesPartGoesBackByteForByte(t *testing.T) {
-	pkg := docxWithParts(t, map[string]string{"word/styles.xml": skippableStylesPart})
+	pkg := docxWithParts(t, map[string]string{
+		"word/styles.xml":              skippableStylesPart,
+		"word/_rels/document.xml.rels": relsOf(relTypeStyles, "styles.xml"),
+	})
 
 	for name, roundtrip := range map[string]func(*testing.T, []byte, string) []byte{
 		"untranslated": skeletonRoundtripBytes,

@@ -174,7 +174,11 @@ func (a *App) digestModel(ctx context.Context, req ContextDigestRequest) (rulesv
 	if reader, rerr := a.commandActor(); rerr == nil {
 		records = seenBy(records, reader.Actor)
 	}
-	out := rulesview.BuildDigest(records, key, since, a.GovernanceInstant(), collectionFor)
+	waiting, err := a.waitingIn(ctx, key, records)
+	if err != nil {
+		return rulesview.Digest{}, err
+	}
+	out := rulesview.BuildDigest(records, key, since, a.GovernanceInstant(), collectionFor, waiting)
 	if reg, ok, lerr := ws.Lookup(ctx, key); lerr == nil && ok {
 		out.ProjectName = workspaceRegistrationName(reg)
 	}
@@ -246,7 +250,7 @@ func (a *App) ContextNews(ctx context.Context) ([]ContextNews, error) {
 	out := []ContextNews{}
 	for _, reg := range regs {
 		since := markers.Projects[string(reg.Key)]
-		d := buildDigest(records, reg.Key, since, now, nil)
+		d := buildDigest(records, reg.Key, since, now, nil, a.waitingAnywhere(ctx, reg.Key, records))
 		if d.Numbers.New == 0 {
 			continue
 		}
@@ -339,7 +343,7 @@ func (a *App) ContextStandings(ctx context.Context) ([]ContextProjectStanding, e
 	out := make([]ContextProjectStanding, 0, len(regs))
 	for _, reg := range regs {
 		since := markers.Projects[string(reg.Key)]
-		s := contextStanding(records, reg.Key, since, now)
+		s := contextStanding(records, reg.Key, since, now, a.waitingAnywhere(ctx, reg.Key, records))
 		s.ProjectName = workspaceRegistrationName(reg)
 		s.Terms = contextTermCount(ctx, ws, reg.Key)
 		out = append(out, s)
@@ -374,8 +378,8 @@ func contextTermCount(ctx context.Context, ws *workspace.Workspace, key workspac
 
 // contextStanding folds one project's standing from the log, newest first as
 // contextop.Ledger.Records returns it.
-func contextStanding(records []contextop.Record, key workspace.ProjectKey, since, now time.Time) ContextProjectStanding {
-	d := buildDigest(records, key, since, now, nil)
+func contextStanding(records []contextop.Record, key workspace.ProjectKey, since, now time.Time, waiting rulesview.Waiting) ContextProjectStanding {
+	d := buildDigest(records, key, since, now, nil, waiting)
 	return ContextProjectStanding{
 		Project:   string(key),
 		Rules:     d.Numbers.Rules,
@@ -383,7 +387,7 @@ func contextStanding(records []contextop.Record, key workspace.ProjectKey, since
 		Conflicts: d.Numbers.Conflicts,
 		New:       d.Numbers.New,
 		Since:     since,
-		Latest:    latestActivity(records, key, since, now),
+		Latest:    latestActivity(records, key, since, now, waiting),
 	}
 }
 
@@ -392,7 +396,7 @@ func contextStanding(records []contextop.Record, key workspace.ProjectKey, since
 // agent's by the session id its operations carry, a person's or a tool's by
 // actor and local day. A keep or a drop never makes a session the latest, so
 // a person deciding leaves the assistant's session in place.
-func latestActivity(records []contextop.Record, key workspace.ProjectKey, since, now time.Time) *ContextActivity {
+func latestActivity(records []contextop.Record, key workspace.ProjectKey, since, now time.Time, waiting rulesview.Waiting) *ContextActivity {
 	var out *ContextActivity
 	group := ""
 	for _, r := range records {
@@ -418,7 +422,7 @@ func latestActivity(records []contextop.Record, key workspace.ProjectKey, since,
 		case contextop.KindCorrect:
 			out.Corrected++
 		}
-		if r.Kind.Bears() && r.Status.Answers() && r.Subject.Kind != optypes.SubjectNone && (since.IsZero() || r.At.After(since)) {
+		if r.Kind.Bears() && r.Status.Answers() && r.Subject.Kind != optypes.SubjectNone && !r.Provenance() && !waiting.Hides(r.ID) && (since.IsZero() || r.At.After(since)) {
 			if out.NewByTheme == nil {
 				out.NewByTheme = map[string]int{}
 			}
@@ -655,8 +659,8 @@ func writeDigestItem(b *strings.Builder, it screentypes.DigestItem, indent strin
 
 // buildDigest assembles a digest from a folded log, newest first as
 // contextop.Ledger.Records returns it (rulesview.BuildDigest).
-func buildDigest(records []contextop.Record, key workspace.ProjectKey, since, now time.Time, collectionFor func(string) string) ContextDigest {
-	return digestFrom(rulesview.BuildDigest(records, key, since, now, collectionFor))
+func buildDigest(records []contextop.Record, key workspace.ProjectKey, since, now time.Time, collectionFor func(string) string, waiting rulesview.Waiting) ContextDigest {
+	return digestFrom(rulesview.BuildDigest(records, key, since, now, collectionFor, waiting))
 }
 
 // digestItem renders one subject-bearing operation (rulesview.NewItem).

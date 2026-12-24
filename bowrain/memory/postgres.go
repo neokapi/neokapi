@@ -454,16 +454,8 @@ func (tm *PostgresStore) queryExactVariant(ctx context.Context, column, key stri
 		WHERE v.workspace_id = $1 AND v.%s = $2 AND v.locale = $3
 	`, column)
 	args := []any{tm.workspaceID, key, string(sourceLocale)}
-	argN := 4
-	switch opts.ProjectScope {
-	case fw.ProjectScopeOnly:
-		q += fmt.Sprintf(" AND e.project_id = $%d", argN)
-		args = append(args, opts.ProjectID)
-	case fw.ProjectScopeExclude:
-		q += fmt.Sprintf(" AND e.project_id != $%d", argN)
-		args = append(args, opts.ProjectID)
-	}
-	q += " LIMIT 200"
+	where, args := pgLookupProjects(args, opts)
+	q += where + " LIMIT 200"
 	rows, err := tm.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query exact variant: %w", err)
@@ -476,45 +468,65 @@ func (tm *PostgresStore) queryExactVariant(ctx context.Context, column, key stri
 	return tm.loadEntriesByIDs(ctx, ids)
 }
 
-func (tm *PostgresStore) queryFuzzyCandidates(ctx context.Context, plainKey, structKey, generalKey string, sourceLocale model.LocaleID, _ fw.LookupOptions) ([]fw.Entry, error) {
-	q := `
-		SELECT DISTINCT entry_id FROM tm_variants
-		WHERE workspace_id = $1 AND locale = $2
-			AND (plain % $3 OR struct_key % $4 OR general_key % $5)
-		LIMIT 200
-	`
-	rows, err := tm.db.QueryContext(ctx, q,
-		tm.workspaceID, string(sourceLocale), plainKey, structKey, generalKey)
-	if err != nil {
-		return tm.queryLengthFiltered(ctx, plainKey, sourceLocale)
+// pgLookupProjects narrows a lookup's query to the entries of the projects opts
+// admits, for a query that names tm_entries "e". It adds nothing for options
+// that admit every project.
+func pgLookupProjects(args []any, opts fw.LookupOptions) (string, []any) {
+	var where string
+	switch opts.ProjectScope {
+	case fw.ProjectScopeOnly:
+		args = append(args, opts.ProjectID)
+		where = fmt.Sprintf(" AND e.project_id = $%d", len(args))
+	case fw.ProjectScopeExclude:
+		args = append(args, opts.ProjectID)
+		where = fmt.Sprintf(" AND e.project_id != $%d", len(args))
 	}
-	defer rows.Close()
-	ids, err := scanStringColumn(rows)
+	if opts.AllowProjects != nil {
+		args = append(args, append([]string{}, opts.AllowProjects.IDs...))
+		where += " AND " + pgAllowedProjects(len(args))
+	}
+	return where, args
+}
+
+// pgAllowedProjects keeps the entries of no project and of the projects the
+// argument argN lists, for a query that names tm_entries "e".
+func pgAllowedProjects(argN int) string {
+	return fmt.Sprintf("(e.project_id IS NULL OR e.project_id = '' OR e.project_id = ANY($%d))", argN)
+}
+
+// variantEntryIDs is the ids of the entries with a variant in the locale $2
+// that meets condition, at most limit of them, of the projects opts admits.
+func (tm *PostgresStore) variantEntryIDs(ctx context.Context, condition string, args []any, opts fw.LookupOptions, limit int) ([]string, error) {
+	from := "tm_variants v"
+	where, args := pgLookupProjects(args, opts)
+	if where != "" {
+		from += " INNER JOIN tm_entries e ON e.workspace_id = v.workspace_id AND e.id = v.entry_id"
+	}
+	rows, err := tm.db.QueryContext(ctx, fmt.Sprintf(
+		"SELECT DISTINCT v.entry_id FROM %s WHERE v.workspace_id = $1 AND v.locale = $2 AND %s%s LIMIT %d",
+		from, condition, where, limit), args...)
 	if err != nil {
 		return nil, err
+	}
+	defer rows.Close()
+	return scanStringColumn(rows)
+}
+
+func (tm *PostgresStore) queryFuzzyCandidates(ctx context.Context, plainKey, structKey, generalKey string, sourceLocale model.LocaleID, opts fw.LookupOptions) ([]fw.Entry, error) {
+	ids, err := tm.variantEntryIDs(ctx, "(v.plain % $3 OR v.struct_key % $4 OR v.general_key % $5)",
+		[]any{tm.workspaceID, string(sourceLocale), plainKey, structKey, generalKey}, opts, 200)
+	if err != nil {
+		return tm.queryLengthFiltered(ctx, plainKey, sourceLocale, opts)
 	}
 	return tm.loadEntriesByIDs(ctx, ids)
 }
 
-func (tm *PostgresStore) queryLengthFiltered(ctx context.Context, plainKey string, sourceLocale model.LocaleID) ([]fw.Entry, error) {
-	keyLen := len([]rune(plainKey))
-	minLen := int(float64(keyLen) * 0.7)
-	maxLen := int(float64(keyLen) * 1.3)
-	if minLen < 0 {
-		minLen = 0
-	}
-	rows, err := tm.db.QueryContext(ctx, `
-		SELECT DISTINCT entry_id FROM tm_variants
-		WHERE workspace_id = $1 AND locale = $2 AND CHAR_LENGTH(plain) BETWEEN $3 AND $4
-		LIMIT 500
-	`, tm.workspaceID, string(sourceLocale), minLen, maxLen)
+func (tm *PostgresStore) queryLengthFiltered(ctx context.Context, plainKey string, sourceLocale model.LocaleID, opts fw.LookupOptions) ([]fw.Entry, error) {
+	keyLen := float64(len([]rune(plainKey)))
+	ids, err := tm.variantEntryIDs(ctx, "CHAR_LENGTH(v.plain) BETWEEN $3 AND $4",
+		[]any{tm.workspaceID, string(sourceLocale), int(keyLen * 0.7), int(keyLen * 1.3)}, opts, 500)
 	if err != nil {
 		return nil, fmt.Errorf("length-filtered query: %w", err)
-	}
-	defer rows.Close()
-	ids, err := scanStringColumn(rows)
-	if err != nil {
-		return nil, err
 	}
 	return tm.loadEntriesByIDs(ctx, ids)
 }
@@ -915,7 +927,7 @@ func pgFilterWhere(filter fw.SearchFilter, startN int) (string, []any, int) {
 		if ids == nil {
 			ids = []string{}
 		}
-		clauses = append(clauses, fmt.Sprintf("(e.project_id IS NULL OR e.project_id = '' OR e.project_id = ANY($%d))", argN))
+		clauses = append(clauses, pgAllowedProjects(argN))
 		args = append(args, ids)
 		argN++
 	}

@@ -331,7 +331,9 @@ type Record struct {
 	Demoted bool `json:"demoted,omitempty"`
 	// Signal is the evidence a signal operation carries.
 	Signal *Signal `json:"signal,omitempty"`
-	// Because names the operations an establish operation rested on.
+	// Because names the operations an establish operation rested on. On a
+	// drop it names the suggestion a person answered, for one that said the
+	// same thing again and is settled by that answer.
 	Because []string `json:"because,omitempty"`
 	// Check is what a check operation found.
 	Check *CheckRun `json:"check,omitempty"`
@@ -436,6 +438,9 @@ func decode(op workspace.Op) (Record, bool, error) {
 		if err := json.Unmarshal(op.Payload, &body); err != nil {
 			return Record{}, false, fmt.Errorf("contextop: read operation %s: %w", op.ID, err)
 		}
+	}
+	if body.Import == nil {
+		body.Import = arrivalOf(Kind(kind), body.Actor, body.Subject)
 	}
 	return Record{
 		ID:         op.ID,

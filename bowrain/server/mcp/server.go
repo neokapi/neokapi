@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,13 +57,31 @@ type MembershipChecker interface {
 	// MemberWorkspaces lists the ids of the workspaces userID belongs to.
 	// With the API token tokenID, it lists only the token's workspace.
 	MemberWorkspaces(ctx context.Context, userID, tokenID string) ([]string, error)
+	// InView lists the projects of workspaceID whose content the caller may
+	// view, the archived ones included. With the API token tokenID, it is
+	// what the token's scopes leave of them.
+	InView(ctx context.Context, workspaceID, userID, tokenID string) (InView, error)
 	// Authorize resolves the caller as the HTTP routes resolve one: the
 	// project's grant or the workspace role, the deny rules, and the scopes
 	// of an API token. It returns principal.ErrNoMember for someone who is no
-	// member of the workspace and principal.ErrNotPermitted for a member who
-	// does not hold what the call needs. A token that no longer stands, or
-	// whose scopes cannot be read, is another error.
+	// member of the workspace or may not view the content of the project the
+	// call names, and principal.ErrNotPermitted for a member who does not hold
+	// what the call needs. A token that no longer stands, or whose scopes
+	// cannot be read, is another error.
 	Authorize(ctx context.Context, c Call) (principal.Principal, error)
+}
+
+// InView is what the lists of a workspace hold for a caller.
+type InView struct {
+	// Projects are the ids of the projects whose content the caller may view.
+	Projects []string
+	// All is set when that is every project of the workspace.
+	All bool
+}
+
+// has reports whether the caller may view the project's content.
+func (v InView) has(projectID string) bool {
+	return v.All || slices.Contains(v.Projects, projectID)
 }
 
 // Call is a call to judge: what is called, by whom, on what, and what it

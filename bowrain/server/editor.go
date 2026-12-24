@@ -1241,8 +1241,8 @@ func editorGetWordCount(ctx context.Context, cs store.ContentStore, projectID, s
 }
 
 // editorLookupMemoryForBlock looks up content-memory matches for a specific block.
-func editorLookupMemoryForBlock(ctx context.Context, cs store.ContentStore, wsStores *workspaceStores, ws, projectID, stream, blockID, targetLocale string) ([]MemoryMatchInfoResponse, error) {
-	lookup, err := newMemoryLookup(ctx, cs, wsStores, ws, projectID)
+func editorLookupMemoryForBlock(ctx context.Context, cs store.ContentStore, wsStores *workspaceStores, ws, projectID, stream, blockID, targetLocale string, allow *memory.ProjectAllowList) ([]MemoryMatchInfoResponse, error) {
+	lookup, err := newMemoryLookup(ctx, cs, wsStores, ws, projectID, allow)
 	if err != nil || lookup == nil {
 		return nil, err
 	}
@@ -1261,11 +1261,13 @@ type memoryLookup struct {
 	tm           memory.Store
 	projectID    string
 	sourceLocale model.LocaleID
+	// allow are the projects whose entries the lookup answers from.
+	allow *memory.ProjectAllowList
 }
 
 // newMemoryLookup resolves the project and its workspace memory. It returns a
 // nil lookup (and no error) when the memory holds nothing to match against.
-func newMemoryLookup(ctx context.Context, cs store.ContentStore, wsStores *workspaceStores, ws, projectID string) (*memoryLookup, error) {
+func newMemoryLookup(ctx context.Context, cs store.ContentStore, wsStores *workspaceStores, ws, projectID string, allow *memory.ProjectAllowList) (*memoryLookup, error) {
 	proj, err := cs.GetProject(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -1281,7 +1283,7 @@ func newMemoryLookup(ctx context.Context, cs store.ContentStore, wsStores *works
 	if count == 0 {
 		return nil, nil
 	}
-	return &memoryLookup{tm: tm, projectID: projectID, sourceLocale: proj.DefaultSourceLanguage}, nil
+	return &memoryLookup{tm: tm, projectID: projectID, sourceLocale: proj.DefaultSourceLanguage, allow: allow}, nil
 }
 
 // matches returns the block's content-memory matches, best score first.
@@ -1289,6 +1291,7 @@ func (m *memoryLookup) matches(ctx context.Context, b *model.Block, targetLocale
 	opts := memory.DefaultLookupOptions()
 	opts.MaxResults = 5
 	opts.ProjectID = m.projectID // for scoring boost
+	opts.AllowProjects = m.allow
 	tgtLoc := model.LocaleID(targetLocale)
 	matches, err := m.tm.Lookup(ctx, b, m.sourceLocale, tgtLoc, opts)
 	if err != nil {

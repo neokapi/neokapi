@@ -1013,6 +1013,30 @@ func (s *PostgresKnowledgeStore) ListOps(ctx context.Context, workspaceID, chang
 	return result, rows.Err()
 }
 
+// OpsOf implements Store.
+func (s *PostgresKnowledgeStore) OpsOf(ctx context.Context, workspaceID string, changesetIDs []string) (map[string][]*ChangeSetOp, error) {
+	out := make(map[string][]*ChangeSetOp, len(changesetIDs))
+	if len(changesetIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.run().QueryContext(ctx,
+		`SELECT workspace_id, changeset_id, seq, op, payload, base_rev, created_by, created_at
+		 FROM kg_changeset_ops WHERE workspace_id = $1 AND changeset_id = ANY($2)
+		 ORDER BY changeset_id, seq`, workspaceID, changesetIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list the ops of change-sets: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		op, err := scanOp(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[op.ChangesetID] = append(out[op.ChangesetID], op)
+	}
+	return out, rows.Err()
+}
+
 func scanOp(row scanner) (*ChangeSetOp, error) {
 	var op ChangeSetOp
 	var opType string

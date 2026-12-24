@@ -1120,7 +1120,7 @@ func (tm *SQLiteStore) exactVariantIDs(ctx context.Context, column, key string, 
 	where := fmt.Sprintf("v.%s = ? AND v.locale = ?", column)
 	args := []any{key, string(sourceLocale)}
 	entryWhere := ""
-	entryWhere, args = appendSQLiteProjectFilter(entryWhere, args, opts.ProjectID, opts.ProjectScope)
+	entryWhere, args = appendSQLiteProjectFilter(entryWhere, args, opts)
 
 	q := fmt.Sprintf(`
 		SELECT DISTINCT e.id
@@ -1219,23 +1219,7 @@ func (tm *SQLiteStore) queryLengthFiltered(ctx context.Context, plainKey string,
 }
 
 func (tm *SQLiteStore) filterByProject(entries []Entry, opts LookupOptions) []Entry {
-	if opts.ProjectScope == ProjectScopeAll {
-		return entries
-	}
-	out := entries[:0]
-	for _, e := range entries {
-		switch opts.ProjectScope {
-		case ProjectScopeOnly:
-			if e.ProjectID == opts.ProjectID {
-				out = append(out, e)
-			}
-		case ProjectScopeExclude:
-			if e.ProjectID != opts.ProjectID {
-				out = append(out, e)
-			}
-		}
-	}
-	return out
+	return slices.DeleteFunc(entries, func(e Entry) bool { return !opts.Admits(e.ProjectID) })
 }
 
 // BuildTrigramQuery builds an FTS5 trigram MATCH expression for candidate retrieval.
@@ -1284,16 +1268,35 @@ func BuildTrigramQuery(s string) string {
 	return strings.Join(parts, " OR ")
 }
 
-func appendSQLiteProjectFilter(where string, args []any, projectID string, scope ProjectScope) (string, []any) {
-	switch scope {
+func appendSQLiteProjectFilter(where string, args []any, opts LookupOptions) (string, []any) {
+	switch opts.ProjectScope {
 	case ProjectScopeOnly:
 		where += " AND e.project_id = ?"
-		args = append(args, projectID)
+		args = append(args, opts.ProjectID)
 	case ProjectScopeExclude:
 		where += " AND e.project_id != ?"
-		args = append(args, projectID)
+		args = append(args, opts.ProjectID)
+	}
+	if opts.AllowProjects != nil {
+		allowed, ids := allowedProjectsWhere(opts.AllowProjects)
+		where += " AND " + allowed
+		args = append(args, ids...)
 	}
 	return where, args
+}
+
+// allowedProjectsWhere keeps the entries of no project and of the listed ones,
+// for a query that names tm_entries "e".
+func allowedProjectsWhere(allow *ProjectAllowList) (string, []any) {
+	allowed := "e.project_id IS NULL OR e.project_id = ''"
+	args := make([]any, len(allow.IDs))
+	for i, pid := range allow.IDs {
+		args[i] = pid
+	}
+	if len(args) > 0 {
+		allowed += " OR e.project_id IN (?" + strings.Repeat(",?", len(args)-1) + ")"
+	}
+	return "(" + allowed + ")", args
 }
 
 // --- Entry loading ---
@@ -1803,16 +1806,9 @@ func filterWhere(filter SearchFilter) (string, []any) {
 		args = append(args, filter.ProjectID)
 	}
 	if filter.AllowProjects != nil {
-		allowed := "e.project_id IS NULL OR e.project_id = ''"
-		if ids := filter.AllowProjects.IDs; len(ids) > 0 {
-			placeholders := make([]string, len(ids))
-			for i, pid := range ids {
-				placeholders[i] = "?"
-				args = append(args, pid)
-			}
-			allowed += " OR e.project_id IN (" + strings.Join(placeholders, ",") + ")"
-		}
-		clauses = append(clauses, "("+allowed+")")
+		allowed, ids := allowedProjectsWhere(filter.AllowProjects)
+		clauses = append(clauses, allowed)
+		args = append(args, ids...)
 	}
 	if len(filter.SessionIDs) > 0 {
 		placeholders := make([]string, len(filter.SessionIDs))

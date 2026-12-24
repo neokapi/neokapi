@@ -74,6 +74,9 @@ func (s *Server) emitDecidedContext(c *echo.Context, st *decideState, answered s
 		r, ok := st.byID[id]
 		return r.Subject, ok
 	})
+	if recorded.voice != "" {
+		change = contextchange.OnVoice(change, recorded.voice)
+	}
 	change.ItemID = answered
 	if recorded.tookEffect() {
 		change.ProposedBy = othersThan(c, recorded.proposers)

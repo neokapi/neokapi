@@ -1395,6 +1395,8 @@ function StatusWord({
   contestedBy?: string[];
 }) {
   if (
+    // A record of where terms came from has no standing.
+    !status ||
     kind === "keep" ||
     kind === "drop" ||
     kind === "withdraw" ||

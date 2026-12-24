@@ -59,7 +59,7 @@ func (o ContextOperation) line() string {
 		// Admission kept it as a suggestion: its actor may not decide it.
 		parts = append(parts, "[suggested: a person decides]")
 	}
-	if o.Kind.Bears() {
+	if o.Kind.Bears() && !o.Arrival() {
 		status := string(o.Status)
 		if len(o.ContestedBy) > 0 {
 			others := make([]string, len(o.ContestedBy))

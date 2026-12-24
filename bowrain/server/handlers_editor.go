@@ -21,7 +21,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
-	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -927,7 +926,11 @@ func (s *Server) HandleLookupMemoryForBlock(c *echo.Context) error {
 	bid := c.Param("bid")
 	targetLocale := c.QueryParam("target_locale")
 
-	matches, err := editorLookupMemoryForBlock(c.Request().Context(), s.ContentStore, s.wsStores, ws, pid, streamParam(c), bid, targetLocale)
+	viewed, err := s.listInView(c)
+	if err != nil {
+		return err
+	}
+	matches, err := editorLookupMemoryForBlock(c.Request().Context(), s.ContentStore, s.wsStores, ws, pid, streamParam(c), bid, targetLocale, viewed.memory())
 	if err != nil {
 		return notFoundOr(c, err, "block")
 	}
@@ -1144,14 +1147,12 @@ func (s *Server) memoryVisibleProjects(c *echo.Context) (*memory.ProjectAllowLis
 	if err != nil {
 		return nil, serverErr(c, err)
 	}
-	for _, p := range projects {
-		at, err := s.principalAt(c, p.ID)
-		if principal.Unresolved(err) {
-			return nil, permissionsUnavailable(c, err)
-		}
-		if err == nil && at.Project.Has(platauth.PermViewContent) {
-			allowed.IDs = append(allowed.IDs, p.ID)
-		}
+	viewed, err := s.projectsInView(c, projects)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range viewed {
+		allowed.IDs = append(allowed.IDs, p.ID)
 	}
 	return allowed, nil
 }

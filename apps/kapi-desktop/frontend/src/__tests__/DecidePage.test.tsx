@@ -6,6 +6,8 @@ import {
   DECIDE_IDS,
   DECIDE_VIEW,
   NAME_VIEW,
+  VOICE_DECISION,
+  VOICE_VIEW,
   WORD_VIEW,
   readKapiMart,
   reportedIn,
@@ -88,10 +90,36 @@ describe("Decide wired to the backend", () => {
     key("3");
     key("k");
     await waitFor(() =>
-      expect(decideRule).toHaveBeenLastCalledWith("t1", DECIDE_IDS.quickcast, "keep", "QuickCast"),
+      expect(decideRule).toHaveBeenLastCalledWith(
+        "t1",
+        DECIDE_IDS.quickcast,
+        "keep",
+        "QuickCast",
+        undefined,
+      ),
     );
     await waitFor(() => expect(selectedId()).not.toBe(DECIDE_IDS.quickcast));
     key("n");
     await waitFor(() => expect(decideRule).toHaveBeenCalledTimes(2));
+  });
+
+  it("reads the questions again when the one answered has changed", async () => {
+    const read = vi.spyOn(api, "rulesDecideView").mockResolvedValue(VOICE_VIEW);
+    vi.spyOn(api, "markProjectContextDigestSeen").mockResolvedValue("");
+    const decideRule = vi
+      .spyOn(api, "decideRule")
+      .mockRejectedValue(new Error("the question changed, read it again"));
+    render(<DecidePage tabID="t1" />);
+    await userEvent.click(await screen.findByRole("button", { name: /^Accept/ }));
+    await waitFor(() =>
+      expect(decideRule).toHaveBeenLastCalledWith(
+        "t1",
+        VOICE_DECISION.id,
+        "keep",
+        "",
+        VOICE_DECISION.voice!.revision,
+      ),
+    );
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   });
 });
