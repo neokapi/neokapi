@@ -19,6 +19,7 @@ const FAILING: CheckRunResult = {
   files: [
     {
       path: "src/locales/en.json",
+      doc: "src/locales/en.json",
       findings: [
         {
           category: "do-not-translate",
@@ -56,7 +57,7 @@ const PASSING: CheckRunResult = {
   pass: true,
   verdict: "passed",
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 const NOTHING_TO_CHECK: CheckRunResult = {
@@ -65,7 +66,7 @@ const NOTHING_TO_CHECK: CheckRunResult = {
   did_not_run_cause: "nothing_to_check",
   did_not_run: ["no content blocks were checked"],
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 const CHECKER_INVALID: CheckRunResult = {
@@ -74,7 +75,7 @@ const CHECKER_INVALID: CheckRunResult = {
   did_not_run_cause: "checker_invalid",
   did_not_run: ["placeholder reported no finding on its canary on src/locales/en.json (de)"],
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 const PASSING_WITH_WARNINGS: CheckRunResult = {
@@ -142,7 +143,10 @@ describe("ChecksPanel", () => {
       source_runs: [{ text: "Thanks for your order!" }],
     };
     renderPanel({
-      result: { ...FAILING, files: [{ path: "mail/order.html", findings: [pattern] }] },
+      result: {
+        ...FAILING,
+        files: [{ path: "mail/order.html", doc: "mail/order.html", findings: [pattern] }],
+      },
     });
     expect(rows()[0]).toHaveTextContent("Thanks for your order!");
     // The expression is no name for a reader; the kind of the rule is.
@@ -159,8 +163,12 @@ describe("ChecksPanel", () => {
       result: {
         ...FAILING,
         files: [
-          { path: "a.json", findings: many },
-          { path: "b.json", findings: [{ category: "voice", fails: false, message: "Last" }] },
+          { path: "a.json", doc: "a.json", findings: many },
+          {
+            path: "b.json",
+            doc: "b.json",
+            findings: [{ category: "voice", fails: false, message: "Last" }],
+          },
         ],
       },
     });
@@ -226,6 +234,7 @@ describe("ChecksPanel", () => {
       files: [
         {
           path: "src/locales/en.json",
+          doc: "src/locales/en.json",
           findings: ["one", "two", "three"].map((message) => ({
             category: "vocabulary",
             fails: true,
@@ -261,6 +270,7 @@ describe("ChecksPanel", () => {
       files: [
         {
           path: "code/parse.go",
+          doc: "code/parse.go",
           findings: [
             {
               category: "hygiene",
@@ -300,6 +310,7 @@ describe("ChecksPanel", () => {
       files: [
         {
           path: "src/locales/ar.json",
+          doc: "src/locales/ar.json",
           findings: [
             {
               category: "do-not-translate",

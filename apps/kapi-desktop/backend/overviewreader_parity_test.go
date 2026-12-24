@@ -185,7 +185,7 @@ func TestOverviewReaderParity(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, summary.Findings)
 	require.Positive(t, *summary.Findings, "the sample holds findings to compare")
-	reader, err := app.ReaderFile(tab.ID, readerParityFile)
+	reader, err := app.ReaderFile(tab.ID, readerParityFile, "")
 	require.NoError(t, err)
 	require.Positive(t, reader.Findings)
 

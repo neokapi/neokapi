@@ -96,7 +96,10 @@ type DesktopFinding struct {
 
 // CheckFileResult groups the findings for a single content file.
 type CheckFileResult struct {
-	Path     string           `json:"path"`
+	Path string `json:"path"`
+	// Doc is the document the file is, project-relative and slash-separated: the
+	// name a passage address gives it.
+	Doc      string           `json:"doc"`
 	Findings []DesktopFinding `json:"findings"`
 }
 
@@ -139,7 +142,7 @@ func (a *App) RunChecks(tabID string, filter ProjectFilter) (*CheckRunResult, er
 	return a.runChecks(tabID, filter, checkScope{})
 }
 
-// checkScope narrows a checks run to one file, for the Reader, and keeps the
+// checkScope narrows a checks run to one file, for ReaderFile, and keeps the
 // source blocks the run read from it.
 type checkScope struct {
 	// file is the project-relative, slash-separated file the run checks; empty
@@ -237,7 +240,7 @@ func (a *App) runChecks(tabID string, filter ProjectFilter, scope checkScope) (*
 			}
 		}
 		sortDesktopFindings(findings)
-		files = append(files, CheckFileResult{Path: f.Path, Findings: findings})
+		files = append(files, CheckFileResult{Path: f.Path, Doc: doc, Findings: findings})
 	}
 
 	report := run.Report
@@ -259,7 +262,7 @@ func (a *App) runChecks(tabID string, filter ProjectFilter, scope checkScope) (*
 	return result, nil
 }
 
-// readerBlocks are the blocks of a checked file the Reader draws: the
+// readerBlocks are the blocks of a checked file a document shows: the
 // reader's own, without the comment layer the check adds when the recipe
 // declares the file's comments.
 func readerBlocks(blocks []*model.Block) []*model.Block {
@@ -298,7 +301,7 @@ func desktopFinding(d check.Diagnostic, blocks []*model.Block, field, locale, co
 		Term:         d.Metadata["term"],
 	}
 	// A finding on a block names the rule as every surface that places findings
-	// in blocks names it (screens.FindingRule), so the Reader keys it the same
+	// in blocks names it (screens.FindingRule), so a document keys it the same
 	// way on the desktop and on the platform. A finding on a comment keeps the
 	// rule `kapi check` reports.
 	if d.Location.CommentSHA256 == "" {

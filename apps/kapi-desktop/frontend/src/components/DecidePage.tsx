@@ -14,18 +14,15 @@ import { api } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
 import { useInvalidateOnEvent } from "../hooks/useInvalidateOnEvent";
 import { useTabPassages } from "../lib/passages";
-import { desktopView, type OpenReader } from "../lib/screenTargets";
+import { desktopView, type OpenDocument } from "../lib/screenTargets";
 import type { RuleAnswer, RuleDecision } from "../types/api";
 
 export interface DecidePageProps {
   tabID: string;
   /** The Overview row to open on (`suggested:<id>`, `conflict:<id>`). */
   defaultSelected?: string;
-  /**
-   * Open a document in the Reader at a block, with the view its way back leads
-   * to. Absent, documents are named without a link.
-   */
-  onOpenReader?: OpenReader;
+  /** Open a document at a text. Absent, documents are named without a link. */
+  onOpenDocument?: OpenDocument;
   /** Open the project's Overview, from the empty state. */
   onOpenOverview?: () => void;
 }
@@ -37,7 +34,7 @@ const OTHER_DEBOUNCE_MS = 250;
 export function DecidePage({
   tabID,
   defaultSelected,
-  onOpenReader,
+  onOpenDocument,
   onOpenOverview,
 }: DecidePageProps) {
   const qc = useQueryClient();
@@ -129,9 +126,8 @@ export function DecidePage({
       navigate={(target: ScreenTarget) => {
         if (target.kind === "overview") onOpenOverview?.();
         else if (target.kind === "reader") {
-          onOpenReader?.(
-            target.path,
-            target.block,
+          onOpenDocument?.(
+            target.at ?? { doc: target.path, block: target.block },
             desktopView({ kind: "rules", ...(target.from ? { row: target.from } : {}) }),
           );
         }
@@ -140,7 +136,7 @@ export function DecidePage({
         target.kind === "overview"
           ? !!onOpenOverview
           : target.kind === "reader"
-            ? !!onOpenReader
+            ? !!onOpenDocument
             : false
       }
     />

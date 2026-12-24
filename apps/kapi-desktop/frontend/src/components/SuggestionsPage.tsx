@@ -5,7 +5,7 @@
 
 import { PageHeader } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { OpenReader } from "../lib/screenTargets";
+import type { OpenDocument } from "../lib/screenTargets";
 import { ContextDigestPanel } from "./ContextDigestPanel";
 import { DecidePage } from "./DecidePage";
 
@@ -16,7 +16,7 @@ export interface SuggestionsPageProps {
   /** No folder on this machine carries the project. */
   contextOnly?: boolean;
   onNavigate: (view: string) => void;
-  onOpenReader?: OpenReader;
+  onOpenDocument?: OpenDocument;
 }
 
 export function SuggestionsPage({
@@ -24,14 +24,14 @@ export function SuggestionsPage({
   row,
   contextOnly,
   onNavigate,
-  onOpenReader,
+  onOpenDocument,
 }: SuggestionsPageProps) {
   if (!contextOnly) {
     return (
       <DecidePage
         tabID={tabID}
         defaultSelected={row}
-        onOpenReader={onOpenReader}
+        onOpenDocument={onOpenDocument}
         onOpenOverview={() => onNavigate("home:overview")}
       />
     );

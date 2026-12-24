@@ -90,12 +90,6 @@ export interface FilePreviewProps {
    */
   focusBlockID?: string | null;
   /**
-   * Review state per unit key, drawn on each block as `data-review-state` and a
-   * marker class. The reader sees where the decisions stand across the file
-   * while reading it.
-   */
-  unitStates?: Record<string, string>;
-  /**
    * Spans to mark on the document, by block id: a check finding's run anchor on
    * the side it addresses, in the finding's tone.
    */
@@ -126,8 +120,7 @@ export interface FilePreviewProps {
 // ride along, so the source↔target toggle works whenever a translation exists.
 //
 // A host that arrives here to look at one unit passes `focusKey`, and the sheet
-// opens at that block with the review states of the file's other units drawn
-// alongside it. Every decision stays on the surface the reader came from.
+// opens at that block. Every decision stays on the surface the reader came from.
 //
 // The document can be edited a unit at a time: a click on a block in the
 // Preview puts it in focus, and Edit opens the unit's source, or the
@@ -143,7 +136,6 @@ export function FilePreview({
   tree: presetTree,
   focusKey,
   focusBlockID,
-  unitStates,
   highlights,
   focusNote,
   backLabel,
@@ -247,7 +239,6 @@ export function FilePreview({
       loadingLabel={t("Inspecting {filename}…", { filename })}
       error={error}
       focusKey={focus}
-      unitStates={unitStates}
       highlights={highlights}
       focusNote={
         // The focus row draws only when there is something to say in it, so a

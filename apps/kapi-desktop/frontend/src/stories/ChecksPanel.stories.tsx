@@ -109,7 +109,7 @@ const PASSING: CheckRunResult = {
   pass: true,
   verdict: "passed",
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 const PASSING_WITH_WARNINGS: CheckRunResult = {
@@ -131,7 +131,7 @@ const NOTHING_TO_CHECK: CheckRunResult = {
   did_not_run_cause: "nothing_to_check",
   did_not_run: ["no content blocks were checked"],
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 /** A deck of charts: kapi reads its title and none of its text. */
@@ -144,7 +144,7 @@ const NO_TEXT: CheckRunResult = {
   ],
   no_content: [{ path: "decks/revenue.pptx", properties: true }],
   score: 100,
-  files: [{ path: "decks/revenue.pptx", findings: [] }],
+  files: [{ path: "decks/revenue.pptx", doc: "decks/revenue.pptx", findings: [] }],
 };
 
 const PASSING_WITH_NO_CONTENT: CheckRunResult = {
@@ -162,7 +162,7 @@ const CHECKER_INVALID: CheckRunResult = {
   did_not_run_cause: "checker_invalid",
   did_not_run: ["placeholder reported no finding on its canary on src/locales/en.json (de)"],
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 const FAILING: CheckRunResult = {
@@ -172,6 +172,7 @@ const FAILING: CheckRunResult = {
   files: [
     {
       path: GUIDE,
+      doc: GUIDE,
       findings: [
         {
           category: "vocabulary",
@@ -207,6 +208,7 @@ const FAILING: CheckRunResult = {
     },
     {
       path: STRINGS,
+      doc: STRINGS,
       findings: [
         {
           category: "do-not-translate",
@@ -278,6 +280,7 @@ const FAILING: CheckRunResult = {
     },
     {
       path: "src/billing/reset.go",
+      doc: "src/billing/reset.go",
       findings: [
         {
           category: "hygiene",

@@ -23,7 +23,7 @@ import {
   type Place,
   type TabFacts,
 } from "../lib/places";
-import { readerTargetOf, readerView } from "../lib/screenTargets";
+import { documentOf, documentView, type OpenDocument } from "../lib/screenTargets";
 import { ActivityPage } from "./ActivityPage";
 import { AppHome } from "./AppHome";
 import { AssistantPanel } from "./AssistantPanel";
@@ -32,6 +32,7 @@ import { ChecksPanel } from "./ChecksPanel";
 import { ChooseProject } from "./ChooseProject";
 import { ContextAtlasView } from "./ContextAtlasView";
 import { ContextExplorerView, type ContextPin } from "./ContextExplorerView";
+import { DocumentPage } from "./DocumentPage";
 import { DocumentsPage } from "./DocumentsPage";
 import { FlowsPage } from "./FlowsPage";
 import { LanguagesPage } from "./LanguagesPage";
@@ -45,8 +46,7 @@ import { ProjectErrorBoundary } from "./ProjectErrorBoundary";
 import { ProjectPresetPage } from "./ProjectPresetPage";
 import { ProjectSettingsPage } from "./ProjectSettingsPage";
 import { ProjectSetupPage } from "./ProjectSetupPage";
-import { ReaderPage } from "./ReaderPage";
-import { ReviewPage, type ReviewScope } from "./ReviewPage";
+import { ReviewPage, forgetReviewPosition, type ReviewScope } from "./ReviewPage";
 import { RulesPage } from "./RulesPage";
 import { RunnerPage } from "./RunnerPage";
 import { SettingsPage, type SettingsTab } from "./SettingsPage";
@@ -107,14 +107,6 @@ function SetupDone({ navigate }: { navigate: (view: string) => void }) {
     navigate("home:overview");
   }, [navigate]);
   return null;
-}
-
-/** The name on the Reader's way back, for the page it was opened from. */
-function backLabel(view: string): string {
-  const { place, page } = addressOf(view);
-  if (page === "checks") return t("Back to Checks");
-  if (place === "review") return t("Back to Suggestions");
-  return t("Back to Documents");
 }
 
 interface ViewSwitchProps {
@@ -187,7 +179,7 @@ export function ViewSwitch(props: ViewSwitchProps) {
   const { allProjects, activeTab } = props;
   if (allProjects || !activeTab) return <AllProjectsPage {...props} counted={counted} />;
   // Keyed by the project, so what a page holds (the run it started, the page
-  // Review opened on, where a document returns to) stays with its project.
+  // Review opened on) stays with its project.
   return <ProjectPage key={activeTab.info.id} {...props} activeTab={activeTab} counted={counted} />;
 }
 
@@ -313,6 +305,8 @@ function ProjectPage({
   const runCounter = useRef(0);
   const launchedRunIdRef = useRef<number | null>(null);
 
+  const tabID = activeTab.info.id;
+
   // Review-surface entry scope: a ship-gate cell / timeline tag on the
   // Collections surface opens the translations narrowed to its (collection,
   // locale). A counter keys the page so re-entering with a new scope resets
@@ -323,12 +317,12 @@ function ProjectPage({
     (scope?: ReviewScope) => {
       reviewEntry.current += 1;
       setReviewScope(scope ?? null);
+      forgetReviewPosition(tabID);
       navigate("review:translations");
     },
-    [navigate],
+    [navigate, tabID],
   );
 
-  const tabID = activeTab.info.id;
   // Whether the saved recipe declares a target language. Review, Content
   // memory and Languages read the same answer.
   const languages = declaresTargetLanguages(activeTab.project);
@@ -358,17 +352,13 @@ function ProjectPage({
     if (!exploring) setContextPin(null);
   }, [exploring]);
 
-  // The Reader opens on one file from Documents, from a finding on Checks and
-  // from a suggestion's question, and its back button returns to where it came
-  // from.
-  const [readerBack, setReaderBack] = useState<string>("content:documents");
-  const handleOpenReader = useCallback(
-    (path: string, blockID?: string, back?: string) => {
-      setReaderBack(back ?? (page === "checks" ? "content:checks" : "content:documents"));
-      navigate(readerView(path, blockID));
-    },
-    [page, navigate],
+  const handleOpenDocument = useCallback<OpenDocument>(
+    (at, back) => navigate(documentView(at, back)),
+    [navigate],
   );
+  // A document's page stays while the person goes from text to text in it.
+  const target = documentOf(effectiveView);
+  const shown = target ? documentView({ doc: target.at.doc }) : effectiveView;
 
   // Run a project flow: navigate to the runner view. An optional scope (the
   // per-collection "Run") restricts the run to a single collection's files.
@@ -473,13 +463,18 @@ function ProjectPage({
             row={address.detail}
             contextOnly={contextOnly}
             onNavigate={navigate}
-            onOpenReader={handleOpenReader}
+            onOpenDocument={handleOpenDocument}
           />
         );
 
       case "review:translations":
         return (
-          <ReviewPage key={reviewEntry.current} tabID={tabID} scope={reviewScope ?? undefined} />
+          <ReviewPage
+            key={reviewEntry.current}
+            tabID={tabID}
+            scope={reviewScope ?? undefined}
+            onOpenDocument={handleOpenDocument}
+          />
         );
 
       case "content:documents":
@@ -487,7 +482,7 @@ function ProjectPage({
           <DocumentsPage
             tabID={tabID}
             onNavigate={navigate}
-            onOpenReader={handleOpenReader}
+            onOpenDocument={handleOpenDocument}
             setupPending={!!activeTab.isEmpty || !!activeTab.detectedPreset}
           />
         );
@@ -511,25 +506,21 @@ function ProjectPage({
           <ChecksPanel
             tabID={tabID}
             onOpenContext={handleOpenContext}
-            onOpenReader={handleOpenReader}
+            onOpenDocument={handleOpenDocument}
           />
         );
 
-      case "content:document": {
-        const target = readerTargetOf(effectiveView);
+      case "content:document":
         if (!target) return null;
         return (
-          <ReaderPage
-            key={target.path}
+          <DocumentPage
             tabID={tabID}
-            path={target.path}
-            focusBlockID={target.blockID}
-            onBack={() => navigate(readerBack)}
-            backLabel={backLabel(readerBack)}
+            project={activeTab.project}
+            at={target.at}
+            back={target.back}
             onNavigate={navigate}
           />
         );
-      }
 
       case "content:run":
         // Catch up is language work: on a project whose saved recipe
@@ -743,7 +734,7 @@ function ProjectPage({
               key includes pluginsResolved, so a successful install remounts
               the page. */}
           <ProjectErrorBoundary
-            key={`${tabID}:${effectiveView}:${activeTab.pluginsResolved}`}
+            key={`${tabID}:${shown}:${activeTab.pluginsResolved}`}
             pluginIssues={activeTab.pluginIssues}
             onNavigate={navigate}
           >

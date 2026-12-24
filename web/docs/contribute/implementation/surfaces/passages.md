@@ -83,9 +83,9 @@ read with that edition beside it.
 
 ### The marks of a checkout {#the-marks-of-a-checkout}
 
-`host.App.Passage` reads a passage of a project and gathers its marks with the
-check that `kapi check` runs (`ComputeProjectCheck`), on the one file and, for an
-edition, its translation. Three kinds come from there:
+`host.App.Passage` reads a passage of a project and gathers its marks. Three
+kinds come from the check that `kapi check` runs (`ComputeProjectCheck`), on the
+one file and, for an edition, its translation:
 
 | Kind | Read from |
 | --- | --- |
@@ -97,8 +97,14 @@ on a translation. `check.TranslationMarks` therefore puts a finding with an anch
 on the words of the original, and one with none on the whole translation.
 
 A file the project does not check, or a check that did not run, leaves the three
-kinds `unread`. The other kinds have no source here yet and are `unread` too.
-A finding on a comment in code sits on no unit, so it is no mark.
+kinds `unread`. A finding on a comment in code sits on no unit, so it is no mark.
+
+A `decision` is read from the project's decision ledger (`decidedDocuments`), by
+the rule the review queue grades a unit by: it holds for as long as the
+translation and its source are the ones it was made on. The same read says
+whether the edition is approved or `rejected`. A rejected one is not `waiting`,
+because the queue does not list it until it has a new draft. The other kinds have
+no source here yet and are `unread`.
 
 ## A stream of a server {#a-stream}
 

@@ -1,5 +1,5 @@
 // Content → Documents: the project's content files, the ones with the most
-// findings first. A file the block cache holds blocks for opens in the Reader;
+// findings first. A file the block cache holds blocks for opens as a document;
 // one it holds none for opens in the preview.
 
 import { useState } from "react";
@@ -15,7 +15,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { FilesList, type ScreenTarget } from "@neokapi/project-screens";
 import { api } from "../hooks/useApi";
 import { useOverviewSummary } from "../hooks/useOverviewSummary";
-import { desktopView, type OpenReader } from "../lib/screenTargets";
+import { desktopView, type OpenDocument } from "../lib/screenTargets";
 import { qk } from "../lib/queryKeys";
 import { FilePreview } from "./FilePreview";
 import type { OverviewFileRow, OverviewSummary } from "../types/api";
@@ -25,7 +25,7 @@ export interface DocumentsPageProps {
   /** Pre-loaded summary for Storybook and tests, which reach no backend. */
   summary?: OverviewSummary;
   onNavigate: (view: string) => void;
-  onOpenReader: OpenReader;
+  onOpenDocument: OpenDocument;
   /** The project's folder is empty or matches a preset, so it waits to be set up. */
   setupPending?: boolean;
 }
@@ -34,7 +34,7 @@ export function DocumentsPage({
   tabID,
   summary: given,
   onNavigate,
-  onOpenReader,
+  onOpenDocument,
   setupPending,
 }: DocumentsPageProps) {
   const { summary, error } = useOverviewSummary(tabID, given);
@@ -60,7 +60,7 @@ export function DocumentsPage({
           addFiles={<AddFilesButton tabID={tabID} />}
           onPreviewFile={setPreview}
           navigate={(target: ScreenTarget) => {
-            if (target.kind === "reader") onOpenReader(target.path, target.block);
+            if (target.kind === "reader") onOpenDocument({ doc: target.path }, "content:documents");
             else onNavigate(desktopView(target));
           }}
         />

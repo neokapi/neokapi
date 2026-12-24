@@ -4,6 +4,7 @@ import { api } from "./useApi";
 import { useError } from "../components/ErrorBanner";
 import { useWailsEvent } from "./useWailsEvent";
 import { scopeOf } from "../lib/places";
+import { useTypedText } from "../context/TypedTextContext";
 
 export interface TabState {
   info: TabInfo;
@@ -29,6 +30,9 @@ const ALL_PROJECTS_VIEW = "home:overview";
 
 export function useTabManager() {
   const { showError } = useError();
+  // Each way to another page asks first when the page holds words that are not
+  // saved.
+  const { leave } = useTypedText();
   // "All projects" is the first tab: no project's own, and always there. It
   // keeps the page it is on while a project is in front, as a project's tab
   // does.
@@ -55,22 +59,31 @@ export function useTabManager() {
   const navigate = useCallback(
     (address: string) => {
       const { all, view } = scopeOf(address);
-      if (all || allProjects) {
-        setAllPicked(true);
-        setAllView(view);
-        return;
-      }
-      setTabs((prev) => prev.map((t) => (t.info.id === activeTabID ? { ...t, view } : t)));
+      leave(() => {
+        if (all || allProjects) {
+          setAllPicked(true);
+          setAllView(view);
+          return;
+        }
+        setTabs((prev) => prev.map((t) => (t.info.id === activeTabID ? { ...t, view } : t)));
+      });
     },
-    [activeTabID, allProjects],
+    [activeTabID, allProjects, leave],
   );
 
-  const selectTab = useCallback((id: string) => {
-    setActiveTabID(id);
-    setAllPicked(false);
-  }, []);
+  const selectTab = useCallback(
+    (id: string) =>
+      leave(
+        () => {
+          setActiveTabID(id);
+          setAllPicked(false);
+        },
+        (held) => held !== id,
+      ),
+    [leave],
+  );
 
-  const selectAllProjects = useCallback(() => setAllPicked(true), []);
+  const selectAllProjects = useCallback(() => leave(() => setAllPicked(true)), [leave]);
 
   const checkPluginStatus = useCallback(async (tabID: string) => {
     const status = await api.checkProjectPlugins(tabID);
@@ -159,11 +172,12 @@ export function useTabManager() {
 
   // Bring an open tab forward on one page, such as a project's assistants.
   const openTabOn = useCallback(
-    (id: string, view: string) => {
-      setTabs((prev) => prev.map((t) => (t.info.id === id ? { ...t, view } : t)));
-      selectTab(id);
-    },
-    [selectTab],
+    (id: string, view: string) =>
+      leave(() => {
+        setTabs((prev) => prev.map((t) => (t.info.id === id ? { ...t, view } : t)));
+        selectTab(id);
+      }),
+    [selectTab, leave],
   );
 
   const updateTab = useCallback((id: string, patch: Partial<TabState>) => {

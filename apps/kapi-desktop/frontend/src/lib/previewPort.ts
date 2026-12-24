@@ -23,12 +23,12 @@ async function required<T>(read: Promise<T | null>): Promise<T> {
 
 /**
  * A read-only port over the tab's own project, read through the bindings the
- * tab's Overview, Reader and Decide read through.
+ * tab's own pages read through.
  */
 export function localPreviewPort(tabID: string): ProjectScreensPort {
   return {
     overviewSummary: () => required(api.overviewSummary(tabID)),
-    readerFile: (path) => required(api.readerFile(tabID, path)),
+    readerFile: (path, language) => required(api.readerFile(tabID, path, language ?? "")),
     decideView: () => required(api.rulesDecideView(tabID)),
     passage: async (request) => passageOf(await api.passage(tabID, JSON.stringify(request))),
     keptRules: () => required(api.keptRules(tabID)),

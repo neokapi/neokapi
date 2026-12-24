@@ -35,15 +35,17 @@ function request(unsaved: string[], running: string[] = []): CloseRequest {
 interface Opts {
   dirty?: string[];
   finished?: string[];
+  typed?: string;
   saveTab?: (id: string) => Promise<boolean>;
   cancelRun?: (id: string) => Promise<unknown>;
 }
 
-function setup({ dirty = [], finished = [], saveTab = vi.fn(), cancelRun = vi.fn() }: Opts) {
+function setup({ dirty = [], finished = [], typed, saveTab = vi.fn(), cancelRun = vi.fn() }: Opts) {
   return renderHook(() =>
     useWindowCloseGuard({
       tabs,
       hasChanges: (id) => dirty.includes(id),
+      typedID: typed,
       saveTab,
       finishedTabIDs: finished,
       cancelRun,
@@ -55,6 +57,7 @@ function setup({ dirty = [], finished = [], saveTab = vi.fn(), cancelRun = vi.fn
 function Harness({
   dirty = [],
   finished = [],
+  typed,
   saveTab = vi.fn(),
   cancelRun = vi.fn().mockResolvedValue(undefined),
   payload,
@@ -62,6 +65,7 @@ function Harness({
   const guard = useWindowCloseGuard({
     tabs,
     hasChanges: (id) => dirty.includes(id),
+    typedID: typed,
     saveTab,
     finishedTabIDs: finished,
     cancelRun,
@@ -146,7 +150,7 @@ describe("closing the window with unsaved changes or a running flow", () => {
     await act(() => result.current.onCloseRequested(request([], ["c"])));
     expect(result.current.open).toBe(true);
     expect(result.current.rows).toEqual([
-      { id: "c", name: "kapimart", unsaved: false, running: true },
+      { id: "c", name: "kapimart", unsaved: false, running: true, typed: false },
     ]);
     expect(api.confirmClose).not.toHaveBeenCalled();
   });
@@ -168,7 +172,7 @@ describe("closing the window with unsaved changes or a running flow", () => {
     await act(() => result.current.onCloseRequested(request([])));
     expect(result.current.open).toBe(true);
     expect(result.current.rows).toEqual([
-      { id: "b", name: "northsea", unsaved: true, running: false },
+      { id: "b", name: "northsea", unsaved: true, running: false, typed: false },
     ]);
     expect(api.confirmClose).not.toHaveBeenCalled();
   });
@@ -185,15 +189,15 @@ describe("closing the window with unsaved changes or a running flow", () => {
     const { result } = setup({});
     await act(() => result.current.onCloseRequested(request([], ["z"])));
     expect(result.current.rows).toEqual([
-      { id: "z", name: "backend z", unsaved: false, running: true },
+      { id: "z", name: "backend z", unsaved: false, running: true, typed: false },
     ]);
   });
 
   it("merges unsaved and running tabs into one row each, in tab order", () => {
     expect(closeRows(tabs, [tabs[2], tabs[0]], ["c", "b"])).toEqual([
-      { ...tabs[0], unsaved: true, running: false },
-      { ...tabs[1], unsaved: false, running: true },
-      { ...tabs[2], unsaved: true, running: true },
+      { ...tabs[0], unsaved: true, running: false, typed: false },
+      { ...tabs[1], unsaved: false, running: true, typed: false },
+      { ...tabs[2], unsaved: true, running: true, typed: false },
     ]);
   });
 
@@ -344,6 +348,40 @@ describe("closing the window with unsaved changes or a running flow", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save all" }));
       await screen.findByRole("alert");
       expect(cancelRun).not.toHaveBeenCalled();
+      expect(api.confirmClose).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("words typed into a text and not saved", () => {
+    it("hold the window, and close with it only when the person says so", async () => {
+      const saveTab = vi.fn();
+      render(<Harness typed="a" saveTab={saveTab} payload={request(["a"])} />);
+      await waitFor(() => expect(api.setUnsavedTabs).toHaveBeenLastCalledWith(["a"]));
+      await closeWindow();
+      expect(screen.getByText("The text you wrote is not saved")).toBeInTheDocument();
+      expect(list()).toHaveTextContent("compass");
+      expect(list()).toHaveTextContent("Text not saved");
+      // Nothing here can save them.
+      expect(screen.queryByRole("button", { name: "Save all" })).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Stay" }));
+      await waitFor(() => expect(api.cancelClose).toHaveBeenCalled());
+      expect(api.confirmClose).not.toHaveBeenCalled();
+
+      await closeWindow();
+      fireEvent.click(screen.getByRole("button", { name: "Close without saving" }));
+      await waitFor(() => expect(api.confirmClose).toHaveBeenCalledTimes(1));
+      expect(saveTab).not.toHaveBeenCalled();
+    });
+
+    it("keep the window open after Save all saved the rest", async () => {
+      const saveTab = vi.fn().mockResolvedValue(true);
+      render(<Harness dirty={["b"]} typed="a" saveTab={saveTab} payload={request(["a", "b"])} />);
+      await closeWindow();
+      fireEvent.click(screen.getByRole("button", { name: "Save all" }));
+      await waitFor(() => expect(saveTab).toHaveBeenCalledWith("b"));
+      expect(saveTab).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText("Text not saved")).toBeInTheDocument();
       expect(api.confirmClose).not.toHaveBeenCalled();
     });
   });

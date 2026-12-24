@@ -314,7 +314,27 @@ formats, with the presets saved for each, are a page there, because presets
 belong to the user and not to a project.
 
 A few pages open one step in, and the tab they were opened from stays marked:
-the Reader, the atlas under Explore, the runner, and what an assistant reads.
+a document, the atlas under Explore, the runner, and what an assistant reads.
+
+### The page of a document {#the-page-of-a-document}
+
+One page shows a document of the project, in its original and in each language.
+Documents, a finding on Checks, a suggestion and a translation in Review open it,
+at the text they are about. The page draws the document as a
+[passage](passages.md) and lets the person fix, edit and decide a text at its
+place, each as a [change set](#every-edit-is-a-change-set).
+
+- **An address names the place and the way back.** It holds the document, the
+  text and its edition, and the page the way back leads to. It holds no words of
+  a text.
+- **The counts of the other pages follow.** After a change the backend checks the
+  file again and puts what it finds in the project's last run, which Home and
+  Checks count from.
+- **Words that are not saved are kept.** Another page, another project, closing
+  the tab and closing the window each ask first. Going to another text of the
+  document waits until the words are saved or dropped.
+
+A finding on a comment, and a file with no text, open in the preview.
 
 ### Home for one project {#the-rail-and-the-overview}
 
@@ -587,10 +607,11 @@ Below the actions, the page shows the content the answer is about, each place as
 a [passage](passages.md) of its document with the words marked. **What becomes a
 finding** steps through the blocks a check would report once the selected option
 is kept. An option that turns nothing into a finding shows **Where it was seen**:
-the sentence that led to the suggestion. **Open the document** opens the Reader
-at the block, and **Back to Suggestions** returns to the same question. When the place
-of a suggestion is not known, the page shows the text that was quoted, the name
-of the file and the reason. The last line names who filed the suggestion.
+the sentence that led to the suggestion. **Open the document** opens the
+[document](#the-page-of-a-document) at the text, and **Back to Suggestions**
+returns to the same question. When the place of a suggestion is not known, the
+page shows the text that was quoted, the name of the file and the reason. The
+last line names who filed the suggestion.
 
 **Keep** (`k`), **Not a rule** (`n`) and **Later** (`l`) answer the question.
 The option numbers select an option. `DecideRule(tabID, id, answer, form)`

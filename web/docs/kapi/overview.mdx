@@ -23,7 +23,7 @@ language.
   steps={[
     { label: "see what applies", sub: "kapi explain · Home" },
     { label: "write", sub: "you or an assistant" },
-    { label: "check every edit", sub: "kapi check · Reader" },
+    { label: "check every edit", sub: "kapi check · Content" },
     { label: "decide what becomes a rule", sub: "kapi rules · Review" },
   ]}
   caption="The writing loop: what you decide becomes a rule that the next look, draft and check all read."
@@ -63,8 +63,8 @@ its rule id. It exits `3` when a finding fails, so the same command gates CI,
 and `kapi check --ship` enforces the project's release policy. `kapi fix`
 applies the replacement given in each failing word-rule finding, keeps every other
 byte of the file as it was, and lists the findings that need a rewrite. In Kapi
-Desktop the **Reader** shows one file with its findings in place, the rules in
-the margin, and **Fix** on each finding kapi can fix.
+Desktop a document opens with its findings in place, the rules beside it, and
+**Fix** on each finding kapi can fix.
 
 A passing check means the configured checks met their thresholds; factual
 accuracy and overall quality need their own review. See

@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/state"
 	coretools "github.com/neokapi/neokapi/core/tools"
 )
 
@@ -39,9 +40,13 @@ func (a *App) Passage(ctx context.Context, recipe string, q passage.Request) (*p
 	if err != nil {
 		return nil, err
 	}
+	decided := &decidedDocuments{
+		Source: &passage.Documents{Service: svc, Describe: layout.describe},
+		ledger: a.changeHistory(layout.root),
+	}
 	r := &passage.Reader{
-		Source:  &passage.Documents{Service: svc, Describe: layout.describe},
-		Markers: []passage.Marker{&checkMarks{app: a, recipe: recipe, layout: layout}},
+		Source:  decided,
+		Markers: []passage.Marker{&checkMarks{app: a, recipe: recipe, layout: layout}, decided},
 		Keyed:   func(format string) bool { return a.FormatReg.NamesBlocksByKey(registry.FormatID(format)) },
 	}
 	return r.Read(ctx, q)
@@ -65,6 +70,86 @@ func (l *projectChangeLayout) describe(_ context.Context, ref string) (passage.D
 		writes = append(writes, model.Variant(loc))
 	}
 	return doc, writes, nil
+}
+
+// decidedDocuments are the documents of a checkout with the decisions on the
+// translation a passage shows, which the project's ledger holds. The review
+// queue goes by the same decisions: once the translation or its source has
+// changed, the passage shows an undecided translation, and the queue has it
+// back.
+type decidedDocuments struct {
+	passage.Source
+	// ledger is nil outside a project, where nothing is decided.
+	ledger *blockHistory
+	// on is the decision on each block of the last stretch that has one.
+	on map[string]state.UnitState
+}
+
+// Stretch reads the blocks q asks for and says which of their translations a
+// reviewer has decided on. A rejected one has left the review queue, so no
+// reviewer has anything to decide about it.
+func (d *decidedDocuments) Stretch(ctx context.Context, q passage.Query) (*passage.Stretch, error) {
+	st, err := d.Source.Stretch(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	d.on = map[string]state.UnitState{}
+	shown := q.Edition
+	if shown.IsZero() {
+		shown = st.Edition
+	}
+	if shown.IsZero() || d.ledger == nil {
+		return st, nil
+	}
+	states := &documentStates{ctx: ctx, h: d.ledger, doc: change.DocInfo{Doc: st.Document.Doc}}
+	for i := range st.Blocks {
+		b := &st.Blocks[i]
+		if !b.Translatable {
+			continue
+		}
+		u, ok := states.decision(b.Block, shown)
+		if !ok {
+			continue
+		}
+		if u.Status == model.TargetStatusEstablished {
+			b.Status = string(u.Status)
+		} else {
+			b.Rejected, b.AwaitsDraft = true, true
+		}
+		d.on[change.BlockKey(b.Block)] = u
+	}
+	return st, nil
+}
+
+// Kinds is the one kind the ledger holds.
+func (*decidedDocuments) Kinds() []passage.MarkKind {
+	return []passage.MarkKind{passage.MarkDecision}
+}
+
+// Marks are the decisions on the translations of the last stretch.
+func (d *decidedDocuments) Marks(_ context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	var out []passage.Mark
+	for _, b := range q.Blocks {
+		key := change.BlockKey(b.Block)
+		u, ok := d.on[key]
+		if !ok {
+			continue
+		}
+		decision, title := ReviewDecisionApproved, "Approved"
+		if u.Status == model.TargetStatusDraft {
+			decision, title = ReviewDecisionRejected, "Rejected"
+		}
+		said, _ := u.Decision.Said()
+		if note, _, _ := strings.Cut(strings.TrimSpace(said), "\n"); note != "" {
+			title += ": " + note
+		}
+		at := change.Ref{Block: key, Edition: q.Edition}
+		out = append(out, passage.Mark{
+			Kind: passage.MarkDecision, ID: at.String(), Ref: passage.Address{Ref: at}, State: decision, Title: title,
+			Reasons: u.Decision.Reasons, By: u.Decision.By, At: u.Decision.At,
+		})
+	}
+	return out, nil
 }
 
 // checkMarks marks a passage with what the check of its document finds: the

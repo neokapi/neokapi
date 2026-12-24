@@ -1224,8 +1224,8 @@ export class ReaderFindingDTO {
     constructor($$source = {}) {
         if (!("id" in $$source)) {
             /**
-             * ID names the finding for FixFinding. It is the same in every read of
-             * the file while the finding stands.
+             * ID names the finding. It is the same in every read of the file while the
+             * finding stands.
              * @member
              * @type {string}
              */
