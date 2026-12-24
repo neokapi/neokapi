@@ -1,10 +1,17 @@
 import { render, screen, within, waitFor } from "./testUtils";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect } from "vite-plus/test";
+import { describe, it, expect, vi } from "vite-plus/test";
 import type { ContentTree } from "@neokapi/ui-primitives/preview";
 import { ChecksPanel } from "../components/ChecksPanel";
 import { ErrorProvider } from "../components/ErrorBanner";
 import { findingHighlights, findingSide } from "../lib/findingHighlights";
+import {
+  memoryPassages,
+  memoryRev,
+  memoryUnit,
+  placeAt,
+  type MemoryDocument,
+} from "../stories/memoryPassages";
 import type { CheckRunResult, DesktopFinding } from "../types/api";
 
 // The file the findings were raised on, as InspectFileAnnotated returns it. The
@@ -91,106 +98,200 @@ const quotedOnly: DesktopFinding = {
   field: "source",
 };
 
+/** The documents the findings were raised on, as the Passage binding reads them. */
+const GUIDE = "docs/start.md";
+const STRINGS = "locales/en.json";
+const german = (text: string) => ({ rev: memoryRev([{ text }]), runs: [{ text }] });
+const documents: MemoryDocument[] = [
+  {
+    doc: GUIDE,
+    title: "Start",
+    format: "markdown",
+    section: "Open the app",
+    units: [
+      memoryUnit(GUIDE, "h", "heading", "Open the app", { level: 2 }),
+      memoryUnit(GUIDE, "p", "paragraph", "The dashboard opens first."),
+      memoryUnit(GUIDE, "b1", "paragraph", "Please utilize the dashboard"),
+    ],
+  },
+  {
+    doc: STRINGS,
+    title: "en.json",
+    format: "json",
+    units: [
+      memoryUnit(
+        STRINGS,
+        "b2",
+        "text",
+        [
+          { text: "Hello " },
+          { ph: { id: "name", type: "code:variable", data: "{name}", equiv: "name" } },
+        ],
+        { name: "welcome", edition: german("Hallo") },
+      ),
+      memoryUnit(STRINGS, "b3", "text", "Open the dashboard", {
+        name: "open",
+        edition: german("Übersicht öffnen"),
+      }),
+    ],
+  },
+];
+
+const onGuide: DesktopFinding = {
+  ...vocab,
+  ...placeAt(documents, { doc: GUIDE, block: "b1", words: "utilize", occurrence: 1 }),
+};
+const onTranslation: DesktopFinding = {
+  ...placeholder,
+  ...placeAt(documents, { doc: STRINGS, block: "b2", edition: "de" }),
+};
+const onComment: DesktopFinding = {
+  category: "hygiene",
+  fails: false,
+  message: 'Content contains a doubled word: "the"',
+  original_text: "the the",
+  block_id: "func/Next",
+  field: "source",
+  lines: { first: 4, last: 4 },
+  position: { kind: "range", start: { run: 0, offset: 8 }, end: { run: 0, offset: 15 } },
+  source_runs: [{ text: "Next is the the next one." }],
+};
+
 const result: CheckRunResult = {
   pass: false,
   verdict: "failed",
   score: 40,
-  files: [{ path: "/p/locales/en.json", findings: [dnt, placeholder, vocab, quotedOnly] }],
+  files: [
+    { path: "/p/docs/start.md", findings: [onGuide] },
+    { path: "/p/locales/en.json", findings: [onTranslation, quotedOnly] },
+    { path: "/p/next.go", findings: [onComment] },
+  ],
 };
 
-function renderPanel() {
+function renderPanel(props: Partial<React.ComponentProps<typeof ChecksPanel>> = {}) {
   return render(
     <ErrorProvider>
-      <ChecksPanel tabID="t1" result={result} previewTree={tree} />
+      <ChecksPanel
+        tabID="t1"
+        result={result}
+        passages={memoryPassages(documents, result)}
+        previewTree={tree}
+        {...props}
+      />
     </ErrorProvider>,
   );
 }
 
+const choose = (i: number) => userEvent.click(screen.getAllByTestId("finding-row")[i]);
+const detail = () => screen.getByTestId("finding-detail");
 const marks = (root: ParentNode) =>
   Array.from(root.querySelectorAll<HTMLElement>('mark[data-overlay-type="finding"]'));
 
-describe("ChecksPanel: the finding in context", () => {
-  it("reads each finding in the text it was raised on, with its span marked", () => {
+describe("ChecksPanel: the finding in its document", () => {
+  it("reads the finding in its section, under the document's title", async () => {
     renderPanel();
-    const cards = screen.getAllByTestId("finding-card");
-    // The backend's order is kept: the DNT finding first.
-    const dntCard = cards[0];
-    const dntSnippet = within(dntCard).getByTestId("finding-snippet");
-    expect(dntSnippet).toHaveTextContent("Bitte nutzen Sie das Dashboard");
-    expect(marks(dntSnippet)).toHaveLength(0);
-    // Its position is anchored to the source, so the source follows with the
-    // words underlined.
-    const dntSource = within(dntCard).getByTestId("finding-snippet-source");
-    expect(marks(dntSource)[0]).toHaveTextContent("dashboard");
-
-    const placeholderCard = cards[1];
-    expect(within(placeholderCard).getByTestId("finding-snippet")).toHaveTextContent("Hallo");
-    expect(within(placeholderCard).queryByTestId("finding-snippet-source")).toBeNull();
-
-    const vocabCard = cards[2];
-    const vocabSnippet = within(vocabCard).getByTestId("finding-snippet");
-    expect(vocabSnippet).toHaveTextContent("Please utilize the dashboard");
-    expect(marks(vocabSnippet)[0]).toHaveTextContent("utilize");
-    expect(marks(vocabSnippet)[0].className).toContain("decoration-destructive");
+    expect(await screen.findByText("The dashboard opens first.")).toBeInTheDocument();
+    const text = within(detail()).getByRole("region", { name: "Start" });
+    expect(within(text).getByRole("heading", { name: "Open the app" })).toBeInTheDocument();
+    expect(text).toHaveTextContent("Please utilize the dashboard");
+    expect(within(text).getByRole("button", { name: /utilize/ })).toBeInTheDocument();
   });
 
-  it("falls back to the quoted text when the block's runs did not travel", () => {
-    renderPanel();
-    const card = screen.getAllByTestId("finding-card")[3];
-    const snippet = within(card).getByTestId("finding-snippet");
-    expect(snippet.getAttribute("data-snippet")).toBe("fallback");
-    expect(snippet).toHaveTextContent("Please");
+  it("asks for the place the check gave, with the marks a check records", async () => {
+    const read = vi.fn(memoryPassages(documents, result));
+    renderPanel({ passages: read });
+    await screen.findByText("The dashboard opens first.");
+    expect(read).toHaveBeenCalledWith({
+      ref: JSON.parse(onGuide.place!),
+      extent: "container",
+      marks: ["term", "finding", "voice"],
+    });
   });
 
-  it("opens the finding's document at its block, on its side, with the span in focus", async () => {
+  it("reads a finding on a translation in the translation, beside its source", async () => {
     renderPanel();
-    const vocabCard = screen.getAllByTestId("finding-card")[2];
-    await userEvent.click(within(vocabCard).getByRole("button", { name: /Open in document/ }));
+    await choose(1);
+    const text = await screen.findByRole("region", { name: "en.json" });
+    expect(text).toHaveTextContent("Hallo");
+    // The placeholder the translation lost is there to see in the source.
+    expect(text).toHaveTextContent(/Hello\s*name/);
+    expect(text).toHaveTextContent("Übersicht öffnen");
+  });
 
+  it("says when the text has changed since the check read it", async () => {
+    const edited = documents.map((d) => ({
+      ...d,
+      units: d.units.map((u) =>
+        u.ref.block === "b1"
+          ? memoryUnit(d.doc, "b1", u.role, "Please utilize the new dashboard")
+          : u,
+      ),
+    }));
+    renderPanel({ passages: memoryPassages(edited, result) });
+    expect(await screen.findByText("This text has changed since")).toBeInTheDocument();
+  });
+
+  it("says nothing of a change where the text is as the check read it", async () => {
+    renderPanel();
+    await screen.findByText("The dashboard opens first.");
+    expect(screen.queryByText("This text has changed since")).not.toBeInTheDocument();
+  });
+
+  it("says when the block is no longer in the document", async () => {
+    const without = documents.map((d) => ({
+      ...d,
+      units: d.units.filter((u) => u.ref.block !== "b1"),
+    }));
+    renderPanel({ passages: memoryPassages(without, result) });
+    expect(await screen.findByText("start.md no longer holds this text.")).toBeInTheDocument();
+  });
+
+  it("opens the document at the finding's block, from the button and with o", async () => {
+    const onOpenReader = vi.fn();
+    renderPanel({ onOpenReader });
+    await userEvent.click(await screen.findByRole("button", { name: "Open the document" }));
+    expect(onOpenReader).toHaveBeenCalledWith("/p/docs/start.md", "b1");
+    await choose(1);
+    await userEvent.keyboard("o");
+    expect(onOpenReader).toHaveBeenLastCalledWith("/p/locales/en.json", "b2");
+  });
+
+  it("falls back to the quoted text for a finding with no place", async () => {
+    renderPanel();
+    await choose(2);
+    const quote = within(detail()).getByTestId("finding-quote");
+    expect(quote).toHaveTextContent("Please");
+    expect(marks(quote)).toHaveLength(1);
+  });
+
+  it("reads a finding on a comment in the comment, and opens the file at its lines", async () => {
+    const onOpenReader = vi.fn();
+    renderPanel({ onOpenReader });
+    await choose(3);
+    const quote = within(detail()).getByTestId("finding-quote");
+    expect(quote).toHaveTextContent("Next is the the next one.");
+    expect(marks(quote)[0]).toHaveTextContent("the the");
+
+    await userEvent.click(within(detail()).getByTestId("finding-open-document"));
+    const sheet = await screen.findByRole("dialog");
+    const back = within(sheet).getByRole("button", { name: /Back to checks/ });
+    expect(onOpenReader).not.toHaveBeenCalled();
+    // Back returns to the finding, which stayed mounted behind the sheet.
+    await userEvent.click(back);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getAllByTestId("finding-row")[3]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens the preview at the block, with the span in focus, where no Reader is given", async () => {
+    renderPanel({ passages: memoryPassages(documents, result) });
+    await userEvent.click(await screen.findByRole("button", { name: "Open the document" }));
     const sheet = await screen.findByRole("dialog");
     const focusRow = sheet.querySelector('[data-slot="file-preview-focus"]') as HTMLElement;
     // The block is addressed by its unit key, mapped from the finding's block id.
     expect(within(focusRow).getByText("greeting")).toBeInTheDocument();
     expect(within(focusRow).getByText('Forbidden term "utilize" found')).toBeInTheDocument();
-    expect(within(focusRow).getByRole("button", { name: /Back to checks/ })).toBeInTheDocument();
-
     const focus = marks(sheet).filter((m) => m.getAttribute("data-emphasis") === "focus");
     expect(focus.map((m) => m.textContent)).toEqual(["utilize"]);
-    // The file's other findings are drawn dimmer alongside it.
-    const dim = marks(sheet).filter((m) => m.getAttribute("data-emphasis") === "dim");
-    expect(dim.length).toBeGreaterThan(0);
-    expect(dim.some((m) => m.textContent === "dashboard")).toBe(true);
-
-    // Back returns to the list, which stayed mounted behind the sheet.
-    await userEvent.click(within(focusRow).getByRole("button", { name: /Back to checks/ }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getAllByTestId("finding-card")).toHaveLength(4);
-  });
-
-  it("opens a finding about the translation on its locale, with the block marked whole", async () => {
-    renderPanel();
-    const dntCard = screen.getAllByTestId("finding-card")[0];
-    await userEvent.click(within(dntCard).getByRole("button", { name: /Open in document/ }));
-    const sheet = await screen.findByRole("dialog");
-    const focus = marks(sheet).filter((m) => m.getAttribute("data-emphasis") === "focus");
-    // The target block is marked whole on the de side, and the source span is
-    // marked where the checker anchored it.
-    expect(focus.map((m) => m.textContent).sort()).toEqual([
-      "Bitte nutzen Sie das Dashboard",
-      "dashboard",
-    ]);
-  });
-
-  it("opens the whole file from its heading with every finding drawn plainly", async () => {
-    renderPanel();
-    await userEvent.click(screen.getByTestId("file-open-document"));
-    const sheet = await screen.findByRole("dialog");
-    const focusRow = sheet.querySelector('[data-slot="file-preview-focus"]') as HTMLElement;
-    expect(focusRow).toHaveTextContent("4 findings");
-    expect(within(focusRow).getByRole("button", { name: /Back to checks/ })).toBeInTheDocument();
-    const all = marks(sheet);
-    expect(all.length).toBeGreaterThan(0);
-    expect(all.every((m) => !m.hasAttribute("data-emphasis"))).toBe(true);
   });
 });
 

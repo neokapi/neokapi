@@ -233,6 +233,8 @@ export function rungName(rung: PassageRung): string {
 
 /** What the status of a text is called, on the ladder of its side. */
 export function statusName(side: TextSide, status: string): string {
+  // A translation nobody has recorded, which holds the original's text.
+  if (status === "untranslated") return t("Not translated yet");
   return statusMeta(side === "source" ? "source" : "content", status).label;
 }
 

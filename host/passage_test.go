@@ -1,0 +1,180 @@
+package host
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/terms/ktb"
+	termtypes "github.com/neokapi/neokapi/terms/termtypes"
+)
+
+// writePassageProject is a project with one English guide, written in French
+// too, whose terms say "sign in" and never "log in".
+func writePassageProject(t *testing.T, files map[string]string) string {
+	t.Helper()
+	isolateCheckExecution(t)
+	root := t.TempDir()
+	writeFixtureFile(t, root, "kapi.yaml", "version: v1\nname: guide\ndefaults:\n  source_language: en\n  target_languages: [fr]\n"+
+		"collections:\n  - name: guide\n    content:\n      - path: en/*.md\n      - path: en/*.xliff\n      - path: en/app.json\n        target: \"{lang}/app.json\"\n")
+	for name, body := range files {
+		writeFixtureFile(t, root, name, body)
+	}
+	writeConceptsBundle(t, filepath.Join(root, project.RelStatePath(ktb.ConventionalName)), []termtypes.Concept{{
+		ID: "c-sign-in",
+		Terms: []termtypes.Term{
+			{Text: "sign in", Locale: "en", Status: model.TermPreferred},
+			{Text: "log in", Locale: "en", Status: model.TermForbidden},
+			{Text: "se connecter", Locale: "fr", Status: model.TermPreferred},
+		},
+	}})
+	readProjectContext(t, root)
+	return root
+}
+
+// readPassage reads the place that says words, in the block that holds them.
+func readPassage(t *testing.T, root string, q passage.Request) *passage.Passage {
+	t.Helper()
+	p, err := (&App{}).Passage(t.Context(), filepath.Join(root, "kapi.yaml"), q)
+	require.NoError(t, err)
+	return p
+}
+
+// blockSaying is the key of the block of doc whose text holds words.
+func blockSaying(t *testing.T, root, doc, words string) string {
+	t.Helper()
+	p := readPassage(t, root, passage.Request{Ref: passage.Address{Ref: change.Ref{Doc: doc}}, Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}})
+	for _, u := range p.Units {
+		if strings.Contains(model.RunsDisplayText(u.Source.Runs), words) {
+			return u.Ref.Block
+		}
+	}
+	require.Failf(t, "no block says it", "%q in %s: %+v", words, doc, p.Units)
+	return ""
+}
+
+const guidePage = "# Accounts\n\nEvery team has an account.\n\n## Your first visit\n\nOpen the app and log in. Later you can log in from a phone.\n\nThen choose a team.\n\n## Teams\n\nTo leave a team, log in first.\n"
+
+func TestPassageMarksTheWordsACheckFinds(t *testing.T) {
+	root := writePassageProject(t, map[string]string{"en/visit.md": guidePage})
+	block := blockSaying(t, root, "en/visit.md", "Open the app")
+
+	p := readPassage(t, root, passage.Request{
+		Ref:   passage.Address{Ref: change.Ref{Doc: "en/visit.md", Block: block}, Words: "log in", Occurrence: 2},
+		Marks: []passage.MarkKind{passage.MarkTerm, passage.MarkFinding, passage.MarkVoice},
+	})
+
+	assert.Equal(t, "guide", p.Document.Collection)
+	assert.Equal(t, "en", p.Document.Language)
+	assert.Equal(t, passage.ContainerSection, p.Container.Kind)
+	assert.Equal(t, "Your first visit", p.Container.Title)
+	require.NotNil(t, p.Words)
+	assert.True(t, p.Words.Found)
+	assert.Empty(t, p.Unread)
+
+	// Both places in the paragraph are marked, each on its own words, and the
+	// one in the next section is left out with its section.
+	require.Len(t, p.Marks, 2)
+	for i, m := range p.Marks {
+		assert.Equal(t, passage.MarkTerm, m.Kind)
+		assert.Equal(t, string(passage.TermAvoid), m.State)
+		assert.True(t, m.Fails)
+		assert.Equal(t, block, m.Ref.Block)
+		assert.Equal(t, "log in", m.Ref.Words)
+		assert.Equal(t, i+1, m.Ref.Occurrence)
+	}
+}
+
+// A translation's terms sit on the words of the source that ask for them, and
+// a finding on the translation as a whole sits on the translation.
+func TestPassageMarksATranslation(t *testing.T) {
+	root := writePassageProject(t, map[string]string{
+		"en/app.json": `{"hello": "Hello {name}, sign in to start."}`,
+		"fr/app.json": `{"hello": "Bonjour, entrez pour commencer."}`,
+	})
+	fr := model.Variant("fr")
+	p := readPassage(t, root, passage.Request{Ref: passage.At("en/app.json", "hello", fr)})
+
+	require.NotNil(t, p.Units[0].Edition)
+	assert.Equal(t, "Bonjour, entrez pour commencer.", model.RunsDisplayText(p.Units[0].Edition.Runs))
+	var missed, placeholder *passage.Mark
+	for i := range p.Marks {
+		switch m := &p.Marks[i]; m.Kind {
+		case passage.MarkTerm:
+			missed = m
+		case passage.MarkFinding:
+			placeholder = m
+		}
+	}
+	require.NotNil(t, missed, "%+v", p.Marks)
+	assert.Equal(t, string(passage.TermMissed), missed.State)
+	assert.Equal(t, "sign in", missed.Ref.Words)
+	assert.True(t, missed.Ref.Edition.IsZero(), "on the source words that ask for the term")
+	assert.Equal(t, "se connecter", missed.Suggestion)
+	require.NotNil(t, placeholder, "%+v", p.Marks)
+	assert.True(t, placeholder.Fails)
+	assert.ElementsMatch(t, []passage.Unread{
+		{Kind: passage.MarkProposal, Why: passage.UnreadNotKept}, {Kind: passage.MarkDecision, Why: passage.UnreadNotKept},
+		{Kind: passage.MarkChange, Why: passage.UnreadNotKept}, {Kind: passage.MarkNote, Why: passage.UnreadNotKept},
+	}, p.Unread, "every kind nothing here gathers is named")
+}
+
+// A catalog holds its translation beside each string, and the finding on the
+// translation is not one on the source.
+func TestPassageMarksATranslationTheFileHolds(t *testing.T) {
+	root := writePassageProject(t, map[string]string{
+		"en/app.xliff": `<?xml version="1.0"?><xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2"><file original="app" source-language="en" target-language="fr" datatype="plaintext"><body>` +
+			`<trans-unit id="a"><source>Sign in to start.</source><target>Entrez pour commencer.</target></trans-unit></body></file></xliff>`,
+	})
+	block := blockSaying(t, root, "en/app.xliff", "Sign in")
+	kinds := []passage.MarkKind{passage.MarkTerm, passage.MarkFinding}
+
+	source := readPassage(t, root, passage.Request{Ref: passage.At("en/app.xliff", block, model.EditionKey{}), Marks: kinds})
+	assert.Empty(t, source.Marks, "the source says what the terms ask for")
+
+	p := readPassage(t, root, passage.Request{Ref: passage.At("en/app.xliff", block, model.Variant("fr")), Marks: kinds})
+	require.Len(t, p.Marks, 1)
+	assert.Equal(t, string(passage.TermMissed), p.Marks[0].State)
+	assert.Equal(t, "Sign in", p.Marks[0].Ref.Words)
+}
+
+// A check that cannot run leaves its kinds unread, never empty.
+func TestPassageOfADocumentNothingChecks(t *testing.T) {
+	root := writePassageProject(t, map[string]string{"en/visit.md": guidePage, "NOTES.md": "# Notes\n\nPlease log in.\n"})
+	block := blockSaying(t, root, "NOTES.md", "Please")
+	p := readPassage(t, root, passage.Request{
+		Ref: passage.At("NOTES.md", block, model.EditionKey{}), Marks: []passage.MarkKind{passage.MarkTerm},
+	})
+	assert.Empty(t, p.Marks)
+	assert.Equal(t, []passage.Unread{{Kind: passage.MarkTerm, Why: passage.UnreadFailed}}, p.Unread)
+}
+
+// A place that changed since somebody recorded it says so: the words are gone,
+// or the block is.
+func TestPassageOfAPlaceThatChanged(t *testing.T) {
+	root := writePassageProject(t, map[string]string{"en/visit.md": guidePage})
+	doc := filepath.Join(root, "en", "visit.md")
+	block := blockSaying(t, root, "en/visit.md", "Open the app")
+	at := passage.Address{Ref: change.Ref{Doc: "en/visit.md", Block: block}, Words: "log in", Occurrence: 2}
+
+	require.NoError(t, os.WriteFile(doc, []byte(strings.Replace(guidePage, "Later you can log in from a phone.", "Later you can use a phone.", 1)), 0o600))
+	p := readPassage(t, root, passage.Request{Ref: at})
+	require.NotNil(t, p.Words)
+	assert.False(t, p.Words.Found)
+	assert.Equal(t, 1, p.Words.Count)
+
+	require.NoError(t, os.WriteFile(doc, []byte("# Accounts\n\nEvery team has an account.\n"), 0o600))
+	_, err := (&App{}).Passage(t.Context(), filepath.Join(root, "kapi.yaml"), passage.Request{Ref: at})
+	var refused *change.Error
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, change.CodeNotFound, refused.Code)
+	assert.Equal(t, "block", refused.Field)
+}

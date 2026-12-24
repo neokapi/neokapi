@@ -631,14 +631,9 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 				}
 				// A bilingual file carries its translations: each is checked
 				// as a translation of the source beside it.
-				carried := false
+				var carried []ProjectCheckTarget
 				if f.err == nil {
-					targetDiags, checkedAny, terr := a.checkCarriedTranslations(ctx, cmd, file, f.blocks, vocab, fileOpts, req.project.checkedLocales(file))
-					if terr != nil {
-						f.err = terr
-					}
-					f.diags = append(f.diags, targetDiags...)
-					carried = checkedAny
+					carried, f.err = a.checkCarriedTranslations(ctx, cmd, file, f.blocks, vocab, fileOpts, req.project.checkedLocales(file))
 				}
 				return checkedFile{opts: fileOpts, blocks: f.blocks, diags: f.diags, err: f.err, read: f.read, execution: fileExecution, carried: carried}
 			}
@@ -692,8 +687,11 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 			checked = append(checked, file)
 			totalBlocks += blockCount
 			diags = append(diags, r.diags...)
+			for _, t := range r.carried {
+				diags = append(diags, t.Findings...)
+			}
 			if req.project != nil {
-				targetDiags, terr := req.project.checkFile(ctx, a, cmd, file, r.blocks, r.diags, vocab, r.opts)
+				targetDiags, terr := req.project.checkFile(ctx, a, cmd, file, r, vocab)
 				if terr != nil {
 					return terr
 				}
@@ -786,11 +784,11 @@ type checkedFile struct {
 	counted                 bool
 	blockCount              int
 	hasContent, hasComments bool
-	// carried reports a file whose own translations were checked
-	// (checkCarriedTranslations). Those checks read the decisions the project
-	// recorded, which the check cache does not key, so the file's
-	// contribution is never cached.
-	carried bool
+	// carried are the translations the file holds itself, each with the
+	// findings on it (checkCarriedTranslations), which diags leaves out. Those
+	// checks read the decisions the project recorded, which the check cache
+	// does not key, so the contribution of a file with any is never cached.
+	carried []ProjectCheckTarget
 }
 
 // shape is how many blocks the file held, and whether any of them is content

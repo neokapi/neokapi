@@ -72,14 +72,17 @@ type ProjectCheckFile struct {
 	Blocks []*model.Block
 	// Findings are the findings on the source.
 	Findings []check.Diagnostic
-	// Targets are the translations the check read, in the order requested.
+	// Targets are the translations the check read: the ones the file holds
+	// itself, then the ones requested, in that order.
 	Targets []ProjectCheckTarget
 }
 
 // ProjectCheckTarget is one translation a project check read.
 type ProjectCheckTarget struct {
 	Locale string
-	Path   string
+	// Path is the translation's file, or the source file for a translation
+	// that file holds itself.
+	Path string
 	// Blocks are the source file's blocks with this translation overlaid.
 	Blocks []*model.Block
 	// Findings are the findings on the translation: placeholder integrity, the
@@ -197,10 +200,11 @@ func (p *projectPass) unreadable(file string, d check.Diagnostic) {
 	p.result.Files = append(p.result.Files, ProjectCheckFile{Path: file, Findings: []check.Diagnostic{d}})
 }
 
-// checkFile records one source file the check read, and checks its
-// translations, returning the findings on them.
-func (p *projectPass) checkFile(ctx context.Context, a *App, cmd Command, file string, blocks []*model.Block, sourceDiags []check.Diagnostic, vocab *checkTerms, opts checkRunOptions) ([]check.Diagnostic, error) {
-	pf := ProjectCheckFile{Path: file, Blocks: blocks, Findings: sourceDiags}
+// checkFile records r, one source file the check read, and checks the
+// translations kept in files of their own, returning the findings on those.
+func (p *projectPass) checkFile(ctx context.Context, a *App, cmd Command, file string, r checkedFile, vocab *checkTerms) ([]check.Diagnostic, error) {
+	opts := r.opts
+	pf := ProjectCheckFile{Path: file, Blocks: r.blocks, Findings: r.diags, Targets: r.carried}
 	var all []check.Diagnostic
 	for _, t := range p.targets[file] {
 		// A target is read through the project root, so one that is a link

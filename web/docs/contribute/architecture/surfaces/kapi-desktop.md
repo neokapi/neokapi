@@ -339,7 +339,14 @@ run, from the checks panel under the menu-bar filter, does not replace it.
 The Overview starts a run itself the first time it opens a tab that has none
 in this session, and **Run on everything** runs it again. The findings count
 opens the checks panel on that run (`LastProjectChecks`). So the count and the
-panel match until the person runs the panel's own checks.
+panel match until a run under a filter that leaves out files or languages.
+
+The panel lists the findings by file and shows the selected one as a
+[passage](/contribute/architecture/surfaces/passages): the text around it in its
+document, with the marks a check records. A finding carries its address and the
+revision of the text the check read. When the text has changed since, or is gone,
+the panel says so. A finding on a comment in code has no place in a document's
+text, so the panel quotes the comment and names its lines.
 
 ### Content and the point map {#content-and-the-point-map}
 

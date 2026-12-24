@@ -755,7 +755,7 @@ func (c *checkCache) cachedFile(ctx context.Context, a *App, file string, opts c
 	deltas := fileOpts.usage.deltas()
 	usage.absorb(deltas)
 	r.opts.usage = usage
-	if !cacheable || !readable || r.carried || r.err != nil || r.governErr != nil || r.execution == nil || !r.execution.warnings.empty() {
+	if !cacheable || !readable || len(r.carried) > 0 || r.err != nil || r.governErr != nil || r.execution == nil || !r.execution.warnings.empty() {
 		return r
 	}
 	content, comments := splitCommentBlocks(r.blocks)

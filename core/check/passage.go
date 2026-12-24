@@ -2,6 +2,7 @@ package check
 
 import (
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 )
 
@@ -35,4 +36,33 @@ func PassageMarks(at change.Ref, findings []Diagnostic) []passage.Mark {
 		out = append(out, m)
 	}
 	return out
+}
+
+// TranslationMarks are the findings on a translation of a block as the marks
+// of a passage. A finding's anchor is over the document's own runs
+// (Finding.Position), so a finding with one sits on those words, and a finding
+// with none sits on the whole translation.
+func TranslationMarks(block string, edition model.EditionKey, findings []Diagnostic) []passage.Mark {
+	out := make([]passage.Mark, 0, len(findings))
+	for _, d := range findings {
+		at := change.Ref{Block: block}
+		if d.Location.Anchor == nil {
+			at.Edition = edition
+		}
+		out = append(out, PassageMarks(at, []Diagnostic{d})...)
+	}
+	return out
+}
+
+// PassageAddress is the place of a finding on one edition of a block: the
+// block, and the words it is about where the finding names some. runs are the
+// edition's runs as the check read them.
+func PassageAddress(at change.Ref, runs []model.Run, d Diagnostic) passage.Address {
+	a := passage.Address{Ref: at}
+	if d.Location.Anchor != nil {
+		if words, n, ok := passage.WordsAt(runs, *d.Location.Anchor); ok {
+			a.Words, a.Occurrence = words, n
+		}
+	}
+	return a
 }
