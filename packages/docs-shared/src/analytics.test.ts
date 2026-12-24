@@ -26,6 +26,7 @@ describe("the documentation sites' analytics", () => {
         advanced_disable_flags: true,
         disable_external_dependency_loading: true,
         capture_heatmaps: false,
+        capture_exceptions: false,
       }),
     );
     expect(posthog.capture.mock.calls).toEqual([["$pageview", undefined]]);

@@ -62,12 +62,13 @@ function initClient(machineID?: string): void {
     disable_session_recording: true,
     disable_surveys: true,
     // Only this code decides what is captured, never a setting of the analytics
-    // project. A setting could otherwise turn on the capture of clicks, with
-    // the text of what was clicked. The library keeps such a setting between
-    // runs, so its scripts and its heatmaps are refused by name too.
+    // project. A setting could otherwise turn on the capture of clicks or
+    // errors, with the text in them. The library keeps such a setting between
+    // runs, so what it could start without asking is refused by name too.
     advanced_disable_flags: true,
     disable_external_dependency_loading: true,
     capture_heatmaps: false,
+    capture_exceptions: false,
     sanitize_properties: (properties) => {
       for (const key of URL_PROPERTIES) {
         if (key in properties) delete properties[key];
