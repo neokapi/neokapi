@@ -473,6 +473,13 @@ A database that doesn't answer takes nobody's access away. The connection stays
 open and ends only after four failed checks in a row, with close code `4503` on a
 WebSocket.
 
+The presence socket of a document, `/api/v1/:ws/:id/collab/:ref?item=…&locale=…`,
+tells the people who have the document open about each other. The server sends
+each person's name and picture from their account, and the block they have
+selected. It reads the selected block from the client, and passes it on when the
+document has that block. It ignores everything else a client sends, and closes
+the socket on a message longer than 64 KiB.
+
 A run's event stream sends a comment frame every 15 seconds while a stage works
 in silence, which is well inside the 60 seconds any connection may sit idle
 between a client and this server. The comment contains no id and no data, so it
