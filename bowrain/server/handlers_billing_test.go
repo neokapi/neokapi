@@ -506,6 +506,8 @@ func TestHandleGetInvoices_NilStripe(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/billing/invoices", nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
+	c.Set("workspace_role", platauth.RoleOwner)
+	setCallerPermissions(c, platauth.PermAll)
 
 	err := s.HandleGetInvoices(c)
 	require.NoError(t, err)

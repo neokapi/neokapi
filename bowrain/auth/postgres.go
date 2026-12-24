@@ -1089,7 +1089,8 @@ func (s *PostgresAuthStore) projectGrants(ctx context.Context, userID, projectID
 		 FROM group_role_bindings grb
 		 JOIN group_members gm ON gm.group_id = grb.group_id
 		 JOIN role_templates rt ON rt.workspace_id = grb.workspace_id AND rt.id = grb.role_id
-		 WHERE gm.user_id = $1`+boundTo, args...)
+		 WHERE gm.user_id = $1`+boundTo+`
+		 ORDER BY 1 DESC, 2`, args...) // the membership first, then the bindings by id
 	if err != nil {
 		return nil, err
 	}
@@ -1166,7 +1167,6 @@ func (u *grantUnion) grant() platauth.ProjectGrant {
 	if u.err != nil {
 		return platauth.ProjectGrant{Err: u.err}
 	}
-	slices.Sort(u.languages)
 	g := &platauth.ResolvedPermission{Permissions: u.perms, Languages: u.languages, Coordinates: u.reach}
 	if u.allLanguages {
 		g.Languages = nil

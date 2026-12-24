@@ -465,7 +465,7 @@ func TestContextScanCheckDraft(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}})
-
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, s.HandleCheckVoiceDraft(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
@@ -485,6 +485,7 @@ func TestContextScanCheckDraft(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	rec = httptest.NewRecorder()
 	c = e.NewContext(r, rec)
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, s.HandleCheckVoiceDraft(c))
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
@@ -496,6 +497,7 @@ func TestContextScanCheckDraft(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		rec = httptest.NewRecorder()
 		c = e.NewContext(r, rec)
+		setCallerPermissions(c, platauth.PermViewContent)
 		require.NoError(t, s.HandleCheckVoiceDraft(c))
 		assert.Equal(t, http.StatusBadRequest, rec.Code, invalid)
 	}

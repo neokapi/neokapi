@@ -1372,7 +1372,6 @@ func (s *Server) HandleDeleteMemoryEntry(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	ctx := c.Request().Context()
 	base := c.QueryParam("base_revision")
 	if base == "" {
 		return refuseUnversioned(c, "content-memory entries")
@@ -1384,7 +1383,7 @@ func (s *Server) HandleDeleteMemoryEntry(c *echo.Context) error {
 	if _, err := s.changeableMemoryEntry(c, tm, eid); err != nil {
 		return err
 	}
-	ctx = c.Request().Context()
+	ctx := c.Request().Context()
 	switch err := editable.DeleteAt(ctx, eid, base); {
 	case errors.Is(err, bmemory.ErrEntryNotFound):
 		return refuseGone(c, "content-memory entry")

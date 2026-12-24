@@ -12,6 +12,7 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -121,6 +122,26 @@ func TestJob_JudgesTheJobsProject(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, do(t, srv, http.MethodGet, hidden, viewerJWT, ""))
 	assert.Equal(t, http.StatusOK, do(t, srv, http.MethodGet, hidden, ownerJWT, ""))
 	assert.Equal(t, http.StatusForbidden, do(t, srv, http.MethodDelete, seen, viewerJWT, ""))
+
+	// A token bound to one project reads and stops the jobs of that project, as
+	// far as its scope goes, and finds no other.
+	token := func(scope string) string {
+		owner, err := srv.AuthStore.GetUserByEmail(ctx, "pm-admin@example.com")
+		require.NoError(t, err)
+		tok, _, err := srv.Services.Auth.CreateAPIToken(ctx, service.APITokenSpec{
+			UserID: owner.ID, WorkspaceID: wsID, Name: scope, ScopesJSON: `["project:` + pid + `:` + scope + `"]`,
+		})
+		require.NoError(t, err)
+		jwt, err := platauth.GenerateExchangedToken(owner, tok, srv.Config.JWTSecret, time.Hour)
+		require.NoError(t, err)
+		return jwt
+	}
+	reads, translates := token("read"), token("translate")
+	assert.Equal(t, http.StatusOK, do(t, srv, http.MethodGet, seen, reads, ""))
+	assert.Equal(t, http.StatusForbidden, do(t, srv, http.MethodDelete, seen, reads, ""))
+	assert.Equal(t, http.StatusNotFound, do(t, srv, http.MethodGet, hidden, reads, ""))
+	assert.Equal(t, http.StatusNotFound, do(t, srv, http.MethodDelete, hidden, translates, ""))
+	assert.Equal(t, http.StatusNoContent, do(t, srv, http.MethodDelete, seen, translates, ""))
 	assert.Equal(t, http.StatusNoContent, do(t, srv, http.MethodDelete, seen, ownerJWT, ""))
 }
 

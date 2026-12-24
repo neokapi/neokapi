@@ -37,7 +37,7 @@ func olderPromptCall(t *testing.T, s *Server, method, projectID string, perms pl
 
 func olderPromptOf(t *testing.T, s *Server, projectID string) OlderPromptView {
 	t.Helper()
-	rec, err := olderPromptCall(t, s, http.MethodGet, projectID, platauth.PermTranslate, s.HandleGetOlderPrompt)
+	rec, err := olderPromptCall(t, s, http.MethodGet, projectID, platauth.PermViewContent|platauth.PermTranslate, s.HandleGetOlderPrompt)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var v OlderPromptView
