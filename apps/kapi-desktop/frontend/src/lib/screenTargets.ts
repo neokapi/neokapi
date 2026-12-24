@@ -26,6 +26,12 @@ export function readerTargetOf(view: string): { path: string; blockID?: string }
   }
 }
 
+/**
+ * Opens the Reader on a file, at a block when one is named. `back` is the view
+ * its way back leads to.
+ */
+export type OpenReader = (path: string, blockID?: string, back?: string) => void;
+
 /** The view a target opens in a project tab. */
 export function desktopView(target: ScreenTarget): string {
   switch (target.kind) {

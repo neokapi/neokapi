@@ -3,6 +3,7 @@
 
 export * from "./fernwell";
 export * from "./overviewSummary";
+export * from "./passages";
 export * from "./readerFile";
 export * from "./rulesDecide";
 export * from "./keptRules";

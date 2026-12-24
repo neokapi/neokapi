@@ -107,6 +107,8 @@ Open **Review**, then **Suggestions**, to see the questions about one project.
 | Part | What it shows |
 | --- | --- |
 | Open questions | One row per suggestion waiting for a decision, beside the question about the selected one. |
+| **What becomes a finding** | The sentences a check would report once you keep the selected option, one at a time, each in its place on the page. **Open the document** opens the page in the Reader. |
+| **Where it was seen** | The sentence the suggestion came from, where keeping it turns nothing into a finding. |
 | **Assigned to** | The member a question is assigned to, or a dash. The picker in the question lists the workspace's members and **Nobody**. |
 | **Assigned to me** | Shows only the questions assigned to you. |
 | **Keep**, **Not a rule**, **Later** | The answers. **Keep** and **Not a rule** record the decision as you, in the project's context. **Later** records nothing and keeps the assignee. |

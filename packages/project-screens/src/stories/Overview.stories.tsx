@@ -13,6 +13,7 @@ import {
   MAP_SUGGESTED_ONLY,
   READER_WITH_FIXES,
   DECIDE_VIEW,
+  readKapiMart,
 } from "./fixtures";
 
 /**
@@ -86,6 +87,7 @@ const READ_ONLY: ProjectScreensPort = {
   overviewSummary: async () => MAP_PENDING,
   readerFile: async () => READER_WITH_FIXES,
   decideView: async () => DECIDE_VIEW,
+  passage: readKapiMart,
 };
 
 /** A read-only preview: drawn through a port with no actions, opening only the Reader. */

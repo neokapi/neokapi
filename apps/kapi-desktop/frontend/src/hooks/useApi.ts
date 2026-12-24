@@ -45,6 +45,7 @@ import type {
   VenuePreviewAnswer,
   VenuePreviewPart,
   RuleAnswer,
+  RuleConsequence,
   RuleDecideResult,
   ConvergenceReport,
   ConvergePlan,
@@ -596,7 +597,7 @@ export const api = {
     call<RuleDecideResult>("DecideRule", tabID, id, answer, form),
   /** What keeping a name with a form the person typed does. */
   rulesDecideConsequence: (tabID: string, id: string, form: string) =>
-    call<string>("RulesDecideConsequence", tabID, id, form),
+    call<RuleConsequence>("RulesDecideConsequence", tabID, id, form),
   /** The atlas of the tab's project: rules, terms and content on their axes, over time. */
   projectContextAtlas: (tabID: string) => call<AtlasData>("ProjectContextAtlas", tabID),
   /** Record that the person looked now; returns the marker it replaced. */

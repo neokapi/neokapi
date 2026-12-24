@@ -30,6 +30,7 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { api } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
 import { writeClipboardText } from "../lib/clipboard";
+import type { OpenReader } from "../lib/screenTargets";
 import { AssistantPanel } from "./AssistantPanel";
 import { AssistantsPage } from "./AssistantsPage";
 import { ContextAtlasView } from "./ContextAtlasView";
@@ -87,6 +88,8 @@ export interface ContextHubProps {
   contextOnly?: boolean;
   /** Go to another view of the project: "map", … */
   onNavigate?: (view: string) => void;
+  /** Open a document in the Reader. */
+  onOpenReader?: OpenReader;
   /**
    * Which sections the hub offers. "context" is the rail's Context page;
    * "connect" is the assistants, their sessions and sharing, which Project
@@ -179,6 +182,7 @@ export function ContextHub({
   hasTargetLanguages,
   contextOnly,
   onNavigate,
+  onOpenReader,
   group = contextOnly ? "all" : "context",
 }: ContextHubProps) {
   const [active, setActive] = useState<ContextSection>(section ?? (pin ? "explorer" : "rules"));
@@ -270,10 +274,7 @@ export function ContextHub({
           <DecidePage
             tabID={tabID}
             defaultSelected={decideRow}
-            onOpenFile={(path) => {
-              setUnitPin({ path });
-              setActive("explorer");
-            }}
+            onOpenReader={onOpenReader}
             onOpenOverview={onNavigate ? () => onNavigate("map") : undefined}
           />
         )}

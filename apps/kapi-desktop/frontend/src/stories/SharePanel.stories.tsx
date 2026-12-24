@@ -5,6 +5,7 @@ import {
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
+  readKapiMart,
 } from "@neokapi/project-screens/fixtures";
 import {
   VENUE_NEVER_SYNCED_VIEW,
@@ -43,6 +44,7 @@ const meta: Meta<typeof SharePanel> = {
       readerFile: async () => READER_WITH_FIXES,
       decideView: async () => DECIDE_VIEW,
       keptRules: async () => KEPT_RULES,
+      passage: readKapiMart,
     },
   },
   decorators: [BothThemes],

@@ -199,12 +199,13 @@ export function ViewSwitch({
     [navigate],
   );
 
-  // The Reader opens on one file from the Overview's Files rows and from a finding
-  // on the Checks page, and its back button returns to the page it came from.
+  // The Reader opens on one file from the Overview's Files rows, from a finding on
+  // the Checks page and from a question on Decide, and its back button returns
+  // to where it came from.
   const [readerBack, setReaderBack] = useState<string>("map");
   const handleOpenReader = useCallback(
-    (path: string, blockID?: string) => {
-      setReaderBack(effectiveView.split(":")[0] === "checks" ? "checks" : "map");
+    (path: string, blockID?: string, back?: string) => {
+      setReaderBack(back ?? (effectiveView.split(":")[0] === "checks" ? "checks" : "map"));
       navigate(readerView(path, blockID));
     },
     [effectiveView, navigate],
@@ -488,7 +489,13 @@ export function ViewSwitch({
             path={target.path}
             focusBlockID={target.blockID}
             onBack={() => navigate(readerBack)}
-            backLabel={readerBack === "checks" ? t("Back to checks") : t("Back to the Overview")}
+            backLabel={
+              readerBack === "checks"
+                ? t("Back to checks")
+                : contextSectionOf(readerBack) === "rules"
+                  ? t("Back to Decide")
+                  : t("Back to the Overview")
+            }
             onNavigate={navigate}
           />
         );
@@ -560,6 +567,7 @@ export function ViewSwitch({
             hasTargetLanguages={languages}
             contextOnly={activeTab.info.context_only}
             onNavigate={navigate}
+            onOpenReader={handleOpenReader}
           />
         );
 

@@ -35,6 +35,9 @@ const (
 	outSuggested matrixOutcome = "suggested"
 	// outAdmitted: the write took effect.
 	outAdmitted matrixOutcome = "admitted"
+	// outAnswered: an entry point that only reads gave its answer. That it
+	// left the logs as they were is the driver's to show.
+	outAnswered matrixOutcome = "answered"
 )
 
 // principalKind is who makes a write.
@@ -173,6 +176,9 @@ type matrixEntry struct {
 	Govern platauth.Permission
 	// Refuses reports a write the entry point refuses to every principal.
 	Refuses bool
+	// Reads reports an entry point that records nothing: Submit is what a
+	// principal needs to be answered at the reach.
+	Reads bool
 	// Pushed reports that the client builds the log objects itself, so the
 	// forged principals apply.
 	Pushed bool
@@ -307,6 +313,12 @@ func expectedOutcome(e matrixEntry, c matrixCell) matrixOutcome {
 	}
 	if e.Unjudged {
 		return outSuggested
+	}
+	if e.Reads {
+		if perm, _ := effectivePermission(p, c.Reach); perm.Has(e.Submit) {
+			return outAnswered
+		}
+		return outRefused
 	}
 	switch {
 	case e.OwnersWork && (p == pNarrowed || p == pTool):

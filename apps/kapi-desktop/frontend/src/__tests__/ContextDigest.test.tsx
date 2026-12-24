@@ -199,8 +199,12 @@ describe("a suggestion", () => {
       (d) => d.textContent,
     );
     expect(facts).toEqual(["Suggested by", "When", "Theme", "Collection", "Scope"]);
-    expect(slot("digest-facts")).toHaveTextContent("claude-code");
-    expect(slot("digest-facts")).toHaveTextContent("kapimart-sample-claude-code");
+    // The assistant's name is shown, and the session it wrote in is the name's tooltip.
+    expect(within(slot("digest-facts")!).getByText("claude-code")).toHaveAttribute(
+      "title",
+      "Session kapimart-sample-claude-code",
+    );
+    expect(slot("digest-facts")).not.toHaveTextContent("kapimart-sample");
     expect(slot("digest-facts")).toHaveTextContent("Names and spellings");
     expect(slot("digest-facts")).toHaveTextContent("Website");
   });

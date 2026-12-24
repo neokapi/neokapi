@@ -58,6 +58,8 @@ type DecideParityItem struct {
 	Name       string   `json:"name"`
 	Collection string   `json:"collection"`
 	Blocks     []string `json:"blocks"`
+	// Names are the names the format gives the blocks.
+	Names []string `json:"names"`
 }
 
 func TestDecideParity(t *testing.T) {
@@ -111,6 +113,7 @@ func TestDecideParity(t *testing.T) {
 			i = len(pushed.Items) - 1
 		}
 		pushed.Items[i].Blocks = append(pushed.Items[i].Blocks, b.Text)
+		pushed.Items[i].Names = append(pushed.Items[i].Names, b.Name)
 	}
 
 	golden(t, filepath.Join(decideParityDir, "decide-view.json"), out)
