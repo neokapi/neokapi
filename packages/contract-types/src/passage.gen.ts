@@ -50,9 +50,11 @@ export const PASSAGE_EXTENTS: readonly PassageExtent[] = ["container", "document
  *
  * - `repository`: the text is a file, and a push or a sync brings it.
  * - `connector`: the text is in another system that a connector reads.
+ * - `unread`: the holder could not read who owns the text. It takes no edit of
+ *   it until it can.
  */
-export type PassageOwnerKind = "repository" | "connector";
-export const PASSAGE_OWNER_KINDS: readonly PassageOwnerKind[] = ["repository", "connector"];
+export type PassageOwnerKind = "repository" | "connector" | "unread";
+export const PASSAGE_OWNER_KINDS: readonly PassageOwnerKind[] = ["repository", "connector", "unread"];
 
 /**
  * ContainerKind says what a passage's units are a stretch of.

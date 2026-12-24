@@ -66,7 +66,11 @@ func (s *Server) HandleGetEditorProject(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
-	s.annotateProjectOrigin(ctx, wsID, info)
+	projectSourced, err := s.projectHasSourceConnector(ctx, wsID, pid)
+	if err != nil {
+		return ownerUnavailable(c, err)
+	}
+	annotateProjectOrigin(info, projectSourced)
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -118,6 +122,11 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		if !allowed {
 			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "personal workspaces cannot expose projects publicly"})
 		}
+	}
+	// Read before anything is written, so that a failed read changes nothing.
+	projectSourced, err := s.projectHasSourceConnector(ctx, wsID, pid)
+	if err != nil {
+		return ownerUnavailable(c, err)
 	}
 	if err := s.refuseRecipeOwnedProperties(ctx, pid, wsID, req.Properties); err != nil {
 		return s.recipeOwnedError(c, err)
@@ -203,7 +212,7 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, projectSourced)
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -388,7 +397,10 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 	// upload would be overwritten on the next sync. A source connector makes the
 	// whole project read-only; otherwise a project-level upload lands in the
 	// default collection, so gate on that collection's origin.
-	defColl, _ := s.ContentStore.GetDefaultCollection(ctx, pid)
+	defColl, err := s.ContentStore.GetDefaultCollection(ctx, pid)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return ownerUnavailable(c, err)
+	}
 	if refused, rerr := s.guardSourceMutation(c, pid, defColl); refused {
 		return rerr
 	}
@@ -412,7 +424,7 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	s.shipInputsChanged(c.Request().Context(), wsID, pid, streamParam(c))
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -435,7 +447,10 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 	// synced file here only reappears on the next sync. Gate on the item's own
 	// collection (covers a connector-backed collection) plus the project-level
 	// source-connector signal.
-	itemColl := s.collectionForItem(ctx, pid, stream, fname)
+	itemColl, err := s.collectionForItem(ctx, pid, stream, fname)
+	if err != nil {
+		return ownerUnavailable(c, err)
+	}
 	if refused, rerr := s.guardSourceMutation(c, pid, itemColl); refused {
 		return rerr
 	}
@@ -450,7 +465,7 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	s.shipInputsChanged(c.Request().Context(), wsID, pid, streamParam(c))
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -1009,7 +1024,10 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	var total int
 	if stream != "" && stream != "main" && s.ContentStore != nil {
 		pid := c.QueryParam("project_id")
-		chain := buildStreamChain(ctx, s.ContentStore, pid, stream)
+		chain, cerr := buildStreamChain(ctx, s.ContentStore, pid, stream)
+		if cerr != nil {
+			return streamUnavailable(c, cerr)
+		}
 		entries, total, err = tm.SearchEntriesForStream(ctx, memory.SearchParams{
 			Query:         query,
 			AnyLocale:     sourceLocale,

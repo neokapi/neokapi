@@ -99,8 +99,9 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
 - **The document**: its name, title, format, language and collection. When its
   own edition is written elsewhere, the `owner` says where: a `repository` or a
   `connector`, and its name where the holder knows one. The holder then takes no
-  edit of that edition, and a surface offers none. Translations stay open to
-  edits.
+  edit of that edition, and a surface offers none. An owner of kind `unread`
+  says that the holder could not read who owns the text. It takes no edit until
+  it can. Translations stay open to edits.
 - **The container**: its kind (component, section, window or document), its
   title, and whether it goes on past the units on either side.
 - **The units**, one per block, in reading order. A unit has its address, its

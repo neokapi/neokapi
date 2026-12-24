@@ -2,8 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -85,10 +86,11 @@ func collectionConnected(coll *store.Collection) bool {
 // It reads the workspace-scoped connector list when a workspace is known
 // (cheaper, no cross-tenant scan) and falls back to the cross-workspace list
 // otherwise; project ids are globally unique, so the project_id filter is safe
-// either way.
-func (s *Server) projectSourceConnector(ctx context.Context, workspaceID, projectID string) (bstore.ConnectorConfig, bool) {
+// either way. An error says that the connectors could not be read, which is no
+// answer.
+func (s *Server) projectSourceConnector(ctx context.Context, workspaceID, projectID string) (bstore.ConnectorConfig, bool, error) {
 	if s.ConnectorConfigStore == nil || projectID == "" {
-		return bstore.ConnectorConfig{}, false
+		return bstore.ConnectorConfig{}, false, nil
 	}
 	var (
 		configs []bstore.ConnectorConfig
@@ -100,16 +102,14 @@ func (s *Server) projectSourceConnector(ctx context.Context, workspaceID, projec
 		configs, err = s.ConnectorConfigStore.ListAll(ctx)
 	}
 	if err != nil {
-		slog.WarnContext(ctx, "project origin: connector config lookup failed",
-			"project", projectID, "workspace", workspaceID, "error", err)
-		return bstore.ConnectorConfig{}, false
+		return bstore.ConnectorConfig{}, false, fmt.Errorf("read the connectors of project %s: %w", projectID, err)
 	}
 	for _, cfg := range configs {
 		if sourceConnectorTypes[cfg.Type] && cfg.Config["project_id"] == projectID {
-			return cfg, true
+			return cfg, true, nil
 		}
 	}
-	return bstore.ConnectorConfig{}, false
+	return bstore.ConnectorConfig{}, false, nil
 }
 
 // syncedSource is what owns a source that Bowrain takes no edit of.
@@ -122,15 +122,20 @@ type syncedSource struct {
 
 // sourceSyncedFrom reports what owns the source of an item in coll, and nil
 // when Bowrain does and takes edits of it. Every rule about who may change a
-// source asks here.
-func (s *Server) sourceSyncedFrom(ctx context.Context, workspaceID, projectID string, coll *store.Collection) *syncedSource {
-	if conn, ok := s.projectSourceConnector(ctx, workspaceID, projectID); ok {
-		return &syncedSource{connector: &conn, coll: coll}
+// source asks here. An error says that the owner could not be read, and no edit
+// is taken until it can.
+func (s *Server) sourceSyncedFrom(ctx context.Context, workspaceID, projectID string, coll *store.Collection) (*syncedSource, error) {
+	conn, ok, err := s.projectSourceConnector(ctx, workspaceID, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		return &syncedSource{connector: &conn, coll: coll}, nil
 	}
 	if collectionConnected(coll) {
-		return &syncedSource{coll: coll}
+		return &syncedSource{coll: coll}, nil
 	}
-	return nil
+	return nil, nil
 }
 
 // owner names the owner as a passage does.
@@ -161,22 +166,21 @@ func (o *syncedSource) message() string {
 
 // projectHasSourceConnector reports whether the project is bound to at least one
 // source connector (signal #1).
-func (s *Server) projectHasSourceConnector(ctx context.Context, workspaceID, projectID string) bool {
-	_, ok := s.projectSourceConnector(ctx, workspaceID, projectID)
-	return ok
+func (s *Server) projectHasSourceConnector(ctx context.Context, workspaceID, projectID string) (bool, error) {
+	_, ok, err := s.projectSourceConnector(ctx, workspaceID, projectID)
+	return ok, err
 }
 
 // annotateProjectOrigin fills the project-type rollup and the per-collection
 // origin/editable fields on a project-detail response. Each collection response
 // already carries its own origin (collectionToResponse); this applies the
 // project-level source-connector override (which forces every collection to
-// Connected) and derives the project type + project editability.
-func (s *Server) annotateProjectOrigin(ctx context.Context, workspaceID string, info *ProjectInfoResponse) {
+// Connected) and derives the project type + project editability. projectSourced
+// is projectHasSourceConnector's answer.
+func annotateProjectOrigin(info *ProjectInfoResponse, projectSourced bool) {
 	if info == nil {
 		return
 	}
-	projectSourced := s.projectHasSourceConnector(ctx, workspaceID, info.ID)
-
 	anyConnected, anyManaged := false, false
 	for i := range info.Collections {
 		if projectSourced {
@@ -210,16 +214,19 @@ func (s *Server) annotateProjectOrigin(ctx context.Context, workspaceID string, 
 // gated. Review/approve, target edits and configuration are never routed
 // through here.
 //
-// refused reports that the request has been answered with a 409 and the caller
-// must return immediately. The refusal cannot be carried by err alone: writing
-// the response is what c.JSON reports on, and it returns nil when the write
-// succeeds. A caller keyed on err would refuse in the response and mutate
-// anyway.
+// refused reports that the request has been answered and the caller must return
+// immediately: with a 409, or with a 503 when the owner could not be read. The
+// refusal cannot be carried by err alone: writing the response is what c.JSON
+// reports on, and it returns nil when the write succeeds. A caller keyed on err
+// would refuse in the response and mutate anyway.
 func (s *Server) guardSourceMutation(c *echo.Context, projectID string, coll *store.Collection) (refused bool, err error) {
 	ctx := c.Request().Context()
 	workspaceID, _ := c.Get("workspace_id").(string)
 
-	synced := s.sourceSyncedFrom(ctx, workspaceID, projectID, coll)
+	synced, err := s.sourceSyncedFrom(ctx, workspaceID, projectID, coll)
+	if err != nil {
+		return true, ownerUnavailable(c, err)
+	}
 	if synced == nil {
 		return false, nil
 	}
@@ -243,27 +250,29 @@ func connectorLabel(cfg bstore.ConnectorConfig) string {
 }
 
 // collectionForItem resolves the collection an item belongs to, so an item-level
-// mutation can be gated on that collection's origin. Returns nil when the item
-// or its collection cannot be resolved (the caller still applies the project-
-// level source-connector gate).
-func (s *Server) collectionForItem(ctx context.Context, projectID, stream, itemName string) *store.Collection {
+// mutation can be gated on that collection's origin. It is nil for an item the
+// stream does not hold and for one in no collection (the caller still applies
+// the project-level source-connector gate). An error says that the item or its
+// collection could not be read.
+func (s *Server) collectionForItem(ctx context.Context, projectID, stream, itemName string) (*store.Collection, error) {
 	if s.ContentStore == nil {
-		return nil
+		return nil, nil
 	}
-	items, err := s.ContentStore.ListItems(ctx, projectID, stream)
+	item, err := s.ContentStore.GetItem(ctx, projectID, stream, itemName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("read item %s: %w", itemName, err)
 	}
-	for _, it := range items {
-		if it.Name == itemName && it.CollectionID != "" {
-			coll, err := s.collectionOf(ctx, projectID, it)
-			if err == nil {
-				return coll
-			}
-			return nil
-		}
+	coll, err := s.collectionOf(ctx, projectID, item)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	return nil
+	if err != nil {
+		return nil, fmt.Errorf("read the collection of item %s: %w", itemName, err)
+	}
+	return coll, nil
 }
 
 // collectionOf reads the collection an item is in, nil for an item in none.

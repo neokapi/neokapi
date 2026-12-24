@@ -126,7 +126,9 @@ A translation is `stale` when the revision it was derived from is not the one it
 source has now. An approval of the same wording at the source's present revision
 overrides that, and a translation with no derivation is judged by its decision
 alone. In a checkout the change service reads the same from the block history and
-the decision ledger (`change.DocumentStates`). `sourceSyncedFrom` finds the `owner`. The policies that refuse an edit or a
+the decision ledger (`change.DocumentStates`).
+
+`sourceSyncedFrom` finds the `owner`. The policies that refuse an edit or a
 suggestion of a source ask it too.
 
 Each marker then sends one query for all the units:

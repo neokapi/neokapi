@@ -555,7 +555,8 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 | --- | --- | --- |
 | `client_too_old` | 426 | the route belongs to a retired protocol; the body names `minimum_version` and `install` |
 | `governance_moved` | 409 | a compare-and-swap failed; the body contains `component` |
-| `stream_lookup_failed` | 503 | the server could not read the stream of a push; the push can be sent again |
+| `stream_lookup_failed` | 503 | the server could not read the stream the request turns on; the request can be sent again |
+| `source_owner_lookup_failed` | 503 | the server could not read who owns the project's source, so it takes no change of it; the request can be sent again |
 | `ai_unavailable` | 503 | the AI provider is down; `Retry-After` gives the time to retry |
 | `authorization_pending`, `slow_down`, `expired_token` | 4xx | device-grant polling, as defined in RFC 8628 |
 | the context object codes | as listed | see [Context objects](#context-objects) |

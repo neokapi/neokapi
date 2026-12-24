@@ -64,7 +64,8 @@ func (s *Server) subscribeShipGatesOnPush() {
 // Only project-wide language scopes are announced. A store that keeps no failure
 // record cannot tell a change from a repeat, and announces nothing. A result that
 // cannot be recorded is logged and its event is skipped, so a write never fails
-// over an announcement.
+// over an announcement. Neither does it when the stream cannot be read: nothing is
+// announced or recorded, and the next derivation announces what is still news.
 func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, stream string, stats *store.TranslationDashboardStats) {
 	if proj == nil || stats == nil {
 		return
@@ -73,7 +74,13 @@ func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, str
 	// An overlay shows its ship states where it came from, such as a pull
 	// request's check (#4487): no quality.gate event, so no notification,
 	// automation or feed entry, and no failure record to clear later.
-	if st := s.overlayRow(ctx, proj.ID, stream); st != nil {
+	st, err := s.overlayRow(ctx, proj.ID, stream)
+	if err != nil {
+		slog.WarnContext(ctx, "ship gate: the stream could not be read, so its gates are not announced",
+			"project", proj.ID, "stream", stream, "error", err)
+		return
+	}
+	if st != nil {
 		s.reportOverlay(ctx, proj, st, stats)
 		return
 	}
@@ -141,8 +148,15 @@ func (s *Server) announceShipGatesForProject(ctx context.Context, projectID, str
 	}
 	// Gates are announced only with a bus and a failure record; an overlay's
 	// state is reported to its origin without either.
-	if _, ok := store.ShipGateFailures(s.ContentStore); (!ok || s.EventBus == nil) && s.overlayRow(ctx, projectID, runStream(stream)) == nil {
-		return
+	if _, ok := store.ShipGateFailures(s.ContentStore); !ok || s.EventBus == nil {
+		st, err := s.overlayRow(ctx, projectID, runStream(stream))
+		if err != nil {
+			slog.WarnContext(ctx, "ship gate: the stream could not be read, so its state is not reported",
+				"project", projectID, "stream", stream, "error", err)
+		}
+		if st == nil {
+			return
+		}
 	}
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil || proj == nil {

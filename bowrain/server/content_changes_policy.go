@@ -278,14 +278,22 @@ func (p *streamPolicy) mayChangeNote(op change.Op) *change.Error {
 }
 
 // sourceSynced refuses a source edit to an item a connector syncs: the source
-// is edited at the connector and comes back with the next sync.
+// is edited at the connector and comes back with the next sync. It refuses the
+// edit for now when it cannot read whether one does.
 func (p *streamPolicy) sourceSynced(item string) *change.Error {
 	if err, ok := p.synced[item]; ok {
 		return err
 	}
-	coll := p.s.collectionForItem(p.ctx, p.proj.ID, p.stream, item)
+	coll, err := p.s.collectionForItem(p.ctx, p.proj.ID, p.stream, item)
+	if err != nil {
+		return p.ownerUnread(item, err)
+	}
+	synced, err := p.s.sourceSyncedFrom(p.ctx, p.wsID, p.proj.ID, coll)
+	if err != nil {
+		return p.ownerUnread(item, err)
+	}
 	var refusal *change.Error
-	if synced := p.s.sourceSyncedFrom(p.ctx, p.wsID, p.proj.ID, coll); synced != nil {
+	if synced != nil {
 		refusal = &change.Error{Code: change.CodeNotPermitted, Message: synced.message()}
 	}
 	if p.synced == nil {
@@ -293,6 +301,15 @@ func (p *streamPolicy) sourceSynced(item string) *change.Error {
 	}
 	p.synced[item] = refusal
 	return refusal
+}
+
+// ownerUnread refuses a source edit because it could not be read who owns the
+// source. The code tells the sender to try again.
+func (p *streamPolicy) ownerUnread(item string, err error) *change.Error {
+	slog.ErrorContext(p.ctx, "change set: who owns an item's source could not be read",
+		"project", p.proj.ID, "stream", p.stream, "item", item, "error", err)
+	return &change.Error{Code: change.CodeUnreachable,
+		Message: "whether a connector syncs this document could not be read; try again"}
 }
 
 // notPermittedTo is a refusal naming who tried what, and why not.

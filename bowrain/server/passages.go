@@ -82,7 +82,14 @@ func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage
 			doc.Collection = p.collection.Name
 		}
 	}
-	p.owner = p.s.sourceSyncedFrom(ctx, p.proj.WorkspaceID, p.proj.ID, p.collection).owner()
+	synced, err := p.s.sourceSyncedFrom(ctx, p.proj.WorkspaceID, p.proj.ID, p.collection)
+	if err != nil {
+		slog.WarnContext(ctx, "passage: who owns the document's source could not be read",
+			"project", p.proj.ID, "item", item.Name, "error", err)
+		p.owner = &passage.Owner{Kind: passage.OwnerUnread}
+	} else {
+		p.owner = synced.owner()
+	}
 	doc.Owner = p.owner
 	if !p.anyEdition && !p.writes(q.Edition) {
 		return nil, passage.NoEdition(item.Name, q.Edition, editionsOf(p.proj))

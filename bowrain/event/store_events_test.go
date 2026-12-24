@@ -1,6 +1,8 @@
 package event
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -244,4 +246,81 @@ func TestEventEmittingStoreVersion(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	assert.Equal(t, "v1", received.Data["label"])
+}
+
+// streamStoreUnread is a content store whose streams, or whose position in the
+// change log, cannot be read while the matching flag is set.
+type streamStoreUnread struct {
+	*bstore.PostgresStore
+	stream, cursor bool
+}
+
+func (s *streamStoreUnread) GetStream(ctx context.Context, projectID, name string) (*store.Stream, error) {
+	if s.stream {
+		return nil, errors.New("connection refused")
+	}
+	return s.PostgresStore.GetStream(ctx, projectID, name)
+}
+
+func (s *streamStoreUnread) LatestCursor(ctx context.Context, projectID, stream string) (int64, error) {
+	if s.cursor {
+		return 0, errors.New("connection refused")
+	}
+	return s.PostgresStore.LatestCursor(ctx, projectID, stream)
+}
+
+// A merge is announced and tagged with the stream it went into. When that
+// cannot be read nothing is merged. A merge whose position cannot be read
+// stands, and gets no tag that names a wrong one.
+func TestEventEmittingStoreMerge_NamesTheParentItRead(t *testing.T) {
+	inner, err := bstore.NewPostgresStoreFromDB(pgtest.NewTestDB(t))
+	require.NoError(t, err)
+	cs := &streamStoreUnread{PostgresStore: inner}
+	bus := NewChannelEventBus()
+	t.Cleanup(func() { bus.Close() })
+	es := NewEventEmittingStore(cs, bus)
+	merged := make(chan platev.Event, 4)
+	bus.Subscribe(platev.EventStreamMerged, func(ev platev.Event) { merged <- ev })
+
+	ctx := t.Context()
+	p := &store.Project{Name: "Merge", DefaultSourceLanguage: model.LocaleEnglish}
+	require.NoError(t, es.CreateProject(ctx, p))
+	require.NoError(t, es.StoreBlocks(ctx, p.ID, "", []*model.Block{model.NewBlock("b1", "Hello")}))
+	branch := func(name, parent string) {
+		require.NoError(t, es.CreateStream(ctx, &store.Stream{ProjectID: p.ID, Name: name, Parent: parent}))
+	}
+	branch("release", "main")
+	branch("fix", "release")
+	require.NoError(t, es.StoreBlocks(ctx, p.ID, "fix", []*model.Block{model.NewBlock("b2", "Goodbye")}))
+
+	cs.stream = true
+	_, err = es.MergeStream(ctx, p.ID, "fix", store.MergeOptions{})
+	require.Error(t, err)
+	cs.stream = false
+	n, err := cs.CountBlocks(ctx, store.BlockQuery{ProjectID: p.ID, Stream: "release"})
+	require.NoError(t, err)
+	assert.Equal(t, 1, n.Total, "nothing was merged")
+
+	_, err = es.MergeStream(ctx, p.ID, "fix", store.MergeOptions{})
+	require.NoError(t, err)
+	select {
+	case ev := <-merged:
+		assert.Equal(t, "fix", ev.Data["stream"])
+		assert.Equal(t, "release", ev.Data["parent"])
+	case <-time.After(10 * time.Second):
+		t.Fatal("the merge was not announced")
+	}
+	tags, err := cs.ListProjectTags(ctx, p.ID, store.TagKindMerge)
+	require.NoError(t, err)
+	require.Len(t, tags, 1)
+	assert.Equal(t, "release", tags[0].Metadata["target_stream"])
+
+	branch("later", "main")
+	require.NoError(t, es.StoreBlocks(ctx, p.ID, "later", []*model.Block{model.NewBlock("b3", "Again")}))
+	cs.cursor = true
+	_, err = es.MergeStream(ctx, p.ID, "later", store.MergeOptions{})
+	require.NoError(t, err)
+	tags, err = cs.ListProjectTags(ctx, p.ID, store.TagKindMerge)
+	require.NoError(t, err)
+	assert.Len(t, tags, 1)
 }

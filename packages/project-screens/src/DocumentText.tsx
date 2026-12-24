@@ -297,9 +297,14 @@ function Outdated({ count }: { count: number }) {
 /** Where the original is edited, for a text that is not edited here. */
 function ownerLine(owner: PassageOwner): string {
   if (owner.name) return t("Edited in {name}", { name: owner.name });
-  return owner.kind === "repository"
-    ? t("Edited in the project's repository")
-    : t("Edited where a connector reads it");
+  switch (owner.kind) {
+    case "repository":
+      return t("Edited in the project's repository");
+    case "connector":
+      return t("Edited where a connector reads it");
+    case "unread":
+      return t("Can't tell right now where this text is edited. Reload the page to try again.");
+  }
 }
 
 /** What the reader can do with the text at the place. */

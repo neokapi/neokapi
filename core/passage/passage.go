@@ -134,6 +134,9 @@ const (
 	OwnerRepository OwnerKind = "repository"
 	// OwnerConnector: the text is in another system that a connector reads.
 	OwnerConnector OwnerKind = "connector"
+	// OwnerUnread: the holder could not read who owns the text. It takes no edit
+	// of it until it can.
+	OwnerUnread OwnerKind = "unread"
 )
 
 // ContainerKind says what a passage's units are a stretch of.

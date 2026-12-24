@@ -5,12 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/neokapi/neokapi/bowrain/apierror"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/venue"
@@ -46,21 +44,6 @@ type pushRefusal struct {
 // code in "code".
 func (r pushRefusal) write(c *echo.Context) error {
 	return apiErr(c, r.status, r.msg, map[string]any{"code": r.code})
-}
-
-// codeStreamLookupFailed is the stable code for a stream that could not be
-// read.
-const codeStreamLookupFailed = "stream_lookup_failed"
-
-// streamUnavailable answers a push whose stream could not be read with a 503
-// that asks for another try, and logs the cause.
-func streamUnavailable(c *echo.Context, err error) error {
-	if resp, ok := unavailableErr(c, err); ok {
-		return resp
-	}
-	slog.ErrorContext(c.Request().Context(), "the stream of a push could not be read",
-		"path", c.Path(), "reference", apierror.RequestID(c), "error", err)
-	return apiErr(c, http.StatusServiceUnavailable, codeStreamLookupFailed)
 }
 
 // pushStreamRefusal says why a push may not land on its stream, or a zero

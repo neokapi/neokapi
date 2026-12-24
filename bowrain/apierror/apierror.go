@@ -178,9 +178,10 @@ var messages = map[string]string{
 	// Workspace resolution. A lookup that could not be completed is not the
 	// same as a workspace that is not there, and the sentence says so: the
 	// client is told to retry rather than told its workspace is gone.
-	"workspace_lookup_failed":   "The workspace could not be looked up just now. This is temporary, so try again.",
-	"permissions_lookup_failed": "Your permissions could not be read just now. This is temporary, so try again.",
-	"stream_lookup_failed":      "The stream could not be read just now. This is temporary, so try again.",
+	"workspace_lookup_failed":    "The workspace could not be looked up just now. This is temporary, so try again.",
+	"permissions_lookup_failed":  "Your permissions could not be read just now. This is temporary, so try again.",
+	"stream_lookup_failed":       "The stream could not be read just now. This is temporary, so try again.",
+	"source_owner_lookup_failed": "Where this source is edited could not be read just now. This is temporary, so try again.",
 	// A stored grant that does not parse stays refused until someone repairs
 	// it, so this sentence names who can, rather than suggesting a retry.
 	"custodian_count_failed":       "The workspace's custodian seats could not be counted, so this membership was not granted. Try again.",

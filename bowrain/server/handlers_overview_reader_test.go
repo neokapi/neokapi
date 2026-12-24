@@ -304,6 +304,15 @@ func TestReader_UnknownItemAndMissingItem(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, overviewReaderGet(t, e, http.MethodGet, pid, "/reader/main?item=nothing.json", nil, &errBody))
 	assert.Equal(t, http.StatusNotFound, overviewReaderGet(t, e, http.MethodGet, "no-such-project", "/map/main", nil, &errBody))
 
+	// The Reader offers a fix where the stream takes an edit of the source, so
+	// it waits until it can be read who owns the source.
+	child := "/reader/main?item=" + url.QueryEscape("site/locales/en/child.json")
+	srv.ConnectorConfigStore = closedConnectors(t)
+	assert.Equal(t, http.StatusServiceUnavailable, overviewReaderGet(t, e, http.MethodGet, pid, child, nil, &errBody))
+	assert.Equal(t, codeOwnerLookupFailed, errBody.Error)
+	srv.ConnectorConfigStore = nil
+	assert.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, pid, child, nil, nil))
+
 	caller.perms = 0
 	assert.Equal(t, http.StatusForbidden, overviewReaderGet(t, e, http.MethodGet, pid, "/map/main", nil, &errBody))
 	assert.Equal(t, http.StatusForbidden, overviewReaderGet(t, e, http.MethodGet, pid, "/reader/main?item=x", nil, &errBody))

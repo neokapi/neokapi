@@ -114,3 +114,6 @@ export const ToSuggest: Story = { args: { rights: { edit: "suggest" } } };
 export const EditedElsewhere: Story = {
   args: { rights: {}, owner: { kind: "repository", name: "acme/site" } },
 };
+
+/** The original of a document whose owner could not be read just now. */
+export const OwnerUnread: Story = { args: { rights: {}, owner: { kind: "unread" } } };
