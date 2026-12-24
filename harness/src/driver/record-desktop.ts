@@ -342,8 +342,12 @@ function goEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     CGO_ENABLED: "1",
     PKG_CONFIG_PATH: pkg,
     KAPI_CONFIG_DIR: ISO_DIR,
-    // The server sign-in, which KAPI_CONFIG_DIR does not move.
+    // The server sign-in, which KAPI_CONFIG_DIR does not move, and an exported
+    // token, which signs in before any file is read. A recording that uses a
+    // server names it in extra.
     KAPI_SERVER_CONFIG_DIR: path.join(ISO_DIR, "kapi-server"),
+    KAPI_SERVER_TOKEN: "",
+    KAPI_SERVER_URL: "",
     KAPI_HOME_DIR: ISO_HOME,
     KAPI_DESKTOP_CONFIG_DIR: ISO_DESKTOP,
     KAPI_DATA_DIR: ISO_DATA,

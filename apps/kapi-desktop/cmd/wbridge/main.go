@@ -7,8 +7,8 @@
 // the same SQLite terms stores and memories the app reads. Point it at an isolated config
 // root for testing:
 //
-//	KAPI_CONFIG_DIR=/tmp/iso/kapi WBRIDGE_PORT=5175 \
-//	  go run -tags fts5 ./cmd/wbridge
+//	KAPI_CONFIG_DIR=/tmp/iso/kapi KAPI_SERVER_CONFIG_DIR=/tmp/iso/kapi-server \
+//	  WBRIDGE_PORT=5175 go run -tags fts5 ./cmd/wbridge
 //
 // The frontend installs a custom Wails transport (see src/demo/real-main.tsx)
 // that forwards binding calls to /wbridge. Nothing here is mocked: same backend
@@ -18,8 +18,9 @@
 // SECURITY: this is a RECORDING/DEV-ONLY tool, never part of a shipped build
 // (it is not imported by the app's main.go). It exposes the whole backend over
 // HTTP, so it deliberately refuses to run unless:
-//   - KAPI_CONFIG_DIR is set to an ISOLATED dir (never the user's real config),
-//     so it can only ever operate on throwaway data; and
+//   - KAPI_CONFIG_DIR and KAPI_SERVER_CONFIG_DIR are set to ISOLATED dirs (never
+//     the user's real config or server sign-in), so it can only ever operate on
+//     throwaway data; and
 //   - it binds to 127.0.0.1 only, with CORS limited to the local dev origin.
 package main
 
@@ -97,17 +98,24 @@ type callRequest struct {
 	Args   []json.RawMessage `json:"args"`
 }
 
-// requireIsolatedConfig refuses to run unless KAPI_CONFIG_DIR is set to a dir
-// that is NOT the user's default config, so wbridge can never expose the real
-// backend/credentials, even if launched by mistake.
+// requireIsolatedConfig refuses to run unless the configuration and the server
+// sign-in each have a dir that is NOT the user's default, so wbridge can never
+// expose the real backend/credentials, even if launched by mistake.
 func requireIsolatedConfig() {
-	dir := os.Getenv("KAPI_CONFIG_DIR")
+	requireIsolatedDir("KAPI_CONFIG_DIR", "kapi")
+	requireIsolatedDir("KAPI_SERVER_CONFIG_DIR", "kapi-server")
+}
+
+// requireIsolatedDir refuses to run unless the variable env names a directory
+// other than app's default one under the user's configuration directory.
+func requireIsolatedDir(env, app string) {
+	dir := os.Getenv(env)
 	if dir == "" {
-		log.Fatal("wbridge refuses to run: set KAPI_CONFIG_DIR to an isolated directory. " +
-			"This tool exposes the backend over HTTP for recording only and must never serve your real config.")
+		log.Fatalf("wbridge refuses to run: set %s to an isolated directory. "+
+			"This tool exposes the backend over HTTP for recording only and must never serve your real config.", env)
 	}
 	if cfg, err := os.UserConfigDir(); err == nil {
-		def := filepath.Join(cfg, "kapi")
+		def := filepath.Join(cfg, app)
 		abs, _ := filepath.Abs(dir)
 		same := abs == def
 		// Resolve symlinks too, so a link that ultimately points at the real
@@ -118,7 +126,7 @@ func requireIsolatedConfig() {
 			}
 		}
 		if same {
-			log.Fatalf("wbridge refuses to run: KAPI_CONFIG_DIR (%s) resolves to your default kapi config. Use an isolated directory.", dir)
+			log.Fatalf("wbridge refuses to run: %s (%s) resolves to your default %s config. Use an isolated directory.", env, dir, app)
 		}
 	}
 }

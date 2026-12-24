@@ -181,7 +181,9 @@ func TestDataDirNeverResolvesToTheRealUserRootInATest(t *testing.T) {
 // $KAPI_DATA_DIR wins over $XDG_DATA_HOME, so an environment that sets only the
 // latter leaves a developer's exported KAPI_DATA_DIR in force and an in-repo
 // kapi writing into their own workspace. $KAPI_SERVER_CONFIG_DIR holds the
-// server sign-in, which $KAPI_CONFIG_DIR does not move. These surfaces launch a
+// server sign-in, which $KAPI_CONFIG_DIR does not move, and an exported
+// $KAPI_SERVER_TOKEN signs in before that file is read, so each environment
+// also clears the token and the server's address. These surfaces launch a
 // binary that is not a test binary and resolves the platform default, so the
 // variables are the only thing standing between them and the developer's
 // context and account.
@@ -191,12 +193,16 @@ func TestIsolationEnvironmentsNameEveryRoot(t *testing.T) {
 	files := []struct {
 		name string
 		path string
+		// unsetsKapi is the line that unsets every KAPI_ variable the shell
+		// exports, for an environment that clears the token that way.
+		unsetsKapi string
 	}{
-		{"the Makefile's KAPI_ISO_ENV", filepath.Join("..", "Makefile")},
-		{"kapi/e2e's isoEnv", filepath.Join("..", "kapi", "e2e", "e2e_test.go")},
-		{"the harness's kapiIsolationEnv", filepath.Join("..", "harness", "src", "lib", "paths.ts")},
-		{"the harness's desktop recorder", filepath.Join("..", "harness", "src", "driver", "record-desktop.ts")},
-		{"the verify skill's kapi-sandbox.sh", filepath.Join("..", ".claude", "skills", "verify", "scripts", "kapi-sandbox.sh")},
+		{name: "the Makefile's KAPI_ISO_ENV", path: filepath.Join("..", "Makefile")},
+		{name: "kapi/e2e's isoEnv", path: filepath.Join("..", "kapi", "e2e", "e2e_test.go")},
+		{name: "the harness's kapiIsolationEnv", path: filepath.Join("..", "harness", "src", "lib", "paths.ts")},
+		{name: "the harness's desktop recorder", path: filepath.Join("..", "harness", "src", "driver", "record-desktop.ts")},
+		{name: "the verify skill's kapi-sandbox.sh", path: filepath.Join("..", ".claude", "skills", "verify", "scripts", "kapi-sandbox.sh"),
+			unsetsKapi: "compgen -e | grep '^KAPI_'"},
 	}
 	for _, f := range files {
 		t.Run(f.name, func(t *testing.T) {
@@ -212,6 +218,40 @@ func TestIsolationEnvironmentsNameEveryRoot(t *testing.T) {
 				assert.Regexp(t, name+`(: |=)["$]?[^\s,]`, string(body),
 					"%s must pin %s; see the isolation contract in CLAUDE.md", f.name, name)
 			}
+			if f.unsetsKapi != "" {
+				assert.Contains(t, string(body), f.unsetsKapi, "%s must unset every KAPI_ variable", f.name)
+				return
+			}
+			for _, name := range []string{config.TokenEnvVar, config.ServerURLEnvVar} {
+				// Given an empty value: NAME= before a space or a quote,
+				// NAME: "" in TypeScript.
+				assert.Regexp(t, name+`(=[ "]|: "",)`, string(body),
+					"%s must clear %s; see the isolation contract in CLAUDE.md", f.name, name)
+			}
 		})
 	}
+}
+
+// The gates that check this repository's prose first pull its context from the
+// server, and a CI job signs that pull in with a token. The import therefore
+// leaves the server settings out of the isolation, and no other target does.
+func TestOnlyTheContextImportKeepsTheCallersSignIn(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("..", "Makefile"))
+	if os.IsNotExist(err) {
+		t.Skip("the Makefile is not in this checkout")
+	}
+	require.NoError(t, err)
+
+	const keeps = "$(filter-out KAPI_SERVER_%,$(KAPI_ISO_ENV))"
+	var target string
+	var kept []string
+	for line := range strings.Lines(string(body)) {
+		if name, _, isRule := strings.Cut(line, ":"); isRule && !strings.HasPrefix(line, "\t") && !strings.HasPrefix(line, "#") {
+			target = name
+		}
+		if strings.Contains(line, keeps) {
+			kept = append(kept, target)
+		}
+	}
+	assert.Equal(t, []string{"import-dogfood-context"}, kept)
 }

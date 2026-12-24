@@ -147,14 +147,15 @@ export OKAPI_REPO
 # would act on the developer's own context whenever they have it exported.
 # KAPI_SERVER_CONFIG_DIR holds the server sign-in (auth.json). KAPI_CONFIG_DIR
 # does not move that file, so without it an in-repo kapi signs in as the
-# developer.
+# developer. KAPI_SERVER_TOKEN and KAPI_SERVER_URL are set empty for the same
+# reason: an exported token signs in before any file is read.
 # KAPI_PARSE_CACHE_DIR is set empty, so the parse cache stays in each checkout's
 # own state rather than in a directory a developer exported.
 # KAPI_NO_PROGRESS hides progress lines, so a target that compares or keeps
 # kapi's stderr does not depend on how long the command took.
 # Prefix in-repo kapi calls with $(KAPI_ISO_ENV). See CLAUDE.md "Dogfooding".
 KAPI_ISO_DIR := $(CURDIR)/.kapi-iso
-KAPI_ISO_ENV := KAPI_NO_PROJECT=1 KAPI_NO_PROGRESS=1 KAPI_TELEMETRY=0 KAPI_PLUGINS_DIR_ONLY=1 KAPI_PARSE_CACHE_DIR= KAPI_CONFIG_DIR=$(KAPI_ISO_DIR)/config KAPI_SERVER_CONFIG_DIR=$(KAPI_ISO_DIR)/config/kapi-server KAPI_DATA_DIR=$(KAPI_ISO_DIR)/data/kapi XDG_DATA_HOME=$(KAPI_ISO_DIR)/data XDG_CACHE_HOME=$(KAPI_ISO_DIR)/cache KAPI_PLUGINS_DIR=$(KAPI_ISO_DIR)/plugins
+KAPI_ISO_ENV := KAPI_NO_PROJECT=1 KAPI_NO_PROGRESS=1 KAPI_TELEMETRY=0 KAPI_PLUGINS_DIR_ONLY=1 KAPI_PARSE_CACHE_DIR= KAPI_CONFIG_DIR=$(KAPI_ISO_DIR)/config KAPI_SERVER_CONFIG_DIR=$(KAPI_ISO_DIR)/config/kapi-server KAPI_SERVER_TOKEN= KAPI_SERVER_URL= KAPI_DATA_DIR=$(KAPI_ISO_DIR)/data/kapi XDG_DATA_HOME=$(KAPI_ISO_DIR)/data XDG_CACHE_HOME=$(KAPI_ISO_DIR)/cache KAPI_PLUGINS_DIR=$(KAPI_ISO_DIR)/plugins
 
 # The build-derived tier (l10n-pseudo) runs in a data root of its own, which
 # import-dogfood-context never fills. With the imported context, the terms it
@@ -3055,14 +3056,14 @@ check-reference-docs: i18n-catalogs ## Drift gate: fail if the committed referen
 # Bowrain project before checking. Without it, checks have no voice profile or
 # term rules. A pull writes nothing there. It needs a sign-in: CI sets
 # KAPI_SERVER_TOKEN and KAPI_SERVER_URL from its secret, and on a developer's
-# machine the pull uses the developer's own sign-in. So this target alone
-# unsets KAPI_SERVER_CONFIG_DIR, and it can refresh the stored token. Every
-# other setting of the isolation contract holds. --no-files keeps the sync
-# from rewriting the checkout's committed rules files (.kapi/rules.md,
+# machine the pull uses the developer's own sign-in, whose stored token it can
+# refresh. So this target alone leaves the KAPI_SERVER_* settings out of the
+# isolation and keeps the caller's. Every other setting holds. --no-files keeps
+# the sync from rewriting the checkout's committed rules files (.kapi/rules.md,
 # .claude/rules/) from the isolated store: the gates read the context from the
 # store, not from those files.
 import-dogfood-context: build ## Pull the repository's context from Bowrain into the isolated store the gates use
-	$(KAPI_ISO_ENV) env -u KAPI_SERVER_CONFIG_DIR $(BIN_DIR)/kapi context sync --no-push --no-files -p $(CURDIR)/kapi.yaml
+	$(filter-out KAPI_SERVER_%,$(KAPI_ISO_ENV)) $(BIN_DIR)/kapi context sync --no-push --no-files -p $(CURDIR)/kapi.yaml
 
 # Latency budgets: time kapi's everyday commands on this repository, cold and
 # warm, against scripts/perf-budgets.json (docs/internals/performance.md). It

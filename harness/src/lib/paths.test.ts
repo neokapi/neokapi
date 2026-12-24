@@ -23,6 +23,12 @@ test("every kapi root the isolation contract names is set", () => {
 // A recording made from a coding agent's shell inherits that host's marker
 // variable, and kapi reads a marker as the agent driving the command. The
 // operations a demo records belong to the person the walkthrough shows.
+test("a token the shell exports does not sign a recording in", () => {
+  const env = kapiIsolationEnv();
+  assert.equal(env.KAPI_SERVER_TOKEN, "");
+  assert.equal(env.KAPI_SERVER_URL, "");
+});
+
 test("a recording is attributed to a person whatever shell it runs in", () => {
   assert.equal(kapiIsolationEnv().KAPI_ACTOR, "person");
 });

@@ -185,9 +185,11 @@ the kapi process environment:
   can't read the developer's `~/.config/kapi`, plugins, or caches.
 - `KAPI_SERVER_CONFIG_DIR` → a throwaway dir. It holds the server sign-in
   (`auth.json`), which `KAPI_CONFIG_DIR` does **not** move, so an in-repo kapi
-  without it signs in to the server as the developer. `make
-  import-dogfood-context` is the one target that needs the developer's sign-in,
-  and it unsets the variable in its own line. The tokens stay in the OS
+  without it signs in to the server as the developer.
+- `KAPI_SERVER_TOKEN=` and `KAPI_SERVER_URL=` (empty). An exported token signs in
+  before any file is read. `make import-dogfood-context` is the one target that
+  needs a sign-in, the developer's own or a CI job's token, so it leaves the
+  `KAPI_SERVER_*` settings out of the isolation. The tokens stay in the OS
   keychain, one entry per server for the whole machine, so never run `kapi auth
   login` or `logout` in an isolated run against a server the developer uses.
 - `KAPI_DATA_DIR` → a throwaway dir. It names the data root outright and **wins

@@ -108,7 +108,9 @@ export const KAPI_ISO_CACHE = path.join(KAPI_ISO, "cache"); // XDG_CACHE_HOME â†
  *
  * XDG_DATA_HOME and KAPI_CONFIG_DIR isolate user data and configuration.
  * KAPI_SERVER_CONFIG_DIR isolates the server sign-in, which KAPI_CONFIG_DIR does
- * not move.
+ * not move. KAPI_SERVER_TOKEN and KAPI_SERVER_URL are empty, because an exported
+ * token signs in before any file is read. A demo that uses a server sets both
+ * after these overrides.
  * KAPI_PLUGINS_DIR_ONLY restricts discovery to KAPI_PLUGINS_DIR, excluding both
  * user and system plugin roots. XDG_CACHE_HOME prevents reuse of the developer's
  * plugin cache.
@@ -128,6 +130,8 @@ export function kapiIsolationEnv(): Record<string, string> {
     KAPI_DATA_DIR: KAPI_ISO_DATA_ROOT,
     KAPI_CONFIG_DIR: KAPI_ISO_HOME,
     KAPI_SERVER_CONFIG_DIR: KAPI_ISO_SERVER,
+    KAPI_SERVER_TOKEN: "",
+    KAPI_SERVER_URL: "",
     KAPI_PLUGINS_DIR: KAPI_ISO_PLUGINS,
     KAPI_PLUGINS_DIR_ONLY: "1",
     KAPI_NO_PROJECT: "1",
