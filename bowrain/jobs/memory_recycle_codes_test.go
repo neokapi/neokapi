@@ -160,3 +160,53 @@ func TestRecycleOnlyJobKeepsTheLinksOfItsProject(t *testing.T) {
 	assert.Equal(t, model.Status(model.TargetStatusDraft), ed.Status)
 	assert.Equal(t, linkRuns("Lire ", "le guide", oldAddress), stored(other).Block.TargetRuns("fr"), "the approved text keeps its own")
 }
+
+// A pass runs over a block without its translation, and the block names the
+// same editions of its document afterwards. The one the pass filled stays
+// native: the document has a place for it. One the document never held does
+// not become native, whoever filled it. No reader depends on where a
+// translation stands in the list after the edition the block was read in.
+func TestRecycleKeepsTheEditionsOfTheDocument(t *testing.T) {
+	nb, nbShort, de := model.Variant("nb"), model.EditionKey{Locale: "nb", Channel: "short"}, model.Variant("de")
+	block := func(native ...model.EditionKey) *model.Block {
+		b := &model.Block{ID: "row", Translatable: true, SourceLocale: "en"}
+		b.SetSourceRuns([]model.Run{model.TextR("Hello")})
+		for _, key := range []model.EditionKey{nb, nbShort, de} {
+			b.SetEdition(key, model.Edition{Runs: []model.Run{model.TextR("old " + string(key.Locale) + key.Channel)}})
+		}
+		for _, key := range native {
+			b.MarkNative(key)
+		}
+		return b
+	}
+	for name, tc := range map[string]struct {
+		native []model.EditionKey
+		// fills says that the pass puts a translation on the block.
+		fills bool
+	}{
+		"nothing filled":                         {native: []model.EditionKey{nb, nbShort, de}},
+		"filled":                                 {native: []model.EditionKey{nb, nbShort, de}, fills: true},
+		"filled, and the document holds another": {native: []model.EditionKey{de}, fills: true},
+		"filled, and the document holds none":    {fills: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := block(tc.native...)
+			before := b.NativeEditions()
+			held := takeTargets(b, "nb")
+			assert.False(t, b.HasTarget("nb"))
+			want := "old nb"
+			if tc.fills {
+				want = "new"
+				b.SetTargetRuns("nb", []model.Run{model.TextR(want)})
+			}
+			held.putBack(b)
+
+			assert.Equal(t, before[0], b.NativeEditions()[0], "the edition the block was read in")
+			assert.ElementsMatch(t, before, b.NativeEditions())
+			assert.Equal(t, want, b.TargetText("nb"))
+			short, _ := b.Edition(nbShort)
+			assert.Equal(t, "old nbshort", model.RunsText(short.Runs))
+			assert.Equal(t, "old de", b.TargetText("de"))
+		})
+	}
+}

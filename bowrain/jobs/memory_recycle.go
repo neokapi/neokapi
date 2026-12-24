@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"math"
-	"slices"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bowrainmemory "github.com/neokapi/neokapi/bowrain/memory"
@@ -145,8 +144,8 @@ func recycleBlocks(ctx context.Context, tm memory.Store, storedBlocks []*venue.S
 	return res, nil
 }
 
-// heldTargets are the translations a block held in one locale, with the list of
-// the editions its document holds (model.Block.Native).
+// heldTargets are the translations a block held in one locale, and the keys of
+// those its document holds as well (model.Block.NativeEditions).
 type heldTargets struct {
 	editions map[model.EditionKey]model.Edition
 	native   []model.EditionKey
@@ -154,11 +153,16 @@ type heldTargets struct {
 
 // takeTargets takes the translations b holds in locale off it.
 func takeTargets(b *model.Block, locale model.LocaleID) heldTargets {
-	held := heldTargets{editions: map[model.EditionKey]model.Edition{}, native: slices.Clone(b.Native)}
+	held := heldTargets{editions: map[model.EditionKey]model.Edition{}}
 	auth := b.Authoritative(model.AuthorityPolicy{})
 	for key, t := range b.EachEdition {
 		if key.Locale == locale && key != auth {
 			held.editions[key] = t
+		}
+	}
+	for _, key := range b.NativeEditions() {
+		if _, taken := held.editions[key]; taken {
+			held.native = append(held.native, key)
 		}
 	}
 	for key := range held.editions {
@@ -167,15 +171,18 @@ func takeTargets(b *model.Block, locale model.LocaleID) heldTargets {
 	return held
 }
 
-// putBack puts each translation taken back on b that b holds no other for.
+// putBack puts each translation taken back on b that b holds no other for. A
+// translation the document holds stays native where the pass filled it: the
+// document has a place for it, and the pass gave it new content, as an edit
+// does.
 func (h heldTargets) putBack(b *model.Block) {
 	for key, t := range h.editions {
 		if _, ok := b.Edition(key); !ok {
 			b.SetEdition(key, t)
 		}
 	}
-	if h.native != nil {
-		b.Native = h.native
+	for _, key := range h.native {
+		b.MarkNative(key)
 	}
 }
 
