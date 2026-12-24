@@ -27,6 +27,7 @@ import {
   link,
   footer,
   footerText,
+  turnOff,
 } from "./theme";
 
 interface ReviewRequestEmailProps {
@@ -40,6 +41,8 @@ interface ReviewRequestEmailProps {
   changeCount: string;
   /** Deep link to the change-set's review page. */
   reviewURL: string;
+  /** Page where the reader turns this email off, for the workspace it is about. */
+  settingsURL: string;
 }
 
 /**
@@ -61,6 +64,7 @@ export const ReviewRequestEmail = ({
   authorName,
   changeCount,
   reviewURL,
+  settingsURL,
 }: ReviewRequestEmailProps) => (
   <Html lang="en" dir="ltr">
     <Head />
@@ -113,8 +117,8 @@ export const ReviewRequestEmail = ({
         <Section style={footer}>
           <Text style={footerText}>© Bowrain. All rights reserved.</Text>
           <Text style={footerText}>
-            You received this because you can approve changes in this workspace. Turn it off in
-            notification preferences.
+            You received this because you can approve changes in this workspace.{" "}
+            <Link {...turnOff(settingsURL)}>Turn off emails like this one</Link>
           </Text>
         </Section>
       </Container>

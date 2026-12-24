@@ -56,6 +56,7 @@ func newSummonsHarness(t *testing.T) *summonsHarness {
 	fake := newFakeKnowledgeStore()
 	srv.KnowledgeStore = fake
 	srv.TaskStore = bstore.NewTaskStore(cs.DB())
+	srv.PreferenceStore = bstore.NewPreferenceStore(cs.DB())
 
 	as := &summonsAuthStore{
 		workspace: &platauth.Workspace{ID: summonsWSID, Slug: summonsWSSlug, Name: "Acme"},
@@ -243,13 +244,27 @@ func TestChangeSetDecisionClosesReviewTask(t *testing.T) {
 	}
 }
 
-// TestReviewRequestMailRespectsPreference pins the one knob: a reviewer who has
-// turned task email off is still notified in-app, but not mailed. With no
-// preference store wired the default (on) applies, which the other tests cover.
+// TestReviewRequestMailRespectsPreference: a reviewer who has turned the emails
+// of tasks off is mailed no request, and has the task in the app all the same.
 func TestReviewRequestMailRespectsPreference(t *testing.T) {
 	h := newSummonsHarness(t)
-	// No preference store: send-on-submit is the default.
-	assert.True(t, h.srv.wantsTaskEmail(context.Background(), "owner", summonsWSSlug))
+	submit := func(name string) {
+		id := h.draftWithGovernedOps(t, name, 1)
+		c, rec := h.ctx(http.MethodPost, "/", "", "author", "id", id)
+		require.NoError(t, h.srv.HandleSubmitChangeSet(c))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+
+	submit("first")
+	require.Len(t, h.sends.messages(), 1, "on until the reviewer turns it off")
+	assert.Contains(t, h.sends.messages()[0].body, `href="https://app.example.test/acme/user-settings?show=emails"`)
+
+	require.NoError(t, h.srv.PreferenceStore.Upsert(t.Context(), &bstore.NotificationPreference{
+		UserID: "owner", WorkspaceID: summonsWSSlug, Category: bstore.CategoryTask, Web: true,
+	}))
+	submit("second")
+	assert.Len(t, h.sends.messages(), 1)
+	assert.Len(t, h.openTasks(t), 2)
 }
 
 // ---------------------------------------------------------------------------

@@ -725,7 +725,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       commit: "storybook",
       build_date: "unknown",
       // The mock backend answers every brand-scan call, so the capability is on.
-      features: { context_scan: true },
+      features: { context_scan: true, email: true },
     }),
     getPublicPlatformConfig: async () => ({
       signups_open: true,
@@ -1770,7 +1770,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
 
     // --- Notification Preferences (Bowrain AD-014) ----------------------------------
     getNotificationPreferences: async () => ({ preferences: [] }),
-    updateNotificationPreferences: noop,
+    updateNotificationPreferences: async () => ({ preferences: [] }),
 
     // --- Billing (Bowrain AD-018) ---------------------------------------------------
     billingGetOverview: async () => ({

@@ -205,7 +205,8 @@ and the pass for the same gate marks it read. The events block no operation.
 Every notification stores the address of the page it is about in `link_url`: a
 path of the web app, or the full address of another site such as a pull
 request. The web app opens the path, and an email puts `BOWRAIN_APP_PUBLIC_URL`
-in front of it. On a server without that setting, the email has no button.
+in front of it. A server without that setting emails no notifications, because
+every one of those emails holds the link to the settings that turn it off.
 `bowrain/applink` builds the paths, one function for each page, and its test
 compares them with the web app's routes.
 

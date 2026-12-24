@@ -52,7 +52,22 @@ Open the workspace menu and choose **Create workspace**.
 
 ### Inviting members {#inviting-members}
 
-Open **People** in **Settings** and click **Invite**. Enter the email address and choose a role. The invitation is sent by email; the recipient creates an account if they do not already have one.
+Open **People** in **Settings** and click **Invite**. Enter the email address and choose a role. Bowrain emails the invitation. On a server that sends no emails, copy the link from the list and send it yourself. The recipient creates an account if they do not already have one.
+
+### Choosing which emails you get {#emails}
+
+Click your picture and choose **Settings**. **Notifications from** the workspace
+has a switch for each kind of email that Bowrain sends at once:
+
+| Switch | When the email is sent |
+| --- | --- |
+| **Changes to approve, and tasks** | A change waits for your approval, you get a task marked high or urgent, or your task is almost due |
+| **Quality gates** | Content in one of your projects does not pass a quality gate |
+| **Work that stopped** | Work you are responsible for did not finish |
+
+All of them are on until you turn them off. The app shows you the same things
+either way, and a change you can approve waits in **Review**. Each workspace has
+its own switches, and the last line of each email links to them.
 
 ### Workspace settings {#workspace-settings}
 

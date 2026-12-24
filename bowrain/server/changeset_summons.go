@@ -238,7 +238,7 @@ func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string,
 	authorName := s.personInProse(ctx, cs.CreatedBy)
 
 	for _, userID := range reviewers {
-		if !s.wantsTaskEmail(ctx, userID, wsSlug) {
+		if !s.PreferenceStore.WantsEmail(ctx, userID, wsSlug, bstore.CategoryTask) {
 			continue
 		}
 		u, err := s.AuthStore.GetUser(ctx, userID)
@@ -251,26 +251,13 @@ func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string,
 			AuthorName:    authorName,
 			ChangeCount:   pluralChanges(opCount),
 			ReviewURL:     reviewURL,
+			SettingsURL:   origin.link(applink.EmailSettings(wsSlug)),
 		}
 		if err := s.Mailer.SendReviewRequest(ctx, u.Email, u.Locale, data); err != nil {
 			slog.WarnContext(ctx, "change-set summons: review-request email failed",
 				"change_set_id", cs.ID, "user_id", userID, "error", err)
 		}
 	}
-}
-
-// wantsTaskEmail reports whether a user still has email on for task
-// notifications in this workspace. With no preference store wired, the default
-// (on) applies.
-func (s *Server) wantsTaskEmail(ctx context.Context, userID, wsSlug string) bool {
-	if s.PreferenceStore == nil {
-		return true
-	}
-	pref, err := s.PreferenceStore.Get(ctx, userID, wsSlug, bstore.CategoryTask)
-	if err != nil || pref == nil {
-		return true
-	}
-	return pref.Email
 }
 
 // closeChangeSetReviewTasks completes the open review task(s) for a change-set

@@ -105,6 +105,7 @@ import type {
   TaskPage,
   CreateTaskRequest,
   NotificationPreference,
+  NotificationPreferenceChange,
   BillingOverview,
   BillingPlan,
   BillingPlansResponse,
@@ -1453,8 +1454,8 @@ export interface ApiAdapter {
   ): Promise<{ preferences: NotificationPreference[] }>;
   updateNotificationPreferences(
     workspaceSlug: string,
-    preferences: NotificationPreference[],
-  ): Promise<void>;
+    preferences: NotificationPreferenceChange[],
+  ): Promise<{ preferences: NotificationPreference[] }>;
 
   // Billing
   billingGetOverview(workspaceSlug: string): Promise<BillingOverview>;

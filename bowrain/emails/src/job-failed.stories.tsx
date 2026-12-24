@@ -21,6 +21,7 @@ type Story = StoryObj<typeof JobFailedEmail>;
 
 export const Translation: Story = {
   args: {
+    settingsURL: "https://bowrain.example/acme/user-settings?show=emails",
     workspaceName: "Acme Translations",
     jobKind: "translation",
     subject: "en.json → nb",
@@ -31,6 +32,7 @@ export const Translation: Story = {
 
 export const Push: Story = {
   args: {
+    settingsURL: "https://bowrain.example/acme/user-settings?show=emails",
     workspaceName: "Globex Corp",
     jobKind: "push",
     subject: "Marketing site",

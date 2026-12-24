@@ -17,7 +17,7 @@ type countingMailer struct {
 	sent []string
 }
 
-func (m *countingMailer) SendImmediate(_ context.Context, userID string, _ *bstore.Notification) error {
+func (m *countingMailer) SendImmediate(_ context.Context, userID, _ string, _ *bstore.Notification) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sent = append(m.sent, userID)

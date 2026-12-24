@@ -203,7 +203,7 @@ func TestFailedMailLogsNoAddress(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	m, err := mailer.New(failingSender{})
 	require.NoError(t, err)
-	s := &Server{Mailer: m, EmailSender: failingSender{}}
+	s := &Server{Mailer: m}
 
 	s.sendInviteEmail(t.Context(), &platauth.Invite{ID: "inv-1", Code: "c0de", Email: "ada@example.com", Role: platauth.RoleMember}, mailOrigin{"https://app.example.com"}, "Acme")
 	s.sendClaimEmail(t.Context(), "ada@example.com", "proj-1", "claim-t0ken", mailOrigin{"https://app.example.com"})

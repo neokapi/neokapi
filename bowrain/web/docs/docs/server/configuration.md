@@ -143,12 +143,13 @@ worker. The backend defaults to `local`; setting `S3_BLOB_BUCKET` selects `s3`.
 ### Email {#email}
 
 Emails need two settings: a sender, and `BOWRAIN_APP_PUBLIC_URL`, the address
-their links start with. Without that address the server sends no invitations,
-claim links or welcome emails, no requests to approve a change, and no emails
-about assigned tasks or work that stopped. Nobody can change their email address
-either. The log names the setting for each email that was not sent. An invitation still works: copy its link from
-**People** in **Settings**. A development instance with no address
-set uses the one the request came to.
+their links start with. Without that address the server sends no emails that
+need a link: no invitations, claim links or welcome emails, no requests to
+approve a change, and none about tasks, failed quality gates or work that
+stopped. Nobody can change their email address either. The log names the setting
+for each email that was not sent. An invitation still works: copy its link from
+**People** in **Settings**. A development instance with no address set uses the
+one the request came to.
 
 Set `BOWRAIN_SMTP_HOST` + `BOWRAIN_SMTP_FROM` for an unauthenticated relay
 (local dev / Mailpit), add username/password for authenticated SMTP, or set

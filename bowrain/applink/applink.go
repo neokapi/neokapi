@@ -50,6 +50,10 @@ func ChangeSet(ws, id string) string {
 	return in(Workspace(ws), "/review?item="+url.QueryEscape("change:"+id))
 }
 
+// EmailSettings is where a person turns off the emails the workspace sends
+// them.
+func EmailSettings(ws string) string { return in(Workspace(ws), "/user-settings?show=emails") }
+
 // Voice is the page that shows the workspace's voice scores over time.
 func Voice(ws string) string { return in(Workspace(ws), "/context/voice/compliance") }
 

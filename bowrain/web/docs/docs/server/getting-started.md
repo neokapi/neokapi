@@ -139,10 +139,11 @@ Invite colleagues to your workspace:
    - **Admin**: manage projects and members
    - **Member**: contribute and review content
    - **Viewer**: read-only access
-5. Click **Invite**
+5. Click **Send invitation**
 
-This creates an invite link. Copy it and share it directly. If email is
-configured, Bowrain also sends the invite. The invited person signs in or
+Bowrain emails the invitation, and you can copy its link from the list. On a
+server that sends no emails the button says **Create link**, and you send the
+link yourself. The invited person signs in or
 registers and joins the workspace with the assigned role. Members are not
 metered, so you can invite everyone who reads the content.
 
