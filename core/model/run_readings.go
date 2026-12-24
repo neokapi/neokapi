@@ -92,6 +92,21 @@ func FormReadings(runs []Run) []FormReading {
 	return out
 }
 
+// FormReadTexts is the text of each of FormReadings as a reader of the page sees
+// it: with every character reference as its characters (RunsReadText).
+func FormReadTexts(runs []Run) []string {
+	out := []string{RunsReadText(runs)}
+	for i, r := range runs {
+		def, keys, _, _ := branchKeys(r)
+		for _, k := range keys {
+			if k != def {
+				out = append(out, RunsReadText(slices.Concat(runs[:i], branchRuns(r, k), runs[i+1:])))
+			}
+		}
+	}
+	return out
+}
+
 // FormReadingFor is the reading of runs that, for each top-level plural or
 // select on pivot, takes the form key when the run has it, and the default
 // form otherwise. It pairs a source with a translation's reading: the source's

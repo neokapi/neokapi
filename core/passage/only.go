@@ -12,8 +12,7 @@ import (
 // Only narrows a document to some of its units.
 type Only struct {
 	// Text keeps the units that say these words, in the document's own edition
-	// or in the one asked for, in upper or lower case. Inline codes have no
-	// text, so words match across them.
+	// or in the one asked for (Says).
 	Text string `json:"text,omitempty"`
 	// Standing keeps the units whose edition asked for stands so.
 	Standing Standing `json:"standing,omitempty"`
@@ -52,6 +51,9 @@ func (o *Only) canonical() *Only {
 		return nil
 	}
 	c := Only{Text: strings.TrimSpace(o.Text), Standing: o.Standing}
+	if AsSeen(c.Text) == "" {
+		c.Text = ""
+	}
 	if c == (Only{}) {
 		return nil
 	}
@@ -98,13 +100,22 @@ func (o *Only) says(b Block, edition model.EditionKey) bool {
 	return Says(b.SourceRuns(), o.Text) || !edition.IsZero() && Says(runsOf(b, edition), o.Text)
 }
 
-// Says reports whether runs say text in upper or lower case, in any form of a
-// plural or a select.
+// Says reports whether a reader of runs sees the words of text there, in any
+// form of a plural or a select, however the two are written (AsSeen). A
+// character reference says its characters. Any other inline code has no text,
+// so words match across it.
 func Says(runs []model.Run, text string) bool {
-	text = strings.ToLower(text)
-	return slices.ContainsFunc(model.FormReadings(runs), func(r model.FormReading) bool {
-		return strings.Contains(strings.ToLower(r.Text), text)
+	text = AsSeen(text)
+	return slices.ContainsFunc(model.FormReadTexts(runs), func(said string) bool {
+		return strings.Contains(AsSeen(said), text)
 	})
+}
+
+// AsSeen is text without what a reader of a page cannot tell or does not type:
+// in lower case, with one plain space for any white space between words, and
+// without soft hyphens.
+func AsSeen(text string) string {
+	return strings.Join(strings.Fields(strings.ReplaceAll(strings.ToLower(text), "\u00ad", "")), " ")
 }
 
 // add counts b, shown in edition, where o's words keep it.

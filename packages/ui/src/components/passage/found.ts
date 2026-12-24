@@ -3,44 +3,68 @@ import * as React from "react";
 /** The name the found words are highlighted under (`::highlight` in the styles). */
 const FOUND = "passage-found";
 
-/** The text nodes of `el` that are content. A chip's label says what a code is. */
+/**
+ * The text nodes of `el` that are content: a chip's label says what a code is,
+ * and a character reference is drawn as its characters.
+ */
 function textNodes(el: Element): Text[] {
   const nodes: Text[] = [];
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    if (!node.parentElement?.closest("[data-inline-code]")) nodes.push(node as Text);
+    if (!node.parentElement?.closest("[data-inline-code]:not([data-characters])")) {
+      nodes.push(node as Text);
+    }
   }
   return nodes;
 }
 
+const SOFT_HYPHENS = /\u00ad/g;
+
 /**
- * Where the texts drawn in `root` say `words`, in upper or lower case. An inline
- * code has no text, so the words can go on across it, as they do for whoever
- * searched the document.
+ * Text as a reader types it: in lower case, one plain space for any white space,
+ * and no soft hyphen. Whoever searched the document reads it so (passage.AsSeen).
+ */
+const asSeen = (text: string) =>
+  text.toLowerCase().replace(SOFT_HYPHENS, "").replace(/\s+/g, " ").trim();
+
+/** What the nodes say as a reader types it, and where each letter of that is drawn. */
+function drawnAs(nodes: readonly Text[]) {
+  let said = "";
+  const drawn: { node: Text; start: number; end: number }[] = [];
+  for (const node of nodes) {
+    let end = 0;
+    for (const letter of node.data) {
+      const start = end;
+      end += letter.length;
+      const space = /\s/.test(letter);
+      if (letter === "\u00ad" || (space && said.endsWith(" "))) continue;
+      const as = space ? " " : letter.toLowerCase();
+      said += as;
+      for (let i = 0; i < as.length; i++) drawn.push({ node, start, end });
+    }
+  }
+  return { said, drawn };
+}
+
+/**
+ * Where the texts drawn in `root` say `words`, however the two are written. An
+ * inline code has no text, so the words can go on across it, as they do for
+ * whoever searched the document.
  */
 export function foundRanges(root: Element, words: string): Range[] {
-  const wanted = words.trim().toLowerCase();
+  const wanted = asSeen(words);
   if (!wanted) return [];
   const ranges: Range[] = [];
   for (const el of root.querySelectorAll("[data-passage-side]")) {
     const nodes = textNodes(el);
-    const said = nodes.map((n) => n.data).join("");
-    const lower = said.toLowerCase();
-    // A few letters change their length with their case, and the places with it.
-    if (lower.length !== said.length) continue;
-    const at = (offset: number, end: boolean): [Text, number] => {
-      let left = offset;
-      for (const node of nodes) {
-        if (left < node.length || (end && left === node.length)) return [node, left];
-        left -= node.length;
-      }
-      const last = nodes[nodes.length - 1]!;
-      return [last, last.length];
-    };
-    for (let i = lower.indexOf(wanted); i >= 0; i = lower.indexOf(wanted, i + wanted.length)) {
+    if (!asSeen(nodes.map((n) => n.data).join("")).includes(wanted)) continue;
+    const { said, drawn } = drawnAs(nodes);
+    for (let i = said.indexOf(wanted); i >= 0; i = said.indexOf(wanted, i + wanted.length)) {
+      const first = drawn[i]!;
+      const last = drawn[i + wanted.length - 1]!;
       const range = document.createRange();
-      range.setStart(...at(i, false));
-      range.setEnd(...at(i + wanted.length, true));
+      range.setStart(first.node, first.start);
+      range.setEnd(last.node, last.end);
       ranges.push(range);
     }
   }

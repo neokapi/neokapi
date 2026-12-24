@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/observe"
@@ -15,19 +14,25 @@ import (
 
 var _ platstore.ItemNarrower = (*PostgresStore)(nil)
 
-// pgPlainSource is block b's own text without its inline codes, as passage.Says
-// reads it. A plural or a select leaves a character no word holds (U+0001), and
-// saidInForms reads its forms.
-const pgPlainSource = `(SELECT string_agg(CASE WHEN r.v ? 'plural' OR r.v ? 'select' THEN chr(1) ELSE r.v->>'text' END, '' ORDER BY r.n)
+// pgPlainSource is block b's own text without its inline codes, as
+// translations.text holds a translation's.
+const pgPlainSource = `(SELECT string_agg(r.v->>'text', '' ORDER BY r.n)
 	FROM jsonb_array_elements(CASE WHEN NOT pg_input_is_valid(b.source_json, 'jsonb') THEN '[]'::jsonb
 		WHEN jsonb_typeof(b.source_json::jsonb) = 'array' THEN b.source_json::jsonb ELSE '[]'::jsonb END)
 	WITH ORDINALITY AS r(v, n))`
 
+// pgAsSeen is passage.AsSeen of a text expression. Where a reader sees one
+// plain space stand two or more spaces, or one of the others.
+func pgAsSeen(text string) string {
+	const others = `\t-\r\u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000`
+	return `regexp_replace(replace(lower(COALESCE(` + text + `, '')), U&'\00AD', ''), '[ ` + others + `]{2,}|[` + others + `]', ' ', 'g')`
+}
+
 // NarrowItem implements platstore.ItemNarrower with one statement over the
-// blocks of the item, so the numbers and the ids agree. Two short lists come
-// first, of what the statement cannot tell: the translations that still have
-// the wording a reviewer rejected, and the texts with a plural or a select one
-// of whose forms says the words.
+// blocks of the item, so the numbers and the ids agree. What the statement
+// cannot tell is read first, a row at a time: the translations that still have
+// the wording a reviewer rejected, and what the texts say that hold more than
+// their plain text (readForWords).
 func (s *PostgresStore) NarrowItem(ctx context.Context, q platstore.ItemNarrowing) (platstore.NarrowedItem, error) {
 	defer observe.StartSpan(ctx, "db.query", "store.NarrowItem")()
 
@@ -40,17 +45,28 @@ func (s *PostgresStore) NarrowItem(ctx context.Context, q platstore.ItemNarrowin
 	}
 	item := bind(q.ItemName)
 
+	// told is what was read of block b, by its id. The database looks an id up in
+	// an object, and would go through a list of them for every block.
+	told := func(read map[string]bool) (string, error) {
+		raw, err := json.Marshal(read)
+		return `(` + bind(string(raw)) + `::jsonb -> b.id)::boolean`, err
+	}
 	says := "TRUE"
 	if q.Only.Text != "" {
-		forms, err := s.saidInForms(ctx, q)
+		read, err := s.readForWords(ctx, q)
 		if err != nil {
 			return none, err
 		}
-		text := bind(q.Only.Text)
-		says = `(strpos(lower(COALESCE(` + pgPlainSource + `, '')), lower(` + text + `)) > 0 OR b.id = ANY(` + bind(forms) + `))`
-		if q.Locale != "" {
-			says = `(strpos(lower(COALESCE(t.text, '')), lower(` + text + `)) > 0 OR ` + says + `)`
+		saidThere, err := told(read)
+		if err != nil {
+			return none, err
 		}
+		text := `(SELECT ` + pgAsSeen(bind(q.Only.Text)+`::text`) + `)`
+		says = `strpos(` + pgAsSeen(pgPlainSource) + `, ` + text + `) > 0`
+		if q.Locale != "" {
+			says = `strpos(` + pgAsSeen(`t.text`) + `, ` + text + `) > 0 OR ` + says
+		}
+		says = `COALESCE(` + saidThere + `, ` + says + `)`
 	}
 	join, untranslated, waiting, rejected := "", "FALSE", "FALSE", "FALSE"
 	if q.Locale != "" {
@@ -58,10 +74,14 @@ func (s *PostgresStore) NarrowItem(ctx context.Context, q platstore.ItemNarrowin
 		if err != nil {
 			return none, err
 		}
+		stillRejected, err := told(still)
+		if err != nil {
+			return none, err
+		}
 		join = `LEFT JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.locale = ` + bind(q.Locale)
 		untranslated = `b.translatable AND COALESCE(jsonb_array_length(NULLIF(t.target_json->'runs', 'null'::jsonb)), 0) = 0`
-		waiting = `b.translatable AND ` + pgWaits
-		rejected = `b.translatable AND (b.id = ANY(` + bind(still) + `) OR ` + pgRejected + `)`
+		waiting = `b.translatable AND NOT (` + untranslated + `) AND ` + pgUndecided
+		rejected = `b.translatable AND (COALESCE(` + stillRejected + `, FALSE) OR ` + pgRejected + `)`
 	}
 	keep := map[passage.Standing]string{
 		"": "x.says", passage.StandingUntranslated: "x.says AND x.untranslated",
@@ -102,30 +122,30 @@ func (s *PostgresStore) NarrowItem(ctx context.Context, q platstore.ItemNarrowin
 	return out, nil
 }
 
-// saidInForms names the blocks of the item one of whose texts holds a plural or
-// a select and says the words in one of its forms.
-func (s *PostgresStore) saidInForms(ctx context.Context, q platstore.ItemNarrowing) ([]string, error) {
+// readForWords reads the blocks of the item with a text that holds more than
+// its plain text says, and reports for each whether it says the words. A plural
+// or a select has a text for each form, and a character reference stands for
+// characters the database does not know.
+func (s *PostgresStore) readForWords(ctx context.Context, q platstore.ItemNarrowing) (map[string]bool, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.id, CASE WHEN bt.locale = '' THEN b.source_json ELSE (t.target_json->'runs')::text END
-		 FROM block_texts bt
-		 JOIN blocks b ON b.project_id = bt.project_id AND b.stream = bt.stream AND b.id = bt.block_id
-		 LEFT JOIN translations t ON t.project_id = bt.project_id AND t.stream = bt.stream AND t.block_id = bt.block_id AND t.locale = bt.locale
-		 WHERE bt.project_id = $1 AND bt.stream = $2 AND bt.nested AND b.item_name = $3 AND bt.locale IN ('', $4)`,
+		`SELECT b.id, b.source_json, COALESCE((t.target_json->'runs')::text, '')
+		 FROM blocks b
+		 LEFT JOIN translations t ON t.project_id = b.project_id AND t.stream = b.stream AND t.block_id = b.id AND t.locale = $4
+		 WHERE b.project_id = $1 AND b.stream = $2 AND b.item_name = $3
+		   AND (b.source_json ~ '"(plural|select)":|"data": ?"(&|\\u0026)'
+			OR jsonb_path_exists(t.target_json, '$.runs[*] ? (exists(@.plural) || exists(@.select) || @.ph.data starts with "&")'))`,
 		q.ProjectID, q.Stream, q.ItemName, q.Locale)
 	if err != nil {
-		return nil, fmt.Errorf("read the texts with a plural: %w", err)
+		return nil, fmt.Errorf("read the texts with a plural or a character reference: %w", err)
 	}
 	defer rows.Close()
-	out := []string{}
+	out := map[string]bool{}
 	for rows.Next() {
-		var id string
-		var runs *string
-		if err := rows.Scan(&id, &runs); err != nil {
-			return nil, fmt.Errorf("scan a text with a plural: %w", err)
+		var id, source, target string
+		if err := rows.Scan(&id, &source, &target); err != nil {
+			return nil, fmt.Errorf("scan a text with a plural or a character reference: %w", err)
 		}
-		if runs != nil && passage.Says(UnmarshalSourceRuns(*runs), q.Only.Text) && !slices.Contains(out, id) {
-			out = append(out, id)
-		}
+		out[id] = passage.Says(UnmarshalSourceRuns(source), q.Only.Text) || passage.Says(UnmarshalSourceRuns(target), q.Only.Text)
 	}
 	return out, rows.Err()
 }
@@ -133,7 +153,7 @@ func (s *PostgresStore) saidInForms(ctx context.Context, q platstore.ItemNarrowi
 // rejectedAsWritten names the blocks of the item whose translation still has
 // the wording a reviewer rejected. The wording's revision is not in the
 // database, and the rejected translations are few.
-func (s *PostgresStore) rejectedAsWritten(ctx context.Context, q platstore.ItemNarrowing) ([]string, error) {
+func (s *PostgresStore) rejectedAsWritten(ctx context.Context, q platstore.ItemNarrowing) (map[string]bool, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT b.id, d.revision, t.target_json::text FROM unit_decisions d
 		 JOIN blocks b ON b.project_id = d.project_id AND b.stream = d.stream AND b.item_id = d.item_id AND b.source_id = d.unit
@@ -144,14 +164,14 @@ func (s *PostgresStore) rejectedAsWritten(ctx context.Context, q platstore.ItemN
 		return nil, fmt.Errorf("read the rejected translations of an item: %w", err)
 	}
 	defer rows.Close()
-	out := []string{}
+	out := map[string]bool{}
 	for rows.Next() {
 		var id, revision, target string
 		if err := rows.Scan(&id, &revision, &target); err != nil {
 			return nil, fmt.Errorf("scan a rejected translation of an item: %w", err)
 		}
 		if revision != "" && revision == TargetRevisionFromJSON(q.Locale, target) {
-			out = append(out, id)
+			out[id] = true
 		}
 	}
 	return out, rows.Err()
