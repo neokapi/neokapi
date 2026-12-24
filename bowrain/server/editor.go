@@ -33,6 +33,7 @@ import (
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/ai/tools"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/locale"
@@ -1287,7 +1288,10 @@ func newMemoryLookup(ctx context.Context, cs store.ContentStore, wsStores *works
 	return &memoryLookup{tm: tm, projectID: projectID, sourceLocale: proj.DefaultSourceLanguage, allow: allow}, nil
 }
 
-// matches returns the block's content-memory matches, best score first.
+// matches returns the block's content-memory matches, best score first. The
+// runs of a match hold the block's own links and images (edit.WithCodesOf), so
+// a person who uses it writes no other text's. A match whose codes do not pair
+// up with the block's has its words alone.
 func (m *memoryLookup) matches(ctx context.Context, b *model.Block, targetLocale string) ([]MemoryMatchInfoResponse, error) {
 	opts := memory.DefaultLookupOptions()
 	opts.MaxResults = 5
@@ -1301,10 +1305,11 @@ func (m *memoryLookup) matches(ctx context.Context, b *model.Block, targetLocale
 
 	result := make([]MemoryMatchInfoResponse, len(matches))
 	for i, mt := range matches {
+		own, _, _ := edit.WithCodesOf(b.SourceRuns(), mt.Entry.Variant(m.sourceLocale), mt.Entry.Variant(tgtLoc), tgtLoc)
 		result[i] = MemoryMatchInfoResponse{
 			Source:     mt.Entry.VariantText(m.sourceLocale),
 			Target:     mt.Entry.VariantText(tgtLoc),
-			TargetRuns: codedRuns(mt.Entry.Variant(tgtLoc)),
+			TargetRuns: codedRuns(own),
 			Score:      mt.Score,
 			MatchType:  string(mt.MatchType),
 			ProjectID:  mt.Entry.ProjectID,

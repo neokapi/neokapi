@@ -325,3 +325,27 @@ func chainAnswer(id, unit, source, target, fingerprint string, at time.Time) mem
 		UpdatedAt: at,
 	}
 }
+
+// The approved translation a person is shown, and can take over, leads where
+// the text under review leads.
+func TestApprovedForHasTheLinksOfTheText(t *testing.T) {
+	link := func(words, address string) []model.Run {
+		return []model.Run{
+			model.PcOpenR(model.PcOpenRun{ID: "1", Type: "link:hyperlink", Data: "[", Attrs: map[string]string{model.AttrHref: address}}),
+			model.TextR(words),
+			{PcClose: &model.PcCloseRun{ID: "1", Type: "link:hyperlink", Data: "](" + address + ")"}},
+		}
+	}
+	tm := memory.NewInMemoryStore()
+	require.NoError(t, tm.Add(t.Context(), memory.Entry{ID: "m", HintSrcLang: "en", Variants: map[model.LocaleID][]model.Run{
+		"en": link("Sign in", "https://a.example/one"), "fr": link("Se connecter", "https://a.example/one"),
+	}}))
+	b := model.NewBlock("b", "")
+	b.SetSourceRuns(link("Sign in", "https://b.example/two"))
+
+	got, err := ApprovedFor(t.Context(), tm, b, "en", "fr", "", nil)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Equal(t, link("Se connecter", "https://b.example/two"), got.TargetRuns)
+	assert.Equal(t, 99, got.Score, "the approval was about another link")
+}

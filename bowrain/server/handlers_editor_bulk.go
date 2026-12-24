@@ -351,10 +351,18 @@ func (s *Server) HandleBulkApplyMemory(c *echo.Context) error {
 			continue
 		}
 		best := matches[0]
+		runs := best.TargetRuns
+		if len(runs) == 0 {
+			runs = []model.Run{model.TextR(best.Target)}
+		}
+		if !model.DiffRunCodesIn(req.TargetLocale, b.SourceRuns(), runs).Balanced() {
+			resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: bid, Reason: "the match has other links or formatting than this text"})
+			continue
+		}
 		// The match is applied to the block this request read, which a preview
 		// then never commits — the preview's verdict is the pass's own rather
 		// than a second copy of it.
-		memoryTarget(b, loc, best.Target)
+		memoryTarget(b, loc, runs)
 		drafted = append(drafted, b)
 		resp.Applied = append(resp.Applied, AppliedMemory{BlockID: bid, Text: best.Target, Score: best.Score})
 	}
@@ -383,14 +391,14 @@ func (s *Server) HandleBulkApplyMemory(c *echo.Context) error {
 	return c.JSON(http.StatusOK, resp)
 }
 
-// memoryTarget writes text as b's translation into loc, produced by the
+// memoryTarget writes runs as b's translation into loc, produced by the
 // content memory: an established translation whose wording the match changes
 // drops to translated, since the approval judged other wording.
-func memoryTarget(b *model.Block, loc model.LocaleID, text string) {
+func memoryTarget(b *model.Block, loc model.LocaleID, runs []model.Run) {
 	before, had := b.TargetEdition(loc)
 	established := had && model.TargetStatus(before.Status) == model.TargetStatusEstablished
 	oldRuns := b.TargetRuns(loc)
-	b.SetTargetText(loc, text)
+	b.SetTargetRuns(loc, runs)
 	t, ok := b.TargetEdition(loc)
 	if !ok {
 		return

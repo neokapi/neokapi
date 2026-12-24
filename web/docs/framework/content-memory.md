@@ -100,6 +100,12 @@ words never fills, however high it scores; the translate step receives the
 block's prior version as reference instead (below). An answer whose
 placeholders differ from the source's is passed over.
 
+The words are reused, and links and images are not. A filled translation leads
+where the text it was filled into leads, whatever address the approved text had.
+If a translation leads to another address on purpose, such as a page in its own
+language, that address is reused only for a text with the same link as the
+approved source.
+
 Every match recycle finds is recorded as an `AltTranslation` annotation
 (matched source/target runs, score, match type), and a filled target is
 committed with provenance (`Origin{Kind: "memory", Tool: "recycle"}`), its

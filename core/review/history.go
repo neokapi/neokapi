@@ -9,10 +9,12 @@ import (
 
 // ApprovedFor is what the content memory holds approved for the words of a
 // block, found as recycle finds it: an exact match or a cosmetic edit of an
-// approved source (memory.ReuseOptions), the first whose translation writes the
-// same placeholders (memory.FirstReusable). It is nil when there is none. A
-// text that only reads alike is no answer for this one, and a text whose words
-// changed has its own earlier version (PriorVersionOf).
+// approved source (memory.ReuseOptions), written with the block's own links and
+// images (memory.ReuseFor). Where the codes of none pair up with the block's, it
+// is the words alone of the first whose translation writes the same
+// placeholders. It is nil when there is none. A text that only reads alike is no answer
+// for this one, and a text whose words changed has its own earlier version
+// (PriorVersionOf).
 //
 // Among equals the entries of project come first, and allow limits the answer
 // to the projects the reader may view, nil for every one.
@@ -33,11 +35,27 @@ func ApprovedFor(
 	if err != nil {
 		return nil, err
 	}
+	if r, ok := memory.ReuseFor(matches, b.SourceRuns(), source, target); ok {
+		return matchWith(r.Match, source, target, r.Target), nil
+	}
 	m, ok := memory.FirstReusable(matches, model.RunsText(b.SourceRuns()), target)
 	if !ok {
 		return nil, nil
 	}
-	return MatchOf(m, source, target), nil
+	return matchWith(m, source, target, nil), nil
+}
+
+// matchWith is MatchOf with runs as the translation a person takes over.
+func matchWith(m memory.Match, source, target model.LocaleID, runs []model.Run) *MemoryMatch {
+	out := MatchOf(m, source, target)
+	if out == nil {
+		return nil
+	}
+	out.TargetRuns = nil
+	if model.RunsHaveInlineCodes(runs) {
+		out.TargetRuns = runs
+	}
+	return out
 }
 
 // MatchOf renders a content memory match as the history layer carries it: the

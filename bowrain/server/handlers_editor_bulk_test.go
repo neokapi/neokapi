@@ -437,3 +437,63 @@ func TestHandleBulkApplyMemory_EmptyMemory(t *testing.T) {
 	require.Len(t, resp.Skipped, 1)
 	assert.Equal(t, "content memory is empty", resp.Skipped[0].Reason)
 }
+
+// A stored translation reaches a text with the links of that text: in the list
+// the editor shows, and in what the bulk action writes. One that has no link
+// for a text with one is left out with its reason.
+func TestMemoryMatchesKeepTheLinksOfTheText(t *testing.T) {
+	srv, cs := newEditorBulkServer(t)
+	pid, _ := seedEditorBulkProject(t, cs)
+	ctx := t.Context()
+	link := func(words, address string) []model.Run {
+		return []model.Run{
+			model.PcOpenR(model.PcOpenRun{ID: "1", Type: "link:hyperlink", Data: "[", Attrs: map[string]string{model.AttrHref: address}}),
+			model.TextR(words),
+			{PcClose: &model.PcCloseRun{ID: "1", Type: "link:hyperlink", Data: "](" + address + ")"}},
+		}
+	}
+	const own, other = "https://b.example/two", "https://a.example/one"
+	linked, plain := model.NewBlock("l1", ""), model.NewBlock("l2", "")
+	linked.SetSourceRuns(link("Read the guide", own))
+	plain.SetSourceRuns(link("Open the plan", own))
+	require.NoError(t, cs.StoreItem(ctx, pid, "main", &platstore.Item{Name: "links.md", Format: "markdown", ItemType: "file"}))
+	require.NoError(t, cs.StoreBlocksForItem(ctx, pid, "main", "links.md", []*model.Block{linked, plain}))
+	stored, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: "links.md"})
+	require.NoError(t, err)
+	ids := map[string]string{}
+	for _, sb := range stored {
+		ids[sb.Block.SourceText()] = sb.Block.ID
+	}
+
+	tm, err := srv.wsStores.getMemory(ctx, "acme")
+	require.NoError(t, err)
+	require.NoError(t, tm.Add(ctx, memory.Entry{ID: "linked", HintSrcLang: "en", Variants: map[model.LocaleID][]model.Run{
+		"en": link("Read the guide", other), "fr": link("Lire le guide", other),
+	}}))
+	require.NoError(t, tm.Add(ctx, memory.Entry{ID: "plain", HintSrcLang: "en", Variants: map[model.LocaleID][]model.Run{
+		"en": {model.TextR("Open the plan")}, "fr": {model.TextR("Ouvrir le plan")},
+	}}))
+
+	matches, err := editorLookupMemoryForBlock(ctx, cs, srv.wsStores, "acme", pid, "main", ids["Read the guide"], "fr", nil)
+	require.NoError(t, err)
+	require.NotEmpty(t, matches)
+	assert.Equal(t, link("Lire le guide", own), matches[0].TargetRuns)
+
+	threshold := 0.9
+	body, err := json.Marshal(BulkApplyMemoryRequest{
+		BlockIDs: []string{ids["Read the guide"], ids["Open the plan"]}, TargetLocale: "fr", Threshold: &threshold,
+	})
+	require.NoError(t, err)
+	rec, err := editorCall(t, srv, http.MethodPost, pid,
+		"/api/v1/acme/"+pid+"/blocks/main/bulk-apply-memory", string(body), srv.HandleBulkApplyMemory)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, rec.Code)
+	resp := decodeJSON[BulkApplyMemoryResponse](t, rec)
+	require.Len(t, resp.Applied, 1)
+	assert.Equal(t, ids["Read the guide"], resp.Applied[0].BlockID)
+	assert.Equal(t, []SkippedMemory{{BlockID: ids["Open the plan"], Reason: "the match has other links or formatting than this text"}}, resp.Skipped)
+
+	sb, err := cs.GetBlock(ctx, pid, "main", ids["Read the guide"])
+	require.NoError(t, err)
+	assert.Equal(t, link("Lire le guide", own), sb.Block.TargetRuns("fr"))
+}
