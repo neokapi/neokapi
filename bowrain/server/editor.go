@@ -1621,7 +1621,8 @@ func storedBlockToInfoResponse(sb *venue.StoredBlock, targetLocales []string) Bl
 		}
 	}
 
-	bi.Role, bi.Level = blockRole(sb.Block)
+	role, level := passage.RoleOf(sb.Block)
+	bi.Role, bi.Level = string(role), level
 	bi.Markup = passage.MarkupOf(sb.ItemName, bi.Source)
 	enrichBlockInfoResponse(&bi, sb.Block, targetLocales)
 	enrichBlockEntities(&bi, sb.Block)

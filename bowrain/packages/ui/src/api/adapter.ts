@@ -941,11 +941,12 @@ export interface ApiAdapter {
   ): Promise<FileCheckResult[]>;
 
   // Preview
+
+  /** The document as its format renders it, in its own language. */
   renderDocumentPreview(
     workspaceSlug: string,
     projectId: string,
     fileName: string,
-    targetLocale: string,
     stream?: string,
   ): Promise<string>;
   renderBlockHTML(

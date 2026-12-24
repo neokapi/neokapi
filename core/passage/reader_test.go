@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -294,6 +295,88 @@ func TestReadCells(t *testing.T) {
 	assert.Equal(t, 4, got["Item 3"].Row)
 	assert.Equal(t, 4, got["3 kr"].Row)
 	assert.Equal(t, 2, got["3 kr"].Column)
+}
+
+// given is a Source that answers with the blocks a test gives it.
+type given []*model.Block
+
+func (g given) Stretch(context.Context, passage.Query) (*passage.Stretch, error) {
+	st := &passage.Stretch{Document: passage.Document{Doc: "table.x", Language: "en"}, At: -1}
+	for _, b := range g {
+		st.Blocks = append(st.Blocks, passage.Block{Block: b, ID: b.ID})
+	}
+	return st, nil
+}
+
+// A file can claim that a cell covers a billion columns, or that it sits in a
+// row no table has. An answer never passes such a number on.
+func TestReadCells_ABoundOnWhatAFileClaims(t *testing.T) {
+	const absurd = 1_000_000_000
+	cell := func(id string, row, column int, set func(*model.Block, *model.StructureAnnotation)) *model.Block {
+		b := model.NewBlock(id, id)
+		b.Name = id
+		s := &model.StructureAnnotation{Role: model.RoleTableCell, Cell: &model.CellPosition{Table: "t", Row: row, Column: column}}
+		if set != nil {
+			set(b, s)
+		}
+		b.SetStructure(s)
+		return b
+	}
+	spans := func(rows, columns int) func(*model.Block, *model.StructureAnnotation) {
+		return func(_ *model.Block, s *model.StructureAnnotation) { s.RowSpan, s.ColSpan = rows, columns }
+	}
+	merged := func(rows, columns float64) func(*model.Block, *model.StructureAnnotation) {
+		return func(b *model.Block, _ *model.StructureAnnotation) {
+			b.SetGeometry(&model.GeometryAnnotation{Origin: model.OriginCellGrid, BBox: model.Rect{W: columns, H: rows}})
+		}
+	}
+	at := func(row, column, rowSpan, columnSpan int) *passage.Cell {
+		return &passage.Cell{Table: "t", Row: row, Column: column, RowSpan: rowSpan, ColumnSpan: columnSpan}
+	}
+	// The table's last cell sits in row 3, column 4.
+	last := cell("last", 3, 4, nil)
+	for _, tt := range []struct {
+		name  string
+		block *model.Block
+		want  *passage.Cell
+	}{
+		{"a span the table holds", cell("c", 1, 2, spans(2, 3)), at(1, 2, 2, 3)},
+		{"a span of a billion", cell("c", 1, 2, spans(absurd, absurd)), at(1, 2, 3, 3)},
+		{"a merged range of a worksheet", cell("c", 2, 1, merged(1e300, 1e300)), at(2, 1, 2, 4)},
+		{"a merged range that is no number", cell("c", 2, 1, merged(math.NaN(), math.Inf(-1))), at(2, 1, 0, 0)},
+		{"a span below one", cell("c", 1, 1, spans(-absurd, 0)), at(1, 1, 0, 0)},
+		{"a span in the last cell", cell("c", 3, 4, spans(2, 2)), at(3, 4, 0, 0)},
+		{"a row past every table", cell("c", absurd, 1, nil), nil},
+		{"a column past every table", cell("c", 1, absurd, nil), nil},
+		{"a row before the first", cell("c", 0, 1, nil), nil},
+		{"a column before the first", cell("c", 1, -1, nil), nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &passage.Reader{Source: given{tt.block, last}}
+			p, err := r.Read(t.Context(), passage.Request{Ref: passage.At("table.x", "", model.EditionKey{}), Extent: passage.ExtentDocument})
+			require.NoError(t, err)
+			require.Len(t, p.Units, 2)
+			assert.Equal(t, tt.want, p.Units[0].Cell)
+			assert.Equal(t, at(3, 4, 0, 0), p.Units[1].Cell)
+			assert.Equal(t, passage.RungLaidOut, p.Rung, "a table is something to lay out")
+		})
+	}
+}
+
+// The source says why a document is not rendered, and the answer carries it.
+func TestReadWhyNotRendered(t *testing.T) {
+	r := checkout(t, map[string]string{"guide.md": guide})
+	at := passage.At("guide.md", keyOf(t, r, "guide.md", "You pay monthly."), model.EditionKey{})
+	for _, why := range []passage.Why{passage.WhyNoRendering, passage.WhyNoCopy, passage.WhyNoTable} {
+		r.Rendering = func(_ context.Context, _ passage.Document, _ model.EditionKey, blocks []passage.Block) (string, passage.Why) {
+			assert.Len(t, blocks, 2, "it is asked about the blocks of the answer")
+			return "", why
+		}
+		p, err := r.Read(t.Context(), passage.Request{Ref: at})
+		require.NoError(t, err)
+		assert.Equal(t, passage.RungLaidOut, p.Rung)
+		assert.Equal(t, passage.Step{Rung: passage.RungRendered, Why: why}, p.Ladder[1])
+	}
 }
 
 // Every form of a plural and every placeholder of a string reaches the

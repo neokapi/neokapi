@@ -24,9 +24,10 @@ type Reader struct {
 	// when its collection names no such place. Nil is a source with none.
 	Host func(ctx context.Context, d Document, b Block) (Host, bool)
 	// Rendering is the address the document is served at as its format
-	// renders it, in an edition, and reports false when the source has no
-	// such rendering. Nil is a source with none.
-	Rendering func(ctx context.Context, d Document, edition model.EditionKey) (string, bool)
+	// renders it, in an edition. blocks are the ones the answer shows. With no
+	// address it says why: WhyNoRendering, WhyNoCopy or WhyNoTable. Nil is a
+	// source whose formats render nothing.
+	Rendering func(ctx context.Context, d Document, edition model.EditionKey, blocks []Block) (string, Why)
 	// Site is the server the project is connected to. The zero Site gives
 	// answers with no link.
 	Site Site
@@ -80,6 +81,7 @@ func (r *Reader) Read(ctx context.Context, q Request) (*Passage, error) {
 	for _, b := range st.Blocks {
 		p.Units = append(p.Units, unitOf(doc, b, edition))
 	}
+	boundSpans(p.Units)
 	if st.At >= 0 {
 		at := st.Blocks[st.At]
 		p.Ref.Block = change.BlockKey(at.Block)
@@ -266,26 +268,58 @@ func unitOf(doc Document, b Block, edition model.EditionKey) Unit {
 	return u
 }
 
+// maxRows and maxColumns are the last row and column of the largest table a
+// format records, a worksheet.
+const (
+	maxRows    = 1 << 20
+	maxColumns = 1 << 14
+)
+
 // cellOf is where b sits in its table, and nil where its reader recorded no
-// position.
+// position, or one that no table has. The spans are the file's own claim until
+// boundSpans has seen the table.
 func cellOf(b *model.Block) *Cell {
 	s, ok := b.Structure()
 	if !ok || s == nil || s.Cell == nil {
 		return nil
 	}
-	c := &Cell{Table: s.Cell.Table, Row: s.Cell.Row, Column: s.Cell.Column, Header: s.Role == model.RoleTableHeader}
-	rows, columns := s.RowSpan, s.ColSpan
+	if s.Cell.Row < 1 || s.Cell.Row > maxRows || s.Cell.Column < 1 || s.Cell.Column > maxColumns {
+		return nil
+	}
+	c := &Cell{Table: s.Cell.Table, Row: s.Cell.Row, Column: s.Cell.Column, Header: s.Role == model.RoleTableHeader,
+		RowSpan: s.RowSpan, ColumnSpan: s.ColSpan}
 	if g, ok := b.Geometry(); ok && g != nil && g.Origin == model.OriginCellGrid {
 		// A worksheet records a merged cell's extent in its geometry.
-		rows, columns = int(g.BBox.H), int(g.BBox.W)
-	}
-	if rows > 1 {
-		c.RowSpan = rows
-	}
-	if columns > 1 {
-		c.ColumnSpan = columns
+		c.RowSpan, c.ColumnSpan = int(min(g.BBox.H, maxRows)), int(min(g.BBox.W, maxColumns))
 	}
 	return c
+}
+
+// boundSpans holds every merged cell to its table, as far as the units show
+// it: none reaches past the last row and column a cell of the table begins in.
+// A file can claim any extent, and a surface lays out its grid by the numbers
+// it is given.
+func boundSpans(units []Unit) {
+	type size struct{ rows, columns int }
+	tables := map[string]size{}
+	for _, u := range units {
+		if c := u.Cell; c != nil {
+			t := tables[c.Table]
+			tables[c.Table] = size{max(t.rows, c.Row), max(t.columns, c.Column)}
+		}
+	}
+	span := func(n, most int) int {
+		if n = min(n, most); n > 1 {
+			return n
+		}
+		return 0
+	}
+	for _, u := range units {
+		if c := u.Cell; c != nil {
+			t := tables[c.Table]
+			c.RowSpan, c.ColumnSpan = span(c.RowSpan, t.rows-c.Row+1), span(c.ColumnSpan, t.columns-c.Column+1)
+		}
+	}
 }
 
 // sourceRevision is the revision of b's own edition as the change service
@@ -319,7 +353,8 @@ func (r *Reader) climb(ctx context.Context, p *Passage, st *Stretch, edition mod
 	structured := p.Container.Kind == ContainerComponent || p.Container.Kind == ContainerSection
 	for i, b := range st.Blocks {
 		component := b.Properties[componentProperty] != ""
-		structured = structured || p.Container.Kind == ContainerDocument && (component || p.Units[i].Role == RoleHeading)
+		structured = structured || p.Units[i].Cell != nil ||
+			p.Container.Kind == ContainerDocument && (component || p.Units[i].Role == RoleHeading)
 	}
 	if st.At >= 0 {
 		if at := st.Blocks[st.At]; at.Properties[componentProperty] != "" {
@@ -333,8 +368,10 @@ func (r *Reader) climb(ctx context.Context, p *Passage, st *Stretch, edition mod
 	}
 	rendered := Step{Rung: RungRendered, Why: WhyNoRendering}
 	if r.Rendering != nil {
-		if u, ok := r.Rendering(ctx, p.Document, edition); ok {
+		if u, why := r.Rendering(ctx, p.Document, edition, st.Blocks); u != "" {
 			rendered = Step{Rung: RungRendered, Reached: true, URL: u}
+		} else {
+			rendered.Why = why
 		}
 	}
 	laidOut := Step{Rung: RungLaidOut, Reached: structured}

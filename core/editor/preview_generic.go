@@ -15,7 +15,10 @@ import (
 // PreviewHTML for this item. A client reads the marker to decide whether the
 // preview is worth an iframe at all — a listing it can render better itself,
 // from the content model, with the block annotations shown inline.
-const genericPreviewOpen = `<div data-kat-preview="generic" style="font-family: monospace; font-size: 13px;">`
+const genericPreviewOpen = `<div ` + GenericPreviewMark + ` style="font-family: monospace; font-size: 13px;">`
+
+// GenericPreviewMark is the attribute that marks a preview as such a listing.
+const GenericPreviewMark = `data-kat-preview="generic"`
 
 // BuildGenericPreview generates a basic fallback preview for formats
 // without dedicated preview builders. Each block is rendered as a

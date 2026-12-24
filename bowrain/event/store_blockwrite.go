@@ -95,3 +95,23 @@ func (s *EventEmittingStore) EditionHistory(ctx context.Context, projectID, stre
 	}
 	return hs.EditionHistory(ctx, projectID, stream, blockID, variant, limit)
 }
+
+var _ store.BlockRecordsReader = (*EventEmittingStore)(nil)
+
+// DecisionsOn forwards the optional BlockRecordsReader capability.
+func (s *EventEmittingStore) DecisionsOn(ctx context.Context, projectID, stream, itemName string, units, variants []string) ([]venue.UnitDecision, error) {
+	rr, ok := s.inner.(store.BlockRecordsReader)
+	if !ok {
+		return nil, fmt.Errorf("content store %T reads no records of blocks", s.inner)
+	}
+	return rr.DecisionsOn(ctx, projectID, stream, itemName, units, variants)
+}
+
+// LatestContentChanges forwards the optional BlockRecordsReader capability.
+func (s *EventEmittingStore) LatestContentChanges(ctx context.Context, projectID, stream string, blockIDs []string, variant string) (map[string]store.BlockHistoryEntry, error) {
+	rr, ok := s.inner.(store.BlockRecordsReader)
+	if !ok {
+		return nil, fmt.Errorf("content store %T reads no records of blocks", s.inner)
+	}
+	return rr.LatestContentChanges(ctx, projectID, stream, blockIDs, variant)
+}
