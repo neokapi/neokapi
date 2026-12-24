@@ -191,6 +191,18 @@ describe("DocumentView", () => {
     expect(place()).toBeNull();
   });
 
+  it("marks all of the page as content, its title and a place that is gone too", async () => {
+    const { read } = readerOf(longDocument);
+    const at = { doc: DOC, block: "p-99", words: "merger on Friday" };
+    const { container } = render(<Page open={at} read={read} />);
+    await screen.findByText(/merger on Friday/);
+    const outside = [...container.querySelectorAll("*")].filter(
+      (el) => el.textContent && !el.closest("[data-sensitive]"),
+    );
+    expect(outside).toEqual([]);
+    expect(document.querySelector("h1")?.closest("[data-sensitive]")).not.toBeNull();
+  });
+
   describe("Copy link", () => {
     it("names the place, and the words a link opened it with", async () => {
       const { read } = readerOf(longDocument);

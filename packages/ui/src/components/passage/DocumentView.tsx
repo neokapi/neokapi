@@ -37,7 +37,8 @@ export function DocumentView({
   const name = at.doc.split("/").pop() || at.doc;
   const title = read?.doc === at.doc ? read.title : name;
   return (
-    <div data-slot="document-view" className="flex min-w-0 flex-col">
+    // The title is content too, and a host's session recording masks content.
+    <div data-slot="document-view" data-sensitive="" className="flex min-w-0 flex-col">
       <PageHeader
         title={title}
         subtitle={

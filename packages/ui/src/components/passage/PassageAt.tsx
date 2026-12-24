@@ -280,27 +280,29 @@ export function PassageAt({
       );
     case "failed":
       return (
-        <ErrorNotice
-          className={className}
-          title={t("The text could not be read")}
-          error={state.error}
-          actions={
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                setAnswer({ asked, how, state: { status: "reading" } });
-                setAgain((n) => n + 1);
-              }}
-            >
-              {t("Try again")}
-            </Button>
-          }
-        />
+        // What a reader of a host throws can quote the request.
+        <div className={className} data-sensitive="">
+          <ErrorNotice
+            title={t("The text could not be read")}
+            error={state.error}
+            actions={
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  setAnswer({ asked, how, state: { status: "reading" } });
+                  setAgain((n) => n + 1);
+                }}
+              >
+                {t("Try again")}
+              </Button>
+            }
+          />
+        </div>
       );
     case "read":
       return (
-        <div className={className}>
+        <div className={className} data-sensitive="">
           <PassageView
             {...view}
             passage={state.passage}
@@ -373,7 +375,13 @@ function Gone({
   const noDocument = refusal.field === "doc";
   const Icon = noDocument ? FileX2 : SearchX;
   return (
-    <div className={className} role="status" data-passage-gone={refusal.field ?? refusal.code}>
+    <div
+      className={className}
+      role="status"
+      data-passage-gone={refusal.field ?? refusal.code}
+      // The words asked for are content, which a host's session recording masks.
+      data-sensitive=""
+    >
       <div className="flex items-start gap-2 rounded-md border border-dashed border-border p-3 text-sm">
         <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="flex min-w-0 flex-col items-start gap-1.5">
