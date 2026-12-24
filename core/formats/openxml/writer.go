@@ -1827,6 +1827,7 @@ func (w *Writer) renderBlock(block *model.Block, dt docType) string {
 	perRunSrcStart := blockPerRunSrcRunStartFlags(block)
 	perRunInFieldDisplay := blockPerRunInFieldDisplayFlags(block)
 	perRunSourceHadRPr := blockPerRunSourceHadRPrFlags(block)
+	off := blockOffRPr(block)
 
 	// An edit joins and splits text runs, so each text run takes the
 	// properties of the source run its characters were read in. In a
@@ -1844,6 +1845,7 @@ func (w *Writer) renderBlock(block *model.Block, dt docType) string {
 		perRunSrcStart = pickRuns(perRunSrcStart, source, n, true)
 		perRunInFieldDisplay = pickRuns(perRunInFieldDisplay, source, n, false)
 		perRunSourceHadRPr = pickRuns(perRunSourceHadRPr, source, n, false)
+		off.perRun = pickRuns(off.perRun, source, n, off.common)
 	}
 	// Cross-paragraph field straddle marker set by wml.go's
 	// flushPendingFieldBlock (see the "openxml:field-straddle" property
@@ -1866,14 +1868,14 @@ func (w *Writer) renderBlock(block *model.Block, dt docType) string {
 		// paragraphs. The skeleton around the block is replayed as the
 		// source wrote it.
 		return stripWMLSkippableElementsString(
-			w.renderWMLBlock(runs, sourceRPr, perRunRPr, perRunSrcStart, perRunInFieldDisplay, perRunSourceHadRPr, fieldStraddle),
+			w.renderWMLBlock(runs, sourceRPr, perRunRPr, off, perRunSrcStart, perRunInFieldDisplay, perRunSourceHadRPr, fieldStraddle),
 			w.partStrict)
 	case docTypePPTX:
 		return w.renderDMLBlock(runs, block)
 	case docTypeXLSX:
 		return w.renderSMLBlock(runs, block)
 	default:
-		return w.renderWMLBlock(runs, sourceRPr, perRunRPr, perRunSrcStart, perRunInFieldDisplay, perRunSourceHadRPr, fieldStraddle)
+		return w.renderWMLBlock(runs, sourceRPr, perRunRPr, off, perRunSrcStart, perRunInFieldDisplay, perRunSourceHadRPr, fieldStraddle)
 	}
 }
 
@@ -2391,6 +2393,21 @@ func stripWMLElement(s, name string) string {
 	}
 }
 
+// joinRPr joins the rPr a run states with the toggles the open codes switch on.
+// A toggle that is on takes the place of the same property switched off, which
+// a translation meets where it puts bold on a text that had none.
+func joinRPr(rPr, toggles string) string {
+	if rPr == "" || toggles == "" {
+		return rPr + toggles
+	}
+	for _, name := range [...]string{"b", "i", "u", "strike", "vertAlign", "vanish"} {
+		if stripWMLElement(toggles, name) != toggles {
+			rPr = stripWMLElement(rPr, name)
+		}
+	}
+	return rPr + toggles
+}
+
 // countTextRuns returns the number of text-bearing model runs (one
 // per non-nil r.Text with non-empty Text). Used to gate the per-run
 // rPr sidecar alignment guard in renderWMLBlock: when this count
@@ -2427,7 +2444,7 @@ func countTextRuns(runs []model.Run) int {
 // one rPr-less <w:r>.
 //
 // Per ECMA-376-1 §17.3.2.
-func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []string, perRunSrcStart []bool, perRunInFieldDisplay []bool, perRunSourceHadRPr []bool, fieldStraddle bool) string {
+func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []string, off offRPr, perRunSrcStart []bool, perRunInFieldDisplay []bool, perRunSourceHadRPr []bool, fieldStraddle bool) string {
 	if w.expanded == nil {
 		w.expanded = map[string]bool{}
 		defer func() { w.expanded = nil }()
@@ -2444,6 +2461,9 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 	// common-rPr behaviour for ambiguous paragraphs.
 	if len(perRunRPr) != countTextRuns(runs) {
 		perRunRPr = nil
+	}
+	if len(off.perRun) != countTextRuns(runs) {
+		off.perRun = nil
 	}
 	// Mirror the same alignment guard for the srcRunStart sidecar:
 	// it must have one entry per post-merge text-bearing run. If the
@@ -2479,9 +2499,9 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 		}
 	}
 
-	// effectiveRPr returns the per-run rPr to emit at text-run index
-	// idx (0-based, counting only text-bearing model.Run.Text
-	// emissions).
+	// slotRPr returns the per-run rPr the reader recorded for text-run index
+	// idx (0-based, counting only text-bearing model.Run.Text emissions),
+	// without the properties the text switches off.
 	//
 	// When the per-run sidecar survived the alignment guard above, the
 	// slot is authoritative, even when it is the empty string: that means
@@ -2492,35 +2512,43 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 	// bare runs surface as `<w:r><w:t>…</w:t></w:r>` with no rPr, distinct
 	// from neighbours per RunMerger.canRunPropertiesBeMerged
 	// (RunMerger.java:156-229).
-	effectiveRPr := func(idx int) string {
-		var base string
+	slotRPr := func(idx int) string {
 		// sourceRPr is only consulted when the sidecar was dropped (the
 		// alignment guard set perRunRPr to nil) or when the index is out
 		// of range. Both defensive paths preserve pre-#592 behaviour for
 		// paragraphs the sidecar cannot describe.
-		switch {
-		case perRunRPr == nil:
-			base = sourceRPr
-		case idx < 0 || idx >= len(perRunRPr):
-			base = sourceRPr
-		default:
-			base = perRunRPr[idx]
+		if idx < 0 || idx >= len(perRunRPr) {
+			return sourceRPr
 		}
-		if base == "" {
-			return base
-		}
-		// bCs/iCs are stripped on-the-fly when the corresponding run
-		// text contains no complex-script characters (mirrors upstream
-		// Okapi RunParser.java:219-229 + ContentCategoriesDetection.java
-		// :134-138; ECMA-376-1 §17.3.2.16 / .17). When the text DOES
-		// carry complex-script content, the source's bCs/iCs survive
-		// verbatim, which fixes the 1200-* RTL synthesis cluster.
-		var text string
+		return perRunRPr[idx]
+	}
+	// forText strips bCs/iCs on-the-fly when the text of run idx contains no
+	// complex-script characters (mirrors upstream Okapi
+	// RunParser.java:219-229 + ContentCategoriesDetection.java:134-138;
+	// ECMA-376-1 §17.3.2.16 / .17). When the text DOES carry complex-script
+	// content, the source's bCs/iCs survive verbatim, which fixes the 1200-*
+	// RTL synthesis cluster.
+	forText := func(idx int, rPr string) string {
+		text := ""
 		if idx >= 0 && idx < len(textRunTexts) {
 			text = textRunTexts[idx]
 		}
-		return adjustRPrForRunText(base, text, w.docDefaults)
+		return adjustRPrForRunText(rPr, text, w.docDefaults)
 	}
+	// plainRPr is the slot of run idx as emitted. The places that put a run
+	// without text into the <w:r> of a text compare it: such a run shows
+	// nothing of a property that is off.
+	plainRPr := func(idx int) string { return forText(idx, slotRPr(idx)) }
+	// effectiveRPr is the rPr to emit for run idx: its slot, and what its text
+	// switches off. sourceFull is the same for a run without text.
+	effectiveRPr := func(idx int) string {
+		own := off.common
+		if idx >= 0 && idx < len(off.perRun) {
+			own = off.perRun[idx]
+		}
+		return forText(idx, slotRPr(idx)+own)
+	}
+	sourceFull := sourceRPr + off.common
 
 	// textSrcStart returns true iff the text-run at idx began a fresh
 	// source <w:r>. Defaults to true when the sidecar is absent so
@@ -2699,25 +2727,23 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 			return
 		}
 		buf.WriteString(`<w:rPr>`)
-		buf.WriteString(base)
-		buf.WriteString(runProps)
+		buf.WriteString(joinRPr(base, runProps))
 		buf.WriteString(`</w:rPr>`)
 	}
 
 	// emitNonTextRPr is used by Ph runs (br/tab/footnoteRef) that
 	// emit their own <w:r> wrapper. They reuse the paragraph-common
-	// sourceRPr (NOT a per-text-run slot) because they are not
+	// sourceFull (NOT a per-text-run slot) because they are not
 	// text-bearing and don't consume a sidecar slot; the sidecar
 	// is aligned to text runs only (perRunRPrFragments skips line
 	// breaks and sentinel runs by construction; see
 	// source_rpr.go).
 	emitNonTextRPr := func() {
-		if sourceRPr == "" && runProps == "" {
+		if sourceFull == "" && runProps == "" {
 			return
 		}
 		buf.WriteString(`<w:rPr>`)
-		buf.WriteString(sourceRPr)
-		buf.WriteString(runProps)
+		buf.WriteString(joinRPr(sourceFull, runProps))
 		buf.WriteString(`</w:rPr>`)
 	}
 
@@ -2832,7 +2858,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				// tab-after-hyperlink case).
 				openRPr := inRunNoTextRPr
 				if openRPr == "" {
-					openRPr = sourceRPr
+					openRPr = sourceFull
 				}
 				if nextRPr == openRPr {
 					textRunIdx++
@@ -2974,7 +3000,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				// text-run's <w:r> rPr); the tab would otherwise emit a
 				// standalone <w:r> with bCs still present, losing the
 				// source-run envelope.
-				curRPr := effectiveRPr(textRunIdx)
+				curRPr := plainRPr(textRunIdx)
 				var text string
 				if textRunIdx >= 0 && textRunIdx < len(textRunTexts) {
 					text = textRunTexts[textRunIdx]
@@ -3067,7 +3093,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 			if r.Ph.Type == TypeField && inRun && !pendingTReopen {
 				if info := detectFldCharBeginForMerge(r.Ph.Data); info.ok {
 					if isExtractableFldCharBeginRun(runs, runIdx) {
-						curRPr := effectiveRPr(textRunIdx) + runProps
+						curRPr := plainRPr(textRunIdx) + runProps
 						if curRPr == info.rprChildren {
 							buf.WriteString(`</w:t>`)
 							buf.WriteString(info.innerFldChar)
@@ -3108,7 +3134,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 			// three separate <w:r>s.
 			if r.Ph.Type == TypeImage && r.Ph.SubType == SubTypeImageInline &&
 				inRun && !pendingTReopen &&
-				effectiveRPr(textRunIdx) == "" && runProps == "" &&
+				plainRPr(textRunIdx) == "" && runProps == "" &&
 				!strings.HasPrefix(r.Ph.Data, "<w:rPr>") {
 				expanded := w.expandDrawingMarkers(r.Ph.Data)
 				buf.WriteString(`</w:t>`)
@@ -3464,7 +3490,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 					emitNonTextRPr()
 					buf.WriteString(brXMLBranch)
 					inRunNoText = true
-				} else if sourceRPr != "" || runProps != "" {
+				} else if sourceFull != "" || runProps != "" {
 					buf.WriteString(`<w:r>`)
 					emitNonTextRPr()
 					buf.WriteString(brXMLBranch + `</w:r>`)
@@ -3533,7 +3559,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				// + active toggles), fuse them into one <w:r>.
 				if !keepOpen && runIdx+1 < len(runs) && runs[runIdx+1].Text != nil {
 					nextRPr := effectiveRPr(textRunIdx + 1)
-					tabRPr := sourceRPr + runProps
+					tabRPr := sourceFull + runProps
 					if nextRPr == tabRPr {
 						keepOpen = true
 					}
@@ -3576,7 +3602,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				if !keepOpen && runIdx+1 < len(runs) && runs[runIdx+1].Text != nil {
 					nextRPr := effectiveRPr(textRunIdx + 1)
 					prevRPr := effectiveRPr(textRunIdx)
-					tabRPr := sourceRPr + runProps
+					tabRPr := sourceFull + runProps
 					if nextRPr != tabRPr && nextRPr != "" && nextRPr == prevRPr {
 						inheritedNextRPr = nextRPr
 						keepOpen = true
@@ -3598,7 +3624,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 					runIdx+1 < len(runs) && runs[runIdx+1].Text != nil &&
 					!textSrcStart(textRunIdx+1) {
 					nextRPr := effectiveRPr(textRunIdx + 1)
-					tabRPr := sourceRPr + runProps
+					tabRPr := sourceFull + runProps
 					if nextRPr != "" && nextRPr != tabRPr {
 						inheritedNextRPr = nextRPr
 					}
@@ -3643,7 +3669,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 					} else {
 						buf.WriteString(`</w:r>`)
 					}
-				} else if sourceRPr != "" || runProps != "" {
+				} else if sourceFull != "" || runProps != "" {
 					buf.WriteString(`<w:r>`)
 					emitNonTextRPr()
 					buf.WriteString(`<w:tab/>`)
@@ -3757,7 +3783,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 						buf.WriteString(`<w:r>` + r.Ph.Data)
 						inRunNoText = true
 						inRunNoTextRPr = embeddedRPr
-					} else if sourceRPr != "" || runProps != "" {
+					} else if sourceFull != "" || runProps != "" {
 						buf.WriteString(`<w:r>`)
 						emitNonTextRPr()
 						buf.WriteString(r.Ph.Data)
@@ -3769,7 +3795,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 					continue
 				}
 				if r.Ph.SubType == SubTypeBidi {
-					if sourceRPr != "" || runProps != "" {
+					if sourceFull != "" || runProps != "" {
 						buf.WriteString(`<w:r>`)
 						emitNonTextRPr()
 						buf.WriteString(r.Ph.Data)
@@ -3777,7 +3803,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 						buf.WriteString(`<w:r>` + r.Ph.Data)
 					}
 					inRunNoText = true
-				} else if sourceRPr != "" || runProps != "" {
+				} else if sourceFull != "" || runProps != "" {
 					buf.WriteString(`<w:r>`)
 					emitNonTextRPr()
 					buf.WriteString(r.Ph.Data + `</w:r>`)
@@ -3796,7 +3822,7 @@ func (w *Writer) renderWMLBlock(runs []model.Run, sourceRPr string, perRunRPr []
 				// already in document order.
 				if strings.HasPrefix(r.Ph.Data, `<w:rPr>`) {
 					buf.WriteString(`<w:r>` + r.Ph.Data + `</w:r>`)
-				} else if sourceRPr != "" || runProps != "" {
+				} else if sourceFull != "" || runProps != "" {
 					buf.WriteString(`<w:r>`)
 					emitNonTextRPr()
 					buf.WriteString(r.Ph.Data + `</w:r>`)
@@ -4731,7 +4757,7 @@ func (w *Writer) expandDrawingMarkers(payload string) string {
 			return xmlesc.AttrExact(model.FlattenRuns(runs))
 		case "PARA":
 			fieldStraddle := block.Properties != nil && block.Properties["openxml:field-straddle"] == "true"
-			return w.renderWMLBlock(runs, blockSourceRPrXML(block), blockPerRunRPrFragments(block), blockPerRunSrcRunStartFlags(block), blockPerRunInFieldDisplayFlags(block), blockPerRunSourceHadRPrFlags(block), fieldStraddle)
+			return w.renderWMLBlock(runs, blockSourceRPrXML(block), blockPerRunRPrFragments(block), blockOffRPr(block), blockPerRunSrcRunStartFlags(block), blockPerRunInFieldDisplayFlags(block), blockPerRunSourceHadRPrFlags(block), fieldStraddle)
 		case "TEXT":
 			// Character-data marker: emit xml-escaped text only,
 			// without the run/text-element wrapper. Used for bare

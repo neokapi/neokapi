@@ -142,6 +142,7 @@ func mergeRuns(runs []textRun) []textRun {
 		}
 		if current.props.canBeMergedWithTexts(r.props, current.text, r.text) {
 			oldText := current.text
+			current.off = joinOff(current.offCounts(), r.offCounts())
 			if current.langs != nil || r.langs != nil || current.props.lang != r.props.lang {
 				current.langs = joinLanguages(current, r)
 			}

@@ -47,6 +47,10 @@ type textRun struct {
 	// source runs that declared different languages; nil means the whole
 	// text is in props.lang. See runLanguages.
 	langs []langStretch
+	// off counts what the text switches off, when mergeRuns joined source
+	// runs of which only some do; nil means all of the text switches off
+	// props.rPrOff. See offCounts.
+	off []offCount
 	// data carries raw XML payload for sentinel runs (drawing, pict,
 	// object, oMath, oMathPara, mc:AlternateContent). Empty for plain
 	// text and zero-data sentinels (tab, break).

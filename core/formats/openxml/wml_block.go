@@ -844,6 +844,13 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 		})
 	}
 
+	if off := offRPrOf(runs); off.perRun != nil {
+		block.SetAnno(openxmlOffRPrAnnotationKey, &model.GenericAnnotation{
+			Kind:   openxmlOffRPrAnnotationKey,
+			Fields: map[string]any{"fragments": off.perRun, "common": off.common},
+		})
+	}
+
 	// Stash the per-text-run "starts new source <w:r>" boolean sidecar
 	// so the writer can decide whether a text run reuses the still-open
 	// <w:r> from a preceding standalone <w:br/> / <w:tab/> Ph or opens

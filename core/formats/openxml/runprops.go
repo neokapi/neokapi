@@ -65,6 +65,12 @@ type runProps struct {
 	// list to avoid double-emission. Bowrain Issue #592 + ECMA-376-1
 	// §17.3.2.30.
 	rPrChildren []rPrChild
+	// rPrOff holds the properties the run states at their default value: a
+	// toggle that is off, no underline, black text. The run says so because
+	// its style says otherwise, so a translation has to say it too. They take
+	// no part in comparing or merging runs, nor in the codes of a block: two
+	// texts that differ in nothing else are one text run.
+	rPrOff []rPrChild
 	// smlRPr is the ordered list of a SpreadsheetML rich-text run's <rPr>
 	// children as the source wrote them, INCLUDING the toggles, which is what
 	// separates it from rPrChildren.
@@ -1656,13 +1662,21 @@ func parseRunProps(d *rawDecoder, aggressive bool) (runProps, error) {
 				}
 			case local == "strike":
 				props.strike = !hasAttrVal(t, "val", "0") && !hasAttrVal(t, "val", "false")
-				if err := skipElement(d); err != nil {
+				raw, err := serializeWithCapture(d, t)
+				if err != nil {
 					return props, err
+				}
+				if !props.strike {
+					props.rPrOff = append(props.rPrOff, rPrChild{name: local, xml: raw.wmlPrefixed})
 				}
 			case local == "vertAlign":
 				props.vertAlign = attrVal(t, "val")
-				if err := skipElement(d); err != nil {
+				raw, err := serializeWithCapture(d, t)
+				if err != nil {
 					return props, err
+				}
+				if props.vertAlign == "baseline" {
+					props.rPrOff = append(props.rPrOff, rPrChild{name: local, xml: raw.wmlPrefixed})
 				}
 			case local == "vanish":
 				// Toggle property per ECMA-376-1 §17.3.2.42 (<w:vanish>).
@@ -1758,38 +1772,44 @@ func parseRunProps(d *rawDecoder, aggressive bool) (runProps, error) {
 				slices.Sort(otherParts)
 				props.otherXML = strings.Join(otherParts, "")
 			}
-			props.rPrChildren = dropDefaultRPr(props.rPrChildren)
+			var off []rPrChild
+			props.rPrChildren, off = splitDefaultRPr(props.rPrChildren)
+			props.rPrOff = append(props.rPrOff, off...)
 			fuseBareOnToggleMirrorPair(&props)
 			return props, nil
 		}
 	}
 }
 
-// dropDefaultRPr leaves out the entries that state the value a property has
-// without them (a toggle that is off, no underline, black text), the
-// omitted-default tables of Okapi's RunProperties.minified()
-// (RunProperties.java:370-402, 497-540). Three of them stay:
+// splitDefaultRPr takes the entries out of children that state the value a
+// property has without them (a toggle that is off, no underline, black text),
+// the omitted-default tables of Okapi's RunProperties.minified()
+// (RunProperties.java:370-402, 497-540), and returns them as off. Three of them
+// stay among the children:
 //
 //   - <w:bCs> and <w:iCs> beside a switched-off <w:b> or <w:i>, the pair an
 //     authoring tool writes where the style has both (1311.docx).
 //   - <w:rtl> beside a property that stays. Okapi drops it only where the
 //     whole <w:rPr> goes with it (830-2.docx beside reordered-zip.docx).
-func dropDefaultRPr(children []rPrChild) []rPrChild {
+func splitDefaultRPr(children []rPrChild) (kept, off []rPrChild) {
 	keepBCs := hasExplicitOffByName(children, "b")
 	keepICs := hasExplicitOffByName(children, "i")
 	keepRtl := slices.ContainsFunc(children, func(c rPrChild) bool {
 		return c.name != "rtl" && !isDefaultValuedRPrChild(c)
 	})
-	return slices.DeleteFunc(children, func(c rPrChild) bool {
+	kept = children[:0]
+	for _, c := range children {
 		switch {
 		case !isDefaultValuedRPrChild(c),
 			keepBCs && c.name == "bCs",
 			keepICs && c.name == "iCs",
 			keepRtl && c.name == "rtl":
-			return false
+			kept = append(kept, c)
+		default:
+			off = append(off, c)
 		}
-		return true
-	})
+	}
+	return kept, off
 }
 
 // hasExplicitOffByName reports whether children contain an rPr child
@@ -2064,6 +2084,7 @@ func (p *wmlParser) parseRunPropsFromRawCached(rPrXML string) (runProps, error) 
 	if p.rawRPrCache != nil {
 		if cached, ok := p.rawRPrCache[rPrXML]; ok {
 			cached.rPrChildren = slices.Clone(cached.rPrChildren)
+			cached.rPrOff = slices.Clone(cached.rPrOff)
 			return cached, nil
 		}
 	}
@@ -2079,6 +2100,7 @@ func (p *wmlParser) parseRunPropsFromRawCached(rPrXML string) (runProps, error) 
 	// mutations never alias the same backing array.
 	stored := props
 	stored.rPrChildren = slices.Clone(props.rPrChildren)
+	stored.rPrOff = slices.Clone(props.rPrOff)
 	p.rawRPrCache[rPrXML] = stored
 	return props, nil
 }

@@ -38,7 +38,13 @@
 
 package openxml
 
-import "strings"
+import (
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/neokapi/neokapi/core/model"
+)
 
 // openxmlSourceRPrAnnotationKey is the model.Block.Annotations map
 // key under which the writer reads the per-paragraph common rPr
@@ -227,6 +233,124 @@ func perRunRPrFragments(runs []textRun) []string {
 		out = append(out, joinRPrChildren(r.props.rPrChildren))
 	}
 	return out
+}
+
+// openxmlOffRPrAnnotationKey is the model.Block annotation with the properties
+// the texts of a paragraph switch off (runProps.rPrOff). Fields["fragments"] is
+// a []string aligned with perRunRPrFragments, and Fields["common"] is what the
+// paragraph as a whole switches off.
+//
+// They stand apart from the other two annotations because the codes of a block
+// follow what those hold, and a property that is off is no code.
+const openxmlOffRPrAnnotationKey = "openxml-off-rpr"
+
+// offRPr is what the texts of a paragraph switch off.
+type offRPr struct {
+	common string
+	perRun []string
+}
+
+// offCount is a property that is switched off in a number of the characters of
+// a text. White space shows no property, so it is not counted.
+type offCount struct {
+	rPrChild
+	chars int
+}
+
+// offCounts returns what the text of r switches off.
+func (r textRun) offCounts() []offCount {
+	if r.off != nil {
+		return r.off
+	}
+	var out []offCount
+	for _, c := range r.props.rPrOff {
+		out = append(out, offCount{c, visibleChars(r.text)})
+	}
+	return out
+}
+
+// joinOff adds up two counts.
+func joinOff(a, b []offCount) []offCount {
+	for _, c := range b {
+		if i := slices.IndexFunc(a, func(o offCount) bool { return o.name == c.name }); i >= 0 {
+			a[i].chars += c.chars
+		} else {
+			a = append(a, c)
+		}
+	}
+	return a
+}
+
+func visibleChars(s string) int {
+	n := 0
+	for _, r := range s {
+		if !unicode.IsSpace(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// offRPrOf returns what the texts in runs switch off, with the same filtering
+// rule as perRunRPrFragments. Where the reader joined words into one text that
+// only some of them switch off, the text has what most of its characters have:
+// no code marks the place where such words end. The same holds for the
+// paragraph as a whole, where a text that switches the property on takes no
+// part.
+func offRPrOf(runs []textRun) offRPr {
+	if !slices.ContainsFunc(runs, func(r textRun) bool { return len(r.off)+len(r.props.rPrOff) > 0 }) {
+		return offRPr{}
+	}
+	var off offRPr
+	var whole []offCount
+	total := 0
+	on := map[string]int{} // the characters each toggle is on for
+	for _, r := range runs {
+		if isSentinel(r.text) || r.lineBreak {
+			continue
+		}
+		counts, chars := r.offCounts(), visibleChars(r.text)
+		off.perRun = append(off.perRun, joinMostlyOff(counts, func(string) int { return chars }))
+		whole = joinOff(whole, slices.Clone(counts))
+		total += chars
+		for name, isOn := range map[string]bool{
+			"b": r.props.bold, "i": r.props.italic, "u": r.props.underline != "",
+			"strike": r.props.strike, "vertAlign": r.props.vertAlign != "" && r.props.vertAlign != "baseline",
+		} {
+			if isOn {
+				on[name] += chars
+			}
+		}
+	}
+	off.common = joinMostlyOff(whole, func(name string) int { return total - on[name] })
+	return off
+}
+
+// joinMostlyOff returns the properties of counts that are off in most of the
+// characters of a text that has chars of them.
+func joinMostlyOff(counts []offCount, chars func(name string) int) string {
+	var b strings.Builder
+	for _, c := range counts {
+		if n := chars(c.name); 2*c.chars > n || n == 0 {
+			b.WriteString(c.xml)
+		}
+	}
+	return b.String()
+}
+
+// blockOffRPr returns what the reader recorded under openxmlOffRPrAnnotationKey.
+func blockOffRPr(block *model.Block) offRPr {
+	if block == nil {
+		return offRPr{}
+	}
+	a, _ := block.Anno(openxmlOffRPrAnnotationKey)
+	g, _ := a.(*model.GenericAnnotation)
+	if g == nil {
+		return offRPr{}
+	}
+	perRun, _ := g.Fields["fragments"].([]string)
+	common, _ := g.Fields["common"].(string)
+	return offRPr{common: common, perRun: perRun}
 }
 
 // commonRPrChildren returns the rPr child elements present and
