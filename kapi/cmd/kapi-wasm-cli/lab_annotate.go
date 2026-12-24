@@ -3,6 +3,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -14,38 +15,35 @@ import (
 	"strings"
 	"syscall/js"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/comment"
 	"github.com/neokapi/neokapi/core/editor"
+	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/profile/packs"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/safeio"
+	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/terms"
 )
 
-// labInspectAnnotated reads a file through the kapi format reader exactly like
-// labInspect, then runs a small pipeline of read-only annotators over the parsed
-// blocks so they gain stand-off overlays — terminology, voice vocabulary and
-// rule-based checks — before serializing the content tree. Where plain
-// labInspect only parses, this surfaces the engine's interpretations so the
-// docs "Anatomy" explorer can highlight vocabulary terms and check findings on
-// a rendered document.
+// labInspectAnnotated reads a file as labInspect does and marks what the engine
+// finds in its blocks: terms, uses of words to avoid and the results of rule
+// checks. Each mark is an overlay on the source text, so a page can highlight it
+// in the rendered document.
 //
-// The annotators are deterministic and offline: term overlays come from the
-// lab project's terms store (LookupAll over the source text), brand overlays
-// from profile.MatchVocabulary against the lab's voice profile
-// (labproject.go), and check overlays from the shared source-only shape rules
-// (double spaces, doubled words — check.HygieneOverlay).
-// Each is a source-anchored overlay (naming the zero key) carrying its matched span text
-// and type-specific props, picked up by the existing OverlayView serializer.
+// The annotators need no network. Terms come from the lab project's terms store,
+// word findings from its voice profile (labproject.go), and the shape rules, such
+// as double spaces, from check.HygieneOverlay.
 //
-// It returns the same {ok, format, json, bytes} shape as labInspect (a Promise,
-// since os.ReadFile and the reader are async under js/wasm), but with the
-// blocks' `overlays` populated. An optional second argument is a JSON options
-// object: {term:bool, brand:bool, qa:bool} to toggle individual annotators (all
-// default to true). With `pack` or `words` the voice findings follow the rules
-// the page names rather than the lab's demo voice.
+// It returns a Promise of labInspect's {ok, format, json, bytes}. The second
+// argument is an optional JSON object, annotateOptions, which says what to run;
+// without it the terms, the voice and the checks run. With `pack` or `words` the
+// voice findings follow the rules the page names rather than the lab's demo
+// voice. With `fix` the answer also has `writable`.
 func labInspectAnnotated(_ js.Value, args []js.Value) any {
 	if len(args) < 1 {
 		return errorResult("labInspectAnnotated expects a path")
@@ -87,11 +85,17 @@ type annotateOptions struct {
 	// word rules. With either, both take the place of the lab's demo voice.
 	Pack  string         `json:"pack"`
 	Words []annotateWord `json:"words"`
+	// Fix gives each word finding the change operation that puts its
+	// replacement in the text, as the JSON kapiApply takes, in "fix". A file
+	// that changes when it is only read and written back gets none (writesBack),
+	// and "writable" in the answer is false.
+	Fix bool `json:"fix"`
 }
 
 // annotateWord is one word rule a page gives: the forms to use, which are
-// marked as terms, and the forms to avoid, which are findings. The first form
-// of each names the rule.
+// marked as terms, and the forms to avoid, which are findings. The forms are in
+// the same order, so the second form to use replaces the second one to avoid. A
+// form to avoid beyond them is reported under the first.
 type annotateWord struct {
 	Use   []string `json:"use"`
 	Avoid []string `json:"avoid"`
@@ -116,11 +120,16 @@ func (o annotateOptions) voice() (*profile.VoiceProfile, error) {
 		if len(w.Avoid) == 0 {
 			continue
 		}
-		rule := profile.TermRule{Term: w.Avoid[0], Forms: w.Avoid[1:]}
+		first := profile.TermRule{Term: w.Avoid[0]}
 		if len(w.Use) > 0 {
-			rule.Replacement, rule.ReplacementForms = w.Use[0], w.Use[1:]
+			first.Replacement, first.ReplacementForms = w.Use[0], w.Use[1:]
 		}
-		rules = append(rules, rule)
+		paired := max(1, min(len(w.Use), len(w.Avoid)))
+		first.Forms = w.Avoid[paired:]
+		rules = append(rules, first)
+		for i := 1; i < paired; i++ {
+			rules = append(rules, profile.TermRule{Term: w.Avoid[i], Replacement: w.Use[i]})
+		}
 	}
 	return voice.Clone().Carry("page", rules), nil
 }
@@ -156,28 +165,31 @@ func doInspectAnnotated(path string, opts annotateOptions) (result any) {
 		Encoding:     "UTF-8",
 		Reader:       io.NopCloser(bytes.NewReader(data)),
 	}
-	if err := format.OpenDocument(ctx, reader, doc); err != nil {
-		reader.Close()
+	if opts.Fix {
+		// A fix names the text as the change service reads it. That service reads
+		// with the skeleton of the format's writer, and some readers keep other
+		// codes with one. A format without a writer has no skeleton to read with.
+		if writer, werr := app.FormatReg.NewWriter(fmtName); werr == nil {
+			defer writer.Close()
+			if store := format.NewWiredReadSkeleton(reader, writer); store != nil {
+				defer store.Close()
+			}
+		}
+	}
+	parts, err := readParts(ctx, reader, doc)
+	if err != nil {
 		return errorResult(err.Error())
 	}
-
-	var parts []*model.Part
-	for res := range reader.Read(ctx) {
-		if res.Error != nil {
-			reader.Close()
-			return errorResult(res.Error.Error())
-		}
-		if res.Part != nil {
-			parts = append(parts, res.Part)
-		}
-	}
-	reader.Close()
 
 	voice, err := opts.voice()
 	if err != nil {
 		return errorResult(err.Error())
 	}
 	annotateParts(ctx, parts, opts, voice)
+	writable := opts.Fix && writesBack(ctx, path, fmtName, data)
+	if writable {
+		addFixes(parts, path, doc.SourceLocale)
+	}
 
 	tree := editor.BuildContentTree(parts, string(fmtName))
 	treeJSON, err := json.Marshal(tree)
@@ -185,12 +197,34 @@ func doInspectAnnotated(path string, opts annotateOptions) (result any) {
 		return errorResult(err.Error())
 	}
 
-	return map[string]any{
+	answer := map[string]any{
 		"ok":     true,
 		"format": string(fmtName),
 		"json":   string(treeJSON),
 		"bytes":  len(data),
 	}
+	if opts.Fix {
+		answer["writable"] = writable
+	}
+	return answer
+}
+
+// readParts reads doc whole and closes reader.
+func readParts(ctx context.Context, reader format.DataFormatReader, doc *model.RawDocument) ([]*model.Part, error) {
+	defer reader.Close()
+	if err := format.OpenDocument(ctx, reader, doc); err != nil {
+		return nil, err
+	}
+	var parts []*model.Part
+	for res := range reader.Read(ctx) {
+		if res.Error != nil {
+			return nil, res.Error
+		}
+		if res.Part != nil {
+			parts = append(parts, res.Part)
+		}
+	}
+	return parts, nil
 }
 
 // annotateParts walks the part stream and writes source-anchored overlays onto
@@ -229,8 +263,8 @@ func annotateParts(ctx context.Context, parts []*model.Part, opts annotateOption
 		if opts.Check {
 			// The shape checks (double spaces, doubled words) come from the shared
 			// check.HygieneOverlay, which judges the run-aware flattening and
-			// maps its ranges back onto the runs — the same rules, and the same
-			// verdicts, as the `hygiene.*` findings `kapi check` reports.
+			// maps its ranges back onto the runs. `kapi check` reports the same
+			// findings as `hygiene.*`.
 			if ov := check.HygieneOverlay(runs); ov != nil {
 				b.Overlays = append(b.Overlays, *ov)
 			}
@@ -244,6 +278,81 @@ func annotateParts(ctx context.Context, parts []*model.Part, opts annotateOption
 			}
 		}
 	}
+}
+
+// addFixes gives each finding of parts that has a replacement the operation that
+// applies it (check.Fix) to doc, a file written in source. Where a replacement
+// would delete something among the words, or the words are in a code span, a URL
+// or a code comment, the finding gets none. Nor does a finding whose words are
+// another form of the rule's term: a rule names one replacement, which would
+// put a singular where the text has a plural.
+func addFixes(parts []*model.Part, doc string, source model.LocaleID) {
+	for _, p := range parts {
+		if p == nil || p.Type != model.PartBlock {
+			continue
+		}
+		b, ok := p.Resource.(*model.Block)
+		if !ok || comment.IsBlock(b) {
+			continue
+		}
+		at := change.Ref{Doc: doc, Block: change.BlockKey(b)}
+		rev := check.SourceRevision(b, source)
+		for _, ov := range b.Overlays {
+			if ov.Type != model.OverlayCheck {
+				continue
+			}
+			for _, span := range ov.Spans {
+				if !strings.EqualFold(span.Range.TextIn(b.SourceRuns()), span.Props["term"]) {
+					continue
+				}
+				op := check.Fix(check.Finding{Position: span.Range, Metadata: span.Props}, b.SourceRuns(), at, rev)
+				if op == nil {
+					continue
+				}
+				if raw, err := json.Marshal(op); err == nil {
+					span.Props["fix"] = string(raw)
+				}
+			}
+		}
+	}
+}
+
+// writesBack reports whether data, a file of the format named, comes back as it
+// was when it is read and written with no change. A Word file with tracked
+// changes does not: its writer accepts them all. A format with no writer does
+// not either.
+func writesBack(ctx context.Context, path string, name registry.FormatID, data []byte) bool {
+	if !app.FormatReg.HasWriter(name) {
+		return false
+	}
+	runner := flow.NewFileRunner(flow.FileRunnerConfig{FormatReg: app.FormatReg, SourceLocale: "en"})
+	// A tool that handles no part passes every part on.
+	pass := []tool.Tool{&tool.BaseTool{ToolName: "write-back"}}
+	var out bytes.Buffer
+	if err := runner.RunStream(ctx, "write-back", pass, bytes.NewReader(data), path, name, &out, ""); err != nil {
+		return false
+	}
+	return bytes.Equal(data, out.Bytes()) || sameParts(data, out.Bytes())
+}
+
+// sameParts reports whether a and b are ZIP packages with the same files in the
+// same order, however each is compressed.
+func sameParts(a, b []byte) bool {
+	x, xerr := zip.NewReader(bytes.NewReader(a), int64(len(a)))
+	y, yerr := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if xerr != nil || yerr != nil || len(x.File) != len(y.File) {
+		return false
+	}
+	budget := safeio.DefaultBudget()
+	xs, ys := budget.ZipGuard(), budget.ZipGuard()
+	for i := range x.File {
+		p, perr := xs.ReadEntry(x.File[i])
+		q, qerr := ys.ReadEntry(y.File[i])
+		if perr != nil || qerr != nil || x.File[i].Name != y.File[i].Name || !bytes.Equal(p, q) {
+			return false
+		}
+	}
+	return true
 }
 
 // segmentSpans runs the named segmentation engine ("" = default srx) over the
