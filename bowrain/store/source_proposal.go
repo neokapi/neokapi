@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -222,6 +223,64 @@ func (s *SourceProposalStore) CountOpenApprovals(ctx context.Context, projectID,
 		 WHERE project_id = $1 AND stream = $2 AND kind = 'approve' AND status = 'open'`,
 		projectID, stream).Scan(&n)
 	return n, err
+}
+
+// OpenProposalKey is an open proposal's place in the order they were made.
+type OpenProposalKey struct {
+	CreatedAt time.Time
+	ID        string
+}
+
+// CountOpenByKind counts the open proposals about one stream of a project, by
+// kind. A kind with none is absent.
+func (s *SourceProposalStore) CountOpenByKind(ctx context.Context, projectID, stream string) (map[SourceProposalKind]int, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT kind, COUNT(*) FROM proposed_source_changes
+		 WHERE project_id = $1 AND stream = $2 AND status = 'open' GROUP BY kind`,
+		projectID, storeutil.DefaultStream(stream))
+	if err != nil {
+		return nil, fmt.Errorf("count open source proposals: %w", err)
+	}
+	defer rows.Close()
+	out := map[SourceProposalKind]int{}
+	for rows.Next() {
+		var kind string
+		var n int
+		if err := rows.Scan(&kind, &n); err != nil {
+			return nil, err
+		}
+		out[SourceProposalKind(kind)] = n
+	}
+	return out, rows.Err()
+}
+
+// ListOpenAfter returns up to limit open proposals of some kinds about one
+// stream of a project, oldest first, after the key when there is one.
+func (s *SourceProposalStore) ListOpenAfter(ctx context.Context, projectID, stream string, kinds []SourceProposalKind, after *OpenProposalKey, limit int) ([]ProposedSourceChange, error) {
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = string(k)
+	}
+	where := ` WHERE project_id = $1 AND stream = $2 AND status = 'open' AND kind = ANY($3)`
+	args := []any{projectID, storeutil.DefaultStream(stream), names, limit}
+	if after != nil {
+		where += ` AND (created_at, id) > ($5, $6)`
+		args = append(args, after.CreatedAt, after.ID)
+	}
+	rows, err := s.db.QueryContext(ctx, sourceProposalSelect+where+` ORDER BY created_at, id LIMIT $4`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("page open source proposals: %w", err)
+	}
+	defer rows.Close()
+	var out []ProposedSourceChange
+	for rows.Next() {
+		p, err := scanSourceProposal(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
+	}
+	return out, rows.Err()
 }
 
 const sourceProposalSelect = `SELECT id, workspace_id, project_id, stream, item_name,
