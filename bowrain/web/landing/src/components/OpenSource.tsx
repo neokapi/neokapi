@@ -2,7 +2,7 @@ import { GITHUB_URL, KAPI_SITE_URL } from "../links";
 import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_OPEN_SOURCE } from "../sections";
 
-// The engine, the licences and the way out.
+// The engine, hosting it yourself and the way out.
 export function OpenSource() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_OPEN_SOURCE);
 
@@ -34,8 +34,8 @@ export function OpenSource() {
           <div>
             <h3 className="font-semibold text-foreground">Host it yourself</h3>
             <p className="mt-2">
-              The Bowrain server is available under AGPL-3.0 or a commercial licence, so you can run
-              it on your own infrastructure.
+              The Bowrain server is available as open source or under a commercial license, so you
+              can run it on your own infrastructure.
             </p>
           </div>
           <div>
