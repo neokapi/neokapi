@@ -357,7 +357,12 @@ func (c *GitConnector) discardCheckout() error {
 	if filepath.Dir(c.localPath) != forgeCheckoutRoot {
 		return errForeignCheckout
 	}
-	return os.RemoveAll(c.localPath)
+	root, err := os.OpenRoot(forgeCheckoutRoot)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return root.RemoveAll(filepath.Base(c.localPath))
 }
 
 // ensureRepo clones or pulls the repository. It pulls only into a checkout of
