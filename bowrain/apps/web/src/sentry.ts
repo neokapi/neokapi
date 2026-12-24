@@ -28,6 +28,43 @@ function posthogSessionTags(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return event;
 }
 
+/**
+ * What a report may say of an address or an element: the path of the address,
+ * and the element without its labels. A request for the blocks that hold some
+ * words has them in its query, a page can be opened with a one-time token there,
+ * and a label quotes what its button acts on.
+ */
+function unquoted(text: string): string {
+  return text
+    .replace(/\[(aria-label|title|alt|name)=".*?"\](?=$|\[| > )/gs, "[$1]")
+    .replace(/^((?:https?:\/)?\/[^?#]*)[?#].*$/s, "$1");
+}
+
+/** The attributes that hold an address's query or fragment alone. */
+const AFTER_THE_PATH = /^(url|http)\.(query|fragment)$/;
+
+function unquotedFields(fields: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fields)
+      .filter(([name]) => !AFTER_THE_PATH.test(name))
+      .map(([name, value]) => [name, typeof value === "string" ? unquoted(value) : value]),
+  );
+}
+
+function unquotedError(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
+  const { url } = event.request ?? {};
+  if (!url) return event;
+  return { ...event, request: { ...event.request, url: unquoted(url), query_string: undefined } };
+}
+
+function unquotedBreadcrumb(crumb: Sentry.Breadcrumb): Sentry.Breadcrumb {
+  return {
+    ...crumb,
+    ...(crumb.message ? { message: unquoted(crumb.message) } : {}),
+    ...(crumb.data ? { data: unquotedFields(crumb.data) } : {}),
+  };
+}
+
 let initialized = false;
 
 /**
@@ -60,7 +97,14 @@ export function initSentry() {
       httpBodies: [],
     },
     // Link each error to the PostHog session replay (error → watch the session).
-    beforeSend: posthogSessionTags,
+    beforeSend: (event) => posthogSessionTags(unquotedError(event)),
+    beforeBreadcrumb: unquotedBreadcrumb,
+    // The spans of a trace: a page, a request, or an element that was slow.
+    beforeSendSpan: (span) => ({
+      ...span,
+      name: unquoted(span.name),
+      attributes: unquotedFields(span.attributes),
+    }),
   });
   Sentry.setTag("surface", "web-app");
   initialized = true;
