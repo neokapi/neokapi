@@ -23,7 +23,7 @@ one project.
 For a static-token setup, create the connector through the workspace
 connectors API (**manage connectors** permission), because the web app's
 add-connector dialog leaves it out. With the server's GitHub App installed,
-you bind repositories to a project in **Settings**, under **Connectors** (below).
+you bind repositories to a project in **Settings**, under **Connections** (below).
 
 :::
 
@@ -108,7 +108,7 @@ project, with no curl and no tokens.
 A visitor who arrives at the setup page without a Bowrain account signs in or
 creates one, and the installation is kept through login. They get a workspace
 if they have none, and can create a project from the repository on the same
-page. **Connectors**, in **Settings**, offers the same binding under "GitHub", and the
+page. **Connections**, in **Settings**, offers the same binding under "GitHub", and the
 workspace connectors API covers automation.
 
 Static tokens keep working alongside app mode. GitLab always uses a project
