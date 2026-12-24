@@ -25,6 +25,7 @@ import type {
   RulesDecideView,
   ScreenMember,
 } from "@neokapi/project-screens";
+import { knownKinds } from "@neokapi/project-screens";
 import { ApiError, apiErrorFromResponse } from "../errors/ApiError";
 import { asFlowChanged } from "../errors/FlowChangedError";
 import { asNetworkError } from "../errors/NetworkError";
@@ -1784,7 +1785,9 @@ export class RestApiAdapter implements ApiAdapter {
     for (const [key, value] of Object.entries(query)) {
       if (value !== undefined && (value !== "" || key === "collection")) q.set(key, String(value));
     }
-    return this.fetchJSON(`/api/v1/${workspaceSlug}/review/queue?${q.toString()}`);
+    return knownKinds(
+      await this.fetchJSON<QueuePage>(`/api/v1/${workspaceSlug}/review/queue?${q.toString()}`),
+    );
   }
 
   async getPendingTranslation(

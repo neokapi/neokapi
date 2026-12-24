@@ -246,7 +246,7 @@ export function ReviewView({
               </Button>
             )}
           </div>
-        ) : entries === null ? (
+        ) : entries === null || (entries.length === 0 && !detail && onMore) ? (
           <div className="p-6">
             <LoadingSpinner />
           </div>
