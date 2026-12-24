@@ -251,7 +251,7 @@ export const Empty: StoryObj<typeof CredentialsPage> = {
 };
 
 /**
- * Settings → AI Models with the "Detected" section: Claude Code (uses your
+ * App settings › AI Models with the "Detected" section: Claude Code (uses your
  * Claude subscription) and a running Ollama, one Select click each — plus the
  * keyless Claude Code provider group with no key management.
  */

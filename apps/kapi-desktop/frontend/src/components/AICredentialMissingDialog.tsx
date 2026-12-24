@@ -13,7 +13,7 @@ import type { AISetupNeed } from "../types/api";
 export interface AICredentialMissingDialogProps {
   /** The missing credential; the dialog is open while this is set. */
   need: AISetupNeed | null;
-  /** Opens App Settings on Credentials, where a provider key is added. */
+  /** Opens the app's settings on AI Models, where a provider key is added. */
   onAddKey?: () => void;
   onCancel: () => void;
 }
@@ -43,7 +43,7 @@ export function AICredentialMissingDialog({
         <DialogHeader>
           <DialogTitle>{t("No key for {provider}", { provider })}</DialogTitle>
           <DialogDescription>
-            {t("Add a key for {provider} in Settings › AI Models.", { provider })}
+            {t("Add a key for {provider} in App settings › AI Models.", { provider })}
           </DialogDescription>
         </DialogHeader>
         {(need?.flow || need?.tool) && (

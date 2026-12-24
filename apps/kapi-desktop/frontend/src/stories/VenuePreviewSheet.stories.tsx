@@ -67,7 +67,7 @@ export const RulesTabDark: Story = {
   globals: { theme: "dark" },
 };
 
-/** A file on the Overview opened in the Reader inside the sheet, with Back to the Map. */
+/** A file on Home opened in the Reader inside the sheet, with the way back to Home. */
 export const ReaderInside: Story = {
   play: async () => {
     const sheet = await screen.findByRole("dialog");

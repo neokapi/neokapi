@@ -108,7 +108,7 @@ func TestClassifyRunError_AmbiguousCredential(t *testing.T) {
 	assert.Contains(t, re.Remediation, "personal")
 	require.Len(t, re.Actions, 1)
 	assert.Equal(t, ActionOpenSettings, re.Actions[0].Kind)
-	assert.Equal(t, "settings", re.Actions[0].Target)
+	assert.Equal(t, "all:settings:credentials", re.Actions[0].Target)
 }
 
 func TestClassifyRunError_MissingCredential(t *testing.T) {
@@ -234,7 +234,7 @@ func TestClassifyRunError_MissingKeyDuringTheRun(t *testing.T) {
 	require.NotNil(t, re)
 	assert.Equal(t, RunErrMissingCredential, re.Kind)
 	assert.Equal(t, "No key for anthropic", re.Headline)
-	assert.Equal(t, "Add one in Settings › AI Models.", re.Remediation)
+	assert.Equal(t, "Add one in App settings › AI Models.", re.Remediation)
 	assert.NotContains(t, re.Headline+re.Remediation, "ANTHROPIC_API_KEY")
 	require.Len(t, re.Actions, 1)
 	assert.Equal(t, ActionOpenSettings, re.Actions[0].Kind)

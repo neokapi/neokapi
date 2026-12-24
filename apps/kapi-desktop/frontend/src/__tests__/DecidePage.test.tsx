@@ -35,7 +35,7 @@ describe("Decide wired to the backend", () => {
     expect(onOpenReader).toHaveBeenCalledWith(
       "site/about.html",
       "p2",
-      `context:rules:suggested:${DECIDE_IDS.business}`,
+      `review:suggestions:suggested:${DECIDE_IDS.business}`,
     );
   });
 

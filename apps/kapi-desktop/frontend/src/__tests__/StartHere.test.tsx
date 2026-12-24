@@ -29,9 +29,7 @@ describe("Get started", () => {
   it("offers three tours, none done yet", () => {
     renderStartHere();
     expect(screen.getByText("Get started")).toBeInTheDocument();
-    expect(
-      screen.getByText("Try the sample project and take a tour of its Overview."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Try the sample project and take a tour of it.")).toBeInTheDocument();
     expect(document.querySelector('[data-slot="start-here-done"]')?.textContent).toBe("0 of 3");
     expect(bubble()).toBeNull();
   });
@@ -49,19 +47,19 @@ describe("Get started", () => {
     await userEvent.click(screen.getByTestId("sample-kapimart"));
     expect(onCreateSampleProject).toHaveBeenCalledWith("kapimart");
     await waitFor(() => expect(bubble()).not.toBeNull());
-    expect(navigate).toHaveBeenCalledWith("map");
+    expect(navigate).toHaveBeenCalledWith("home:overview");
   });
 
   it("starts the Decide tour", async () => {
     const { navigate } = renderStartHere();
     await userEvent.click(document.querySelector<HTMLElement>('[data-slot="start-here-decide"]')!);
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("context:rules"));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("review:suggestions"));
   });
 
   it("starts the assistant tour", async () => {
     const { navigate } = renderStartHere();
     await userEvent.click(document.querySelector<HTMLElement>('[data-slot="start-here-connect"]')!);
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("project-settings:assistants"));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("settings:assistants"));
   });
 
   it("waits for a project before the project tours", () => {

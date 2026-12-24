@@ -296,7 +296,7 @@ describe("ConvergenceHero", () => {
     expect(screen.queryByText(/Every block is translated/)).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot="hero-bring-up-to-date"]')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Set target folder" }));
-    expect(onOpenSettings).toHaveBeenCalledWith("project-settings:content");
+    expect(onOpenSettings).toHaveBeenCalledWith("settings:files");
   });
 
   it("opens the pre-flight plan dialog from Plan… and confirms into a run", async () => {

@@ -45,7 +45,7 @@ rules, terms, and suggestions from an assistant for you to decide on.
 />
 
 Kapi Desktop doesn't change your files until you ask it to. The project opens
-on its **Overview**, which step 2 covers. In this video you create a project
+on its **Home**, which step 2 covers. In this video you create a project
 with **New Project**, add a language and a set of files, and look at the plan
 before anything runs:
 
@@ -54,6 +54,8 @@ before anything runs:
     light: "/video/kapi/kapi-desktop-projects-light.webm",
     dark: "/video/kapi/kapi-desktop-projects-dark.webm",
   }}
+  outdated="interface"
+  outdatedNote="The clip shows an earlier layout. In the app, the languages and the collections are under Settings, and the plan is under Content, on the Languages tab."
 />
 
 </TabItem>
@@ -150,19 +152,19 @@ Like git, kapi finds the project from any folder inside it.
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-The project opens on its **Overview**. It shows the same things as
-`kapi explain`: how many files, blocks, rules and findings the project has,
-suggested rules under **Suggestions**, and the **Files** list.
+The project opens on its **Home**. It shows the same things as `kapi explain`:
+how many files, blocks, rules and findings the project has, and suggested rules
+under **Suggestions**. The files are under **Content**.
 
 A new project has no rules yet. kapi looks at how your files are already
 written and suggests rules from that, without using an AI model. In
 `acme-docs`, **Suggestions** lists *email*, used in 5 of 7 places.
 The two uses of *e-mail* show up as findings, but they don't fail anything
-yet. Click `docs/guide.md` under **Files** to open it in the **Reader**, where
-each finding is marked on its words.
+yet. Open **Content** and click `docs/guide.md` to open it in the **Reader**,
+where each finding is marked on its words.
 
 <ThemedImage
-  alt="A project's Overview: the files, blocks, rules and findings counts, the Suggestions list, and the Files list"
+  alt="A project's Home: the files, blocks, rules and findings counts, and the Suggestions list"
   sources={{
     light: "/img/desktop/light/overview.png",
     dark: "/img/desktop/dark/overview.png",
@@ -202,7 +204,7 @@ to see that file with each finding marked under its words.
 
 The last line shows the next step, in the order of this page: choose
 your rules, fix what fails, connect an assistant, and share the rules. Kapi
-Desktop shows the same list under **First steps** on the Overview.
+Desktop shows the same list under **First steps** on the project's **Home**.
 
 </TabItem>
 </Tabs>
@@ -212,14 +214,14 @@ Desktop shows the same list under **First steps** on the Overview.
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-Click **Decide** on the Overview. For each suggestion you see which forms your
+Click **Decide** on **Home**. For each suggestion you see which forms your
 files use, how many blocks use each one, what keeping it does, and a sentence
 where it was found. **Keep** (`k`) makes the marked form a rule. **Not a
 rule** (`n`) removes the suggestion. **Later** (`l`) keeps it as a suggestion
 for now.
 
 <ThemedImage
-  alt="Decide asking which spelling the project should use, with the options, what keeping one does, and the sentence it was seen in"
+  alt="The question about which spelling the project should use, with the options, what keeping one does, and the sentence it was seen in"
   sources={{
     light: "/img/desktop/light/decide.png",
     dark: "/img/desktop/dark/decide.png",
@@ -237,6 +239,8 @@ gets for one file, including the one you kept:
     light: "/video/kapi/kapi-desktop-context-light.webm",
     dark: "/video/kapi/kapi-desktop-context-dark.webm",
   }}
+  outdated="interface"
+  outdatedNote="The clip shows an earlier layout. In the app, the question about a suggestion is under Review, and the counts are on the project's Home."
 />
 
 Only a person can keep or drop a suggestion. See
@@ -291,7 +295,7 @@ one. Only a person can keep or drop a suggestion. See
 <TabItem value="desktop" label="Desktop" default>
 
 Before you kept the rule, *e-mail* was only reported. Now each use of it
-fails. Click **Run on everything** on the Overview to check the whole project.
+fails. Click **Run on everything** on **Home** to check the whole project.
 Click the findings count to see each finding with its rule and where it is,
 like a test report. In the **Reader**, each finding is marked on its words,
 and the rule is shown under the block.
@@ -375,7 +379,7 @@ automatically. `kapi fix` lists them so you can rewrite them yourself.
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-Open **Project Settings** and go to **Assistants**. Each assistant has a row.
+Open **Settings** and go to **Assistants**. Each assistant has a row.
 `kapi init` already set up Claude Code, so its row shows **Connected**. Click
 **Connect** on another row to set up that assistant, the same as
 `kapi connect`. **Show what it reads** shows the rules files kapi writes,
@@ -439,14 +443,14 @@ and you decide on them as in step 3. See [Use with Claude](/kapi/get-started/use
 <TabItem value="desktop" label="Desktop" default>
 
 Your rules are saved on this computer, linked to the project's `id:`, so every
-copy of the project here uses the same rules. Open **Project Settings** and go
-to **Share** to see who else can use them. Every project starts **On this
+copy of the project here uses the same rules. Open **Settings** and go
+to **Sharing** to see who else can use them. Every project starts **On this
 Mac**. The second rung, a managed workspace, shares the rules through a
 server and shows the command that connects the project. Once it is connected,
 click **Sync now** to send your rules and get your team's.
 
 <ThemedImage
-  alt="The Share page with two rungs, On this Mac marked Current and the managed workspace"
+  alt="The Sharing page with two rungs, On this Mac marked Current and the managed workspace"
   sources={{
     light: "/img/desktop/light/share.png",
     dark: "/img/desktop/dark/share.png",

@@ -14,8 +14,8 @@ and content memory, and the record of who approved what. It is stored in your
 [workspace](/kapi/project-store) on this machine, shared by every clone and
 worktree of the project. Once you share it, a rule one person keeps applies on
 every machine that syncs the project. The context is shared through a server
-the project connects to. In Kapi Desktop, the **Share** tab of the project's
-Project Settings shows where the context is kept and runs the sync. On the
+the project connects to. In Kapi Desktop, **Sharing**, a tab of **Settings**,
+shows where the context is kept and runs the sync. On the
 command line, `kapi context sync` shares the context with the rest of the
 team.
 
@@ -69,7 +69,7 @@ shared too, because the workspace stores them until a delivery writes them. Two
 machines that edit one such draft each keep their edit when they changed
 different blocks. When both changed the same block, the edit made first is
 kept and `kapi status` lists the other as a conflict. Kapi Desktop shows each
-conflict on the project's home with both wordings: keep the current wording,
+conflict on the project's **Home** with both wordings: keep the current wording,
 take the other one, or write a new one. Editing that block again from the
 command line or through an agent settles it the same way.
 
@@ -223,11 +223,11 @@ commands that open the project print a notice to standard error:
 note: this project has context files (.kapi/memory/memory.json, .kapi/terms.json) that are not imported into its store yet. Nothing in them applies until `kapi store import` imports them
 ```
 
-`kapi check` lists the same line as a configuration warning, which never
-changes the score, the gate or the verdict. Kapi Desktop shows it on the
-project and on the workspace home. An assistant that reads the project's
-context gets the notice too, so it can show you what to run. kapi prints the
-notice only while the project has no context.
+`kapi check` lists the same line as a configuration warning, which never changes
+the score, the gate or the verdict. Kapi Desktop shows it on **Home** with **All
+projects** picked, and in the project's **Settings** under **Files**. An
+assistant that reads the project's context gets the notice too, so it can show
+you what to run. kapi prints the notice only while the project has no context.
 
 ## Storing context in one file {#carrying-context-in-one-file}
 

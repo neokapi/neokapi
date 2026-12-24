@@ -73,9 +73,9 @@ Desktop, through your assistant, or on the command line.
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-The **Review** surface is a queue you work through, keyboard-first:
+In **Review**, **Translations** is a list you work through, keyboard-first:
 
-1. **Enter from a gate cell.** Click a ship-gate cell on the project view (or open **Review** from the sidebar); the queue narrows to that collection and locale, ordered findings-first so the risky blocks come up first.
+1. **Open the list.** Open **Review** in the rail, then **Translations**, or click **waiting for review** under **Content → Languages**. A ship-gate cell under **Settings → Files** opens the same list for one collection and language. Choose one language at the top, and **With findings** or **Clean** beside it.
 
 <ThemedImage
   alt="The Review queue with every language in one list, one block's source and translation side by side, and its findings"
@@ -90,7 +90,7 @@ The **Review** surface is a queue you work through, keyboard-first:
 4. **Batch the clean ones.** **Approve clean** approves every block in the current filter that has no findings, so you read only the exceptions. Each block is checked again as it is approved. A block whose translation changed since the queue was listed, or that has a new finding, stops the batch so you read it first.
 5. **Let the AI read first.** **AI pre-review…** scores the pending blocks with your model before you look; each block then has an AI review score, so you can focus on the blocks with low scores. **Fix with AI** drafts a correction through the same save path as a manual edit.
 
-Approvals raise approved coverage immediately; the gate cell you entered from goes green when its threshold clears.
+Approvals raise approved coverage immediately, and a language leaves **languages held back** when its gate clears.
 
 <PendingMedia kind="video" scene="harness/demos/kapi-desktop-review/demo.yaml">
   The queue with every language in one list, one block held on each of its five

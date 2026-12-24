@@ -210,7 +210,7 @@ export interface OverviewFileRow {
   findings: number;
 }
 
-/** One item awaiting a decision on the Map. */
+/** One item awaiting a decision on the Overview. */
 export interface MapSuggestionRow {
   /** "conflict" (the item is the disagreement's first side) or "suggested". */
   group: "conflict" | "suggested";

@@ -1,29 +1,24 @@
-// What the Overview draws under its counts: the notices that stop work on the
-// project, and the language standing.
+// What Home draws under a project's counts: the notices that stop work on the
+// project, the conflicts a person decides, and one line on its languages.
 //
-// A project that declares a target language gets the convergence hero, with
-// Catch up and the pre-flight Plan… dialog. A project with none gets
-// no language work at all: a source-only project is complete, and the page
-// does not prompt for what it lacks. Review's empty state and Project
-// Settings are where a first target language is added.
+// The line leads to Content → Languages, which holds the standing, the plan and
+// the run. A project with no target language gets no line: a source-only
+// project is complete, and the page does not prompt for what it lacks.
 
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Loader2, Plug, RefreshCw, Settings2 } from "lucide-react";
 import { Badge, Button } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { ConvergePlan, ConvergenceReport, PluginIssue } from "../types/api";
+import type { ConvergePlan, ConvergenceReport, KeptConflict, PluginIssue } from "../types/api";
 import { api, type SampleInfo } from "../hooks/useApi";
 import { ConvergenceHero } from "./ConvergenceHero";
+import { KeptConflicts } from "./KeptConflicts";
 
 export interface OverviewStandingProps {
   tabID: string;
   /** Whether the saved recipe declares a target language. */
   hasTargetLanguages: boolean;
   onNavigate: (view: string) => void;
-  /** Open the Review surface. */
-  onOpenReview?: () => void;
-  /** Launch the convergence run (the run action → runner passes view). */
-  onBringUpToDate?: () => void;
   /** When false, plugin requirements are unmet and the notice shows. */
   pluginsResolved?: boolean;
   pluginIssues?: PluginIssue[];
@@ -31,6 +26,8 @@ export interface OverviewStandingProps {
   onResetSample?: () => void;
   /** Pre-loaded sample info for Storybook, which skips api.getSampleInfo(). */
   sampleInfo?: SampleInfo;
+  /** Pre-loaded conflicts for Storybook and tests. */
+  conflicts?: KeptConflict[];
   /** Pre-loaded convergence for Storybook and tests. */
   convergence?: ConvergenceReport;
   /** Pre-loaded pre-flight plan for Storybook and tests. */
@@ -41,12 +38,11 @@ export function OverviewStanding({
   tabID,
   hasTargetLanguages,
   onNavigate,
-  onOpenReview,
-  onBringUpToDate,
   pluginsResolved,
   pluginIssues,
   onResetSample,
   sampleInfo: givenSample,
+  conflicts,
   convergence,
   plan,
 }: OverviewStandingProps) {
@@ -56,18 +52,14 @@ export function OverviewStanding({
         <PluginIssuesNotice issues={pluginIssues} onNavigate={onNavigate} />
       )}
       <SampleUpgradeNotice tabID={tabID} given={givenSample} onReset={onResetSample} />
+      <KeptConflicts tabID={tabID} conflicts={conflicts} />
       {hasTargetLanguages && (
-        <div data-slot="language-standing">
-          <ConvergenceHero
-            tabID={tabID}
-            onBringUpToDate={onBringUpToDate}
-            convergence={convergence}
-            plan={plan}
-            onOpenSettings={onNavigate}
-            onOpenReview={onOpenReview}
-            onOpenChecks={() => onNavigate("checks")}
-          />
-        </div>
+        <ConvergenceHero
+          tabID={tabID}
+          convergence={convergence}
+          plan={plan}
+          onOpen={() => onNavigate("content:languages")}
+        />
       )}
     </div>
   );
@@ -132,11 +124,11 @@ function PluginIssuesNotice({
             ))}
           </ul>
           <div className="mt-3 flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => onNavigate("project-settings")}>
+            <Button size="sm" variant="outline" onClick={() => onNavigate("settings:general")}>
               <Settings2 size={12} />
               {t("Edit plugin settings")}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => onNavigate("app-settings")}>
+            <Button size="sm" variant="outline" onClick={() => onNavigate("all:settings:plugins")}>
               <Plug size={12} />
               {t("Manage plugins")}
             </Button>

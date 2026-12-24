@@ -26,9 +26,9 @@ function effectiveTargets(project: KapiProject): { target?: string; languages: s
  * help group and `kapi up` read, applied to the recipe the tab already holds.
  * No file is read.
  *
- * Every surface that shows language work (the rail's Languages and Review,
- * the hub's Content memory, the Project page's coverage, and Catch up
- * on the Project page and in the runner) reads this one answer.
+ * Every surface that shows language work (the Translations, Languages and
+ * Content memory pages, the coverage on Files, and the runner) reads this one
+ * answer.
  */
 export function declaresTargetLanguages(project: KapiProject | null | undefined): boolean {
   if (!project) return false;

@@ -22,7 +22,6 @@ vi.mock("../hooks/useApi", () => ({
 
 import { RunnerPage } from "../components/RunnerPage";
 import { JobFeedProvider } from "../context/JobFeedContext";
-import { isGlobalOverlayView } from "../hooks/useTabManager";
 
 const project = {
   version: "v1",
@@ -71,7 +70,7 @@ describe("RunnerPage AI setup before a run", () => {
 
     const dialog = await screen.findByTestId("ai-credential-missing");
     expect(dialog).toHaveTextContent("No key for anthropic");
-    expect(dialog).toHaveTextContent("Add a key for anthropic in Settings › AI Models.");
+    expect(dialog).toHaveTextContent("Add a key for anthropic in App settings › AI Models.");
     // A desktop user is not at a terminal, and an app opened from the Dock
     // does not read the shell's environment.
     expect(dialog).not.toHaveTextContent("kapi credentials add");
@@ -79,7 +78,7 @@ describe("RunnerPage AI setup before a run", () => {
     expect(screen.queryByText("Choose an AI model")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Add a key" }));
-    expect(onNavigate).toHaveBeenCalledWith("app-settings:credentials");
+    expect(onNavigate).toHaveBeenCalledWith("all:settings:credentials");
     expect(bringUpToDateMock).not.toHaveBeenCalled();
     expect(setDefaultModelMock).not.toHaveBeenCalled();
   });
@@ -114,13 +113,5 @@ describe("RunnerPage AI setup before a run", () => {
     checkAISetupMock.mockResolvedValue({ kind: "" });
     renderRunner();
     await waitFor(() => expect(checkAISetupMock).toHaveBeenCalledWith("t1", ""));
-  });
-});
-
-describe("opening App Settings on a section", () => {
-  it("treats app-settings:credentials as the App Settings overlay", () => {
-    expect(isGlobalOverlayView("app-settings:credentials")).toBe(true);
-    expect(isGlobalOverlayView("app-settings")).toBe(true);
-    expect(isGlobalOverlayView("context:rules")).toBe(false);
   });
 });

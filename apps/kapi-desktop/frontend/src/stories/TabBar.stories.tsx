@@ -8,6 +8,7 @@ const meta: Meta<typeof TabBar> = {
   tags: ["autodocs"],
   args: {
     onSelect: fn(),
+    onSelectAll: fn(),
     onClose: fn(),
   },
   decorators: [
@@ -22,7 +23,7 @@ const meta: Meta<typeof TabBar> = {
 export default meta;
 type Story = StoryObj<typeof TabBar>;
 
-/** One open project draws no strip: it appears once a second project opens. */
+/** One open project, picked. */
 export const SingleTab: Story = {
   args: {
     tabs: [{ id: "1", name: "translation", path: "/Users/dev/translation/kapi.yaml" }],
@@ -52,6 +53,12 @@ export const ManyTabs: Story = {
   },
 };
 
+/** "All projects" picked over the open ones. */
+export const AllProjects: Story = {
+  args: { tabs: MultipleTabs.args?.tabs, activeTabID: null },
+};
+
+/** No project open: "All projects" is the only tab. */
 export const NoTabs: Story = {
   args: {
     tabs: [],

@@ -60,7 +60,6 @@ describe("OverviewPage", () => {
         tabID="t-empty"
         projectName="Untitled"
         summary={MAP_EMPTY}
-        onDecide={vi.fn()}
         onNavigate={vi.fn()}
       />,
     );
@@ -69,59 +68,46 @@ describe("OverviewPage", () => {
     expect(add).toHaveBeenCalledWith("t-empty", "");
   });
 
-  it("maps each place the Overview leads to onto the tab's views", async () => {
-    const onDecide = vi.fn();
+  it("leads to the pages of the other places", async () => {
     const onNavigate = vi.fn();
-    const onOpenReader = vi.fn();
     render(
       <OverviewPage
         tabID="t-nav"
         projectName="Fernwell"
         summary={MAP_PENDING}
-        onDecide={onDecide}
         onNavigate={onNavigate}
-        onOpenReader={onOpenReader}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: "4 findings" }));
-    expect(onNavigate).toHaveBeenCalledWith("checks");
-    await userEvent.click(screen.getByRole("button", { name: "23 rules" }));
-    expect(onNavigate).toHaveBeenCalledWith("context:atlas");
-    await userEvent.click(screen.getByRole("button", { name: "251 blocks" }));
-    expect(onNavigate).toHaveBeenCalledWith("context:explorer");
-    await userEvent.click(screen.getByRole("button", { name: "Decide 5" }));
-    expect(onDecide).toHaveBeenLastCalledWith(undefined);
-    const row = document.querySelector('[data-path="docs/billing.md"]') as HTMLElement;
-    await userEvent.click(row.querySelector('[data-slot="overview-file-open"]') as HTMLElement);
-    expect(onOpenReader).toHaveBeenCalledWith("docs/billing.md");
+    for (const [name, view] of [
+      ["4 findings", "content:checks"],
+      ["23 rules", "context:rules"],
+      ["251 blocks", "context:explore"],
+      ["Decide 5", "review:suggestions"],
+    ]) {
+      await userEvent.click(screen.getByRole("button", { name }));
+      expect(onNavigate, name).toHaveBeenLastCalledWith(view);
+    }
   });
 
-  it("opens a file's preview from its row", async () => {
+  it("leaves the files to Content, which their count opens", async () => {
+    const onNavigate = vi.fn();
     render(
       <OverviewPage
-        tabID="t1"
+        tabID="t-files"
         projectName="Fernwell"
         summary={MAP_PENDING}
-        onDecide={vi.fn()}
-        onNavigate={vi.fn()}
+        onNavigate={onNavigate}
       />,
     );
-    const row = document.querySelector('[data-path="docs/account.md"]') as HTMLElement;
-    await userEvent.click(row.querySelector('[data-slot="overview-file-open"]') as HTMLElement);
-    expect(screen.getByTestId("file-preview")).toHaveTextContent("docs/account.md");
+    expect(document.querySelector('[data-slot="overview-files"]')).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: `${MAP_PENDING.files} files` }));
+    expect(onNavigate).toHaveBeenCalledWith("content:documents");
   });
 
   it("checks every file once for a tab with no findings yet, in the recipe's languages", async () => {
     vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_SOURCE_ONLY_UNCHECKED);
     const run = vi.spyOn(api, "runChecks").mockResolvedValue(null);
-    render(
-      <OverviewPage
-        tabID="t-auto"
-        projectName="Fernwell"
-        onDecide={vi.fn()}
-        onNavigate={vi.fn()}
-      />,
-    );
+    render(<OverviewPage tabID="t-auto" projectName="Fernwell" onNavigate={vi.fn()} />);
     await waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     expect(run).toHaveBeenCalledWith("t-auto", { id: "", name: "", languages: [] });
   });
@@ -129,9 +115,7 @@ describe("OverviewPage", () => {
   it("runs the checks in the recipe's target languages", async () => {
     vi.spyOn(api, "overviewSummary").mockResolvedValue(MAP_PENDING);
     const run = vi.spyOn(api, "runChecks").mockResolvedValue(null);
-    render(
-      <OverviewPage tabID="t-run" projectName="Fernwell" onDecide={vi.fn()} onNavigate={vi.fn()} />,
-    );
+    render(<OverviewPage tabID="t-run" projectName="Fernwell" onNavigate={vi.fn()} />);
     await userEvent.click(await screen.findByRole("button", { name: "Run on everything" }));
     expect(run).toHaveBeenCalledWith("t-run", { id: "", name: "", languages: ["de", "nb"] });
   });
@@ -178,7 +162,6 @@ describe("the deeper look on the Overview", () => {
         projectName="Fernwell"
         summary={MAP_PENDING}
         deeperLookModel={{ connected: false }}
-        onDecide={vi.fn()}
         onNavigate={vi.fn()}
       />,
     );
@@ -200,7 +183,6 @@ describe("the deeper look on the Overview", () => {
         tabID="t-look"
         projectName="Fernwell"
         deeperLookModel={{ connected: true, provider: "demo", model: "demo-stub" }}
-        onDecide={vi.fn()}
         onNavigate={vi.fn()}
       />,
     );
@@ -230,7 +212,6 @@ describe("the deeper look on the Overview", () => {
         tabID="t-pending"
         projectName="Fernwell"
         summary={MAP_PENDING}
-        onDecide={vi.fn()}
         onNavigate={vi.fn()}
       />,
     );
@@ -249,7 +230,6 @@ describe("the deeper look on the Overview", () => {
         projectName="Fernwell"
         summary={MAP_PENDING}
         deeperLookModel={{ connected: true, provider: "anthropic", model: "claude-sonnet-4-5" }}
-        onDecide={vi.fn()}
         onNavigate={vi.fn()}
       />,
     );
@@ -267,7 +247,6 @@ describe("the deeper look on the Overview", () => {
           projectName="Fernwell"
           summary={{ ...MAP_PENDING, steps: [{ id: "decide", done: false, count: 1 }] }}
           deeperLookModel={{ connected: false }}
-          onDecide={vi.fn()}
           onNavigate={vi.fn()}
         />
       </DesktopGuide>,
@@ -277,7 +256,7 @@ describe("the deeper look on the Overview", () => {
     await waitFor(() =>
       expect(document.querySelector('[data-slot="guide-bubble"]')).not.toBeNull(),
     );
-    expect(navigate).toHaveBeenCalledWith("map");
+    expect(navigate).toHaveBeenCalledWith("home:overview");
     expect(onOpenUrl).not.toHaveBeenCalled();
   });
 });

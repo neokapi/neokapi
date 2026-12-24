@@ -155,7 +155,7 @@ export function SharePanel({
 
   return (
     <div data-slot="share-panel">
-      <PageHeader help="share" className="mb-5" title={t("Share")} />
+      <PageHeader help="share" className="mb-5" title={t("Sharing")} />
       <ol
         data-slot="share-ladder"
         aria-label={t("How far your rules reach")}

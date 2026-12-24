@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from "./testUtils";
 import { Events } from "@wailsio/runtime";
 
 import { api } from "../hooks/useApi";
-import { landingView, useTabManager } from "../hooks/useTabManager";
+import { useTabManager } from "../hooks/useTabManager";
 import { ErrorProvider } from "../components/ErrorBanner";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -30,50 +30,96 @@ describe("where a project tab lands", () => {
   beforeEach(() => stubBackend());
   afterEach(() => vi.restoreAllMocks());
 
-  it("opens a project on its Overview", async () => {
+  it("opens a project on its Home", async () => {
     const { result } = renderHook(() => useTabManager(), { wrapper });
     await act(() => result.current.openRecent(TAB.path));
-    await waitFor(() => expect(result.current.activeTab?.view).toBe("map"));
-    expect(result.current.effectiveView).toBe("map");
+    await waitFor(() => expect(result.current.activeTab?.view).toBe("home:overview"));
+    expect(result.current.effectiveView).toBe("home:overview");
   });
 
-  it("opens a project on the view a caller names", async () => {
+  it("opens a project on the page a caller names", async () => {
     const { result } = renderHook(() => useTabManager(), { wrapper });
-    await act(() => result.current.openRecent(TAB.path, "context:rules"));
-    await waitFor(() => expect(result.current.activeTab?.view).toBe("context:rules"));
+    await act(() => result.current.openRecent(TAB.path, "review:suggestions"));
+    await waitFor(() => expect(result.current.activeTab?.view).toBe("review:suggestions"));
   });
 
-  it("moves a tab that is already open to the view a caller names", async () => {
+  it("moves a tab that is already open to the page a caller names", async () => {
     const { result } = renderHook(() => useTabManager(), { wrapper });
     await act(() => result.current.openRecent(TAB.path));
-    act(() => result.current.navigate("checks"));
-    await act(() => result.current.openRecent(TAB.path, "context:rules"));
+    act(() => result.current.navigate("content:checks"));
+    await act(() => result.current.openRecent(TAB.path, "review:suggestions"));
     expect(result.current.tabs).toHaveLength(1);
-    expect(result.current.activeTab?.view).toBe("context:rules");
+    expect(result.current.activeTab?.view).toBe("review:suggestions");
   });
 
-  it("brings an open tab forward on one section", async () => {
+  it("opens a project with no folder here on its context", async () => {
+    vi.spyOn(api, "openWorkspaceContext").mockResolvedValue({
+      id: "tab-9",
+      name: "Field guide",
+      path: "",
+      context_only: true,
+    });
+    const { result } = renderHook(() => useTabManager(), { wrapper });
+    await act(() => result.current.openWorkspaceContext("prj_field"));
+    expect(result.current.effectiveView).toBe("context");
+  });
+});
+
+describe("All projects", () => {
+  beforeEach(() => stubBackend());
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is picked while no project is open, on its home", async () => {
+    const { result } = renderHook(() => useTabManager(), { wrapper });
+    await waitFor(() => expect(result.current.restoring).toBe(false));
+    expect(result.current.allProjects).toBe(true);
+    expect(result.current.effectiveView).toBe("home:overview");
+  });
+
+  it("keeps its page and leaves the project's where it is", async () => {
+    const { result } = renderHook(() => useTabManager(), { wrapper });
+    await act(() => result.current.openRecent(TAB.path, "content:checks"));
+    expect(result.current.allProjects).toBe(false);
+
+    act(() => result.current.selectAllProjects());
+    act(() => result.current.navigate("home:activity"));
+    expect(result.current.effectiveView).toBe("home:activity");
+    // The project stays in front underneath, so its files keep being read.
+    expect(result.current.activeTabID).toBe(TAB.id);
+
+    act(() => result.current.selectTab(TAB.id));
+    expect(result.current.effectiveView).toBe("content:checks");
+    act(() => result.current.selectAllProjects());
+    expect(result.current.effectiveView).toBe("home:activity");
+  });
+
+  it("is picked by an address that starts with all:, from a project's page", async () => {
+    const { result } = renderHook(() => useTabManager(), { wrapper });
+    await act(() => result.current.openRecent(TAB.path, "settings:general"));
+    act(() => result.current.navigate("all:settings:credentials"));
+    expect(result.current.allProjects).toBe(true);
+    expect(result.current.effectiveView).toBe("settings:credentials");
+    expect(result.current.activeTab?.view).toBe("settings:general");
+  });
+
+  it("gives way to a project brought forward on one of its pages", async () => {
     const { result } = renderHook(() => useTabManager(), { wrapper });
     await act(() => result.current.openRecent(TAB.path));
-    act(() => result.current.navigate("home"));
-    expect(result.current.effectiveView).toBe("home");
-    act(() => result.current.openTabOn(TAB.id, "project-settings:assistants"));
-    expect(result.current.effectiveView).toBe("project-settings:assistants");
+    act(() => result.current.selectAllProjects());
+    act(() => result.current.openTabOn(TAB.id, "settings:assistants"));
+    expect(result.current.allProjects).toBe(false);
+    expect(result.current.effectiveView).toBe("settings:assistants");
   });
 
-  it("moves a retired view id to the page that holds it now", async () => {
+  it("is back on its home when the last project closes", async () => {
+    vi.spyOn(api, "closeProject").mockResolvedValue(null);
     const { result } = renderHook(() => useTabManager(), { wrapper });
     await act(() => result.current.openRecent(TAB.path));
-    act(() => result.current.openTabOn(TAB.id, "context:agent"));
-    expect(result.current.effectiveView).toBe("project-settings:assistants");
-    act(() => result.current.navigate("project-home"));
-    expect(result.current.effectiveView).toBe("map");
-    act(() => result.current.navigate("languages"));
-    expect(result.current.effectiveView).toBe("map");
-  });
-
-  it("lands every project on its Overview, one waiting to be set up too", () => {
-    expect(landingView()).toBe("map");
+    act(() => result.current.navigate("all:settings"));
+    act(() => result.current.closeTab(TAB.id));
+    await waitFor(() => expect(result.current.tabs).toHaveLength(0));
+    expect(result.current.allProjects).toBe(true);
+    expect(result.current.effectiveView).toBe("home:overview");
   });
 });
 
@@ -141,7 +187,7 @@ describe("a folder handed to the app as it starts", () => {
     await waitFor(() => expect(result.current.restoring).toBe(false));
     expect(result.current.tabs.map((t) => t.info.id)).toEqual([TAB.id, OUTSIDE.id]);
     expect(result.current.activeTab?.info.id).toBe(OUTSIDE.id);
-    expect(result.current.effectiveView).toBe("map");
+    expect(result.current.effectiveView).toBe("home:overview");
   });
 
   it("is shown in place of the home when nothing was remembered", async () => {
@@ -150,7 +196,7 @@ describe("a folder handed to the app as it starts", () => {
     await waitFor(() => expect(result.current.restoring).toBe(false));
     expect(result.current.tabs.map((t) => t.info.id)).toEqual([OUTSIDE.id]);
     expect(result.current.activeTab?.info.id).toBe(OUTSIDE.id);
-    expect(result.current.effectiveView).toBe("map");
+    expect(result.current.effectiveView).toBe("home:overview");
   });
 
   it("leaves the remembered session as it was when nothing came from outside", async () => {

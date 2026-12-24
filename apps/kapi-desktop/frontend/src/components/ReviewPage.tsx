@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Check,
@@ -583,10 +583,22 @@ export function ReviewPage({
     [visible, selectedIndex],
   );
 
+  // A decided unit leaves the queue, and the next one below it takes its
+  // place; after the last one, the one above. A unit the person has moved to
+  // meanwhile stays selected.
+  const shown = useRef(visible);
+  shown.current = visible;
+  const takeOut = useCallback((item: ReviewItem) => {
+    const id = itemId(item);
+    const at = shown.current.findIndex((it) => itemId(it) === id);
+    const next = at < 0 ? undefined : (shown.current[at + 1] ?? shown.current[at - 1]);
+    if (next) setSelectedId((current) => (current === id ? itemId(next) : current));
+    setQueue((q) => (q ?? []).filter((it) => itemId(it) !== id));
+  }, []);
+
   // A decision is a decide operation on the revision the page read, so it
   // binds to the text the reviewer had in front of them. A source unit has one
-  // decision, approve: the source's establish. The decided unit leaves the
-  // queue; the selection effect advances.
+  // decision, approve: the source's establish.
   const decide = useCallback(
     async (item: ReviewItem, decision: ReviewDecision, note?: string) => {
       if (!read || itemId(item) !== selectedId) return;
@@ -597,14 +609,12 @@ export function ReviewPage({
           [decideOp(read.ref, read.rev, outcome)],
           decision === "rejected" ? note : undefined,
         );
-        if (res?.status === "applied") {
-          setQueue((q) => (q ?? []).filter((it) => itemId(it) !== itemId(item)));
-        }
+        if (res?.status === "applied") takeOut(item);
       } finally {
         setDeciding(false);
       }
     },
-    [read, selectedId, decisionSender],
+    [read, selectedId, decisionSender, takeOut],
   );
 
   // Approve the text as it now stands, after the reviewer has seen it in the
@@ -614,13 +624,11 @@ export function ReviewPage({
     setDeciding(true);
     try {
       const res = await decisionSender.reapply();
-      if (res?.status === "applied") {
-        setQueue((q) => (q ?? []).filter((it) => itemId(it) !== itemId(selected)));
-      }
+      if (res?.status === "applied") takeOut(selected);
     } finally {
       setDeciding(false);
     }
-  }, [selected, decisionSender]);
+  }, [selected, decisionSender, takeOut]);
 
   const approve = useCallback(() => {
     if (!selected || deciding || !read) return;
@@ -747,13 +755,19 @@ export function ReviewPage({
   // Keyboard-first: j/k navigate, a approve, r reject, space skip, e focuses
   // the target editor. Typing in the editor is left alone (Escape returns to
   // the queue). A key that is held decides one item.
+  //
+  // `e` moves the focus into the editor while the key is still down, so its
+  // repeats arrive there. They are the same press and type nothing.
+  const heldE = useRef(false);
   usePageKeys((e) => {
+    if (!e.repeat) heldE.current = false;
     const el = e.target as HTMLElement | null;
     const tag = el?.tagName ?? "";
     // The editor is a contenteditable as well as the plural forms' textareas.
     const editable = !!el?.closest?.("[contenteditable='true']");
     if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || editable) {
       if (e.key === "Escape") el?.blur();
+      if (e.key === "e" && heldE.current) e.preventDefault();
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -787,6 +801,8 @@ export function ReviewPage({
         break;
       case "e":
         e.preventDefault();
+        if (e.repeat) break;
+        heldE.current = true;
         document
           .querySelector<HTMLElement>(
             "[data-slot='review-target-editor'] [contenteditable='true'], [data-slot='review-target-editor'] textarea",
@@ -843,7 +859,7 @@ export function ReviewPage({
           );
           break;
         }
-        setQueue((q) => (q ?? []).filter((it) => itemId(it) !== itemId(item)));
+        takeOut(item);
         setBatch({ done: i + 1, total: targets.length });
       }
     } catch (err) {
@@ -851,7 +867,7 @@ export function ReviewPage({
     } finally {
       setBatch(null);
     }
-  }, [cleanVisible, loadRead, loadUnit, tabID, client, showError]);
+  }, [cleanVisible, loadRead, loadUnit, tabID, client, takeOut, showError]);
 
   // The queue as one flat row stream so the list pane can be virtualized: a
   // review queue can reach thousands of units, and mounting every one turns the
@@ -936,7 +952,7 @@ export function ReviewPage({
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-lg font-semibold">
-            {t("Review")}
+            {t("Translations")}
             {loadingQueue && queue && (
               <Loader2
                 size={14}

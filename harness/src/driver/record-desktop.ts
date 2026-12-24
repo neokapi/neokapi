@@ -567,8 +567,6 @@ interface WalkCtx {
    * word, it waits until `fallbackSec` from the beat's start.
    */
   cue: (word: string, fallbackSec: number) => Promise<void>;
-  /** A sidebar nav button by its aria-label. */
-  sidebar: (label: string) => Locator;
   /**
    * The off-camera second user, for two-user collaboration walks. Present only
    * when a peer context was launched (record-desktop opts.peer). A walk acts as
@@ -612,7 +610,6 @@ function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | unde
     const remaining = (cueAt(cues[current.id], word) ?? fallbackSec) - (now() - current.tStart);
     if (remaining > 0) await page.waitForTimeout(Math.round(remaining * 1000));
   };
-  const sidebar = (label: string) => page.locator(`button[aria-label="${label}"]`);
   // Keep the beat on camera for its hold: the manifest's `hold`, else the
   // measured length of the narration over it when a narration.json exists.
   // The walk's own waits count toward it, so only the remainder is added.
@@ -762,19 +759,24 @@ function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | unde
     const at = !spec?.cropSelectors && zoomAt !== undefined ? { zoomAt } : {};
     beats.push({ id, tStart, tEnd: now(), zoom, ...at, ...(highlight !== undefined ? { highlight } : {}) });
   };
-  return { page, beat, beatEls, beatSpan, cursorTo, cue, sidebar, peer };
+  return { page, beat, beatEls, beatSpan, cursorTo, cue, peer };
 }
 
-/** One tab of Project Settings: Settings, Content, Assistants or Share. */
-function settingsTab(page: Page, label: string): Locator {
-  return page.locator(`[data-slot="project-settings-tabs"] [role="tab"]:has-text("${label}")`);
+/** An entry of Kapi Desktop's rail, by the id its place has in the app (lib/places.ts). */
+function railPlace(page: Page, place: string): Locator {
+  return page.locator(`[data-slot="sidebar-item"][data-view="${place}"]`);
 }
 
-/** Project Settings on one tab, from wherever the walk stands. */
-async function openSettingsTab(page: Page, label: string): Promise<void> {
-  await humanClick(page, page.locator('button[aria-label="Project Settings"]'));
-  await page.waitForSelector('[data-slot="project-settings-tabs"]', { timeout: 20_000 });
-  await humanClick(page, settingsTab(page, label));
+/** A page of the place that is open in Kapi Desktop, by its id: one of the tabs at the top. */
+function placeTab(page: Page, id: string): Locator {
+  return page.locator(`[data-slot="place-tabs"] [data-testid="tab-${id}"]`);
+}
+
+/** One page of Kapi Desktop, from wherever the walk stands: the place on the rail, then its tab. */
+async function openPlace(page: Page, place: string, id: string): Promise<void> {
+  await humanClick(page, railPlace(page, place));
+  await placeTab(page, id).waitFor({ state: "visible", timeout: 20_000 });
+  await humanClick(page, placeTab(page, id));
   await page.waitForTimeout(1000);
 }
 
@@ -815,7 +817,7 @@ const NEW_PROJECT_PAGES: Record<string, string> = {
  *  api.addFilesDialog, which Playwright cannot drive), and the plan is read on
  *  the same project once the collection is saved. */
 async function projectsWalk(c: WalkCtx): Promise<void> {
-  const { page, beat, beatEls, cursorTo, sidebar } = c;
+  const { page, beat, beatEls, cursorTo } = c;
   // The folder, made off camera with its help pages. ISO_HOME is wiped
   // between passes, so each pass makes its own.
   for (const [rel, body] of Object.entries(NEW_PROJECT_PAGES)) {
@@ -827,15 +829,15 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
     await landOnHome(page);
     await idle(page, 2000);
   });
-  // The folder, dropped on the Open screen. It opens as a tab on its Overview,
-  // with no files yet and the project's first steps above them.
+  // The folder, dropped on the Open screen. It opens as a tab on its Home, with
+  // the project's first steps.
   await beat("new-project", null, async () => {
     await cursorTo('[data-slot="open-screen"] h1', 700);
     await page.waitForTimeout(500);
     await dropFolder(page, NEW_PROJECT_DIR);
     await page.waitForSelector('[data-slot="overview"]', { timeout: 60_000 });
     await page.waitForTimeout(900);
-    // The Overview of a new project: its first steps.
+    // The Home of a new project: its first steps.
     await cursorTo('[data-slot="overview"] h1, [data-slot="overview"] h2', 700);
     await page.waitForTimeout(1600);
   });
@@ -843,8 +845,8 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
   // confirm step (locale-select.tsx), and SaveBar renders only while the draft
   // is dirty, so the save click is guarded rather than assumed.
   await beatEls("add-language", ['input[placeholder^="Add a language"]', '[data-slot="combobox-item"]'], async () => {
-    await humanClick(page, sidebar("Project Settings"));
-    await page.waitForTimeout(1300);
+    await openPlace(page, "settings", "general");
+    await page.waitForTimeout(300);
     const add = page.locator('input[placeholder^="Add a language"]').first();
     await add.scrollIntoViewIfNeeded().catch(() => {});
     await humanType(page, add, "French");
@@ -861,12 +863,12 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
     await page.waitForTimeout(1400);
   });
   // The collection the app proposed when the folder opened (docs/**/*.md),
-  // given a target path on Project Settings → Content and saved. A collection
+  // given a target path on Settings → Files and saved. A collection
   // with no target path is source-only, so without one the plan has nothing
   // to translate. The target field is a CodeMirror editor (TargetPathInput →
   // CodeInput), found by its label.
   await beatEls("add-collection", ['[data-slot="code-input"]'], async () => {
-    await openSettingsTab(page, "Content");
+    await openPlace(page, "settings", "files");
     await page.waitForTimeout(600);
     await humanClick(page, page.locator('[aria-label="Edit collection"]').first());
     await page.waitForTimeout(900);
@@ -890,12 +892,12 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
     await page.screenshot({ path: shot }).catch(() => {});
     throw new Error(`kapi-desktop-projects: Save Changes did not write the target path to kapi.yaml (screenshot ${shot})`);
   }
-  // The plan, read on this project. Its Overview carries the plan once it has
-  // a target language (OverviewStanding). The dialog reads data fetched on
+  // The plan, read on this project: Content → Languages carries it once the
+  // project has a target language (LanguagesPage). The dialog reads data fetched on
   // page load: no provider is called and nothing is written
   // (ConvergenceHero.tsx). The app reads the new files on its own, so the
   // button is waited for until it is enabled.
-  await humanClick(page, sidebar("Overview"));
+  await openPlace(page, "content", "languages");
   await page.waitForSelector('[data-slot="hero-plan"]:not([disabled])', { timeout: 60_000 });
   // The plan has work to show only once the app has read the new pages, which
   // the headline says; a take without it fails rather than film an empty plan.
@@ -913,7 +915,7 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
           return "(no kapi.yaml)";
         }
       })();
-      throw new Error(`kapi-desktop-projects: the Overview never reported missing translations for the new pages (headline: ${headline ?? "none"}; screenshot ${shot}; recipe:\n${recipe})`);
+      throw new Error(`kapi-desktop-projects: the Languages page never reported missing translations for the new pages (headline: ${headline ?? "none"}; screenshot ${shot}; recipe:\n${recipe})`);
     });
   await page.waitForTimeout(1200);
   await beatEls("plan", ['[data-slot="converge-plan-dialog"]'], async () => {
@@ -933,7 +935,6 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
  *  makes. */
 async function configWalk(c: WalkCtx): Promise<void> {
   const { page, beat, beatEls, cursorTo } = c;
-  const tab = (label: string) => page.locator(`[role="tab"]:has-text("${label}")`);
   // With no folder open the window is the Open screen, which has no rail; its
   // Settings link opens the app's settings, and the rail with them.
   // The whole window: the link sits in the middle of the Open screen, and the
@@ -943,7 +944,7 @@ async function configWalk(c: WalkCtx): Promise<void> {
     await cursorTo('[data-slot="open-settings"]', 700);
     await page.waitForTimeout(400);
     await humanClick(page, page.locator('[data-slot="open-settings"]'));
-    await page.waitForSelector('button[aria-label="App Settings"]', { timeout: 20_000 });
+    await railPlace(page, "settings").waitFor({ state: "visible", timeout: 20_000 });
     await page.waitForTimeout(1200);
   });
   // General: appearance + UI language. Neither is clicked: the theme control
@@ -956,7 +957,7 @@ async function configWalk(c: WalkCtx): Promise<void> {
   // AI Models: the providers a project can translate with, and the form a key
   // is entered into. Opened, held, then dismissed with Escape — never saved.
   await beatEls("credentials", ['input#cred-apikey', '[role="dialog"]'], async () => {
-    await humanClick(page, tab("AI Models"));
+    await humanClick(page, placeTab(page, "credentials"));
     await page.waitForTimeout(1500);
     // The provider list arrives from the backend, so the button is waited for
     // rather than counted: on a slow load a count taken 1.5 s after the tab
@@ -974,7 +975,7 @@ async function configWalk(c: WalkCtx): Promise<void> {
   await beat("plugins", { x: 0.02, y: 0.06, w: 0.96, h: 0.6 }, async () => {
     await page.keyboard.press("Escape").catch(() => {});
     await page.waitForTimeout(700);
-    await humanClick(page, tab("Plugins"));
+    await humanClick(page, placeTab(page, "plugins"));
     await page.waitForTimeout(1800);
   });
 }
@@ -982,14 +983,15 @@ async function configWalk(c: WalkCtx): Promise<void> {
  * Land on the Open screen, whichever state the app is in.
  *
  * Each pass starts with nothing registered (recordDesktop resetHome), so the
- * home is the Open screen: with no folder open it is the whole window and has
- * no rail, and with one open, `Home` on the rail leads back to it. Either way
- * it carries "Try with KapiMart", which is what every caller opens next.
+ * window is the Open screen and has no rail. Once a project has been open, the
+ * way back is Home with All projects picked. Either way it carries "Try with
+ * KapiMart", which is what every caller opens next.
  */
 async function landOnHome(page: Page): Promise<void> {
-  const home = page.locator('button[aria-label="Home"]');
-  if (await home.count()) {
-    await humanClick(page, home).catch(() => {});
+  const all = page.locator('[data-slot="all-projects"]');
+  if (await all.count()) {
+    await humanClick(page, all).catch(() => {});
+    await humanClick(page, railPlace(page, "home")).catch(() => {});
     await page.waitForTimeout(700);
   }
   await page.waitForSelector('[data-testid="sample-kapimart"]', { timeout: 20_000 });
@@ -1001,25 +1003,21 @@ async function landOnHome(page: Page): Promise<void> {
  * A walk that has already opened the sample starts its next step with the
  * project open. Pressing Try with KapiMart in that state re-runs the scaffold
  * and lands on the Get Started template picker, which replaces the project
- * home, and the walk films that instead. A rail item is enabled exactly when
- * a project tab is open, so read it to tell the two states apart and go back
- * through the Overview button.
+ * home, and the walk films that instead. The tab of an open project tells the
+ * two states apart, and the walk goes back through Home.
  */
-async function openSample(page: Page, testid: string, readyLabel: string): Promise<void> {
-  const ready = `button[aria-label="${readyLabel}"]:not([disabled])`;
-  if (await page.locator(ready).count()) {
-    const home = page.locator('button[aria-label="Overview"]');
-    if (await home.count()) await humanClick(page, home);
+async function openSample(page: Page, testid: string): Promise<void> {
+  const tab = '[role="tab"][aria-selected="true"]:not([data-slot="all-projects"])';
+  if (await page.locator(tab).count()) {
+    await humanClick(page, railPlace(page, "home"));
     await page.waitForTimeout(1400);
     return;
   }
   await landOnHome(page);
   await humanClick(page, page.getByTestId(testid));
-  // Wait until the project has opened and its plugins resolve (the gated sidebar
-  // item becomes enabled), so subsequent clicks land on a ready project.
-  await page.waitForSelector(ready, { timeout: 60_000 });
-  // A new project tab opens on its Overview, where the branch above lands too,
-  // so every caller starts from the same place.
+  await page.waitForSelector(tab, { timeout: 60_000 });
+  // A new project tab opens on its Home, where the branch above lands too, so
+  // every caller starts from the same place.
   await page.waitForSelector('[data-slot="overview"]', { timeout: 60_000 });
   await page.waitForTimeout(1200);
 }
@@ -1027,8 +1025,7 @@ async function openSample(page: Page, testid: string, readyLabel: string): Promi
 /**
  * Project flows: what a project runs over its content, and composing one.
  *
- * Flows are a tab of Project Settings (IconSidebar `Project Settings` → its
- * Flows tab, view `project-settings:flows`), and a flow card opens the
+ * Flows are a page of Settings (`settings:flows`), and a flow card opens the
  * pipeline in the shared linear editor.
  *
  * The walk edits a flow and makes it the project's default, both of which are
@@ -1040,14 +1037,11 @@ async function openSample(page: Page, testid: string, readyLabel: string): Promi
 // sit in its left half, so the shot is that half rather than the rows' boxes.
 const FLOW_STEPS: ZoomRect = { x: 0.03, y: 0.13, w: 0.55, h: 0.32 };
 async function flowsWalk(c: WalkCtx): Promise<void> {
-  const { page, beat, beatEls, beatSpan, cursorTo, cue, sidebar } = c;
+  const { page, beat, beatEls, beatSpan, cursorTo, cue } = c;
   // Open the KapiMart sample and go straight to its flows.
   await landOnHome(page);
-  await openSample(page, "sample-kapimart", "Project Settings");
-  await humanClick(page, sidebar("Project Settings"));
-  await page.waitForTimeout(1200);
-  const flowsTab = page.locator('[role="tab"]:has-text("Flows")').first();
-  if (await flowsTab.count()) await humanClick(page, flowsTab);
+  await openSample(page, "sample-kapimart");
+  await openPlace(page, "settings", "flows");
   await page.waitForTimeout(1400);
   await beat("open-flow", FLOW_STEPS, async () => {
     await humanClick(page, page.getByText("translate-and-qa", { exact: true }));
@@ -1111,12 +1105,13 @@ async function flowsWalk(c: WalkCtx): Promise<void> {
  * body.
  */
 async function reviewWalk(c: WalkCtx): Promise<void> {
-  const { page, beatEls, cursorTo, sidebar } = c;
+  const { page, beatEls, cursorTo } = c;
   // The queue, then the two controls that narrow it. They sit at opposite
   // sides of the window, so each has its own beat and shot.
   await landOnHome(page);
-  await openSample(page, "sample-kapimart", "Review");
-  await humanClick(page, sidebar("Review"));
+  await openSample(page, "sample-kapimart");
+  // Suggestions wait in the sample too, and Review opens on them first.
+  await openPlace(page, "review", "translations");
   await page.waitForSelector('[data-slot="review-queue-item"]', { timeout: 60_000 });
   await page.waitForTimeout(1200);
   await beatEls("queue", ['[data-slot="review-queue-item"] >> nth=0', '[data-slot="review-queue-item"] >> nth=4'], async () => {
@@ -1239,19 +1234,19 @@ async function freshContextSample(): Promise<void> {
  * The sample arrives with two assistant sessions (backend/sample/session.go):
  * claude-code suggested names and a word and recorded a correction a person
  * made, and codex took the other side of that correction. The walk opens the
- * sample from the Open screen and reads what waits on its Overview, opens Decide
+ * sample from the Open screen and reads what waits on its Home, opens Review
  * from there, settles the disagreement by picking a side and pressing `k`,
  * keeps a name in the form its files use and a word with `k`, and ends on the
  * brief an assistant gets for a file.
  *
- * Decide is a list of suggestions beside one question about the selected
+ * Suggestions is a list beside one question about the selected
  * one. The choose, keep and word beats select a row, read its question, and
  * answer it; the answered row leaves the list, so each crop is the row and
  * the question (beatSpan).
  */
 async function contextWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, beatSpan, cursorTo, cue } = c;
-  // The Overview's header, counts and the list of what waits for a decision.
+  // Home's header, counts and the list of what waits for a decision.
   const map = ['[data-slot="overview-decide"]', '[data-slot="overview-counts"]', '[data-slot="overview-suggestions"]'];
   const waiting = '[data-slot="overview-suggestions"] [data-slot="overview-suggestion"]';
   const suggestion = (text: string) =>
@@ -1292,7 +1287,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   await landOnHome(page);
 
   // Try with KapiMart scaffolds the sample with its two sessions and opens it
-  // on the Overview, whose list holds what the assistants suggested and nobody has
+  // on its Home, whose list holds what the assistants suggested and nobody has
   // decided, the disagreement first. The Decide button counts them.
   await beatEls("overview", map, async () => {
     await humanClick(page, page.getByTestId("sample-kapimart"));
@@ -1305,7 +1300,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   });
   await settle();
 
-  // Decide opens on the disagreement, selected: one question, its two sides
+  // Review opens on the disagreement, selected: one question, its two sides
   // as the options.
   await beatEls("decide", ['[data-slot="list-detail-list"]', '[data-slot="decide-question"]'], async () => {
     await humanClick(page, page.locator('[data-slot="overview-decide"]'));
@@ -1380,7 +1375,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   // The brief an assistant gets for the store's interface strings, which the
   // kept word now governs. Show what it reads, on the Assistants page, opens
   // on its Rules files tab, so the beat clicks the brief's tab first.
-  await openSettingsTab(page, "Assistants");
+  await openPlace(page, "settings", "assistants");
   await humanClick(page, page.locator('[data-slot="assistants-reads"]'));
   await page.waitForSelector('[data-slot="rules-files"]', { timeout: 30_000 });
   await page.waitForTimeout(1000);

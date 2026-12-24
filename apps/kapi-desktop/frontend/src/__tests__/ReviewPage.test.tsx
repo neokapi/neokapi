@@ -267,6 +267,45 @@ describe("ReviewPage", () => {
     });
   });
 
+  it("goes on with the text below the one decided, and above after the last", async () => {
+    renderPage();
+    await targetEditor();
+    const keys = () =>
+      Array.from(document.querySelectorAll("[data-slot='review-queue-item']")).map((row) =>
+        row.getAttribute("data-key"),
+      );
+    const active = () =>
+      document
+        .querySelector("[data-slot='review-queue-item'][data-active]")
+        ?.getAttribute("data-key");
+    const [first, second, third] = keys();
+
+    // The one in the middle is decided: the third is next, not the first.
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() => expect(active()).toBe(second));
+    await targetEditor();
+    fireEvent.keyDown(window, { key: "a" });
+    await waitFor(() => expect(keys()).toEqual([first, third]));
+    expect(active()).toBe(third);
+
+    await targetEditor();
+    fireEvent.keyDown(window, { key: "a" });
+    await waitFor(() => expect(keys()).toEqual([first]));
+    expect(active()).toBe(first);
+  });
+
+  it("opens the editor with e, and types nothing while e is held", async () => {
+    renderPage();
+    const editor = await targetEditor();
+    fireEvent.keyDown(document.body, { key: "e" });
+    expect(editor.contains(document.activeElement)).toBe(true);
+    // fireEvent answers false when the press was cancelled, so nothing is typed.
+    expect(fireEvent.keyDown(document.activeElement!, { key: "e", repeat: true })).toBe(false);
+    // A new press in the editor types, and goes on typing while it is held.
+    expect(fireEvent.keyDown(document.activeElement!, { key: "e" })).toBe(true);
+    expect(fireEvent.keyDown(document.activeElement!, { key: "e", repeat: true })).toBe(true);
+  });
+
   it("approves nothing with the press that opened the page, or while a is held", async () => {
     const arrive = startPress("a");
     const { changes } = renderPage();

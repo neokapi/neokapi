@@ -14,7 +14,7 @@ aspects:
   - Where translations go
   - The plan
 outro:
-  line: Click Bring up to date to translate the new text.
+  line: Click Translate to translate the new text.
 
 # The folder holds a few help pages, made off camera. The app proposes a
 # collection for them when the folder opens, and the walk gives it a target
@@ -39,15 +39,14 @@ narration:
     beat: add-language
     caption: Add French.
     text: >-
-      Open Project Settings. Under Translate into, pick French, and click Save
-      Changes.
+      Open Settings. Under Translate into, pick French, and click Save Changes.
 
   - id: add-collection
     kind: desktop
     beat: add-collection
     caption: Choose where the translations go.
     text: >-
-      On the Content tab, edit the collection the app found, enter a folder
+      On the Files tab, edit the collection the app found, enter a folder
       for the translations, and click Save Changes.
 
   - id: plan
@@ -56,10 +55,10 @@ narration:
     caption: See the work before it runs.
     hold: 10
     text: >-
-      Back on the Overview, click Plan to see how much text has no French
-      translation yet. Click Bring up to date when you want to translate it.
+      Open Content, then Languages. Click Plan to see how much text has no
+      French translation yet. Click Translate when you want to translate it.
 
   - id: outro
     kind: outro
     text: >-
-      Click Bring up to date to translate the new text.
+      Click Translate to translate the new text.

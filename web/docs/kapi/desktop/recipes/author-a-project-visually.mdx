@@ -2,7 +2,7 @@
 id: author-a-project-visually
 title: "Author a project visually"
 sidebar_label: "Author a project"
-description: "Create and shape a kapi project in Kapi Desktop: add its content, bind its voice profile and coordinates in Project Settings, and declare languages only if you translate, without hand-editing YAML."
+description: "Create and shape a kapi project in Kapi Desktop: add its content, bind its voice profile and coordinates in Settings, and declare languages only if you translate, without hand-editing YAML."
 hide_table_of_contents: true
 ---
 
@@ -24,30 +24,31 @@ find a project), see [Projects](/kapi/projects) and
     dark: "/video/kapi/kapi-desktop-projects-dark.webm",
   }}
   outdated="interface"
-  outdatedNote="The clip shows an earlier layout of the project home; the app opens on the two-axis standing and where content sits. It comes from the Kapi Desktop tour, so it shows creating and managing a project within a wider walkthrough and does not follow the steps below one by one."
+  outdatedNote="The clip shows an earlier layout. In the app, the project's collections are under Settings, on the Files tab. It comes from the Kapi Desktop tour, so it shows creating and managing a project within a wider walkthrough and does not follow the steps below one by one."
 />
 
 ## Steps {#steps}
 
-1. **Create the project.** Choose **File > New Project** (or **New Project** on
-   the home screen): a name, a location and a source language. The app writes
+1. **Create the project.** Choose **File > New Project** (or **New project** on
+   **Home**): a name, a location and a source language. The app writes
    a `kapi.yaml` recipe and the sibling `.kapi/` directory, the same layout
-   `kapi init` produces. To explore a finished project first, open **KapiMart**
-   under *sample projects*.
-2. **Add content.** In **Project Settings → Content**, add the patterns that
+   `kapi init` produces. To explore a finished project first, click **Try the
+   sample** on **Home**.
+2. **Add content.** In **Settings → Files**, add the patterns that
    match your source files (docs, UI strings, contracts) as named collections.
    The page shows each pattern beside the real files it matches and the format kapi
    detected for each.
-3. **Bind governance.** In **Project Settings**, choose the voice profile the
+3. **Bind governance.** In **Settings → General**, choose the voice profile the
    project goes by (one from the project's voice store, or a starter pack), set
    the **default point** on the declared axes (a `brand`, and any axis you add),
-   and declare **profiles** for a product that ships on several channels. The
-   **Context** hub then shows what resolved: the voice at each point, and the
-   terms and content memory the project stores.
-4. **Declare languages, if you translate.** Add target languages in **Project
-   Settings**. The home then shows per-language coverage, and **Bring up to
-   date** runs the project's default flow to the ship gates, the same loop as
-   `kapi up`. A project that translates nothing is complete without this step.
+   and declare **channels** for a product that ships on several. **Context** then
+   shows what resolved: the voice at each point, and the terms and content memory
+   the project stores.
+4. **Declare languages, if you translate.** Add target languages in **Settings →
+   General**, and click **Save Changes**. **Content → Languages** then shows
+   what is left to translate, and its **Translate** button runs the project's
+   default flow to the ship gates, the same loop as `kapi up`. A project that
+   translates nothing is complete without this step.
 5. **Commit the recipe.** Commit `kapi.yaml` and the agent configuration so the
    CLI and desktop use the same project settings. `.kapi/` is ignored by
    default. Project context is stored in your workspace, and

@@ -39,6 +39,7 @@ export { ConflictLine, ConflictQuestion, RuleLine, RuleSentence, themeLabel } fr
 export { RecordedBy, RecordedMark, memberName, toolName, unnamedMember } from "./RecordedBy";
 
 export { OverviewView, decideRowKey, type OverviewViewProps } from "./OverviewView";
+export { FilesList, type FilesListProps } from "./FilesList";
 export { DocumentChecks, type DocumentChecksProps, type FixAll } from "./DocumentChecks";
 export {
   canSuggest,

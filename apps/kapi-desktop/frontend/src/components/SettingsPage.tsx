@@ -3,14 +3,20 @@ import { Sun, Moon, Monitor, Languages, FlaskConical } from "lucide-react";
 import { loadTranslations, setTranslations, t } from "@neokapi/i18n-react/runtime";
 import { api, type VersionInfo } from "../hooks/useApi";
 import { useError } from "./ErrorBanner";
-import { Button, Switch, LoadingSpinner, PageContainer, SettingsRow } from "@neokapi/ui-primitives";
+import {
+  Button,
+  Switch,
+  LoadingSpinner,
+  PageContainer,
+  PageHeader,
+  SettingsRow,
+} from "@neokapi/ui-primitives";
 import { analyticsAvailable, setTelemetryEnabled } from "../analytics";
 import { DevPseudoCard } from "./DevPseudoCard";
 import { CredentialsPage } from "./CredentialsPage";
 import { PluginManager } from "./PluginManager";
 import { LocaleSettings } from "./LocaleSettings";
 import { FormatsPage } from "./FormatsPage";
-import { SubNavTabs } from "./SubNavTabs";
 
 export type SettingsTab = "general" | "credentials" | "plugins" | "formats" | "locales";
 
@@ -43,18 +49,19 @@ export interface SettingsPageProps {
   startHereDismissed?: boolean;
   /** Bring Get started back. Absent writes the setting directly. */
   onRestoreStartHere?: () => void;
-  /** The section shown first; General when absent. */
-  initialTab?: SettingsTab;
+  /** The page of the app's settings on view; General when absent. */
+  section?: SettingsTab;
 }
+
+/** The app's own settings, which Settings holds while "All projects" is picked. */
 
 export function SettingsPage({
   theme: propTheme,
   uiLanguage: propLang,
   startHereDismissed: propStartHere,
   onRestoreStartHere,
-  initialTab = "general",
+  section: tab = "general",
 }: SettingsPageProps = {}) {
-  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [theme, setTheme] = useState<ThemeMode>(propTheme ?? "system");
   const [uiLanguage, setUILanguage] = useState<UILanguage>(propLang ?? "en");
   const [loading, setLoading] = useState(!propTheme);
@@ -168,23 +175,10 @@ export function SettingsPage({
 
   return (
     <div className="flex h-full flex-col">
-      <SubNavTabs
-        label={t("App Settings sections")}
-        tabs={[
-          { id: "general", label: t("General") },
-          { id: "credentials", label: t("AI Models") },
-          { id: "plugins", label: t("Plugins") },
-          { id: "formats", label: t("Formats") },
-          { id: "locales", label: t("Languages") },
-        ]}
-        active={tab}
-        onSelect={setTab}
-      />
-
       {tab === "general" && (
-        <div role="tabpanel" className="flex-1 overflow-auto">
+        <div className="flex-1 overflow-auto">
           <PageContainer width="standard">
-            <h1 className="mb-6 text-xl font-semibold">App settings</h1>
+            <PageHeader title={t("App settings")} />
 
             {/* Labelled rows, one control each: the settings shape in
                 page-patterns.md. */}
@@ -211,7 +205,7 @@ export function SettingsPage({
                 />
               </SettingsRow>
 
-              <SettingsRow label={t("Get started on the home")}>
+              <SettingsRow label={t("Get started on Home")}>
                 <Button
                   size="sm"
                   variant="outline"
@@ -262,25 +256,25 @@ export function SettingsPage({
       )}
 
       {tab === "credentials" && (
-        <div role="tabpanel" className="flex-1 overflow-auto">
+        <div className="flex-1 overflow-auto">
           <CredentialsPage />
         </div>
       )}
 
       {tab === "plugins" && (
-        <div role="tabpanel" className="flex-1 overflow-auto">
+        <div className="flex-1 overflow-auto">
           <PluginManager />
         </div>
       )}
 
       {tab === "formats" && (
-        <div role="tabpanel" className="flex-1 overflow-auto">
+        <div className="flex-1 overflow-auto">
           <FormatsPage />
         </div>
       )}
 
       {tab === "locales" && (
-        <div role="tabpanel" className="flex-1 overflow-auto">
+        <div className="flex-1 overflow-auto">
           <LocaleSettings />
         </div>
       )}

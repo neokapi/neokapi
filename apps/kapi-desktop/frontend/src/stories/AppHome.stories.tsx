@@ -30,7 +30,6 @@ const meta: Meta<typeof AppHome> = {
     onForgetProject: fn(),
     onNewProject: fn(),
     onOpenProject: fn(),
-    onNavigate: fn(),
     onCreateSampleProject: fn(),
   },
   parameters: {

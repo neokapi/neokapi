@@ -136,7 +136,7 @@ export function ConnectAICard({
       <p className="mb-4 text-xs text-muted-foreground">
         {description ??
           t(
-            "Translation and checks run through an AI model of your choice. Pick one to get started. You can change it any time in Settings.",
+            "Translation and checks run through an AI model of your choice. Pick one to get started. You can change it any time in App settings.",
           )}
       </p>
 

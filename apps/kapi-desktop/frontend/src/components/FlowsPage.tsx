@@ -1,3 +1,4 @@
+import { t } from "@neokapi/i18n-react/runtime";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, X, Copy, Lock, FolderOpen, Download } from "lucide-react";
@@ -480,7 +481,7 @@ export function FlowsPage({
     <PageContainer width="wide">
       <PageHeader
         help="project-settings"
-        title={isProjectMode ? "Flows" : "Flows"}
+        title={t("Flows")}
         actions={
           <div className="flex gap-2">
             {!isProjectMode && (
