@@ -5,6 +5,7 @@ import {
   readerFileFixture,
   rulesDecideViewFixture,
 } from "@neokapi/project-screens/fixtures.ts";
+import { queueTotal } from "@neokapi/project-screens";
 import { addNote, contentChangeSet } from "@neokapi/editor";
 import { RestApiAdapter } from "../api/rest-adapter";
 
@@ -47,6 +48,28 @@ afterEach(() => {
 });
 
 const api = () => new RestApiAdapter("http://server");
+
+describe("the review queue", () => {
+  it("leaves out the items and the counts of a kind this app does not know", async () => {
+    const waits = (kind: string) => ({ id: kind, kind, line: kind });
+    mockFetch({
+      entries: [waits("change"), waits("riddle"), waits("translation")],
+      counts: {
+        kinds: [
+          { kind: "change", waiting: 1 },
+          { kind: "riddle", waiting: 7 },
+        ],
+        languages: [{ locale: "nb", waiting: 1 }],
+      },
+      next: "p2",
+    });
+    const page = await api().getReviewQueue("acme", { limit: 50 });
+    expect(page.entries.map((e) => e.kind)).toEqual(["change", "translation"]);
+    expect(queueTotal(page.counts)).toBe(1);
+    expect(page.counts?.languages).toHaveLength(1);
+    expect(page.next).toBe("p2");
+  });
+});
 
 describe("the Overview and the Reader", () => {
   it("reads the Overview of a stream", async () => {

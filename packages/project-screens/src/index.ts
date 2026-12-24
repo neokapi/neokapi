@@ -74,6 +74,7 @@ export {
   QUEUE_KINDS,
   entryLine,
   proposalLine,
+  knownKinds,
   queueKey,
   queueTotal,
   type QueueCorrection,

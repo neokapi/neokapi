@@ -54,6 +54,30 @@ describe("the review queue", () => {
     ]);
   });
 
+  it("reads on before it says that nothing waits, when a page held nothing to list", () => {
+    const onMore = vi.fn();
+    const { rerender, ...props } = renderReview({
+      entries: [],
+      selected: null,
+      detail: undefined,
+      onMore,
+    });
+    expect(slot("review-empty")).toBeNull();
+    expect(onMore).toHaveBeenCalledTimes(1);
+    rerender(
+      <ReviewView
+        {...props}
+        entries={[]}
+        counts={QUEUE_COUNTS}
+        filter={{}}
+        selected={null}
+        detail={undefined}
+        onMore={undefined}
+      />,
+    );
+    expect(slot("review-empty")).toHaveTextContent("Nothing waits for you.");
+  });
+
   it("draws no filter for a kind the reader may not decide", () => {
     renderReview({
       counts: { ...QUEUE_COUNTS, kinds: QUEUE_COUNTS.kinds.filter((k) => k.kind !== "suggestion") },

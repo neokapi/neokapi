@@ -88,6 +88,20 @@ export interface QueuePage {
   pinned?: { collection: string; name: string; blocks: number; capped?: boolean };
 }
 
+/**
+ * A page as the host answered it, without the kinds this app has no screen for.
+ * A server can be newer than the app a reader has open, and an item that cannot
+ * be drawn is not counted either.
+ */
+export function knownKinds(page: QueuePage): QueuePage {
+  const known = ({ kind }: { kind: string }) => (QUEUE_KINDS as readonly string[]).includes(kind);
+  return {
+    ...page,
+    entries: page.entries.filter(known),
+    counts: page.counts && { ...page.counts, kinds: page.counts.kinds.filter(known) },
+  };
+}
+
 /** What the queue is narrowed to. */
 export interface QueueFilter {
   kind?: QueueKind;
