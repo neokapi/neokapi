@@ -31,6 +31,10 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
 - Sign-in through the server's identity provider. An expired session redirects
   to `/api/v1/auth/login`, except on the join, claim, device and GitHub setup
   pages, which handle the round-trip themselves.
+- Links to a place in a document. The words such a link names are content, so
+  the page takes them out of its address before it starts error reporting or
+  analytics, and keeps them in the tab across sign-in
+  (`bowrain/packages/app/src/passage-link.ts`).
 - The account pages and the pricing page, reached by their URLs.
 - Live updates over a same-origin event stream.
 - The **Open in Bowrain Desktop** banner on a project, which hands the project

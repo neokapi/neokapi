@@ -24,6 +24,10 @@ type BlockNoteResponse struct {
 	Author    string `json:"author"`
 	Text      string `json:"text"`
 	CreatedAt string `json:"createdAt"`
+
+	// authorID is the account that wrote the note, and empty for one kept in a
+	// file.
+	authorID string
 }
 
 // HandleListBlockNotes returns a block's notes, oldest first.
@@ -58,6 +62,7 @@ func blockNotes(b *model.Block) []BlockNoteResponse {
 			ID:        span.ID,
 			BlockID:   b.ID,
 			Author:    span.Props[notePropAuthor],
+			authorID:  span.Props[notePropAuthorID],
 			Text:      noteText(span.Value),
 			CreatedAt: span.Props[notePropCreated],
 		})

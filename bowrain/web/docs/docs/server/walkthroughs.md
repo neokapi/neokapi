@@ -134,7 +134,7 @@ Let an AI provider produce the first draft, then review and refine it.
 1. Create a new project with your JSON file (follow steps 1-8 above)
 2. Open the file in the editor
 3. Ensure a provider is configured (the workspace's credits, or a key under
-   **Providers** in **Settings**)
+   **Connections** in **Settings**)
 4. Click **AI draft** in the toolbar
 5. Wait for the provider to process all blocks; the progress bar updates in real time
 6. Open the [review](/server/review) of the file

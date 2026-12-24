@@ -312,7 +312,7 @@ func (s *Server) passageReader(ctx context.Context, proj *store.Project, stream,
 		&findingMarker{wording: wording},
 		&voiceMarker{wording: wording},
 		&decisionMarker{src: src, names: names},
-		noteMarker{},
+		&noteMarker{names: names},
 	}
 	if s.SourceProposalStore != nil {
 		markers = append(markers, &proposalMarker{src: src, names: names})
@@ -766,21 +766,31 @@ func (m *proposalMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]pass
 }
 
 // noteMarker marks the notes on a block, which are about its own edition.
-type noteMarker struct{}
+type noteMarker struct{ names *actorNames }
 
-func (noteMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkNote} }
+func (*noteMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkNote} }
 
-func (noteMarker) Marks(_ context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+func (m *noteMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
 	var out []passage.Mark
 	for _, b := range q.Blocks {
 		for _, n := range blockNotes(b.Block) {
 			out = append(out, passage.Mark{
 				Kind: passage.MarkNote, ID: n.ID, Ref: passage.Address{Ref: change.Ref{Block: change.BlockKey(b.Block)}},
-				Title: firstLine(n.Text), By: n.Author, At: n.CreatedAt,
+				Title: firstLine(n.Text), By: m.author(ctx, n), At: n.CreatedAt,
 			})
 		}
 	}
 	return out, nil
+}
+
+// author is who wrote a note. A note kept in a file belongs to no account and
+// names its writer as the file does. Any other is named by its account: the
+// name stored with it can be an email address.
+func (m *noteMarker) author(ctx context.Context, n BlockNoteResponse) string {
+	if n.authorID == "" && !strings.Contains(n.Author, "@") {
+		return n.Author
+	}
+	return m.names.of(ctx, cmp.Or(n.authorID, n.Author))
 }
 
 // timeLayout is how a mark writes a time.

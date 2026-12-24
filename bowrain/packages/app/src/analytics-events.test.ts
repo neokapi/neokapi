@@ -56,6 +56,7 @@ describe("featureFromRoutePattern", () => {
     expect(page(`${base}/translate/$`)).toBe("translate");
     expect(page(`${base}/review/$`)).toBe("review");
     expect(page(`${base}/pre-process/$`)).toBe("pre_process");
+    expect(page(`${base}/at/$`)).toBe("passage");
   });
 
   it("derives auth/entry features and drops the bare root", () => {

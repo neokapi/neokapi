@@ -14,7 +14,7 @@ design yourself.
 :::note
 
 Add this connector for a project in the web app, in **Settings** under
-**Connectors**, or
+**Connections**, or
 through the workspace **connectors API** described below. Saved credentials are
 write-only: Bowrain uses them for sync and never displays them again. All
 connector operations need the **manage connectors** permission. For the other
@@ -47,7 +47,7 @@ The connector accepts the following configuration keys:
 ## Setup {#setup}
 
 Pick the project in the web app and add the connector in **Settings**, under
-**Connectors**, or by
+**Connections**, or by
 posting its type and configuration to `POST /api/v1/{workspace}/connectors`.
 Connectors are scoped to the workspace they are added in.
 
@@ -68,7 +68,7 @@ for subsequent fetch and status calls.
 ## How sync works {#how-sync-works}
 
 Sync is explicit: text is read only when you fetch, with **Fetch now** under
-**Connectors** or the fetch endpoint. The connector neither polls Figma nor
+**Connections** or the fetch endpoint. The connector neither polls Figma nor
 receives Figma webhooks.
 
 **Fetch** reads the file, walks its layer tree, and stores each non-empty text

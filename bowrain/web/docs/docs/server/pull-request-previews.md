@@ -42,7 +42,7 @@ The check's title states the result, such as *No content changes* or
 language.
 
 The report can also be posted as a comment. Choose when for each project in
-**Settings**, on the **Connectors** page, under **Pull request comment**:
+**Settings**, on the **Connections** tab, under **Pull request comment**:
 
 | Setting | Behaviour |
 | --- | --- |

@@ -27,6 +27,8 @@ const WEB_APP_INIT = {
   capture_heatmaps: false,
   capture_exceptions: false,
   logs: { beforeSend: expect.any(Function) as unknown },
+  // No event holds the part of an address after `#` (passageLinkPrivacy.test.ts).
+  disable_capture_url_hashes: true,
   // Session replay, privacy-first (all inputs masked).
   disable_session_recording: false,
   session_recording: {
