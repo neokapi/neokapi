@@ -74,6 +74,7 @@ export {
   DecisionActs,
   DecisionBar,
   isPageKey,
+  usePageKeys,
   isSubmitKey,
   type DecisionAction,
   type DecisionActsProps,

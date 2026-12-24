@@ -66,6 +66,7 @@ import {
   refusalMessage,
   setContentOps,
 } from "@neokapi/editor";
+import { usePageKeys } from "@neokapi/project-screens";
 import { useActiveFilter } from "../context/ActiveFilterContext";
 import { tabChanges } from "../lib/changes";
 import type { BlockRead, ChangeResult, EditionHistory } from "@neokapi/contract-types";
@@ -745,59 +746,55 @@ export function ReviewPage({
 
   // Keyboard-first: j/k navigate, a approve, r reject, space skip, e focuses
   // the target editor. Typing in the editor is left alone (Escape returns to
-  // the queue).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null;
-      const tag = el?.tagName ?? "";
-      // The editor is a contenteditable as well as the plural forms' textareas.
-      const editable = !!el?.closest?.("[contenteditable='true']");
-      if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || editable) {
-        if (e.key === "Escape") el?.blur();
-        return;
-      }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      // The document view reads; it decides nothing. While it is open the
-      // decision keys belong to it (Escape closes it) rather than to the queue
-      // behind it.
-      if (documentOpen) return;
-      switch (e.key) {
-        case "j":
-        case "ArrowDown":
-          e.preventDefault();
-          move(1);
-          break;
-        case "k":
-        case "ArrowUp":
-          e.preventDefault();
-          move(-1);
-          break;
-        case "a":
-          e.preventDefault();
-          approve();
-          break;
-        case "r":
-          e.preventDefault();
-          reject();
-          break;
-        case " ":
-          if (tag === "BUTTON") return; // native activation
-          e.preventDefault();
-          move(1);
-          break;
-        case "e":
-          e.preventDefault();
-          document
-            .querySelector<HTMLElement>(
-              "[data-slot='review-target-editor'] [contenteditable='true'], [data-slot='review-target-editor'] textarea",
-            )
-            ?.focus();
-          break;
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [move, approve, reject, documentOpen]);
+  // the queue). A key that is held decides one item.
+  usePageKeys((e) => {
+    const el = e.target as HTMLElement | null;
+    const tag = el?.tagName ?? "";
+    // The editor is a contenteditable as well as the plural forms' textareas.
+    const editable = !!el?.closest?.("[contenteditable='true']");
+    if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || editable) {
+      if (e.key === "Escape") el?.blur();
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // The document view reads; it decides nothing. While it is open the
+    // decision keys belong to it (Escape closes it) rather than to the queue
+    // behind it.
+    if (documentOpen) return;
+    switch (e.key) {
+      case "j":
+      case "ArrowDown":
+        e.preventDefault();
+        move(1);
+        break;
+      case "k":
+      case "ArrowUp":
+        e.preventDefault();
+        move(-1);
+        break;
+      case "a":
+        e.preventDefault();
+        if (!e.repeat) approve();
+        break;
+      case "r":
+        e.preventDefault();
+        if (!e.repeat) reject();
+        break;
+      case " ":
+        if (tag === "BUTTON") return; // native activation
+        e.preventDefault();
+        move(1);
+        break;
+      case "e":
+        e.preventDefault();
+        document
+          .querySelector<HTMLElement>(
+            "[data-slot='review-target-editor'] [contenteditable='true'], [data-slot='review-target-editor'] textarea",
+          )
+          ?.focus();
+        break;
+    }
+  });
 
   // Phase 2 batch: approve every clean unit in the current filter.
   const cleanVisible = useMemo(() => visible.filter((it) => it.has_findings === false), [visible]);

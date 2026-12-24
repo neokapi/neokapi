@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vite-plus/test";
-import { render, screen, waitFor, fireEvent, within } from "./testUtils";
+import { render, screen, waitFor, fireEvent, holdKey, startPress, within } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 
 import type { CodeRead } from "@neokapi/contract-types";
@@ -265,6 +265,17 @@ describe("ReviewPage", () => {
       const active = document.querySelector("[data-slot='review-queue-item'][data-active]");
       expect(active).not.toBeNull();
     });
+  });
+
+  it("approves nothing with the press that opened the page, or while a is held", async () => {
+    const arrive = startPress("a");
+    const { changes } = renderPage();
+    await targetEditor();
+    await arrive();
+    await holdKey("a");
+    expect(decisionsSent(changes)).toHaveLength(0);
+    fireEvent.keyDown(window, { key: "a" });
+    await waitFor(() => expect(decisionsSent(changes)).toHaveLength(1));
   });
 
   it("navigates with j/k", async () => {

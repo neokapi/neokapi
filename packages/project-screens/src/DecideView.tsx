@@ -23,7 +23,7 @@
 // it is assigned to, the detail pane holds a picker of the members, and the
 // header holds an Assigned to me filter. Later leaves the assignment as it is.
 
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { FileText, Loader2 } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
@@ -56,7 +56,7 @@ import {
 import { PassagePlaces, type PassageRead } from "@neokapi/ui-primitives/passage";
 import type { PassageAddress, PassageMarkKind } from "@neokapi/contract-types";
 import { decisionKey, withCounts, type DecideCounts } from "./counts";
-import { DecisionBar, isPageKey, isSubmitKey } from "./DecisionBar";
+import { DecisionBar, isPageKey, isSubmitKey, usePageKeys } from "./DecisionBar";
 import { RecordedBy, unnamedMember } from "./RecordedBy";
 import { opens, type ScreenNavigation } from "./port";
 import { shown } from "@neokapi/kapi-format";
@@ -387,11 +387,9 @@ export function DecideView({
   });
   const otherField = useRef<HTMLInputElement>(null);
 
-  // The page's keys, read through a ref so the listener is bound once and
-  // acts on the question selected now. It listens in the capture phase, so k
-  // keeps rather than moving the list's selection up.
-  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
-  onKey.current = (e) => {
+  // The page's keys. It listens in the capture phase, so k keeps rather than
+  // moving the list's selection up.
+  const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     const el = e.target instanceof Element ? e.target : null;
     if (
@@ -407,8 +405,9 @@ export function DecideView({
       case "k":
       case "n":
       case "l":
-        if (onAnswer) answer(e.key === "k" ? "keep" : e.key === "n" ? "drop" : "later");
-        else acted = false;
+        // A key that is held answers one question.
+        if (!onAnswer) acted = false;
+        else if (!e.repeat) answer(e.key === "k" ? "keep" : e.key === "n" ? "drop" : "later");
         break;
       case "ArrowDown":
       case "ArrowUp":
@@ -426,13 +425,7 @@ export function DecideView({
     }
     if (acted) e.preventDefault();
   };
-  // A key works from the moment the question is drawn.
-  useLayoutEffect(() => {
-    if (!keyboard) return;
-    const listener = (e: KeyboardEvent) => onKey.current(e);
-    window.addEventListener("keydown", listener, true);
-    return () => window.removeEventListener("keydown", listener, true);
-  }, [keyboard]);
+  usePageKeys(onKey, keyboard, true);
 
   const header = view && (
     <PageHeader
@@ -1133,8 +1126,7 @@ export function QuestionPane({
   };
 
   const takesOther = d.other && !!onAnswer;
-  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
-  onKey.current = (e) => {
+  const onKey = (e: KeyboardEvent) => {
     const n = /^[1-9]$/.test(e.key) && isPageKey(e) ? Number(e.key) : 0;
     if (n >= 1 && n <= d.options.length) onPick({ option: n - 1 });
     else if (n === d.options.length + 1 && takesOther) {
@@ -1143,13 +1135,7 @@ export function QuestionPane({
     } else return;
     e.preventDefault();
   };
-  // A key works from the moment the question is drawn.
-  useLayoutEffect(() => {
-    if (!keyboard) return;
-    const listener = (e: KeyboardEvent) => onKey.current(e);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, [keyboard]);
+  usePageKeys(onKey, keyboard);
 
   return (
     <Question
