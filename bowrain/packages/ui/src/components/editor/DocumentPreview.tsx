@@ -416,12 +416,14 @@ export function DocumentPreview({
   const onSpacerPositionRef = useRef(onSpacerPosition);
   onSpacerPositionRef.current = onSpacerPosition;
 
-  // Load preview HTML
+  // Load the document in its own language. The reading on screen, a
+  // translation or the pseudo one, is filled in block by block below, so a
+  // change of language needs no second document.
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setIframeReady(false);
-    renderDocumentPreview(projectId, itemName, targetLocale)
+    renderDocumentPreview(projectId, itemName)
       .then((html) => {
         if (!cancelled) {
           setPreviewHTML(html);
@@ -434,7 +436,7 @@ export function DocumentPreview({
     return () => {
       cancelled = true;
     };
-  }, [renderDocumentPreview, projectId, itemName, targetLocale]);
+  }, [renderDocumentPreview, projectId, itemName]);
 
   // Listen for block clicks, iframe ready signal, and content height / spacer position
   useEffect(() => {

@@ -93,7 +93,7 @@ export function mark(
 
 const LAID_OUT: PassageStep[] = [
   { rung: "live", reached: false, why: "no_component" },
-  { rung: "rendered", reached: false, why: "no_rendering" },
+  { rung: "rendered", reached: false, why: "no_copy" },
   { rung: "laid_out", reached: true },
   { rung: "neighbours", reached: true },
 ];
