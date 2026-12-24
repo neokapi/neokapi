@@ -15,10 +15,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // The branch can hold other links and images than the text a translation was
@@ -139,17 +141,79 @@ func TestDelivery_AnApprovedTranslationIsDeliveredAsItIs(t *testing.T) {
 	p.fetch(t, "site")
 	rows := p.texts(t, "guide.md")
 	require.Len(t, rows, 2)
-	link := model.CloneRuns(rows[0].Block.SourceRuns())
-	require.NotNil(t, link[1].PcOpen)
-	require.NotNil(t, link[3].PcClose)
-	link[1].PcOpen.Attrs = map[string]string{model.AttrHref: "/fr?a=1&b=2"}
-	link[3].PcClose.Data = strings.Replace(link[3].PcClose.Data, "/en", "/fr?a=1&b=2", 1)
-	rows[0].Block.SetTargetRuns("fr", link)
+	rows[0].Block.SetTargetRuns("fr", leadingTo(t, rows[0].Block.SourceRuns(), "/fr?a=1&b=2"))
 	rows[1].Block.SetTargetRuns("fr", []model.Run{model.TextR("Démarrez")})
 	require.NoError(t, p.ContentStore.StoreBlocks(t.Context(), "proj1", "main", []*model.Block{rows[0].Block, rows[1].Block}))
 
 	p.deliver(t)
 	assert.Equal(t, "Read [the guide](/fr?a=1&b=2) first.\n\nDémarrez\n", p.read(t, "site", "guide.fr.md"))
+}
+
+// An approval ends when a link of the text changes. Given again before there is
+// a new draft, it is one of the words: the translation still has the earlier
+// link, which nobody chose for the language, and gets the present one. An
+// address of its own was chosen, and so was a link somebody took out.
+func TestDelivery_AnApprovalGivenAgainAfterTheLinksChanged(t *testing.T) {
+	_, p := deliveryProjectWithRuns(t)
+	proj, err := p.ContentStore.GetProject(t.Context(), "proj1")
+	require.NoError(t, err)
+	proj.Properties = map[string]string{"workflow_enabled": "true"}
+	require.NoError(t, p.ContentStore.UpdateProject(t.Context(), proj))
+	ledger, ok := platstore.Capability[platstore.DecisionStore](p.ContentStore)
+	require.True(t, ok)
+	approve := func(at string) {
+		var decisions []venue.UnitDecision
+		for _, row := range p.texts(t, "guide.md") {
+			decisions = append(decisions, venue.UnitDecision{
+				ItemName: "guide.md", Unit: row.SourceID, Variant: "fr", Basis: row.SourceRevision,
+				Revision: model.RunsRevision(model.Variant("fr"), row.Block.TargetRuns("fr")),
+				Status:   string(model.TargetStatusEstablished), ReviewState: venue.ReviewStateApproved,
+				DecidedBy: "reviewer-1", Updated: at,
+			})
+		}
+		_, err := ledger.UpsertUnitDecisions(t.Context(), "proj1", "main", decisions)
+		require.NoError(t, err)
+	}
+
+	const text = "Read [the guide](/guide) first.\n\nSee [the terms](/terms) too.\n\nPress [Start](/start) now.\n"
+	p.write(t, "site", "guide.md", text)
+	p.fetch(t, "site")
+	p.translate(t, "guide.md", map[string][]string{
+		"Read the guide first.": {"Lisez |le guide| d'abord."}, "See the terms too.": {"Voyez |les conditions| aussi."},
+		"Press Start now.": {"Appuyez sur |Démarrer| maintenant."},
+	})
+	rows := p.texts(t, "guide.md")
+	require.Len(t, rows, 3)
+	rows[1].Block.SetTargetRuns("fr", leadingTo(t, rows[1].Block.TargetRuns("fr"), "/fr/conditions"))
+	rows[2].Block.SetTargetRuns("fr", []model.Run{model.TextR("Démarrez maintenant.")})
+	require.NoError(t, p.ContentStore.StoreBlocks(t.Context(), "proj1", "main", []*model.Block{rows[1].Block, rows[2].Block}))
+	approve("2026-01-01T00:00:00Z")
+	p.deliver(t)
+	const approved = "Lisez [le guide](/guide) d'abord.\n\nVoyez [les conditions](/fr/conditions) aussi.\n\nDémarrez maintenant.\n"
+	require.Equal(t, approved, p.read(t, "site", "guide.fr.md"))
+
+	p.write(t, "site", "guide.md", strings.NewReplacer("/guide", "/v2/guide", "/terms", "/v2/terms", "/start", "/v2/start").Replace(text))
+	p.fetch(t, "site")
+	for _, row := range p.texts(t, "guide.md") {
+		require.False(t, targetApproved(row.Block, "fr"), "the approval of %q ended with its link", row.Block.SourceText())
+	}
+	approve("2026-01-02T00:00:00Z")
+	p.deliver(t)
+	assert.Equal(t, strings.Replace(approved, "/guide", "/v2/guide", 1), p.read(t, "site", "guide.fr.md"))
+}
+
+// leadingTo is a Markdown text with one link, leading to address.
+func leadingTo(t *testing.T, runs []model.Run, address string) []model.Run {
+	t.Helper()
+	runs = model.CloneRuns(runs)
+	require.Len(t, runs, 5)
+	require.NotNil(t, runs[1].PcOpen)
+	require.NotNil(t, runs[3].PcClose)
+	was := runs[1].PcOpen.Attrs[model.AttrHref]
+	require.Contains(t, runs[3].PcClose.Data, was)
+	runs[1].PcOpen.Attrs = map[string]string{model.AttrHref: address}
+	runs[3].PcClose.Data = strings.Replace(runs[3].PcClose.Data, was, address, 1)
+	return runs
 }
 
 // A model's reply that lost a code of the text, or holds one twice, is no

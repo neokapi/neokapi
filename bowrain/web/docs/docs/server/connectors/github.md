@@ -48,8 +48,9 @@ and so does a text that has changed since its translation was made.
 
 A link or an image in a translation leads where it leads in the source file on
 the branch, even if somebody corrected it there after the translation was made.
-An address you changed for the language stays, as long as the source file has the
-links the translation was made with.
+An address you changed for the language stays. If the link in the source file
+changes afterwards, the text goes back to the source language until you approve
+the translation again or there is a new one.
 
 A project can hold more than one repository. Each repository gets the
 translations of the source files on its own branch. Bowrain looks at the branch

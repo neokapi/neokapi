@@ -614,14 +614,20 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 // earlier one takes over its row.
 //
 // An approval counts for the text it was given for, and the store lowers it
-// when that text changes. A translation that says nothing of what it was made
-// for, as one written outside kapi, is taken for the text it stands beside.
+// when that text changes. It is given for the words. An approved translation
+// that still has the codes of an earlier text gets the present ones, and one
+// with codes of its own is as somebody chose it.
+//
+// A translation that says nothing of what it was made for, as one written
+// outside kapi, is taken for the text it stands beside.
 func translationOf(b *model.Block, locale model.LocaleID) (runs []model.Run, current bool) {
-	standing := b.DerivationStanding(model.Variant(locale))
-	if standing == model.StandingStale && !targetApproved(b, locale) {
-		return withPresentCodes(b, locale)
+	standing, approved := b.DerivationStanding(model.Variant(locale)), targetApproved(b, locale)
+	if standing == model.StandingStale {
+		if runs, ok := withPresentCodes(b, locale); ok || !approved {
+			return runs, ok
+		}
 	}
-	return b.TargetRuns(locale), standing != model.StandingUnknown || targetApproved(b, locale)
+	return b.TargetRuns(locale), approved || standing != model.StandingUnknown
 }
 
 // withPresentCodes is the translation of a text that has the words the
