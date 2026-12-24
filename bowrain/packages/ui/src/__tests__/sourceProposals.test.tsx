@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { Run } from "@neokapi/kapi-format";
 import { ProposeSourceChangeDialog } from "../components/review/ProposeSourceChangeDialog";
 import { SourceDetail } from "../components/review/SourceDetail";
 import { apiErrorFromResponse } from "../errors/ApiError";
@@ -12,8 +13,7 @@ import type { BlockInfo, SourceProposal } from "../types/api";
 import { act, paneProps, renderPane } from "./reviewPane";
 
 describe("ProposeSourceChangeDialog", () => {
-  it("creates a source proposal on submit", async () => {
-    const user = userEvent.setup();
+  function propose(runs: Run[]) {
     const adapter = createMockAdapter([]);
     renderPane(
       adapter,
@@ -21,62 +21,64 @@ describe("ProposeSourceChangeDialog", () => {
         open
         onOpenChange={() => {}}
         projectId="proj-1"
-        blockId="b1"
+        block={waitingBlock({ source_runs: runs })}
         itemName="ui.json"
         sourceLocale="en-US"
         foundInLocale="fr-FR"
-        initialSource="Colour picker"
         localeCount={3}
       />,
     );
+    return adapter;
+  }
+  const field = () =>
+    document.querySelector<HTMLElement>("[data-slot='propose-source-text'] [contenteditable]")!;
 
-    const textarea = screen.getByTestId("propose-source-text");
-    await user.clear(textarea);
-    await user.type(textarea, "Color picker");
-    await user.click(screen.getByTestId("propose-source-submit"));
+  /** Rewrites the words in the editor. jsdom sends it no typing. */
+  function rewrite(from: string, to: string) {
+    const { __lexicalEditor: editor } = field() as unknown as {
+      __lexicalEditor: {
+        getEditorState(): { toJSON(): unknown };
+        parseEditorState(json: string): unknown;
+        setEditorState(state: unknown): void;
+      };
+    };
+    const state = JSON.stringify(editor.getEditorState().toJSON());
+    expect(state).toContain(from);
+    editor.setEditorState(editor.parseEditorState(state.replace(from, to)));
+  }
+
+  const bold: Run[] = [
+    { text: "Colour " },
+    { pcOpen: { id: "1", type: "fmt:bold", data: "<b>", equiv: "" } },
+    { text: "picker" },
+    { pcClose: { id: "1", type: "fmt:bold", data: "</b>", equiv: "" } },
+  ];
+
+  it("proposes the new words with the formatting of the source", async () => {
+    const adapter = propose(bold);
+    expect(screen.getByTestId("propose-source-submit")).toBeDisabled();
+    rewrite("Colour ", "Color ");
+    await waitFor(() => expect(screen.getByTestId("propose-source-submit")).toBeEnabled());
+    await userEvent.click(screen.getByTestId("propose-source-submit"));
 
     await waitFor(() => expect(adapter.createSourceProposalCalls).toHaveLength(1));
     expect(adapter.createSourceProposalCalls[0]).toMatchObject({
       block_id: "b1",
       item_name: "ui.json",
-      proposed_source: "Color picker",
+      proposed_source: 'Color <x id="1"/>picker<x id="/1"/>',
       kind: "text-fix",
       found_in_locale: "fr-FR",
     });
   });
 
-  it("disables submit when the source is unchanged (text-fix)", async () => {
-    const adapter = createMockAdapter([]);
-    renderPane(
-      adapter,
-      <ProposeSourceChangeDialog
-        open
-        onOpenChange={() => {}}
-        projectId="proj-1"
-        blockId="b1"
-        itemName="ui.json"
-        sourceLocale="en-US"
-        initialSource="Colour picker"
-      />,
-    );
-    expect(screen.getByTestId("propose-source-submit")).toBeDisabled();
+  it("shows formatting, and never its markers", () => {
+    propose(bold);
+    expect(field()).toHaveTextContent("Colour");
+    expect(document.body).not.toHaveTextContent("<x id");
   });
 
   it("makes the wider blast radius legible (re-drafts all locales)", () => {
-    const adapter = createMockAdapter([]);
-    renderPane(
-      adapter,
-      <ProposeSourceChangeDialog
-        open
-        onOpenChange={() => {}}
-        projectId="proj-1"
-        blockId="b1"
-        itemName="ui.json"
-        sourceLocale="en-US"
-        initialSource="Colour picker"
-        localeCount={3}
-      />,
-    );
+    propose(bold);
     expect(screen.getByTestId("propose-source-impact").textContent).toContain("all 3 locales");
   });
 });
@@ -149,6 +151,19 @@ describe("a proposed change to the source", () => {
     expect(marks).toHaveLength(2);
     expect(marks[1]).toBe(marks[0]);
     expect(document.body.textContent).not.toContain("<x");
+  });
+
+  it("shows the words of a proposal whose code the source has lost since", async () => {
+    open(
+      {
+        original_source: "Hello, welcome",
+        proposed_source: 'Hi, <x id="2"/>welcome<x id="/2"/> <x id="1/"/>back',
+      },
+      "sp-1",
+      [waitingBlock({ source: "Hello" })],
+    );
+    expect(await screen.findByText("Hi, welcome back")).toBeInTheDocument();
+    expect(screen.getByText("Hello, welcome")).toBeInTheDocument();
   });
 
   it("says what happened and moves on when it was decided meanwhile", async () => {
