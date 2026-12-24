@@ -3,6 +3,7 @@ package event
 import (
 	"context"
 	"fmt"
+	"html"
 	"log/slog"
 	"strings"
 	"time"
@@ -165,6 +166,8 @@ func groupByCategory(notifications []bstore.Notification) []categoryGroup {
 	return result
 }
 
+// renderDigest writes the digest's subject and its HTML. A title or a text is
+// what a person or a document wrote, so each is escaped and reads as typed.
 func (w *DigestWorker) renderDigest(groups []categoryGroup, ds bstore.DigestSettings) (subject, body string) {
 	var total int
 	for _, g := range groups {
@@ -214,7 +217,7 @@ func (w *DigestWorker) renderDigest(groups []categoryGroup, ds bstore.DigestSett
 		}
 
 		b.WriteString(fmt.Sprintf(`<div style="margin-bottom:20px;">
-			<h2 style="font-size:14px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin:0 0 12px;border-bottom:1px solid #f1f5f9;padding-bottom:8px;">%s (%d)</h2>`, label, len(g.Items)))
+			<h2 style="font-size:14px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin:0 0 12px;border-bottom:1px solid #f1f5f9;padding-bottom:8px;">%s (%d)</h2>`, html.EscapeString(label), len(g.Items)))
 
 		for _, n := range g.Items {
 			priorityStyle := ""
@@ -224,7 +227,7 @@ func (w *DigestWorker) renderDigest(groups []categoryGroup, ds bstore.DigestSett
 			b.WriteString(fmt.Sprintf(`<div style="margin-bottom:12px;%s">
 				<p style="margin:0;font-size:14px;font-weight:500;color:#0f172a;">%s</p>
 				<p style="margin:2px 0 0;font-size:13px;color:#64748b;">%s</p>
-			</div>`, priorityStyle, n.Title, n.Body))
+			</div>`, priorityStyle, html.EscapeString(n.Title), html.EscapeString(n.Body)))
 		}
 
 		b.WriteString(`</div>`)
