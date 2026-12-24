@@ -50,6 +50,7 @@ import {
 import { useWorkspaceEvents } from "../hooks/useWorkspaceEvents";
 import { useDesktopFreshness } from "../hooks/useDesktopFreshness";
 import { useConnectivity } from "../hooks/useConnectivity";
+import { useNotifications } from "../hooks/useNotifications";
 import type { WorkspaceRouteContext } from ".";
 
 /**
@@ -91,6 +92,7 @@ function ConnectedTopBar({
   const api = useApi();
   const queryClient = useQueryClient();
   const connectivity = useConnectivity();
+  const notifications = useNotifications(workspaceSlug);
 
   const { data: activitiesData } = useQuery(activitiesQueryOptions(api, workspaceSlug));
   const { data: myTasksData } = useQuery(myTasksQueryOptions(api, workspaceSlug));
@@ -108,6 +110,7 @@ function ConnectedTopBar({
 
   return (
     <TopBar
+      {...notifications}
       user={user}
       onSignOut={onSignOut}
       onSettings={onSettings}

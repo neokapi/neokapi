@@ -89,7 +89,7 @@ CLI through the `kapi-pdfium` plugin, and in the browser through PDFium compiled
 to WebAssembly. Beyond text, it recovers each fragment's position on the page
 (geometry) and the document's structure (headings, paragraphs, and tables) from
 the PDF's own tags where present and by geometric inference otherwise. You can try
-it on your own files in the [Structure and layout](/learn/structure) lab; the design is described in
+it on your own files in the [Structure and layout](/framework/explorers/structure) lab; the design is described in
 [Document structure tiers](/contribute/architecture/engine/document-structure-tiers).
 
 An **archive** (a ZIP, TAR, or gzip-compressed TAR) is a *namespace* of inner

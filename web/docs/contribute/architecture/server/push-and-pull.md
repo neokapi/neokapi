@@ -219,6 +219,25 @@ deletion therefore counts once it is staged or committed. When git cannot list
 its files, or the checkout could not read the server's tree, the push removes
 nothing.
 
+### Notes and marks on a sentence {#recorded-marks}
+
+People leave notes on a sentence and mark names and terms in it, and the server
+marks names and terms of its own. A checkout's files hold none of these, so a
+push that lacks them deletes nothing. A push, and a connector that reads its
+pages again, writes the new text and keeps:
+
+- **Every note.** A note on words the new text no longer has moves to the whole
+  sentence.
+- **A name or a term a person marked,** as long as its words are still in the
+  text. The mark stays on those words.
+- **A name or a term the server marked,** while the text is unchanged. The
+  server reads a changed text again.
+
+A note or a mark is deleted only where it was made. The server's own record is
+the only source of what a person wrote or marked. A push that carries a note, or
+a mark that says a person made it, has that part dropped, because the server
+knows who sent the push and not who wrote the note.
+
 ### Retired items {#retired-items}
 
 An item whose source file is gone is **retired**, not deleted. Reads of the

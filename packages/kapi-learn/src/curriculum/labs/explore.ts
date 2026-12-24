@@ -1,4 +1,4 @@
-// Series 4, "Explore the engine": the engine explorers, played as labs.
+// The engine explorers, played as labs at /framework/explorers.
 //
 // Each explorer opens one part of the engine on a file of its own or one the
 // reader brings: the flow workspace, the segmentation comparison, format

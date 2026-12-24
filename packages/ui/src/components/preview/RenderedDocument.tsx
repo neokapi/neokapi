@@ -1,9 +1,13 @@
+import { Image as ImageIcon } from "lucide-react";
 import React from "react";
 import { CODE_KIND_WORDS, codeKind, humanCodeName } from "@neokapi/kapi-format";
 import { cn } from "../../lib/utils";
 import { directionAttrs } from "../../lib/text-direction";
 import { headingLevel, inlineSegments, type InlineSeg } from "./projectionRender";
 import { INLINE_TAG } from "./inlineStyle";
+import { ownBytes, type ResolveImage } from "./ownBytes";
+import type { BlockElementProps } from "./blockElement";
+import { segmentText, type ResolvedSpan, type TextSegment } from "./overlayHighlight";
 import type { RenderNode } from "./types";
 
 // RenderedDocument paints the Go generative-projection render AST
@@ -11,8 +15,20 @@ import type { RenderNode } from "./types";
 // headings, paragraphs with real inline formatting (bold/italic/links/images),
 // reconstructed tables, and lists. It is the preview-fidelity payoff — the same
 // projected tree every cross-format writer renders, shown faithfully instead of
-// flattened to plain text (preview-fidelity #1/#2). Pure presentational; overlay
-// highlighting / diff / transitions stay on the structured FormatPreview path.
+// flattened to plain text (preview-fidelity #1/#2). Each leaf names the block it
+// was projected from, so a host can address the block's element and draw the
+// block's marks on its words. Pure presentational; diff and transitions stay on
+// the structured FormatPreview path.
+
+/** What a host draws on the blocks of a projected document. */
+export interface RenderedBlocks {
+  /** The props of a block's own element: its identity and its selection. */
+  propsFor: (blockId: string) => BlockElementProps;
+  /** The marks over a leaf's text, located over its runs. */
+  marksFor: (node: RenderNode) => readonly ResolvedSpan[];
+  /** Draws one mark around the text or the code it covers. */
+  renderMark: (mark: ResolvedSpan, children: React.ReactNode, key: string) => React.ReactNode;
+}
 
 export interface RenderedDocumentProps {
   /** The projected render tree (ContentTree.render). */
@@ -24,8 +40,18 @@ export interface RenderedDocumentProps {
    * visual order rather than scrambling.
    */
   locale?: string;
+  /**
+   * Gives the address to load a picture from. A picture that holds its own
+   * bytes is drawn without it. For any other, no answer means nothing is
+   * requested, and the picture's text is shown in its place.
+   */
+  resolveImage?: ResolveImage;
+  /** What to draw on each block. Absent, the document is drawn as it is. */
+  blocks?: RenderedBlocks;
   className?: string;
 }
+
+const ResolveImageContext = React.createContext<ResolveImage | undefined>(undefined);
 
 // The canonical run type → inline element map is shared with the structured
 // preview (see ./inlineStyle), so both readings agree on what a bold or code
@@ -34,36 +60,74 @@ export interface RenderedDocumentProps {
 export default function RenderedDocument({
   node,
   locale,
+  resolveImage,
+  blocks,
   className,
 }: RenderedDocumentProps): React.ReactElement {
   return (
-    <div
-      {...directionAttrs(locale)}
-      className={cn("kapi-rendered space-y-2 text-sm leading-relaxed", className)}
-    >
-      {renderNode(node, "n")}
-    </div>
+    <ResolveImageContext.Provider value={resolveImage}>
+      <div
+        {...directionAttrs(locale)}
+        className={cn("kapi-rendered space-y-2 text-sm leading-relaxed", className)}
+      >
+        {renderNode(node, "n", blocks)}
+      </div>
+    </ResolveImageContext.Provider>
   );
 }
 
-function renderChildren(node: RenderNode, keyBase: string): React.ReactNode {
-  return (node.children ?? []).map((c, i) => renderNode(c, `${keyBase}.${i}`));
+type Blocks = RenderedBlocks | undefined;
+
+function renderChildren(node: RenderNode, keyBase: string, blocks: Blocks): React.ReactNode {
+  const out: React.ReactNode[] = [];
+  const children = node.children ?? [];
+  for (let i = 0; i < children.length; i++) {
+    const key = `${keyBase}.${i}`;
+    if (children[i].role !== "list-item") {
+      out.push(renderNode(children[i], key, blocks));
+      continue;
+    }
+    // Items a format records with no list around them, such as a Word
+    // document's, read as one list with the items that follow.
+    const items: React.ReactNode[] = [];
+    let end = i;
+    for (; children[end]?.role === "list-item"; end++) {
+      items.push(listItem(children[end], `${keyBase}.${end}`, blocks));
+    }
+    out.push(
+      <ul key={key} className="list-disc pl-6">
+        {items}
+      </ul>,
+    );
+    i = end - 1;
+  }
+  return out;
 }
 
-function renderNode(node: RenderNode, key: string): React.ReactNode {
+function listItem(node: RenderNode, key: string, blocks: Blocks): React.ReactNode {
+  return (
+    <li key={key} {...leafProps(node, blocks)}>
+      {renderInline(node, blocks)}
+      {renderChildren(node, key, blocks)}
+    </li>
+  );
+}
+
+/** The props of a leaf's element, with the class of its own drawing. */
+function leafProps(node: RenderNode, blocks: Blocks, className?: string): BlockElementProps {
+  const own = node.blockId ? blocks?.propsFor(node.blockId) : undefined;
+  return { ...own, className: cn(className, own?.className) || undefined };
+}
+
+function renderNode(node: RenderNode, key: string, blocks: Blocks): React.ReactNode {
   const role = node.role ?? "";
 
   // Structural containers.
   if (role === "document")
-    return <React.Fragment key={key}>{renderChildren(node, key)}</React.Fragment>;
-  if (role === "table") return <TableNode key={key} node={node} keyBase={key} />;
+    return <React.Fragment key={key}>{renderChildren(node, key, blocks)}</React.Fragment>;
+  if (role === "table") return <TableNode key={key} node={node} keyBase={key} blocks={blocks} />;
   if (role === "list") {
-    const items = (node.children ?? []).map((c, i) => (
-      <li key={`${key}.${i}`}>
-        {renderInline(c.runs)}
-        {renderChildren(c, `${key}.${i}`)}
-      </li>
-    ));
+    const items = (node.children ?? []).map((c, i) => listItem(c, `${key}.${i}`, blocks));
     return node.ordered ? (
       <ol key={key} className="list-decimal pl-6">
         {items}
@@ -80,8 +144,8 @@ function renderNode(node: RenderNode, key: string): React.ReactNode {
   if (hl !== null) {
     const Tag = `h${Math.min(Math.max(hl, 1), 6)}` as keyof React.JSX.IntrinsicElements;
     return (
-      <Tag key={key} className="font-semibold">
-        {renderInline(node.runs)}
+      <Tag key={key} {...leafProps(node, blocks, "font-semibold")}>
+        {renderInline(node, blocks)}
       </Tag>
     );
   }
@@ -89,25 +153,33 @@ function renderNode(node: RenderNode, key: string): React.ReactNode {
   // Code block.
   if (role === "code") {
     return (
-      <pre key={key} className="rounded bg-muted p-2 font-mono text-xs">
+      <pre key={key} {...leafProps(node, blocks, "rounded bg-muted p-2 font-mono text-xs")}>
         <code>{node.runs?.map((r) => r.text ?? "").join("")}</code>
       </pre>
     );
   }
 
   // Other leaves (paragraph, caption, …): render inline runs, then any children.
-  const inline = renderInline(node.runs);
-  const kids = (node.children ?? []).length > 0 ? renderChildren(node, key) : null;
+  const inline = renderInline(node, blocks);
+  const kids = (node.children ?? []).length > 0 ? renderChildren(node, key, blocks) : null;
   if (inline === null && kids === null) return null;
   return (
-    <p key={key} className="whitespace-pre-wrap">
+    <p key={key} {...leafProps(node, blocks, "whitespace-pre-wrap")}>
       {inline}
       {kids}
     </p>
   );
 }
 
-function TableNode({ node, keyBase }: { node: RenderNode; keyBase: string }): React.ReactElement {
+function TableNode({
+  node,
+  keyBase,
+  blocks,
+}: {
+  node: RenderNode;
+  keyBase: string;
+  blocks: Blocks;
+}): React.ReactElement {
   return (
     <table className="border-collapse border border-border text-sm">
       <tbody>
@@ -119,11 +191,11 @@ function TableNode({ node, keyBase }: { node: RenderNode; keyBase: string }): Re
               return (
                 <Tag
                   key={`${keyBase}.r${ri}.c${ci}`}
-                  className="border border-border px-2 py-1 text-left align-top"
+                  {...leafProps(cell, blocks, "border border-border px-2 py-1 text-left align-top")}
                   colSpan={cell.colSpan && cell.colSpan > 1 ? cell.colSpan : undefined}
                   rowSpan={cell.rowSpan && cell.rowSpan > 1 ? cell.rowSpan : undefined}
                 >
-                  {renderInline(cell.runs)}
+                  {renderInline(cell, blocks)}
                 </Tag>
               );
             })}
@@ -134,50 +206,93 @@ function TableNode({ node, keyBase }: { node: RenderNode; keyBase: string }): Re
   );
 }
 
-// renderInline turns a run sequence into nested React inline elements, driving
-// the shared inlineSegments decoder through a small open/close stack so
+// renderInline turns a leaf's run sequence into nested React inline elements,
+// driving the shared inlineSegments decoder through a small open/close stack so
 // pcOpen/pcClose pairs become real <strong>/<em>/<a>/… and placeholders become
-// <img>/labelled spans. Returns null for empty content.
-function renderInline(runs: RenderNode["runs"]): React.ReactNode {
-  const segs = inlineSegments(runs);
+// <img>/labelled spans. A mark over the leaf's text is drawn in each stretch of
+// text it covers, so one that crosses a bold word keeps the word bold. A mark on
+// a code goes around what the code draws. Returns null for empty content.
+function renderInline(node: RenderNode, blocks: Blocks): React.ReactNode {
+  const segs = inlineSegments(node.runs);
   if (segs.length === 0) return null;
+  const marks = blocks?.marksFor(node) ?? [];
+  const marked = marks.length > 0 ? segmentText(textOf(segs), [...marks]) : [];
 
   interface Frame {
     type: string;
     attrs?: Record<string, string>;
+    mark?: ResolvedSpan;
     children: React.ReactNode[];
   }
   const root: Frame = { type: "", children: [] };
   const stack: Frame[] = [root];
   let k = 0;
+  let at = 0;
   const top = () => stack[stack.length - 1];
+  const markOn = (id: string | undefined) =>
+    id ? marks.find((m) => m.code === id && m.start === at) : undefined;
+  const draw = (mark: ResolvedSpan | undefined, children: React.ReactNode, key: number) =>
+    mark && blocks ? blocks.renderMark(mark, children, `m${key}`) : children;
+  const closeFrame = () => {
+    const frame = stack.pop()!;
+    const key = k++;
+    top().children.push(
+      draw(frame.mark, inlineElement(frame.type, frame.attrs, frame.children, key), key),
+    );
+  };
 
   for (const seg of segs) {
     switch (seg.kind) {
       case "text":
-        top().children.push(<React.Fragment key={k++}>{seg.text}</React.Fragment>);
+        for (const piece of marks.length > 0
+          ? piecesBetween(marked, at, at + seg.text.length)
+          : [seg]) {
+          const key = k++;
+          top().children.push(
+            draw(
+              "overlay" in piece ? piece.overlay : undefined,
+              <React.Fragment key={key}>{piece.text}</React.Fragment>,
+              key,
+            ),
+          );
+        }
+        at += seg.text.length;
         break;
       case "open":
-        stack.push({ type: seg.type, attrs: seg.attrs, children: [] });
+        stack.push({ type: seg.type, attrs: seg.attrs, mark: markOn(seg.id), children: [] });
         break;
-      case "close": {
-        if (stack.length > 1) {
-          const frame = stack.pop()!;
-          top().children.push(inlineElement(frame.type, frame.attrs, frame.children, k++));
-        }
+      case "close":
+        if (stack.length > 1) closeFrame();
+        break;
+      case "placeholder": {
+        const key = k++;
+        top().children.push(draw(markOn(seg.id), placeholderElement(seg, key), key));
         break;
       }
-      case "placeholder":
-        top().children.push(placeholderElement(seg, k++));
-        break;
     }
   }
   // Close any unbalanced frames defensively.
-  while (stack.length > 1) {
-    const frame = stack.pop()!;
-    top().children.push(inlineElement(frame.type, frame.attrs, frame.children, k++));
-  }
+  while (stack.length > 1) closeFrame();
   return root.children;
+}
+
+/** The text a leaf reads, which its marks are located over. */
+function textOf(segs: readonly InlineSeg[]): string {
+  let out = "";
+  for (const seg of segs) if (seg.kind === "text") out += seg.text;
+  return out;
+}
+
+/** The part of the marked text between two offsets. */
+function piecesBetween(marked: readonly TextSegment[], from: number, to: number): TextSegment[] {
+  const out: TextSegment[] = [];
+  let at = 0;
+  for (const piece of marked) {
+    const text = piece.text.slice(Math.max(0, from - at), Math.max(0, to - at));
+    at += piece.text.length;
+    if (text) out.push({ ...piece, text });
+  }
+  return out;
 }
 
 function inlineElement(
@@ -199,19 +314,46 @@ function inlineElement(
   return <React.Fragment key={key}>{children}</React.Fragment>;
 }
 
+/** A picture, or the text that stands for one the preview does not load. */
+function Picture({
+  address,
+  alt,
+  title,
+}: {
+  address: string | undefined;
+  alt: string;
+  title: string | undefined;
+}): React.ReactElement {
+  const resolve = React.useContext(ResolveImageContext);
+  const src = ownBytes(address) ?? (address === undefined ? undefined : resolve?.(address));
+  if (src) {
+    return <img src={src} alt={alt} title={title} className="inline-block max-h-40" />;
+  }
+  return (
+    <span
+      role="img"
+      aria-label={alt || CODE_KIND_WORDS.image}
+      title={title}
+      className="inline-flex items-center gap-1 rounded border border-border px-1 text-muted-foreground"
+      data-picture-not-loaded="true"
+    >
+      <ImageIcon aria-hidden className="size-3.5 shrink-0" />
+      {alt}
+    </span>
+  );
+}
+
 function placeholderElement(
   seg: Extract<InlineSeg, { kind: "placeholder" }>,
   key: number,
 ): React.ReactNode {
   if (seg.type === "media:image") {
-    // eslint-disable-next-line @next/next/no-img-element
     return (
-      <img
+      <Picture
         key={key}
-        src={seg.attrs?.src}
+        address={seg.attrs?.src}
         alt={seg.attrs?.alt ?? humanCodeName(seg.equiv) ?? ""}
         title={seg.attrs?.title}
-        className="inline-block max-h-40"
       />
     );
   }

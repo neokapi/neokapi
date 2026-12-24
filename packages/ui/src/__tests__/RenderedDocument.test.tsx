@@ -3,14 +3,17 @@ import { describe, it, expect } from "vite-plus/test";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
-import RenderedDocument from "../components/preview/RenderedDocument";
-import type { RenderNode } from "../components/preview/types";
+import FormatPreview, { type FormatPreviewProps } from "../components/preview/FormatPreview";
+import RenderedDocument, {
+  type RenderedDocumentProps,
+} from "../components/preview/RenderedDocument";
+import type { ContentTree, RenderNode } from "../components/preview/types";
 
-function render(node: RenderNode): HTMLDivElement {
+function render(node: RenderNode, props: Partial<RenderedDocumentProps> = {}): HTMLDivElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   act(() => {
-    createRoot(container).render(createElement(RenderedDocument, { node }));
+    createRoot(container).render(createElement(RenderedDocument, { node, ...props }));
   });
   return container;
 }
@@ -43,28 +46,52 @@ describe("RenderedDocument", () => {
     expect(a?.textContent).toBe("link");
   });
 
-  it("renders an image placeholder as <img>", () => {
-    const node: RenderNode = {
-      role: "document",
-      children: [
-        {
-          role: "paragraph",
-          runs: [
-            {
-              ph: {
-                id: "i",
-                type: "media:image",
-                equiv: "logo",
-                attrs: { src: "/l.png", alt: "Logo" },
-              },
-            },
-          ],
-        },
-      ],
-    };
-    const img = render(node).querySelector("img");
-    expect(img?.getAttribute("src")).toBe("/l.png");
-    expect(img?.getAttribute("alt")).toBe("Logo");
+  const picture = (src: string): RenderNode => ({
+    role: "document",
+    children: [
+      {
+        role: "paragraph",
+        runs: [
+          { ph: { id: "i", type: "media:image", equiv: "logo", attrs: { src, alt: "Logo" } } },
+        ],
+      },
+    ],
+  });
+  const PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
+  it("draws a picture that holds its own bytes", () => {
+    for (const src of [PIXEL, "blob:https://app.example.com/6f1c"]) {
+      const img = render(picture(src)).querySelector("img");
+      expect(img?.getAttribute("src")).toBe(src);
+      expect(img?.getAttribute("alt")).toBe("Logo");
+    }
+  });
+
+  it("shows the text of a picture at any other address, and asks for nothing", () => {
+    for (const src of [
+      "https://example.com/seen.png",
+      "HTTP://example.com/seen.png",
+      "//example.com/seen.png",
+      " https://example.com/seen.png",
+      "/example.com/seen.png",
+      "example.com/seen.png",
+    ]) {
+      const c = render(picture(src));
+      expect(c.querySelector("img")).toBeNull();
+      expect(c.innerHTML).not.toContain("example.com");
+      const shown = c.querySelector('[role="img"]');
+      expect(shown?.getAttribute("aria-label")).toBe("Logo");
+      expect(shown?.textContent).toBe("Logo");
+    }
+  });
+
+  it("draws the picture its host resolves, and no other", () => {
+    const resolveImage = (address: string) => (address === "logo.png" ? PIXEL : undefined);
+    const img = render(picture("logo.png"), { resolveImage }).querySelector("img");
+    expect(img?.getAttribute("src")).toBe(PIXEL);
+    expect(render(picture("https://example.com/a.png"), { resolveImage }).innerHTML).not.toContain(
+      "example.com",
+    );
   });
 
   it("reconstructs a table with header cells and spans", () => {
@@ -110,5 +137,93 @@ describe("RenderedDocument", () => {
     const c = render(node);
     expect(c.querySelector("h2")?.textContent).toBe("Title");
     expect(c.querySelector("ol li")?.textContent).toBe("first");
+  });
+
+  it("draws list items that have no list around them as one list", () => {
+    const item = (text: string): RenderNode => ({ role: "list-item", runs: [{ text }] });
+    const c = render({
+      role: "document",
+      children: [item("one"), item("two"), { role: "paragraph", runs: [{ text: "end" }] }],
+    });
+    expect(c.querySelectorAll("ul")).toHaveLength(1);
+    expect([...c.querySelectorAll("ul > li")].map((li) => li.textContent)).toEqual(["one", "two"]);
+    expect(c.querySelector("p")?.textContent).toBe("end");
+  });
+});
+
+describe("FormatPreview on a projected document", () => {
+  const at = (run: number, start: number, end: number) => ({
+    kind: "range" as const,
+    start: { run, offset: start },
+    end: { run, offset: end },
+  });
+  const runs = [
+    { text: "Ask a " },
+    { pcOpen: { id: "1", type: "fmt:bold" } },
+    { text: "seller" },
+    { pcClose: { id: "1", type: "fmt:bold" } },
+    { text: " or " },
+    { ph: { id: "2", type: "code:variable", equiv: "team" } },
+  ];
+  const tree = (type: string, range: unknown): ContentTree =>
+    ({
+      format: "openxml",
+      stats: { layers: 0, groups: 0, blocks: 1, data: 0, media: 0, runs: 6 },
+      root: [
+        {
+          kind: "block",
+          id: "b1",
+          source: runs,
+          overlays: [{ type, side: "source", spans: [{ range, props: { message: "A rule" } }] }],
+        },
+      ],
+      render: {
+        role: "document",
+        children: [{ role: "paragraph", blockId: "b1", runs }],
+      },
+    }) as unknown as ContentTree;
+
+  function preview(props: FormatPreviewProps): HTMLDivElement {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    act(() => {
+      createRoot(container).render(createElement(FormatPreview, props));
+    });
+    return container;
+  }
+
+  it("marks a block's words inside its own formatting", () => {
+    const c = preview({ tree: tree("qa", at(2, 0, 6)), selectedBlockId: "b1" });
+    const mark = c.querySelector('strong mark[data-overlay-type="qa"]');
+    expect(mark?.textContent).toBe("seller");
+    const block = c.querySelector('[data-block-id="b1"]');
+    expect(block?.textContent).toBe("Ask a seller or team");
+    expect(block?.className).toContain("selected");
+  });
+
+  it("marks each stretch of a span that crosses formatting", () => {
+    const range = {
+      kind: "range",
+      start: { run: 0, offset: 4 },
+      end: { run: 4, offset: 3 },
+    };
+    const marks = [...preview({ tree: tree("qa", range) }).querySelectorAll("mark")];
+    expect(marks.map((m) => m.textContent)).toEqual(["a ", "seller", " or"]);
+  });
+
+  it("marks an inline code a span names", () => {
+    const c = preview({ tree: tree("qa", { kind: "run", runId: "2" }) });
+    expect(c.querySelector("mark")?.textContent).toBe("team");
+  });
+
+  it("marks a span of a type it does not know like any other", () => {
+    const mark = preview({ tree: tree("house-note", at(2, 0, 6)) }).querySelector("mark");
+    expect(mark?.textContent).toBe("seller");
+    expect(mark?.className).toContain("overlay");
+  });
+
+  it("draws no marks for a host that turns them off", () => {
+    const c = preview({ tree: tree("qa", at(2, 0, 6)), annotations: false });
+    expect(c.querySelector("mark")).toBeNull();
   });
 });

@@ -1,0 +1,81 @@
+---
+title: Working as a team
+description: "Connect a kapi project to Bowrain so a team and its agents share terms, voice, decisions and reviews. What stays on your machine, what is shared, and how to connect a project."
+keywords: [kapi, team, Bowrain, share, connect, server, context, review, kapi init, kapi auth login, kapi context sync]
+---
+
+# Working as a team
+
+kapi works on one machine and needs no account. To work on the same content
+with other people, connect the project to [Bowrain](https://bowrain.cloud), the
+server built on neokapi. Bowrain shows every question, finding and translation
+on the page it belongs to. A decision one person makes there reaches the others,
+and their agents, with their next pull.
+
+## What stays on your machine {#what-stays-on-your-machine}
+
+A project that you have not connected keeps everything here: its files, its
+rules and terms, and the record of who decided what. After you connect it, these
+still stay on the machine they came from:
+
+- **Redacted values.** The originals are kept in a vault, and kapi neither shares
+  nor exports it. See [Sharing context](/kapi/context-portability#what-stays-on-this-machine).
+- **Your sign-in and your AI provider keys.** Both are in your system's keychain,
+  and `kapi.yaml` holds neither.
+- **Edits you have not sent.** Your files change on the server when you run
+  `kapi push` or `kapi up`.
+
+## What a team shares {#what-a-team-shares}
+
+| | What it is | How it moves |
+| --- | --- | --- |
+| **Context** | Rules, terms, voice, approved wording, and who decided what | `kapi context sync`, and with every pull and push |
+| **Content** | The source files the recipe lists, and their translations | `kapi push` and `kapi pull` |
+| **Reviews** | Suggestions, findings and translations that wait for a person | In Bowrain, on the web, the desktop or a phone |
+| **Runs** | Translation and checks for every language | `kapi up` runs them on the server, so your machine needs no model key |
+
+Commit `kapi.yaml` and your content files to git as before.
+
+## Connect a project {#connect-a-project}
+
+1. Install the Bowrain plugin for kapi:
+
+   ```bash
+   kapi plugin install bowrain
+   ```
+
+2. Sign in. For a server you run yourself, use its address here and in the next
+   step:
+
+   ```bash
+   kapi auth login --server https://app.bowrain.cloud
+   ```
+
+3. In the project's folder, create the project in your team's workspace. Replace
+   `acme` with the workspace's name in its web address:
+
+   ```bash
+   kapi init --server https://app.bowrain.cloud --workspace acme
+   ```
+
+   This writes a `server:` block into `kapi.yaml`.
+
+4. Send the content and the context, then commit `kapi.yaml`:
+
+   ```bash
+   kapi push
+   ```
+
+Everyone else pulls the commit, installs the plugin and signs in. `kapi pull`
+then brings them the team's terms, decisions and translations.
+
+In Kapi Desktop, the **Share** tab of the project's settings shows the same
+connection and has **Sync now**. See
+[Share context with your team](/kapi/desktop/recipes/share-context-with-your-team).
+
+## Where to go next {#where-to-go-next}
+
+- [Bowrain documentation](https://bowrain.cloud/docs/): the hosted service, and
+  running the open-source server yourself.
+- [Sharing context](/kapi/context-portability): each `kapi context sync` option,
+  and how to move context in one file without a server.

@@ -92,13 +92,11 @@ export function FormatVocabularyBadge({ runs, onClick }: FormatVocabularyBadgePr
       {summary.categories.map(({ category, count, color }) => (
         <span
           key={category}
-          className="inline-flex items-center gap-0.5"
-          style={{ color: color.text }}
+          className="inline-flex items-center gap-0.5 rounded-sm px-1 text-foreground"
+          style={{ backgroundColor: color.bg }}
         >
-          <span className="font-mono text-[10px] font-bold opacity-75">
-            {categoryIcons[category] || "?"}
-          </span>
-          <span className="text-[9px] opacity-60">{count}</span>
+          <span className="font-mono text-[10px] font-bold">{categoryIcons[category] || "?"}</span>
+          <span className="text-[9px]">{count}</span>
         </span>
       ))}
       <span className="text-[10px] text-muted-foreground ml-0.5">

@@ -36,7 +36,7 @@ filename stem equal to the source language becomes the target language
 suffixed to the stem.
 
 When a run leaves work waiting for review, the pull/merge request description
-states that. Approvals made in the project's [review session](/server/review)
+states that. Approvals made in the project's [review](/server/review)
 are included in a later delivery.
 
 ## Setup with a token {#setup-with-a-token}

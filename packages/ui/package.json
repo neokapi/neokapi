@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./preview": "./src/components/preview/index.ts",
+    "./passage": "./src/components/passage/index.ts",
     "./*": "./src/*",
     "./package.json": "./package.json"
   },

@@ -107,9 +107,10 @@ func replaceItemBlocksTx(ctx context.Context, tx Runner, projectID, stream, item
 		platstore.ResolveItemBlockKeys(itemID, itemName, blocks, priors)
 		rows, err := getBlocksOn(ctx, tx, platstore.BlockQuery{ProjectID: projectID, Stream: stream, ItemName: itemName})
 		if err != nil {
-			return 0, fmt.Errorf("read the translations of %q: %w", itemName, err)
+			return 0, fmt.Errorf("read the stored blocks of %q: %w", itemName, err)
 		}
 		gate.Govern(itemName, blocks, platstore.HeldByUnit(rows))
+		platstore.KeepRecordedMarks(rows, blocks)
 	}
 	keep := platstore.ItemBlockKeys(itemName, blocks)
 	if len(blocks) > 0 {

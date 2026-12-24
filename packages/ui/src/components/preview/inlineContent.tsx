@@ -19,9 +19,10 @@ import React from "react";
 import { cn } from "../../lib/utils";
 import {
   chipDisplayLabel,
+  chipStyle,
   isLineBreakCode,
+  namedChipLabel,
   semanticTooltip,
-  tagColors,
 } from "../editor/tagSemantics";
 import { isPresentationalCode, presentationalTag } from "./inlineStyle";
 import type { InlineCode } from "./renderDoc";
@@ -40,19 +41,28 @@ import styles from "./FormatPreview.module.css";
  * left two lines running together, which is how a review pane came to show
  * "Première ligneDeuxième ligne".
  */
-export function InlineCodeChip({ code }: { code: InlineCode }): React.ReactElement {
-  const colors = tagColors(code.span);
+export function InlineCodeChip({
+  code,
+  plain = false,
+}: {
+  code: InlineCode;
+  /**
+   * Draws the chip in the ink of the text, by the code's own name. For a
+   * reading where a colour says how something stands with a check.
+   */
+  plain?: boolean;
+}): React.ReactElement {
   const isBreak = isLineBreakCode(code.span);
   const pill = (
     <span
-      className={styles.inlineCode}
-      style={{ backgroundColor: colors.bg, borderColor: colors.border, color: colors.text }}
+      className={cn(styles.inlineCode, plain && styles.inlineCodePlain)}
+      {...(plain ? {} : { style: chipStyle(code.span) })}
       title={semanticTooltip(code.span)}
       data-inline-code={code.span.span_type}
       {...(isBreak ? { "data-line-break": "true" } : {})}
       dir="ltr"
     >
-      {chipDisplayLabel(code.span)}
+      {plain ? namedChipLabel(code.span) : chipDisplayLabel(code.span)}
     </span>
   );
   if (!isBreak) return pill;
@@ -66,9 +76,8 @@ export function InlineCodeChip({ code }: { code: InlineCode }): React.ReactEleme
 
 /**
  * One overlay-marked stretch of text, with its reason on the tooltip. The
- * document preview draws a richer mark (a censor bar for redaction, a roll
- * animation for a term); this is the plain one, for a surface with no motion of
- * its own.
+ * document preview draws a richer mark, with a roll animation for a term; this
+ * is the plain one, for a surface with no motion of its own.
  */
 export function OverlayText({ segment }: { segment: TextSegment }): React.ReactElement {
   const overlay = segment.overlay;
@@ -120,12 +129,31 @@ export function codeMarkFor(
   );
 }
 
-/** One nesting level of the weave: a presentational element being filled, or the root. */
+/** Draws what a paired code encloses, in place of a chip on either side of it. */
+export type WrapPair = (
+  open: InlineCode,
+  children: React.ReactNode[],
+  key: string,
+) => React.ReactNode;
+
+/** One nesting level of the weave: a pair being filled, or the root. */
 interface Frame {
   /** The element the frame closes into, or null to close into a fragment. */
   tag: keyof React.JSX.IntrinsicElements | null;
+  /** The pair a host's {@link WrapPair} draws, by the code that opened it. */
+  wrap?: { open: InlineCode; draw: WrapPair };
   children: React.ReactNode[];
   key: string;
+}
+
+/** Whether two codes are the halves of one pair. */
+function samePair(open: InlineCode, close: InlineCode): boolean {
+  return open.span.id === close.span.id && open.span.type === close.span.type;
+}
+
+/** Whether the pair the code at `i` opens is closed further on in the line. */
+function closesLater(codes: readonly InlineCode[], i: number): boolean {
+  return codes.some((c, j) => j > i && c.span.span_type === "closing" && samePair(codes[i], c));
 }
 
 /**
@@ -145,14 +173,17 @@ interface Frame {
  * length for a static reading. `renderText` draws one stretch of text, so a
  * caller can wrap it in its own mark or word diff; `renderCode` draws one
  * opaque code, so a caller can mark the chip a run anchor names. Absent, the
- * chip is drawn as it is.
+ * chip is drawn as it is. `pairFor` lets a caller draw an opaque pair, such as
+ * a link, around the text it encloses. It is asked only about an opening whose
+ * closing is in the line, so half a pair always stays a chip.
  */
-export function weaveInline(
-  segments: TextSegment[],
-  codes: InlineCode[],
+export function weaveInline<S extends { text: string } = TextSegment>(
+  segments: readonly S[],
+  codes: readonly InlineCode[],
   limit: number,
-  renderText: (segment: TextSegment, text: string, key: string) => React.ReactNode,
+  renderText: (segment: S, text: string, key: string) => React.ReactNode,
   renderCode?: (code: InlineCode, key: string) => React.ReactNode,
+  pairFor?: (open: InlineCode) => WrapPair | undefined,
 ): React.ReactNode[] {
   const root: Frame = { tag: null, children: [], key: "root" };
   const stack: Frame[] = [root];
@@ -160,12 +191,16 @@ export function weaveInline(
   let ci = 0;
   let key = 0;
 
-  const emitText = (seg: TextSegment, text: string) => {
+  const emitText = (seg: S, text: string) => {
     if (!text) return;
     top().children.push(renderText(seg, text, `t${key++}`));
   };
   const closeFrame = () => {
     const frame = stack.pop()!;
+    if (frame.wrap) {
+      top().children.push(frame.wrap.draw(frame.wrap.open, frame.children, frame.key));
+      return;
+    }
     top().children.push(
       frame.tag
         ? React.createElement(frame.tag, { key: frame.key }, ...frame.children)
@@ -183,6 +218,22 @@ export function weaveInline(
     if (span.span_type === "closing" && isPresentationalCode(span)) {
       if (stack.length > 1) closeFrame();
       return;
+    }
+    // An opaque pair the caller draws opens a frame of its own, and closes the
+    // frames left open inside it.
+    if (span.span_type === "opening" && pairFor && closesLater(codes, i)) {
+      const draw = pairFor(code);
+      if (draw) {
+        stack.push({ tag: null, wrap: { open: code, draw }, children: [], key: `s${i}` });
+        return;
+      }
+    }
+    if (span.span_type === "closing") {
+      const opened = stack.findIndex((f) => f.wrap !== undefined && samePair(f.wrap.open, code));
+      if (opened > 0) {
+        while (stack.length > opened) closeFrame();
+        return;
+      }
     }
     // An opaque code (placeholder, link, break, unknown) stays a chip.
     top().children.push(

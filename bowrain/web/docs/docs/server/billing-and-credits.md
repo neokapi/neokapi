@@ -48,43 +48,38 @@ Three things are never metered, on any plan:
 - **Members.** Viewers, contributors, reviewers and machine tokens are free and
   uncapped, so you can invite everyone who reads the content.
 - **Checks.** Every check runs on every plan without limit, including Free.
-- **Coordinates.** A scan proposes axes and a person approves them, and
-  approving an axis is free. Markets and brands set the plan tier. Bowrain does
-  not charge per point.
+- **Where rules apply.** You can write different rules for as many products,
+  channels and kinds of page as you need. Markets and brands set the plan tier.
 
 ### Markets and brands {#markets-and-brands}
 
-A **market** is a workspace-defined scope, a name plus the locales it covers
-(see [Context](/server/context#markets)). A **brand** is the coarsest
-coordinate a point sits under: a workspace has brands, a brand has products, a
-product ships channels. Together they set a workspace's scope of custody.
-Markets are the limit workspaces raise most often.
+A **market** is a name for a group of languages (see
+[Context](/server/context#markets)). A **brand** has products, and a product has
+channels. Markets are the limit workspaces raise most often.
 
 ### Custodians {#custodians}
 
-A **custodian** is someone who may write the voice profile and the terms for a
-region of the workspace's points. Custodians own rules and escalations, and
-contributors work the review queue. A reviewer limited to a point is a
-contributor, and contributors are not metered.
+A **custodian** is someone who may change the voice or the terms, for all of the
+workspace or for a part of it. Everyone else is a contributor, reviewers included,
+and contributors are not metered.
 
-- The seat **comes from a grant**. Holding `manage_voice` or `manage_terms`
-  over a region makes a member a custodian, so the billed seat always matches
-  what the person can do.
+- The seat **comes from the permission**. A member with `manage_voice` or
+  `manage_terms` is a custodian, so the billed seat always matches what the person
+  can do.
 - Bowrain **rejects a grant** that would exceed the plan's custodian allowance
   when it is made, and reports the count and the limit.
 - When a plan includes no custodian seats, as after a lapsed trial, existing
-  custodian grants are suspended. The voice profile, terms, rules and
-  coordinates stay as they are, and the grants return with the next plan that
-  has seats. Each request that uses a suspended grant, from the web app or
+  custodian grants are suspended. The voice profile, terms and rules stay as
+  they are, and the grants return with the next plan that has seats. Each request that uses a suspended grant, from the web app or
   from an agent through the server's MCP endpoint, adds an `authz.denied` entry
   with the effect `suspend` to the audit log.
-- The workspace **owner keeps an implicit, unbillable custodianship at the root
-  point**, so approval is always possible, even on Free.
-- A point nobody holds is marked on its profile card in the
-  [Context hub](/server/context#profiles). Builds and runs continue there.
+- The workspace **owner is always a custodian, without a billed seat**, so approval
+  is always possible, even on Free.
+- A part of your content that nobody looks after is marked on its card under
+  [Profiles](/server/context#profiles). Builds and runs continue there.
 
-See [Members and roles](/server/members-and-roles#custodians-and-points) for
-how a grant is bound to a point.
+See [Members and roles](/server/members-and-roles#custodians-and-points) for how to
+give someone a part of the content.
 
 ## AI credits {#ai-credits}
 
@@ -109,8 +104,7 @@ Credits are spent by the operations that call an AI model on your behalf:
 - **Drafting** in a run, whether the run started from a push, from `kapi up`,
   from a connector, or from the Runs view.
 - **Inline AI actions** in the editor.
-- **Context scans**, which read a corpus and draft a profile, axes and term
-  candidates.
+- **Context scans**, which read your content and draft a voice and terms.
 
 Editing, reviewing, running checks, and reading content memory or terms do not
 consume credits.

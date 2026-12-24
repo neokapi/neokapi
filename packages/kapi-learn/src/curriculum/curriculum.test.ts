@@ -6,6 +6,7 @@ import {
   isExplorerLab,
   isPlaygroundLab,
   labById,
+  labPath,
   labsInSeries,
   nextLab,
   previousLab,
@@ -81,6 +82,13 @@ describe("curriculum", () => {
     expect(nextLab(LABS[LABS.length - 1].id)).toBeUndefined();
     expect(nextLab("northsea-edit")?.id).toBe("compass-axis");
     expect(labById("compass-review")?.series).toBe("add-languages");
+  });
+
+  it("lists the explorers with the engine's documentation, and the rest at /learn", () => {
+    for (const lab of LABS) {
+      const under = lab.series === "explore" ? "/framework/explorers/" : "/learn/";
+      expect(labPath(lab)).toBe(`${under}${lab.id}`);
+    }
   });
 
   it("keeps the prose free of em dashes", () => {

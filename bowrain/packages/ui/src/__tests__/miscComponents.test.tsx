@@ -181,6 +181,26 @@ describe("NotificationCenter", () => {
     expect(onMarkAllRead).toHaveBeenCalledOnce();
   });
 
+  it("marks a clicked notification read, opens it and closes the panel", async () => {
+    const onMarkRead = vi.fn();
+    const onNotificationClick = vi.fn();
+    const notification = makeNotification({ title: "Review the change" });
+    render(
+      <NotificationCenter
+        {...baseProps}
+        notifications={[notification]}
+        unreadCount={1}
+        onMarkRead={onMarkRead}
+        onNotificationClick={onNotificationClick}
+      />,
+    );
+    await userEvent.click(screen.getByTitle("Notifications"));
+    await userEvent.click(screen.getByText("Review the change"));
+    expect(onMarkRead).toHaveBeenCalledWith("n1");
+    expect(onNotificationClick).toHaveBeenCalledWith(notification);
+    expect(screen.queryByText("Review the change")).not.toBeInTheDocument();
+  });
+
   it("calls onDelete with notification id via delete button", async () => {
     const onDelete = vi.fn();
     const notifications = [makeNotification({ id: "del-1" })];
