@@ -217,3 +217,26 @@ func TestWithCodesOf(t *testing.T) {
 func plural(pivot string, one, other []model.Run) []model.Run {
 	return []model.Run{{Plural: &model.PluralRun{Pivot: pivot, Forms: map[model.PluralForm][]model.Run{model.PluralOne: one, model.PluralOther: other}}}}
 }
+
+// Two texts have one key where their codes hold the same, however their files
+// write them.
+func TestCodesKey(t *testing.T) {
+	const a, b = "https://a.example/a", "https://a.example/b"
+	in := func(codes []model.Run) string { return CodesKey(sentence("Read ", codes, " first")) }
+	image := func(alt, src string) []model.Run {
+		return ph("media:image", "<img>", "", map[string]string{model.AttrAlt: alt, model.AttrSrc: src})
+	}
+
+	assert.Empty(t, CodesKey([]model.Run{model.TextR("Read")}))
+	assert.Empty(t, in(pair("1", "fmt:bold", "**", "**", nil, model.TextR("this"))), "formatting holds nothing")
+
+	assert.Equal(t, in(wordLink("rId1", a, "the guide")), in(wordLink("rId7", a, "the guide")))
+	assert.Equal(t, in(htmlLink(a, `"`, "the guide")), in(htmlLink(a, "'", "the guide")))
+	assert.Equal(t, in(markdownLink(a, "the guide")), CodesKey(sentence("Les ", markdownLink(a, "guiden"), " først")), "the words are no part of it")
+
+	assert.NotEqual(t, in(markdownLink(a, "the guide")), in(markdownLink(b, "the guide")))
+	assert.NotEqual(t, in(image("A cat", a)), in(image("A dog", a)))
+	assert.NotEqual(t, in(image("A cat", a)), in(image("A cat", b)))
+	assert.NotEqual(t, in(ph("code:variable", "{{name}}", "name", nil)), in(ph("code:variable", "{{count}}", "count", nil)))
+	assert.NotEqual(t, in(markdownLink(a, "the guide")), CodesKey(nil))
+}

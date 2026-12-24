@@ -106,6 +106,10 @@ If a translation leads to another address on purpose, such as a page in its own
 language, that address is reused only for a text with the same link as the
 approved source.
 
+A fill whose links or images differ from the approved text's is a draft that
+waits for review. A sentence that your content repeats with other links is
+therefore reviewed once for each of them.
+
 Every match recycle finds is recorded as an `AltTranslation` annotation
 (matched source/target runs, score, match type), and a filled target is
 committed with provenance (`Origin{Kind: "memory", Tool: "recycle"}`), its
