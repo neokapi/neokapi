@@ -38,6 +38,10 @@ type RuleDecisionDTO struct {
 	Chosen  int             `json:"chosen"`
 	// Other reports a question that takes a form the person types: a name.
 	Other bool `json:"other"`
+	// Uncounted marks a question asked without its counts: Blocks, Files,
+	// Consequence and Reported say nothing yet, and the options stand in the
+	// order they were recorded in.
+	Uncounted bool `json:"uncounted,omitempty"`
 	// Consequence says what keeping it does, for a question with no options,
 	// and Reported where a check then reports it.
 	Consequence string      `json:"consequence,omitempty"`

@@ -1,7 +1,7 @@
 package rulesview
 
 import (
-	"iter"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,8 +15,9 @@ import (
 const MaxPlaces = 10
 
 // Reported is what a check reports once a rule is kept: the blocks that write
-// a wording it avoids, and the first MaxPlaces of them in reading order, each
-// addressed at the first such wording in it.
+// a wording it avoids, and the first MaxPlaces of them, each addressed at the
+// first such wording in it: the one the suggestion was seen in, and the others
+// in reading order.
 type Reported struct {
 	Blocks int               `json:"blocks"`
 	Places []passage.Address `json:"places,omitempty"`
@@ -35,23 +36,57 @@ const (
 	LostSeveral Lost = "several"
 )
 
-// BlocksWanted says which files' blocks the questions need: every file for a
-// question that counts uses of a wording, and otherwise the files the
-// suggestions were seen in. It is nil when no question needs any.
-func BlocksWanted(decisions []Decision) func(path string) bool {
-	paths := map[string]bool{}
+// Wanted is the part of a project's source that Counter.Fill and
+// Counter.Consequence read for some questions.
+type Wanted struct {
+	// Files are the paths of the files the suggestions were seen in. Every
+	// block of one is read, to find the place or say why there is none.
+	Files []string
+	// Words are the wordings whose uses are counted. A block of another file
+	// is read only when it writes one of them.
+	Words []string
+}
+
+// WantedBy says what the questions read.
+func WantedBy(decisions []Decision) Wanted {
+	files, words := map[string]bool{}, map[string]bool{}
+	add := func(subject optypes.Subject) {
+		if rule, ok := subject.Rule(); ok {
+			for _, w := range append([]string{rule.Term, rule.Replacement}, rule.Forms...) {
+				words[w] = true
+			}
+		}
+	}
 	for _, d := range decisions {
-		if d.Kind == DecisionDisagreement || d.Subject.Kind == optypes.SubjectTerm {
-			return func(string) bool { return true }
+		add(d.Subject)
+		for _, o := range d.Options {
+			add(o.Subject)
+			words[o.Form] = true
 		}
 		if e := d.Seen; e != nil && e.Path != "" && (e.Quote != "" || e.Unit != "") {
-			paths[e.Path] = true
+			files[e.Path] = true
 		}
 	}
-	if len(paths) == 0 {
+	maps.DeleteFunc(words, func(w string, _ bool) bool { return strings.TrimSpace(w) == "" })
+	return Wanted{Files: slices.Sorted(maps.Keys(files)), Words: slices.Sorted(maps.Keys(words))}
+}
+
+// Empty reports that the questions read nothing.
+func (w Wanted) Empty() bool { return len(w.Files) == 0 && len(w.Words) == 0 }
+
+// BlocksWanted says which files' blocks the questions need, for a caller that
+// reads whole files: every file for a question that counts uses of a wording,
+// and otherwise the files the suggestions were seen in. It is nil when no
+// question needs any.
+func BlocksWanted(decisions []Decision) func(path string) bool {
+	w := WantedBy(decisions)
+	switch {
+	case len(w.Words) > 0:
+		return func(string) bool { return true }
+	case len(w.Files) == 0:
 		return nil
 	}
-	return func(path string) bool { return paths[path] }
+	return func(path string) bool { return slices.Contains(w.Files, path) }
 }
 
 // PlaceOf is the address of a use of re's wording in b, the first one, and b
@@ -90,17 +125,14 @@ func withWords(at passage.Address, text string, start, end int) passage.Address 
 // blocks were, one whose block has another key in this copy of the project,
 // and one whose text has moved. A quote the file holds more than once finds
 // none, because nothing says which was meant.
-func seenAt(blocks iter.Seq[Block], d Decision) (*passage.Address, Lost) {
+func seenAt(source *Source, d Decision) (*passage.Address, Lost) {
 	e := d.Seen
 	if e == nil || e.Path == "" || (e.Quote == "" && e.Unit == "") {
 		return nil, ""
 	}
 	var held bool
 	var named, quoting []Block
-	for b := range blocks {
-		if b.Path != e.Path {
-			continue
-		}
+	for b := range source.inFile(e.Path) {
 		held = true
 		quotes := Quotes(b.Text, e.Quote)
 		if quotes {

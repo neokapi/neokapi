@@ -13,14 +13,20 @@ import {
   QuestionPane,
   answerArgs,
   decisionForRow,
-  decisionKey,
   type DecidePick,
 } from "./DecideView";
+import { decisionKey, type DecideCounts } from "./counts";
 import { OverviewView, type OverviewViewProps } from "./OverviewView";
 import { KeptRulesView } from "./KeptRulesView";
 import { ReaderView } from "./ReaderView";
 import type { ProjectScreensPort, ScreenNavigation } from "./port";
-import type { RuleAnswer, RuleConsequence, RuleDecision, ScreenMember } from "./types";
+import type {
+  RuleAnswer,
+  RuleConsequence,
+  RuleDecision,
+  RulesDecideView,
+  ScreenMember,
+} from "./types";
 
 /** How long a typed form rests before what keeping it does is read. */
 const OTHER_DEBOUNCE_MS = 250;
@@ -182,14 +188,46 @@ export function DecideScreen(props: DecideScreenProps) {
 }
 
 /**
+ * The counts of the questions in `view`, read once the questions are on screen,
+ * where the port reads them apart. The read ends with the screen that waits for
+ * it, and when the questions are read again.
+ */
+function useDecideCounts(
+  port: ProjectScreensPort,
+  view: RulesDecideView | null,
+  again: () => void,
+): DecideCounts | undefined {
+  const [read, setRead] = useState<{ of: unknown; counts: RulesDecideView | null }>({
+    of: null,
+    counts: null,
+  });
+  const wanted = !!port.decideCounts && !!view?.decisions.some((d) => d.uncounted);
+  useEffect(() => {
+    if (!wanted) return;
+    const ended = new AbortController();
+    const settle = (counts: RulesDecideView | null) => {
+      if (!ended.signal.aborted) setRead({ of: view, counts });
+    };
+    port.decideCounts?.(ended.signal).then(settle, () => settle(null));
+    return () => ended.abort();
+  }, [port, view, wanted]);
+  if (!wanted) return undefined;
+  let status: DecideCounts["status"] = "reading";
+  if (read.of === view) status = read.counts ? "read" : "failed";
+  return { view: read.counts, status, again };
+}
+
+/**
  * What Decide reads and records through the port: the questions, the places
  * in their documents, the members a question can be assigned to, and what
  * keeping a typed form does.
  */
 function useDecidePort(port: ProjectScreensPort) {
   const { data, error, reload } = usePortRead(port, "decide", () => port.decideView());
+  const counts = useDecideCounts(port, data, reload);
   // A change to the project reads the questions again, and with them the place
-  // on screen: PassageAt reads again when it is given another function.
+  // on screen: PassageAt reads again when it is given another function. The
+  // counts say nothing about the document, so they leave it where it is.
   const passage = useMemo<PassageRead>(() => (request) => port.passage(request), [port, data]);
   const decide = port.decide?.bind(port);
   const assign = port.assign?.bind(port);
@@ -218,7 +256,7 @@ function useDecidePort(port: ProjectScreensPort) {
   const [consequence, setConsequence] = useState<{
     id: string;
     form: string;
-    kept: RuleConsequence;
+    kept: RuleConsequence | "failed";
   } | null>(null);
   useEffect(() => {
     if (!port.decideConsequence || !typed?.id || !typed.form) return;
@@ -230,7 +268,7 @@ function useDecidePort(port: ProjectScreensPort) {
           if (current) setConsequence({ ...typed, kept });
         },
         () => {
-          if (current) setConsequence(null);
+          if (current) setConsequence({ ...typed, kept: "failed" });
         },
       );
     }, OTHER_DEBOUNCE_MS);
@@ -243,6 +281,7 @@ function useDecidePort(port: ProjectScreensPort) {
   return {
     data,
     error,
+    counts,
     passage,
     nameOf: port.actorName?.bind(port),
     members,
@@ -262,10 +301,12 @@ function useDecidePort(port: ProjectScreensPort) {
         const id = d.id ?? d.options[0]?.id ?? "";
         return assign(id, userId).finally(reload);
       }),
-    otherConsequence: (d: RuleDecision, form: string) =>
-      consequence && consequence.id === d.id && consequence.form === form
-        ? consequence.kept
-        : undefined,
+    otherConsequence: port.decideConsequence
+      ? (d: RuleDecision, form: string) =>
+          consequence && consequence.id === d.id && consequence.form === form
+            ? consequence.kept
+            : undefined
+      : undefined,
   };
 }
 

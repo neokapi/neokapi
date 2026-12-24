@@ -1,7 +1,6 @@
 package rulesview
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -140,9 +139,9 @@ func TestQuestionsOrderDisagreementsFirst(t *testing.T) {
 	assert.Equal(t, DecisionWord, got[1].Kind)
 }
 
-// counter counts over a docs file, a second docs file and a blog file the
-// docs scope does not cover.
-func counter() Counter {
+// counter counts for some questions over a docs file, a second docs file and a
+// blog file the docs scope does not cover.
+func counter(questions ...Decision) Counter {
 	blocks := []Block{
 		{Path: "docs/a.md", Coordinates: map[string]string{"channel": "docs"}, Text: "Open Quick cast and sign in."},
 		{Path: "docs/a.md", Coordinates: map[string]string{"channel": "docs"}, Text: "Quick cast records your screen."},
@@ -152,16 +151,14 @@ func counter() Counter {
 	return Counter{
 		Space:   axis.Space{},
 		Applies: func(contextop.Scope) (string, bool) { return "docs", true },
-		Blocks:  slices.Values(blocks),
+		Source:  SourceOf(WantedBy(questions), blocks),
 	}
 }
 
 func TestCounterFill(t *testing.T) {
-	c := counter()
-
 	t.Run("each form of a name counts its blocks and files", func(t *testing.T) {
 		d := suggestion(Item{ID: "n", Subject: term("Quickcast", "Quick cast", "QuickCast")}, docs)
-		c.Fill(&d)
+		counter(d).Fill(&d)
 		assert.Equal(t, "docs", d.Applies)
 		require.Len(t, d.Options, 3)
 		assert.Equal(t, [2]int{1, 1}, [2]int{d.Options[0].Blocks, d.Options[0].Files})
@@ -176,7 +173,7 @@ func TestCounterFill(t *testing.T) {
 			{ID: "on", Subject: term("sign on", "log in"), Scope: docs},
 			{ID: "in", Subject: term("sign in", "log in"), Scope: docs},
 		}}
-		c.Fill(&d)
+		counter(d).Fill(&d)
 		assert.Equal(t, 1, d.Chosen)
 		assert.Equal(t, 1, d.Options[0].Blocks)
 		assert.Equal(t, 2, d.Options[1].Blocks)
@@ -187,7 +184,7 @@ func TestCounterFill(t *testing.T) {
 	t.Run("a word rule counts the blocks it would report", func(t *testing.T) {
 		d := suggestion(Item{ID: "w", Subject: term("Quickcast", "Quick cast")}, contextop.Scope{})
 		d.Kind = DecisionWord
-		c.Fill(&d)
+		counter(d).Fill(&d)
 		assert.Equal(t, `If you keep it: "Quick cast" becomes a finding in 3 blocks. Applies to docs.`, d.Consequence)
 	})
 
@@ -195,22 +192,22 @@ func TestCounterFill(t *testing.T) {
 		s := term("studio", "Quick cast", "sign on")
 		s.Term.Advisory = true
 		d := Decision{Kind: DecisionWord, Subject: s, Scope: docs}
-		c.Fill(&d)
+		counter(d).Fill(&d)
 		assert.Equal(t, `If you keep it: "Quick cast" or "sign on" become findings in 3 blocks. They report and fail nothing. Applies to docs.`, d.Consequence)
 	})
 
 	t.Run("a note and a content-memory pair are stated, not counted", func(t *testing.T) {
 		note := Decision{Kind: DecisionNote, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "Short sentences."}}
-		c.Fill(&note)
+		counter(note).Fill(&note)
 		assert.Equal(t, "If you keep it: it is stated to writers and assistants where it applies. No check reads it. Applies to docs.", note.Consequence)
 		pair := Decision{Kind: DecisionMemory, Subject: optypes.Subject{Kind: optypes.SubjectMemory, Memory: &optypes.MemoryPair{Source: "Save", Target: "Lagre", TargetLocale: "nb"}}}
-		c.Fill(&pair)
+		counter(pair).Fill(&pair)
 		assert.Equal(t, "If you keep it: the content memory holds this wording. Applies to docs.", pair.Consequence)
 	})
 
 	t.Run("no blocks count no use", func(t *testing.T) {
 		d := suggestion(Item{ID: "n", Subject: term("Quickcast", "Quick cast")}, docs)
-		Counter{Applies: c.Applies}.Fill(&d)
+		Counter{Applies: counter().Applies}.Fill(&d)
 		assert.Equal(t, 0, d.Options[1].Blocks)
 		assert.Equal(t, `If you keep "Quickcast": no block uses the other form. Applies to docs.`, d.Options[0].Consequence)
 	})
@@ -219,10 +216,10 @@ func TestCounterFill(t *testing.T) {
 func TestConsequenceOfATypedForm(t *testing.T) {
 	d := suggestion(Item{ID: "n", Subject: term("Quickcast", "Quick cast", "QuickCast")}, docs)
 	// Keeping a form the rule avoided makes the suggested form one to avoid.
-	consequence, reported := counter().Consequence(d, "Quick cast")
+	consequence, reported := counter(d).Consequence(d, "Quick cast")
 	assert.Equal(t, `If you keep "Quick cast": the other 2 forms become findings in 1 block. Applies to docs.`, consequence)
 	assert.Equal(t, 1, reported.Blocks)
-	consequence, reported = counter().Consequence(d, "QUICKCAST")
+	consequence, reported = counter(d).Consequence(d, "QUICKCAST")
 	assert.Equal(t, `If you keep "QUICKCAST": the other 2 forms become findings in 2 blocks. Applies to docs.`, consequence)
 	assert.Equal(t, 2, reported.Blocks)
 }

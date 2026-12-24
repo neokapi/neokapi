@@ -84,6 +84,15 @@ address at a time. A place that cannot be given has a reason instead: the
 project has no such file, the file no longer says it, or the file says it
 more than once.
 
+Counting those blocks reads every text of the project. A host for which that
+takes a while answers the questions first, marked as uncounted, and the counts
+apart. The screen shows such a question at once, at the place the suggestion was
+seen in, and says that it is counting, or that the number is unknown when the
+count failed. That place comes first among the blocks counted, so the text a
+person is reading stays where it is. A question can be answered without its
+count, with one exception: the count is what picks a side of a disagreement, so
+until it is there the person picks one.
+
 A question stands for every time its author suggested the same thing, and says
 how often and when last. A question about a voice carries every field the change
 would alter, before and after, the `revision` an answer that accepts it states,

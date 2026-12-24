@@ -59,7 +59,16 @@ export interface ProjectScreensPort {
   overviewSummary(): Promise<OverviewSummary>;
   /** One document. Its rules are for text in `language`, the original's when absent. */
   readerFile(path: string, language?: string): Promise<ReaderFile>;
+  /**
+   * The questions to decide. A host whose count takes a while marks them
+   * `uncounted` and answers the counts from decideCounts.
+   */
   decideView(): Promise<RulesDecideView>;
+  /**
+   * The same questions with their counts, read beside decideView. The signal
+   * ends it when nobody waits for the answer. Absent, decideView counts.
+   */
+  decideCounts?(signal: AbortSignal): Promise<RulesDecideView>;
   /** One place in its document. It rejects with a `PassageRefused` for a place that is gone. */
   passage(request: PassageRequest): Promise<Passage>;
   /** The rules in force and who kept each. Absent, Kept by is not drawn. */

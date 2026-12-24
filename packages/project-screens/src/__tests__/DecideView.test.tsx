@@ -15,6 +15,7 @@ import {
   NAME_VIEW,
   WORD_DECISION,
   SEVERAL_VIEW,
+  UNCOUNTED_VIEW,
   VOICE_DECISION,
   VOICE_REFUSED_VIEW,
   VOICE_VIEW,
@@ -46,6 +47,73 @@ const selectedId = () =>
     .querySelector<HTMLElement>("[data-slot='decide-item'][aria-selected='true']")
     ?.getAttribute("data-id");
 const key = (k: string) => fireEvent.keyDown(window, { key: k });
+
+describe("a question before its texts are counted", () => {
+  const counting = { view: null, status: "reading" as const };
+  const at = (row: string, extra: Partial<DecideViewProps> = {}) =>
+    renderDecide(UNCOUNTED_VIEW, { counts: counting, defaultSelected: row, ...extra });
+  const keep = () => screen.getByRole("button", { name: /^Keep/ });
+
+  it("stands with its forms and its document, says that it is counting, and can be kept", async () => {
+    const { onAnswer } = at(`suggested:${DECIDE_IDS.quickcast}`);
+    expect(await screen.findByRole("heading", { name: "Where it was seen" })).toBeInTheDocument();
+    expect(all("decide-option")).toHaveLength(3);
+    expect(all("decide-option").map((o) => o.textContent)).toEqual([
+      "1Quickcast",
+      "2Quick cast",
+      "3QuickCast",
+    ]);
+    expect(slot("decide-count-state")).toHaveAttribute("role", "status");
+    expect(slot("decide-count-state")).toHaveTextContent("Counting the texts this changes…");
+    expect(slot("decide-consequence")).toBeNull();
+    await userEvent.click(keep());
+    expect(onAnswer).toHaveBeenCalledWith(expect.anything(), "keep", { option: 0 });
+  });
+
+  it("is kept for a disagreement once a side is picked", async () => {
+    const { onAnswer } = at(`conflict:${DECIDE_IDS.store}`);
+    expect(all("decide-option").every((o) => o.ariaChecked !== "true")).toBe(true);
+    expect(slot("decide-count-state")).toHaveTextContent("Pick a side to go on without it.");
+    expect(keep()).toBeDisabled();
+    key("k");
+    expect(onAnswer).not.toHaveBeenCalled();
+    key("2");
+    expect(slot("decide-count-state")).not.toHaveTextContent("Pick a side");
+    await userEvent.click(keep());
+    expect(onAnswer).toHaveBeenCalledWith(expect.anything(), "keep", { option: 1 });
+  });
+
+  it("says in one line that the number is unknown when it could not be counted", async () => {
+    const again = vi.fn();
+    const { onAnswer } = at(`conflict:${DECIDE_IDS.store}`, {
+      counts: { view: null, status: "failed", again },
+    });
+    expect(slot("decide-count-state")).toHaveTextContent(
+      "The count failed. The number of texts is unknown.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Count again" }));
+    expect(again).toHaveBeenCalled();
+    key("1");
+    await userEvent.click(keep());
+    expect(onAnswer).toHaveBeenCalledWith(expect.anything(), "keep", { option: 0 });
+  });
+
+  it("asks nothing of a rule that has nothing to count", () => {
+    at(`suggested:${DECIDE_IDS.tone}`);
+    expect(slot("decide-count-state")).toBeNull();
+    expect(slot("decide-consequence")).not.toBeNull();
+  });
+
+  it("takes the counts of its own options alone", () => {
+    const [first, second] = NAME_DECISION.options;
+    const swapped = { ...NAME_DECISION, options: [second, first] };
+    at(`suggested:${DECIDE_IDS.quickcast}`, {
+      counts: { view: { ...DECIDE_VIEW, decisions: [swapped] }, status: "read" },
+    });
+    expect(slot("decide-count-state")).toHaveAttribute("data-status", "failed");
+    expect(slot("decide-consequence")).toBeNull();
+  });
+});
 
 describe("Decide's question", () => {
   it("names the project and counts what waits and what is kept", () => {

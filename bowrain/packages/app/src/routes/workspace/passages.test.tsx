@@ -23,6 +23,7 @@ import { QuestionScreen } from "@neokapi/project-screens";
 import {
   DECIDE_IDS,
   DECIDE_VIEW,
+  UNCOUNTED_VIEW,
   readKapiMart,
   reportedIn,
 } from "@neokapi/project-screens/fixtures";
@@ -40,6 +41,7 @@ function server(passage: (body: string) => Promise<Response>) {
   const api = new RestApiAdapter("", null, async (url, init) => {
     urls.push(decodeURIComponent(url.replace(/\+/g, " ")));
     if (url.endsWith("/passages/read")) return passage(String(init?.body));
+    if (url.endsWith("/decide?counts=false")) return Response.json(UNCOUNTED_VIEW);
     if (url.endsWith("/decide")) return Response.json(DECIDE_VIEW);
     if (url.includes("/decide/consequence")) {
       return Response.json({ consequence: "…", reported: reportedIn("Quickcast") });

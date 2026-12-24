@@ -77,6 +77,9 @@ type RuleDecision struct {
 	// form the suggestion names, or the side the files use most.
 	Options []RuleOption `json:"options,omitempty"`
 	Chosen  int          `json:"chosen"`
+	// Uncounted marks a question whose project's source was not read for the
+	// counts. A project on this machine is always counted.
+	Uncounted bool `json:"uncounted,omitempty"`
 	// Consequence says what keeping it does, for a decision with no options,
 	// and Reported where a check then reports it.
 	Consequence string             `json:"consequence,omitempty"`
@@ -151,7 +154,7 @@ func (a *App) decideView(ctx context.Context, st *rulesState, withCounts, counte
 	if wanted := rulesview.BlocksWanted(questions); counted && wanted != nil {
 		v.blocks, v.stamp = a.ruleBlocks(ctx, st, wanted, reuse)
 	}
-	counter := v.counter()
+	counter := v.counter(questions...)
 	for i := range questions {
 		if counted {
 			counter.Fill(&questions[i])
@@ -176,20 +179,23 @@ func (a *App) decideView(ctx context.Context, st *rulesState, withCounts, counte
 // and where a check then reports it. The form may be one the person typed
 // rather than one of the options.
 func (v *RulesDecideView) Consequence(d RuleDecision, form string) (string, rulesview.Reported) {
-	return v.counter().Consequence(d.Model(), form)
+	question := d.Model()
+	return v.counter(question).Consequence(question, form)
 }
 
-// counter counts over the blocks the view read, where its project's scopes
-// apply.
-func (v *RulesDecideView) counter() rulesview.Counter {
-	return rulesview.Counter{Space: v.st.space, Applies: v.st.applies, Blocks: slices.Values(v.blocks)}
+// counter counts for some questions over the blocks the view read, where its
+// project's scopes apply.
+func (v *RulesDecideView) counter(questions ...rulesview.Decision) rulesview.Counter {
+	source := rulesview.SourceOf(rulesview.WantedBy(questions), v.blocks)
+	return rulesview.Counter{Space: v.st.space, Applies: v.st.applies, Source: source}
 }
 
 // ruleDecisionFrom converts a question from the model's shape.
 func ruleDecisionFrom(d rulesview.Decision) RuleDecision {
 	out := RuleDecision{
 		ID: d.ID, Short: d.Short, Kind: d.Kind, Question: d.Question, Reason: d.Reason,
-		Sentence: d.Sentence, Chosen: d.Chosen, Consequence: d.Consequence, Reported: d.Reported,
+		Sentence: d.Sentence, Chosen: d.Chosen,
+		Uncounted: d.Uncounted, Consequence: d.Consequence, Reported: d.Reported,
 		Seen: d.Seen, SeenAt: d.SeenAt, SeenLost: d.SeenLost,
 		Applies: d.Applies, SuggestedBy: d.SuggestedBy,
 		Times: d.Times, LastAt: d.LastAt, Voice: d.Voice,
@@ -210,7 +216,8 @@ func ruleDecisionFrom(d rulesview.Decision) RuleDecision {
 func (d RuleDecision) Model() rulesview.Decision {
 	out := rulesview.Decision{
 		ID: d.ID, Short: d.Short, Kind: d.Kind, Question: d.Question, Reason: d.Reason,
-		Sentence: d.Sentence, Chosen: d.Chosen, Consequence: d.Consequence, Reported: d.Reported,
+		Sentence: d.Sentence, Chosen: d.Chosen,
+		Uncounted: d.Uncounted, Consequence: d.Consequence, Reported: d.Reported,
 		Seen: d.Seen, SeenAt: d.SeenAt, SeenLost: d.SeenLost,
 		Applies: d.Applies, SuggestedBy: d.SuggestedBy,
 		Times: d.Times, LastAt: d.LastAt, Voice: d.Voice,

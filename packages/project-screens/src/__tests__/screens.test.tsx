@@ -11,15 +11,17 @@ import {
 } from "../screens";
 import { GROUP_ABOVE } from "../KeptRulesView";
 import type { ProjectScreensPort } from "../port";
-import type { RuleDecideResult } from "../types";
+import type { RuleDecideResult, RulesDecideView } from "../types";
 import {
   DECIDE_IDS,
   DECIDE_VIEW,
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
+  UNCOUNTED_VIEW,
   VOICE_DECISION,
   VOICE_VIEW,
+  WORD_DECISION,
   readKapiMart,
 } from "../stories/fixtures";
 
@@ -175,6 +177,149 @@ describe("one question of the review queue", () => {
     rerender(at("decided-by-now"));
     expect(screen.getByText("gone")).toBeInTheDocument();
     expect(decideView).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the counts of the questions, read apart", () => {
+  /** A port that asks its questions uncounted, and the counts it was asked for. */
+  function counting(over: Partial<ProjectScreensPort> = {}) {
+    const asked: {
+      signal: AbortSignal;
+      answer: (view: RulesDecideView) => void;
+      fail: (err: Error) => void;
+    }[] = [];
+    const passage = vi.fn(readKapiMart);
+    const port = readOnly({
+      decideView: vi.fn(async () => ({ ...UNCOUNTED_VIEW })),
+      decideCounts: (signal) =>
+        new Promise((answer, fail) => {
+          asked.push({ signal, answer, fail });
+        }),
+      passage,
+      decide: vi.fn(),
+      ...over,
+    });
+    return { port, asked, passage };
+  }
+  // The place it was seen in is the first of those a check reports.
+  const counted: RulesDecideView = {
+    ...DECIDE_VIEW,
+    decisions: DECIDE_VIEW.decisions.map((d) => ({
+      ...d,
+      ...(d.reported ? { reported: { blocks: 3, places: [d.seen_at!] } } : {}),
+      options: d.options.map((o) => ({ ...o, reported: { blocks: 4, places: [d.seen_at!] } })),
+    })),
+  };
+  const question = (port: ProjectScreensPort, id: string) => (
+    <QuestionScreen port={port} id={id} onAnswered={vi.fn()} gone="gone" />
+  );
+
+  it("shows the question and its document first, and leaves the document where it is", async () => {
+    const { port, asked, passage } = counting();
+    render(question(port, DECIDE_IDS.quickcast));
+    expect(await screen.findByText("Which spelling should the project use?")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Where it was seen" })).toBeInTheDocument();
+    expect(screen.getByText("Counting the texts this changes…")).toBeInTheDocument();
+    await waitFor(() => expect(passage).toHaveBeenCalled());
+    await act(async () => {});
+    const reads = passage.mock.calls.length;
+
+    await act(async () => asked[0].answer(counted));
+    expect(screen.queryByText("Counting the texts this changes…")).toBeNull();
+    expect(screen.getByText("12 blocks · 5 files")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What becomes a finding" })).toBeInTheDocument();
+    expect(passage).toHaveBeenCalledTimes(reads);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("picks the side the files use most once it is counted, and leaves a picked one", async () => {
+    const { port, asked } = counting();
+    const most = {
+      ...counted,
+      decisions: counted.decisions.map((d) =>
+        d.kind === "disagreement" ? { ...d, chosen: 1 } : d,
+      ),
+    };
+    const checked = () => screen.getAllByRole("radio").map((r) => r.ariaChecked === "true");
+    const { unmount } = render(question(port, DECIDE_IDS.store));
+    await screen.findByText("Which one holds?");
+    expect(checked()).toEqual([false, false]);
+    expect(screen.getByRole("button", { name: /^Keep/ })).toBeDisabled();
+    await act(async () => asked[0].answer(most));
+    expect(checked()).toEqual([false, true]);
+    expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
+    unmount();
+
+    render(question(port, DECIDE_IDS.store));
+    await screen.findByText("Which one holds?");
+    fireEvent.keyDown(document.body, { key: "1" });
+    await act(async () => asked[1].answer(most));
+    expect(checked()).toEqual([true, false]);
+  });
+
+  it("says when the count did not come, and counts again when asked", async () => {
+    const { port, asked } = counting();
+    render(question(port, DECIDE_IDS.business));
+    await screen.findByText("Counting the texts this changes…");
+    await act(async () => asked[0].fail(new Error("no answer")));
+    expect(screen.getByText(/number of texts is unknown/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Count again" }));
+    await waitFor(() => expect(asked).toHaveLength(2));
+    await act(async () => asked[1].answer(counted));
+    expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
+  });
+
+  it("ends the count when the reader leaves", async () => {
+    const { port, asked } = counting();
+    const { unmount } = render(question(port, DECIDE_IDS.business));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0].signal.aborted).toBe(false);
+    unmount();
+    expect(asked[0].signal.aborted).toBe(true);
+  });
+
+  it("keeps the counts on screen while they are read again after an answer", async () => {
+    let answered!: () => void;
+    const decide = vi.fn(
+      () =>
+        new Promise<RuleDecideResult>((resolve) => {
+          answered = () => resolve({ answer: "keep", kept: 1, dropped: 0, later: 0 });
+        }),
+    );
+    const { port, asked } = counting({ decide });
+    render(
+      <DecideScreen
+        port={port}
+        defaultSelected={`suggested:${DECIDE_IDS.quickcast}`}
+        keyboard={false}
+        navigate={vi.fn()}
+      />,
+    );
+    const rows = () =>
+      within(screen.getByRole("listbox", { name: "Suggestions to decide" })).getAllByRole("option");
+    await userEvent.click(await screen.findByRole("button", { name: /^Keep/ }));
+    const left = DECIDE_VIEW.decisions.length - 1;
+    expect(rows()).toHaveLength(left);
+    // The counts come while the answer is being recorded: it stays answered.
+    await act(async () => asked[0].answer(counted));
+    expect(rows()).toHaveLength(left);
+    expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
+    await act(async () => answered());
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
+  });
+
+  it("says that a typed form is being counted, and when it could not be", async () => {
+    let fail!: (err: Error) => void;
+    const decideConsequence = vi.fn(() => new Promise<never>((_, reject) => (fail = reject)));
+    render(question(readOnly({ decide: vi.fn(), decideConsequence }), DECIDE_IDS.quickcast));
+    await userEvent.type(await screen.findByLabelText("Form to write"), "Quick-cast");
+    expect(screen.getByText("Counting the texts this changes…")).toBeInTheDocument();
+    await waitFor(() => expect(decideConsequence).toHaveBeenCalled());
+    await act(async () => fail(new Error("no answer")));
+    expect(screen.getByText(/number of texts is unknown/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
   });
 });
 

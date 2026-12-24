@@ -199,6 +199,12 @@ type BlockStore interface {
 	// TextAny set to words[i]. The query's own TextAny is ignored. An empty
 	// list counts zero.
 	CountBlocksEach(ctx context.Context, query BlockQuery, words [][]string) ([]int, error)
+	// EachSourceText calls fn with the source text of the translatable blocks
+	// query selects, by item name and then in document order. It reads only the
+	// source and keeps none of it, so a caller that looks for wordings in a
+	// whole project holds the texts it picks and no others. fn makes no call on
+	// the store: the query is open while it runs.
+	EachSourceText(ctx context.Context, query SourceTextQuery, fn func(SourceText) error) error
 	GetBlockStats(ctx context.Context, projectID, stream string) ([]BlockStatRow, error)
 	// CountItemBlocks answers each item's block count and the source words
 	// of its translatable blocks, keyed by item name, in one aggregate. It

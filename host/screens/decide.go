@@ -24,6 +24,7 @@ func RuleDecisionFrom(d rulesview.Decision) screentypes.RuleDecisionDTO {
 		Avoided:     d.Avoided(),
 		Options:     []screentypes.RuleOptionDTO{},
 		Other:       d.Kind == rulesview.DecisionName,
+		Uncounted:   d.Uncounted,
 		Consequence: d.Consequence,
 		Reported:    ReportedFrom(d.Reported),
 		SeenLost:    string(d.SeenLost),

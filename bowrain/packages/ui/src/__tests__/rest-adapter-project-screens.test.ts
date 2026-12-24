@@ -148,6 +148,20 @@ describe("Decide", () => {
     expect(out.decisions).toHaveLength(rulesDecideViewFixture.decisions.length);
   });
 
+  it("reads the questions without their counts, and ends a read nobody waits for", async () => {
+    const fetchMock = mockFetch(rulesDecideViewFixture);
+    await api().getDecideView("acme", "p1", "main", { counts: false });
+    expect(call(fetchMock)).toMatchObject({
+      path: "/api/v1/acme/p1/rules/main/decide",
+      query: { counts: "false" },
+    });
+    const { signal } = new AbortController();
+    await api().getDecideView("acme", "p1", "main", { signal });
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(new URL(url).search).toBe("");
+    expect(init.signal).toBe(signal);
+  });
+
   it("reads what keeping a typed form does", async () => {
     const answer = {
       consequence: "The other form becomes a finding in 3 blocks.",

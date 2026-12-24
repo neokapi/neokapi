@@ -1745,6 +1745,16 @@ export class RuleDecisionDTO {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Uncounted marks a question asked without its counts: Blocks, Files,
+             * Consequence and Reported say nothing yet, and the options stand in the
+             * order they were recorded in.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["uncounted"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Consequence says what keeping it does, for a question with no options,
              * and Reported where a check then reports it.
              * @member
@@ -1863,37 +1873,37 @@ export class RuleDecisionDTO {
      */
     static createFrom($$source = {}) {
         const $$createField8_0 = $$createType37;
-        const $$createField12_0 = $$createType34;
-        const $$createField13_0 = $$createType39;
-        const $$createField14_0 = $$createType40;
-        const $$createField17_0 = $$createType11;
-        const $$createField20_0 = $$createType10;
-        const $$createField21_0 = $$createType35;
-        const $$createField22_0 = $$createType41;
+        const $$createField13_0 = $$createType34;
+        const $$createField14_0 = $$createType39;
+        const $$createField15_0 = $$createType40;
+        const $$createField18_0 = $$createType11;
+        const $$createField21_0 = $$createType10;
+        const $$createField22_0 = $$createType35;
+        const $$createField23_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("options" in $$parsedSource) {
             $$parsedSource["options"] = $$createField8_0($$parsedSource["options"]);
         }
         if ("reported" in $$parsedSource) {
-            $$parsedSource["reported"] = $$createField12_0($$parsedSource["reported"]);
+            $$parsedSource["reported"] = $$createField13_0($$parsedSource["reported"]);
         }
         if ("seen" in $$parsedSource) {
-            $$parsedSource["seen"] = $$createField13_0($$parsedSource["seen"]);
+            $$parsedSource["seen"] = $$createField14_0($$parsedSource["seen"]);
         }
         if ("seen_at" in $$parsedSource) {
-            $$parsedSource["seen_at"] = $$createField14_0($$parsedSource["seen_at"]);
+            $$parsedSource["seen_at"] = $$createField15_0($$parsedSource["seen_at"]);
         }
         if ("recorded_by" in $$parsedSource) {
-            $$parsedSource["recorded_by"] = $$createField17_0($$parsedSource["recorded_by"]);
+            $$parsedSource["recorded_by"] = $$createField18_0($$parsedSource["recorded_by"]);
         }
         if ("voice" in $$parsedSource) {
-            $$parsedSource["voice"] = $$createField20_0($$parsedSource["voice"]);
+            $$parsedSource["voice"] = $$createField21_0($$parsedSource["voice"]);
         }
         if ("proposed_by" in $$parsedSource) {
-            $$parsedSource["proposed_by"] = $$createField21_0($$parsedSource["proposed_by"]);
+            $$parsedSource["proposed_by"] = $$createField22_0($$parsedSource["proposed_by"]);
         }
         if ("assignee" in $$parsedSource) {
-            $$parsedSource["assignee"] = $$createField22_0($$parsedSource["assignee"]);
+            $$parsedSource["assignee"] = $$createField23_0($$parsedSource["assignee"]);
         }
         return new RuleDecisionDTO(/** @type {Partial<RuleDecisionDTO>} */($$parsedSource));
     }

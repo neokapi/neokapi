@@ -12,7 +12,10 @@
 // seen in where nothing is reported, with who filed it.
 //
 // Keep, Not a rule and Later answer it; k, n and l do the same, and the
-// option numbers pick an option. An answer is recorded at once through
+// option numbers pick an option. A question can be read before the texts it
+// changes are counted (counts): it stands there at once with the place it was
+// seen in, and a disagreement waits for the count or for a side to be picked
+// before it can be kept. An answer is recorded at once through
 // onAnswer, and the next question is selected. Without onAnswer the pane draws
 // the question and its evidence and no way to answer it.
 //
@@ -21,7 +24,7 @@
 // header holds an Assigned to me filter. Later leaves the assignment as it is.
 
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText, Loader2 } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   Button,
@@ -43,6 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
   SimpleTooltip,
+  Skeleton,
   Toggle,
   When,
   cn,
@@ -51,6 +55,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { PassagePlaces, type PassageRead } from "@neokapi/ui-primitives/passage";
 import type { PassageAddress, PassageMarkKind } from "@neokapi/contract-types";
+import { decisionKey, withCounts, type DecideCounts } from "./counts";
 import { DecisionBar, isPageKey, isSubmitKey } from "./DecisionBar";
 import { RecordedBy, unnamedMember } from "./RecordedBy";
 import { opens, type ScreenNavigation } from "./port";
@@ -69,11 +74,6 @@ import type {
 
 /** The option a keep takes: one of the options, or a form the person typed. */
 export type DecidePick = { option: number } | { other: string };
-
-/** A question's key in the list: the suggestion's id, or a disagreement's first side's. */
-export function decisionKey(d: RuleDecision): string {
-  return d.id || `disagreement:${d.options[0]?.id ?? d.label}`;
-}
 
 /**
  * The question an Overview row opens on. The row's key is its group and its item's
@@ -113,9 +113,27 @@ export function answerArgs(
   return { id: d.id ?? "", form };
 }
 
-/** Whether a question can be kept as it is picked: a form is typed, and no change is refused. */
-const mayKeep = (d: RuleDecision, pick: DecidePick) =>
-  !d.voice?.refused && !("other" in pick && !pick.other.trim());
+/** No option picked. */
+const NO_OPTION = -1;
+
+/**
+ * The option a keep takes until the person picks one: the form the suggestion
+ * names, or the side the files use most. Which side that is, is not known
+ * before the texts are counted.
+ */
+const defaultPick = (d: RuleDecision): DecidePick => ({
+  option: d.uncounted && d.kind === "disagreement" ? NO_OPTION : d.chosen,
+});
+
+/**
+ * Whether a question can be kept as it is picked: a form is typed, a side is
+ * picked, and no change is refused.
+ */
+function mayKeep(d: RuleDecision, pick: DecidePick): boolean {
+  if (d.voice?.refused) return false;
+  if ("other" in pick) return !!pick.other.trim();
+  return d.kind !== "disagreement" || pick.option in d.options;
+}
 
 /** The kind mark a question's row takes. */
 function decisionKind(d: RuleDecision): DigestKind {
@@ -123,6 +141,12 @@ function decisionKind(d: RuleDecision): DigestKind {
   // A voice says how the project writes, as a note does.
   return d.kind === "voice" ? "note" : d.kind;
 }
+
+/**
+ * What keeping a question's name with a typed form does: "failed" when that
+ * could not be read, and undefined until it is.
+ */
+type OtherConsequence = (d: RuleDecision, form: string) => RuleConsequence | "failed" | undefined;
 
 /** The name a person is shown by, where the host knows one. */
 type NameOf = (who: ContextActor) => string | undefined;
@@ -189,8 +213,10 @@ export interface DecideViewProps extends ScreenNavigation {
     answer: RuleAnswer,
     pick: DecidePick,
   ) => Promise<RuleDecideResult | null | undefined>;
+  /** The counts of the questions `view` holds uncounted. */
+  counts?: DecideCounts;
   /** What keeping a name with a typed form does. Absent states nothing for Other…. */
-  otherConsequence?: (d: RuleDecision, form: string) => RuleConsequence | undefined;
+  otherConsequence?: OtherConsequence;
   /** Report the form typed for Other…, so its consequence can be read. */
   onOtherForm?: (d: RuleDecision, form: string) => void;
   /** The name a person is shown by. Absent, a person with no name is "you". */
@@ -220,6 +246,7 @@ export function DecideView({
   error,
   defaultSelected,
   keyboard = true,
+  counts,
   onAnswer,
   otherConsequence,
   onOtherForm,
@@ -247,10 +274,10 @@ export function DecideView({
   const [later, setLater] = useState<ReadonlySet<string>>(() => new Set());
   const decisions = useMemo(
     () =>
-      (view?.decisions ?? []).filter(
-        (d) => !gone.has(decisionKey(d)) && !later.has(decisionKey(d)),
-      ),
-    [view, gone, later],
+      (view?.decisions ?? [])
+        .filter((d) => !gone.has(decisionKey(d)) && !later.has(decisionKey(d)))
+        .map((d) => withCounts(d, counts?.view ?? null)),
+    [view, counts?.view, gone, later],
   );
   const waiting = (view?.decisions ?? []).filter((d) => later.has(decisionKey(d))).length;
 
@@ -294,9 +321,8 @@ export function DecideView({
 
   // The option picked on each question, by its key, until it is answered.
   const [picks, setPicks] = useState<Record<string, DecidePick>>({});
-  const pick: DecidePick = (selectedKey && picks[selectedKey]) || {
-    option: selected?.chosen ?? 0,
-  };
+  const pick: DecidePick = (selectedKey && picks[selectedKey]) ||
+    (selected && defaultPick(selected)) || { option: NO_OPTION };
   const setPick = (p: DecidePick) => {
     if (selectedKey) setPicks((all) => ({ ...all, [selectedKey]: p }));
     if (selected && "other" in p) onOtherForm?.(selected, p.other);
@@ -541,6 +567,7 @@ export function DecideView({
                   pick={pick}
                   onPick={setPick}
                   onAnswer={onAnswer ? answer : undefined}
+                  counts={counts}
                   otherConsequence={otherConsequence}
                   otherField={otherField}
                   passage={passage}
@@ -754,7 +781,8 @@ interface QuestionProps {
   onPick: (pick: DecidePick) => void;
   /** Absent, the pane draws no actions and no Other…. */
   onAnswer?: (answer: RuleAnswer) => void;
-  otherConsequence?: (d: RuleDecision, form: string) => RuleConsequence | undefined;
+  counts?: DecideCounts;
+  otherConsequence?: OtherConsequence;
   otherField: React.RefObject<HTMLInputElement | null>;
   passage: PassageRead;
   /** Opens a document at a place in it, or undefined when the host opens none. */
@@ -793,6 +821,7 @@ function Question({
   pick,
   onPick,
   onAnswer,
+  counts,
   otherConsequence,
   otherField,
   passage,
@@ -811,9 +840,21 @@ function Question({
   const other = "other" in pick ? pick.other : null;
   // What a keep of the picked option does, and where a check then reports it.
   let kept: Partial<RuleConsequence> | undefined;
-  if ("other" in pick)
-    kept = pick.other.trim() ? otherConsequence?.(d, pick.other.trim()) : undefined;
-  else kept = d.options.length > 0 ? d.options[pick.option] : d;
+  // How the counts stand, until they are there: those of the question's own
+  // options, and the one behind the picked form.
+  const waiting = counts?.status === "reading" ? "counting" : "failed";
+  const uncounted: CountStatus | undefined = d.uncounted ? waiting : undefined;
+  let count = uncounted;
+  if ("other" in pick) {
+    const form = pick.other.trim();
+    const answered = form ? otherConsequence?.(d, form) : undefined;
+    count = undefined;
+    if (answered === "failed") count = "failed";
+    else if (answered) kept = answered;
+    else if (form && otherConsequence) count = "counting";
+  } else {
+    kept = d.options.length > 0 ? d.options[pick.option] : d;
+  }
   // A disagreement states what keeping each side does on the side itself.
   const consequence = disagreement ? undefined : kept?.consequence;
   const consequenceId = useId();
@@ -847,7 +888,7 @@ function Question({
                   : t("Keep", "answer a suggestion"),
                 role: "confirm",
                 shortcut: keys.keep,
-                describedBy: consequence ? consequenceId : undefined,
+                describedBy: consequence || count ? consequenceId : undefined,
                 disabled: !mayKeep(d, pick),
                 onAct: () => onAnswer("keep"),
               },
@@ -886,6 +927,7 @@ function Question({
               key={o.id ?? o.form ?? i}
               option={o}
               index={i}
+              count={uncounted}
               disagreement={disagreement}
               picked={"option" in pick && pick.option === i}
               onPick={() => onPick({ option: i })}
@@ -913,7 +955,7 @@ function Question({
                     if (!busy) onAnswer?.("keep");
                   } else if (e.key === "Escape") {
                     e.preventDefault();
-                    onPick({ option: d.chosen });
+                    onPick(defaultPick(d));
                     e.currentTarget.blur();
                   }
                 }}
@@ -925,10 +967,20 @@ function Question({
           )}
         </div>
       )}
-      {consequence && (
-        <p id={consequenceId} data-slot="decide-consequence" className="text-sm font-medium">
-          {shown(consequence)}
-        </p>
+      {count ? (
+        <CountState
+          id={consequenceId}
+          status={count}
+          // Which side the texts use most is what picks one.
+          pickToGoOn={!!onAnswer && !mayKeep(d, pick)}
+          onAgain={uncounted && counts?.again}
+        />
+      ) : (
+        consequence && (
+          <p id={consequenceId} data-slot="decide-consequence" className="text-sm font-medium">
+            {shown(consequence)}
+          </p>
+        )
       )}
       <ProposedBy who={d.proposed_by} nameOf={nameOf} />
       {suggested && (
@@ -971,8 +1023,51 @@ function Question({
   );
 }
 
+type CountStatus = "counting" | "failed";
+
+/** What stands for the number of texts a keep changes while it is not known. */
+function CountState({
+  id,
+  status,
+  pickToGoOn,
+  onAgain,
+}: {
+  id: string;
+  status: CountStatus;
+  /** No side is picked, which a keep waits for. */
+  pickToGoOn: boolean;
+  onAgain?: () => void;
+}) {
+  return (
+    <div
+      id={id}
+      role="status"
+      data-slot="decide-count-state"
+      data-status={status}
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground"
+    >
+      {status === "counting" && (
+        <Loader2 size={14} aria-hidden className="motion-safe:animate-spin" />
+      )}
+      <span>
+        {status === "counting"
+          ? t("Counting the texts this changes…", "a suggestion, before its uses are counted")
+          : t("The count failed. The number of texts is unknown.")}
+      </span>
+      {pickToGoOn && <span>{t("Pick a side to go on without it.", "the count of texts")}</span>}
+      {status === "failed" && onAgain && (
+        <Button variant="link" size="xs" className="h-auto p-0" onClick={onAgain}>
+          Count again
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export interface QuestionPaneProps {
   decision: RuleDecision;
+  /** The counts, where `decision` is uncounted. */
+  counts?: DecideCounts;
   /** Reads a place in its document. Another function reads the place on screen again. */
   passage: PassageRead;
   /** Record an answer. Absent, the pane draws the question and no way to answer it. */
@@ -983,7 +1078,7 @@ export interface QuestionPaneProps {
   failure?: unknown;
   /** The last answer stands as a suggestion beside a teammate's change. */
   suggested?: boolean;
-  otherConsequence?: (d: RuleDecision, form: string) => RuleConsequence | undefined;
+  otherConsequence?: OtherConsequence;
   onOtherForm?: (d: RuleDecision, form: string) => void;
   onOpenDocument?: (at: PassageAddress) => void;
   nameOf?: NameOf;
@@ -1000,7 +1095,8 @@ export interface QuestionPaneProps {
  * one question is not carried to the next.
  */
 export function QuestionPane({
-  decision: d,
+  decision,
+  counts,
   passage,
   onAnswer,
   busy,
@@ -1014,7 +1110,10 @@ export function QuestionPane({
   members = [],
   keyboard = true,
 }: QuestionPaneProps) {
-  const [pick, setPick] = useState<DecidePick>({ option: d.chosen });
+  const d = withCounts(decision, counts?.view ?? null);
+  // What the person picked, or null while the question's own pick stands.
+  const [picked, setPick] = useState<DecidePick | null>(null);
+  const pick = picked ?? defaultPick(d);
   const onPick = (p: DecidePick) => {
     setPick(p);
     if ("other" in p) onOtherForm?.(d, p.other);
@@ -1025,7 +1124,7 @@ export function QuestionPane({
   const [assigned, setAssigned] = useState<{ of: RuleDecision; to: string | null }>();
   const [assignFailure, setAssignFailure] = useState<unknown>();
   const assign = (userId: string | null) => {
-    setAssigned({ of: d, to: userId });
+    setAssigned({ of: decision, to: userId });
     setAssignFailure(undefined);
     onAssign?.(d, userId).catch((err: unknown) => {
       setAssignFailure(err);
@@ -1067,6 +1166,7 @@ export function QuestionPane({
       busy={busy}
       failure={failure}
       suggested={suggested}
+      counts={counts}
       otherConsequence={otherConsequence}
       otherField={otherField}
       passage={passage}
@@ -1077,7 +1177,7 @@ export function QuestionPane({
       assignee={
         onAssign && (
           <AssigneePicker
-            held={heldBy(d, assigned?.of === d ? assigned.to : undefined, members, nameOf)}
+            held={heldBy(d, assigned?.of === decision ? assigned.to : undefined, members, nameOf)}
             members={members}
             onAssign={assign}
             failure={assignFailure}
@@ -1092,6 +1192,7 @@ export function QuestionPane({
 function OptionRow({
   option: o,
   index,
+  count,
   disagreement,
   picked,
   onPick,
@@ -1099,6 +1200,8 @@ function OptionRow({
 }: {
   option: RuleOption;
   index: number;
+  /** How the count of its uses stands, until it is there. */
+  count?: CountStatus;
   disagreement: boolean;
   picked: boolean;
   onPick: () => void;
@@ -1122,19 +1225,22 @@ function OptionRow({
         <span className={cn("truncate", !disagreement && "font-mono")} translate="no">
           {shown((disagreement ? o.sentence : o.form) ?? "")}
         </span>
-        {disagreement && (
+        {disagreement && !count && (
           <span data-slot="decide-side-consequence" className="text-[11px] text-muted-foreground">
             {shown(o.consequence ?? "")}
           </span>
         )}
+        {disagreement && count === "counting" && <Skeleton className="my-0.5 h-3 max-w-72" />}
         <ProposedBy who={o.proposed_by} nameOf={nameOf} />
       </span>
       <span className="flex items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
-        {t(
-          "{blocks, plural, one {# block} other {# blocks}} · {files, plural, one {# file} other {# files}}",
-          "an option's uses on Decide",
-          { blocks: o.blocks, files: o.files },
-        )}
+        {count === "counting" && <Skeleton className="h-3 w-20" />}
+        {!count &&
+          t(
+            "{blocks, plural, one {# block} other {# blocks}} · {files, plural, one {# file} other {# files}}",
+            "an option's uses on Decide",
+            { blocks: o.blocks, files: o.files },
+          )}
         {o.recorded_by && <RecordedBy who={o.recorded_by} nameOf={nameOf} />}
       </span>
     </button>

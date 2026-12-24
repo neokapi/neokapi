@@ -526,6 +526,20 @@ The web application also counts what a form a person types would turn into a
 finding: `POST <P>/rules/<ref>/decide/consequence` with `{"id", "form"}` in the
 body.
 
+#### Count over a stream {#decide-counts}
+
+A count reads the source text of every block of the stream, one row at a time,
+and keeps the texts that may write one of the wordings asked about. With
+`?counts=false` the `decide` route answers without it. It then reads the first
+50 files the suggestions were seen in, and marks each question with a count to
+come `uncounted`.
+
+Requests that ask about the same wordings of the same stream while the texts are
+being read share one read. A server process runs two such reads at a time, and
+the others wait. The read holds texts and no answer: what a member may see is
+decided for each request. It ends when the last request that waits for it does,
+and a request its client closed is logged with status 499.
+
 The workspace's terms are read and curated under `/api/v1/<ws>/concepts`,
 `/api/v1/<ws>/changesets` and `/api/v1/<ws>/graph`. `client/knowledge.go` lists
 each route beside the method that calls it. A governed edit sent to an

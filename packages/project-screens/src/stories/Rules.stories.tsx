@@ -19,6 +19,7 @@ import {
   MAP_PENDING,
   READER_WITH_FIXES,
   SEVERAL_VIEW,
+  UNCOUNTED_VIEW,
   VOICE_REFUSED_VIEW,
   VOICE_VIEW,
   readKapiMart,
@@ -133,6 +134,35 @@ export const PlaceNotKnown: Story = { args: { view: SEVERAL_VIEW } };
 /** Two assistants disagree: each side with its own uses and what keeping it does. */
 export const Disagreement: Story = {
   args: { view: DECIDE_VIEW, defaultSelected: `conflict:${DECIDE_IDS.store}` },
+};
+
+const COUNTING = { view: null, status: "reading" as const };
+
+/** The question and its document are there while the texts it changes are counted. */
+export const Counting: Story = {
+  args: {
+    view: UNCOUNTED_VIEW,
+    counts: COUNTING,
+    defaultSelected: `suggested:${DECIDE_IDS.quickcast}`,
+  },
+};
+
+/** While it is counted, a disagreement is kept once a side is picked. */
+export const CountingDisagreement: Story = {
+  args: {
+    view: UNCOUNTED_VIEW,
+    counts: COUNTING,
+    defaultSelected: `conflict:${DECIDE_IDS.store}`,
+  },
+};
+
+/** The count did not come. The question can be decided without it. */
+export const CouldNotCount: Story = {
+  args: {
+    view: UNCOUNTED_VIEW,
+    counts: { view: null, status: "failed", again: fn() },
+    defaultSelected: `conflict:${DECIDE_IDS.store}`,
+  },
 };
 
 /** Nothing waits: the rules count and the way back to the Map. */

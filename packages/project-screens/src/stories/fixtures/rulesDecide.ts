@@ -253,6 +253,26 @@ export const PROPOSED_VIEW: RulesDecideView = {
 };
 
 /** Nothing waits. */
+/** A question as it is asked before its texts are counted. */
+export function uncounted(d: RuleDecision): RuleDecision {
+  if (d.kind === "note" || d.kind === "voice") return d;
+  const none = { blocks: 0, places: [] };
+  return {
+    ...d,
+    uncounted: true,
+    chosen: d.kind === "disagreement" ? 0 : d.chosen,
+    ...(d.consequence ? { consequence: "" } : {}),
+    ...(d.reported ? { reported: none } : {}),
+    options: d.options.map((o) => ({ ...o, blocks: 0, files: 0, consequence: "", reported: none })),
+  };
+}
+
+/** The questions of DECIDE_VIEW, not counted yet. */
+export const UNCOUNTED_VIEW: RulesDecideView = {
+  ...DECIDE_VIEW,
+  decisions: DECIDE_VIEW.decisions.map(uncounted),
+};
+
 export const EMPTY_DECIDE_VIEW: RulesDecideView = {
   ...DECIDE_VIEW,
   decisions: [],

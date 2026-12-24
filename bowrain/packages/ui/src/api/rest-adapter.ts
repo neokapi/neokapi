@@ -1971,9 +1971,11 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     stream?: string,
+    { counts = true, signal }: { counts?: boolean; signal?: AbortSignal } = {},
   ): Promise<RulesDecideView> {
     return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/rules/${this.ref(stream)}/decide`,
+      `${this.projectEp(workspaceSlug, projectId)}/rules/${this.ref(stream)}/decide${counts ? "" : "?counts=false"}`,
+      { signal },
     );
   }
 
