@@ -7,8 +7,8 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
 
-import DocumentScreen from "../app/(tabs)/explore/[ws]/[project]/document";
-import NodeScreen from "../app/(tabs)/explore/[ws]/[project]/node";
+import { DocumentScreen } from "../components/explore/DocumentScreen";
+import NodeScreen from "../app/(tabs)/(context)/explore/[ws]/[project]/node";
 import { DocumentView } from "../components/explore/DocumentView";
 import { withTestProviders } from "./testProviders";
 

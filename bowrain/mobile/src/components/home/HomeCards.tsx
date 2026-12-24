@@ -9,7 +9,7 @@ import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
 
 import { languageLabel } from "../../lib/feed";
-import type { ProjectWaiting, Waiting } from "../../lib/home";
+import { waitingTotal, type ProjectWaiting, type Waiting } from "../../lib/home";
 import { useLargeText } from "../../lib/textScale";
 import { Monogram } from "./Monogram";
 import { CountPill, FixedLinesText, LocaleBadge, UnknownPill } from "./parts";
@@ -18,7 +18,17 @@ import { ReviewMix } from "./ReviewMix";
 const CARD =
   "bg-card border-border mx-4 mb-3 flex-row items-center gap-3 rounded-3xl border p-4 active:opacity-80";
 
-/** What waits, in a line: "12 translations · 3 context items · 1 source approval". */
+/** The suggestions waiting: "3 suggestions". */
+function suggestions(count: number): string {
+  return t(
+    "{count, plural, one {{count, number} suggestion} other {{count, number} suggestions}}",
+    {
+      count,
+    },
+  );
+}
+
+/** What waits, in a line: "12 translations · 3 suggestions · 1 source approval". */
 export function waitingSummary(w: Waiting | undefined, unknown = false): string {
   if (unknown) return t("Not loaded");
   const parts: string[] = [];
@@ -28,13 +38,7 @@ export function waitingSummary(w: Waiting | undefined, unknown = false): string 
         count: w.translations,
       }),
     );
-  if (w?.context)
-    parts.push(
-      t(
-        "{count, plural, one {{count, number} context item} other {{count, number} context items}}",
-        { count: w.context },
-      ),
-    );
+  if (w?.context) parts.push(suggestions(w.context));
   if (w?.sources)
     parts.push(
       t(
@@ -43,6 +47,18 @@ export function waitingSummary(w: Waiting | undefined, unknown = false): string 
       ),
     );
   return parts.length ? parts.join(" · ") : t("Nothing waiting for you");
+}
+
+/** The translations waiting in a project: "12 translations in 2 languages". */
+export function languagesWaiting(w: ProjectWaiting): string {
+  const translations = t(
+    "{count, plural, one {{count, number} translation} other {{count, number} translations}}",
+    { count: w.translations },
+  );
+  return t(
+    "{count, plural, one {{translations} in 1 language} other {{translations} in {count, number} languages}}",
+    { translations, count: w.languages },
+  );
 }
 
 function Chevron() {
@@ -63,7 +79,7 @@ export const WorkspaceCard = memo(function WorkspaceCard({
   onPress: (w: Workspace) => void;
 }) {
   const summary = waitingSummary(waiting, unknown);
-  const count = (waiting?.translations ?? 0) + (waiting?.context ?? 0) + (waiting?.sources ?? 0);
+  const count = waitingTotal(waiting);
   return (
     <Pressable
       testID={`workspace-${workspace.slug}`}
@@ -122,10 +138,6 @@ export const ProjectCard = memo(function ProjectCard({
     .filter(Boolean)
     .join(" · ");
   const summary = waitingSummary(waiting, unknown);
-  const translationsWaiting = t(
-    "{count, plural, one {{count, number} translation} other {{count, number} translations}}",
-    { count: waiting?.translations ?? 0 },
-  );
   return (
     <Pressable
       testID={`project-${project.id}`}
@@ -166,13 +178,7 @@ export const ProjectCard = memo(function ProjectCard({
         <View className="gap-0.5">
           {waiting?.translations ? (
             <Text className="text-primary text-sm font-semibold" numberOfLines={1}>
-              {t(
-                "{count, plural, one {{translations} in 1 language} other {{translations} in {count, number} languages}}",
-                {
-                  translations: translationsWaiting,
-                  count: waiting.languages,
-                },
-              )}
+              {languagesWaiting(waiting)}
             </Text>
           ) : (
             <Text className="text-muted-foreground text-sm" numberOfLines={1}>
@@ -183,10 +189,7 @@ export const ProjectCard = memo(function ProjectCard({
             <View className="flex-row items-center gap-1.5">
               <Ionicons name="sparkles" size={14} color={String(prism)} />
               <Text className="text-foreground text-sm font-medium" numberOfLines={1}>
-                {t(
-                  "{count, plural, one {Context: 1 to review} other {Context: {count, number} to review}}",
-                  { count: waiting.context },
-                )}
+                {suggestions(waiting.context)}
               </Text>
             </View>
           ) : (
@@ -235,11 +238,7 @@ export function ContextEntryCard({
   onPress: () => void;
   testID?: string;
 }) {
-  const heading =
-    title ??
-    t("{count, plural, one {Context: 1 to review} other {Context: {count, number} to review}}", {
-      count,
-    });
+  const heading = title ?? suggestions(count);
   // At the largest text sizes the row cannot hold the title beside the icon
   // and the count, so the title and the detail take a line of their own
   // under them, at full width and wrapping, rather than cutting a word. The

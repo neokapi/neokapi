@@ -1,30 +1,25 @@
-// A project's home, under its name as a large title: the project's mark and
-// languages, its review plan, its context, and the languages the person may
-// review, each with the translations waiting and how the deck groups them,
-// and then who worked on it lately. The context comes before the languages
-// because a translation is checked against it. A language opens its deck in one tap. The server says
-// which languages the review permission covers; the app lists those and no
-// others. What waits comes from the review inbox the Review tab reads, so a
-// project shows the numbers the Review tab shows.
+// A project's page, under its name as a large title: the project's mark and
+// facts, its review plan, the suggestions waiting, one line that leads to its
+// languages in the Content tab, and then who worked on it lately. The
+// suggestions come before the languages because a translation is checked
+// against the context they change. What waits comes
+// from the review inbox the Review tab reads, so a project shows the numbers
+// the Review tab shows.
 import type { Project } from "@neokapi/bowrain-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Redirect, router, Stack, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { useEffect } from "react";
+import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
-import { QueryState } from "../../../../../components/List";
 import { ActivityStrip } from "../../../../../components/home/ActivityStrip";
-import { ContextEntryCard, LanguageCard } from "../../../../../components/home/HomeCards";
+import { ContextEntryCard, languagesWaiting } from "../../../../../components/home/HomeCards";
 import { Monogram } from "../../../../../components/home/Monogram";
 import { RetryButton } from "../../../../../components/RetryButton";
 import {
   CountPill,
   CountsNotice,
-  EmptyState,
   FixedLinesText,
-  SectionHeader,
-  SkeletonCards,
   UnknownPill,
 } from "../../../../../components/home/parts";
 import { useAuth } from "../../../../../lib/auth";
@@ -37,6 +32,7 @@ import {
   summarize,
   useReviewHome,
 } from "../../../../../lib/home";
+import { openLanguages } from "../../../../../lib/parts";
 import { setRecentProject } from "../../../../../lib/recentProject";
 import { useLargeText } from "../../../../../lib/textScale";
 import { reviewPlanKey } from "../../../../../lib/plan";
@@ -127,10 +123,10 @@ export default function ProjectHome() {
   const ws = routeValue(params.ws);
   const project = routeValue(params.project);
   if (ws === undefined || project === undefined) return <Redirect href="/workspaces" />;
-  return <Languages ws={ws} project={project} />;
+  return <ProjectPage ws={ws} project={project} />;
 }
 
-function Languages({ ws, project }: { ws: string; project: string }) {
+function ProjectPage({ ws, project }: { ws: string; project: string }) {
   const { client } = useAuth();
   const qc = useQueryClient();
 
@@ -140,21 +136,11 @@ function Languages({ ws, project }: { ws: string; project: string }) {
     initialData: () => qc.getQueryData<Project[]>(["projects", ws]),
   });
   const info = projects.data?.find((p) => p.id === project);
-  // The Activity tab follows the project the person last opened.
+  // Activity, Content and Context show the project the person last opened.
   const projectName = info?.name;
   useEffect(() => setRecentProject({ ws, project, name: projectName }), [ws, project, projectName]);
-  const perms = useQuery({
-    queryKey: ["permissions", ws, project],
-    queryFn: ({ signal }) => client.with({ signal }).permissions(ws, project),
-  });
 
-  const mayReview = perms.data?.permissions.includes("review") ?? false;
-  const scoped = perms.data?.languages ?? [];
-  const languages = mayReview
-    ? (info?.target_languages ?? []).filter((l) => scoped.length === 0 || scoped.includes(l))
-    : [];
-
-  // The context waiting for review, from the inbox the Review tab reads.
+  // What waits, from the inbox the Review tab reads.
   const inbox = useReviewHome();
   const waiting = summarize(inbox.data).byProject.get(projectKey(ws, project));
   const counts = inboxCounts(inbox);
@@ -184,37 +170,13 @@ function Languages({ ws, project }: { ws: string; project: string }) {
   const feed = useFeed(ws, project);
   const entries = entriesOf(feed.data);
 
-  const openLanguage = useCallback(
-    (locale: string) =>
-      router.push({ pathname: "/[ws]/[project]/[locale]", params: { ws, project, locale } }),
-    [ws, project],
-  );
-  const renderItem = useCallback(
-    ({ item }: { item: string }) => (
-      <LanguageCard
-        locale={item}
-        waiting={waiting?.byLocale.get(item)}
-        loading={counts === "loading"}
-        unknown={counts === "unknown"}
-        onPress={openLanguage}
-      />
-    ),
-    [waiting, counts, openLanguage],
-  );
-
   const pull = usePullRefresh(() => Promise.all([feed.refetch(), inbox.refetch(), plan.refetch()]));
 
-  // Each section fills in place as its query answers. The header, the plan
-  // card and the context row hold their size while loading: the context row
-  // is always there, titled Context, with its count in a pill and its detail
-  // in one line. The permissions decide which languages are listed, so the
-  // language rows wait for them and never vanish under a finger once shown;
-  // their counts then fill in place. The activity strip shows only when there
-  // is activity, so it sits below the languages and appears once everything
-  // above it has its final size.
-  const languagesFinal = !perms.isPending && (info !== undefined || !projects.isPending);
-  const extrasReady = languagesFinal && !inbox.isPending && !feed.isPending;
-  const listed = languagesFinal ? languages : [];
+  // Each section fills in place as its query answers, and holds its size while
+  // it loads: the context and the languages are one line each, with the count
+  // in a pill. The activity strip shows only when there is activity, so it
+  // comes last, once everything above it has its final size.
+  const extrasReady = !projects.isPending && !inbox.isPending && !feed.isPending;
   const planText =
     planDetail ??
     (plan.isError && !plan.isFetching
@@ -227,90 +189,85 @@ function Languages({ ws, project }: { ws: string; project: string }) {
         ? t("Not loaded")
         : contextWaiting > 0
           ? contextDetail
-          : t("Up to date");
-  const contextPill =
+          : t("Nothing waiting for you");
+  const languagesText =
+    counts === "loading"
+      ? t("Loading")
+      : counts === "unknown"
+        ? t("Not loaded")
+        : waiting?.translations
+          ? languagesWaiting(waiting)
+          : t("Nothing waiting for you");
+  const pill = (count: number) =>
     counts === "loading" ? (
       <View className="bg-muted h-7 w-9 rounded-full" />
     ) : counts === "unknown" ? (
       <UnknownPill />
     ) : (
-      <CountPill count={contextWaiting} />
+      <CountPill count={count} />
     );
   const notice = countsNotice(counts, inboxFailed(inbox));
 
   return (
     <View collapsable={false} className="bg-background flex-1">
-      <Stack.Screen options={{ title: info?.name ?? t("Languages"), headerLargeTitle: true }} />
-      <FlatList
-        testID="language-list"
+      <Stack.Screen options={{ title: info?.name ?? t("Project"), headerLargeTitle: true }} />
+      <ScrollView
+        testID="project-page"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="pb-8"
-        data={listed}
-        keyExtractor={(l) => l}
-        renderItem={renderItem}
-        refreshing={pull.refreshing}
-        onRefresh={pull.onRefresh}
-        ListHeaderComponent={
-          <View>
-            {info ? <ProjectHeader project={info} /> : <ProjectHeaderPlaceholder />}
-            <Pressable
-              testID="project-plan"
-              accessibilityRole="button"
-              accessibilityState={{ busy: plan.isPending }}
-              onPress={() =>
-                router.push({ pathname: "/[ws]/[project]/plan", params: { ws, project } })
-              }
-              className="border-primary/40 bg-primary/10 mx-4 mb-3 rounded-3xl border p-4 active:opacity-80"
-            >
-              <Text className="text-foreground text-[17px] font-semibold">Review plan</Text>
-              {/* A failed plan offers a retry on the same line, so the card keeps its height. */}
-              <View className="flex-row items-center gap-3">
-                <Text className="text-muted-foreground flex-1 text-sm" numberOfLines={1}>
-                  {planText}
-                </Text>
-                {plan.isError && !plan.isFetching ? (
-                  <RetryButton testID="plan-retry" onPress={() => void plan.refetch()} />
-                ) : null}
-              </View>
-            </Pressable>
-            <ContextEntryCard
-              count={contextWaiting}
-              title="Context"
-              detail={contextText}
-              detailLines={1}
-              trailing={contextPill}
-              onPress={() =>
-                router.push({ pathname: "/[ws]/[project]/context", params: { ws, project } })
-              }
-            />
-            {listed.length > 0 || !languagesFinal ? <SectionHeader title="Languages" /> : null}
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      >
+        {info ? <ProjectHeader project={info} /> : <ProjectHeaderPlaceholder />}
+        <Pressable
+          testID="project-plan"
+          accessibilityRole="button"
+          accessibilityState={{ busy: plan.isPending }}
+          onPress={() => router.push({ pathname: "/[ws]/[project]/plan", params: { ws, project } })}
+          className="border-primary/40 bg-primary/10 mx-4 mb-3 rounded-3xl border p-4 active:opacity-80"
+        >
+          <Text className="text-foreground text-[17px] font-semibold">Review plan</Text>
+          {/* A failed plan offers a retry on the same line, so the card keeps its height. */}
+          <View className="flex-row items-center gap-3">
+            <Text className="text-muted-foreground flex-1 text-sm" numberOfLines={1}>
+              {planText}
+            </Text>
+            {plan.isError && !plan.isFetching ? (
+              <RetryButton testID="plan-retry" onPress={() => void plan.refetch()} />
+            ) : null}
           </View>
-        }
-        ListEmptyComponent={
-          !languagesFinal ? (
-            <SkeletonCards testID="languages-loading" />
-          ) : perms.isSuccess ? (
-            <EmptyState
-              icon={mayReview ? "language-outline" : "lock-closed-outline"}
-              title={
-                mayReview
-                  ? t("This project has no target languages.")
-                  : t("You do not have review permission in this project.")
+        </Pressable>
+        <ContextEntryCard
+          count={contextWaiting}
+          title={t("Suggestions")}
+          detail={contextText}
+          detailLines={1}
+          trailing={pill(contextWaiting)}
+          onPress={() =>
+            router.push({ pathname: "/[ws]/[project]/context", params: { ws, project } })
+          }
+        />
+        <ContextEntryCard
+          testID="project-languages"
+          icon="language"
+          count={waiting?.translations ?? 0}
+          title={t("Languages")}
+          detail={languagesText}
+          detailLines={1}
+          trailing={pill(waiting?.translations ?? 0)}
+          onPress={openLanguages}
+        />
+        {extrasReady ? (
+          <View className="pt-3">
+            {notice ? <CountsNotice kind={notice} onRetry={() => void inbox.refetch()} /> : null}
+            <ActivityStrip
+              entries={entries}
+              onPress={() =>
+                router.push({ pathname: "/[ws]/[project]/activity", params: { ws, project } })
               }
             />
-          ) : (
-            <QueryState query={perms} />
-          )
-        }
-        ListFooterComponent={
-          extrasReady ? (
-            <View className="pt-3">
-              {notice ? <CountsNotice kind={notice} onRetry={() => void inbox.refetch()} /> : null}
-              <ActivityStrip entries={entries} onPress={() => router.navigate("/activity")} />
-            </View>
-          ) : undefined
-        }
-      />
+          </View>
+        ) : null}
+      </ScrollView>
     </View>
   );
 }

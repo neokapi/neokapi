@@ -1,16 +1,16 @@
-// The review inbox, on two paths a segmented control keeps apart.
+// What waits for the person, across projects, in two parts.
 //
-// Context changes, the first path and the default: the context changes
-// waiting for the person in each project, as cards decided in place
-// (components/review/ContextChanges.tsx), then each followed project's plan.
-// A change to a rule, a term or the voice reaches every block it governs, so
-// this is where a decision does the most.
+// Suggestions: the changes to a rule, a term or the voice waiting in each
+// project, as cards decided in place (components/review/ContextChanges.tsx),
+// then each followed project's plan. Such a change reaches every block it
+// governs, so this is where a decision does the most, and the tab opens here
+// while one waits.
 //
-// Content: the projects whose source has approvals a push sent for review,
-// then every language the person follows, across projects and workspaces,
-// where translations are waiting, most waiting first. A language opens its
-// collections, and a collection its deck of cards. Source approvals are
-// decided on the web, so their row opens the project's review there.
+// Translations: the projects whose source has approvals a push sent for
+// review, then every language the person follows, across projects and
+// workspaces, where translations are waiting, most waiting first. A language
+// opens its collections, and a collection its deck of cards. Source approvals
+// are decided on the web, so their row opens the project's review there.
 //
 // The server lists both, counts them as each deck counts them and orders them
 // (GET /auth/me/review); the app shows the lists as they come. The header
@@ -21,7 +21,7 @@ import type {
   SourceInboxEntry,
 } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, Stack, useFocusEffect } from "expo-router";
+import { router, Stack, useFocusEffect, useIsFocused } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
@@ -32,18 +32,19 @@ import { ContextEntryCard, LanguageCard } from "../../../components/home/HomeCar
 import { EmptyState, SkeletonCards } from "../../../components/home/parts";
 import { PlanCard } from "../../../components/home/PlanCard";
 import { QueryState } from "../../../components/List";
+import { PartSwitch } from "../../../components/PartSwitch";
 import { ProjectChanges } from "../../../components/review/ContextChanges";
 import { useAuth } from "../../../lib/auth";
-import { formatCount } from "../../../lib/format";
 import { useReviewHome } from "../../../lib/home";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { languageLabel } from "../../../lib/feed";
 import { followedChipLabel } from "../../../lib/languages";
+import { usePart } from "../../../lib/parts";
 import { setRecentProject } from "../../../lib/recentProject";
 import { openSetup, openStep, sourceApprovalsUrl } from "../../../lib/reviewNav";
 
-/** The two paths through review. */
-export type ReviewPath = "context" | "content";
+const PARTS = ["suggestions", "translations"] as const;
+type ReviewPart = (typeof PARTS)[number];
 
 /** Where an inbox entry sits: its project, and its workspace when the list spans several. */
 function whereOf(
@@ -73,73 +74,11 @@ export function FollowChip({ label, onPress }: { label: string; onPress: () => v
   );
 }
 
-/** The segmented control between the two paths, each with what waits on it. */
-export function PathSwitch({
-  value,
-  onChange,
-  counts,
-}: {
-  value: ReviewPath;
-  onChange: (p: ReviewPath) => void;
-  counts: Record<ReviewPath, number>;
-}) {
-  const paths: ReviewPath[] = ["context", "content"];
-  return (
-    <View
-      accessibilityRole="tablist"
-      className="bg-muted mx-4 mb-4 flex-row rounded-xl p-1"
-      testID="review-paths"
-    >
-      {paths.map((p) => {
-        const on = value === p;
-        return (
-          <Pressable
-            key={p}
-            testID={`review-path-${p}`}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            accessibilityLabel={
-              p === "context"
-                ? t(
-                    "{count, plural, one {Context changes, 1 waiting} other {Context changes, {count, number} waiting}}",
-                    { count: counts[p] },
-                  )
-                : t(
-                    "{count, plural, one {Content, 1 waiting} other {Content, {count, number} waiting}}",
-                    { count: counts[p] },
-                  )
-            }
-            onPress={() => onChange(p)}
-            className={`min-h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-lg px-2 ${on ? "bg-card" : ""}`}
-          >
-            <Text
-              numberOfLines={1}
-              className={`text-sm ${on ? "text-foreground font-semibold" : "text-muted-foreground"}`}
-            >
-              {p === "context" ? t("Context changes") : t("Content")}
-            </Text>
-            {counts[p] > 0 ? (
-              <View className={`rounded-full px-1.5 ${on ? "bg-primary/10" : "bg-card"}`}>
-                <Text
-                  className={`text-[11px] font-semibold tabular-nums ${on ? "text-primary" : "text-muted-foreground"}`}
-                >
-                  {formatCount(counts[p], activeLocale())}
-                </Text>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 export default function ReviewInbox() {
   const inbox = useReviewHome();
   const { session } = useAuth();
   const { refetch } = inbox;
   const pull = usePullRefresh(refetch);
-  const [path, setPath] = useState<ReviewPath>("context");
 
   // Back from a deck, the counts have moved.
   useFocusEffect(
@@ -160,11 +99,19 @@ export default function ReviewInbox() {
       ...sources.map((s) => s.workspace),
       ...projects.map((p) => p.workspace),
     ]).size > 1;
-  const counts: Record<ReviewPath, number> = {
-    context: context.reduce((n, c) => n + c.waiting, 0),
-    content:
+  const counts: Record<ReviewPart, number> = {
+    suggestions: context.reduce((n, c) => n + c.waiting, 0),
+    translations:
       languages.reduce((n, l) => n + l.waiting, 0) + sources.reduce((n, s) => n + s.proposals, 0),
   };
+  // The part the tab opens on is taken when the person first sees what waits,
+  // and held: deciding the last suggestion leaves them where they are.
+  const focused = useIsFocused();
+  const [opens, setOpens] = useState<ReviewPart>();
+  if (opens === undefined && focused && inbox.data) {
+    setOpens(counts.suggestions === 0 && counts.translations > 0 ? "translations" : "suggestions");
+  }
+  const [part, setPart] = usePart(PARTS, opens ?? "suggestions");
   const chipLabel = followedChipLabel(
     projects.map((p) => p.followed),
     (code) => languageLabel(code, activeLocale()),
@@ -222,17 +169,17 @@ export default function ReviewInbox() {
         body={t("Open a project from Home to see its languages.")}
       />
     );
-  } else if (inbox.isSuccess && path === "context" && context.length === 0) {
+  } else if (inbox.isSuccess && part === "suggestions" && context.length === 0) {
     empty = (
       <EmptyState
         icon="checkmark-done"
-        title="No context changes waiting"
+        title="No suggestions waiting"
         body={t(
-          "Proposed rules, terms and voice changes appear here. Translations waiting for review are under Content.",
+          "Suggested changes to rules, terms and the voice appear here. Translations waiting for review are under Translations.",
         )}
       />
     );
-  } else if (inbox.isSuccess && path === "content" && sources.length === 0) {
+  } else if (inbox.isSuccess && part === "translations" && sources.length === 0) {
     empty = (
       <EmptyState
         icon="checkmark-done"
@@ -243,11 +190,37 @@ export default function ReviewInbox() {
   }
 
   const switcher = inbox.data ? (
-    <PathSwitch value={path} onChange={setPath} counts={counts} />
+    <View className="pb-4">
+      <PartSwitch
+        testID="review-part"
+        parts={[
+          {
+            key: "suggestions",
+            label: t("Suggestions"),
+            count: counts.suggestions,
+            spoken: t(
+              "{count, plural, one {Suggestions, 1 waiting} other {Suggestions, {count, number} waiting}}",
+              { count: counts.suggestions },
+            ),
+          },
+          {
+            key: "translations",
+            label: t("Translations"),
+            count: counts.translations,
+            spoken: t(
+              "{count, plural, one {Translations, 1 waiting} other {Translations, {count, number} waiting}}",
+              { count: counts.translations },
+            ),
+          },
+        ]}
+        value={part}
+        onChange={setPart}
+      />
+    </View>
   ) : null;
 
-  // The changes lead; each project's plan follows them, for the steps a
-  // single change does not settle.
+  // The suggestions lead; each project's plan follows them, for the steps a
+  // single decision does not settle.
   const contextHeader = <View testID="inbox-context">{switcher}</View>;
   const contextFooter = (
     <View testID="inbox-plans" className="pt-2">
@@ -295,7 +268,7 @@ export default function ReviewInbox() {
             : undefined,
         }}
       />
-      {path === "context" ? (
+      {part === "suggestions" ? (
         <FlatList
           key="context"
           testID="changes-list"

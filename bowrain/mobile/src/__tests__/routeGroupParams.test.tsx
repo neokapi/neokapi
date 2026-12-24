@@ -76,7 +76,7 @@ describe("the projects screen", () => {
   });
 });
 
-describe("the languages screen", () => {
+describe("a project's screen", () => {
   it("builds no request from a group name and leads to the workspaces", async () => {
     mockParams.current = { ws: "(tabs)", project: "(home)" };
     await render(withTestProviders(<ProjectHome />));
@@ -84,11 +84,14 @@ describe("the languages screen", () => {
     expect(mockRedirect).toHaveBeenCalledWith({ href: "/workspaces" });
   });
 
-  it("asks for the permissions in a project", async () => {
+  it("asks for the plan of a project", async () => {
     mockParams.current = { ws: "acme", project: "p1" };
     await render(withTestProviders(<ProjectHome />));
     await waitFor(() =>
-      expect(mockCalls).toContainEqual({ method: "permissions", args: ["acme", "p1"] }),
+      expect(mockCalls).toContainEqual({
+        method: "reviewPlan",
+        args: [{ workspace: "acme", project: "p1" }],
+      }),
     );
     expect(mockRedirect).not.toHaveBeenCalled();
   });

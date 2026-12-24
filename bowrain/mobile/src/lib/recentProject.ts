@@ -1,4 +1,4 @@
-// The project the person last opened, which the Activity tab shows until
+// The project the person last opened, which Activity, Content and Context show until
 // they pick another. Kept on the device; signing out forgets it.
 import Storage from "expo-sqlite/kv-store";
 import { useSyncExternalStore } from "react";

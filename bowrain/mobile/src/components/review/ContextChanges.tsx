@@ -1,4 +1,4 @@
-// The Review tab's first path: the context changes waiting for the person,
+// The Suggestions part of the Review tab: the context changes waiting for the person,
 // one project at a time. Each project shows its waiting changes as cards in
 // a pager, one card a screen wide, swiped sideways, each decided in place
 // with Drop, Edit or Keep. A decided card leaves the pager. The project's

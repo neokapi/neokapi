@@ -1,20 +1,17 @@
 // A project's screen fills each section in place as its request answers. The
-// header, the plan card, the context row and the language cards hold their
+// header, the plan card and the lines for suggestions and languages hold their
 // place while they load; the activity strip, which shows only when there is
-// activity, comes below the languages once the sections above it have
-// answered.
+// activity, comes last, once the sections above it have answered. The list of
+// languages, in the Content tab, waits for the permissions that narrow it.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
 
+import { startAt } from "./routerMock";
 import { withTestProviders } from "./testProviders";
 import ProjectHome from "../app/(tabs)/(home)/[ws]/[project]/index";
+import { LanguageList } from "../components/content/LanguageList";
 
-jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() },
-  Stack: { Screen: () => null },
-  Redirect: () => null,
-  useLocalSearchParams: () => ({ ws: "acme", project: "p1" }),
-  useFocusEffect: () => undefined,
-}));
+jest.mock("expo-router", () => jest.requireActual("./routerMock").expoRouter);
 
 /** One pending answer per client method, settled by the test. */
 const mockPending = new Map<
@@ -56,7 +53,21 @@ const project = {
 };
 const inbox = {
   projects: [],
-  languages: [],
+  languages: [
+    {
+      workspace: "acme",
+      workspace_name: "ACME",
+      project: "p1",
+      project_name: "Website",
+      stream: "main",
+      locale: "nb",
+      waiting: 12,
+      fast: 12,
+      closer: 0,
+      desk: 0,
+      unclassified: 0,
+    },
+  ],
   context: [
     {
       workspace: "acme",
@@ -77,10 +88,14 @@ const feedEntry = {
   summary: "pushed 3 files",
 };
 
-beforeEach(() => mockPending.clear());
+beforeEach(() => {
+  mockPending.clear();
+  jest.clearAllMocks();
+  startAt({ ws: "acme", project: "p1" });
+});
 
 describe("a project's first load", () => {
-  it("holds the header, the plan card and the context row while they load", async () => {
+  it("holds the header, the plan card and its two lines while they load", async () => {
     await render(withTestProviders(<ProjectHome />));
     expect(
       screen.getByTestId("project-header-loading", { includeHiddenElements: true }),
@@ -89,12 +104,9 @@ describe("a project's first load", () => {
 
     await answer("projects", [project]);
     expect(await screen.findByTestId("project-header")).toBeTruthy();
-    // The permissions decide which languages are listed: until they answer,
-    // no language row shows, so none vanishes when they narrow the list.
-    expect(screen.queryByTestId("language-nb")).toBeNull();
-    expect(screen.getByTestId("languages-loading", { includeHiddenElements: true })).toBeTruthy();
-    // The context row is there from the start, loading in one line.
+    // The two lines are there from the start, each loading in one line.
     expect(screen.getByTestId("project-context")).toHaveTextContent(/Loading/);
+    expect(screen.getByTestId("project-languages")).toHaveTextContent(/Loading/);
 
     await answer("reviewPlan", { next: null });
     await waitFor(() =>
@@ -143,25 +155,64 @@ describe("a project's first load", () => {
     expect(screen.queryByTestId("plan-retry")).toBeNull();
   });
 
-  it("fills the context row in place with what waits", async () => {
+  it("fills its lines in place with what waits, and leads to the languages", async () => {
     await render(withTestProviders(<ProjectHome />));
     await answer("projects", [project]);
     await answer("reviewHome", inbox);
-    // The title stays "Context"; the count is the pill's, the kinds the detail's.
+    // The title stays "Suggestions"; the count is the pill's, the kinds the detail's.
     await waitFor(() => expect(screen.getByTestId("project-context")).toHaveTextContent(/3 notes/));
-    expect(screen.getByTestId("project-context")).toHaveTextContent(/Context0 voice/);
-    expect(screen.queryByText(/to review/)).toBeNull();
+    expect(screen.getByTestId("project-context")).toHaveTextContent(/Suggestions0 voice/);
+    expect(screen.getByTestId("project-languages")).toHaveTextContent(
+      /Languages12 translations in 1 language/,
+    );
+    await fireEvent.press(screen.getByTestId("project-languages"));
+    expect(router.dismissTo).toHaveBeenCalledWith({
+      pathname: "/content",
+      params: { part: "languages" },
+    });
+    expect(screen.queryByTestId("project-activity")).toBeNull();
     await answer("feed", { entries: [feedEntry] });
-    await answer("permissions", { permissions: ["review"], languages: ["nb"] });
-    expect(await screen.findByTestId("language-nb")).toBeTruthy();
-    expect(screen.queryByTestId("language-de")).toBeNull();
+    await fireEvent.press(await screen.findByTestId("project-activity"));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/[ws]/[project]/activity",
+      params: { ws: "acme", project: "p1" },
+    });
   });
 
-  it("says the context is up to date when nothing waits there", async () => {
+  it("says when nothing waits, for suggestions and for languages", async () => {
     await render(withTestProviders(<ProjectHome />));
     await answer("reviewHome", { projects: [], languages: [], context: [] });
     await waitFor(() =>
-      expect(screen.getByTestId("project-context")).toHaveTextContent(/Up to date/),
+      expect(screen.getByTestId("project-context")).toHaveTextContent(/Nothing waiting for you/),
     );
+    expect(screen.getByTestId("project-languages")).toHaveTextContent(/Nothing waiting for you/);
+  });
+});
+
+describe("the languages of a project", () => {
+  const recent = { ws: "acme", project: "p1", name: "Website" };
+
+  it("wait for the permissions, so none vanishes when they narrow the list", async () => {
+    await render(withTestProviders(<LanguageList recent={recent} />));
+    await answer("projects", [project]);
+    await answer("reviewHome", inbox);
+    expect(screen.queryByTestId("language-nb")).toBeNull();
+    expect(screen.getByTestId("languages-loading", { includeHiddenElements: true })).toBeTruthy();
+    await answer("permissions", { permissions: ["review"], languages: ["nb"] });
+    await fireEvent.press(await screen.findByTestId("language-nb"));
+    expect(screen.queryByTestId("language-de")).toBeNull();
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: "/[ws]/[project]/[locale]",
+      params: { ws: "acme", project: "p1", locale: "nb" },
+    });
+  });
+
+  it("say when the person may not review", async () => {
+    await render(withTestProviders(<LanguageList recent={recent} />));
+    await answer("projects", [project]);
+    await answer("permissions", { permissions: ["view"], languages: [] });
+    expect(
+      await screen.findByText("You do not have review permission in this project."),
+    ).toBeTruthy();
   });
 });

@@ -1,7 +1,7 @@
 // The app shell: gestures, the session, the persisted query cache with the
 // offline decision queue, and the screen stack. The stack holds the tabs
 // ((tabs)/_layout.tsx), the sign-in screen and its server sheet, and the
-// review deck, which opens over the tabs from Home, Review or Activity so a
+// review deck, which opens over the tabs from Home, Review or Content so a
 // reviewer has the whole screen.
 import "../global.css";
 import "../lib/translations";
@@ -81,7 +81,7 @@ function QueryProvider({ children }: { children: ReactNode }) {
   const updateReady = useUpdateReady(updates);
 
   // Signing out drops the cache, any decision still queued and the project
-  // the Activity tab remembers, so the next person on the device starts from
+  // the app shows, so the next person on the device starts from
   // nothing.
   const signedOut = ready && !session;
   useEffect(() => {
@@ -178,10 +178,17 @@ function Screens() {
         <Stack.Screen name="[ws]/[project]/coordinates" options={{ title: t("Coordinates map") }} />
         <Stack.Screen
           name="[ws]/[project]/context"
-          options={{ title: t("Context"), headerTransparent: false }}
+          options={{ title: t("Suggestions"), headerTransparent: false }}
         />
-        <Stack.Screen name="account/index" options={{ title: t("Account") }} />
-        <Stack.Screen name="account/name" options={{ title: t("Name") }} />
+        <Stack.Screen
+          name="pick"
+          options={{
+            headerShown: false,
+            presentation: "formSheet",
+            sheetAllowedDetents: [0.6, 1],
+            sheetGrabberVisible: true,
+          }}
+        />
         <Stack.Screen
           name="[ws]/[project]/pin"
           options={{
