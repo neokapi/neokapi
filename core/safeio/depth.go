@@ -4,7 +4,7 @@ package safeio
 // [DepthGuard.Enter] before descending into a nested structure and
 // [DepthGuard.Leave] when unwinding (typically via defer), or wrap the
 // recursive step in [DepthGuard.Do]. Once depth would exceed Max, Enter
-// returns a [LimitError] wrapping [ErrTooDeep] — an error, never a panic,
+// returns a [LimitError] wrapping [ErrTooDeep]: an error, never a panic,
 // because a Go stack overflow is not recoverable.
 //
 // A nil *DepthGuard is a valid no-op: every method does nothing and Enter
@@ -16,6 +16,7 @@ package safeio
 type DepthGuard struct {
 	max   int
 	depth int
+	name  string
 }
 
 // NewDepthGuard returns a DepthGuard bounded to max levels of nesting. A max
@@ -32,7 +33,7 @@ func (g *DepthGuard) Enter() error {
 		return nil
 	}
 	if g.depth >= g.max {
-		return newLimitError(ErrTooDeep, int64(g.max), int64(g.depth)+1, "")
+		return newLimitError(ErrTooDeep, int64(g.max), int64(g.depth)+1, g.name)
 	}
 	g.depth++
 	return nil

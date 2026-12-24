@@ -32,7 +32,19 @@ type Reader struct {
 	skeletonStore *format.SkeletonStore
 	skelBuf       bytes.Buffer // coalesces skeleton text between refs
 	eol           string       // detected dominant line ending ("\n" or "\r\n")
+
+	// depth bounds how deep the walk goes into the document, aliases included,
+	// repeated counts the nodes it reached through an alias, and limitErr is the
+	// first limit it passed.
+	depth    *safeio.DepthGuard
+	repeated int
+	limitErr error
 }
+
+// maxRepeatedNodes bounds the nodes a document can repeat through its aliases.
+// Aliases to aliases multiply, so a few lines can stand for any number of them.
+// yaml.v3 lets a document repeat as many before it looks at their share.
+const maxRepeatedNodes = 400_000
 
 // Ensure Reader implements SkeletonStoreEmitter.
 var _ format.SkeletonStoreEmitter = (*Reader)(nil)
@@ -149,6 +161,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	}
 
 	blockCounter := 0
+	r.depth, r.repeated, r.limitErr = safeio.DefaultBudget().DepthGuard(r.Doc.URI), 0, nil
 
 	// Use a Decoder to support multi-document YAML (--- separators).
 	decoder := yamlv3.NewDecoder(strings.NewReader(string(content)))
@@ -174,6 +187,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				return
 			}
 			r.collectScalarRanges(ctx, ch, &node, nil, &blockCounter, content, lineOffsets, &ranges, nil, false, notes)
+			if r.limitErr != nil {
+				ch <- model.PartResult{Error: fmt.Errorf("yaml: parsing: %w", r.limitErr)}
+				return
+			}
 		}
 
 		// Build skeleton from raw bytes and collected ranges.
@@ -190,6 +207,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				return
 			}
 			r.walkNode(ctx, ch, &node, nil, &blockCounter, nil, notes)
+			if r.limitErr != nil {
+				ch <- model.PartResult{Error: fmt.Errorf("yaml: parsing: %w", r.limitErr)}
+				return
+			}
 		}
 	}
 
@@ -405,6 +426,22 @@ func (lines sourceLines) offset(line, column int) int {
 	return lines.starts[line-1] + column - 1 + extra
 }
 
+// descend takes the walk one node deeper. It reports false past a limit, and
+// from then on, so the walk stops there.
+func (r *Reader) descend(insideAlias bool) bool {
+	if r.limitErr != nil {
+		return false
+	}
+	if insideAlias {
+		if r.repeated++; r.repeated > maxRepeatedNodes {
+			r.limitErr = fmt.Errorf("the aliases repeat more than %d values", maxRepeatedNodes)
+			return false
+		}
+	}
+	r.limitErr = r.depth.Enter()
+	return r.limitErr == nil
+}
+
 // collectScalarRanges walks the yaml.v3 node tree and collects translatable
 // scalar byte ranges while also emitting Part events to the channel. This
 // mirrors walkNode but additionally records byte positions for skeleton
@@ -418,6 +455,11 @@ func (r *Reader) collectScalarRanges(ctx context.Context, ch chan<- model.PartRe
 	node *yamlv3.Node, path []string, blockCounter *int,
 	content []byte, lineOffsets sourceLines, ranges *[]scalarRange,
 	visiting map[*yamlv3.Node]bool, insideAlias bool, notes *noteState) {
+
+	if !r.descend(insideAlias) {
+		return
+	}
+	defer r.depth.Leave()
 
 	switch node.Kind {
 	case yamlv3.DocumentNode:
@@ -1013,6 +1055,11 @@ func (r *Reader) buildSkeleton(content []byte, ranges []scalarRange) {
 // self-referential anchors terminate instead of looping forever (see
 // collectScalarRanges for the same pattern).
 func (r *Reader) walkNode(ctx context.Context, ch chan<- model.PartResult, node *yamlv3.Node, path []string, blockCounter *int, visiting map[*yamlv3.Node]bool, notes *noteState) {
+	if !r.descend(len(visiting) > 0) {
+		return
+	}
+	defer r.depth.Leave()
+
 	switch node.Kind {
 	case yamlv3.DocumentNode:
 		// Multi-document: each document node wraps content

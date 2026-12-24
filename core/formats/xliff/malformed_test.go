@@ -376,14 +376,13 @@ func TestReadRecoverableXLIFFDoesNotPanic(t *testing.T) {
 
 // TestReadDeeplyNestedDoesNotPanic feeds deeply nested groups to exercise the
 // reader's recursive/stacked element handling (preserveWSStack, groupStack, and
-// parseTransUnit's depth loop). Go grows goroutine stacks on demand, so this
-// must complete without a stack-overflow panic and without leaving the stream
-// hanging.
+// parseTransUnit's depth loop), near the limit on how deep a document is nested
+// (safeio.DefaultMaxDepth).
 //
 // Run under -race to surface any data race in the reader goroutine.
 func TestReadDeeplyNestedDoesNotPanic(t *testing.T) {
 	t.Parallel()
-	const depth = 2000
+	const depth = 500
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
 	b.WriteString(`<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2"><file source-language="en" target-language="fr" original="t"><body>`)

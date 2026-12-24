@@ -224,11 +224,9 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	// Bound the whole-input read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
-	// across CLI/server/WASM; see core/safeio). The element walk itself is
-	// iterative (an explicit *elementFrame stack driven by encoding/xml's
-	// streaming Decoder, not Go recursion), so it is already stack-safe under
-	// pathological nesting and needs no DepthGuard.
-	content, err := io.ReadAll(safeio.DefaultBudget().Reader(r.Doc.Reader))
+	// across CLI/server/WASM; see core/safeio). The element walk is iterative,
+	// and still repeats work for each open ancestor, so the depth is bounded too.
+	content, err := io.ReadAll(safeio.DefaultBudget().XMLReader(r.Doc.Reader, r.Doc.URI))
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("xml: reading: %w", err)}
 		return
@@ -282,7 +280,7 @@ func (r *Reader) readContentStreaming(ctx context.Context, ch chan<- model.PartR
 	if !ok {
 		return false
 	}
-	embedded, externals, rerr := its.ExtractRulesReaderWith(safeio.DefaultBudget().Reader(f), format.XMLCharsetReader(r.Doc))
+	embedded, externals, rerr := its.ExtractRulesReaderWith(safeio.DefaultBudget().XMLReader(f, r.Doc.URI), format.XMLCharsetReader(r.Doc))
 	if rerr != nil {
 		// The rules scan parses the whole document, so a malformed file fails
 		// here. That is the same well-formedness gate as the buffered path (the
@@ -295,7 +293,7 @@ func (r *Reader) readContentStreaming(ctx context.Context, ch chan<- model.PartR
 	resolver := its.NewResolver(itsRules)
 
 	// Pass 2: stream the extraction from doc.Reader through a bounded window.
-	cr := format.NewCaptureReader(bufio.NewReader(safeio.DefaultBudget().Reader(r.Doc.Reader)))
+	cr := format.NewCaptureReader(bufio.NewReader(safeio.DefaultBudget().XMLReader(r.Doc.Reader, r.Doc.URI)))
 	var contentRanges []skelContentRange
 	var attrRanges []skelAttrRange
 	_ = r.readContentCore(ctx, ch, nil, layer, &contentRanges, &attrRanges, resolver, cr)
@@ -353,7 +351,7 @@ func (r *Reader) loadExternalITSRules(refs []its.ExternalRef) *its.RuleSet {
 		if err != nil {
 			return
 		}
-		data, err := io.ReadAll(safeio.DefaultBudget().Reader(f))
+		data, err := io.ReadAll(safeio.DefaultBudget().XMLReader(f, href))
 		_ = f.Close()
 		if err != nil {
 			return

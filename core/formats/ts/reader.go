@@ -98,7 +98,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// across CLI/server/WASM — see core/safeio). A 64 KiB bufio window is
 	// ample to Peek the prologue (`<?xml?><!DOCTYPE TS><TS …>`) and the first
 	// line break without consuming the stream.
-	br := bufio.NewReaderSize(safeio.DefaultBudget().Reader(r.Doc.Reader), 1<<16)
+	br := bufio.NewReaderSize(safeio.DefaultBudget().XMLReader(r.Doc.Reader, r.Doc.URI), 1<<16)
 
 	// Streaming path: same-format skeleton round-trip with validation off.
 	// StreamingReader is declared so the file-runner concurrent-feeds and the

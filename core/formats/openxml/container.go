@@ -212,7 +212,7 @@ func parseContentTypes(zr *zip.Reader) ([]contentType, error) {
 		return nil, errors.New("missing [Content_Types].xml")
 	}
 
-	rc, err := safeio.DefaultZipLimits.OpenEntry(ctFile)
+	rc, err := safeio.DefaultZipLimits.OpenXML(ctFile)
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +304,7 @@ func partNameKey(name string) string {
 
 // parseRelationships parses a .rels XML file.
 func parseRelationships(f *zip.File, names partNames) ([]relationship, error) {
-	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
+	rc, err := safeio.DefaultZipLimits.OpenXML(f)
 	if err != nil {
 		return nil, err
 	}
@@ -797,7 +797,7 @@ func slideIsHidden(zr *zip.Reader, slide string) bool {
 	if f == nil {
 		return false
 	}
-	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
+	rc, err := safeio.DefaultZipLimits.OpenXML(f)
 	if err != nil {
 		return false
 	}
@@ -895,7 +895,7 @@ func parseSheetNames(zr *zip.Reader, info *containerInfo) (names map[string]stri
 	if f == nil {
 		return nil, nil
 	}
-	data, err := safeio.DefaultZipLimits.ReadEntry(f)
+	data, err := safeio.DefaultZipLimits.ReadXML(f)
 	if err != nil {
 		return nil, nil
 	}
@@ -985,7 +985,7 @@ func parseSharedStrings(zr *zip.Reader, part string) ([]string, error) {
 		return nil, nil // no shared strings is not an error
 	}
 
-	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
+	rc, err := safeio.DefaultZipLimits.OpenXML(f)
 	if err != nil {
 		return nil, err
 	}

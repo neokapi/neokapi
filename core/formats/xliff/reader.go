@@ -266,7 +266,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// unbounded/oversized stream fails with a typed error (identical limit
 	// across CLI/server/WASM, see core/safeio). The transcode below operates
 	// on these budget-bounded bytes, so it is bounded too.
-	raw, err := io.ReadAll(safeio.DefaultBudget().Reader(r.Doc.Reader))
+	raw, err := io.ReadAll(safeio.DefaultBudget().XMLReader(r.Doc.Reader, r.Doc.URI))
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("xliff: reading: %w", err)}
 		return

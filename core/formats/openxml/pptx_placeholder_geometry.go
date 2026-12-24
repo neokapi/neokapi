@@ -136,7 +136,7 @@ func readPlaceholderSet(zr *zip.Reader, part string) *placeholderSet {
 	if f == nil {
 		return nil
 	}
-	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
+	rc, err := safeio.DefaultZipLimits.OpenXML(f)
 	if err != nil {
 		return nil
 	}

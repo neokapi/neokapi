@@ -111,7 +111,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// unbounded/oversized stream fails with a typed error (identical limit
 	// across CLI/server/WASM; see core/safeio). Peek (non-consuming) resolves
 	// the BOM-detected encoding without reading the whole document.
-	br := bufio.NewReader(docBudget.Reader(r.Doc.Reader))
+	br := bufio.NewReader(docBudget.XMLReader(r.Doc.Reader, r.Doc.URI))
 	head, _ := br.Peek(3)
 	enc, _ := coreenc.Detect(head)
 
