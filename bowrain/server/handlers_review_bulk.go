@@ -297,6 +297,13 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				}
 			}
 
+			// A rejected translation waits for a new draft: approving it with
+			// the ones that pass would undo a reviewer's decision.
+			rejected, err := rejectedAwaitingDraft(ctx, s.ContentStore, pid, stream, blockIDs)
+			if err != nil {
+				return err
+			}
+
 			set := change.Set{}
 			pending := 0
 			for _, sb := range batch {
@@ -307,8 +314,8 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 					(scope.collection == nil || inCollection[sb.ItemName]) &&
 					(scope.contentKeys == nil || scope.contentKeys[sb.ContentHash])
 				for _, loc := range locales {
-					if !targetPendingReview(sb.Block, loc) {
-						continue // untranslated, or already approved: not a candidate
+					if !targetPendingReview(sb.Block, loc, rejected) {
+						continue // untranslated, or already decided: not a candidate
 					}
 					if !inScope || !inCoAuthoredScope(sb.Block, loc, coAuthored, wrote, credits, sodActor) {
 						pending++ // outside what the person reviewed: left for later

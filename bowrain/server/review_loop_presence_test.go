@@ -22,17 +22,17 @@ func TestTargetPendingReview_PlaceholderOnlyTargetIsPending(t *testing.T) {
 
 	b := model.NewRunsBlock("price", []model.Run{phRun})
 	b.SetTargetRuns("fr", []model.Run{phRun})
-	assert.True(t, targetPendingReview(b, "fr"),
+	assert.True(t, targetPendingReview(b, "fr", nil),
 		"a placeholder-only target is produced content and must reach the review queue")
 
 	// A reviewed target is not pending, placeholder-only or not.
 	b.SetEditionStatus(model.Variant("fr"), model.Status(model.TargetStatusEstablished))
-	assert.False(t, targetPendingReview(b, "fr"))
+	assert.False(t, targetPendingReview(b, "fr", nil))
 
 	// The boundary holds: no target, and a whitespace-only target, are not pending.
-	assert.False(t, targetPendingReview(&model.Block{ID: "x", Translatable: true}, "fr"))
+	assert.False(t, targetPendingReview(&model.Block{ID: "x", Translatable: true}, "fr", nil))
 	ws := &model.Block{ID: "w", Translatable: true}
 	ws.SetSourceText("Hello")
 	ws.SetTargetText("fr", "   ")
-	assert.False(t, targetPendingReview(ws, "fr"))
+	assert.False(t, targetPendingReview(ws, "fr", nil))
 }

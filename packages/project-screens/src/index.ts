@@ -81,6 +81,7 @@ export {
   type DecisionActsProps,
   type DecisionBarProps,
 } from "./DecisionBar";
+export type { Why } from "./AskWhy";
 export {
   QUEUE_KINDS,
   entryLine,

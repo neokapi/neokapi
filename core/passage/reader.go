@@ -253,7 +253,7 @@ func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit
 		Cell:   cellOf(b.Block),
 		Markup: MarkupOf(doc.Doc, model.RunsText(b.SourceRuns())),
 		Fixed:  !b.Translatable,
-		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status)},
+		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status), Access: b.SourceAccess},
 	}
 	if u.Source.Rev == "" {
 		u.Source.Rev = sourceRevision(b.Block, model.LocaleID(doc.Language))
@@ -262,11 +262,12 @@ func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit
 	if !edition.IsZero() {
 		e, _ := b.Edition(edition)
 		shown = e.Runs
-		t := Text{Rev: model.EditionRevision(b.Block, edition), Runs: held(e.Runs)}
+		t := Text{Rev: model.EditionRevision(b.Block, edition), Runs: held(e.Runs), Access: b.Access}
 		if len(e.Runs) > 0 {
 			t.Status = cmp.Or(b.Status, string(e.Status))
 			t.Stale = b.Stale
-			t.Waiting = t.Status != string(model.TargetStatusEstablished) && t.Status != change.StatusUntranslated
+			t.Rejected = b.Rejected
+			t.Waiting = t.Status != string(model.TargetStatusEstablished) && t.Status != change.StatusUntranslated && !b.AwaitsDraft
 		}
 		u.Edition = &t
 	}

@@ -60,6 +60,8 @@ export interface PlacedText {
   words?: CharSpan;
   status?: string;
   waiting: boolean;
+  /** A reviewer turned the wording down. */
+  rejected: boolean;
   stale: boolean;
 }
 
@@ -185,6 +187,7 @@ function placeText(of: {
     ...(words && words.end > words.start ? { words } : {}),
     ...(of.text.status ? { status: of.text.status } : {}),
     waiting: of.text.waiting ?? false,
+    rejected: of.text.rejected ?? false,
     stale: of.text.stale ?? false,
   };
 }

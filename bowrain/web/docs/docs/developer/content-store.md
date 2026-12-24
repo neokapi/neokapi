@@ -101,6 +101,7 @@ BeginBlockWrite(ctx context.Context, projectID, stream string) (BlockWrite, erro
 
 // BlockWrite
 Hold(ctx context.Context, itemName string, keys []string) ([]*StoredBlock, error)
+BlockAccess(ctx context.Context, blockID string) (string, error)
 Store(ctx context.Context, blocks []*StoredBlock) error
 Commit() error
 Rollback() error
@@ -108,7 +109,9 @@ Rollback() error
 
 `keys` identifies blocks by their durable key, their name or their row id. A
 `BlockWrite` is one transaction under the stream's shared write lock. `Hold`
-reads an item's blocks and locks their rows until the write ends. `Store`
+reads an item's blocks and locks their rows until the write ends. `BlockAccess`
+reads the access state of a held block, so a write can keep to the state it was
+permitted at. `Store`
 writes the changed blocks back to those rows with their history and change-log
 entries, and deletes the row of each translation the change removed, recording
 the removal as `target_removed`. The change service holds every item a change

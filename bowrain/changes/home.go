@@ -66,6 +66,10 @@ type Home struct {
 	// beyond its content (BlockMeta): nil permits the write, an error leaves
 	// the block out (CommitDrafts).
 	PermitMeta func(doc, block string, m BlockMeta) *change.Error
+	// Access names, by row id, blocks whose write was permitted at one access
+	// state (open, restricted or published). A held row in another state
+	// refuses the write to its block with ErrAccessMoved.
+	Access map[string]string
 	// Answers, when set, is the conflict the change set settles. Its write
 	// lands with the answer or not at all, and one whose answer does not hold
 	// fails with the store's reason (store.WithConflictAnswer).
@@ -157,6 +161,31 @@ func (h *Home) discard(w *streamWrite, cause error) error {
 		h.w = nil
 	}
 	return w.bw.Rollback()
+}
+
+// ErrAccessMoved refuses the write to a block whose access state is not the one
+// the write was permitted at (Home.Access).
+var ErrAccessMoved = &change.Error{Code: change.CodeStale,
+	Message: "who may edit this text changed after the draft was asked for, so nothing was written; ask for it again"}
+
+// accessStands compares the access state of each held row that Home.Access
+// names with the one its write was permitted at. A state that cannot be read
+// fails the write.
+func (h *Home) accessStands(ctx context.Context, bw store.BlockWrite, held []*venue.StoredBlock) error {
+	for _, sb := range held {
+		want, named := h.Access[sb.Block.ID]
+		if !named {
+			continue
+		}
+		now, err := bw.BlockAccess(ctx, sb.Block.ID)
+		if err != nil {
+			return err
+		}
+		if now != want {
+			return ErrAccessMoved
+		}
+	}
+	return nil
 }
 
 var _ change.Home = (*Home)(nil)
@@ -392,6 +421,10 @@ func (st *staged) Lock(ctx context.Context, _ string) error {
 		_ = st.s.h.discard(w, err)
 		return err
 	}
+	if err := st.s.h.accessStands(ctx, w.bw, held); err != nil {
+		_ = st.s.h.discard(w, err)
+		return err
+	}
 	st.s.prepare(held)
 	st.held = held
 	w.members = append(w.members, st)
@@ -479,6 +512,7 @@ func (h *Home) WriteMeta(ctx context.Context, drafts []Draft) ([]Refusal, error)
 	var (
 		changed []*venue.StoredBlock
 		moved   []Refusal
+		refused = map[string]bool{}
 	)
 	for _, item := range slices.Sorted(maps.Keys(byItem)) {
 		ds := byItem[item]
@@ -492,12 +526,22 @@ func (h *Home) WriteMeta(ctx context.Context, drafts []Draft) ([]Refusal, error)
 		}
 		byID := make(map[string]*venue.StoredBlock, len(held))
 		for _, sb := range held {
+			if err := h.accessStands(ctx, bw, []*venue.StoredBlock{sb}); errors.Is(err, ErrAccessMoved) {
+				moved = append(moved, Refusal{Doc: item, Block: sb.Block.ID, Error: ErrAccessMoved})
+				refused[sb.Block.ID] = true
+				continue
+			} else if err != nil {
+				return nil, err
+			}
 			if sb.Block.SourceLocale == "" {
 				sb.Block.SourceLocale = h.SourceLocale
 			}
 			byID[sb.Block.ID] = sb
 		}
 		for _, d := range ds {
+			if refused[d.Before.ID()] {
+				continue
+			}
 			sb := byID[d.Before.ID()]
 			m := d.Before.Meta(d.After)
 			if sb == nil || !stands(sb.Block, d.After, d.Before.editionsNamed(d.After, m)) {

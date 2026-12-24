@@ -212,7 +212,7 @@ func frPendingCount(t *testing.T, s *Server, projID string) int {
 	require.NoError(t, err)
 	n := 0
 	for _, sb := range blocks {
-		if targetPendingReview(sb.Block, "fr") {
+		if targetPendingReview(sb.Block, "fr", nil) {
 			n++
 		}
 	}

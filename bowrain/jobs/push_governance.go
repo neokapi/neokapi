@@ -578,7 +578,7 @@ func (g *pushGovernor) judge(
 	}
 	g.indexPushedSources(staged)
 	approvesSource := g.approvesAnySource(staged)
-	if !carriesVerdict(staged, decisions) && !g.withdrawsAny(staged, decisions) && !approvesSource {
+	if !carriesVerdict(staged, decisions) && !rejectsAny(decisions) && !g.withdrawsAny(staged, decisions) && !approvesSource {
 		return nil // nothing to judge; no gate
 	}
 	if g.viaToken {
@@ -590,7 +590,7 @@ func (g *pushGovernor) judge(
 		return nil
 	}
 	if g.authority == nil {
-		return errors.New("this deployment cannot resolve review permissions, so a push carrying approvals or withdrawing an approved translation is refused")
+		return errors.New("this deployment cannot resolve review permissions, so a push carrying approvals or rejections, or withdrawing an approved translation, is refused")
 	}
 
 	locales := verdictVariants(staged, decisions)
@@ -899,6 +899,17 @@ func withdrawsInRecord(held, d venue.UnitDecision) bool {
 		d.Basis != "" && d.Basis == held.Basis
 }
 
+// liftsRejection reports whether the record d would replace the rejection the
+// ledger holds of the same wording, so that the translation counts as
+// undecided or approved again. A record of another wording, or of the same one
+// for another source, is a new translation, which the rejection does not judge.
+func liftsRejection(held, d venue.UnitDecision) bool {
+	if held.ReviewState != venue.ReviewStateRejected || d.ReviewState == venue.ReviewStateRejected {
+		return false
+	}
+	return held.Revision == "" || d.Revision == "" || platstore.SameWording(held, d)
+}
+
 // withdrawsHeldTarget is withdrawsInRecord against the row the venue holds
 // rather than its ledger record: the row's rung and translation revision, and
 // the source revision stored with it.
@@ -914,7 +925,7 @@ func withdrawsHeldTarget(held heldTranslation, priorSource string, d venue.UnitD
 }
 
 // withdrawsAny reports whether anything in this push takes back an established
-// unit, by the rows the venue holds and by the decisions its ledger holds on the
+// unit or a rejection, by the rows the venue holds and by the decisions its ledger holds on the
 // units the push names. A unit can have a decision and no row, because its block
 // was removed or never stored. It decides whether the gate opens for a push that
 // carries no verdict; the transition then judges each record against the ledger
@@ -941,7 +952,8 @@ func (g *pushGovernor) withdrawsAny(staged []stagedGroup, decisions []venue.Unit
 		if d.CarriesVerdict() {
 			continue
 		}
-		if held, ok := g.ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]; ok && withdrawsInRecord(held, d) {
+		if held, ok := g.ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]; ok &&
+			(withdrawsInRecord(held, d) || liftsRejection(held, d)) {
 			return true
 		}
 		blockID := g.unitID[unitRef{item: d.ItemName, unit: d.Unit}]
@@ -1266,6 +1278,10 @@ func refusedRung(runs []model.Run, prior model.TargetStatus) model.TargetStatus 
 // withdrawal. One the gate refuses is dropped, so the ledger's record stands,
 // and that record goes into the report for the producer to hold too.
 //
+// A rejection ends the wait for a reviewer, as an approval does, so a new one
+// takes the review permission for the language. One the gate refuses is kept as
+// a basis too, at draft, and the translation waits for a reviewer.
+//
 // A rejection of a translation the venue has since replaced judges nothing the
 // venue holds, so it is dropped before anything else is asked, and the report
 // carries the ledger's record back (see dropStaleRejections).
@@ -1315,7 +1331,17 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 				g.noteAccepted(blockID, d.ItemName, d.Unit, locale,
 					model.TargetStatusEstablished, model.TargetStatus(d.Status))
 			}
-			out = append(out, d) // a basis, not a verdict
+			if inLedger && liftsRejection(prior, d) && !g.reviews(decisionLocale(d)) {
+				g.refuseWithdrawal(d.ItemName, d.Unit, d.Variant,
+					refusalLocale(decisionLocale(d), d.Variant), venue.RefusedRejectionWithdrawal)
+				g.attachHeld(d.ItemName, d.Unit, d.Variant, prior)
+				continue
+			}
+			if d.ReviewState == venue.ReviewStateRejected && !(inLedger && sameVerdict(prior, d)) && !g.reviews(decisionLocale(d)) {
+				out = g.refuseRejection(out, prior, inLedger, d)
+				continue
+			}
+			out = append(out, d) // a basis, or a rejection by a reviewer
 			continue
 		}
 		// named is the record as the ledger keeps it; the gate judges d as
@@ -1362,7 +1388,7 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 				first = g.refuseApproval(refusedApproval{at: ref, revision: revision, rejects: d.ReviewState == venue.ReviewStateRejected},
 					refusalLocale(locale, d.Variant), reason)
 			}
-			if inLedger && prior.CarriesVerdict() {
+			if inLedger && (prior.CarriesVerdict() || liftsRejection(prior, named)) {
 				// The venue holds a verdict of its own here. Writing the basis
 				// would erase it, which is how a refusal turns into the very
 				// override it exists to prevent. The venue's record stands, and
@@ -1399,6 +1425,28 @@ func (g *pushGovernor) vetDecisions(held []venue.UnitDecision, decisions []venue
 		out = append(out, named)
 	}
 	return out
+}
+
+// refuseRejection refuses the rejection d by somebody who may not review its
+// language. The translation is stored as undecided, at draft where the push
+// put it. A decision the venue holds stands, and goes back to the producer.
+func (g *pushGovernor) refuseRejection(out []venue.UnitDecision, prior venue.UnitDecision, inLedger bool, d venue.UnitDecision) []venue.UnitDecision {
+	ref := unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}
+	locale := refusalLocale(decisionLocale(d), d.Variant)
+	idx := -1
+	if g.viaToken {
+		g.refuseForToken(ref, locale, venue.VerdictDemotion)
+	} else {
+		g.counts[refusalRef{locale: locale, kind: venue.VerdictDemotion, reason: venue.RefusedRejection}]++
+		idx = g.noteUnit(d.ItemName, d.Unit, d.Variant, venue.RefusedRejection)
+	}
+	if inLedger && (prior.ReviewState != "" || prior.CarriesVerdict()) {
+		if idx >= 0 {
+			g.units[idx].Held = &prior
+		}
+		return out
+	}
+	return append(out, d.AsBasis(model.TargetStatusDraft))
 }
 
 // attributeRejections attributes each rejection to the authenticated pusher,
@@ -1749,6 +1797,13 @@ func carriesVerdict(staged []stagedGroup, decisions []venue.UnitDecision) bool {
 		}
 	}
 	return false
+}
+
+// rejectsAny reports whether a push carries a rejection.
+func rejectsAny(decisions []venue.UnitDecision) bool {
+	return slices.ContainsFunc(decisions, func(d venue.UnitDecision) bool {
+		return d.ReviewState == venue.ReviewStateRejected
+	})
 }
 
 // verdictVariants is every language, and every tone or channel variant, that a

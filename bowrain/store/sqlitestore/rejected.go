@@ -1,0 +1,89 @@
+package sqlitestore
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/tool"
+)
+
+// The SQLite twins of the Postgres store's rules for a rejected translation
+// (bowrain/store/rejected.go).
+
+// rejectionHeld is the SQL twin of platstore.RejectionTally.Holds.
+var rejectionHeld = `(d.rejection_basis <> '' AND d.rejection_basis = b.source_revision
+	AND d.rejection_count >= ` + strconv.Itoa(tool.MaxRejections) + `)`
+
+// owesDraft says the decision row d rejected a translation of block b that
+// nothing has replaced.
+var owesDraft = `(d.review_state = 'rejected' AND NOT ` + draftCurrent + ` AND NOT ` + rejectionHeld + `)`
+
+// rejectedRefs lists the block and the language of each rejected translation
+// that waits for a new draft, binding the project and the stream.
+var rejectedRefs = `SELECT b.id, d.variant FROM unit_decisions d
+	JOIN blocks b ON b.project_id = d.project_id AND b.stream = d.stream
+		AND b.item_id = d.item_id AND b.source_id = d.unit
+	WHERE d.project_id = ? AND d.stream = ? AND ` + owesDraft
+
+// RejectedAwaitingDraft implements platstore.RejectionLedger.
+func (s *SQLiteStore) RejectedAwaitingDraft(ctx context.Context, projectID, stream string, blockIDs []string) (map[platstore.TargetRef]bool, error) {
+	rows, err := s.db.QueryContext(ctx, rejectedRefs, projectID, storeutil.DefaultStream(stream))
+	if err != nil {
+		return nil, fmt.Errorf("read the rejected translations: %w", err)
+	}
+	defer rows.Close()
+	wanted := make(map[string]bool, len(blockIDs))
+	for _, id := range blockIDs {
+		wanted[id] = true
+	}
+	out := map[platstore.TargetRef]bool{}
+	for rows.Next() {
+		var ref platstore.TargetRef
+		if err := rows.Scan(&ref.BlockID, &ref.Locale); err != nil {
+			return nil, fmt.Errorf("scan a rejected translation: %w", err)
+		}
+		if blockIDs == nil || wanted[ref.BlockID] {
+			out[ref] = true
+		}
+	}
+	return out, rows.Err()
+}
+
+// markWritten stamps the draft mark of each translation of the block that a
+// write changed with the source the block holds now, as the Postgres store
+// does. old holds the translations stored before the write.
+func markWritten(ctx context.Context, tx *sql.Tx, projectID, stream, blockID string, old map[model.EditionKey]model.Edition, b *model.Block) error {
+	src := b.EditionKeyOf(model.EditionKey{})
+	var changed []string
+	for key, e := range b.EachEdition {
+		if key != src && model.RunsRevision(key.Canonical(), e.Runs) != model.RunsRevision(key.Canonical(), old[key].Runs) {
+			changed = append(changed, bstore.VariantKeyText(key))
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	args := []any{time.Now().UTC().Format(time.RFC3339), projectID, stream, blockID, projectID, stream}
+	for _, v := range changed {
+		args = append(args, v)
+	}
+	//nolint:gosec // placeholder list, not data: every value binds in args
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE unit_decisions AS d SET draft_basis = b.source_revision, updated_at = ?
+		 FROM blocks b
+		 WHERE b.project_id = ? AND b.stream = ? AND b.id = ?
+			AND d.project_id = ? AND d.stream = ? AND d.item_id = b.item_id AND d.unit = b.source_id
+			AND d.draft_basis <> b.source_revision
+			AND d.variant IN (?`+strings.Repeat(",?", len(changed)-1)+`)`, args...); err != nil {
+		return fmt.Errorf("mark the translations of block %s written: %w", blockID, err)
+	}
+	return nil
+}

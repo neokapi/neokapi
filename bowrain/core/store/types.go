@@ -1199,9 +1199,18 @@ type BlockAccessStore interface {
 	// GetBlockAccess returns a block's access state and owner; a missing
 	// block reports open/empty.
 	GetBlockAccess(ctx context.Context, projectID, stream, blockID string) (access, ownerID string, err error)
+	// LimitedBlocks reads the access state and owner of those of blockIDs that
+	// are not open, by id.
+	LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]BlockAccess, error)
 	// SetBlockAccess updates a block's access state and (when non-empty) its
 	// owner.
 	SetBlockAccess(ctx context.Context, projectID, stream, blockID, access, ownerID string) error
+}
+
+// BlockAccess is a block's access state and the member who owns it, if any.
+type BlockAccess struct {
+	State   string
+	OwnerID string
 }
 
 // TargetRef names one block's target in one locale.

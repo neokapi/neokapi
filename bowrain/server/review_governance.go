@@ -460,15 +460,16 @@ func unitDecisionFor(sb *venue.StoredBlock, locale string, status model.TargetSt
 	}
 }
 
-// reviewGateFor names the permission a review call needs. Approving is the
-// review permission; withdrawing an approval or rejecting is the translate
-// permission that edits the target, so a translator can take back their own
-// work without holding review.
-func reviewGateFor(approving bool) platauth.Permission {
-	if approving {
-		return platauth.PermReview
+// reviewGateFor names the permission a review call needs before its blocks are
+// read. An approval and a rejection end the wait for a reviewer, so both take
+// the review permission. A withdrawal takes translate, and for each block
+// whose reviewer's decision it would take back, review as well
+// (streamPolicy.withdraw).
+func reviewGateFor(outcome change.Outcome) platauth.Permission {
+	if outcome == change.OutcomeWithdraw {
+		return platauth.PermTranslate
 	}
-	return platauth.PermTranslate
+	return platauth.PermReview
 }
 
 // emitReviewDecisionAudit records one review decision in the audit log: who

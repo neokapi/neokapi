@@ -75,6 +75,15 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     return plan;
   }
 
+  // A set of changes was applied: the only word of what a run wrote, such as
+  // the new draft of a rejected translation. A run applies one set after
+  // another, so the project is read again once they pause.
+  if (t === "content.changed") {
+    immediate(["activities", ws], ["auditlog", ws]);
+    debounced(projectKey, dashboardKey);
+    return plan;
+  }
+
   // Project lifecycle, collection, extraction, quality gate, version, and any
   // other generic change → project list + the project itself.
   if (
@@ -142,10 +151,12 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   // A view of a stream opening or ending (convergence.stream.changed) is one
   // event per view, so the stream's state, its runs and the loop rollup are
   // read at once. Debounced, a view shorter than the debounce would never be
-  // seen running: the read would come after it ended.
+  // seen running: the read would come after it ended. A run that repeats a
+  // rejected wording writes no text and hands the translation back to the
+  // reviewers, so the project is read again too.
   if (t === "convergence.stream.changed") {
     immediate(id ? ["convergenceRuns", ws, id] : ["convergenceRuns", ws], ["loopRollup", ws]);
-    debounced(dashboardKey);
+    debounced(projectKey, dashboardKey);
     return plan;
   }
 

@@ -41,6 +41,7 @@ func writeSourceAsTarget(ctx context.Context, deps *WorkerDeps, job *Translation
 	}
 	producer := changes.NewProducer(deps.ContentStore, proj, stream, nil, deps.publishChange)
 	producer.Read(blocks)
+	holdRedraftAccess(producer, job)
 	written := make([]*model.Block, 0, len(blocks))
 	for _, sb := range blocks {
 		b := sb.Block
@@ -55,6 +56,9 @@ func writeSourceAsTarget(ctx context.Context, deps *WorkerDeps, job *Translation
 	landed, err := producer.Commit(ctx, copySourceToolName, written)
 	if err != nil {
 		return fmt.Errorf("store the source as the target of blocks with nothing to translate: %w", err)
+	}
+	if producer.AccessMoved() {
+		return errRedraftAccess
 	}
 	emitLog(deps, job.StepID, "info",
 		fmt.Sprintf("%d block(s) hold no text to translate, so their source is kept as their translation.", len(landed)),

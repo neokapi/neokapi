@@ -57,9 +57,10 @@ type streamDecisions struct {
 	// a corpus files one record for the pass.
 	quiet bool
 
-	// approved are the languages a decision established a translation in,
-	// which the review loop continues from once the change set has landed.
-	approved map[model.LocaleID]bool
+	// reviewed are the languages in which a decision ended a translation's
+	// wait for review, by an approval or a rejection, so the review loop
+	// knows where to look for the last one.
+	reviewed map[model.LocaleID]bool
 	// applied counts the decisions that moved a translation.
 	applied int
 	// heldForSecondReviewer are the approvals of the sender's own
@@ -122,65 +123,60 @@ func (d *streamDecisions) Prepare(ctx context.Context, _ change.Actor, op change
 		return &change.Error{Code: change.CodeNotFound, Field: "at/block",
 			Message: fmt.Sprintf("%s holds no block keyed %q", target.Doc.Doc, target.Ref.Block)}
 	}
+	if body.Outcome != change.OutcomeEstablish {
+		return nil // the policy asked what a rejection and a withdrawal take
+	}
 	locale := string(target.Ref.Edition.Locale)
 	current, held := row.Block.TargetEdition(target.Ref.Edition.Locale)
 	currentStatus := model.TargetStatus(current.Status)
-	switch body.Outcome {
-	case change.OutcomeEstablish:
-		if strings.TrimSpace(target.Text) == "" {
-			return &change.Error{Code: change.CodeUnsupported, Capability: "decide.establish",
-				Message: fmt.Sprintf("block %s has no %s translation to approve: translate it first", target.Ref.Block, locale)}
+	if strings.TrimSpace(target.Text) == "" {
+		return &change.Error{Code: change.CodeUnsupported, Capability: "decide.establish",
+			Message: fmt.Sprintf("block %s has no %s translation to approve: translate it first", target.Ref.Block, locale)}
+	}
+	// The row is the translation before the change set lands, and
+	// target.Rev the one the decision binds to once it has. When they
+	// differ, the change set writes the wording it establishes, and the
+	// sender is its author: the edit drops an established translation to
+	// translated, and the decision is a fresh approval of the sender's
+	// own work.
+	edited := !held || model.RunsRevision(target.Ref.Edition, current.Runs) != target.Rev
+	if !edited && currentStatus.Rank() >= model.TargetStatusEstablished.Rank() {
+		return nil
+	}
+	sod := d.sod
+	if sod == nil {
+		var err error
+		sod, err = d.s.newReviewSoD(ctx, d.c, d.proj.ID, d.stream, []string{row.Block.ID}, []string{locale})
+		if err != nil {
+			return d.gateUnread(ctx, row.Block.ID, err)
 		}
-		// The row is the translation before the change set lands, and
-		// target.Rev the one the decision binds to once it has. When they
-		// differ, the change set writes the wording it establishes, and the
-		// sender is its author: the edit drops an established translation to
-		// translated, and the decision is a fresh approval of the sender's
-		// own work.
-		edited := !held || model.RunsRevision(target.Ref.Edition, current.Runs) != target.Rev
-		if !edited && currentStatus.Rank() >= model.TargetStatusEstablished.Rank() {
+	}
+	vet := sod.vet
+	if edited {
+		vet = sod.vetOwn
+	}
+	if err := vet(row.Block.ID, locale); err != nil {
+		if fault, ok := errors.AsType[reviewFault](err); ok && !edited && fault.msg == selfReviewNotice {
+			if d.selfReviews == nil {
+				d.selfReviews = map[[2]string]selfReview{}
+			}
+			d.selfReviews[heldKey(row.Block.ID, locale)] = selfReview{text: model.RunsText(current.Runs), mode: sod.mode()}
 			return nil
 		}
-		sod := d.sod
-		if sod == nil {
-			var err error
-			sod, err = d.s.newReviewSoD(ctx, d.c, d.proj.ID, d.stream, []string{row.Block.ID}, []string{locale})
-			if err != nil {
-				return d.gateUnread(ctx, row.Block.ID, err)
+		if fault, ok := errors.AsType[reviewFault](err); ok && edited && fault.msg == sodRefusal {
+			if d.heldForSecondReviewer == nil {
+				d.heldForSecondReviewer = map[[2]string]error{}
 			}
+			d.heldForSecondReviewer[heldKey(row.Block.ID, locale)] = err
+			return nil
 		}
-		vet := sod.vet
-		if edited {
-			vet = sod.vetOwn
+		return decisionRefusal(err)
+	}
+	if !edited && sod.selfDecided(row.Block.ID, locale) {
+		if d.selfDecided == nil {
+			d.selfDecided = map[[2]string]platauth.SoDMode{}
 		}
-		if err := vet(row.Block.ID, locale); err != nil {
-			if fault, ok := errors.AsType[reviewFault](err); ok && !edited && fault.msg == selfReviewNotice {
-				if d.selfReviews == nil {
-					d.selfReviews = map[[2]string]selfReview{}
-				}
-				d.selfReviews[heldKey(row.Block.ID, locale)] = selfReview{text: model.RunsText(current.Runs), mode: sod.mode()}
-				return nil
-			}
-			if fault, ok := errors.AsType[reviewFault](err); ok && edited && fault.msg == sodRefusal {
-				if d.heldForSecondReviewer == nil {
-					d.heldForSecondReviewer = map[[2]string]error{}
-				}
-				d.heldForSecondReviewer[heldKey(row.Block.ID, locale)] = err
-				return nil
-			}
-			return decisionRefusal(err)
-		}
-		if !edited && sod.selfDecided(row.Block.ID, locale) {
-			if d.selfDecided == nil {
-				d.selfDecided = map[[2]string]platauth.SoDMode{}
-			}
-			d.selfDecided[heldKey(row.Block.ID, locale)] = sod.mode()
-		}
-	default:
-		if held && currentStatus == model.TargetStatusEstablished && !allowsLanguage(d.c, platauth.PermReview, locale) {
-			return &change.Error{Code: change.CodeNotPermitted,
-				Message: "moving an approved translation takes the review permission for " + locale}
-		}
+		d.selfDecided[heldKey(row.Block.ID, locale)] = sod.mode()
 	}
 	return nil
 }
@@ -230,9 +226,13 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 	out, err := d.s.applyBlockReview(ctx, d.c, blockReviewInput{
 		ProjectID: d.proj.ID, Stream: d.stream, BlockID: row.Block.ID, Read: row, Request: req,
 		DemoteTo: demoteTo, PromoteTo: model.TargetStatusEstablished,
-		// Both were asked when the decision was prepared.
-		Elevate: func() error { return nil },
-		Ledger:  d.ledger,
+		MayUndo: func(standing string) error {
+			if allowsLanguage(d.c, platauth.PermReview, locale) {
+				return nil
+			}
+			return reviewFault{http.StatusForbidden, takingBackRefusal(standing, locale)}
+		},
+		Ledger: d.ledger,
 		// A decision that moves a rung records itself on the block write.
 		Audit: func(from, to model.TargetStatus) (auditEvent, bool) {
 			if d.quiet {
@@ -253,7 +253,14 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 		d.s.emitReviewDecisionAudit(d.c, d.proj.ID, d.stream, row.Block.ID, locale, out.From, out.Status, req.Reviewed, req.Note, req.Reasons)
 	}
 	d.applied++
-	if body.Outcome == change.OutcomeReject && (out.Changed || out.Recorded) && d.s.convergence != nil {
+	rejection := body.Outcome == change.OutcomeReject
+	if out.Approval || rejection {
+		if d.reviewed == nil {
+			d.reviewed = map[model.LocaleID]bool{}
+		}
+		d.reviewed[target.Ref.Edition.Locale] = true
+	}
+	if rejection && d.s.convergence != nil {
 		// A rejected target owes a draft. The mark starts no run: the
 		// stream's next run, or the one that follows the review, drafts it.
 		d.s.convergence.markWork(context.WithoutCancel(ctx), d.proj.ID, d.stream,
@@ -268,12 +275,6 @@ func (d *streamDecisions) Apply(ctx context.Context, actor change.Actor, set *ch
 	}
 	if mode, self := d.selfDecided[heldKey(row.Block.ID, locale)]; self && out.Approval && !d.quiet {
 		d.s.emitTranslationSelfReview(d.c, d.proj, row.Block.ID, locale, mode, true)
-	}
-	if out.Approval {
-		if d.approved == nil {
-			d.approved = map[model.LocaleID]bool{}
-		}
-		d.approved[target.Ref.Edition.Locale] = true
 	}
 	return change.OpApplied, nil
 }

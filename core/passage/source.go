@@ -62,6 +62,13 @@ type Block struct {
 	Status string
 	// Stale reports that the edition was made from a source that has changed.
 	Stale bool
+	// Rejected reports that a reviewer rejected the wording of the edition,
+	// and AwaitsDraft that a new draft of it is due, so that no reviewer has
+	// anything to decide.
+	Rejected, AwaitsDraft bool
+	// Access and SourceAccess limit who may change the edition asked for and
+	// the document's own, where the source holds a text back.
+	Access, SourceAccess *Access
 }
 
 // Marker gathers marks. It is asked about the blocks of one answer at a time,

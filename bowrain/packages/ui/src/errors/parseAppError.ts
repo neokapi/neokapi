@@ -249,10 +249,14 @@ const STATUS_PHRASES: Record<number, () => Phrase> = {
  * contract test holds each entry against the Go source.
  */
 export const PERMISSION_REFUSALS: readonly string[] = [
+  "drafting a published text again takes ",
+  "drafting a restricted text again takes the review permission for ",
   "insufficient permissions",
   "insufficient project permissions",
   "insufficient workspace permissions",
-  "moving an approved translation takes the review permission for ",
+  "re-drafting an approved translation takes the review permission for ",
+  "taking back a rejection takes the review permission for ",
+  "taking back an approval takes the review permission for ",
   "you may not ",
   "no access to language: ",
   "no review permission for ",

@@ -3450,4 +3450,49 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     115,
+		Description: "rejections by a reviewer, the draft mark of a rejected translation somebody has written since, and blocks by item and unit",
+		SQL: `
+			-- A rejection takes a translation out of the review queue, so it
+			-- takes the review permission. by_reviewer says that a verdict
+			-- was given under that rule. Before this version the translate
+			-- permission was enough and no record says which the person held,
+			-- so no stored row is marked: a translation rejected earlier
+			-- waits for review as it did. A server of the previous release
+			-- leaves the column out, and what it writes is not marked either.
+			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS by_reviewer BOOLEAN NOT NULL DEFAULT FALSE;
+
+			-- The review queue looks up the block of every rejected
+			-- translation, by item and unit. On the item alone it read every
+			-- block of the document for each of them. The index serves the
+			-- lookups of idx_blocks_item_id too, so it replaces that one.
+			CREATE INDEX IF NOT EXISTS idx_blocks_item_unit ON blocks(project_id, stream, item_id, source_id);
+			DROP INDEX IF EXISTS idx_blocks_item_id;
+
+			-- A rejected translation waits for a new draft until its row
+			-- carries a draft mark for the source its block holds. A write
+			-- of the translation sets the mark; before this version only a
+			-- run's write did, so a translation a person wrote after its
+			-- rejection has none and would count as rejected still. The
+			-- history says which those are: a change of the translation
+			-- recorded after the decision. The two times can come from two
+			-- clocks. A translation marked by mistake waits for a reviewer
+			-- all the same, and only is not drafted again by a run.
+			--
+			-- The rejected rows are few and have an index of their own
+			-- (version 102). No row is removed, and a server of the previous
+			-- release reads a mark as it always has.
+			UPDATE unit_decisions d SET draft_basis = b.source_revision
+			FROM blocks b
+			WHERE d.review_state = 'rejected' AND d.draft_basis = ''
+				AND b.project_id = d.project_id AND b.stream = d.stream
+				AND b.item_id = d.item_id AND b.source_id = d.unit AND b.source_revision <> ''
+				AND EXISTS (SELECT 1 FROM block_history h
+					WHERE h.project_id = b.project_id AND h.stream = b.stream
+						AND h.block_id = b.id AND h.locale = d.variant
+						AND h.change_type IN ('target_added', 'target_modified')
+						AND h.created_at > d.updated_at);
+		`,
+	},
 }

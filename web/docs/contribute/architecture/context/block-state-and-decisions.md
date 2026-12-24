@@ -186,8 +186,9 @@ the run brings the project up to date.
 **A rejection is work regardless of the basis.** A reviewer who rejects a
 translation of the current source changes neither half of the pairing. kapi
 therefore reads the verdict beside the basis: a rejected block needs one draft
-after the rejection. If a pass reproduces the rejected wording, the block
-stays held and is not delivered.
+after the rejection. Until then it is work for the run and not for a reviewer. If
+a pass reproduces the rejected wording, the block stays held and is not
+delivered, and it waits for a reviewer again.
 
 **Only an approval updates the basis.** An approval records the source the
 reviewer saw and the governing fingerprint in force, so the block is current
