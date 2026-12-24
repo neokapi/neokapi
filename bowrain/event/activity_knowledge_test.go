@@ -31,34 +31,32 @@ func knowledgeEvent(t platev.EventType, data map[string]string) platev.Event {
 	}
 }
 
-func TestActivityRecorder_KnowledgeEventsFileUnderTheSlug(t *testing.T) {
-	// The feed lists by slug, so an event carrying both must file under the
-	// slug or the row exists and no feed can ever show it.
+func TestActivityRecorder_FilesUnderTheIDOfTheWorkspace(t *testing.T) {
 	a := mapEvent(knowledgeEvent(knowledge.EventChangeSetSubmitted, map[string]string{
 		"changeset_id": "cs-1",
 	}))
 	require.NotNil(t, a)
-	assert.Equal(t, "acme", a.WorkspaceID)
+	assert.Equal(t, "9f1c0b3e-0000-4000-8000-000000000001", a.WorkspaceID)
 }
 
-func TestActivityRecorder_WorkspaceKeyFallbacks(t *testing.T) {
-	t.Run("the event's own field when no slug is carried", func(t *testing.T) {
+func TestActivityRecorder_WorkspaceFallbacks(t *testing.T) {
+	t.Run("the event's own field", func(t *testing.T) {
 		a := mapEvent(platev.Event{
 			Type:        platev.EventSyncCompleted,
-			WorkspaceID: "acme",
+			WorkspaceID: "ws-1",
 			Data:        map[string]string{},
 		})
 		require.NotNil(t, a)
-		assert.Equal(t, "acme", a.WorkspaceID)
+		assert.Equal(t, "ws-1", a.WorkspaceID)
 	})
 
-	t.Run("the data key when neither is set", func(t *testing.T) {
+	t.Run("the id in its data when that is empty", func(t *testing.T) {
 		a := mapEvent(platev.Event{
 			Type: platev.EventSyncCompleted,
-			Data: map[string]string{"workspace_id": "acme"},
+			Data: map[string]string{"workspace_id": "ws-1"},
 		})
 		require.NotNil(t, a)
-		assert.Equal(t, "acme", a.WorkspaceID)
+		assert.Equal(t, "ws-1", a.WorkspaceID)
 	})
 }
 
@@ -196,7 +194,7 @@ func TestActivityRecorder_MapsKnowledgeEvents(t *testing.T) {
 			assert.Equal(t, tt.wantEntity, a.EntityType)
 			assert.Equal(t, tt.wantID, a.EntityID)
 			assert.Equal(t, tt.wantStream, a.Stream)
-			assert.Equal(t, "acme", a.WorkspaceID)
+			assert.Equal(t, "9f1c0b3e-0000-4000-8000-000000000001", a.WorkspaceID)
 			assert.NotEmpty(t, a.Summary)
 			if tt.wantIn != "" {
 				assert.Contains(t, a.Summary, tt.wantIn)

@@ -19,7 +19,7 @@ func TestOverlayEvents_FileNoFeedEntryAndNoNotification(t *testing.T) {
 	recorder := NewActivityRecorder(store, bus)
 
 	event := func(stream string, overlay bool) platev.Event {
-		data := map[string]string{"workspace_slug": "ws-1", "stream": stream, "parent": "main"}
+		data := map[string]string{"workspace_id": "ws-1", "stream": stream, "parent": "main"}
 		if overlay {
 			data[platev.DataStreamKind] = platev.StreamKindOverlay
 		}

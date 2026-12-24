@@ -10,6 +10,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
@@ -45,15 +46,6 @@ func TestRecordTerms_ASlugThatSpellsAnotherWorkspacesIDReachesOnlyItsOwn(t *test
 		require.NoError(t, err)
 	}
 
-	resolved, err := termslog.ResolveWorkspace(ctx, as, "ws-b")
-	require.NoError(t, err)
-	assert.Equal(t, "ws-a", resolved, "the slug names the workspace that owns it")
-	resolved, err = termslog.ResolveWorkspace(ctx, as, "bee")
-	require.NoError(t, err)
-	assert.Equal(t, "ws-b", resolved)
-	_, err = termslog.ResolveWorkspace(ctx, as, "ws-a")
-	require.Error(t, err, "an id is no key for a workspace that has a slug")
-
 	for _, wsID := range []string{"ws-a", "ws-b"} {
 		got, err := cs.LedgerReadsOn(db).WorkspaceProjects(ctx, wsID)
 		require.NoError(t, err)
@@ -61,17 +53,15 @@ func TestRecordTerms_ASlugThatSpellsAnotherWorkspacesIDReachesOnlyItsOwn(t *test
 		assert.Equal(t, projects[got[0].ID].ws, wsID)
 	}
 
-	write := func(key, conceptID string) {
+	write := func(wsID, conceptID string) {
 		t.Helper()
-		wsID, err := termslog.ResolveWorkspace(ctx, as, key)
-		require.NoError(t, err)
-		opened, err := sqlterms.NewPostgresStoreFromDB(db, key)
+		opened, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, wsID))
 		require.NoError(t, err)
 		tb := opened.WithRecorder(&termslog.Log{WorkspaceID: wsID, Content: cs, Principals: principalsFor(rolePermissions, workspacePermissions)})
 		require.NoError(t, tb.AddConcept(ctx, concept(conceptID, conceptID)))
 	}
-	write("ws-b", "c-of-a")
-	write("bee", "c-of-b")
+	write("ws-a", "c-of-a")
+	write("ws-b", "c-of-b")
 
 	assert.Equal(t, map[string]string{"c-of-a": "c-of-a"}, folded(t, cs, "p-a", keyA))
 	assert.Equal(t, map[string]string{"c-of-b": "c-of-b"}, folded(t, cs, "p-b", keyB))

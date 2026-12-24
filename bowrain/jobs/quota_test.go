@@ -23,14 +23,13 @@ func TestRunnerUsageRecord_Fields(t *testing.T) {
 
 func TestAIUsageRecord_IncludesWorkspaceID(t *testing.T) {
 	rec := AIUsageRecord{
-		WorkspaceSlug: "my-ws",
-		WorkspaceID:   "ws-uuid-123",
-		ProjectID:     "proj-1",
-		Model:         "claude-sonnet",
-		Operation:     "translate",
-		PromptTokens:  100,
-		OutputTokens:  50,
-		TotalTokens:   150,
+		WorkspaceID:  "ws-uuid-123",
+		ProjectID:    "proj-1",
+		Model:        "claude-sonnet",
+		Operation:    "translate",
+		PromptTokens: 100,
+		OutputTokens: 50,
+		TotalTokens:  150,
 	}
 	assert.Equal(t, "ws-uuid-123", rec.WorkspaceID)
 	assert.Equal(t, "translate", rec.Operation)

@@ -27,29 +27,11 @@ type AuthService struct {
 	// tracker captures workspace/member/project lifecycle analytics events.
 	// Optional; nil disables capture (see Services.SetEventTracker).
 	tracker EventTracker
-
-	// filed finds the addresses that stored rows name. Optional.
-	filed AddressesWithRows
 }
-
-// AddressesWithRows returns those of the slugs that stored rows name.
-type AddressesWithRows func(ctx context.Context, slugs []string) (map[string]bool, error)
 
 // NewAuthService creates a new AuthService.
 func NewAuthService(store auth.AuthStore, jwtSecret string) *AuthService {
 	return &AuthService{store: store, jwtSecret: jwtSecret}
-}
-
-// SetAddressesWithRows gives the service the look-up of the addresses in use. A
-// new workspace gets none of them.
-func (s *AuthService) SetAddressesWithRows(filed AddressesWithRows) { s.filed = filed }
-
-// withRows is the look-up of SetAddressesWithRows, and finds none without it.
-func (s *AuthService) withRows(ctx context.Context, slugs ...string) (map[string]bool, error) {
-	if s.filed == nil {
-		return nil, nil
-	}
-	return s.filed(ctx, slugs)
 }
 
 // AcceptedInvite is what a redeemed invite joined: the workspace, and the role
@@ -164,12 +146,8 @@ func (s *AuthService) FindAvailableSlug(ctx context.Context, base string) (strin
 	if err != nil {
 		return "", err
 	}
-	filed, err := s.withRows(ctx, candidates...)
-	if err != nil {
-		return "", err
-	}
 	for _, c := range candidates {
-		if !taken[c] && !filed[c] && platauth.ValidateWorkspaceSlug(c) == nil {
+		if !taken[c] && platauth.ValidateWorkspaceSlug(c) == nil {
 			return c, nil
 		}
 	}
@@ -196,13 +174,6 @@ func (s *AuthService) IsSlugAvailable(ctx context.Context, slug string) (bool, s
 	if _, _, reserved, err := s.store.IsSlugReserved(ctx, slug); err != nil {
 		return false, "", fmt.Errorf("check reserved: %w", err)
 	} else if reserved {
-		return false, "reserved", nil
-	}
-	filed, err := s.withRows(ctx, slug)
-	if err != nil {
-		return false, "", err
-	}
-	if filed[slug] {
 		return false, "reserved", nil
 	}
 	return true, "", nil
@@ -275,6 +246,16 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, disp
 	return w, first, nil
 }
 
+// ChangeAddress gives a workspace another address (slug) and keeps the one it
+// had reserved for it. A slug it cannot have is a refusal
+// (auth.AddressTaken when it is another's).
+func (s *AuthService) ChangeAddress(ctx context.Context, workspaceID, slug string) error {
+	if err := platauth.ValidateWorkspaceSlug(slug); err != nil {
+		return refusal.From(err)
+	}
+	return s.store.ChangeAddress(ctx, workspaceID, slug, time.Now().UTC().Add(auth.SlugReservationWindow))
+}
+
 // checkNewSlug returns a refusal when no new workspace can have slug.
 func (s *AuthService) checkNewSlug(ctx context.Context, slug string) error {
 	if err := platauth.ValidateWorkspaceSlug(slug); err != nil {
@@ -314,11 +295,7 @@ func (s *AuthService) isSlugTaken(ctx context.Context, slug string) (bool, error
 	if err != nil {
 		return false, fmt.Errorf("check reserved: %w", err)
 	}
-	if reserved {
-		return true, nil
-	}
-	filed, err := s.withRows(ctx, slug)
-	return filed[slug], err
+	return reserved, nil
 }
 
 // findPersonalWorkspace returns the user's personal workspace if any.

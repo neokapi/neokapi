@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,6 +15,8 @@ func newTestDigestStore(t *testing.T) *DigestStore {
 	db := pgtest.NewTestDB(t)
 	_, err := NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
+	storekeytest.Workspace(t, db, "ws-1", "acme")
+	storekeytest.Workspace(t, db, "ws-2", "globex")
 	return NewDigestStore(db.DB)
 }
 

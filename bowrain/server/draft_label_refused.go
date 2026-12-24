@@ -77,11 +77,10 @@ func (s *Server) notifyDraftLabelRefused(ctx context.Context, ev platev.Event) {
 			"project", ev.ProjectID, "error", err)
 		return
 	}
-	slug := ev.Data["workspace_slug"]
 	var to []string
 	for _, id := range s.projectManagers(ctx, proj) {
-		if s.PreferenceStore != nil && slug != "" {
-			pref, err := s.PreferenceStore.Get(ctx, id, slug, bstore.CategoryProject)
+		if s.PreferenceStore != nil && proj.WorkspaceID != "" {
+			pref, err := s.PreferenceStore.Get(ctx, id, proj.WorkspaceID, bstore.CategoryProject)
 			if err == nil && pref != nil && !pref.Web {
 				continue
 			}

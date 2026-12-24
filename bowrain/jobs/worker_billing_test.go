@@ -7,6 +7,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/meteredai"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
@@ -98,6 +99,7 @@ func TestWorkerBilling_PlatformDeducts(t *testing.T) {
 		wsID   = "ws-platform"
 		wsSlug = "acme"
 	)
+	storekeytest.Workspace(t, f.db, wsID, wsSlug)
 	require.NoError(t, f.billing.GrantCredits(ctx, wsID, 1_000_000, billing.SourcePlan))
 
 	f.runJob(t, &TranslationJob{
@@ -116,7 +118,7 @@ func TestWorkerBilling_PlatformDeducts(t *testing.T) {
 	require.NoError(t, err)
 	assert.Less(t, remaining, int64(1_000_000), "platform run must deduct credits")
 
-	usage, err := f.quota.GetUsageSummary(ctx, wsSlug)
+	usage, err := f.quota.GetUsageSummary(ctx, wsID)
 	require.NoError(t, err)
 	assert.Positive(t, usage.UsedTokens, "platform run must record ai_usage (abuse cap)")
 }
@@ -135,6 +137,7 @@ func TestWorkerBilling_PlatformDeductsThroughReload(t *testing.T) {
 		wsID   = "ws-reload"
 		wsSlug = "gamma"
 	)
+	storekeytest.Workspace(t, f.db, wsID, wsSlug)
 	require.NoError(t, f.billing.GrantCredits(ctx, wsID, 1_000_000, billing.SourcePlan))
 
 	job := &TranslationJob{
@@ -174,6 +177,7 @@ func TestWorkerBilling_BYORecordsButDoesNotDeduct(t *testing.T) {
 		wsID   = "ws-byo"
 		wsSlug = "beta"
 	)
+	storekeytest.Workspace(t, f.db, wsID, wsSlug)
 	require.NoError(t, f.billing.GrantCredits(ctx, wsID, 1_000_000, billing.SourcePlan))
 
 	f.runJob(t, &TranslationJob{
@@ -192,7 +196,7 @@ func TestWorkerBilling_BYORecordsButDoesNotDeduct(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(1_000_000), remaining, "BYO run must not burn credits")
 
-	usage, err := f.quota.GetUsageSummary(ctx, wsSlug)
+	usage, err := f.quota.GetUsageSummary(ctx, wsID)
 	require.NoError(t, err)
 	assert.Positive(t, usage.UsedTokens, "BYO run must still record ai_usage (abuse cap)")
 }

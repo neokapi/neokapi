@@ -65,7 +65,7 @@ func TestCreateTranslationJob_JudgesTheJobsProject(t *testing.T) {
 	}
 	queued := func(t *testing.T) int {
 		t.Helper()
-		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, nil, 100)
+		jobs, err := srv.JobStore.ListJobs(ctx, wsID, nil, 100)
 		require.NoError(t, err)
 		return len(jobs)
 	}
@@ -111,7 +111,7 @@ func TestJob_JudgesTheJobsProject(t *testing.T) {
 
 	route := func(project string) string {
 		job := &jobs.TranslationJob{
-			ID: id.New(), WorkspaceSlug: wsSlug, ProjectID: project, ItemName: "en.json",
+			ID: id.New(), WorkspaceID: wsID, WorkspaceSlug: wsSlug, ProjectID: project, ItemName: "en.json",
 			TargetLocale: "fr", Status: jobs.StatusQueued,
 		}
 		require.NoError(t, srv.JobStore.CreateJob(ctx, job))
@@ -177,7 +177,7 @@ func TestCreateProjectTranslationJob_NeedsTheTranslatePermission(t *testing.T) {
 	}
 	queued := func(t *testing.T) int {
 		t.Helper()
-		jobs, err := srv.JobStore.ListJobs(ctx, wsSlug, nil, 100)
+		jobs, err := srv.JobStore.ListJobs(ctx, wsID, nil, 100)
 		require.NoError(t, err)
 		return len(jobs)
 	}

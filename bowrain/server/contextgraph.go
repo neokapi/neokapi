@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 
@@ -69,13 +70,12 @@ func (s *Server) rebuildContextGraph(g *platgraph.SQLGraphStore, ev platev.Event
 	// The workspace's vocabulary just changed, so this is when slug
 	// fragmentation is visible. It proposes; it never resolves.
 	s.raiseChannelAliasProposals(ctx, proj, stream)
-	s.materializeContextGraph(ctx, g, proj, stream, ev.Data["workspace_slug"])
+	s.materializeContextGraph(ctx, g, proj, stream)
 }
 
 // materializeContextGraph rebuilds one project stream's subgraph against the
-// workspace's terms as they stand now. slug may be empty; it is then resolved
-// from the project's workspace.
-func (s *Server) materializeContextGraph(ctx context.Context, g *platgraph.SQLGraphStore, proj *platstore.Project, stream, slug string) {
+// workspace's terms as they stand now.
+func (s *Server) materializeContextGraph(ctx context.Context, g *platgraph.SQLGraphStore, proj *platstore.Project, stream string) {
 	in := platgraph.ProjectSubgraph{
 		Content:     s.ContentStore,
 		WorkspaceID: proj.WorkspaceID,
@@ -83,17 +83,15 @@ func (s *Server) materializeContextGraph(ctx context.Context, g *platgraph.SQLGr
 		ProjectName: proj.Name,
 		Stream:      stream,
 	}
-	// The workspace's terminology is keyed by slug. Without it the pass still
-	// writes membership, coordinates and blessings. It then has no vocabulary
-	// to attach occurrences to, which is the wrong graph rather than a smaller
-	// one, so the slug is resolved from the project when the event does not
-	// carry it (a connector ingest publishes no workspace).
-	if slug := s.workspaceSlug(ctx, slug, proj.WorkspaceID); slug != "" && s.wsStores != nil {
-		if tb, terr := s.wsStores.getProjectTerms(ctx, slug, proj.ID); terr == nil {
+	// Without the workspace's terms the pass still writes membership,
+	// coordinates and blessings. It then has no vocabulary to attach
+	// occurrences to, which is the wrong graph rather than a smaller one.
+	if proj.WorkspaceID != "" && s.wsStores != nil {
+		if tb, terr := s.projectTermsByID(ctx, proj.WorkspaceID, proj.ID); terr == nil {
 			in.Terms = tb
 		} else {
 			slog.Warn("context graph: no terminology for the workspace",
-				"workspace", slug, "project", proj.ID, "error", terr)
+				"workspace", proj.WorkspaceID, "project", proj.ID, "error", terr)
 		}
 	}
 
@@ -107,20 +105,10 @@ func (s *Server) materializeContextGraph(ctx context.Context, g *platgraph.SQLGr
 		"project", proj.ID, "stream", in.Stream, "edges", edges)
 }
 
-// workspaceSlug resolves the slug the workspace's terminology is keyed by:
-// the one the event carries, else the one the project's workspace holds.
+// workspaceSlug is the address the workspace with the id has now. When it cannot
+// be read, it is the one the event carries, which may be an earlier one.
 func (s *Server) workspaceSlug(ctx context.Context, fromEvent, workspaceID string) string {
-	if fromEvent != "" {
-		return fromEvent
-	}
-	if s.AuthStore == nil || workspaceID == "" {
-		return ""
-	}
-	ws, err := s.AuthStore.GetWorkspace(ctx, workspaceID)
-	if err != nil || ws == nil {
-		return ""
-	}
-	return ws.Slug
+	return cmp.Or(s.workspaceSlugOf(ctx, workspaceID), fromEvent)
 }
 
 // pushedStream resolves the stream a push landed on: the one the event names,

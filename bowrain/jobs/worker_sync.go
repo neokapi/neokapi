@@ -350,11 +350,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	var seedMemory memory.Store
 	var sourceLocale model.LocaleID
 	if deps.MemoryResolver != nil {
-		slug := manifest.WorkspaceSlug
-		if slug == "" {
-			slug = "_anon"
-		}
-		if tm, terr := deps.MemoryResolver.GetMemory(slug); terr == nil {
+		if tm, terr := deps.MemoryResolver.GetMemory(workspaceID); terr == nil {
 			seedMemory = tm
 		}
 		sourceLocale = projectRow.DefaultSourceLanguage
@@ -529,7 +525,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 				return fmt.Errorf("context ledger: %w", aerr)
 			}
 		}
-		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, projectID, stream, pushTerms{
+		termsResult, aerr = applyPushTerms(ctx, st, workspaceID, projectID, stream, pushTerms{
 			Edits: termsEdits, Author: cmp.Or(manifest.TermsAuthor, manifest.ActorID), OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
 			Carried: stored.Carried, Release: release,
 		})
@@ -542,7 +538,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		// The terms operations the ledger carried reach the workspace's terms
 		// through the review gate, on the same transaction.
 		if !ledger.empty() {
-			if err := materializePushedTerms(ctx, st, manifest.WorkspaceSlug, workspaceID); err != nil {
+			if err := materializePushedTerms(ctx, st, workspaceID); err != nil {
 				return fmt.Errorf("terms: %w", err)
 			}
 		}

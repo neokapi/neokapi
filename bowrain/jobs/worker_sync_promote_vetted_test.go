@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
 	"github.com/neokapi/neokapi/bowrain/review"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -38,7 +39,7 @@ func TestPushPromotesOnlyTheApprovalsTheGateAccepted(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			deps := newTestWorkerDeps(t)
 			deps.ReviewAuthority = tt.auth
-			tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), fmt.Sprintf("ws-vetted-%d", i))
+			tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, fmt.Sprintf("ws-vetted-%d", i)))
 			require.NoError(t, err)
 			deps.MemoryResolver = MemoryResolverFunc(func(string) (fwmemory.Store, error) { return tm, nil })
 			pid := fmt.Sprintf("gov-vetted-%d", i)
@@ -82,7 +83,7 @@ func newVettedFixture(t *testing.T, name string) vettedFixture {
 	t.Helper()
 	deps := newTestWorkerDeps(t)
 	deps.ReviewAuthority = pushAuthority{review: map[string]bool{"fr": true}}
-	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-"+name)
+	tm, err := bmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-"+name))
 	require.NoError(t, err)
 	deps.MemoryResolver = MemoryResolverFunc(func(string) (fwmemory.Store, error) { return tm, nil })
 	pid := "gov-" + name

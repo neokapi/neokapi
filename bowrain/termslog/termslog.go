@@ -31,14 +31,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log/slog"
 	"maps"
 	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
-	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -320,28 +318,4 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 func revision(op, scope string) string {
 	sum := sha256.Sum256([]byte(partjoin.NUL(op, scope)))
 	return hex.EncodeToString(sum[:12])
-}
-
-// Workspaces finds a workspace by its slug or by its id.
-type Workspaces interface {
-	GetWorkspaceBySlug(ctx context.Context, slug string) (*platauth.Workspace, error)
-	GetWorkspace(ctx context.Context, id string) (*platauth.Workspace, error)
-}
-
-// ResolveWorkspace returns the id of the one workspace whose terms store is
-// keyed by key. The server keys a workspace's terms by its slug, and by its id
-// only for a workspace that has no slug. The slug is looked up first, so a
-// slug that spells another workspace's id names the workspace that owns the
-// slug; an id is accepted only when that workspace has no slug of its own.
-func ResolveWorkspace(ctx context.Context, ws Workspaces, key string) (string, error) {
-	if key == "" {
-		return "", errors.New("termslog: no workspace named")
-	}
-	if w, err := ws.GetWorkspaceBySlug(ctx, key); err == nil && w != nil {
-		return w.ID, nil
-	}
-	if w, err := ws.GetWorkspace(ctx, key); err == nil && w != nil && w.Slug == "" {
-		return w.ID, nil
-	}
-	return "", fmt.Errorf("termslog: no workspace keys its terms by %q", key)
 }

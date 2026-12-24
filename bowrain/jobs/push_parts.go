@@ -293,8 +293,8 @@ type pushTerms struct {
 
 // applyPushTerms applies the terminology edits on the transition's terms and
 // knowledge stores.
-func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, projectID, stream string, t pushTerms) (*termspush.Result, error) {
-	if t.Release != nil && (st.Terms == nil || st.Knowledge == nil || slug == "") {
+func applyPushTerms(ctx context.Context, st PushStores, workspaceID, projectID, stream string, t pushTerms) (*termspush.Result, error) {
+	if t.Release != nil && (st.Terms == nil || st.Knowledge == nil || workspaceID == "") {
 		// No change-set can be proposed here: what waits is reviewed on the
 		// project's suggestions instead.
 		t.Release = nil
@@ -305,10 +305,10 @@ func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, proje
 	if st.Terms == nil {
 		return nil, errors.New("this worker cannot apply terminology edits in a push's transaction")
 	}
-	if slug == "" {
+	if workspaceID == "" {
 		return nil, errors.New("terminology edits need the project to be in a workspace")
 	}
-	tb, err := st.Terms(ctx, slug, workspaceID)
+	tb, err := st.Terms(ctx, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("open the workspace's terms store: %w", err)
 	}
@@ -330,11 +330,11 @@ func applyPushTerms(ctx context.Context, st PushStores, slug, workspaceID, proje
 // materializePushedTerms brings the workspace's terms rows to what its
 // projects' logs fold to, after a push stored ledger segments that may carry
 // terms operations. A deployment whose terms are not recorded does nothing.
-func materializePushedTerms(ctx context.Context, st PushStores, slug, workspaceID string) error {
-	if st.Terms == nil || slug == "" || workspaceID == "" {
+func materializePushedTerms(ctx context.Context, st PushStores, workspaceID string) error {
+	if st.Terms == nil || workspaceID == "" {
 		return nil
 	}
-	tb, err := st.Terms(ctx, slug, workspaceID)
+	tb, err := st.Terms(ctx, workspaceID)
 	if err != nil {
 		return fmt.Errorf("open the workspace's terms store: %w", err)
 	}

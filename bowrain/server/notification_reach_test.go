@@ -48,7 +48,7 @@ func TestNotifyActionWithoutAUserTellsTheProjectsMembers(t *testing.T) {
 	require.NoError(t, h.cs.CreateProject(t.Context(), h.project()))
 	bus := event.NewChannelEventBus()
 	t.Cleanup(bus.Close)
-	h.srv.NotificationDispatcher = event.NewNotificationDispatcher(bus, bstore.NewNotificationStore(h.cs.DB()), nil, h.srv.resolveNotificationTargets)
+	h.srv.NotificationDispatcher = event.NewNotificationDispatcher(bus, h.told, nil, h.srv.resolveNotificationTargets)
 	t.Cleanup(h.srv.NotificationDispatcher.Close)
 	ev := platev.Event{ID: "e1", Type: platev.EventQualityGateFail, ProjectID: srcProject, Data: map[string]string{"stream": "main"}}
 
@@ -76,7 +76,7 @@ func TestNotifyActionWithoutAUserTellsTheProjectsMembers(t *testing.T) {
 // notifications, whoever of them made it.
 func TestChangeSetDecisionReadsTheReviewRequests(t *testing.T) {
 	h := newSrcSummonsHarness(t)
-	store := bstore.NewNotificationStore(h.cs.DB())
+	store := h.told
 	h.srv.NotificationStore = store
 	for _, n := range []*bstore.Notification{
 		{UserID: "owner", Type: bstore.NotificationReviewAssigned, Title: "Review A", GroupKey: changeSetGroupKey("cs1")},

@@ -3,6 +3,7 @@ package memory
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	fw "github.com/neokapi/neokapi/memory"
@@ -15,7 +16,7 @@ import (
 // translation in memory" and re-translates, discarding an approved target.
 func TestLoadEntriesByIDs_VariantsQueryFailureSurfaces(t *testing.T) {
 	db := pgtest.NewTestDB(t)
-	tm, err := NewPostgresStoreFromDB(db, "ws-fault")
+	tm, err := NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws-fault"))
 	require.NoError(t, err)
 	ctx := t.Context()
 
@@ -46,7 +47,7 @@ func TestLoadEntriesByIDs_VariantsQueryFailureSurfaces(t *testing.T) {
 
 func TestImportSessionInvalidProperties(t *testing.T) {
 	db := pgtest.NewTestDB(t)
-	store, err := NewPostgresStoreFromDB(db, "workspace")
+	store, err := NewPostgresStoreFromDB(db, storekeytest.Key(t, "workspace"))
 	require.NoError(t, err)
 	ctx := t.Context()
 	session := fw.ImportSession{ID: "s1", FileKey: "file.tmx", FileHash: "hash"}

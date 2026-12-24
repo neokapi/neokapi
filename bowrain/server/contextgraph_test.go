@@ -29,14 +29,14 @@ func TestPushedStream(t *testing.T) {
 	}
 }
 
-// A connector ingest publishes no workspace, and a graph written without the
-// workspace's vocabulary is the wrong graph rather than a smaller one — so the
-// slug is resolved from the project instead.
-func TestWorkspaceSlugFallsBackToTheProjectsWorkspace(t *testing.T) {
+// The address is the one the workspace has now. An event can carry an earlier
+// one, which serves only when the workspace cannot be read.
+func TestWorkspaceSlugIsTheOneTheWorkspaceHasNow(t *testing.T) {
 	srv, _ := newTestServer(t)
 	ctx := t.Context()
 
-	assert.Equal(t, "carried", srv.workspaceSlug(ctx, "carried", "test-ws"))
+	assert.Equal(t, "test", srv.workspaceSlug(ctx, "carried", "test-ws"))
+	assert.Equal(t, "carried", srv.workspaceSlug(ctx, "carried", "no-such-workspace"))
 	assert.Equal(t, "test", srv.workspaceSlug(ctx, "", "test-ws"))
 	assert.Empty(t, srv.workspaceSlug(ctx, "", ""))
 	assert.Empty(t, srv.workspaceSlug(ctx, "", "no-such-workspace"))

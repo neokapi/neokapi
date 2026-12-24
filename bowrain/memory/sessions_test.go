@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	pgmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
@@ -19,7 +20,7 @@ func TestImportSessionFailures(t *testing.T) {
 		checkImportSessionFailures(t, store)
 	})
 	t.Run("PostgreSQL", func(t *testing.T) {
-		store, err := pgmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "workspace")
+		store, err := pgmemory.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "workspace"))
 		require.NoError(t, err)
 		checkImportSessionFailures(t, store)
 	})

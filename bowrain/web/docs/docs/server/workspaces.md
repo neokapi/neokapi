@@ -88,6 +88,8 @@ which no digest is sent.
 
 **General** shows the workspace's name, slug and description, and your role. An owner or admin can change the name and the description.
 
+Your personal workspace has your handle as its slug. To change it, open your user settings and click **Change handle**. The workspace keeps everything it has, and links to the old address stop working. The old handle stays reserved for you for 30 days.
+
 <ThemedImage
   alt="Workspace settings with name, slug, description and your role"
   sources={{

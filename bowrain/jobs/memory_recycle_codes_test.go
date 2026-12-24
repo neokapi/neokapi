@@ -5,6 +5,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	fw "github.com/neokapi/neokapi/memory"
@@ -111,8 +112,9 @@ func TestRecycleOnlyJobKeepsTheLinksOfItsProject(t *testing.T) {
 	f := newBillingWorkerFixture(t)
 	ctx := t.Context()
 	const wsSlug, other = "two-projects", "proj-2"
-	f.deps.MemoryResolver = MemoryResolverFunc(func(slug string) (fw.Store, error) {
-		return sqlmemory.NewPostgresStoreFromDB(f.db, slug)
+	storekeytest.Workspace(t, f.db, "ws-1", wsSlug)
+	f.deps.MemoryResolver = MemoryResolverFunc(func(workspaceID string) (fw.Store, error) {
+		return sqlmemory.NewPostgresStoreFromDB(f.db, storekeytest.Of(t, f.db, workspaceID))
 	})
 	require.NoError(t, f.deps.ContentStore.CreateProject(ctx, &store.Project{
 		ID: other, Name: "Other", DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"},
@@ -134,7 +136,7 @@ func TestRecycleOnlyJobKeepsTheLinksOfItsProject(t *testing.T) {
 	page(other, oldAddress, linkRuns("Lire ", "le guide", oldAddress))
 	page(f.projectID, newAddress, nil)
 
-	tm, err := f.deps.MemoryResolver.GetMemory(wsSlug)
+	tm, err := f.deps.MemoryResolver.GetMemory("ws-1")
 	require.NoError(t, err)
 	approved := stored(other)
 	promoted, _ := PromoteDecisionsToMemory(ctx, f.deps.ContentStore, tm.(PromotionMemory), other, "main", "en", []venue.UnitDecision{{
@@ -145,7 +147,7 @@ func TestRecycleOnlyJobKeepsTheLinksOfItsProject(t *testing.T) {
 	require.Equal(t, 1, promoted)
 
 	job := &TranslationJob{
-		ID: "job-links", WorkspaceSlug: wsSlug, ProjectID: f.projectID, ItemName: "page.md",
+		ID: "job-links", WorkspaceSlug: wsSlug, WorkspaceID: "ws-1", ProjectID: f.projectID, ItemName: "page.md",
 		TargetLocale: "fr", Status: StatusQueued, RecycleOnly: true,
 	}
 	require.NoError(t, f.deps.JobStore.CreateJob(ctx, job))

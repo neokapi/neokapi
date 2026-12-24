@@ -46,12 +46,12 @@ type PushStores struct {
 	Content store.PushApplier
 	// Voice holds the workspace's voice profiles the context reconcile writes.
 	Voice coreprofile.Store
-	// Terms opens a workspace's terms store on the transaction, by slug, with
-	// its writes recorded in the logs of the projects of the workspace whose
-	// id is workspaceID, which the caller read from the project's own row. Nil
-	// when the deployment cannot put terms in the transaction, in which case
-	// a push carrying terminology edits is refused.
-	Terms func(ctx context.Context, workspaceSlug, workspaceID string) (terms.Store, error)
+	// Terms opens the terms store of the workspace with the id, which the
+	// caller read from the project's own row, on the transaction. Its writes
+	// are recorded in the logs of the workspace's projects. Nil when the
+	// deployment cannot put terms in the transaction, in which case a push
+	// carrying terminology edits is refused.
+	Terms func(ctx context.Context, workspaceID string) (terms.Store, error)
 	// Knowledge records the change-set a push proposes. Nil like Terms.
 	Knowledge knowledge.Store
 	// VoiceLog is the voice read model of a workspace, over the logs on the
@@ -1219,15 +1219,14 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		// quota on work that cost nobody anything.
 		if deps.QuotaStore != nil && resolved.Metered() {
 			if err := deps.QuotaStore.RecordUsage(ctx, AIUsageRecord{
-				WorkspaceSlug: job.WorkspaceSlug,
-				WorkspaceID:   job.WorkspaceID,
-				ProjectID:     job.ProjectID,
-				JobID:         job.ID,
-				Model:         job.Model,
-				Operation:     "translate",
-				PromptTokens:  chunkInput,
-				OutputTokens:  chunkOutput,
-				TotalTokens:   chunkTokens,
+				WorkspaceID:  job.WorkspaceID,
+				ProjectID:    job.ProjectID,
+				JobID:        job.ID,
+				Model:        job.Model,
+				Operation:    "translate",
+				PromptTokens: chunkInput,
+				OutputTokens: chunkOutput,
+				TotalTokens:  chunkTokens,
 			}); err != nil {
 				observe.MeteringDiscarded(ctx, observe.MeterAITokens, float64(chunkTokens), err,
 					"operation", "translate", "job_id", job.ID,
@@ -1810,7 +1809,7 @@ func overUsageLimit(ctx context.Context, deps *WorkerDeps, job *TranslationJob) 
 	if deps.QuotaStore == nil || !jobProviderMetered(ctx, deps, job) {
 		return false
 	}
-	remaining, err := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceSlug)
+	remaining, err := deps.QuotaStore.CheckQuota(ctx, job.WorkspaceID)
 	if err != nil {
 		slog.WarnContext(ctx, "quota check failed", "workspace", job.WorkspaceSlug, "error", err)
 		return false

@@ -15,6 +15,7 @@ import (
 
 	pgmemory "github.com/neokapi/neokapi/bowrain/memory"
 	storage "github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,7 +32,7 @@ func openTestPostgresMemory(t *testing.T) *pgmemory.PostgresStore {
 		t.Skipf("PostgreSQL not available: %v", err)
 	}
 	wsID := fmt.Sprintf("test-%s-%d", t.Name(), time.Now().UnixNano())
-	tm, err := pgmemory.NewPostgresStoreFromDB(db, wsID)
+	tm, err := pgmemory.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsID))
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, _ = db.Exec("DELETE FROM tm_entries WHERE workspace_id = $1", wsID)

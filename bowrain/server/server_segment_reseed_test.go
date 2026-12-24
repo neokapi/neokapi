@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/model"
@@ -42,7 +43,7 @@ func TestServerSegment_ALegacyUnmarkedSegmentsRowIsDroppedAndAPersonsStays(t *te
 	// A row the terms store held, written directly, and the segment that
 	// recorded it, stored the way the server stored its own before the mark:
 	// under its writer name, with no pusher.
-	rows, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), "test")
+	rows, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), storekeytest.Key(t, "test"))
 	require.NoError(t, err)
 	legacy := termtypes.Concept{ID: "c-legacy", Terms: []termtypes.Term{{Text: "legacy", Locale: "en", Status: model.TermApproved}}}
 	require.NoError(t, rows.AddConcept(ctx, legacy))
@@ -103,7 +104,7 @@ func TestServerSegment_AMarkedSeedIsNoSystemWriteAndItsRowIsDropped(t *testing.T
 	co.push(t, hs.URL, p.ID, owner)
 	require.NoError(t, s.materializeProjectTerms(ctx, p.ID))
 
-	rows, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), "test")
+	rows, err := sqlterms.NewPostgresStoreFromDB(cs.DB(), storekeytest.Key(t, "test"))
 	require.NoError(t, err)
 	seeded := termtypes.Concept{ID: "c-seeded", Terms: []termtypes.Term{{Text: "seeded", Locale: "en", Status: model.TermApproved}}}
 	require.NoError(t, rows.AddConcept(ctx, seeded))

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	fw "github.com/neokapi/neokapi/memory"
@@ -18,7 +19,7 @@ import (
 // background after the store opens. Opening does not wait for it.
 func TestCosmeticKeyBackfill(t *testing.T) {
 	db := pgtest.NewTestDB(t)
-	tm, err := NewPostgresStoreFromDB(db, "ws-backfill")
+	tm, err := NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws-backfill"))
 	require.NoError(t, err)
 	<-tm.cosmeticFilled
 	for i, text := range []string{"Get started.", "Save {{name}}"} {
@@ -39,7 +40,7 @@ func TestCosmeticKeyBackfill(t *testing.T) {
 	beforeCosmeticBackfill.Store(&hold)
 	t.Cleanup(func() { beforeCosmeticBackfill.Store(nil) })
 
-	reopened, err := NewPostgresStoreFromDB(db, "ws-backfill")
+	reopened, err := NewPostgresStoreFromDB(db, storekeytest.Key(t, "ws-backfill"))
 	require.NoError(t, err, "the store opens while the backfill is held")
 	keys := func() []sql.NullString {
 		rows, err := db.QueryContext(t.Context(),
@@ -69,7 +70,7 @@ func TestCosmeticKeyBackfill(t *testing.T) {
 // match and leaves a near miss, and it finds the cosmetic match among more
 // trigram-similar near misses than a fuzzy candidate query returns.
 func TestReuseLookupAnswersFromCosmeticKey(t *testing.T) {
-	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-reuse")
+	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-reuse"))
 	require.NoError(t, err)
 	ctx := t.Context()
 	add := func(id, en, nb string) {

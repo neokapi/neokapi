@@ -7,7 +7,8 @@
 // a reader who is outside the app.
 //
 // Stored notifications and sent emails keep the address they were written
-// with. A page that moves also needs a redirect from its old address in the
+// with. When a workspace changes its own, a notification gets the new one as it
+// is read (At). A page that moves also needs a redirect from its old address in the
 // app's route table, with a row in routes/index.test.ts.
 package applink
 
@@ -28,6 +29,16 @@ func Workspace(ws string) string {
 		return ""
 	}
 	return "/" + url.PathEscape(ws)
+}
+
+// At is the page of link in the workspace with the slug ws. link is one of this
+// package's links to a page of a workspace, written under another address.
+func At(ws, link string) string {
+	rest := strings.TrimPrefix(link, "/")
+	if i := strings.IndexAny(rest, "/?"); i >= 0 {
+		return Workspace(ws) + rest[i:]
+	}
+	return Workspace(ws)
 }
 
 // Join is where a person accepts an invite.

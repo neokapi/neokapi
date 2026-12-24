@@ -67,7 +67,8 @@ func newRecheckHarness(t *testing.T) (*Server, string, string) {
 		Services:            service.NewServices(cs, reg, formatReg, toolReg),
 		wsStores:            newWorkspaceStores(),
 	}
-	// In-memory workspace terms (no PgDB wired on wsStores), shared per slug.
+	s.wsStores.workspaceAt = s.workspaceAt
+	// In-memory workspace terms (no PgDB wired on wsStores), one per workspace.
 	s.wsStores.termsFactory = func() terms.Store {
 		return &testTermStore{terms.NewInMemoryStore()}
 	}

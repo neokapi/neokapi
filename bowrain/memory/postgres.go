@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/core/model"
 	fw "github.com/neokapi/neokapi/memory"
 )
@@ -36,17 +37,17 @@ var _ fw.VersionReader = (*PostgresStore)(nil)
 // NewPostgresStoreFromDB creates a PostgresStore using an existing shared PgDB
 // connection. workspaceID scopes all entries to a specific workspace. The
 // schema migration runs under storage.DefaultMigrationTimeout.
-func NewPostgresStoreFromDB(db *storage.PgDB, workspaceID string) (*PostgresStore, error) {
-	return NewPostgresStoreFromDBContext(context.Background(), db, workspaceID)
+func NewPostgresStoreFromDB(db *storage.PgDB, key storekey.Key) (*PostgresStore, error) {
+	return NewPostgresStoreFromDBContext(context.Background(), db, key)
 }
 
 // NewPostgresStoreFromDBContext is NewPostgresStoreFromDB with the schema
 // migration bounded by the caller's context.
-func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, workspaceID string) (*PostgresStore, error) {
+func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, key storekey.Key) (*PostgresStore, error) {
 	if err := MigratePostgres(ctx, db); err != nil {
 		return nil, err
 	}
-	tm := &PostgresStore{db: db, workspaceID: workspaceID}
+	tm := &PostgresStore{db: db, workspaceID: key.String()}
 	tm.startCosmeticBackfill(ctx)
 	return tm, nil
 }

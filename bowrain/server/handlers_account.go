@@ -110,7 +110,7 @@ func (s *Server) HandleCompleteOnboarding(c *echo.Context) error {
 	}
 	w, firstWorkspace, err := s.Services.Auth.CompleteOnboarding(c.Request().Context(), userID, req.Slug, strings.TrimSpace(req.DisplayName))
 	if err != nil {
-		return refusedOr(c, http.StatusBadRequest, err)
+		return addressRefused(c, err)
 	}
 	// The personal workspace receives its one-time trial credit grant here —
 	// the onboarding path does not go through HandleCreateWorkspace. Idempotent
