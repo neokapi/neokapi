@@ -105,7 +105,7 @@ did not do what you expected.
 
 Local automations run in kapi with the bowrain plugin. You declare them at the
 top level of your project's `kapi.yaml` recipe. They run actions before or
-after push, pull and flow runs, for developer and CI workflows.
+after a push or a pull, for developer and CI workflows.
 
 ### Configuration {#configuration}
 
@@ -120,13 +120,12 @@ automations:
         config:
           flow: qa
 
-  - name: sync-on-push
-    trigger: post-push
+  - name: checks-after-pull
+    trigger: post-pull
     actions:
-      - type: wait_translate
+      - type: run_flow
         config:
-          timeout: 5m
-      - type: pull
+          flow: qa
 ```
 
 ### Trigger types {#trigger-types}
@@ -137,17 +136,18 @@ automations:
 | `post-push` | After `kapi push` completes successfully             |
 | `pre-pull`  | Before `kapi pull` fetches content from the server   |
 | `post-pull` | After `kapi pull` writes files locally               |
-| `pre-flow`  | Before `kapi run` executes a flow                    |
-| `post-flow` | After `kapi run` completes                           |
 
 ### Action types {#action-types}
 
-| Action           | Description                                                               |
-| ---------------- | ------------------------------------------------------------------------- |
-| `run_flow`       | Run a flow by name over the project's collections, as `kapi run <flow>` does with no `--input` |
-| `wait_translate` | Wait for the server-side run to complete (with configurable timeout)     |
-| `pull`           | Pull results from the server                                              |
-| `push`           | Push local content to the server                                          |
+| Action     | Description                                                               |
+| ---------- | ------------------------------------------------------------------------- |
+| `run_flow` | Run a flow by name over the project's collections, as `kapi run <flow>` does with no `--input` |
+| `pull`     | Pull results from the server                                              |
+| `push`     | Push local content to the server                                          |
+
+`kapi up` runs the `pre-push` and `post-pull` rules. To push, wait for the
+server's run and pull the results, use [`kapi up`](/connect/commands#up): no rule
+waits for the server.
 
 A local `run_flow` action takes these parameters:
 
