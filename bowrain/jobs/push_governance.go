@@ -53,8 +53,8 @@ type pushGovernor struct {
 	selfReviews  []platstore.UnitVariant
 	// authority answers the pusher's review permission and the workspace
 	// policy, and mode is that policy, read before the transition
-	// (preparePushGovernor), with modeErr set when the read failed. A nil authority is a deployment that cannot
-	// resolve permissions.
+	// (preparePushGovernor), with modeErr set when the read failed. A nil
+	// authority is a deployment that cannot resolve permissions.
 	authority review.Authority
 	mode      platauth.SoDMode
 	modeErr   error
@@ -536,10 +536,10 @@ func (m readSoDMode) GetSoDMode(context.Context, string) (platauth.SoDMode, erro
 //
 // It reports an error when a question could not be ASKED: an unreadable row,
 // authorship table, ledger or separation-of-duties policy, or a deployment with
-// no way to resolve permissions at all. That fails the push, which is the only safe reading:
-// demoting on an unanswerable question would silently discard an approval the
-// pusher was entitled to make, and the content is not lost by a failed push
-// (the producer still holds it and sends it again).
+// no way to resolve permissions at all. That fails the push, which is the only
+// safe reading: demoting on an unanswerable question would silently discard an
+// approval the pusher was entitled to make, and the content is not lost by a
+// failed push (the producer still holds it and sends it again).
 func (g *pushGovernor) judge(
 	ctx context.Context,
 	reads pushReads,

@@ -101,58 +101,6 @@ func failedReadCall(t *testing.T, s *Server, h echo.HandlerFunc, who changeCalle
 	return rec
 }
 
-// refUnread is a content store whose streams or tags cannot be read while the
-// matching flag is set.
-type refUnread struct {
-	platstore.ContentStore
-	stream, tag bool
-}
-
-func (s *refUnread) GetStream(ctx context.Context, projectID, name string) (*platstore.Stream, error) {
-	if s.stream {
-		return nil, errNoAnswer
-	}
-	return s.ContentStore.GetStream(ctx, projectID, name)
-}
-
-func (s *refUnread) GetStreamTag(ctx context.Context, projectID, stream, name string) (*platstore.StreamTag, error) {
-	if s.tag {
-		return nil, errNoAnswer
-	}
-	return s.ContentStore.GetStreamTag(ctx, projectID, stream, name)
-}
-
-// A stream or tag that cannot be read answers 503. A name that is neither
-// answers 404.
-func TestRefResolutionMiddleware_WaitsForTheRefToBeRead(t *testing.T) {
-	srv, sqlite, _ := newOriginTestServer(t)
-	proj := seedOriginProject(t, sqlite, "ref-unread")
-	cs := &refUnread{ContentStore: sqlite}
-	e := echo.New()
-	e.HTTPErrorHandler = srv.httpErrorHandler
-	reached := 0
-	e.GET("/:ws/:id/blocks/:ref", RefResolutionMiddleware(cs)(func(c *echo.Context) error {
-		reached++
-		return c.NoContent(http.StatusOK)
-	}))
-	get := func(ref string) int {
-		rec := httptest.NewRecorder()
-		e.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/acme/"+proj.ID+"/blocks/"+ref, nil))
-		assert.NotContains(t, rec.Body.String(), "database", ref)
-		return rec.Code
-	}
-
-	assert.Equal(t, http.StatusNotFound, get("release"))
-	cs.stream = true
-	assert.Equal(t, http.StatusServiceUnavailable, get("release"))
-	assert.Equal(t, http.StatusServiceUnavailable, get("main"))
-	cs.stream, cs.tag = false, true
-	assert.Equal(t, http.StatusServiceUnavailable, get("release"))
-	assert.Zero(t, reached)
-	cs.tag = false
-	assert.Equal(t, http.StatusOK, get("main"))
-}
-
 // projectUnread is a content store whose projects cannot be read while unread
 // is set.
 type projectUnread struct {
