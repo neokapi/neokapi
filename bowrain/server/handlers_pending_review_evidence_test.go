@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -90,22 +89,17 @@ func TestPendingReview_EntriesCarryTermAndVoiceEvidence(t *testing.T) {
 	require.NoError(t, err)
 	seedTermUnificationConcepts(t, tb)
 
-	// A profile with a raised bar, bound to the project so it governs fr, and two
-	// scores against it: one below the bar, one above. A scored block carries its
-	// score against the bar, and an unscored one carries the bar alone.
-	profile := &coreprofile.VoiceProfile{ID: "queue-voice", Scope: wsID, Name: "Queue Voice", MinScore: 90}
+	// A voice with a raised bar, bound to the project so it governs fr, and a
+	// word the terms retired. The scores on record say the opposite of what the
+	// present words say, and no entry reads them.
+	retire(t, s, "Sauver")
+	profile := demanding("queue-voice", wsID)
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	bindVoiceProfile(t, s, projID, profile.ID)
 	lowID, okID := ids["Save the app"], ids["Close the app"]
 	badID, missID := ids["Use the app"], ids["Open the app"]
-	score := func(blockID string, value int) {
-		require.NoError(t, s.VoiceStore.StoreScore(ctx, &coreprofile.StoredScore{
-			ProjectID: projID, Stream: "main", BlockID: blockID, ProfileID: profile.ID,
-			Locale: "fr", Score: value, CheckedAt: time.Now().UTC(),
-		}))
-	}
-	score(lowID, 62)
-	score(okID, 97)
+	recordVoiceScore(t, s, projID, lowID, profile.ID, 97)
+	recordVoiceScore(t, s, projID, okID, profile.ID, 62)
 
 	page := listPendingReview(t, s, wsID, projID)
 	require.Len(t, page.Entries, 4)
@@ -120,20 +114,11 @@ func TestPendingReview_EntriesCarryTermAndVoiceEvidence(t *testing.T) {
 	})
 
 	t.Run("voice", func(t *testing.T) {
-		lowEntry := entryFor(t, page, lowID)
-		require.NotNil(t, lowEntry.VoiceScore)
-		require.NotNil(t, lowEntry.VoiceBar)
-		assert.Equal(t, 62, *lowEntry.VoiceScore)
-		assert.Equal(t, 90, *lowEntry.VoiceBar, "the bar is the scoring profile's, not the default")
-
-		okEntry := entryFor(t, page, okID)
-		require.NotNil(t, okEntry.VoiceScore)
-		assert.Equal(t, 97, *okEntry.VoiceScore)
-
-		unscored := entryFor(t, page, badID)
-		assert.Nil(t, unscored.VoiceScore, "nothing has scored this block")
-		require.NotNil(t, unscored.VoiceBar, "the governing profile still holds it to a bar")
-		assert.Equal(t, 90, *unscored.VoiceBar)
+		lowEntry, okEntry := entryFor(t, page, lowID), entryFor(t, page, okID)
+		assertVoiceShown(t, 99, 100, lowEntry.VoiceScore, lowEntry.VoiceBar, "a word the terms retired")
+		assertVoiceShown(t, 100, 100, okEntry.VoiceScore, okEntry.VoiceBar, "words nothing is against")
+		badEntry := entryFor(t, page, badID)
+		assertVoiceShown(t, 75, 100, badEntry.VoiceScore, badEntry.VoiceBar, "a word the terms avoid")
 	})
 
 	// The point of carrying the evidence: a surface deriving a verdict from it
@@ -142,8 +127,7 @@ func TestPendingReview_EntriesCarryTermAndVoiceEvidence(t *testing.T) {
 	t.Run("the evidence decides the same blocks the bulk predicate does", func(t *testing.T) {
 		proj, err := s.ContentStore.GetProject(ctx, projID)
 		require.NoError(t, err)
-		gate := s.resolveTermGate(ctx, proj, "main", wsID)
-		scores := latestVoiceScores(ctx, s.projectVoice(ctx, projID), projID, "main")["fr"]
+		gate := testGate(t, s, proj, wsID, "fr")
 
 		for _, e := range page.Entries {
 			block := storedBlockByID(t, s, projID, e.BlockID)
@@ -151,7 +135,7 @@ func TestPendingReview_EntriesCarryTermAndVoiceEvidence(t *testing.T) {
 				e.TermCompliance == platstore.TermComplianceNotGoverned
 			voiceClear := e.VoiceBar == nil || (e.VoiceScore != nil && *e.VoiceScore >= *e.VoiceBar)
 			fromEvidence := termsClear && voiceClear
-			fromServer := blockCompliantAndPassing(ctx, block, "fr", scores, gate)
+			fromServer := blockApproveBlocker(ctx, block, e.ItemName, "fr", gate) == ""
 			assert.Equal(t, fromServer, fromEvidence,
 				"block %s: the queue's evidence and the server's predicate disagree", e.BlockID)
 		}
@@ -197,17 +181,14 @@ func TestApprovePassing_SkipsAreNamedByTheBarTheyMissed(t *testing.T) {
 	require.NoError(t, err)
 	seedTermUnificationConcepts(t, tb)
 
-	profile := &coreprofile.VoiceProfile{ID: "bulk-voice", Scope: wsID, Name: "Bulk Voice", MinScore: 90}
+	// The scores on record are the wrong way round, so approving by them would
+	// approve the one block and skip the other.
+	retire(t, s, "Sauver")
+	profile := demanding("bulk-voice", wsID)
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	bindVoiceProfile(t, s, projID, profile.ID)
-	score := func(blockID string, value int) {
-		require.NoError(t, s.VoiceStore.StoreScore(ctx, &coreprofile.StoredScore{
-			ProjectID: projID, Stream: "main", BlockID: blockID, ProfileID: profile.ID,
-			Locale: "fr", Score: value, CheckedAt: time.Now().UTC(),
-		}))
-	}
-	score(ids["Save the app"], 62)
-	score(ids["Close the app"], 95)
+	recordVoiceScore(t, s, projID, ids["Save the app"], profile.ID, 95)
+	recordVoiceScore(t, s, projID, ids["Close the app"], profile.ID, 62)
 
 	e := s.GetEcho()
 	r := httptest.NewRequest(http.MethodPost, "/", nil)
@@ -264,35 +245,32 @@ func TestApprovePassing_ApprovesWhereNothingGoverns(t *testing.T) {
 	assert.Equal(t, model.TargetStatusEstablished, targetStatus(t, s, projID, ids["Goodbye"], "fr"))
 }
 
-// TestApprovePassing_NeverApprovesUnscoredVoice: a voice profile bound to the
-// project governs fr, and nothing has scored either target. The voice bar has no
-// result for them, so the pass approves neither, names the skips for the voice
-// bar, and leaves both pending.
-func TestApprovePassing_NeverApprovesUnscoredVoice(t *testing.T) {
+// TestApprovePassing_NeverApprovesWhatNoVoiceJudged: the voice bound to the
+// project is gone from the workspace. Nothing could hold the translations to it
+// or to the word rules it may carry, so the pass approves neither, names the
+// skips for what was not checked, and leaves both pending.
+func TestApprovePassing_NeverApprovesWhatNoVoiceJudged(t *testing.T) {
 	s, wsID, ownerID := newRecheckHarness(t)
-	ctx := context.Background()
 	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{
 		pendingFrBlock("b1", "Hello", "Bonjour"),
 		pendingFrBlock("b2", "Goodbye", "Au revoir"),
 	})
-	profile := &coreprofile.VoiceProfile{ID: "unscored-voice", Scope: wsID, Name: "Unscored Voice", MinScore: 80}
-	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
-	bindVoiceProfile(t, s, projID, profile.ID)
+	bindVoiceProfile(t, s, projID, "gone")
+	recordVoiceScore(t, s, projID, ids["Hello"], "gone", 100)
 
 	page := listPendingReview(t, s, wsID, projID)
 	require.Len(t, page.Entries, 2)
 	for _, e := range page.Entries {
-		assert.Nil(t, e.VoiceScore, "block %s: nothing has scored it", e.BlockID)
-		require.NotNil(t, e.VoiceBar, "block %s: the bound profile holds it to a bar", e.BlockID)
-		assert.Equal(t, 80, *e.VoiceBar)
+		assertVoiceShown(t, -1, coreprofile.DefaultMinScore, e.VoiceScore, e.VoiceBar, "a voice that is gone")
+		assert.Equal(t, platstore.TermComplianceUnchecked, e.TermCompliance, "block %s", e.BlockID)
 	}
 
 	rec, res := callApprovePassing(t, s, wsID, projID, ownerID, `{}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Equal(t, 0, res.Approved, "a target with no result against a governing voice bar is never approved")
+	assert.Equal(t, 0, res.Approved)
 	assert.Equal(t, 2, res.Skipped)
-	assert.Equal(t, 2, res.SkippedVoiceNotChecked, "the skips are named for the voice bar that was not checked")
-	assert.Equal(t, 0, res.SkippedBelowVoiceBar, "an unscored target is below nothing")
+	assert.Equal(t, 2, res.SkippedTermsNotChecked, "terminology is the first bar with no result")
+	assert.Equal(t, 0, res.SkippedBelowVoiceBar, "a target nothing scored is below nothing")
 	assert.Equal(t, 2, res.RemainingPending)
 	assert.Equal(t, model.TargetStatusDraft, targetStatus(t, s, projID, ids["Hello"], "fr"))
 	assert.Equal(t, model.TargetStatusDraft, targetStatus(t, s, projID, ids["Goodbye"], "fr"))

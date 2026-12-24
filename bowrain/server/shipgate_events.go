@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
@@ -61,6 +62,10 @@ func (s *Server) subscribeShipGatesOnPush() {
 // nothing, so this runs after every write that changes a ship state's inputs
 // (shipInputsChanged) and when a convergence run ends. No read calls it.
 //
+// A language with translations no pass has judged yet announces nothing of its
+// checks and terms, and an overlay with one is not reported: the pass announces
+// them when it ends (shipJudge).
+//
 // Only project-wide language scopes are announced. A store that keeps no failure
 // record cannot tell a change from a repeat, and announces nothing. A result that
 // cannot be recorded is logged and its event is skipped, so a write never fails
@@ -81,7 +86,9 @@ func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, str
 		return
 	}
 	if st != nil {
-		s.reportOverlay(ctx, proj, st, stats)
+		if !slices.ContainsFunc(stats.LocaleStats, shipUndecided) {
+			s.reportOverlay(ctx, proj, st, stats)
+		}
 		return
 	}
 	if s.EventBus == nil {
@@ -94,7 +101,11 @@ func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, str
 	slug := s.workspaceSlug(ctx, "", proj.WorkspaceID)
 
 	for _, ls := range stats.LocaleStats {
+		undecided := shipUndecided(ls)
 		for _, g := range ls.ShipGates {
+			if undecided && (g.Gate == store.ShipGateNameChecks || g.Gate == store.ShipGateNameTerms) {
+				continue
+			}
 			var news bool
 			var err error
 			if g.Met {
@@ -164,13 +175,8 @@ func (s *Server) announceShipGatesForProject(ctx context.Context, projectID, str
 		return
 	}
 	stream = runStream(stream)
-	stats, err := editorGetDashboardStats(ctx, s.ContentStore, proj, stream)
+	stats, err := s.shipStats(ctx, proj, stream, proj.WorkspaceID)
 	if err != nil {
-		slog.WarnContext(ctx, "ship gate: could not derive the project's coverage", "project", projectID, "error", err)
-		return
-	}
-	gate := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID)
-	if err := applyShipStates(ctx, s.ContentStore, s.voiceIn(proj.WorkspaceID), proj.ID, stream, gate, stats); err != nil {
 		slog.WarnContext(ctx, "ship gate: could not derive the project's ship states", "project", projectID, "error", err)
 		return
 	}

@@ -161,6 +161,9 @@ func (s *Server) closeOverlay(ctx context.Context, projectID, stream, why string
 			"project", projectID, "stream", stream, "origin", why, "error", err)
 		return
 	}
+	s.dropDashboards(func(k dashboardKey, _ *dashboardCacheEntry) bool {
+		return k.project == projectID && k.stream == stream
+	})
 	s.overlayReported.Range(func(k, _ any) bool {
 		if key, ok := k.([3]string); ok && key[0] == projectID && key[1] == stream {
 			s.overlayReported.Delete(k)

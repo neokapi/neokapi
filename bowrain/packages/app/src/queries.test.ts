@@ -6,6 +6,7 @@ import {
   projectQueryOptions,
   projectDetailQueryOptions,
   projectsQueryOptions,
+  translationDashboardQueryOptions,
 } from "./queries";
 
 /**
@@ -104,5 +105,27 @@ describe("project queries", () => {
       "main",
       "full",
     ]);
+  });
+});
+
+/**
+ * The server checks translations after it answers, so a dashboard read that
+ * lands before the checks are done holds counts that change without an event.
+ */
+describe("translationDashboardQueryOptions", () => {
+  const intervalFor = (pending: number | undefined) => {
+    const options = translationDashboardQueryOptions({} as ApiAdapter, "acme", "p1");
+    const interval = options.refetchInterval as (query: unknown) => number | false;
+    return interval({
+      state: { data: { locale_stats: [{ locale: "fr" }, { check_pending_blocks: pending }] } },
+    });
+  };
+
+  it("reads the counts again soon while translations wait to be checked", () => {
+    expect(intervalFor(12)).toBe(10_000);
+  });
+
+  it("goes back to the long interval when none waits", () => {
+    expect(intervalFor(undefined)).toBe(300_000);
   });
 });

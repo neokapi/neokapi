@@ -112,7 +112,7 @@ func dashboardLoad(t *testing.T, cs *countingStore, projectID string) (*platstor
 	require.NoError(t, err)
 	stats, err := editorGetDashboardStats(ctx, cs, proj, "main")
 	require.NoError(t, err)
-	require.NoError(t, applyShipStates(ctx, cs, nil, projectID, "main", nil, stats))
+	require.NoError(t, deriveShipStates(ctx, cs, projectID, "main", nil, stats))
 	return stats, cs.hydratedBlocks.Load()
 }
 
@@ -201,7 +201,7 @@ func TestDashboardVerdictsFollowTheContentTheyJudged(t *testing.T) {
 	load := func() platstore.LocaleTranslationStats {
 		stats, err := editorGetDashboardStats(ctx, cs, proj, "main")
 		require.NoError(t, err)
-		require.NoError(t, applyShipStates(ctx, cs, nil, proj.ID, "main", nil, stats))
+		require.NoError(t, deriveShipStates(ctx, cs, proj.ID, "main", nil, stats))
 		return localeByCode(t, stats.LocaleStats, "fr")
 	}
 

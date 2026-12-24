@@ -15,7 +15,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
-	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/editor"
@@ -381,6 +380,24 @@ type wordingChecks struct {
 	done  bool
 	found []wordingFinding
 	err   error
+
+	held   *termGate
+	opened bool
+}
+
+// gate is the ship gate over the translations the answer shows, resolved once
+// for the markers that report what it says. Review and approve-passing decide by
+// the same gate.
+func (w *wordingChecks) gate(ctx context.Context, locale model.LocaleID) (*termGate, error) {
+	if w.opened {
+		return w.held, nil
+	}
+	gate, err := w.src.s.resolveTermGate(ctx, w.src.proj, w.src.stream, w.src.proj.WorkspaceID, []model.LocaleID{locale})
+	if err != nil {
+		return nil, err
+	}
+	w.held, w.opened = gate, true
+	return gate, nil
 }
 
 // wordingFinding is a finding on the wording of one edition of a block.
@@ -491,12 +508,15 @@ func (m *termMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.
 	if err != nil {
 		return nil, err
 	}
-	src := m.wording.src
 	if q.Edition.IsZero() {
 		used, err := m.used(ctx, q)
 		return append(out, used...), err
 	}
-	cfg := src.s.resolveTermGate(ctx, src.proj, src.stream, src.proj.WorkspaceID).termCheckConfig(ctx, q.Edition.Locale)
+	gate, err := m.wording.gate(ctx, q.Edition.Locale)
+	if err != nil {
+		return nil, err
+	}
+	cfg := gate.termCheckConfig(q.Edition.Locale)
 	if cfg == nil {
 		return out, nil
 	}
@@ -590,8 +610,8 @@ func (m *findingMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passa
 	return out, nil
 }
 
-// voiceMarker marks what the voice's rules find in the wording, and what its
-// latest score found.
+// voiceMarker marks what the voice's rules find in the wording, and a
+// translation that scores under the voice's bar.
 type voiceMarker struct{ wording *wordingChecks }
 
 func (*voiceMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkVoice} }
@@ -612,78 +632,37 @@ func (m *voiceMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passage
 	if err != nil {
 		return nil, err
 	}
-	scored, err := m.scored(ctx, q, locale, checks)
-	if err != nil {
-		return nil, err
-	}
-	for _, mk := range scored {
-		if !slices.ContainsFunc(out, func(o passage.Mark) bool {
-			return o.Ref == mk.Ref && o.Title == mk.Title && sameSpan(o.Span, mk.Span)
-		}) {
-			out = append(out, mk)
-		}
-	}
-	return out, nil
+	below, err := m.belowBar(ctx, q)
+	return append(out, below...), err
 }
 
-// scored are the findings of the latest voice score of each block's shown
-// edition, and a mark on the edition when the score is under the voice's bar.
-func (m *voiceMarker) scored(ctx context.Context, q passage.MarkQuery, locale model.LocaleID, checks jobs.PointChecks) ([]passage.Mark, error) {
-	src := m.wording.src
-	reader, ok := src.s.VoiceStore.(platvoice.BlockScoresReader)
-	if !ok {
+// belowBar marks each translation whose present words score under the bar of
+// the voice in force, which is what keeps it from being approved in bulk.
+func (m *voiceMarker) belowBar(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	loc := q.Edition.Locale
+	if q.Edition.IsZero() || q.Edition.Canonical() != model.Variant(loc).Canonical() {
 		return nil, nil
 	}
-	byID := make(map[string]passage.Block, len(q.Blocks))
-	ids := make([]string, 0, len(q.Blocks))
-	for _, b := range q.Blocks {
-		byID[b.ID] = b
-		ids = append(ids, b.ID)
-	}
-	scores, err := reader.GetBlockScores(ctx, src.proj.ID, src.stream, ids, locale)
+	gate, err := m.wording.gate(ctx, loc)
 	if err != nil {
 		return nil, err
 	}
 	var out []passage.Mark
-	for _, sc := range scores {
-		b := byID[sc.BlockID]
-		e, ok := b.Edition(q.Edition)
-		if !ok || len(e.Runs) == 0 {
+	for _, b := range q.Blocks {
+		if !b.Translatable {
 			continue
 		}
-		at := change.Ref{Block: change.BlockKey(b.Block), Edition: q.Edition}
-		if checks.Voice != nil && checks.Voice.ID == sc.ProfileID && sc.Score < checks.Voice.ComplianceBar() {
-			out = append(out, passage.Mark{
-				Kind: passage.MarkVoice, ID: "voice.score", Ref: passage.Address{Ref: at}, Fails: true,
-				Title: "The voice score is " + strconv.Itoa(sc.Score) + ", and the voice asks for " + strconv.Itoa(checks.Voice.ComplianceBar()),
-			})
+		score, bar := gate.voiceShown(b.Block, q.Document.Doc, loc)
+		if score == nil || *score >= *bar {
+			continue
 		}
-		for _, f := range sc.Findings {
-			if jobs.VoiceFamily(f) != familyVoice || !stillSays(e.Runs, f) {
-				continue
-			}
-			out = append(out, check.PassageMarks(at, []check.Diagnostic{check.DiagnosticFrom(f, familyVoice, check.Location{})})...)
-		}
+		out = append(out, passage.Mark{
+			Kind: passage.MarkVoice, ID: "voice.score", Fails: true,
+			Ref:   passage.Address{Ref: change.Ref{Block: change.BlockKey(b.Block), Edition: q.Edition}},
+			Title: "The voice score is " + strconv.Itoa(*score) + ", and the voice asks for " + strconv.Itoa(*bar),
+		})
 	}
 	return out, nil
-}
-
-// stillSays reports whether runs hold the words a recorded finding was about,
-// where it says they are. A score outlives the wording it judged, and a finding
-// about words that have gone is about nothing on the page.
-func stillSays(runs []model.Run, f check.Finding) bool {
-	if f.Position.IsZero() {
-		return f.OriginalText == "" || strings.Contains(model.RunsText(runs), f.OriginalText)
-	}
-	words, _, ok := passage.WordsAt(runs, f.Position)
-	return ok && (f.OriginalText == "" || strings.EqualFold(words, f.OriginalText))
-}
-
-func sameSpan(a, b *model.Anchor) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return a.Start == b.Start && a.End == b.End && slices.Equal(a.Path, b.Path)
 }
 
 // decisionMarker marks the decisions on record for the editions shown.

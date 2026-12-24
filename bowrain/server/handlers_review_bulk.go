@@ -14,7 +14,6 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -207,13 +206,15 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		locales = append(locales, loc)
 	}
 
-	scores := latestVoiceScores(ctx, s.projectVoice(ctx, pid), pid, stream)
-	// The same terminology gate the dashboard ship/compliant pass uses, resolved
-	// once (workspace terms snapshot + per-locale voice profile): a pending
-	// draft that uses a forbidden term or misses a mandated one is non-compliant and
+	// The same gate the dashboard ship/compliant pass uses, resolved once: a
+	// pending draft that uses a forbidden term, misses a mandated one, or whose
+	// present words score under the bar of the voice in force where they sit
 	// must not be auto-approved. Nil gate (no terms/voice store) is a no-op.
 	wsID, _ := c.Get("workspace_id").(string)
-	gate := s.resolveTermGate(ctx, proj, stream, wsID)
+	gate, err := s.resolveTermGate(ctx, proj, stream, wsID, locales)
+	if err != nil {
+		return ApprovePassingResponse{}, err
+	}
 
 	approved, skipped, remaining := 0, 0, 0
 	skippedBy := map[approveBlocker]int{}
@@ -313,8 +314,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 						pending++ // outside what the person reviewed: left for later
 						continue
 					}
-					scored := scores[string(locale.Normalize(loc))]
-					blocker := blockApproveBlocker(ctx, sb.Block, loc, scored, gate)
+					blocker := blockApproveBlocker(ctx, sb.Block, sb.ItemName, loc, gate)
 					var refused error
 					if blocker == approveBlockerNone {
 						refused = sod.vet(sb.Block.ID, string(loc))

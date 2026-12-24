@@ -42,9 +42,9 @@ type PointChecks struct {
 	// the set, which is what "nothing is bound at this point" means.
 	Voice *coreprofile.VoiceProfile
 	// VoiceUnresolved says why the voice bound at this point was not checked:
-	// the binding names a profile the workspace does not hold. Voice is then
-	// nil, and VoiceFindings reports the binding, as a failing finding,
-	// instead of the vocabulary.
+	// the binding names a profile the workspace does not hold, or the profile's
+	// own constraints are invalid. Voice is then nil, and VoiceFindings reports
+	// it, as a failing finding, instead of the vocabulary.
 	VoiceUnresolved string
 	// Terms is the vocabulary the voice check reads alongside the profile's
 	// own rules. Nil reports what the profile forbids and stays silent about
@@ -93,10 +93,11 @@ type PointCheckBinding struct {
 //
 // Resolution failures are operational errors. They cannot silently narrow
 // the configured checks and leave a surface displaying a clean assessment.
-// One is not: a binding that names a profile the workspace does not hold. The
-// checks then run without the voice and report the binding as a failing
-// finding (VoiceUnresolved). Resolving the checks still succeeds, so an edit
-// at the point, a rollback included, is written and carries that finding.
+// Two are not: a binding that names a profile the workspace does not hold, and
+// a profile whose own constraints are invalid. The checks then run without the
+// voice and report it as a failing finding (VoiceUnresolved). Resolving the
+// checks still succeeds, so an edit at the point, a rollback included, is
+// written and carries that finding.
 func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, stream, itemName, workspaceID string, locale model.LocaleID) (PointChecks, error) {
 	checks := PointChecks{TargetLocale: locale}
 	if err := ctx.Err(); err != nil {
@@ -124,7 +125,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 		// this project.
 		checks.Terms = termscope.View(checks.Terms, projectID)
 	}
-	rc := coreprofile.ResolveContext{Locale: locale, ProjectProperties: proj.Properties}
+	rows := voicescope.Rows{Project: proj}
 	collectionName := ""
 	if stream != "" {
 		// A project's main stream need not have a row of its own; a stream
@@ -137,7 +138,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 		case st == nil:
 			return checks, errors.New("check stream is unavailable")
 		default:
-			rc.StreamProperties = st.Properties
+			rows.Stream = st
 		}
 	}
 	if itemName != "" {
@@ -156,7 +157,7 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 			if col == nil {
 				return checks, errors.New("check collection is unavailable")
 			}
-			rc.CollectionConfig = col.ConnectorConfig
+			rows.Collection = col
 			collectionName = col.Name
 			checks.Constraints = store.ItemConstraints(ctx, b.Store, projectID, stream, col, itemName)
 		}
@@ -165,16 +166,15 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 		workspaceID = proj.WorkspaceID
 	}
 	if b.WorkspaceDefault != nil && workspaceID != "" {
-		rc.RootProfileID, err = b.WorkspaceDefault.WorkspaceVoiceProfileID(ctx, workspaceID)
+		rows.WorkspaceProfileID, err = b.WorkspaceDefault.WorkspaceVoiceProfileID(ctx, workspaceID)
 		if err != nil {
 			return checks, fmt.Errorf("check workspace voice: %w", err)
 		}
 	}
-	checks.Voice, err = coreprofile.ResolveProfileFromContext(ctx, rc, voicescope.InWorkspace(b.Voice, workspaceID))
+	checks.Voice, err = voicescope.ResolveRows(ctx, b.Voice, rows, voicescope.Scope{WorkspaceID: workspaceID, Locale: locale})
 	var unresolved *coreprofile.UnresolvedBindingError
 	switch {
-	case errors.As(err, &unresolved) && (unresolved.Err == nil ||
-		errors.Is(err, voicepg.ErrProfileNotFound) || errors.Is(err, governing.ErrVoiceProfileNotFound)):
+	case errors.As(err, &unresolved) && !VoiceReadFailed(err):
 		checks.Voice = nil
 		point := bindingPoint(unresolved.Tier, collectionName)
 		remedy := "bind a voice profile the workspace holds at " + point
@@ -185,10 +185,23 @@ func ResolvePointChecks(ctx context.Context, b PointCheckBinding, projectID, str
 			unresolved.ID, point, remedy)
 		slog.WarnContext(ctx, "voice binding does not resolve; checking without the voice",
 			"project", projectID, "stream", stream, "item", itemName, "workspace", workspaceID, "error", err)
+	case errors.Is(err, coreprofile.ErrInvalidConstraint):
+		checks.Voice = nil
+		checks.VoiceUnresolved = fmt.Sprintf("the voice in force here holds a rule that cannot be read, so the voice was not checked; correct the voice (%v)", err)
 	case err != nil:
 		return checks, fmt.Errorf("check voice: %w", err)
 	}
 	return checks, nil
+}
+
+// VoiceReadFailed reports whether err, from resolving a voice binding, is a
+// store that could not answer: another try may resolve it. A binding that names
+// a profile the store does not hold is no failed read, and neither is a profile
+// whose own constraints are invalid: each stays so until somebody changes it.
+func VoiceReadFailed(err error) bool {
+	var unresolved *coreprofile.UnresolvedBindingError
+	return errors.As(err, &unresolved) && unresolved.Err != nil &&
+		!errors.Is(err, voicepg.ErrProfileNotFound) && !errors.Is(err, governing.ErrVoiceProfileNotFound)
 }
 
 // bindingPoint names the tier whose binding did not resolve, with the

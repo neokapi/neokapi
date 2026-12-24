@@ -108,7 +108,10 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 		MemoryProjectID: proj.ID,
 	}
 	var notes []string
-	profile := s.fixVoiceProfile(ctx, proj, stream, target)
+	profile, perr := s.fixVoiceProfile(ctx, proj, stream, sb.ItemName, target)
+	if perr != nil {
+		notes = append(notes, "the voice could not be read: "+perr.Error())
+	}
 	if rules, rerr := s.workspaceWordRules(ctx, ws, proj.ID, target); rerr != nil {
 		notes = append(notes, "the word rules could not be read: "+rerr.Error())
 	} else {
@@ -158,24 +161,22 @@ func (s *Server) HandleGetFixCandidates(c *echo.Context) error {
 	})
 }
 
-// fixVoiceProfile is the voice profile bound at the block's point, the ladder
-// the worker translates under, or nil where none is bound or it cannot be
-// read.
-func (s *Server) fixVoiceProfile(ctx context.Context, proj *store.Project, stream string, loc model.LocaleID) *coreprofile.VoiceProfile {
+// fixVoiceProfile is the voice in force where the block's item sits, the one
+// the ship gate holds the fixed translation to. It is nil where none is bound.
+func (s *Server) fixVoiceProfile(ctx context.Context, proj *store.Project, stream, item string, loc model.LocaleID) (*coreprofile.VoiceProfile, error) {
 	if s.VoiceStore == nil {
-		return nil
+		return nil, nil
 	}
-	var wd voicescope.WorkspaceDefault
-	if s.AuthStore != nil {
-		wd = &mcpWorkspaceDefaultAdapter{auth: s.AuthStore}
-	}
-	p, err := voicescope.Resolve(ctx, s.ContentStore, wd, s.VoiceStore, voicescope.Scope{
-		WorkspaceID: proj.WorkspaceID, ProjectID: proj.ID, Stream: stream, Locale: loc,
-	})
+	noWords := func(model.LocaleID) []coreprofile.TermRule { return nil }
+	voices, err := s.readGateVoices(ctx, proj, stream, proj.WorkspaceID, []model.LocaleID{loc}, noWords)
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	return p
+	at := voices.in(voices.collection(item), loc)
+	if at.unusable {
+		return nil, errors.New(at.why)
+	}
+	return at.profile, nil
 }
 
 // fixAIChain builds the one-block translate an AI fix candidate is drafted

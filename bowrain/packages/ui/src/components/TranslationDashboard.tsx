@@ -89,6 +89,7 @@ function ShipReadinessCard({ localeStats }: { localeStats: LocaleTranslationStat
                       compliantBlocks={l.compliant_blocks}
                       translatedBlocks={l.translated_blocks}
                       notCheckedBlocks={l.not_checked_blocks}
+                      checkPendingBlocks={l.check_pending_blocks}
                       notGovernedBlocks={l.not_governed_blocks}
                     />
                   )}
@@ -102,6 +103,7 @@ function ShipReadinessCard({ localeStats }: { localeStats: LocaleTranslationStat
                     staleAwaitingReview={l.stale_awaiting_review_blocks}
                     rejectedAwaitingDraft={l.rejected_awaiting_draft_blocks}
                     termsNotCheckedBlocks={l.terms_not_checked_blocks}
+                    checkPendingBlocks={l.check_pending_blocks}
                     termsNotGoverned={termsNotGoverned(l)}
                   />
                 )}

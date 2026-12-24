@@ -32,7 +32,7 @@ func TestTermGateDoNotTranslate_AgreesWithTermCheck(t *testing.T) {
 	concepts, err := tb.Concepts(ctx)
 	require.NoError(t, err)
 	rules := terms.RulesFromConcepts(concepts, "en", "fr")
-	gate := newTermGate("en", tb, "dnt-agreement", nil)
+	gate := testTermGate(t, tb, "dnt-agreement")
 
 	cases := []struct {
 		name      string
@@ -57,7 +57,7 @@ func TestTermGateDoNotTranslate_AgreesWithTermCheck(t *testing.T) {
 			if !c.compliant {
 				want = platstore.TermComplianceViolation
 			}
-			assert.Equal(t, want, gate.compliance(ctx, mkFrBlock(c.source, c.target), "fr"), "the server predicate")
+			assert.Equal(t, want, gate.compliance(ctx, mkFrBlock(c.source, c.target), "", "fr"), "the server predicate")
 		})
 	}
 }

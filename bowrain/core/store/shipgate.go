@@ -1,20 +1,31 @@
 package store
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Ship-gate verdicts are persisted per (block, locale). Computing a verdict
 // requires source and target runs, so recomputing dashboard totals on every
 // request would require a whole-project read.
 //
 // Each verdict records its basis: the source revision, target revision and
-// governance fingerprint. Aggregates exclude verdicts with a changed basis and report them
-// as stale for recomputation. Unchanged projects need only aggregate queries;
+// governance fingerprint. Aggregates exclude verdicts with a changed basis and count them
+// as not judged. Unchanged projects need only one aggregate query;
 // edited projects require reading the affected blocks.
 //
-// Voice scores are excluded from the basis because draft scoring updates them
-// on every convergence pass. Checks and terms determine gate failures. A low
-// voice score can exclude a passing block from the compliant count; that
-// adjustment uses the scored blocks already available to the pass.
+// A verdict holds the translation's standing against the voice bar as well,
+// judged on the same words under the same governance, so a score never stands
+// for other words or another voice. It counts while the verdict holds and while
+// the scoring it was made by is the present one (ShipVoiceScoring).
+
+// ShipVoiceScoring names the revision of the voice scoring a verdict's standing
+// was judged by. It is a number of its own, beside the gate's fingerprint, so a
+// change to it has every translation scored again and leaves the checks and the
+// terminology of each verdict counted meanwhile: what a language ships as does
+// not wait for the scores. Raise it when the scoring's answer can change for
+// unchanged content. A verdict no scoring took part in holds 0.
+const ShipVoiceScoring = 1
 
 // ShipGateRef names one (block, locale) pair.
 type ShipGateRef struct {
@@ -22,10 +33,10 @@ type ShipGateRef struct {
 	Locale  string
 }
 
-// ShipGateStale is one pair that needs computing, paired with the basis the
+// ShipGateStale is one pair that needs judging, paired with the basis the
 // store read for it. Basis is opaque to the caller: it travels back unchanged
 // on the verdict, and the store refuses to record a verdict whose basis has
-// moved since — so a target rewritten while the pass was reading blocks leaves
+// moved since, so a target rewritten while the pass was reading blocks leaves
 // no verdict claiming to have judged it.
 type ShipGateStale struct {
 	ShipGateRef
@@ -37,6 +48,9 @@ type ShipGateStale struct {
 // check finding or breaches terminology governance for the locale.
 type ShipGateVerdict struct {
 	ShipGateRef
+	// Gate fingerprints the governance the verdict was computed under, that of
+	// the collection the block sits in (ShipGateQuery.GateFor).
+	Gate string
 	// Basis is the token that came with the stale pair, returned unchanged.
 	Basis string
 	Fails bool
@@ -45,91 +59,126 @@ type ShipGateVerdict struct {
 	// checked from one whose locale terms govern but which had nothing to
 	// check, such as an empty target, and from one no terms govern.
 	Terms TermCompliance
+	// Voice is the pair's standing against the bar of the voice in force where
+	// the block sits.
+	Voice VoiceCompliance
 }
 
-// ShipGateScore is one scored (block, locale) pair as the voice store
-// holds it, reduced to the only question the rollup asks of it: whether the
-// score clears the scoring profile's compliance bar.
-type ShipGateScore struct {
-	ShipGateRef
-	BelowBar bool
-}
-
-// ShipGateCounts is one scope's tally of stored verdicts. A scope is a
+// ShipGateCounts is one scope's tally of verdicts. A scope is a
 // (collection, locale) pair; the collection id is empty for items that belong
 // to none, matching the dashboard's ungrouped bucket.
 type ShipGateCounts struct {
-	// Failing counts translated blocks whose stored verdict fails the gate.
+	// Failing counts translated blocks whose verdict fails the gate.
 	Failing int
-	// Clean counts translated blocks whose stored verdict passes it.
+	// Clean counts translated blocks whose verdict passes it.
 	Clean int
-	// Scored counts clean-or-failing blocks the pass supplied a voice score
-	// for, which is what makes the compliance basis able to say voice informed
-	// the rate in this scope.
-	Scored int
-	// CleanBelowBar counts blocks that pass the gate but whose supplied voice
-	// score sits under the profile's bar — the ones the compliant count
-	// withholds.
+	// CleanBelowBar counts blocks that pass the gate but whose voice score sits
+	// under the profile's bar, the ones the compliant count withholds.
 	CleanBelowBar int
 	// TermsNotChecked counts blocks that pass the gate in a locale terms govern
 	// but carry no terminology verdict, such as an empty target.
 	TermsNotChecked int
 	// NotChecked counts blocks that pass the gate and are not below a voice bar,
-	// yet lack a result for a dimension governing their locale: their
-	// terminology was not checked, or a voice profile governs the locale and the
-	// block has no score. The compliant count leaves them out.
+	// yet lack a result for a dimension governing them: their terminology was
+	// not checked, or a voice governs them that could not score them. The
+	// compliant count leaves them out.
 	NotChecked int
+	// VoicePending counts blocks that pass the gate, whose terminology was
+	// checked where it governs, and whose voice standing is still to be judged.
+	// Where a voice governs the scope they are not checked; elsewhere they owe
+	// no score.
+	VoicePending int
+	// NotJudged counts translated blocks with no verdict that holds: nothing has
+	// judged their present words under the present governance yet.
+	NotJudged int
 }
 
-// ShipGateQuery scopes a rollup of stored verdicts.
+// Add tallies o into c.
+func (c *ShipGateCounts) Add(o ShipGateCounts) {
+	c.Failing += o.Failing
+	c.Clean += o.Clean
+	c.CleanBelowBar += o.CleanBelowBar
+	c.TermsNotChecked += o.TermsNotChecked
+	c.NotChecked += o.NotChecked
+	c.VoicePending += o.VoicePending
+	c.NotJudged += o.NotJudged
+}
+
+// Pending is how many pairs are left to judge, whole or for their voice
+// standing alone.
+func (c ShipGateCounts) Pending() int { return c.NotJudged + c.VoicePending }
+
+// ShipGateQuery scopes a read of stored verdicts.
 type ShipGateQuery struct {
 	ProjectID string
 	Stream    string
 	// Gate fingerprints the governance the verdicts must have been computed
 	// under. A verdict stored under any other fingerprint is stale.
 	Gate string
+	// CollectionGates are the fingerprints of the collections held to rules of
+	// their own, keyed by collection id. A block's verdict holds under the gate
+	// of the collection it sits in, so a file that moves between collections
+	// held to different rules is judged again.
+	CollectionGates map[string]string
 	// Locales are the target locales the pass rates. A translated pair in any
 	// other locale is neither counted nor reported stale.
 	Locales []string
-	// Scores are the voice scores the pass resolved, the input to the Scored,
-	// CleanBelowBar and NotChecked tallies. The pass supplies them only for
-	// locales a voice profile governs, since no bar applies anywhere else.
-	// Bounded by what has been scored, and carrying no payload beyond the bar
-	// comparison.
-	Scores []ShipGateScore
-	// VoiceGoverned lists the rated locales a voice profile governs. A clean
-	// block in one of them with no score is not checked.
-	VoiceGoverned []string
 }
 
-// ShipGateRollup is what one query answers: the per-scope tallies of verdicts
-// that still hold, and the pairs whose verdict is missing or was computed
-// against content or governance the project no longer holds.
+// GateFor is the fingerprint a collection's verdicts must carry.
+func (q ShipGateQuery) GateFor(collectionID string) string {
+	if gate, ok := q.CollectionGates[collectionID]; ok {
+		return gate
+	}
+	return q.Gate
+}
+
+// ShipGateRollup is the per-scope tallies of the pairs a query covers.
 type ShipGateRollup struct {
 	// Scopes is keyed by collection id, then by locale.
 	Scopes map[string]map[string]ShipGateCounts
-	// Stale names the pairs the caller must compute and store. Empty is the
-	// steady state: nothing has changed since the last dashboard load.
-	Stale []ShipGateStale
 }
 
-// CountsFor returns one scope's tally, zero when the scope holds no verdicts.
+// CountsFor returns one scope's tally, zero when the scope holds no pairs.
 func (r ShipGateRollup) CountsFor(collectionID, locale string) ShipGateCounts {
 	return r.Scopes[collectionID][locale]
 }
 
-// ShipGateVoice is what the rollup needs to know about one pair's voice
-// standing: whether a voice profile governs its locale, whether the pair has a
-// score, and whether that score is under the bar.
-type ShipGateVoice struct {
-	Governed bool
-	Scored   bool
-	BelowBar bool
+// Pending is how many pairs are left to judge.
+func (r ShipGateRollup) Pending() int {
+	n := 0
+	for _, byLocale := range r.Scopes {
+		for _, c := range byLocale {
+			n += c.Pending()
+		}
+	}
+	return n
 }
 
-// Add folds one verdict into a scope, so a caller that has just computed a
-// stale pair can account for it exactly as the query accounted for the rest.
-func (r *ShipGateRollup) Add(collectionID, locale string, v ShipGateVerdict, voice ShipGateVoice) {
+// Count puts one verdict into a scope's tally, for a store that keeps none. The
+// SQL rollup counts the verdicts it holds the same way.
+func (r *ShipGateRollup) Count(collectionID, locale string, v ShipGateVerdict) {
+	var c ShipGateCounts
+	switch {
+	case v.Fails:
+		c.Failing = 1
+	default:
+		c.Clean = 1
+		if v.Terms == TermComplianceUnchecked {
+			c.TermsNotChecked = 1
+		}
+		switch {
+		case v.Voice == VoiceComplianceBelowBar:
+			c.CleanBelowBar = 1
+		case v.Terms == TermComplianceUnchecked || v.Voice == VoiceComplianceUnchecked:
+			c.NotChecked = 1
+		}
+	}
+	r.Put(collectionID, locale, c)
+}
+
+// Put adds counts to a scope's tally.
+func (r *ShipGateRollup) Put(collectionID, locale string, counts ShipGateCounts) {
 	if r.Scopes == nil {
 		r.Scopes = map[string]map[string]ShipGateCounts{}
 	}
@@ -137,46 +186,56 @@ func (r *ShipGateRollup) Add(collectionID, locale string, v ShipGateVerdict, voi
 		r.Scopes[collectionID] = map[string]ShipGateCounts{}
 	}
 	c := r.Scopes[collectionID][locale]
-	termsUnchecked := v.Terms == TermComplianceUnchecked
-	switch {
-	case v.Fails:
-		c.Failing++
-	default:
-		c.Clean++
-		if termsUnchecked {
-			c.TermsNotChecked++
-		}
-		switch {
-		case voice.BelowBar:
-			c.CleanBelowBar++
-		case termsUnchecked || (voice.Governed && !voice.Scored):
-			c.NotChecked++
-		}
-	}
-	if voice.Scored {
-		c.Scored++
-	}
+	c.Add(counts)
 	r.Scopes[collectionID][locale] = c
 }
 
 // ShipVerdictStore is the persistence half of the ship gate: it counts the
 // verdicts a project holds and records the ones a pass has just computed. A
 // content store that does not implement it is answered by recomputing every
-// pair on every pass — correct, and what the in-memory doubles do.
+// pair on every pass, which is what the in-memory doubles do.
 type ShipVerdictStore interface {
-	// ShipGateRollup tallies the stored verdicts that still hold and names the
-	// pairs that need recomputing.
+	// ShipGateRollup tallies the translated pairs: the verdicts that hold, and
+	// how many pairs have none.
 	ShipGateRollup(ctx context.Context, q ShipGateQuery) (ShipGateRollup, error)
-	// PutShipGateVerdicts records verdicts under the gate fingerprint they were
-	// computed with, stamping each with the source revision and target revision
-	// it judged so a later rollup can tell whether it still holds.
-	PutShipGateVerdicts(ctx context.Context, projectID, stream, gate string, verdicts []ShipGateVerdict) error
+	// StaleShipGate names pairs whose verdict is missing or was computed against
+	// content, governance or a scoring the project no longer holds, ordered by
+	// block and locale so a block's locales stay together: at most limit of
+	// them, after the pair after. Empty is the steady state.
+	StaleShipGate(ctx context.Context, q ShipGateQuery, after ShipGateRef, limit int) ([]ShipGateStale, error)
+	// PutShipGateVerdicts records verdicts, each under its gate fingerprint and
+	// the basis it judged, so a later rollup can tell whether it still holds.
+	// It returns how many it recorded: a pair whose content moved since is not.
+	PutShipGateVerdicts(ctx context.Context, projectID, stream string, verdicts []ShipGateVerdict) (int, error)
+	// ItemCollections names the items that sit in the given collections, each
+	// with its collection. Whoever judges a translation needs it for the
+	// collections that have rules of their own, a single edit included, so it
+	// reads the names alone.
+	ItemCollections(ctx context.Context, projectID, stream string, collectionIDs []string) (map[string]string, error)
+	// ShipFeed reads what the public manifest of a stream last said of each
+	// language, by language, and PutShipFeed records it. They go with the
+	// stream when it is deleted.
+	ShipFeed(ctx context.Context, projectID, stream string) (map[string]ShipFeedEntry, error)
+	PutShipFeed(ctx context.Context, projectID, stream string, entries map[string]ShipFeedEntry) error
+}
+
+// ShipFeedEntry is what a project's public ship manifest last said of a
+// language once everything in it was judged. A site goes on with it while a
+// pass judges the language again.
+type ShipFeedEntry struct {
+	// State is the language's ship state there (core/convergence.ShipState).
+	State string
+	// TermsNotGoverned says that no terms applied to the language.
+	TermsNotGoverned bool
+	// WaitingSince is when a read of the manifest first found translations of
+	// the language still to be judged. Zero while none wait.
+	WaitingSince time.Time
 }
 
 // ShipVerdicts finds a verdict store through decorators that expose their wrapped
 // store. A decorator implements ShipVerdictStore over any store, so the store at
 // the bottom decides (Capability): an empty rollup from a store that keeps no
-// verdicts would report no failures and no stale verdicts.
+// verdicts would report no failures and nothing left to judge.
 func ShipVerdicts(cs ContentStore) (ShipVerdictStore, bool) {
 	return Capability[ShipVerdictStore](cs)
 }

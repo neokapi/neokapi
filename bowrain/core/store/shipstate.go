@@ -31,6 +31,9 @@ type ShipStateInputs struct {
 	// TermsNotCheckedBlocks counts translated blocks in a locale terms govern
 	// that have no terminology result.
 	TermsNotCheckedBlocks int
+	// NotJudgedBlocks counts translated blocks whose present words nothing has
+	// judged under the present rules yet.
+	NotJudgedBlocks int
 	// TermsGoverned reports whether terms or voice profile rules govern the
 	// locale's terminology.
 	TermsGoverned bool
@@ -41,7 +44,8 @@ type ShipStateInputs struct {
 //
 //   - pending when the scope is empty (TotalBlocks == 0), coverage is under
 //     100%, or any block fails the checks, is stale, holds wording a reviewer
-//     turned down, or has no terminology result in a locale terms govern;
+//     turned down, waits to be judged, or has no terminology result in a locale
+//     terms govern;
 //   - otherwise translated while establishing is incomplete;
 //   - otherwise established.
 //
@@ -49,11 +53,9 @@ type ShipStateInputs struct {
 // the locale but has no result for a block withholds the scope exactly as a
 // failing check does: a check that did not run is not a check that passed.
 //
-// The voice bar is not a dimension of any state. The worker rewrites voice
-// scores on every convergence pass, so a state that read them would move with
-// each scoring run rather than with the content. A voice score withholds a
-// block from the compliance rate and from approve-passing instead, where a
-// person acts on it.
+// The voice bar is not a dimension of any state. A score below the bar
+// withholds a block from the compliance rate and from approve-passing instead,
+// where a person acts on it.
 //
 // StaleBlocks withholds the scope exactly as FailingChecks does, and for the
 // same reason: a unit whose decision blessed source wording the project has
@@ -91,7 +93,12 @@ func EvaluateShipState(in ShipStateInputs) (ShipState, []ShipGateResult) {
 		Required:   in.TotalBlocks,
 	}}
 	if covered {
-		gates = append(gates, ShipGateResult{Gate: ShipGateNameChecks, Met: in.FailingChecks == 0, Actual: in.FailingChecks})
+		gates = append(gates, ShipGateResult{
+			Gate:       ShipGateNameChecks,
+			Met:        in.FailingChecks == 0 && in.NotJudgedBlocks == 0,
+			NotChecked: in.NotJudgedBlocks > 0,
+			Actual:     in.FailingChecks,
+		})
 		if in.TermsGoverned || in.TermsNotCheckedBlocks > 0 {
 			gates = append(gates, ShipGateResult{
 				Gate:       ShipGateNameTerms,

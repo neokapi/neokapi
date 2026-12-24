@@ -91,6 +91,7 @@ export function DeliveryPanel({
                     staleAwaitingReview={ls.stale_awaiting_review_blocks}
                     rejectedAwaitingDraft={ls.rejected_awaiting_draft_blocks}
                     termsNotCheckedBlocks={ls.terms_not_checked_blocks}
+                    checkPendingBlocks={ls.check_pending_blocks}
                     termsNotGoverned={termsNotGoverned(ls)}
                   />
                 ) : (

@@ -18,7 +18,6 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
@@ -528,16 +527,16 @@ func markedProject(t *testing.T, s *Server, wsID string) (string, *venue.StoredB
 		require.NoError(t, tb.AddConcept(ctx, c))
 	}
 
-	voiceProfile := &coreprofile.VoiceProfile{Name: "House", Scope: wsID, MinScore: 80}
+	// The voice avoids the words the translation is given below. A score on
+	// record of its earlier words shows nowhere.
+	voiceProfile := &coreprofile.VoiceProfile{Scope: wsID, Name: "House", MinScore: 100}
+	for _, word := range []string{"Lancez", "Exécutez"} {
+		voiceProfile.Style.ProhibitedPatterns = append(voiceProfile.Style.ProhibitedPatterns,
+			coreprofile.Pattern{Regex: word, Description: "Say it without " + word})
+	}
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, voiceProfile))
 	bindVoiceProfile(t, s, projID, voiceProfile.ID)
-	finding := func(words string) check.Finding {
-		return check.Finding{Category: "tone", Message: "Say it more plainly: " + words, OriginalText: words}
-	}
-	require.NoError(t, s.VoiceStore.StoreScore(ctx, &coreprofile.StoredScore{
-		ProjectID: projID, Stream: "main", BlockID: bid, ProfileID: voiceProfile.ID, Locale: "fr", Score: 60,
-		Findings: []check.Finding{finding("Lancez"), finding("Exécutez")},
-	}))
+	recordVoiceScore(t, s, projID, bid, voiceProfile.ID, 60)
 
 	changeTargetText(t, cs, projID, bid, "fr", "Lancez l'installateur {maintenant}.")
 	sb, err := cs.GetBlock(ctx, projID, "main", bid)
@@ -605,8 +604,8 @@ func TestReadPassage_MarksWhatIsRecorded(t *testing.T) {
 			titles = append(titles, v.Title)
 			assert.Equal(t, french.Ref, v.Ref.Ref)
 		}
-		assert.Equal(t, []string{"The voice score is 60, and the voice asks for 80", "Say it more plainly: Lancez"}, titles,
-			"a finding about words the translation no longer holds is left out")
+		assert.Equal(t, []string{"The voice score is 99, and the voice asks for 100", "Prohibited pattern: Say it without Lancez"}, titles,
+			"the score and the finding are of the present words")
 	})
 	t.Run("the decision", func(t *testing.T) {
 		m := marksOf(got, passage.MarkDecision)

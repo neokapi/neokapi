@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,7 +139,7 @@ func TestTermAwareShipPredicateUnification(t *testing.T) {
 
 	proj, err := s.ContentStore.GetProject(ctx, projID)
 	require.NoError(t, err)
-	gate := s.resolveTermGate(ctx, proj, "main", wsID)
+	gate := testGate(t, s, proj, wsID, "fr")
 	require.NotNil(t, gate, "a workspace terms with concepts yields a live gate")
 
 	badID, missID, okID := ids["Use the app"], ids["Open the app"], ids["Close the app"]
@@ -147,27 +148,27 @@ func TestTermAwareShipPredicateUnification(t *testing.T) {
 	okBlock := storedBlockByID(t, s, projID, okID)
 
 	// (1) Shared predicate.
-	assert.Equal(t, platstore.TermComplianceViolation, gate.compliance(ctx, badBlock, "fr"),
+	assert.Equal(t, platstore.TermComplianceViolation, gate.compliance(ctx, badBlock, "", "fr"),
 		"predicate: forbidden-term target is a violation")
-	assert.Equal(t, platstore.TermComplianceViolation, gate.compliance(ctx, missBlock, "fr"),
+	assert.Equal(t, platstore.TermComplianceViolation, gate.compliance(ctx, missBlock, "", "fr"),
 		"predicate: missing-mandated-term target is a violation")
-	assert.Equal(t, platstore.TermComplianceCompliant, gate.compliance(ctx, okBlock, "fr"),
+	assert.Equal(t, platstore.TermComplianceCompliant, gate.compliance(ctx, okBlock, "", "fr"),
 		"predicate: clean target is compliant")
 
 	// (2) Dashboard ship-state + compliant pass agrees: both violators fail the
 	// ship gate (pending, not established/translated) and count against compliant.
 	stats, err := editorGetDashboardStats(ctx, s.ContentStore, proj, "main")
 	require.NoError(t, err)
-	require.NoError(t, applyShipStates(ctx, s.ContentStore, s.VoiceStore, projID, "main", gate, stats))
+	require.NoError(t, deriveShipStates(ctx, s.ContentStore, projID, "main", gate, stats))
 	fr := localeByCode(t, stats.LocaleStats, "fr")
 	assert.Equal(t, platstore.ShipStatePending, fr.ShipState, "ship: term violations block the ship gate")
 	assert.Equal(t, 2, fr.FailingChecks, "ship: exactly the two term-violating blocks fail")
 	assertCompliant(t, fr, 1, 0, 0, 1.0/3.0, platstore.ComplianceBasisChecksTerms)
 
 	// (3) Bulk approve-passing predicate agrees.
-	assert.False(t, blockCompliantAndPassing(ctx, badBlock, "fr", nil, gate), "bulk: forbidden-term block excluded")
-	assert.False(t, blockCompliantAndPassing(ctx, missBlock, "fr", nil, gate), "bulk: missing-mandated block excluded")
-	assert.True(t, blockCompliantAndPassing(ctx, okBlock, "fr", nil, gate), "bulk: clean block kept")
+	assert.NotEmpty(t, blockApproveBlocker(ctx, badBlock, "", "fr", gate), "bulk: forbidden-term block excluded")
+	assert.NotEmpty(t, blockApproveBlocker(ctx, missBlock, "", "fr", gate), "bulk: missing-mandated block excluded")
+	assert.Empty(t, blockApproveBlocker(ctx, okBlock, "", "fr", gate), "bulk: clean block kept")
 
 	// (4) RV-E oracle agrees: the concept events demote exactly the same two
 	// blocks (PRESENCE via c-use, ABSENCE via c-app) and leave the clean one.
@@ -240,20 +241,20 @@ func TestResolveTermGateNoTerms_NotGoverned(t *testing.T) {
 
 	// The gate resolves with no terms concepts and no bound profile, so nothing
 	// governs a target beyond the checks.
-	gate := s.resolveTermGate(ctx, proj, "main", wsID)
-	assert.Equal(t, platstore.TermComplianceNotGoverned, gate.compliance(ctx, b, "fr"),
+	gate := testGate(t, s, proj, wsID, "fr")
+	assert.Equal(t, platstore.TermComplianceNotGoverned, gate.compliance(ctx, b, "", "fr"),
 		"no terms → not governed, never compliant")
-	assert.False(t, gate.termsGoverned(ctx, "fr"), "no terms → terminology is not in the basis")
-	assert.False(t, gate.voiceGoverned(ctx, "fr"), "no bound profile → voice is not in the basis")
+	assert.False(t, gate.termsGoverned("", "fr"), "no terms → terminology is not in the basis")
+	assert.False(t, gate.voiceGoverned("", "fr"), "no bound profile → voice is not in the basis")
 
 	// Deriving with the gate matches deriving with a nil gate exactly.
 	withGate, err := editorGetDashboardStats(ctx, s.ContentStore, proj, "main")
 	require.NoError(t, err)
-	require.NoError(t, applyShipStates(ctx, s.ContentStore, s.VoiceStore, projID, "main", gate, withGate))
+	require.NoError(t, deriveShipStates(ctx, s.ContentStore, projID, "main", gate, withGate))
 
 	withoutGate, err := editorGetDashboardStats(ctx, s.ContentStore, proj, "main")
 	require.NoError(t, err)
-	require.NoError(t, applyShipStates(ctx, s.ContentStore, s.VoiceStore, projID, "main", nil, withoutGate))
+	require.NoError(t, deriveShipStates(ctx, s.ContentStore, projID, "main", nil, withoutGate))
 
 	fr := localeByCode(t, withGate.LocaleStats, "fr")
 	assert.Equal(t, platstore.ShipStateEstablished, fr.ShipState, "a clean approved locale nothing governs is approved, not governed")
@@ -286,18 +287,18 @@ func TestTermGate_GovernsPerLocale(t *testing.T) {
 			{Text: "application", Locale: "fr", Status: model.TermPreferred},
 		},
 	}))
-	gate := newTermGate("en", tb, "per-locale", nil)
+	gate := testTermGate(t, tb, "per-locale")
 
-	assert.True(t, gate.termsGoverned(ctx, "fr"), "a concept with a fr rendering governs fr")
-	assert.False(t, gate.termsGoverned(ctx, "ja"), "a forbidden term alone gives ja no term to use")
+	assert.True(t, gate.termsGoverned("", "fr"), "a concept with a fr rendering governs fr")
+	assert.False(t, gate.termsGoverned("", "ja"), "a forbidden term alone gives ja no term to use")
 	assert.Equal(t, platstore.TermComplianceViolation,
-		gate.compliance(ctx, mkFrBlock("Open the app", "Ouvrir le truc"), "fr"),
+		gate.compliance(ctx, mkFrBlock("Open the app", "Ouvrir le truc"), "", "fr"),
 		"the fr target omits the mandated rendering")
 	jaBlock := &model.Block{Translatable: true}
 	jaBlock.SetSourceText("Use it")
 	jaBlock.SetTargetText("ja", "utiliser")
 	assert.Equal(t, platstore.TermComplianceNotGoverned,
-		gate.compliance(ctx, jaBlock, "ja"),
+		gate.compliance(ctx, jaBlock, "", "ja"),
 		"a language no concept answers for is not governed, even over a term marked forbidden in it")
 
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
@@ -306,18 +307,18 @@ func TestTermGate_GovernsPerLocale(t *testing.T) {
 		DoNotTranslate: true,
 		Terms:          []termtypes.Term{{Text: "kapi", Locale: "en", Status: model.TermPreferred}},
 	}))
-	gate = newTermGate("en", tb, "per-locale-dnt", nil)
-	assert.True(t, gate.termsGoverned(ctx, "ja"), "a do-not-translate concept governs every language")
+	gate = testTermGate(t, tb, "per-locale-dnt")
+	assert.True(t, gate.termsGoverned("", "ja"), "a do-not-translate concept governs every language")
 
 	kept := &model.Block{Translatable: true}
 	kept.SetSourceText("Open kapi")
 	kept.SetTargetText("ja", "kapi を開く")
-	assert.Equal(t, platstore.TermComplianceCompliant, gate.compliance(ctx, kept, "ja"),
+	assert.Equal(t, platstore.TermComplianceCompliant, gate.compliance(ctx, kept, "", "ja"),
 		"a target that keeps the do-not-translate term verbatim is compliant")
 	translated := &model.Block{Translatable: true}
 	translated.SetSourceText("Open kapi")
 	translated.SetTargetText("ja", "カピを開く")
-	assert.Equal(t, platstore.TermComplianceViolation, gate.compliance(ctx, translated, "ja"),
+	assert.Equal(t, platstore.TermComplianceViolation, gate.compliance(ctx, translated, "", "ja"),
 		"a target that translated the do-not-translate term is a violation")
 }
 
@@ -373,17 +374,21 @@ func seedCheckedTerminology(t *testing.T, s *Server, slug string) {
 }
 
 // checkedTermsGate is a term gate over a snapshot of governingConcept, so
-// terminology governs fr and de and no target violates it. profile, when given,
-// is the voice profile every locale resolves to.
-func checkedTermsGate(t *testing.T, profile *coreprofile.VoiceProfile) *termGate {
+// terminology governs fr and de and no target violates it, and of any more
+// concepts. profile, when given, is the voice in force for the languages.
+func checkedTermsGate(t *testing.T, profile *coreprofile.VoiceProfile, locales []model.LocaleID, more ...termtypes.Concept) *termGate {
 	t.Helper()
 	tb := terms.NewInMemoryStore()
-	require.NoError(t, tb.AddConcept(context.Background(), governingConcept()))
-	var resolve func(context.Context, model.LocaleID) *coreprofile.VoiceProfile
-	if profile != nil {
-		resolve = func(context.Context, model.LocaleID) *coreprofile.VoiceProfile { return profile }
+	var ids []string
+	for _, c := range append(more, governingConcept()) {
+		require.NoError(t, tb.AddConcept(context.Background(), c))
+		ids = append(ids, c.ID)
 	}
-	return newTermGate("en", tb, "governing-concept", resolve)
+	gate := testTermGate(t, tb, strings.Join(ids, " "))
+	if profile != nil {
+		gate = gate.withVoice(profile, locales...)
+	}
+	return gate
 }
 
 // TestResolveTermGate_RecipeTermRules: the term rules a push carried from the
@@ -399,7 +404,7 @@ func TestResolveTermGate_RecipeTermRules(t *testing.T) {
 	projID, _ := seedGovernedProject(t, s, wsID, []*model.Block{missed})
 	proj, err := s.ContentStore.GetProject(ctx, projID)
 	require.NoError(t, err)
-	before := s.resolveTermGate(ctx, proj, "main", wsID).fingerprint(ctx, []string{"fr"})
+	before := testGate(t, s, proj, wsID, "fr").fingerprint("", []string{"fr"})
 
 	declared, err := coreprofile.RecipeTermRules{All: []coreprofile.TermRule{
 		{Term: "billing period", Replacement: "période de facturation"},
@@ -411,20 +416,20 @@ func TestResolveTermGate_RecipeTermRules(t *testing.T) {
 	proj, err = s.ContentStore.GetProject(ctx, projID)
 	require.NoError(t, err)
 
-	gate := s.resolveTermGate(ctx, proj, "main", wsID)
+	gate := testGate(t, s, proj, wsID, "fr")
 	require.NotNil(t, gate, "the recipe's rules alone make a gate")
-	assert.True(t, gate.termsGoverned(ctx, "fr"), "the recipe's rules govern fr")
-	assert.NotEqual(t, before, gate.fingerprint(ctx, []string{"fr"}), "the rules take part in the fingerprint")
-	assert.Equal(t, platstore.TermComplianceViolation, gate.compliance(ctx, missed, "fr"))
+	assert.True(t, gate.termsGoverned("", "fr"), "the recipe's rules govern fr")
+	assert.NotEqual(t, before, gate.fingerprint("", []string{"fr"}), "the rules take part in the fingerprint")
+	assert.Equal(t, platstore.TermComplianceViolation, gate.compliance(ctx, missed, "", "fr"))
 	assert.Equal(t, platstore.TermComplianceCompliant,
-		gate.compliance(ctx, mkFrBlock("Meter reading", "Lecture du compteur"), "fr"),
+		gate.compliance(ctx, mkFrBlock("Meter reading", "Lecture du compteur"), "", "fr"),
 		"an advisory rule reports in kapi and never makes a violation")
 	assert.Equal(t, platstore.TermComplianceCompliant,
-		gate.compliance(ctx, mkFrBlock("Your billing period ends.", "Votre période de facturation se termine."), "fr"))
+		gate.compliance(ctx, mkFrBlock("Your billing period ends.", "Votre période de facturation se termine."), "", "fr"))
 
 	stats, err := editorGetDashboardStats(ctx, s.ContentStore, proj, "main")
 	require.NoError(t, err)
-	require.NoError(t, applyShipStates(ctx, s.ContentStore, s.VoiceStore, projID, "main", gate, stats))
+	require.NoError(t, deriveShipStates(ctx, s.ContentStore, projID, "main", gate, stats))
 	fr := localeByCode(t, stats.LocaleStats, "fr")
 	assert.Equal(t, platstore.ShipStatePending, fr.ShipState, "a missed failing rule holds the locale")
 	assert.Equal(t, 1, fr.FailingChecks)

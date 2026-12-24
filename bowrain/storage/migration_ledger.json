@@ -571,6 +571,16 @@
       "identity": "653b1020c0cb9dab3d0b81a861a16184",
       "names": ["the version of a block its file last pushed, and the conflicts a push leaves"]
     },
+    "113": {
+      "description": "the ship gate's verdict records the translation's voice standing",
+      "identity": "e7c68bdaad4e2cc54eb7150b9ae817ac",
+      "names": ["the ship gate's verdict records the translation's voice standing"]
+    },
+    "114": {
+      "description": "the last finished answer of the public ship manifest",
+      "identity": "5306a9ca01351cf65585b68121ce6b26",
+      "names": ["the last finished answer of the public ship manifest"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",

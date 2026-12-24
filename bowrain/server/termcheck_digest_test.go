@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -8,7 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/terms"
 )
 
@@ -20,7 +24,8 @@ func digestOf(t *testing.T, concepts ...termtypes.Concept) string {
 	for _, c := range concepts {
 		require.NoError(t, tb.AddConcept(t.Context(), c))
 	}
-	_, fp := snapshotTerms(t.Context(), tb)
+	_, fp, err := readTermSnapshot(t.Context(), tb)
+	require.NoError(t, err)
 	require.NotEmpty(t, fp, "a snapshot holding concepts digests to something")
 	return fp
 }
@@ -68,16 +73,49 @@ func TestSnapshotDigestMovesWithForms(t *testing.T) {
 		"a declared form changes which targets pass, so it is governance the digest covers")
 }
 
+// A concept that only advises costs a voice score less than one that fails, and
+// one held to a part of a text applies to other words, so both reach the digest.
+func TestSnapshotDigestMovesWithHowAWordRuleWeighs(t *testing.T) {
+	advisory := kapiConcept(false)
+	advisory.Advisory = true
+	headings := kapiConcept(false)
+	headings.SetTextScope("heading")
+
+	fps := []string{digestOf(t, kapiConcept(false)), digestOf(t, advisory), digestOf(t, headings)}
+	assert.Len(t, slices.Compact(slices.Sorted(slices.Values(fps))), len(fps))
+}
+
+// A channel or a persona selects the overrides a voice is resolved with, so
+// binding one retires the verdicts of the content it applies to.
+func TestGateFingerprintMovesWithTheVoiceScope(t *testing.T) {
+	at := func(collection, channel string) string {
+		bindings := map[string]string{coreprofile.PropertyProfileID: "house"}
+		if channel != "" {
+			bindings[coreprofile.PropertyChannel] = channel
+		}
+		house := gateVoice{profile: demanding("house", "ws")}
+		g := testTermGate(t, nil, "")
+		g.voices = &gateVoices{
+			at:    map[voicePlace]gateVoice{{locale: "fr"}: house, {collection: "col-own", locale: "fr"}: house},
+			bound: map[string]bool{"col-own": true},
+			scope: map[string]string{"col-own": voiceScopeOf(voicescope.Rows{Collection: &platstore.Collection{ConnectorConfig: bindings}})},
+		}
+		return g.fingerprint(collection, []string{"fr"})
+	}
+	assert.NotEqual(t, at("col-own", ""), at("col-own", "email"))
+	assert.Equal(t, at("", ""), at("", "email"), "the stream's own content is judged as before")
+}
+
 // The digest is not a free-standing value: it rides in the gate fingerprint,
 // which is what decides whether a stored verdict may be counted instead of
 // recomputed.
 func TestGateFingerprintCarriesTheTermsDigest(t *testing.T) {
-	plain := newTermGate("en", nil, digestOf(t, kapiConcept(false)), nil)
-	kept := newTermGate("en", nil, digestOf(t, kapiConcept(true)), nil)
+	plain := testTermGate(t, nil, digestOf(t, kapiConcept(false)))
+	kept := testTermGate(t, nil, digestOf(t, kapiConcept(true)))
 
 	assert.NotEqual(t,
-		plain.fingerprint(t.Context(), []string{"fr"}),
-		kept.fingerprint(t.Context(), []string{"fr"}),
+		plain.fingerprint("", []string{"fr"}),
+		kept.fingerprint("", []string{"fr"}),
 		"a flag change reaches the fingerprint, so stored verdicts are recomputed")
 }
 
@@ -90,4 +128,33 @@ func TestSnapshotDigestIsStableForUnchangedConcepts(t *testing.T) {
 
 	assert.Equal(t, first, second,
 		"two snapshots of the same concepts digest alike, so a verdict stays reusable")
+}
+
+// A place with no voice, one whose voice cannot be used and one whose voice can
+// are three governances, for the stream and for a collection with a voice of
+// its own. A verdict judged where nothing governed must not count where a voice
+// is bound that nobody could read.
+func TestGateFingerprintTellsAnUnusableVoiceFromNone(t *testing.T) {
+	const loc = model.LocaleID("fr")
+	voices := []struct {
+		name string
+		at   gateVoice
+	}{
+		{"no voice", gateVoice{}},
+		{"an unusable voice", gateVoice{unusable: true, why: "the workspace does not hold it"}},
+		{"a usable voice", gateVoice{profile: demanding("house", "ws")}},
+	}
+	for _, collection := range []string{"", "col-own"} {
+		seen := map[string]string{}
+		for _, v := range voices {
+			g := testTermGate(t, nil, "")
+			g.voices = &gateVoices{
+				at:    map[voicePlace]gateVoice{{locale: loc}: {}, {collection: collection, locale: loc}: v.at},
+				bound: map[string]bool{"col-own": true},
+			}
+			fp := g.fingerprint(collection, []string{string(loc)})
+			assert.Empty(t, seen[fp], "collection %q: %s reads as %s", collection, v.name, seen[fp])
+			seen[fp] = v.name
+		}
+	}
 }

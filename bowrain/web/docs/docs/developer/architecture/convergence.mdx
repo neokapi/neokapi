@@ -63,7 +63,35 @@ The set counts drafts that leave an item still owing work. After a fixed
 number, the row is left to a person and runs skip it. A source change or a
 person's translation returns it; a manager can also send it back.
 
+## A ship state counts verdicts {#ship-state-verdicts}
+
+A language's ship state, its on-brand rate, the review pages and bulk approval
+ask the same question of each translation: does it pass the checks, the terms
+and the voice in force where its item sits? A page that holds the text works the
+answer out there. A page that counts a whole project reads kept verdicts. A
+kept verdict names the words it judged and a fingerprint of the rules it judged
+them by. It counts only while both are the present ones. When the words, a term
+or a voice changes, the verdict stops counting until the translation is judged
+again.
+
+- **One rule for the voice.** Every surface resolves the voice at an item's
+  place through the same function: a collection's own voice before the
+  stream's. The same words can pass in one collection and fail in another.
+- **Judging does not hold up a page.** When many translations need a verdict,
+  the page answers with the number that waits. A server judges them in the
+  background in short slices and stores each page of verdicts, so a restart
+  goes on where the last one stopped.
+- **A rule nobody can read passes nothing.** When the terms or the voice can't
+  be read, Bowrain stores no verdict and says the state is unavailable. When
+  the voice bound to a place is gone or can't be used, its translations have no
+  result, and the language doesn't ship until a usable voice is bound.
+- **The public manifest is steady while verdicts are made.** A language that
+  waits for verdicts and for nothing else keeps its last finished entry for at
+  most a day. After that it is withheld. A language with a known failure is
+  withheld at once.
+
 ## Implementation pages {#implementation-pages}
 
 - [The reconciler](/developer/convergence): the needs-work set, reconciler pacing, hold releases, the outage monitor's timings, the routes
 - [Event System](/developer/events): the run events and the activity summary
+- [Server API](/developer/server#ship-verdicts): the kept verdicts, the background pass and the public manifest's answers

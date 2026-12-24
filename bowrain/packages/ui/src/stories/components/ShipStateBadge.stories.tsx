@@ -65,6 +65,15 @@ export const PendingOnRejection: Story = {
   },
 };
 
+export const PendingChecks: Story = {
+  args: {
+    state: "pending",
+    approvedBlocks: 12,
+    totalBlocks: 50,
+    checkPendingBlocks: 38,
+  },
+};
+
 export const AllStates: Story = {
   render: () => (
     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>

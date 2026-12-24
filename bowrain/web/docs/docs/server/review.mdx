@@ -123,9 +123,11 @@ Sometimes the draft is right and the problem is elsewhere. Under the document:
 ### Approve many at once {#bulk-approval}
 
 With a project picked, **Approve all that pass** approves every translation in the
-list that has no failing check and whose voice score meets the bar you set. It
-first says how many that is, and why the rest stay for you to read. In a workspace that blocks self-approval, that includes the ones
-you wrote yourself.
+list that has no failing check and whose voice score meets the bar you set. The
+score is for the words as they are now, against the voice that applies where the
+text sits. It first says how many that is, and why the rest stay for you to read.
+In a workspace that blocks self-approval, that includes the ones you wrote
+yourself.
 
 ### Approving your own work {#machine-authorship}
 
@@ -237,11 +239,20 @@ recipe. Where terms apply, a text without a result for them also keeps the
 language at `pending`. A low voice score does not change the state. It only keeps
 the text out of **Approve all that pass**.
 
+When a term or a voice changes, Bowrain checks the translations again. The page
+shows how many are **not checked yet**, and the language stays at `pending` until
+they are done. If the voice profile you bound was deleted or can't be used, its
+texts have no result. Bind another one to let the language ship.
+
 The state is the same on every screen, in `kapi check --ship`, and in the
 manifest your site can read to hide a language that is not ready:
 
 - from the server, at `GET /api/v1/projects/:id/ship.json`;
 - from a build, with `kapi status --ship --emit ship.json`.
+
+While Bowrain checks translations again, the server's manifest keeps the last
+finished answer for that language for up to a day, so your site doesn't lose it.
+A language with a failing check is withheld at once.
 
 In the manifest, `"not_governed": ["terms"]` marks a language that no terms apply
 to.
