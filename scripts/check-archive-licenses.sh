@@ -39,9 +39,14 @@ bash scripts/package-cli.sh 0.0.0-check "$work/bins" "$work/out" \
   bowrain/plugin/cmd/kapi-bowrain/manifest.json >/dev/null 2>&1
 
 # archive prefix : path inside the archive : SPDX id its text must match
+#
+# NOTICE carries goldmark's MIT license: both binaries hold parsers adapted from
+# its source (core/formats/markdown/internal/gfm).
 EXPECTED="
 kapi-cli_:LICENSE:Apache-2.0
+kapi-cli_:NOTICE:MIT
 kapi-bowrain_:bowrain/LICENSE:Apache-2.0
+kapi-bowrain_:bowrain/NOTICE:MIT
 "
 
 # Identify a license by a phrase only that license contains.
@@ -52,6 +57,7 @@ license_marker() {
   case "$1" in
     Apache-2.0) printf '%s' 'Apache License' ;;
     AGPL-3.0)   printf '%s' 'GNU AFFERO GENERAL PUBLIC LICENSE' ;;
+    MIT)        printf '%s' 'Permission is hereby granted, free of charge' ;;
     *) echo "check-archive-licenses.sh: unknown license id '$1'" >&2; exit 1 ;;
   esac
 }
