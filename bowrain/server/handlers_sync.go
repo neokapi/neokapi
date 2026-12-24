@@ -228,6 +228,9 @@ type pushCommitHead struct {
 	Stream    string     `json:"stream"`
 	Chunks    []chunkRef `json:"chunks"`
 	ActorID   string     `json:"actor_id"`
+	// ActorName is the name the signed-in caller is shown by, for the events
+	// the worker publishes. Set here, never from the client.
+	ActorName string `json:"actor_name,omitempty"`
 	// ActorTool and ActorTokenID name the tool and its token when a tool
 	// token made the push; ActorID is then the member who issued it. Set
 	// here from the signed-in caller, never from the client.
@@ -266,14 +269,12 @@ type pushCommitHead struct {
 	Terms           json.RawMessage `json:"terms"`
 	TermsAuthor     string          `json:"terms_author"`
 	TermsOnBehalfOf string          `json:"terms_on_behalf_of"`
-	// ContextKey, ContextOperations, ContextFresh and ContextEvent are set
-	// here: the key to bind, how many context operations the project did not
-	// hold and their ids, which the worker records the review gate's verdict
-	// on, and the context change the worker publishes once the push commits.
-	ContextKey        string            `json:"context_key"`
-	ContextOperations int               `json:"context_operations"`
-	ContextFresh      []string          `json:"context_fresh"`
-	ContextEvent      map[string]string `json:"context_event"`
+	// ContextKey and ContextOperations are set here: the key to bind, and
+	// how many context operations the project did not hold. What the push
+	// changed of the context is the worker's to say, because the worker
+	// admits the operations.
+	ContextKey        string `json:"context_key"`
+	ContextOperations int    `json:"context_operations"`
 
 	// Preview makes the push a preview (#4487): content only, into an
 	// overlay stream over main that no AI provider drafts (push_preview.go).
@@ -316,11 +317,12 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// The fields this handler sets are never taken from the client.
 	manifest.TermsAuthor, manifest.TermsOnBehalfOf = "", ""
 	manifest.Principal = nil
-	manifest.ContextKey, manifest.ContextOperations, manifest.ContextFresh, manifest.ContextEvent = "", 0, nil, nil
+	manifest.ContextKey, manifest.ContextOperations = "", 0
 	// The path is authorized; a manifest-supplied stream never overrides it.
 	manifest.Stream = refParam(c)
 	actor := requestActorOf(c)
 	manifest.ActorID, manifest.ActorTool, manifest.ActorTokenID, manifest.ActorClaim = actor.UserID, actor.Tool, actor.TokenID, actor.Claim
+	manifest.ActorName, _ = c.Get("name").(string)
 	// The worker judges what the push carries by this principal, as the
 	// request resolved it, and never works it out again from the role.
 	if p, ok := principalOf(c); ok {

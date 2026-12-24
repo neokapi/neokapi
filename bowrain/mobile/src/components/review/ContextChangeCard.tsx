@@ -13,6 +13,7 @@ import { activeLocale, t } from "@neokapi/i18n-react/runtime";
 
 import { useAuth } from "../../lib/auth";
 import { contextCopyKind, keepRefusedReason, keepRefusedShown } from "../../lib/contextDeck";
+import { proposedByNames } from "../../lib/feed";
 import {
   contextCopy,
   contextKindLabel,
@@ -171,6 +172,7 @@ export function ContextChangeCard({
       : card.author.agent_authored
         ? t("Suggested by {name}, an agent", { name: author })
         : t("Written by {name}", { name: author });
+  const proposed = proposedByNames(card.approval?.proposed_by, activeLocale());
   const refused = keepRefusedShown(card) ? keepRefusedReason(card) : undefined;
 
   return (
@@ -207,9 +209,20 @@ export function ContextChangeCard({
         <Impact card={card} scope={scope} />
       </Section>
 
-      <Text className="text-muted-foreground text-[11px]" numberOfLines={1}>
-        {byline}
-      </Text>
+      <View className="gap-0.5">
+        <Text className="text-muted-foreground text-[11px]" numberOfLines={1}>
+          {byline}
+        </Text>
+        {proposed ? (
+          <Text
+            testID="change-proposed"
+            className="text-muted-foreground text-[11px]"
+            numberOfLines={1}
+          >
+            {proposed}
+          </Text>
+        ) : null}
+      </View>
       {refused ? (
         <View testID="change-keep-refused" className="bg-warning rounded-xl px-3 py-2">
           <Text className="text-warning-foreground text-sm">{keepRefusedText(refused)}</Text>

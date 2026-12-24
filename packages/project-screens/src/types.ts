@@ -210,6 +210,8 @@ export interface RuleOption {
   consequence: string;
   /** Who suggested the side, for a disagreement. */
   recorded_by?: ContextActor;
+  /** The members whose keep of the side waits for approval. */
+  proposed_by?: ContextActor[];
 }
 
 /** One question Decide asks about a suggestion (RuleDecisionDTO), as `kapi rules` asks it. */
@@ -239,6 +241,8 @@ export interface RuleDecision {
   /** Where a kept rule holds. */
   applies: string;
   recorded_by: ContextActor;
+  /** The members whose decision on the suggestion waits for approval, where the host reviews one. */
+  proposed_by?: ContextActor[];
   /** The member the question is assigned to, where the host assigns questions. */
   assignee?: ContextActor;
   /** The assigned member's user id, for a picker among the members. */

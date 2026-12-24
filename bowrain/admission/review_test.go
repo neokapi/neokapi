@@ -38,7 +38,8 @@ func changes(t *testing.T, s store, p admission.Project, ids ...string) []admiss
 func release(t *testing.T, s store, p admission.Project, ids []string, shown []admission.Difference) error {
 	t.Helper()
 	return s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
-		return admission.Release(ctx, tx, p, "ben", ids, admission.ChangeDigest(shown))
+		_, err := admission.Release(ctx, tx, p, "ben", ids, admission.ChangeDigest(shown))
+		return err
 	})
 }
 

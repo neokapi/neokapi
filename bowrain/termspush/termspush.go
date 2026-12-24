@@ -25,8 +25,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -339,17 +342,28 @@ func propose(ctx context.Context, stores Stores, p Params, in *apiclient.TermsPr
 	return nil
 }
 
-// waitingNames names the terms a release changes, each once. A change that
-// carries no text, such as a recorded rule whose terms the release also
-// changes, is named by its id only when no change has text.
+// waitingNames names what a release changes, each once: a term by its text,
+// and a recorded rule by what it says unless a term the release also changes
+// already names it. The ids stand in only when no change has text.
 func waitingNames(changes []knowledge.LogReleaseChange) []string {
 	var named, ids []string
 	for _, c := range changes {
-		if c.Text != "" && !slices.Contains(named, c.Text) {
+		if c.Text != "" && c.Kind != string(admission.RuleLedger) && !slices.Contains(named, c.Text) {
 			named = append(named, c.Text)
 		}
 		if c.ID != "" && !slices.Contains(ids, c.ID) {
 			ids = append(ids, c.ID)
+		}
+	}
+	words := slices.Clone(named)
+	for _, c := range changes {
+		if c.Text == "" || c.Kind != string(admission.RuleLedger) || slices.Contains(named, c.Text) {
+			continue
+		}
+		if !slices.ContainsFunc(words, func(term string) bool {
+			return strings.Contains(strings.ToLower(c.Text), strings.ToLower(strconv.Quote(term)))
+		}) {
+			named = append(named, c.Text)
 		}
 	}
 	if len(named) > 0 {

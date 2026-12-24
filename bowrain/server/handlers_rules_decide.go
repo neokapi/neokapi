@@ -480,12 +480,64 @@ func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 		Decisions:   []screentypes.RuleDecisionDTO{},
 	}
 	out.Rules, out.Suggested, out.Narrowed = st.counts()
+	proposers, err := s.proposers(ctx, st, questions)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	for _, d := range questions {
 		dto := screens.RuleDecisionFrom(d)
 		dto.Assignee, dto.AssigneeID = s.assigneeOf(ctx, d, assigned)
+		dto.ProposedBy = proposers[d.ID]
+		for i, o := range dto.Options {
+			dto.Options[i].ProposedBy = proposers[o.ID]
+		}
 		out.Decisions = append(out.Decisions, dto)
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// proposers are the members whose decision on a question waits for review, by
+// the id of the suggestion they decided: a rule a teammate already kept is
+// asked about until someone approves it.
+func (s *Server) proposers(ctx context.Context, st *decideState, questions []rulesview.Decision) (map[string][]screentypes.ContextActorDTO, error) {
+	var ids []string
+	for _, d := range questions {
+		ids = append(ids, questionIDs(d)...)
+	}
+	senders, err := s.waitingSenders(ctx, st, ids...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]screentypes.ContextActorDTO{}
+	for id, users := range senders {
+		for _, userID := range users {
+			out[id] = append(out[id], screentypes.ContextActorDTO{
+				Kind: string(optypes.ActorPerson), Name: s.displayName(ctx, userID),
+			})
+		}
+	}
+	return out, nil
+}
+
+// waitingSenders are the user ids of the members whose decision on each of
+// the suggestions ids waits for review. A suggestion nobody decided is
+// absent.
+func (s *Server) waitingSenders(ctx context.Context, st *decideState, ids ...string) (map[string][]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var src deckSource
+	var err error
+	if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, st.project.ID); err != nil || len(src.waiting) == 0 {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for _, id := range ids {
+		if _, senders := src.waitingFor(id, st.byID); len(senders) > 0 {
+			out[id] = senders
+		}
+	}
+	return out, nil
 }
 
 // ruleConsequence is the body of GET /:ws/:id/rules/:ref/decide/consequence.
@@ -590,6 +642,14 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	// The answer settles what a teammate proposed, so who that was is read
+	// before it is recorded.
+	var proposed map[string][]string
+	if req.Answer == ruleAnswerKeep {
+		if proposed, err = s.waitingSenders(ctx, st, req.ID); err != nil {
+			return serverErr(c, err)
+		}
+	}
 	recorded, err := s.recordPlan(ctx, st, plan)
 	if err != nil {
 		if errors.Is(err, ErrOutsideReach) {
@@ -597,6 +657,7 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 		}
 		return serverErr(c, err)
 	}
+	recorded.proposers = proposed[req.ID]
 	for _, r := range plan {
 		switch r.Kind {
 		case contextop.KindKeep:
@@ -959,27 +1020,42 @@ func (s *Server) canViewProject(c *echo.Context, projectID string) (bool, error)
 // operations go to the project's log in one Record call. That call checks
 // every operation against the member's permissions and reach before it
 // writes, and writes them as one segment, so a refusal of any record writes
-// none. It returns the operations the write recorded.
-func (s *Server) recordPlan(ctx context.Context, st *decideState, plan []contextop.Record) ([]workspace.Op, error) {
+// none.
+func (s *Server) recordPlan(ctx context.Context, st *decideState, plan []contextop.Record) (recordedPlan, error) {
 	objects, ok := s.contextObjects()
 	if !ok {
-		return nil, errors.New("context objects not configured")
+		return recordedPlan{}, errors.New("context objects not configured")
 	}
+	var out recordedPlan
 	log := &contextLog{
-		objects: objects,
-		cache:   s.contextLogs.project(st.project.ID),
-		project: st.project.ID,
-		actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name},
-		member:  st.member,
+		objects:  objects,
+		cache:    s.contextLogs.project(st.project.ID),
+		project:  st.project.ID,
+		actor:    optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name},
+		member:   st.member,
+		onJudged: func(j contextop.Judged) { out.judged = j },
 	}
 	staged := &stagedLog{log: log, key: st.key}
 	ledger := contextop.NewLedger(staged, contextop.AdmissionDecides)
 	for _, r := range plan {
 		if _, err := ledger.Append(ctx, r); err != nil {
-			return nil, err
+			return recordedPlan{}, err
 		}
 	}
-	return log.Record(ctx, staged.ops...)
+	var err error
+	if out.ops, err = log.Record(ctx, staged.ops...); err != nil {
+		return recordedPlan{}, err
+	}
+	return out, nil
+}
+
+// recordedPlan is what one answer recorded: its operations, one per record of
+// the plan, and what admission decided about them. proposers are the user ids
+// of the members who had already proposed what a keep settled.
+type recordedPlan struct {
+	ops       []workspace.Op
+	judged    contextop.Judged
+	proposers []string
 }
 
 // stagedLog is a project's log with the operations recorded through it held

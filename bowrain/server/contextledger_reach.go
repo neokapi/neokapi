@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -102,50 +101,8 @@ func (s *Server) ledgerMemberOf(c *echo.Context) LedgerMember {
 
 // ErrOutsideReach reports a context operation that governs a point the
 // member's grants do not reach, or that the member's permissions do not
-// cover. The error is a *ReachError.
+// cover.
 var ErrOutsideReach = errors.New("the operation governs a point outside the coordinates you hold")
-
-// ReachError names the operation refused and why.
-type ReachError struct {
-	Kind  contextop.Kind
-	ID    string
-	Point platauth.CoordinateFilter
-	Reach platauth.CoordinateReach
-	// Permission is set when the member lacks the permission the kind needs,
-	// rather than the reach.
-	Permission platauth.Permission
-	// Target is set when the operation acts on one the log does not hold, so
-	// the point it governs cannot be read.
-	Target string
-	// Declared and Held are set when the operation declares a subject kind
-	// other than the one the operation it acts on holds.
-	Declared, Held optypes.SubjectKind
-	// Why is set when what the operation is about cannot be read for any
-	// other reason (contextop.UnreadableError).
-	Why string
-}
-
-func (e *ReachError) Error() string {
-	if e.Permission != 0 {
-		return fmt.Sprintf("context operation %s (%s) needs the %s permission", workspace.ShortOpID(e.ID), e.Kind, e.Permission)
-	}
-	if e.Declared != "" {
-		return fmt.Sprintf("context operation %s (%s) declares a %s subject, and the operation it acts on holds a %s subject",
-			workspace.ShortOpID(e.ID), e.Kind, e.Declared, describeSubjectKind(e.Held))
-	}
-	if e.Target != "" {
-		return fmt.Sprintf("context operation %s (%s) acts on operation %s, which the project's context does not hold",
-			workspace.ShortOpID(e.ID), e.Kind, workspace.ShortOpID(e.Target))
-	}
-	if e.Why != "" {
-		return fmt.Sprintf("context operation %s (%s) is refused: %s", workspace.ShortOpID(e.ID), e.Kind, e.Why)
-	}
-	return fmt.Sprintf("context operation %s (%s) governs %s, outside the coordinates you hold (%s)",
-		workspace.ShortOpID(e.ID), e.Kind, describePoint(e.Point), describeReach(e.Reach))
-}
-
-// Is reports ErrOutsideReach.
-func (e *ReachError) Is(target error) bool { return target == ErrOutsideReach }
 
 // describePoint renders a point as the scope grammar writes it.
 func describePoint(p platauth.CoordinateFilter) string {
@@ -187,49 +144,6 @@ func governingPermission(kind optypes.SubjectKind) platauth.Permission {
 // governingPermissions is every permission a governing operation can need. A
 // member holding all of them over an unbounded reach may record any decision.
 const governingPermissions = platauth.PermManageTerms | platauth.PermManageVoice | platauth.PermManageMemory
-
-// subjectKindOf returns the subject kind a context operation decides about
-// (contextop.SubjectOf). One whose subject cannot be read is refused with a
-// *ReachError naming why.
-func subjectKindOf(op workspace.Op, kind contextop.Kind, byID map[string]workspace.Op) (optypes.SubjectKind, error) {
-	subject, err := contextop.SubjectOf(op, byID)
-	if err != nil {
-		return "", reachErrorOf(op, kind, err)
-	}
-	return subject, nil
-}
-
-// reachErrorOf renders a refusal of the kind registry as a *ReachError.
-func reachErrorOf(op workspace.Op, kind contextop.Kind, err error) error {
-	if u, ok := errors.AsType[*contextop.UnreadableError](err); ok {
-		return &ReachError{Kind: kind, ID: op.ID, Target: u.Target, Declared: u.Declared, Held: u.Held, Why: u.Why}
-	}
-	return &ReachError{Kind: kind, ID: op.ID, Why: err.Error()}
-}
-
-// subjectOf reads the subject kind and the target a context operation's
-// payload carries, for a reader that only counts what an operation is about.
-func subjectOf(op workspace.Op) (kind optypes.SubjectKind, target string) {
-	var body struct {
-		Subject struct {
-			Kind optypes.SubjectKind `json:"kind"`
-		} `json:"subject"`
-		Target string `json:"target"`
-	}
-	if len(op.Payload) > 0 {
-		_ = json.Unmarshal(op.Payload, &body)
-	}
-	return body.Subject.Kind, body.Target
-}
-
-// describeSubjectKind names a subject kind for a refusal, and an unreadable
-// one as such.
-func describeSubjectKind(k optypes.SubjectKind) string {
-	if k == "" {
-		return "unreadable"
-	}
-	return string(k)
-}
 
 // checkPushObjects refuses a blob or a checkpoint from a pusher without
 // PermManageTerms, by the rule checkPushContent states.

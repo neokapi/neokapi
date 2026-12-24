@@ -440,10 +440,24 @@ func (s *Server) dealApprovals(ctx context.Context, src deckSource, cards []cont
 	if err != nil {
 		return err
 	}
+	names := map[string]string{}
 	for g, i := range at {
 		cards[i].Approval = approvals[g]
+		cards[i].Approval.ProposedBy = s.namesOf(ctx, cards[i].waitingBy, names)
 	}
 	return nil
+}
+
+// namesOf are the shown names of the members ids name, those known. names
+// caches the answers of one deal, as memberName does.
+func (s *Server) namesOf(ctx context.Context, ids []string, names map[string]string) []string {
+	var out []string
+	for _, id := range ids {
+		if name, ok := s.memberName(ctx, id, names); ok {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // waitingFor is what waits for review to settle the ledger item id: the item
