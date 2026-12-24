@@ -8,7 +8,9 @@ package openxml
 import (
 	"encoding/xml"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -162,7 +164,7 @@ func (p *wmlParser) extractDrawingTranslations(xmlData, partPath string, emitBlo
 	defer p.names().isolate()()
 	var out strings.Builder
 	out.Grow(len(xmlData))
-	wrapped := wrapDrawingXMLForDecode(xmlData)
+	wrapped := p.wrapDrawingXMLForDecode(xmlData)
 	dec := newRawDecoderString(wrapped)
 	if _, err := dec.Token(); err != nil {
 		return xmlData
@@ -224,7 +226,7 @@ func (p *wmlParser) copyAndExtractDrawing(dec *rawDecoder, out *strings.Builder,
 				if err := p.extractBareTextElement(dec, out, t, partPath, emitBlock); err != nil {
 					return err
 				}
-			case t.Name.Local == "t" && t.Name.Space == dmlNamespace:
+			case t.Name.Local == "t" && (t.Name.Space == dmlNamespace || t.Name.Space == dmlStrictNamespace):
 				// DrawingML <a:t> (ECMA-376-1 §21.1.2.2.7) inside a
 				// captured drawing payload — text content of an <a:r>
 				// run inside an <a:p> paragraph inside a DrawingML
@@ -315,7 +317,7 @@ func (p *wmlParser) extractTxbxContent(
 				// namespace-aware decoder so extractTxbxParagraph
 				// sees the canonical token stream with the same
 				// prefix bindings as the outer document.
-				inner := wrapDrawingXMLForDecode(rawP)
+				inner := p.wrapDrawingXMLForDecode(rawP)
 				idec := newRawDecoderString(inner)
 				if _, err := idec.Token(); err != nil {
 					return err
@@ -886,48 +888,61 @@ func (p *wmlParser) writeDrawingXMLToSkel(xmlData, _partPath string, _emitBlock 
 	p.skelText(xmlData[pos:])
 }
 
-// drawingDecodeWrapperLocal is the local-name of the synthetic root
-// element used to wrap captured drawing XML so encoding/xml can
-// resolve prefixes. It only ever exists in the temporary input to
-// the decoder and never reaches the skeleton stream.
+// drawingDecodeWrapperLocal is the name of the synthetic element that wraps
+// drawing markup while the decoder reads it. It never reaches the skeleton.
 const drawingDecodeWrapperLocal = "neokapi_drawing_wrapper"
 
-// drawingDecodeWrapperPrefix is the namespace declarations injected
-// onto the synthetic wrapper so every known OpenXML prefix resolves
-// to its full URI when the decoder reads child elements. Built once
-// at package init from nsPrefixMap (skipping the empty prefix and
-// the synthetic xmlns/xml prefixes which encoding/xml handles).
-var drawingDecodeWrapperPrefix string
+// The start tags of the synthetic wrapper, for a Transitional and for a Strict
+// part. Each declares every known OpenXML prefix, so it resolves to its full
+// URI when the decoder reads child elements.
+var (
+	drawingDecodeWrapperTransitional = drawingDecodeWrapper(false)
+	drawingDecodeWrapperStrict       = drawingDecodeWrapper(true)
+)
 
-func init() {
+// drawingDecodeWrapper builds the start tag from nsPrefixMap, less the
+// synthetic xmlns/xml prefixes, which encoding/xml handles. The map gives a
+// Strict namespace the prefix of the Transitional one. The tag declares each
+// prefix once, for the kind of part it is for.
+func drawingDecodeWrapper(strict bool) string {
+	uris := map[string]string{}
+	for uri, prefix := range nsPrefixMap {
+		_, taken := uris[prefix]
+		if !taken || strings.HasPrefix(uri, strictNamespaceBase) == strict {
+			uris[prefix] = uri
+		}
+	}
 	var b strings.Builder
 	b.WriteString("<")
 	b.WriteString(drawingDecodeWrapperLocal)
-	for uri, prefix := range nsPrefixMap {
-		// xml prefix is implicit; xmlns prefix is reserved.
+	for _, prefix := range slices.Sorted(maps.Keys(uris)) {
 		if prefix == "" || prefix == "xml" || prefix == "xmlns" {
 			continue
 		}
 		b.WriteString(` xmlns:`)
 		b.WriteString(prefix)
 		b.WriteString(`="`)
-		b.WriteString(xmlesc.Attr(uri))
+		b.WriteString(xmlesc.Attr(uris[prefix]))
 		b.WriteString(`"`)
 	}
 	b.WriteString(">")
-	drawingDecodeWrapperPrefix = b.String()
+	return b.String()
 }
 
 // wrapDrawingXMLForDecode wraps captured drawing XML in a synthetic
 // root that declares every known OpenXML namespace prefix, so
 // encoding/xml's namespace-aware decoder can fully qualify the
 // Names of nested elements (`w:drawing`, `v:textpath`, `wps:txbx`,
-// …). The wrapper is stripped during re-emission — see
+// …). The wrapper is stripped during re-emission, see
 // writeDrawingXMLToSkel.
-func wrapDrawingXMLForDecode(xmlData string) string {
+func (p *wmlParser) wrapDrawingXMLForDecode(xmlData string) string {
+	start := drawingDecodeWrapperTransitional
+	if p.strict {
+		start = drawingDecodeWrapperStrict
+	}
 	var b strings.Builder
-	b.Grow(len(drawingDecodeWrapperPrefix) + len(xmlData) + len(drawingDecodeWrapperLocal) + 4)
-	b.WriteString(drawingDecodeWrapperPrefix)
+	b.Grow(len(start) + len(xmlData) + len(drawingDecodeWrapperLocal) + 4)
+	b.WriteString(start)
 	b.WriteString(xmlData)
 	b.WriteString("</")
 	b.WriteString(drawingDecodeWrapperLocal)

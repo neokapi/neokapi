@@ -37,7 +37,7 @@ const wmlNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/ma
 // strict documents and pseudo-translation (or any Block tool) never
 // touches the body text — including any text wrapped in `<w:ins>`
 // inserted-content wrappers.
-const wmlStrictNamespace = "http://purl.oclc.org/ooxml/wordprocessingml/main"
+const wmlStrictNamespace = strictNamespaceBase + "wordprocessingml/main"
 
 // textRun holds a single run's text and formatting within a paragraph.
 type textRun struct {
