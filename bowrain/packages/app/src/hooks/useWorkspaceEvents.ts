@@ -8,7 +8,7 @@ import {
   type WorkspaceChangeEvent,
 } from "@neokapi/bowrain-client";
 import { useApi } from "@neokapi/ui";
-import { isOwnRequest } from "../own-requests";
+import { isOwnChange } from "../own-requests";
 import { TEXTS_KEY } from "../queries";
 
 /**
@@ -220,14 +220,14 @@ const isTexts = ({ queryKey }: { queryKey: readonly unknown[] }) =>
  * has named it for LIST_INVALIDATE_DEBOUNCE_MS, so a sync that sends a frame
  * for each block asks for one list and one dashboard at its end.
  *
- * A change this page sent and reads again itself (ownRequest) leaves the
- * project's own queries alone.
+ * A change this page sent for `me`, the signed-in user, and reads again itself
+ * (ownRequest) leaves the project's own queries alone.
  * Exported for unit testing; `dispose` cancels pending timers on teardown.
  */
 export function createEventInvalidator(
   qc: Pick<QueryClient, "invalidateQueries">,
   ws: string,
-  debounceMs: number = LIST_INVALIDATE_DEBOUNCE_MS,
+  me = "",
 ): { handle: (ev: WorkspaceChangeEvent) => void; dispose: () => void } {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -243,13 +243,13 @@ export function createEventInvalidator(
         ...(sameTexts && { predicate: (query) => !isTexts(query) }),
       });
     };
-    timers.set(slot, setTimeout(run, debounced ? debounceMs : GATHER_MS));
+    timers.set(slot, setTimeout(run, debounced ? LIST_INVALIDATE_DEBOUNCE_MS : GATHER_MS));
   };
 
   return {
     handle: (ev) => {
       const plan = planInvalidations(ws, ev);
-      const own = isOwnRequest(ev.requestId);
+      const own = isOwnChange(ev, me);
       for (const how of ["immediate", "debounced"] as const) {
         for (const key of plan[how]) {
           if (own && key[0] === "project") continue;
@@ -276,13 +276,17 @@ export function createEventInvalidator(
  * word, and the next request of the page says what is wrong. The presence
  * socket carries who has a document open (useCollaboration).
  */
-export function useWorkspaceEvents(workspaceSlug: string | undefined, projectId?: string): void {
+export function useWorkspaceEvents(
+  workspaceSlug: string | undefined,
+  projectId?: string,
+  me?: string,
+): void {
   const queryClient = useQueryClient();
   const api = useApi();
 
   useEffect(() => {
     if (!workspaceSlug) return;
-    const invalidator = createEventInvalidator(queryClient, workspaceSlug);
+    const invalidator = createEventInvalidator(queryClient, workspaceSlug, me);
     const events = `/api/v1/${encodeURIComponent(workspaceSlug)}/events`;
     const close = followEvents({
       url: projectId ? `${events}?project=${encodeURIComponent(projectId)}` : events,
@@ -296,5 +300,5 @@ export function useWorkspaceEvents(workspaceSlug: string | undefined, projectId?
       close();
       invalidator.dispose();
     };
-  }, [workspaceSlug, projectId, queryClient, api]);
+  }, [workspaceSlug, projectId, me, queryClient, api]);
 }

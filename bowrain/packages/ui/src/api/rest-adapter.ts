@@ -351,11 +351,11 @@ function httpError(resp: Response, body: string): Error {
   return apiErrorFromResponse(resp.status, body, resp.headers.get("X-Request-ID"));
 }
 
-/** Whether a response body is a change result (kapi.change-result/v1). */
 /** Names a request, so that its sender knows the events the server relays about it. */
 const requestIdHeader = (id: string | undefined): Record<string, string> =>
   id ? { "X-Request-ID": id } : {};
 
+/** Whether a response body is a change result (kapi.change-result/v1). */
 function isChangeResult(body: unknown): body is ChangeResult {
   return (
     typeof body === "object" &&

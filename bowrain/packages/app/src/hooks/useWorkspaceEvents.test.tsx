@@ -207,24 +207,29 @@ describe("createEventInvalidator (debounce)", () => {
 
   it("leaves the project to the page whose own change an event is about", async () => {
     const { qc, keys } = capture();
-    const inv = createEventInvalidator(qc, "acme");
-    let requestId = "";
+    const inv = createEventInvalidator(qc, "acme", "me");
+    let mine = { projectId: "p1", actor: "me", requestId: "" };
     const readAgain = vi.fn();
-    await ownRequest(async (id) => {
-      requestId = id;
-      inv.handle({ type: "block.updated", projectId: "p1", requestId });
+    await ownRequest(async (requestId) => {
+      mine = { ...mine, requestId };
+      inv.handle({ type: "block.updated", ...mine });
       expect(readAgain).not.toHaveBeenCalled();
     }, readAgain);
     expect(readAgain).toHaveBeenCalledOnce();
-    inv.handle({ type: "content.changed", projectId: "p1", requestId });
+    inv.handle({ type: "content.changed", ...mine });
     vi.advanceTimersByTime(LIST_INVALIDATE_DEBOUNCE_MS);
     expect(keys.filter((k) => k[0] === "project")).toEqual([]);
     expect(keys).toContainEqual(["review-queue", "acme"]);
     expect(keys).toContainEqual(["translationDashboard", "acme", "p1"]);
 
-    inv.handle({ type: "block.updated", projectId: "p1", requestId: "another member's" });
+    const read = () => keys.filter((k) => k[0] === "project").length;
+    inv.handle({ type: "block.updated", ...mine, requestId: "a request of another page" });
     vi.advanceTimersByTime(GATHER_MS);
-    expect(keys).toContainEqual(["project", "acme", "p1"]);
+    expect(read()).toBe(1);
+    // Every member is told the id, so another can send a change under it.
+    inv.handle({ type: "block.updated", ...mine, actor: "another member" });
+    vi.advanceTimersByTime(GATHER_MS);
+    expect(read()).toBe(2);
     inv.dispose();
   });
 
