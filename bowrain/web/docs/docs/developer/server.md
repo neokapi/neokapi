@@ -428,7 +428,10 @@ batch revert or a flow run over the project's blocks.
 A write that gives a block's source exactly the wording an open proposal asks
 for, inline codes included, closes the proposal with the status `settled`. It
 does not matter who writes it: a member, an assistant, or a push. `decided_by`
-names the writer, and the audit log records `source.proposal.settled`. The member
+names the writer, and the audit log records `source.proposal.settled`. Approving
+an open proposal whose wording the source already has closes it the same way:
+the answer is status 409 with "the text already has this wording", and
+`decided_by` is `system`, because no record says who wrote it. The member
 who proposed a change gets a notification when it is approved, rejected or
 settled by somebody else, as long as they may still read the content.
 

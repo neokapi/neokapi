@@ -53,10 +53,14 @@ export function useDecideSourceProposal(projectId: string) {
       sourceRevision?: string;
     }) => api.decideSourceProposal(projectId, v.proposalId, v.decision, v.reason, v.sourceRevision),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: proposalsKey(ws, projectId) });
       // Approving a source change rewrites the source and demotes every
       // locale's translation, so the review session's blocks change. Refresh it.
       void qc.invalidateQueries({ queryKey: ["review-session"] });
+    },
+    // A refused decision refreshes the list too: somebody else may have closed
+    // the proposal, or the text may already have its wording.
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: proposalsKey(ws, projectId) });
     },
   });
 }

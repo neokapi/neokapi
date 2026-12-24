@@ -15,6 +15,7 @@ import { FocusedReviewer } from "../components/review/FocusedReviewer";
 import type { ReviewEntry } from "../components/review/reviewQueue";
 import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
+import { apiErrorFromResponse } from "../errors/ApiError";
 import { createMockAdapter, type MockAdapter } from "../stories/mock-adapter";
 import type { BlockInfo, SourceProposal, Workspace } from "../types/api";
 
@@ -174,6 +175,25 @@ describe("SourceProposalsDialog", () => {
       proposalId: "sp-1",
       decision: "approve",
     });
+  });
+
+  it("drops a proposal the server closed while refusing the decision", async () => {
+    const user = userEvent.setup();
+    const adapter = createMockAdapter([]);
+    adapter.sourceProposals.push({ ...proposal });
+    adapter.decideSourceProposal = async () => {
+      adapter.sourceProposals[0].status = "settled";
+      throw apiErrorFromResponse(409, '{"error":"the text already has this wording"}');
+    };
+
+    withProviders(
+      adapter,
+      <SourceProposalsDialog open onOpenChange={() => {}} projectId="proj-1" />,
+    );
+
+    await user.click(await screen.findByTestId("source-proposal-approve"));
+    await waitFor(() => expect(screen.getByTestId("source-proposals-empty")).toBeInTheDocument());
+    expect(screen.getByText(/The text already has this wording/)).toBeInTheDocument();
   });
 
   it("lists a source approval a push sent for review and accepts it at its revision", async () => {
