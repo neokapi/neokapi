@@ -464,6 +464,30 @@ func (s *PostgresKnowledgeStore) ListRevisions(ctx context.Context, workspaceID,
 	return result, rows.Err()
 }
 
+// RevisionsOf implements Store.
+func (s *PostgresKnowledgeStore) RevisionsOf(ctx context.Context, workspaceID string, conceptIDs []string) (map[string][]*ConceptRevision, error) {
+	out := make(map[string][]*ConceptRevision, len(conceptIDs))
+	if len(conceptIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.run().QueryContext(ctx,
+		`SELECT workspace_id, concept_id, rev, snapshot, summary, actor, changeset_id, created_at
+		 FROM kg_concept_revisions WHERE workspace_id = $1 AND concept_id = ANY($2)
+		 ORDER BY concept_id, rev`, workspaceID, conceptIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list the revisions of concepts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		r, err := scanRevision(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[r.ConceptID] = append(out[r.ConceptID], r)
+	}
+	return out, rows.Err()
+}
+
 func (s *PostgresKnowledgeStore) LatestRev(ctx context.Context, workspaceID, conceptID string) (int64, error) {
 	var rev int64
 	err := s.run().QueryRowContext(ctx,

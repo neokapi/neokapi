@@ -90,6 +90,7 @@ var conceptWriters = map[string]conceptWriter{
 	"knowledge.createConcept":                     {writerDerives, "TestMergeChangeSet_DoesNotReplaceWhatAnotherProposalCreated"},
 	"knowledge.(*Engine).replacePilotShadow":      {writerCreates, "TestEveryConceptWriterIsListed"},
 	"knowledge.cloneInMemoryTerms":                {writerCopy, "TestEveryConceptWriterIsListed"},
+	"knowledge.WordsOp":                           {writerCopy, "TestEveryConceptWriterIsListed"},
 	"knowledge.(*Engine).seedConcept":             {writerCopy, "TestEveryConceptWriterIsListed"},
 	"knowledge.(*Engine).ConceptUsage":            {writerCopy, "TestEveryConceptWriterIsListed"},
 	"server.(*Server).recheckConceptViolations":   {writerCopy, "TestEveryConceptWriterIsListed"},

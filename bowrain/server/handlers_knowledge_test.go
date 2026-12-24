@@ -799,6 +799,16 @@ func (f *fakeKnowledgeStore) ListRevisions(context.Context, string, string) ([]*
 
 func (f *fakeKnowledgeStore) LatestRev(context.Context, string, string) (int64, error) { return 0, nil }
 
+func (f *fakeKnowledgeStore) RevisionsOf(_ context.Context, _ string, conceptIDs []string) (map[string][]*knowledge.ConceptRevision, error) {
+	out := map[string][]*knowledge.ConceptRevision{}
+	for _, id := range conceptIDs {
+		if r := f.latest[id]; r != nil {
+			out[id] = []*knowledge.ConceptRevision{r}
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeKnowledgeStore) LatestRevisions(context.Context, string) (map[string]*knowledge.ConceptRevision, error) {
 	out := map[string]*knowledge.ConceptRevision{}
 	maps.Copy(out, f.latest)
