@@ -296,6 +296,23 @@ func (s *Server) HandleDeleteWorkspace(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
+// memberUser names the person behind a membership. It carries no email address,
+// because every reader of the workspace may list its members.
+type memberUser struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (s *Server) memberUser(ctx context.Context, userID string) memberUser {
+	return memberUser{ID: userID, Name: s.displayName(ctx, userID)}
+}
+
+// workspaceMember is a membership with the name of the person who holds it.
+type workspaceMember struct {
+	*platauth.Membership
+	User memberUser `json:"user"`
+}
+
 func (s *Server) HandleListMembers(c *echo.Context) error {
 	if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -311,7 +328,11 @@ func (s *Server) HandleListMembers(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusOK, members)
+	named := make([]workspaceMember, 0, len(members))
+	for _, m := range members {
+		named = append(named, workspaceMember{Membership: m, User: s.memberUser(c.Request().Context(), m.UserID)})
+	}
+	return c.JSON(http.StatusOK, named)
 }
 
 func (s *Server) HandleAddMember(c *echo.Context) error {

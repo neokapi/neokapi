@@ -1,10 +1,5 @@
 import {
   Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Label,
   Select,
   SelectContent,
   SelectItem,
@@ -15,6 +10,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import type { PublicPlatformConfig, Workspace } from "../types/api";
+import { SettingsSection } from "./SettingsSection";
+import { Brain } from "./icons";
+import { t } from "@neokapi/i18n-react/runtime";
 
 // Sentinel Select value for "use the platform default" — Radix Select cannot use
 // an empty string as an item value, so we map it to/from workspace.preferred_model === "".
@@ -89,22 +87,18 @@ export function WorkspaceModelSettings({ workspace, onUpdate }: WorkspaceModelSe
     : "Platform default";
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>AI model</CardTitle>
-        <CardDescription>
-          Choose the AI model used for platform-powered translation in this workspace.
-          Bring-your-own providers below always use their own configured model.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        <Label className="text-muted-foreground">Model</Label>
+    <SettingsSection
+      title={t("AI model")}
+      icon={<Brain size={14} />}
+      help={t("Translation on Bowrain's own AI uses this model. A provider you add uses its own.")}
+    >
+      <Card className="gap-2 p-4">
         <Select
           value={selected === "" ? PLATFORM_DEFAULT : selected}
           onValueChange={(v: string) => void save(v === PLATFORM_DEFAULT ? "" : v)}
           disabled={!canEdit || saving}
         >
-          <SelectTrigger className="max-w-md">
+          <SelectTrigger className="w-full max-w-md" aria-label={t("AI model")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -124,7 +118,7 @@ export function WorkspaceModelSettings({ workspace, onUpdate }: WorkspaceModelSe
         {error != null && (
           <ErrorNotice title="Couldn't update the model" error={error} variant="inline" />
         )}
-      </CardContent>
-    </Card>
+      </Card>
+    </SettingsSection>
   );
 }

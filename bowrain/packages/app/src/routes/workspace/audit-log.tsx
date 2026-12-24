@@ -1,13 +1,22 @@
 import { useEffect, useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AuditLogView, useWorkspace, useApi, Card, PageContainer } from "@neokapi/ui";
+import {
+  AuditLogView,
+  PageContainer,
+  useApi,
+  useUserDisplayNames,
+  useWorkspace,
+} from "@neokapi/ui";
 import type { AuditEntry, AuditQuery, AuditChainVerification, FilterToken } from "@neokapi/ui";
+import { t } from "@neokapi/i18n-react/runtime";
 import { projectsQueryOptions } from "../../queries";
+import { useSettingsTitle, useSettingsTrail } from "./settings-page";
 
 export function AuditLogRoute() {
   const { activeWorkspace } = useWorkspace();
   const adapter = useApi();
   const ws = activeWorkspace?.slug ?? "";
+  const { nameOf } = useUserDisplayNames();
 
   const [filters, setFilters] = useState<FilterToken[]>([]);
   const [search, setSearch] = useState("");
@@ -16,11 +25,8 @@ export function AuditLogRoute() {
   const [offset, setOffset] = useState(0);
   const LIMIT = 50;
 
-  useEffect(() => {
-    if (activeWorkspace) {
-      document.title = `Audit Log · ${activeWorkspace.name} · Bowrain`;
-    }
-  }, [activeWorkspace]);
+  const title = useSettingsTitle(t("Audit log"));
+  useSettingsTrail(t("Audit log"));
 
   const { data: projects } = useQuery({
     ...projectsQueryOptions(adapter, ws),
@@ -87,20 +93,12 @@ export function AuditLogRoute() {
     }
   }, [adapter, ws]);
 
-  if (!activeWorkspace) {
-    return (
-      <PageContainer width="narrow">
-        <Card className="mt-8 p-8 text-center text-muted-foreground text-sm">
-          Select a workspace
-        </Card>
-      </PageContainer>
-    );
-  }
-
   return (
     <PageContainer width="wide">
       <AuditLogView
+        title={title}
         entries={allEntries}
+        nameOf={nameOf}
         projects={projects}
         loading={isFetching}
         hasMore={hasMore}

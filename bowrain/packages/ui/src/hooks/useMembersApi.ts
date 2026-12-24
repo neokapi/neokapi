@@ -12,19 +12,15 @@ import type { Membership } from "../types/api";
 export type NameResolver = (id: string | null | undefined) => string;
 
 /**
- * Build a stable user_id → display-name resolver from a workspace's members. A
- * name falls back to the member's email, then to the raw id, so an unresolved
- * actor (a former member, a system actor) still renders rather than blanking.
+ * Build a stable user_id → display-name resolver from a workspace's members. An
+ * actor without a name (a former member, a system actor) shows as the raw id.
  */
 export function buildNameResolver(members: Membership[] | undefined): NameResolver {
   const byId = new Map<string, string>();
   for (const member of members ?? []) {
     // A membership can carry a missing user (a former member, a system actor).
-    // Degrade to email then the raw id rather than throwing — reading .name off
-    // an absent user blanked the whole Changes view.
-    const name = member.user?.name?.trim() ?? "";
-    const email = member.user?.email.trim() ?? "";
-    byId.set(member.user_id, name || email || member.user_id);
+    // Its row then shows the raw id.
+    byId.set(member.user_id, member.user?.name.trim() || member.user_id);
   }
   return (id) => {
     if (!id) return "";

@@ -42,7 +42,7 @@ import { useCallerPermissions } from "../../hooks/useCallerPermissions";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { ErrorNotice } from "../../errors";
 import { type TargetSaveResult } from "../TargetEditor";
-import { ArrowLeft, Rocket, CircleCheck, Sparkles, RefreshCw } from "../icons";
+import { Rocket, CircleCheck, Sparkles, RefreshCw } from "../icons";
 import { ReviewQueueList } from "./ReviewQueueList";
 import { FocusedReviewer, type ReviewerCompliance } from "./FocusedReviewer";
 import { MarkSourceTermDialog } from "./MarkSourceTermDialog";
@@ -87,8 +87,6 @@ export interface ReviewSessionProps {
   onOpenRuns?: () => void;
   /** Navigate to a governance change-set (governed term marks open one). */
   onOpenChangeset?: (changesetId: string) => void;
-  /** Optional back affordance in the header. */
-  onBack?: () => void;
 }
 
 /** One (item, locale) scope that may hold pending-review blocks. */
@@ -253,7 +251,6 @@ export function ReviewSession({
   onOpenDelivery,
   onOpenRuns,
   onOpenChangeset,
-  onBack,
 }: ReviewSessionProps) {
   const api = useEditorApi();
   const { locale } = useNeokapi();
@@ -878,15 +875,6 @@ export function ReviewSession({
         className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5"
         data-slot="review-session-header"
       >
-        {onBack && (
-          <button
-            onClick={onBack}
-            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-            data-testid="review-back"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> {project.name}
-          </button>
-        )}
         <span className="text-base font-semibold">Review</span>
         <span
           className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground"

@@ -142,6 +142,7 @@ export {
   Switch,
   EmptyState,
   ItemCard,
+  PlaceTabs,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -192,8 +193,8 @@ export type { ConnectionIndicatorProps, ConnectionState } from "./components/Con
 export { AppSidebar } from "./components/AppSidebar";
 export type { AppSidebarProps } from "./components/AppSidebar";
 // A consumer checks its own addresses against the places the shell draws.
-export { placeItem, places, settingsSections } from "./components/places";
-export type { Place, PlaceItem, PlaceTabItem, SettingsSection } from "./components/places";
+export { placeItem, places } from "./components/places";
+export type { Place, PlaceItem, PlaceTabItem } from "./components/places";
 export { ProjectPicker } from "./components/ProjectPicker";
 export type { ProjectPickerProps } from "./components/ProjectPicker";
 export { AppShell } from "./components/AppShell";
@@ -381,6 +382,8 @@ export {
 } from "./components/collections/collectionGrouping";
 // Chart components re-exported from @neokapi/ui-primitives above
 export { InviteManager } from "./components/InviteManager";
+export { WorkspaceMembers } from "./components/WorkspaceMembers";
+export { SettingsSection, type SettingsSectionProps } from "./components/SettingsSection";
 export { ApiTokenManager } from "./components/ApiTokenManager";
 export { RoleTemplateManager } from "./components/RoleTemplateManager";
 export { ProjectMemberManager } from "./components/ProjectMemberManager";
@@ -444,8 +447,8 @@ export { ActivityFeed } from "./components/ActivityFeed";
 export type { ActivityFeedProps } from "./components/ActivityFeed";
 export { TaskBoard } from "./components/TaskBoard";
 export type { TaskBoardProps } from "./components/TaskBoard";
-export { RecycleBinView } from "./components/RecycleBinView";
-export type { RecycleBinViewProps } from "./components/RecycleBinView";
+export { ArchivedProjectsView } from "./components/ArchivedProjectsView";
+export type { ArchivedProjectsViewProps } from "./components/ArchivedProjectsView";
 export { StreamCreateDialog } from "./components/StreamCreateDialog";
 export type { StreamCreateDialogProps } from "./components/StreamCreateDialog";
 export { StreamDiffView } from "./components/StreamDiffView";

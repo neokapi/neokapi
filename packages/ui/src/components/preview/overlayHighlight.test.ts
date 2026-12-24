@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveOverlaySpans } from "./overlayHighlight";
+import { findingToneMarkClass } from "../../lib/finding-severity";
+import { overlayStyle, resolveOverlaySpans } from "./overlayHighlight";
 import type { OverlayView, Run } from "./types";
 
 const runs: Run[] = [{ text: "the server and the server list" }];
@@ -68,5 +69,26 @@ describe("span facts", () => {
     const [span] = resolveOverlaySpans([fact("role", { role: "code" })], "source", runs);
     expect(span.style.className).toContain("bg-transparent");
     expect(span.style.className).toContain("text-current");
+  });
+});
+
+describe("the ink of a mark", () => {
+  // A document's page is white in a dark app too, so a colour picked for the
+  // theme would be pale on it.
+  it("is that of the text around it, for every kind", () => {
+    const voice = { ...term(0, 3, "the").spans[0], props: { category: "voice-vocabulary" } };
+    const styles = [
+      ...["term", "terms", "qa", "entity", "entities", "segmentation", "alignment"].map((type) =>
+        overlayStyle(type),
+      ),
+      ...["language", "role", "a-kind-of-its-own"].map((type) => overlayStyle(type)),
+      overlayStyle("qa", voice),
+    ].map((style) => style.className);
+    const tones = (["destructive", "warning", "muted"] as const).map(findingToneMarkClass);
+    for (const classes of [...styles, ...tones]) {
+      expect(classes.match(/\S*\btext-\S+/g)).toEqual([
+        expect.stringMatching(/^text-(inherit|current)$/),
+      ]);
+    }
   });
 });

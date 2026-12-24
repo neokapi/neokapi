@@ -459,7 +459,7 @@ export const sampleCollectionStats: CollectionTranslationStats[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Archived Projects (Recycle Bin)
+// Archived projects
 // ---------------------------------------------------------------------------
 
 export const sampleArchivedProjects: ArchivedProject[] = [

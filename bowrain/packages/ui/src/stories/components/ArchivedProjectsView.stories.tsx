@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { RecycleBinView } from "../../components/RecycleBinView";
+import { ArchivedProjectsView } from "../../components/ArchivedProjectsView";
 import { sampleArchivedProjects } from "./fixtures";
 
-const meta: Meta<typeof RecycleBinView> = {
-  title: "Components/RecycleBinView",
-  component: RecycleBinView,
+const meta: Meta<typeof ArchivedProjectsView> = {
+  title: "Components/ArchivedProjectsView",
+  component: ArchivedProjectsView,
   tags: ["autodocs"],
   decorators: [
     (Story) => (
@@ -17,7 +17,7 @@ const meta: Meta<typeof RecycleBinView> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof RecycleBinView>;
+type Story = StoryObj<typeof ArchivedProjectsView>;
 
 export const Empty: Story = {
   args: { projects: [], onRestoreProject: fn(), onPermanentlyDelete: fn() },
@@ -29,13 +29,4 @@ export const WithProjects: Story = {
 
 export const Loading: Story = {
   args: { projects: [], loading: true, onRestoreProject: fn(), onPermanentlyDelete: fn() },
-};
-
-export const CustomRetention: Story = {
-  args: {
-    projects: sampleArchivedProjects,
-    retentionDays: 7,
-    onRestoreProject: fn(),
-    onPermanentlyDelete: fn(),
-  },
 };

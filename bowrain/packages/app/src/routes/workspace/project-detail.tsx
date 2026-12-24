@@ -12,7 +12,6 @@ import {
   StreamCreateDialog,
   StreamEditDialog,
   StreamMergeDialog,
-  ProjectFormDialog,
   StreamDiffView,
   CreateCollectionDialog,
   Dialog,
@@ -21,7 +20,6 @@ import {
   DialogTitle,
   useStreamActions,
   ConfirmDialog,
-  ProjectMemberManager,
   X,
   PageContainer,
 } from "@neokapi/ui";
@@ -40,7 +38,7 @@ import {
 } from "../../queries";
 import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
-import { allProjects, useProjectScope } from "../project-scope";
+import { useProjectScope } from "../project-scope";
 
 /**
  * The project's source content: the collections it is organised into, the items
@@ -148,35 +146,6 @@ export function ProjectDetailRoute() {
       }),
     [ws, adapter, project.id, activeStream, invalidateProject, runAction],
   );
-
-  // ── Project actions ────────────────────────────────────────────────
-
-  const [showEditProject, setShowEditProject] = useState(false);
-  const [showMembers, setShowMembers] = useState(false);
-
-  const handleEditProjectSubmit = useCallback(
-    async (data: { name: string; default_source_language: string; target_languages: string[] }) => {
-      await adapter.updateProject(ws, project.id, {
-        name: data.name,
-        target_languages: data.target_languages,
-      });
-      setShowEditProject(false);
-      invalidateProject();
-    },
-    [ws, adapter, project.id, invalidateProject],
-  );
-
-  const [showArchiveProject, setShowArchiveProject] = useState(false);
-  const confirmArchiveProject = useCallback(async () => {
-    await adapter.deleteProject(ws, project.id);
-    setShowArchiveProject(false);
-    void queryClient.invalidateQueries({ queryKey: ["projects", ws] });
-    void navigate({
-      to: "/$workspace",
-      params: { workspace: workspace ?? ws },
-      search: allProjects,
-    });
-  }, [ws, adapter, project.id, queryClient, navigate, workspace]);
 
   // ── Collection handlers ──────────────────────────────────────────────
 
@@ -474,16 +443,6 @@ export function ProjectDetailRoute() {
             ? { serverURL: window.location.origin, workspaceSlug: ws }
             : undefined
         }
-        // Project actions
-        onManageMembers={() => setShowMembers(true)}
-        onEditProject={() => setShowEditProject(true)}
-        onArchiveProject={() => setShowArchiveProject(true)}
-        onOpenSettings={() =>
-          navigate({
-            to: "/$workspace/settings/project",
-            params: { workspace: workspace ?? ws },
-          })
-        }
         // Collection callbacks
         onCreateCollection={() => {
           setEditingCollection(undefined);
@@ -493,29 +452,6 @@ export function ProjectDetailRoute() {
         onDeleteCollection={setDeleteCollectionId}
         onUploadToCollection={handleUploadToCollection}
       />
-
-      {/* Edit Project Dialog */}
-      <ProjectFormDialog
-        open={showEditProject}
-        onOpenChange={setShowEditProject}
-        editProject={project}
-        workspaceLanguages={activeWorkspace.languages}
-        onSubmit={handleEditProjectSubmit}
-      />
-
-      {/* Project Members Dialog */}
-      <Dialog open={showMembers} onOpenChange={setShowMembers}>
-        <DialogContent className="sm:max-w-[640px]">
-          <DialogHeader>
-            <DialogTitle>Project Members</DialogTitle>
-          </DialogHeader>
-          <ProjectMemberManager
-            workspace={activeWorkspace}
-            projectId={project.id}
-            projectLanguages={project.target_languages}
-          />
-        </DialogContent>
-      </Dialog>
 
       {/* Create / Edit Collection Dialog */}
       <CreateCollectionDialog
@@ -573,17 +509,6 @@ export function ProjectDetailRoute() {
           {diffResult && <StreamDiffView diff={diffResult} />}
         </DialogContent>
       </Dialog>
-
-      {/* Archive project confirmation */}
-      <ConfirmDialog
-        open={showArchiveProject}
-        onOpenChange={setShowArchiveProject}
-        title="Archive project"
-        description="This project will be moved to the Recycle Bin. You can restore it at any time."
-        confirmLabel="Archive"
-        variant="destructive"
-        onConfirm={confirmArchiveProject}
-      />
 
       {/* Delete collection confirmation */}
       <ConfirmDialog
