@@ -35,6 +35,9 @@ bytes anyway. Redirected and piped output is never inspected, so `ksed … >
 out.docx` and `ksed … | kcat -` write the document as usual. `gzip` and `xz`
 follow the same convention for the same reason.
 
+ksed does not edit a Word file that holds tracked changes, because writing the
+file would accept every one of them. Accept or reject them in Word first.
+
 ## Examples {#examples}
 
 ```bash

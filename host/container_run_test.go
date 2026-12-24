@@ -143,6 +143,42 @@ func (r *stoppedReader) Read(ctx context.Context) <-chan model.PartResult {
 	return ch
 }
 
+// A tool run with no target language writes the file it reads, and an archive
+// it reads. It does not do that to a Word file with tracked changes, because
+// the write would accept them all.
+func TestRunToolOnFiles_TrackedChanges(t *testing.T) {
+	word, err := os.ReadFile(filepath.Join("..", "core", "formats", "openxml", "testdata", "tracked-changes.docx"))
+	require.NoError(t, err)
+	a := &App{}
+	require.NoError(t, a.Init())
+	t.Cleanup(a.Shutdown)
+	dir := t.TempDir()
+	doc, archive := filepath.Join(dir, "a.docx"), filepath.Join(dir, "a.zip")
+	require.NoError(t, os.WriteFile(doc, word, 0o600))
+	writeArchive(t, archive, [2]string{"in/a.docx", string(word)}, [2]string{"a.md", "one\n"})
+	run := func(t *testing.T, in, out string) error {
+		return a.RunToolOnFiles(t.Context(), ToolRunConfig{
+			ToolName: "case-transform", Files: []string{in}, OutputTemplate: out,
+			NewTool: func() (tool.Tool, error) {
+				return tools.NewCaseTransformTool(&tools.CaseTransformConfig{Mode: "upper", ApplySource: true}), nil
+			},
+		})
+	}
+
+	for _, in := range []string{doc, archive} {
+		before, err := os.ReadFile(in)
+		require.NoError(t, err)
+		require.ErrorContains(t, run(t, in, in), "the file holds tracked changes")
+		after, err := os.ReadFile(in)
+		require.NoError(t, err)
+		assert.Equal(t, before, after)
+
+		copied := filepath.Join(dir, "copy"+filepath.Ext(in))
+		require.NoError(t, run(t, in, copied), "a copy leaves the file as it is")
+		assert.FileExists(t, copied)
+	}
+}
+
 // brokenWriter is a writer that writes nothing and says why.
 type brokenWriter struct{ format.BaseFormatWriter }
 

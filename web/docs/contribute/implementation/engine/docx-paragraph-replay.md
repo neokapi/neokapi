@@ -162,7 +162,9 @@ unwraps what it inserts, and the writer strips the markers. A replayed span
 would restore the revision. While acceptance is on, `paragraphReplayable`
 therefore renders any paragraph that contains a revision wrapper, a
 paragraph-mark marker, a property-change snapshot or a move-range marker. With
-acceptance off, the same paragraph replays.
+acceptance off, the same paragraph replays. A file that contains any of these is
+not edited in place (`Writer.CheckEdit` in `editcheck.go`), because the edit
+would accept them all.
 
 **Fields.** A complex field can cross paragraph boundaries. The reader defers
 a paragraph while an extractable field is still open at its end
