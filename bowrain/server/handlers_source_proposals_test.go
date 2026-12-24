@@ -427,6 +427,97 @@ func TestSourceProposal_ApprovalSettlesTheSameWording(t *testing.T) {
 	assert.Equal(t, second.ID, settled[0].Data["proposal_id"])
 }
 
+// An approval and what it asks for are written together. When the write fails
+// after both were changed, the text, the approval of the source and the
+// do-not-translate list stay as they were, the proposal is still open, nobody
+// is told, and the same approval succeeds later.
+func TestSourceProposal_AnApprovalThatIsNotWrittenLeavesItOpen(t *testing.T) {
+	for _, kind := range []bstore.SourceProposalKind{bstore.SourceProposalTextFix, bstore.SourceProposalMarkDNT, bstore.SourceProposalApprove} {
+		t.Run(string(kind), func(t *testing.T) {
+			h := newApprovalHarness(t)
+			db := h.s.ContentStore.(*bstore.PostgresStore).SQLDB()
+			lists := bstore.NewReviewQueueStore(db)
+			p := h.propose(t, h.finder, h.revision(t), false)
+			wording := "Hello"
+			if kind != bstore.SourceProposalApprove {
+				wording = "Hello there"
+				p = h.reword(t, kind, wording)
+			}
+			approve := func() (*httptest.ResponseRecorder, error) {
+				c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermEditSource|platauth.PermReview|platauth.PermViewContent, h.ownerID,
+					`{"decision":"approve","reason":"Clearer"}`)
+				return rec, h.s.HandleDecideSourceProposal(c)
+			}
+			kept := func() []string {
+				entries, err := lists.ListDNTEntries(t.Context(), h.projID)
+				require.NoError(t, err)
+				var out []string
+				for _, e := range entries {
+					out = append(out, e.Text)
+				}
+				return out
+			}
+			notes := h.notifies(t)
+
+			// The first trigger is deferred, so the write fails as it commits,
+			// after the block and the proposal were changed. The second takes
+			// back no approval, as a server that stopped takes none back.
+			_, err := db.ExecContext(t.Context(), `
+				CREATE FUNCTION server_stopped() RETURNS trigger LANGUAGE plpgsql AS $$
+				BEGIN RAISE EXCEPTION 'the server stopped here'; END $$;
+				CREATE CONSTRAINT TRIGGER server_stopped AFTER UPDATE ON blocks
+				DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION server_stopped();
+				CREATE TRIGGER server_stopped BEFORE UPDATE ON proposed_source_changes
+				FOR EACH ROW WHEN (OLD.status = 'approved') EXECUTE FUNCTION server_stopped()`)
+			require.NoError(t, err)
+
+			// An error the handler returns is answered as a server error.
+			if rec, err := approve(); err == nil {
+				assert.GreaterOrEqual(t, rec.Code, http.StatusInternalServerError, rec.Body.String())
+			}
+			got, err := h.s.SourceProposalStore.Get(t.Context(), p.ID)
+			require.NoError(t, err)
+			assert.Equal(t, bstore.SourceProposalOpen, got.Status)
+			assert.Empty(t, got.DecidedBy)
+			assert.Equal(t, "Hello", h.stored(t).Block.SourceText())
+			assert.NotEqual(t, model.SourceStatusEstablished, sourceStatusOf(h.stored(t).Block))
+			assert.Empty(t, kept())
+			assert.Empty(t, notes.recipients())
+
+			_, err = db.ExecContext(t.Context(), `DROP TRIGGER server_stopped ON blocks`)
+			require.NoError(t, err)
+			rec, err := approve()
+			require.NoError(t, err)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			got, err = h.s.SourceProposalStore.Get(t.Context(), p.ID)
+			require.NoError(t, err)
+			assert.Equal(t, bstore.SourceProposalApproved, got.Status)
+			assert.Equal(t, h.ownerID, got.DecidedBy)
+			assert.Equal(t, "Clearer", got.DecisionReason)
+			assert.NotNil(t, got.DecidedAt)
+			assert.Equal(t, wording, h.stored(t).Block.SourceText())
+			if kind == bstore.SourceProposalMarkDNT {
+				assert.Equal(t, []string{wording}, kept())
+			}
+		})
+	}
+}
+
+// A proposal that marks the text as it reads writes no new wording, and its
+// approval is recorded all the same.
+func TestSourceProposal_AMarkOfTheTextAsItReadsIsApproved(t *testing.T) {
+	h := newApprovalHarness(t)
+	p := h.reword(t, bstore.SourceProposalMarkDNT, "Hello")
+	c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermEditSource|platauth.PermViewContent, h.ownerID, `{"decision":"approve"}`)
+	require.NoError(t, h.s.HandleDecideSourceProposal(c))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, bstore.SourceProposalApproved, h.status(t, p))
+	entries, err := bstore.NewReviewQueueStore(h.s.ContentStore.(*bstore.PostgresStore).SQLDB()).ListDNTEntries(t.Context(), h.projID)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "Hello", entries[0].Text)
+}
+
 // An approval and a rejection race. Exactly one wins, and a rejected wording
 // is never written.
 func TestSourceProposal_ApproveAndRejectRaceToOneOutcome(t *testing.T) {

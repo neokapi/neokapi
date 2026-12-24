@@ -88,22 +88,6 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 		IfMatch: model.EditionRevision(sb.Block, model.EditionKey{}),
 		Body:    &change.Decide{Outcome: change.OutcomeEstablish},
 	}}}
-	// The accept claims the proposal before it writes anything, so a decline
-	// or a second accept racing it finds the proposal decided and writes
-	// nothing. A refused apply gives the claim back.
-	claimed, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalApproved, decider, req.Reason)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	if !claimed {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: "proposal already decided"})
-	}
-	release := func() {
-		if _, err := s.SourceProposalStore.Release(context.WithoutCancel(ctx), p.ID, decider); err != nil {
-			slog.ErrorContext(ctx, "source approval: could not reopen a proposal whose accept was refused",
-				"project", p.ProjectID, "proposal", p.ID, "error", err)
-		}
-	}
 	wsID, _ := c.Get("workspace_id").(string)
 	sender := requestSender(c)
 	sc := s.newStreamChange(ctx, c, proj, stream, wsID, c.Param("ws"), sender)
@@ -111,13 +95,18 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 	// whether or not their push wrote the wording.
 	sc.decide.sourceAuthors = map[string]string{sb.Block.ID: p.FinderUser}
 	sc.decide.via = "proposal"
+	// The review records the accept with the decision, so a decline or a
+	// second accept that comes first leaves nothing written, and a refused one
+	// leaves the proposal open.
+	sc.approving = &platstore.SourceProposalApproval{ID: p.ID, Reason: req.Reason, Review: true}
 	res, err := sc.apply(ctx, set, change.Actor{Kind: change.ActorPerson, Name: sender.userID})
 	if err != nil {
-		release()
 		return serverErr(c, err)
 	}
 	if refusal := firstRefusal(res); refusal != nil {
-		release()
+		if now := s.decidedMeanwhile(ctx, p.ID); now != nil {
+			return s.answerProposalDecided(c, now)
+		}
 		if refusal.Code == change.CodeStale {
 			s.lapseSourceApproval(c, p, source, decider)
 			if current, gerr := s.ContentStore.GetBlock(ctx, p.ProjectID, stream, p.BlockID); gerr == nil && current != nil {
@@ -128,6 +117,17 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 			return serverErr(c, platstore.ErrStreamBusy)
 		}
 		return c.JSON(refusal.Code.HTTPStatus(), ErrorResponse{Error: refusal.Message})
+	}
+	// A source approved already leaves the review nothing to write, and the
+	// proposal is closed here.
+	if len(res.Ops) > 0 && res.Ops[0].Status == change.OpUnchanged {
+		closed, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalApproved, decider, req.Reason)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if !closed {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: "proposal already decided"})
+		}
 	}
 	s.emitSourceApprovalDecision(c, platev.EventSourceApprovalAccepted, p, source, req.Reason)
 	s.completeSourceProposalTasks(context.WithoutCancel(ctx), p, decider)

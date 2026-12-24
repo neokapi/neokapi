@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"sync"
 )
 
@@ -77,15 +78,33 @@ type LapsedSourceApproval struct {
 	Settled  bool
 }
 
+// SourceProposalApproval is the open proposal an operation approves by carrying
+// it out. The transaction that writes what it asks for also records it as
+// approved, so neither is kept without the other.
+type SourceProposalApproval struct {
+	ID     string
+	Reason string
+	// Review reports a proposal that approves the source as it reads. The
+	// review of the block records it (BlockReviewStore), and otherwise the
+	// write of its text does (BlockWriteStore).
+	Review bool
+}
+
+// ErrSourceProposalDecided fails the write that carries out a proposal when
+// somebody decided the proposal first. Nothing is written.
+var ErrSourceProposalDecided = errors.New("the proposal was decided before this approval was written")
+
 // SourceApprovalLapses collects the proposals the writes of one operation
 // closed, so the caller can record them once the operation has committed.
 // The store adds to it from inside a block write's transaction; a write that
 // rolls back leaves entries the caller must discard, which it does by
 // reporting nothing when the operation fails.
 type SourceApprovalLapses struct {
-	// Writer is who the operation writes for, whom a settled proposal names.
-	// Empty takes the actor of the write's change context.
+	// Writer is who the operation writes for, whom a proposal it settles or
+	// approves names. Empty takes the actor of the write's change context.
 	Writer string
+	// Approving is the proposal the operation approves, nil for none.
+	Approving *SourceProposalApproval
 
 	mu   sync.Mutex
 	list []LapsedSourceApproval

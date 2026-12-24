@@ -52,12 +52,15 @@ type streamChange struct {
 	wsSlug string
 	sender changeSender
 
-	home    *changes.Home
-	policy  *streamPolicy
-	check   *streamCommitCheck
-	decide  *streamDecisions
-	mu      sync.Mutex
-	written map[string][]string
+	home   *changes.Home
+	policy *streamPolicy
+	check  *streamCommitCheck
+	decide *streamDecisions
+	// approving is the source proposal the change set carries out, nil for
+	// none.
+	approving *store.SourceProposalApproval
+	mu        sync.Mutex
+	written   map[string][]string
 	// completed says an approval the change set landed emptied the project's
 	// review queue and handed off to a completing run.
 	completed bool
@@ -125,7 +128,7 @@ func (sc *streamChange) recorder() changes.Recorder {
 // wrote, and an approval continues the review loop.
 func (sc *streamChange) apply(ctx context.Context, set change.Set, actor change.Actor) (*change.Result, error) {
 	ctx, _ = changes.WithChange(ctx, set.Note)
-	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{Writer: sc.sender.userID})
+	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{Writer: sc.sender.userID, Approving: sc.approving})
 	res, err := sc.service().Apply(sc.s.boundStreamWait(ctx), set, actor)
 	if err != nil {
 		return nil, err

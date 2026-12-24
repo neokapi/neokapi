@@ -341,36 +341,29 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 
 	decider, _ := c.Get("user_id").(string)
 
-	status := bstore.SourceProposalApproved
 	if req.Decision == "reject" {
-		status = bstore.SourceProposalRejected
-	}
-	// The decision claims the proposal before anything is written, so a second
-	// one, or a write of the same wording, that races it finds it decided. A
-	// refused apply gives the claim back.
-	claimed, err := s.SourceProposalStore.Resolve(ctx, proposalID, status, decider, req.Reason)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	if !claimed {
-		if proposal, err = s.SourceProposalStore.Get(ctx, proposalID); err != nil {
+		rejected, err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalRejected, decider, req.Reason)
+		if err != nil {
 			return serverErr(c, err)
 		}
-		return s.answerProposalDecided(c, proposal)
-	}
-	proposal.Status, proposal.DecisionReason = status, req.Reason
-	if status == bstore.SourceProposalRejected {
+		if !rejected {
+			if proposal, err = s.SourceProposalStore.Get(ctx, proposalID); err != nil {
+				return serverErr(c, err)
+			}
+			return s.answerProposalDecided(c, proposal)
+		}
+		proposal.Status, proposal.DecisionReason = bstore.SourceProposalRejected, req.Reason
 		s.completeSourceProposalTasks(context.WithoutCancel(ctx), proposal, decider)
 		s.tellProposers(decider, "", proposal)
 		return c.JSON(http.StatusOK, map[string]any{"ok": true, "status": "rejected"})
 	}
 
-	// Approve: apply the source change, which re-drafts every locale.
-	runStarted, err := s.applySourceProposal(c, proposal)
+	// Approve: apply the source change, which re-drafts every locale. The write
+	// records the approval with it, so a refused one leaves the proposal open.
+	runStarted, err := s.applySourceProposal(c, proposal, req.Reason)
 	if err != nil {
-		if _, rerr := s.SourceProposalStore.Release(context.WithoutCancel(ctx), proposalID, decider); rerr != nil {
-			slog.ErrorContext(ctx, "source-proposal: could not reopen a proposal whose approval was refused",
-				"project", pid, "proposal", proposalID, "error", rerr)
+		if now := s.decidedMeanwhile(ctx, proposalID); now != nil {
+			return s.answerProposalDecided(c, now)
 		}
 		if changed, ok := asBlockChanged(err); ok {
 			return s.answerBlockChanged(c, pid, changed, proposal.FoundInLocale)
@@ -383,12 +376,23 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 		}
 		return serverErr(c, fmt.Errorf("apply source change: %w", err))
 	}
+	proposal.Status, proposal.DecisionReason = bstore.SourceProposalApproved, req.Reason
 	s.completeSourceProposalTasks(context.WithoutCancel(ctx), proposal, decider)
 	s.tellProposers(decider, "", proposal)
 
 	return c.JSON(http.StatusOK, map[string]any{
 		"ok": true, "status": "approved", "applied": true, "run_started": runStarted,
 	})
+}
+
+// decidedMeanwhile is the proposal as it stands when somebody decided it while
+// an approval of it was refused, and nil while it waits for a decision.
+func (s *Server) decidedMeanwhile(ctx context.Context, proposalID string) *bstore.ProposedSourceChange {
+	p, err := s.SourceProposalStore.Get(ctx, proposalID)
+	if err != nil || p.Status == bstore.SourceProposalOpen {
+		return nil
+	}
+	return p
 }
 
 // answerProposalDecided answers a decision on a proposal that holds one, and
@@ -404,8 +408,9 @@ func (s *Server) answerProposalDecided(c *echo.Context, p *bstore.ProposedSource
 	return c.JSON(http.StatusConflict, ErrorResponse{Error: msg})
 }
 
-// applySourceProposal writes the approved source change to the block and queues
-// every locale for a re-draft. It reports whether a convergence run was started
+// applySourceProposal writes the approved source change to the block, records
+// the approval and its reason in the same transaction
+// (platstore.SourceProposalApproval), and queues every locale for a re-draft. It reports whether a convergence run was started
 // (the nudge that makes the fan-out happen without a second user action).
 //
 // The targets stay where they are. Writing the new source moves the block's
@@ -418,7 +423,7 @@ func (s *Server) answerProposalDecided(c *echo.Context, p *bstore.ProposedSource
 //
 // A target the ledger has no record of stays untouched and is not re-drafted:
 // the platform did not write it and has nothing to say about what it translates.
-func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceChange) (bool, error) {
+func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceChange, reason string) (bool, error) {
 	ctx := c.Request().Context()
 	stream := p.Stream
 	if stream == "" {
@@ -453,6 +458,7 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	wsID, _ := c.Get("workspace_id").(string)
 	sender := requestSender(c)
 	sc := s.newStreamChange(ctx, c, proj, stream, wsID, c.Param("ws"), sender)
+	sc.approving = &platstore.SourceProposalApproval{ID: p.ID, Reason: reason}
 	res, err := sc.apply(ctx, set, change.Actor{Kind: change.ActorPerson, Name: sender.userID})
 	if err != nil {
 		return false, err
@@ -471,19 +477,6 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 			refusal = &change.Error{Code: change.CodeInvalid, Message: "the source change was refused"}
 		}
 		return false, refusal
-	}
-
-	// A mark-dnt proposal additionally records the (new) source string as
-	// do-not-translate so the re-draft leaves it untranslated.
-	//
-	// This is the one write a mark-dnt proposal exists for. Losing it makes the
-	// operation do the opposite of what was asked: the source changes and the
-	// string is re-translated anyway. So it is logged rather than dropped.
-	if p.Kind == bstore.SourceProposalMarkDNT && s.ReviewQueueStore != nil {
-		if err := s.ReviewQueueStore.AddDNTEntry(ctx, p.ProjectID, p.ProposedSource, "", p.FoundInLocale, "source-proposal"); err != nil {
-			slog.ErrorContext(ctx, "source-proposal: failed to record do-not-translate entry; the new source will be re-translated",
-				"project", p.ProjectID, "proposal", p.ID, "error", err)
-		}
 	}
 
 	// Nudge: start a convergence run so the demoted targets are re-drafted straight

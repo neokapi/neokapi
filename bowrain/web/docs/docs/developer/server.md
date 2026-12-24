@@ -420,6 +420,8 @@ removed or changed.
 
 Approving a source proposal is rejected when the block's source differs from
 the source the proposal was made against, and the proposal stays open.
+The transaction that writes the new source also records the approval, so an
+approval whose write fails leaves the proposal open.
 A block removed in the meantime stays removed, as it does for a rollback, a
 batch revert or a flow run over the project's blocks.
 

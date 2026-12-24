@@ -227,22 +227,17 @@ func openTextFixesPg(ctx context.Context, tx Runner, projectID, stream string, b
 // (model.RunsEditText, the form HandleProposeChanges stores). Whoever wrote it,
 // and in however many steps, nothing in the proposal is left to decide. It runs
 // inside the block write's transaction and reports to the collector
-// lapseSourceApprovalsPg reports to.
+// lapseSourceApprovalsPg reports to. The proposal the operation approves is
+// left to approveProposalPg.
 func settleTextFixesPg(ctx context.Context, tx Runner, fixes []openTextFix, source []model.Run, sourceRevision string) error {
 	if len(fixes) == 0 {
 		return nil
 	}
 	lapses := platstore.SourceApprovalLapsesFrom(ctx)
-	writer := ChangeContextFromContext(ctx).Actor
-	if lapses != nil && lapses.Writer != "" {
-		writer = lapses.Writer
-	}
-	if writer == "" {
-		writer = "system"
-	}
+	writer := proposalWriter(ctx, lapses)
 	written := model.RunsEditText(source)
 	for _, f := range fixes {
-		if f.proposed != written {
+		if f.proposed != written || (lapses != nil && lapses.Approving != nil && lapses.Approving.ID == f.ID) {
 			continue
 		}
 		res, err := tx.ExecContext(ctx,
@@ -257,6 +252,53 @@ func settleTextFixesPg(ctx context.Context, tx Runner, fixes []openTextFix, sour
 		if n, _ := res.RowsAffected(); n > 0 {
 			f.Current = sourceRevision
 			lapses.Add(f.LapsedSourceApproval)
+		}
+	}
+	return nil
+}
+
+// proposalWriter names who a write settles or approves a proposal as.
+func proposalWriter(ctx context.Context, lapses *platstore.SourceApprovalLapses) string {
+	if lapses != nil && lapses.Writer != "" {
+		return lapses.Writer
+	}
+	if actor := ChangeContextFromContext(ctx).Actor; actor != "" {
+		return actor
+	}
+	return "system"
+}
+
+// approveProposalPg records the proposal the operation carries out as approved,
+// on the transaction that carries it out, when that is what this transaction
+// does (platstore.SourceProposalApproval.Review). A proposal somebody decided
+// first fails the transaction with platstore.ErrSourceProposalDecided. A
+// mark-dnt proposal also enters its text in the do-not-translate list, which is
+// what it asks for.
+//
+// It runs last, once the block's row is held, as a write that settles a
+// proposal does: the two then wait for each other in one order.
+func approveProposalPg(ctx context.Context, tx Runner, review bool) error {
+	lapses := platstore.SourceApprovalLapsesFrom(ctx)
+	if lapses == nil || lapses.Approving == nil || lapses.Approving.Review != review {
+		return nil
+	}
+	a := lapses.Approving
+	var projectID, kind, proposed, locale string
+	err := tx.QueryRowContext(ctx,
+		`UPDATE proposed_source_changes
+		 SET status = 'approved', decided_by = $2, decision_reason = $3, decided_at = $4, updated_at = $4
+		 WHERE id = $1 AND status = 'open'
+		 RETURNING project_id, kind, proposed_source, found_in_locale`,
+		a.ID, proposalWriter(ctx, lapses), a.Reason, time.Now().UTC()).Scan(&projectID, &kind, &proposed, &locale)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("approve the proposal %s: %w", a.ID, platstore.ErrSourceProposalDecided)
+	}
+	if err != nil {
+		return fmt.Errorf("approve the proposal %s: %w", a.ID, err)
+	}
+	if SourceProposalKind(kind) == SourceProposalMarkDNT {
+		if err := addDNTEntry(ctx, tx, projectID, proposed, "", locale, "source-proposal"); err != nil {
+			return fmt.Errorf("keep the text of proposal %s from translation: %w", a.ID, err)
 		}
 	}
 	return nil
