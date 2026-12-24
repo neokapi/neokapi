@@ -2,10 +2,10 @@ package server
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/service"
@@ -21,7 +21,7 @@ const billingOpFlowRun = "ai_flow_run"
 // errAIQuotaExceeded ends a run whose workspace has passed the monthly token
 // ceiling. That ceiling is the internal abuse cap (jobs.QuotaStore), separate
 // from the credit balance a customer sees and spends.
-var errAIQuotaExceeded = errors.New("workspace monthly AI quota exceeded")
+var errAIQuotaExceeded = refusal.New("the workspace has reached its AI limit for this month")
 
 // flowAIAccountant meters what a platform run spends on the hosted AI key,
 // through the two ledgers every other AI path on the server writes to: the

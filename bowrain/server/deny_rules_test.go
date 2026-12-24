@@ -192,7 +192,7 @@ func TestDenyRules_WhoMakesOne(t *testing.T) {
 		}, "admin", ""},
 		{"an override of the owner's role", func(*testing.T, *grantWorkspace) (string, string, string) {
 			return http.MethodPut, "/role-overrides/owner", `{"permissions":["view_content","manage_members"]}`
-		}, "admin", ownersOnly},
+		}, "admin", ownerRoleMessage},
 		{"an override of a member's role", func(*testing.T, *grantWorkspace) (string, string, string) {
 			return http.MethodPut, "/role-overrides/member", `{"permissions":["view_content"]}`
 		}, "admin", ""},

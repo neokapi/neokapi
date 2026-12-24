@@ -12,6 +12,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -20,11 +21,11 @@ import (
 // errConnectorProject reports a caller who may not manage connectors on a
 // project the use affects: the one it names, or the one the connector is
 // bound to.
-var errConnectorProject = fmt.Errorf("%w: you need the manage_connectors permission on the project the connector belongs to and on the project you use it for", principal.ErrNotPermitted)
+var errConnectorProject = refusal.Newf("%w: you need the manage_connectors permission on the project the connector belongs to and on the project you use it for", principal.ErrNotPermitted)
 
 // errConnectorOutOfView is errConnectorProject for a project whose content the
 // caller may not view.
-var errConnectorOutOfView = fmt.Errorf("%w; you may not view it", errConnectorProject)
+var errConnectorOutOfView = refusal.Newf("%w; you may not view it", errConnectorProject)
 
 // errConnectorPermissions reports that the caller's permissions on a project
 // the use affects could not be read. Nothing was learned about the caller.
@@ -235,12 +236,12 @@ func (s *Server) connectorRefusal(c *echo.Context, err error) error {
 }
 
 // connectorStatusErr is the gRPC status of a failed fetch.
-func connectorStatusErr(call string, err error) error {
+func connectorStatusErr(ctx context.Context, call string, err error) error {
 	if errors.Is(err, errConnectorProject) {
 		return status.Error(codes.PermissionDenied, errConnectorProject.Error())
 	}
 	if errors.Is(err, errConnectorPermissions) {
 		return status.Error(codes.Unavailable, errConnectorPermissions.Error())
 	}
-	return status.Errorf(codes.Internal, "%s: %v", call, err)
+	return grpcFailed(ctx, call, err)
 }

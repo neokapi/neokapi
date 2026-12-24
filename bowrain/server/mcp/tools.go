@@ -15,19 +15,19 @@ import (
 // registerPhase1Tools registers the basic voice tools.
 func (s *MCPServer) registerPhase1Tools() {
 	// check_vocabulary: validate text against brand terms.
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "check_vocabulary",
 		Description: "Check text against the word rules of the workspace terms store and the patterns of a voice profile. Returns forbidden and competitor term violations with suggested replacements. Prefer retrieving the guidance first (get_voice_guide) and writing to it. This reports what a rule caught after the fact.",
 	}, s.handleCheckVocabulary)
 
 	// list_profiles: list available voice profiles in a workspace.
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "list_profiles",
 		Description: "Context discovery: list the profiles this workspace holds: the named bundles of coordinates content is written under (audience, surface, register, market). Start here when you do not yet know which profile governs the content at hand.",
 	}, s.handleListProfiles)
 
 	// get_voice_guide: formatted voice guide for LLM consumption.
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "get_voice_guide",
 		Description: "Context retrieval: get the voice guidance that applies under a profile, formatted for a model to read. Includes tone, style rules, vocabulary constraints, and examples. Retrieve this BEFORE generating content, not after a check fails.",
 	}, s.handleGetVoiceGuide)

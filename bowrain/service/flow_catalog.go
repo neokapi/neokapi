@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/host/flowdef"
@@ -13,7 +13,7 @@ import (
 // ErrFlowNotFound reports a flow id that neither the built-in catalog nor the
 // project's stored definitions carry. It wraps the store's own not-found error
 // so a caller checking either sentinel sees the miss.
-var ErrFlowNotFound = fmt.Errorf("flow not found: %w", bstore.ErrFlowDefNotFound)
+var ErrFlowNotFound = refusal.Newf("flow not found: %w", bstore.ErrFlowDefNotFound)
 
 // FlowCatalog answers which flow definitions a project can run: the built-in
 // catalog (flowdef.BuiltInFlows) merged with the project's stored definitions
@@ -78,11 +78,11 @@ func (c *FlowCatalog) Record(ctx context.Context, projectID, flowID string) (*bs
 		return &bstore.StoredFlow{FlowDefinition: *def}, nil
 	}
 	if flowID == "" {
-		return nil, fmt.Errorf("%w: empty flow id", ErrFlowNotFound)
+		return nil, refusal.Newf("%w: empty flow id", ErrFlowNotFound)
 	}
 	rec, err := c.defs.Get(ctx, projectID, flowID)
 	if errors.Is(err, bstore.ErrFlowDefNotFound) {
-		return nil, fmt.Errorf("%w: %q", ErrFlowNotFound, flowID)
+		return nil, refusal.Newf("%w: %q", ErrFlowNotFound, flowID)
 	}
 	return rec, err
 }
@@ -92,7 +92,7 @@ func (c *FlowCatalog) Record(ctx context.Context, projectID, flowID string) (*bs
 // project authored resolves to ErrFlowNotFound here.
 func (c *FlowCatalog) Get(ctx context.Context, projectID, flowID string) (*flow.FlowDefinition, error) {
 	if flowID == "" {
-		return nil, fmt.Errorf("%w: empty flow id", ErrFlowNotFound)
+		return nil, refusal.Newf("%w: empty flow id", ErrFlowNotFound)
 	}
 	for _, def := range flowdef.BuiltInFlows() {
 		if def.ID == flowID {
@@ -101,11 +101,11 @@ func (c *FlowCatalog) Get(ctx context.Context, projectID, flowID string) (*flow.
 		}
 	}
 	if c == nil || c.defs == nil {
-		return nil, fmt.Errorf("%w: %q", ErrFlowNotFound, flowID)
+		return nil, refusal.Newf("%w: %q", ErrFlowNotFound, flowID)
 	}
 	rec, err := c.defs.Get(ctx, projectID, flowID)
 	if errors.Is(err, bstore.ErrFlowDefNotFound) {
-		return nil, fmt.Errorf("%w: %q", ErrFlowNotFound, flowID)
+		return nil, refusal.Newf("%w: %q", ErrFlowNotFound, flowID)
 	}
 	if err != nil {
 		return nil, err

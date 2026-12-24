@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/change"
@@ -25,7 +26,11 @@ func (s *Server) mcpChangeService(ctx context.Context, userID, tokenID, projectI
 	if err != nil {
 		return nil, nil, err
 	}
-	sc := s.newStreamChange(ctx, nil, proj, stream, proj.WorkspaceID, s.workspaceSlug(ctx, "", proj.WorkspaceID), sender)
+	slug, err := s.storeName(ctx, proj.WorkspaceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	sc := s.newStreamChange(ctx, nil, proj, stream, proj.WorkspaceID, slug, sender)
 	return sc.service(), func(ctx context.Context, res *change.Result) { sc.landed(ctx, res) }, nil
 }
 
@@ -54,9 +59,9 @@ func (s *Server) userSender(ctx context.Context, userID, tokenID string, proj *s
 	p, err := s.callerPrincipal(ctx, caller{userID: userID, tokenID: tokenID, path: mcpPath}, proj.WorkspaceID, proj.ID)
 	switch {
 	case scopeUnreadable(ctx, err):
-		return changeSender{}, errors.New(scopeUnreadableMessage)
+		return changeSender{}, refusal.New(scopeUnreadableMessage)
 	case err != nil && !errors.Is(err, principal.ErrNoMember):
-		return changeSender{}, fmt.Errorf("your permissions could not be read; try again: %w", err)
+		return changeSender{}, fmt.Errorf("resolve the caller's permissions: %w", callerRefusal(ctx, err))
 	}
 	sender.allows = principalAllows(p)
 	return sender, nil

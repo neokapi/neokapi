@@ -18,7 +18,11 @@ type changeSetProposerAdapter struct{ s *Server }
 func (a *changeSetProposerAdapter) ProposeConcept(ctx context.Context, workspace, actor string, concept termtypes.Concept) (string, error) {
 	wsID := workspace
 	if a.s.AuthStore != nil {
-		if ws, err := a.s.AuthStore.GetWorkspaceBySlug(ctx, workspace); err == nil && ws != nil {
+		ws, err := a.s.AuthStore.GetWorkspaceBySlug(ctx, workspace)
+		if err != nil && !noSuch(err) {
+			return "", fmt.Errorf("read workspace %s: %w", workspace, err)
+		}
+		if err == nil && ws != nil {
 			wsID = ws.ID
 		}
 	}

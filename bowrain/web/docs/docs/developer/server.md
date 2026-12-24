@@ -704,6 +704,11 @@ outside the workspace receives the answer for a project or workspace that does
 not exist. So does a member who may not view a project, or a connector bound to
 one.
 
+An error says why the call can't be done, so the assistant can correct it. When
+the server can't read or write something, the error asks for another try and
+names a `reference` as the REST API does. An import or a flow that stops partway
+says how much of it was written.
+
 ## gRPC API {#grpc-api}
 
 The gRPC API provides streaming access. It is **multiplexed onto the same HTTP
@@ -741,6 +746,10 @@ the JWT was exchanged for:
 it. Set a project's properties after you create it. A member without the
 permission receives `PERMISSION_DENIED`. A caller outside the workspace receives
 `NOT_FOUND`, the answer for a project that does not exist.
+
+`FAILED_PRECONDITION` says why the call can't be done as things stand.
+`INTERNAL` and `UNAVAILABLE` say that the server or a service behind it failed,
+and you can send the call again.
 
 ### Streaming {#streaming}
 

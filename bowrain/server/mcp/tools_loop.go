@@ -7,6 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -25,18 +26,18 @@ import (
 // blast-radius preview needs the content store; it is only registered when one
 // is configured.
 func (s *MCPServer) registerLoopTools() {
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "get_suggested_rules",
 		Description: "List the candidate vocabulary rules a workspace's corrections have produced for a voice profile, each annotated with its decision status (pending, approved, rejected, promoted). Pending candidates are the ones awaiting review.",
 	}, s.handleGetSuggestedRules)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "promote_rule",
 		Description: "Promote a correction-derived candidate into the workspace terms store as a forbidden term, joined to the concept of its replacement, and record the decision against the voice profile, so the correction becomes a deterministic check on every future generation.",
 	}, s.handlePromoteRule)
 
 	if s.contentStore != nil {
-		mcp.AddTool(s.server, &mcp.Tool{
+		addTool(s, &mcp.Tool{
 			Name:        "evaluate_rule",
 			Description: "Preview the blast radius of promoting a candidate rule: run the workspace terms store's word rules over a project's stored content with and without the rule, and report how many blocks it would newly flag, what it resolves, and the per-item breakdown, before the rule lands.",
 		}, s.handleEvaluateRule)
@@ -93,7 +94,7 @@ type promoteRuleOutput struct {
 
 func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequest, input promoteRuleInput) (*mcp.CallToolResult, promoteRuleOutput, error) {
 	if input.Term == "" {
-		return nil, promoteRuleOutput{}, errors.New("term is required")
+		return nil, promoteRuleOutput{}, refusal.New("term is required")
 	}
 	// Promoting writes a forbidden term into the workspace's terms: admission
 	// judges it, and the caller is who writes. A caller who may not manage
@@ -107,7 +108,7 @@ func (s *MCPServer) handlePromoteRule(ctx context.Context, req *mcp.CallToolRequ
 		return nil, promoteRuleOutput{}, err
 	}
 	if s.tbResolver == nil {
-		return nil, promoteRuleOutput{}, errors.New("promote rule: no terms store is configured")
+		return nil, promoteRuleOutput{}, refusal.New("this server has no terms store")
 	}
 	tb, err := s.tbResolver.GetTB(profile.Scope)
 	if err != nil {
@@ -158,7 +159,7 @@ func (s *MCPServer) ruleLocale(ctx context.Context, req *mcp.CallToolRequest, lo
 		return model.NormalizeLocale(model.LocaleID(locale)), nil
 	}
 	if projectID == "" || s.contentStore == nil {
-		return "", errors.New("locale or project_id is required: the language the term is written in")
+		return "", refusal.New("locale or project_id is required: the language the term is written in")
 	}
 	ctx, id, err := s.authorizeProject(ctx, toolCall(req, "get_project"), projectID)
 	if err != nil {
@@ -166,10 +167,10 @@ func (s *MCPServer) ruleLocale(ctx context.Context, req *mcp.CallToolRequest, lo
 	}
 	p, err := s.contentStore.GetProject(ctx, id)
 	if err != nil {
-		return "", fmt.Errorf("get project: %w", err)
+		return "", fmt.Errorf("get project: %w", notFoundOr(err, "project"))
 	}
 	if p == nil || p.DefaultSourceLanguage == "" {
-		return "", fmt.Errorf("project %q names no source language; pass locale", projectID)
+		return "", refusal.Newf("project %q names no source language; pass locale", projectID)
 	}
 	return p.DefaultSourceLanguage, nil
 }
@@ -184,7 +185,7 @@ type evaluateRuleInput struct {
 
 func (s *MCPServer) handleEvaluateRule(ctx context.Context, req *mcp.CallToolRequest, input evaluateRuleInput) (*mcp.CallToolResult, coreprofile.BlastRadius, error) {
 	if input.Term == "" || input.ProjectID == "" {
-		return nil, coreprofile.BlastRadius{}, errors.New("term and project_id are required")
+		return nil, coreprofile.BlastRadius{}, refusal.New("term and project_id are required")
 	}
 	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "evaluate_rule"), input.ProjectID)
 	if err != nil {
@@ -192,7 +193,7 @@ func (s *MCPServer) handleEvaluateRule(ctx context.Context, req *mcp.CallToolReq
 	}
 	project, err := s.contentStore.GetProject(ctx, projectID)
 	if err != nil {
-		return nil, coreprofile.BlastRadius{}, fmt.Errorf("get project: %w", err)
+		return nil, coreprofile.BlastRadius{}, fmt.Errorf("get project: %w", notFoundOr(err, "project"))
 	}
 	if project == nil {
 		return nil, coreprofile.BlastRadius{}, ErrProjectNotFound

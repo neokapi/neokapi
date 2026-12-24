@@ -297,8 +297,10 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 		return unreadableScopes(c)
 	case errors.Is(err, errAPITokenUser):
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "token user not found"})
-	case err != nil:
+	case errors.Is(err, errAPITokenUnknown):
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid api token"})
+	case err != nil:
+		return permissionsUnavailable(c, err)
 	}
 
 	c.Set("user_id", user.ID)
@@ -326,20 +328,25 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 }
 
 var (
+	errAPITokenUnknown = errors.New("the api token is not one of ours")
 	errAPITokenExpired = errors.New("the api token has expired")
 	errAPITokenUser    = errors.New("the api token's user is not found")
 )
 
 // lookupAPIToken finds the API token a bearer token names and the user it
-// acts for. It refuses a token it does not hold, a lapsed token, a token
-// carrying a reserved tool name, a token whose scopes do not parse
+// acts for. It refuses a token it does not hold or one carrying a reserved tool
+// name (errAPITokenUnknown), a lapsed token, a token whose scopes do not parse
 // (errUnreadableScopes, with the token returned so the caller can log it)
-// and a token whose user is gone.
+// and a token whose user is gone. Any other error is a read that failed, which
+// says nothing of the token.
 func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string) (*platauth.APIToken, *platauth.User, error) {
 	hash := sha256.Sum256([]byte(token))
 	t, err := authStore.GetAPITokenByHash(ctx, hex.EncodeToString(hash[:]))
+	if noSuch(err) {
+		return nil, nil, fmt.Errorf("%w: %w", errAPITokenUnknown, err)
+	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("read the api token: %w", err)
 	}
 	if t.ExpiresAt != nil && time.Now().After(*t.ExpiresAt) {
 		return t, nil, errAPITokenExpired
@@ -347,7 +354,7 @@ func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string)
 	// A token minted before a tool name was reserved would pose as the
 	// server's own job.
 	if err := platauth.ValidateToolName(t.ToolName); err != nil {
-		return t, nil, err
+		return t, nil, fmt.Errorf("%w: %w", errAPITokenUnknown, err)
 	}
 	// An empty scope list is a token issued before scopes were recorded and
 	// is unrestricted; anything else must parse.
@@ -357,8 +364,11 @@ func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string)
 		}
 	}
 	user, err := authStore.GetUser(ctx, t.UserID)
-	if err != nil {
+	if noSuch(err) {
 		return t, nil, fmt.Errorf("%w: %w", errAPITokenUser, err)
+	}
+	if err != nil {
+		return t, nil, fmt.Errorf("read the api token's user: %w", err)
 	}
 	return t, user, nil
 }

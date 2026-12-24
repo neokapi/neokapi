@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
@@ -462,7 +463,7 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 		return nil, fmt.Errorf("get stream: %w", err)
 	}
 	if stream.Parent == "" {
-		return nil, fmt.Errorf("stream %q has no parent to merge into", streamName)
+		return nil, refusal.Newf("stream %q has no parent to merge into", streamName)
 	}
 	parentStream := storeutil.DefaultStream(stream.Parent)
 
@@ -473,9 +474,9 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 		return nil, fmt.Errorf("read parent cursor: %w", err)
 	}
 	if parentCursor != stream.BaseCursor {
-		return nil, fmt.Errorf(
-			"%q has moved since %q branched from it (branched at %d, now at %d): merge is fast-forward only, so re-branch or bring the changes across deliberately",
-			parentStream, streamName, stream.BaseCursor, parentCursor)
+		return nil, refusal.Newf(
+			"%q has moved since %q branched from it: merge is fast-forward only, so branch again or bring the changes across",
+			parentStream, streamName)
 	}
 
 	changes, err := s.GetChanges(ctx, projectID, streamName, stream.BaseCursor, nil, MaxChangesPerRequest)

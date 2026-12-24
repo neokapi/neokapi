@@ -2,24 +2,24 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
 )
 
 // registerMemoryTools registers content memory MCP tools.
 func (s *MCPServer) registerMemoryTools() {
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "tm_search",
 		Description: "Search content memory for matches. Returns fuzzy and exact matches with scores.",
 	}, s.handleMemorySearch)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "tm_import",
 		Description: "Import content memory entries from provided data.",
 	}, s.handleMemoryImport)
@@ -45,10 +45,10 @@ type memoryMatch struct {
 
 func (s *MCPServer) handleMemorySearch(ctx context.Context, req *mcp.CallToolRequest, input memorySearchInput) (*mcp.CallToolResult, memorySearchOutput, error) {
 	if s.memoryResolver == nil {
-		return nil, memorySearchOutput{}, errors.New("content memory not configured")
+		return nil, memorySearchOutput{}, refusal.New("this server has no content memory")
 	}
 	if input.Text == "" {
-		return nil, memorySearchOutput{}, errors.New("text is required")
+		return nil, memorySearchOutput{}, refusal.New("text is required")
 	}
 	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "tm_search"), input.WorkspaceID)
 	if err != nil {
@@ -123,7 +123,7 @@ type memoryImportOutput struct {
 
 func (s *MCPServer) handleMemoryImport(ctx context.Context, req *mcp.CallToolRequest, input memoryImportInput) (*mcp.CallToolResult, memoryImportOutput, error) {
 	if s.memoryResolver == nil {
-		return nil, memoryImportOutput{}, errors.New("content memory not configured")
+		return nil, memoryImportOutput{}, refusal.New("this server has no content memory")
 	}
 	if len(input.Entries) == 0 {
 		return nil, memoryImportOutput{Imported: 0}, nil
@@ -154,7 +154,14 @@ func (s *MCPServer) handleMemoryImport(ctx context.Context, req *mcp.CallToolReq
 			UpdatedAt:   now,
 		}
 		if err := tm.Add(ctx, entry); err != nil {
-			return nil, memoryImportOutput{}, fmt.Errorf("add content-memory entry: %w", err)
+			if imported > 0 {
+				err = &stoppedPartway{
+					says: fmt.Sprintf("the first %d of %d entries were added", imported, len(input.Entries)),
+					next: "send the rest again",
+					err:  err,
+				}
+			}
+			return nil, memoryImportOutput{}, err
 		}
 		imported++
 	}
