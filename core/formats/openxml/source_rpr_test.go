@@ -29,7 +29,7 @@ func TestParseRunProps_StripsDefaultValuedRtl(t *testing.T) {
 	dec := newRawDecoderString((src))
 	_, err := dec.Token()
 	require.NoError(t, err)
-	props, err := parseRunProps(dec, false, nil)
+	props, err := parseRunProps(dec, false)
 	require.NoError(t, err)
 	for _, c := range props.rPrChildren {
 		if c.name == "rtl" {
@@ -46,7 +46,7 @@ func TestParseRunProps_KeepsExplicitRtlTrue(t *testing.T) {
 	dec := newRawDecoderString((src))
 	_, err := dec.Token()
 	require.NoError(t, err)
-	props, err := parseRunProps(dec, false, nil)
+	props, err := parseRunProps(dec, false)
 	require.NoError(t, err)
 	found := false
 	for _, c := range props.rPrChildren {
@@ -69,7 +69,7 @@ func TestParseRunProps_PreservesNonToggleChildren(t *testing.T) {
 	// Skip past the opening <w:rPr> token.
 	_, err := dec.Token()
 	require.NoError(t, err)
-	props, err := parseRunProps(dec, false, nil)
+	props, err := parseRunProps(dec, false)
 	require.NoError(t, err)
 	// Toggles parsed into struct fields.
 	assert.True(t, props.bold)
@@ -95,7 +95,7 @@ func TestParseRunProps_SkipsLangNoProof(t *testing.T) {
 	dec := newRawDecoderString((src))
 	_, err := dec.Token()
 	require.NoError(t, err)
-	props, err := parseRunProps(dec, false, nil)
+	props, err := parseRunProps(dec, false)
 	require.NoError(t, err)
 	names := make([]string, 0, len(props.rPrChildren))
 	for _, c := range props.rPrChildren {
@@ -113,7 +113,7 @@ func TestParseRunPropsFromRaw_PreservesNoProofInStrict(t *testing.T) {
 	// (runprops.go strict gate on noProof) both children should be
 	// preserved in props.rPrChildren so the writer can emit them.
 	rpr := `<w:rPr><w:noProof/><w:lang w:eastAsia="ru-RU"/></w:rPr>`
-	props, err := parseRunPropsFromRaw(rpr, false, true, nil)
+	props, err := parseRunPropsFromRaw(rpr, false, true)
 	require.NoError(t, err)
 	names := make([]string, 0, len(props.rPrChildren))
 	for _, c := range props.rPrChildren {
@@ -128,7 +128,7 @@ func TestParseRunPropsFromRaw_PreservesNoProofInStrict_OpenClose(t *testing.T) {
 	// (`<w:noProof></w:noProof>`) rather than self-closing. Make sure
 	// the strict gate fires on this form too.
 	rpr := `<w:rPr><w:noProof></w:noProof><w:lang w:eastAsia="ru-RU"></w:lang></w:rPr>`
-	props, err := parseRunPropsFromRaw(rpr, false, true, nil)
+	props, err := parseRunPropsFromRaw(rpr, false, true)
 	require.NoError(t, err)
 	names := make([]string, 0, len(props.rPrChildren))
 	for _, c := range props.rPrChildren {
@@ -145,7 +145,7 @@ func TestParseRunPropsFromRaw_PreservesNoProofInStrict_Aggressive(t *testing.T) 
 	// otherwise strict-OOXML noProof is dropped at the parser even
 	// though the dedicated noProof strip below is correctly gated.
 	rpr := `<w:rPr><w:noProof></w:noProof><w:lang w:eastAsia="ru-RU"></w:lang></w:rPr>`
-	props, err := parseRunPropsFromRaw(rpr, true, true, nil)
+	props, err := parseRunPropsFromRaw(rpr, true, true)
 	require.NoError(t, err)
 	names := make([]string, 0, len(props.rPrChildren))
 	for _, c := range props.rPrChildren {
@@ -169,7 +169,7 @@ func TestParseRunProps_PreservesLangNoProofInStrict(t *testing.T) {
 	dec := newRawDecoderString((src))
 	_, err := dec.Token()
 	require.NoError(t, err)
-	props, err := parseRunProps(dec, false, nil)
+	props, err := parseRunProps(dec, false)
 	require.NoError(t, err)
 	names := make([]string, 0, len(props.rPrChildren))
 	for _, c := range props.rPrChildren {

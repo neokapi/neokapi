@@ -14,22 +14,6 @@ import (
 
 // parseParagraph parses a <w:p> element and emits a Block if it contains text.
 func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock func(*model.Block)) error {
-	// Reset per-paragraph style-chain context. parseRunPropsFromRaw
-	// consults p.currentStyleChainNames during minifyRPrChildren —
-	// see the field declaration on wmlParser for the upstream-Okapi
-	// citation. The reset is mandatory: an earlier paragraph in the
-	// same part may have set this for its own pStyle, and leaking
-	// that chain into a sibling paragraph would falsely preserve
-	// explicit-off WPML toggles whose parent style chain does NOT
-	// actually carry them. We restore the prior value on return so
-	// nested paragraph parsers (e.g. textbox / table-cell recursion
-	// reusing this method) see their parent's context again — though
-	// the current wmlParser doesn't recurse paragraphs through
-	// parseParagraph, the save/restore keeps the contract clean.
-	savedStyleChainNames := p.currentStyleChainNames
-	p.currentStyleChainNames = nil
-	defer func() { p.currentStyleChainNames = savedStyleChainNames }()
-
 	// The paragraph's source bytes, for replay: the window stays pinned
 	// across the subtree and the span is taken at the end element. The start
 	// tag is kept so a rendered paragraph reopens with the source's own
@@ -103,16 +87,6 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				}
 				paraProps = raw
 				paraStyleID = styleID
-				// Resolve the style chain's rPr-child-name set so
-				// parseRunPropsFromRaw → minifyRPrChildren can honour
-				// upstream Okapi's
-				// `preCombined.contains(p.getName())` clearing-toggle
-				// guard (RunProperties.java:497-540). When the
-				// paragraph has no pStyle, docDefaults alone still
-				// contribute names.
-				if p.styles != nil {
-					p.currentStyleChainNames = p.styles.effectiveRPrChildNames(paraStyleID)
-				}
 
 			case "r":
 				// Text run — may contain fldChar/instrText for complex
@@ -421,204 +395,6 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				// the replay region open for the paragraphs it crosses.
 				fieldOpen := cfs.active
 
-				// Apply style optimization: subtract inherited properties.
-				// The inherited chain combines:
-				//   1. The paragraph's pStyle chain (resolveProps walks
-				//      basedOn from paraStyleID up).
-				//   2. Each run's rStyle chain (a character style applied
-				//      directly to the run; mergeProps overlays the
-				//      character style's resolved rPr on top of the
-				//      paragraph's resolved rPr per ECMA-376-1 §17.7.1
-				//      (Style Inheritance) — character style wins over
-				//      paragraph style for run-level properties).
-				//
-				// Without the rStyle merge, a directly-authored property
-				// on a run that matches what the rStyle chain provides
-				// (e.g. 948-1.docx's `Character1`-styled run carries
-				// `rFonts ascii=Calibri ...` AND the Character1 style
-				// chain already supplies the same rFonts) is NOT seen
-				// as redundant by subtractProps — the run keeps the
-				// duplicate rPr child and the writer emits it on the
-				// wire even though upstream Okapi (which DOES walk the
-				// rStyle chain at minified() time) drops it. Mirrors
-				// upstream Okapi's CombinedRunProperties.combine
-				// (RunProperties.java:497-540) which builds preCombined
-				// from BOTH the pStyle chain and the rStyle chain
-				// before computing minified().
-				if p.styles != nil {
-					var paraStyleProps runProps
-					if paraStyleID != "" {
-						paraStyleProps = p.styles.resolveProps(paraStyleID)
-					}
-					paraChainNames := p.currentStyleChainNames
-					// When the paragraph has NO `<w:pPr>` element,
-					// `currentStyleChainNames` is still nil from the
-					// per-paragraph reset above. Resolve it now so the
-					// chain-aware run-prop strips below see the
-					// docDefaults baseline. ECMA-376-1 §17.3.1.10
-					// (CT_P): a paragraph without pPr inherits all
-					// properties from the default paragraph style;
-					// styleMap.effectiveRPrChildNames("") already
-					// handles the empty-paraStyleID fallback. Without
-					// this, fixtures whose paragraphs omit pPr (e.g.
-					// docxsegtest.docx P11) would see chainNames=nil
-					// and the chain-absent szCs strip below would
-					// incorrectly fire on a chain that DOES carry szCs
-					// via docDefaults.
-					if paraChainNames == nil {
-						paraChainNames = p.styles.effectiveRPrChildNames(paraStyleID)
-					}
-					for i := range runs {
-						if isSentinel(runs[i].text) {
-							continue
-						}
-						rStyleID := extractRStyleID(runs[i].props.rPrChildren)
-						styleProps := paraStyleProps
-						chainNames := paraChainNames
-						if rStyleID != "" {
-							rStyleProps := p.styles.resolveProps(rStyleID)
-							mergeProps(&styleProps, rStyleProps)
-							// Compute the merged chain-name set so
-							// minifyRPrChildren's preCombined-by-name
-							// guard can see properties contributed by
-							// the rStyle chain (e.g. lang.docx's
-							// `editform` character style supplies
-							// <w:vanish/>; without folding it into
-							// chainNames, an explicit-off
-							// `<w:vanish w:val="0"/>` on a Character1-
-							// styled run looks like a no-op default
-							// and gets stripped, breaking lang.docx).
-							chainNames = mergeChainNames(paraChainNames, p.styles.effectiveRPrChildNames(rStyleID))
-						}
-						subtractProps(&runs[i].props, styleProps)
-						// Re-run minifyRPrChildren with the merged
-						// per-run chain (paraStyle ∪ rStyle). The
-						// initial pass in parseRunProps used only the
-						// paragraph's chain; if the rStyle adds new
-						// names (e.g. <w:vanish/> on `editform`), an
-						// explicit-off entry that the parse-time
-						// minify dropped should now be preserved, and
-						// vice-versa. Mirrors upstream Okapi's late
-						// minified() invocation that operates on the
-						// FULL preCombined view (RunParser.java:280-294
-						// + RunProperties.java:497-540).
-						runs[i].props.rPrChildren = minifyRPrChildren(runs[i].props.rPrChildren, chainNames)
-						// Strip an explicit-off `<w:vanish w:val="0"/>`
-						// from the run's rPrChildren when the merged
-						// style chain does not author <w:vanish/> by
-						// name. ECMA-376-1 §17.3.2.42 (<w:vanish>):
-						// the toggle defaults OFF, so an explicit-off
-						// authoring is redundant unless the inherited
-						// chain turns it ON. Mirrors upstream Okapi
-						// RunProperties.minified() default-strip
-						// (RunProperties.java:497-540) on the
-						// PreCombined view that includes both pStyle
-						// AND rStyle chains. Vanish is excluded from
-						// `wpmlToggleNames` so the parse-time minify
-						// (which only sees the paragraph chain) never
-						// strips the clearing form prematurely; this
-						// late strip runs only when both chains have
-						// been merged. Fixtures: 948-1.docx ($
-						// `Character1`-styled run carries vanish=0 but
-						// Character1 chain has no vanish — drop it),
-						// lang.docx (editform-styled run carries
-						// vanish=0 AND editform supplies <w:vanish/> —
-						// keep it).
-						if !chainNames["vanish"] {
-							runs[i].props.rPrChildren = stripExplicitOffVanish(runs[i].props.rPrChildren)
-						}
-						// Strip `<w:szCs/>` from a non-CS run when the
-						// merged chain has no szCs by name. Mirrors the
-						// `else { v = true }` branch of upstream Okapi's
-						// RunParser.canBeSkipped (RunParser.java:236-250)
-						// feeding the no-CS-text strip at
-						// RunParser.java:226-228 (skips
-						// RUN_PROPERTY_COMPLEX_SCRIPT_FONT_SIZE when
-						// !runFonts.containsDetectedComplexScriptContentCategories
-						// AND the chain doesn't carry a szCs to compare
-						// against). Per ECMA-376-1 §17.3.2.39 (szCs)
-						// the property is the complex-script side of
-						// `<w:sz>` (§17.3.2.38) and is a no-op duplicate
-						// when neither the chain nor the run text is CS-
-						// bearing. The other half (chain HAS szCs +
-						// values match) is handled by the chain-XML-
-						// match strip below. MissingPara.docx is the
-						// canonical case — every translatable paragraph
-						// has runs with `<w:szCs val="…"/>` on ASCII
-						// text, the chain carries no szCs, and upstream
-						// strips them at parse time so WSO sees empty-
-						// rPr runs and synthesises no spurious `Normal2`
-						// style.
-						if !chainNames["szCs"] && !containsComplexScriptText(runs[i].text) {
-							runs[i].props.rPrChildren = stripChainAbsentSzCs(runs[i].props.rPrChildren)
-						}
-						// Strip per-run rPrChildren whose canonical XML
-						// matches the resolved style chain. Mirrors
-						// upstream Okapi RunProperties.minified()'s
-						// `if (preCombined.contains(p))` branch
-						// (RunProperties.java:497-540): a directly-
-						// authored property is dropped from the run
-						// when the resolved chain already supplies it
-						// with the SAME value (Property.equals via
-						// RunProperty.equalsProperty implementations).
-						// Native captures the chain side via
-						// styleEntry.rPrChildXMLs (parseStyles writes
-						// the canonical w:-prefixed XML for every rPr
-						// child the style authors) and the run side
-						// via rPrChild.xml (parseRunProps writes the
-						// matching wmlPrefixed form via
-						// serializeRPrChildElement /
-						// serializeWithCapture). When both sides match
-						// byte-for-byte, the run-level entry is a
-						// no-op duplicate of the inherited chain and
-						// gets dropped — fixture HiddenTablesApachePoi
-						// is the canonical case (per-run
-						// `<w:outline w:val="0"/>` matches the `Body`
-						// pStyle's chain `<w:outline w:val="0"/>` from
-						// docDefaults; without this strip native lifts
-						// outline=0 into the synth NF974E24F-Body1
-						// style's rPr). Per ECMA-376-1 §17.3.2 every
-						// rPr child element is identified by its name
-						// + attribute set (no character data content),
-						// so byte-equal canonicalised XML is a safe
-						// equality check.
-						//
-						// Excluded names: rStyle (the run's character-
-						// style reference is not a Property.equals-
-						// minifiable entry — upstream's
-						// RunProperties.minified() filter at line 497
-						// of RunProperties.java explicitly excludes
-						// StyleRunProperty via the
-						// `combineDistinct(.. !(p instanceof
-						// StyleRunProperty))` branch in
-						// combinedRunProperties, and the chain
-						// matching here would falsely match an rStyle
-						// reference against itself).
-						if rStyleID != "" || paraStyleID != "" {
-							children := runs[i].props.rPrChildren
-							out := children[:0]
-							for _, c := range children {
-								if c.name == "rStyle" {
-									out = append(out, c)
-									continue
-								}
-								chainXML := ""
-								if rStyleID != "" {
-									chainXML = p.styles.effectiveRPrChildXML(rStyleID, c.name)
-								}
-								if chainXML == "" && paraStyleID != "" {
-									chainXML = p.styles.effectiveRPrChildXML(paraStyleID, c.name)
-								}
-								if chainXML != "" && chainXML == c.xml {
-									continue
-								}
-								out = append(out, c)
-							}
-							runs[i].props.rPrChildren = out
-						}
-					}
-				}
-
 				// Apply font mapping: normalize font names to script groups for merging
 				if len(p.cfg.FontMappings) > 0 {
 					for i := range runs {
@@ -803,22 +579,6 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 					p.replayParagraphDropped(d, fieldOpen)
 					return nil
 				}
-
-				// Capture per-text-run rPr fragments AFTER mergeRuns
-				// so the sidecar aligns 1:1 with the model.TextRun
-				// stream the writer emits. mergeRuns updates the
-				// kept run's rPrChildren to the merged consensus, so
-				// the post-merge fragment is the correct rPr to emit
-				// for that <w:r>. Phase 1 only stashes the sidecar
-				// on the block; Phase 2 wires it into the writer.
-				// See PARITY_NOTES.md "1083-*" per-run rPr.
-				perRunRPrXML := perRunRPrFragments(merged)
-				// Capture per-text-run "starts new source <w:r>"
-				// flags AFTER mergeRuns so the slice aligns 1:1
-				// with the model.TextRun stream the writer sees
-				// (mergeRuns preserves the srcRunStart of the
-				// first run it keeps in a merge group).
-				perRunSrcRunStart := perRunSrcRunStartFlags(merged)
 
 				// Pre-extract translatable bits from any drawing
 				// sentinel runs in this paragraph so they reach
@@ -1228,16 +988,8 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 					return nil
 				}
 
-				// Skip hidden text unless configured. inheritedVanish lets
-				// a paragraph whose <w:vanish/> travels via pStyle (e.g.
-				// after WSO promoted vanish from per-run rPr into a
-				// synthesised paragraph style — PageBreak.docx,
-				// Hidden_Textbox.docx) still get filtered out.
-				inheritedVanish := false
-				if p.styles != nil && paraStyleID != "" {
-					inheritedVanish = p.styles.effectiveProps(paraStyleID).vanish
-				}
-				if !p.cfg.TranslateHiddenText && allHidden(merged, inheritedVanish) {
+				// Skip hidden text unless configured.
+				if !p.cfg.TranslateHiddenText && allHidden(merged) {
 					// Suppress deletedMark-bearing pPr — see
 					// stripPPrIfDeletedMark for the BlockParser.java:
 					// 207-213 citation.
@@ -1363,8 +1115,8 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 					p.replayRegionEnd(d)
 				}
 
-				block := p.buildBlock(blockID, merged, partPath, commonRPrXML, perRunRPrXML, perRunSrcRunStart)
-				p.applyParagraphRole(block, paraStyleID, paraProps, allHidden(merged, inheritedVanish))
+				block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
+				p.applyParagraphRole(block, paraStyleID, paraProps, allHidden(merged))
 				emitBlock(block)
 				return nil
 			}

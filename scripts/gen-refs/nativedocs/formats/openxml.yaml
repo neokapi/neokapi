@@ -24,6 +24,11 @@ overview: |
   character it leaves in place. A translated paragraph keeps bold and italic
   text, links and icons, and can lose a color, a highlight or a font size
   that only some of its words have.
+
+  In a heading that its style makes bold, a translation keeps the words that
+  are set to not bold when the whole heading is set so. When only some of its
+  words are, the heading is read as one text, and all of the translation looks
+  the way most of the heading does.
 parameters:
   # ── Word options ──────────────────────────────────────────────────
   translate_doc_properties:
