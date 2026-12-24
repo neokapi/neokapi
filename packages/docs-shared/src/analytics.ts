@@ -53,6 +53,13 @@ export function initDocsAnalytics(options: DocsAnalyticsOptions): void {
       capture_pageleave: false,
       disable_session_recording: true,
       disable_surveys: true,
+      // Only this code decides what is captured, never a setting of the analytics
+      // project. A setting could otherwise turn on the capture of clicks, with
+      // the text of what was clicked. The library keeps such a setting between
+      // runs, so its scripts and its heatmaps are refused by name too.
+      advanced_disable_flags: true,
+      disable_external_dependency_loading: true,
+      capture_heatmaps: false,
     });
     // Mandatory taxonomy properties on every event. register() writes to the
     // in-memory store under `persistence: "memory"` — nothing touches disk.
