@@ -157,6 +157,14 @@ SURFACES = [
     Surface("bowrain", "bowrain/apps/*/build/config.yml", "comments", yaml_text("comments")),
     Surface("bowrain", "bowrain/apps/*/build/windows/info.json", "Comments", json_at("info", "*", "Comments")),
     Surface("bowrain", "bowrain/apps/*/build/darwin/Info*.plist", "CFBundleGetInfoString", info_plist),
+    # Bowrain's front page: the browser tab and the title of a shared link.
+    Surface("bowrain", "bowrain/web/landing/index.html", "title", TITLE),
+    Surface(
+        "bowrain",
+        "bowrain/web/landing/index.html",
+        "og:title",
+        pattern(r'property="og:title"\s+content="([^"]*)"'),
+    ),
     # Bowrain's sign-in page and the header of every email.
     Surface(
         "bowrain",
