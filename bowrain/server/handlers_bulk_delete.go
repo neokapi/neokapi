@@ -1,13 +1,16 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/memory"
 )
 
 // Bulk deletes for the resource browser's multi-select. Selecting rows and
@@ -104,6 +107,7 @@ func (s *Server) HandleBulkDeleteMemoryEntries(c *echo.Context) error {
 	ctx := c.Request().Context()
 	resp := BulkDeleteResponse{Results: make([]BulkDeleteResult, 0, len(ids))}
 	seen := make(map[string]struct{}, len(ids))
+	at := s.principalByProject(c)
 	for _, entryID := range ids {
 		if _, dup := seen[entryID]; dup {
 			continue
@@ -116,6 +120,11 @@ func (s *Server) HandleBulkDeleteMemoryEntries(c *echo.Context) error {
 		var delErr error
 		if base := req.Revisions[entryID]; base == "" {
 			delErr = errors.New("this version of the app cannot delete content-memory entries; update it, then delete again")
+		} else if hidden, err := s.mayDeleteMemoryEntry(ctx, tm, at, entryID); err != nil {
+			delErr = err
+		} else if hidden {
+			result.AlreadyDeleted = true
+			resp.AlreadyDeleted++
 		} else if delErr = editable.DeleteAt(ctx, entryID, base); errors.Is(delErr, storage.ErrStale) {
 			delErr = errors.New("someone else saved this content-memory entry after you opened it; it was not deleted")
 		} else if errors.Is(delErr, bmemory.ErrEntryNotFound) {
@@ -152,4 +161,27 @@ func (s *Server) HandleBulkDeleteConcepts(c *echo.Context) error {
 		return errResp
 	}
 	return conceptGovernedConflict(c, "deleting concepts")
+}
+
+// mayDeleteMemoryEntry judges deleting one entry of a batch as
+// changeableMemoryEntry judges it for the route of one entry. hidden reports
+// an entry of a project the caller may not view, which is answered as one that
+// does not exist.
+func (s *Server) mayDeleteMemoryEntry(
+	ctx context.Context, tm memory.Store, at func(projectID string) (principal.Principal, error), entryID string,
+) (hidden bool, err error) {
+	entry, ok, err := tm.GetEntry(ctx, entryID)
+	if err != nil || !ok || entry.ProjectID == "" {
+		return false, err
+	}
+	p, err := at(entry.ProjectID)
+	switch {
+	case principal.Unresolved(err):
+		return false, errors.New("your permissions could not be read; try again")
+	case err != nil || !p.Project.Has(platauth.PermViewContent):
+		return true, nil
+	case !p.Project.Has(platauth.PermManageMemory):
+		return false, errors.New("insufficient project permissions")
+	}
+	return false, nil
 }

@@ -75,6 +75,7 @@ func TestUserSender_HoldsWhatTheMiddlewareResolves(t *testing.T) {
 		m, err := srv.AuthStore.GetMembership(ctx, wsID, userID)
 		require.NoError(t, err)
 		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder())
+		c.SetPath("/api/v1/:ws/:id")
 		c.SetPathValues(echo.PathValues{{Name: "ws", Value: wsSlug}, {Name: "id", Value: pid}})
 		c.Set("user_id", userID)
 		c.Set("workspace_id", wsID)

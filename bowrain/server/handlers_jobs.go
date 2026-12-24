@@ -81,7 +81,7 @@ func (s *Server) HandleCreateTranslationJob(c *echo.Context) error {
 	// The job writes translations into its project, so the caller needs the
 	// translate permission there, in the job's language. The project must be
 	// one of this workspace's.
-	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermTranslate); err != nil {
+	if err := s.requireNamedProject(c, req.ProjectID, platauth.PermTranslate); err != nil {
 		return err
 	}
 	if p, ok := principal.FromContext(c.Request().Context()); ok && len(p.Languages) > 0 &&
@@ -233,9 +233,6 @@ func (s *Server) HandleCreateProjectTranslationJob(c *echo.Context) error {
 // HandleGetJob returns the current status and progress of a job.
 // GET /api/v1/:ws/jobs/:id
 func (s *Server) HandleGetJob(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
 	if s.JobStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "job system not configured"})
 	}
@@ -251,6 +248,9 @@ func (s *Server) HandleGetJob(c *echo.Context) error {
 	// /api/v1/<their-ws>/jobs/<victim-job-id>. 404 (anti-enumeration) on mismatch.
 	if !jobInRequestWorkspace(c, job) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})
+	}
+	if err := s.requireInView(c, job.ProjectID, "job not found"); err != nil {
+		return err
 	}
 
 	return c.JSON(http.StatusOK, publicJob(job))
@@ -302,6 +302,9 @@ func publicJob(j *jobs.TranslationJob) *jobs.TranslationJob {
 // HandleGetAIUsage returns the AI usage summary for a workspace.
 // GET /api/v1/:ws/ai-usage
 func (s *Server) HandleGetAIUsage(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermManageProject); err != nil {
+		return err
+	}
 	if s.QuotaStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "quota tracking not configured"})
 	}
@@ -334,6 +337,14 @@ func (s *Server) HandleDeleteJob(c *echo.Context) error {
 	}
 	if !jobInRequestWorkspace(c, job) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})
+	}
+
+	if err := s.requireInView(c, job.ProjectID, "job not found"); err != nil {
+		return err
+	}
+	// Whoever may start the job may stop it.
+	if err := s.requireLandingPermission(c, job.ProjectID, platauth.PermTranslate); err != nil {
+		return err
 	}
 
 	// Cancel only what is still cancellable, and take the lease away from

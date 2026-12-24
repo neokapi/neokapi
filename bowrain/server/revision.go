@@ -41,7 +41,9 @@ func refuseChanged(c *echo.Context, code, noun string, current any) error {
 
 // refuseGone answers a write to a record deleted since it was read.
 func refuseGone(c *echo.Context, noun string) error {
-	return c.JSON(http.StatusNotFound, ErrorResponse{
-		Error: fmt.Sprintf("this %s was deleted after it was opened", noun),
-	})
+	return c.JSON(http.StatusNotFound, ErrorResponse{Error: goneMessage(noun)})
+}
+
+func goneMessage(noun string) string {
+	return fmt.Sprintf("this %s was deleted after it was opened", noun)
 }

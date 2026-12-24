@@ -43,6 +43,7 @@ func TestHandleListActivities_Empty(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
 
+	setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 	err := srv.HandleListActivities(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -73,6 +74,7 @@ func TestHandleListActivities_WithData(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
 
+	setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 	err := srv.HandleListActivities(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -103,6 +105,7 @@ func TestHandleListActivities_NoStoreMatchesLiveShape(t *testing.T) {
 	c := srv.GetEcho().NewContext(httptest.NewRequest(http.MethodGet, "/api/v1/demo/activities", nil), rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
 
+	setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 	require.NoError(t, srv.HandleListActivities(c))
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.JSONEq(t, `{"activities":[]}`, rec.Body.String())
@@ -320,6 +323,7 @@ func TestHandleListTasks_AssigneeMe(t *testing.T) {
 		if userID != "" {
 			c.Set("user_id", userID)
 		}
+		setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 		require.NoError(t, srv.HandleListTasks(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 		var resp bstore.TaskResult
@@ -374,6 +378,7 @@ func TestHandleListTasks_TypesFilter(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
+		setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 		require.NoError(t, srv.HandleListTasks(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 		var resp bstore.TaskResult
@@ -411,6 +416,7 @@ func TestHandleGetTaskCounts(t *testing.T) {
 		if userID != "" {
 			c.Set("user_id", userID)
 		}
+		setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 		require.NoError(t, srv.HandleGetTaskCounts(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 		var resp bstore.TaskCounts
@@ -465,6 +471,7 @@ func TestHandleListActivities_TypesFilter(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
+		setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 		require.NoError(t, srv.HandleListActivities(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 		var resp bstore.ActivityResult

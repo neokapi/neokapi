@@ -348,6 +348,9 @@ func (s *Server) HandleCreateAsset(c *echo.Context) error {
 
 // HandleListAssets lists assets for a project, optionally filtered by item_name.
 func (s *Server) HandleListAssets(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -372,6 +375,9 @@ func (s *Server) HandleListAssets(c *echo.Context) error {
 
 // HandleGetAsset returns a single asset with a download URL.
 func (s *Server) HandleGetAsset(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -487,6 +493,9 @@ func (s *Server) HandleCreateVariant(c *echo.Context) error {
 
 // HandleListVariants lists all locale variants for an asset.
 func (s *Server) HandleListVariants(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}

@@ -48,7 +48,7 @@ func TestEvaluateRule_NeedsViewOnTheProject(t *testing.T) {
 	}
 
 	code, body := evaluate(admin, "p-closed")
-	assert.Equal(t, http.StatusForbidden, code, body)
+	assert.Equal(t, http.StatusNotFound, code, body)
 	assert.NotContains(t, body, "synergy in")
 
 	code, body = evaluate(admin, "p-open")

@@ -233,26 +233,42 @@ func (s *PostgresAuthStore) DeleteDenyRule(ctx context.Context, workspaceID, rul
 // project, considering user-, role-, and group-subject rules (workspace-wide
 // rules have an empty project_id).
 func (s *PostgresAuthStore) ResolveDenies(ctx context.Context, workspaceID, projectID, userID string, wsRole platauth.Role) (platauth.Permission, error) {
-	rows, err := s.reads().QueryContext(ctx,
-		`SELECT denied_perms FROM deny_rules
-		 WHERE workspace_id = $1 AND (project_id = '' OR project_id = $2)
-		   AND (
-		     (subject_type = 'user' AND subject_id = $3)
-		     OR (subject_type = 'role' AND subject_id = $4)
-		     OR (subject_type = 'group' AND subject_id IN (SELECT group_id FROM group_members WHERE user_id = $3))
-		   )`,
-		workspaceID, projectID, userID, string(wsRole))
+	denies, err := s.projectDenies(ctx, workspaceID, userID, wsRole, " AND (project_id = '' OR project_id = $4)", projectID)
 	if err != nil {
 		return 0, err
 	}
+	return denies[""] | denies[projectID], nil
+}
+
+// ListProjectDenies returns the permissions a workspace's rules deny a user,
+// by project, in one read. The empty key holds the workspace-wide rules, which
+// count on every project.
+func (s *PostgresAuthStore) ListProjectDenies(ctx context.Context, workspaceID, userID string, wsRole platauth.Role) (map[string]platauth.Permission, error) {
+	return s.projectDenies(ctx, workspaceID, userID, wsRole, "")
+}
+
+func (s *PostgresAuthStore) projectDenies(ctx context.Context, workspaceID, userID string, wsRole platauth.Role, and string, args ...any) (map[string]platauth.Permission, error) {
+	rows, err := s.reads().QueryContext(ctx,
+		`SELECT project_id, denied_perms FROM deny_rules
+		 WHERE workspace_id = $1
+		   AND (
+		     (subject_type = 'user' AND subject_id = $2)
+		     OR (subject_type = 'role' AND subject_id = $3)
+		     OR (subject_type = 'group' AND subject_id IN (SELECT group_id FROM group_members WHERE user_id = $2))
+		   )`+and,
+		append([]any{workspaceID, userID, string(wsRole)}, args...)...)
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
-	var denied platauth.Permission
+	denied := map[string]platauth.Permission{}
 	for rows.Next() {
+		var project string
 		var p int64
-		if err := rows.Scan(&p); err != nil {
-			return 0, err
+		if err := rows.Scan(&project, &p); err != nil {
+			return nil, err
 		}
-		denied |= platauth.Permission(p)
+		denied[project] |= platauth.Permission(p)
 	}
 	return denied, rows.Err()
 }

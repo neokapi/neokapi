@@ -62,7 +62,7 @@ func TestWorkspaceEvents_OpenForAProjectTheCallerCanView(t *testing.T) {
 	}{
 		{"a project of another workspace", elsewhere, http.StatusNotFound},
 		{"a project that does not exist", "no-such-project", http.StatusNotFound},
-		{"a project whose content the caller may not view", withheld, http.StatusForbidden},
+		{"a project whose content the caller may not view", withheld, http.StatusNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, streamed := open(t, tc.project)

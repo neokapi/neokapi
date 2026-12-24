@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/id"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -146,6 +147,7 @@ func TestVoiceRollup_AggregatesAndIsolates(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.Set("workspace_id", ws)
+		setCallerPermissions(c, platauth.PermViewContent)
 		require.NoError(t, srv.HandleGetVoiceRollup(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 		var resp VoiceRollupResponse

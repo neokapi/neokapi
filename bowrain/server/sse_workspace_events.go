@@ -106,10 +106,10 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 	}
 }
 
-// mayWatchProject decides a request for one project's events: the project
-// must be one of the workspace's, and the caller must be able to view its
-// content. The stream route has no project in its path, so the caller is
-// resolved on the project here. It answers the refusal itself.
+// mayWatchProject decides a request for one project's events: the caller must
+// be able to view its content, and gets the answer for a project that does not
+// exist otherwise. The stream route has no project in its path, so the caller
+// is resolved on the project here. It answers the refusal itself.
 func (s *Server) mayWatchProject(c *echo.Context, workspaceID, projectID string) error {
 	if s.AuthStore == nil || s.ContentStore == nil {
 		return nil // no auth configured: the workspace stream stands as is
@@ -120,8 +120,7 @@ func (s *Server) mayWatchProject(c *echo.Context, workspaceID, projectID string)
 		return permissionsUnavailable(c, fmt.Errorf("read the project: %w", err))
 	}
 	if err != nil || proj == nil || proj.WorkspaceID != workspaceID {
-		_ = apiErr(c, http.StatusNotFound, "project not found")
-		return errAnswered
+		return s.notInView(c, platauth.PermViewContent, "project not found")
 	}
 	userID, _ := c.Get("user_id").(string)
 	role, _ := c.Get("workspace_role").(platauth.Role)
@@ -133,8 +132,7 @@ func (s *Server) mayWatchProject(c *echo.Context, workspaceID, projectID string)
 		return permissionsUnavailable(c, err)
 	}
 	if err != nil || !p.Project.Has(platauth.PermViewContent) {
-		s.emitAuthzDenied(c, platauth.PermViewContent, "insufficient_permissions")
-		return deny(c, "insufficient project permissions")
+		return s.notInView(c, platauth.PermViewContent, "project not found")
 	}
 	return nil
 }

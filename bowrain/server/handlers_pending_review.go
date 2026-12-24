@@ -9,6 +9,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
@@ -81,6 +82,9 @@ type pendingReviewResponse struct {
 // The optional `coauthored` parameter narrows it to co-authored translations
 // (agent) or to those the caller directed (mine).
 func (s *Server) HandleListPendingReview(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}

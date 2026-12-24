@@ -85,6 +85,9 @@ func (s *Server) HandleCreateVoiceCorrection(c *echo.Context) error {
 
 // HandleGetSuggestedRules returns vocabulary rules suggested from repeated corrections.
 func (s *Server) HandleGetSuggestedRules(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "voice not configured"})
 	}

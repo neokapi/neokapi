@@ -9,7 +9,9 @@
 // sees its lock released, keeps its last changes and tells its page, which
 // stops it so the pool's files are free for the new owner. Everywhere else,
 // and wherever the pool cannot be opened, everything lives in memory for the
-// life of the page.
+// life of the page. A browser can also leave a request for one of the pool's
+// files without an answer. Opening the pool therefore has a time limit, and a
+// Worker that runs past it is ended (NoAnswer).
 //
 // The browser may still evict what a site keeps (Safari removes data a script
 // wrote after seven days without a visit), so the workspace in a browser is a
@@ -64,7 +66,7 @@ export function describeStorage(info: StorageInfo): string {
     case "unsupported":
       return "This browser cannot keep the workspace, so files last until the page closes.";
     case "failed":
-      return "The workspace could not be opened, so files last until the page closes.";
+      return "The workspace could not be opened this time, so files last until the page closes. Reload the page to try again.";
     default:
       return "Files last until the page closes.";
   }
@@ -101,6 +103,45 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const LOCK_WAIT_MS = 2500;
 
 /**
+ * How long the browser may take over its answers while the pool opens, all of
+ * them together. In 65 new profiles on a busy laptop, an opening that finished
+ * took 1.5 seconds at most.
+ */
+export const ANSWER_LIMIT_MS = 5000;
+
+/**
+ * The browser did not answer while the pool was opening. The request is still
+ * out and may yet open one of the pool's files, so the files and the lock are
+ * free only once the Worker that asked has ended.
+ */
+export class NoAnswer extends Error {}
+
+/** What the browser still has of ANSWER_LIMIT_MS, over the steps of one opening. */
+class Patience {
+  private left = ANSWER_LIMIT_MS;
+  /** Set once the time is up: a step that answers later stops there. */
+  over = false;
+
+  /** The step's answer, or NoAnswer once the time is up. */
+  async answer<T>(step: Promise<T>): Promise<T> {
+    const from = performance.now();
+    let timer: ReturnType<typeof setTimeout>;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        this.over = true;
+        reject(new NoAnswer("the browser did not answer while the workspace was opening"));
+      }, this.left);
+    });
+    try {
+      return await Promise.race([step, late]);
+    } finally {
+      clearTimeout(timer!);
+      this.left -= performance.now() - from;
+    }
+  }
+}
+
+/**
  * What a tab does when another tab holds the workspace: run in memory
  * (`memory`, the default), wait until the owner lets go (`wait`: it closes,
  * or another tab takes the workspace over and closes), or take the workspace
@@ -118,10 +159,10 @@ export interface OwnerLocks {
 }
 
 /**
- * Take the Web Lock for `name`, held until the Worker ends, as `whenHeld`
- * says. Resolves to whether it was granted. `onLost` runs if another tab
- * later takes the lock over (a request with `steal`), which rejects the held
- * request with an AbortError.
+ * Take the Web Lock for `name` as `whenHeld` says, and hold it until `until`
+ * settles or the Worker ends. Resolves to whether it was granted. `onLost`
+ * runs if another tab later takes the lock over (a request with `steal`),
+ * which rejects the held request with an AbortError.
  */
 export function takeLock(
   locks: OwnerLocks,
@@ -129,6 +170,7 @@ export function takeLock(
   whenHeld: WhenHeld,
   onLost: () => void,
   wait = LOCK_WAIT_MS,
+  until: Promise<void> = new Promise<never>(() => {}),
 ): Promise<boolean> {
   const hold = (options: { signal?: AbortSignal; steal?: boolean }) =>
     new Promise<boolean>((resolve) => {
@@ -137,8 +179,7 @@ export function takeLock(
         .request(name, options, () => {
           granted = true;
           resolve(true);
-          // Held for the life of the Worker: the browser releases it then.
-          return new Promise<never>(() => {});
+          return until;
         })
         .catch(() => {
           if (granted) onLost();
@@ -156,9 +197,9 @@ export function takeLock(
  * Check that no other context holds the pool's files. Installing a pool whose
  * files another context still holds fails, and the failed install removes the
  * pool's directory, so the Worker checks first and waits for a page that is
- * closing to let go.
+ * closing to let go. It stops at the next file once the time is up.
  */
-async function poolFree(directory: string): Promise<boolean> {
+async function poolFree(directory: string, patience: Patience): Promise<boolean> {
   const root = await navigator.storage.getDirectory();
   let dir: FileSystemDirectoryHandle;
   try {
@@ -170,6 +211,7 @@ async function poolFree(directory: string): Promise<boolean> {
   // The async iterator is missing from the DOM typings this package builds with.
   const entries = (dir as unknown as { values(): AsyncIterable<FileSystemHandle> }).values();
   for await (const h of entries) {
+    if (patience.over) return false;
     if (h.kind !== "file") continue;
     try {
       // Only a dedicated Worker has the method, so the DOM typings omit it.
@@ -193,7 +235,8 @@ export interface OpenPoolOptions {
 
 /**
  * Open the opfs-sahpool pool for `key` in this Worker, or say why the
- * workspace stays in memory.
+ * workspace stays in memory; the lock is free again then. Rejects with
+ * NoAnswer when the browser takes longer than ANSWER_LIMIT_MS over it.
  */
 export async function openPool(
   sqlite3: Sqlite3Static,
@@ -209,27 +252,34 @@ export async function openPool(
 
   const name = storageName(key);
   const whenHeld = opts.whenHeld ?? "memory";
+  let letGo = () => {};
   const owned = await takeLock(
     g.navigator.locks as unknown as OwnerLocks,
     `${name}:owner`,
     whenHeld,
     () => opts.onLost?.(),
+    LOCK_WAIT_MS,
+    new Promise<void>((resolve) => (letGo = resolve)),
   );
   if (!owned) return { kind: "memory", reason: "another-tab" };
   const directory = `.${name}`;
   // A tab taking the workspace over waits longer: the owner has to notice,
   // keep its last changes and stop before the pool's files are free.
   const attempts = whenHeld === "take" ? 60 : 10;
+  const patience = new Patience();
   try {
-    for (let attempt = 0; !(await poolFree(directory)); attempt++) {
-      if (attempt >= attempts)
-        return { kind: "memory", reason: "failed", detail: "the pool's files are held elsewhere" };
+    for (let attempt = 0; !(await patience.answer(poolFree(directory, patience))); attempt++) {
+      if (attempt >= attempts) throw new Error("the pool's files are held elsewhere");
       await sleep(250);
     }
-    const pool = await sqlite3.installOpfsSAHPoolVfs({ name, directory, initialCapacity: 64 });
-    await pool.reserveMinimumCapacity(64);
+    const pool = await patience.answer(
+      sqlite3.installOpfsSAHPoolVfs({ name, directory, initialCapacity: 64 }),
+    );
+    await patience.answer(pool.reserveMinimumCapacity(64));
     return { pool, info: { kind: "opfs", name } };
   } catch (e) {
+    if (e instanceof NoAnswer) throw e;
+    letGo();
     return { kind: "memory", reason: "failed", detail: e instanceof Error ? e.message : String(e) };
   }
 }

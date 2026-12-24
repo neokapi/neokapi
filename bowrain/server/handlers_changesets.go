@@ -949,7 +949,7 @@ func (s *Server) HandleStartPilot(c *echo.Context) error {
 	}
 	// A pilot changes which concepts govern the project's stream, so it needs
 	// manage_terms on that project, a project of this workspace.
-	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageTerms); err != nil {
+	if err := s.requireNamedProject(c, req.ProjectID, platauth.PermManageTerms); err != nil {
 		return err
 	}
 	pilot, err := engine.StartPilot(ctx, wsID, s.KnowledgeStore, *cs, req.ProjectID, req.Stream)
@@ -989,7 +989,7 @@ func (s *Server) HandleStopPilot(c *echo.Context) error {
 	}
 	project := c.Param("project")
 	stream := c.Param("stream")
-	if err := s.requireLandingPermission(c, project, platauth.PermManageTerms); err != nil {
+	if err := s.requireNamedProject(c, project, platauth.PermManageTerms); err != nil {
 		return err
 	}
 	if err := engine.StopPilot(ctx, wsID, s.KnowledgeStore, *cs, project, stream); err != nil {
@@ -1029,7 +1029,7 @@ func (s *Server) HandleTrialFindings(c *echo.Context) error {
 	}
 	// The trial reads the stream's content, so it needs view permission on a
 	// project of this workspace.
-	if err := s.requireLandingPermission(c, c.Param("project"), platauth.PermViewContent); err != nil {
+	if err := s.requireNamedProject(c, c.Param("project"), platauth.PermViewContent); err != nil {
 		return err
 	}
 	opPtrs, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)

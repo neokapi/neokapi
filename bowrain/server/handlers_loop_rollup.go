@@ -145,9 +145,8 @@ func toLoopRollupRunView(run *bstore.ConvergenceRun, proj *store.Project) *loopR
 }
 
 // HandleWorkspaceLoopRollup answers GET /:ws/loop-rollup — see the package
-// comment above for the shape and the cost model. Auth + membership are
-// enforced by the workspace route-group middleware, same as the projects list
-// this rollup complements.
+// comment above for the shape and the cost model. It covers the projects whose
+// content the caller may view, as the projects list does.
 func (s *Server) HandleWorkspaceLoopRollup(c *echo.Context) error {
 	if s.Services == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
@@ -155,9 +154,13 @@ func (s *Server) HandleWorkspaceLoopRollup(c *echo.Context) error {
 	workspaceID, _ := c.Get("workspace_id").(string)
 	ctx := c.Request().Context()
 
-	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
+	listed, err := s.Services.Project.ListWorkspaceProjects(ctx, workspaceID)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	projects, err := s.projectsInView(c, listed)
+	if err != nil {
+		return err
 	}
 
 	resp := loopRollupResponse{}
