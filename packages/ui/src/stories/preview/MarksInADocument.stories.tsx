@@ -123,3 +123,38 @@ export const TurnedOff: Story = {
     <FormatPreview tree={tree} surface="app" annotations={false} className="max-w-xl p-4" />
   ),
 };
+
+const kinds = [
+  ["term", {}],
+  ["qa", word],
+  ["qa", { message: "Two spaces" }],
+  ["entity", {}],
+  ["segmentation", {}],
+  ["alignment", {}],
+  ["annotation", {}],
+  ["language", { lang: "la" }],
+] as const;
+const everyKind = {
+  format: "markdown",
+  stats: { layers: 0, groups: 0, blocks: kinds.length, data: 0, media: 0, runs: 0 },
+  root: kinds.map(([type, props], i) => ({
+    kind: "block",
+    id: `k${i}`,
+    source: [text(`Invite every partner to the ${type} portal.`)],
+    overlays: [{ type, side: "source", spans: [{ range: span(0, 13, 20), props }] }],
+  })),
+} as unknown as ContentTree;
+
+/**
+ * Every kind of mark on the white page a document has by default. The page
+ * stays white in a dark app, so a mark takes the ink of the page and never one
+ * picked for the theme.
+ */
+export const OnThePage: Story = {
+  render: () => (
+    <div className="flex max-w-xl flex-col gap-4 p-4">
+      <FormatPreview tree={everyKind} />
+      <FormatPreview tree={tree} />
+    </div>
+  ),
+};
