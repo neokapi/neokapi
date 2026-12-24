@@ -41,6 +41,9 @@ func TestNarrowItem_SaysWhatTheTextSays(t *testing.T) {
 		}
 		return out
 	}
+	ref := func(data string) model.Run {
+		return model.Run{Ph: &model.PlaceholderRun{ID: "3", Type: "code:entity", Data: data}}
+	}
 	files := func(one, other string) model.Run {
 		return model.Run{Plural: &model.PluralRun{Pivot: "count", Forms: map[model.PluralForm][]model.Run{"one": of(one), "other": of(other)}}}
 	}
@@ -58,6 +61,11 @@ func TestNarrowItem_SaysWhatTheTextSays(t *testing.T) {
 		{"select", of(who, " sent the hook"), nil},
 		{"quotes", of(`Say "100% <b>" & \n go_on`), of(`Si "ÆØÅ"`)},
 		{"empty", nil, nil},
+		{"reference", of("The caf", ref("&eacute;"), " is open\nfrom 8", ref("&nbsp;"), "AM"), of("Kaf", ref("&#233;"), "en  er\u202f\u00e5pen")},
+		{"translated reference", of("Tea"), of("Th", ref("&eacute;"), " & caf\u00e9")},
+		{"formed reference", of(files("one cup", "many cups"), " at the caf", ref("&#xE9;")), nil},
+		{"spaces", of("Donau\u00adwellen,\u00a0\u00a0now\t\n  and\u3000then"), of(" ")},
+		{"no reference", of("Q", ref("&nosuchname;"), "A"), nil},
 	} {
 		block := model.NewRunsBlock("", b.source)
 		block.ID, block.Name, block.Translatable = b.id, b.id, true
@@ -84,6 +92,8 @@ func TestNarrowItem_SaysWhatTheTextSays(t *testing.T) {
 	for _, words := range []string{
 		"web hook", "WEB HOOK", "the web hook again", "hook", "one hook left", "many hooks left", "have one", "left", "have  left", "youhave",
 		"they sent", "she sent", "he", "sent", "name", "{name}", "dear , send", "<b>", `"100%`, "%", "_", `\n`, `\`, "'", "æøå", "ÆØÅ", "krok igjen", "mange kroker", "webhook", "nothing says this",
+		"caf\u00e9", "CAF\u00c9 IS OPEN FROM", "caf is", "8 am", "8\u00a0am", "8am", "kaf\u00e9en er \u00e5pen", "th\u00e9 & CAF\u00c9", "th &", "eacute", "one cup at the caf\u00e9", "cups at the caf\u00e9",
+		"donauwellen, now and then", "donau\u00adwellen", "now  and", "qa", "nosuchname",
 	} {
 		for _, locale := range []string{"", "nb"} {
 			want := []string{}

@@ -90,8 +90,11 @@ A request (`passage.Request`) names an address and an **extent**:
 container is always read whole:
 
 - `text` keeps the units that say these words, in the document's own edition or
-  in the one asked for, in upper or lower case. An inline code has no text, so
-  words match across it. Each form of a plural or a select is searched.
+  in the one asked for. The words match as a reader sees them on a page
+  (`passage.Says`): in upper or lower case, with any white space between two
+  words, and with a character reference as its characters. Any other inline code
+  has no text, so words match across it. Each form of a plural or a select is
+  searched.
 - `standing` keeps the units whose translation is `untranslated`, `waiting` or
   `rejected`, as the answer's own editions say it.
 
