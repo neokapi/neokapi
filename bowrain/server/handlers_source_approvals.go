@@ -223,9 +223,6 @@ func (s *Server) recordSourceApprovalLapses() {
 		return
 	}
 	s.EventBus.SubscribeGroup("source-approval-lapse-tasks", func(ev platev.Event) error {
-		if s.SourceProposalStore == nil {
-			return nil
-		}
 		switch ev.Type {
 		case platev.EventSourceApprovalLapsed:
 			s.closeProposalTasks(ev, "system")
@@ -240,6 +237,9 @@ func (s *Server) recordSourceApprovalLapses() {
 // write names, and returns the proposals. A write that closes many names them in
 // one event (platev.SourceApprovals).
 func (s *Server) closeProposalTasks(ev platev.Event, by string) []*bstore.ProposedSourceChange {
+	if s.SourceProposalStore == nil {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var closed []*bstore.ProposedSourceChange

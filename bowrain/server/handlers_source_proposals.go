@@ -410,8 +410,9 @@ func (s *Server) answerProposalDecided(c *echo.Context, p *bstore.ProposedSource
 
 // applySourceProposal writes the approved source change to the block, records
 // the approval and its reason in the same transaction
-// (platstore.SourceProposalApproval), and queues every locale for a re-draft. It reports whether a convergence run was started
-// (the nudge that makes the fan-out happen without a second user action).
+// (platstore.SourceProposalApproval), and queues every locale for a re-draft.
+// It reports whether a convergence run was started (the nudge that makes the
+// fan-out happen without a second user action).
 //
 // The targets stay where they are. Writing the new source moves the block's
 // source revision, and that write re-derives each target's projection against the
