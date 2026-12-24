@@ -1,15 +1,9 @@
-import type { Passage, PassageMark } from "@neokapi/contract-types";
+import type { Passage } from "@neokapi/contract-types";
+import { blockOf, markOf } from "./same";
 import { inRowOrder } from "./tables";
 
 /** The end of a passage a view grows at. */
 export type PassageSide = "before" | "after";
-
-const blockOf = (ref: { doc: string; block?: string }) => `${ref.doc}\u0000${ref.block ?? ""}`;
-
-const markOf = (m: PassageMark) =>
-  [m.kind, m.id, blockOf(m.ref), m.ref.edition ?? "", JSON.stringify(m.span ?? null)].join(
-    "\u0000",
-  );
 
 /**
  * Adds a page of the document to one end of a passage: the answer to a request

@@ -100,10 +100,13 @@ change service's error, and opens an engine of its own for each read, because a
 check holds the App it runs on.
 
 A checkout finds its marks by checking the file, which takes several times as long
-as reading it. So `PassageAt` with `textFirst` asks twice: for the text, and then
-for the text with its marks. If the second read fails, the text stays and the marks
-are shown as not checked. `useTabPassages` keeps an answer for 30 seconds, and
-reads again when the project's files, its context or its written content change.
+as reading it. So `PassageAt` with `textFirst` asks twice: for the text at once, and
+for the text with its marks when the reader has stayed on the place for 250 ms. It
+gathers the marks of one place at a time, and asks for none after the reader has left
+the place. A held `j` starts one check, for the finding it stops on. If the second
+read fails, the text stays and the marks are shown as not checked. `useTabPassages`
+keeps an answer for 30 seconds, and reads again when the project's files, its context
+or its written content change.
 
 A project with nothing translated yet has several findings on every block. The list
 shows the first twelve of each file and adds fifty for each **Show more**.

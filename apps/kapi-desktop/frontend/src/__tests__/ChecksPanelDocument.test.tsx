@@ -1,6 +1,6 @@
-import { render, screen, within, waitFor } from "./testUtils";
+import { act, fireEvent, render, screen, within, waitFor } from "./testUtils";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vite-plus/test";
 import type { ContentTree } from "@neokapi/ui-primitives/preview";
 import { ChecksPanel } from "../components/ChecksPanel";
 import { ErrorProvider } from "../components/ErrorBanner";
@@ -197,14 +197,38 @@ describe("ChecksPanel: the finding in its document", () => {
     expect(within(text).getByRole("button", { name: /utilize/ })).toBeInTheDocument();
   });
 
-  it("asks for the place the check gave, with the marks a check records", async () => {
-    const read = vi.fn(memoryPassages(documents, result));
-    renderPanel({ passages: read });
-    await screen.findByText("The dashboard opens first.");
-    expect(read).toHaveBeenCalledWith({
-      ref: JSON.parse(onGuide.place!),
-      extent: "container",
-      marks: ["term", "finding", "voice"],
+  describe("gathering the marks", () => {
+    const check = { extent: "container", marks: ["term", "finding", "voice"] };
+    const settle = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("asks for the place the check gave, with the marks a check records", async () => {
+      const read = vi.fn(memoryPassages(documents, result));
+      renderPanel({ passages: read });
+      await settle(300);
+      expect(read).toHaveBeenLastCalledWith({ ref: JSON.parse(onGuide.place!), ...check });
+    });
+
+    it("checks the document of the last finding only when j is held through ten", async () => {
+      const units = Array.from({ length: 11 }, (_, i) =>
+        memoryUnit(GUIDE, `p${i}`, "paragraph", `Please utilize step ${i}`),
+      );
+      const long: MemoryDocument[] = [{ ...documents[0], units }];
+      const findings = units.map((_, i) => ({
+        ...vocab,
+        ...placeAt(long, { doc: GUIDE, block: `p${i}`, words: "utilize", occurrence: 1 }),
+      }));
+      const held = { ...result, files: [{ path: "/p/docs/start.md", findings }] };
+      const read = vi.fn(memoryPassages(long, held));
+      renderPanel({ result: held, passages: read });
+      for (let i = 0; i < 10; i++) {
+        await settle(33);
+        fireEvent.keyDown(document.body, { key: "j", repeat: i > 0 });
+      }
+      await settle(300);
+      const checks = read.mock.calls.map(([r]) => r).filter((r) => r.marks?.length !== 0);
+      expect(checks).toEqual([{ ref: JSON.parse(findings[10].place!), ...check }]);
     });
   });
 

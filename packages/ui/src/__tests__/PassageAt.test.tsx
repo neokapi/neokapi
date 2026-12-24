@@ -3,7 +3,7 @@
 // PassageAt as a reader meets it: the shape while the text is on its way, the
 // text, more of it on request, and what is said about a place that is gone.
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { ChangeError, Passage, PassageRequest } from "@neokapi/contract-types";
 import { PassageAt, PassageRefused, PassageView } from "../components/passage";
 import {
@@ -98,6 +98,73 @@ describe("PassageAt", () => {
   describe("with the text first", () => {
     const bare = { ...guide, marks: [] };
     const marks = () => document.querySelectorAll("[data-passage-mark]").length;
+    const kinds = (request: PassageRequest) => request.marks?.length ?? "every kind";
+    /** The reader stays on the place long enough for its marks to be asked for. */
+    const rest = () => act(() => vi.advanceTimersByTimeAsync(300));
+    const pass = () => act(() => vi.advanceTimersByTimeAsync(40));
+
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("asks for the marks of the last place only when the reader moves through ten", async () => {
+      const read = vi.fn((_: PassageRequest) => Promise.resolve(bare));
+      const at = (n: number) => ({ doc: "guide.md", block: `p${n}` });
+      const view = render(<PassageAt at={at(1)} read={read} textFirst />);
+      for (let n = 2; n <= 10; n++) {
+        await pass();
+        view.rerender(<PassageAt at={at(n)} read={read} textFirst />);
+      }
+      await rest();
+      const checks = read.mock.calls.map(([r]) => r).filter((r) => kinds(r) !== 0);
+      expect(checks).toEqual([{ ref: at(10), extent: "container" }]);
+      expect(read).toHaveBeenCalledTimes(11);
+    });
+
+    it("asks nothing more for a place the reader left before its text was here", async () => {
+      const { asked, read } = later();
+      const view = render(<PassageAt at={tableWindow.ref} read={read} textFirst />);
+      view.rerender(<PassageAt at={guide.ref} read={read} textFirst />);
+      await act(async () => asked[0].answer(tableWindow));
+      await rest();
+      expect(asked).toHaveLength(2);
+    });
+
+    it("asks for the marks of one place at a time", async () => {
+      const { asked, read } = later();
+      const at = (n: number) => ({ doc: "guide.md", block: `p${n}` });
+      const view = render(<PassageAt at={at(1)} read={read} textFirst />);
+      await act(async () => asked[0].answer(bare));
+      await rest();
+      expect(asked).toHaveLength(2);
+      for (const n of [2, 3]) {
+        view.rerender(<PassageAt at={at(n)} read={read} textFirst />);
+        await act(async () => asked[n].answer(bare));
+        await rest();
+      }
+      expect(asked.map((a) => kinds(a.request))).toEqual([0, "every kind", 0, 0]);
+      await act(async () => asked[1].answer(guide));
+      expect(asked.slice(4).map((a) => a.request)).toEqual([{ ref: at(3), extent: "container" }]);
+    });
+
+    it("asks for the marks of a table's headings when the reader rests there", async () => {
+      const head = tableStart.units[0].ref;
+      const start = {
+        ...tableStart,
+        marks: [{ kind: "note" as const, id: "n1", ref: head, text: "Asked about", by: "Ada" }],
+      };
+      const read = vi.fn((r: PassageRequest) => {
+        const all = r.extent === "document" ? start : tableWindow;
+        return Promise.resolve(kinds(r) === 0 ? { ...all, marks: [] } : all);
+      });
+      render(<PassageAt at={tableWindow.ref} read={read} textFirst />);
+      await pass();
+      expect(screen.getAllByRole("columnheader").length).toBeGreaterThan(0);
+      expect(read.mock.calls.map(([r]) => kinds(r))).toEqual([0, 0]);
+      const before = marks();
+      await rest();
+      expect(read.mock.calls.map(([r]) => kinds(r))).toEqual([0, 0, "every kind", "every kind"]);
+      expect(marks()).toBeGreaterThan(before);
+    });
 
     it("shows the text while the marks are gathered, then the marks on it", async () => {
       const { asked, read } = later();
@@ -106,6 +173,8 @@ describe("PassageAt", () => {
       await act(async () => asked[0].answer({ ...everyKind, marks: [] }));
       expect(place()).toBeTruthy();
       expect(marks()).toBe(0);
+      expect(asked).toHaveLength(1);
+      await rest();
       expect(asked[1].request.marks).toEqual(["term"]);
       await act(async () => asked[1].answer(everyKind));
       expect(marks()).toBeGreaterThan(0);
@@ -116,6 +185,7 @@ describe("PassageAt", () => {
       const { asked, read } = later();
       render(<PassageAt at={text.ref} read={read} textFirst />);
       await act(async () => asked[0].answer(text));
+      await rest();
       fireEvent.click(screen.getByRole("button", { name: "Show more after" }));
       await act(async () => asked[2].answer(page));
       await act(async () => asked[1].answer(text));
@@ -126,6 +196,7 @@ describe("PassageAt", () => {
       const { asked, read } = later();
       render(<PassageAt at={guide.ref} read={read} marks={["term", "voice"]} textFirst />);
       await act(async () => asked[0].answer(bare));
+      await rest();
       expect(screen.queryByRole("button", { name: /Not checked/ })).toBeNull();
       await act(async () => asked[1].fail(new Error("offline")));
       expect(screen.getByRole("button", { name: "Not checked: terms and voice" })).toBeTruthy();
@@ -136,6 +207,7 @@ describe("PassageAt", () => {
       const { asked, read } = later();
       render(<PassageAt at={guide.ref} read={read} textFirst />);
       await act(async () => asked[0].answer(bare));
+      await rest();
       const newer = {
         ...guide,
         words: undefined,
@@ -153,7 +225,8 @@ describe("PassageAt", () => {
       const view = render(
         <PassageAt at={guide.ref} read={() => Promise.resolve(guide)} textFirst />,
       );
-      await waitFor(() => expect(place()).toBeTruthy());
+      await rest();
+      expect(place()).toBeTruthy();
       const { asked, read } = later();
       view.rerender(<PassageAt at={guide.ref} read={read} textFirst />);
       expect(asked).toHaveLength(1);

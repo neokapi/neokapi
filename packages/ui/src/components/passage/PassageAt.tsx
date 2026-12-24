@@ -32,6 +32,13 @@ export class PassageRefused extends Error {
 /** How many units to ask for to find the headings of a table. */
 const HEAD_ROWS = 40;
 
+/**
+ * How long the reader stays on a place before its marks are gathered after its
+ * text. Moving through a list passes many places, and gathering the marks of
+ * one can mean checking its whole document.
+ */
+const REST_MS = 250;
+
 export interface PassageAtProps extends Omit<
   PassageViewProps,
   "passage" | "onShowMore" | "loadingMore"
@@ -47,8 +54,10 @@ export interface PassageAtProps extends Omit<
   /** The kinds of mark to gather. Every kind when left out. */
   marks?: readonly PassageMarkKind[];
   /**
-   * Shows the text before its marks are here. A checkout finds its marks by
-   * checking the document, which takes longer than reading it.
+   * Shows the text first, and asks for its marks when the reader has stayed on
+   * the place for a moment. A checkout finds its marks by checking the document,
+   * which takes longer than reading it. One place at a time is asked for its
+   * marks, and never one the reader has left.
    */
   textFirst?: boolean;
 }
@@ -87,8 +96,11 @@ export function PassageAt({
   // together, so the marks do not go and come back.
   const onScreen = React.useRef<string | null>(null);
   onScreen.current = answer.state.status === "read" ? answer.asked : null;
-  // Answers to a place the reader has left are dropped.
+  // Answers to a place the reader has left are dropped, and nothing more is
+  // asked for it.
   const turn = React.useRef(0);
+  // The marks being gathered after the text, for this place or an earlier one.
+  const marking = React.useRef<Promise<unknown>>(Promise.resolve());
 
   const request = React.useCallback(
     (over: Partial<PassageRequest>): PassageRequest => {
@@ -114,10 +126,13 @@ export function PassageAt({
       );
     };
     const bare = textFirst && onScreen.current !== asked;
+    const noMarks = bare ? { marks: [] } : {};
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const rested = new Promise((resolve) => (timer = setTimeout(resolve, REST_MS)));
     void (async () => {
       let passage: Passage;
       try {
-        passage = await read(request({ extent: "container", ...(bare ? { marks: [] } : {}) }));
+        passage = await read(request({ extent: "container", ...noMarks }));
       } catch (error) {
         settle(
           error instanceof PassageRefused
@@ -126,18 +141,23 @@ export function PassageAt({
         );
         return;
       }
+      if (turn.current !== mine) return;
       settle({ status: "read", passage });
       // A cell from the middle of a long table means little without the
       // heading of its column. The text is worth reading while that is asked
       // for, and stays as it is when the headings cannot be read.
-      for (const table of tablesWithoutHeads(passage)) {
-        void read(request({ ref: table, extent: "document", limit: HEAD_ROWS })).then(
-          (start) => change((now) => addTableHeads(now, start)),
-          () => {},
+      const readHeads = (over: Partial<PassageRequest>) =>
+        tablesWithoutHeads(passage).map((table) =>
+          read(request({ ref: table, extent: "document", limit: HEAD_ROWS, ...over })).then(
+            (start) => change((now) => addTableHeads(now, start)),
+            () => {},
+          ),
         );
-      }
+      void readHeads(noMarks);
       if (!bare) return;
-      read(request({ extent: "container" })).then(
+      await Promise.all([rested, marking.current]);
+      if (turn.current !== mine) return;
+      const marks = read(request({ extent: "container" })).then(
         (marked) => change((now) => markPassage(now, marked)),
         () =>
           change((now) => ({
@@ -148,7 +168,12 @@ export function PassageAt({
             })),
           })),
       );
+      marking.current = Promise.all([marks, ...readHeads({})]);
     })();
+    return () => {
+      turn.current++;
+      clearTimeout(timer);
+    };
   }, [asked, read, request, textFirst, again]);
 
   const state = answer.asked === asked ? answer.state : ({ status: "reading" } as const);
