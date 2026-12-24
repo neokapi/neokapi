@@ -267,6 +267,27 @@ text of the base is not kept anywhere. A unique index on the open rows keeps
 one open conflict per block. A push that repeats a pair of revisions a person
 answered with `server` does not open it again.
 
+**Reading and answering.** `platstore.ConflictStore` counts, pages and answers
+the open conflicts. `GET …/review/queue` lists them as entries of the kind
+`conflict` for a member who may edit the source, each with both texts as runs
+(`server_runs`, `pushed_runs`) and a `revision` that names the two together. A
+conflict whose block has the file's text by now is left out until the next push
+ends it. `POST /:ws/:id/conflicts/:conflict/decide` takes
+`{answer, runs, shown}`:
+
+| `answer` | What is stored |
+| --- | --- |
+| `server` | no content. The resolved row is the record of the decision. |
+| `pushed` | the file's runs, as the member's edit through the change service. For a `removed` conflict, the block is deleted and `block.deleted` is announced. |
+| `text` | `runs`, as the member's edit. A code is named by its id in one of the two texts, and its native form is taken from there. |
+
+`shown` is the `revision` the member read. If a text changed since, the answer
+is `409` with the code `stale` and the entry as it reads now. A settled conflict
+answers `404` with the code `conflict_ended`. The edit and the answer are two
+transactions. If the second one does not happen, both sides hold one text or the
+conflict stays open, and nothing of the edit is lost. The answer takes the
+stream's shared write lock and sets the base to `pushed_revision`.
+
 ## Retired items in the store {#retired-items}
 
 The PostgreSQL backend keeps a retired item's row on main with

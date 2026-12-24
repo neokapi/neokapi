@@ -75,6 +75,8 @@ func newReviewQueueWorkspace(t *testing.T) *reviewQueueWorkspace {
 		}))
 	}
 
+	leaveConflict(t, pw.srv.ContentStore, w.alpha, "intro", textRuns("Hello there"), textRuns("Hi"), "user-member")
+
 	for name, by := range map[string]string{"by owner": pw.ownerID, "by member": "user-member", "pushed from beta": "user-member"} {
 		cs := &knowledge.ChangeSet{WorkspaceID: pw.wsID, Name: name, CreatedBy: by}
 		if name == "pushed from beta" {
@@ -178,7 +180,7 @@ func TestReviewQueue_ListsEveryKindWithItsPlace(t *testing.T) {
 	require.NotEmpty(t, view.Decisions)
 	assert.Equal(t, map[string]int{
 		// The owner's own change is listed and waits for somebody else.
-		queueChange: 2, queueSuggestion: len(view.Decisions) + 4, queueSource: 2, queueTranslation: 4,
+		queueChange: 2, queueSuggestion: len(view.Decisions) + 4, queueConflict: 1, queueSource: 2, queueTranslation: 4,
 	}, waiting(q))
 	assert.Equal(t, map[string]int{"fr": 3, "de": 1}, languagesWaiting(q))
 

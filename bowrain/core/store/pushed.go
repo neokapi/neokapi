@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -80,6 +82,83 @@ type PushConflict struct {
 	PushedRevision    string
 	PushedContentHash string
 	PushedSource      []model.Run
+}
+
+// OpenConflict is an open conflict with the block it is about, as a person
+// reads it to answer it. PushConflict.ServerRevision is the revision of the
+// source the stream holds now, which can be a later one than the push met.
+type OpenConflict struct {
+	PushConflict
+	Stream   string
+	ItemName string
+	// Unit is the block's durable key in its item.
+	Unit string
+	// ServerSource is the source the stream holds now.
+	ServerSource []model.Run
+	// PushedBy is the member whose push it came with, and Since when the
+	// block came into conflict.
+	PushedBy string
+	Since    time.Time
+}
+
+// OpenConflictKey is an open conflict's place in the order they came up.
+type OpenConflictKey struct {
+	Since time.Time
+	ID    string
+}
+
+// The answers to a conflict.
+const (
+	// AnswerServer keeps what the stream holds: its source, or the block its
+	// file no longer has.
+	AnswerServer = "server"
+	// AnswerPushed takes the file's side: its source, or the removal.
+	AnswerPushed = "pushed"
+	// AnswerText is a source the person wrote.
+	AnswerText = "text"
+)
+
+// ConflictAnswer settles one open conflict.
+type ConflictAnswer struct {
+	ID string
+	// Answer is AnswerServer, AnswerPushed or AnswerText. The two that change
+	// the source of a ConflictSource are written as an edit of the block
+	// first; the settled conflict records them.
+	Answer string
+	// By is the member who answered.
+	By string
+	// ServerRevision and PushedRevision are the versions the member was
+	// shown. The answer is refused with ErrConflictMoved when the file's is
+	// another one now, and for an answer that writes no source first, when
+	// the stream's is.
+	ServerRevision, PushedRevision string
+}
+
+var (
+	// ErrConflictEnded reports a conflict that is no longer open.
+	ErrConflictEnded = errors.New("the conflict is settled already")
+	// ErrConflictMoved reports a conflict whose texts changed since they were
+	// shown.
+	ErrConflictMoved = errors.New("the conflict changed since it was read")
+)
+
+// ConflictStore is the optional capability of a content store that lists the
+// conflicts pushes left and records what a person decides about them. A
+// conflict whose two texts agree by now is not listed; the next push ends it.
+type ConflictStore interface {
+	// CountOpenConflicts counts the open conflicts of one stream.
+	CountOpenConflicts(ctx context.Context, projectID, stream string) (int, error)
+	// ListOpenConflicts returns up to limit open conflicts of one stream,
+	// oldest first, after the key when there is one.
+	ListOpenConflicts(ctx context.Context, projectID, stream string, after *OpenConflictKey, limit int) ([]OpenConflict, error)
+	// GetOpenConflict reads one open conflict of a project. It returns
+	// ErrConflictEnded for one that is settled or not there.
+	GetOpenConflict(ctx context.Context, projectID, conflictID string) (*OpenConflict, error)
+	// AnswerConflict settles a conflict in one transaction: it records the
+	// answer and who gave it, and takes the file's version as the base, so a
+	// push that repeats the version does not ask again. AnswerPushed to a
+	// ConflictRemoved removes the block.
+	AnswerConflict(ctx context.Context, projectID string, a ConflictAnswer) error
 }
 
 // AnsweredConflict names a clash a person already settled for the server: the

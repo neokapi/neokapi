@@ -2,8 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -224,13 +222,7 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 		if changed, ok := asBlockChanged(err); ok {
 			return s.answerBlockChanged(c, pid, changed, proposal.FoundInLocale)
 		}
-		if refused, ok := errors.AsType[*change.Error](err); ok {
-			if refused.Code == change.CodeBusy {
-				return serverErr(c, platstore.ErrStreamBusy)
-			}
-			return c.JSON(refused.Code.HTTPStatus(), ErrorResponse{Error: "apply source change: " + refused.Message})
-		}
-		return serverErr(c, fmt.Errorf("apply source change: %w", err))
+		return answerSourceRefused(c, err)
 	}
 	if _, err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalApproved, decider, req.Reason); err != nil {
 		return serverErr(c, err)
@@ -242,20 +234,8 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 	})
 }
 
-// applySourceProposal writes the approved source change to the block and queues
-// every locale for a re-draft. It reports whether a convergence run was started
-// (the nudge that makes the fan-out happen without a second user action).
-//
-// The targets stay where they are. Writing the new source moves the block's
-// source revision, and that write re-derives each target's projection against the
-// decision ledger (store.settleDecisionProjectionsPg): an approval made for the
-// old wording drops to the presence baseline, and the recorded basis now names
-// wording the block no longer holds. The recycle pass reads exactly that and
-// re-drafts the unit with the previous translation still in place for the
-// content memory to recycle from and a reviewer to compare against.
-//
-// A target the ledger has no record of stays untouched and is not re-drafted:
-// the platform did not write it and has nothing to say about what it translates.
+// applySourceProposal writes the approved source change to the block and starts
+// a run that drafts its translations again. It reports whether one started.
 func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceChange) (bool, error) {
 	ctx := c.Request().Context()
 	stream := p.Stream
@@ -275,40 +255,10 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	if p.OriginalSource != "" && sb.Block.SourceText() != p.OriginalSource {
 		return false, &blockChangedError{current: sb}
 	}
-	// The approver's edit of the source, through the stream's change service:
-	// guarded by the revision read above, held to what the approver may do and
-	// to the checks in force where the item sits, and recorded as theirs. The
-	// new source keeps the translations; its source revision moves, which re-derives
-	// every target's projection against the ledger in the same write, so each
-	// target's recorded basis names wording the block no longer holds. A plain
-	// text fix is a single text run; this lane carries no inline markup.
-	sb.Block.SourceLocale = proj.DefaultSourceLanguage
+	// A plain text fix is a single text run; this lane carries no inline markup.
 	text := p.ProposedSource
-	set := change.Set{Note: "source-proposal:" + p.ID, Ops: []change.Op{{
-		Kind: change.KindSetContent, At: change.Ref{Doc: sb.ItemName, Block: sb.Block.ID},
-		IfMatch: model.EditionRevision(sb.Block, model.EditionKey{}), Body: &change.SetContent{Text: &text},
-	}}}
-	wsID, _ := c.Get("workspace_id").(string)
-	sender := requestSender(c)
-	sc := s.newStreamChange(ctx, c, proj, stream, wsID, c.Param("ws"), sender)
-	res, err := sc.apply(ctx, set, change.Actor{Kind: change.ActorPerson, Name: sender.userID})
-	if err != nil {
+	if err := s.writeSource(c, proj, stream, "source-proposal:"+p.ID, sb, change.Content{Text: &text}); err != nil {
 		return false, err
-	}
-	if res.Status == change.SetRefused {
-		refusal := res.Error
-		if refusal == nil && len(res.Ops) > 0 {
-			refusal = res.Ops[0].Error
-		}
-		if refusal != nil && refusal.Code == change.CodeStale {
-			if current, err := s.ContentStore.GetBlock(ctx, p.ProjectID, stream, p.BlockID); err == nil && current != nil {
-				return false, &blockChangedError{current: current}
-			}
-		}
-		if refusal == nil {
-			refusal = &change.Error{Code: change.CodeInvalid, Message: "the source change was refused"}
-		}
-		return false, refusal
 	}
 
 	// A mark-dnt proposal additionally records the (new) source string as
@@ -324,21 +274,7 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 		}
 	}
 
-	// Nudge: start a convergence run so the demoted targets are re-drafted straight
-	// away. The run outlives this request, so a fresh background context is correct
-	// (matching the review-completion run start). It is a no-op for a project with
-	// no convergence wired.
-	if s.convergence == nil {
-		return false, nil
-	}
-	s.convergence.markWork(context.WithoutCancel(ctx), p.ProjectID, stream, bstore.WorkMark{Item: p.ItemName, Kind: bstore.WorkDraft, Source: true})
-	if _, _, rerr := s.convergence.StartRun(context.WithoutCancel(ctx), p.ProjectID, stream, "source-change", nil); rerr != nil {
-		// The source change already persisted; a failed run start is not fatal.
-		// The next converge pass (manual or on-push) reads the same stale basis
-		// and re-drafts. Log via the caller's response, not a hard failure.
-		return false, nil
-	}
-	return true, nil
+	return s.startSourceRun(ctx, p.ProjectID, stream, p.ItemName), nil
 }
 
 // createSourceProposalTask surfaces a proposal to the project's source owners

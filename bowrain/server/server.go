@@ -2177,6 +2177,10 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/:id/source-proposals", s.HandleCreateSourceProposal)
 	g.POST("/:id/source-proposals/:pid/decide", s.refuseTool(s.HandleDecideSourceProposal))
 
+	// A source text that changed on the server and in its file waits for a
+	// person (PermEditSource): /:ws/:id/conflicts/:conflict/decide
+	g.POST("/:id/conflicts/:conflict/decide", s.refuseTool(s.HandleDecideConflict))
+
 	// Voice, Bowrain AD-011: /:ws/:id/voice/:ref
 	g.GET("/:id/voice/:ref/scores", s.HandleGetVoiceScores)
 	g.GET("/:id/voice/:ref/scores/:locale", s.HandleGetVoiceScoresByLocale)

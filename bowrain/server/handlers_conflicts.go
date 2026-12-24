@@ -1,0 +1,330 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/labstack/echo/v5"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
+)
+
+// The conflicts pushes leave (jobs.mergeSources): a source text that changed
+// on the server and in the file, or a block the file dropped after somebody
+// changed it here. They wait in the review queue, and this route answers them.
+
+// The codes of a refused answer, beside the ones every route has.
+const (
+	// codeConflictMoved is an answer to texts that changed since they were
+	// shown.
+	codeConflictMoved = "stale"
+	// codeConflictEnded is an answer to a conflict that waits no more.
+	codeConflictEnded = "conflict_ended"
+)
+
+// queueConflictTexts is what an entry of the kind conflict asks about.
+type queueConflictTexts struct {
+	// Field is source, for two texts of the block, or removed, for a block
+	// its file no longer has.
+	Field string `json:"field"`
+	// ServerRuns is the text on the server, and PushedRuns the one in the
+	// file, which a removed block has none of.
+	ServerRuns []model.Run `json:"server_runs"`
+	PushedRuns []model.Run `json:"pushed_runs,omitempty"`
+	// By is the member whose push it came with, or Tool the name of the tool.
+	By   *queuePerson `json:"by,omitempty"`
+	Tool string       `json:"tool,omitempty"`
+	// Revision names the two texts as they are shown here. A client sends it
+	// back with the answer and reads nothing from it.
+	Revision string `json:"revision"`
+}
+
+// queuePerson is a member an entry names.
+type queuePerson struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+// conflictShown is queueConflictTexts.Revision: an answer holds only for the two
+// texts its member read.
+func conflictShown(c *platstore.OpenConflict) string {
+	return c.ServerRevision + "+" + c.PushedRevision
+}
+
+// conflictEntry is a conflict as an entry of the review queue. name looks up
+// the name to show for a member.
+func conflictEntry(p *platstore.Project, c *platstore.OpenConflict, userID string, name func(string) string) queueEntry {
+	at := passage.At(c.ItemName, c.Unit, model.EditionKey{})
+	about := queueConflictTexts{Field: c.Field, ServerRuns: c.ServerSource, PushedRuns: c.PushedSource, Revision: conflictShown(c)}
+	if tool, ok := platauth.ToolOfIdentity(c.PushedBy); ok {
+		about.Tool = tool
+	} else if c.PushedBy != "" {
+		about.By = &queuePerson{ID: c.PushedBy, Name: name(c.PushedBy)}
+	}
+	line := c.PushedSource
+	if c.Field == platstore.ConflictRemoved {
+		line = c.ServerSource
+	}
+	return queueEntry{
+		ID: c.ID, Kind: queueConflict, Project: p.ID, ProjectName: p.Name, Stream: c.Stream,
+		Place: &at, BlockID: c.BlockID, At: &c.Since, Mine: userID != "" && c.PushedBy == userID,
+		Line: queueLine(model.FlattenRuns(line)), Conflict: &about,
+	}
+}
+
+// conflictSection is the project's open conflicts.
+func (s *Server) conflictSection(p *queueProject, store platstore.ConflictStore, userID string, name func(string) string) queueSection {
+	return queueSection{
+		kind: queueConflict, project: p, follows: followsTime,
+		count: func(ctx context.Context) (map[string]int, int, error) {
+			n, err := store.CountOpenConflicts(ctx, p.ID, p.stream)
+			return map[string]int{"": n}, n, err
+		},
+		read: func(ctx context.Context, after []string, limit int) ([]queueRow, error) {
+			var key *platstore.OpenConflictKey
+			if after != nil {
+				at, err := time.Parse(time.RFC3339Nano, after[0])
+				if err != nil {
+					return nil, err
+				}
+				key = &platstore.OpenConflictKey{Since: at, ID: after[1]}
+			}
+			open, err := store.ListOpenConflicts(ctx, p.ID, p.stream, key, limit)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([]queueRow, 0, len(open))
+			for i := range open {
+				rows = append(rows, queueRow{
+					key:   []string{open[i].Since.UTC().Format(time.RFC3339Nano), open[i].ID},
+					entry: conflictEntry(p.Project, &open[i], userID, name),
+				})
+			}
+			return rows, nil
+		},
+	}
+}
+
+// DecideConflictRequest answers a conflict.
+type DecideConflictRequest struct {
+	// Answer is server, to keep what the server has, pushed, to take the
+	// file's text or its removal of the block, or text, to write Runs.
+	Answer string `json:"answer"`
+	// Runs is the source to write for the answer text. A code is named by its
+	// id in one of the two texts.
+	Runs []model.Run `json:"runs,omitempty"`
+	// Shown is the revision of the conflict the member read.
+	Shown string `json:"shown"`
+}
+
+// ConflictMovedResponse refuses an answer to texts that changed since they
+// were shown, with the entry as it reads now.
+type ConflictMovedResponse struct {
+	Code  string     `json:"code"`
+	Error string     `json:"error"`
+	Entry queueEntry `json:"entry"`
+}
+
+// HandleDecideConflict answers an open conflict. The file's text, and a text
+// the member writes, are stored as the member's own edit of the source, with
+// every rule an edit in the editor has. Whatever the answer, the file's
+// version is on record as answered, so a push that repeats it does not ask
+// again. A file that still holds another text than the server takes the
+// server's with the next pull.
+//
+// POST /:ws/:id/conflicts/:conflict/decide
+func (s *Server) HandleDecideConflict(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermEditSource); err != nil {
+		return err
+	}
+	store, ok := platstore.Capability[platstore.ConflictStore](s.ContentStore)
+	if !ok {
+		return apiErr(c, http.StatusServiceUnavailable, "content store not configured")
+	}
+	var req DecideConflictRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	switch {
+	case req.Answer != platstore.AnswerServer && req.Answer != platstore.AnswerPushed && req.Answer != platstore.AnswerText:
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "answer must be server, pushed or text"})
+	case (req.Answer == platstore.AnswerText) != (len(req.Runs) > 0):
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "runs go with the answer text, and only with it"})
+	case req.Shown == "":
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "shown is required: the revision of the conflict you read"})
+	}
+
+	ctx := c.Request().Context()
+	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
+	if err != nil || proj == nil {
+		return apiErr(c, http.StatusNotFound, "project not found")
+	}
+	conflict, err := store.GetOpenConflict(ctx, proj.ID, c.Param("conflict"))
+	if errors.Is(err, platstore.ErrConflictEnded) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "this conflict is settled already", Code: codeConflictEnded})
+	}
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if req.Shown != conflictShown(conflict) {
+		return s.answerConflictMoved(c, store, proj, conflict.ID)
+	}
+	if conflict.Field == platstore.ConflictRemoved && req.Answer == platstore.AnswerText {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "a block its file no longer has is kept (server) or removed (pushed)"})
+	}
+
+	wrote := conflict.Field == platstore.ConflictSource && req.Answer != platstore.AnswerServer
+	if wrote {
+		runs := conflict.PushedSource
+		if req.Answer == platstore.AnswerText {
+			runs = codesFrom(req.Runs, conflict.ServerSource, conflict.PushedSource)
+		}
+		err := s.writeConflictAnswer(c, proj, conflict, runs)
+		if _, moved := asBlockChanged(err); moved {
+			return s.answerConflictMoved(c, store, proj, conflict.ID)
+		}
+		if err != nil {
+			return answerSourceRefused(c, err)
+		}
+	}
+
+	userID, _ := c.Get("user_id").(string)
+	err = store.AnswerConflict(s.boundStreamWait(ctx), proj.ID, platstore.ConflictAnswer{
+		ID: conflict.ID, Answer: req.Answer, By: userID,
+		ServerRevision: conflict.ServerRevision, PushedRevision: conflict.PushedRevision,
+	})
+	switch {
+	case errors.Is(err, platstore.ErrConflictEnded) && wrote:
+		// A push that brought the text just written ended it first.
+	case errors.Is(err, platstore.ErrConflictEnded), errors.Is(err, platstore.ErrConflictMoved):
+		return s.answerConflictMoved(c, store, proj, conflict.ID)
+	case err != nil:
+		return serverErr(c, err)
+	}
+
+	started := false
+	switch {
+	case wrote:
+		started = s.startSourceRun(ctx, proj.ID, conflict.Stream, conflict.ItemName)
+	case conflict.Field == platstore.ConflictRemoved && req.Answer == platstore.AnswerPushed:
+		s.conflictRemovedBlock(c, proj, conflict)
+	}
+	return c.JSON(http.StatusOK, map[string]any{"ok": true, "run_started": started})
+}
+
+// writeConflictAnswer stores runs as the source of the conflict's block, if
+// the block still holds the text the member read.
+func (s *Server) writeConflictAnswer(c *echo.Context, proj *platstore.Project, conflict *platstore.OpenConflict, runs []model.Run) error {
+	sb, err := s.ContentStore.GetBlock(c.Request().Context(), proj.ID, conflict.Stream, conflict.BlockID)
+	if err != nil {
+		return err
+	}
+	if sb.SourceRevision != conflict.ServerRevision {
+		return &blockChangedError{current: sb}
+	}
+	return s.writeSource(c, proj, conflict.Stream, "conflict:"+conflict.ID, sb, change.Content{Runs: runs})
+}
+
+// answerConflictMoved answers with the conflict as it reads now, or says it is
+// settled when it is.
+func (s *Server) answerConflictMoved(c *echo.Context, store platstore.ConflictStore, proj *platstore.Project, id string) error {
+	ctx := c.Request().Context()
+	now, err := store.GetOpenConflict(ctx, proj.ID, id)
+	if errors.Is(err, platstore.ErrConflictEnded) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "this conflict is settled already", Code: codeConflictEnded})
+	}
+	if err != nil {
+		return serverErr(c, err)
+	}
+	userID, _ := c.Get("user_id").(string)
+	return c.JSON(http.StatusConflict, ConflictMovedResponse{
+		Code: codeConflictMoved, Error: "one of the two texts changed since you read them; the conflict as it reads now is attached",
+		Entry: conflictEntry(proj, now, userID, s.feedMemberNames(ctx, proj.WorkspaceID)),
+	})
+}
+
+// conflictRemovedBlock announces a block an answer removed: to the audit
+// trail, to whoever has it open, and to the readers of the project's standing.
+func (s *Server) conflictRemovedBlock(c *echo.Context, proj *platstore.Project, conflict *platstore.OpenConflict) {
+	s.emitAudit(c, auditEvent{
+		Type: platev.EventBlockDeleted, WorkspaceID: proj.WorkspaceID, ProjectID: proj.ID,
+		ResourceType: "block", ResourceID: conflict.BlockID,
+		Data: map[string]string{
+			"block_id": conflict.BlockID, "item_name": conflict.ItemName, "stream": conflict.Stream, "conflict": conflict.ID,
+		},
+	})
+	s.emitEditorBlockChange(c, proj.ID, conflict.BlockID, conflict.ItemName, conflict.Stream, "deleted")
+	s.shipInputsChanged(c.Request().Context(), proj.WorkspaceID, proj.ID, conflict.Stream)
+}
+
+// codesFrom gives each code of runs the native form it has in the first of the
+// held texts with a code of its kind and id. A code neither text has keeps no
+// native form, whatever the request says, and the change service refuses it.
+func codesFrom(runs []model.Run, held ...[]model.Run) []model.Run {
+	type code struct {
+		kind model.RunKind
+		id   string
+	}
+	known := map[code]model.Run{}
+	var index func(runs []model.Run)
+	index = func(runs []model.Run) {
+		for _, r := range runs {
+			eachBranch(r, func(b []model.Run) []model.Run { index(b); return b })
+			if at := (code{r.Kind(), r.RunID()}); isCode(r) {
+				if _, seen := known[at]; !seen {
+					known[at] = r
+				}
+			}
+		}
+	}
+	for _, text := range held {
+		index(text)
+	}
+	var spell func(runs []model.Run) []model.Run
+	spell = func(runs []model.Run) []model.Run {
+		out := model.CloneRuns(runs)
+		for i, r := range out {
+			switch from, ok := known[code{r.Kind(), r.RunID()}]; {
+			case !isCode(r):
+				eachBranch(r, spell)
+			case ok:
+				out[i] = model.CloneRuns([]model.Run{from})[0]
+			case r.Ph != nil:
+				r.Ph.Data = ""
+			case r.PcOpen != nil:
+				r.PcOpen.Data = ""
+			case r.PcClose != nil:
+				r.PcClose.Data = ""
+			}
+		}
+		return out
+	}
+	return spell(runs)
+}
+
+// isCode reports whether r is an inline code or a reference to another block.
+func isCode(r model.Run) bool {
+	return r.Ph != nil || r.PcOpen != nil || r.PcClose != nil || r.Sub != nil
+}
+
+// eachBranch replaces every plural form and select case of r with what fn
+// returns for it.
+func eachBranch(r model.Run, fn func([]model.Run) []model.Run) {
+	if r.Plural != nil {
+		for form, runs := range r.Plural.Forms {
+			r.Plural.Forms[form] = fn(runs)
+		}
+	}
+	if r.Select != nil {
+		for name, runs := range r.Select.Cases {
+			r.Select.Cases[name] = fn(runs)
+		}
+	}
+}

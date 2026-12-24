@@ -1,0 +1,153 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
+	"github.com/neokapi/neokapi/core/model"
+)
+
+// The conflicts pushes leave, as a person reads and answers them. The push
+// worker opens and ends them (pushmerge.go).
+
+var _ platstore.ConflictStore = (*PostgresStore)(nil)
+
+// openConflictWhere selects the open conflicts c with their block b. A
+// conflict whose block has the file's source by now waits for nobody.
+const openConflictWhere = ` FROM block_conflicts c
+	 JOIN blocks b ON b.project_id = c.project_id AND b.stream = c.stream AND b.id = c.block_id
+	 WHERE c.project_id = $1 AND c.status = 'open'
+	   AND NOT (c.field = 'source' AND b.source_revision = c.pushed_revision)`
+
+const openConflictSelect = `SELECT c.id, c.stream, c.block_id, c.field, b.source_revision, c.pushed_revision,
+	c.pushed_content_hash, c.pushed_source, c.pushed_by, c.created_at,
+	b.item_name, COALESCE(NULLIF(b.source_id, ''), b.id), b.source_json` + openConflictWhere
+
+func scanOpenConflict(row scanner) (*platstore.OpenConflict, error) {
+	var c platstore.OpenConflict
+	var pushed, server string
+	if err := row.Scan(&c.ID, &c.Stream, &c.BlockID, &c.Field, &c.ServerRevision, &c.PushedRevision,
+		&c.PushedContentHash, &pushed, &c.PushedBy, &c.Since, &c.ItemName, &c.Unit, &server); err != nil {
+		return nil, err
+	}
+	var runs []model.Run
+	if err := json.Unmarshal([]byte(pushed), &runs); err != nil {
+		return nil, fmt.Errorf("read the pushed source of conflict %s: %w", c.ID, err)
+	}
+	c.PushedSource, c.ServerSource = runs, UnmarshalSourceRuns(server)
+	return &c, nil
+}
+
+// CountOpenConflicts counts the open conflicts of one stream.
+func (s *PostgresStore) CountOpenConflicts(ctx context.Context, projectID, stream string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*)`+openConflictWhere+` AND c.stream = $2`,
+		projectID, storeutil.DefaultStream(stream)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count the open conflicts: %w", err)
+	}
+	return n, nil
+}
+
+// ListOpenConflicts pages the open conflicts of one stream, oldest first.
+func (s *PostgresStore) ListOpenConflicts(ctx context.Context, projectID, stream string, after *platstore.OpenConflictKey, limit int) ([]platstore.OpenConflict, error) {
+	query, args := openConflictSelect+` AND c.stream = $2`, []any{projectID, storeutil.DefaultStream(stream), limit}
+	if after != nil {
+		query += ` AND (c.created_at, c.id) > ($4, $5)`
+		args = append(args, after.Since, after.ID)
+	}
+	rows, err := s.db.QueryContext(ctx, query+` ORDER BY c.created_at, c.id LIMIT $3`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list the open conflicts: %w", err)
+	}
+	defer rows.Close()
+	var out []platstore.OpenConflict
+	for rows.Next() {
+		c, err := scanOpenConflict(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list the open conflicts: %w", err)
+		}
+		out = append(out, *c)
+	}
+	return out, rows.Err()
+}
+
+// GetOpenConflict reads one open conflict.
+func (s *PostgresStore) GetOpenConflict(ctx context.Context, projectID, conflictID string) (*platstore.OpenConflict, error) {
+	c, err := scanOpenConflict(s.db.QueryRowContext(ctx, openConflictSelect+` AND c.id = $2`, projectID, conflictID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, platstore.ErrConflictEnded
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read conflict %s: %w", conflictID, err)
+	}
+	return c, nil
+}
+
+// AnswerConflict settles a conflict under the stream's write lock, which a
+// push holds alone, so a push either sees the answer or comes before it.
+func (s *PostgresStore) AnswerConflict(ctx context.Context, projectID string, a platstore.ConflictAnswer) error {
+	var stream string
+	err := s.db.QueryRowContext(ctx, `SELECT stream FROM block_conflicts WHERE project_id = $1 AND id = $2`,
+		projectID, a.ID).Scan(&stream)
+	if errors.Is(err, sql.ErrNoRows) {
+		return platstore.ErrConflictEnded
+	}
+	if err != nil {
+		return fmt.Errorf("find conflict %s: %w", a.ID, err)
+	}
+	tx, err := beginStreamWrite(ctx, s.db, projectID, stream, false)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var block, field, status, pushed, content, stored string
+	err = tx.QueryRowContext(ctx,
+		`SELECT c.block_id, c.field, c.status, c.pushed_revision, c.pushed_content_hash, b.source_revision
+		 FROM block_conflicts c
+		 JOIN blocks b ON b.project_id = c.project_id AND b.stream = c.stream AND b.id = c.block_id
+		 WHERE c.project_id = $1 AND c.id = $2 FOR UPDATE`, projectID, a.ID).
+		Scan(&block, &field, &status, &pushed, &content, &stored)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && status != "open" {
+		return platstore.ErrConflictEnded
+	}
+	if err != nil {
+		return fmt.Errorf("read conflict %s: %w", a.ID, err)
+	}
+	// An answer that wrote a source moved the stream's own text just now.
+	wrote := field == platstore.ConflictSource && a.Answer != platstore.AnswerServer
+	if pushed != a.PushedRevision || !wrote && stored != a.ServerRevision {
+		return platstore.ErrConflictMoved
+	}
+
+	now := time.Now().UTC()
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE block_conflicts SET status = 'resolved', resolution = $3, resolved_by = $4,
+			server_revision = $5, resolved_at = $6, updated_at = $6
+		 WHERE project_id = $1 AND id = $2`,
+		projectID, a.ID, a.Answer, a.By, stored, now); err != nil {
+		return fmt.Errorf("record the answer to conflict %s: %w", a.ID, err)
+	}
+	switch {
+	case field == platstore.ConflictSource:
+		err = recordPushedVersionsTx(ctx, tx, projectID, stream, []platstore.PushedVersion{
+			{BlockID: block, ContentHash: content, SourceRevision: pushed},
+		})
+	case a.Answer == platstore.AnswerPushed:
+		err = deleteBlocksTx(ctx, tx, projectID, stream, []string{block})
+	}
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit the answer to conflict %s: %w", a.ID, err)
+	}
+	return nil
+}

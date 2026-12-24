@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -47,13 +48,20 @@ import (
 // The kinds of entry the review queue holds, in the order it lists them: what
 // governs the content before the content it governs.
 const (
-	queueChange      = "change"
-	queueSuggestion  = "suggestion"
+	queueChange = "change"
+	// A suggestion is a question about the project's context log, a term or a
+	// translation of a term proposed for the terms store, or a word rule that
+	// repeated corrections suggest.
+	queueSuggestion = "suggestion"
+	// A conflict is a source text that changed on the server and in its file
+	// to two different texts, or a block its file dropped after somebody
+	// changed it on the server. HandleDecideConflict answers it.
+	queueConflict    = "conflict"
 	queueSource      = "source"
 	queueTranslation = "translation"
 )
 
-var queueKinds = []string{queueChange, queueSuggestion, queueSource, queueTranslation}
+var queueKinds = []string{queueChange, queueSuggestion, queueConflict, queueSource, queueTranslation}
 
 const (
 	queuePageDefault = 50
@@ -68,8 +76,8 @@ const (
 // queueEntry is one entry of the review queue.
 type queueEntry struct {
 	// ID names the entry within its kind: the change, the question
-	// (questionKey), the correction, the source proposal, or the block and
-	// the language of a translation. It holds no text of the project.
+	// (questionKey), the correction, the conflict, the source proposal, or the
+	// block and the language of a translation. It holds no text of the project.
 	ID   string `json:"id"`
 	Kind string `json:"kind"`
 	// Project is the project the entry belongs to. A change or a correction
@@ -94,8 +102,8 @@ type queueEntry struct {
 	Assignee *ruleAssignee `json:"assignee,omitempty"`
 	// State is where a change stands: draft, in_review or approved.
 	State string `json:"state,omitempty"`
-	// BlockID is the stored block of a translation or a source proposal, and
-	// Locale the translation's language.
+	// BlockID is the stored block of a translation, a source proposal or a
+	// conflict, and Locale the translation's language.
 	BlockID string `json:"block_id,omitempty"`
 	Locale  string `json:"locale,omitempty"`
 	// Term is the term a suggestion proposes for the terms store, and
@@ -104,6 +112,8 @@ type queueEntry struct {
 	// answers.
 	Term       *queueTerm       `json:"term,omitempty"`
 	Correction *queueCorrection `json:"correction,omitempty"`
+	// Conflict is the two texts a conflict is about.
+	Conflict *queueConflictTexts `json:"conflict,omitempty"`
 	// At is when the entry began to wait, where that is recorded.
 	At *time.Time `json:"at,omitempty"`
 }
@@ -165,29 +175,13 @@ type queueResponse struct {
 }
 
 // HandleReviewQueue answers one page of what waits for the caller's decision
-// in the workspace.
-//
-// A suggestion is a question about the project's context log, a term or a
-// translation of a term proposed for the terms store, or a word rule that
-// repeated corrections suggest.
-//
-// ?project= narrows it to one project, read on ?stream=; without it every
-// project the caller may view is read on its default stream. ?kind= names the
-// kinds to list, comma-separated, ?locale= the languages, and ?assigned=me the
-// suggestions assigned to the caller. Without ?locale= the languages are the
-// ones the caller follows in each project (GET …/review/languages). An entry
-// with no language is not narrowed by them.
-//
-// In one project, ?document=, ?collection= (empty for the documents in none),
-// ?pinned= (a pinned collection's id) and ?written= (agent for the
-// translations an agent or a model wrote, mine for those of them the caller
-// directed) narrow it to translations.
+// in the workspace. The query narrows it (parseQueueFilter).
 //
 // What the caller may not decide is left out before anything is counted, and
-// a kind they can decide nowhere is absent from the counts. Translations and
-// source proposals are paged in the database by key, so an entry decided
-// between two pages hides no other. The changes and the suggestions are read
-// whole: the workspace's open changes are one query, and a project's
+// a kind they can decide nowhere is absent from the counts. Translations,
+// conflicts and source proposals are paged in the database by key, so an entry
+// decided between two pages hides no other. The changes and the suggestions are
+// read whole: the workspace's open changes are one query, and a project's
 // suggestions come from its context log.
 //
 // GET /:ws/review/queue
@@ -287,6 +281,19 @@ func (f queueFilter) lists(kind string) bool {
 	return len(f.kinds) == 0 || slices.Contains(f.kinds, kind)
 }
 
+// parseQueueFilter reads what the query asks of the queue.
+//
+// ?project= narrows it to one project, read on ?stream=; without it every
+// project the caller may view is read on its default stream. ?kind= names the
+// kinds to list, comma-separated, ?locale= the languages, and ?assigned=me the
+// suggestions assigned to the caller. Without ?locale= the languages are the
+// ones the caller follows in each project (GET …/review/languages). An entry
+// with no language is not narrowed by them.
+//
+// In one project, ?document=, ?collection= (empty for the documents in none),
+// ?pinned= (a pinned collection's id) and ?written= (agent for the
+// translations an agent or a model wrote, mine for those of them the caller
+// directed) narrow it to translations.
 func parseQueueFilter(c *echo.Context) (queueFilter, error) {
 	f := queueFilter{
 		project: c.QueryParam("project"), stream: c.QueryParam("stream"),
@@ -539,6 +546,16 @@ func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queue
 		return out, nil
 	}
 	userID, _ := c.Get("user_id").(string)
+	if store, ok := platstore.Capability[platstore.ConflictStore](s.ContentStore); ok {
+		wsID, _ := c.Get("workspace_id").(string)
+		names := sync.OnceValue(func() func(string) string { return s.feedMemberNames(c.Request().Context(), wsID) })
+		name := func(userID string) string { return names()(userID) }
+		for _, p := range projects {
+			if p.may.Project.Has(platauth.PermEditSource) {
+				out = append(out, s.conflictSection(p, store, userID, name))
+			}
+		}
+	}
 	for _, p := range projects {
 		if kinds := p.sourceKinds(); len(kinds) > 0 && s.SourceProposalStore != nil {
 			out = append(out, s.sourceSection(p, kinds, userID))

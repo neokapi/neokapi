@@ -370,3 +370,53 @@ func TestTheReportNamesTheBlocksKey(t *testing.T) {
 	assert.Equal(t, convergence.BlockKey(&model.Block{Key: c.rows()[0].SourceID}), got.ConflictUnits[0].Unit)
 	assert.Equal(t, guide, got.ConflictUnits[0].Item)
 }
+
+// answer settles the one open conflict as the decide route does: a text that
+// is not the server's is written as an edit first.
+func (c *checkout) answer(answer, text string) {
+	c.t.Helper()
+	conflicts := c.deps.ContentStore.(store.ConflictStore)
+	open, err := conflicts.ListOpenConflicts(c.t.Context(), c.pid, c.stream, nil, 10)
+	require.NoError(c.t, err)
+	require.Len(c.t, open, 1)
+	if answer != store.AnswerServer {
+		c.correct(model.RunsText(open[0].ServerSource), text)
+	}
+	require.NoError(c.t, conflicts.AnswerConflict(c.t.Context(), c.pid, store.ConflictAnswer{
+		ID: open[0].ID, Answer: answer, By: "maria",
+		ServerRevision: open[0].ServerRevision, PushedRevision: open[0].PushedRevision,
+	}))
+}
+
+// Once a person answered, a push that repeats the file's text changes nothing
+// and asks nobody. An edit made in the file after the answer is a new
+// question.
+func TestAnAnsweredConflictIsNotAskedAgain(t *testing.T) {
+	for answer, text := range map[string]string{
+		store.AnswerServer: "Hello there", store.AnswerPushed: "Hello, world", store.AnswerText: "Welcome",
+	} {
+		for _, force := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/force=%v", answer, force), func(t *testing.T) {
+				c := newCheckout(t, fmt.Sprintf("answered-%s-%v", answer, force))
+				c.push("Hello", "Read on")
+				c.correct("Hello", "Hello there")
+				c.push("Hello, world", "Read on")
+				c.answer(answer, text)
+
+				c.force = force
+				got := c.push("Hello, world", "Read on, please")
+				assert.Equal(t, []string{text, "Read on, please"}, c.texts())
+				assert.Zero(t, got.Conflicts)
+				assert.Empty(t, c.conflicts("open"))
+
+				got = c.push("Hello, everyone", "Read on, please")
+				if answer == store.AnswerPushed {
+					assert.Equal(t, "Hello, everyone", c.texts()[0], "the two sides agreed, so the file's edit lands")
+					return
+				}
+				assert.Equal(t, 1, got.Conflicts)
+				assert.Equal(t, text, c.texts()[0])
+			})
+		}
+	}
+}
