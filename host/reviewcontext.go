@@ -353,7 +353,7 @@ func (a *App) reviewHistory(ctx context.Context, req ReviewContextRequest, b *mo
 		if req.Unit != nil {
 			recorded = req.Unit.GoverningContext()
 		}
-		h.Prior = review.PriorVersionOf(ctx, vr, b, source, loc, review.GoverningFingerprint(b, loc, recorded))
+		h.Prior = review.PriorVersionOf(ctx, vr, "", b, source, loc, review.GoverningFingerprint(b, loc, recorded))
 	}
 
 	lookup := &model.Block{ID: "review-lookup", Translatable: true}

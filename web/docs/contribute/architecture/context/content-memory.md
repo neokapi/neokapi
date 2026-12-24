@@ -190,7 +190,11 @@ are successive translations of one block. The unit's value is the block's
 history key, which stays the same when an edit rewrites the source or a
 reorder moves it. A version chain is therefore a query over the store, with no
 separate storage. It returns a block's prior translations, newest first, at
-one point or across every point where the block has been.
+one point or across every point where the block has been. Where several
+projects share a memory, a chain is one project's: two projects that hold the
+same file give its blocks the same history key, and what the one approved is
+no history of the other. A match can come from any project. An earlier version
+comes from the block's own.
 
 A chain is not a matcher. A lookup ranks candidates. A chain returns the
 block's earlier text and has no score.

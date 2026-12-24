@@ -170,7 +170,7 @@ func buildChainsAndPrompts(ctx context.Context) ([]Chain, []PromptPair, error) {
 
 		// The gate, asked exactly as a producer asks it.
 		priorSrc, priorTgt, offered := leverage.PriorVersionFor(
-			ctx, tm, reportUnit, reportPoint, "en", "nb", inForceFP)
+			ctx, tm, "", reportUnit, reportPoint, "en", "nb", inForceFP)
 
 		version := Version{
 			Source:      tc.priorSource,

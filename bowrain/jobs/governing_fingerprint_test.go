@@ -4,8 +4,10 @@ import (
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	corememory "github.com/neokapi/neokapi/core/memory"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -71,4 +73,24 @@ func TestGoverningFingerprintMovesWithTheContext(t *testing.T) {
 
 	var ungoverned TranslateBinding
 	assert.Empty(t, ungoverned.GoverningFingerprint(t.Context()), "no voice and no terms is no context")
+}
+
+// A draft is told what its text said before in its own project. Another
+// project of the workspace can hold the same file, so its key too.
+func TestTranslateBinding_EarlierVersionIsOfItsProject(t *testing.T) {
+	b := governingBinding(t)
+	tm := memory.NewInMemoryStore()
+	b.Memory = tm
+	for project, target := range map[string]string{"p1": "Nos projets", "p2": "Nos projets secrets"} {
+		require.NoError(t, tm.Add(t.Context(), memory.Entry{
+			ID: project, ProjectID: project, Unit: "u-1", HintSrcLang: "en",
+			Variants: map[model.LocaleID][]model.Run{"en": {model.TextR("Our plans")}, "fr": {model.TextR(target)}},
+			Origins:  []memory.Origin{{Source: "approval", ContextFingerprint: "fp"}},
+		}))
+	}
+	for project, want := range map[string]string{"p1": "Nos projets", "p2": "Nos projets secrets", "p3": ""} {
+		b.ProjectID = project
+		got, _ := b.memoryProvider().PriorVersion(t.Context(), corememory.VersionRequest{Unit: "u-1", Source: "en", Target: "fr", GovernedBy: "fp"})
+		assert.Equal(t, want, got.Target, project)
+	}
 }

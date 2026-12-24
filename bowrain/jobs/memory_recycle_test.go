@@ -223,6 +223,37 @@ func promotionMemory(t *testing.T) *bmemory.PostgresStore {
 	return tm
 }
 
+// Two projects that approve the same pair share its entry, and the entry names
+// the first. Each reads the pair as its own text's earlier version, and a
+// project that holds the same key and approved nothing reads none.
+func TestPromotionGivesEachProjectItsEarlierVersion(t *testing.T) {
+	deps := newTestWorkerDeps(t)
+	ctx := t.Context()
+	tm := promotionMemory(t)
+	approval := venue.UnitDecision{
+		ItemName: "en.json", Unit: "greeting", Variant: "fr",
+		ReviewState: "approved", Status: "established",
+		Revision: frRevision("Bonjour"), Basis: srcRevision("Hello"),
+		DecidedBy: "reviewer@example.com",
+	}
+	for _, project := range []string{"docs", "app"} {
+		b := model.NewBlock("greeting", "Hello")
+		b.SetEdition(model.Variant("fr"), model.Edition{Runs: []model.Run{{Text: &model.TextRun{Text: "Bonjour"}}}})
+		require.NoError(t, deps.ContentStore.CreateProject(ctx, &store.Project{ID: project, Name: project}))
+		require.NoError(t, deps.ContentStore.StoreBlocksForItem(ctx, project, "main", "en.json", []*model.Block{b}))
+		promoted, _ := PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, project, "main", "en", []venue.UnitDecision{approval})
+		require.Equal(t, 1, promoted)
+	}
+	count, err := tm.Count(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 1, count, "one entry for the pair")
+	for project, want := range map[string]int{"docs": 1, "app": 1, "site": 0} {
+		got, err := tm.Versions(ctx, memory.VersionQuery{Unit: "greeting", Project: project}, "")
+		require.NoError(t, err)
+		assert.Len(t, got, want, project)
+	}
+}
+
 // TestPromotionKeepsAPersonsEdit is the first of the two ways the promotion
 // lost a person's work. It keys an entry by its (source, target) pair, and a
 // person's edit of the entry kept the key while changing the target. The next

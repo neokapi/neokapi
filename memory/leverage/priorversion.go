@@ -27,10 +27,13 @@ import (
 // Not a match, and deliberately unscored. The caller is not choosing between
 // candidates; there is one previous answer for a block, and it either still
 // stands under the rules in force or it does not.
+//
+// project is the block's project where several share the memory, and empty
+// where the memory is one project's own (memory.VersionQuery.Project).
 func PriorVersionFor(
 	ctx context.Context,
 	vr memory.VersionReader,
-	unit, point string,
+	project, unit, point string,
 	sourceLocale, targetLocale model.LocaleID,
 	fingerprint string,
 ) (priorSource, priorTarget string, ok bool) {
@@ -42,8 +45,9 @@ func PriorVersionFor(
 	}
 
 	versions, err := vr.Versions(ctx, memory.VersionQuery{
-		Unit:  unit,
-		Point: point,
+		Unit:    unit,
+		Point:   point,
+		Project: project,
 		// One. A chain is history for a surface to show; a prompt wants the
 		// answer immediately before this one, and paying tokens for the three
 		// before that buys progressively less.

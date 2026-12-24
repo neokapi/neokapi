@@ -63,9 +63,13 @@ func GoverningFingerprint(b *model.Block, loc model.LocaleID, recorded string) s
 // governing context the current target was produced under
 // (GoverningFingerprint), and an empty one reports the version as ungoverned,
 // because nothing vouches for it.
+//
+// project is the block's project where several share the memory, and empty
+// where the memory is one project's own (memory.VersionQuery.Project).
 func PriorVersionOf(
 	ctx context.Context,
 	vr memory.VersionReader,
+	project string,
 	b *model.Block,
 	source, target model.LocaleID,
 	fingerprint string,
@@ -77,7 +81,7 @@ func PriorVersionOf(
 	if chain == "" {
 		return nil
 	}
-	versions, err := vr.Versions(ctx, memory.VersionQuery{Unit: chain, Limit: 1}, "")
+	versions, err := vr.Versions(ctx, memory.VersionQuery{Unit: chain, Project: project, Limit: 1}, "")
 	if err != nil || len(versions) == 0 {
 		return nil
 	}
