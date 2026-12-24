@@ -140,6 +140,8 @@ export {
   useSidebar,
   Skeleton,
   Switch,
+  EmptyState,
+  ItemCard,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -189,10 +191,12 @@ export type { TopBarProps } from "./components/TopBar";
 export { ConnectionIndicator } from "./components/ConnectionIndicator";
 export type { ConnectionIndicatorProps, ConnectionState } from "./components/ConnectionIndicator";
 export { AppSidebar } from "./components/AppSidebar";
-// Exported so a consumer can check its own routing against what the sidebar
-// actually renders — a sub-nav item with no destination is otherwise invisible.
-export { projectSubNavConfig, subNavConfig, viewLabel } from "./components/AppSidebar";
-export type { AppSidebarProps, SidebarContext } from "./components/AppSidebar";
+export type { AppSidebarProps } from "./components/AppSidebar";
+// A consumer checks its own addresses against the places the shell draws.
+export { placeItem, places, settingsSections } from "./components/places";
+export type { Place, PlaceItem, PlaceTabItem, SettingsSection } from "./components/places";
+export { ProjectPicker } from "./components/ProjectPicker";
+export type { ProjectPickerProps } from "./components/ProjectPicker";
 export { AppShell } from "./components/AppShell";
 export type { AppShellProps } from "./components/AppShell";
 export { CreateWorkspaceDialog } from "./components/CreateWorkspaceDialog";
@@ -826,7 +830,6 @@ export type {
   CreditLedgerQuery,
   CreditLedgerPage,
 } from "./types/api";
-export type { View, NavItem } from "./components/AppSidebar";
 
 // Voice
 export {

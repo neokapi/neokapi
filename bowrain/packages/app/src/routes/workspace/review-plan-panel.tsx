@@ -6,6 +6,7 @@
 // the page that decides it.
 
 import { Link } from "@tanstack/react-router";
+import { inProject } from "../project-scope";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorNotice, useApi, useCallerPermissions } from "@neokapi/ui";
 import { invalidateProjectQueries } from "../../queries";
@@ -298,7 +299,8 @@ export function ReviewPlanSteps({
     plan.context.scan?.status === "queued" || plan.context.scan?.status === "processing";
   const settleNow = plan.policy.settle === "first_pass" || plan.policy.settle === "policy";
   const settleable = plan.languages.reduce((n, l) => n + l.settleable, 0);
-  const params = { workspace: ws, projectId, stream };
+  const params = { workspace: ws };
+  const search = inProject(projectId, stream);
   const stateOf = (level: PlanLevel) => plan.steps.find((st) => st.level === level)?.state;
   // The context step counts the team's open decisions in every target
   // language; `mine` is the part in the languages this person follows.
@@ -413,8 +415,9 @@ export function ReviewPlanSteps({
           <ProposalsState context={plan.context} />
           <div className="flex flex-wrap items-center gap-3">
             <Link
-              to="/$workspace/p/$projectId/s/$stream/rules"
+              to="/$workspace/review/suggestions"
               params={params}
+              search={search}
               className="text-primary"
             >
               Review context
@@ -480,8 +483,9 @@ export function ReviewPlanSteps({
           {pages > 0 && (
             <p>
               <Link
-                to="/$workspace/p/$projectId/s/$stream/review"
+                to="/$workspace/review"
                 params={params}
+                search={search}
                 className="text-primary"
               >
                 Read the pages

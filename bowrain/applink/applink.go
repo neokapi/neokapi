@@ -2,9 +2,13 @@
 // notifications, emails and pull request checks open. Each page has one
 // function here, so a page that moves changes its address in one place.
 //
-// A link is a path from the app's root, such as "/acme/p/x/s/main/runs", and
-// the app opens it as it stands. Absolute puts the app's origin in front of it
-// for a reader who is outside the app.
+// A link is a path from the app's root, such as "/acme/runs?project=x", and the
+// app opens it as it stands. Absolute puts the app's origin in front of it for
+// a reader who is outside the app.
+//
+// Stored notifications and sent emails keep the address they were written
+// with. A page that moves also needs a redirect from its old address in the
+// app's route table, with a row in routes/index.test.ts.
 package applink
 
 import (
@@ -28,29 +32,34 @@ func Tasks(ws string) string { return in(Workspace(ws), "/tasks") }
 
 // ChangeSet is the page one change to the workspace's context is decided on.
 func ChangeSet(ws, id string) string {
-	return in(Workspace(ws), "/context/changes/"+url.PathEscape(id))
+	return in(Workspace(ws), "/review/changes/"+url.PathEscape(id))
 }
 
 // Voice is the page that shows the workspace's voice scores over time.
-func Voice(ws string) string { return in(Workspace(ws), "/context/dashboard") }
+func Voice(ws string) string { return in(Workspace(ws), "/context/voice/compliance") }
 
-// Project is a project's own page on a stream. With no project it is the
-// workspace's.
-func Project(ws, project, stream string) string { return stage(ws, project, stream, "") }
+// Project is a project's documents on a stream. With no project it is the
+// workspace's own page.
+func Project(ws, project, stream string) string { return place(ws, "/content", project, stream) }
 
 // Languages is the state of a project's languages on a stream.
-func Languages(ws, project, stream string) string { return stage(ws, project, stream, "/languages") }
+func Languages(ws, project, stream string) string {
+	return place(ws, "/content/languages", project, stream)
+}
 
 // Review is a project's review queue on a stream.
-func Review(ws, project, stream string) string { return stage(ws, project, stream, "/review") }
+func Review(ws, project, stream string) string { return place(ws, "/review", project, stream) }
 
 // SourceProposals is the review queue opened on the proposed source changes.
 func SourceProposals(ws, project, stream string) string {
-	return stage(ws, project, stream, "/review?proposals=true")
+	if project == "" {
+		return Workspace(ws)
+	}
+	return Review(ws, project, stream) + "&proposals=true"
 }
 
 // Runs is a project's run history on a stream.
-func Runs(ws, project, stream string) string { return stage(ws, project, stream, "/runs") }
+func Runs(ws, project, stream string) string { return place(ws, "/runs", project, stream) }
 
 // Block is one block of a file, open in the editor beside its notes.
 func Block(ws, project, stream, item, block string) string {
@@ -62,7 +71,14 @@ func Block(ws, project, stream, item, block string) string {
 	for i, p := range parts {
 		parts[i] = url.PathEscape(p)
 	}
-	return stage(ws, project, stream, "/translate/"+strings.Join(parts, "/")+"?block="+url.QueryEscape(block))
+	if project == "" {
+		return Workspace(ws)
+	}
+	if stream == "" {
+		stream = defaultStream
+	}
+	return in(Workspace(ws), "/p/"+url.PathEscape(project)+"/s/"+url.PathEscape(stream)+
+		"/translate/"+strings.Join(parts, "/")+"?block="+url.QueryEscape(block))
 }
 
 // Absolute is the address a reader outside the app can open: link behind the
@@ -80,15 +96,17 @@ func Absolute(origin, link string) string {
 	return origin + link
 }
 
-// stage is a page of a project on a stream.
-func stage(ws, project, stream, page string) string {
-	if project == "" {
+// place is a page of the workspace with a project and stream picked. The app
+// leaves the default stream out of its addresses, and so does this.
+func place(ws, page, project, stream string) string {
+	if ws == "" || project == "" {
 		return Workspace(ws)
 	}
-	if stream == "" {
-		stream = defaultStream
+	link := in(Workspace(ws), page) + "?project=" + url.QueryEscape(project)
+	if stream != "" && stream != defaultStream {
+		link += "&stream=" + url.QueryEscape(stream)
 	}
-	return in(Workspace(ws), "/p/"+url.PathEscape(project)+"/s/"+url.PathEscape(stream)+page)
+	return link
 }
 
 // in is a page of the workspace at base, or "" when there is no workspace.

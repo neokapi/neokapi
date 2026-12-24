@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"html"
 	"regexp"
 	"testing"
 	"time"
@@ -43,7 +44,8 @@ func mailedLinks(t *testing.T, origin string, n *bstore.Notification) (links []s
 	require.NoError(t, NewMailerAdapter(m, users, origin).SendImmediate(t.Context(), "user-1", n))
 	require.Equal(t, 1, sender.count())
 	for _, h := range hrefPattern.FindAllStringSubmatch(sender.last().Body, -1) {
-		links = append(links, h[1])
+		// An address in an attribute writes "&" as "&amp;".
+		links = append(links, html.UnescapeString(h[1]))
 	}
 	return links, sender.last()
 }
@@ -71,25 +73,25 @@ func TestNotificationsLinkWhatTheyAreAbout(t *testing.T) {
 		send func()
 		want string
 	}{
-		{"quality gate failure", event(platev.EventQualityGateFail, map[string]string{"stream": "spring", "gate_name": "translated", "locale": "fr"}), "/acme/p/p1/s/spring/languages"},
-		{"voice drift", event(platev.EventVoiceDrift, nil), "/acme/context/dashboard"},
-		{"pushed content", event(platev.EventPushCompleted, map[string]string{"stream": "pr/7"}), "/acme/p/p1/s/pr%2F7"},
-		{"content ready for review", event(platev.EventPushAutomationsCompleted, nil), "/acme/p/p1/s/main/review"},
-		{"stream merged", event(platev.EventStreamMerged, map[string]string{"stream": "spring", "parent": "main"}), "/acme/p/p1/s/main"},
-		{"version created", event(platev.EventVersionCreated, map[string]string{"label": "v1"}), "/acme/p/p1/s/main"},
-		{"review task", task(bstore.TaskReview, "p1", nil), "/acme/p/p1/s/main/review"},
-		{"translation task", task(bstore.TaskTranslate, "p1", nil), "/acme/p/p1/s/main/languages"},
-		{"source proposal task", task(bstore.TaskSourceReview, "p1", map[string]string{"proposal_id": "x"}), "/acme/p/p1/s/main/review?proposals=true"},
-		{"context change task", task(bstore.TaskReviewTerms, "", map[string]string{"changeset_id": "cs1"}), "/acme/context/changes/cs1"},
+		{"quality gate failure", event(platev.EventQualityGateFail, map[string]string{"stream": "spring", "gate_name": "translated", "locale": "fr"}), "/acme/content/languages?project=p1&stream=spring"},
+		{"voice drift", event(platev.EventVoiceDrift, nil), "/acme/context/voice/compliance"},
+		{"pushed content", event(platev.EventPushCompleted, map[string]string{"stream": "pr/7"}), "/acme/content?project=p1&stream=pr%2F7"},
+		{"content ready for review", event(platev.EventPushAutomationsCompleted, nil), "/acme/review?project=p1"},
+		{"stream merged", event(platev.EventStreamMerged, map[string]string{"stream": "spring", "parent": "main"}), "/acme/content?project=p1"},
+		{"version created", event(platev.EventVersionCreated, map[string]string{"label": "v1"}), "/acme/content?project=p1"},
+		{"review task", task(bstore.TaskReview, "p1", nil), "/acme/review?project=p1"},
+		{"translation task", task(bstore.TaskTranslate, "p1", nil), "/acme/content/languages?project=p1"},
+		{"source proposal task", task(bstore.TaskSourceReview, "p1", map[string]string{"proposal_id": "x"}), "/acme/review?project=p1&proposals=true"},
+		{"context change task", task(bstore.TaskReviewTerms, "", map[string]string{"changeset_id": "cs1"}), "/acme/review/changes/cs1"},
 		{"workspace task", task(bstore.TaskReview, "", nil), "/acme/tasks"},
 		{"deadline", func() {
 			d.DispatchDeadlineApproaching(t.Context(), &bstore.Task{
 				ID: "t1", WorkspaceID: "w1", ProjectID: "p1", Type: bstore.TaskTranslate, AssigneeID: "user-1", Title: "Pricing page", DueAt: &due,
 			})
-		}, "/acme/p/p1/s/main/languages"},
+		}, "/acme/content/languages?project=p1"},
 		{"milestone", func() {
 			d.DispatchToProject(t.Context(), "p1", "", bstore.Notification{Type: bstore.NotificationProgressMilestone, Title: "French reached 50%", ProjectID: "p1"})
-		}, "/acme/p/p1/s/main"},
+		}, "/acme/content?project=p1"},
 	}
 	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

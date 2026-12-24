@@ -61,6 +61,7 @@ export {
   Pencil,
   MoreHorizontal,
   Plug,
+  SlidersHorizontal,
   Archive,
   Layers,
   Compass,

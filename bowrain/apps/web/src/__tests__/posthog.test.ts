@@ -164,9 +164,9 @@ describe("posthog integration", () => {
     const posthog = (await import("posthog-js")).default;
     const { identifyUser, captureEvent } = await import("../posthog");
     identifyUser("user-1");
-    captureEvent("$pageview", { path_pattern: "/$workspace/context/concepts" });
+    captureEvent("$pageview", { path_pattern: "/$workspace/context/terms" });
     expect(vi.mocked(posthog.capture)).toHaveBeenCalledWith("$pageview", {
-      path_pattern: "/$workspace/context/concepts",
+      path_pattern: "/$workspace/context/terms",
     });
   });
 

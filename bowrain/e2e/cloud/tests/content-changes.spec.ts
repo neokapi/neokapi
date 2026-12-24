@@ -234,7 +234,7 @@ test.describe("Content changes", () => {
     expect(refused.result.docs.some((d) => d.findings?.some((f) => f.fails))).toBe(true);
 
     // In the editor the person sees the findings and saves anyway.
-    await page.goto(`/${wsSlug}/p/${projectId}/s/main/source`);
+    await page.goto(`/${wsSlug}/content?project=${projectId}`);
     await page.getByTestId(`open-file-${ITEM}`).click();
     await page.getByTestId("file-preview-translate").click();
     await expect(page.getByTestId("visual-editor-card")).toBeVisible({ timeout: 30_000 });
@@ -272,7 +272,7 @@ test.describe("Content changes", () => {
     const { projectId, blocks } = await projectWithStrings(api, wsSlug, "Changes editor");
     const block = blocks[0];
 
-    await page.goto(`/${wsSlug}/p/${projectId}/s/main/source`);
+    await page.goto(`/${wsSlug}/content?project=${projectId}`);
     await page.getByTestId(`open-file-${ITEM}`).click();
     await page.getByTestId("file-preview-translate").click();
     await expect(page.getByTestId("visual-editor-card")).toBeVisible({ timeout: 30_000 });

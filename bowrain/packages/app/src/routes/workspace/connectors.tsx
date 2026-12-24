@@ -1,6 +1,7 @@
-import { useParams, useRouteContext } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
 import { Card, ConnectorsPanel, PageContainer } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
+import { useProjectScope } from "../project-scope";
 
 /**
  * Project-scoped connectors surface. Connectors themselves are workspace-level
@@ -8,7 +9,7 @@ import type { WorkspaceRouteContext } from "..";
  * fetch/publish to the current project.
  */
 export function ConnectorsRoute() {
-  const { projectId } = useParams({ strict: false });
+  const { projectId } = useProjectScope();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
 
   if (!activeWorkspace || !projectId) {

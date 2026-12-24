@@ -113,15 +113,18 @@ export function TopBar({
         onRetryConnection={onRetryConnection}
       />
 
-      {/* Activity indicator */}
+      {/* Activity indicator. A phone has no room for it beside the project
+          picker, and Activity is a tab of Home. */}
       {activities && (
-        <ActivityIndicator
-          activities={activities}
-          newCount={newActivityCount}
-          onActivityClick={onActivityClick}
-          onViewAll={onViewAllActivities}
-          onMarkSeen={onMarkActivitiesSeen}
-        />
+        <div className="hidden sm:contents">
+          <ActivityIndicator
+            activities={activities}
+            newCount={newActivityCount}
+            onActivityClick={onActivityClick}
+            onViewAll={onViewAllActivities}
+            onMarkSeen={onMarkActivitiesSeen}
+          />
+        </div>
       )}
 
       {/* Task indicator */}

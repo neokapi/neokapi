@@ -68,7 +68,7 @@ export function ChangesView({ onOpenChangeset }: ChangesViewProps) {
   return (
     <ContextHub
       title="Changes"
-      description="Governed edits to concepts and terms. Each one shows what it does to stored content, and a reviewer decides it."
+      description="Changes to terms that a reviewer decides. Each one shows what it does to stored content."
       width="wide"
       toolbar={
         <Select value={filter} onValueChange={setFilter}>
@@ -96,7 +96,7 @@ export function ChangesView({ onOpenChangeset }: ChangesViewProps) {
         <EmptyState
           icon={<GitPullRequest />}
           title="No changes yet"
-          description="A governed edit in Concepts or Review, such as banning a term or changing a preferred one, waits here for a decision."
+          description="A change such as banning a term or replacing a preferred one waits here for a decision."
         />
       ) : (
         <div className="space-y-6">

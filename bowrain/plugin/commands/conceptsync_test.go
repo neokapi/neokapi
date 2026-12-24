@@ -65,8 +65,8 @@ func TestChangesetURLMatchesTheWebRoute(t *testing.T) {
 	// last. A cross-layer test earns its keep only if whoever trips it can see
 	// in one line what they broke and why it mattered; buried under forty pages
 	// of imports it reads as noise from a package they have never opened.
-	assert.True(t, strings.Contains(string(src), `path: "changes/$id"`),
-		`%s no longer declares path: "changes/$id": kapi links /<ws>/context/changes/<id> `+
+	assert.True(t, strings.Contains(string(src), `path: "context/changes/$id"`),
+		`%s no longer declares path: "context/changes/$id": kapi links /<ws>/context/changes/<id> `+
 			`after a push proposes governed terminology, so that link now 404s for everyone it reaches`,
 		routes)
 	assert.False(t, strings.Contains(string(src), `path: "changesets/$id"`),

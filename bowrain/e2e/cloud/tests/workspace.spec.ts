@@ -29,7 +29,7 @@ test.describe("Workspace CRUD", () => {
     await expect(
       authenticatedPage
         .getByText("E2E Test Workspace")
-        .or(authenticatedPage.getByTestId("nav-translate"))
+        .or(authenticatedPage.getByTestId("nav-home"))
         .first(),
     ).toBeVisible({ timeout: 15_000 });
   });

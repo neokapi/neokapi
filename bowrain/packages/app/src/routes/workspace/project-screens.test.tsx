@@ -7,7 +7,7 @@ import { memberName, type RulesDecideView } from "@neokapi/project-screens";
 import { DECIDE_IDS, DECIDE_VIEW, READER_WITH_FIXES } from "@neokapi/project-screens/fixtures";
 import { ProjectOverviewPage } from "./project-overview";
 import { ProjectReaderPage } from "./project-reader";
-import { ProjectRulesPage } from "./project-rules";
+import { SuggestionsPage } from "./project-rules";
 import { FERNWELL_MEMBERS, fixtureScreensPort } from "./project-screens-fixture-port";
 import {
   bowrainOpens,
@@ -105,7 +105,7 @@ describe("the Reader route", () => {
     expect(screen.queryByRole("button", { name: /^Fix/ })).toBeNull();
   });
 
-  it("goes back to the Overview", async () => {
+  it("goes back to the documents", async () => {
     const navigate = vi.fn();
     render(
       <ProjectReaderPage
@@ -115,24 +115,22 @@ describe("the Reader route", () => {
         navigate={navigate}
       />,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Overview" }));
-    expect(navigate).toHaveBeenCalledWith({ kind: "overview" });
+    await userEvent.click(await screen.findByRole("button", { name: "Documents" }));
+    expect(navigate).toHaveBeenCalledWith({ kind: "blocks" });
   });
 });
 
-describe("the Rules route", () => {
-  it("offers Keep to a member who governs rules, and lists the kept rules", async () => {
+describe("the Suggestions route", () => {
+  it("offers Keep to a member who governs rules", async () => {
     render(
-      <ProjectRulesPage port={permittedPort(fixtureScreensPort(), MEMBER)} navigate={vi.fn()} />,
+      <SuggestionsPage port={permittedPort(fixtureScreensPort(), MEMBER)} navigate={vi.fn()} />,
     );
     expect(await screen.findByRole("button", { name: /^Keep/ })).toBeInTheDocument();
-    const kept = await screen.findByRole("region", { name: "Kept by" });
-    expect(within(kept).getAllByRole("listitem").length).toBeGreaterThan(0);
   });
 
   it("draws no Keep, Not a rule or Later for a member who governs no rule", async () => {
     render(
-      <ProjectRulesPage
+      <SuggestionsPage
         port={permittedPort(fixtureScreensPort(), holding("view_content", "review"))}
         navigate={vi.fn()}
       />,
@@ -144,7 +142,7 @@ describe("the Rules route", () => {
   });
 });
 
-describe("the Rules route's team queue", () => {
+describe("the Suggestions route's team queue", () => {
   // The name is assigned to the reader, the word to a teammate.
   const ASSIGNED: RulesDecideView = {
     ...DECIDE_VIEW,
@@ -166,7 +164,7 @@ describe("the Rules route's team queue", () => {
   it("shows who holds each question and assigns one to a member", async () => {
     const assign = vi.fn(async () => {});
     const { container } = render(
-      <ProjectRulesPage
+      <SuggestionsPage
         port={permittedPort(
           fixtureScreensPort({ decideView: async () => ASSIGNED, assign }),
           MEMBER,
@@ -183,7 +181,7 @@ describe("the Rules route's team queue", () => {
 
   it("opens on the questions assigned to the member", async () => {
     render(
-      <ProjectRulesPage
+      <SuggestionsPage
         port={permittedPort(fixtureScreensPort({ decideView: async () => ASSIGNED }), MEMBER)}
         assignedToMe
         navigate={vi.fn()}
@@ -205,7 +203,7 @@ describe("the Rules route's team queue", () => {
 
   it("draws no assignment for a member who governs no rule", async () => {
     const { container } = render(
-      <ProjectRulesPage
+      <SuggestionsPage
         port={permittedPort(
           fixtureScreensPort({ decideView: async () => ASSIGNED }),
           holding("view_content", "review"),
@@ -319,7 +317,7 @@ describe("who may answer a question", () => {
       throw new Error("deciding a term needs the manage_terms permission");
     });
     const { container } = render(
-      <ProjectRulesPage
+      <SuggestionsPage
         port={permittedPort(fixtureScreensPort({ decide }), holding("manage_voice"))}
         navigate={vi.fn()}
       />,

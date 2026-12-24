@@ -190,11 +190,15 @@ export const myTaskCountsQueryOptions = (api: ApiAdapter, workspaceSlug: string)
     refetchInterval: 60_000,
   });
 
-/** The workspace's tasks bucketed by status — the board's column headers. */
-export const taskCountsQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
+/** The board's column totals: tasks by status, in one project or in all of them. */
+export const taskCountsQueryOptions = (
+  api: ApiAdapter,
+  workspaceSlug: string,
+  projectId?: string,
+) =>
   queryOptions({
-    queryKey: ["taskCounts", workspaceSlug],
-    queryFn: () => api.getTaskCounts(workspaceSlug),
+    queryKey: ["taskCounts", workspaceSlug, projectId ?? ""],
+    queryFn: () => api.getTaskCounts(workspaceSlug, { project_id: projectId }),
     staleTime: 30_000,
   });
 

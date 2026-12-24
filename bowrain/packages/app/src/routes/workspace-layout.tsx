@@ -24,25 +24,25 @@ import {
   CardTitle,
   useApi,
   type User,
-  type View,
+  type Place,
   type Workspace,
-  type SidebarContext,
   type ProjectInfo,
   type StreamInfo,
   StreamActionsProvider,
   useStreamActions,
-  subNavConfig,
-  viewLabel,
+  placeItem,
+  ProjectPicker,
   type BreadcrumbItem,
-  pinnedKey,
 } from "@neokapi/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUIStore } from "../stores/ui-store";
-import { projectSectionTargets, subNavTarget, type ProjectSectionId } from "./sub-nav-targets";
-import { projectViewFromPath, viewFromPath } from "./view-from-path";
+import { pageFromPath, pageTarget } from "./places";
+import { allProjects, inProject, useProjectScope } from "./project-scope";
+import { taskTarget } from "./task-target";
 import {
   activitiesQueryOptions,
   projectQueryOptions,
+  projectsQueryOptions,
   myTaskCountsQueryOptions,
   myTasksQueryOptions,
   pendingChangesetsQueryOptions,
@@ -53,96 +53,16 @@ import { useConnectivity } from "../hooks/useConnectivity";
 import { useNotifications } from "../hooks/useNotifications";
 import type { WorkspaceRouteContext } from ".";
 
-// ---------------------------------------------------------------------------
-// Helpers to extract project context from URL
-// ---------------------------------------------------------------------------
-
-/** The per-file editor surfaces, each of which trails the item name as a splat. */
-const EDITOR_SURFACES = ["translate", "review", "pre-process"];
-
-/** What each editor surface is called in the trail. */
-const EDITOR_SURFACE_LABELS: Record<string, string> = {
-  translate: "Translate",
-  review: "Review",
-  "pre-process": "Pre-process",
-};
-
-/** What each project section is called in the trail — the sub-nav's own labels. */
-const PROJECT_SURFACE_LABELS: Record<string, string> = {
-  overview: "Overview",
-  languages: "Languages",
-  rules: "Rules",
-  source: "Source content",
-  automations: "Automations",
-  runs: "Runs",
-  pinned: "Pinned",
-  connectors: "Connectors",
-};
-
-/** Where a workspace rail entry lands, for the trail's section step. */
-function sectionRoute(view: string): string {
-  switch (view) {
-    case "context":
-      return "/$workspace/context";
-    case "insights":
-      return "/$workspace/context/dashboard";
-    case "settings":
-      return "/$workspace/settings";
-    default:
-      return "/$workspace";
-  }
-}
-
 /**
- * The project behind a URL, from whichever cache already knows it.
- *
- * Three of them can: the stream-scoped read the project routes issue, its
- * `"full"` variant, and the workspace's project list. Reading only the first
- * meant a project opened straight after creation had no cached entry yet, and
- * the trail named it by its raw id — "project-1" where its name belongs — until
- * some other query happened to fill the gap.
+ * The document a path opens, by its name: everything after the surface segment
+ * of `/<ws>/p/<project>/s/<stream>/<surface>/<name>`. A name is a path and keeps
+ * its slashes, so it spans as many segments as it has parts.
  */
-function cachedProject(
-  queryClient: ReturnType<typeof useQueryClient>,
-  workspaceSlug: string,
-  projectId: string,
-  stream: string,
-): ProjectInfo | undefined {
-  return (
-    queryClient.getQueryData<ProjectInfo>(["project", workspaceSlug, projectId, stream]) ??
-    queryClient.getQueryData<ProjectInfo>(["project", workspaceSlug, projectId, stream, "full"]) ??
-    queryClient
-      .getQueryData<ProjectInfo[]>(["projects", workspaceSlug])
-      ?.find((p) => p.id === projectId)
-  );
-}
-
-/** Parse project-level params from the current URL path. */
-function parseProjectParams(pathname: string, workspaceSlug: string) {
-  // Pattern: /$workspace/p/$projectId/s/$stream[/translate/<item name>]
-  const prefix = `/${workspaceSlug}/p/`;
-  if (!pathname.startsWith(prefix)) return null;
-
-  const rest = pathname.slice(prefix.length);
-  const parts = rest.split("/");
-  // parts: [projectId, "s", streamName, ...]
-  if (parts.length < 3 || parts[1] !== "s") return null;
-
-  const projectId = decodeURIComponent(parts[0]);
-  const stream = decodeURIComponent(parts[2]);
-  let itemName: string | undefined;
-
-  // The item name is everything after the surface segment: it is a path and
-  // keeps its slashes, so it spans as many segments as it has parts. A bare
-  // /review with nothing trailing is the project-level review session, not a
-  // file, which is why this needs a segment beyond the surface.
-  if (parts.length >= 5 && (EDITOR_SURFACES.includes(parts[3]) || parts[3] === "read")) {
-    itemName = parts.slice(4).map(decodeURIComponent).join("/");
-  }
-
-  const section = projectViewFromPath(pathname, workspaceSlug) ?? "languages";
-
-  return { projectId, stream, itemName, section };
+function documentFromPath(pathname: string, workspace: string): string | undefined {
+  const prefix = `/${workspace}/p/`;
+  if (!pathname.startsWith(prefix)) return undefined;
+  const parts = pathname.slice(prefix.length).split("/");
+  return parts.length > 4 ? parts.slice(4).map(decodeURIComponent).join("/") : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -155,7 +75,6 @@ function ConnectedTopBar({
   onSignOut,
   onSettings,
   workspaceSlug,
-  leftSlot,
   onViewAllActivities,
   onViewAllTasks,
   onTaskClick,
@@ -165,7 +84,6 @@ function ConnectedTopBar({
   onSignOut?: () => void;
   onSettings?: () => void;
   workspaceSlug: string;
-  leftSlot?: React.ReactNode;
   onViewAllActivities?: () => void;
   onViewAllTasks?: () => void;
   onTaskClick?: (task: import("@neokapi/ui").TaskInfo) => void;
@@ -198,7 +116,6 @@ function ConnectedTopBar({
       onSettings={onSettings}
       connectionState={connectivity.state}
       onRetryConnection={connectivity.retry}
-      leftSlot={leftSlot}
       activities={activitiesData?.activities}
       newActivityCount={activitiesData?.new_count}
       myTasks={myTasksData?.tasks}
@@ -212,22 +129,25 @@ function ConnectedTopBar({
   );
 }
 
-/** Stream selector in the top bar — reads action callbacks from StreamActionsContext. */
-function TopBarStreamSelector({
-  sidebarContext,
+/** The stream of the picked project, with the actions the page offers on it. */
+function PickedStream({
+  project,
+  stream,
   onStreamChange,
 }: {
-  sidebarContext: Extract<SidebarContext, { level: "project" }>;
+  project: ProjectInfo;
+  stream: string;
   onStreamChange: (name: string) => void;
 }) {
   const { actions } = useStreamActions();
-  const streams = sidebarContext.project.streams ?? [];
+  const streams = project.streams ?? [];
+  if (streams.length === 0) return null;
 
   return (
     <StreamSelector
       streams={streams}
-      activeStream={streams.find((s: StreamInfo) => s.name === sidebarContext.activeStream) ?? null}
-      defaultStream={sidebarContext.project.default_stream}
+      activeStream={streams.find((s: StreamInfo) => s.name === stream) ?? null}
+      defaultStream={project.default_stream}
       onStreamChange={(s: StreamInfo) => onStreamChange(s.name)}
       onCreateStream={actions.onCreateStream}
       onEditStream={actions.onEditStream}
@@ -240,14 +160,13 @@ function TopBarStreamSelector({
 
 export function WorkspaceLayout() {
   const navigate = useNavigate();
-  const { workspace: workspaceSlug, stream } = useParams({ strict: false });
+  const { workspace: workspaceSlug } = useParams({ strict: false });
+  const { projectId, stream } = useProjectScope();
   const queryClient = useQueryClient();
   const adapter = useApi();
   const platform = usePlatform();
 
-  // Governed changes waiting on a review. The Context sub-nav wears the count so
-  // a workspace says it has something to approve before anyone opens the page it
-  // is waiting on — the summons the founder never got.
+  // The changes waiting on a review, counted on their tab.
   const { data: pendingChangesets } = useQuery({
     ...pendingChangesetsQueryOptions(adapter, workspaceSlug ?? ""),
     enabled: !!workspaceSlug,
@@ -271,26 +190,7 @@ export function WorkspaceLayout() {
     }
   }, [serverMode, activeWorkspace?.id, platform]);
 
-  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
-  const setSidebarCollapsed = useUIStore((s) => s.setSidebarCollapsed);
   const setLastWorkspaceSlug = useUIStore((s) => s.setLastWorkspaceSlug);
-
-  // Stream from URL path param (e.g. /$workspace/p/$pid/s/$stream/...).
-  // Falls back to "main" when on non-project routes (dashboard, settings, etc.).
-  const currentStream = (stream as string | undefined) || "main";
-
-  const handleStreamChange = useCallback(
-    (newStream: string) => {
-      // Replace the stream segment in the current URL.
-      const path = pathname;
-      const streamPattern = /\/s\/[^/]+/;
-      if (streamPattern.test(path)) {
-        const newPath = path.replace(streamPattern, `/s/${encodeURIComponent(newStream)}`);
-        void navigate({ to: newPath as string, replace: true } as Parameters<typeof navigate>[0]);
-      }
-    },
-    [navigate, workspaceSlug],
-  );
 
   const [showCreateWs, setShowCreateWs] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
@@ -298,68 +198,8 @@ export function WorkspaceLayout() {
   // Reactive pathname — triggers re-render on every navigation.
   const { pathname } = useLocation();
 
-  // Derive activeView from current URL for sidebar highlighting.
-  const activeView = viewFromPath(pathname, workspaceSlug ?? "");
-
-  // Map auditlog and recycle bin to settings for sidebar highlighting (they're now sub-items of settings).
-  const effectiveView =
-    activeView === "auditlog" || activeView === "bin" ? ("settings" as const) : activeView;
-
-  // Derive Context hub sub-nav from URL (Profiles · Concepts · Voice · Content
-  // memory · Changes · Activity). Profile-detail, concept-story and
-  // change-detail pages keep their section highlighted; bare /context falls
-  // back to Profiles (the landing section). /context/dashboard is deliberately
-  // absent: it resolves to the Insights view, so it never reaches this branch.
-  const contextSubNav = useMemo(() => {
-    if (activeView !== "context") return undefined;
-    const contextPath = `/${workspaceSlug}/context`;
-    const rest = pathname.slice(contextPath.length).replace(/^\//, "");
-    if (rest.startsWith("explorer")) return "explorer";
-    if (rest.startsWith("concepts")) return "concepts";
-    if (rest.startsWith("voice")) return "voice";
-    if (rest.startsWith("memory")) return "memory";
-    if (rest.startsWith("changes")) return "changes";
-    if (rest.startsWith("activity")) return "activity";
-    return "profiles";
-  }, [activeView, pathname, workspaceSlug]);
-
-  // Derive the insights sub-nav from the URL. Without this the section had no
-  // highlight at all: activeSubNav fell through to settingsSubNav, which
-  // returns undefined for any view that is not settings.
-  const insightsSubNav = activeView === "insights" ? "dashboard" : undefined;
-
-  // Derive settings sub-nav from URL.
-  const settingsSubNav = useMemo(() => {
-    if (activeView === "auditlog") return "auditlog";
-    if (activeView === "bin") return "bin";
-    if (activeView !== "settings") return undefined;
-    const settingsPath = `/${workspaceSlug}/settings`;
-    const rest = pathname.slice(settingsPath.length).replace(/^\//, "");
-    if (rest === "languages") return "languages";
-    if (rest === "members") return "members";
-    if (rest === "roles") return "roles";
-    if (rest === "governance") return "governance";
-    if (rest === "providers") return "providers";
-    if (rest === "tokens") return "tokens";
-    if (rest === "system") return "system";
-    if (rest === "billing") return "billing";
-    return "general";
-  }, [activeView, pathname, workspaceSlug]);
-
-  const handleSubNavChange = useCallback(
-    (id: string) => {
-      const to = subNavTarget(id);
-      // An unknown id is a sidebar item with no destination. Returning rather
-      // than navigating keeps it inert instead of throwing, and
-      // sub-nav-targets.test.ts is what stops one existing in the first place.
-      if (!to) return;
-      void navigate({ to, params: { workspace: workspaceSlug ?? "" } });
-    },
-    [navigate, workspaceSlug],
-  );
-  // -----------------------------------------------------------------------
-  // Sidebar context: determine from URL + query cache
-  // -----------------------------------------------------------------------
+  const { place, tab } = pageFromPath(pathname, workspaceSlug ?? "");
+  const documentName = documentFromPath(pathname, workspaceSlug ?? "");
 
   const ws = activeWorkspace.slug;
 
@@ -369,219 +209,81 @@ export function WorkspaceLayout() {
   // stream/member/brand/term change). Scope to the active project when the URL
   // is on a project route to reduce noise; otherwise stream the whole
   // workspace. Yjs collab WS keeps handling per-cursor presence.
-  const activeProjectParams = useMemo(
-    () => parseProjectParams(pathname, workspaceSlug ?? ""),
-    [pathname, workspaceSlug],
-  );
-  const activeProjectId = activeProjectParams?.projectId;
   // The change-event stream is a raw same-origin EventSource with cookie auth —
   // that only works in the browser. On the desktop the server is reached over
   // Wails with a keychain token, and freshness arrives via the backend-event
   // bridge instead, so pass no slug to keep the stream off (the hook early-
   // returns on an empty slug).
-  useWorkspaceEvents(platform.kind === "web" ? ws : undefined, activeProjectId);
+  useWorkspaceEvents(platform.kind === "web" ? ws : undefined, projectId);
   // Desktop freshness: the Go SSE→Wails-events watcher, invalidating the same
   // caches. No-op on web (the hook gates on kind === "desktop").
-  useDesktopFreshness(ws, activeProjectId);
+  useDesktopFreshness(ws, projectId);
 
-  // A project's Pinned section wears its collection count. The query is the
-  // one the Pinned page and every Pin button read, so a pin moves it.
-  const { data: pinnedCollections } = useQuery({
-    queryKey: pinnedKey(ws, activeProjectId),
-    queryFn: () => adapter.listPinned!(ws, activeProjectId!),
-    enabled: !!ws && !!activeProjectId && !!adapter.listPinned,
-    staleTime: 30_000,
-  });
-
-  // Subscribe to the project query so the breadcrumb and panel title update
-  // when its name loads. Project routes use the same query key, so requests
-  // are deduplicated.
+  // The projects the picker offers. The picked one's own record carries its
+  // streams; until it loads, the list names it.
+  const { data: projects = [] } = useQuery(projectsQueryOptions(adapter, ws));
   const { data: fetchedProject } = useQuery({
-    ...projectQueryOptions(
-      adapter,
-      ws,
-      activeProjectParams?.projectId ?? "",
-      activeProjectParams?.stream,
-    ),
-    enabled: !!activeProjectParams,
+    ...projectQueryOptions(adapter, ws, projectId ?? "", stream),
+    enabled: !!projectId,
   });
+  const project = projectId
+    ? (fetchedProject ?? projects.find((p) => p.id === projectId))
+    : undefined;
 
-  const sidebarContext = useMemo<SidebarContext | undefined>(() => {
-    const projectParams = parseProjectParams(pathname, workspaceSlug ?? "");
-    if (!projectParams) {
-      // Workspace-level: use default flat nav.
-      return { level: "workspace", activeView: effectiveView };
-    }
-
-    // Try to read project from React Query cache (populated by child route loaders)
-    const project =
-      fetchedProject ??
-      cachedProject(queryClient, ws, projectParams.projectId, projectParams.stream);
-
-    if (!project) {
-      // Project data not yet in cache — fall back to workspace nav.
-      // This can happen briefly during navigation; child loader will populate it.
-      return { level: "workspace", activeView: effectiveView as View };
-    }
-
-    // Each section the panel lists opens its route (projectSectionTargets).
-    const openSection = (id: ProjectSectionId) => () => {
+  /** Opens a page of a place, on the picked project. */
+  const openPage = useCallback(
+    (to: Place, page?: string) =>
       void navigate({
-        to: projectSectionTargets[id],
-        params: {
-          workspace: workspaceSlug ?? ws,
-          projectId: project.id,
-          stream: projectParams.stream,
-        },
-      });
-    };
-
-    return {
-      level: "project",
-      project,
-      activeStream: projectParams.stream,
-      activeProjectView: projectParams.section,
-      onOpenOverview: openSection("overview"),
-      onOpenLanguages: openSection("languages"),
-      onOpenRules: openSection("rules"),
-      onOpenSource: openSection("source"),
-      onOpenFile: (itemName: string) => {
-        void navigate({
-          to: "/$workspace/p/$projectId/s/$stream/translate/$",
-          params: {
-            workspace: workspaceSlug ?? ws,
-            projectId: project.id,
-            stream: projectParams.stream,
-            _splat: itemName,
-          },
-        });
-      },
-      onStreamChange: handleStreamChange,
-      onOpenAutomations: openSection("automations"),
-      onOpenRuns: openSection("runs"),
-      onOpenFeed: openSection("feed"),
-      onOpenPinned: openSection("pinned"),
-      onOpenConnectors: openSection("connectors"),
-    };
-  }, [
-    pathname,
-    workspaceSlug,
-    stream,
-    activeView,
-    ws,
-    queryClient,
-    navigate,
-    handleStreamChange,
-    fetchedProject,
-  ]);
-
-  // -----------------------------------------------------------------------
-  // Breadcrumbs
-  // -----------------------------------------------------------------------
+        to: pageTarget(to, page),
+        params: { workspace: ws },
+        search: inProject(projectId, stream),
+      }),
+    [navigate, ws, projectId, stream],
+  );
 
   /**
-   * The trail, derived here because this is where the URL is already parsed.
-   *
-   * Deriving it centrally is what makes it exist on every page at once: a
-   * per-route hook would have covered the routes someone remembered to add it
-   * to, and the pages most in need of it — six segments deep inside a project —
-   * are the ones most easily missed. Routes append only what the URL cannot
-   * say, through useBreadcrumbExtra.
-   *
-   * It also carries the whole burden of going back, now that the rail no longer
-   * offers an arrow: every step above the current page is a link, so two levels
-   * up is one click rather than two guesses.
+   * Picks a project, or all of them, and stays on the page's tab. A page below
+   * the tab (a document, one entry) belongs to the project left, so the pick
+   * opens the tab itself.
    */
-  const breadcrumbs = useMemo<BreadcrumbItem[]>(() => {
-    const wsSlug = workspaceSlug ?? ws;
-    // The trail's destinations are assembled as strings (the project routes are
-    // built from a base plus a section segment), so they are opaque to the
-    // router's route-literal typing and go through unknown.
-    const goto = (to: string, params?: Record<string, string>) => () =>
-      void navigate({ to, params: { workspace: wsSlug, ...params } } as unknown as Parameters<
-        typeof navigate
-      >[0]);
+  const pickProject = useCallback(
+    (id: string | undefined) =>
+      void navigate({
+        to: pageTarget(place ?? "home", tab),
+        params: { workspace: ws },
+        search: inProject(id, projects.find((p) => p.id === id)?.default_stream),
+      }),
+    [navigate, ws, place, tab, projects],
+  );
 
-    const trail: BreadcrumbItem[] = [{ label: activeWorkspace.name, onClick: goto("/$workspace") }];
-
-    const projectParams = parseProjectParams(pathname, wsSlug);
-    if (!projectParams) {
-      // A workspace section: the rail entry names it, and a sub-nav entry names
-      // the page within it. Projects is the workspace's landing view, so it
-      // adds no step of its own — the workspace name already is that page.
-      const section = viewLabel(effectiveView);
-      if (section && effectiveView !== "translate") {
-        trail.push({ label: section, onClick: goto(sectionRoute(effectiveView)) });
+  // A document names its stream in the path, a place in its search.
+  const handleStreamChange = useCallback(
+    (next: string) => {
+      if (documentName) {
+        const to = pathname.replace(/\/s\/[^/]+/, `/s/${encodeURIComponent(next)}`);
+        void navigate({ to, replace: true } as Parameters<typeof navigate>[0]);
+        return;
       }
-      const subId = contextSubNav ?? insightsSubNav ?? settingsSubNav;
-      const subLabel = subId
-        ? subNavConfig()[effectiveView]?.find((i) => i.id === subId)?.label
-        : undefined;
-      if (subLabel) trail.push({ label: subLabel });
-      return trail;
-    }
-
-    const projectRoute = "/$workspace/p/$projectId/s/$stream";
-    const projectRouteParams = {
-      projectId: projectParams.projectId,
-      stream: projectParams.stream,
-    };
-    const project =
-      fetchedProject ??
-      cachedProject(queryClient, ws, projectParams.projectId, projectParams.stream);
-
-    // The two "up one level" steps carry the ids the surfaces' own back buttons
-    // used to, because the trail is what replaced those buttons: the step IS
-    // the way back now, so the hook for it belongs on the step.
-    trail.push({ label: "Projects", onClick: goto("/$workspace"), testId: "back-to-projects" });
-    trail.push({
-      // Before the project's own record lands in the cache the id is the only
-      // name there is — better a stable step that fills in than one that pops
-      // into existence a moment later and shifts everything left.
-      label: project?.name ?? projectParams.projectId,
-      // The project's step opens its landing page, the Overview.
-      onClick: goto(projectSectionTargets.overview, projectRouteParams),
-      testId: "back-to-project",
-    });
-
-    // The stream earns a step only when it is not the project's default: on the
-    // default it says nothing, and the selector in the top bar already shows it.
-    if (project && projectParams.stream !== (project.default_stream || "main")) {
-      trail.push({
-        label: projectParams.stream,
-        onClick: goto(projectRoute, projectRouteParams),
+      void navigate({
+        to: ".",
+        search: (prev: Record<string, unknown>) => ({ ...prev, ...inProject(projectId, next) }),
+        replace: true,
       });
-    }
+    },
+    [navigate, pathname, documentName, projectId],
+  );
 
-    const surface = projectParams.section === "languages" ? undefined : projectParams.section;
-    if (surface) {
-      trail.push({
-        label: PROJECT_SURFACE_LABELS[surface],
-        onClick: goto(`${projectRoute}/${surface}`, projectRouteParams),
-      });
-    }
-
-    // An editor surface names both what it is and which file it is on.
-    if (projectParams.itemName) {
-      const editor = EDITOR_SURFACES.find((s) => pathname.includes(`/${s}/`));
-      if (editor) trail.push({ label: EDITOR_SURFACE_LABELS[editor] ?? editor });
-      trail.push({ label: projectParams.itemName });
-    }
-
-    return trail;
-  }, [
-    pathname,
-    workspaceSlug,
-    ws,
-    activeWorkspace.name,
-    effectiveView,
-    contextSubNav,
-    insightsSubNav,
-    settingsSubNav,
-    queryClient,
-    navigate,
-    fetchedProject,
-  ]);
+  // The trail starts at the page's tab. A document adds its name, and a route
+  // adds what only it can name, through useBreadcrumbExtra.
+  const breadcrumbs = useMemo<BreadcrumbItem[]>(() => {
+    const item = place && placeItem(place);
+    const label = item?.tabs.find((i) => i.id === tab)?.label;
+    if (!item || !label) return [];
+    return [
+      { label, onClick: () => openPage(item.id, tab), testId: "trail-tab" },
+      ...(documentName ? [{ label: documentName }] : []),
+    ];
+  }, [place, tab, documentName, openPage]);
 
   // -----------------------------------------------------------------------
   // Handlers
@@ -635,60 +337,14 @@ export function WorkspaceLayout() {
   // discards them.
   const { request: requestSignOut, dialog: signOutDialog } = useSignOutGuard(handleSignOut);
 
-  const handleViewChange = useCallback(
-    (view: View) => {
-      const wsSlug = workspaceSlug ?? "";
-      switch (view) {
-        case "translate":
-          void navigate({ to: "/$workspace", params: { workspace: wsSlug } });
-          break;
-        case "context":
-          void navigate({
-            to: "/$workspace/context",
-            params: { workspace: wsSlug },
-          });
-          break;
-        case "insights":
-          void navigate({
-            to: "/$workspace/context/dashboard",
-            params: { workspace: wsSlug },
-          });
-          break;
-        case "memory":
-          void navigate({
-            to: "/$workspace/context/memory",
-            params: { workspace: wsSlug },
-          });
-          break;
-        case "auditlog":
-          void navigate({
-            to: "/$workspace/auditlog",
-            params: { workspace: wsSlug },
-          });
-          break;
-        case "bin":
-          void navigate({
-            to: "/$workspace/bin",
-            params: { workspace: wsSlug },
-          });
-          break;
-        case "settings":
-          void navigate({
-            to: "/$workspace/settings",
-            params: { workspace: wsSlug },
-          });
-          break;
-      }
-    },
-    [navigate, workspaceSlug],
-  );
-
   const handleSelectWorkspace = useCallback(
     (selectedWs: Workspace) => {
       setLastWorkspaceSlug(selectedWs.slug);
       void navigate({
         to: "/$workspace",
         params: { workspace: selectedWs.slug },
+        // The picked project belongs to the workspace left.
+        search: allProjects,
       });
     },
     [navigate, setLastWorkspaceSlug],
@@ -702,6 +358,7 @@ export function WorkspaceLayout() {
       void navigate({
         to: "/$workspace",
         params: { workspace: createdWs.slug },
+        search: allProjects,
       });
     },
     [setLastWorkspaceSlug, navigate, queryClient],
@@ -745,16 +402,10 @@ export function WorkspaceLayout() {
     return null;
   }
 
-  // Which routes manage their own scrolling, and therefore want the shell's
-  // scroll container switched off.
-  //
-  // Only the full-height editor surfaces qualify — they lay out fixed panes and
-  // scroll inside them. activeView === "translate" is the whole Projects
-  // *section*, which also covers the dashboard and the project overview: those
-  // are ordinary documents that grow past the viewport, and handing them
-  // overflow-hidden left their lower content unreachable (no scrollbar, no
-  // wheel, nothing) on any window short enough to matter. Match the route.
-  const isSelfScrollingRoute = /\/(translate|review|pre-process)$/.test(pathname);
+  // The full-height pages lay out fixed panes and scroll inside them, so the
+  // shell's scroll container is off for them. Any other page is a document that
+  // grows past the window and needs it.
+  const isSelfScrollingRoute = place === "review" && tab === "translations" && !!projectId;
 
   return (
     <AuthProvider initialUser={user}>
@@ -769,21 +420,24 @@ export function WorkspaceLayout() {
             activeWorkspace={activeWorkspace}
             onSelectWorkspace={handleSelectWorkspace}
             onCreateWorkspace={serverMode === "server" ? () => setShowCreateWs(true) : undefined}
-            activeView={effectiveView}
-            onViewChange={handleViewChange}
-            subNavCounts={{
-              changes: pendingChangesets?.length ?? 0,
-              pinned: pinnedCollections?.length ?? 0,
-            }}
-            user={user}
-            onSignOut={serverMode === "server" ? requestSignOut : undefined}
-            collapsed={sidebarCollapsed}
-            onCollapsedChange={setSidebarCollapsed}
+            place={place}
+            tab={tab}
+            onOpen={openPage}
+            counts={{ "review/changes": pendingChangesets?.length ?? 0 }}
+            projectName={projectId ? (project?.name ?? projectId) : undefined}
             breadcrumbs={breadcrumbs}
-            showThemeToggle={false}
-            sidebarContext={sidebarContext}
-            activeSubNav={contextSubNav ?? insightsSubNav ?? settingsSubNav}
-            onSubNavChange={handleSubNavChange}
+            pickerSlot={
+              <>
+                <ProjectPicker projects={projects} projectId={projectId} onPick={pickProject} />
+                {project && (
+                  <PickedStream
+                    project={project}
+                    stream={stream}
+                    onStreamChange={handleStreamChange}
+                  />
+                )}
+              </>
+            }
             headerSlot={
               <ConnectedTopBar
                 user={user}
@@ -798,30 +452,11 @@ export function WorkspaceLayout() {
                     : undefined
                 }
                 workspaceSlug={ws}
-                onViewAllActivities={() =>
-                  void navigate({
-                    to: "/$workspace/activities",
-                    params: { workspace: ws },
-                  })
-                }
-                onViewAllTasks={() =>
-                  void navigate({
-                    to: "/$workspace/tasks",
-                    params: { workspace: ws },
-                  })
-                }
+                onViewAllActivities={() => openPage("home", "activity")}
+                onViewAllTasks={() => openPage("home", "tasks")}
                 onTaskClick={(task) => {
-                  if (task.project_id) {
-                    const taskStream = task.stream || "main";
-                    void navigate({
-                      to: "/$workspace/p/$projectId/s/$stream/languages",
-                      params: {
-                        workspace: ws,
-                        projectId: task.project_id,
-                        stream: taskStream,
-                      },
-                    });
-                  }
+                  const target = taskTarget(ws, task);
+                  if (target) void navigate(target);
                 }}
                 onCompleteTask={async (taskId) => {
                   await adapter.completeTask(ws, taskId);
@@ -838,21 +473,11 @@ export function WorkspaceLayout() {
                     queryKey: ["taskCounts", ws],
                   });
                 }}
-                leftSlot={
-                  sidebarContext?.level === "project" &&
-                  sidebarContext.project.streams &&
-                  sidebarContext.project.streams.length > 0 ? (
-                    <TopBarStreamSelector
-                      sidebarContext={sidebarContext}
-                      onStreamChange={handleStreamChange}
-                    />
-                  ) : undefined
-                }
               />
             }
             contentClassName={isSelfScrollingRoute ? "overflow-hidden" : "overflow-auto"}
           >
-            <StreamProvider initialStream={currentStream} onStreamChange={handleStreamChange}>
+            <StreamProvider initialStream={stream} onStreamChange={handleStreamChange}>
               <Outlet />
             </StreamProvider>
           </AppShell>

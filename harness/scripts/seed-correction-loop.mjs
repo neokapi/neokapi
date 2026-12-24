@@ -150,7 +150,7 @@ async function main() {
         candidates: Array.isArray(cand) ? cand.map((c) => `${c.term}→${c.replacement} (${c.correction_count})`) : cand,
         // The candidate rules sit under the Context hub's Voice section
         // (routes/index.tsx: context → voice → review/$profileId).
-        review_url: `${BASE}/${wsSlug}/context/voice/review/${profileId}`,
+        review_url: `${BASE}/${wsSlug}/review/voice-rules?profile=${profileId}`,
         token,
       },
       null,

@@ -57,15 +57,14 @@ test.describe("Context explorer", () => {
     projectId = proj.id;
   });
 
-  test("the Context section lists Explorer and opens it", async ({ page }) => {
+  test("Context opens on Explore", async ({ page }) => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}`);
 
     await page.getByTestId("nav-context").click();
-    const entry = page.getByTestId("subnav-explorer");
-    await expect(entry).toBeVisible({ timeout: 10000 });
-    await entry.click();
-
+    await expect(page.getByTestId("tab-explorer")).toHaveAttribute("aria-current", "page", {
+      timeout: 10000,
+    });
     await expect(page).toHaveURL(new RegExp(`/${wsSlug}/context/explorer`), { timeout: 10000 });
     await expect(page.getByTestId("context-explorer")).toBeVisible({ timeout: 10000 });
   });
@@ -93,22 +92,25 @@ test.describe("Context explorer", () => {
     await expect(relates).toContainText("across the workspace");
   });
 
-  test("choosing a project narrows the tuple and the address", async ({ page }) => {
+  test("picking a project moves the point, and all projects moves it back", async ({ page }) => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}/context/explorer`);
 
     const bar = page.getByTestId("scope-filter-bar");
     await expect(bar).toBeVisible({ timeout: 15000 });
-
-    const projectPicker = bar.getByLabel("Project");
-    await expect(projectPicker).toBeVisible({ timeout: 10000 });
-    await projectPicker.click();
-    await page.getByRole("option", { name: "Explorer Test Project" }).click();
+    // The picker over the page is the one control for the project.
+    await expect(bar.getByLabel("Project")).toHaveCount(0);
+    await page.getByTestId("project-picker").click();
+    await page.getByTestId(`pick-project-${projectId}`).click();
 
     // The tuple is the URL, so the point can be linked to.
     await expect(page).toHaveURL(new RegExp(`project=${projectId}`), { timeout: 10000 });
     await expect(page.getByTestId("context-address")).toContainText(projectId);
     await expect(page.getByTestId("context-ladder")).toContainText(projectId);
+
+    await page.getByTestId("project-picker").click();
+    await page.getByTestId("pick-all-projects").click();
+    await expect(page.getByTestId("context-address")).toHaveText("context://", { timeout: 10000 });
   });
 
   test("a point survives a reload", async ({ page }) => {

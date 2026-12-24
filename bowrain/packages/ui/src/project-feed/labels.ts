@@ -27,7 +27,7 @@ export function kindLabel(kind: string): string {
     case "context_change":
       return t("Context", "project feed kind");
     case "change_set":
-      return t("Change set", "project feed kind");
+      return t("Change", "project feed kind");
     case "coverage_milestone":
       return t("Coverage", "project feed kind");
     default:

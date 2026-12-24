@@ -55,7 +55,7 @@ func TestNotifyActionWithoutAUserTellsTheProjectsMembers(t *testing.T) {
 	h.srv.executeNotifyAction(t.Context(), event.AutomationAction{Type: "notify", Name: "Tell the team"}, ev)
 	assert.ElementsMatch(t, []string{"editor", "stripped", "guest"}, h.notes.recipients())
 	assert.Equal(t, "Tell the team", h.notes.sent[0].Title)
-	assert.Equal(t, "/"+srcWSSlug+"/p/"+srcProject+"/s/main", h.notes.sent[0].LinkURL)
+	assert.Equal(t, "/"+srcWSSlug+"/content?project="+srcProject, h.notes.sent[0].LinkURL)
 
 	h.notes.sent = nil
 	h.srv.executeNotifyAction(t.Context(), event.AutomationAction{

@@ -7,8 +7,6 @@
     "bowrain/packages/ui/src/components/ActivityTaskIndicators.tsx | dyn-label-splice | a.summary": 1,
     "bowrain/packages/ui/src/components/ActivityTaskIndicators.tsx | dyn-label-splice | t.title": 1,
     "bowrain/packages/ui/src/components/ApiTokenManager.tsx | dyn-label-splice | a.label": 1,
-    "bowrain/packages/ui/src/components/AppShell.tsx | dyn-label-splice | item.label": 1,
-    "bowrain/packages/ui/src/components/AppSidebar.tsx | dyn-label-splice | item.label": 2,
     "bowrain/packages/ui/src/components/AuditLogView.tsx | dyn-label-splice | group.label": 1,
     "bowrain/packages/ui/src/components/BreadcrumbBar.tsx | dyn-label-splice | item.label": 2,
     "bowrain/packages/ui/src/components/ConnectorsPanel.tsx | dyn-label-splice | f.label": 1,

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useNavigate, useRouteContext, useSearch } from "@tanstack/react-router";
-import { ExplorerSection } from "@neokapi/ui";
+import { ContextOnboarding, ExplorerSection } from "@neokapi/ui";
 import type { ExplorerPlace } from "@neokapi/ui";
 import type { NavItem, PeriodLink, ScopeTuple } from "@neokapi/context-explorer";
+import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
+import { inProject } from "../project-scope";
 
 /**
  * The point a link carries, mirrored in the URL so a reader can share where
@@ -36,12 +38,15 @@ export interface ExplorerSearch {
 
 export function ExplorerRoute() {
   const navigate = useNavigate();
-  const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
+  const platform = usePlatform();
+  const { activeWorkspace, contextScanAvailable } = useRouteContext({
+    strict: false,
+  }) as WorkspaceRouteContext;
   const search = useSearch({ strict: false }) as ExplorerSearch;
 
   useEffect(() => {
     if (activeWorkspace) {
-      document.title = `Explorer · Context · ${activeWorkspace.name} · Bowrain`;
+      document.title = `Explore · Context · ${activeWorkspace.name} · Bowrain`;
     }
   }, [activeWorkspace]);
 
@@ -136,12 +141,9 @@ export function ExplorerRoute() {
   const onSendBack = useCallback(
     (_decision: NavItem, projectId: string) => {
       void navigate({
-        to: "/$workspace/p/$projectId/s/$stream/review",
-        params: {
-          workspace: activeWorkspace?.slug ?? "",
-          projectId,
-          stream: search.stream || "main",
-        },
+        to: "/$workspace/review",
+        params: { workspace: activeWorkspace?.slug ?? "" },
+        search: inProject(projectId, search.stream),
       });
     },
     [navigate, activeWorkspace?.slug, search.stream],
@@ -153,13 +155,10 @@ export function ExplorerRoute() {
     (projectId: string, period: PeriodLink) => {
       const at = Object.entries(period.coordinates).map(([a, v]) => `${a}:${v}`);
       void navigate({
-        to: "/$workspace/p/$projectId/s/$stream/feed",
-        params: {
-          workspace: activeWorkspace?.slug ?? "",
-          projectId,
-          stream: search.stream || "main",
-        },
+        to: "/$workspace/activity",
+        params: { workspace: activeWorkspace?.slug ?? "" },
         search: {
+          ...inProject(projectId, search.stream),
           since: period.since,
           until: period.until,
           at: at.length ? at : undefined,
@@ -177,6 +176,27 @@ export function ExplorerRoute() {
       onPlaceChange={onPlaceChange}
       onSendBack={onSendBack}
       onOpenFeed={onOpenFeed}
+      onboarding={
+        <ContextOnboarding
+          workspaceName={activeWorkspace?.name}
+          serverUrl={platform.kind === "web" ? window.location.origin : undefined}
+          onScanVoice={
+            contextScanAvailable
+              ? () =>
+                  void navigate({
+                    to: "/$workspace/context/scan",
+                    params: { workspace: activeWorkspace?.slug ?? "" },
+                  })
+              : undefined
+          }
+        />
+      }
+      onOpenPinned={() =>
+        void navigate({
+          to: "/$workspace/context/explorer/pinned",
+          params: { workspace: activeWorkspace?.slug ?? "" },
+        })
+      }
     />
   );
 }

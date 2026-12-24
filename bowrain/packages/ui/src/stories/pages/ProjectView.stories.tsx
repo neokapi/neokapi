@@ -24,12 +24,9 @@ type Story = StoryObj<typeof ProjectView>;
 export const Default: Story = {
   args: {
     project: sampleProject,
-    onBack: fn(),
     onOpenFile: fn(),
     onUploadFiles: fn(),
     onRemoveFile: fn(),
-    onOpenMemory: fn(),
-    onOpenTerms: fn(),
     onEditProject: fn(),
     onArchiveProject: fn(),
     onManageMembers: fn(),
@@ -55,12 +52,9 @@ export const PublicProject: Story = {
 export const WithServerMode: Story = {
   args: {
     project: sampleProject,
-    onBack: fn(),
     onOpenFile: fn(),
     onUploadFiles: fn(),
     onRemoveFile: fn(),
-    onOpenMemory: fn(),
-    onOpenTerms: fn(),
     serverMode: { serverURL: "https://bowrain.example.com", workspaceSlug: "demo" },
     onCreateCollection: fn(),
     onEditCollection: fn(),
@@ -76,7 +70,6 @@ export const EmptyProject: Story = {
       items: [],
       collections: sampleProject.collections?.map((c) => ({ ...c, item_count: 0 })),
     },
-    onBack: fn(),
     onOpenFile: fn(),
     onUploadFiles: fn(),
     onRemoveFile: fn(),
@@ -91,7 +84,6 @@ export const SingleCollection: Story = {
       ...sampleProject,
       collections: sampleProject.collections?.slice(0, 1),
     },
-    onBack: fn(),
     onOpenFile: fn(),
     onUploadFiles: fn(),
     onRemoveFile: fn(),

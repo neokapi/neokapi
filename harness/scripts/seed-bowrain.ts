@@ -894,7 +894,9 @@ function openCheckout(tokens: { alice: string; bob: string }): Checkout {
             KAPI_AGENT_SESSION: SCREENS_IDENTITY.session,
           }
         : { ...base, ...signedIn, KAPI_ACTOR: "person" };
-    const r = await run(KAPI_BIN, [...args, "-p", dir], { cwd: dir, env, timeoutMs: 180_000 });
+    // `init` makes the project in the working directory and takes no -p.
+    const at = args[0] === "init" ? [] : ["-p", dir];
+    const r = await run(KAPI_BIN, [...args, ...at], { cwd: dir, env, timeoutMs: 180_000 });
     if (r.code !== 0) {
       throw new Error(`kapi ${args.join(" ")} exited ${r.code}: ${r.combined.trim().slice(-600)}`);
     }

@@ -11,7 +11,7 @@
 // The same components run in Kapi Desktop against one project on disk; the
 // only difference is which dimensions the mount pins. Here it pins the
 // workspace and nothing else.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ContextExplorer,
@@ -38,7 +38,7 @@ import type {
 } from "@neokapi/context-explorer";
 import { Button, EmptyState, ToggleGroup, ToggleGroupItem } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
-import { Activity, Focus, Map as MapIcon } from "lucide-react";
+import { Activity, Focus, Map as MapIcon, Pin } from "lucide-react";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
 import { ContextHub } from "../context-hub/shell/ContextHub";
@@ -49,6 +49,8 @@ import { createRestContextSource, withProjectNavigation } from "./restContextSou
 
 /** The workspace is where the reader already is; everything below it moves. */
 const PINNED: Dimension[] = ["workspace"];
+/** What the picker over the page moves. */
+const PICKED: Dimension[] = ["project", "stream"];
 
 /** Which of the explorer's views is showing. */
 export type ExplorerView = "map" | "focus" | "impact";
@@ -89,6 +91,10 @@ export interface ExplorerSectionProps {
   onSendBack?: (decision: NavItem, projectId: string) => void;
   /** Open the project's feed for a period of the time lens. */
   onOpenFeed?: (projectId: string, period: PeriodLink) => void;
+  /** Open the pinned collections. */
+  onOpenPinned?: () => void;
+  /** What a workspace with no project shows instead: the ways to fill it. */
+  onboarding?: ReactNode;
   /** Injected in tests and stories; production reads the workspace API. */
   source?: ContextDataSource;
 }
@@ -101,6 +107,8 @@ export function ExplorerSection({
   focusActions,
   onSendBack,
   onOpenFeed,
+  onOpenPinned,
+  onboarding,
   source,
 }: ExplorerSectionProps) {
   const api = useApi();
@@ -153,28 +161,36 @@ export function ExplorerSection({
       period: next.period,
     });
 
-  const viewSwitch = (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
-      value={place.view}
-      onValueChange={(v: string) => v && go({ view: v as ExplorerView, ...kept })}
-      aria-label={t("View")}
-    >
-      <ToggleGroupItem value="map" className="gap-1.5 text-xs">
-        <MapIcon className="size-3.5" aria-hidden />
-        {t("Map")}
-      </ToggleGroupItem>
-      <ToggleGroupItem value="focus" className="gap-1.5 text-xs">
-        <Focus className="size-3.5" aria-hidden />
-        {t("Focus")}
-      </ToggleGroupItem>
-      <ToggleGroupItem value="impact" className="gap-1.5 text-xs">
-        <Activity className="size-3.5" aria-hidden />
-        {t("Impact")}
-      </ToggleGroupItem>
-    </ToggleGroup>
+  const headerActions = (
+    <>
+      {onOpenPinned && (
+        <Button variant="outline" size="sm" onClick={onOpenPinned} data-testid="open-pinned">
+          <Pin className="size-3.5" aria-hidden />
+          {t("Pinned")}
+        </Button>
+      )}
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        value={place.view}
+        onValueChange={(v: string) => v && go({ view: v as ExplorerView, ...kept })}
+        aria-label={t("View")}
+      >
+        <ToggleGroupItem value="map" className="gap-1.5 text-xs">
+          <MapIcon className="size-3.5" aria-hidden />
+          {t("Map")}
+        </ToggleGroupItem>
+        <ToggleGroupItem value="focus" className="gap-1.5 text-xs">
+          <Focus className="size-3.5" aria-hidden />
+          {t("Focus")}
+        </ToggleGroupItem>
+        <ToggleGroupItem value="impact" className="gap-1.5 text-xs">
+          <Activity className="size-3.5" aria-hidden />
+          {t("Impact")}
+        </ToggleGroupItem>
+      </ToggleGroup>
+    </>
   );
 
   // Every page offers its link; a term's page also offers to preview a change
@@ -205,16 +221,24 @@ export function ExplorerSection({
     </>
   );
 
+  if (onboarding && projects.data?.length === 0) {
+    return (
+      <ContextHub title={t("Explore")} width="wide">
+        {onboarding}
+      </ContextHub>
+    );
+  }
+
   if (place.view === "impact") {
     return (
-      <ContextHub title={t("Impact preview")} actions={viewSwitch} width="wide">
+      <ContextHub title={t("Impact preview")} actions={headerActions} width="wide">
         {client.impact ? (
           <ImpactPreview
             key={place.term}
             source={client}
             initial={{ term: place.term }}
             applyNote={t(
-              "Applying a change arrives when the server owns governance changes. Until then a person applies it through a change set.",
+              "Applying a change arrives when the server owns governance changes. Until then a person applies it through a change in Review.",
             )}
           />
         ) : (
@@ -230,7 +254,7 @@ export function ExplorerSection({
 
   if (place.view === "focus") {
     return (
-      <ContextHub title={t("Explorer")} actions={viewSwitch} width="full">
+      <ContextHub title={t("Explore")} actions={headerActions} width="full">
         {client.neighbours ? (
           <FocusPage
             source={client}
@@ -278,7 +302,7 @@ export function ExplorerSection({
   }
 
   return (
-    <ContextHub title={t("Explorer")} actions={viewSwitch} width="wide">
+    <ContextHub title={t("Explore")} actions={headerActions} width="wide">
       <div className="flex flex-col gap-8">
         {client.map && (
           <ExploreMap
@@ -295,7 +319,13 @@ export function ExplorerSection({
             }
           />
         )}
-        <ScopeProvider source={client} pinned={PINNED} scope={at} onScopeChange={onScopeChange}>
+        <ScopeProvider
+          source={client}
+          pinned={PINNED}
+          outside={PICKED}
+          scope={at}
+          onScopeChange={onScopeChange}
+        >
           <ContextExplorer />
         </ScopeProvider>
       </div>
