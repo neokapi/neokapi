@@ -255,9 +255,7 @@ func (s *Server) summonOnJobFailure(ctx context.Context, ev platev.Event) {
 			SourceEventID: groupKey,
 			ActorID:       "system",
 			// High, and meant literally: work stopped and will not resume on
-			// its own. Quiet hours suppress everything below this, and a
-			// failure that waited until morning to be shown is a failure
-			// discovered by its consequences.
+			// its own.
 			Priority: "high",
 		})
 		if err != nil {

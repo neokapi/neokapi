@@ -16,6 +16,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/notified"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -340,13 +341,13 @@ func TestSourceProposal_SettledByAWriteOfItsWording(t *testing.T) {
 
 	name, ok := h.s.memberName(t.Context(), h.ownerID, map[string]string{})
 	require.True(t, ok)
-	require.Eventually(t, func() bool { return len(notes.recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
-	assert.Equal(t, []string{h.finder}, notes.recipients())
-	assert.Equal(t, name+" wrote the wording you suggested", notes.sent[0].Title)
-	assert.Equal(t, "It is in ui.json now.", notes.sent[0].Body)
-	assert.Contains(t, notes.sent[0].LinkURL, "/p/"+h.projID+"/s/main/at/ui.json?block="+h.blockID)
+	require.Eventually(t, func() bool { return len(notes.Recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
+	assert.Equal(t, []string{h.finder}, notes.Recipients())
+	assert.Equal(t, name+" wrote the wording you suggested", notes.All()[0].Title)
+	assert.Equal(t, "It is in ui.json now.", notes.All()[0].Body)
+	assert.Contains(t, notes.All()[0].LinkURL, "/p/"+h.projID+"/s/main/at/ui.json?block="+h.blockID)
 	h.s.tellProposers(h.ownerID, settled[0].ID, got)
-	assert.Len(t, notes.recipients(), 1, "an event delivered again tells nobody twice")
+	assert.Len(t, notes.Recipients(), 1, "an event delivered again tells nobody twice")
 
 	// Somebody who still has it on their screen reads who wrote it.
 	c, answer := spCtx(h.wsID, h.projID, same.ID, platauth.PermEditSource|platauth.PermViewContent, h.ownerID, `{"decision":"approve"}`)
@@ -355,15 +356,14 @@ func TestSourceProposal_SettledByAWriteOfItsWording(t *testing.T) {
 	assert.Contains(t, answer.Body.String(), name+" has already written this wording")
 }
 
-// notifies gives the harness a notification store, and records what is sent.
-func (h *approvalHarness) notifies(t *testing.T) *recordingNotifier {
+// notifies gives the harness a notification store, and reads who was told.
+func (h *approvalHarness) notifies(t *testing.T) *notified.Reader {
 	t.Helper()
 	pg, ok := h.s.ContentStore.(*bstore.PostgresStore)
 	require.True(t, ok)
-	notes := &recordingNotifier{}
-	h.s.NotificationDispatcher = event.NewNotificationDispatcher(h.s.EventBus, bstore.NewNotificationStore(pg.SQLDB()), nil, notes, h.s.resolveNotificationTargets)
+	h.s.NotificationDispatcher = event.NewNotificationDispatcher(h.s.EventBus, bstore.NewNotificationStore(pg.SQLDB()), nil, h.s.resolveNotificationTargets)
 	t.Cleanup(h.s.NotificationDispatcher.Close)
-	return notes
+	return notified.In(t, pg.SQLDB())
 }
 
 // Another wording leaves a proposal to a person, who reads the text as it is
@@ -399,11 +399,11 @@ func TestSourceProposal_TheProposerIsToldTheAnswer(t *testing.T) {
 		h.s.tellProposers(h.ownerID, "", p)
 	}
 
-	require.Equal(t, []string{h.finder, h.finder}, notes.recipients())
-	assert.Equal(t, "Your suggested change was rejected", notes.sent[0].Title)
-	assert.Equal(t, name+" rejected your change to ui.json. We say hello.", notes.sent[0].Body)
-	assert.Equal(t, "Your suggested change was approved", notes.sent[1].Title)
-	assert.Equal(t, h.ownerID, notes.sent[1].ActorID)
+	require.Equal(t, []string{h.finder, h.finder}, notes.Recipients())
+	assert.Equal(t, "Your suggested change was rejected", notes.All()[0].Title)
+	assert.Equal(t, name+" rejected your change to ui.json. We say hello.", notes.All()[0].Body)
+	assert.Equal(t, "Your suggested change was approved", notes.All()[1].Title)
+	assert.Equal(t, h.ownerID, notes.All()[1].ActorID)
 }
 
 // Approving a proposal settles the others that ask for the same wording. The
@@ -482,7 +482,7 @@ func TestSourceProposal_AnApprovalThatIsNotWrittenLeavesItOpen(t *testing.T) {
 			assert.Equal(t, "Hello", h.stored(t).Block.SourceText())
 			assert.NotEqual(t, model.SourceStatusEstablished, sourceStatusOf(h.stored(t).Block))
 			assert.Empty(t, kept())
-			assert.Empty(t, notes.recipients())
+			assert.Empty(t, notes.Recipients())
 
 			_, err = db.ExecContext(t.Context(), `DROP TRIGGER server_stopped ON blocks`)
 			require.NoError(t, err)

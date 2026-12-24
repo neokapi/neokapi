@@ -276,6 +276,11 @@ func (s *AuthService) GenerateToken(user *platauth.User, expiry time.Duration) (
 	return platauth.GenerateToken(user, s.jwtSecret, expiry)
 }
 
+// GenerateSessionToken creates a JWT of the sign-in sessionID for user.
+func (s *AuthService) GenerateSessionToken(user *platauth.User, sessionID string, expiry time.Duration) (string, error) {
+	return platauth.GenerateSessionToken(user, sessionID, s.jwtSecret, expiry)
+}
+
 // GenerateExchangedToken creates a JWT that acts as the API token t for user.
 func (s *AuthService) GenerateExchangedToken(user *platauth.User, t *platauth.APIToken, expiry time.Duration) (string, error) {
 	return platauth.GenerateExchangedToken(user, t, s.jwtSecret, expiry)

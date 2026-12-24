@@ -402,15 +402,6 @@ confirms a push for a few seconds before it may start a run, and a large push
 applies for longer, so settlement reads what the push wrote rather than the
 blocks the push is about to change or remove.
 
-A run's event stream sends a comment frame every 15 seconds while a stage works
-in silence, which is well inside the 60 seconds any connection may sit idle
-between a client and this server. The comment contains no id and no data, so it
-moves no resume point and no client renders it. A client whose connection drops
-resumes from the last event id it received, through the `Last-Event-ID` header
-or `?after=<seq>`, and the server replays the persisted events past that point.
-A run executes on the server: it continues, and its events are recorded,
-whether or not anyone is watching the stream.
-
 A push applies under a write lock on its project stream, and so does removing a
 file from the editor. The server's block writes on that stream, write-backs
 among them, share the lock with one another. A block write waits for an
@@ -435,6 +426,36 @@ settled by somebody else, as long as they may still read the content.
 The same routes exist under `/api/v1/projects/:id/sync/:ref/...` for a project
 that has not yet been claimed into a workspace, authenticated by its claim token.
 See [`kapi push`](/connect/push-and-pull#what-a-push-sends) for the protocol as a client sees it.
+
+### Event streams {#event-streams}
+
+A workspace's changes, an automation run and a server run are server-sent event
+streams, and presence is a WebSocket. While a connection is open, the server
+judges its caller again every 30 seconds: the sign-in or the token still stands,
+and the caller may still view the project or the workspace. When the answer is
+no, the connection ends:
+
+| Connection | How it ends | What the client does |
+| --- | --- | --- |
+| An event stream | a last frame with `event: closed` and no data | does not open it again |
+| A WebSocket | close code `4403` | does not open it again |
+
+A client opens every other connection it loses again, after a pause that grows
+with each attempt. After a `401` it renews its token once. Every other `4xx`
+answer to an event stream is final, except `408` and `429`.
+
+A database that doesn't answer takes nobody's access away. The connection stays
+open and ends only after four failed checks in a row, with close code `4503` on a
+WebSocket.
+
+A run's event stream sends a comment frame every 15 seconds while a stage works
+in silence, which is well inside the 60 seconds any connection may sit idle
+between a client and this server. The comment contains no id and no data, so it
+moves no resume point and no client renders it. A client whose connection drops
+resumes from the last event id it received, through the `Last-Event-ID` header
+or `?after=<seq>`, and the server replays the persisted events past that point.
+A run executes on the server: it continues, and its events are recorded,
+whether or not anyone is watching the stream.
 
 ### Connectors {#connectors}
 
@@ -612,7 +633,8 @@ Two RPCs use server-side streaming:
   sends.
 
 A stream ends with `UNAUTHENTICATED` when the token it was opened with expires.
-Open it again with a new token to continue.
+Open it again with a new token to continue. `Subscribe` also ends that way within
+30 seconds of a sign-out or of the deletion of its API token.
 
 Block content is not sent through this service. It moves over the canonical
 `neokapi.content.v1` sync wire (`core/proto/sync/v1/sync.proto`), which

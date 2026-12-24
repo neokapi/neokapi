@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { followEvents } from "@neokapi/bowrain-client";
+import { useApi } from "../context/ApiContext";
 import type { AutomationRun, AutomationStep } from "../types/api";
 
 /**
@@ -33,13 +35,12 @@ const idle: AutomationRunLive = { run: null, steps: null, done: false, connected
  * Follow one automation run over its server-sent event stream
  * (GET /api/v1/:ws/:projectId/automations/runs/:runId/events).
  *
- * The stream is a same-origin EventSource authenticated by the session
- * cookie. Every frame replaces the run and its steps, so a reconnect needs
- * no replay: the opening snapshot of the new connection is the current
- * state. A hard-closed connection reconnects with exponential backoff until
- * the server sends `done`, which it does once a snapshot finds the run
- * settled. Pass `enabled: false` where the stream cannot be opened (the
- * desktop app reaches the server without a cookie session).
+ * Every frame replaces the run and its steps, so a reconnect needs no replay:
+ * the opening snapshot of the new connection is the current state. The stream
+ * is followed with the session cookie until the server sends `done`, which it
+ * does once a snapshot finds the run settled, or refuses it (followEvents).
+ * Pass `enabled: false` where the stream cannot be opened (the desktop app
+ * reaches the server without a cookie session).
  */
 export function useAutomationRunEvents(
   workspaceSlug: string | undefined,
@@ -47,39 +48,33 @@ export function useAutomationRunEvents(
   runId: string | null | undefined,
   enabled = true,
 ): AutomationRunLive {
+  const api = useApi();
   const [live, setLive] = useState<AutomationRunLive>(idle);
 
   useEffect(() => {
-    // Every branch that opens no stream resets to idle, including the SSR /
-    // non-browser guard, so a consumer never sees a stale run.
+    // Every branch that opens no stream resets to idle, so a consumer never sees
+    // a stale run.
     setLive(idle);
     if (!enabled || !workspaceSlug || !projectId || !runId) return;
-    if (typeof EventSource === "undefined") return;
 
-    let es: EventSource | null = null;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let closed = false;
-    let backoff = 1000;
-    const maxBackoff = 30_000;
-
-    const url = `/api/v1/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(
-      projectId,
-    )}/automations/runs/${encodeURIComponent(runId)}/events`;
-
-    const connect = () => {
-      if (closed) return;
-      const source = new EventSource(url, { withCredentials: true });
-      es = source;
-
-      source.onopen = () => {
-        backoff = 1000;
-        setLive((prev) => ({ ...prev, connected: true }));
-      };
-
-      source.addEventListener("message", (e: MessageEvent) => {
+    const close = followEvents({
+      url: `/api/v1/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(
+        projectId,
+      )}/automations/runs/${encodeURIComponent(runId)}/events`,
+      refresh: async () => (await api.refreshSession?.()) ?? false,
+      onOpen: () => setLive((prev) => ({ ...prev, connected: true })),
+      onLost: () => setLive((prev) => ({ ...prev, connected: false })),
+      onRefused: () => setLive((prev) => ({ ...prev, connected: false })),
+      onEvent: ({ event, data }) => {
+        if (event === "done") {
+          close();
+          setLive((prev) => ({ ...prev, done: true, connected: false }));
+          return;
+        }
+        if (event !== "message") return;
         let frame: AutomationRunFrame;
         try {
-          frame = JSON.parse(e.data) as AutomationRunFrame;
+          frame = JSON.parse(data) as AutomationRunFrame;
         } catch {
           return; // a malformed frame is dropped; the next snapshot carries the state
         }
@@ -90,44 +85,10 @@ export function useAutomationRunEvents(
           steps: Array.isArray(frame.steps) ? frame.steps : [],
           connected: true,
         }));
-      });
-
-      source.addEventListener("done", () => {
-        closed = true;
-        source.close();
-        es = null;
-        setLive((prev) => ({ ...prev, done: true, connected: false }));
-      });
-
-      source.onerror = () => {
-        // The server closes the stream after `done`; that surfaces here as an
-        // error that must not reconnect.
-        if (closed) {
-          source.close();
-          es = null;
-          return;
-        }
-        // A transient blip leaves readyState === CONNECTING and EventSource
-        // reconnects itself (onopen fires again). Only a hard CLOSED needs a
-        // manual backoff reconnect.
-        if (source.readyState === EventSource.CLOSED) {
-          source.close();
-          es = null;
-          setLive((prev) => ({ ...prev, connected: false }));
-          reconnectTimer = setTimeout(connect, backoff);
-          backoff = Math.min(backoff * 2, maxBackoff);
-        }
-      };
-    };
-
-    connect();
-
-    return () => {
-      closed = true;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      es?.close();
-    };
-  }, [enabled, workspaceSlug, projectId, runId]);
+      },
+    });
+    return close;
+  }, [enabled, workspaceSlug, projectId, runId, api]);
 
   return live;
 }

@@ -2,40 +2,24 @@ package event
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/notified"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-type mockSender struct {
-	mu            sync.Mutex
-	notifications []*bstore.Notification
-}
-
-func (m *mockSender) NotifyUser(userID string, n *bstore.Notification) {
-	m.mu.Lock()
-	m.notifications = append(m.notifications, n)
-	m.mu.Unlock()
-}
-
-func (m *mockSender) count() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.notifications)
-}
-
-func newTestNotifStore(t *testing.T) *bstore.NotificationStore {
+// newTestNotifStore returns an empty store and the reader of who it told.
+func newTestNotifStore(t *testing.T) (*bstore.NotificationStore, *notified.Reader) {
 	t.Helper()
 	db := pgtest.NewTestDB(t)
 	_, err := bstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
-	return bstore.NewNotificationStore(db.DB)
+	return bstore.NewNotificationStore(db.DB), notified.In(t, db.DB)
 }
 
 // TestNotificationDispatcher_FansOutToProjectMembers: a mapped event becomes
@@ -49,14 +33,13 @@ func TestNotificationDispatcher_FansOutToProjectMembers(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, told := newTestNotifStore(t)
 
 	targetFn := func(ctx context.Context, projectID, excludeActorID string) ([]string, error) {
 		return []string{"user-1", "user-2"}, nil
 	}
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, targetFn)
+	d := NewNotificationDispatcher(bus, notifStore, nil, targetFn)
 	defer d.Close()
 
 	bus.Publish(platev.Event{
@@ -67,7 +50,7 @@ func TestNotificationDispatcher_FansOutToProjectMembers(t *testing.T) {
 	})
 
 	require.Eventually(t, func() bool {
-		return sender.count() == 2
+		return told.Count() == 2
 	}, 2*time.Second, 10*time.Millisecond)
 
 	// Verify persisted.
@@ -81,8 +64,7 @@ func TestNotificationDispatcher_ExcludesActor(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, told := newTestNotifStore(t)
 
 	targetFn := func(ctx context.Context, projectID, excludeActorID string) ([]string, error) {
 		// Simulate excluding the actor.
@@ -96,7 +78,7 @@ func TestNotificationDispatcher_ExcludesActor(t *testing.T) {
 		return result, nil
 	}
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, targetFn)
+	d := NewNotificationDispatcher(bus, notifStore, nil, targetFn)
 	defer d.Close()
 
 	bus.Publish(platev.Event{
@@ -107,7 +89,7 @@ func TestNotificationDispatcher_ExcludesActor(t *testing.T) {
 	})
 
 	require.Eventually(t, func() bool {
-		return sender.count() == 2 // user-2, user-3 (not user-1)
+		return told.Count() == 2 // user-2, user-3 (not user-1)
 	}, 2*time.Second, 10*time.Millisecond)
 }
 
@@ -115,14 +97,13 @@ func TestNotificationDispatcher_SkipsUnmappedEvents(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, told := newTestNotifStore(t)
 
 	targetFn := func(ctx context.Context, projectID, excludeActorID string) ([]string, error) {
 		return []string{"user-1"}, nil
 	}
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, targetFn)
+	d := NewNotificationDispatcher(bus, notifStore, nil, targetFn)
 	defer d.Close()
 
 	bus.Publish(platev.Event{
@@ -134,7 +115,7 @@ func TestNotificationDispatcher_SkipsUnmappedEvents(t *testing.T) {
 	// Unmapped events should not produce notifications. Give bus time to deliver.
 	time.Sleep(50 * time.Millisecond)
 
-	assert.Equal(t, 0, sender.count())
+	assert.Equal(t, 0, told.Count())
 }
 
 func TestNotificationDispatcher_PreferencesOptOut(t *testing.T) {
@@ -145,9 +126,8 @@ func TestNotificationDispatcher_PreferencesOptOut(t *testing.T) {
 	_, err := bstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
 
-	notifStore := bstore.NewNotificationStore(db.DB)
+	notifStore, told := bstore.NewNotificationStore(db.DB), notified.In(t, db.DB)
 	prefStore := bstore.NewPreferenceStore(db.DB)
-	sender := &mockSender{}
 
 	ctx := t.Context()
 
@@ -163,7 +143,7 @@ func TestNotificationDispatcher_PreferencesOptOut(t *testing.T) {
 		return []string{"user-1", "user-2"}, nil
 	}
 
-	d := NewNotificationDispatcher(bus, notifStore, prefStore, sender, targetFn)
+	d := NewNotificationDispatcher(bus, notifStore, prefStore, targetFn)
 	defer d.Close()
 
 	bus.Publish(platev.Event{
@@ -173,7 +153,7 @@ func TestNotificationDispatcher_PreferencesOptOut(t *testing.T) {
 	})
 
 	require.Eventually(t, func() bool {
-		return sender.count() == 1 // Only user-2 should be notified (user-1 opted out).
+		return told.Count() == 1 // Only user-2 should be notified (user-1 opted out).
 	}, 2*time.Second, 10*time.Millisecond)
 }
 
@@ -181,10 +161,9 @@ func TestNotificationDispatcher_DispatchTaskNotification(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, told := newTestNotifStore(t)
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, nil)
+	d := NewNotificationDispatcher(bus, notifStore, nil, nil)
 	defer d.Close()
 
 	task := &bstore.Task{
@@ -199,7 +178,7 @@ func TestNotificationDispatcher_DispatchTaskNotification(t *testing.T) {
 	ctx := t.Context()
 	d.DispatchTaskNotification(ctx, task, bstore.NotificationTaskAssigned, "Task assigned", "You have a new task")
 
-	assert.Equal(t, 1, sender.count())
+	assert.Equal(t, 1, told.Count())
 
 	notifs, err := notifStore.List(ctx, "user-2", 10, false)
 	require.NoError(t, err)
@@ -225,14 +204,13 @@ func TestNotificationDispatcher_NewEventMappings(t *testing.T) {
 			bus := NewChannelEventBus()
 			defer bus.Close()
 
-			notifStore := newTestNotifStore(t)
-			sender := &mockSender{}
+			notifStore, told := newTestNotifStore(t)
 
 			targetFn := func(ctx context.Context, projectID, excludeActorID string) ([]string, error) {
 				return []string{"user-1"}, nil
 			}
 
-			d := NewNotificationDispatcher(bus, notifStore, nil, sender, targetFn)
+			d := NewNotificationDispatcher(bus, notifStore, nil, targetFn)
 			defer d.Close()
 
 			bus.Publish(platev.Event{
@@ -242,7 +220,7 @@ func TestNotificationDispatcher_NewEventMappings(t *testing.T) {
 			})
 
 			require.Eventually(t, func() bool {
-				return sender.count() == 1
+				return told.Count() == 1
 			}, 2*time.Second, 10*time.Millisecond)
 
 			notifs, err := notifStore.List(t.Context(), "user-1", 10, false)
@@ -258,16 +236,15 @@ func TestNotificationDispatcher_DispatchMention(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, told := newTestNotifStore(t)
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, nil)
+	d := NewNotificationDispatcher(bus, notifStore, nil, nil)
 	defer d.Close()
 
 	ctx := t.Context()
 	d.DispatchMention(ctx, "user-2", "user-1", "Alice", "Hey @user-2 check this", "proj-1", "/editor/block/123")
 
-	assert.Equal(t, 1, sender.count())
+	assert.Equal(t, 1, told.Count())
 
 	notifs, err := notifStore.List(ctx, "user-2", 10, false)
 	require.NoError(t, err)
@@ -281,26 +258,24 @@ func TestNotificationDispatcher_DispatchMentionSkipsSelf(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, told := newTestNotifStore(t)
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, nil)
+	d := NewNotificationDispatcher(bus, notifStore, nil, nil)
 	defer d.Close()
 
 	// Should not create notification when mentioning yourself.
 	d.DispatchMention(t.Context(), "user-1", "user-1", "Alice", "note to @user-1", "proj-1", "")
 
-	assert.Equal(t, 0, sender.count())
+	assert.Equal(t, 0, told.Count())
 }
 
 func TestNotificationDispatcher_DispatchDeadlineApproaching(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, told := newTestNotifStore(t)
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, nil)
+	d := NewNotificationDispatcher(bus, notifStore, nil, nil)
 	defer d.Close()
 
 	task := &bstore.Task{
@@ -312,7 +287,7 @@ func TestNotificationDispatcher_DispatchDeadlineApproaching(t *testing.T) {
 
 	d.DispatchDeadlineApproaching(t.Context(), task)
 
-	assert.Equal(t, 1, sender.count())
+	assert.Equal(t, 1, told.Count())
 
 	notifs, err := notifStore.List(t.Context(), "user-2", 10, false)
 	require.NoError(t, err)
@@ -329,14 +304,13 @@ func TestNotificationDispatcher_AutoMuteOnGatePass(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, _ := newTestNotifStore(t)
 
 	targetFn := func(ctx context.Context, projectID, excludeActorID string) ([]string, error) {
 		return []string{"user-1"}, nil
 	}
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, targetFn)
+	d := NewNotificationDispatcher(bus, notifStore, nil, targetFn)
 	defer d.Close()
 
 	ctx := t.Context()
@@ -371,10 +345,9 @@ func TestNotificationDispatcher_TaskNotificationSkipsNoAssignee(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, told := newTestNotifStore(t)
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, nil)
+	d := NewNotificationDispatcher(bus, notifStore, nil, nil)
 	defer d.Close()
 
 	task := &bstore.Task{
@@ -386,5 +359,5 @@ func TestNotificationDispatcher_TaskNotificationSkipsNoAssignee(t *testing.T) {
 
 	d.DispatchTaskNotification(t.Context(), task, bstore.NotificationTaskAssigned, "Task assigned", "Body")
 
-	assert.Equal(t, 0, sender.count())
+	assert.Equal(t, 0, told.Count())
 }

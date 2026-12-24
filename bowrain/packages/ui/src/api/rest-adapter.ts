@@ -425,10 +425,8 @@ export class RestApiAdapter implements ApiAdapter {
 
   /**
    * Attempt a session refresh through the same deduplicated path the 401
-   * handling in fetchJSON uses, without carrying a request. Exposed for
-   * consumers that cannot observe HTTP status codes (the workspace SSE
-   * EventSource reconnect path), so they can restore the cookie/token session
-   * before reconnecting instead of 401-looping forever.
+   * handling in fetchJSON uses, without carrying a request. An event stream
+   * that was refused with a 401 calls it before it is opened again.
    */
   async refreshSession(): Promise<boolean> {
     if (!this.refreshPromise) {
@@ -441,28 +439,28 @@ export class RestApiAdapter implements ApiAdapter {
 
   /**
    * Refresh the access token using the saved token or HttpOnly refresh cookie.
+   * False means that the server refused, so the session is over. A server that
+   * does not answer, or fails, has said nothing about the session: this rejects,
+   * and the request that needed the token fails with the same error.
    * Cookie mode sends an empty body. Derive headers from headers() so the
    * state-changing cookie request includes the required CSRF token.
    */
   private async tryRefresh(): Promise<boolean> {
-    try {
-      const resp = await this.fetchImpl(`${this.baseUrl}/api/v1/auth/refresh`, {
-        method: "POST",
-        headers: this.headers(),
-        credentials: "same-origin",
-        body: JSON.stringify(this.refreshToken ? { refresh_token: this.refreshToken } : {}),
-      });
-      if (!resp.ok) return false;
-      const data = await resp.json();
-      if (data.access_token) {
-        this.token = data.access_token;
-        this.refreshToken = data.refresh_token;
-        this.onTokenRefresh?.(data.access_token, data.refresh_token);
-      }
-      return true;
-    } catch {
-      return false;
+    const resp = await this.fetchImpl(`${this.baseUrl}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: this.headers(),
+      credentials: "same-origin",
+      body: JSON.stringify(this.refreshToken ? { refresh_token: this.refreshToken } : {}),
+    });
+    if (resp.status >= 500 || resp.status === 429) throw httpError(resp, await resp.text());
+    if (!resp.ok) return false;
+    const data = await resp.json();
+    if (data.access_token) {
+      this.token = data.access_token;
+      this.refreshToken = data.refresh_token;
+      this.onTokenRefresh?.(data.access_token, data.refresh_token);
     }
+    return true;
   }
 
   private async fetchJSON<T>(path: string, init?: RequestInit): Promise<T> {

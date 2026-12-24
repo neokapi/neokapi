@@ -186,7 +186,7 @@ export function RunsRoute() {
 
   // As a live run reaches its terminal event, refresh the list so its row
   // shows the settled state/timestamps.
-  // The run stream is a cookie-authenticated same-origin EventSource (web only);
+  // The run stream is a same-origin request with the session cookie (web only);
   // the desktop reaches the server over Wails, so keep it off there and let the
   // list settle via the terminal-state invalidation below.
   const { model, connecting } = useConvergenceRunEvents(

@@ -90,8 +90,11 @@ A template is assembled from individual permissions grouped by area:
   projects, tasks, activity, jobs, connectors, matches from the content memory
   and the number of terms. A change to the terms that waits for review is listed
   for those who may view every project it concerns, and only they are asked to
-  review it. The live updates of an open page hold the same projects, and follow
-  a change to your access within 30 seconds.
+  review it. The live updates of an open page hold the same projects. They follow
+  a change to your access within 30 seconds, and end within 30 seconds of a
+  sign-out. The content memory belongs to the workspace as a whole: a run that
+  drafts a project can reuse a translation from any project of the workspace,
+  including one you may not view.
 - **Knowledge**: manage terms (`manage_terms`), content memory
   (`manage_memory`), voice profiles (`manage_voice`), and assets.
 - **Operations**: run flows, manage files, manage streams, manage connectors,

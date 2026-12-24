@@ -5,7 +5,7 @@ import { createEventInvalidator } from "./useWorkspaceEvents";
 
 /**
  * Desktop content-freshness. The web shell keeps views fresh with a same-origin
- * SSE EventSource (`useWorkspaceEvents`); the desktop webview can't authenticate
+ * event stream (`useWorkspaceEvents`); the desktop webview can't authenticate
  * that stream (keychain-Bearer over Wails), so the Go backend runs the watcher
  * and re-emits changes as Wails events. This subscribes through the platform
  * seam (`watchProject`) and invalidates the exact same React Query caches via
