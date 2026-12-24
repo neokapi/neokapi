@@ -783,7 +783,7 @@ export interface ApprovePassingResult {
 export type SourceProposalKind = "text-fix" | "mark-dnt" | "approve";
 
 /** Lifecycle of a back-to-source proposal. */
-export type SourceProposalStatus = "open" | "approved" | "rejected" | "lapsed";
+export type SourceProposalStatus = "open" | "approved" | "rejected" | "lapsed" | "settled";
 
 /**
  * A reviewer's proposed change to a block's SOURCE text (back-to-source review,

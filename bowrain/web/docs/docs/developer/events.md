@@ -92,6 +92,7 @@ webhook delivery live in `bowrain/event`.
 | `source.approval.proposed`   | A push contains source approvals the pusher may not make, and they are sent to a reviewer. A push sends one event per 200 approvals, listing them in `proposals` with their number in `proposal_count`; a one-approval event also names it in `proposal_id` |
 | `source.approval.accepted` / `source.approval.declined` | A reviewer accepts or declines a proposed source approval |
 | `source.approval.lapsed`     | The source of a proposed approval changes before anyone decides it. A write that lapses many sends one event per 200, listed in `proposals` like `source.approval.proposed` |
+| `source.proposal.settled`    | A write gives a text the wording that an open proposal asked for. The proposal is closed, and the actor is who wrote it. The data is that of `source.approval.lapsed` |
 | `content.changed`            | A change set is committed to a stream: who sent it, from which surface, and the correlation id of its history rows |
 | `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that controls who may edit it |
 | `context.recorded`           | A push, an answer or a voice edit changes a project's context: one event per write. `counts` holds the number of items by kind and operation, where `propose` is an operation that waits for a decision. An approval lists the user ids of the members who proposed the change in `proposed_by` |

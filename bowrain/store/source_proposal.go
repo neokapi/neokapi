@@ -46,6 +46,9 @@ const (
 	// SourceProposalLapsed closes an approval whose source changed before
 	// anybody decided it: it approves a revision the block no longer holds.
 	SourceProposalLapsed SourceProposalStatus = "lapsed"
+	// SourceProposalSettled closes a text fix whose wording somebody wrote
+	// before anybody decided it. DecidedBy is who wrote it.
+	SourceProposalSettled SourceProposalStatus = "settled"
 )
 
 // ProposedSourceChange is a reviewer's proposal to change a block's source. It is

@@ -223,20 +223,26 @@ func (s *Server) recordSourceApprovalLapses() {
 		return
 	}
 	s.EventBus.SubscribeGroup("source-approval-lapse-tasks", func(ev platev.Event) error {
-		if ev.Type != platev.EventSourceApprovalLapsed || s.SourceProposalStore == nil {
+		if s.SourceProposalStore == nil {
 			return nil
 		}
-		s.closeLapsedProposalTasks(ev)
+		switch ev.Type {
+		case platev.EventSourceApprovalLapsed:
+			s.closeProposalTasks(ev, "system")
+		case platev.EventSourceProposalSettled:
+			s.tellProposers(ev.Actor, ev.ID, s.closeProposalTasks(ev, ev.Actor)...)
+		}
 		return nil
 	})
 }
 
-// closeLapsedProposalTasks closes the task of every proposal a lapsed event
-// names. A write that lapses many proposals names them in one event
-// (platev.SourceApprovals).
-func (s *Server) closeLapsedProposalTasks(ev platev.Event) {
+// closeProposalTasks closes, as by, the task of every proposal an event of a
+// write names, and returns the proposals. A write that closes many names them in
+// one event (platev.SourceApprovals).
+func (s *Server) closeProposalTasks(ev platev.Event, by string) []*bstore.ProposedSourceChange {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	var closed []*bstore.ProposedSourceChange
 	byProject := map[[2]string]map[string]bool{}
 	for _, ref := range platev.SourceApprovals(ev) {
 		p, err := s.SourceProposalStore.Get(ctx, ref.ProposalID)
@@ -248,10 +254,12 @@ func (s *Server) closeLapsedProposalTasks(ev platev.Event) {
 			byProject[k] = map[string]bool{}
 		}
 		byProject[k][p.ID] = true
+		closed = append(closed, p)
 	}
 	for k, ids := range byProject {
-		s.completeSourceProposalTasksOf(ctx, k[0], k[1], ids, "system")
+		s.completeSourceProposalTasksOf(ctx, k[0], k[1], ids, by)
 	}
+	return closed
 }
 
 // subscribeSourceApprovalProposals opens the summons for each proposal a push

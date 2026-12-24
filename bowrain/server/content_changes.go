@@ -125,7 +125,7 @@ func (sc *streamChange) recorder() changes.Recorder {
 // wrote, and an approval continues the review loop.
 func (sc *streamChange) apply(ctx context.Context, set change.Set, actor change.Actor) (*change.Result, error) {
 	ctx, _ = changes.WithChange(ctx, set.Note)
-	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{})
+	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{Writer: sc.sender.userID})
 	res, err := sc.service().Apply(sc.s.boundStreamWait(ctx), set, actor)
 	if err != nil {
 		return nil, err
@@ -142,7 +142,7 @@ func (sc *streamChange) apply(ctx context.Context, set change.Set, actor change.
 // out.
 func (sc *streamChange) applyEach(ctx context.Context, set change.Set, actor change.Actor) (*change.Result, []change.Op, []changes.Refusal, error) {
 	ctx, _ = changes.WithChange(ctx, set.Note)
-	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{})
+	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{Writer: sc.sender.userID})
 	res, ops, refused, err := changes.ApplyEach(sc.s.boundStreamWait(ctx), sc.service(), set, actor)
 	if err != nil {
 		return nil, nil, refused, err
@@ -404,6 +404,19 @@ func (s *Server) trackContentChange(userID, projectID string, set change.Set, re
 	}
 }
 
+// mayOpenContent reports whether a member may read the content of proj now, for
+// a notification that links to it.
+func (s *Server) mayOpenContent(ctx context.Context, proj *store.Project, userID string) bool {
+	if s.AuthStore == nil {
+		return false
+	}
+	var role platauth.Role
+	if m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, userID); err == nil && m != nil {
+		role = m.Role
+	}
+	return s.projectPermissionsFor(ctx, proj, userID, role).Has(platauth.PermViewContent)
+}
+
 // notifyNoteMentions tells each person a note the change set added mentions
 // (@ada@example.com) that they were mentioned, and links the note's block. The
 // notification quotes the note, so it goes only to people who may see the
@@ -435,11 +448,7 @@ func (s *Server) notifyNoteMentions(c *echo.Context, proj *store.Project, stream
 			if err != nil || user == nil {
 				continue
 			}
-			var role platauth.Role
-			if m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, user.ID); err == nil && m != nil {
-				role = m.Role
-			}
-			if !s.projectPermissionsFor(ctx, proj, user.ID, role).Has(platauth.PermViewContent) {
+			if !s.mayOpenContent(ctx, proj, user.ID) {
 				continue
 			}
 			s.NotificationDispatcher.DispatchMention(ctx, user.ID, actorID, actorName, note.Text, proj.ID, link)

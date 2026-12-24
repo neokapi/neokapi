@@ -60,7 +60,8 @@ type SourceApprovalFiler interface {
 }
 
 // LapsedSourceApproval is an open proposal a write of another source revision
-// lapsed.
+// closed. It lapsed the approval of the revision before, or, when Settled, it
+// gave the text the new wording the proposal asked for.
 type LapsedSourceApproval struct {
 	ID        string
 	ProjectID string
@@ -73,14 +74,19 @@ type LapsedSourceApproval struct {
 	Revision string
 	Current  string
 	Proposer string
+	Settled  bool
 }
 
 // SourceApprovalLapses collects the proposals the writes of one operation
-// lapsed, so the caller can record them once the operation has committed.
+// closed, so the caller can record them once the operation has committed.
 // The store adds to it from inside a block write's transaction; a write that
 // rolls back leaves entries the caller must discard, which it does by
 // reporting nothing when the operation fails.
 type SourceApprovalLapses struct {
+	// Writer is who the operation writes for, whom a settled proposal names.
+	// Empty takes the actor of the write's change context.
+	Writer string
+
 	mu   sync.Mutex
 	list []LapsedSourceApproval
 }

@@ -336,23 +336,42 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 		return err
 	}
 	if proposal.Status != bstore.SourceProposalOpen {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: "proposal already " + string(proposal.Status)})
+		return s.answerProposalDecided(c, proposal)
 	}
 
 	decider, _ := c.Get("user_id").(string)
 
+	status := bstore.SourceProposalApproved
 	if req.Decision == "reject" {
-		if _, err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalRejected, decider, req.Reason); err != nil {
+		status = bstore.SourceProposalRejected
+	}
+	// The decision claims the proposal before anything is written, so a second
+	// one, or a write of the same wording, that races it finds it decided. A
+	// refused apply gives the claim back.
+	claimed, err := s.SourceProposalStore.Resolve(ctx, proposalID, status, decider, req.Reason)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if !claimed {
+		if proposal, err = s.SourceProposalStore.Get(ctx, proposalID); err != nil {
 			return serverErr(c, err)
 		}
+		return s.answerProposalDecided(c, proposal)
+	}
+	proposal.Status, proposal.DecisionReason = status, req.Reason
+	if status == bstore.SourceProposalRejected {
 		s.completeSourceProposalTasks(context.WithoutCancel(ctx), proposal, decider)
+		s.tellProposers(decider, "", proposal)
 		return c.JSON(http.StatusOK, map[string]any{"ok": true, "status": "rejected"})
 	}
 
-	// Approve: apply the source change (which re-drafts every locale) then record
-	// the decision.
+	// Approve: apply the source change, which re-drafts every locale.
 	runStarted, err := s.applySourceProposal(c, proposal)
 	if err != nil {
+		if _, rerr := s.SourceProposalStore.Release(context.WithoutCancel(ctx), proposalID, decider); rerr != nil {
+			slog.ErrorContext(ctx, "source-proposal: could not reopen a proposal whose approval was refused",
+				"project", pid, "proposal", proposalID, "error", rerr)
+		}
 		if changed, ok := asBlockChanged(err); ok {
 			return s.answerBlockChanged(c, pid, changed, proposal.FoundInLocale)
 		}
@@ -364,14 +383,25 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 		}
 		return serverErr(c, fmt.Errorf("apply source change: %w", err))
 	}
-	if _, err := s.SourceProposalStore.Resolve(ctx, proposalID, bstore.SourceProposalApproved, decider, req.Reason); err != nil {
-		return serverErr(c, err)
-	}
 	s.completeSourceProposalTasks(context.WithoutCancel(ctx), proposal, decider)
+	s.tellProposers(decider, "", proposal)
 
 	return c.JSON(http.StatusOK, map[string]any{
 		"ok": true, "status": "approved", "applied": true, "run_started": runStarted,
 	})
+}
+
+// answerProposalDecided answers a decision on a proposal that holds one, and
+// names who wrote the wording of a settled one.
+func (s *Server) answerProposalDecided(c *echo.Context, p *bstore.ProposedSourceChange) error {
+	msg := "proposal already " + string(p.Status)
+	if p.Status == bstore.SourceProposalSettled {
+		msg = "the text already has this wording"
+		if name, ok := s.memberName(c.Request().Context(), p.DecidedBy, map[string]string{}); ok {
+			msg = name + " has already written this wording"
+		}
+	}
+	return c.JSON(http.StatusConflict, ErrorResponse{Error: msg})
 }
 
 // applySourceProposal writes the approved source change to the block and queues

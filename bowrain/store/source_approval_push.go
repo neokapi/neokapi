@@ -194,3 +194,70 @@ func lapseSourceApprovalsPg(ctx context.Context, tx Runner, projectID, stream, b
 	}
 	return rows.Err()
 }
+
+// openTextFix is an open proposal of a new wording for a block.
+type openTextFix struct {
+	platstore.LapsedSourceApproval
+	proposed string
+}
+
+// openTextFixesPg reads the open text fixes of some blocks of a stream, by block.
+func openTextFixesPg(ctx context.Context, tx Runner, projectID, stream string, blockIDs []string) (map[string][]openTextFix, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT id, item_name, finder_user, proposed_source, block_id FROM proposed_source_changes
+		 WHERE project_id = $1 AND stream = $2 AND kind = 'text-fix' AND status = 'open' AND block_id = ANY($3)`,
+		projectID, stream, blockIDs)
+	if err != nil {
+		return nil, fmt.Errorf("read the proposed wordings: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]openTextFix{}
+	for rows.Next() {
+		f := openTextFix{ProjectID: projectID, Stream: stream, Settled: true}
+		if err := rows.Scan(&f.ID, &f.ItemName, &f.Proposer, &f.proposed, &f.BlockID); err != nil {
+			return nil, err
+		}
+		out[f.BlockID] = append(out[f.BlockID], f)
+	}
+	return out, rows.Err()
+}
+
+// settleTextFixesPg settles the text fixes of a block that a write carried out:
+// source is exactly the wording one asked for, inline codes with it
+// (model.RunsEditText, the form HandleProposeChanges stores). Whoever wrote it,
+// and in however many steps, nothing in the proposal is left to decide. It runs
+// inside the block write's transaction and reports to the collector
+// lapseSourceApprovalsPg reports to.
+func settleTextFixesPg(ctx context.Context, tx Runner, fixes []openTextFix, source []model.Run, sourceRevision string) error {
+	if len(fixes) == 0 {
+		return nil
+	}
+	lapses := platstore.SourceApprovalLapsesFrom(ctx)
+	writer := ChangeContextFromContext(ctx).Actor
+	if lapses != nil && lapses.Writer != "" {
+		writer = lapses.Writer
+	}
+	if writer == "" {
+		writer = "system"
+	}
+	written := model.RunsEditText(source)
+	for _, f := range fixes {
+		if f.proposed != written {
+			continue
+		}
+		res, err := tx.ExecContext(ctx,
+			`UPDATE proposed_source_changes
+			 SET status = 'settled', decided_by = $2, decision_reason = 'the text was given this wording',
+				decided_at = $3, updated_at = $3
+			 WHERE id = $1 AND status = 'open'`,
+			f.ID, writer, time.Now().UTC())
+		if err != nil {
+			return fmt.Errorf("settle the proposed wording %s: %w", f.ID, err)
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			f.Current = sourceRevision
+			lapses.Add(f.LapsedSourceApproval)
+		}
+	}
+	return nil
+}
