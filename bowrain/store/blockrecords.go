@@ -11,7 +11,8 @@ import (
 
 var _ platstore.BlockRecordsReader = (*PostgresStore)(nil)
 
-// DecisionsOn implements platstore.BlockRecordsReader.
+// DecisionsOn implements platstore.BlockRecordsReader. The decisions of a
+// retired item stay in the ledger and are left out here.
 func (s *PostgresStore) DecisionsOn(ctx context.Context, projectID, stream, itemName string, units, variants []string) ([]venue.UnitDecision, error) {
 	if len(units) == 0 || len(variants) == 0 {
 		return nil, nil
@@ -20,14 +21,16 @@ func (s *PostgresStore) DecisionsOn(ctx context.Context, projectID, stream, item
 	return queryUnitDecisions(ctx, s.db, projectID, stream,
 		`SELECT `+unitDecisionColumns+`
 		 FROM unit_decisions
-		 WHERE project_id=$1 AND stream=$2 AND item_name=$3 AND unit = ANY($4) AND variant = ANY($5)
+		 WHERE project_id=$1 AND stream=$2 AND unit = ANY($4) AND variant = ANY($5)
+		   AND item_id = (SELECT id FROM items WHERE project_id=$1 AND stream=$2 AND name=$3 AND `+itemIsLive+`)
 		 ORDER BY unit, variant`,
 		projectID, stream, itemName, units, variants)
 }
 
-// LatestContentChanges implements platstore.BlockRecordsReader. It reads the
-// newest row of each block through the index on (project, stream, block,
-// locale), so a block with a long history costs one row.
+// LatestContentChanges implements platstore.BlockRecordsReader. It looks each
+// block up through the index on (project, stream, block, locale), so it costs
+// the changes of the blocks it names in one language. A retired item's blocks
+// keep their history under a stream value of its own, which this never reads.
 func (s *PostgresStore) LatestContentChanges(ctx context.Context, projectID, stream string, blockIDs []string, variant string) (map[string]platstore.BlockHistoryEntry, error) {
 	out := make(map[string]platstore.BlockHistoryEntry, len(blockIDs))
 	if len(blockIDs) == 0 {
@@ -39,10 +42,10 @@ func (s *PostgresStore) LatestContentChanges(ctx context.Context, projectID, str
 		 CROSS JOIN LATERAL (
 		   SELECT id, change_type, origin, author, actor_role, edit_reason, correlation_id, basis, basis_from, created_at
 		   FROM block_history
-		   WHERE project_id = $2 AND stream = ANY($3) AND block_id = b.id AND locale = $4
+		   WHERE project_id = $2 AND stream = $3 AND block_id = b.id AND locale = $4
 		     AND change_type IN `+contentHistoryTypes+`
 		   ORDER BY id DESC LIMIT 1) h`,
-		blockIDs, projectID, historyStreams(stream), variant)
+		blockIDs, projectID, storeutil.DefaultStream(stream), variant)
 	if err != nil {
 		return nil, fmt.Errorf("query latest content changes: %w", err)
 	}
