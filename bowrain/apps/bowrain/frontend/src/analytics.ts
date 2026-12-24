@@ -53,11 +53,11 @@ function doNotTrack(): boolean {
   return value === "1" || value === "yes";
 }
 
-// A property posthog-js fills in from the webview's address: the page, the one
-// before it, the first of the visit and the first ever. They are dropped from
-// every event, because the address's hash route contains workspace slugs and
-// project ids.
-const HOLDS_AN_ADDRESS = /(url|pathname|host|referrer|referring_domain)$/;
+// A property posthog-js fills in from the webview: its title, and the addresses
+// of the page, the one before it, the first of the visit and the first ever.
+// They are dropped from every event, because a title names a document and the
+// address's hash route contains workspace slugs and project ids.
+const TELLS_WHERE = /^title$|(url|pathname|host|referrer|referring_domain)$/;
 
 let initialized = false;
 
@@ -102,7 +102,7 @@ export function initAnalytics(): void {
     capture_exceptions: false,
     sanitize_properties: (properties) => {
       for (const key of Object.keys(properties)) {
-        if (HOLDS_AN_ADDRESS.test(key)) delete properties[key];
+        if (TELLS_WHERE.test(key)) delete properties[key];
       }
       return properties;
     },

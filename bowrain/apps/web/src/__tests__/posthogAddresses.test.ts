@@ -35,6 +35,7 @@ describe("the addresses in analytics", () => {
     document.body.innerHTML = `<main><a id="join" href="/join/${SECRET}?q=${SEARCH}">Join</a></main>`;
     document.querySelector("#join")!.addEventListener("click", (e) => e.preventDefault());
 
+    document.title = `${FILE} · Bowrain`;
     const { identifyUser, captureEvent } = await import("../posthog");
     identifyUser("user-1", { email: "a@example.test" });
     captureEvent("$pageview", { path_pattern: "/claim/$token" });

@@ -71,12 +71,16 @@ const TOLD_OF_A_REQUEST = [
 
 /**
  * Cuts every address the library sends to its page (`pagesOnly`): in an event
- * and in the properties of a person it sets, and in a session's recording. The
+ * and in the properties of a person it sets, and in a session's recording. An
+ * event leaves out the title of the page, which names a file or a project. The
  * page itself is recorded as it is, except for the addresses of its links.
  */
 function pagesOnlyConfig(recording: unknown): Record<string, unknown> {
   return {
-    before_send: (event: unknown) => changeTexts(event, pagesOnly, ["$snapshot_data"]),
+    before_send: (event: unknown) =>
+      changeTexts(event, (text, name) => (name === "title" ? undefined : pagesOnly(text)), [
+        "$snapshot_data",
+      ]),
     // The request for a person's feature flags holds the first address and the
     // referrer, and never passes before_send. No Bowrain app reads a flag.
     advanced_disable_feature_flags: true,

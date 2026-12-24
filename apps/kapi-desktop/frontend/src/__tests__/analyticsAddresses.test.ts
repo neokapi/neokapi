@@ -22,7 +22,7 @@ afterAll(() => {
   vi.unstubAllEnvs();
 });
 
-it("sends no address, of this page or of one before it", async () => {
+it("sends no title and no address, of this page or of one before it", async () => {
   vi.stubEnv("VITE_POSTHOG_KEY", "phc_test");
   vi.stubEnv("VITE_POSTHOG_HOST", "https://ph.test");
   vi.stubGlobal("fetch", async (_url: unknown, init?: RequestInit) => {
@@ -34,6 +34,7 @@ it("sends no address, of this page or of one before it", async () => {
     value: "https://app.test/merger/start",
   });
   window.history.replaceState(null, "", "/merger/one#/merger/p/one");
+  document.title = "merger.md · Bowrain";
 
   const { initAnalytics, captureEvent } = await import("../analytics");
   await initAnalytics();
