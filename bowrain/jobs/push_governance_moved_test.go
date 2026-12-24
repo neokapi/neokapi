@@ -384,6 +384,25 @@ func TestAReadThatFailsFailsThePush(t *testing.T) {
 	}
 }
 
+// A push that approves a translation is an error while the separation-of-duties
+// policy cannot be read, as it is while the authorship cannot. A push that
+// approves nothing asks nothing of the policy.
+func TestAPolicyThatCannotBeReadFailsAPushThatApproves(t *testing.T) {
+	p := newMovedProject(t)
+	deps := *p.deps
+	unread := errors.New("connection reset")
+	deps.ReviewAuthority = pushAuthority{review: map[string]bool{"fr": true}, modeUnread: unread}
+	judge := func(status model.TargetStatus) error {
+		staged := []stagedGroup{{ItemName: "new.json", Blocks: []*model.Block{hello("Salut", status)}}}
+		g := preparePushGovernor(t.Context(), &deps, movedPID, "", "en", "u-pusher", &PushReviewReach{}, staged, nil)
+		return deps.ContentStore.(store.PushApplyStore).ApplyPush(t.Context(), func(tx store.PushApplier) error {
+			return g.judge(t.Context(), tx, movedPID, "main", staged, nil, nil)
+		})
+	}
+	require.ErrorIs(t, judge(model.TargetStatusEstablished), unread)
+	require.NoError(t, judge(model.TargetStatusTranslated))
+}
+
 // The recorded author of a translation answers for the wording they wrote and
 // for no other. A push that changes a colleague's wording and approves it is
 // approving the pusher's own work, whether or not it says who wrote it.

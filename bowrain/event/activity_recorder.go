@@ -13,6 +13,7 @@ import (
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/partjoin"
@@ -293,10 +294,10 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.Type = bstore.ActivityWorkTriedAgain
 		a.EntityType = "stream"
 		a.EntityID = ev.Data["stream"]
-		a.Summary = "sent " + ev.Data["reopened_count"] + " file(s) that needed a person back to drafting"
+		a.Summary = "sent " + pluralCount(atoiOr(ev.Data["reopened_count"], 0), "file") + " that needed a person back to drafting"
 		if l := ev.Data["locale"]; l != "" {
 			a.Locales = []string{l}
-			a.Summary += " in " + l
+			a.Summary += " in " + LanguageName(l)
 		}
 	case platev.EventWorkRechecked:
 		a.Type = bstore.ActivityWorkRechecked
@@ -305,16 +306,17 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.Summary = "asked for the translations to be checked again"
 		if l := ev.Data["locale"]; l != "" {
 			a.Locales = []string{l}
-			a.Summary += " in " + l
+			a.Summary = "asked for the " + LanguageName(l) + " translations to be checked again"
 		}
 	case platev.EventWorkOlderPromptDecided:
 		a.Type = bstore.ActivityWorkOlderPromptDecided
 		a.EntityType = "project"
 		a.EntityID = ev.ProjectID
+		older := pluralCount(atoiOr(ev.Data["count"], 0), "AI translation") + " made with an older prompt"
 		if ev.Data["decision"] == "retranslate" {
-			a.Summary = "asked to translate again the " + ev.Data["count"] + " AI translation(s) made with an older prompt"
+			a.Summary = "asked for " + older + " to be translated again"
 		} else {
-			a.Summary = "kept the " + ev.Data["count"] + " AI translation(s) made with an older prompt"
+			a.Summary = "kept " + older
 		}
 
 	// Flows
@@ -339,12 +341,12 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.Type = bstore.ActivityGatePassed
 		a.EntityType = "gate"
 		a.EntityID = qualityGateEntity(ev.Data)
-		a.Summary = qualityGateSummary(ev.Data, "passed")
+		a.Summary = qualityGateSummary(ev.Data, true)
 	case platev.EventQualityGateFail:
 		a.Type = bstore.ActivityGateFailed
 		a.EntityType = "gate"
 		a.EntityID = qualityGateEntity(ev.Data)
-		a.Summary = qualityGateSummary(ev.Data, "failed")
+		a.Summary = qualityGateSummary(ev.Data, false)
 
 	// Voice
 	case platev.EventVoiceDrift:
@@ -399,7 +401,7 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.Kind = bstore.FeedKindReviewSummary
 		a.Stream = ev.Data["stream"]
 		a.Locales = []string{locale}
-		a.Summary = "reviewed translations in " + locale
+		a.Summary = "reviewed translations in " + LanguageName(locale)
 		// The row stands for many decisions; no one decision's data is its
 		// own.
 		a.Data = map[string]string{"locale": locale}
@@ -479,13 +481,13 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.EntityType = "changeset"
 		a.EntityID = ev.Data["changeset_id"]
 		a.Stream = ev.Data["stream"]
-		a.Summary = pilotSummary("started piloting a change", ev.Data)
+		a.Summary = pilotSummary("started trying a change", ev.Data)
 	case knowledge.EventPilotStopped:
 		a.Type = bstore.ActivityPilotStopped
 		a.EntityType = "changeset"
 		a.EntityID = ev.Data["changeset_id"]
 		a.Stream = ev.Data["stream"]
-		a.Summary = pilotSummary("stopped piloting a change", ev.Data)
+		a.Summary = pilotSummary("stopped trying a change", ev.Data)
 
 	// Concepts, evidence, and discussion: the ordinary (ungoverned) edits to
 	// the graph, which are most of what a steward's day looks like.
@@ -539,9 +541,9 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 	// Convergence: one entry per stream per quiet period, capped at an hour
 	// (#4398), answering "did the loop run, and what came of it". Mapped for
 	// every outcome, because a failed or parked one is the entry worth
-	// scanning for; the summary carries the last run's outcome word. A
-	// summary of no run (a delivery owed from an earlier period) files
-	// nothing.
+	// scanning for; the summary says what the runs drafted or why the last one
+	// stopped. A summary of no run (a delivery owed from an earlier period)
+	// files nothing.
 	case platev.EventConvergenceActivitySummarized:
 		if atoiOr(ev.Data["views"], 0) == 0 {
 			return nil
@@ -653,37 +655,39 @@ func recipeChangeSummary(counts map[string]int) string {
 	return strings.Join(parts, " · ")
 }
 
-// pilotSummary names where a pilot runs when the event says, because "started
-// piloting a change" alone leaves the reader asking the obvious next question.
+// pilotSummary names the stream a change is tried on, when the event does. The
+// event names the project by its id, which a reader cannot use.
 func pilotSummary(verb string, data map[string]string) string {
-	project, stream := data["project_id"], data["stream"]
-	switch {
-	case project != "" && stream != "":
-		return verb + " on " + project + " · " + stream
-	case project != "":
-		return verb + " on " + project
-	default:
-		return verb
+	if stream := data["stream"]; stream != "" {
+		return verb + " on " + stream
 	}
+	return verb
 }
 
-// flowFailedSummary is the line the activity feed shows for a failed job.
-//
-// A bare "flow failed" is accurate and useless: the feed's whole job is to let
-// someone scan it and know whether to look closer. The event carries the kind,
-// what was being worked on, and the recorded reason, so the summary says all
-// three.
+// flowFailedSummary is the feed line for a failed job: what could not be
+// finished, by the job's kind, and the recorded reason. Only a translation
+// job's item is a file's name; the other kinds carry a marker there.
 func flowFailedSummary(data map[string]string) string {
-	kind := data["job_kind"]
-	if kind == "" {
-		kind = "background"
-	}
-	s := kind + " job failed"
-	if item := data["item"]; item != "" {
-		s += ": " + item
-		if locale := data["target_locale"]; locale != "" {
-			s += " → " + locale
+	var s string
+	switch data["job_kind"] {
+	case "sync":
+		s = "could not finish a push"
+	case "ingest":
+		s = "could not read a repository"
+	case "project-check":
+		s = "could not finish the checks of a project"
+	case "model-sweep":
+		s = "could not finish a model evaluation"
+	case "translation":
+		s = "could not finish a translation"
+		if item := data["item"]; item != "" {
+			s = "could not translate " + item
+			if locale := data["target_locale"]; locale != "" {
+				s += " into " + LanguageName(locale)
+			}
 		}
+	default:
+		s = "could not finish a background job"
 	}
 	if reason := data["error"]; reason != "" {
 		s += ": " + reason
@@ -759,38 +763,66 @@ func groupThousands(n int) string {
 }
 
 // convergenceRunSummary is the feed line for a stream's convergence in one
-// quiet period.
-//
-// It says what the runs did, not merely that they ended: the last run's
-// outcome word (converged | parked | failed | canceled), the machine-readable
-// stall reason when one parked it, how many runs the period held when more
-// than one, and the period's magnitude. It never enumerates the locales; the
-// event's data carries the list for a drill-down, the summary carries the
-// count.
+// quiet period, worded as the phone's feed words it: what the runs drafted, or
+// why the last one stopped. The actor stands before the line, so it starts with
+// a verb. It counts the languages and never lists them; the event's data carries
+// the list for a drill-down.
 func convergenceRunSummary(data map[string]string) string {
-	state := data["state"]
-	if state == "" {
-		state = "finished"
+	produced := atoiOr(data["produced_count"], 0)
+	drafted := "drafted " + pluralCount(produced, "translation")
+	if locales := atoiOr(data["locales_count"], 0); locales > 0 {
+		drafted += " in " + pluralCount(locales, "language")
 	}
-	s := "convergence run " + state
-	if reason := data["stall_reason"]; reason != "" {
-		s += " (" + reason + ")"
+	over := ""
+	if runs := atoiOr(data["views"], 0); runs > 1 {
+		over = ", over " + pluralCount(runs, "run")
 	}
 
-	var detail []string
-	if runs := atoiOr(data["views"], 0); runs > 1 {
-		detail = append(detail, pluralCount(runs, "run"))
+	switch data["state"] {
+	case "failed":
+		return "could not finish a run"
+	case "canceled":
+		return "canceled a run"
+	case "parked":
+		reason := data["stall_reason"]
+		if stopped, ok := runStoppedSummaries[reason]; ok {
+			return stopped
+		}
+		switch reason {
+		case "checks_failing":
+			if produced == 1 {
+				return drafted + over + ", and it fails a check"
+			}
+			return drafted + over + ", and some fail a check"
+		case "", "no_progress":
+			if produced == 0 {
+				return "has translations waiting for review"
+			}
+			return drafted + " for review" + over
+		default:
+			return "stopped before finishing"
+		}
+	default:
+		if produced == 0 {
+			return "had nothing to draft"
+		}
+		return drafted + over
 	}
-	if locales := atoiOr(data["locales_count"], 0); locales > 0 {
-		detail = append(detail, pluralCount(locales, "language"))
-	}
-	if produced := atoiOr(data["produced_count"], -1); produced >= 0 {
-		detail = append(detail, pluralCount(produced, "translation")+" produced")
-	}
-	if len(detail) > 0 {
-		s += ": " + strings.Join(detail, " · ")
-	}
-	return s
+}
+
+// runStoppedSummaries words why a run stopped on something other than review,
+// by the run's stall reason.
+var runStoppedSummaries = map[string]string{
+	"needs_credits":     "stopped because the workspace is out of AI credits",
+	"needs_ai_key":      "stopped because the workspace's AI provider refused the request",
+	"rate_limited":      "stopped because the AI provider is limiting requests",
+	"quota_exceeded":    "stopped because the workspace reached its monthly AI usage limit",
+	"provider_quota":    "stopped because the AI provider's quota ran out",
+	"no_target_locales": "stopped because the project has no target languages",
+	"needs_person":      "left some files for a person to translate",
+	"ai_unavailable":    "stopped because the AI service is unavailable",
+	"drive_panicked":    "stopped after repeated internal errors",
+	"source_not_ready":  "is waiting for the source text to be reviewed",
 }
 
 // atoiOr parses s as an int, returning def when s is empty or invalid.
@@ -805,14 +837,57 @@ func atoiOr(s string, def int) int {
 	return n
 }
 
-// qualityGateSummary is the feed line for a quality gate event, naming the gate
-// and the language when the event carries them.
-func qualityGateSummary(data map[string]string, outcome string) string {
-	gate, locale := data["gate_name"], data["locale"]
-	if gate == "" || locale == "" {
-		return "quality gate " + outcome
+// qualityGateSummary is the feed line for a quality gate event: what Bowrain
+// found in the language, by the gate the event names. An event that names no
+// gate or no language says only whether a gate was met.
+func qualityGateSummary(data map[string]string, met bool) string {
+	gate := data["gate_name"]
+	if gate == "" || data["locale"] == "" {
+		if met {
+			return "found a quality gate met"
+		}
+		return "found a quality gate not met"
 	}
-	return "quality gate " + gate + " " + outcome + " for " + locale
+	language := LanguageName(data["locale"])
+	if met {
+		switch gate {
+		case store.ShipGateNameTranslated:
+			return "found all content translated into " + language
+		case store.ShipGateNameChecks:
+			return "found no " + language + " translation that fails a check"
+		case store.ShipGateNameTerms:
+			return "found every " + language + " translation checked for its terms"
+		case store.ShipGateNameStale:
+			return "found no " + language + " decision on source text that has changed"
+		case store.ShipGateNameRejected:
+			return "found no rejected " + language + " translation waiting for a new draft"
+		default:
+			return "found the " + gate + " gate met for " + language
+		}
+	}
+	actual := atoiOr(data["actual"], 0)
+	translations := pluralCount(actual, language+" translation")
+	fail := " that fail a check"
+	if actual == 1 {
+		fail = " that fails a check"
+	}
+	switch {
+	case gate == store.ShipGateNameTranslated && data["not_checked"] == "true":
+		return "found nothing to translate into " + language
+	case gate == store.ShipGateNameTranslated:
+		return fmt.Sprintf("found %s of %s translated into %s",
+			groupThousands(actual), pluralCount(atoiOr(data["required"], 0), "block"), language)
+	case gate == store.ShipGateNameChecks:
+		return "found " + translations + fail
+	case gate == store.ShipGateNameTerms:
+		return "found " + translations + " whose terms are not checked"
+	case gate == store.ShipGateNameStale:
+		return "found " + pluralCount(actual, language+" decision") + " on source text that has changed"
+	case gate == store.ShipGateNameRejected:
+		return "found " + pluralCount(actual, "rejected "+language+" translation") + " waiting for a new draft"
+	default:
+		return "found the " + gate + " gate not met for " + language
+	}
 }
 
 // qualityGateEntity identifies the gate an event is about, as gate:locale.

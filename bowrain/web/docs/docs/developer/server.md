@@ -371,15 +371,20 @@ A block whose source moved, or whose translation a person changed, since the
 read keeps its current content, and the rest of the change set is committed;
 the server logs how many blocks a commit left out, by code. A removed item
 stays removed. The block annotations and properties a tool writes
-(content-memory candidates, extracted terminology) are written to the rows that
-contain the content it produced, in the same held write that source settlement
-and the review recheck use: those two check content without changing it, and
-their statuses, stamps and findings are written only to a row that still
-contains the content they read, so a translation a person rewrote meanwhile
-keeps the rewrite. The properties such work records on
-a block, such as the source settlement stamp, are stored without changing the
-block's stored context hash, so the producer's next push compares against the
-hashes its own push stored and uploads only what changed.
+(content-memory candidates, extracted terminology) are written in a second,
+held write, which source settlement and the review recheck also use: those two
+check content without changing it. A row takes this data while its source, and
+the translation in each language the work was about, still read as the work left
+them. A change to another language of the block has no effect on it, so two jobs
+can draft two languages of a block at the same time. Work that names no language,
+such as a verdict on the whole block, is written only when every edition still
+reads as it did. The candidates of all languages are held together, and each
+job adds and replaces only its own: a new draft replaces the candidate of the
+last draft in its language, and a candidate read from the file stays. The
+properties such work records on a block, such as the source settlement stamp,
+are stored without changing the block's stored context hash, so the producer's
+next push compares against the hashes its own push stored and uploads only what
+changed.
 
 Approving a source proposal is the approver's edit of the source through the
 changes route's rules, guarded by the source the proposal was made against.

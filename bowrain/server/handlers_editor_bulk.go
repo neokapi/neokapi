@@ -146,7 +146,7 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 	// One authorship query for the whole selection: the separation-of-duties
 	// gate then costs nothing per block.
 	if sc.decide.sod, err = s.newReviewSoD(ctx, c, pid, stream, req.BlockIDs, []string{req.TargetLocale}); err != nil {
-		return serverErr(c, err)
+		return gateErr(c, err)
 	}
 	res, applied, refused, err := sc.applyEach(ctx, set, change.Actor{Kind: change.ActorPerson, Name: sc.sender.userID})
 	if err != nil {

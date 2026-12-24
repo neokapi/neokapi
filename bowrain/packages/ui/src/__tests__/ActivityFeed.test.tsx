@@ -34,14 +34,24 @@ describe("ActivityFeed", () => {
 
   it("renders activity items", () => {
     const activities = [
-      makeActivity({ id: "a1", actor_name: "Alice", summary: "created project" }),
-      makeActivity({ id: "a2", actor_name: "Bob", summary: "pushed files", type: "item.pushed" }),
+      makeActivity({ id: "a1", actor_name: "Alice" }),
+      makeActivity({
+        id: "a2",
+        actor_name: "Bob",
+        type: "item.pushed",
+        kind: "push",
+        stream: "main",
+        counts: { files: 474, blocks: 20345 },
+      }),
     ];
     render(<ActivityFeed activities={activities} />);
     expect(screen.getByText("Alice")).toBeInTheDocument();
     expect(screen.getByText("Bob")).toBeInTheDocument();
-    expect(screen.getByText("created project")).toBeInTheDocument();
-    expect(screen.getByText("pushed files")).toBeInTheDocument();
+    const sentences = screen.getAllByTestId("activity-sentence").map((el) => el.textContent);
+    expect(sentences).toEqual([
+      "Alice created the project Demo",
+      "Bob pushed 20,345 blocks to main",
+    ]);
   });
 
   it("calls onActivityClick when an activity is clicked", () => {
@@ -50,6 +60,24 @@ describe("ActivityFeed", () => {
     render(<ActivityFeed activities={[activity]} onActivityClick={handleClick} />);
     act(() => screen.getByText("Alice").closest("button")!.click());
     expect(handleClick).toHaveBeenCalledWith(activity);
+  });
+
+  it("names the project of a row beside its time, by the row's project id", () => {
+    const names: Record<string, string> = { "proj-1": "Help Center" };
+    render(
+      <ActivityFeed
+        activities={[
+          makeActivity({ id: "a1", type: "collection.created", data: { name: "docs" } }),
+          makeActivity({ id: "a2", project_id: "gone" }),
+          makeActivity({ id: "a3", project_id: undefined }),
+        ]}
+        projectName={(id) => names[id]}
+      />,
+    );
+    const [named, unknown, none] = screen.getAllByRole("button");
+    expect(named).toHaveTextContent("Alice created the collection docsnow in Help Center");
+    expect(unknown).not.toHaveTextContent(" in ");
+    expect(none).not.toHaveTextContent(" in ");
   });
 
   it("shows Load more button when hasMore is true", () => {
@@ -80,13 +108,15 @@ describe("ActivityFeed", () => {
     expect(screen.getByText("System")).toBeInTheDocument();
   });
 
-  it("renders the compact push summary verbatim", () => {
+  it("shows the stored summary of a row recorded without its counts", () => {
     const activity = makeActivity({
       type: "item.pushed",
       summary: "pushed 474 files · 20,345 blocks",
     });
     render(<ActivityFeed activities={[activity]} />);
-    expect(screen.getByText("pushed 474 files · 20,345 blocks")).toBeInTheDocument();
+    expect(screen.getByTestId("activity-sentence")).toHaveTextContent(
+      "Alice pushed 474 files · 20,345 blocks",
+    );
   });
 
   it("truncates a legacy wall-of-paths summary so no row is a wall of text", () => {
@@ -96,10 +126,11 @@ describe("ActivityFeed", () => {
     const activity = makeActivity({ id: "legacy", type: "item.pushed", summary: legacy });
     const { container } = render(<ActivityFeed activities={[activity]} />);
 
-    const summaryEl = container.querySelector('[data-testid="activity-summary"]');
+    const summaryEl = container.querySelector('[data-testid="activity-sentence"]');
     expect(summaryEl).not.toBeNull();
     const text = summaryEl!.textContent ?? "";
-    expect(text.length).toBeLessThanOrEqual(201); // 200 chars + ellipsis
+    // The name, 200 characters and the ellipsis.
+    expect(text.length).toBeLessThanOrEqual("Alice ".length + 201);
     expect(text.endsWith("…")).toBe(true);
     // The full list is not rendered.
     expect(text).not.toContain("section-299");

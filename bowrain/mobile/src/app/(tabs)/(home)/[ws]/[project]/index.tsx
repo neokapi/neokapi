@@ -49,7 +49,7 @@ const planStepTitle = {
   context: () => t("Context"),
   exceptions: () => t("Exceptions"),
   interfaces: () => t("Interfaces in context"),
-  policy: () => t("Settled by the checks"),
+  policy: () => t("Approved by the checks"),
 } as const;
 
 function ProjectHeader({ project }: { project: Project }) {

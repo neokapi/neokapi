@@ -111,12 +111,12 @@ function InvolvementDetail({ involvement }: { involvement: ReviewInvolvement }) 
     case "interfaces":
       return <>As Context, and you read every interface page.</>;
     case "every":
-      return <>A person establishes every translation. Nothing is settled by the checks.</>;
+      return <>A person approves every translation. The checks approve none.</>;
     default:
       return (
         <>
           You decide the coordinates, the context and the exceptions, and read a sample of pages.
-          Content that clears every check is settled by the checks.
+          Content that clears every check is approved by the checks.
         </>
       );
   }
@@ -538,10 +538,10 @@ export function ReviewPlanSteps({
           next={plan.next}
           state={stateOf("policy")}
           done={settleable === 0}
-          title="Settled by the checks"
+          title="Approved by the checks"
         >
           {plan.policy.settle === "none" ? (
-            <p>Every translation is read by a person, so nothing is settled here.</p>
+            <p>Every translation is read by a person, so the checks approve nothing.</p>
           ) : (
             <>
               <p>
@@ -560,20 +560,20 @@ export function ReviewPlanSteps({
               )}
               {plan.policy.settle === "first_pass" && (
                 <p>
-                  First pass: this settles on the checks alone. Later passes wait until the context
+                  First pass: this approves on the checks alone. Later passes wait until the context
                   is decided.
                 </p>
               )}
               {plan.policy.settle === "policy" && (
                 <p>
-                  Each is established as your decision, recorded in the ledger, and reopened if
-                  anyone rejects it later.
+                  Each approval is recorded as yours. If anyone rejects the translation later, it is
+                  open again.
                 </p>
               )}
               {settleNow && settleable > 0 && onSettle && (
                 <Button size="sm" variant="outline" disabled={busy} onClick={onSettle}>
                   {t(
-                    "{count, plural, one {Establish the translation} other {Establish the # translations}}",
+                    "{count, plural, one {Approve the translation} other {Approve the # translations}}",
                     { count: settleable },
                   )}
                 </Button>

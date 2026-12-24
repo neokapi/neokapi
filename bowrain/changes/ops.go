@@ -28,6 +28,9 @@ type BlockState struct {
 	overlays map[overlayKey][]byte
 	annos    map[string][]byte
 	props    map[string]string
+	// candidates are the translation candidates of annos, by the annotation
+	// key each collection is held under.
+	candidates map[string][]*model.AltTranslation
 }
 
 type editionSnap struct {
@@ -63,8 +66,12 @@ func Snapshot(b *model.Block, source model.LocaleID) BlockState {
 		s.overlays[keyOfOverlay(o)] = overlayJSON(o)
 	}
 	s.annos = map[string][]byte{}
+	s.candidates = map[string][]*model.AltTranslation{}
 	for key, v := range b.Annos() {
 		s.annos[key] = payloadJSON(v)
+		if c, ok := v.(*model.AltTranslations); ok && c != nil {
+			s.candidates[key] = slices.Clone(c.Items)
+		}
 	}
 	s.props = maps.Clone(b.Properties)
 	return s
@@ -91,6 +98,9 @@ type BlockMeta struct {
 	// Statuses maps an edition to the status the state recorded and the one
 	// the pass gave it.
 	Statuses map[model.EditionKey][2]model.Status
+	// candidates says how the pass changed each of the annotations above that
+	// is a collection of translation candidates, by its key.
+	candidates map[string]candidateChange
 }
 
 // Empty reports whether the pass wrote nothing beyond the content.
@@ -98,14 +108,23 @@ func (m BlockMeta) Empty() bool {
 	return len(m.Annotations) == 0 && len(m.Unannotated) == 0 && len(m.Set) == 0 && len(m.Removed) == 0 && len(m.Statuses) == 0
 }
 
-// apply writes m onto b. An edition's status moves only while b holds it at
-// the status the pass moved it from, so a decision made since the read
-// stands.
+// apply writes m onto b. A collection of translation candidates takes what
+// the pass added and dropped, and keeps what it holds of other passes. An
+// edition's status moves only while b holds it at the status the pass moved
+// it from, so a decision made since the read stands.
 func (m BlockMeta) apply(b *model.Block) {
 	for key, v := range m.Annotations {
+		if c, ok := m.candidates[key]; ok {
+			c.apply(b, key)
+			continue
+		}
 		b.SetAnno(key, v)
 	}
 	for _, key := range m.Unannotated {
+		if c, ok := m.candidates[key]; ok {
+			c.apply(b, key)
+			continue
+		}
 		b.DelAnno(key)
 	}
 	if len(m.Set) > 0 && b.Properties == nil {
@@ -146,10 +165,16 @@ func (s BlockState) Meta(after *model.Block) BlockMeta {
 			m.Annotations = map[string]model.Payload{}
 		}
 		m.Annotations[key] = v
+		if c, ok := v.(*model.AltTranslations); ok && c != nil {
+			m.setCandidates(key, diffCandidates(s.candidates[key], c.Items))
+		}
 	}
 	for key := range s.annos {
 		if _, ok := after.Anno(key); !ok {
 			m.Unannotated = append(m.Unannotated, key)
+			if was, ok := s.candidates[key]; ok {
+				m.setCandidates(key, diffCandidates(was, nil))
+			}
 		}
 	}
 	slices.Sort(m.Unannotated)
@@ -169,6 +194,42 @@ func (s BlockState) Meta(after *model.Block) BlockMeta {
 	}
 	slices.Sort(m.Removed)
 	return m
+}
+
+func (m *BlockMeta) setCandidates(key string, c candidateChange) {
+	if m.candidates == nil {
+		m.candidates = map[string]candidateChange{}
+	}
+	m.candidates[key] = c
+}
+
+// editionsNamed returns the editions a pass that made after of the state
+// speaks about in m: those whose content it wrote or removed, those whose
+// status it moved, and those it holds candidates for. It is empty for a pass
+// that judged the block and named no edition.
+func (s BlockState) editionsNamed(after *model.Block, m BlockMeta) map[model.EditionKey]bool {
+	out := map[model.EditionKey]bool{}
+	now := map[model.EditionKey]bool{}
+	for k, e := range after.EachEdition {
+		now[k] = true
+		if was, ok := s.editions[k]; !ok || !bytes.Equal(was.runs, model.CanonicalRunsJSON(e.Runs)) {
+			out[k] = true
+		}
+	}
+	for k := range s.editions {
+		if !now[k] {
+			out[k] = true
+		}
+	}
+	for k := range m.Statuses {
+		out[k] = true
+	}
+	for _, c := range m.candidates {
+		for _, l := range c.languages() {
+			out[after.EditionKeyOf(model.Variant(l))] = true
+		}
+	}
+	return out
 }
 
 func keyOfOverlay(o model.Overlay) overlayKey {

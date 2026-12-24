@@ -634,6 +634,11 @@ func qualityGateFailText(data map[string]string) (title, body string) {
 	return title, body
 }
 
-// LanguageName is the name a notification calls a locale by, such as "French"
-// for fr.
-func LanguageName(id string) string { return locale.DisplayName(model.LocaleID(id)) }
+// LanguageName is the name a notification or a feed line calls a locale by, such
+// as "French" for fr. A test language has no name, and its code says nothing.
+func LanguageName(id string) string {
+	if locale.IsTest(model.LocaleID(id)) {
+		return "Test language"
+	}
+	return locale.DisplayName(model.LocaleID(id))
+}

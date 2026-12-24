@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -488,15 +487,10 @@ func (s *Server) HandleSetSoD(c *echo.Context) error {
 
 // emitTranslationSelfReview records a member's approval of a translation they
 // directed in the audit trail: one a peer decides, or, with decides set, one
-// their approval decided as the workspace's only reviewer.
-func (s *Server) emitTranslationSelfReview(ctx context.Context, c *echo.Context, proj *store.Project, blockID, locale string, decides bool) {
+// their approval decided as the workspace's only reviewer. mode is the policy
+// the approval was judged under.
+func (s *Server) emitTranslationSelfReview(c *echo.Context, proj *store.Project, blockID, locale string, mode platauth.SoDMode, decides bool) {
 	actor, _ := c.Get("user_id").(string)
-	mode := platauth.SoDOff
-	if s.AuthStore != nil {
-		if m, err := s.AuthStore.GetSoDMode(ctx, proj.WorkspaceID); err == nil {
-			mode = m
-		}
-	}
 	s.emitAudit(c, auditEvent{
 		Type:         platev.EventType(eventTranslationSelfReview),
 		ProjectID:    proj.ID,

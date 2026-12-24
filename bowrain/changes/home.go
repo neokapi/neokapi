@@ -1,6 +1,7 @@
 package changes
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -454,10 +455,10 @@ func (st *staged) Release() error {
 // WriteMeta writes what a pass wrote on the drafts' blocks beyond their
 // content (BlockState.Meta: block annotations, properties, and statuses moved
 // on unchanged content) on one write that holds their rows. A row takes them
-// only while it holds the content the pass produced or read: what a pass found
-// on content that moved since stays off the row, and the draft is returned as
-// left out, refused as stale. Server passes that judge content without
-// changing it (source settlement, the review recheck) write through it too.
+// only while they still stand on it (stands): what a pass found on content
+// that moved since stays off the row, and the draft is returned as left out,
+// refused as stale. Server passes that judge content without changing it
+// (source settlement, the review recheck) write through it too.
 func (h *Home) WriteMeta(ctx context.Context, drafts []Draft) ([]Refusal, error) {
 	if len(drafts) == 0 {
 		return nil, nil
@@ -498,12 +499,13 @@ func (h *Home) WriteMeta(ctx context.Context, drafts []Draft) ([]Refusal, error)
 		}
 		for _, d := range ds {
 			sb := byID[d.Before.ID()]
-			if sb == nil || !sameContent(sb.Block, d.After) {
+			m := d.Before.Meta(d.After)
+			if sb == nil || !stands(sb.Block, d.After, d.Before.editionsNamed(d.After, m)) {
 				moved = append(moved, Refusal{Doc: item, Block: d.Before.ID(), Error: &change.Error{Code: change.CodeStale,
 					Message: "the block's content moved since the tool read it, so what the tool found on it is not kept"}})
 				continue
 			}
-			d.Before.Meta(d.After).apply(sb.Block)
+			m.apply(sb.Block)
 			changed = append(changed, sb)
 		}
 	}
@@ -513,6 +515,38 @@ func (h *Home) WriteMeta(ctx context.Context, drafts []Draft) ([]Refusal, error)
 		}
 	}
 	return moved, bw.Commit()
+}
+
+// stands reports whether what a pass wrote about the editions in named still
+// stands on held, the row as it is now: the source and each of those editions
+// read as after, the block the pass handed back, has them. A change to any
+// other language leaves it standing, so jobs that work on two languages of a
+// block at the same time both land. A pass that named no edition judged the
+// block as a whole, so every edition has to read as it had it.
+func stands(held, after *model.Block, named map[model.EditionKey]bool) bool {
+	if len(named) == 0 {
+		return sameContent(held, after)
+	}
+	if !sameEdition(held, after, model.EditionKey{}) {
+		return false
+	}
+	for k := range named {
+		if after.IsSourceEdition(k) {
+			continue
+		}
+		if !sameEdition(held, after, k) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameEdition reports whether a and b hold edition k with the same runs, or
+// both hold none.
+func sameEdition(a, b *model.Block, k model.EditionKey) bool {
+	x, inA := a.Edition(k)
+	y, inB := b.Edition(k)
+	return inA == inB && bytes.Equal(model.CanonicalRunsJSON(x.Runs), model.CanonicalRunsJSON(y.Runs))
 }
 
 // sameContent reports whether a and b hold the same editions with the same

@@ -13,6 +13,7 @@ import {
   PageContainer,
 } from "@neokapi/ui";
 import type { ActivityInfo } from "@neokapi/ui";
+import { useProjectName } from "../../hooks/useProjectName";
 import { inProject } from "../project-scope";
 
 export function ActivitiesRoute() {
@@ -20,6 +21,7 @@ export function ActivitiesRoute() {
   const api = useApi();
   const navigate = useNavigate();
   const ws = activeWorkspace?.slug ?? "";
+  const projectName = useProjectName(ws);
 
   const [allActivities, setAllActivities] = useState<ActivityInfo[]>([]);
   const [cursor, setCursor] = useState<string>("");
@@ -116,6 +118,7 @@ export function ActivitiesRoute() {
           onLoadMore={handleLoadMore}
           onActivityClick={handleActivityClick}
           canNavigate={(a) => !!a.project_id}
+          projectName={projectName}
         />
       )}
     </PageContainer>

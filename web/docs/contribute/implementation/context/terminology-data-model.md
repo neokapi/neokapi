@@ -192,8 +192,8 @@ sweep's term traps look terms up with `check.FindTerm` directly.
 
 **Two entry points.** `profile.MatchTermRulesInRuns` takes a block's text and the
 runs it is flattened from, and searches the search text (`profile.SearchText`).
-The HTML reader keeps a character reference such as `&amp;` or `&eacute;` as an
-inline code. In the search text, the reference is replaced by the character it
+The HTML, Markdown and WebVTT readers keep a character reference such as `&amp;`
+or `&eacute;` as an inline code. In the search text, the reference is replaced by the character it
 encodes. Each hit is mapped back to offsets in the block's text. If a reference
 encodes the first or last character of a hit (`caf&eacute;` for `café`), the hit
 has `Spelled`, the words as the page displays them. No span of the block's text

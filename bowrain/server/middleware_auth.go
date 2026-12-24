@@ -715,12 +715,10 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 						}
 						return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 					case err != nil && !errors.Is(err, sql.ErrNoRows):
-						// A genuine store error (not "no such project"). Fail closed
-						// rather than fall through: a transient DB error must never
-						// silently reopen the cross-tenant hole.
-						slog.WarnContext(ctx, "cross-tenant guard: project lookup failed; denying",
-							"project_id", projectID, "path", c.Path(), "error", err)
-						return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+						// The project could not be read, so its workspace is unknown.
+						// The request stops here and asks for another try.
+						_ = permissionsUnavailable(c, err)
+						return nil
 					}
 				}
 			}

@@ -77,7 +77,7 @@ describe("the review plan on Overview", () => {
     await waitFor(() => expect(screen.getByRole("combobox")).toBeEnabled());
     expect(screen.queryByRole("button", { name: "Confirm coordinates" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Scan again" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Establish/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Approve the translation" })).toBeEnabled();
   });
 
   /** A plan whose every count is n. */
