@@ -11,7 +11,6 @@ package backend
 // the rest of the file as it was.
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,28 +46,61 @@ type readerRead struct {
 }
 
 // ReaderFile reads one content file of the project a tab holds: its blocks,
-// the findings a checks run over that file reports on each, and the rules the
-// context answer for it holds for text in language, the source language when
-// language is empty. relPath is project-relative, or absolute inside the
+// the findings a checks run over that file reports on each, in the source and
+// in every translation, and the rules the context answer for it holds for text
+// in the source language. relPath is project-relative, or absolute inside the
 // project. A file the project keeps a translation in is refused: the source
 // is what is read.
 //
 // The findings take the file's place in the last run over the project, so the
 // counts on Home and the Checks page follow what a person does in a document.
-func (a *App) ReaderFile(tabID, relPath, language string) (*screentypes.ReaderFileDTO, error) {
-	if language != "" {
-		loc, err := requireLocale(language)
-		if err != nil {
-			return nil, err
-		}
-		language = string(loc)
-	}
-	r, err := a.readerRead(tabID, relPath, language)
+func (a *App) ReaderFile(tabID, relPath string) (*screentypes.ReaderFileDTO, error) {
+	r, err := a.readerRead(tabID, relPath)
 	if err != nil {
 		return nil, err
 	}
 	a.recordChecked(tabID, r)
 	return r.dto, nil
+}
+
+// ReaderRules is what the context answer for a content file holds for text in
+// one language.
+type ReaderRules struct {
+	Rules []screentypes.ReaderRuleDTO `json:"rules"`
+	// RulesTotal counts the rules that hold, also those the answer leaves out.
+	RulesTotal int      `json:"rules_total"`
+	Attention  []string `json:"attention"`
+}
+
+// ReaderRules reads the rules that hold in a content file for text in
+// language. It checks nothing: the findings are the same whichever language
+// the page of a document shows (ReaderFile), and checking a file takes many
+// times as long as reading its rules.
+func (a *App) ReaderRules(tabID, relPath, language string) (*ReaderRules, error) {
+	loc, err := requireLocale(language)
+	if err != nil {
+		return nil, err
+	}
+	op, err := a.readerProject(tabID)
+	if err != nil {
+		return nil, err
+	}
+	rel, err := readerPath(op, relPath)
+	if err != nil {
+		return nil, err
+	}
+	return a.readerRulesAt(tabID, rel, string(loc))
+}
+
+// readerRulesAt is ReaderRules for rel, a file inside the project.
+func (a *App) readerRulesAt(tabID, rel, language string) (*ReaderRules, error) {
+	answer, err := a.ContextAt(tabID, rel, language, host.DefaultContextTermsLimit)
+	if err != nil {
+		return nil, fmt.Errorf("read the rules for %s: %w", rel, err)
+	}
+	out := &ReaderRules{Attention: append([]string{}, answer.Attention...)}
+	out.Rules, out.RulesTotal = readerRules(answer)
+	return out, nil
 }
 
 // recordChecked puts what r found in the place of its file in the last checks
@@ -88,7 +120,7 @@ func (a *App) recordChecked(tabID string, r *readerRead) {
 // answers with the file read again. A fix the service refuses is set aside
 // with its reason, and the rest are applied without it.
 func (a *App) FixFile(tabID, relPath string) (*screentypes.ReaderFileDTO, error) {
-	r, err := a.readerRead(tabID, relPath, "")
+	r, err := a.readerRead(tabID, relPath)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +170,7 @@ func (a *App) applyReaderFixes(tabID, relPath string, r *readerRead) (*screentyp
 		refused = append(refused, screentypes.ReaderRefusalDTO{FindingID: rf.ID, Reason: rf.Message()})
 	}
 
-	out, err := a.readerRead(tabID, relPath, "")
+	out, err := a.readerRead(tabID, relPath)
 	if err != nil {
 		return nil, err
 	}
@@ -147,8 +179,8 @@ func (a *App) applyReaderFixes(tabID, relPath string, r *readerRead) (*screentyp
 	return out.dto, nil
 }
 
-// readerRead reads relPath, with the rules for text in language.
-func (a *App) readerRead(tabID, relPath, language string) (*readerRead, error) {
+// readerProject is the project whose files a tab reads.
+func (a *App) readerProject(tabID string) (*openProject, error) {
 	op := a.getOpenProject(tabID)
 	if op == nil {
 		return nil, fmt.Errorf("project tab %q not found", tabID)
@@ -156,6 +188,12 @@ func (a *App) readerRead(tabID, relPath, language string) (*readerRead, error) {
 	if op.contextOnly || op.Project == nil || op.Path == "" {
 		return nil, errors.New("the tab has no project recipe on disk")
 	}
+	return op, nil
+}
+
+// readerPath is relPath as the project names it: relative to its root, with
+// slashes. A path outside the project is refused.
+func readerPath(op *openProject, relPath string) (string, error) {
 	name := strings.TrimSpace(relPath)
 	// The Checks page names a file by its absolute path; one inside the
 	// project reads as the project-relative path it is.
@@ -166,7 +204,20 @@ func (a *App) readerRead(tabID, relPath, language string) (*readerRead, error) {
 	}
 	rel := path.Clean(filepath.ToSlash(name))
 	if rel == "." || rel == "" || strings.HasPrefix(rel, "../") || path.IsAbs(rel) {
-		return nil, fmt.Errorf("%q is not a file in the project", relPath)
+		return "", fmt.Errorf("%q is not a file in the project", relPath)
+	}
+	return rel, nil
+}
+
+// readerRead reads relPath, checks it, and reads the rules for its source text.
+func (a *App) readerRead(tabID, relPath string) (*readerRead, error) {
+	op, err := a.readerProject(tabID)
+	if err != nil {
+		return nil, err
+	}
+	rel, err := readerPath(op, relPath)
+	if err != nil {
+		return nil, err
 	}
 	rf, err := a.readerSource(tabID, op, rel)
 	if err != nil {
@@ -191,28 +242,25 @@ func (a *App) readerRead(tabID, relPath, language string) (*readerRead, error) {
 
 	out := &readerRead{
 		dto: &screentypes.ReaderFileDTO{
-			Path:      rel,
-			Abs:       rf.Path,
-			Format:    rf.Format,
-			Blocks:    make([]screentypes.ReaderBlockDTO, 0, len(blocks)),
-			Document:  []screentypes.ReaderFindingDTO{},
-			Findings:  len(findings),
-			Verdict:   res.Verdict,
-			Rules:     []screentypes.ReaderRuleDTO{},
-			Attention: []string{},
-			Refused:   []screentypes.ReaderRefusalDTO{},
+			Path:     rel,
+			Abs:      rf.Path,
+			Format:   rf.Format,
+			Blocks:   make([]screentypes.ReaderBlockDTO, 0, len(blocks)),
+			Document: []screentypes.ReaderFindingDTO{},
+			Findings: len(findings),
+			Verdict:  res.Verdict,
+			Refused:  []screentypes.ReaderRefusalDTO{},
 		},
 		fixes: map[string]string{},
 		run:   res,
 	}
 	out.place(blocks, findings)
 
-	answer, err := a.ContextAt(tabID, rel, cmp.Or(language, string(op.Project.Defaults.SourceLanguage)), host.DefaultContextTermsLimit)
+	rules, err := a.readerRulesAt(tabID, rel, string(op.Project.Defaults.SourceLanguage))
 	if err != nil {
-		return nil, fmt.Errorf("read the rules for %s: %w", rel, err)
+		return nil, err
 	}
-	out.dto.Rules, out.dto.RulesTotal = readerRules(answer)
-	out.dto.Attention = append(out.dto.Attention, answer.Attention...)
+	out.dto.Rules, out.dto.RulesTotal, out.dto.Attention = rules.Rules, rules.RulesTotal, rules.Attention
 	return out, nil
 }
 

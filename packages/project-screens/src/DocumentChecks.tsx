@@ -53,19 +53,18 @@ export function DocumentChecks(props: DocumentChecksProps) {
 }
 
 function Checks({ port, path, translation, place, onPlace, fixAll, ...nav }: DocumentChecksProps) {
-  const { data, error } = usePortRead(
+  const { data, earlier, error } = usePortRead(
     port,
     "reader",
     () => port.readerFile(path, translation),
     [path, translation].join("\n"),
   );
-  if (!data) {
-    return error ? (
-      <ErrorNotice error={error} title={t("The rules could not be read")} />
-    ) : (
-      <LoadingSpinner />
-    );
-  }
+  const unread = error ? (
+    <ErrorNotice error={error} title={t("The rules could not be read")} />
+  ) : (
+    <LoadingSpinner />
+  );
+  if (!data) return unread;
   return (
     <div className="space-y-6">
       <Findings
@@ -75,7 +74,8 @@ function Checks({ port, path, translation, place, onPlace, fixAll, ...nav }: Doc
         onPlace={onPlace}
         fixAll={fixAll}
       />
-      <RulesHere reader={data} nav={nav} />
+      {/* The findings of the original hold in every language, and the rules in their own. */}
+      <RulesHere reader={data} nav={nav} pending={earlier && unread} />
     </div>
   );
 }

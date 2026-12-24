@@ -31,20 +31,36 @@ export interface DocumentAccess {
 }
 
 /**
- * What the checks find in a file and the rules for text in `language`. The
+ * What the checks find in a file, in its original and in every translation. The
  * backend counts the findings in the project's last run too, so the counts of
  * the other pages are read again with them.
  */
-export function readerFileQuery(qc: QueryClient, tabID: string, doc: string, language = "") {
+export function readerFileQuery(qc: QueryClient, tabID: string, doc: string) {
   return {
-    queryKey: [...qk.readerFile(tabID, doc), language],
+    queryKey: [...qk.readerFile(tabID, doc), "findings"],
     // Whatever changes a finding says so, and the read is then out of date.
     staleTime: FRESH_MS,
     queryFn: async () => {
-      const file = await api.readerFile(tabID, doc, language);
+      const file = await api.readerFile(tabID, doc);
       void qc.invalidateQueries({ queryKey: qk.overviewSummary(tabID) });
       if (!file) throw new Error(t("The file could not be read"));
       return file;
+    },
+  };
+}
+
+/**
+ * The rules in a file for text in `language`. Checking the file takes many times
+ * as long as reading them, and its findings are the same in every language.
+ */
+function readerRulesQuery(tabID: string, doc: string, language: string) {
+  return {
+    queryKey: [...qk.readerFile(tabID, doc), "rules", language],
+    staleTime: FRESH_MS,
+    queryFn: async () => {
+      const rules = await api.readerRules(tabID, doc, language);
+      if (!rules) throw new Error(t("The file could not be read"));
+      return rules;
     },
   };
 }
@@ -87,9 +103,8 @@ export function useDocumentAccess(tabID: string, doc: string, languages: number)
   const changed = useCallback(() => {
     readAgain();
     checkAgain();
-    if (qc.isFetching({ queryKey: qk.readerFile(tabID, doc) }) === 0) {
-      void qc.prefetchQuery(readerFileQuery(qc, tabID, doc));
-    }
+    const findings = readerFileQuery(qc, tabID, doc);
+    if (qc.isFetching({ queryKey: findings.queryKey }) === 0) void qc.prefetchQuery(findings);
   }, [readAgain, checkAgain, qc, tabID, doc]);
 
   const { data: format } = useQuery({
@@ -102,6 +117,21 @@ export function useDocumentAccess(tabID: string, doc: string, languages: number)
   // a fix, and starts anew with another port.
   const access = useMemo<Omit<DocumentAccess, "passages">>(() => {
     const apply: ChangePort["apply"] = (set) => changes.apply(set).finally(changed);
+    // Findings that nothing has changed since are shown at once. When they are
+    // old they are read again meanwhile, and the panel is told of a difference.
+    const findings = async (path: string): Promise<ReaderFile> => {
+      const query = readerFileQuery(qc, tabID, path);
+      const before = qc.getQueryState<ReaderFile>(query.queryKey);
+      const now = qc.fetchQuery(query);
+      if (!before?.data || before.isInvalidated) return now;
+      now.then(
+        (file) => {
+          if (file !== before.data) for (const changed of listeners.current) changed();
+        },
+        () => {},
+      );
+      return before.data;
+    };
     const send = async (fixes: ReplaceTextOp[], note: string): Promise<FixOutcome> => {
       const result = await apply(contentChangeSet(fixes, { note }));
       return result ? fixOutcome(result) : { status: "refused", reason: t("Nothing answered") };
@@ -132,8 +162,13 @@ export function useDocumentAccess(tabID: string, doc: string, languages: number)
       }),
       checks: {
         ...localPreviewPort(tabID),
-        readerFile: async (path, language) =>
-          originalOf(await qc.fetchQuery(readerFileQuery(qc, tabID, path, language))),
+        readerFile: async (path, language) => {
+          const [file, rules] = await Promise.all([
+            findings(path),
+            language ? qc.fetchQuery(readerRulesQuery(tabID, path, language)) : undefined,
+          ]);
+          return { ...originalOf(file), ...rules };
+        },
         subscribe: (onChange) => {
           const reread = () => onChange("reader");
           listeners.current.add(reread);

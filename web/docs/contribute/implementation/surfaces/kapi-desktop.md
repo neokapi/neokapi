@@ -142,7 +142,8 @@ shows the first twelve of each file and adds fifty for each **Show more**.
 | Whether the format takes edits | `DescribeFormat`: a format with `set_content` does |
 | An edit, a fix and a decision | `ApplyChanges`, one change set each |
 | **Fix all** | `FixFile`, which sets a fix aside that would break another rule and writes the rest |
-| The findings of the file and the rules at its place | `ReaderFile`, for text in the language on the page |
+| The findings of the file, and the rules for its original | `ReaderFile` |
+| The rules for a translation | `ReaderRules`, for text in the language on the page |
 | What is known about one translation | `GetReviewUnit`, with the document's own path |
 | What changed in a text | `BlockHistory` |
 
@@ -151,6 +152,13 @@ last run over the project (`recordChecked`). The shared `DocumentChecks` lists t
 findings of the original. Those with a `locale` are taken out of what it reads, and
 `TranslationFindings` lists them: by language on the original, and by finding on a
 translation.
+
+One read of `ReaderFile` serves every language of the document, and checking the file
+takes many times as long as reading its rules. So going to another language reads the
+text and the rules, and checks nothing. The findings are read again when the backend
+tells of a change, and when a language is opened more than 30 seconds after the last
+read. In the second case the known findings stay on screen meanwhile. The rules of the
+language before are taken away at once, as its text and its marks are.
 
 The backend's events tell of a file, a rule or a run. A decision writes none of
 them, so after each change set the page reads the text and the findings again
