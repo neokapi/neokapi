@@ -23,10 +23,10 @@ your name, reused in later drafts, and sets what each language can ship as.
 
 ## Reviewing a project {#the-review-session}
 
-A project's review lists every translation that waits, across its files and
-languages. Every link labelled "review" opens it. For each one you see the
-source beside the draft, the checks that failed, the notes about the voice, and
-the terms that apply to that text. You can work through it from the keyboard.
+Open **Review** and pick a project at the top of the app. It lists every
+translation that waits, across the project's files and languages. For each one you
+see the source beside the draft, the checks that failed, the notes about the voice,
+and the terms that apply to that text. You can work through it from the keyboard.
 
 <ThemedImage
   alt="A project's review, with the source, the draft, the checks and the terms that apply"
@@ -82,7 +82,7 @@ the source, then:
 | --- | --- |
 | **Mark as term** | Records that the word is a term, and its status. Making it preferred or forbidden [waits for a second person](/server/context#tiered-governance) |
 | **Propose source change** | Sends your fix to someone who may edit the source. They see how many languages it affects. Once accepted, every language is drafted again |
-| **Suggest voice rule** | Adds a suggestion to the voice that applies to this text, decided on under [Voice](/server/context-voice) |
+| **Suggest voice rule** | Adds a suggestion to the voice that applies to this text, decided on under [Voice rules](/server/context-voice#where-it-shows-up) |
 
 ### Approve many at once {#bulk-approval}
 
@@ -166,12 +166,12 @@ The next run translates what you approved. To translate without waiting, set
 
 ## All your projects {#the-review-inbox}
 
-The workspace's review page lists every project with something waiting, the most
-first. **Waiting on you** lists the tasks assigned to you, and **Rules waiting**
-the open questions per project. Select a project to start.
+With **All projects** picked, **Review** lists every project with something waiting,
+the most first. **Waiting on you** lists the tasks assigned to you, and **Rules
+waiting** the open questions per project. Select a project to start.
 
 <ThemedImage
-  alt="The workspace's review page, listing projects by how much waits"
+  alt="Review for all projects, listed by how much waits"
   sources={{
     light: "/img/web-app/light/review-inbox.png",
     dark: "/img/web-app/dark/review-inbox.png",
@@ -180,9 +180,10 @@ the open questions per project. Select a project to start.
 
 ## What a language can ship as {#ship-states}
 
-Bowrain works out one state per language, for each project and each collection:
+Bowrain works out one state per language, for each project and each collection. In
+**Content**, **Languages** shows them:
 
-| State | On the dashboard | Meaning |
+| State | In the app | Meaning |
 | --- | --- | --- |
 | `established` | **Approved** | Everything is translated, no check fails, and a person approved every translation |
 | `translated` | **Translated** | Everything is translated and no check fails. Some translations still wait for a person |

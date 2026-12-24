@@ -7,8 +7,8 @@ sidebar_position: 13
 # Billing and credits
 
 Each plan sets what a workspace can use, the scope of custody it includes and
-how many AI credits it gets each month. The workspace owner manages billing from
-**Workspace Settings > Billing**.
+how many AI credits it gets each month. The workspace owner manages billing in
+**Settings**, under **Billing**.
 
 A plan sets:
 
@@ -76,7 +76,7 @@ and contributors are not metered.
 - The workspace **owner is always a custodian, without a billed seat**, so approval
   is always possible, even on Free.
 - A part of your content that nobody looks after is marked on its card under
-  [Profiles](/server/context#profiles). Builds and runs continue there.
+  [Where it applies](/server/context#profiles). Builds and runs continue there.
 
 See [Members and roles](/server/members-and-roles#custodians-and-points) for how to
 give someone a part of the content.
@@ -112,7 +112,7 @@ consume credits.
 ### Bring your own AI key {#bring-your-own-ai-key}
 
 On any plan, you can configure Bowrain to run against your own AI provider key
-under **Workspace Settings > Providers**. Work that runs on your own key uses no
+in **Settings**, under **Providers**. Work that runs on your own key uses no
 Bowrain credits. You pay your provider directly.
 
 ### Top-up packs {#top-up-packs}
@@ -166,7 +166,7 @@ subscribe before or after the trial ends.
 
 Subscription management is owner-only and runs through Stripe.
 
-- **Subscribe.** From **Workspace Settings > Billing**, the owner starts
+- **Subscribe.** From **Billing** in **Settings**, the owner starts
   checkout for Pro or Team. Checkout opens a hosted Stripe page; on completion
   the workspace moves to the new plan.
 - **Change plan.** Upgrades take effect immediately; downgrades apply at the end

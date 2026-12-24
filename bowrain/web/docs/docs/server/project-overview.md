@@ -1,22 +1,29 @@
 ---
 sidebar_position: 3
-title: Overview, Reader and Rules
-sidebar_label: Overview, Reader and Rules
-description: A project opens on its Overview. The Reader shows one file with its findings, and Rules shows the open questions and who kept each rule.
+title: A project's Overview
+sidebar_label: A project's Overview
+description: Pick a project to see its Overview. The Reader shows one file with its findings, Suggestions holds the open questions, and Rules shows who kept each rule.
 ---
 
 import { SwimlaneDiagram, ThemedImage } from "@neokapi/docs-shared";
 
-# Overview, Reader and Rules
+# A project's Overview
 
-A project opens on its **Overview**. The project's sidebar lists **Overview** first, then
-**Languages**, **Rules** and the other sections. Bowrain Desktop shows the same
-screens, read from the server, so your team works from one record of what
-assistants suggested and what people decided.
+Pick a project at the top of the app, and **Home** shows its **Overview**. Four
+pages show what assistants suggested in the project and what people decided:
+
+| Page | Where it is | What it shows |
+| --- | --- | --- |
+| [Overview](#overview) | **Home** | How the project stands, and what to do next |
+| [Reader](#reader) | Select a file on the Overview | One file with its findings |
+| [Suggestions](#suggestions) | **Review** | The questions waiting for a decision |
+| [Rules](#rules) | **Context** | The rules you have, and who kept each one |
+
+Your whole team reads the same record from the server.
 
 ## Keeping a checkout's context on Bowrain {#keeping-a-checkouts-context-on-bowrain}
 
-The Overview and Rules read the project's context: the suggestions assistants
+These pages read the project's context: the suggestions assistants
 recorded and the decisions people made about them. When that context is stored
 on the server, every checkout of the project reads the same decisions. A
 recipe with a `server:` block keeps the context there.
@@ -34,10 +41,10 @@ server:
   ]}
   messages={[
     { from: 0, to: 1, label: "send what this machine recorded", detail: "kapi push or kapi up" },
-    { from: 2, to: 1, label: "decide in Rules", detail: "Keep · Not a rule · Later" },
+    { from: 2, to: 1, label: "decide in Review", detail: "Keep · Not a rule · Later" },
     { from: 1, to: 0, label: "read what the team decided", detail: "the next kapi pull or kapi up" },
   ]}
-  caption="Every checkout of the project sends its suggestions to Bowrain and reads back the decisions people made in Rules."
+  caption="Every checkout of the project sends its suggestions to Bowrain and reads back the decisions people made."
 />
 
 To connect a checkout:
@@ -63,9 +70,9 @@ To connect a checkout:
 | Part | What it shows |
 | --- | --- |
 | Counts | Files, blocks, rules and findings. **Rules** opens the kept rules; **findings** reads *Not checked yet* until a check has run. |
-| **Decide** | The number of suggestions waiting for a person. Opens Rules. |
+| **Decide** | The number of suggestions waiting for a person. Opens Suggestions. |
 | **Run on everything** | Checks every file on the server as one job, and the counts update when it finishes. Needs the `review` permission. |
-| **Suggestions** | One row per suggestion nobody has decided: its kind, the rule, a quote from your files, and how many blocks and files it was seen in. **Decide** on a row opens Rules at that question. |
+| **Suggestions** | One row per suggestion nobody has decided: its kind, the rule, a quote from your files, and how many blocks and files it was seen in. **Decide** on a row opens Suggestions at that question. |
 | **Files** | One row per file with its findings. A row opens the file in the Reader. |
 
 ## Reader {#reader}
@@ -83,14 +90,14 @@ and in the margin the rules that hold at that file.
   inline code. Approving needs the `edit_source` permission. Suggesting needs
   `review`.
 - **Edit by hand** marks a finding that no automatic fix resolves.
-- **Overview** returns to the Overview.
+- **Documents** goes to the project's documents, in **Content**.
 
-## Rules {#rules}
+## Suggestions {#suggestions}
 
-Rules shows the open questions above **Kept by**, the rules you have.
+Open **Review**, then **Suggestions**, to see the questions about one project.
 
 <ThemedImage
-  alt="Rules, with the open questions above the Kept by list"
+  alt="The open questions about a project's suggestions"
   sources={{
     light: "/img/web-app/light/project-rules.png",
     dark: "/img/web-app/dark/project-rules.png",
@@ -103,15 +110,21 @@ Rules shows the open questions above **Kept by**, the rules you have.
 | **Assigned to** | The member a question is assigned to, or a dash. The picker in the question lists the workspace's members and **Nobody**. |
 | **Assigned to me** | Shows only the questions assigned to you. |
 | **Keep**, **Not a rule**, **Later** | The answers. **Keep** and **Not a rule** record the decision as you, in the project's context. **Later** records nothing and keeps the assignee. |
-| **Kept by** | One row per active rule: its kind, the rule, who kept it, the day and where it applies, newest first. |
 
 Answering a question needs the permission for its kind: `manage_terms` for
 a name or a word, `manage_voice` for a note, and `manage_memory` for a
 memory pair. Without one of them, you can read the questions and not answer them.
 
-The workspace's [review page](/server/review#the-review-inbox) counts **Rules
-waiting** per project, with how many are assigned to you. A project's row opens Rules,
-filtered to **Assigned to me** when you hold assignments there.
+With **All projects** picked, [Review](/server/review#the-review-inbox) counts
+**Rules waiting** per project, with how many are assigned to you. A project's row
+opens its Suggestions, filtered to **Assigned to me** when you hold assignments
+there.
+
+## Rules {#rules}
+
+Open **Context**, then **Rules**, to see the rules of one project. **Kept by** has
+one row per active rule: its kind, the rule, who kept it, the day and where it
+applies, newest first.
 
 ## Related {#related}
 

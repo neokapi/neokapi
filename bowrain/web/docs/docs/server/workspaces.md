@@ -34,29 +34,29 @@ Each workspace member has a role that determines their permissions:
 
 ### Before you connect {#before-you-connect}
 
-Until the desktop app is connected to a Bowrain server, its workspace rail shows
+Until the desktop app is connected to a Bowrain server, its workspace menu shows
 a single placeholder "Personal" workspace. To work on local-file projects, use
 [kapi](/getting-started/kapi-vs-bowrain). Once you connect, the workspaces you
-have been invited to appear in the rail, and the desktop app opens their
+have been invited to appear in the menu, and the desktop app opens their
 server-hosted projects.
 
 ## Managing workspaces {#managing-workspaces}
 
 ### Switching workspaces {#switching-workspaces}
 
-The workspace rail on the left side of the web and desktop apps shows all workspaces you belong to. Click a workspace to switch to it.
+The workspace menu at the top left shows all workspaces you belong to. Choose a workspace to switch to it.
 
 ### Creating a workspace {#creating-a-workspace}
 
-Click the "+" button at the bottom of the workspace rail, or go to **Settings > Create Workspace**.
+Open the workspace menu and choose **Create workspace**.
 
 ### Inviting members {#inviting-members}
 
-Go to **Workspace Settings > Members > Invite**. Enter the email address and choose a role. The invitation is sent by email; the recipient creates an account if they do not already have one.
+Open **Members** in **Settings** and click **Invite**. Enter the email address and choose a role. The invitation is sent by email; the recipient creates an account if they do not already have one.
 
 ### Workspace settings {#workspace-settings}
 
-Open workspace settings from the navigation panel in the web or desktop app. You can update the workspace name, slug and description, and manage member roles.
+Open **General** in **Settings**. It shows the workspace's name, slug and description, and your role. An owner or admin can change the name and the description.
 
 <ThemedImage
   alt="Workspace settings with name, slug, description and your role"

@@ -48,7 +48,7 @@ named after your display name, and you can use it right away.
 
 To collaborate with others, create an additional workspace:
 
-1. Click the **+** button in the workspace rail (left edge of the screen)
+1. Open the workspace menu at the top left and choose **Create workspace**
 2. Enter a **Name** (for example "My Team"); the slug is derived from it
 3. Adjust the **Slug** if needed (URL-safe identifier)
 4. Click **Create**
@@ -57,7 +57,7 @@ You are added as the workspace **owner** and switched to the new workspace.
 
 ## Setting up the context {#establishing-the-context}
 
-Set up the context before you add content. Open **Context** in the sidebar.
+Set up the context before you add content. Open **Context**, then **Voice**.
 
 1. **Scan what you already publish.** A [context scan](/server/context-scan)
    reads pasted text, public pages, uploaded documents or a public repository. It
@@ -73,7 +73,7 @@ people make to real output, through the
 
 ## Creating a project {#creating-a-project}
 
-1. From the project list, click **New Project**
+1. On **Home**, click **New Project**
 2. Enter the **Project name**
 3. Select the **Source language** (for example English)
 4. Optionally select **Target languages**. A project with none is source-only:
@@ -88,10 +88,10 @@ The project opens on its [Overview](/server/project-overview).
 Content is imported into a project through a [connector](/server/connectors),
 or by upload:
 
-1. **Drag and drop** files onto the upload zone on the project's **Languages** page, or click
+1. Open **Content** and **drag and drop** files onto **Documents**, or click
    **Add Files** to browse. The server detects the format; the
    [format reference](https://neokapi.github.io/formats) lists what it reads.
-2. Or open the project's **Connectors** view and connect the system that
+2. Or open **Connectors** in **Settings** and connect the system that
    already stores the content, to import source and publish results back.
 
 Files appear in the file list with a format icon, block count, word count and
@@ -100,12 +100,12 @@ the collection they sit in.
 ## Drafting and checking {#drafting-and-checking}
 
 A [run](/server/staying-up-to-date) brings new content up to date. Start one from the project's
-**Runs** view with **Run now**, or let the project's push policy start one. A
+**Runs** page with **Run now**, or let the project's push policy start one. A
 run checks the source against the context and drafts any target languages with
 AI, using the voice profile and terms that apply at each point. It checks what
 it produced and sets aside for review the items a person has to decide.
 
-To work on one file, open it from the project view. The
+To work on one file, open it from **Documents**. The
 [editor](/server/translation-editor) shows the source, the target if there is
 one, and beside each block the checks, the memory matches and the terms that
 apply. Press **Enter** on a block to edit it, **Enter** again to save and
@@ -117,9 +117,8 @@ targets on demand; **Pseudo** generates pseudo-translations for layout testing.
 Items that a run sets aside appear in the project's [review](/server/review).
 Approve, reject or edit each block, or approve everything that passes the
 checks and the voice bar in one action. Approving the last pending block starts
-the run that delivers the results. The per-locale
-[ship state](/server/review#ship-states) on the dashboard shows what can go out
-today.
+the run that delivers the results. In **Content**, **Languages** shows the
+[ship state](/server/review#ship-states) of each language: what can go out today.
 
 ## Publishing and exporting {#publishing-and-exporting}
 
@@ -131,8 +130,8 @@ connector to write approved results back to the system they came from.
 
 Invite colleagues to your workspace:
 
-1. Go to **Settings** in the sidebar
-2. Open the **Invitations** section
+1. Open **Members** in **Settings**
+2. Click **Invite**
 3. Enter the email address of the person to invite
 4. Select a role:
    - **Admin**: manage projects and members
