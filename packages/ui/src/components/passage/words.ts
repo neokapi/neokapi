@@ -29,13 +29,13 @@ import {
 import type { ComponentType } from "react";
 import { findingOutcomeTone, type FindingTone } from "../../lib/finding-severity";
 import { formatLocale } from "../../lib/locale-name";
+import { statusMeta } from "../ui/status-badge";
+import type { TextSide } from "./place";
 import { parseEditionKey } from "@neokapi/kapi-format";
 
 /** What a kind of mark is called and drawn with. */
 export interface MarkKindMeta {
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
-  /** The kind's name, for one mark of it. */
-  readonly label: string;
   /** The kind's name in a sentence, for all marks of it. */
   readonly many: string;
   /** What the button to the thing itself says. */
@@ -45,9 +45,6 @@ export interface MarkKindMeta {
 export const MARK_KINDS: Record<PassageMarkKind, MarkKindMeta> = {
   term: {
     icon: BookMarked,
-    get label() {
-      return t("Term", "recorded about a text");
-    },
     get many() {
       return t("terms", "recorded about a text, in a list");
     },
@@ -57,9 +54,6 @@ export const MARK_KINDS: Record<PassageMarkKind, MarkKindMeta> = {
   },
   finding: {
     icon: TriangleAlert,
-    get label() {
-      return t("Finding", "recorded about a text");
-    },
     get many() {
       return t("findings", "recorded about a text, in a list");
     },
@@ -69,9 +63,6 @@ export const MARK_KINDS: Record<PassageMarkKind, MarkKindMeta> = {
   },
   voice: {
     icon: AudioLines,
-    get label() {
-      return t("Voice", "recorded about a text");
-    },
     get many() {
       return t("voice", "recorded about a text, in a list");
     },
@@ -81,9 +72,6 @@ export const MARK_KINDS: Record<PassageMarkKind, MarkKindMeta> = {
   },
   proposal: {
     icon: PencilLine,
-    get label() {
-      return t("Proposal", "recorded about a text");
-    },
     get many() {
       return t("proposals", "recorded about a text, in a list");
     },
@@ -93,9 +81,6 @@ export const MARK_KINDS: Record<PassageMarkKind, MarkKindMeta> = {
   },
   decision: {
     icon: Stamp,
-    get label() {
-      return t("Decision", "recorded about a text");
-    },
     get many() {
       return t("decisions", "recorded about a text, in a list");
     },
@@ -105,9 +90,6 @@ export const MARK_KINDS: Record<PassageMarkKind, MarkKindMeta> = {
   },
   change: {
     icon: History,
-    get label() {
-      return t("Change", "recorded about a text");
-    },
     get many() {
       return t("changes", "recorded about a text, in a list");
     },
@@ -117,9 +99,6 @@ export const MARK_KINDS: Record<PassageMarkKind, MarkKindMeta> = {
   },
   note: {
     icon: StickyNote,
-    get label() {
-      return t("Note", "recorded about a text");
-    },
     get many() {
       return t("notes", "recorded about a text, in a list");
     },
@@ -128,6 +107,26 @@ export const MARK_KINDS: Record<PassageMarkKind, MarkKindMeta> = {
     },
   },
 };
+
+/** What a kind of mark is called, for one mark of it. */
+export function markKindName(kind: PassageMarkKind): string {
+  switch (kind) {
+    case "term":
+      return t("Term", "recorded about a text");
+    case "finding":
+      return t("Finding", "recorded about a text");
+    case "voice":
+      return t("Voice", "recorded about a text");
+    case "proposal":
+      return t("Proposal", "recorded about a text");
+    case "decision":
+      return t("Decision", "recorded about a text");
+    case "change":
+      return t("Change", "recorded about a text");
+    case "note":
+      return t("Note", "recorded about a text");
+  }
+}
 
 /** The colour a mark is drawn in: a finding's tones, or the text's own ink. */
 export type MarkTone = FindingTone | "plain";
@@ -219,28 +218,23 @@ export function wordingToShow(mark: PassageMark): string | undefined {
 }
 
 /** What each way of showing a passage is called. */
-export const RUNG_NAMES: Record<PassageRung, { readonly label: string }> = {
-  live: {
-    get label() {
+export function rungName(rung: PassageRung): string {
+  switch (rung) {
+    case "live":
       return t("Live in the app", "how a text is shown");
-    },
-  },
-  rendered: {
-    get label() {
+    case "rendered":
       return t("As published", "how a text is shown");
-    },
-  },
-  laid_out: {
-    get label() {
+    case "laid_out":
       return t("Shown as plain layout", "how a text is shown");
-    },
-  },
-  neighbours: {
-    get label() {
+    case "neighbours":
       return t("Nearby text only", "how a text is shown");
-    },
-  },
-};
+  }
+}
+
+/** What the status of a text is called, on the ladder of its side. */
+export function statusName(side: TextSide, status: string): string {
+  return statusMeta(side === "source" ? "source" : "content", status).label;
+}
 
 /** A better view of the same text, and why the reader does not have it. */
 export interface MissingView {

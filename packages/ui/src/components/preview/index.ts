@@ -25,6 +25,8 @@ export type { ContentTreeViewProps } from "./ContentTreeView";
 export { default as RunSequence } from "./RunSequence";
 export { default as RenderedDocument } from "./RenderedDocument";
 export type { RenderedDocumentProps } from "./RenderedDocument";
+export { ownBytes } from "./ownBytes";
+export type { ResolveImage } from "./ownBytes";
 export { default as CodeView } from "./CodeView";
 export type { CodeViewProps } from "./CodeView";
 export { default as DataPreview, linesForKey } from "./DataPreview";

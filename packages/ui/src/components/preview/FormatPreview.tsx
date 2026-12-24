@@ -20,6 +20,7 @@ import type {
 } from "./renderDoc";
 import { colLabel, lineSideText, treeToRenderDoc } from "./renderDoc";
 import RenderedDocument from "./RenderedDocument";
+import type { ResolveImage } from "./ownBytes";
 import type { ContentTree } from "./types";
 import {
   resolveOverlaySpans,
@@ -139,6 +140,13 @@ export interface FormatPreviewProps {
     above: readonly RenderLine[],
     below: readonly RenderLine[],
   ) => React.ReactNode | undefined;
+  /**
+   * Gives the address to load a picture from. A document chooses the addresses
+   * in it, and loading one tells its author that somebody opened it. So only a
+   * picture that holds its own bytes is drawn by default, any other shows its
+   * text, and a host that knows an address is safe answers here.
+   */
+  resolveImage?: ResolveImage;
   className?: string;
 }
 
@@ -1184,6 +1192,7 @@ export default function FormatPreview({
   renderContent,
   renderBlock,
   renderRowGap,
+  resolveImage,
   className,
 }: FormatPreviewProps): React.ReactElement {
   const model = useMemo<RenderDoc>(() => {
@@ -1304,7 +1313,11 @@ export default function FormatPreview({
               {...(highlights ? { highlights } : {})}
             />
           ) : useProjection && tree?.render ? (
-            <RenderedDocument node={tree.render} locale={model.sourceLocale} />
+            <RenderedDocument
+              node={tree.render}
+              locale={model.sourceLocale}
+              {...(resolveImage ? { resolveImage } : {})}
+            />
           ) : (
             <PreviewBody doc={model} gridHeaders={gridHeaders} />
           )}

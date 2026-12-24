@@ -10,7 +10,14 @@ import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { CONTENT_STATUS_LADDER, StatusBadge } from "../ui/status-badge";
 import { When } from "../ui/when";
-import { MARK_KINDS, markOutcome, markTone, wordingToShow, type MarkTone } from "./words";
+import {
+  MARK_KINDS,
+  markKindName,
+  markOutcome,
+  markTone,
+  wordingToShow,
+  type MarkTone,
+} from "./words";
 import styles from "./PassageView.module.css";
 
 /** What a mark's details need from the host. */
@@ -63,7 +70,7 @@ function MarkDetails({ mark }: { mark: PassageMark }): React.ReactElement {
       <MarkIcon mark={mark} className="mt-0.5 size-4 shrink-0" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[11px] text-muted-foreground">{MARK_KINDS[mark.kind].label}</span>
+          <span className="text-[11px] text-muted-foreground">{markKindName(mark.kind)}</span>
           {outcome && (
             <Badge variant="outline" className={cn("h-4 text-[10px]", badgeTone(markTone(mark)))}>
               {outcome}
@@ -114,7 +121,7 @@ function MarkDetails({ mark }: { mark: PassageMark }): React.ReactElement {
 
 /** What a mark says to somebody who hears the text rather than sees it. */
 export function markSummary(marks: readonly PassageMark[]): string {
-  return marks.map((m) => `${MARK_KINDS[m.kind].label}: ${m.title}`).join(". ");
+  return marks.map((m) => `${markKindName(m.kind)}: ${m.title}`).join(". ");
 }
 
 /**

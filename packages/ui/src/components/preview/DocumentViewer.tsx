@@ -21,6 +21,7 @@ import { FileIcon, fileType } from "./fileTypes";
 import { downloadBytes, formatBytes } from "./download";
 import { treeToRenderDoc } from "./renderDoc";
 import type { ContentNode, ContentTree } from "./types";
+import { ownBytes, type ResolveImage } from "./ownBytes";
 
 // DocumentViewer — the shared preview editor. View-switching tabs let the reader
 // toggle between the structure Preview (FormatPreview), the Blocks list
@@ -88,10 +89,13 @@ export interface DocumentViewerProps {
   /**
    * Resolve a media node to a loadable URL for the Media tab. Hosts inject this
    * to map a node's media descriptor (uri / blob key / inline bytes) onto a URL
-   * they can serve — a desktop content-store path, a wasm blob: URL, an http
-   * asset. Defaults to the node's declared `media.uri`.
+   * they can serve: a desktop content-store path, a wasm blob: URL, an http
+   * asset. By default a node plays only from a declared `media.uri` that holds
+   * its own bytes, because the document chose any other address.
    */
   resolveMediaUrl?: (node: ContentNode) => string | undefined;
+  /** Gives the address to load a picture in the text from. See FormatPreview. */
+  resolveImage?: ResolveImage;
   className?: string;
 }
 
@@ -123,7 +127,7 @@ function firstMediaNode(tree: ContentTree): ContentNode | undefined {
 }
 
 function defaultResolveMediaUrl(node: ContentNode): string | undefined {
-  return node.media?.uri;
+  return ownBytes(node.media?.uri);
 }
 
 function flattenBlocks(tree: ContentTree): ContentNode[] {
@@ -158,6 +162,7 @@ export default function DocumentViewer({
   rawChangedLines,
   code,
   resolveMediaUrl = defaultResolveMediaUrl,
+  resolveImage,
   className,
 }: DocumentViewerProps): React.ReactElement {
   const hasExtra = !!extraTabs && extraTabs.length > 0;
@@ -319,6 +324,7 @@ export default function DocumentViewer({
             blockAttrs={blockAttrs}
             highlights={highlights}
             code={code}
+            {...(resolveImage ? { resolveImage } : {})}
           />
         </TabsContent>
 
@@ -338,26 +344,21 @@ export default function DocumentViewer({
 
         {/* Media — the format-aware temporal/spatial media view (WS1). image →
             MediaCanvas (OCR boxes), audio → AudioPlayer, video → VideoPlayer,
-            and a bare timed transcript → the SubtitleTimeline alone. */}
+            and a timed transcript with nothing to play → the SubtitleTimeline
+            alone. */}
         {hasMedia && (
           <TabsContent value="media" className="pt-3">
             {kind === "image" && mediaUrl ? (
               <MediaCanvas src={mediaUrl} tree={tree} />
-            ) : kind === "audio" ? (
-              <AudioPlayer src={mediaUrl ?? ""} tree={tree} side={side} />
-            ) : kind === "video" ? (
-              <VideoPlayer
-                src={mediaUrl ?? ""}
-                tree={tree}
-                side={side}
-                showFrameOCR={hasGeometry}
-              />
+            ) : kind === "audio" && mediaUrl ? (
+              <AudioPlayer src={mediaUrl} tree={tree} side={side} />
+            ) : kind === "video" && mediaUrl ? (
+              <VideoPlayer src={mediaUrl} tree={tree} side={side} showFrameOCR={hasGeometry} />
             ) : hasTiming ? (
               <SubtitleTimeline tree={tree} side={side} />
             ) : (
               <p className="py-3 text-sm text-muted-foreground">
-                Media is attached but no URL could be resolved. Provide <code>resolveMediaUrl</code>{" "}
-                to view it.
+                This preview cannot play or show the file itself.
               </p>
             )}
           </TabsContent>

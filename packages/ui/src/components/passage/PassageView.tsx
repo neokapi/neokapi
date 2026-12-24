@@ -32,7 +32,6 @@ import FormatPreview from "../preview/FormatPreview";
 import { runsCodes, runsText, type RenderLine } from "../preview/renderDoc";
 import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
-import { statusMeta } from "../ui/status-badge";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { When } from "../ui/when";
 import type { PassageSide } from "./grow";
@@ -60,7 +59,8 @@ import {
   laidOut,
   MARK_KINDS,
   missingViews,
-  RUNG_NAMES,
+  rungName,
+  statusName,
   WHY_UNREAD,
 } from "./words";
 import styles from "./PassageView.module.css";
@@ -283,7 +283,7 @@ export function PassageView({
               value={asText ? "text" : "picture"}
               onValueChange={(v) => v && setAsText(v === "text")}
             >
-              <ToggleGroupItem value="picture">{RUNG_NAMES[drawn.rung].label}</ToggleGroupItem>
+              <ToggleGroupItem value="picture">{rungName(drawn.rung)}</ToggleGroupItem>
               <ToggleGroupItem value="text">{t("Text", "how a text is shown")}</ToggleGroupItem>
             </ToggleGroup>
           )}
@@ -602,7 +602,7 @@ function PlaceDetails({
   if (status && status !== "established") {
     facts.push(
       <Fact key="status" icon={Circle}>
-        {statusMeta(text.side === "source" ? "source" : "content", status).label}
+        {statusName(text.side, status)}
       </Fact>,
     );
   }
@@ -631,7 +631,7 @@ function PlaceDetails({
           {approved && (
             <li className={styles.record}>
               <Approval aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-              {statusMeta("content", "established").label}
+              {statusName("edition", "established")}
             </li>
           )}
           {whole.map((m, i) => (
@@ -696,7 +696,7 @@ function ShownAs({
       <PopoverTrigger asChild>
         <Button variant="ghost" size="xs" className="font-normal text-muted-foreground">
           <Info aria-hidden />
-          {RUNG_NAMES[rung].label}
+          {rungName(rung)}
         </Button>
       </PopoverTrigger>
       <PopoverContent
@@ -708,7 +708,7 @@ function ShownAs({
         <ul className="flex flex-col gap-2.5">
           {missing.map(({ step, why }) => (
             <li key={step.rung} data-rung={step.rung}>
-              <p className="text-sm">{RUNG_NAMES[step.rung].label}</p>
+              <p className="text-sm">{rungName(step.rung)}</p>
               {isWebAddress(step.url) ? (
                 <a
                   className="text-xs underline underline-offset-2"
