@@ -35,6 +35,9 @@ export function ConfirmDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="sm:max-w-[480px]"
+        // What it asks about can be content: a name, or the words of a note. It is
+        // drawn outside the page, so it says so itself for a session recording.
+        data-sensitive=""
         onInteractOutside={(e: Event) => e.preventDefault()}
       >
         <DialogHeader>

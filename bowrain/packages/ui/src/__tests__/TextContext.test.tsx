@@ -290,7 +290,8 @@ describe("the notes on a text", () => {
     const remove = async () => {
       await userEvent.click(screen.getByRole("button", { name: "Delete note" }));
       const dialog = within(await screen.findByRole("dialog", { name: "Delete this note?" }));
-      expect(dialog.getByText("Say frist.")).toBeTruthy();
+      // A session recording masks the words of the note here too.
+      expect(dialog.getByText("Say frist.").closest("[data-sensitive]")).not.toBeNull();
       return dialog;
     };
     await userEvent.click((await remove()).getByRole("button", { name: "Cancel" }));

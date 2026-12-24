@@ -62,6 +62,8 @@ describe("ProposeSourceChangeDialog", () => {
     propose(bold);
     expect(field()).toHaveTextContent("Colour");
     expect(document.body).not.toHaveTextContent("<x id");
+    // The words are content, which a session recording masks.
+    expect(field().closest("[data-sensitive]")).not.toBeNull();
   });
 
   it("says who approves it and what an approval does", () => {

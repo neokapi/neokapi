@@ -207,6 +207,8 @@ export function MarkTrigger({
         collisionPadding={12}
         className="w-80 max-w-[calc(100vw-1.5rem)] p-3"
         aria-label={t("Recorded about this text")}
+        // Drawn outside the view, which marks its own words the same way.
+        data-sensitive=""
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => {
           // Whatever took the focus keeps it. With nothing focused, the
