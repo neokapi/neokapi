@@ -41,38 +41,50 @@ func (w *Writer) translatedIcons(block *model.Block, target []model.Run) ([]mode
 		}
 		n++
 	}
+	// With as many text runs as the source, each one is the translation of the
+	// run in its place. Otherwise each stretch of text is, when there are as many.
+	inPlace := countTextRuns(target) == n
 
 	type piece struct {
-		text   string
-		in     int // the target run it is part of
-		source int
+		text    string
+		in      int // the target run it is part of
+		source  int
+		stretch int // for other text, the number of its stretch
 	}
 	var pieces []piece
 	known := func(c rune) bool { return len(icons[c]) > 0 }
-	found, stretches := false, 0
+	found, stretches, run := false, 0, 0
 	for at, r := range target {
-		if r.Text == nil {
+		if r.Text == nil || r.Text.Text == "" {
 			continue
 		}
 		for _, text := range splitAtIcons(r.Text.Text, known) {
-			p := piece{text: text, in: at, source: -1}
+			p := piece{text: text, in: at, source: -1, stretch: stretches}
 			if c := []rune(text)[0]; known(c) {
-				p.source, found = icons[c][0], true
+				// Of two runs with one icon, the one in its place, or the next.
+				i := 0
+				if inPlace {
+					i = max(slices.Index(icons[c], run), 0)
+				}
+				p.source, found = icons[c][i], true
 				if len(icons[c]) > 1 {
-					icons[c] = icons[c][1:]
+					icons[c] = slices.Delete(icons[c], i, i+1)
 				}
 			} else {
+				// A source run of icons alone has no use for text.
+				if inPlace && slices.Contains(texts, run) {
+					p.source = run
+				}
 				stretches++
 			}
 			pieces = append(pieces, p)
 		}
+		run++
 	}
-	// With as many stretches of text as the source, each one is the translation
-	// of the one in its place.
 	if stretches == len(texts) {
-		for i := range pieces {
-			if pieces[i].source < 0 {
-				pieces[i].source, texts = texts[0], texts[1:]
+		for i, p := range pieces {
+			if p.source < 0 {
+				pieces[i].source = texts[p.stretch]
 			}
 		}
 	}

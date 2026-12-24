@@ -195,9 +195,11 @@ color, a highlight or a size of single words is lost.
 
 An icon keeps its run in both cases. `translatedIcons` (`wml_icons.go`) cuts the
 translation at each private-use character the source holds, and gives that piece
-the run of the character in the source. The pieces of text between the icons take
-the properties of the source's pieces when there are as many of them, and the
-shared ones otherwise.
+the run of the character in the source. A piece of other text takes the
+properties of the source run in the place of its own run when there are as many
+runs. Otherwise it takes those of the source's piece in its place, when there are
+as many pieces, and the shared ones when there are not. A source run that holds
+nothing but icons never gives its font to text.
 
 ### Unchanged children of a changed paragraph {#a-changed-paragraph-keeps-what-did-not-change}
 

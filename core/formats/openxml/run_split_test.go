@@ -71,3 +71,33 @@ func TestEditThatEmptiesARunLeavesItOut(t *testing.T) {
 	got := string(zipPart(t, edited, "word/document.xml"))
 	assert.Contains(t, got, `<w:p><w:r><w:t xml:space="preserve">Hello </w:t></w:r></w:p>`)
 }
+
+// The writer joins two runs that render the same, and the run behind them still
+// takes its own properties: it is the third one, not the second.
+func TestTranslationBehindJoinedRunsKeepsItsProperties(t *testing.T) {
+	const red = `<w:color w:val="FF0000"/>`
+	body := `<w:p>` +
+		`<w:r><w:rPr>` + red + `<w:i/></w:rPr><w:t>One</w:t></w:r>` +
+		`<w:r><w:rPr>` + red + `<w:i/><w:iCs/></w:rPr><w:t xml:space="preserve"> two</w:t></w:r>` +
+		`<w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve"> three</w:t></w:r></w:p>`
+	got, err := tryWriteEdited(t, replayDocx(t, body), "a.docx", "nb", func(b *model.Block) {
+		texts := []string{"En", " to", " tre"}
+		var target []model.Run
+		for _, r := range b.SourceRuns() {
+			if r.Text != nil {
+				r, texts = model.TextR(texts[0]), texts[1:]
+			}
+			target = append(target, r)
+		}
+		require.Empty(t, texts)
+		b.SetTargetRuns("nb", target)
+	})
+	require.NoError(t, err)
+	var colored strings.Builder
+	for _, c := range formattedChars(t, zipPart(t, got, "word/document.xml")) {
+		if strings.Contains(c.props, "FF0000") {
+			colored.WriteRune(c.char)
+		}
+	}
+	assert.Equal(t, "En to", colored.String())
+}

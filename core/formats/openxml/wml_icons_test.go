@@ -13,14 +13,16 @@ import (
 )
 
 // An icon keeps its run in a translation, wherever the translation puts it. The
-// other text has the properties its source has when the translation leaves as
-// many stretches of text, and those all runs share otherwise.
+// other text takes the properties of the source run in its place, those of the
+// source's stretch of text in its place, or those all runs share. A translation
+// with a | gives each text run of the source its text and keeps the codes.
 func TestTranslationKeepsTheRunOfAnIcon(t *testing.T) {
 	const (
 		phone = "\uF028"
 		mail  = "\uF02A"
 		size  = `<w:sz w:val="40"/>`
 		red   = `<w:color w:val="FF0000"/>`
+		blue  = `<w:color w:val="0000FF"/>`
 		wing  = `<w:rFonts w:ascii="Wingdings" w:hAnsi="Wingdings"/>`
 		web   = `<w:rFonts w:ascii="Webdings" w:hAnsi="Webdings"/>`
 	)
@@ -69,10 +71,35 @@ func TestTranslationKeepsTheRunOfAnIcon(t *testing.T) {
 			"none in the source", run(red, "Press ") + run("", " to call"),
 			"Trykk " + phone, run("", "Trykk "+phone),
 		},
+		{
+			"at the end of its own run", run(red, "Call "+phone+" now") + run(blue+`<w:b/>`, "today"),
+			"Ring straks " + phone + "|i dag", run(red, "Ring straks "+phone) + run(blue+`<w:b/>`, "i dag"),
+		},
+		{
+			"in the run of other text", run(wing, phone) + run(red, " now ") + run(blue+`<w:b/>`, "today"),
+			"Nå |" + phone + " |i dag", run("", "Nå ") + run(wing, phone) + run(red, " ") + run(blue+`<w:b/>`, "i dag"),
+		},
+		{
+			"one of two left out", run(red+wing, phone) + run("", " or ") + run(blue+wing, phone) + run("", " now"),
+			"Nå| eller |" + phone + "| straks", run("", "Nå eller ") + run(blue+wing, phone) + run("", " straks"),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := tryWriteEdited(t, replayDocx(t, `<w:p>`+tc.source+`</w:p>`), "a.docx", "nb", func(b *model.Block) {
-				b.SetTargetText("nb", tc.translation)
+				texts := strings.Split(tc.translation, "|")
+				if len(texts) == 1 {
+					b.SetTargetText("nb", tc.translation)
+					return
+				}
+				var target []model.Run
+				for _, r := range b.SourceRuns() {
+					if r.Text != nil {
+						r, texts = model.TextR(texts[0]), texts[1:]
+					}
+					target = append(target, r)
+				}
+				require.Empty(t, texts)
+				b.SetTargetRuns("nb", target)
 			})
 			require.NoError(t, err)
 			assert.Equal(t, replayDocHead+`<w:p>`+tc.want+`</w:p>`+replayDocTail, string(zipPart(t, got, "word/document.xml")))
