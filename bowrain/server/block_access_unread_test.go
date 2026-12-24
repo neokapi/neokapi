@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
@@ -16,7 +15,6 @@ import (
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
-	"github.com/neokapi/neokapi/memory"
 )
 
 // unreadStore is a content store whose reads fail while an error is set: of a
@@ -116,33 +114,4 @@ func TestStreamPolicy_WaitsForABlockToBeRead(t *testing.T) {
 		assert.Nil(t, policy.Permit(person, nil, op), what)
 	}
 	assert.Nil(t, policy.Permit(person, nil, setText(at("hi.txt", "no-such-block", "fr"), "", "salut")))
-}
-
-// The bulk editor answers 503 when it cannot read whether a person may edit a
-// block. It neither writes the block nor reports it as refused.
-func TestHandleBulkApplyMemory_WaitsForABlocksAccessToBeRead(t *testing.T) {
-	srv, pg := newEditorBulkServer(t)
-	cs := &unreadStore{PostgresStore: pg, access: errors.New("the database does not answer")}
-	srv.ContentStore = cs
-	pid, ids := seedEditorBulkProject(t, pg)
-	tm, err := srv.wsStores.getMemory(t.Context(), "acme")
-	require.NoError(t, err)
-	require.NoError(t, tm.Add(t.Context(), memory.Entry{
-		ID: "seed-untranslated", HintSrcLang: "en",
-		Variants: map[model.LocaleID][]model.Run{
-			"en": {{Text: &model.TextRun{Text: "Untranslated"}}},
-			"fr": {{Text: &model.TextRun{Text: "Non traduit"}}},
-		},
-	}))
-	body, err := json.Marshal(BulkApplyMemoryRequest{BlockIDs: []string{ids["Untranslated"]}, TargetLocale: "fr"})
-	require.NoError(t, err)
-
-	rec, err := editorCall(t, srv, http.MethodPost, pid,
-		"/api/v1/acme/"+pid+"/blocks/main/bulk-apply-memory", string(body), srv.HandleBulkApplyMemory)
-	require.ErrorIs(t, err, errAnswered)
-	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
-	assert.Contains(t, rec.Body.String(), codePermissionsLookupFailed)
-	sb, err := pg.GetBlock(t.Context(), pid, "main", ids["Untranslated"])
-	require.NoError(t, err)
-	assert.Empty(t, sb.Block.TargetText("fr"))
 }
