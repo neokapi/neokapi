@@ -33,9 +33,10 @@ func Workspace(ws string) string {
 // Tasks is the workspace's task board.
 func Tasks(ws string) string { return in(Workspace(ws), "/tasks") }
 
-// ChangeSet is the page one change to the workspace's context is decided on.
+// ChangeSet is the review queue opened on one change to the workspace's
+// context.
 func ChangeSet(ws, id string) string {
-	return in(Workspace(ws), "/review/changes/"+url.PathEscape(id))
+	return in(Workspace(ws), "/review?item="+url.QueryEscape("change:"+id))
 }
 
 // Voice is the page that shows the workspace's voice scores over time.
@@ -53,12 +54,12 @@ func Languages(ws, project, stream string) string {
 // Review is a project's review queue on a stream.
 func Review(ws, project, stream string) string { return place(ws, "/review", project, stream) }
 
-// SourceProposals is the review queue opened on the proposed source changes.
+// SourceProposals is the review queue narrowed to the proposed source changes.
 func SourceProposals(ws, project, stream string) string {
 	if ws == "" || project == "" {
 		return Workspace(ws)
 	}
-	return Review(ws, project, stream) + "&proposals=true"
+	return Review(ws, project, stream) + "&kind=source"
 }
 
 // Runs is a project's run history on a stream.

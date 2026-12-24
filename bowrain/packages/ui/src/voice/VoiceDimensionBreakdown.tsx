@@ -2,6 +2,7 @@ import type { DimensionScore } from "./types";
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
 import { cn } from "@neokapi/ui-primitives";
 import { DEFAULT_MIN_SCORE, scoreFillClass } from "./complianceBar";
+import { dimensionLabel } from "./dimensions";
 
 interface VoiceDimensionBreakdownProps {
   dimensions: DimensionScore[];
@@ -9,14 +10,6 @@ interface VoiceDimensionBreakdownProps {
   bar?: number;
   className?: string;
 }
-
-const dimensionLabels: Record<string, string> = {
-  tone: "Tone",
-  style: "Style",
-  vocabulary: "Vocabulary",
-  clarity: "Clarity",
-  compliance: "Brand",
-};
 
 export function VoiceDimensionBreakdown({
   dimensions,
@@ -28,9 +21,7 @@ export function VoiceDimensionBreakdown({
       {dimensions.map((dim) => (
         <div key={dim.dimension} className="space-y-1">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">
-              {dimensionLabels[dim.dimension] ?? dim.dimension}
-            </span>
+            <span className="text-muted-foreground">{dimensionLabel(dim.dimension)}</span>
             <span
               className="font-medium tabular-nums"
               data-testid={`dimension-score-${dim.dimension}`}

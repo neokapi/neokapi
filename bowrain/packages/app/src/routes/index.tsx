@@ -43,6 +43,7 @@ import {
   type IntendedPlan,
 } from "./intended-plan";
 import { stashAcquisitionSource } from "./acquisition";
+import { changeAddress, reviewSearch } from "./workspace/review-address";
 import { passagePage, passageSearch, signIn } from "../passage-link";
 import type { PlatformAdapter } from "../platform";
 import { RootLayout } from "./root-layout";
@@ -606,71 +607,27 @@ const runsRoute = createRoute({
 
 // ── Review ───────────────────────────────────────────────────────────────────
 
-// One project's queue of translations, or what waits in each project.
+// Everything that waits for the reader, as one queue.
 const reviewRoute = createRoute({
   getParentRoute: () => placesRoute,
   path: "review",
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { collection?: string; ungrouped?: boolean; proposals?: boolean; pinned?: string } => ({
-    // The collection the reviewer came from, spelled as Content spells it.
-    collection: typeof search.collection === "string" ? search.collection : undefined,
-    // A pinned collection opened as a review batch: the queue of its blocks.
-    pinned: typeof search.pinned === "string" && search.pinned ? search.pinned : undefined,
-    ungrouped: search.ungrouped === true || search.ungrouped === "true" ? true : undefined,
-    // Opens the source proposals, as the review inbox's source approvals do.
-    proposals: search.proposals === true || search.proposals === "true" ? true : undefined,
-  }),
-  loaderDeps: projectDeps,
-  loader: loadLanguages,
-  pendingComponent: EditorSkeleton,
-  component: byProject(
-    lazyRouteComponent(() => import("./workspace/review-session"), "ReviewSessionRoute"),
-    lazyRouteComponent(() => import("./workspace/review-inbox"), "ReviewInboxRoute"),
-  ),
-});
-
-const suggestionsRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "review/suggestions",
-  validateSearch: (search: Record<string, unknown>): { row?: string; assigned?: "me" } => ({
-    row: typeof search.row === "string" && search.row !== "" ? search.row : undefined,
-    assigned: search.assigned === "me" ? "me" : undefined,
-  }),
+  validateSearch: reviewSearch,
+  // Stored notifications and the phone app ask for the source proposals by a
+  // name of their own.
+  beforeLoad: ({ location, params }) => {
+    const { proposals, ...search } = location.search as Record<string, unknown>;
+    if (proposals !== true && proposals !== "true") return;
+    throw redirect({
+      to: "/$workspace/review",
+      params: { workspace: params.workspace },
+      search: { ...search, kind: "source" },
+      replace: true,
+    });
+  },
   loaderDeps: projectDeps,
   loader: loadProject,
-  pendingComponent: DashboardSkeleton,
-  component: byProject(
-    lazyRouteComponent(() => import("./workspace/project-rules"), "SuggestionsRoute"),
-    chooseProject(() => t("Suggestions")),
-  ),
-});
-
-const changesRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "review/changes",
-  pendingComponent: TablePageSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/context-changes"), "ChangesRoute"),
-});
-
-const changeDetailRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "review/changes/$id",
-  pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/context-change-detail"),
-    "ChangeDetailRoute",
-  ),
-});
-
-const voiceRulesRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "review/voice-rules",
-  validateSearch: (search: Record<string, unknown>): { profile?: string } => ({
-    profile: typeof search.profile === "string" && search.profile ? search.profile : undefined,
-  }),
-  pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/context-review"), "ContextReviewRoute"),
+  pendingComponent: ExplorerSkeleton,
+  component: lazyRouteComponent(() => import("./workspace/review"), "ReviewRoute"),
 });
 
 // ── Content ──────────────────────────────────────────────────────────────────
@@ -752,11 +709,9 @@ const languagesRoute = createRoute({
 
 /**
  * An editor surface always names a file, so its trailing splat must not be
- * empty. A splat matches the empty remainder too and, being one node deeper,
- * outranks the exact sibling path — without this a bare `…/s/main/review`
- * opens the per-file editor on no file instead of the project-level review
- * session. Returning `false` from a param parse declines the match, handing
- * the path to that sibling.
+ * empty. A splat matches the empty remainder too: without this a bare
+ * `…/s/main/translate` opens the editor on no file. Returning `false` from a
+ * param parse declines the match.
  *
  * The router types `params.parse` away for a route whose own params are the
  * splat, but the matcher honours it, hence the cast. The behaviour is pinned
@@ -814,19 +769,6 @@ const translateRoute = createRoute({
     block: typeof search.block === "string" ? search.block : undefined,
     layout: typeof search.layout === "string" ? search.layout : undefined,
   }),
-});
-
-const documentReviewRoute = createRoute({
-  getParentRoute: () => workspaceRoute,
-  path: "p/$projectId/s/$stream/review/$",
-  params: requireSplat,
-  component: lazyRouteComponent(() => import("./workspace/review"), "ReviewRoute"),
-  pendingComponent: EditorSkeleton,
-  loader: async ({ context: { queryClient, api, activeWorkspace }, params }) => {
-    await queryClient.ensureQueryData(
-      projectQueryOptions(api, activeWorkspace.slug, params.projectId, params.stream),
-    );
-  },
 });
 
 const preProcessRoute = createRoute({
@@ -1266,9 +1208,22 @@ const changeLinkRoute = createRoute({
   path: "context/changes/$id",
   beforeLoad: ({ params, search }) => {
     throw redirect({
-      to: "/$workspace/review/changes/$id",
-      params: { workspace: params.workspace, id: params.id },
-      search,
+      to: "/$workspace/review",
+      params: { workspace: params.workspace },
+      search: { ...search, item: changeAddress(params.id) },
+      replace: true,
+    });
+  },
+});
+
+const reviewChangeLinkRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "review/changes/$id",
+  beforeLoad: ({ params, search }) => {
+    throw redirect({
+      to: "/$workspace/review",
+      params: { workspace: params.workspace },
+      search: { ...search, item: changeAddress(params.id) },
       replace: true,
     });
   },
@@ -1319,10 +1274,6 @@ const routeTree = rootRoute.addChildren([
       tasksRoute,
       runsRoute,
       reviewRoute,
-      suggestionsRoute,
-      changesRoute,
-      changeDetailRoute,
-      voiceRulesRoute,
       documentsRoute,
       languagesRoute,
       contextRoute.addChildren([
@@ -1358,7 +1309,6 @@ const routeTree = rootRoute.addChildren([
     readRoute,
     passageRoute,
     translateRoute,
-    documentReviewRoute,
     preProcessRoute,
     userSettingsRoute,
     projectLinkRoute,
@@ -1368,6 +1318,7 @@ const routeTree = rootRoute.addChildren([
     languagesLinkRoute,
     pinnedLinkRoute,
     changeLinkRoute,
+    reviewChangeLinkRoute,
     voiceScoresLinkRoute,
   ]),
 ]);

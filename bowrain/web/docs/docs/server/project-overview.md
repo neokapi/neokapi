@@ -96,10 +96,9 @@ A finding without a known fix has no button. When the files of the project come
 from a repository or a connector, no text has one. Correct the text there, and
 the next push or sync brings it to Bowrain.
 
-To answer the suggested changes, open the translations of the project under
-**Review** and choose the source language in the list of languages. **Source
-change proposals** lists them. **Approve & re-draft** writes the new words
-and starts a run that drafts the translations again.
+To answer the suggested changes, open [**Review**](/server/review) and choose
+**Source text**. **Approve** writes the new words and starts a run that drafts
+the translations again.
 
 ### Findings and rules {#findings-and-rules}
 
@@ -131,7 +130,8 @@ longer in the project*, or *billing.md no longer holds this text*.
 
 ## Suggestions {#suggestions}
 
-Open **Review**, then **Suggestions**, to see the questions about one project.
+Pick a project, open [**Review**](/server/review), then choose **Suggestions**, to
+see the questions about that project.
 
 <ThemedImage
   alt="The open questions about a project's suggestions"
@@ -143,7 +143,7 @@ Open **Review**, then **Suggestions**, to see the questions about one project.
 
 | Part | What it shows |
 | --- | --- |
-| Open questions | One row per suggestion waiting for a decision, beside the question about the selected one. |
+| The list | One row per suggestion waiting for a decision, beside the question about the selected one. |
 | **What becomes a finding** | The sentences a check would report once you keep the selected option, one at a time, each in its place on the page. **Open the document** opens the page at those words. |
 | **Where it was seen** | The sentence the suggestion came from, where keeping it turns nothing into a finding. |
 | **Assigned to** | The member a question is assigned to, or a dash. The picker in the question lists the workspace's members and **Nobody**. |
@@ -160,13 +160,8 @@ present values to members who may read the voice.
 
 Answering a question needs the permission for its kind: `manage_terms` for
 a name or a word, `manage_voice` for a note, and `manage_memory` for a memory
-pair. A change to a voice needs `manage_voice` in the workspace. Without one of
-them, you can read the questions and not answer them.
-
-With **All projects** picked, [Review](/server/review#the-review-inbox) counts
-**Rules waiting** per project, with how many are assigned to you. A project's row
-opens its Suggestions, filtered to **Assigned to me** when you hold assignments
-there.
+pair. A change to a voice needs `manage_voice` in the workspace. The list holds
+the questions you may answer.
 
 ## Rules {#rules}
 

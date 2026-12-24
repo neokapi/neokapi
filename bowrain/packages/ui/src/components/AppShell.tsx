@@ -21,8 +21,6 @@ import { BreadcrumbBar } from "./BreadcrumbBar";
 export interface AppShellProps extends AppSidebarProps {
   /** The page inside the place. */
   tab?: string;
-  /** Items waiting behind a page, keyed `place/tab`. */
-  counts?: Record<string, number>;
   /** The name of the picked project. */
   projectName?: string;
   /** The project picker, and what belongs beside it, at the start of the top bar. */
@@ -72,7 +70,6 @@ export function AppShell({
   children,
   contentClassName,
   tab,
-  counts,
   projectName,
   ...sidebar
 }: AppShellProps) {
@@ -86,14 +83,11 @@ export function AppShell({
         <AppSidebar {...sidebar} />
         <SidebarInset>
           <Header pickerSlot={pickerSlot} headerSlot={headerSlot} />
-          {item && item.tabs.length > 0 && (
+          {/* A place with one page has nothing to choose between. */}
+          {item && item.tabs.length > 1 && (
             <PlaceTabs
               label={item.label}
-              tabs={item.tabs.map(({ id, label }) => ({
-                id,
-                label,
-                count: counts?.[`${item.id}/${id}`],
-              }))}
+              tabs={item.tabs}
               active={tab}
               onSelect={(id) => onOpen(item.id, id)}
               // The picker stands on one project and this page shows all of

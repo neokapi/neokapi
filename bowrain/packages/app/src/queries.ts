@@ -233,16 +233,24 @@ export const myReviewTaskCountsQueryOptions = (api: ApiAdapter, workspaceSlug: s
     refetchInterval: 60_000,
   });
 
-/**
- * The change-sets waiting on a review. The nav wears this count so a workspace
- * says it has governed work waiting before anyone opens the page it is waiting
- * on. The key matches the one @neokapi/ui's useChangesets uses, so a lifecycle
- * mutation invalidates both at once.
- */
-export const pendingChangesetsQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
+/** What waits for the reader in the workspace, by kind. The rail shows the total. */
+export const reviewCountsQueryOptions = (
+  api: ApiAdapter,
+  workspaceSlug: string,
+  /** The picked project. Without one, every project the member may view. */
+  project?: string,
+  stream?: string,
+) =>
   queryOptions({
-    queryKey: ["changesets", workspaceSlug, "in_review"],
-    queryFn: () => api.listChangesets(workspaceSlug, "in_review"),
+    queryKey: ["review-counts", workspaceSlug, project ?? "", project ? (stream ?? "") : ""],
+    queryFn: async () =>
+      (
+        await api.getReviewQueue(workspaceSlug, {
+          project,
+          stream: project ? stream : undefined,
+          limit: 0,
+        })
+      ).counts,
     staleTime: 30_000,
     refetchInterval: 60_000,
   });

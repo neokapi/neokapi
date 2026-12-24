@@ -11,7 +11,8 @@ import type { ReviewProvenance } from "@neokapi/contract-types";
  * There is one decision per unit and variant, and a new one overwrites it, so
  * this is the decision that stands rather than the latest of a chain. Both
  * surfaces name the origin kinds and the decision states the same way, so a
- * reviewer working across them reads one vocabulary.
+ * reviewer working across them reads one vocabulary. The card is left out when
+ * nothing but a date is recorded.
  */
 
 /** How an origin kind reads to a person. A kind with no phrase is shown as recorded. */
@@ -101,13 +102,11 @@ export function ProvenanceCard({
   const stale = provenance?.stale;
   const note = provenance?.note || unitNote;
   const reasons = provenance?.reasons ?? [];
-  const empty = !kind && !state && !by && !note && reasons.length === 0;
+  if (!kind && !state && !by && !note && reasons.length === 0) return null;
 
   const summary = (
     <>
-      <span className="text-foreground">
-        {label ?? kind ?? (state ? "" : t("Nothing recorded"))}
-      </span>
+      <span className="text-foreground">{label ?? kind}</span>
       {state && <Badge variant="outline">{state}</Badge>}
       {stale && (
         <Badge
@@ -124,7 +123,7 @@ export function ProvenanceCard({
 
   return (
     <LayerCard
-      title={t("Provenance")}
+      title={t("How it was written")}
       icon={<Fingerprint size={12} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />}
       summary={summary}
       dataSlot="review-provenance"
@@ -207,12 +206,6 @@ export function ProvenanceCard({
           >
             <span className="shrink-0 text-muted-foreground">{t("Note")}</span>
             <span>{note}</span>
-          </div>
-        )}
-
-        {empty && (
-          <div className="text-muted-foreground">
-            {t("No decision recorded, and no provenance stamped.")}
           </div>
         )}
       </div>

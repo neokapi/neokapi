@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import type { ComponentType } from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { render, screen } from "@testing-library/react";
 import { composeStories } from "@storybook/react-vite";
 import * as checksStories from "../stories/DocumentChecks.stories";
 import * as overviewStories from "../stories/Overview.stories";
 import * as readerStories from "../stories/Reader.stories";
+import * as reviewStories from "../stories/Review.stories";
 import * as rulesStories from "../stories/Rules.stories";
 
 // Every story renders without throwing, and each read-only preview draws no
@@ -12,9 +14,10 @@ import * as rulesStories from "../stories/Rules.stories";
 describe.each([
   ["Overview", overviewStories],
   ["Reader", readerStories],
+  ["Review", reviewStories],
   ["Rules", rulesStories],
 ])("%s stories", (_, stories) => {
-  const composed = composeStories(stories);
+  const composed: Record<string, ComponentType> = composeStories(stories);
   it.each(Object.entries(composed))("%s renders", async (name, Story) => {
     const { container } = render(<Story />);
     if (name === "ReadOnly") await screen.findAllByRole("heading");

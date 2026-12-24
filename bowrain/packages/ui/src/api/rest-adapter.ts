@@ -1,4 +1,11 @@
-import type { ReviewInvolvement, ServerReviewPlan } from "@neokapi/bowrain-client";
+import type {
+  ContextCard,
+  ContextDecision,
+  ContextDecisionResult,
+  ContextItemRef,
+  ReviewInvolvement,
+  ServerReviewPlan,
+} from "@neokapi/bowrain-client";
 import {
   ROUTES as BOWRAIN_ROUTES,
   feedQueryString,
@@ -11,12 +18,14 @@ import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
   OverviewSummary,
+  QueuePage,
   ReaderFile,
   RuleConsequence,
   RuleDecideResult,
   RulesDecideView,
   ScreenMember,
 } from "@neokapi/project-screens";
+import { knownKinds } from "@neokapi/project-screens";
 import { ApiError, apiErrorFromResponse } from "../errors/ApiError";
 import { asFlowChanged } from "../errors/FlowChangedError";
 import { asNetworkError } from "../errors/NetworkError";
@@ -134,7 +143,6 @@ import type {
   SourceProposal,
   CreateSourceProposalRequest,
   DecideSourceProposalResult,
-  SourceApprovalsWaiting,
   ContextScanRequest,
   ContextScanUploadResult,
   ContextScanJob,
@@ -146,16 +154,12 @@ import type {
   RepoDetection,
   RepoDetectOptions,
   ModelRecommendationsResponse,
-  PendingReviewOptions,
-  TermCompliance,
-  PendingReviewPage,
+  ReviewQueueQuery,
+  ContextUses,
+  PendingReviewEntry,
   BlockQueryOptions,
   BlockCounts,
   ItemInfo,
-  BulkReviewBlocksRequest,
-  BulkReviewBlocksResult,
-  BulkApplyMemoryRequest,
-  BulkApplyMemoryResult,
   BulkDeleteResult,
   ConnectorStatusBatch,
   AutomationHistoryPage,
@@ -172,7 +176,6 @@ import type {
   ProposedChanges,
   DecideRuleRequest,
   SuggestionAssignment,
-  ContextQueue,
 } from "../types/api";
 import type {
   VoiceProfile,
@@ -181,7 +184,6 @@ import type {
   CreateVoiceProfileRequest,
   UpdateVoiceProfileRequest,
   CandidateRule,
-  BlastRadius,
   DriftResult,
   VoiceRollup,
   VoiceRollupOptions,
@@ -210,7 +212,6 @@ import type {
   UpdateChangeSetRequest,
   ReviewRequest,
   ChangeSetImpact,
-  TrialReport,
   ChangeSetCounts,
   ConceptStatusCounts,
   LocaleCoverageReport,
@@ -1550,70 +1551,6 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  async bulkReviewBlocks(
-    workspaceSlug: string,
-    req: BulkReviewBlocksRequest,
-  ): Promise<BulkReviewBlocksResult> {
-    const { project_id, stream, ...body } = req;
-    return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, project_id)}/blocks/${this.ref(stream)}/bulk-review`,
-      { method: "POST", body: JSON.stringify(body) },
-    );
-  }
-
-  async bulkApplyMemory(
-    workspaceSlug: string,
-    req: BulkApplyMemoryRequest,
-  ): Promise<BulkApplyMemoryResult> {
-    const { project_id, stream, ...body } = req;
-    return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, project_id)}/blocks/${this.ref(stream)}/bulk-apply-memory`,
-      { method: "POST", body: JSON.stringify(body) },
-    );
-  }
-
-  async getPendingReview(
-    workspaceSlug: string,
-    projectId: string,
-    opts?: PendingReviewOptions,
-  ): Promise<PendingReviewPage> {
-    const q = new URLSearchParams();
-    if (opts?.locales?.length) q.set("locales", opts.locales.join(","));
-    if (opts?.limit) q.set("limit", String(opts.limit));
-    if (opts?.offset) q.set("offset", String(opts.offset));
-    // Presence of the key is the filter, so the ungrouped scope (the empty
-    // collection id) sets an empty value rather than dropping the parameter.
-    if (opts?.collectionId !== undefined) q.set("collection", opts.collectionId);
-    if (opts?.pinned) q.set("pinned", opts.pinned);
-    if (opts?.coauthored) q.set("coauthored", opts.coauthored);
-    const raw = await this.fetchJSON<{
-      entries: {
-        block_id: string;
-        item_name: string;
-        locale: string;
-        block?: BlockInfo;
-        collection_id?: string;
-        term_compliance?: TermCompliance;
-        voice_score?: number;
-        voice_bar?: number;
-      }[];
-      total: number;
-      limit: number;
-      offset: number;
-      pinned?: PendingReviewPage["pinned"];
-      counts?: PendingReviewPage["counts"];
-    }>(
-      `${this.projectEp(workspaceSlug, projectId)}/pending-review/${this.ref(opts?.stream)}?${q.toString()}`,
-    );
-    return {
-      ...raw,
-      entries: raw.entries.map((e) => ({
-        ...e,
-        collection_id: e.collection_id ?? "",
-      })),
-    };
-  }
-
   async applyChanges(
     workspaceSlug: string,
     projectId: string,
@@ -1842,6 +1779,67 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
+  async getReviewQueue(workspaceSlug: string, query: ReviewQueueQuery = {}): Promise<QueuePage> {
+    const q = new URLSearchParams();
+    // The empty collection is the documents in none, so its presence counts.
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && (value !== "" || key === "collection")) q.set(key, String(value));
+    }
+    return knownKinds(
+      await this.fetchJSON<QueuePage>(`/api/v1/${workspaceSlug}/review/queue?${q.toString()}`),
+    );
+  }
+
+  async getPendingTranslation(
+    workspaceSlug: string,
+    projectId: string,
+    blockId: string,
+    locale: string,
+    stream?: string,
+  ): Promise<PendingReviewEntry | null> {
+    const q = new URLSearchParams({ locales: locale, block: blockId });
+    const page = await this.fetchJSON<{ entries: PendingReviewEntry[] | null }>(
+      `${this.projectEp(workspaceSlug, projectId)}/pending-review/${this.ref(stream)}?${q.toString()}`,
+    );
+    const entry = page.entries?.find((e) => e.locale === locale);
+    return entry ? { ...entry, collection_id: entry.collection_id ?? "" } : null;
+  }
+
+  async getContextCard(
+    workspaceSlug: string,
+    projectId: string,
+    item: ContextItemRef,
+  ): Promise<ContextCard> {
+    const q = new URLSearchParams({ kind: item.kind, item: item.id });
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/context/deck/card?${q.toString()}`,
+    );
+  }
+
+  async decideContextCard(
+    workspaceSlug: string,
+    projectId: string,
+    decision: ContextDecision,
+  ): Promise<ContextDecisionResult> {
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/deck/decide`, {
+      method: "POST",
+      body: JSON.stringify(decision),
+    });
+  }
+
+  async getContextUses(
+    workspaceSlug: string,
+    projectId: string,
+    forms: string[],
+    stream?: string,
+  ): Promise<ContextUses> {
+    const q = stream ? `?${new URLSearchParams({ stream }).toString()}` : "";
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/uses${q}`, {
+      method: "POST",
+      body: JSON.stringify({ forms }),
+    });
+  }
+
   async approvePassingReview(
     workspaceSlug: string,
     projectId: string,
@@ -1932,13 +1930,6 @@ export class RestApiAdapter implements ApiAdapter {
         body: JSON.stringify({ decision, reason, source_revision: sourceRevision }),
       },
     );
-  }
-
-  async getSourceApprovalsWaiting(): Promise<SourceApprovalsWaiting[]> {
-    const res = await this.fetchJSON<{ sources?: SourceApprovalsWaiting[] | null }>(
-      "/api/v1/auth/me/review",
-    );
-    return res.sources ?? [];
   }
 
   // ── The project screens ────────────────────────────────────────────────
@@ -2055,10 +2046,6 @@ export class RestApiAdapter implements ApiAdapter {
 
   async getJob(workspaceSlug: string, jobId: string): Promise<JobState> {
     return this.fetchJSON(`/api/v1/${workspaceSlug}/jobs/${encodeURIComponent(jobId)}`);
-  }
-
-  async getContextQueue(workspaceSlug: string): Promise<ContextQueue> {
-    return this.fetchJSON(`/api/v1/${workspaceSlug}/context/queue`);
   }
 
   async promoteEntityToConcept(
@@ -2854,22 +2841,6 @@ export class RestApiAdapter implements ApiAdapter {
     await this.fetchJSON(
       `${this.voiceEp(workspaceSlug)}/${encodeURIComponent(profileId)}/reject-rule`,
       { method: "POST", body: JSON.stringify(rule) },
-    );
-  }
-
-  async evaluateVoiceRule(
-    workspaceSlug: string,
-    profileId: string,
-    req: {
-      term: string;
-      replacement?: string;
-      project_id: string;
-      stream?: string;
-    },
-  ): Promise<BlastRadius> {
-    return this.fetchJSON(
-      `${this.voiceEp(workspaceSlug)}/${encodeURIComponent(profileId)}/evaluate-rule`,
-      { method: "POST", body: JSON.stringify(req) },
     );
   }
 
@@ -4044,13 +4015,6 @@ export class RestApiAdapter implements ApiAdapter {
     });
   }
 
-  async getChangesetBlastRadius(
-    workspaceSlug: string,
-    changesetId: string,
-  ): Promise<ChangeSetImpact> {
-    return this.fetchJSON(`${this.changesetEp(workspaceSlug, changesetId)}/blast-radius`);
-  }
-
   async refreshChangesetBlastRadius(
     workspaceSlug: string,
     changesetId: string,
@@ -4058,17 +4022,6 @@ export class RestApiAdapter implements ApiAdapter {
     // `fresh=1` is the one value the server reads as "walk it now"; nothing is
     // persisted, so the stored summary is left as it was.
     return this.fetchJSON(`${this.changesetEp(workspaceSlug, changesetId)}/blast-radius?fresh=1`);
-  }
-
-  async trialFindings(
-    workspaceSlug: string,
-    changesetId: string,
-    projectId: string,
-    stream: string,
-  ): Promise<TrialReport> {
-    return this.fetchJSON(
-      `${this.changesetEp(workspaceSlug, changesetId)}/pilots/${encodeURIComponent(projectId)}/${encodeURIComponent(stream)}/findings`,
-    );
   }
 
   // ── Utility ──────────────────────────────────────────────────────────────

@@ -526,15 +526,6 @@ export const voiceHubOverrides: Partial<ApiAdapter> = {
     for (const c of sampleChangesets) by_status[c.status]++;
     return { total: sampleChangesets.length, by_status };
   },
-  // The stored summary carries the totals only; the fresh walk carries the
-  // breakdown — the same difference the server reports.
-  getChangesetBlastRadius: async () => ({
-    ...sampleImpact,
-    projects: null,
-    samples: null,
-    stored: true,
-    computed_at: now,
-  }),
   refreshChangesetBlastRadius: async () => sampleImpact,
   // The workspace feed, filtered by type prefix the way the server filters it.
   listActivities: async (_ws, query) => {

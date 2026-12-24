@@ -62,12 +62,15 @@ func checkout(t *testing.T, files map[string]string) *passage.Reader {
 	reg := registry.NewFormatRegistry()
 	formats.RegisterAll(reg)
 	home := filehome.New(beside{filehome.DirLayout{Root: dir, Formats: reg, SourceLocale: "en"}}, filehome.Options{})
-	return &passage.Reader{Source: &passage.Documents{
-		Service: change.NewService(filehome.Formats{Registry: reg}, change.OneHome(home)),
-		Describe: func(_ context.Context, doc string) (passage.Document, []model.EditionKey, error) {
-			return passage.Document{Language: "en"}, []model.EditionKey{model.Variant("nb"), model.Variant("de")}, nil
+	return &passage.Reader{
+		Source: &passage.Documents{
+			Service: change.NewService(filehome.Formats{Registry: reg}, change.OneHome(home)),
+			Describe: func(_ context.Context, doc string) (passage.Document, []model.EditionKey, error) {
+				return passage.Document{Language: "en"}, []model.EditionKey{model.Variant("nb"), model.Variant("de")}, nil
+			},
 		},
-	}}
+		Keyed: func(format string) bool { return reg.NamesBlocksByKey(registry.FormatID(format)) },
+	}
 }
 
 // text is runs as a reader sees them, with each code by what it stands for.
@@ -233,7 +236,12 @@ func TestReadContainer(t *testing.T) {
 			name:  "a keyed file with nothing that heads its strings",
 			files: map[string]string{"en.json": `{"title": "Welcome", "nav": {"home": "Home", "help": "Help"}, "bye": "Goodbye"}`}, doc: "en.json", at: "Home",
 			kind: passage.ContainerWindow, title: "en.json", rung: passage.RungNeighbours,
-			want: []string{"paragraph: Welcome", "paragraph: Home", "paragraph: Help", "paragraph: Goodbye"},
+			want: []string{"text: Welcome", "text: Home", "text: Help", "text: Goodbye"},
+		},
+		{
+			name: "a page with no heading", files: map[string]string{"note.md": "Close the lid.\n\nRestart it.\n"}, doc: "note.md", at: "Restart it.",
+			kind: passage.ContainerWindow, title: "note.md", rung: passage.RungNeighbours,
+			want: []string{"paragraph: Close the lid.", "paragraph: Restart it."},
 		},
 		{
 			name: "an office document", files: map[string]string{"plan.docx": docx(t, "Heading1:Plan", ":Start here.", "Heading1:Costs", ":It costs little.", "Heading1:Dates", ":In May.")}, doc: "plan.docx", at: "It costs little.",
@@ -264,6 +272,36 @@ func TestReadContainer(t *testing.T) {
 			assert.Len(t, p.Unread, len(passage.MarkKinds()), "no marker reads any kind, and the answer says so")
 		})
 	}
+}
+
+// oneStretch is a source that answers every query with the same blocks.
+type oneStretch passage.Stretch
+
+func (s oneStretch) Stretch(context.Context, passage.Query) (*passage.Stretch, error) {
+	st := passage.Stretch(s)
+	return &st, nil
+}
+
+// What a reader recorded about a string of a keyed file is its role. Only a
+// string it recorded nothing about is a text.
+func TestReadKeepsTheRecordedRoleOfAKeyedFile(t *testing.T) {
+	heading, button, plain := model.NewBlock("title", "Welcome"), model.NewBlock("save", "Save"), model.NewBlock("body", "Every change is kept.")
+	heading.SetStructure(&model.StructureAnnotation{Role: model.RoleHeading, Level: 1})
+	button.Type = "button"
+	r := &passage.Reader{
+		Source: oneStretch{Document: passage.Document{Doc: "en.json", Format: "json", Language: "en"},
+			Blocks: []passage.Block{{Block: heading}, {Block: button}, {Block: plain}}, At: -1},
+		Keyed: func(format string) bool { return format == "json" },
+	}
+	q := passage.Request{Ref: passage.At("en.json", "", model.EditionKey{}), Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}}
+	p, err := r.Read(t.Context(), q)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"heading1: Welcome", "button: Save", "text: Every change is kept."}, lines(p))
+
+	r.Keyed = nil
+	p, err = r.Read(t.Context(), q)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"heading1: Welcome", "button: Save", "paragraph: Every change is kept."}, lines(p))
 }
 
 // A cell says where it sits in its table, whatever part of the table is read,

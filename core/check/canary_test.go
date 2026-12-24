@@ -293,6 +293,35 @@ func TestBuildReport_ZeroBlocksNeverPasses(t *testing.T) {
 	assert.Equal(t, VerdictPassed, r.Verdict)
 }
 
+// A run over files with no content gives each file as a reason, and does not
+// read as a clean result when one of them holds what kapi cannot read. Files
+// with content decide a run they are in.
+func TestDecide_NoContent(t *testing.T) {
+	empty, unread := NoContentFile{Path: "a.md", Empty: true}, NoContentFile{Path: "b.pptx"}
+	titled := NoContentFile{Path: "c.docx", Properties: true}
+
+	r := BuildReport(Target{Kind: "file", NoContent: []NoContentFile{empty}}, nil)
+	assert.Equal(t, CauseNothingToCheck, r.DidNotRunCause)
+	assert.Equal(t, []string{"a.md is empty"}, r.DidNotRun)
+	assert.Equal(t, CauseSummary(CauseNothingToCheck), r.DidNotRunSummary())
+
+	r = BuildReport(Target{Kind: "file", NoContent: []NoContentFile{empty, unread, titled}}, nil)
+	assert.Equal(t, CauseNothingToCheck, r.DidNotRunCause)
+	assert.Equal(t, []string{"a.md is empty", "b.pptx holds no text kapi can read",
+		"c.docx holds no text kapi can read, only properties such as its title"}, r.DidNotRun)
+	assert.Equal(t, "kapi found no text it can read", r.DidNotRunSummary())
+
+	r = BuildReport(Target{Kind: "file", Blocks: 1, NoContent: []NoContentFile{unread}}, nil)
+	assert.Equal(t, VerdictPassed, r.Verdict)
+	assert.Empty(t, r.DidNotRun)
+
+	r = BuildReport(Target{Kind: "file", NoContent: []NoContentFile{titled}}, []Diagnostic{{Rule: "terms.vocabulary", Fails: true}})
+	assert.Equal(t, VerdictFailed, r.Verdict, "a finding in a title fails the check")
+
+	invalid := Report{DidNotRunCause: CauseCheckerInvalid, Target: Target{NoContent: []NoContentFile{unread}}}
+	assert.Equal(t, CauseSummary(CauseCheckerInvalid), invalid.DidNotRunSummary())
+}
+
 // TestDecide_Causes gives each kind of did_not_run its own cause code, and
 // checks that a failed canary is never reported as an empty scope.
 func TestDecide_Causes(t *testing.T) {

@@ -11,9 +11,9 @@ import (
 )
 
 // paraRole is the semantic role a paragraph style (or numbering) implies,
-// recorded as additive stand-off metadata on a Block (WS1/WS2). It is NEVER
-// serialized back into the .docx — byte-faithful round-trip is unaffected —
-// and exists purely so semantic export (e.g. DOCX → clean Markdown) and the
+// recorded as additive stand-off metadata on a Block (WS1/WS2). It is never
+// serialized back into the .docx, so a byte-faithful round-trip is unaffected.
+// It exists so semantic export (e.g. DOCX → clean Markdown) and the
 // visual editor can read the document's structure.
 type paraRole struct {
 	role  string // model.Role* constant; "" when the style implies no role
@@ -62,7 +62,7 @@ func buildStyleRoleMap(stylesXML []byte) styleRoleMap {
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			break // EOF or malformed tail — resolve whatever we collected
+			break // EOF or malformed tail: resolve whatever we collected
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
@@ -142,7 +142,7 @@ func resolveStyleRole(id string, raws map[string]*rawStyle, visited map[string]b
 	visited[id] = true
 	r, ok := raws[id]
 	if !ok {
-		// Style referenced (e.g. via basedOn) but not defined here — fall
+		// Style referenced (e.g. via basedOn) but not defined here: fall
 		// back to the built-in styleId convention.
 		return builtinStyleRole(id)
 	}
@@ -220,7 +220,7 @@ func roleForParaStyle(styleID string, m styleRoleMap) paraRole {
 
 // paraHasNumbering reports whether a captured <w:pPr> raw string declares a
 // <w:numPr> (the signal that a paragraph is a list item). The numbering
-// definition itself (numbering.xml) is not consulted — presence of numPr is a
+// definition itself (numbering.xml) is not consulted: presence of numPr is a
 // sufficient list-item signal for semantic export.
 func paraHasNumbering(rawParaProps string) bool {
 	return strings.Contains(rawParaProps, "<w:numPr") || strings.Contains(rawParaProps, "<numPr")
@@ -310,25 +310,21 @@ func (p *wmlParser) applyParagraphRole(block *model.Block, paraStyleID, rawParaP
 	}
 }
 
-// docxPartStructure classifies a WordprocessingML part path into the plane and
-// the role it implies. Running headers and footers are furniture with the
+// docxPartStructure gives the plane and the role a WordprocessingML part
+// implies, from the relationship type that names the part. Running headers and footers are furniture with the
 // page-header and page-footer roles. The footnotes and endnotes parts give
 // their paragraphs a footnote role. Comments sit outside the rendered flow, so
 // they are metadata; the role vocabulary has no entry for a reviewer comment,
 // so they carry no role.
-func docxPartStructure(partPath string) (plane, role string) {
-	base := partPath
-	if i := strings.LastIndex(base, "/"); i >= 0 {
-		base = base[i+1:]
-	}
-	switch {
-	case strings.HasPrefix(base, "header"):
+func docxPartStructure(relType string) (plane, role string) {
+	switch relType {
+	case relTypeHeader:
 		return model.LayerFurniture, model.RolePageHeader
-	case strings.HasPrefix(base, "footer"):
+	case relTypeFooter:
 		return model.LayerFurniture, model.RolePageFooter
-	case base == "footnotes.xml" || base == "endnotes.xml":
+	case relTypeFootnotes, relTypeEndnotes:
 		return "", model.RoleFootnote
-	case base == "comments.xml":
+	case relTypeComments:
 		return model.LayerMetadata, ""
 	}
 	return "", ""

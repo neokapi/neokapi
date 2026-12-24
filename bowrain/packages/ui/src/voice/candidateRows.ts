@@ -1,5 +1,4 @@
-// The rows of a voice profile's suggested-rule review, in the order the list
-// shows them, and where the selection goes as a reviewer works down the list.
+// A voice profile's suggested rules, grouped by where each stands.
 //
 // The server lists one candidate per phrasing the team corrected and what
 // they corrected it to, and records one decision per phrasing. So a phrasing
@@ -135,52 +134,7 @@ export function candidateRows(candidates: readonly CandidateRule[]): CandidateRo
   return CANDIDATE_ROW_GROUPS.flatMap((group) => byGroup[group]);
 }
 
-/** Whether a row waits for a decision. */
-export function isOpen(row: CandidateRow): boolean {
-  return OPEN_GROUPS.has(row.group);
-}
-
-/** The row the list opens on: the first that waits for a decision and was not just decided. */
-export function defaultRowKey(
-  rows: readonly CandidateRow[],
-  decided: ReadonlySet<string>,
-): string | undefined {
-  return rows.find((r) => isOpen(r) && !decided.has(r.key))?.key;
-}
-
-/**
- * Where the selection goes after a decision on `from`: the next row that still
- * waits for one, then the first such row above it, else nothing.
- */
-export function nextRowKey(
-  rows: readonly CandidateRow[],
-  from: string,
-  decided: ReadonlySet<string>,
-): string | null {
-  const at = rows.findIndex((r) => r.key === from);
-  const waiting = (r: CandidateRow) => isOpen(r) && !decided.has(r.key) && r.key !== from;
-  const after = rows.slice(at + 1).find(waiting);
-  if (after) return after.key;
-  return rows.slice(0, Math.max(at, 0)).find(waiting)?.key ?? null;
-}
-
-/**
- * The kind a row is drawn as. A disagreement and an established rule say where
- * the row stands; the rest say what the correction was about: a word for the
- * vocabulary dimension, how the content is written for the others.
- */
-export function candidateKind(row: CandidateRow): DigestKind {
-  if (row.group === "conflict") return "conflict";
-  if (row.group === "promoted") return "established";
-  return dimensionKind(row.candidate.dimension);
-}
-
 /** The digest kind a voice dimension's corrections are drawn as. */
 export function dimensionKind(dimension: string): DigestKind {
   return dimension === "vocabulary" ? "word" : "note";
-}
-
-/** How many corrections stand behind a row: every form's, for a disagreement. */
-export function rowCorrections(row: CandidateRow): number {
-  return (row.sides ?? [row.candidate]).reduce((n, c) => n + c.correction_count, 0);
 }

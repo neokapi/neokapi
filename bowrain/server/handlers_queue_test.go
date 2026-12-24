@@ -71,7 +71,7 @@ func newReviewQueueWorkspace(t *testing.T) *reviewQueueWorkspace {
 	for _, kind := range []bstore.SourceProposalKind{bstore.SourceProposalTextFix, bstore.SourceProposalApprove} {
 		require.NoError(t, pw.srv.SourceProposalStore.Create(ctx, &bstore.ProposedSourceChange{
 			WorkspaceID: pw.wsID, ProjectID: w.alpha, Kind: kind, ItemName: "zz-review.md", BlockID: "b-" + string(kind),
-			Unit: "unit-" + string(kind), OriginalSource: "Colour", ProposedSource: "Color",
+			Unit: "unit-" + string(kind), OriginalSource: "Colour", ProposedSource: `<x id="1"/>Color<x id="/1"/>`,
 		}))
 	}
 
@@ -167,6 +167,9 @@ func TestReviewQueue_ListsEveryKindWithItsPlace(t *testing.T) {
 		kinds = append(kinds, e.Kind)
 		assert.NotEmpty(t, e.ID)
 		assert.NotEmpty(t, e.Line, "%s %s", e.Kind, e.ID)
+		if e.Kind == queueSource {
+			assert.Equal(t, "Color", e.Line, "the words proposed, without the codes between them")
+		}
 	}
 	assert.Equal(t, queueKinds, slices.Compact(slices.Clone(kinds)))
 
@@ -203,8 +206,8 @@ func TestReviewQueue_ListsEveryKindWithItsPlace(t *testing.T) {
 		}
 	}
 	require.Len(t, terms, 3)
-	assert.Equal(t, contextop.ItemRef{Kind: contextop.ItemConcept, ID: "c-new"}, terms[`Add "workbench" to the terms`].Term.Item)
-	french := terms[`Translate "dashboard" as "tableau de bord"`]
+	assert.Equal(t, contextop.ItemRef{Kind: contextop.ItemConcept, ID: "c-new"}, terms["Add “workbench” to the terms"].Term.Item)
+	french := terms["Translate “dashboard” as “tableau de bord”"]
 	assert.Equal(t, "fr", french.Locale)
 	assert.Equal(t, termProposalItem("c-kept", "fr"), french.Term.Item)
 
@@ -472,7 +475,7 @@ func TestReviewQueue_ListsAProposedRuleOnce(t *testing.T) {
 	require.Len(t, corrections, 1)
 	require.Empty(t, terms)
 	c := corrections[0].Correction
-	assert.Equal(t, `Use "use" instead of "utilise"`, corrections[0].Line)
+	assert.Equal(t, "Write “use”, not “utilise”", corrections[0].Line)
 
 	tb, err := w.srv.wsStores.getTerms(t.Context(), "policy")
 	require.NoError(t, err)
@@ -483,7 +486,7 @@ func TestReviewQueue_ListsAProposedRuleOnce(t *testing.T) {
 	assert.Empty(t, corrections)
 	require.Len(t, terms, 1)
 	assert.Equal(t, w.beta, terms[0].Project)
-	assert.Equal(t, `Use "use" instead of "utilise"`, terms[0].Line)
+	assert.Equal(t, "Write “use”, not “utilise”", terms[0].Line)
 	assert.Equal(t, "utilise", terms[0].Term.Avoid)
 }
 

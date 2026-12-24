@@ -124,8 +124,14 @@ continue:
 
 - `checker_invalid`: a kapi checker is broken, and nothing the run reported can
   be trusted. Stop and report it.
-- `nothing_to_check`: the change touched no content.
+- `nothing_to_check`: the change touched no content, or kapi found no text it
+  can read in the file, such as a presentation made of pictures. `did_not_run`
+  names such a file. Tell the person that its content was not checked.
 - `content_not_checked`: content was left unchecked, and `did_not_run` names it.
+
+A pass covers the files kapi found text in. `target.no_content` lists the
+others, and with `--ship` each gate's `coverage.no_content` does. Name them when
+you report the result.
 
 ## Warnings
 

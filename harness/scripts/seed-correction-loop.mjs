@@ -2,11 +2,12 @@
 // Seed the bowrain backend with the state the correction-learning loop video
 // (harness/demos/bowrain-web-correction-loop) records: a workspace, a brand
 // profile, a project with content that uses some off-brand terms, and a stream
-// of corrections that aggregate into candidate rules on the review page.
+// of corrections that Review suggests as word rules.
 //
 // Idempotent-ish: re-running creates a fresh, uniquely-slugged workspace and
-// prints its slug + the voice profile id + a session token to stdout as JSON,
-// which the recorder consumes (BOWRAIN_SESSION_TOKEN + the route params).
+// prints its slug, its project and a session token to stdout as JSON, which the
+// recorder takes as BOWRAIN_WORKSPACE_SLUG, BOWRAIN_PROJECT_ID and
+// BOWRAIN_SESSION_TOKEN.
 //
 //   node harness/scripts/seed-correction-loop.mjs            # uses http://localhost:8080
 //   BOWRAIN_BACKEND_URL=… node harness/scripts/seed-correction-loop.mjs
@@ -59,8 +60,7 @@ async function main() {
   const ws = await jpost("/workspaces", { name: `Brand Loop ${stamp}`, slug });
   const wsSlug = ws.slug || slug;
 
-  // A voice profile. Its vocabulary starts minimal — the candidates the demo
-  // promotes come from the correction stream below, not the seed profile.
+  // A voice profile. The rules the demo keeps come from the corrections below.
   const profile = await jpost(`/${wsSlug}/voice-profiles`, {
     name: "Acme Voice",
     description: "Acme's voice profile — clear, direct, no jargon.",
@@ -68,8 +68,8 @@ async function main() {
   });
   const profileId = profile.id;
 
-  // A project with content that uses the off-brand terms, so "Preview impact"
-  // has real blocks to evaluate the candidate rule against.
+  // A project with content that uses the off-brand terms, so a suggested rule
+  // has places to show.
   const project = await jpost(`/${wsSlug}/projects`, {
     name: "Marketing Site",
     default_source_language: "en",
@@ -77,9 +77,8 @@ async function main() {
   });
   const projectId = project.id || project.project?.id;
 
-  // Upload a content file that actually USES the off-brand terms, so the
-  // candidate rules have real blocks to score against — otherwise "Preview
-  // impact" evaluates an empty project and every blast-radius stat is 0.
+  // A document that writes the off-brand terms: without one the page says that
+  // no text in the project writes them.
   {
     const MARKETING_HTML = `<!doctype html>
 <html lang="en">
@@ -112,7 +111,7 @@ async function main() {
   }
 
   // The correction stream: each (original → corrected) repeated past the
-  // min-count threshold (3) so it surfaces as a candidate on the review page.
+  // min-count threshold (3) so Review suggests it.
   const stream = [
     { original: "utilize", corrected: "use", n: 5 },
     { original: "leverage", corrected: "use", n: 4 },
@@ -148,9 +147,7 @@ async function main() {
         project_id: projectId,
         corrections_posted: posted,
         candidates: Array.isArray(cand) ? cand.map((c) => `${c.term}→${c.replacement} (${c.correction_count})`) : cand,
-        // The candidate rules sit under the Context hub's Voice section
-        // (routes/index.tsx: context → voice → review/$profileId).
-        review_url: `${BASE}/${wsSlug}/review/voice-rules?profile=${profileId}`,
+        review_url: `${BASE}/${wsSlug}/review?project=${projectId}&kind=suggestion`,
         token,
       },
       null,

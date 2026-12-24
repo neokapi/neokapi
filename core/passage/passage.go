@@ -148,7 +148,8 @@ type Container struct {
 // a paragraph from the middle of the document.
 type Role string
 
-// The roles. A block whose role nothing records is a paragraph.
+// The roles. A block whose role nothing records is a paragraph, and a text in a
+// format that names its blocks by key (Reader.Keyed).
 const (
 	RoleHeading   Role = "heading"
 	RoleParagraph Role = "paragraph"

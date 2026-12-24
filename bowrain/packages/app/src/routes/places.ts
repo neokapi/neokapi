@@ -13,10 +13,7 @@ export const pageTargets = {
     runs: "/$workspace/runs",
   },
   review: {
-    translations: "/$workspace/review",
-    suggestions: "/$workspace/review/suggestions",
-    changes: "/$workspace/review/changes",
-    "voice-rules": "/$workspace/review/voice-rules",
+    queue: "/$workspace/review",
   },
   content: {
     documents: "/$workspace/content",
@@ -58,7 +55,7 @@ export function pageFromPath(pathname: string, workspace: string): { place?: Pla
     case "runs":
       return { place: "home", tab: head };
     case "review":
-      return { place: "review", tab: next || "translations" };
+      return { place: "review", tab: "queue" };
     case "content":
       return { place: "content", tab: next || "documents" };
     // A document. Its address names the project and stream before the item.

@@ -25,8 +25,8 @@ type stopHookInput struct {
 
 // StopHookDecision is the JSON a Stop hook writes to stdout. An omitted
 // Decision lets Claude stop; "block" keeps it working, with Reason fed back as
-// the instruction for what to do next. We always exit 0 — the verdict lives in
-// the JSON, not the exit code.
+// the instruction for what to do next. The hook always exits 0: the verdict is in
+// the JSON.
 type StopHookDecision struct {
 	Decision string `json:"decision,omitempty"`
 	Reason   string `json:"reason,omitempty"`
@@ -41,14 +41,10 @@ type StopHookResult struct {
 }
 
 // HookNotice is what a kapi hook writes when it could not evaluate its guard at
-// all. It deliberately carries no decision — so the assistant's normal flow is
-// untouched and the hook still fails open — plus a systemMessage, Claude Code's
-// documented channel for a warning shown to the user.
-//
-// The shape exists because fail-open without a signal is unobservable: the zero
-// value of a hook payload is indistinguishable from a legitimate one, so a guard
-// that never ran looked exactly like a guard that passed. An unheard hook is
-// never silent.
+// all. It carries no decision, so the assistant's normal flow is untouched and
+// the hook still fails open. It carries a systemMessage, Claude Code's
+// documented channel for a warning shown to the user, because a guard that never
+// ran would otherwise look exactly like one that passed.
 type HookNotice struct {
 	SystemMessage string `json:"systemMessage"`
 }
@@ -63,7 +59,7 @@ type HookNotice struct {
 //
 // The returned error is the stdout write's, matching the decision paths: a hook
 // that cannot write its own stdout has genuinely failed, and Claude Code reads a
-// non-zero exit (other than 2) as a non-blocking hook error — it shows stderr to
+// non-zero exit (other than 2) as a non-blocking hook error: it shows stderr to
 // the user and lets the operation proceed. So even that path stays fail-open.
 func hookUnheard(cmd Command, hook, because string) error {
 	msg := fmt.Sprintf("%s: the guard did not run: %s. Allowing, because a kapi hook fails open. "+
@@ -94,12 +90,10 @@ func hookWarn(cmd Command, msg string) error {
 // the payload could not be turned into a decision input, so the caller can fail
 // open *and say so*.
 //
-// The three failures are kept apart on purpose — the previous code conflated an
-// unreadable stdin with an empty one and then discarded the JSON error entirely,
-// which is how an inert guard became invisible. The documented no-payload case
-// is not one of them: when r is a character device (a terminal, or /dev/null)
-// the command was run by hand with nothing piped in, so there is nothing to read
-// and nothing to warn about — and reading would block on a tty forever.
+// An unreadable stdin, an empty one and invalid JSON are three failures, each
+// named as it is. Running the command by hand is none of them: when r is a
+// character device (a terminal, or /dev/null) there is nothing to read and
+// nothing to warn about, and reading would block on a terminal forever.
 func readHookPayload(r io.Reader, out any) string {
 	if f, ok := r.(*os.File); ok {
 		if fi, err := f.Stat(); err == nil && (fi.Mode()&os.ModeCharDevice) != 0 {
@@ -136,7 +130,7 @@ func (a *App) RunHookStop(cmd Command) error {
 
 	// Evaluate the project in the session's working directory. The hook process
 	// may start elsewhere, so move into cwd before resolving the project and its
-	// relative content globs. If we can't, fail open — but say so: from the wrong
+	// relative content globs. If we can't, fail open and say so: from the wrong
 	// directory the upward walk finds a different project, or none, and the gate
 	// silently evaluates nothing.
 	if in.CWD != "" {
@@ -147,7 +141,7 @@ func (a *App) RunHookStop(cmd Command) error {
 
 	// A Stop hook's only channel is the decision JSON on stdout; anything the
 	// assistant reads on stderr is treated as a hook error. Reading content may
-	// start the okapi-bridge subprocess, which logs to stderr — silence it (and
+	// start the okapi-bridge subprocess, which logs to stderr. Silence it (and
 	// any other gate chatter) so a clean gate failure never looks like a crash.
 	restore := silenceStderr()
 	vcmd := NewEnvCommand(context.Background(), "verify")
@@ -182,7 +176,7 @@ func (a *App) RunHookStop(cmd Command) error {
 		// A gate that did not run reached no verdict to enforce, so the hook fails
 		// open and says why, the way it does for a gate it could not evaluate.
 		a.recordStopHookRun(cmd, in, projectPath, out)
-		return hookUnheard(cmd, hook, fmt.Sprintf("the gates for %s did not run: %s (%s)", projectPath, check.CauseSummary(out.DidNotRunCause), out.DidNotRunCause))
+		return hookUnheard(cmd, hook, fmt.Sprintf("the gates for %s did not run: %s (%s)", projectPath, out.didNotRunSummary(), out.DidNotRunCause))
 	}
 
 	// The run reached the gates, so it goes on record, whatever they decided.
@@ -331,7 +325,7 @@ func (a *App) RunHookPreEdit(cmd Command) error {
 	// Resolve the project in the session's working directory. The hook process
 	// may start elsewhere, so move into cwd before the git-style upward walk and
 	// before resolving the project's relative content globs. Fail open if we
-	// can't — but say so: from the wrong directory the walk finds a different
+	// can't, and say so: from the wrong directory the walk finds a different
 	// project, or none, and the guard matches nothing.
 	if in.CWD != "" {
 		if err := os.Chdir(in.CWD); err != nil {
@@ -356,7 +350,7 @@ func (a *App) RunHookPreEdit(cmd Command) error {
 	restore()
 	if lerr != nil {
 		// An unloadable project (e.g. it requires a plugin we lack) leaves the
-		// guard installed but inert — exactly the state that must not be silent.
+		// guard installed but inert, the state that must not be silent.
 		return hookUnheard(cmd, hook, fmt.Sprintf("the project at %s could not be loaded: %v", projectPath, lerr))
 	}
 	abs, aerr := filepath.Abs(file)

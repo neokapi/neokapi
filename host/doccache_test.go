@@ -78,6 +78,29 @@ func TestDocCache_StreamingRoundTrip(t *testing.T) {
 	assert.Nil(t, c.OpenDocument(src, "k"), "a changed source is a miss")
 }
 
+// An empty file is neither recorded nor served, so the read itself finds it
+// empty each time, also when an entry was recorded for the file before.
+func TestDocCache_NeverServesAnEmptyFile(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "empty.txt")
+	require.NoError(t, os.WriteFile(src, nil, 0o644))
+	app := &App{SourceLang: "en"}
+	app.InitRegistries()
+	c, err := OpenDocCache(filepath.Join(dir, "cache"))
+	require.NoError(t, err)
+	t.Cleanup(c.Close)
+	app.docCache = c
+
+	assert.Nil(t, c.RecordDocument(src, "k", "plaintext"))
+	for range 2 {
+		ctx := observeEmptyReads(t.Context())
+		blocks, err := app.readBlocksAs(ctx, "", src, "", nil, "en")
+		require.NoError(t, err)
+		assert.Empty(t, blocks)
+		assert.True(t, emptyReadsFrom(ctx).has(src))
+	}
+}
+
 // #1449 (same family). A recorded-but-missing skeleton is an ERROR, not "this
 // document has no skeleton". Conflating the two made a run reconstruct the file
 // from the content model alone (losing the source's exact formatting) and

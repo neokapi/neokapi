@@ -93,12 +93,12 @@ type Story = StoryObj<typeof Shell>;
 /** A new workspace: no project to pick, nothing waiting. */
 export const NoProjects: Story = { args: { place: "home", tab: "overview", projects: [] } };
 
-/** Every project, with work waiting behind two tabs. */
+/** Every project, with items waiting for review. Review is one page, so it has no tabs. */
 export const AllProjects: Story = {
   args: {
     place: "review",
-    tab: "translations",
-    counts: { "review/suggestions": 4, "review/changes": 128 },
+    tab: "queue",
+    counts: { review: 132 },
   },
 };
 

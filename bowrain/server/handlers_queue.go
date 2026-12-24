@@ -175,14 +175,12 @@ type queueResponse struct {
 }
 
 // HandleReviewQueue answers one page of what waits for the caller's decision
-// in the workspace. The query narrows it (parseQueueFilter).
+// in the workspace. What they may not decide is left out before anything is
+// counted. The query narrows it (parseQueueFilter).
 //
-// What the caller may not decide is left out before anything is counted, and
-// a kind they can decide nowhere is absent from the counts. Translations,
-// conflicts and source proposals are paged in the database by key, so an entry
-// decided between two pages hides no other. The changes and the suggestions are
-// read whole: the workspace's open changes are one query, and a project's
-// suggestions come from its context log.
+// Translations, conflicts and source proposals are paged in the database by
+// key, so an entry decided between two pages hides no other. Changes and
+// suggestions are read whole.
 //
 // GET /:ws/review/queue
 func (s *Server) HandleReviewQueue(c *echo.Context) error {
@@ -283,17 +281,14 @@ func (f queueFilter) lists(kind string) bool {
 
 // parseQueueFilter reads what the query asks of the queue.
 //
-// ?project= narrows it to one project, read on ?stream=; without it every
-// project the caller may view is read on its default stream. ?kind= names the
-// kinds to list, comma-separated, ?locale= the languages, and ?assigned=me the
-// suggestions assigned to the caller. Without ?locale= the languages are the
-// ones the caller follows in each project (GET …/review/languages). An entry
-// with no language is not narrowed by them.
+// ?project= narrows it to one project, read on ?stream=. ?kind= and ?locale=
+// are comma-separated lists; without ?locale= the languages are the ones the
+// caller follows in each project (GET …/review/languages). ?assigned=me keeps
+// the suggestions assigned to the caller.
 //
 // In one project, ?document=, ?collection= (empty for the documents in none),
-// ?pinned= (a pinned collection's id) and ?written= (agent for the
-// translations an agent or a model wrote, mine for those of them the caller
-// directed) narrow it to translations.
+// ?pinned= (a pinned collection's id) and ?written= (agent, or mine for the
+// agent work the caller directed) narrow it to translations.
 func parseQueueFilter(c *echo.Context) (queueFilter, error) {
 	f := queueFilter{
 		project: c.QueryParam("project"), stream: c.QueryParam("stream"),
@@ -1021,7 +1016,7 @@ func (p *queueProject) termRows(cp termtypes.Concept, locales []string) []queueR
 		})
 	}
 	if termcandidate.IsCandidate(cp, source) {
-		line, proposal := fmt.Sprintf("Add %q to the terms", term.Text), term
+		line, proposal := fmt.Sprintf("Add “%s” to the terms", term.Text), term
 		if rule, _, ok := termcandidate.ClaimedRule(cp, source); ok {
 			proposal.Text, proposal.Avoid = rule.Replacement, rule.Term
 			line = wordRuleLine(rule.Term, rule.Replacement)
@@ -1035,7 +1030,7 @@ func (p *queueProject) termRows(cp termtypes.Concept, locales []string) []queueR
 		}
 		proposal := term
 		proposal.Translation = tr.Text
-		add(termProposalItem(cp.ID, tr.Locale), fmt.Sprintf("Translate %q as %q", term.Text, tr.Text), locale, proposal)
+		add(termProposalItem(cp.ID, tr.Locale), fmt.Sprintf("Translate “%s” as “%s”", term.Text, tr.Text), locale, proposal)
 	}
 	return out
 }
@@ -1043,9 +1038,9 @@ func (p *queueProject) termRows(cp termtypes.Concept, locales []string) []queueR
 // wordRuleLine says a word rule in one line.
 func wordRuleLine(avoid, use string) string {
 	if use == "" {
-		return fmt.Sprintf("Avoid %q", avoid)
+		return fmt.Sprintf("Avoid “%s”", avoid)
 	}
-	return fmt.Sprintf("Use %q instead of %q", use, avoid)
+	return fmt.Sprintf("Write “%s”, not “%s”", use, avoid)
 }
 
 // mayAnswer reports whether the caller holds what an answer to the question
@@ -1206,7 +1201,7 @@ func (s *Server) sourceSection(p *queueProject, kinds []bstore.SourceProposalKin
 					entry: queueEntry{
 						ID: o.ID, Kind: queueSource, Project: p.ID, ProjectName: p.Name, Stream: p.stream,
 						Place: &at, BlockID: o.BlockID, At: &o.CreatedAt, Mine: userID != "" && o.FinderUser == userID,
-						Line: queueLine(cmp.Or(o.ProposedSource, o.OriginalSource)),
+						Line: queueLine(cmp.Or(proposedWords(&o), o.OriginalSource)),
 					},
 				})
 			}

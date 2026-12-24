@@ -47,6 +47,17 @@ is what the `Passage` binding returns. A refused server
 read becomes a `PreviewRefusalError`. The port does not replace that
 answer with a local file.
 
+### Show the queue of decisions {#queue}
+
+`ReviewView` draws the list, the filters and the keys of
+[Review](../../architecture/surfaces/shared-project-screens.md#answers). It reads
+nothing: the host passes the entries and the counts, and draws the open entry in
+`detail`. `queue.ts` holds the shapes, the key of an entry and the order of the
+kinds. `DecisionBar` lays out the buttons of a pane, and `QuestionScreen` answers
+one question through the port. The web application's route is
+`routes/workspace/review.tsx`, and `review-address.ts` beside it writes and reads
+the address of an entry.
+
 ## Keep reads and actions in scope {#scope}
 
 Keep a port stable while it represents the same data source. `PortScope`

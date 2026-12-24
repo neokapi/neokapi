@@ -1,10 +1,11 @@
 import type { TaskInfo } from "@neokapi/ui";
 import { REVIEW_TASK_TYPES } from "../queries";
 import { inProject } from "./project-scope";
+import { changeAddress } from "./workspace/review-address";
 
 /**
- * The page a task is done on: a change to its own page, review work to Review
- * and any other task to the project's languages. Undefined for a task that
+ * The page a task is done on: a change and review work on Review, and any
+ * other task on the project's languages. Undefined for a task that
  * names neither a change nor a project.
  */
 export function taskTarget(
@@ -13,7 +14,11 @@ export function taskTarget(
 ) {
   const change = task.data?.changeset_id;
   if (change) {
-    return { to: "/$workspace/review/changes/$id", params: { workspace, id: change } } as const;
+    return {
+      to: "/$workspace/review",
+      params: { workspace },
+      search: { item: changeAddress(change) },
+    } as const;
   }
   if (!task.project_id) return undefined;
   const search = inProject(task.project_id, task.stream);

@@ -137,6 +137,15 @@ function textRuns(text: string, codes: ReadonlyMap<string, Run>): Run[] {
   return out;
 }
 
+/**
+ * A wording proposed for a block's source, which arrives in placeholder form,
+ * as runs: each token is the code the source holds under it.
+ */
+export function proposedSourceRuns(block: BlockInfo | undefined, text: string): Run[] {
+  const held = block ? codeEntries(sourceRuns(block)) : [];
+  return textRuns(text, new Map(held.map(([token, { run }]) => [token, run])));
+}
+
 /** Runs a change carries, each code the one the block holds under its id. */
 function changeRuns(runs: readonly ChangeRun[], codes: ReadonlyMap<string, Run>): Run[] {
   // A change run is a model run without code data, which the codes supply.

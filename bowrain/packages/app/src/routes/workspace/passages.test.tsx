@@ -3,9 +3,23 @@ import { describe, it, expect, vi } from "vite-plus/test";
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  useNavigate,
+} from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { ApiProvider, RestApiAdapter, type ApiAdapter } from "@neokapi/ui";
+import {
+  ApiProvider,
+  RestApiAdapter,
+  WorkspaceProvider,
+  type ApiAdapter,
+  type Workspace,
+} from "@neokapi/ui";
 import { PassageRefused } from "@neokapi/ui-primitives/passage";
+import { QuestionScreen } from "@neokapi/project-screens";
 import {
   DECIDE_IDS,
   DECIDE_VIEW,
@@ -13,12 +27,11 @@ import {
   reportedIn,
 } from "@neokapi/project-screens/fixtures";
 import { passagePage } from "../../passage-link";
-import { createBowrainRouter } from "..";
 import { passageReader, useStreamPassages } from "./passages";
-import { SuggestionsPage } from "./project-rules";
-import { restScreensPort } from "./project-screens-port";
+import { restScreensPort, useProjectScreensPort } from "./project-screens-port";
 
 const SCOPE = { ws: "acme", projectId: "p1", stream: "main" };
+const WORKSPACE = { id: "w1", slug: "acme", name: "Acme" } as Workspace;
 const [SHOP] = reportedIn("shop").places;
 
 /** A server over the KapiMart fixtures, and every URL it was asked for. */
@@ -72,50 +85,90 @@ describe("passages of a project stream", () => {
   });
 });
 
-describe("the words of the content on Suggestions", () => {
+describe("the port of a project stream", () => {
+  async function ports(permissions: string[]) {
+    const client = new QueryClient();
+    const getCallerPermissions = vi.fn(async () => ({ permissions, languages: [] }));
+    const api = { getCallerPermissions, listMembers: async () => [] } as unknown as ApiAdapter;
+    const { result } = renderHook(() => useProjectScreensPort({ ...SCOPE }), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>
+          <ApiProvider adapter={api}>
+            <WorkspaceProvider initialWorkspace={WORKSPACE}>{children}</WorkspaceProvider>
+          </ApiProvider>
+        </QueryClientProvider>
+      ),
+    });
+    const before = result.current;
+    await waitFor(() => expect(getCallerPermissions).toHaveBeenCalled());
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    return { before, after: result.current };
+  }
+
+  // A screen reads its data again on another port.
+  it("stays the same when the member may do what was assumed", async () => {
+    const { before, after } = await ports(["view_content", "review", "manage_terms"]);
+    expect(after).toBe(before);
+  });
+
+  it("drops the actions the member turns out not to have", async () => {
+    const { before, after } = await ports(["view_content"]);
+    expect(before.decide).toBeDefined();
+    expect(after.decide).toBeUndefined();
+    expect(after.runChecks).toBeUndefined();
+  });
+});
+
+describe("the words of the content on a question in Review", () => {
   const WORDS = /quick\s?-?cast|shop|studio|store/i;
 
   async function openName(passage: (body: string) => Promise<Response>) {
     const { api, urls } = server(passage);
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    const navigate = vi.fn();
-    const { container } = render(
-      <SuggestionsPage
-        port={restScreensPort(api, SCOPE)}
-        row={`suggested:${DECIDE_IDS.quickcast}`}
-        navigate={navigate}
-      />,
-    );
-    await screen.findByRole("listbox", { name: "Suggestions to decide" });
-    return { urls, logged, navigate, container };
+    const port = restScreensPort(api, SCOPE);
+    function Page() {
+      const navigate = useNavigate();
+      return (
+        <QuestionScreen
+          port={port}
+          id={DECIDE_IDS.quickcast}
+          onAnswered={vi.fn()}
+          onOpenDocument={(at) => void navigate(passagePage(SCOPE, at) as never)}
+          gone={null}
+        />
+      );
+    }
+    const router = createRouter({
+      routeTree: createRootRoute({ component: Page }),
+      history: createMemoryHistory({ initialEntries: ["/acme/review"] }),
+      defaultNotFoundComponent: Page,
+    });
+    const { container } = render(<RouterProvider router={router as never} />);
+    await screen.findByRole("button", { name: /^Keep/ });
+    return { urls, logged, router, container };
   }
 
   it("reach the server in a request's body and never in an address", async () => {
-    const { urls, navigate, container } = await openName(async (body) =>
+    const { urls, router, container } = await openName(async (body) =>
       Response.json(await readKapiMart(JSON.parse(body))),
     );
-    await screen.findByText(/Try/);
+    await waitFor(() => expect(container.querySelector("[data-passage-words]")).not.toBeNull());
+    // A session recording masks what is under this attribute (apps/web posthog.ts).
+    expect(
+      container.querySelector("[data-passage-words]")!.closest("[data-sensitive]"),
+    ).not.toBeNull();
     await userEvent.type(screen.getByRole("textbox", { name: "Form to write" }), "Quick-cast");
     await waitFor(() => expect(urls.some((u) => u.includes("/consequence"))).toBe(true));
     await userEvent.click(await screen.findByRole("button", { name: /Open the document/ }));
 
     expect(urls.length).toBeGreaterThan(3);
     for (const url of urls) expect(url).not.toMatch(WORDS);
-    // The page of the document opens at the words, and its address names the
-    // document and the block alone.
-    const { at } = navigate.mock.lastCall![0];
-    const router = createBowrainRouter({ queryClient: undefined!, api: undefined! });
-    const { href, state } = router.buildLocation(passagePage(SCOPE, at));
-    expect(href).toContain(`/at/${at.doc}?block=${at.block}`);
-    expect(href).not.toMatch(WORDS);
-    expect(state.exactWords?.words).toMatch(WORDS);
-    // A session recording masks what is under this attribute (apps/web posthog.ts).
-    expect(
-      container.querySelector("[data-passage-words]")!.closest("[data-sensitive]"),
-    ).not.toBeNull();
-    for (const row of container.querySelectorAll("[data-slot='decide-item']")) {
-      expect(row.closest("[data-sensitive]")).not.toBeNull();
-    }
+    // The address the app opens names the document and the block alone. The
+    // words go with the history entry, which stays in the browser.
+    const { href, state } = router.state.location;
+    expect(href).toMatch(/^\/acme\/p\/p1\/s\/main\/at\//);
+    expect(decodeURIComponent(href)).not.toMatch(WORDS);
+    expect(state.exactWords?.words).toBeTruthy();
   });
 
   it("stay out of what is said and logged when a passage cannot be read", async () => {

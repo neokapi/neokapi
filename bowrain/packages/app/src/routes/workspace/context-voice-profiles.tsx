@@ -59,16 +59,13 @@ export function ContextVoiceProfilesRoute() {
     });
   }, [navigate, workspace]);
 
-  const handleReview = useCallback(
-    (profileId: string) => {
-      void navigate({
-        to: "/$workspace/review/voice-rules",
-        params: { workspace: workspace ?? "" },
-        search: { profile: profileId },
-      });
-    },
-    [navigate, workspace],
-  );
+  const handleReview = useCallback(() => {
+    void navigate({
+      to: "/$workspace/review",
+      params: { workspace: workspace ?? "" },
+      search: { kind: "suggestion" },
+    });
+  }, [navigate, workspace]);
 
   const handleDelete = useCallback(
     async (profileId: string) => {

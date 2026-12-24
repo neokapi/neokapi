@@ -5371,15 +5371,14 @@ export class ExecTrustRequest {
 
 /**
  * FindingsReport is what a run that is not the gate reports: the findings and
- * their roll-up, field-for-field as the kapi.check/v2 Report carries them, so
+ * their roll-up, field for field as the kapi.check/v2 Report carries them.
  * `.findings[]` and `.summary` read the same whichever command produced them.
  * `kapi exec <check>` emits it on its own; `kapi run <flow>` nests it under the
  * run's own output so one run stays one document.
  * 
- * Deliberately without `pass` and `gate`. Neither verb holds the content to a
- * bar, and a `"pass": true` next to a failing finding is precisely the
- * reassurance this whole class of defect hands out. The verdict belongs to
- * `kapi check`, which owns the gate and the exit code.
+ * It has no `pass` and no `gate`. Neither verb holds the content to a bar, and
+ * `"pass": true` beside a failing finding would misinform. The verdict belongs
+ * to `kapi check`, which owns the gate and the exit code.
  * 
  * It carries did_not_run, which is coverage rather than a bar: a check that
  * read no content block reached no result, and an empty findings table in its

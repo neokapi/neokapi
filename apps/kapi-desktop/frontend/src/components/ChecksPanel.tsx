@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   CircleDashed,
   CircleX,
   Loader2,
@@ -18,6 +19,9 @@ import {
   Badge,
   Button,
   cn,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   EmptyState,
   ListDetail,
   ListDetailEmpty,
@@ -51,6 +55,7 @@ import { qk } from "../lib/queryKeys";
 import type { ChangeOp, CurrentEdition } from "@neokapi/contract-types";
 import type {
   CheckFileResult,
+  CheckNoContentFile,
   CheckNotRunCause,
   CheckRunResult,
   CheckWarning,
@@ -58,16 +63,21 @@ import type {
 } from "../types/api";
 
 /**
- * The sentence for why a run did not run. A broken checker and an empty scope
- * share the verdict, so the sentence is what keeps a reader from taking one for
- * the other.
+ * The sentence for why a run did not run. A broken checker, an empty scope and
+ * a file whose text kapi does not read share the verdict, so the sentence is
+ * what keeps a reader from taking one for the other.
  */
-function notRunSentence(cause: CheckNotRunCause | undefined): string {
+function notRunSentence(
+  cause: CheckNotRunCause | undefined,
+  noContent: readonly CheckNoContentFile[],
+): string {
   switch (cause) {
     case "checker_invalid":
       return t("A checker failed its canary, so this run's result cannot be trusted.");
     case "nothing_to_check":
-      return t("There was nothing in scope to check.");
+      return noContent.some((f) => !f.empty)
+        ? t("kapi found no text it can read.")
+        : t("There was nothing in scope to check.");
     case "content_not_checked":
       return t("Content in scope was not checked.");
     default:
@@ -215,7 +225,7 @@ function DidNotRun({ result }: { result: CheckRunResult }) {
       )}
       data-testid="check-did-not-run"
     >
-      <p>{notRunSentence(result.did_not_run_cause)}</p>
+      <p>{notRunSentence(result.did_not_run_cause, result.no_content ?? [])}</p>
       {reasons.length > 0 && (
         <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
           {reasons.map((reason) => (
@@ -224,6 +234,39 @@ function DidNotRun({ result }: { result: CheckRunResult }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/** The files the run found no text in, behind a line that counts them. */
+function NoContent({ files }: { files: readonly CheckNoContentFile[] }) {
+  return (
+    <Collapsible className="text-xs text-muted-foreground" data-testid="check-no-content">
+      <CollapsibleTrigger className="flex items-center gap-1.5 [&[data-state=open]>svg]:rotate-90">
+        <ChevronRight aria-hidden className="size-3.5 shrink-0 transition-transform" />
+        {t(
+          "{count, plural, one {# file has no text kapi can read} other {# files have no text kapi can read}}",
+          { count: files.length },
+        )}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul className="mt-1.5 max-h-40 space-y-1 overflow-auto pl-5">
+          {files.map((f) => (
+            <li key={f.path} className="flex flex-wrap items-baseline gap-x-2">
+              <span translate="no" className="break-all font-mono text-foreground">
+                {f.path}
+              </span>
+              {(f.empty || f.properties) && (
+                <span>
+                  {f.empty
+                    ? t("empty file")
+                    : t("only its title and other properties", "all that kapi read in a file")}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -426,6 +469,7 @@ export function ChecksPanel({
   );
   const rows = useMemo(() => byFile.flat(), [byFile]);
   const warnings = result?.warnings ?? [];
+  const noContent = result?.no_content ?? [];
 
   // The row being read. A run after a fix no longer lists the finding that was
   // fixed, and the next one has taken its place in the list.
@@ -624,6 +668,13 @@ export function ChecksPanel({
               <EmptyState
                 icon={<CheckCircle2 aria-hidden className="mx-auto size-6 text-success" />}
                 title={t("No findings. Your content passes all checks.")}
+                action={
+                  noContent.length > 0 ? (
+                    <div className="mx-auto w-fit max-w-full text-left">
+                      <NoContent files={noContent} />
+                    </div>
+                  ) : undefined
+                }
               />
             )}
           </PageContainer>
@@ -633,6 +684,11 @@ export function ChecksPanel({
             {didNotRun && (
               <div className="shrink-0 border-b border-border px-6 py-3">
                 <DidNotRun result={result} />
+              </div>
+            )}
+            {!didNotRun && noContent.length > 0 && (
+              <div className="shrink-0 border-b border-border px-6 py-2">
+                <NoContent files={noContent} />
               </div>
             )}
             <ListDetail

@@ -40,12 +40,19 @@ a file itself.
 | Reader | Why did this file get this verdict? | Ordered blocks, findings with their fixes, applicable rules and refused fixes |
 | Decide | What should become a rule, and which change to a voice should take effect? | Questions, the places each answer would affect, evidence and the available answers |
 | Kept rules | Which decisions are in force? | Rules and the actors who kept them |
+| Review | What waits for my decision? | One list of entries of every kind, each an address and one line, with the count per kind and language |
 
 The Go types in `host/screens/screentypes` describe the answers. The
 views in `@neokapi/project-screens` consume corresponding TypeScript
 types. These are read models for particular tasks. A client that wants
 to reconstruct a document still needs its [content model](../foundations/content-model.md)
 and format writer.
+
+Review shows one list for every kind of decision, and beside it the entry that
+is open. An entry names its item and holds no copy of it, so the host reads
+the item when it opens and draws the pane that decides it. The question of
+Decide is one of those panes. The screen shares the filters, the order of the
+buttons and the keys, so each kind is decided in the same place.
 
 The result of an answer on Decide counts what it recorded. On a host that
 holds changes for review, it also names the members whose change to the

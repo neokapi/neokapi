@@ -2,6 +2,7 @@ import { useCallback, useEffect } from "react";
 import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
 import { ConceptsSection, PageContainer } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
+import { changeAddress } from "./review-address";
 
 /**
  * ConceptsRoute is the workspace's concepts as a list beside a detail pane. It
@@ -40,8 +41,9 @@ export function ConceptsRoute() {
         onSelect={onSelect}
         onOpenChangeSet={(id) =>
           void navigate({
-            to: "/$workspace/review/changes/$id",
-            params: { workspace: ws, id },
+            to: "/$workspace/review",
+            params: { workspace: ws },
+            search: { item: changeAddress(id) },
           })
         }
       />

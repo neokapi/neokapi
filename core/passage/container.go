@@ -1,6 +1,7 @@
 package passage
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -90,11 +91,19 @@ func containerOf(st *Stretch) (c Container, from, to int) {
 // RoleOf reads what a block is in its document from what its reader recorded:
 // the structure annotation, the block's type (a Markdown heading is "heading"
 // with a "level"), or the element and JSX path of a component's string. The
-// level is a heading's, 1 to 6, and 0 for any other role.
+// level is a heading's, 1 to 6, and 0 for any other role. A block whose reader
+// recorded nothing is a paragraph.
 func RoleOf(b *model.Block) (Role, int) {
 	if b == nil {
 		return RoleText, 0
 	}
+	role, level := recordedRole(b)
+	return cmp.Or(role, RoleParagraph), level
+}
+
+// recordedRole is RoleOf without its fallback: the role is empty where the
+// reader recorded none.
+func recordedRole(b *model.Block) (Role, int) {
 	if st, ok := b.Structure(); ok && st != nil {
 		switch st.Role {
 		case model.RoleHeading, model.RoleTitle:
@@ -140,7 +149,7 @@ func RoleOf(b *model.Block) (Role, int) {
 			return RoleLink, 0
 		}
 	}
-	return RoleParagraph, 0
+	return "", 0
 }
 
 // roleOfName maps a block type or an element name to a role, and to "" when it

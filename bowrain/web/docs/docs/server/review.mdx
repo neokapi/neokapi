@@ -21,15 +21,50 @@ your name, reused in later drafts, and sets what each language can ship as.
   outdated="wording"
 />
 
-## Reviewing a project {#the-review-session}
+## One list of what waits {#the-review-inbox}
 
-Open **Review** and pick a project at the top of the app. It lists every
-translation that waits, across the project's files and languages. For each one you
-see the source beside the draft, the checks that failed, the notes about the voice,
-and the terms that apply to that text. You can work through it from the keyboard.
+Open **Review**. It lists what waits for your decision in the project you picked
+at the top of the app, or in every project with **All projects**. You see only what
+you may decide.
+
+| Filter | What it lists |
+| --- | --- |
+| **Changes** | [Changes to the terms](/server/context#changes) that a second person approves |
+| **Suggestions** | Rules and terms somebody suggested, or that [your corrections suggest](/server/context-voice#where-it-shows-up) |
+| **Source text** | Fixes to the source that a colleague proposed |
+| **Translations** | Translations nobody has approved yet. Choose a language to see only that one |
+| **Assigned to me** | The suggestions assigned to you |
 
 <ThemedImage
-  alt="A project's review, with the source, the draft, the checks and the terms that apply"
+  alt="Review for all projects, with a filter for each kind"
+  sources={{
+    light: "/img/web-app/light/review-inbox.png",
+    dark: "/img/web-app/dark/review-inbox.png",
+  }}
+/>
+
+Select an item to open it beside the list, shown in its document. The buttons to
+decide are at the top of it, the same for every kind. **Later** leaves the item in
+the list and opens the next one. You can also use the keyboard:
+
+| Key | What it does |
+| --- | --- |
+| `j`, `k` | Opens the next or the previous item |
+| `a` | Approves, or keeps a suggestion |
+| `r` | Rejects |
+| `e` | Edits a translation |
+| `l` | Later |
+
+The address of the page names the open item, so you can send it to a colleague.
+
+## Reviewing a translation {#the-review-session}
+
+A translation opens in its document, with the source under it. The line beside the
+document's name says whether it passes the checks. Below the document you see what
+the checks found, the rules that apply there and how the translation was written.
+
+<ThemedImage
+  alt="A translation in its document, with the source under it and the buttons to decide"
   sources={{
     light: "/img/web-app/light/review-session.png",
     dark: "/img/web-app/dark/review-session.png",
@@ -40,19 +75,19 @@ and the terms that apply to that text. You can work through it from the keyboard
 | --- | --- |
 | **Approve** | Approves the translation for that language. It needs the `review` permission for the language, which the **Reviewer** role includes |
 | **Reject** | Sends it back for a new draft |
-| **Edit** | Fixes the draft in place. When people keep making the same fix, Bowrain [suggests a rule](/server/context-voice) |
+| **Edit** | Opens the source and the translation side by side, and you fix the draft. When people keep making the same fix, Bowrain [suggests a rule](/server/context-voice) |
 
 Each language is decided on its own. Approving the French text changes nothing
 in German, and a French reviewer can approve only French. A translator can edit
 and reject, and cannot approve. One approval is enough, unless your workspace's
 policy asks for more.
 
-To narrow the list, choose a file, a language or a collection, or use
-**Written**:
+To review one file, open it under **Content** and choose **Review**. With a project
+picked and **Translations** on, you can also choose who wrote them:
 
-- **Co-authored** shows the translations an agent or an AI model wrote.
-- **Mine** shows the co-authored translations that you pushed. As in git, you are
-  the author and the agent is a co-author.
+- **Written by an agent** lists the translations an agent or an AI model wrote.
+- **Written by an agent for me** lists the ones among them that you pushed. As in
+  git, you are the author and the agent is a co-author.
 
 On your phone, the same text comes as cards, one language at a time. See
 [Review on your phone](/server/review-on-your-phone).
@@ -75,20 +110,19 @@ disappears once someone changes the translation.
 
 ### Correct the source or the rules {#correct-the-context-from-the-session}
 
-Sometimes the draft is right and the problem is elsewhere. Select the words in
-the source, then:
+Sometimes the draft is right and the problem is elsewhere. Under the document:
 
 | Action | What happens |
 | --- | --- |
-| **Mark as term** | Records that the word is a term, and its status. Making it preferred or forbidden [waits for a second person](/server/context#tiered-governance) |
-| **Propose source change** | Sends your fix to someone who may edit the source. They see how many languages it affects. Once accepted, every language is drafted again |
-| **Suggest voice rule** | Adds a suggestion to the voice that applies to this text, decided on under [Voice rules](/server/context-voice#where-it-shows-up) |
+| **Mark as term** | Select a word in the source first. Records that it is a term, and its status. Making it preferred or forbidden [waits for a second person](/server/context#tiered-governance) |
+| **Propose a source change** | Sends your fix to someone who may edit the source. They see how many languages it affects. Once accepted, every language is drafted again |
+| **Suggest a rule** | Suggests a rule for the voice that applies to this text, from the words you selected. It [waits under **Suggestions**](/server/context-voice#where-it-shows-up) |
 
 ### Approve many at once {#bulk-approval}
 
-**Approve all passing** approves every translation that has no failing check and
-whose voice score meets the bar you set. The rest stay for you to read, and the
-answer lists why. In a workspace that blocks self-approval, that includes the ones
+With a project picked, **Approve all that pass** approves every translation in the
+list that has no failing check and whose voice score meets the bar you set. It
+first says how many that is, and why the rest stay for you to read. In a workspace that blocks self-approval, that includes the ones
 you wrote yourself.
 
 ### Approving your own work {#machine-authorship}
@@ -106,8 +140,8 @@ it:
   translation moves to another reviewer, who sees **Self-reviewed** and the name,
   and decides.
 
-The same rule covers every way to approve: one at a time, a selection,
-**Approve all passing**, and an approval that `kapi push` brings in. A translation
+The same rule covers every way to approve: one at a time, **Approve all that
+pass**, and an approval that `kapi push` brings in. A translation
 whose latest change names nobody, such as one a connector brought in, can be
 approved by anyone with review permission.
 [Which decisions count](/connect/push-and-pull#which-decisions-count) describes
@@ -124,7 +158,7 @@ Each approval writes two records:
   by one link, the approval stops applying until someone decides again.
 - **An audit entry**, in the workspace's
   [audit log](/server/security-and-privacy#the-audit-log). A rejection and a
-  withdrawn approval get one too. **Approve all passing** gets one entry with the
+  withdrawn approval get one too. **Approve all that pass** gets one entry with the
   number approved per language, because you decided on all of them at once. The
   decisions list each text.
 
@@ -164,20 +198,6 @@ When a run finds source that is not ready:
 The next run translates what you approved. To translate without waiting, set
 `translate_after: none`.
 
-## All your projects {#the-review-inbox}
-
-With **All projects** picked, **Review** lists every project with something waiting,
-the most first. **Waiting on you** lists the tasks assigned to you, and **Rules
-waiting** the open questions per project. Select a project to start.
-
-<ThemedImage
-  alt="Review for all projects, listed by how much waits"
-  sources={{
-    light: "/img/web-app/light/review-inbox.png",
-    dark: "/img/web-app/dark/review-inbox.png",
-  }}
-/>
-
 ## What a language can ship as {#ship-states}
 
 Bowrain works out one state per language, for each project and each collection. In
@@ -193,7 +213,7 @@ A translation with a forbidden word, or without a required one, fails a check,
 unless the rule only advises. That covers your terms and the `term_rules:` in the
 recipe. Where terms apply, a text without a result for them also keeps the
 language at `pending`. A low voice score does not change the state. It only keeps
-the text out of **Approve all passing**.
+the text out of **Approve all that pass**.
 
 The state is the same on every screen, in `kapi check --ship`, and in the
 manifest your site can read to hide a language that is not ready:
@@ -233,8 +253,10 @@ you work.
 
 ## Checks while you review {#checks-in-review}
 
-The findings beside each text come from the last run. Each has a severity, a type
-and a message. After editing, you can run the checks over a file again.
+The checks run on a translation when you open it, and again after you edit it.
+**Check again**, beside the line that says whether it passes, runs them once more.
+What they find is marked in the document and listed under it, with what to write
+instead.
 
 ## Related {#related}
 

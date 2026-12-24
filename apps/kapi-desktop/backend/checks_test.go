@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/stretchr/testify/assert"
@@ -572,4 +574,28 @@ func TestRunChecksNeverPassesOverNothing(t *testing.T) {
 		assert.Equal(t, "passed", res.Verdict, "the hygiene analyzer checked the content")
 		assert.Empty(t, res.DidNotRunCause)
 	})
+}
+
+// A run names the files it found no text in. A project of such files alone did
+// not run, and stays so once the one failing finding, in a title, is fixed.
+func TestRunChecksNamesFilesWithNoContent(t *testing.T) {
+	app := NewApp()
+	tabID, src := setupCheckProject(t, app, `{}`)
+	res, err := app.RunChecks(tabID, ProjectFilter{})
+	require.NoError(t, err)
+	want := []check.NoContentFile{{Path: "locales/en.json"}}
+	assert.Equal(t, want, res.NoContent)
+	assert.Equal(t, []string{"locales/en.json holds no text kapi can read"}, res.DidNotRun)
+
+	failed := &CheckRunResult{Verdict: "failed", NoContent: want,
+		Files: []CheckFileResult{{Path: src, Findings: []DesktopFinding{{Category: "vocabulary", Fails: true}}}}}
+	op := app.getOpenProject(tabID)
+	op.recordCheck(failed, time.Now())
+	op.replaceCheckedFile(src, &CheckRunResult{Files: []CheckFileResult{{Path: src}}})
+	last, err := app.LastProjectChecks(tabID)
+	require.NoError(t, err)
+	assert.Equal(t, "did_not_run", last.Verdict)
+	assert.False(t, last.Pass)
+	assert.Equal(t, check.CauseNothingToCheck, last.DidNotRunCause)
+	assert.Equal(t, res.DidNotRun, last.DidNotRun)
 }

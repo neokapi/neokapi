@@ -124,7 +124,10 @@ projection. No field holds a flattened copy of a unit's text.
 **A surface draws each unit by its `role`.** The holder of the content reads the
 role from what the format recorded. A surface never works one out from a unit's
 type or its position. A section can begin at a paragraph, so the first unit of
-an answer is a title only when its role is `heading`.
+an answer is a title only when its role is `heading`. A block whose reader
+recorded no role is a `paragraph`. In a format that names its blocks by a key of
+the file, such as JSON or gettext, it is a `text`: a string that a surface shows
+under its `name`.
 
 #### How it can be drawn {#the-ladder}
 

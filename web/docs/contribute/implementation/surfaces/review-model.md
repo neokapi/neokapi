@@ -26,13 +26,14 @@ generated model as its prop.
 
 A review shell passes its layers to the cards and renders the rest itself.
 Kapi Desktop's `ReviewPage` renders the verdict bar, the AI actions and the
-source-block pane. The REST review surfaces render the target editor, the
-anchored marks on the target, the re-check, and the term and voice-rule
-dialogs. They pass the platform's own rows to the cards as extra props: the
+source-block pane. A REST review surface (`TranslationDetail`) renders the
+document around the block, the anchored marks on the target, the editor of the
+target, the re-check, and the term and voice-rule dialogs. They pass the platform's own rows to the cards as extra props: the
 term hits, the score against the bar, the latest block note, and the check
 issues on the error and warning scale.
 
-When a checkout or a server leaves a row empty, the card draws its empty state. The same block
-then looks the same on either surface. The cards define the origin kinds, the
+When a checkout or a server leaves a row empty, the card leaves the row out, and
+a card with no row draws nothing. The same block then looks the same on either
+surface. The cards define the origin kinds, the
 decision states, the tone of a finding and the neutral chip for a term rule, in
 one place.

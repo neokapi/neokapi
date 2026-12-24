@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, it, expect, vi } from "vite-plus/test";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ApiAdapter, JobState, PermissionName } from "@neokapi/ui";
-import { memberName, type RulesDecideView } from "@neokapi/project-screens";
+import {
+  QuestionScreen,
+  memberName,
+  type ProjectScreensPort,
+  type RulesDecideView,
+} from "@neokapi/project-screens";
 import { DECIDE_IDS, DECIDE_VIEW } from "@neokapi/project-screens/fixtures";
 import { ProjectOverviewPage } from "./project-overview";
-import { SuggestionsPage } from "./project-rules";
 import { FERNWELL_MEMBERS, fixtureScreensPort } from "./project-screens-fixture-port";
 import { bowrainOpens, permittedPort, restScreensPort } from "./project-screens-port";
-import { rulesSearch } from "./review-inbox";
 
 /** What a member holding exactly `held` may do. */
 const holding =
@@ -66,103 +69,62 @@ describe("the Overview route", () => {
   });
 });
 
-describe("the Suggestions route", () => {
+/** A question of the review queue, read through the port. */
+const question = (port: ProjectScreensPort, id: string = DECIDE_IDS.store) => (
+  <QuestionScreen port={port} id={id} onAnswered={vi.fn()} gone="It no longer waits." />
+);
+
+describe("a question in the review queue", () => {
   it("offers Keep to a member who governs rules", async () => {
-    render(
-      <SuggestionsPage port={permittedPort(fixtureScreensPort(), MEMBER)} navigate={vi.fn()} />,
-    );
+    render(question(permittedPort(fixtureScreensPort(), MEMBER)));
     expect(await screen.findByRole("button", { name: /^Keep/ })).toBeInTheDocument();
   });
 
   it("draws no Keep, Not a rule or Later for a member who governs no rule", async () => {
-    render(
-      <SuggestionsPage
-        port={permittedPort(fixtureScreensPort(), holding("view_content", "review"))}
-        navigate={vi.fn()}
-      />,
+    const { container } = render(
+      question(permittedPort(fixtureScreensPort(), holding("view_content", "review"))),
     );
-    await screen.findByRole("listbox", { name: "Suggestions to decide" });
+    await waitFor(() => expect(container.querySelector("h2, h3")).not.toBeNull());
     expect(screen.queryByRole("button", { name: /^Keep/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Not a rule/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Later/ })).toBeNull();
   });
 });
 
-describe("the Suggestions route's team queue", () => {
-  // The name is assigned to the reader, the word to a teammate.
-  const ASSIGNED: RulesDecideView = {
+describe("who a question is assigned to", () => {
+  const assigned = async (): Promise<RulesDecideView> => ({
     ...DECIDE_VIEW,
-    decisions: DECIDE_VIEW.decisions.map((d) => {
-      if (d.id === DECIDE_IDS.quickcast) {
-        return { ...d, assignee: { kind: "person", name: "Ada Lind" }, assignee_id: "u-ada" };
-      }
-      if (d.id === DECIDE_IDS.business) {
-        return { ...d, assignee: { kind: "person", name: "Mira Holt" }, assignee_id: "u-mira" };
-      }
-      return d;
-    }),
-  };
-  const assignees = (container: HTMLElement) =>
-    Array.from(container.querySelectorAll("[data-slot='decide-assignee']")).map(
-      (el) => el.textContent,
-    );
+    decisions: DECIDE_VIEW.decisions.map((d) =>
+      d.id === DECIDE_IDS.quickcast
+        ? { ...d, assignee: { kind: "person", name: "Ada Lind" }, assignee_id: "u-ada" }
+        : d,
+    ),
+  });
 
-  it("shows who holds each question and assigns one to a member", async () => {
+  it("is shown, and changed to another member", async () => {
     const assign = vi.fn(async () => {});
-    const { container } = render(
-      <SuggestionsPage
-        port={permittedPort(
-          fixtureScreensPort({ decideView: async () => ASSIGNED, assign }),
-          MEMBER,
-        )}
-        navigate={vi.fn()}
-      />,
-    );
-    await screen.findByRole("listbox", { name: "Suggestions to decide" });
-    expect(assignees(container)).toEqual(["–", "Ada Lind", "Mira Holt", "–"]);
-    await userEvent.click(await screen.findByRole("combobox", { name: "Assigned to" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Mira Holt" }));
-    expect(assign).toHaveBeenCalledWith(DECIDE_IDS.store, "u-mira");
-  });
-
-  it("opens on the questions assigned to the member", async () => {
     render(
-      <SuggestionsPage
-        port={permittedPort(fixtureScreensPort({ decideView: async () => ASSIGNED }), MEMBER)}
-        assignedToMe
-        navigate={vi.fn()}
-      />,
+      question(
+        permittedPort(fixtureScreensPort({ decideView: assigned, assign }), MEMBER),
+        DECIDE_IDS.quickcast,
+      ),
     );
-    const list = await screen.findByRole("listbox", { name: "Suggestions to decide" });
-    await waitFor(() =>
-      expect(
-        within(list)
-          .getAllByRole("option")
-          .map((o) => o.getAttribute("data-id")),
-      ).toEqual([DECIDE_IDS.quickcast]),
-    );
-    expect(screen.getByRole("button", { name: /Assigned to me/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    const held = await screen.findByRole("combobox", { name: "Assigned to" });
+    expect(held).toHaveTextContent("Ada Lind");
+    await userEvent.click(held);
+    await userEvent.click(await screen.findByRole("option", { name: "Mira Holt" }));
+    expect(assign).toHaveBeenCalledWith(DECIDE_IDS.quickcast, "u-mira");
   });
 
-  it("draws no assignment for a member who governs no rule", async () => {
+  it("is no choice for a member who governs no rule", async () => {
     const { container } = render(
-      <SuggestionsPage
-        port={permittedPort(
-          fixtureScreensPort({ decideView: async () => ASSIGNED }),
-          holding("view_content", "review"),
-        )}
-        assignedToMe
-        navigate={vi.fn()}
-      />,
+      question(
+        permittedPort(fixtureScreensPort({ decideView: assigned }), holding("view_content")),
+        DECIDE_IDS.quickcast,
+      ),
     );
-    const list = await screen.findByRole("listbox", { name: "Suggestions to decide" });
-    expect(within(list).getAllByRole("option")).toHaveLength(4);
-    expect(assignees(container)).toEqual([]);
+    await waitFor(() => expect(container.querySelector("h2, h3")).not.toBeNull());
     expect(screen.queryByRole("combobox", { name: "Assigned to" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Assigned to me/ })).toBeNull();
   });
 
   it("offers the members the server says decide in the project", async () => {
@@ -204,22 +166,6 @@ describe("a person's name on the screens", () => {
   });
 });
 
-describe("the review inbox's way to Rules", () => {
-  const rules = [
-    { projectId: "p1", projectName: "Fernwell", stream: "main", waiting: 4, assigned: 2 },
-    { projectId: "p2", projectName: "Kapimart", stream: "main", waiting: 3, assigned: 0 },
-  ];
-
-  it("opens on the questions assigned to the member where they hold any", () => {
-    expect(rulesSearch(rules, "p1")).toEqual({ assigned: "me" });
-  });
-
-  it("opens on every question where they hold none", () => {
-    expect(rulesSearch(rules, "p2")).toEqual({});
-    expect(rulesSearch(rules, "p3")).toEqual({});
-  });
-});
-
 describe("the port", () => {
   it("opens the Overview, a document, Rules, the kept rules and the Source content page", () => {
     expect(bowrainOpens({ kind: "overview" })).toBe(true);
@@ -246,10 +192,7 @@ describe("who may answer a question", () => {
       throw new Error("deciding a term needs the manage_terms permission");
     });
     const { container } = render(
-      <SuggestionsPage
-        port={permittedPort(fixtureScreensPort({ decide }), holding("manage_voice"))}
-        navigate={vi.fn()}
-      />,
+      question(permittedPort(fixtureScreensPort({ decide }), holding("manage_voice"))),
     );
     await userEvent.click(await screen.findByRole("button", { name: /^Keep/ }));
     await waitFor(() =>

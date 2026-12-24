@@ -9,24 +9,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// docxPartStructure maps a part path to the plane / fallback note-role it
-// implies (structure-geometry-landscape.md §8).
+// docxPartStructure maps the relationship that names a part to the plane and
+// fallback note-role it implies (structure-geometry-landscape.md §8).
 func TestDocxPartStructure(t *testing.T) {
 	cases := []struct {
-		path, plane, note string
+		relType, plane, note string
 	}{
-		{"word/document.xml", "", ""},
-		{"word/header1.xml", model.LayerFurniture, model.RolePageHeader},
-		{"word/footer2.xml", model.LayerFurniture, model.RolePageFooter},
-		{"word/footnotes.xml", "", model.RoleFootnote},
-		{"word/endnotes.xml", "", model.RoleFootnote},
-		{"word/glossary/footnotes.xml", "", model.RoleFootnote},
-		{"word/comments.xml", model.LayerMetadata, ""},
+		{relTypeMainDoc, "", ""},
+		{relTypeHeader, model.LayerFurniture, model.RolePageHeader},
+		{relTypeFooter, model.LayerFurniture, model.RolePageFooter},
+		{relTypeFootnotes, "", model.RoleFootnote},
+		{relTypeEndnotes, "", model.RoleFootnote},
+		{relTypeGlossaryDocument, "", ""},
+		{relTypeComments, model.LayerMetadata, ""},
 	}
 	for _, c := range cases {
-		plane, role := docxPartStructure(c.path)
-		assert.Equal(t, c.plane, plane, "plane for %s", c.path)
-		assert.Equal(t, c.note, role, "role for %s", c.path)
+		plane, role := docxPartStructure(c.relType)
+		assert.Equal(t, c.plane, plane, "plane for %s", c.relType)
+		assert.Equal(t, c.note, role, "role for %s", c.relType)
 	}
 }
 

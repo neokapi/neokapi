@@ -755,7 +755,7 @@ func (c *checkCache) cachedFile(ctx context.Context, a *App, file string, opts c
 	deltas := fileOpts.usage.deltas()
 	usage.absorb(deltas)
 	r.opts.usage = usage
-	if !cacheable || !readable || len(r.carried) > 0 || r.err != nil || r.governErr != nil || r.execution == nil || !r.execution.warnings.empty() {
+	if !cacheable || !readable || emptyReadsFrom(ctx).has(file) || len(r.carried) > 0 || r.err != nil || r.governErr != nil || r.execution == nil || !r.execution.warnings.empty() {
 		return r
 	}
 	content, comments := splitCommentBlocks(r.blocks)
@@ -766,7 +766,7 @@ func (c *checkCache) cachedFile(ctx context.Context, a *App, file string, opts c
 		TermMatching: r.execution.TermMatching,
 		ExtractionMS: r.execution.Timings.ExtractionMS,
 		AnalyzersMS:  r.execution.Timings.AnalyzersMS,
-		Blocks:       len(r.blocks),
+		Blocks:       contentBlockCount(r.blocks),
 		Content:      len(content) > 0,
 		Comments:     len(comments) > 0,
 		Usage:        deltas,

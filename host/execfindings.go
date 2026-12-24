@@ -4,45 +4,35 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/projection"
 	"github.com/neokapi/neokapi/core/schema"
+	"github.com/neokapi/neokapi/core/termtext"
 	coretools "github.com/neokapi/neokapi/core/tools"
 )
 
 // A check tool writes its verdict into a stand-off annotation, never into the
-// content, so a `kapi exec <check>` run had nowhere to say what it found: it
-// annotated the blocks in memory, exited 0, and printed nothing. `kapi exec qa`
-// and `kapi exec term-check` — both named in the exec help — were silent this
-// way, and #1476 was about to add three more checks to that surface. A check that
-// cannot report is the same defect as a check that cannot fail.
+// content. findingsCollector is how a `kapi exec <check>` run says what the tool
+// found: a tool whose IO contract declares a findings port gets one, and
+// RunToolOnFiles renders the aggregate as the kapi.check/v2 report `kapi check`
+// prints. A rule id names the single tool that ran (`dnt-check.do-not-translate`),
+// where `kapi check` groups findings into its own families (`dnt`).
 //
-// findingsCollector closes it through the extension point the tool runner
-// already has: a tool whose IO contract declares a findings port gets one, and
-// RunToolOnFiles renders the aggregate as the same kapi.check/v2 report
-// `kapi check` prints — same table, same `--json` shape, same consumers. The
-// rule ids differ in their first segment by design: `kapi check` groups findings
-// into its own families (`dnt`, `placeholder`, `hygiene`), while an exec run
-// names the single tool that produced them (`dnt-check.do-not-translate`),
-// because that is what the caller asked to run.
-//
-// Gating stays with `kapi check`. `kapi exec` is the raw layer — one tool, one
-// pass, no guardrails — and its exit code is a stable contract (`kapi check` is
-// the verb that exits 3 on an unmet bar), so reporting findings does not make an
-// exec run fail. The report's gate is therefore the open one.
+// Gating stays with `kapi check`. `kapi exec` runs one tool in one pass, and its
+// exit code is a stable contract, so a finding does not make the run fail.
 
 // findingsPorts are the produced ports that carry a check verdict.
 //
 // The first two write findings under check.AnnotationKey. AnnoVoice does not:
-// the voice checks write a profile.VoiceAnnotation under their own key, which
-// is why they were absent from this map and why `kapi exec voice-check` wrote
-// zero bytes and exited 0 under every provider and profile tried (#2225). The
-// tool ran, annotated the blocks, and the run had nowhere to say so — exactly
-// the defect the comment above describes, in the one family it did not reach.
+// the voice checks write a profile.VoiceAnnotation under their own key. Without
+// the entry `kapi exec voice-check` writes nothing and exits 0 (#2225).
 var findingsPorts = map[string]bool{
 	string(model.OverlayCheck): true,
 	string(model.OverlayTerm):  true,
@@ -92,16 +82,18 @@ type findingsCollector struct {
 	target      model.LocaleID
 	readsTarget string
 	translated  int
+	// noContent are the documents that held no content block.
+	noContent []check.NoContentFile
 }
 
 // Collect reads the findings off each block in one document's output parts.
-func (c *findingsCollector) Collect(_ context.Context, item *flow.Item, parts []*model.Part) error {
+func (c *findingsCollector) Collect(ctx context.Context, item *flow.Item, parts []*model.Part) error {
 	file := ""
 	if item != nil && item.Input != nil {
 		file = DisplayName(item.Input.URI)
 	}
 	var diags []check.Diagnostic
-	blocks, translated := 0, 0
+	blocks, properties, translated := 0, 0, 0
 	for _, p := range parts {
 		if p == nil || p.Type != model.PartBlock {
 			continue
@@ -110,7 +102,11 @@ func (c *findingsCollector) Collect(_ context.Context, item *flow.Item, parts []
 		if !ok {
 			continue
 		}
-		blocks++
+		if projection.IsDocumentProperty(b) {
+			properties++
+		} else {
+			blocks++
+		}
 		if c.readsTarget != "" && b.HasTarget(c.target) {
 			translated++
 		}
@@ -140,13 +136,16 @@ func (c *findingsCollector) Collect(_ context.Context, item *flow.Item, parts []
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.blocks += blocks
+	if blocks == 0 && file != "" {
+		c.noContent = append(c.noContent, noContentFile(ctx, item.Input.URI, file, properties > 0))
+	}
 	c.translated += translated
 	c.diags = append(c.diags, diags...)
 	return nil
 }
 
 // Result builds the run's report. check.BuildReport does the counting, scoring
-// and the stable severity ordering — files are processed in parallel, so the
+// and the stable severity ordering: files are processed in parallel, so the
 // report must not depend on which finished first.
 func (c *findingsCollector) Result() (flow.CollectorResult, error) {
 	c.mu.Lock()
@@ -154,7 +153,8 @@ func (c *findingsCollector) Result() (flow.CollectorResult, error) {
 	// Exec reports and `kapi check` gates, so the findings report carries no
 	// pass or fail. A run over no block is did_not_run all the same: that is
 	// coverage.
-	report := check.BuildReport(check.Target{Kind: "file", Blocks: c.blocks}, c.diags)
+	slices.SortFunc(c.noContent, func(x, y check.NoContentFile) int { return strings.Compare(x.Path, y.Path) })
+	report := check.BuildReport(check.Target{Kind: "file", Blocks: c.blocks, NoContent: c.noContent}, c.diags)
 	if c.readsTarget != "" && c.blocks > 0 && c.translated == 0 && len(c.diags) == 0 {
 		lang := string(c.target)
 		if lang == "" {
@@ -171,15 +171,14 @@ func (c *findingsCollector) Result() (flow.CollectorResult, error) {
 }
 
 // FindingsReport is what a run that is not the gate reports: the findings and
-// their roll-up, field-for-field as the kapi.check/v2 Report carries them, so
+// their roll-up, field for field as the kapi.check/v2 Report carries them.
 // `.findings[]` and `.summary` read the same whichever command produced them.
 // `kapi exec <check>` emits it on its own; `kapi run <flow>` nests it under the
 // run's own output so one run stays one document.
 //
-// Deliberately without `pass` and `gate`. Neither verb holds the content to a
-// bar, and a `"pass": true` next to a failing finding is precisely the
-// reassurance this whole class of defect hands out. The verdict belongs to
-// `kapi check`, which owns the gate and the exit code.
+// It has no `pass` and no `gate`. Neither verb holds the content to a bar, and
+// `"pass": true` beside a failing finding would misinform. The verdict belongs
+// to `kapi check`, which owns the gate and the exit code.
 //
 // It carries did_not_run, which is coverage rather than a bar: a check that
 // read no content block reached no result, and an empty findings table in its
@@ -192,6 +191,10 @@ type FindingsReport struct {
 	// them, when the check read no content block.
 	DidNotRun      []string `json:"did_not_run,omitempty"`
 	DidNotRunCause string   `json:"did_not_run_cause,omitempty"`
+
+	// summary is the sentence that says why the check did not run
+	// (check.Report.DidNotRunSummary).
+	summary string
 
 	// untranslated is set when the run's tool compares a block's source with
 	// its translation and no block it read held one (see notRunError).
@@ -210,6 +213,7 @@ func newFindingsReport(r check.Report) FindingsReport {
 	if r.Verdict == check.VerdictDidNotRun {
 		out.DidNotRun = r.DidNotRun
 		out.DidNotRunCause = r.DidNotRunCause
+		out.summary = r.DidNotRunSummary()
 	}
 	return out
 }
@@ -219,9 +223,9 @@ func newFindingsReport(r check.Report) FindingsReport {
 // prints for that cause in place of the table.
 func (r FindingsReport) FormatTable(w io.Writer) {
 	if r.DidNotRunCause != "" {
-		writeDidNotRun(w, r.DidNotRunCause)
+		writeDidNotRun(w, r.DidNotRunCause, r.summary)
 		for _, reason := range r.DidNotRun {
-			fmt.Fprintf(w, "  %s\n", reason)
+			fmt.Fprintf(w, "  %s\n", termtext.Plain(reason, 0))
 		}
 		return
 	}
