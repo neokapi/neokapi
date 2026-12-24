@@ -615,6 +615,25 @@ describe("DocumentView", () => {
       expect(roots.every((root) => root === screen.getByRole("main"))).toBe(true);
     });
 
+    it("is told how tall the box that scrolls it is, and not the window", async () => {
+      const tall = vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(4000);
+      const high = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (
+        this: Element,
+      ) {
+        return this.tagName === "MAIN" ? 600 : 900;
+      });
+      onTestFinished(() => [tall, high].forEach((held) => held.mockRestore()));
+      const { read } = readerOf(longDocument);
+      render(
+        <main style={{ overflowY: "auto" }}>
+          <Page open={{ doc: DOC, block: "p-12" }} read={read} />
+        </main>,
+      );
+      await waitFor(() => expect(place()).toBeTruthy());
+      const page = document.querySelector<HTMLElement>("[data-slot=document-view]")!;
+      expect(page.style.getPropertyValue("--document-area")).toBe("600px");
+    });
+
     it("shows the text it has when it cannot read again as far", async () => {
       const { read } = readerOf(longDocument);
       const view = (reader: PassageRead) => (
