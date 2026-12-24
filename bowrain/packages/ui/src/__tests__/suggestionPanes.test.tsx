@@ -19,12 +19,16 @@ import {
 import { act, paneProps, renderPane } from "./reviewPane";
 
 describe("a proposed term", () => {
-  function open(over: Partial<ContextCard> = {}, prepare?: (adapter: MockAdapter) => void) {
+  function open(
+    over: Partial<ContextCard> = {},
+    prepare?: (adapter: MockAdapter) => void,
+    entry = termEntry,
+  ) {
     const adapter = createMockAdapter([]);
     adapter.contextCards = [{ ...termCard, ...over }];
     adapter.contextUses = { blocks: 12, places: [shopPlace], complete: false };
     prepare?.(adapter);
-    const props = paneProps(termEntry);
+    const props = paneProps(entry);
     renderPane(adapter, <TermDetail {...props} item={termItem} projectId="p1" stream="main" />);
     return { adapter, ...props };
   }
@@ -63,6 +67,22 @@ describe("a proposed term", () => {
     await waitFor(() => expect(act("keep")).toBeDisabled());
     fireEvent.keyDown(wording, { key: "Enter" });
     expect(adapter.decideContextCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a character that would hide or reorder the wording it proposes", async () => {
+    const proposed = "sporing\u202egro.elpmaxe";
+    open({ translation: { ...termCard.translation!, proposed } }, undefined, {
+      ...termEntry,
+      term: { ...termEntry.term!, translation: proposed },
+    });
+    const wording = await screen.findByRole("textbox", { name: "Wording to keep" });
+    expect(wording).toHaveValue(proposed);
+    expect(
+      screen.getByText("Translate “tracking page” as “sporing\\u202egro.elpmaxe”"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("With its hidden characters: sporing\\u202egro.elpmaxe"),
+    ).toBeInTheDocument();
   });
 
   it("offers no Keep to its author, and says who keeps it", async () => {

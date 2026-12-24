@@ -54,6 +54,7 @@ import type { PassageAddress, PassageMarkKind } from "@neokapi/contract-types";
 import { DecisionBar, isPageKey, isSubmitKey } from "./DecisionBar";
 import { RecordedBy, unnamedMember } from "./RecordedBy";
 import { opens, type ScreenNavigation } from "./port";
+import { shown } from "./shown";
 import type {
   ContextActor,
   RuleAnswer,
@@ -602,7 +603,7 @@ function DecideRow({ decision: d, held }: { decision: RuleDecision; held?: Held 
         </>
       }
     >
-      <span translate="no">{d.label || d.seen?.quote || d.sentence}</span>
+      <span translate="no">{shown(d.label || d.seen?.quote || d.sentence)}</span>
     </ListDetailItem>
   );
 }
@@ -683,7 +684,7 @@ function VoiceChanges({ voice }: { voice: VoiceQuestion }) {
                 className="py-1.5 pr-3 text-left font-mono text-xs font-normal break-words"
                 translate="no"
               >
-                {c.field}
+                {shown(c.field)}
               </th>
               {now && (
                 <td className="py-1.5 pr-3 text-muted-foreground">
@@ -729,7 +730,7 @@ function VoiceValue({ text }: { text?: string }) {
         className={cn("break-words whitespace-pre-wrap", long && !open && "line-clamp-4")}
         translate="no"
       >
-        {text}
+        {shown(text)}
       </div>
       {long && (
         <button
@@ -826,7 +827,7 @@ function Question({
       toolbar={
         <DecisionBar
           data-slot="decide-actions"
-          title={<span data-slot="decide-question-text">{d.question}</span>}
+          title={<span data-slot="decide-question-text">{shown(d.question)}</span>}
           meta={
             d.kind === "disagreement" ? (
               d.reason && <span data-slot="decide-reason">{d.reason}</span>
@@ -874,11 +875,11 @@ function Question({
       {/* The changes say more than the sentence that sums them up. */}
       {d.options.length === 0 && (!d.voice || d.voice.missing) && (
         <p data-slot="decide-sentence" className="text-sm">
-          {d.sentence}
+          {shown(d.sentence)}
         </p>
       )}
       {(d.options.length > 0 || takesOther) && (
-        <div role="radiogroup" aria-label={d.question} className="flex flex-col gap-1">
+        <div role="radiogroup" aria-label={shown(d.question)} className="flex flex-col gap-1">
           {d.options.map((o, i) => (
             <OptionRow
               key={o.id ?? o.form ?? i}
@@ -925,7 +926,7 @@ function Question({
       )}
       {consequence && (
         <p id={consequenceId} data-slot="decide-consequence" className="text-sm font-medium">
-          {consequence}
+          {shown(consequence)}
         </p>
       )}
       <ProposedBy who={d.proposed_by} nameOf={nameOf} />
@@ -1117,11 +1118,11 @@ function OptionRow({
       <OptionNumber n={index + 1} />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className={cn("truncate", !disagreement && "font-mono")} translate="no">
-          {disagreement ? o.sentence : o.form}
+          {shown((disagreement ? o.sentence : o.form) ?? "")}
         </span>
         {disagreement && (
           <span data-slot="decide-side-consequence" className="text-[11px] text-muted-foreground">
-            {o.consequence}
+            {shown(o.consequence ?? "")}
           </span>
         )}
         <ProposedBy who={o.proposed_by} nameOf={nameOf} />

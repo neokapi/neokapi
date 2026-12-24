@@ -1,5 +1,6 @@
 // What a change does to the terms, as one line of words for each of its
 // operations. A line names a term by what it says, and never by an id.
+import { shown } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
 import { relationWord, termStatusLabel } from "../../context-hub/concepts/TermStatusChip";
 import type {
@@ -39,7 +40,10 @@ export function changeNames(change: Pick<ChangeSetDetail, "ops" | "concept_names
     const text = concept.terms?.[0]?.text;
     if (text) made.set(concept.id, text);
   }
-  return (id) => change.concept_names?.[id] ?? made.get(id) ?? t("a term that is not in the list");
+  return (id) => {
+    const name = change.concept_names?.[id] ?? made.get(id);
+    return name === undefined ? t("a term that is not in the list") : shown(name);
+  };
 }
 
 /** A relation as a phrase, with its note and the limits it holds in. */

@@ -1,9 +1,9 @@
 import { t } from "@neokapi/i18n-react/runtime";
-import { FormattedSourceDisplay, sourceRuns } from "@neokapi/editor";
+import { FormattedSourceDisplay, placeholderText, sourceRuns } from "@neokapi/editor";
 import type { Run } from "@neokapi/kapi-format";
 import { ListDetailPane, Skeleton, directionAttrs } from "@neokapi/ui-primitives";
 import { PassageAt } from "@neokapi/ui-primitives/passage";
-import { DecisionBar, RecordedBy } from "@neokapi/project-screens";
+import { DecisionBar, RecordedBy, shown } from "@neokapi/project-screens";
 import { useUserDisplayNames } from "../../hooks/useMembersApi";
 import {
   useDecideSourceProposal,
@@ -11,7 +11,7 @@ import {
   useSourceProposals,
 } from "../../hooks/useSourceProposalsApi";
 import { ErrorNotice, parseAppError } from "../../errors";
-import type { ProjectInfo, SourceProposal } from "../../types/api";
+import type { BlockInfo, ProjectInfo, SourceProposal } from "../../types/api";
 import { proposedSourceRuns } from "../blockAdapter";
 import { DocumentName, Fact, Facts, LanguageName, type EntryDetailProps } from "./entryDetail";
 
@@ -29,6 +29,10 @@ function title(kind: SourceProposal["kind"]): string {
       return t("Change the source text?");
   }
 }
+
+/** A wording of the block's source, with each character a reader would not see as its code. */
+const wordingRuns = (block: BlockInfo | undefined, text: string): Run[] =>
+  proposedSourceRuns(block, shown(text));
 
 const CELL = "rounded-md border border-border bg-card p-3 text-sm leading-relaxed";
 
@@ -65,7 +69,7 @@ export function SourceDetail({
   }
   if (!open || readingBlock) {
     return (
-      <ListDetailPane toolbar={<DecisionBar title={entry.line} />}>
+      <ListDetailPane toolbar={<DecisionBar title={shown(entry.line)} />}>
         <Skeleton className="h-24" />
       </ListDetailPane>
     );
@@ -76,7 +80,9 @@ export function SourceDetail({
   // The proposal keeps the words it was made on. The codes between them are
   // the block's, while it still holds those words.
   const before: Run[] =
-    block?.source === p.original_source ? sourceRuns(block) : [{ text: p.original_source }];
+    block?.source === p.original_source
+      ? wordingRuns(block, placeholderText(sourceRuns(block)))
+      : [{ text: shown(p.original_source) }];
   const wording = (runs: Run[]) => (
     <div className={CELL} {...directionAttrs(project.default_source_language)}>
       <FormattedSourceDisplay runs={runs} locale={project.default_source_language} />
@@ -151,7 +157,7 @@ export function SourceDetail({
         <div className="grid gap-4 @xl:grid-cols-2">
           {[
             { name: t("Now"), runs: before },
-            { name: t("Proposed"), runs: proposedSourceRuns(block, p.proposed_source) },
+            { name: t("Proposed"), runs: wordingRuns(block, p.proposed_source) },
           ].map(({ name, runs }) => (
             <section key={name} className="flex min-w-0 flex-col gap-1.5">
               <span className="text-xs text-muted-foreground">{name}</span>
@@ -170,7 +176,7 @@ export function SourceDetail({
         </p>
       )}
       <Facts>
-        {p.rationale && <Fact name="Why">{p.rationale}</Fact>}
+        {p.rationale && <Fact name="Why">{shown(p.rationale)}</Fact>}
         <Fact name="Proposed by">
           <RecordedBy who={{ kind: "person", name: nameOf(p.finder_user) }} />
         </Fact>

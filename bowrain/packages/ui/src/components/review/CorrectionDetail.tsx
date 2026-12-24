@@ -3,6 +3,7 @@ import {
   DecisionBar,
   isSubmitKey,
   proposalLine,
+  shown,
   type QueueCorrection,
 } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -10,7 +11,7 @@ import { Input, Label, ListDetailPane } from "@neokapi/ui-primitives";
 import { usePromoteVoiceRule, useRejectVoiceRule, useVoiceProfiles } from "../../hooks/useVoiceApi";
 import { ErrorNotice } from "../../errors";
 import { dimensionLabel } from "../../voice/dimensions";
-import { Fact, Facts, NoPlace, type EntryDetailProps } from "./entryDetail";
+import { Fact, Facts, HiddenIn, NoPlace, type EntryDetailProps } from "./entryDetail";
 import { Uses } from "./Uses";
 
 export interface CorrectionDetailProps extends EntryDetailProps {
@@ -92,6 +93,7 @@ export function CorrectionDetail({
           onChange={(e) => setForm(e.target.value)}
           onKeyDown={(e) => isSubmitKey(e) && !busy && keep()}
         />
+        <HiddenIn text={form} />
       </div>
       <Facts>
         <Fact name="Kind">{dimensionLabel(c.dimension)}</Fact>
@@ -108,7 +110,7 @@ export function CorrectionDetail({
           {t(
             "This applies to the whole workspace. Pick a project to see where it writes “{term}”.",
             {
-              term: c.term,
+              term: shown(c.term),
             },
           )}
         </NoPlace>

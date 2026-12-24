@@ -4,6 +4,7 @@
 
 import type { PassageAddress } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
+import { shown } from "./shown";
 
 /**
  * The kinds of item, in the order the queue lists them: what governs the
@@ -130,8 +131,16 @@ export interface WordProposal {
   translation?: string;
 }
 
-/** A proposal in one line, the same wherever it is shown. */
-export function proposalLine({ text, avoid, translation }: WordProposal): string | undefined {
+/**
+ * A proposal in one line, the same wherever it is shown, with each character a
+ * reader would not see written as its code.
+ */
+export function proposalLine(words: WordProposal): string | undefined {
+  const { text, avoid, translation } = {
+    text: words.text && shown(words.text),
+    avoid: words.avoid && shown(words.avoid),
+    translation: words.translation && shown(words.translation),
+  };
   if (text && translation) {
     return t("Translate “{term}” as “{translation}”", { term: text, translation });
   }
@@ -148,5 +157,5 @@ export function entryLine({ term, correction, line }: QueueEntry): string {
   const said = correction
     ? proposalLine({ text: correction.replacement, avoid: correction.term })
     : term && proposalLine(term);
-  return said ?? line;
+  return said ?? shown(line);
 }

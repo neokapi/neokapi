@@ -12,6 +12,7 @@ import {
   When,
 } from "@neokapi/ui-primitives";
 import { RecordedBy } from "./RecordedBy";
+import { shown } from "./shown";
 import { KindMark, kindWord } from "./ReaderView";
 import type { ContextActor, KeptRule } from "./types";
 
@@ -109,7 +110,7 @@ function KeptRuleRow({
     <li data-slot="kept-rule" data-kind={rule.kind} className="flex items-start gap-3 py-2">
       <KindMark kind={rule.kind} />
       <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="text-sm">{rule.rule}</div>
+        <div className="text-sm">{shown(rule.rule)}</div>
         <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
           <span data-slot="kept-by">
             <RecordedBy who={rule.kept_by} nameOf={nameOf} />

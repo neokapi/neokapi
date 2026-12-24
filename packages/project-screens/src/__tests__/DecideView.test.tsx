@@ -279,6 +279,23 @@ describe("Decide's question about a voice", () => {
     expect(rows()).toEqual([["tone.formality", "casual"]]);
   });
 
+  it("shows a character that would hide or reorder a suggested text", () => {
+    renderDecide({
+      ...VOICE_VIEW,
+      decisions: [
+        {
+          ...VOICE_DECISION,
+          voice: {
+            name: "Shop pages",
+            revision: "r1",
+            changes: [{ field: "description", to: "Say \u202eyas\u202c what it does.\u200b" }],
+          },
+        },
+      ],
+    });
+    expect(screen.getByText("Say \\u202eyas\\u202c what it does.\\u200b")).toBeInTheDocument();
+  });
+
   it("folds a long value, and unfolds all of it", async () => {
     const long = `${"Say what it does. ".repeat(40)}And never apologize.`;
     renderDecide({

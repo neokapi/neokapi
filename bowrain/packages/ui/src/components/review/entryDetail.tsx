@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import type { PassageAddress } from "@neokapi/contract-types";
 import { LocaleLabel } from "@neokapi/ui-primitives";
 import type { PassageRead } from "@neokapi/ui-primitives/passage";
-import type { QueueEntry } from "@neokapi/project-screens";
+import { shown, type QueueEntry } from "@neokapi/project-screens";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useLocales } from "../../hooks/useLocales";
 
 /** What became of the item on screen, as the pane that decides it tells the queue. */
@@ -55,6 +56,20 @@ export function NoPlace({ children }: { children: ReactNode }) {
   return (
     <p data-slot="review-no-place" className="text-sm text-muted-foreground">
       {children}
+    </p>
+  );
+}
+
+/**
+ * The text of a field with its hidden characters written as codes, where it
+ * holds any: the field shows them as nothing, or shows the others out of order.
+ */
+export function HiddenIn({ text }: { text: string }) {
+  const said = shown(text);
+  if (said === text) return null;
+  return (
+    <p data-slot="review-hidden" className="text-xs break-words text-muted-foreground">
+      {t("With its hidden characters: {text}", { text: said })}
     </p>
   );
 }
