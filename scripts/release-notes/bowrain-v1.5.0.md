@@ -28,7 +28,7 @@ When somebody corrects a source text in Bowrain, a push of the older text from t
 
 ### See the content and why a rule applies
 
-**Context → Explore** on the web and **Explore** on the phone show a map of your content by product, channel, collection or file. ([#4069](https://github.com/neokapi/neokapi/pull/4069), [#4070](https://github.com/neokapi/neokapi/pull/4070), [#4085](https://github.com/neokapi/neokapi/pull/4085), [#4087](https://github.com/neokapi/neokapi/pull/4087), [#4164](https://github.com/neokapi/neokapi/pull/4164), [#4165](https://github.com/neokapi/neokapi/pull/4165), [#4174](https://github.com/neokapi/neokapi/pull/4174), [#4182](https://github.com/neokapi/neokapi/pull/4182))
+**Context → Explore** shows a map of your content by product, channel, collection or file, on the web and on the phone. ([#4069](https://github.com/neokapi/neokapi/pull/4069), [#4070](https://github.com/neokapi/neokapi/pull/4070), [#4085](https://github.com/neokapi/neokapi/pull/4085), [#4087](https://github.com/neokapi/neokapi/pull/4087), [#4164](https://github.com/neokapi/neokapi/pull/4164), [#4165](https://github.com/neokapi/neokapi/pull/4165), [#4174](https://github.com/neokapi/neokapi/pull/4174), [#4182](https://github.com/neokapi/neokapi/pull/4182))
 
 - Open a text to see the voice and terms that apply to it, where each one was set, the texts like it and the decisions made about it.
 - Try a change, such as a new term rule or another voice, and see what it would affect before anyone makes it.
@@ -39,8 +39,9 @@ When somebody corrects a source text in Bowrain, a push of the older text from t
 
 A document opens as a page with the whole text, in the original or in any of its languages. It replaces the Reader, whose links still work. ([#5067](https://github.com/neokapi/neokapi/pull/5067), [#5081](https://github.com/neokapi/neokapi/pull/5081), [#5114](https://github.com/neokapi/neokapi/pull/5114))
 
+- The row under the document's name finds words in it, in the original or the translation. It also shows only the texts that are not translated, wait for approval or are rejected, each with its number. ([#5166](https://github.com/neokapi/neokapi/pull/5166))
 - Edit a text where it stands, approve or reject its translation, and leave a note about it. The page shows the buttons your role allows.
-- **Reject** asks what is wrong, and the next draft is written with your answer. **Draft again** asks for a new draft at once, for a rejected translation or one whose original has changed. ([#5156](https://github.com/neokapi/neokapi/pull/5156))
+- **Reject** asks what is wrong, and the next draft is written with your answer. **Draft again** asks for a new draft at once, for a rejected translation or one whose original has changed. The page follows the draft to its end: it shows the new text, or says why there is none. ([#5156](https://github.com/neokapi/neokapi/pull/5156), [#5162](https://github.com/neokapi/neokapi/pull/5162))
 - Beside the text you see the recycled translation, the terms and the voice that apply, and how the translation was written.
 - Words with a finding are underlined, and beneath the text you see the new words. **Fix** writes them. **Suggest this change** sends them to somebody who may edit.
 - An original that comes from a repository or a connector is edited there, and the page names the place. You edit and approve its translations here.
@@ -50,7 +51,11 @@ A document opens as a page with the whole text, in the original or in any of its
 
 ### Decide on the phone
 
-Review on the phone has two parts. **Context changes** holds the suggestions about words and rules: each card shows what changes, where it applies and its impact, and you keep, edit or drop it. **Content** holds the translations. ([#4188](https://github.com/neokapi/neokapi/pull/4188))
+The phone app has the same places as the web app: **Home**, **Review**, **Content**, **Context** and **Settings**. ([#5169](https://github.com/neokapi/neokapi/pull/5169))
+
+- **Review** has two parts. **Suggestions** holds the changes to words and rules: each card shows what changes, where it applies and its impact, and you keep, edit or drop it. **Translations** holds the translations. The number on the tab says how much waits for you. ([#4188](https://github.com/neokapi/neokapi/pull/4188), [#5169](https://github.com/neokapi/neokapi/pull/5169))
+- **Content** lists the documents and the languages of a project. Open a document to read the original or a translation.
+- **Activity** is a part of **Home**. **Explore** and **Pinned** are the parts of **Context**, and your account is under **Settings**.
 
 ### See what an agent wrote for a member
 
@@ -128,6 +133,8 @@ A voice score counts when it belongs to the words as they are now and to the voi
 
 - A language whose voice was deleted, or holds an invalid rule, isn't published until you bind a voice that works.
 - The on-brand rate shows 100% only when every judged text passes.
+- The averages count each translation once, as it is now. 1.4.0 counted every draft, so a text drafted three times counted three times. After the upgrade the server scores each translation once more, and the page says how many still wait. ([#5160](https://github.com/neokapi/neokapi/pull/5160))
+- The trend starts again on the day of the upgrade. The older numbers don't say what a project looked like on a day, so they aren't carried over. ([#5160](https://github.com/neokapi/neokapi/pull/5160))
 
 ### Features that are gone
 
@@ -175,6 +182,8 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - `PUT /api/v1/<workspace>/<project>/members/<user>` answers 400 without a `role_id`. Deleting the binding of another group answers 404, and deleting a role in use 409 with the code `role_in_use`. ([#5152](https://github.com/neokapi/neokapi/pull/5152), [#5159](https://github.com/neokapi/neokapi/pull/5159))
 - `GET /api/v1/projects/<project>/ship.json` answers 404 for a stream the project doesn't have. It can answer 503 with `Retry-After` while the server judges a project for the first time after the upgrade. ([#5147](https://github.com/neokapi/neokapi/pull/5147))
 - `POST /api/v1/<workspace>/<project>/context/redraft` answers 409 where no draft would be made, 403 for a restricted or published text the caller may not change, and 503 where that can't be read. ([#5156](https://github.com/neokapi/neokapi/pull/5156))
+- `GET /api/v1/<workspace>/<project>/voice/<stream>/scores` and `/scores/<language>` are removed. `GET …/voice/<stream>/summary` gives the scores by language and voice, and how many translations wait for one. ([#5160](https://github.com/neokapi/neokapi/pull/5160))
+- The server keeps the `X-Request-ID` of a request when it has 1 to 64 letters, digits, `.`, `_` or `-`. It replaces any other with an id of its own, which the answer names. ([#5162](https://github.com/neokapi/neokapi/pull/5162))
 - A provider configuration needs its API key again when its type or address changes, and answers 400 for an unknown type. ([#4955](https://github.com/neokapi/neokapi/pull/4955), [#4801](https://github.com/neokapi/neokapi/pull/4801))
 - `POST /api/v1/<workspace>/connectors` adds a connector and never replaces one. It answers 409 for an id in use, and when the project has connected the same repository, site, file or account. Change a connector with `PUT /api/v1/<workspace>/connectors/<id>`. ([#5068](https://github.com/neokapi/neokapi/pull/5068))
 - A connector needs its credentials again when its address moves to another scheme, host or port. ([#5062](https://github.com/neokapi/neokapi/pull/5062))
@@ -183,6 +192,9 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - `POST /api/v1/<workspace>/<project>/reader/<stream>/fix` and `/fix-file` are removed. Use `POST /api/v1/<workspace>/projects/<project>/streams/<stream>/changes/propose`, which takes the same change set as `/changes` and needs permission to review. A finding of `GET …/reader/<stream>` now holds the change to send as `fix`. ([#5081](https://github.com/neokapi/neokapi/pull/5081))
 - An address that names a project answers 503 while the server can't look the project up. It answered 404. ([#5120](https://github.com/neokapi/neokapi/pull/5120))
 - Reading a project, its collections or its files in the Reader, changing its settings, uploading and deleting answer 503 with the code `source_owner_lookup_failed` while the server can't read where the project's source is edited. The `owner` of a passage has the new kind `unread` for the same case. ([#5139](https://github.com/neokapi/neokapi/pull/5139))
+- A read or a write that fails on the server answers 500, or 503 while the store is unavailable, with a reference to the log. 1.4.0 often answered 404, 400 or 409, with the text of the database. You can try a 5xx again, and a 4xx is final. ([#5165](https://github.com/neokapi/neokapi/pull/5165))
+- `GET` and `DELETE /api/v1/<workspace>/<project>/tags/<tag>` find a tag on `main`, or on the stream that `?stream=` names. They always answered 404. ([#5165](https://github.com/neokapi/neokapi/pull/5165))
+- Adding a member to a project that doesn't exist answers 404, and so does naming a collection, an asset or a workspace membership that doesn't exist. Testing an AI provider that doesn't answer gives 502. ([#5165](https://github.com/neokapi/neokapi/pull/5165))
 - A push whose stream can't be read answers 503 with the code `stream_lookup_failed`, and nothing of it is stored. Send the push again. Reading the sync tree, or the content memory entries and terms of one stream, answers the same, and so does making a tag. ([#5128](https://github.com/neokapi/neokapi/pull/5128), [#5139](https://github.com/neokapi/neokapi/pull/5139), [#5143](https://github.com/neokapi/neokapi/pull/5143))
 - `POST /api/v1/projects/claim` can answer 503 with the code `project_claim_failed` and 409 with `project_claimed_by_another`. After a 503, make the same claim again. ([#5143](https://github.com/neokapi/neokapi/pull/5143))
 - The lists of a project's streams always include `main`, also in `kapi stream list` and the MCP tool `list_streams`. `PATCH` on a stream answers 400 for the property `content_model_epoch`, which only the server sets. ([#5135](https://github.com/neokapi/neokapi/pull/5135))
@@ -221,6 +233,9 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - **Approved before**, beside a text, shows what was approved for the same words and the text's own earlier version. It no longer shows a similar text, on the web, on the phone and in the MCP tool `review_block`. Search the content memory to find one. ([#5157](https://github.com/neokapi/neokapi/pull/5157))
 - An item in Review opens faster in a large project. With 150,000 texts, the server read the rules and the history of one text in over 8 seconds, and now in 16 milliseconds. ([#5157](https://github.com/neokapi/neokapi/pull/5157))
 - The earlier version shown for a text comes from its own project and its own language. A text whose only earlier version was from another project shows none. ([#5149](https://github.com/neokapi/neokapi/pull/5149), [#5154](https://github.com/neokapi/neokapi/pull/5154))
+- A rejection takes back the approval of that text in that project. When another project has approved the same pair, its approval stays. ([#5161](https://github.com/neokapi/neokapi/pull/5161))
+- **Fix** and an edit by an agent change only the words that differ, so the other words keep their bold, links and marks. ([#5163](https://github.com/neokapi/neokapi/pull/5163))
+- The Voice page opens when a voice states no personality. In 1.4.0 one such voice closed the page for the whole workspace. ([#5164](https://github.com/neokapi/neokapi/pull/5164))
 - The strings of a JSON, YAML, properties or gettext file are shown under their keys. ([#5099](https://github.com/neokapi/neokapi/pull/5099))
 - Review leaves out test languages, such as `qps`, unless you follow one. ([#5106](https://github.com/neokapi/neokapi/pull/5106))
 - A character reference in a file, such as `&mdash;`, is shown as its character in Review, in the editor and on the phone. 1.4.0 showed "styled text" in its place. ([#5111](https://github.com/neokapi/neokapi/pull/5111))
@@ -229,6 +244,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 **Pushes and runs**
 
 - Claiming a project puts it in a workspace you own, and you can review in it at once. A claim that fails part way can be made again. ([#5143](https://github.com/neokapi/neokapi/pull/5143))
+- A sign-in that fails says what happened: you cancelled it, it expired, your email address isn't verified, or two clocks disagree. ([#5165](https://github.com/neokapi/neokapi/pull/5165))
 - A push that is refused says why with a stable code. One that is slowed down says when to try again. ([#4807](https://github.com/neokapi/neokapi/pull/4807), [#4806](https://github.com/neokapi/neokapi/pull/4806))
 - A push keeps the notes and marks people put on a sentence, also when the sentence changes. So does a connector that reads its pages again. ([#5016](https://github.com/neokapi/neokapi/pull/5016))
 - A status written in a bilingual file is not taken as an approval. ([#4774](https://github.com/neokapi/neokapi/pull/4774))
