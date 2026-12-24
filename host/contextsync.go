@@ -69,6 +69,14 @@ type ContextBackendInfo struct {
 	spec project.ContextBackend
 }
 
+// travelsWithContent reports whether a push of the project's content carries
+// its context: the context lives on a server, and the project is in a
+// workspace there. A server keeps no context for a project in no workspace,
+// so an unclaimed project pushes its content alone.
+func (b ContextBackendInfo) travelsWithContent() bool {
+	return b.Kind == project.ContextBackendVenue && project.ParseVenueURL(b.Location).Workspace != ""
+}
+
 // FormatText renders the backend for a reader.
 func (b ContextBackendInfo) FormatText(w io.Writer) error {
 	if b.Kind == project.ContextBackendVenue {
@@ -391,8 +399,8 @@ func (a *App) PushProjectContext(ctx context.Context, projectPath string) (Conte
 // the venue reports the push applied; until then the operations count as
 // unpushed, and the next push stages them again.
 //
-// It returns nil when the recipe keeps its context anywhere but on the venue
-// (`context: {backend: server}`), when the project's store keeps no log, and
+// It returns nil when the recipe connects the project to no server, when the
+// project is in no workspace there, when the project's store keeps no log, and
 // when every operation is already on the venue.
 func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*workspace.StagedPush, error) {
 	layout, err := project.LayoutFor(projectPath)
@@ -403,7 +411,7 @@ func (a *App) StageVenueContextPush(ctx context.Context, projectPath string) (*w
 	if err != nil {
 		return nil, err
 	}
-	if info.Kind != project.ContextBackendVenue {
+	if !info.travelsWithContent() {
 		return nil, nil
 	}
 	w, err := a.Projector(ctx, layout.Root)

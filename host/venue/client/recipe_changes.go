@@ -31,10 +31,14 @@ type PendingRecipeChange struct {
 }
 
 // PendingRecipeChanges lists what this project's working tree has not yet taken,
-// oldest first so they apply in the order they were decided.
+// oldest first so they apply in the order they were decided. A project in no
+// workspace has none: the members of a workspace decide them.
 func (c *Client) PendingRecipeChanges(ctx context.Context) ([]PendingRecipeChange, error) {
-	if c.workspace == "" || c.projectID == "" {
+	if c.projectID == "" {
 		return nil, errors.New("recipe changes are project-scoped (use NewWorkspaceClient)")
+	}
+	if c.workspace == "" {
+		return nil, nil
 	}
 
 	path := "/projects/" + url.PathEscape(c.projectID) + "/recipe-changes"
