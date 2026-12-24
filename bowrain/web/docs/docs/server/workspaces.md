@@ -69,6 +69,11 @@ All of them are on until you turn them off. The app shows you the same things
 either way, and a change you can approve waits in **Review**. Each workspace has
 its own switches, and the last line of each email links to them.
 
+**Email digest** is off until you choose **Daily** or **Weekly**. The digest holds
+what you haven't read since the last one, and nothing is sent when there is nothing
+new. Each workspace sends its own digest and names itself in it. You can set hours in
+which no digest is sent.
+
 ### Workspace settings {#workspace-settings}
 
 **Settings** has five tabs. With **All projects** picked they hold the settings of the workspace. With a project picked they hold the settings of that project, and the heading names it. **Workspace settings** takes you back.
