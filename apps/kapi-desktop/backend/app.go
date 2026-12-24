@@ -714,6 +714,11 @@ func (a *App) UpdateProject(tabID string, proj *project.KapiProject) error {
 		return fmt.Errorf("tab %q not found", tabID)
 	}
 	recipeChanged := !sameRecipe(op.Project, proj)
+	if proj != nil {
+		// The recipe the frontend sends is the tab's own as edited, so a save
+		// writes it over the file the tab read.
+		proj.CarryBasis(op.Project)
+	}
 	op.Project = proj
 	var err error
 	if recipeChanged && op.unsaved.Load() {
