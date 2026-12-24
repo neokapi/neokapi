@@ -40,13 +40,17 @@ Neither port exposes a fix or a rule decision.
 
 The remote port calls `App.VenuePreview` in `backend/venue_preview.go`.
 `host/venue/client/screens.go` reads the [server routes](../server/server-wire.md#read-views).
-The Overview file rows pair a relative path with the server's item name.
-When a Reader opens first, the port requests the Overview to learn the
-mapping. It falls back to the path for an unknown item. A passage is the
+The port names a document by its path. The server finds the item of that name,
+or the item whose content came from that file. A passage is the
 fifth part of `VenuePreview`: its item is the request as JSON, and its answer
 is what the `Passage` binding returns. A refused server
 read becomes a `PreviewRefusalError`. The port does not replace that
 answer with a local file.
+
+A document opens in the sheet as `DocumentView` with `DocumentChecks` in its
+panel. It has no `fixes` and no `renderPlace`, so nothing on it writes. A refusal
+that names an `action` takes the place of the document.
+The view reports any other failed read where it stands, and offers to try again.
 
 ### Show the queue of decisions {#queue}
 
@@ -73,14 +77,13 @@ is counted before its questions are shown.
 ## Keep reads and actions in scope {#scope}
 
 Keep a port stable while it represents the same data source. `PortScope`
-remounts its children when the host replaces the port. The Reader also
+remounts its children when the host replaces the port. `DocumentChecks` also
 keys its content by path. `usePortRead` numbers requests, ignores older
 answers and unsubscribes on cleanup. An optional `subscribe` callback
 signals a new Overview, Reader or Decide read. The kept rules view
 listens for Decide changes.
 
-`ReaderScreen` reads and applies no change. The desktop's preview of a shared
-project draws it. The desktop's own page of a document is described in
+The desktop's own page of a document is described in
 [Kapi Desktop](kapi-desktop.md#document-page).
 
 The web application opens the target `reader` on its document page, which draws

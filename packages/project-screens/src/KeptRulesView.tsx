@@ -13,7 +13,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { RecordedBy } from "./RecordedBy";
 import { shown } from "@neokapi/kapi-format";
-import { KindMark, kindWord } from "./ReaderView";
+import { KindMark, kindWord } from "./RulesHere";
 import type { ContextActor, KeptRule } from "./types";
 
 /** A list holding more rules than this is split under a heading per kind. */

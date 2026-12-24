@@ -1,6 +1,6 @@
-// The port a host implements to draw the project screens: the three reads the
-// Overview, the Reader and Decide render from, and the actions a person can take on
-// them. Each action is optional. A screen given no action draws no control for
+// The port a host implements to draw the project screens: the reads the
+// Overview, Decide and the panel beside a document render from, and the actions a
+// person can take on them. Each action is optional. A screen given no action draws no control for
 // it, so a port with the reads alone is a read-only preview.
 
 import type { Passage, PassageAddress, PassageRequest } from "@neokapi/contract-types";
@@ -20,7 +20,7 @@ import type {
 export type ScreenTarget =
   | { kind: "overview" }
   /**
-   * One content file in the Reader, at one block when one is named. `from` is
+   * One document, at one block when one is named. `from` is
    * the Overview row of the question it was opened from, for the way back. `at`
    * is the whole address of the place, for a host with a view of the document
    * that opens at an edition and at words.

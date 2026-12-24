@@ -116,7 +116,7 @@ describe("the Overview", () => {
     expect(navigate).toHaveBeenCalledWith({ kind: "blocks" });
   });
 
-  it("lists the files with their blocks and findings, and the row opens one in the Reader", async () => {
+  it("lists the files with their blocks and findings, and the row opens one", async () => {
     const { navigate } = renderView(MAP_PENDING);
     const rows = document.querySelectorAll('[data-slot="overview-file"]');
     expect(Array.from(rows).map((r) => r.getAttribute("data-path"))).toEqual(

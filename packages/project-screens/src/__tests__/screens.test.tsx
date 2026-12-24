@@ -2,13 +2,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vite-plus/test";
-import {
-  DecideScreen,
-  KeptRulesScreen,
-  OverviewScreen,
-  QuestionScreen,
-  ReaderScreen,
-} from "../screens";
+import { DecideScreen, KeptRulesScreen, OverviewScreen, QuestionScreen } from "../screens";
 import { GROUP_ABOVE } from "../KeptRulesView";
 import type { ProjectScreensPort } from "../port";
 import type { RuleDecideResult, RulesDecideView } from "../types";
@@ -41,12 +35,6 @@ describe("the screens over a read-only port", () => {
     render(<OverviewScreen port={readOnly()} projectName="Fernwell" navigate={vi.fn()} />);
     expect(await screen.findByRole("heading", { name: "Fernwell" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Run on everything" })).toBeNull();
-  });
-
-  it("draw the Reader with no Fix", async () => {
-    render(<ReaderScreen port={readOnly()} path="docs/billing.md" navigate={vi.fn()} />);
-    expect(await screen.findByRole("heading", { name: "docs/billing.md" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Fix/ })).toBeNull();
   });
 
   it("draw Decide with no Keep, Not a rule or Later", async () => {
@@ -330,33 +318,6 @@ describe("the counts of the questions, read apart", () => {
     await act(async () => fail(new Error("no answer")));
     expect(screen.getByText(/number of texts is unknown/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
-  });
-});
-
-describe("Reader scope", () => {
-  it("ignores earlier reads after a newer refresh or a switch to another port", async () => {
-    const pending: ((file: typeof READER_WITH_FIXES) => void)[] = [];
-    let refresh!: (scope: "reader") => void;
-    const port = readOnly({
-      readerFile: () => new Promise((resolve) => pending.push(resolve)),
-      subscribe: (listener) => {
-        refresh = listener;
-        return () => {};
-      },
-    });
-    const reader = (current: ProjectScreensPort) => (
-      <ReaderScreen port={current} path="same.md" navigate={vi.fn()} />
-    );
-    const { rerender } = render(reader(port));
-    act(() => refresh("reader"));
-    await act(async () => pending[1]({ ...READER_WITH_FIXES, path: "fresh.md" }));
-    await act(async () => pending[0]({ ...READER_WITH_FIXES, path: "stale.md" }));
-    expect(screen.getByRole("heading", { name: "fresh.md" })).toBeInTheDocument();
-    act(() => refresh("reader"));
-    rerender(reader(readOnly({ readerFile: () => new Promise(() => {}) })));
-    expect(screen.queryByRole("heading", { name: "fresh.md" })).toBeNull();
-    await act(async () => pending[2](READER_WITH_FIXES));
-    expect(screen.queryByRole("heading", { name: READER_WITH_FIXES.path })).toBeNull();
   });
 });
 
