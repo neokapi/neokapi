@@ -49,6 +49,7 @@ const PAGE_FEATURES: Record<string, string | readonly [picked: string, all: stri
   "settings/project": "project_settings",
   "settings/automations": "automations",
   "settings/connectors": "connectors",
+  "p/$projectId/s/$stream/at/$": "passage",
 };
 
 /**
