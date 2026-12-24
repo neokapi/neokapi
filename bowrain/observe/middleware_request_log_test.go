@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -83,7 +84,7 @@ func TestRequestLog_RecordShape(t *testing.T) {
 	req := group(t, got, "request")
 	assert.Equal(t, http.MethodPost, req["method"])
 	assert.Equal(t, "/api/v1/acme/projects", req["path"])
-	assert.Equal(t, "x=1", req["query"])
+	assert.Equal(t, "x", req["query"])
 	assert.Equal(t, "/api/v1/:ws/projects", req["route"])
 	assert.Equal(t, map[string]any{"ws": "acme"}, req["params"])
 	assert.NotContains(t, req, "ip", "the record carries no client address")
@@ -238,4 +239,92 @@ func TestRequestLog_RequestLength(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, rec.Code)
 	require.Len(t, records, 1)
 	assert.InDelta(t, float64(len(body)), group(t, records[0], "request")["length"], 0)
+}
+
+// Nothing a person wrote or was given in an address reaches the record: the
+// words of a search, a one-time code, or the token in a referer.
+func TestRequestLog_KeepsTheValuesOfAnAddressOut(t *testing.T) {
+	newEcho := func() loggedEcho {
+		e := newLoggedEcho()
+		e.GET("/api/v1/:ws/terms", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
+		e.GET("/api/v1/auth/callback", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
+		e.POST("/api/v1/join/:code", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
+		e.GET("/*", func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
+		return e
+	}
+	for name, tt := range map[string]struct {
+		method, target, referer string
+		// want holds the keys the record keeps, and what they say.
+		want map[string]any
+	}{
+		"a search": {
+			http.MethodGet, "/api/v1/acme/terms?q=secret%20merger&limit=20&q=secret+again",
+			"https://app.example/acme/context/terms?q=secret%20merger#words=secret",
+			map[string]any{
+				"path": "/api/v1/acme/terms", "query": "q&limit", "params": map[string]any{"ws": "acme"},
+				"referer": "https://app.example/acme/context/terms",
+			},
+		},
+		"a sign-in": {
+			http.MethodGet, "/api/v1/auth/callback?code=secret-code&state=secret-state",
+			"https://secret-user:secret-password@id.example/authorize?token=secret-token",
+			map[string]any{
+				"path": "/api/v1/auth/callback", "query": "code&state", "params": map[string]any{},
+				"referer": "https://id.example/authorize",
+			},
+		},
+		"an invitation": {
+			http.MethodPost, "/api/v1/join/secret-invite",
+			"https://app.example/join/secret-invite",
+			map[string]any{
+				"path": "/api/v1/join/[code]", "query": "", "params": map[string]any{"code": "[code]"},
+				"referer": "https://app.example/join/[code]",
+			},
+		},
+		"a claim link": {
+			http.MethodGet, "/claim/clm_secret",
+			"https://app.example/claim/clm_secret",
+			map[string]any{
+				"path": "/claim/[code]", "query": "", "params": map[string]any{"*": "[code]"},
+				"referer": "https://app.example/claim/[code]",
+			},
+		},
+		"a value cut by its own ampersand": {
+			http.MethodGet, "/api/v1/acme/terms?q=terms&secret&se%63ret=x",
+			"secret text, not an address",
+			map[string]any{
+				"path": "/api/v1/acme/terms", "query": "q&?", "params": map[string]any{"ws": "acme"},
+				"referer": "",
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEcho()
+			r := httptest.NewRequest(tt.method, tt.target, nil)
+			r.Header.Set("Referer", tt.referer)
+			records, rec := e.serve(t, r)
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.Len(t, records, 1)
+			req := group(t, records[0], "request")
+			for key, want := range tt.want {
+				assert.Equal(t, want, req[key], key)
+			}
+			assert.NotContains(t, e.log.String(), "secret")
+			assert.NotContains(t, e.log.String(), "se%63ret")
+		})
+	}
+}
+
+// A request cannot make the record grow with names of its own.
+func TestQueryNames_ListsABoundedNumber(t *testing.T) {
+	var raw strings.Builder
+	for i := range 1000 {
+		raw.WriteString("n" + strconv.Itoa(i) + "=v&")
+	}
+	names := strings.Split(queryNames(raw.String()), "&")
+	assert.Len(t, names, maxQueryNames+1)
+	assert.Equal(t, "...", names[maxQueryNames])
+
+	assert.Empty(t, queryNames(""))
+	assert.Equal(t, "filter[a]&page.size&?", queryNames("filter[a]=1&&page.size=2&"+strings.Repeat("a", 41)+"=3"))
 }
