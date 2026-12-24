@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { ContentNode, ContentTree } from "./types";
-import { treeToRenderDoc, entryKey, lineSideText } from "./renderDoc";
+import { colLabel, treeToRenderDoc, entryKey, lineSideText } from "./renderDoc";
+import { sheetGrid, type SheetGrid } from "./sheetGrid";
 
 function cell(ref: string, text: string, siIndex?: string): ContentNode {
   return {
@@ -117,6 +118,59 @@ describe("renderDoc — xlsx grid from cell anchors", () => {
         "nb",
       ).text,
     ).toBe("01-01-21");
+  });
+});
+
+describe("a worksheet whose cells lie far apart", () => {
+  const drawn = (cells: ContentNode[]) => sheetGrid(treeToRenderDoc(sheetTree(cells)).sheet!);
+  const shown = (grid: SheetGrid) =>
+    grid.rows.map(({ places }) => places.map((p) => p.cell?.text ?? `blank ${p.span}`));
+
+  it("draws the last cell of the sheet beside the first, with the stretch between as one", () => {
+    const grid = drawn([cell("A1", "Plan"), cell("B1", "Price"), cell("XFD1048576", "Note")]);
+    expect(grid.columns).toEqual([
+      { from: 0, count: 1 },
+      { from: 1, count: 1 },
+      { from: 2, count: 16_381 },
+      { from: 16_383, count: 1 },
+    ]);
+    expect(grid.rows.map((r) => r.band)).toEqual([
+      { from: 0, count: 1 },
+      { from: 1, count: 1_048_574 },
+      { from: 1_048_575, count: 1 },
+    ]);
+    expect(shown(grid)).toEqual([["Plan", "Price", "blank 2"], ["blank 4"], ["blank 3", "Note"]]);
+  });
+
+  it("keeps the size of the grid near the number of cells, wherever they are", () => {
+    const cells = Array.from({ length: 2000 }, (_, i) =>
+      cell(colLabel(i * 8) + (i * 500 + 1), "x"),
+    );
+    const grid = drawn(cells);
+    const places = grid.rows.reduce((n, r) => n + r.places.length, 0);
+    expect(grid.rows.flatMap((r) => r.places).filter((p) => p.cell)).toHaveLength(2000);
+    expect(places).toBeLessThan(10 * cells.length);
+    // Every row covers every column, so the columns line up.
+    for (const { places: row } of grid.rows) {
+      expect(row.reduce((n, p) => n + p.span, 0)).toBe(grid.columns.length);
+    }
+  });
+
+  it("draws a sheet in full when its cells lie close together", () => {
+    const grid = drawn([cell("A1", "Plan"), cell("C1", "Price"), cell("A4", "Free")]);
+    expect(shown(grid)).toEqual([
+      ["Plan", "blank 1", "Price"],
+      ["blank 1", "blank 1", "blank 1"],
+      ["blank 1", "blank 1", "blank 1"],
+      ["Free", "blank 1", "blank 1"],
+    ]);
+  });
+
+  it("gives a cell without a place of its own the next free row", () => {
+    const twice = { ...cell("A1", "Second"), id: "again" };
+    const nowhere = [cell("ZZZZZZZZ1", "Too far right"), cell(`A${"9".repeat(400)}`, "Too low")];
+    const grid = drawn([cell("A1", "First"), twice, ...nowhere]);
+    expect(shown(grid)).toEqual([["First"], ["Second"], ["Too far right"], ["Too low"]]);
   });
 });
 

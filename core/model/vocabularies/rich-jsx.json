@@ -16,7 +16,7 @@
       },
       "chipLabel": { "open": "{subType}>", "close": "/{subType}", "placeholder": "{subType}" },
       "color": {
-        "bg": "rgba(226,232,240,1)",
+        "bg": "rgba(148,163,184,0.15)",
         "border": "rgba(148,163,184,1)",
         "text": "rgba(30,41,59,1)"
       },
@@ -34,7 +34,7 @@
       },
       "chipLabel": { "placeholder": "{equiv}" },
       "color": {
-        "bg": "rgba(219,234,254,1)",
+        "bg": "rgba(59,130,246,0.15)",
         "border": "rgba(59,130,246,1)",
         "text": "rgba(30,64,175,1)"
       },
@@ -52,7 +52,7 @@
       },
       "chipLabel": { "placeholder": "⟨⟩" },
       "color": {
-        "bg": "rgba(254,243,199,1)",
+        "bg": "rgba(245,158,11,0.15)",
         "border": "rgba(245,158,11,1)",
         "text": "rgba(146,64,14,1)"
       },
