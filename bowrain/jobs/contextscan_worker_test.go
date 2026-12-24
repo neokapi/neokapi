@@ -198,7 +198,7 @@ type deduction struct {
 }
 
 // fakeBillingLedger records DeductCredits calls. The embedded interface
-// panics on any other method — the worker (with Stripe and Notifier unset)
+// panics on any other method: the worker (with Stripe and Notifier unset)
 // must only ever hit DeductCredits.
 type fakeBillingLedger struct {
 	billing.BillingStore
@@ -317,7 +317,7 @@ func (f *fakeQuotaStore) all() []AIUsageRecord {
 
 // TestContextScanWorker_RecordsAbuseUsage: every scan phase lands in the
 // internal abuse cap (ai_usage) via QuotaStore.RecordUsage with operation
-// "context_scan" — brand scans must never be invisible to abuse detection.
+// "context_scan": brand scans must never be invisible to abuse detection.
 func TestContextScanWorker_RecordsAbuseUsage(t *testing.T) {
 	f := newContextScanFixture(t)
 	quota := &fakeQuotaStore{remaining: 1_000_000}
@@ -343,7 +343,7 @@ func TestContextScanWorker_RecordsAbuseUsage(t *testing.T) {
 }
 
 // TestContextScanWorker_QuotaExceededFailsUpfront: a workspace over its monthly
-// abuse ceiling cannot run a scan — the job fails before any provider call or
+// abuse ceiling cannot run a scan: the job fails before any provider call or
 // usage recording.
 func TestContextScanWorker_QuotaExceededFailsUpfront(t *testing.T) {
 	f := newContextScanFixture(t)
@@ -365,7 +365,7 @@ func TestContextScanWorker_QuotaExceededFailsUpfront(t *testing.T) {
 
 // TestContextScanWorker_UploadSourceAndUnsupportedSkip: an uploaded markdown file
 // feeds the corpus while a pdf upload (no registered format) is skipped with a
-// per-source reason — surfaced as a zero-rune source, never a job failure.
+// per-source reason, surfaced as a zero-rune source, never a job failure.
 func TestContextScanWorker_UploadSourceAndUnsupportedSkip(t *testing.T) {
 	f := newContextScanFixture(t)
 	ctx := t.Context()
@@ -434,7 +434,7 @@ func TestContextScanWorker_EmptyCorpusFails(t *testing.T) {
 }
 
 // TestFetchContextScanRepo_URLPolicy: the repository source accepts only public
-// https URLs — non-https transports (including the scp-like SSH form) and
+// https URLs: non-https transports (including the scp-like SSH form) and
 // hosts in forbidden address ranges are rejected before any git subprocess
 // runs (no network, no DNS: all cases are literals).
 func TestFetchContextScanRepo_URLPolicy(t *testing.T) {
@@ -576,4 +576,23 @@ func TestContextScanWorker_RunLoopProcessesQueuedJob(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("worker loop did not stop on context cancellation")
 	}
+}
+
+// The worker's log names the page and the repository a scan could not read, and
+// nothing else their addresses hold: a token in a query, or a password.
+func TestGatherContextScanSources_LogsNoCredentialOfAnAddress(t *testing.T) {
+	logs := captureLogs(t)
+	deps := &ContextScanWorkerDeps{LogFunc: (&contextScanLogCapture{}).log}
+	_, skipped := gatherContextScanSources(t.Context(), deps, "job-address", &ContextScanRequest{
+		URLs: []string{
+			"https://10.0.0.5/guide?token=secret#secret",
+			"https://user:secret@10.0.0.5/%zz?token=secret",
+		},
+		RepoURL: "https://user:secret@169.254.169.254/repo.git?token=secret",
+	})
+
+	require.Len(t, skipped, 3)
+	assert.Contains(t, logs.String(), "https://10.0.0.5/guide")
+	assert.Contains(t, logs.String(), "https://169.254.169.254/repo.git")
+	assert.NotContains(t, logs.String(), "secret")
 }

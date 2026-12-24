@@ -583,7 +583,7 @@ func gatherContextScanSources(ctx context.Context, deps *ContextScanWorkerDeps, 
 			// logs only, the skip reason lands in job.Error and the step
 			// logs, both user-visible.
 			slog.WarnContext(ctx, "brand-scan url source failed",
-				"job_id", jobID, "url", u, "error", err)
+				"job_id", jobID, "url", safehttp.LogAddress(u), "error", err)
 			skip(string(contextscan.SourceURL), u,
 				"the page could not be fetched (only public https pages are readable)")
 			continue
@@ -622,7 +622,7 @@ func gatherContextScanSources(ctx context.Context, deps *ContextScanWorkerDeps, 
 			// an internal-network oracle, so they never reach the user-facing
 			// skip reason.
 			slog.WarnContext(ctx, "brand-scan repository source failed",
-				"job_id", jobID, "repo", repoURL, "error", err)
+				"job_id", jobID, "repo", safehttp.LogAddress(repoURL), "error", err)
 			skip(string(contextscan.SourceRepo), repoURL,
 				"the repository could not be read (only public https repositories are readable)")
 		} else if strings.TrimSpace(text) == "" {
@@ -718,7 +718,7 @@ func contextScanRepoPaths(dir string, all []*platconn.ContentItem) []string {
 func fetchContextScanRepo(ctx context.Context, formatReg *registry.FormatRegistry, repoURL string) (string, error) {
 	u, err := url.Parse(repoURL)
 	if err != nil {
-		return "", fmt.Errorf("invalid repository URL: %w", err)
+		return "", fmt.Errorf("invalid repository URL: %w", safehttp.WithoutAddress(err))
 	}
 	if !strings.EqualFold(u.Scheme, "https") || u.Hostname() == "" {
 		return "", errors.New("brand scans accept only public https:// repository URLs")
