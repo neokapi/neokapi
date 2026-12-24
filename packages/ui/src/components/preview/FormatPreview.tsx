@@ -19,9 +19,9 @@ import type {
   RenderSlide,
 } from "./renderDoc";
 import { colLabel, lineSideText, treeToRenderDoc } from "./renderDoc";
-import RenderedDocument from "./RenderedDocument";
+import RenderedDocument, { type RenderedBlocks } from "./RenderedDocument";
 import type { ResolveImage } from "./ownBytes";
-import type { ContentTree } from "./types";
+import type { ContentNode, ContentTree, OverlayView } from "./types";
 import {
   resolveOverlaySpans,
   segmentText,
@@ -244,22 +244,15 @@ function indexById(doc: RenderDoc | undefined): Map<string, string> | null {
   return map;
 }
 
-/** Whether any line in the doc carries a redaction overlay (gates the marker filter). */
-function docHasRedaction(doc: RenderDoc): boolean {
-  let found = false;
-  const check = (l?: RenderLine) => {
-    if (l?.overlays?.some((o) => o.type === "redaction")) found = true;
+/** The overlays of each block that has some, by block id. */
+function overlaysByBlock(tree: ContentTree): ReadonlyMap<string, OverlayView[]> {
+  const out = new Map<string, OverlayView[]>();
+  const visit = (node: ContentNode) => {
+    if (node.kind === "block" && node.id && node.overlays?.length) out.set(node.id, node.overlays);
+    node.children?.forEach(visit);
   };
-  doc.slides?.forEach((s) => {
-    check(s.title);
-    s.bullets.forEach(check);
-  });
-  (doc.sheets ?? (doc.sheet ? [doc.sheet] : [])).forEach((sh) => sh.cells.forEach(check));
-  doc.paragraphs?.forEach(check);
-  doc.pages?.forEach((p) => p.lines.forEach(check));
-  doc.sections?.forEach((s) => s.lines.forEach(check));
-  doc.lines?.forEach(check);
-  return found;
+  tree.root.forEach(visit);
+  return out;
 }
 
 const TOKEN_RE = /(\s+|[^\s]+)/g;
@@ -332,37 +325,6 @@ function SlotLine({
     setText(target);
   }, [from, target, delay]);
   return <SlotText text={text} options={SLOT_OPTIONS} />;
-}
-
-// ── Redaction censor bar ─────────────────────────────────────────────────────
-
-// The marker-blackout filter, reused verbatim from the RedactionDiagram: an SVG
-// turbulence + displacement map gives a redaction bar rough, felt-tip edges
-// (no JS, SSR-safe). Rendered once per preview that actually carries a redaction;
-// the .censor class references it via filter: url(#REDACT_FILTER_ID).
-const REDACT_FILTER_ID = "kapi-redact-marker";
-
-function RedactMarkerFilter(): React.ReactElement {
-  return (
-    <svg className={styles.svgDefs} aria-hidden="true" focusable="false" width="0" height="0">
-      <filter id={REDACT_FILTER_ID} x="-10%" y="-30%" width="120%" height="160%">
-        <feTurbulence
-          type="fractalNoise"
-          baseFrequency="0.018 0.035"
-          numOctaves={2}
-          seed={2}
-          result="noise"
-        />
-        <feDisplacementMap
-          in="SourceGraphic"
-          in2="noise"
-          scale={1.8}
-          xChannelSelector="R"
-          yChannelSelector="G"
-        />
-      </filter>
-    </svg>
-  );
 }
 
 // ── Leaf text renderer: side + transition + overlays + diff ──────────────────
@@ -438,10 +400,6 @@ function LineText({ line, seq = 0 }: { line: RenderLine; seq?: number }): React.
   // and no codes (which split the text into pieces the word diff can't align).
   const prev = spans.length === 0 && codes.length === 0 ? ctx.beforeIndex?.get(line.id) : undefined;
 
-  // A redacted line is never rolled — slot-text would briefly expose the cleartext
-  // as it rolls. It falls through to the overlay path, which paints a censor bar.
-  const hasRedaction = spans.some((s) => s.type === "redaction");
-
   // A content memory-leveraged line: rolls into its memory match wrapped in a "from memory"
   // highlight. The "tm" overlay is a line-level marker (not a rendered span).
   const memoryLine =
@@ -458,8 +416,8 @@ function LineText({ line, seq = 0 }: { line: RenderLine; seq?: number }): React.
   // Slot roll: render the line via slot-text, starting from the previous value.
   // It rolls one string, so a line's inline codes are not shown while it rolls —
   // the stages that opt into slot carry no annotations either.
-  // (Reduced motion and redacted lines fall through to the instant text path.)
-  if (ctx.transition === "slot" && !ctx.reducedMotion && !hasRedaction) {
+  // (Reduced motion falls through to the instant text path.)
+  if (ctx.transition === "slot" && !ctx.reducedMotion) {
     const roll = (
       <SlotLine
         from={prevFullText.current}
@@ -544,21 +502,6 @@ function OverlayMark({
   children: React.ReactNode;
 }): React.ReactElement {
   const ctx = useCtx();
-  // Redaction renders as a marker censor bar (the RedactionDiagram blackout): the
-  // cleartext stays in the DOM for layout/width but is hidden under the ink bar
-  // and masked from selection + assistive tech.
-  if (ov.type === "redaction") {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <mark className={styles.censor} data-overlay-type="redaction" aria-label={ov.tooltip}>
-            {children}
-          </mark>
-        </TooltipTrigger>
-        <TooltipContent>{ov.tooltip}</TooltipContent>
-      </Tooltip>
-    );
-  }
   // A term decodes/rolls into place as its highlight sweeps in (the annotation
   // "effect"). slot-text rolls from a same-length scramble to the term.
   const content =
@@ -1206,7 +1149,6 @@ export default function FormatPreview({
     () => (overlayTypes ? new Set(overlayTypes) : undefined),
     [overlayTypes],
   );
-  const needsMarker = useMemo(() => annotations && docHasRedaction(model), [annotations, model]);
 
   // The host's highlights, located over each block's text once per tree rather
   // than once per line drawn. A pre-normalized `doc` carries no runs to locate
@@ -1226,11 +1168,10 @@ export default function FormatPreview({
   // When the engine ships a projected render AST (ContentTree.render) and the
   // call is the plain source preview — no explicit `doc`/`before` override and
   // no animation — render it faithfully (real inline formatting + reconstructed
-  // tables, preview-fidelity #1/#2). Overlay-highlight / diff / typewriter
-  // previews keep the structured RenderDoc path, which segments flat text.
-  // A host that selects or decorates blocks needs each block on its own
-  // element, which is the structured RenderDoc path — the projected render AST
-  // is a faithful document, not an addressable one.
+  // tables, preview-fidelity #1/#2), with the block's overlays marked on its
+  // words. Diff and typewriter previews keep the structured RenderDoc path,
+  // which segments flat text, and so does a host that listens for selection,
+  // decorates blocks or brings highlights of its own.
   const useProjection =
     !doc &&
     !before &&
@@ -1282,6 +1223,24 @@ export default function FormatPreview({
     ],
   );
 
+  const blocks = useMemo<RenderedBlocks | undefined>(() => {
+    if (!useProjection || !tree) return undefined;
+    const overlays = annotations ? overlaysByBlock(tree) : undefined;
+    return {
+      propsFor: (id) => ({
+        "data-block-id": id,
+        ...(id === selectedBlockId ? { className: styles.selected } : {}),
+      }),
+      marksFor: (node) =>
+        resolveOverlaySpans(overlays?.get(node.blockId ?? ""), "source", node.runs, overlayFilter),
+      renderMark: (mark, children, key) => (
+        <OverlayMark key={key} overlay={mark}>
+          {children}
+        </OverlayMark>
+      ),
+    };
+  }, [useProjection, tree, annotations, overlayFilter, selectedBlockId]);
+
   // A catalog-keyvalue document reads as a key table: its units are addressed
   // by a key path, and a column of strings with no keys beside them is what a
   // reviewer cannot navigate. The reading follows the format's family from the
@@ -1300,7 +1259,6 @@ export default function FormatPreview({
             className,
           )}
         >
-          {needsMarker && <RedactMarkerFilter />}
           {readsAsKeys && tree ? (
             <DataPreview
               tree={tree}
@@ -1316,6 +1274,7 @@ export default function FormatPreview({
             <RenderedDocument
               node={tree.render}
               locale={model.sourceLocale}
+              blocks={blocks}
               {...(resolveImage ? { resolveImage } : {})}
             />
           ) : (

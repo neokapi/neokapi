@@ -85,9 +85,8 @@ export function InlineCodeChip({
 
 /**
  * One overlay-marked stretch of text, with its reason on the tooltip. The
- * document preview draws a richer mark (a censor bar for redaction, a roll
- * animation for a term); this is the plain one, for a surface with no motion of
- * its own.
+ * document preview draws a richer mark, with a roll animation for a term; this
+ * is the plain one, for a surface with no motion of its own.
  */
 export function OverlayText({ segment }: { segment: TextSegment }): React.ReactElement {
   const overlay = segment.overlay;
