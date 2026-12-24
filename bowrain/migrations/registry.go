@@ -2,8 +2,7 @@
 // owns, in the order a deployment applies them.
 //
 // Until this package existed the enumeration was implicit: it lived in the
-// sequence of constructor calls in server.initPostgresStores, plus two more
-// schemas created lazily on first workspace access. Nothing could state how
+// sequence of calls in server.initPostgresStores. Nothing could state how
 // many subsystems there were, which is how a reset scope came to name six
 // bookkeeping tables when the database held fifteen — the nine it missed were
 // emptied, their migrations replayed against a schema that already had the
@@ -14,7 +13,7 @@
 // later joins every consumer at once.
 //
 // ORDER IS PART OF THE CONTRACT. Content store precedes auth, jobs precede
-// their per-job-type extensions, and the two per-workspace schemas come last.
+// their per-job-type extensions, and terms and content memory come last.
 // The order mirrors server.initPostgresStores because that is the order
 // production has always applied, and a foreign key can only be created after
 // the table it points at exists.
@@ -52,12 +51,6 @@ type Subsystem struct {
 	// Migrations is the ledger, ascending by version.
 	Migrations []storage.Migration
 
-	// PerWorkspace marks a schema created lazily on first workspace access
-	// rather than at boot. The tables are global and isolated by a
-	// workspace_id column, so applying them once up front is both correct
-	// and what makes a reset complete rather than half-built.
-	PerWorkspace bool
-
 	// Retired marks the schema of a feature that was removed while its tables
 	// stay. No store constructor migrates it, so the server applies it with
 	// ApplyRetired.
@@ -92,11 +85,10 @@ func All() []Subsystem {
 		{Name: "billing", Table: "billing_schema_migrations", Migrations: billing.Migrations},
 		{Name: "platform_config", Table: "platform_config_schema_migrations", Migrations: platformconfig.Migrations},
 
-		// Created on first workspace access rather than at boot, which is why
-		// a truncated tb_schema_migrations surfaced as "terms resolution
-		// failed" on a translation job rather than as a startup failure.
-		{Name: "terms", Table: "tb_schema_migrations", Migrations: terms.Migrations, PerWorkspace: true},
-		{Name: "memory", Table: "tm_schema_migrations", Migrations: memory.Migrations, PerWorkspace: true},
+		// The tables are global and isolated by a workspace_id column, so one
+		// schema serves the store of every workspace.
+		{Name: "terms", Table: "tb_schema_migrations", Migrations: terms.Migrations},
+		{Name: "memory", Table: "tm_schema_migrations", Migrations: memory.Migrations},
 	}
 }
 

@@ -125,9 +125,9 @@ func (ws *workspaceStores) getOrCreate(wsSlug string) *workspaceMemoryTerms {
 }
 
 // getMemory returns the workspace's content memory, opened on first use. The
-// store is cached and outlives the call that opened it; ctx bounds the
-// one-time schema migration that first use runs, and a migration the
-// context cancels is rolled back and retried by the next caller.
+// store is cached and outlives the call that opened it. The server migrated
+// the schema when it started, and first use compares it with the code once
+// more; ctx bounds that, and the next caller retries what the context cancels.
 func (ws *workspaceStores) getMemory(ctx context.Context, wsSlug string) (memory.Store, error) {
 	w := ws.getOrCreate(wsSlug)
 	w.mu.Lock()

@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -111,6 +112,57 @@ func NewTestDB(t testing.TB) *storage.PgDB {
 func NewTestDBWithMaxConns(t testing.TB, maxConns int32) *storage.PgDB {
 	t.Helper()
 
+	seq := sharedServer(t)
+	schemaName := "t" + runID + "_" + sanitize(t.Name()) + "_" + strconv.Itoa(seq)
+
+	if templateDeclared() {
+		return newFromTemplate(t, seq, maxConns)
+	}
+
+	// Create an isolated schema for this test.
+	if _, err := sharedDB.Exec("CREATE SCHEMA " + schemaName); err != nil {
+		t.Fatalf("create test schema: %v", err)
+	}
+
+	// Open a connection pool where every connection uses this schema.
+	db, err := openWithSchema(sharedConnStr, schemaName, maxConns)
+	if err != nil {
+		t.Fatalf("open postgres with schema: %v", err)
+	}
+
+	t.Cleanup(func() {
+		db.Close()
+		_, _ = sharedDB.Exec("DROP SCHEMA " + schemaName + " CASCADE")
+	})
+
+	return db
+}
+
+// NewEmptyDatabase creates a database that holds nothing, not even what
+// UseTemplate declares, and returns the URL a server is configured with to use
+// it. A test of the first start of an installation begins here.
+func NewEmptyDatabase(t testing.TB) string {
+	t.Helper()
+	name := databaseName(t, sharedServer(t))
+	if _, err := sharedDB.Exec(`CREATE DATABASE "` + name + `"`); err != nil {
+		t.Fatalf("create an empty database: %v", err)
+	}
+	t.Cleanup(func() { dropDatabase(name) })
+	u, err := url.Parse(sharedConnStr)
+	if err != nil {
+		t.Fatalf("the PostgreSQL server of the tests is not named by a URL: %v", err)
+	}
+	u.Path = "/" + name
+	return u.String()
+}
+
+// sharedServer connects to the PostgreSQL server the tests of this binary
+// share, starting it for the first of them, and returns the number of the
+// database or schema the caller is about to create. It skips the test when
+// there is no server to use.
+func sharedServer(t testing.TB) int {
+	t.Helper()
+
 	// In -short mode (PR fast-feedback CI), skip the container-backed suites
 	// unless a ready PostgreSQL instance is supplied. Starting a throwaway
 	// container per test binary dominates bowrain's test wall-clock; push to
@@ -136,7 +188,6 @@ func NewTestDBWithMaxConns(t testing.TB, maxConns int32) *storage.PgDB {
 			if err != nil {
 				sharedMu.Unlock()
 				t.Skipf("PostgreSQL container not available: %v", err)
-				return nil
 			}
 			db, err := storage.OpenPostgres(connStr)
 			if err != nil {
@@ -154,32 +205,9 @@ func NewTestDBWithMaxConns(t testing.TB, maxConns int32) *storage.PgDB {
 			t.Fatalf("anchor extensions in public: %v", err)
 		}
 	}
+	defer sharedMu.Unlock()
 	schemaCounter++
-	seq := schemaCounter
-	schemaName := "t" + runID + "_" + sanitize(t.Name()) + "_" + strconv.Itoa(seq)
-	sharedMu.Unlock()
-
-	if templateDeclared() {
-		return newFromTemplate(t, seq, maxConns)
-	}
-
-	// Create an isolated schema for this test.
-	if _, err := sharedDB.Exec("CREATE SCHEMA " + schemaName); err != nil {
-		t.Fatalf("create test schema: %v", err)
-	}
-
-	// Open a connection pool where every connection uses this schema.
-	db, err := openWithSchema(sharedConnStr, schemaName, maxConns)
-	if err != nil {
-		t.Fatalf("open postgres with schema: %v", err)
-	}
-
-	t.Cleanup(func() {
-		db.Close()
-		_, _ = sharedDB.Exec("DROP SCHEMA " + schemaName + " CASCADE")
-	})
-
-	return db
+	return schemaCounter
 }
 
 // anchorExtensionsInPublic puts the extensions the schemas depend on into
@@ -352,13 +380,7 @@ func newFromTemplate(t testing.TB, seq int, maxConns int32) *storage.PgDB {
 		t.Fatalf("build the template database: %v", err)
 	}
 
-	// Bounded so the whole thing stays inside PostgreSQL's 63-byte identifier
-	// limit, which it silently truncates to — and a truncated name is how two
-	// tests come to share a database.
-	name := "t" + runID + "_" + strconv.Itoa(seq) + "_" + sanitize(t.Name())
-	if len(name) > 60 {
-		name = name[:60]
-	}
+	name := databaseName(t, seq)
 
 	// A copy cannot be taken while anything is connected to the template. Only
 	// ensureTemplate ever connects to it, and it closes its pool before
@@ -377,15 +399,31 @@ func newFromTemplate(t testing.TB, seq int, maxConns int32) *storage.PgDB {
 
 	t.Cleanup(func() {
 		db.Close()
-		// FORCE detaches anything still attached (PostgreSQL 13+). Without it a
-		// single connection this test forgot would leave the database behind
-		// for the rest of the run.
-		if _, err := sharedDB.Exec(`DROP DATABASE IF EXISTS "` + name + `" WITH (FORCE)`); err != nil {
-			_, _ = sharedDB.Exec(`DROP DATABASE IF EXISTS "` + name + `"`)
-		}
+		dropDatabase(name)
 	})
 
 	return db
+}
+
+// databaseName is the name of a test's own database. It is bounded so the
+// whole thing stays inside PostgreSQL's 63-byte identifier limit, which it
+// silently truncates to: a truncated name is how two tests come to share a
+// database.
+func databaseName(t testing.TB, seq int) string {
+	name := "t" + runID + "_" + strconv.Itoa(seq) + "_" + sanitize(t.Name())
+	if len(name) > 60 {
+		name = name[:60]
+	}
+	return name
+}
+
+// dropDatabase removes a test's own database. FORCE detaches anything still
+// attached (PostgreSQL 13+). Without it a single connection the test forgot
+// would leave the database behind for the rest of the run.
+func dropDatabase(name string) {
+	if _, err := sharedDB.Exec(`DROP DATABASE IF EXISTS "` + name + `" WITH (FORCE)`); err != nil {
+		_, _ = sharedDB.Exec(`DROP DATABASE IF EXISTS "` + name + `"`)
+	}
 }
 
 // ensureTemplate builds this binary's template database once and returns its
