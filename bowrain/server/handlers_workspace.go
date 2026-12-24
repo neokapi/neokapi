@@ -7,11 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/analytics"
-	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -199,22 +197,9 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	if req.Name != "" {
 		w.Name = req.Name
 	}
-	oldSlug := w.Slug
-	slugChanged := req.Slug != "" && req.Slug != oldSlug
-	if slugChanged {
-		ctx := c.Request().Context()
-		if err := platauth.ValidateWorkspaceSlug(req.Slug); err != nil {
-			return apiErr(c, http.StatusBadRequest, err.Error())
-		}
-		if existing, err := s.AuthStore.GetWorkspaceBySlug(ctx, req.Slug); err == nil && existing.ID != w.ID {
-			return apiErr(c, http.StatusConflict, "slug is already in use")
-		}
-		if _, _, reserved, err := s.AuthStore.IsSlugReserved(ctx, req.Slug); err != nil {
-			return serverErr(c, fmt.Errorf("check reserved slug: %w", err))
-		} else if reserved {
-			return apiErr(c, http.StatusConflict, "slug is reserved from a recent rename")
-		}
-		w.Slug = req.Slug
+	// Stored rows name the address (rowsUnderAddress), so it stays as it is.
+	if req.Slug != "" && req.Slug != w.Slug {
+		return apiErr(c, http.StatusConflict, "The address of a workspace cannot be changed at the moment.")
 	}
 	if req.Description != nil {
 		w.Description = *req.Description
@@ -248,15 +233,6 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	// its own, so every stream of its on-push projects is rechecked.
 	if defaultVoiceChanged && s.convergence != nil && s.ContentStore != nil && s.ConvergenceRunStore != nil {
 		s.convergence.markWorkspaceStreams(context.WithoutCancel(c.Request().Context()), w.ID, "workspace default voice")
-	}
-	// Reserve the old slug for the configured grace period so it cannot be
-	// reused for impersonation. A reservation failure leaves the rename in
-	// place and is logged; PurgeExpiredSlugReservations removes stale entries.
-	if slugChanged {
-		until := time.Now().UTC().Add(auth.SlugReservationWindow)
-		if err := s.AuthStore.ReserveSlug(c.Request().Context(), w.ID, oldSlug, until); err != nil {
-			slog.WarnContext(c.Request().Context(), "reserve old workspace slug", "workspace_id", w.ID, "old_slug", oldSlug, "error", err)
-		}
 	}
 	// Enrich with the calling user's role so the frontend stays consistent.
 	if userID, ok := c.Get("user_id").(string); ok && userID != "" {

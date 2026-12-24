@@ -43,12 +43,22 @@ func NewPostgresStoreFromDB(db *storage.PgDB, workspaceID string) (*PostgresStor
 // NewPostgresStoreFromDBContext is NewPostgresStoreFromDB with the schema
 // migration bounded by the caller's context.
 func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, workspaceID string) (*PostgresStore, error) {
-	if err := storage.MigratePostgresNSContext(ctx, db, "tm_schema_migrations", Migrations); err != nil {
-		return nil, fmt.Errorf("migrate content memory schema: %w", err)
+	if err := MigratePostgres(ctx, db); err != nil {
+		return nil, err
 	}
 	tm := &PostgresStore{db: db, workspaceID: workspaceID}
 	tm.startCosmeticBackfill(ctx)
 	return tm, nil
+}
+
+// MigratePostgres brings the content memory schema of db up to date. Every
+// workspace's store shares the one schema, so it is migrated once for all of
+// them.
+func MigratePostgres(ctx context.Context, db *storage.PgDB) error {
+	if err := storage.MigratePostgresNSContext(ctx, db, "tm_schema_migrations", Migrations); err != nil {
+		return fmt.Errorf("migrate content memory schema: %w", err)
+	}
+	return nil
 }
 
 // Migrations is the content memory Postgres schema: a consolidated baseline

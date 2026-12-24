@@ -359,6 +359,9 @@ type Server struct {
 	// overlaySweeper deletes overlays no preview has touched for
 	// store.OverlayIdleAfter (#4487). Nil when the store keeps no overlays.
 	overlaySweeper *jobs.OverlayIdleSweeper
+
+	// runRetention deletes old automation runs.
+	runRetention *event.RunRetentionCleaner
 	// pendingCarryStop stops the pending carry sweep
 	// (overlay_pending_carry.go).
 	pendingCarryStop chan struct{}
@@ -743,7 +746,7 @@ func NewServer(cfg Config) *Server {
 			s.PlatformConfig = platformconfig.NewService(pg.PlatformConfig, platformConfigDefaults(cfg))
 			if cfg.JWTSecret != "" {
 				s.AuthStore = pg.Auth
-				s.Services.Auth = service.NewAuthService(pg.Auth, cfg.JWTSecret)
+				s.Services.Auth = s.newAuthService(pg.Auth, cfg.JWTSecret)
 			}
 		}
 	}
@@ -809,7 +812,7 @@ func NewServer(cfg Config) *Server {
 		if s.Services != nil {
 			s.Services = service.NewServices(s.ContentStore, connReg, formatReg, toolReg)
 			if s.AuthStore != nil && cfg.JWTSecret != "" {
-				s.Services.Auth = service.NewAuthService(s.AuthStore, cfg.JWTSecret)
+				s.Services.Auth = s.newAuthService(s.AuthStore, cfg.JWTSecret)
 			}
 		}
 	}
@@ -1030,7 +1033,7 @@ func NewServer(cfg Config) *Server {
 
 	// Wire up run retention cleaner (Bowrain AD-013): delete runs older than 30 days, check daily.
 	if s.AutomationRunStore != nil {
-		_ = event.NewRunRetentionCleaner(s.AutomationRunStore, 30*24*time.Hour, 24*time.Hour)
+		s.runRetention = event.NewRunRetentionCleaner(s.AutomationRunStore, 30*24*time.Hour, 24*time.Hour)
 	}
 
 	// Wire up graph sync if graph store is available.
@@ -2355,6 +2358,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.overlaySweeper != nil {
 		s.overlaySweeper.Close()
+	}
+	if s.runRetention != nil {
+		s.runRetention.Close()
 	}
 	if s.pendingCarryStop != nil {
 		close(s.pendingCarryStop)
