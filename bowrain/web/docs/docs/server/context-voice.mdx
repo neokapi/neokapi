@@ -56,8 +56,9 @@ that gets worse.
 
 ## Deciding on suggestions {#where-it-shows-up}
 
-Each voice profile under **Voice** has a page for its **Suggested rules**, in
-groups:
+In **Review**, **Voice rules** lists what your corrections suggest for one voice
+profile, in groups. When you have several, choose the voice profile at the top of
+the page.
 
 | Group | What is in it |
 | --- | --- |
@@ -76,20 +77,20 @@ keyboard:
 | **Change** | `c` | Lets you write another form first |
 | **Reject** | `d` | Turns it down |
 
-To see the effect first, choose a project under **Evaluate against**, then
+To see the effect first, pick a project in the project picker, then choose
 **Preview impact**. Deciding needs the permission to manage the voice.
 
 An agent can read the suggestions that came from its own corrections, preview the
 effect and accept one. In a repository, the rule reaches
 [`kapi check`](/connect/ci#check-the-words-your-team-decided-on) with the next pull.
 
-To change several rules together, make the edits under **Concepts** and send them
+To change several rules together, make the edits under **Terms** and send them
 as one [change](/server/context#changes). Its effect is measured before anyone
 approves it.
 
 ## Letting Bowrain ask sooner {#progressive-autonomy}
 
-By default, a suggestion waits under the voice profile until you look. You can set
+By default, a suggestion waits under **Voice rules** until you look. You can set
 a number of corrections on the profile. When a phrase reaches it, Bowrain puts the
 question to the project where the correction was made, in that project's
 [review](/reviewing-a-large-project#2-context).

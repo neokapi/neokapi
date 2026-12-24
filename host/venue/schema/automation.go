@@ -5,24 +5,27 @@ import (
 	"fmt"
 )
 
-// Automation trigger names: the lifecycle points around push, pull and a flow
-// run at which a local automation fires.
+// Automation trigger names: the points around a push and a pull at which a
+// local automation fires.
 const (
 	HookPrePush  = "pre-push"
 	HookPostPush = "post-push"
 	HookPrePull  = "pre-pull"
 	HookPostPull = "post-pull"
-	HookPreFlow  = "pre-flow"
-	HookPostFlow = "post-flow"
 )
 
 // Automation action types.
 const (
-	ActionRunFlow       = "run_flow"
-	ActionWaitTranslate = "wait_translate"
-	ActionPull          = "pull"
-	ActionPush          = "push"
+	ActionRunFlow = "run_flow"
+	ActionPull    = "pull"
+	ActionPush    = "push"
 )
+
+// retiredActions are action names this schema does not have, mapped to what
+// does the job, so a recipe that names one is told rather than only refused.
+var retiredActions = map[string]string{
+	"wait_translate": "remove it; `kapi up` pushes, waits for the server's run and pulls the results",
+}
 
 // AutomationSpec defines a single local automation rule. Automations group
 // one or more actions under a trigger and may be enabled/disabled.
@@ -64,21 +67,24 @@ type ActionConfig struct {
 // ValidateHookTrigger checks that trigger is one of the known trigger names.
 func ValidateHookTrigger(trigger string) error {
 	switch trigger {
-	case HookPrePush, HookPostPush, HookPrePull, HookPostPull, HookPreFlow, HookPostFlow:
+	case HookPrePush, HookPostPush, HookPrePull, HookPostPull:
 		return nil
 	}
-	return fmt.Errorf("unknown trigger %q (expected one of %q, %q, %q, %q, %q, %q)",
+	return fmt.Errorf("unknown trigger %q (expected one of %q, %q, %q, %q)",
 		trigger,
-		HookPrePush, HookPostPush, HookPrePull, HookPostPull, HookPreFlow, HookPostFlow)
+		HookPrePush, HookPostPush, HookPrePull, HookPostPull)
 }
 
 // ValidateActionType checks that action is one of the known action names.
 func ValidateActionType(action string) error {
 	switch action {
-	case ActionRunFlow, ActionWaitTranslate, ActionPull, ActionPush:
+	case ActionRunFlow, ActionPull, ActionPush:
 		return nil
 	}
-	return fmt.Errorf("unknown action type %q (expected one of %q, %q, %q, %q)",
+	if instead, ok := retiredActions[action]; ok {
+		return fmt.Errorf("unknown action type %q: %s", action, instead)
+	}
+	return fmt.Errorf("unknown action type %q (expected one of %q, %q, %q)",
 		action,
-		ActionRunFlow, ActionWaitTranslate, ActionPull, ActionPush)
+		ActionRunFlow, ActionPull, ActionPush)
 }

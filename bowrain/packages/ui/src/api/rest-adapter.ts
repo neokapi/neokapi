@@ -1227,14 +1227,17 @@ export class RestApiAdapter implements ApiAdapter {
 
   // ── Collections ─────────────────────────────────────────────────────────
 
+  /** A project's collections, which the server addresses by stream. */
+  private collectionsEp(ws: string, projectId: string, stream?: string): string {
+    return `${this.projectEp(ws, projectId)}/collections/${this.ref(stream)}`;
+  }
+
   async listCollections(
     workspaceSlug: string,
     projectId: string,
     stream?: string,
   ): Promise<CollectionInfo[]> {
-    return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/collections/${this.ref(stream)}`,
-    );
+    return this.fetchJSON(this.collectionsEp(workspaceSlug, projectId, stream));
   }
 
   async createCollection(
@@ -1242,7 +1245,7 @@ export class RestApiAdapter implements ApiAdapter {
     projectId: string,
     req: CreateCollectionRequest,
   ): Promise<CollectionInfo> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/collections`, {
+    return this.fetchJSON(this.collectionsEp(workspaceSlug, projectId), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(req),
@@ -1255,7 +1258,7 @@ export class RestApiAdapter implements ApiAdapter {
     collectionId: string,
   ): Promise<CollectionInfo> {
     return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/collections/${collectionId}`,
+      `${this.collectionsEp(workspaceSlug, projectId)}/${encodeURIComponent(collectionId)}`,
     );
   }
 
@@ -1266,7 +1269,7 @@ export class RestApiAdapter implements ApiAdapter {
     req: Partial<CreateCollectionRequest>,
   ): Promise<CollectionInfo> {
     return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/collections/${collectionId}`,
+      `${this.collectionsEp(workspaceSlug, projectId)}/${encodeURIComponent(collectionId)}`,
       {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -1281,7 +1284,7 @@ export class RestApiAdapter implements ApiAdapter {
     collectionId: string,
   ): Promise<void> {
     await this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/collections/${collectionId}`,
+      `${this.collectionsEp(workspaceSlug, projectId)}/${encodeURIComponent(collectionId)}`,
       { method: "DELETE" },
     );
   }
@@ -1467,8 +1470,7 @@ export class RestApiAdapter implements ApiAdapter {
     for (const file of files) {
       formData.append("files", file);
     }
-    // Server route (Bowrain AD-011): /:ws/:id/collections/:ref/:cid/items
-    const url = `${this.projectEp(workspaceSlug, projectId)}/collections/${this.ref(stream)}/${encodeURIComponent(collectionId)}/items`;
+    const url = `${this.collectionsEp(workspaceSlug, projectId, stream)}/${encodeURIComponent(collectionId)}/items`;
     const resp = await this.fetchImpl(`${this.baseUrl}${url}`, {
       method: "POST",
       headers: this.uploadHeaders(),
@@ -2237,11 +2239,10 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     fileName: string,
-    targetLocale: string,
     stream?: string,
   ): Promise<string> {
     return this.fetchText(
-      `${this.projectEp(workspaceSlug, projectId)}/preview/${this.ref(stream)}?item=${encodeURIComponent(fileName)}&locale=${targetLocale}`,
+      `${this.projectEp(workspaceSlug, projectId)}/preview/${this.ref(stream)}?item=${encodeURIComponent(fileName)}`,
     );
   }
 

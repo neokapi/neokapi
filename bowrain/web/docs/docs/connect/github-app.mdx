@@ -45,8 +45,10 @@ You need to be an owner of the GitHub account the repository belongs to.
 3. Choose a repository, and the project it belongs to. Bowrain suggests which
    files to read.
 4. Under **On each push**, choose whether a push only imports the changes, or
-   imports them and also starts a run that keeps the pull request current. You
-   can change this later in the project's settings.
+   imports them and also starts a run that keeps the pull request current. To
+   change this later, set
+   [`server.converge`](/server/automation#catching-up-on-every-push) in the recipe,
+   or `converge_policy` with `PATCH /api/v1/<workspace>/<project>`.
 
 An installation belongs to the first workspace that connects it.
 

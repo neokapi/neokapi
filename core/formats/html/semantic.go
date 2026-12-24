@@ -512,6 +512,11 @@ func (w *Writer) renderInlineHTML(b *model.Block) string {
 	return renderRunsHTML(projection.DisplayRuns(b, runs))
 }
 
+// InlineHTML is a run sequence as inline HTML: text escaped, and each inline
+// code as the element its vocabulary type names. A code no element stands for
+// is left out and its content kept. A placeholder shows its name.
+func InlineHTML(runs []model.Run) string { return renderRunsHTML(runs) }
+
 // renderRunsHTML projects a run sequence to inline HTML via the shared decoder.
 func renderRunsHTML(runs []model.Run) string {
 	sink := &htmlInlineSink{}

@@ -1670,6 +1670,12 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 	return gate, governed, nil
 }
 
+// termCheckCategory is the category of a finding termCheckFindings maps, and
+// termCheckRule the rule id `kapi check` gives it.
+const termCheckCategory = "terminology"
+
+var termCheckRule = check.RuleID("terms", termCheckCategory)
+
 // termCheckFindings reads the violations the term-check tool recorded on a
 // block's properties. The tool sorts them into two properties: a violation of
 // a rule fails, and a violation of an advisory rule reports. `kapi check`, the
@@ -1686,7 +1692,7 @@ func termCheckFindings(b *model.Block) []check.Finding {
 	} {
 		for m := range strings.SplitSeq(b.Properties[v.prop], "; ") {
 			if strings.TrimSpace(m) != "" {
-				out = append(out, check.Finding{Category: "terminology", Fails: v.fails, Message: m})
+				out = append(out, check.Finding{Category: termCheckCategory, Fails: v.fails, Message: m})
 			}
 		}
 	}

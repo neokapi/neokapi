@@ -967,6 +967,46 @@ func (s *PostgresVoiceStore) GetBlockScore(ctx context.Context, projectID, strea
 	return sc, nil
 }
 
+// BlockScoresReader reads the newest score of several blocks at once, for a
+// surface that shows a page of a document.
+type BlockScoresReader interface {
+	// GetBlockScores returns the newest score of each of blockIDs in a
+	// locale. A block nothing has scored has none.
+	GetBlockScores(ctx context.Context, projectID, stream string, blockIDs []string, loc model.LocaleID) ([]*coreprofile.StoredScore, error)
+}
+
+var _ BlockScoresReader = (*PostgresVoiceStore)(nil)
+
+// GetBlockScores implements BlockScoresReader. The locale is normalized to
+// match how StoreScore writes it.
+func (s *PostgresVoiceStore) GetBlockScores(ctx context.Context, projectID, stream string, blockIDs []string, loc model.LocaleID) ([]*coreprofile.StoredScore, error) {
+	if len(blockIDs) == 0 {
+		return nil, nil
+	}
+	if stream == "" {
+		stream = "main"
+	}
+	rows, err := s.run().QueryContext(ctx,
+		`SELECT DISTINCT ON (block_id) id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at
+		 FROM voice_scores
+		 WHERE project_id = $1 AND stream = $2 AND block_id = ANY($3) AND locale = $4
+		 ORDER BY block_id, checked_at DESC`,
+		projectID, stream, blockIDs, string(locale.Normalize(loc)))
+	if err != nil {
+		return nil, fmt.Errorf("query block scores: %w", err)
+	}
+	defer rows.Close()
+	var out []*coreprofile.StoredScore
+	for rows.Next() {
+		sc, err := scanScore(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sc)
+	}
+	return out, rows.Err()
+}
+
 // ---------------------------------------------------------------------------
 // Scan helpers
 // ---------------------------------------------------------------------------

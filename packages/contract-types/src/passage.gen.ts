@@ -100,12 +100,22 @@ export const PASSAGE_RUNGS: readonly PassageRung[] = ["live", "rendered", "laid_
  *
  * - `no_component`: the block comes from no interface component.
  * - `no_host`: the collection names no place where its components run.
- * - `no_rendering`: the format renders no document, or the holder keeps no
- *   rendering of this one.
- * - `no_structure`: nothing records a component or a heading around the block.
+ * - `no_rendering`: the format renders no document.
+ * - `no_copy`: the format renders one, and the holder keeps no copy of it for
+ *   this document.
+ * - `no_table`: the units hold a table, and the copy the holder keeps draws its
+ *   cells one under another.
+ * - `no_structure`: nothing records a component, a heading or a table around
+ *   the block.
  */
-export type PassageWhy = "no_component" | "no_host" | "no_rendering" | "no_structure";
-export const PASSAGE_WHYS: readonly PassageWhy[] = ["no_component", "no_host", "no_rendering", "no_structure"];
+export type PassageWhy =
+  | "no_component"
+  | "no_host"
+  | "no_rendering"
+  | "no_copy"
+  | "no_table"
+  | "no_structure";
+export const PASSAGE_WHYS: readonly PassageWhy[] = ["no_component", "no_host", "no_rendering", "no_copy", "no_table", "no_structure"];
 
 /**
  * MarkKind is a kind of thing recorded about a unit.
@@ -295,8 +305,9 @@ export interface PassageCell {
   row: number;
   column: number;
   /**
-   * RowSpan and ColumnSpan are how many rows and columns a merged cell covers.
-   * Left out, it covers one.
+   * RowSpan and ColumnSpan are how many rows and columns a merged cell covers,
+   * and never reach past the last row and column the answer's units of the
+   * table begin in. Left out, it covers one.
    */
   row_span?: number;
   column_span?: number;
@@ -467,8 +478,10 @@ export interface PassageMark {
    */
   suggested?: boolean;
   /**
-   * State is where the thing stands: a TermState, whether a proposal is open,
-   * or the status a decision or a change left the edition with.
+   * State is where the thing stands: a TermState; whether a proposal is open;
+   * whether a decision approved or rejected the edition, or else the status it
+   * gave it; or whether a change added, modified or removed the edition's
+   * wording.
    */
   state?: string;
   /** Title is the mark in one line. */

@@ -42,7 +42,7 @@ you can invite everyone who reads the content.
   }}
 />
 
-Go to **Workspace Settings > Members** and choose **Invite**. Enter the email
+Open **Members** in **Settings** and choose **Invite**. Enter the email
 address and pick the role to grant: Admin, Member, or Viewer. (Ownership is
 held by the workspace creator and is not granted through an invitation.)
 
@@ -67,7 +67,7 @@ Each new workspace is seeded with built-in templates:
 | **Reviewer** | Translate, review, and approve translations, scoped to specific languages or parts of the content. |
 | **Observer** | Read-only access to project content. |
 
-Manage templates from **Workspace Settings > Roles**. You can adjust the
+Manage templates in **Settings**, under **Roles**. You can adjust the
 permissions of a built-in template, and create custom templates of your own;
 built-in templates cannot be deleted, but custom ones can.
 
@@ -87,8 +87,9 @@ A template is assembled from individual permissions grouped by area:
 
 ## Project-level members {#project-level-members}
 
-Adding someone to a project uses both of the above. In a project's members
-page, you assign a workspace member a **role template** and can limit it:
+Adding someone to a project uses both of the above. Pick the project, open
+**Content**, and choose **Members** in the project's menu. There you assign a
+workspace member a **role template** and can limit it:
 
 - **By language.** For the language-scoped templates such as Translator and
   Reviewer, a set of **languages** they are limited to. A reviewer scoped to
@@ -117,7 +118,7 @@ and contributors are not metered.
 - The workspace owner is always a custodian, without a billed seat, so an approval
   is always possible.
 - A part of the content that nobody looks after is marked on its card under
-  [Profiles](/server/context#profiles). Runs and builds continue there.
+  [Where it applies](/server/context#profiles). Runs and builds continue there.
 - When a plan includes no custodian seats, existing custodian grants are
   suspended. They return with the next plan that has seats.
 
@@ -127,8 +128,8 @@ allowances.
 ## API tokens {#api-tokens}
 
 For programmatic access, such as CI pipelines, scripts, and integrations, a
-workspace owner or admin can issue API tokens from **Workspace Settings > API
-tokens**. API access is available on every plan; tokens are not metered.
+workspace owner or admin can issue API tokens in **Settings**, under **API
+Tokens**. API access is available on every plan; tokens are not metered.
 
 When creating a token you set:
 
@@ -157,7 +158,7 @@ revokes access at once for anything using it. From the command line,
 ## Governance controls {#governance-controls}
 
 For stricter access separation, owners and admins set the governance controls
-under **Workspace Settings > Governance**:
+in **Settings**, under **Governance**:
 
 - **Separation of duties**: whether a person may approve their own work. Set
   it to off, warn (record a warning but allow it), or block (reject an approval

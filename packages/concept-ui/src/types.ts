@@ -127,9 +127,8 @@ export interface Relation {
 // ── Optional rich types ──────────────────────────────────────────────────────
 
 /**
- * A named market: a label plus the locales it covers. Platforms supply these
- * via the adapter; the framework-only path derives anonymous markets from term
- * validity tags instead (see deriveMarketsFromTerms).
+ * A named market: a label plus the locales it covers. A platform supplies these
+ * via the adapter; a source that tracks no markets supplies none.
  */
 export interface Market {
   /** Stable id when the source tracks one; optional for derived markets. */

@@ -53,7 +53,7 @@ and where the agent found them.
 
 | Where | What you see | What you do |
 | --- | --- | --- |
-| Web | **Rules** shows the question, the forms with their counts, and the quote with its file. | Select the file name to read the page. **Assigned to** gives the question to a colleague. |
+| Web | **Review**, then **Suggestions**, shows the question, the forms with their counts, and the quote with its file. | Select the file name to read the page. **Assigned to** gives the question to a colleague. |
 | Phone | **Review** opens on **Context changes**. The card shows **What changes**, **Where it applies** and **Impact**. | Decide on the card. To read the whole page first, open the question on the web. |
 
 Everyone who can open the project can read the question. Answering it needs the
@@ -74,7 +74,7 @@ where it applies. Three sentences at Fernwell still say "Login":
 
 | Where | What you see | What you do |
 | --- | --- | --- |
-| Web | **Rules** states the effect above the buttons, and lists the rule under **Kept by** afterwards. Open a file to see each sentence that breaks the rule marked in place. | Choose **Keep**, **Not a rule** or **Later**. |
+| Web | The question states the effect above the buttons. Once you keep the rule, **Context**, then **Rules**, lists it with your name. Open a file to see each sentence that breaks the rule marked in place. | Choose **Keep**, **Not a rule** or **Later**. |
 | Phone | **Impact** gives the number of blocks the rule reaches, and how many approvals go back for review. | Tap **Keep** or **Drop**, or **Edit** to keep your own wording. |
 | Agent | `kapi pull` brings the rule to the repository, in the rules file the agent reads. `kapi check` names each file and sentence that breaks it. | Ask the agent to correct them. |
 | Pull request | A [pipeline that runs the check](/connect/ci#check-the-words-your-team-decided-on) fails on a page that still says "Login". | Correct the page, then merge. |
@@ -112,7 +112,7 @@ before it writes, so the page starts right:
 | Where | What you see | What you do |
 | --- | --- | --- |
 | Agent | The rules file says to write "Sign in" and avoid "Login". If the old word slips in, the check fails and names the sentence. | Nothing. The agent corrects its draft before you see it. |
-| Web | **Rules** still shows who decided, when and where the rule applies. | Open it when someone asks why. |
+| Web | **Context**, then **Rules**, still shows who decided, when and where the rule applies. | Open it when someone asks why. |
 
 Corrections start the loop too. When reviewers keep making the same correction,
 it becomes a suggestion, and the next question starts from there. See

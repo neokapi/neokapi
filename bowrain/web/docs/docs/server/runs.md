@@ -7,8 +7,8 @@ keywords: [runs, run states, held, needs a person, waiting for review, behind, u
 
 # Run states
 
-A project's **Runs** page answers one question for each stream: is Bowrain
-still working on it, and if not, why not. Most states resolve on their own.
+On **Home**, a project's **Runs** page answers one question for each stream: is
+Bowrain still working on it, and if not, why not. Most states resolve on their own.
 This page says which ones wait for you, and what you do about them.
 
 For how a run drafts and checks content, see
@@ -121,7 +121,7 @@ asks. In the API it is the project property `redraft_on_contract_change`:
 | Translate again | `always` | They are drafted again on each item's next run or recheck. |
 | Keep them | `never` | They are kept. |
 
-Set it on the project's settings page, or with
+Set it in **Settings**, under **Project settings**, or with
 `PATCH /api/v1/<workspace>/<project>` and the body
 `{"properties": {"redraft_on_contract_change": "always"}}`.
 
