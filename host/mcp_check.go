@@ -309,7 +309,10 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 		if missing {
 			return nil, check.Report{}, fmt.Errorf("target file %q does not exist", in.Target)
 		}
-		target.Blocks = len(blocks)
+		target.Blocks = contentBlockCount(blocks)
+		if target.Blocks == 0 {
+			target.NoContent = []check.NoContentFile{noContentFile(in.File, in.File, len(blocks) > 0)}
+		}
 		// A translated rendering holds no comment layer, so its blocks sit at
 		// the source file's own point.
 		opts.comments = nil
@@ -341,7 +344,11 @@ func (a *App) checkFileMCP(ctx context.Context, in checkFileInput) (*mcp.CallToo
 			return nil, check.Report{}, ferr
 		}
 		execution.recordContexts(in.File, "", opts, blocks)
-		target.Blocks = len(blocks)
+		target.Blocks = contentBlockCount(blocks)
+		name, _ := opts.formats.forFile(a, in.File)
+		if target.Blocks == 0 && !a.readsCommentsAlone(ctx, in.File, name, false) {
+			target.NoContent = []check.NoContentFile{noContentFile(in.File, in.File, len(blocks) > 0)}
+		}
 		diags = fileDiags
 		// A bilingual file carries its translations, which `kapi check`
 		// checks beside its source.

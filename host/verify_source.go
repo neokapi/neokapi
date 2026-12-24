@@ -118,6 +118,7 @@ func (r *sourceCheckResolvers) close() {
 func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit, gate *verifyGateResult, warnings *voiceWarnings, resolvers *sourceCheckResolvers) error {
 	execution := newCheckExecution()
 	extractionStart := time.Now()
+	format, _ := a.unitFormat(u.SourceFormat, u.SourceConfig)
 	blocks, formatterDiags, err := a.readSourceForCheck(ctx, u, execution)
 	if err != nil {
 		return err
@@ -156,8 +157,8 @@ func (a *App) verifySourceChecks(ctx context.Context, cmd Command, u VerifyUnit,
 	gate.Execution.Timings.ExtractionMS += execution.Timings.ExtractionMS
 	gate.Execution.Timings.ContextMS += execution.Timings.ContextMS
 	gate.Execution.Timings.TotalMS += elapsedMS(execution.started)
-	gate.Coverage.Files++
-	gate.Coverage.Blocks += len(blocks)
+	gate.Coverage.read(u.SourcePath, u.DisplayPath, blocks, a.readsCommentsAlone(ctx, u.SourcePath, format, u.OnlyComments))
+	gate.Coverage.Blocks += contentBlockCount(blocks)
 	for _, run := range execution.Analyzers {
 		if run.Status != check.AnalyzerInvalid {
 			continue
@@ -190,17 +191,18 @@ func (a *App) verifySourceTerminology(ctx context.Context, vocab *checkTerms, u 
 	if g.content.terms == nil && g.comments.terms == nil {
 		return false, nil
 	}
+	format, _ := a.unitFormat(u.SourceFormat, u.SourceConfig)
 	blocks, _, err := a.readSourceForCheck(ctx, u, nil)
 	if err != nil {
 		return true, err
 	}
-	gate.Coverage.Files++
+	gate.Coverage.read(u.SourcePath, u.DisplayPath, blocks, a.readsCommentsAlone(ctx, u.SourcePath, format, u.OnlyComments))
 	for _, group := range (checkRunOptions{}).govern(g).pointGroups(blocks, blocks) {
 		if group.at.terms == nil {
 			continue
 		}
 		checker := coretools.NewVoiceVocabCheckTool(nil, group.at.terms).InSourceLocale(model.LocaleID(a.SourceLocale()))
-		gate.Coverage.Blocks += len(group.blocks)
+		gate.Coverage.Blocks += contentBlockCount(group.blocks)
 		start, before := time.Now(), len(gate.Findings)
 		for _, b := range group.blocks {
 			findings, err := runVoiceVocabOnBlock(ctx, checker, b)

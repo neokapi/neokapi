@@ -12,6 +12,7 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/profile/packs"
 	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host/output"
 )
 
@@ -181,7 +182,7 @@ func writeWarningsBody(w io.Writer, warnings []check.Warning) {
 		if warning.Key != "" {
 			location += ": " + warning.Key
 		}
-		t.Row(s.Warn.Render(warning.Code), s.Dim(location), warning.Message)
+		t.Row(s.Warn.Render(warning.Code), s.Dim(termtext.Plain(location, 0)), termtext.Plain(warning.Message, 0))
 	}
 	t.Render()
 	fmt.Fprintln(w, "  Warnings are separate from findings: they never change the score, the gate or the verdict.")

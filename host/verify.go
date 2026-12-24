@@ -95,6 +95,19 @@ type verifyCoverage struct {
 	// NotChecked counts the governed files the gate could not read. The gate
 	// does not pass while one remains.
 	NotChecked int `json:"not_checked,omitempty"`
+	// NoContent are the files the gate read and found no content in.
+	NoContent []check.NoContentFile `json:"no_content,omitempty"`
+}
+
+// read counts a file the gate read, and names it when it holds no content.
+// commentsAlone says that the gate reads the file for its comments and nothing
+// else (App.readsCommentsAlone).
+func (c *verifyCoverage) read(path, display string, blocks []*model.Block, commentsAlone bool) {
+	c.Files++
+	if commentsAlone || contentBlockCount(blocks) > 0 || slices.ContainsFunc(c.NoContent, func(f check.NoContentFile) bool { return f.Path == display }) {
+		return
+	}
+	c.NoContent = append(c.NoContent, noContentFile(path, display, len(blocks) > 0))
 }
 
 // verifySummary carries the aggregate counts for a verify run.
@@ -233,11 +246,7 @@ func (o verifyOutput) writeVerdict(w io.Writer, gs *output.Styles) {
 	if o.Verdict == check.VerdictDidNotRun {
 		// The causes share an exit code, so the sentence is what tells a broken
 		// checker from a gate with nothing to check.
-		sentence := gs.Warn.Render("Did not run: " + check.CauseSummary(o.DidNotRunCause) + ".")
-		if o.DidNotRunCause == check.CauseCheckerInvalid {
-			sentence = gs.Error.Render("Did not run: " + check.CauseSummary(o.DidNotRunCause) + ".")
-		}
-		fmt.Fprintf(w, "  %s (%s)\n", sentence, o.DidNotRunCause)
+		writeDidNotRun(w, o.DidNotRunCause, o.didNotRunSummary())
 		reasons := o.DidNotRun
 		if output.Summarized(o.limit, len(reasons)) {
 			reasons = reasons[:o.limit]
@@ -248,7 +257,39 @@ func (o verifyOutput) writeVerdict(w io.Writer, gs *output.Styles) {
 		if rest := len(o.DidNotRun) - len(reasons); rest > 0 {
 			fmt.Fprintf(w, "  and %d more that did not run\n", rest)
 		}
+		if o.DidNotRunCause == check.CauseNothingToCheck {
+			return
+		}
 	}
+	files := o.noContent()
+	limit := len(files)
+	if output.Summarized(o.limit, limit) {
+		limit = o.limit
+	}
+	writeNoContent(w, files, limit)
+}
+
+// noContent are the files any gate read and found no content in, each once.
+func (o verifyOutput) noContent() []check.NoContentFile {
+	var out []check.NoContentFile
+	for _, g := range o.Gates {
+		if g.Coverage == nil {
+			continue
+		}
+		for _, f := range g.Coverage.NoContent {
+			if !slices.Contains(out, f) {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// didNotRunSummary is the sentence a person reads for gates that did not run,
+// the one a check report gives (check.Report.DidNotRunSummary).
+func (o verifyOutput) didNotRunSummary() string {
+	r := check.Report{DidNotRunCause: o.DidNotRunCause, Target: check.Target{NoContent: o.noContent()}}
+	return r.DidNotRunSummary()
 }
 
 // outcomeCell renders what a finding does to a check: FAILS in the error
@@ -351,7 +392,7 @@ func (a *App) RunVerify(cmd Command, args []string) error {
 	case check.VerdictDidNotRun:
 		// --no-fail governs what findings do to the exit code. A run that did not
 		// run has none to read, and exit 0 would report it as clean.
-		return fmt.Errorf("%w: %s (%s): %s", ErrCheckNotRun, check.CauseSummary(out.DidNotRunCause), out.DidNotRunCause, strings.Join(out.DidNotRun, "; "))
+		return fmt.Errorf("%w: %s (%s): %s", ErrCheckNotRun, out.didNotRunSummary(), out.DidNotRunCause, strings.Join(out.DidNotRun, "; "))
 	case check.VerdictFailed:
 		// Report mode: an assistant looping on verify reads `pass`/findings from the
 		// output and fixes them, a not-yet-passing gate is expected feedback, not a
@@ -721,7 +762,7 @@ func decideGate(g *verifyGateResult) {
 	default:
 		r := check.Report{Execution: g.Execution, Target: check.Target{Blocks: 1}}
 		if g.Coverage != nil {
-			r.Target.Blocks = g.Coverage.Blocks
+			r.Target.Blocks, r.Target.NoContent = g.Coverage.Blocks, g.Coverage.NoContent
 		}
 		if !g.Pass {
 			// A gate that failed counts as one failing finding in the report
@@ -1005,7 +1046,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 		// Set only once a file has been read, so a gate that read nothing is
 		// never reported as one that scored content.
 		governed = true
-		gate.Coverage.Files++
+		gate.Coverage.read(f, display, blocks, a.readsCommentsAlone(ctx, f, fmtName, formats.commentsOnly(f)))
 		for _, group := range (checkRunOptions{}).govern(g).pointGroups(blocks, blocks) {
 			if group.at.profile == nil {
 				continue
@@ -1016,7 +1057,7 @@ func (a *App) verifyVoice(cmd Command, proj *project.KapiProject, root string, a
 			// held to its word rules here.
 			voice := group.at.profile
 			vocab := coretools.NewVoiceVocabCheckTool(voice, group.at.terms).InSourceLocale(model.LocaleID(a.SourceLocale()))
-			gate.Coverage.Blocks += len(group.blocks)
+			gate.Coverage.Blocks += contentBlockCount(group.blocks)
 			start, before := time.Now(), len(gate.Findings)
 			for _, b := range group.blocks {
 				findings, verr := runVoiceVocabOnBlock(ctx, vocab, b)
@@ -1611,8 +1652,8 @@ func (a *App) verifyTerminology(cmd Command, proj *project.KapiProject, units []
 			// noise.
 			continue
 		}
-		gate.Coverage.Files++
-		gate.Coverage.Blocks += len(blocks)
+		gate.Coverage.read(u.SourcePath, u.DisplayPath, blocks, false)
+		gate.Coverage.Blocks += contentBlockCount(blocks)
 		cfg := &coretools.TermCheckConfig{
 			TermRules:    rules,
 			SourceLocale: model.LocaleID(a.SourceLocale()),
@@ -1835,8 +1876,8 @@ func (a *App) verifyChecks(cmd Command, proj *project.KapiProject, root string, 
 			continue
 		}
 
-		gate.Coverage.Files++
-		gate.Coverage.Blocks += len(blocks)
+		gate.Coverage.read(u.SourcePath, u.DisplayPath, blocks, false)
+		gate.Coverage.Blocks += contentBlockCount(blocks)
 		cfg := coretools.NewRuleCheckConfig(model.LocaleID(u.Locale))
 		// Check placeholder integrity so the checks gate flags dropped placeholders
 		// even in plain-text formats where the reader does not extract them as

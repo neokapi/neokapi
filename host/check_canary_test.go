@@ -52,7 +52,7 @@ func TestCheckCanary_ZeroBlocksDoesNotPass(t *testing.T) {
 	assert.Equal(t, 0, report.Target.Blocks)
 	assert.Equal(t, check.VerdictDidNotRun, report.Verdict)
 	assert.False(t, report.Pass)
-	assert.Equal(t, []string{"no content blocks were checked"}, report.DidNotRun)
+	assert.Equal(t, []string{DisplayName(empty) + " holds no text kapi can read"}, report.DidNotRun)
 
 	report, err = app.ComputeCheck(executionCommand(t), []string{empty, full})
 	require.NoError(t, err)

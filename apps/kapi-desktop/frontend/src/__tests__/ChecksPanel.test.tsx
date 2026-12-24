@@ -389,6 +389,44 @@ describe("ChecksPanel", () => {
     expect(screen.queryByTestId("check-score")).not.toBeInTheDocument();
   });
 
+  it("says that a file holds no text kapi can read", () => {
+    renderPanel({
+      result: {
+        ...NOTHING_TO_CHECK,
+        did_not_run: ["deck.pptx holds no text kapi can read, only properties such as its title"],
+        no_content: [{ path: "deck.pptx", properties: true }],
+      },
+    });
+    expect(screen.getByText("kapi found no text it can read.")).toBeInTheDocument();
+    expect(screen.queryByText("There was nothing in scope to check.")).not.toBeInTheDocument();
+    expect(screen.getByText(/deck\.pptx holds no text kapi can read/)).toBeInTheDocument();
+  });
+
+  it("keeps the plain sentence for an empty file", () => {
+    renderPanel({
+      result: {
+        ...NOTHING_TO_CHECK,
+        did_not_run: ["a.md is empty"],
+        no_content: [{ path: "a.md", empty: true }],
+      },
+    });
+    expect(screen.getByText("There was nothing in scope to check.")).toBeInTheDocument();
+  });
+
+  it("names the files with no text beside a passing run", async () => {
+    renderPanel({
+      result: {
+        ...PASSING,
+        no_content: [{ path: "deck.pptx", properties: true }, { path: "b.json" }],
+      },
+    });
+    expect(screen.getByText("Passing")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("2 files have no text kapi can read"));
+    expect(screen.getByText("deck.pptx")).toBeInTheDocument();
+    expect(screen.getByText("only its title and other properties")).toBeInTheDocument();
+    expect(screen.getByText("b.json")).toBeInTheDocument();
+  });
+
   it("tells a broken checker apart from nothing to check", () => {
     renderPanel({ result: CHECKER_INVALID });
     expect(screen.getByText("Did not run")).toBeInTheDocument();

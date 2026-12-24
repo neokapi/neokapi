@@ -132,17 +132,44 @@ either. A voice profile that contains comment limits and no term or pattern give
 them against those limits. `voice.rules` then has status `not_applicable`, with
 the reason, and never counts as a pass, so the comment analyzers decide the
 verdict. The same profile over content holding no comment did not run. A run
-that checked no blocks did not run. The top-level `did_not_run`
+that checked no content did not run. The top-level `did_not_run`
 field lists the reasons. `kapi check` exits `4` for this verdict, and
 `--no-fail` leaves that unchanged.
+
+`target.blocks` counts the content that was checked. The title, author and
+keywords a document records about itself are checked too, and a finding in one
+fails the check, but they are not counted: a presentation made of pictures and
+charts has a title and no text kapi can read, so a check of it did not run.
+`target.no_content` lists each file kapi read and found no content in. Beside
+other files such a file leaves the verdict and the exit code to them, so read
+the list before you rely on a pass:
+
+```json
+"target": {
+  "kind": "file",
+  "file": "4 files",
+  "blocks": 12,
+  "no_content": [
+    { "path": "revenue.pptx", "properties": true },
+    { "path": "draft.md", "empty": true },
+    { "path": "limits.json" }
+  ]
+}
+```
+
+`empty` marks a file of no bytes, and `properties` a file whose properties were
+checked. The text output names the same files, each on a line that starts with
+`no content:`. A code file kapi reads for its comments is never listed. With
+`--ship`, each gate has its own list, under `coverage.no_content`.
 
 Every `did_not_run` verdict carries a `did_not_run_cause`, and the causes share
 exit code `4`, so read the cause before acting on it:
 
 - `checker_invalid`: an analyzer reported nothing on its canary. A checker is
   broken, and nothing this run reported can be trusted, including its findings.
-- `nothing_to_check`: no content was in scope, such as an empty file or a diff
-  that touches no content block.
+- `nothing_to_check`: no content was in scope, such as an empty file, a diff
+  that touches no content block, or a file with no text kapi can read. For such
+  a file, `did_not_run` gives its name: its content was not checked.
 - `content_not_checked`: content in scope was not checked, such as a changed
   file whose blocks could not be located, an analyzer the invocation asked for
   with nothing to catch, or declared content in a format with no installed

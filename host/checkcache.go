@@ -766,7 +766,7 @@ func (c *checkCache) cachedFile(ctx context.Context, a *App, file string, opts c
 		TermMatching: r.execution.TermMatching,
 		ExtractionMS: r.execution.Timings.ExtractionMS,
 		AnalyzersMS:  r.execution.Timings.AnalyzersMS,
-		Blocks:       len(r.blocks),
+		Blocks:       contentBlockCount(r.blocks),
 		Content:      len(content) > 0,
 		Comments:     len(comments) > 0,
 		Usage:        deltas,
