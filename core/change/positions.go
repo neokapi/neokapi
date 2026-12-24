@@ -440,24 +440,6 @@ func endsInsideStructure(a model.Anchor, runs []model.Run) bool {
 	return inside
 }
 
-// diffEdits describes the change from old to new as the one region their
-// flattened texts differ in, in the RunEdit coordinates overlays anchor by.
-func diffEdits(old, new []model.Run) []model.RunEdit {
-	a, b := []rune(model.RunsText(old)), []rune(model.RunsText(new))
-	prefix := 0
-	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
-		prefix++
-	}
-	suffix := 0
-	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
-		suffix++
-	}
-	if prefix == len(a) && prefix == len(b) {
-		return []model.RunEdit{}
-	}
-	return []model.RunEdit{{Start: prefix, End: len(a) - suffix, NewLen: len(b) - prefix - suffix}}
-}
-
 // newBranchReference returns the branch a new plural form or select case is
 // read against: the run path ends at a plural or select whose named branch is
 // missing, and the reference is its other branch, or its first.

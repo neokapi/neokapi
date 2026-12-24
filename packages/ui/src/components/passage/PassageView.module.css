@@ -1,0 +1,339 @@
+/* PassageView: a place in its document.
+
+   Two channels keep apart what a reader asked for and what is recorded. A fill
+   marks the words asked for, and nothing else is filled. A line under the words
+   marks something recorded, in a pattern of its own for each kind, with the
+   kind's icon after it in the place itself. The colour of a line says only how
+   hard a check bites, so a reader who sees no colour loses no kind. */
+
+.view {
+  container-type: inline-size;
+}
+
+/* The document's name and the way to it share the first line. On a narrow
+   screen the choices take the next one, and the way in is its icon. */
+@container (max-width: 34rem) {
+  .choice {
+    order: 1;
+  }
+
+  .openName {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Where the text between a heading and the place is left out. */
+.gap {
+  display: flex;
+  width: 100%;
+  margin-block-start: 0.35rem;
+  border-block: 1px dashed var(--border);
+  border-radius: 0;
+  color: var(--muted-foreground);
+}
+
+/* Between two rows of a table the row draws the edges. */
+td .gap {
+  margin: 0;
+  border: 0;
+}
+
+/* ── A unit ──────────────────────────────────────────────────────────────── */
+.unit {
+  min-width: 0;
+}
+
+/* The text around the place reads in the quieter ink. */
+.around {
+  --doc-fg: var(--muted-foreground);
+  color: var(--muted-foreground);
+}
+
+/* The place: a bar in the margin and the full ink. The bar and the tint sit in
+   the page's own margin, so its text stays on the line the others start at. */
+.place {
+  position: relative;
+  color: var(--foreground);
+  margin-block: 0.3rem;
+}
+
+.place::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset-block: -0.4rem;
+  inset-inline: -0.75rem;
+  border-inline-start: 3px solid var(--primary);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--primary) 7%, transparent);
+}
+
+/* In a cell the tint ends where the cell does, or the table would scroll. */
+:is(td, th) .place::before {
+  inset-inline: -0.65rem;
+}
+
+.place > * {
+  position: relative;
+}
+
+/* ── The other language ──────────────────────────────────────────────────── */
+.other {
+  margin-block-start: 0.4rem;
+  color: var(--muted-foreground);
+}
+
+.otherName {
+  display: block;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+
+/* In one column the original is a smaller line close beneath its own text, at
+   the same indent, and the next pair stands further off. */
+.unit[data-both] > .other {
+  margin-block-start: 0.05rem;
+  font-size: 0.75rem;
+}
+
+.unit[data-both] > .other .text {
+  line-height: 1.6;
+}
+
+.unit[data-both][data-role="list_item"] > .other {
+  padding-inline-start: 1.15rem;
+}
+
+.unit[data-both]:not(.place) {
+  margin-block-end: 0.35rem;
+}
+
+@container (min-width: 44rem) {
+  .unit[data-both] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 1.75rem;
+    align-items: start;
+  }
+
+  .unit[data-both] > .other {
+    margin-block-start: 0;
+    font-size: inherit;
+  }
+
+  .unit[data-both] > .other .text {
+    line-height: 1.75;
+  }
+
+  .unit[data-both]:not(.place) {
+    margin-block-end: 0;
+  }
+
+  /* The languages are named above, and each has its own column here. */
+  .unit[data-both] .otherName {
+    display: none;
+  }
+
+  .unit[data-both] > .details,
+  .unit[data-both] > .gap {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ── Text ────────────────────────────────────────────────────────────────── */
+.text {
+  /* The words asked for, and the lines under marked ones, need the room. */
+  line-height: 1.75;
+}
+
+.words {
+  padding: 0.1em 0.15em;
+  margin-inline: -0.15em;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--primary) 26%, transparent);
+  color: inherit;
+  font-weight: 600;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.link {
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+/* ── Marks ───────────────────────────────────────────────────────────────── */
+.tone,
+.underline,
+.onCode {
+  --tone: currentColor;
+}
+
+[data-tone="destructive"] {
+  --tone: var(--destructive);
+}
+
+[data-tone="warning"] {
+  --tone: var(--warning-ink);
+}
+
+[data-tone="muted"] {
+  --tone: var(--muted-foreground);
+}
+
+.tone {
+  display: inline-block;
+  color: var(--tone);
+}
+
+.trigger {
+  cursor: pointer;
+  border-radius: 3px;
+  outline: none;
+}
+
+.trigger:hover {
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+.trigger:focus-visible,
+.trigger[aria-expanded="true"] {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.underline {
+  text-decoration-line: underline;
+  text-decoration-color: var(--tone);
+  text-decoration-thickness: 1.5px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 0.22em;
+}
+
+.underline[data-lane="1"] {
+  text-underline-offset: 0.45em;
+}
+
+.underline[data-lane="2"] {
+  text-underline-offset: 0.68em;
+}
+
+.underline[data-kind="term"] {
+  text-decoration-style: dotted;
+  text-decoration-thickness: 2px;
+}
+
+.underline[data-kind="voice"] {
+  text-decoration-style: dashed;
+}
+
+.underline[data-kind="finding"] {
+  text-decoration-style: wavy;
+}
+
+.underline[data-kind="proposal"] {
+  text-decoration-style: double;
+}
+
+/* A code has no words to draw a line under, so its chip takes a ring. */
+.onCode > :first-child {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--tone) 70%, transparent);
+}
+
+.markIcon {
+  width: 0.8em;
+  height: 0.8em;
+  margin-inline-start: 0.2em;
+  vertical-align: 0.15em;
+}
+
+.aside {
+  margin-inline-start: 0.5rem;
+  white-space: nowrap;
+}
+
+.asideText {
+  font-size: 0.6875rem;
+  font-style: italic;
+}
+
+.asideMarks {
+  padding: 0.15rem;
+}
+
+/* ── Beneath the place ───────────────────────────────────────────────────── */
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-block-start: 0.55rem;
+}
+
+.notice {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+}
+
+.forms {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.1rem 0.75rem;
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+}
+
+.forms dt {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.6875rem;
+  line-height: 2;
+  color: var(--muted-foreground);
+}
+
+.forms dd {
+  margin: 0;
+}
+
+.records {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record {
+  display: inline-flex;
+  gap: 0.4rem;
+  max-width: 100%;
+  padding: 0.1rem 0.3rem;
+  margin-inline-start: -0.3rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* ── A picture of the whole ──────────────────────────────────────────────── */
+.picture {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}

@@ -1,9 +1,11 @@
+import { Image as ImageIcon } from "lucide-react";
 import React from "react";
 import { CODE_KIND_WORDS, codeKind, humanCodeName } from "@neokapi/kapi-format";
 import { cn } from "../../lib/utils";
 import { directionAttrs } from "../../lib/text-direction";
 import { headingLevel, inlineSegments, type InlineSeg } from "./projectionRender";
 import { INLINE_TAG } from "./inlineStyle";
+import { ownBytes, type ResolveImage } from "./ownBytes";
 import type { RenderNode } from "./types";
 
 // RenderedDocument paints the Go generative-projection render AST
@@ -24,8 +26,16 @@ export interface RenderedDocumentProps {
    * visual order rather than scrambling.
    */
   locale?: string;
+  /**
+   * Gives the address to load a picture from. A picture that holds its own
+   * bytes is drawn without it. For any other, no answer means nothing is
+   * requested, and the picture's text is shown in its place.
+   */
+  resolveImage?: ResolveImage;
   className?: string;
 }
+
+const ResolveImageContext = React.createContext<ResolveImage | undefined>(undefined);
 
 // The canonical run type → inline element map is shared with the structured
 // preview (see ./inlineStyle), so both readings agree on what a bold or code
@@ -34,15 +44,18 @@ export interface RenderedDocumentProps {
 export default function RenderedDocument({
   node,
   locale,
+  resolveImage,
   className,
 }: RenderedDocumentProps): React.ReactElement {
   return (
-    <div
-      {...directionAttrs(locale)}
-      className={cn("kapi-rendered space-y-2 text-sm leading-relaxed", className)}
-    >
-      {renderNode(node, "n")}
-    </div>
+    <ResolveImageContext.Provider value={resolveImage}>
+      <div
+        {...directionAttrs(locale)}
+        className={cn("kapi-rendered space-y-2 text-sm leading-relaxed", className)}
+      >
+        {renderNode(node, "n")}
+      </div>
+    </ResolveImageContext.Provider>
   );
 }
 
@@ -199,19 +212,46 @@ function inlineElement(
   return <React.Fragment key={key}>{children}</React.Fragment>;
 }
 
+/** A picture, or the text that stands for one the preview does not load. */
+function Picture({
+  address,
+  alt,
+  title,
+}: {
+  address: string | undefined;
+  alt: string;
+  title: string | undefined;
+}): React.ReactElement {
+  const resolve = React.useContext(ResolveImageContext);
+  const src = ownBytes(address) ?? (address === undefined ? undefined : resolve?.(address));
+  if (src) {
+    return <img src={src} alt={alt} title={title} className="inline-block max-h-40" />;
+  }
+  return (
+    <span
+      role="img"
+      aria-label={alt || CODE_KIND_WORDS.image}
+      title={title}
+      className="inline-flex items-center gap-1 rounded border border-border px-1 text-muted-foreground"
+      data-picture-not-loaded="true"
+    >
+      <ImageIcon aria-hidden className="size-3.5 shrink-0" />
+      {alt}
+    </span>
+  );
+}
+
 function placeholderElement(
   seg: Extract<InlineSeg, { kind: "placeholder" }>,
   key: number,
 ): React.ReactNode {
   if (seg.type === "media:image") {
-    // eslint-disable-next-line @next/next/no-img-element
     return (
-      <img
+      <Picture
         key={key}
-        src={seg.attrs?.src}
+        address={seg.attrs?.src}
         alt={seg.attrs?.alt ?? humanCodeName(seg.equiv) ?? ""}
         title={seg.attrs?.title}
-        className="inline-block max-h-40"
       />
     );
   }

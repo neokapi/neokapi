@@ -37,10 +37,10 @@ type ItemBlockReplaceStore interface {
 // Each block is first given the durable key a push would give it
 // (ResolveItemBlockKeys), resolved against the item's stored rows. A block
 // that matches a row updates that row in place: the row keeps its id, its
-// translations, its annotations and the decisions recorded on it. A block that
-// matches nothing adds a row. A row no block matched is removed with
-// everything scoped to it. An empty blocks slice removes every block of the
-// item.
+// translations, its annotations, the marks recorded on it (KeepRecordedMarks)
+// and the decisions about it. A block that matches nothing adds a row. A row no
+// block matched is removed with everything scoped to it. An empty blocks slice
+// removes every block of the item.
 func ReplaceItemBlocks(ctx context.Context, bs ItemBlockReplacer, projectID, stream, itemName string, blocks []*model.Block) (int, error) {
 	if itemName == "" {
 		return 0, errors.New("replace item blocks: no item name")
@@ -82,6 +82,7 @@ func ReplaceItemBlocksInSteps(ctx context.Context, bs ItemBlockReplacer, project
 		}
 		ResolveItemBlockKeys(item.ID, itemName, blocks, priors)
 		gate.Govern(itemName, blocks, HeldByUnit(rows))
+		KeepRecordedMarks(rows, blocks)
 	}
 	keep := ItemBlockKeys(itemName, blocks)
 	if len(blocks) > 0 {

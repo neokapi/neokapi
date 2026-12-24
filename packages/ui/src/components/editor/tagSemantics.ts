@@ -1,3 +1,4 @@
+import { humanCodeName } from "@neokapi/kapi-format";
 import type { SpanInfo } from "../../types/span";
 import { getDefaultRegistry, readableLabel, type ColorScheme } from "../../vocabularies";
 import { isDeletable, isCloneable } from "./tagConstraints";
@@ -326,4 +327,17 @@ export function codedTextToHtml(codedText: string, spans: SpanInfo[]): string {
   }
 
   return html;
+}
+
+/**
+ * A code by its own name, where the format gave it one a person can read, else
+ * by the chip's usual label. Several variables in one sentence are then told
+ * apart, where the vocabulary calls each of them "var".
+ */
+export function namedChipLabel(span: SpanInfo): string {
+  const named =
+    span.span_type === "placeholder" && semanticCategory(span) === "code"
+      ? humanCodeName(span.display_text, span.equiv_text, span.data)
+      : undefined;
+  return named ?? chipDisplayLabel(span);
 }

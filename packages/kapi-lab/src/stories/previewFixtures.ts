@@ -120,6 +120,8 @@ export const docxTree = tree("openxml", [
   layer("/tmp/welcome.docx", [
     layer("word/document.xml", [
       block("d1", "paragraph", "Welcome to Acme", {
+        // The openxml reader records a heading style as the block's role.
+        structure: { role: "heading", level: 1 },
         targets: { "fr-FR": txt("Bienvenue chez Acme") },
         overlays: [term("Acme")],
       }),

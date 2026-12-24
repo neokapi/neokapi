@@ -193,6 +193,12 @@ flattening, and the vocabulary registry.
 | Kapi Lab | wraps the viewer to inspect engine output; the explorers use the tree and browser views |
 | The playground and docs site | the same viewer over output produced by WASM |
 
+A preview requests nothing on a document's word. A document chooses the
+addresses in it, and loading one from the web tells its author that somebody
+opened it. The kit draws a picture, and plays a media node, only from an address
+that holds its own bytes (`data:` or `blob:`). Any other picture shows its text.
+A host that knows an address is safe gives the kit a function that resolves it.
+
 The kit has no commit path. This keeps it a light UI package with few
 dependencies, which all of those consumers share. A host that edits builds the
 commit next to the viewer, on top of the change service. Kapi Desktop's

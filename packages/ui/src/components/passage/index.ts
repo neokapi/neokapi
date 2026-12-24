@@ -1,0 +1,8 @@
+// A place in its document, drawn from the passage contract
+// (`kapi.passage/v1` in @neokapi/contract-types).
+
+export { PassageView } from "./PassageView";
+export type { DrawnRung, PassageReading, PassageViewProps } from "./PassageView";
+export { growPassage } from "./grow";
+export type { PassageSide } from "./grow";
+export { addTableHeads, tablesWithoutHeads } from "./tables";

@@ -550,7 +550,7 @@ func (w *workset) rewrite(st *edState, newRuns []model.Run, rebase OverlayRebase
 		default:
 			edits := rebase.Edits
 			if edits == nil {
-				edits = diffEdits(old, newRuns)
+				edits = model.DiffEdits(old, newRuns)
 			}
 			tmp := &model.Block{Overlays: st.overlays}
 			model.RemapOverlays(tmp, st.slot, old, newRuns, edits)

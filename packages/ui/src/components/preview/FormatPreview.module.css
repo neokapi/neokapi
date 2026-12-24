@@ -23,6 +23,22 @@
   line-height: 1.45;
 }
 
+/* The document on the surface of the app around it: the app's ink, card and
+   borders, in the theme it is in. */
+.app {
+  --doc-accent: var(--primary);
+  --doc-fg: var(--foreground);
+  --doc-muted: var(--muted-foreground);
+  --doc-border: var(--border);
+  --doc-subtle: var(--muted);
+  --doc-bg: var(--card);
+  background: transparent;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
 /* ── Changed-word highlight (before/after diff) ──────────────────────────── */
 .changed {
   background: color-mix(in srgb, var(--doc-accent) 24%, transparent);
@@ -122,6 +138,12 @@
   cursor: default;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.inlineCodePlain {
+  border-color: var(--doc-border);
+  background: var(--doc-subtle);
+  color: inherit;
 }
 
 /* ── Overlay highlight ───────────────────────────────────────────────────── */
@@ -453,9 +475,142 @@ td.selected:hover {
   padding: 0;
 }
 
+/* ── Roles a host states on its own lines ────────────────────────────────── */
+.caption {
+  margin: 0;
+  font-size: 0.92em;
+  font-style: italic;
+  color: var(--doc-muted);
+}
+
+/* A string of an interface, drawn as what it is on its screen: the shape of a
+   button, the size of a label, the ink of a link. None of them does anything. */
+.uiRow {
+  display: block;
+}
+
+.uiButton {
+  display: inline-block;
+  padding: 0.2rem 0.75rem;
+  border: 1px solid var(--doc-border);
+  border-radius: 8px;
+  background: var(--doc-subtle);
+  font-weight: 500;
+}
+
+.uiLabel {
+  font-weight: 500;
+}
+
+.uiLink {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+/* ── Tables in a document ────────────────────────────────────────────────── */
+.docTableBox {
+  container-type: inline-size;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--doc-border);
+  border-radius: 8px;
+}
+
+.docTableBox:focus-visible {
+  outline: 2px solid var(--doc-accent);
+  outline-offset: 2px;
+}
+
+.docTable {
+  width: 100%;
+  /* Collapsed borders belong to the table and would not move with a cell that
+     stays in view. Each cell draws its own two edges instead. */
+  border-collapse: separate;
+  border-spacing: 0;
+  /* A site's own rule for tables makes them blocks, which breaks the grid. */
+  display: table;
+  margin: 0;
+}
+
+.docCell {
+  min-width: 7rem;
+  max-width: 24rem;
+  padding: 0.35rem 0.65rem;
+  border: 0 solid var(--doc-border);
+  border-block-end-width: 1px;
+  border-inline-end-width: 1px;
+  text-align: start;
+  vertical-align: top;
+  font-weight: inherit;
+  /* A word stays whole here: the box scrolls instead. */
+  overflow-wrap: break-word;
+}
+
+th.docCell {
+  background: var(--doc-subtle);
+  font-weight: 600;
+}
+
+.docTable tr:last-child > .docCell {
+  border-block-end-width: 0;
+}
+
+.docTable .docCell:last-child {
+  border-inline-end-width: 0;
+}
+
+/* The first column stays while the rest scrolls beneath it. It takes at most a
+   part of the box, so there is always room for the column being read. */
+.docCellStays {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  max-width: min(24rem, 42cqi);
+  background: var(--doc-bg);
+}
+
+th.docCellStays {
+  background: var(--doc-subtle);
+}
+
+/* Rows that are not here. What stands for them stays in the middle of the box
+   however far the table is scrolled. */
+.docTableGap > td {
+  padding: 0;
+  border-block-end: 1px dashed var(--doc-border);
+}
+
+.docTableGap > td > div {
+  position: sticky;
+  inset-inline-start: 0;
+  width: 100cqi;
+}
+
+.cellList {
+  border: 1px solid var(--doc-border);
+  border-radius: 8px;
+}
+
+.cellRow {
+  padding: 0.35rem 0.65rem;
+  border-block-end: 1px solid var(--doc-border);
+}
+
+.cellRow:last-child {
+  border-block-end: 0;
+}
+
 .bulletList {
   margin: 0;
   padding-left: 1.15rem;
+}
+
+/* An app's reset takes the bullets off every list. */
+.app .bulletList {
+  padding-left: 0;
+  padding-inline-start: 1.15rem;
+  list-style: disc;
 }
 
 .bulletList li::marker {
@@ -511,4 +666,68 @@ td.selected:hover {
   padding: 0.2rem 0;
   border-bottom: 1px solid var(--doc-border);
   margin-bottom: 0.3rem;
+}
+
+/* ── The app's own type scale ────────────────────────────────────────────── */
+.app .page {
+  gap: 0.6rem;
+  padding: 1rem 1.25rem;
+  border-radius: 10px;
+}
+
+.app .heading {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.app .heading[data-level="1"] {
+  font-size: 1.25rem;
+}
+
+.app .heading[data-level="2"] {
+  font-size: 1.0625rem;
+}
+
+.app .para,
+.app .entry {
+  font-size: inherit;
+}
+
+.app .code,
+.app .entryKey {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.8125rem;
+}
+
+.app .entry {
+  padding: 0.45rem 0.75rem;
+}
+
+.app .entry:not(:last-child) {
+  border-bottom-style: solid;
+}
+
+.app .entryKey {
+  flex-basis: 12rem;
+}
+
+@container (max-width: 34rem) {
+  .app .page {
+    padding: 0.75rem 0.85rem;
+  }
+
+  /* The key goes above its text, and is read whole. */
+  .app .entry {
+    flex-direction: column;
+    gap: 0.1rem;
+  }
+
+  .app .entryKey {
+    flex-basis: auto;
+    white-space: normal;
+  }
 }
