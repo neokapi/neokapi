@@ -1,7 +1,6 @@
 package connector
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -21,7 +20,7 @@ func (f fixtureEndpoint) RoundTrip(r *http.Request) (*http.Response, error) {
 	return w.Result(), nil
 }
 
-func hubSpotFixture(t *testing.T, update *map[string]string) http.RoundTripper {
+func hubSpotFixture(t *testing.T) http.RoundTripper {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /cms/v3/pages/site-pages", func(w http.ResponseWriter, r *http.Request) {
@@ -34,20 +33,13 @@ func hubSpotFixture(t *testing.T, update *map[string]string) http.RoundTripper {
 			`{"id":"123","name":"Home","slug":"home","htmlTitle":"Hello","metaDescription":"Welcome","updated":"2024-03-01T09:00:00.123Z"},` +
 			`{"id":"456","name":"About","slug":"about","htmlTitle":"About us","updated":"yesterday"}]}`))
 	})
-	mux.HandleFunc("/cms/v3/pages/site-pages/123", func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPatch, r.Method)
-		assert.Equal(t, "Bearer test-key", r.Header.Get("Authorization"))
-		assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
-		assert.NoError(t, json.NewDecoder(r.Body).Decode(update))
-	})
 	return fixtureEndpoint(mux.ServeHTTP)
 }
 
-func TestHubSpotExchange(t *testing.T) {
+func TestHubSpotFetch(t *testing.T) {
 	c, err := NewHubSpotConnector(map[string]string{"api_key": "test-key"})
 	require.NoError(t, err)
-	var update map[string]string
-	c.client = &http.Client{Transport: hubSpotFixture(t, &update)}
+	c.client = &http.Client{Transport: hubSpotFixture(t)}
 	items, err := c.Fetch(t.Context(), platform.FetchOptions{})
 	require.NoError(t, err)
 	require.Len(t, items, 2)
@@ -63,15 +55,12 @@ func TestHubSpotExchange(t *testing.T) {
 	// unknown, the zero time.
 	require.Equal(t, time.Date(2024, 3, 1, 9, 0, 0, 123_000_000, time.UTC), items[0].LastChanged)
 	require.True(t, items[1].LastChanged.IsZero())
-	items[0].Blocks[0] = deliveryCopy(items[0].Blocks[0], "Bonjour")
-	require.NoError(t, c.Publish(t.Context(), items[:1], platform.PublishOptions{}))
-	require.Equal(t, map[string]string{"htmlTitle": "Bonjour", "metaDescription": "Welcome"}, update)
 }
 
 func TestHubSpotFetchUnauthorized(t *testing.T) {
 	c, err := NewHubSpotConnector(map[string]string{"api_key": "wrong-key"})
 	require.NoError(t, err)
-	c.client = &http.Client{Transport: hubSpotFixture(t, new(map[string]string))}
+	c.client = &http.Client{Transport: hubSpotFixture(t)}
 	_, err = c.Fetch(t.Context(), platform.FetchOptions{})
 	require.ErrorContains(t, err, "HTTP 401")
 }

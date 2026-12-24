@@ -48,11 +48,6 @@ func (r *recordingConnectors) Fetch(_ context.Context, _, _, projectID string, _
 	return nil, nil
 }
 
-func (r *recordingConnectors) Publish(_ context.Context, _, _, projectID string, _ connector.PublishOptions) error {
-	r.projects = append(r.projects, projectID)
-	return nil
-}
-
 func (r *recordingConnectors) ConnectorStatus(context.Context, string, string) (*venueconn.SyncStatus, error) {
 	return &venueconn.SyncStatus{}, nil
 }
@@ -202,12 +197,6 @@ func projectScopedTools() []struct {
 			})
 			return err
 		}},
-		{"connector", "connector_push", func(ctx context.Context, ms *MCPServer, req *mcp.CallToolRequest, id string) error {
-			_, _, err := ms.handleConnectorPush(ctx, req, connectorPushInput{
-				WorkspaceID: tenantOwn, ProjectID: id, ConnectorID: "c1",
-			})
-			return err
-		}},
 	}
 }
 
@@ -248,8 +237,8 @@ func TestProjectScopedTools_AllowOwnProject(t *testing.T) {
 		})
 	}
 
-	assert.Equal(t, []string{f.own, f.own}, f.connectors.projects,
-		"the connector was handed the caller's own project, pull then push")
+	assert.Equal(t, []string{f.own}, f.connectors.projects,
+		"the connector was handed the caller's own project")
 }
 
 // TestProjectScopedTools_RefuseUnauthenticatedCaller proves a call carrying no

@@ -24,9 +24,6 @@ func (m *mockConnector) Category() venueconn.Category { return m.category }
 func (m *mockConnector) Fetch(_ context.Context, _ FetchOptions) ([]*ContentItem, error) {
 	return []*ContentItem{{ID: "item1", Name: "test"}}, nil
 }
-func (m *mockConnector) Publish(_ context.Context, _ []*ContentItem, _ PublishOptions) error {
-	return nil
-}
 func (m *mockConnector) List(_ context.Context) ([]*ContentItem, error) { return nil, nil }
 func (m *mockConnector) Status(_ context.Context) (*venueconn.SyncStatus, error) {
 	return &venueconn.SyncStatus{ConnectorID: m.id}, nil

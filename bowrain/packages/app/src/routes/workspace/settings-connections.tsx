@@ -55,7 +55,7 @@ export function WorkspaceConnectionsRoute() {
   );
 }
 
-/** The systems the picked project fetches from and publishes to. */
+/** The systems the picked project fetches from. */
 export function ProjectConnectionsRoute() {
   const api = useApi();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;

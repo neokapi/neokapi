@@ -2466,10 +2466,10 @@ export interface ProjectMembership {
   role_template?: RoleTemplate;
 }
 
-// ── Integration connectors (Bowrain AD-011) ─────────────────────────────────
+// ── Integration connectors ──────────────────────────────────────────────────
 // Workspace-scoped CMS / design / marketing integrations (WordPress, Figma,
-// HubSpot). A connector is added once per workspace; fetch and publish then bind
-// it to a specific project.
+// HubSpot) and repositories. A connector is added once per workspace; a fetch
+// then binds it to a specific project.
 
 /** An active connector as listed by the server (`GET /:ws/connectors`). */
 export interface ConnectorInfo {

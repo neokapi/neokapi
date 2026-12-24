@@ -28,7 +28,6 @@ const (
 	NeokapiService_CreateVersion_FullMethodName = "/neokapi.server.v1.NeokapiService/CreateVersion"
 	NeokapiService_ListVersions_FullMethodName  = "/neokapi.server.v1.NeokapiService/ListVersions"
 	NeokapiService_PullContent_FullMethodName   = "/neokapi.server.v1.NeokapiService/PullContent"
-	NeokapiService_PushContent_FullMethodName   = "/neokapi.server.v1.NeokapiService/PushContent"
 	NeokapiService_ExecuteFlow_FullMethodName   = "/neokapi.server.v1.NeokapiService/ExecuteFlow"
 	NeokapiService_Subscribe_FullMethodName     = "/neokapi.server.v1.NeokapiService/Subscribe"
 )
@@ -48,7 +47,6 @@ type NeokapiServiceClient interface {
 	ListVersions(ctx context.Context, in *ListVersionsRequest, opts ...grpc.CallOption) (*ListVersionsResponse, error)
 	// Connector operations
 	PullContent(ctx context.Context, in *PullContentRequest, opts ...grpc.CallOption) (*PullContentResponse, error)
-	PushContent(ctx context.Context, in *PushContentRequest, opts ...grpc.CallOption) (*PushContentResponse, error)
 	// Flow execution with progress streaming
 	ExecuteFlow(ctx context.Context, in *ExecuteFlowRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FlowProgressResponse], error)
 	// Event subscription
@@ -123,16 +121,6 @@ func (c *neokapiServiceClient) PullContent(ctx context.Context, in *PullContentR
 	return out, nil
 }
 
-func (c *neokapiServiceClient) PushContent(ctx context.Context, in *PushContentRequest, opts ...grpc.CallOption) (*PushContentResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PushContentResponse)
-	err := c.cc.Invoke(ctx, NeokapiService_PushContent_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *neokapiServiceClient) ExecuteFlow(ctx context.Context, in *ExecuteFlowRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FlowProgressResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &NeokapiService_ServiceDesc.Streams[0], NeokapiService_ExecuteFlow_FullMethodName, cOpts...)
@@ -186,7 +174,6 @@ type NeokapiServiceServer interface {
 	ListVersions(context.Context, *ListVersionsRequest) (*ListVersionsResponse, error)
 	// Connector operations
 	PullContent(context.Context, *PullContentRequest) (*PullContentResponse, error)
-	PushContent(context.Context, *PushContentRequest) (*PushContentResponse, error)
 	// Flow execution with progress streaming
 	ExecuteFlow(*ExecuteFlowRequest, grpc.ServerStreamingServer[FlowProgressResponse]) error
 	// Event subscription
@@ -218,9 +205,6 @@ func (UnimplementedNeokapiServiceServer) ListVersions(context.Context, *ListVers
 }
 func (UnimplementedNeokapiServiceServer) PullContent(context.Context, *PullContentRequest) (*PullContentResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method PullContent not implemented")
-}
-func (UnimplementedNeokapiServiceServer) PushContent(context.Context, *PushContentRequest) (*PushContentResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method PushContent not implemented")
 }
 func (UnimplementedNeokapiServiceServer) ExecuteFlow(*ExecuteFlowRequest, grpc.ServerStreamingServer[FlowProgressResponse]) error {
 	return status.Error(codes.Unimplemented, "method ExecuteFlow not implemented")
@@ -357,24 +341,6 @@ func _NeokapiService_PullContent_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
-func _NeokapiService_PushContent_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PushContentRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(NeokapiServiceServer).PushContent(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: NeokapiService_PushContent_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(NeokapiServiceServer).PushContent(ctx, req.(*PushContentRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _NeokapiService_ExecuteFlow_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(ExecuteFlowRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -427,10 +393,6 @@ var NeokapiService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PullContent",
 			Handler:    _NeokapiService_PullContent_Handler,
-		},
-		{
-			MethodName: "PushContent",
-			Handler:    _NeokapiService_PushContent_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -612,13 +612,6 @@ export interface ApiAdapter {
     projectId: string,
     paths?: string[],
   ): Promise<{ items_fetched: number }>;
-  /** Publish the given project's content out through the connector (synchronous). */
-  publishConnector(
-    workspaceSlug: string,
-    connectorId: string,
-    projectId: string,
-    message?: string,
-  ): Promise<{ status: string }>;
   /**
    * List the content a connector can see, for the read-only content browser.
    * `projectId` scopes the listing when a connector can serve multiple projects.

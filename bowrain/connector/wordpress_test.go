@@ -41,16 +41,6 @@ func setupWordPressServer(t *testing.T) *httptest.Server {
 		_ = json.NewEncoder(w).Encode(posts)
 	})
 
-	mux.HandleFunc("/wp-json/wp/v2/posts/1", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"id":1}`))
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(posts[0])
-	})
-
 	return httptest.NewServer(mux)
 }
 
@@ -75,41 +65,6 @@ func TestWordPressFetch(t *testing.T) {
 	// unknown, the zero time.
 	assert.Equal(t, time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC), items[0].LastChanged)
 	assert.True(t, items[1].LastChanged.IsZero())
-}
-
-func TestWordPressPublish(t *testing.T) {
-	srv := setupWordPressServer(t)
-	defer srv.Close()
-	c, err := NewWordPressConnector(map[string]string{"url": withTestNetwork(t, srv)})
-	require.NoError(t, err)
-	items, err := c.Fetch(t.Context(), platconn.FetchOptions{})
-	require.NoError(t, err)
-	require.NotEmpty(t, items)
-	item := items[0]
-	require.Equal(t, "1", item.Metadata["wp_id"])
-
-	var got map[string]string
-	publish := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, http.MethodPost, r.Method)
-		assert.Equal(t, "/wp-json/wp/v2/posts/1", r.URL.Path)
-		if !assert.NoError(t, json.NewDecoder(r.Body).Decode(&got)) {
-			w.WriteHeader(http.StatusBadRequest)
-		}
-	}))
-	defer publish.Close()
-	c, err = NewWordPressConnector(map[string]string{"url": withTestNetwork(t, publish)})
-	require.NoError(t, err)
-	for i, b := range item.Blocks {
-		if b.Type == "title" {
-			item.Blocks[i] = deliveryCopy(b, "Bonjour le monde")
-		}
-	}
-	require.NoError(t, c.Publish(t.Context(), []*platconn.ContentItem{item}, platconn.PublishOptions{}))
-	require.Equal(t, map[string]string{
-		"title":   "Bonjour le monde",
-		"content": "<p>Welcome to WordPress.</p>",
-		"excerpt": "A welcome post",
-	}, got)
 }
 
 func TestWordPressStatus(t *testing.T) {

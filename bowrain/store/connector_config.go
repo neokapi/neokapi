@@ -61,7 +61,7 @@ type ConnectorConfig struct {
 	Config    map[string]string
 	CreatedAt time.Time
 	UpdatedAt time.Time
-	// LastSyncAt is the timestamp of the last successful fetch/publish through
+	// LastSyncAt is the timestamp of the last successful fetch or delivery through
 	// this connector, recorded server-side (TouchLastSync). Zero when the
 	// connector has never synced: the status path reports it as "never synced"
 	// instead of the connector's own fabricated wall-clock time.
@@ -310,7 +310,7 @@ func (s *ConnectorConfigStore) ListAll(ctx context.Context) ([]ConnectorConfig, 
 
 // TouchLastSync stamps a connector's last successful sync time, scoped to the
 // workspace, and clears any recorded last error, which a successful sync
-// supersedes. Called after a successful fetch/publish so the status
+// supersedes. Called after a successful fetch or delivery so the status
 // path can report a real timestamp instead of the connector's fabricated
 // wall-clock time. A no-op (nil) when nothing matched: a missing row is not
 // worth failing a sync.

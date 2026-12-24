@@ -1433,21 +1433,6 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  async publishConnector(
-    workspaceSlug: string,
-    connectorId: string,
-    projectId: string,
-    message?: string,
-  ): Promise<{ status: string }> {
-    return this.fetchJSON(
-      `/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}/publish`,
-      {
-        method: "POST",
-        body: JSON.stringify({ connector_id: connectorId, project_id: projectId, message }),
-      },
-    );
-  }
-
   async listConnectorContent(
     workspaceSlug: string,
     connectorId: string,

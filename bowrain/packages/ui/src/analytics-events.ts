@@ -21,8 +21,6 @@ export const AnalyticsEvents = {
   projectCreateSubmitted: "project_create_submitted",
   /** A connector was added to the workspace ({connector_type}). */
   connectorAdded: "connector_added",
-  /** The publish-to-connector confirm was clicked ({connector_category}). */
-  connectorPublishClicked: "connector_publish_clicked",
   /** A per-block review decision was clicked ({decision, locale, bulk?}). */
   reviewDecisionClicked: "review_decision_clicked",
   /** A block translation was saved ({locale, method}). */

@@ -517,7 +517,6 @@ DELETE /api/v1/:ws/connectors/:id          # Remove connector
 GET    /api/v1/:ws/connectors/:id/status   # Sync status
 GET    /api/v1/:ws/connectors/:id/content  # Browse available content
 POST   /api/v1/:ws/connectors/:id/fetch    # Fetch content from the external system
-POST   /api/v1/:ws/connectors/:id/publish  # Publish results back
 ```
 
 ### Flows and automation {#flows-and-automation}
@@ -646,7 +645,7 @@ project's grant and its language limits, as on the route:
 | `create_version`, `merge_stream` | `manage_streams` |
 | `apply_edits` | Each operation is judged by the stream's policy: `translate` in its language, `edit_source` for the source, `review` to approve |
 | `run_flow` | `run_flows`, and each write the flow makes is judged as `apply_edits` judges it |
-| `connector_pull`, `connector_push` | `manage_connectors`, on the workspace and the project |
+| `connector_pull` | `manage_connectors`, on the workspace and the project |
 | `connector_status` | `view_content` |
 | `tm_import` | `manage_memory` |
 | `tm_search`, `term_search` | `view_content`. The answer leaves out the entries and concepts of projects you may not view |
@@ -678,8 +677,8 @@ to the server.
 
 [`NeokapiService`](https://github.com/neokapi/neokapi/blob/main/bowrain/proto/v1/neokapi_service.proto)
 defines the project, version, connector, flow and event operations.
-`PullContent` and `PushContent` call the server's connector service and
-return counts. The checkout sync protocol carries block content separately.
+`PullContent` calls the server's connector service and returns the number of
+items it fetched. The checkout sync protocol carries block content separately.
 
 ### Permissions {#grpc-permissions}
 
@@ -693,7 +692,7 @@ the JWT was exchanged for:
 | `ListProjects` | Lists the projects you may view in the workspaces you belong to |
 | `CreateProject` | `manage_files`, with the owner, admin or member role |
 | `CreateVersion` | `manage_streams` |
-| `PullContent`, `PushContent` | `manage_connectors`, on the workspace, the project and the project the connector is bound to |
+| `PullContent` | `manage_connectors`, on the workspace, the project and the project the connector is bound to |
 | `ExecuteFlow` | `run_flows` |
 | `Subscribe` | `view_content`, judged per event on the project it is about |
 
