@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
-	"github.com/neokapi/neokapi/core/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,6 +22,8 @@ var escapingPaths = []struct {
 	{"absolute path", "/tmp/escaped.json"},
 	{"absolute path with traversal", "/../../tmp/escaped.json"},
 	{"traversal with a trailing segment", "..//../escaped.json"},
+	{"the settings of git", ".git/config"},
+	{"the settings of git below", "sub/.GIT/hooks/pre-commit"},
 }
 
 // TestPublishStaysInsideTheConnectorRoot pins that delivery writes only within
@@ -38,16 +39,10 @@ func TestPublishStaysInsideTheConnectorRoot(t *testing.T) {
 
 			c := setupFileConnector(t, base)
 
-			b := model.NewBlock("greeting", "Hello")
-			item := &platconn.ContentItem{
-				ID:     tc.path,
-				Name:   tc.path,
-				Path:   tc.path,
-				Format: "json",
-				Blocks: []*model.Block{b},
-			}
+			writeFile(t, base, "locales/en.json", `{"greeting":"Hello"}`)
+			doc := translated(t, c, "locales/en.json", tc.path, map[string]string{"Hello": "Bonjour"})
 
-			err := c.Publish(t.Context(), []*platconn.ContentItem{item}, platconn.PublishOptions{})
+			_, err := c.Publish(t.Context(), []platconn.DocumentTranslation{doc}, platconn.PublishOptions{})
 			require.Error(t, err, "delivery outside the connector root must fail")
 
 			// Nothing was created anywhere above the root.
@@ -63,16 +58,10 @@ func TestPublishStillWritesNestedPaths(t *testing.T) {
 	base := t.TempDir()
 	c := setupFileConnector(t, base)
 
-	b := model.NewBlock("greeting", "Hello")
-	item := &platconn.ContentItem{
-		ID:     "locales/fr/messages.json",
-		Name:   "locales/en/messages.json",
-		Path:   "locales/fr/messages.json",
-		Format: "json",
-		Blocks: []*model.Block{b},
-	}
-
-	require.NoError(t, c.Publish(t.Context(), []*platconn.ContentItem{item}, platconn.PublishOptions{}))
+	writeFile(t, base, "locales/en/messages.json", `{"greeting":"Hello"}`)
+	doc := translated(t, c, "locales/en/messages.json", "locales/fr/messages.json", map[string]string{"Hello": "Bonjour"})
+	_, err := c.Publish(t.Context(), []platconn.DocumentTranslation{doc}, platconn.PublishOptions{})
+	require.NoError(t, err)
 	assert.FileExists(t, filepath.Join(base, "locales", "fr", "messages.json"))
 }
 
@@ -92,56 +81,44 @@ func TestFetchStaysInsideTheConnectorRoot(t *testing.T) {
 	assert.Contains(t, err.Error(), "outside the connector root")
 }
 
-// TestResolveSourcePathStaysInsideTheConnectorRoot verifies that source re-parsing
-// cannot use item metadata to read files outside the connector root.
-func TestResolveSourcePathStaysInsideTheConnectorRoot(t *testing.T) {
+// TestPublishReadsNoDocumentOutsideTheRoot covers the document a translation
+// is written into: its path is stored content too.
+func TestPublishReadsNoDocumentOutsideTheRoot(t *testing.T) {
 	root := t.TempDir()
 	base := filepath.Join(root, "checkout")
-	require.NoError(t, os.MkdirAll(base, 0o755))
-
-	outside := filepath.Join(root, "outside.json")
-	require.NoError(t, os.WriteFile(outside, []byte(`{"k":"v"}`), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(base, "en.json"), []byte(`{"k":"v"}`), 0o600))
-
+	writeFile(t, root, "outside.json", `{"k":"v"}`)
+	writeFile(t, base, "en.json", `{"k":"v"}`)
+	writeFile(t, base, ".git/en.json", `{"k":"v"}`)
 	c := setupFileConnector(t, base)
+	doc := translated(t, c, "en.json", "fr.json", map[string]string{"v": "w"})
 
-	tests := []struct {
-		name string
-		item *platconn.ContentItem
-		want string
-	}{
-		{
-			name: "absolute source_path is refused",
-			item: &platconn.ContentItem{Metadata: map[string]string{"source_path": outside}},
-			want: "",
-		},
-		{
-			name: "relative traversal in source_path is refused",
-			item: &platconn.ContentItem{Metadata: map[string]string{"source_path": "../outside.json"}},
-			want: "",
-		},
-		{
-			name: "traversal in the item name is refused",
-			item: &platconn.ContentItem{Name: "../outside.json"},
-			want: "",
-		},
-		{
-			name: "a contained source_path still resolves",
-			item: &platconn.ContentItem{Metadata: map[string]string{"source_path": "en.json"}},
-			want: filepath.Join(base, "en.json"),
-		},
-		{
-			name: "the item name is still the fallback",
-			item: &platconn.ContentItem{Name: "en.json"},
-			want: filepath.Join(base, "en.json"),
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, c.resolveSourcePath(tt.item))
+	for name, source := range map[string]string{
+		"an absolute path":      filepath.Join(root, "outside.json"),
+		"a path that leads out": "../outside.json",
+		"a path inside .git":    ".git/en.json",
+		"no path":               "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := doc
+			doc.Source = source
+			report, err := c.Publish(t.Context(), []platconn.DocumentTranslation{doc}, platconn.PublishOptions{})
+			require.NoError(t, err)
+			assert.Equal(t, []platconn.LeftOut{{Path: "fr.json", Reason: platconn.LeftOutUnreadable}}, report.LeftOut)
+			assert.NoFileExists(t, filepath.Join(base, "fr.json"))
 		})
 	}
+}
+
+// Discovery finds no content in the directory git keeps for itself, where a
+// branch named like a page is a file named like one.
+func TestListSkipsTheDirectoryOfGit(t *testing.T) {
+	base := t.TempDir()
+	writeFile(t, base, "docs/page.md", "Hello\n")
+	writeFile(t, base, ".git/refs/heads/docs/page.md", "0123456789\n")
+	items, err := setupFileConnector(t, base).List(t.Context())
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, "docs/page.md", filepath.ToSlash(items[0].Path))
 }
 
 // assertNoFilesOutside fails if anything exists under root other than within

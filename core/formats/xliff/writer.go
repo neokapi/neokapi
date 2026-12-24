@@ -1152,6 +1152,11 @@ func (w *Writer) flush() (retErr error) {
 		targetLang = w.Locale
 	}
 
+	sourceLang, err := format.SourceLanguage("xliff", w.sourceLang, w.blocks)
+	if err != nil {
+		return err
+	}
+
 	// ew tracks the first write error; once set, all subsequent
 	// Fprint/Fprintf calls are no-ops so a failed terminal write
 	// (disk full / broken pipe) surfaces instead of being swallowed.
@@ -1163,7 +1168,7 @@ func (w *Writer) flush() (retErr error) {
 
 	// Write file envelope
 	fmt.Fprintf(ew, `  <file original="%s" source-language="%s"`,
-		xmlesc.Attr(w.fileName), xmlesc.Attr(string(w.sourceLang)))
+		xmlesc.Attr(w.fileName), xmlesc.Attr(string(sourceLang)))
 	if !targetLang.IsEmpty() {
 		fmt.Fprintf(ew, ` target-language="%s"`, xmlesc.Attr(string(targetLang)))
 	}

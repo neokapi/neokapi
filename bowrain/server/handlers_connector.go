@@ -432,13 +432,21 @@ func (s *Server) HandleConnectorStatus(c *echo.Context) error {
 // fan out into an unbounded number of live probes.
 const maxConnectorStatusBatch = 100
 
+// ConnectorStatusResponse is a connector's sync state, and how the last
+// delivery of its project's translations went. last_delivery is absent before
+// the first one.
+type ConnectorStatusResponse struct {
+	venueconn.SyncStatus
+	LastDelivery *bstore.ConnectorLastDelivery `json:"last_delivery,omitempty"`
+}
+
 // ConnectorStatusBatchResponse answers the batched connector-status read.
 // `statuses` is keyed by the connector id asked for and carries the same
 // element the per-connector route returns; `unknown` names the ids that the
 // per-connector route answers with a 404.
 type ConnectorStatusBatchResponse struct {
-	Statuses map[string]*venueconn.SyncStatus `json:"statuses"`
-	Unknown  []string                         `json:"unknown"`
+	Statuses map[string]*ConnectorStatusResponse `json:"statuses"`
+	Unknown  []string                            `json:"unknown"`
 }
 
 // HandleConnectorStatusBatch reports the sync state of many connectors in one
@@ -471,7 +479,7 @@ func (s *Server) HandleConnectorStatusBatch(c *echo.Context) error {
 	probe := boolParam(c, "probe")
 	ctx := c.Request().Context()
 
-	statuses := make(map[string]*venueconn.SyncStatus, len(ids))
+	statuses := make(map[string]*ConnectorStatusResponse, len(ids))
 	unknown := []string{}
 	visible := s.viewableProjects(c)
 	for _, connID := range ids {
@@ -506,7 +514,7 @@ func (s *Server) HandleConnectorStatusBatch(c *echo.Context) error {
 // would otherwise 404 every poll and the recorded last_error (with the failed
 // import behind it) would never reach the client. An error is returned only
 // when the probe failed AND no stored row exists.
-func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe bool) (*venueconn.SyncStatus, error) {
+func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe bool) (*ConnectorStatusResponse, error) {
 	var cfg *bstore.ConnectorConfig
 	if s.ConnectorConfigStore != nil {
 		if got, cfgErr := s.ConnectorConfigStore.Get(ctx, wsID, connID); cfgErr == nil {
@@ -540,23 +548,40 @@ func (s *Server) connectorStatus(ctx context.Context, wsID, connID string, probe
 	// zero value the client renders as "never synced" until the first sync. A
 	// recorded sync failure (e.g. a background ingest that failed) joins the
 	// reported errors so the panel and setup page can surface it.
+	answer := &ConnectorStatusResponse{SyncStatus: *status}
 	if cfg != nil {
-		status.LastSync = cfg.LastSyncAt
+		answer.LastSync = cfg.LastSyncAt
 		if cfg.LastError != "" {
-			status.Errors = append(status.Errors, cfg.LastError)
+			answer.Errors = append(answer.Errors, cfg.LastError)
 		}
+		answer.LastDelivery = boundDelivery(cfg)
 	}
-	return status, nil
+	return answer, nil
 }
 
 // storedConnectorStatus projects a stored connector row onto a sync status: the
-// authoritative last-sync time plus whatever the last ingest recorded.
-func storedConnectorStatus(connID string, cfg *bstore.ConnectorConfig) *venueconn.SyncStatus {
-	status := &venueconn.SyncStatus{ConnectorID: connID, LastSync: cfg.LastSyncAt}
+// authoritative last-sync time plus whatever the last ingest and the last
+// delivery recorded.
+func storedConnectorStatus(connID string, cfg *bstore.ConnectorConfig) *ConnectorStatusResponse {
+	status := &ConnectorStatusResponse{
+		ConnectorID:  connID,
+		LastSync:     cfg.LastSyncAt,
+		LastDelivery: boundDelivery(cfg),
+	}
 	if cfg.LastError != "" {
 		status.Errors = append(status.Errors, cfg.LastError)
 	}
 	return status
+}
+
+// boundDelivery is the connector's last delivery when it was one of the project
+// the connector is bound to. It names files of the project it was made for, and
+// the status is shown to whoever may view the project bound now.
+func boundDelivery(cfg *bstore.ConnectorConfig) *bstore.ConnectorLastDelivery {
+	if d := cfg.LastDelivery; d != nil && d.ProjectID == cfg.Config["project_id"] {
+		return d
+	}
+	return nil
 }
 
 // touchConnectorLastSync records a successful sync time for a connector (and
@@ -582,6 +607,33 @@ func (s *Server) setConnectorLastError(ctx context.Context, wsID, connID string,
 	}
 	if err := s.ConnectorConfigStore.SetLastError(ctx, wsID, connID, syncErr.Error()); err != nil {
 		slog.WarnContext(ctx, "record connector last-error", "connector", connID, "error", err)
+	}
+}
+
+// maxStatusPaths bounds the files a connector's status names under what its
+// last delivery left out.
+const maxStatusPaths = 3
+
+// setConnectorLastDelivery records how a delivery of a project's translations
+// went, best effort like setConnectorLastError. The names of the files are the
+// project's own; a failure's cause goes to the log alone.
+func (s *Server) setConnectorLastDelivery(ctx context.Context, cfg bstore.ConnectorConfig, outcome string, report connector.PublishReport) {
+	if s.ConnectorConfigStore == nil {
+		return
+	}
+	d := bstore.ConnectorLastDelivery{
+		ProjectID:    cfg.Config["project_id"],
+		At:           time.Now().UTC().Truncate(time.Second),
+		Outcome:      outcome,
+		Files:        report.Files,
+		LeftOut:      len(report.LeftOut),
+		LeftOutPaths: []string{},
+	}
+	for _, left := range report.LeftOut[:min(len(report.LeftOut), maxStatusPaths)] {
+		d.LeftOutPaths = append(d.LeftOutPaths, left.Path)
+	}
+	if err := s.ConnectorConfigStore.SetLastDelivery(ctx, cfg.WorkspaceID, cfg.ID, d); err != nil {
+		slog.WarnContext(ctx, "record connector last delivery", "connector", cfg.ID, "error", err)
 	}
 }
 

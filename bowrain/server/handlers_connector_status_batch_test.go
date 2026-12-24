@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	venueconn "github.com/neokapi/neokapi/core/venue/connector"
-
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/stretchr/testify/assert"
@@ -110,7 +108,7 @@ func TestHandleConnectorStatusBatch(t *testing.T) {
 		require.NoError(t, s.HandleConnectorStatus(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 
-		var one venueconn.SyncStatus
+		var one ConnectorStatusResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &one))
 		assert.Equal(t, &one, post(t, "?ids="+second).Statuses[second])
 	})

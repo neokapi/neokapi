@@ -40,6 +40,7 @@ func TestFlush_SurfacesWriteError(t *testing.T) {
 	ctx := t.Context()
 
 	block := model.NewBlock("1", "Hello")
+	block.SourceLocale = model.LocaleEnglish
 	parts := []*model.Part{
 		{Type: model.PartBlock, Resource: block},
 	}

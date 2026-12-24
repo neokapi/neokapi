@@ -758,6 +758,8 @@ export type {
   PasskeyRegisterFinishRequest,
   SlugReservation,
   ConnectorInfo,
+  ConnectorDeliveryOutcome,
+  ConnectorLastDelivery,
   ConnectorSyncStatus,
   ConnectorContentItem,
   InstallationRepo,

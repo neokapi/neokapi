@@ -529,6 +529,8 @@ GET    /api/v1/:ws/connectors/:id/content  # Browse available content
 POST   /api/v1/:ws/connectors/:id/fetch    # Fetch content from the external system
 ```
 
+The status of a connector to a repository has a `last_delivery` after the first delivery: `at`, `outcome` (`opened`, `updated`, `unchanged` or `failed`), the number of `files` added or changed, the number `left_out`, and the first few of those as `left_out_paths`. It names files of the project in `project_id`, and is absent once the connector is bound to another project.
+
 ### Flows and automation {#flows-and-automation}
 
 ```

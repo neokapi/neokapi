@@ -3533,4 +3533,16 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     117,
+		Description: "how the last delivery to a repository went",
+		SQL: `
+			-- What the last delivery of a project's translations through the
+			-- connector did (store.ConnectorLastDelivery): when, its outcome,
+			-- how many files it wrote and left out, and the paths of the first
+			-- few it left out. '' before the first one.
+			ALTER TABLE connector_configs
+				ADD COLUMN IF NOT EXISTS last_delivery TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }

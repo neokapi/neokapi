@@ -499,6 +499,11 @@
       "identity": "8f4a756c4dad3c54dbb9eac5d732bd68",
       "names": ["the version of a block its file last pushed, and the conflicts a push leaves"]
     },
+    "74": {
+      "description": "how the last delivery to a repository went",
+      "identity": "ea2235cca39f2f71efb945e4210d7e6c",
+      "names": ["how the last delivery to a repository went"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -597,6 +602,11 @@
       "description": "the voice's averages are counted from the ship verdicts, one state per day",
       "identity": "6318dd799472bea2538aa973b1e3ccfb",
       "names": ["the voice's averages are counted from the ship verdicts, one state per day"]
+    },
+    "117": {
+      "description": "how the last delivery to a repository went",
+      "identity": "63971ed024b54a6357bba9326375ef68",
+      "names": ["how the last delivery to a repository went"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

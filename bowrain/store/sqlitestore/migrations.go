@@ -1815,6 +1815,15 @@ var storeMigrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     74,
+		Description: "how the last delivery to a repository went",
+		SQL: `
+			-- Mirrors connector_configs.last_delivery in
+			-- bowrain/store/migrations.go (Version 117).
+			ALTER TABLE connector_configs ADD COLUMN last_delivery TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

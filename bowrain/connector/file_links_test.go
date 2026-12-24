@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
-	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/rootpath"
 )
 
@@ -99,11 +98,12 @@ func TestFetchFollowsALinkThatStaysInside(t *testing.T) {
 	require.NotEmpty(t, items[0].Blocks)
 }
 
-func publishItem(path string) *platconn.ContentItem {
-	return &platconn.ContentItem{
-		ID: path, Name: path, Path: path, Format: "json",
-		Blocks: []*model.Block{model.NewBlock("greeting", "Bonjour")},
-	}
+// publishAt writes the translation of locales/en.json to path.
+func publishAt(t *testing.T, c *FileConnector, path string) error {
+	t.Helper()
+	doc := translated(t, c, "locales/en.json", path, map[string]string{"Hello": "Bonjour"})
+	_, err := c.Publish(t.Context(), []platconn.DocumentTranslation{doc}, platconn.PublishOptions{})
+	return err
 }
 
 func TestPublishRefusesALinkOutOfTheRoot(t *testing.T) {
@@ -111,7 +111,7 @@ func TestPublishRefusesALinkOutOfTheRoot(t *testing.T) {
 		base, _, secret := linkTree(t)
 		require.NoError(t, os.Symlink(secret, filepath.Join(base, "locales", "fr.json")))
 		c := setupFileConnector(t, base)
-		err := c.Publish(t.Context(), []*platconn.ContentItem{publishItem("locales/fr.json")}, platconn.PublishOptions{})
+		err := publishAt(t, c, "locales/fr.json")
 		require.Error(t, err)
 		assert.True(t, isEscape(err), "want an escape error, got %v", err)
 		b, _ := os.ReadFile(secret)
@@ -122,7 +122,7 @@ func TestPublishRefusesALinkOutOfTheRoot(t *testing.T) {
 		base, outside, _ := linkTree(t)
 		require.NoError(t, os.Symlink(outside, filepath.Join(base, "values-fr")))
 		c := setupFileConnector(t, base)
-		err := c.Publish(t.Context(), []*platconn.ContentItem{publishItem("values-fr/sub/strings.json")}, platconn.PublishOptions{})
+		err := publishAt(t, c, "values-fr/sub/strings.json")
 		require.Error(t, err)
 		assert.True(t, isEscape(err), "want an escape error, got %v", err)
 		assert.NoDirExists(t, filepath.Join(outside, "sub"), "no directory is created through the link")
@@ -133,7 +133,7 @@ func TestPublishRefusesALinkOutOfTheRoot(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Join(base, "real-fr"), 0o755))
 		require.NoError(t, os.Symlink("real-fr", filepath.Join(base, "fr")))
 		c := setupFileConnector(t, base)
-		require.NoError(t, c.Publish(t.Context(), []*platconn.ContentItem{publishItem("fr/app.json")}, platconn.PublishOptions{}))
+		require.NoError(t, publishAt(t, c, "fr/app.json"))
 		assert.FileExists(t, filepath.Join(base, "real-fr", "app.json"))
 	})
 
@@ -142,7 +142,7 @@ func TestPublishRefusesALinkOutOfTheRoot(t *testing.T) {
 		via := filepath.Join(t.TempDir(), "via")
 		require.NoError(t, os.Symlink(base, via))
 		c := setupFileConnector(t, via)
-		require.NoError(t, c.Publish(t.Context(), []*platconn.ContentItem{publishItem("locales/de.json")}, platconn.PublishOptions{}))
+		require.NoError(t, publishAt(t, c, "locales/de.json"))
 		assert.FileExists(t, filepath.Join(base, "locales", "de.json"))
 	})
 }
@@ -154,7 +154,7 @@ func TestPublishNeverWritesThroughAHardLink(t *testing.T) {
 	target := filepath.Join(base, "locales", "fr.json")
 	require.NoError(t, os.Link(secret, target))
 	c := setupFileConnector(t, base)
-	require.NoError(t, c.Publish(t.Context(), []*platconn.ContentItem{publishItem("locales/fr.json")}, platconn.PublishOptions{}))
+	require.NoError(t, publishAt(t, c, "locales/fr.json"))
 	b, _ := os.ReadFile(secret)
 	assert.JSONEq(t, `{"secret":"outside the root"}`, string(b), "the outside file is untouched")
 	ti, err := os.Stat(target)

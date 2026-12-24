@@ -72,7 +72,7 @@ func fakeGit(t *testing.T, fails, remote string) {
 case " $* " in
 *" get-url "*) echo "$FAKE_REMOTE" ;;
 *" $FAKE_FAILS "*) echo "fatal: unable to access '$FAKE_REMOTE/': refused"; exit 128 ;;
-*" diff "*) exit 1 ;;
+*" diff "*) printf 'fr.md\0' ;;
 esac
 `
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755))
@@ -106,7 +106,8 @@ func TestGitConnectors_NameNoCredentialOfTheRemote(t *testing.T) {
 		"clone": {"clone", func(t *testing.T) error { return list(git(t, filepath.Join(t.TempDir(), "new"))) }},
 		"pull":  {"pull", func(t *testing.T) error { return list(git(t, checkout(t))) }},
 		"push": {"push", func(t *testing.T) error {
-			return forgeOn(t, checkout(t), remote).Publish(t.Context(), []*platconn.ContentItem{}, platconn.PublishOptions{})
+			_, err := forgeOn(t, checkout(t), remote).Publish(t.Context(), nil, platconn.PublishOptions{})
+			return err
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {

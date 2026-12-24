@@ -8,15 +8,16 @@ import {
   LocaleLabel,
   SimpleTooltip,
 } from "@neokapi/ui-primitives";
-import type { LocaleTranslationStats } from "../types/api";
-import { AlertTriangle, ArrowRight, Clock, Plug } from "./icons";
+import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
+import type { ConnectorLastDelivery, LocaleTranslationStats } from "../types/api";
+import { AlertTriangle, ArrowRight, Clock, GitPullRequest, Plug } from "./icons";
 
 import { ShipStateBadge, termsNotGoverned } from "./ShipStateBadge";
 
 /**
  * DeliveryPanel is the read-only "what can I ship, and where did it go" card:
- * per-locale ship state plus each connector's last delivery (last sync time
- * and most recent sync failure). It renders data the caller already fetched —
+ * per-locale ship state plus, for each connector, its last sync, the most
+ * recent sync failure, and how the last delivery of translations went. It renders data the caller already fetched —
  * the dashboard stats' locale slice and the connector status adapter results —
  * and only navigates via the provided callbacks.
  */
@@ -26,10 +27,12 @@ export interface DeliveryConnectorStatus {
   id: string;
   /** Display name (caller falls back to the connector id when unnamed). */
   name: string;
-  /** RFC3339 time of the last successful fetch or delivery; empty = never synced. */
+  /** RFC3339 time of the last successful sync; empty = never synced. */
   lastSync?: string;
   /** Most recent sync failure, cleared by the next successful sync. */
   lastError?: string;
+  /** How the last delivery to the repository went; absent before the first. */
+  lastDelivery?: ConnectorLastDelivery;
 }
 
 export interface DeliveryPanelProps {
@@ -57,6 +60,47 @@ function formatLastSync(lastSync?: string): string {
  */
 function pendingReview(ls: LocaleTranslationStats): boolean {
   return ls.ship_state !== undefined && ls.translated_blocks > (ls.approved_blocks ?? 0);
+}
+
+function DeliveryOutcome({ delivery }: { delivery: ConnectorLastDelivery }) {
+  const { files, leftOut, leftOutPaths } = delivery;
+  return (
+    <div data-testid="last-delivery" className="text-muted-foreground mt-0.5 space-y-0.5">
+      <SimpleTooltip content={new Date(delivery.at).toLocaleString()}>
+        {delivery.outcome === "failed" ? (
+          <span className="text-destructive flex items-center gap-1">
+            <AlertTriangle className="size-3 shrink-0" />
+            <span>The last delivery failed</span>
+          </span>
+        ) : (
+          <span className="flex items-center gap-1">
+            <GitPullRequest className="size-3 shrink-0" />
+            {delivery.outcome === "unchanged" ? (
+              <span>Nothing new to deliver</span>
+            ) : (
+              <Plural count={files}>
+                <One>{files} file delivered</One>
+                <Other>{files} files delivered</Other>
+              </Plural>
+            )}
+          </span>
+        )}
+      </SimpleTooltip>
+      {leftOut > 0 && (
+        <SimpleTooltip content={leftOutPaths.join(", ")}>
+          <span className="flex min-w-0 items-baseline gap-1">
+            <span className="shrink-0">
+              <Plural count={leftOut}>
+                <One>{leftOut} file left out:</One>
+                <Other>{leftOut} files left out:</Other>
+              </Plural>
+            </span>
+            <span className="truncate font-mono">{leftOutPaths.join(", ")}</span>
+          </span>
+        </SimpleTooltip>
+      )}
+    </div>
+  );
 }
 
 export function DeliveryPanel({
@@ -124,6 +168,7 @@ export function DeliveryPanel({
                     </span>
                   </SimpleTooltip>
                 )}
+                {c.lastDelivery && <DeliveryOutcome delivery={c.lastDelivery} />}
               </div>
             </div>
           ))}

@@ -69,12 +69,62 @@ export const Default: Story = {
         id: "conn-wp",
         name: "Marketing WordPress",
         lastSync: "2026-07-17T09:12:00Z",
+        lastDelivery: {
+          at: "2026-07-17T09:12:00Z",
+          outcome: "updated",
+          files: 12,
+          leftOut: 0,
+          leftOutPaths: [],
+        },
       },
       {
         id: "conn-git",
         name: "docs-repo",
         lastSync: "2026-07-16T18:40:00Z",
         lastError: "push failed: remote rejected ref (protected branch)",
+      },
+    ],
+  },
+};
+
+export const LeftOut: Story = {
+  args: {
+    connectors: [
+      {
+        id: "conn-app",
+        name: "app",
+        lastSync: "2026-07-17T09:12:00Z",
+        lastDelivery: {
+          at: "2026-07-17T09:30:00Z",
+          outcome: "updated",
+          files: 1,
+          leftOut: 14,
+          leftOutPaths: ["docs/guide.fr.md", "docs/install.fr.md", "docs/reference/api.fr.md"],
+        },
+      },
+      {
+        id: "conn-docs",
+        name: "docs",
+        lastSync: "2026-07-17T09:12:00Z",
+        lastDelivery: {
+          at: "2026-07-17T09:30:00Z",
+          outcome: "unchanged",
+          files: 0,
+          leftOut: 1,
+          leftOutPaths: ["locales/fr/app.json"],
+        },
+      },
+      {
+        id: "conn-site",
+        name: "site",
+        lastSync: "2026-07-17T09:12:00Z",
+        lastDelivery: {
+          at: "2026-07-17T09:30:00Z",
+          outcome: "failed",
+          files: 0,
+          leftOut: 0,
+          leftOutPaths: [],
+        },
       },
     ],
   },

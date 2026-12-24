@@ -19,6 +19,7 @@ func writeBlocks(t *testing.T, blocks ...*model.Block) string {
 	t.Helper()
 	parts := make([]*model.Part, 0, len(blocks))
 	for _, b := range blocks {
+		b.SourceLocale = model.LocaleEnglish
 		parts = append(parts, &model.Part{Type: model.PartBlock, Resource: b})
 	}
 	var buf bytes.Buffer
@@ -35,6 +36,7 @@ func writeBlocksIn(t *testing.T, loc model.LocaleID, blocks ...*model.Block) str
 	t.Helper()
 	parts := make([]*model.Part, 0, len(blocks))
 	for _, b := range blocks {
+		b.SourceLocale = model.LocaleEnglish
 		parts = append(parts, &model.Part{Type: model.PartBlock, Resource: b})
 	}
 	var buf bytes.Buffer

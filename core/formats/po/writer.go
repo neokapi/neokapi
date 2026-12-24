@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -100,6 +102,8 @@ done:
 
 // writeFromSkeleton reads skeleton entries and fills in block content.
 func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block) error {
+	// The header stands before the first entry, in skeleton text.
+	header := true
 	for {
 		entry, err := w.skeletonStore.Next()
 		if errors.Is(err, io.EOF) {
@@ -113,10 +117,15 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block) error {
 			if w.lineEnd == "" && bytes.Contains(entry.Data, []byte("\r\n")) {
 				w.lineEnd = "\r\n"
 			}
-			if _, err := w.Output.Write(entry.Data); err != nil {
+			data := entry.Data
+			if header {
+				data = w.nameLanguage(data)
+			}
+			if _, err := w.Output.Write(data); err != nil {
 				return err
 			}
 		case format.SkeletonRef:
+			header = false
 			refID := string(entry.Data)
 			if blockID, field, ok := splitMsgidRef(refID); ok {
 				if err := w.writeBlockAsMsgid(blocks, blockID, field); err != nil {
@@ -130,6 +139,35 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block) error {
 		}
 	}
 	return nil
+}
+
+// languageFieldRE matches the `Language:` field of a header as the writer
+// spells it, one field to a quoted line. The value may be empty, as an
+// xgettext template leaves it.
+var languageFieldRE = regexp.MustCompile(`(?m)^("Language:[ \t]*)([^"\\]*)(\\n")`)
+
+// nameLanguage sets the Language field of a header to the language the writer
+// fills the catalog in. A catalog is translated from one whose header names the
+// source language or none, and a reader files the translations under the
+// language the header names. A field that names the language already, as fr_FR
+// does French, keeps its spelling, and a header without the field gets none.
+func (w *Writer) nameLanguage(header []byte) []byte {
+	if w.Locale.IsEmpty() {
+		return header
+	}
+	m := languageFieldRE.FindSubmatchIndex(header)
+	if m == nil {
+		return header
+	}
+	if had, err := locale.Canonical(strings.TrimSpace(string(header[m[4]:m[5]]))); err == nil &&
+		locale.Minimal(had) == locale.Minimal(w.Locale) {
+		return header
+	}
+	out := make([]byte, 0, len(header)+len(w.Locale)+1)
+	out = append(out, bytes.TrimRight(header[:m[4]], " \t")...)
+	out = append(out, ' ')
+	out = append(out, locale.ToPosix(string(w.Locale))...)
+	return append(out, header[m[6]:]...)
 }
 
 // splitMsgidRef recognises a skeleton ref that stands in for a msgid /
@@ -323,7 +361,7 @@ func (w *Writer) writeData(part *model.Part) error {
 			if line == "" {
 				continue
 			}
-			escaped := quotePO(line + "\n")
+			escaped := w.nameLanguage([]byte(quotePO(line + "\n")))
 			if _, err := fmt.Fprintf(w.Output, "%s\n", escaped); err != nil {
 				return err
 			}

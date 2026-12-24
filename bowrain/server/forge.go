@@ -24,6 +24,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // maxForgeWebhookBody bounds an inbound webhook payload. Push events are a few
@@ -434,64 +435,105 @@ func (s *Server) deliverToForges(ctx context.Context, ev platev.Event) error {
 		slog.Warn("forge delivery: project lookup failed", "project", ev.ProjectID, "error", err)
 		return fmt.Errorf("read project: %w", err)
 	}
-	items, err := s.materializeDelivery(ctx, proj, forgeStream)
+	docs, err := s.materializeDelivery(ctx, proj, forgeStream)
 	if err != nil {
 		slog.Warn("forge delivery: materialize failed", "project", ev.ProjectID, "error", err)
+		for _, cfg := range bound {
+			s.setConnectorLastDelivery(context.WithoutCancel(ctx), cfg, bstore.DeliveryFailed, platconn.PublishReport{})
+		}
 		return fmt.Errorf("materialize: %w", err)
-	}
-	if len(items) == 0 {
-		return nil
 	}
 
 	var failed []error
-
 	title, bodyText := forgeDeliveryReport(ev, proj)
-	for _, cfg := range bound {
-		// The server's own delivery of the project's content.
-		conn, err := s.Services.Connector.Connector(principal.WithContext(ctx, principal.SystemOf(ev.ProjectID)), cfg.WorkspaceID, cfg.ID)
+	opts := platconn.PublishOptions{
+		Message:  "chore: update translations",
+		Metadata: map[string]string{"pr_title": title, "pr_body": bodyText},
+	}
+	reports := make([]*platconn.PublishReport, len(bound))
+	for i, cfg := range bound {
+		report, err := s.deliverThrough(ctx, cfg, docs, opts)
 		if err != nil {
-			slog.Warn("forge delivery: connector not live", "connector", cfg.ID, "error", err)
+			slog.Warn("forge delivery: failed", "connector", cfg.ID, "project", ev.ProjectID, "error", err)
 			failed = append(failed, fmt.Errorf("connector %s: %w", cfg.ID, err))
 			continue
 		}
-		repo, ok := conn.(platconn.Publisher)
-		if !ok {
-			slog.Warn("forge delivery: connector takes no files", "connector", cfg.ID)
-			failed = append(failed, fmt.Errorf("connector %s takes no files", cfg.ID))
-			continue
-		}
-		err = repo.Publish(ctx, items, platconn.PublishOptions{
-			Message: "chore: update translations",
-			Metadata: map[string]string{
-				"pr_title": title,
-				"pr_body":  bodyText,
-			},
-		})
-		if err != nil {
-			slog.Warn("forge delivery: publish failed", "connector", cfg.ID, "project", ev.ProjectID, "error", err)
-			failed = append(failed, fmt.Errorf("connector %s: %w", cfg.ID, err))
-			continue
-		}
+		reports[i] = &report
 		slog.Info("forge delivery: delivered", "connector", cfg.ID, "project", ev.ProjectID,
+			"outcome", report.Outcome, "files", report.Files, "left_out", len(report.LeftOut),
 			"passed", ev.Data["languages_passed"], "behind", ev.Data["languages_behind"])
+	}
+
+	// How each went is recorded even when the delivery ran out of time.
+	ctx = context.WithoutCancel(ctx)
+	inAnother := filesOfAnotherRepository(reports)
+	for i, cfg := range bound {
+		if reports[i] == nil {
+			s.setConnectorLastDelivery(ctx, cfg, bstore.DeliveryFailed, platconn.PublishReport{})
+			continue
+		}
+		report := *reports[i]
+		report.LeftOut = slices.DeleteFunc(report.LeftOut, func(l platconn.LeftOut) bool {
+			return l.Reason == platconn.LeftOutNotHere && inAnother(l.Path)
+		})
+		s.setConnectorLastDelivery(ctx, cfg, string(report.Outcome), report)
 	}
 	return errors.Join(failed...)
 }
 
-// materializeDelivery turns the blocks stored on one stream of the project
-// into per-locale target files: for every source item and every target language, a copy of the item's
-// blocks with that locale's translation promoted to the source position (what
-// a format writer emits), at the conventional target path. Items where a
-// locale has no deliverable translations are skipped rather than delivered
-// empty.
+// filesOfAnotherRepository answers whether a file one repository of a project
+// does not hold is one of another's. A project may take its content from several,
+// and what goes to the next one is not left out. A repository whose delivery
+// failed, nil among the reports, may hold any of them.
+func filesOfAnotherRepository(reports []*platconn.PublishReport) func(path string) bool {
+	nowhere := map[string]int{}
+	for _, r := range reports {
+		if r == nil {
+			continue
+		}
+		for _, l := range r.LeftOut {
+			if l.Reason == platconn.LeftOutNotHere {
+				nowhere[l.Path]++
+			}
+		}
+	}
+	return func(path string) bool { return nowhere[path] < len(reports) }
+}
+
+// deliverThrough hands the project's translations to one connector. With none
+// to deliver it leaves the repository alone.
+func (s *Server) deliverThrough(ctx context.Context, cfg bstore.ConnectorConfig, docs []platconn.DocumentTranslation, opts platconn.PublishOptions) (platconn.PublishReport, error) {
+	if len(docs) == 0 {
+		return platconn.PublishReport{Outcome: platconn.PublishUnchanged}, nil
+	}
+	// The server's own delivery of the project's content.
+	conn, err := s.Services.Connector.Connector(principal.WithContext(ctx, principal.SystemOf(cfg.Config["project_id"])), cfg.WorkspaceID, cfg.ID)
+	if err != nil {
+		return platconn.PublishReport{}, err
+	}
+	repo, ok := conn.(platconn.Publisher)
+	if !ok {
+		return platconn.PublishReport{}, errors.New("the connector takes no files")
+	}
+	return repo.Publish(ctx, docs, opts)
+}
+
+// materializeDelivery reads the translations one stream of the project has to
+// deliver: every source item in every target language that has some, with the
+// item's texts in the order its document reads. It hands over no source text.
+// The connector writes each translation into the document as the repository
+// holds it, and the hashes say which text it was made for.
 //
 // Governed projects (workflow_enabled != "false") ship only APPROVED
-// translations (RV-A): a established target is a person's decision
-// to ship; a draft/translated one is not, so unreviewed drafts are withheld
-// until approved. A non-governed project keeps the kapi-drafts-ship semantics,
-// any committed target delivers, so this path stays byte-for-byte identical
-// for it.
-func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Project, stream string) ([]*platconn.ContentItem, error) {
+// translations (RV-A): an established target is a person's decision to ship; a
+// draft/translated one is not, so unreviewed drafts are withheld until
+// approved. A non-governed project ships any committed target. A text with no
+// translation to ship goes along without one, so that the others are matched
+// against the whole document.
+//
+// A repository's translations are items too once a fetch has read them. They
+// are the output of the item they translate, so none is delivered from them.
+func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Project, stream string) ([]platconn.DocumentTranslation, error) {
 	storeItems, err := s.ContentStore.ListItems(ctx, proj.ID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list items: %w", err)
@@ -499,58 +541,65 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 	sourceLang := string(proj.DefaultSourceLanguage)
 	governed := workflowReviewEnabled(proj)
 
-	var out []*platconn.ContentItem
+	translations := map[string]bool{}
 	for _, item := range storeItems {
+		for _, locale := range proj.TargetLanguages {
+			// The path of a language the project also writes in is the
+			// document's own.
+			if to := targetPathFor(item.Name, sourceLang, string(locale)); to != item.Name {
+				translations[to] = true
+			}
+		}
+	}
+
+	var out []platconn.DocumentTranslation
+	for _, item := range storeItems {
+		if translations[item.Name] {
+			continue
+		}
 		blocks, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{
-			ProjectID: proj.ID, Stream: stream, ItemName: item.Name,
+			ProjectID: proj.ID, Stream: stream, ItemName: item.Name, Order: platstore.BlockOrderDocument,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("get blocks for %s: %w", item.Name, err)
 		}
-		for _, locale := range proj.TargetLanguages {
-			var promoted []*model.Block
-			for _, sb := range blocks {
-				if sb.Block == nil || !sb.Block.HasTarget(locale) {
-					continue
-				}
-				// Governed delivery ships only approved (established)
-				// targets; a governed item/locale with zero approved blocks is
-				// skipped as empty, exactly as an untranslated one is.
-				if governed && !targetApproved(sb.Block, locale) {
-					continue
-				}
-				// The copy holds its own set of editions, its source entry
-				// included, so promoting this locale's translation leaves the
-				// stored block and the copies made for the other locales as
-				// they were. A struct copy would share the source entry.
-				cp := sb.Block.CopyEditionSet()
-				cp.SetSourceRuns(sb.Block.TargetRuns(locale))
-				// Restore the source-reader block id (the store re-mints an internal
-				// id on ingest and keeps the reader's id in SourceID). Faithful
-				// re-parse delivery re-reads the source and binds each skeleton ref
-				// to the reviewed target by id, so the delivered block must carry the
-				// id the freshly-parsed source assigns, the reader's id, not the
-				// internal one.
-				if sb.SourceID != "" {
-					cp.ID = sb.SourceID
-				}
-				promoted = append(promoted, cp)
+		blocks = slices.DeleteFunc(blocks, func(sb *venue.StoredBlock) bool { return sb.Block == nil })
+		texts := make([]platconn.TranslatedText, len(blocks))
+		for i, sb := range blocks {
+			texts[i] = platconn.TranslatedText{
+				Key:         platstore.ItemBlockPrior(item.ID, sb.SourceID, sb.Block.ID, "", "").Key,
+				ContentHash: sb.ContentHash,
+				ContextHash: sb.ContextHash,
+				Codes:       model.RunCodeCounts(sb.Block.SourceRuns()),
+				Name:        sb.Block.Name,
 			}
-			if len(promoted) == 0 {
+		}
+		for _, locale := range proj.TargetLanguages {
+			doc := platconn.DocumentTranslation{
+				Source:       item.Name,
+				Path:         targetPathFor(item.Name, sourceLang, string(locale)),
+				Format:       item.Format,
+				Locale:       locale,
+				SourceLocale: proj.DefaultSourceLanguage,
+				Texts:        slices.Clone(texts),
+			}
+			if doc.Path == doc.Source {
 				continue
 			}
-			out = append(out, &platconn.ContentItem{
-				ID:     item.Name + ":" + string(locale),
-				Name:   item.Name,
-				Path:   targetPathFor(item.Name, sourceLang, string(locale)),
-				Format: item.Format,
-				Locale: locale,
-				Blocks: promoted,
-				// The store item name is the source-relative path; hand it to the
-				// connector so faithful re-parse delivery can find the co-located
-				// source document (the frame it reconstructs the target from).
-				Metadata: map[string]string{"source_path": item.Name},
-			})
+			translated := false
+			for i, sb := range blocks {
+				if !sb.Block.HasTarget(locale) || governed && !targetApproved(sb.Block, locale) {
+					continue
+				}
+				doc.Texts[i].Translation = sb.Block.TargetRuns(locale)
+				// An approval outlives an edit to the text it was given for, so it says
+				// nothing here.
+				doc.Texts[i].Current = sb.Block.DerivationStanding(model.Variant(locale)) == model.StandingCurrent
+				translated = true
+			}
+			if translated {
+				out = append(out, doc)
+			}
 		}
 	}
 	return out, nil

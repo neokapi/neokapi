@@ -173,6 +173,8 @@ const GO = {
   changeset: "bowrain/knowledge/changeset.go",
   task: "bowrain/store/task.go",
   connector: "core/venue/connector/connector.go",
+  publisher: "bowrain/core/connector/integration.go",
+  connectorConfig: "bowrain/store/connector_config.go",
   handlersConnector: "bowrain/server/handlers_connector.go",
   handlersActivity: "bowrain/server/handlers_activity.go",
   handlersBilling: "bowrain/server/handlers_billing.go",
@@ -201,6 +203,8 @@ const src = {
   changeset: readRepoFile(GO.changeset),
   task: readRepoFile(GO.task),
   connector: readRepoFile(GO.connector),
+  publisher: readRepoFile(GO.publisher),
+  connectorConfig: readRepoFile(GO.connectorConfig),
   handlersConnector: readRepoFile(GO.handlersConnector),
   handlersActivity: readRepoFile(GO.handlersActivity),
   handlersBilling: readRepoFile(GO.handlersBilling),
@@ -390,6 +394,33 @@ describe("SyncStatus mirrors connector.SyncStatus", () => {
         path: TS.restAdapter,
         members: tsInterfaceFields(src.restAdapter, "ConnectorSyncStatusDTO"),
       },
+    );
+  });
+});
+
+describe("ConnectorLastDelivery mirrors store.ConnectorLastDelivery", () => {
+  it("is the DTO the adapter normalises, field for field", () => {
+    expectSameMembers(
+      "ConnectorLastDelivery",
+      {
+        path: GO.connectorConfig,
+        members: goStructJSONFields(src.connectorConfig, "ConnectorLastDelivery"),
+      },
+      {
+        path: TS.restAdapter,
+        members: tsInterfaceFields(src.restAdapter, "ConnectorLastDeliveryDTO"),
+      },
+    );
+  });
+
+  it("knows every outcome of a publish, and a failure", () => {
+    expectSameMembers(
+      "PublishOutcome",
+      {
+        path: GO.publisher,
+        members: new Set([...goConstValues(src.publisher, "PublishOutcome"), "failed"]),
+      },
+      { path: TS.api, members: tsUnionMembers(src.api, "ConnectorDeliveryOutcome") },
     );
   });
 });
