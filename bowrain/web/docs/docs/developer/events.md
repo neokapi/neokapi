@@ -166,17 +166,21 @@ Automation chains are tracked via `CausationID`. If a chain exceeds the maximum 
 ## Quality gate events {#quality-gate-events}
 
 The server publishes `quality.gate.fail` and `quality.gate.pass` from the ship
-gate (`bowrain/server/shipgate_events.go`). Each time it derives a project's
-ship states, on a dashboard or ship-feed read and when a run ends,
-it compares each language's gates (`store.ShipGateResults`) with the failures
-it has already announced, which the content store keeps in `ship_gate_failures`:
+gate (`bowrain/server/shipgate_events.go`). After a write that changes what a
+project's ship states are derived from, and when a run or a background pass
+over its translations ends, it compares each language's gates
+(`store.ShipGateResults`) with the failures it has already announced, which the
+content store keeps in `ship_gate_failures`. Reading a page or the ship feed
+publishes nothing.
 
 - An unmet gate with no announced failure, or whose `not_checked` value
   changed, publishes `quality.gate.fail` and is recorded.
 - An announced failure whose gate is met again publishes `quality.gate.pass`
   and is cleared.
 - Any other result publishes nothing. A gate the derivation did not evaluate,
-  such as the checks below full coverage, opens and clears nothing.
+  such as the checks below full coverage, opens and clears nothing. The `checks`
+  and `terms` gates of a language with translations that still wait to be judged
+  are announced when the pass over them ends.
 
 The gates are `translated`, `checks`, `terms`, `stale` and `rejected`. Each
 event contains the project in `ProjectID` and this data:

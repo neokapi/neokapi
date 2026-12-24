@@ -372,6 +372,7 @@ func (s *Server) HandlePermanentlyDeleteProject(c *echo.Context) error {
 	if err := s.ContentStore.DeleteProject(ctx, pid); err != nil {
 		return serverErr(c, err)
 	}
+	s.invalidateDashboardCache(proj.WorkspaceID, pid)
 	// Archiving requested a revocation already; this one finds the project
 	// gone, and covers one archived before revocation existed.
 	s.requestContentRevoke(c, proj.WorkspaceID, pid, "deleted")
@@ -1726,27 +1727,12 @@ func (s *Server) HandleGetTranslationDashboard(c *echo.Context) error {
 		return notFoundOr(c, err, "project")
 	}
 
-	stats, err := editorGetDashboardStats(ctx, s.ContentStore, proj, stream)
+	// The cached result carries the ship states and compliance rates of every
+	// scope, and each request slices its own page from it.
+	stats, err := s.shipDashboardStats(ctx, proj, stream, wsID)
 	if err != nil {
-		return serverErr(c, err)
+		return gateErr(c, err)
 	}
-
-	// Derive per-locale + per-collection ship states and compliance rates
-	// (bounded check pass + deterministic term compliance + persisted voice scores)
-	// so the cached result carries them for every paged slice. The term gate
-	// resolves the workspace terms snapshot + per-locale voice profile once
-	// (never per block), a nil gate (no terms, no voice store) is a no-op.
-	gate := s.resolveTermGate(ctx, proj, stream, wsID)
-	if err := applyShipStates(ctx, s.ContentStore, s.voiceIn(proj.WorkspaceID), proj.ID, stream, gate, stats); err != nil {
-		return serverErr(c, err)
-	}
-
-	// Cache the full result; each request slices its own page from it.
-	s.dashboardCache.Store(cacheKey, &dashboardCacheEntry{
-		stats:     stats,
-		expiresAt: time.Now().Add(dashboardCacheTTL),
-	})
-
 	return c.JSON(http.StatusOK, pageDashboardStats(stats, window))
 }
 

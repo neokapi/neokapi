@@ -29,6 +29,49 @@ describe("ComplianceRateChip", () => {
     expect(within(chip).getByTestId("compliance-not-governed").textContent).toBe("1 not governed");
   });
 
+  it("reads as 100% only when every judged block is compliant", () => {
+    const { unmount } = renderChip({ rate: 1526 / 1531, basis: "voice+checks" });
+    expect(screen.getByText("99% compliant")).toBeInTheDocument();
+    unmount();
+    renderChip({ rate: 1, basis: "voice+checks" });
+    expect(screen.getByText("100% compliant")).toBeInTheDocument();
+  });
+
+  it("counts blocks still being checked apart from blocks without a result", async () => {
+    const user = userEvent.setup();
+    renderChip({
+      rate: 0.5,
+      basis: "voice+checks",
+      compliantBlocks: 2,
+      translatedBlocks: 9,
+      notCheckedBlocks: 5,
+      checkPendingBlocks: 3,
+    });
+    const chip = screen.getByTestId("compliant-rate");
+    expect(within(chip).getByTestId("compliance-check-pending").textContent).toBe(
+      "3 not checked yet",
+    );
+    expect(within(chip).getByTestId("compliance-not-checked").textContent).toBe("2 not checked");
+    await user.hover(chip);
+    expect((await screen.findAllByText(/2 of 4 judged blocks compliant/i)).length).toBeGreaterThan(
+      0,
+    );
+    expect(
+      (await screen.findAllByText(/3 translated blocks are being checked/i)).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("says that nothing is checked yet while every block waits", () => {
+    renderChip({
+      basis: "voice+checks",
+      translatedBlocks: 4,
+      notCheckedBlocks: 4,
+      checkPendingBlocks: 4,
+    });
+    const chip = screen.getByTestId("compliant-rate");
+    expect(chip.textContent).toBe("4 not checked yet");
+  });
+
   it("shows the counts alone when no block has a verdict", () => {
     renderChip({ basis: "checks", translatedBlocks: 4, notGovernedBlocks: 4 });
     const chip = screen.getByTestId("compliant-rate");

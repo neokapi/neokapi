@@ -792,10 +792,16 @@ type LocaleTranslationStats struct {
 	CompliantBlocks int `json:"compliant_blocks,omitempty"`
 	// NotCheckedBlocks counts translated blocks no bar failed that lack a result
 	// for a dimension governing their locale: terms govern it and the target had
-	// nothing to check, or a voice profile governs it and the block has no
-	// score. They count toward neither side of ComplianceRate. Additive:
-	// producers that do not derive the rate leave it 0 (omitted from JSON).
+	// nothing to check, a voice governs it that could not score the block, or
+	// the block waits to be judged (CheckPendingBlocks). They count toward
+	// neither side of ComplianceRate. Additive: producers that do not derive the
+	// rate leave it 0 (omitted from JSON).
 	NotCheckedBlocks int `json:"not_checked_blocks,omitempty"`
+	// CheckPendingBlocks counts the NotCheckedBlocks nothing has judged yet: the
+	// words or the rules changed and the pass that judges them is under way. A
+	// surface says "not checked yet" for them and reads again. Additive: omitted
+	// from JSON when none waits.
+	CheckPendingBlocks int `json:"check_pending_blocks,omitempty"`
 	// NotGovernedBlocks counts translated blocks no bar failed in a locale that
 	// neither terms nor a voice profile govern. Only the rule-based checks apply
 	// to them, so they count toward neither side of ComplianceRate. Additive:
@@ -893,20 +899,23 @@ const (
 // VoiceCompliance is one target's standing against the voice bar, as a review
 // surface receives it per (block, locale). It separates the same states
 // TermCompliance does: a locale no voice profile governs, a block a profile
-// governs but nothing has scored, and a scored block.
+// governs that has no score, and a scored block. A score is of the target's
+// present words under the voice in force where the block sits: its collection's
+// voice where the collection binds one.
 type VoiceCompliance string
 
 const (
-	// VoiceComplianceUnchecked means a voice profile governs the locale and the
-	// block has no score. The server will not auto-approve it.
+	// VoiceComplianceUnchecked means a voice governs the block and could not
+	// score it: the target holds no text, or the voice bound there is gone or
+	// invalid. The server will not auto-approve it.
 	VoiceComplianceUnchecked VoiceCompliance = ""
 	// VoiceComplianceNotGoverned means no voice profile applies at the block's
 	// point, so no voice bar applies to it.
 	VoiceComplianceNotGoverned VoiceCompliance = "not_governed"
-	// VoiceCompliancePassing: the block's latest score meets the bar.
+	// VoiceCompliancePassing: the target's score meets the bar.
 	VoiceCompliancePassing VoiceCompliance = "passing"
-	// VoiceComplianceBelowBar: the block's latest score is under the bar. The
-	// server will not auto-approve it.
+	// VoiceComplianceBelowBar: the target's score is under the bar. The server
+	// will not auto-approve it.
 	VoiceComplianceBelowBar VoiceCompliance = "below_bar"
 )
 

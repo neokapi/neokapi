@@ -50,16 +50,18 @@ agents write from it, and checks compare what they write with it.
 ## Where your content comes from {#connectors}
 
 Your content stays where it is. A [connector](/server/connectors) reads the
-files and pages you already have, and delivers approved text back to them.
+files and pages you already have. For a repository, the translations come back
+as a pull request.
 
 | Source | Connector | What comes back |
 | --- | --- | --- |
 | A repository | [GitHub and GitLab](/server/connectors/github) | A pull or merge request with the translations |
-| A website | [WordPress](/server/connectors/wordpress), [HubSpot](/server/connectors/hubspot) | Approved text, in the same posts and pages |
-| A design file | [Figma](/server/connectors/figma) | Nothing automatic: you export the text and apply it |
+| A website | [WordPress](/server/connectors/wordpress), [HubSpot](/server/connectors/hubspot) | Nothing. Bowrain reads the text only |
+| A design file | [Figma](/server/connectors/figma) | Nothing. Bowrain reads the text only |
 | A checkout or a pipeline | [kapi](/connect) | Files in your working tree |
 
-You can also upload files in the web app.
+You can also upload files in the web app. A public project can
+[publish its translations](/server/content-delivery) for a build to read.
 
 ## What's next {#whats-next}
 

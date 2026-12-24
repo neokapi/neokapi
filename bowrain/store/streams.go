@@ -434,8 +434,11 @@ func (s *PostgresStore) DeleteStream(ctx context.Context, projectID, name string
 		return fmt.Errorf("stream %q not found in project %s: %w", name, projectID, sql.ErrNoRows)
 	}
 
-	for _, table := range storeutil.StreamScopedTables() {
-		//nolint:gosec // table is a fixed literal from storeutil, never user input
+	// What the ship gate recorded of the stream goes too. A merge leaves it to
+	// the parent, whose next pass judges what the merge moved.
+	tables := append(storeutil.StreamScopedTables(), "ship_verdicts", "ship_gate_failures", "ship_feed")
+	for _, table := range tables {
+		//nolint:gosec // table is a fixed literal, never user input
 		if _, err := tx.ExecContext(ctx,
 			`DELETE FROM `+table+` WHERE project_id=$1 AND stream=$2`, projectID, name); err != nil {
 			return fmt.Errorf("delete %s for stream %q: %w", table, name, err)

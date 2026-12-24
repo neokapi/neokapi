@@ -40,6 +40,8 @@ export interface ShipStateBadgeProps {
    * result. They withhold the scope as failing checks do.
    */
   termsNotCheckedBlocks?: number;
+  /** Translated blocks the server is still checking. They withhold the scope. */
+  checkPendingBlocks?: number;
   /**
    * Terminology governs nothing in the language. It withholds nothing, and the
    * tooltip names it so a reader does not take the scope for a governed one.
@@ -90,6 +92,7 @@ function tooltipContent(props: ShipStateBadgeProps): React.ReactNode {
   const awaitingReview = props.staleAwaitingReview ?? 0;
   const rejected = props.rejectedAwaitingDraft ?? 0;
   const termsNotChecked = props.termsNotCheckedBlocks ?? 0;
+  const checkPending = props.checkPendingBlocks ?? 0;
   const meta = stateStyles[state];
   const details: string[] = [];
   if (totalBlocks !== undefined && approvedBlocks !== undefined) {
@@ -97,6 +100,9 @@ function tooltipContent(props: ShipStateBadgeProps): React.ReactNode {
   }
   if (failingChecks !== undefined && failingChecks > 0) {
     details.push(`${failingChecks} failing ${failingChecks === 1 ? "check" : "checks"}`);
+  }
+  if (checkPending > 0) {
+    details.push(`${checkPending} not checked yet`);
   }
   if (termsNotChecked > 0) {
     details.push(`${termsNotChecked} with no terminology result`);

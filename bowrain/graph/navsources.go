@@ -297,10 +297,7 @@ func navDecision(d *venue.UnitDecision) contextnav.Decision {
 }
 
 // ProjectVersions reads a block's previous answers from the workspace's
-// content memory, keeping the answers recorded for this project. The memory is
-// the workspace's, and two projects can hold blocks under the same structural
-// key, so an answer another project recorded is not this block's history. An
-// answer that records no project is kept: nothing says it belongs elsewhere.
+// content memory, for the blocks of one project (memory.VersionQuery.Project).
 type ProjectVersions struct {
 	Reader    memory.VersionReader
 	ProjectID string
@@ -308,17 +305,8 @@ type ProjectVersions struct {
 
 // Versions implements memory.VersionReader.
 func (p ProjectVersions) Versions(ctx context.Context, q memory.VersionQuery, excludeID string) ([]memory.Version, error) {
-	vs, err := p.Reader.Versions(ctx, q, excludeID)
-	if err != nil {
-		return nil, err
-	}
-	out := vs[:0]
-	for _, v := range vs {
-		if v.Entry.ProjectID == "" || v.Entry.ProjectID == p.ProjectID {
-			out = append(out, v)
-		}
-	}
-	return out, nil
+	q.Project = p.ProjectID
+	return p.Reader.Versions(ctx, q, excludeID)
 }
 
 // overLimits counts the blocks over a limit per file from the project-wide

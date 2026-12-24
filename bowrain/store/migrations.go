@@ -3407,4 +3407,47 @@ var Migrations = []storage.Migration{
 				ON block_conflicts (project_id, stream, block_id);
 		`,
 	},
+	{
+		Version:     113,
+		Description: "the ship gate's verdict records the translation's voice standing",
+		SQL: `
+			-- voice is the pair's standing against the bar of the voice in
+			-- force where the block sits (core/store.VoiceCompliance), judged
+			-- with the rest of the verdict. voice_scoring is the revision of
+			-- the scoring that judged it (core/store.ShipVoiceScoring), and
+			-- voice_at the updated_at of the verdict it was judged with. A
+			-- standing counts while both are the present ones, so a row
+			-- written before these columns has none, and neither has a row a
+			-- server of the previous release writes over during an upgrade:
+			-- the next pass judges those pairs, and their checks and
+			-- terminology count meanwhile. Additive, with no rewrite of
+			-- existing rows.
+			ALTER TABLE ship_verdicts
+				ADD COLUMN IF NOT EXISTS voice         TEXT NOT NULL DEFAULT '',
+				ADD COLUMN IF NOT EXISTS voice_scoring INTEGER NOT NULL DEFAULT 0,
+				ADD COLUMN IF NOT EXISTS voice_at      TIMESTAMPTZ;
+		`,
+	},
+	{
+		Version:     114,
+		Description: "the last finished answer of the public ship manifest",
+		SQL: `
+			-- One row per language of a stream whose public manifest has been
+			-- read: what the manifest said of the language while everything in
+			-- it was judged (core/store.ShipFeedEntry). Sites that read the
+			-- manifest go on with it while a pass judges the language again,
+			-- through a restart and on every server of a deployment.
+			-- waiting_since is when a read first found translations of the
+			-- language still to be judged, and NULL while none wait.
+			CREATE TABLE IF NOT EXISTS ship_feed (
+				project_id         TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream             TEXT NOT NULL,
+				locale             TEXT NOT NULL,
+				state              TEXT NOT NULL,
+				terms_not_governed BOOLEAN NOT NULL DEFAULT FALSE,
+				waiting_since      TIMESTAMPTZ,
+				PRIMARY KEY (project_id, stream, locale)
+			);
+		`,
+	},
 }

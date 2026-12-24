@@ -369,5 +369,5 @@ func (b TranslateBinding) memoryProvider() corememory.Provider {
 	if b.Memory == nil {
 		return nil
 	}
-	return leverage.NewProvider(b.Memory)
+	return leverage.NewProvider(b.Memory).ForProject(b.ProjectID)
 }

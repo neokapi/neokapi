@@ -103,7 +103,7 @@ func TestPriorVersionOfReadsTheChain(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			prior := PriorVersionOf(ctx, tm, block, "en", "nb", tc.fingerprint)
+			prior := PriorVersionOf(ctx, tm, "", block, "en", "nb", tc.fingerprint)
 			require.NotNil(t, prior)
 			assert.Equal(t, "Save the file", prior.Source)
 			assert.Equal(t, "Lagre filen", prior.Target)
@@ -113,21 +113,53 @@ func TestPriorVersionOfReadsTheChain(t *testing.T) {
 	}
 }
 
+// The earlier version is the newest one in the language under review, whatever
+// another language approved after it.
+func TestPriorVersionOfIsInItsOwnLanguage(t *testing.T) {
+	at := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
+	answer := func(id, source string, hour int, langs ...model.LocaleID) memory.Entry {
+		e := chainAnswer(id, "settings.save", source, "", "fp-"+id, at.Add(time.Duration(hour)*time.Hour))
+		delete(e.Variants, "nb")
+		for _, l := range langs {
+			e.Variants[l] = []model.Run{model.TextR(string(l) + " for " + source)}
+		}
+		return e
+	}
+	block := &model.Block{ID: "b1", Key: "settings.save", Translatable: true}
+	block.SetSourceText("Save this file")
+	for name, entries := range map[string][]memory.Entry{
+		"an entry for each language": {answer("1", "Save file", 0, "fr"), answer("2", "Save the file", 1, "de")},
+		"an entry for each source":   {answer("1", "Save file", 0, "fr", "de"), answer("2", "Save the file", 1, "de")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tm := memory.NewInMemoryStore()
+			for _, e := range entries {
+				require.NoError(t, tm.Add(t.Context(), e))
+			}
+			french := PriorVersionOf(t.Context(), tm, "", block, "en", "fr", "fp-1")
+			assert.Equal(t, &PriorVersion{Source: "Save file", Target: "fr for Save file", ContextFingerprint: "fp-1", Governed: true}, french)
+			german := PriorVersionOf(t.Context(), tm, "", block, "en", "de", "fp-1")
+			assert.Equal(t, &PriorVersion{Source: "Save the file", Target: "de for Save the file", ContextFingerprint: "fp-2"}, german)
+			assert.Nil(t, PriorVersionOf(t.Context(), tm, "", block, "en", "nb", "fp-1"))
+		})
+	}
+}
+
 func TestPriorVersionOfWithoutAChain(t *testing.T) {
 	ctx := t.Context()
 	tm := memory.NewInMemoryStore()
 
 	t.Run("no reader answers nothing", func(t *testing.T) {
-		assert.Nil(t, PriorVersionOf(ctx, nil, &model.Block{ID: "b", Key: "x"}, "en", "nb", ""))
+		assert.Nil(t, PriorVersionOf(ctx, nil, "", &model.Block{ID: "b", Key: "x"}, "en", "nb", ""))
 	})
 
 	t.Run("a block with no chain identity asks nothing", func(t *testing.T) {
-		assert.Nil(t, PriorVersionOf(ctx, tm, &model.Block{ID: "b"}, "en", "nb", ""))
+		assert.Nil(t, PriorVersionOf(ctx, tm, "", &model.Block{ID: "b"}, "en", "nb", ""))
 	})
 
 	t.Run("a chain the corpus has never seen answers nothing", func(t *testing.T) {
 		block := &model.Block{ID: "b", Key: "never.written", Translatable: true}
-		assert.Nil(t, PriorVersionOf(ctx, tm, block, "en", "nb", ""))
+		assert.Nil(t, PriorVersionOf(ctx, tm, "", block, "en", "nb", ""))
 	})
 
 	t.Run("an answer missing one locale is withheld", func(t *testing.T) {
@@ -142,7 +174,7 @@ func TestPriorVersionOfWithoutAChain(t *testing.T) {
 			UpdatedAt: time.Now(),
 		}))
 		block := &model.Block{ID: "b", Key: "half.answer", Translatable: true}
-		assert.Nil(t, PriorVersionOf(ctx, tm, block, "en", "nb", ""))
+		assert.Nil(t, PriorVersionOf(ctx, tm, "", block, "en", "nb", ""))
 	})
 }
 

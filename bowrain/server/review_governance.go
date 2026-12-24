@@ -99,13 +99,21 @@ func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, s
 // policy or the authorship it judges by could not be read.
 var errGateUnread = errors.New("the review gate could not be opened")
 
-// gateErr answers 503 for a gate that could not be opened, and serverErr for
-// every other error.
+// errStreamUnread marks a gate that could not be opened because the row of the
+// stream it is for could not be read.
+var errStreamUnread = errors.New("the stream could not be read")
+
+// gateErr answers 503 for a gate that could not be opened, because what it
+// judges by could not be read, and serverErr for every other error.
 func gateErr(c *echo.Context, err error) error {
-	if errors.Is(err, errGateUnread) {
+	switch {
+	case errors.Is(err, errStreamUnread):
+		return streamUnavailable(c, err)
+	case errors.Is(err, errGateUnread), errors.Is(err, errRulesUnread):
 		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+	default:
+		return serverErr(c, err)
 	}
-	return serverErr(c, err)
 }
 
 // vet asks the gate about one block's target and renders a refusal the way the

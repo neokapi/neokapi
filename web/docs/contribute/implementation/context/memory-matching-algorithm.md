@@ -272,9 +272,11 @@ translations. Both the in-memory and the SQLite backends implement it:
 
 ```go
 type VersionQuery struct {
-    Unit  string // required
-    Point string // narrow to one point; empty = every point the block has sat at
-    Limit int    // newest first; zero = DefaultVersionLimit (10)
+    Unit    string // required
+    Point   string // narrow to one point; empty = every point the block has sat at
+    Project string // one project's answers, and those that name none; empty = every project's
+    Locale  model.LocaleID // the answers in one language; empty = every language's
+    Limit   int    // newest first; zero = DefaultVersionLimit (10)
 }
 
 type Version struct {
@@ -284,6 +286,18 @@ type Version struct {
 
 Versions(ctx, q VersionQuery, excludeID string) ([]Version, error)
 ```
+
+`Locale` is applied before `Limit`. The server writes an entry for each language
+pair, and kapi's absorber one for each source and point with every language it
+has there, so the newest entry of a unit can hold no text in the language asked
+for.
+
+An entry names the project that approved its pair first. Another project that
+approves the same pair shares the entry. `Project` answers for that project with
+the languages whose last verdict in the review history is its own approval of
+the same unit, dated by that approval, with the fingerprint its origin recorded
+and without the point, the note and the origins of the other project. An
+imported decision does not count.
 
 `Version.GovernedBy(fingerprint)` is true only when both fingerprints are
 non-empty and equal. `memory/leverage.PriorVersionFor` walks the chain with

@@ -152,7 +152,11 @@ func (s *Server) HandleGetReviewContainer(c *echo.Context) error {
 	if live := p.Ladder[0]; live.Reached && p.Container.Kind == passage.ContainerComponent {
 		out.Preview = &containerPreview{Kind: live.Host, URL: live.URL, SourceFile: live.File}
 	}
-	termCheck := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID).termCheckConfig(ctx, targetLoc)
+	gate, err := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID, []model.LocaleID{targetLoc})
+	if err != nil {
+		return gateErr(c, err)
+	}
+	termCheck := gate.termCheckConfig(targetLoc)
 	for _, pu := range p.Units {
 		row := src.rows[pu.ID]
 		u := containerUnitOf(row, pu, targetLoc)
