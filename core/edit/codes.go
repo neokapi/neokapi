@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/partjoin"
 )
 
 // WithCodesOf returns answer, the approved translation of original, with the
@@ -56,6 +57,62 @@ func WithCodesOf(source, original, answer []model.Run, target model.LocaleID) (r
 		recoded = recoded || !kept
 	}
 	return writeCodes(answer, write), recoded, true
+}
+
+// CodesOnly returns the codes of runs without its words, nil for a text that
+// has none. An entity is a value and no code, and is left out.
+func CodesOnly(runs []model.Run) []model.Run {
+	var out []model.Run
+	for _, r := range runs {
+		if _, _, is := codeOf(r); is {
+			out = append(out, model.CloneRuns([]model.Run{r})...)
+			continue
+		}
+		switch {
+		case r.Plural != nil:
+			forms := make(map[model.PluralForm][]model.Run, len(r.Plural.Forms))
+			for f, form := range r.Plural.Forms {
+				forms[f] = CodesOnly(form)
+			}
+			out = append(out, model.Run{Plural: &model.PluralRun{Pivot: r.Plural.Pivot, Forms: forms}})
+		case r.Select != nil:
+			cases := make(map[string][]model.Run, len(r.Select.Cases))
+			for c, form := range r.Select.Cases {
+				cases[c] = CodesOnly(form)
+			}
+			out = append(out, model.Run{Select: &model.SelectRun{Pivot: r.Select.Pivot, Cases: cases}})
+		}
+	}
+	return out
+}
+
+// CodesKey is what the codes of a text hold, as one value: where its links
+// lead, its images with their descriptions, its variables. Two texts with the
+// same words are one text where their keys agree, whatever bytes their own
+// files write for a link. Formatting holds nothing. The key is empty for a
+// text whose codes hold nothing, and for one without codes.
+func CodesKey(runs []model.Run) string {
+	codes, ok := codesIn(runs)
+	if !ok {
+		return string(model.CanonicalRunsJSON(CodesOnly(runs)))
+	}
+	var parts []string
+	for _, id := range slices.Sorted(maps.Keys(codes.by)) {
+		c := codes.by[id]
+		_, held := c.address()
+		if held == "" {
+			if strings.HasPrefix(c.typ(), "fmt:") {
+				continue
+			}
+			held = c.data()
+		}
+		words := c.words()
+		parts = append(parts, id, held, words[0], words[1])
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return partjoin.NUL(parts...)
 }
 
 // inlineCodes are the codes of a text by kind and id, and the variables its

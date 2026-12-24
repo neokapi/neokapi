@@ -150,7 +150,14 @@ from the translation: where the text holds the same codes as the source the
 approval was for, an address or a description the translation changed on purpose
 stays as approved. An address is carried over only when every format can write it
 as it is. When a code holds something else than at the approval, the
-fill is a changed text, and the approval does not count for it.
+fill is a changed text, and the approval does not count for it. A sentence
+repeated with other links is reviewed once for each of them.
+
+An entry pairs each source with a translation that has the same links, except
+one a person changed for the language. A project's memory holds one entry for a
+source text at a point, with the links of one of the texts that say it. The
+server's memory holds one entry for each pair a person approved, and two pairs
+with the same words and other links are two entries.
 
 Three guards apply to every fill. A target whose inline codes do not balance
 against the source is recorded as a candidate and is not written. A target
