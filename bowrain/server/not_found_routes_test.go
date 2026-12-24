@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 )
 
@@ -22,6 +23,9 @@ func TestRoutes_AMissingResourceIsNotFound(t *testing.T) {
 	ctx := t.Context()
 	require.NoError(t, srv.ContentStore.CreateProject(ctx, &platstore.Project{
 		ID: "nf-proj", Name: "Not found", WorkspaceID: "test-ws", DefaultSourceLanguage: "en",
+	}))
+	require.NoError(t, srv.AuthStore.CreateRoleTemplate(ctx, &platauth.RoleTemplate{
+		ID: "nf-role", WorkspaceID: "test-ws", Name: "readers", Permissions: platauth.PermViewContent,
 	}))
 
 	for _, tc := range []struct {
@@ -51,7 +55,7 @@ func TestRoutes_AMissingResourceIsNotFound(t *testing.T) {
 		{http.MethodPost, "/api/v1/test/nf-proj/streams/s-missing/lock", "", "stream not found"},
 		{http.MethodPost, "/api/v1/test/nf-proj/streams/s-missing/unlock", "", "stream not found"},
 		{http.MethodDelete, "/api/v1/test/nf-proj/tags/t-missing", "", "tag not found"},
-		{http.MethodPut, "/api/v1/test/nf-proj/members/u-missing", `{"role":"viewer"}`, "project member not found"},
+		{http.MethodPut, "/api/v1/test/nf-proj/members/u-missing", `{"role_id":"nf-role"}`, "project member not found"},
 		{http.MethodDelete, "/api/v1/test/nf-proj/members/u-missing", "", "project member not found"},
 		// Workspace records that do not exist.
 		{http.MethodDelete, "/api/v1/test/groups/g-missing", "", "group not found"},
