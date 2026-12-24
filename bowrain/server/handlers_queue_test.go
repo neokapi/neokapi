@@ -1,0 +1,535 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/knowledge"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	"github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms/termtypes"
+)
+
+// reviewQueueWorkspace is a workspace with an entry of every kind the review
+// queue holds: project alpha with translations into French and German, two
+// source proposals, the questions of the parity ledger, a proposed term and a
+// term with a proposed translation, project beta with translations into French,
+// three changes, and a word rule from corrections.
+type reviewQueueWorkspace struct {
+	*policyWorkspace
+	alpha, beta string
+	changes     map[string]*knowledge.ChangeSet
+}
+
+func newReviewQueueWorkspace(t *testing.T) *reviewQueueWorkspace {
+	t.Helper()
+	pw := newPolicyWorkspace(t)
+	w := &reviewQueueWorkspace{policyWorkspace: pw, changes: map[string]*knowledge.ChangeSet{}}
+	ctx := t.Context()
+	pg, ok := pw.srv.ContentStore.(*bstore.PostgresStore)
+	require.True(t, ok)
+	voices, err := voice.NewPostgresVoiceStore(pg.DB())
+	require.NoError(t, err)
+	know, err := knowledge.NewPostgresKnowledgeStore(pg.DB())
+	require.NoError(t, err)
+	pw.srv.VoiceStore, pw.srv.KnowledgeStore = voices, know
+	pw.srv.SourceProposalStore = bstore.NewSourceProposalStore(pg.SQLDB())
+
+	w.alpha = seedDecideParityIn(t, pw.srv.ContentStore, pw.wsID, func(pid string) workspace.Remote {
+		return &routeRemote{h: pw.srv.GetEcho(), base: "/api/v1/policy/" + pid + "/context/objects", bearer: pw.byRole[platauth.RoleOwner]}
+	})
+	proj, err := pw.srv.ContentStore.GetProject(ctx, w.alpha)
+	require.NoError(t, err)
+	proj.Name, proj.TargetLanguages = "Alpha", []model.LocaleID{"fr", "de"}
+	require.NoError(t, pw.srv.ContentStore.UpdateProject(ctx, proj))
+	both := pendingFrBlock("one", "Press {save} to keep your work.", "Un")
+	both.SetTargetText("de", "Eins")
+	both.SetEditionStatus(model.Variant("de"), model.Status(model.TargetStatusDraft))
+	require.NoError(t, pw.srv.ContentStore.StoreBlocksForItem(ctx, w.alpha, "main", "zz-review.md", []*model.Block{both, pendingFrBlock("two", "Two", "Deux")}))
+
+	beta := &platstore.Project{Name: "Beta", WorkspaceID: pw.wsID, DefaultSourceLanguage: "en", TargetLanguages: []model.LocaleID{"fr"}}
+	require.NoError(t, pw.srv.ContentStore.CreateProject(ctx, beta))
+	w.beta = beta.ID
+	require.NoError(t, pw.srv.ContentStore.StoreBlocksForItem(ctx, w.beta, "main", "b.md", []*model.Block{pendingFrBlock("three", "Three", "Trois")}))
+
+	for _, kind := range []bstore.SourceProposalKind{bstore.SourceProposalTextFix, bstore.SourceProposalApprove} {
+		require.NoError(t, pw.srv.SourceProposalStore.Create(ctx, &bstore.ProposedSourceChange{
+			WorkspaceID: pw.wsID, ProjectID: w.alpha, Kind: kind, ItemName: "zz-review.md", BlockID: "b-" + string(kind),
+			Unit: "unit-" + string(kind), OriginalSource: "Colour", ProposedSource: "Color",
+		}))
+	}
+
+	for name, by := range map[string]string{"by owner": pw.ownerID, "by member": "user-member", "pushed from beta": "user-member"} {
+		cs := &knowledge.ChangeSet{WorkspaceID: pw.wsID, Name: name, CreatedBy: by}
+		if name == "pushed from beta" {
+			cs.ProposeFromPush(w.beta, "")
+		}
+		require.NoError(t, know.CreateChangeSet(ctx, cs))
+		require.NoError(t, know.SetChangeSetStatus(ctx, pw.wsID, cs.ID, knowledge.ChangeSetInReview))
+		w.changes[name] = cs
+	}
+
+	scoped := voices.InWorkspace(pw.wsID)
+	vp := &coreprofile.VoiceProfile{Scope: pw.wsID, Name: "Docs", CreatedBy: pw.ownerID}
+	require.NoError(t, scoped.CreateProfile(ctx, vp))
+	for range queueMinCorrections {
+		require.NoError(t, scoped.StoreCorrection(ctx, &coreprofile.Correction{
+			ProfileID: vp.ID, BlockID: "b1", Dimension: coreprofile.DimensionVocabulary,
+			OriginalText: "utilise", CorrectedText: "use", CorrectedBy: pw.ownerID,
+		}))
+	}
+
+	tb, err := pw.srv.wsStores.getTerms(ctx, "policy")
+	require.NoError(t, err)
+	limited := map[string]string{platstore.ProjectsProperty: w.alpha}
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
+		ID: "c-new", Properties: limited, Definition: "Where work starts.",
+		Terms: []termtypes.Term{{Text: "workbench", Locale: "en", Status: model.TermProposed}},
+	}))
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
+		ID: "c-kept", Properties: map[string]string{termcandidate.PropTranslationPrefix + "fr": "tableau de bord", termcandidate.PropTranslationPrefix + "de": "Übersicht"},
+		Terms: []termtypes.Term{{Text: "dashboard", Locale: "en", Status: model.TermPreferred}},
+	}))
+	return w
+}
+
+// role adds a workspace member holding one role template on a project.
+func (w *reviewQueueWorkspace) role(t *testing.T, user, project, template string, languages ...string) string {
+	t.Helper()
+	addInboxUser(t, w.srv, w.wsID, user, platauth.RoleMember)
+	grantProjectRole(t, w.srv, w.wsID, project, user, template, languages)
+	tok, err := platauth.GenerateToken(&platauth.User{ID: user, Email: user + "@rc.test"}, "test-secret", 3600e9)
+	require.NoError(t, err)
+	return tok
+}
+
+func (w *reviewQueueWorkspace) read(t *testing.T, bearer, query string) queueResponse {
+	t.Helper()
+	rec := w.do(t, http.MethodGet, "/api/v1/policy/review/queue"+query, bearer, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var out queueResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+	return out
+}
+
+func (w *reviewQueueWorkspace) owner() string { return w.byRole[platauth.RoleOwner] }
+
+// waiting is the count of each kind the caller may decide.
+func waiting(q queueResponse) map[string]int {
+	out := map[string]int{}
+	if q.Counts != nil {
+		for _, k := range q.Counts.Kinds {
+			out[k.Kind] = k.Waiting
+		}
+	}
+	return out
+}
+
+func languagesWaiting(q queueResponse) map[string]int {
+	out := map[string]int{}
+	for _, l := range q.Counts.Languages {
+		out[l.Locale] = l.Waiting
+	}
+	return out
+}
+
+func ofKind(q queueResponse, kind string) []queueEntry {
+	return slices.DeleteFunc(slices.Clone(q.Entries), func(e queueEntry) bool { return e.Kind != kind })
+}
+
+// An owner reads every kind in one list, in the order the queue gives them,
+// and each entry names the place it is about.
+func TestReviewQueue_ListsEveryKindWithItsPlace(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	q := w.read(t, w.owner(), "?limit=200")
+	assert.Empty(t, q.Next)
+
+	var kinds []string
+	for _, e := range q.Entries {
+		kinds = append(kinds, e.Kind)
+		assert.NotEmpty(t, e.ID)
+		assert.NotEmpty(t, e.Line, "%s %s", e.Kind, e.ID)
+	}
+	assert.Equal(t, queueKinds, slices.Compact(slices.Clone(kinds)))
+
+	// The questions are the ones the Decide view asks.
+	var view struct {
+		Decisions []json.RawMessage `json:"decisions"`
+	}
+	rec := w.do(t, http.MethodGet, "/api/v1/policy/"+w.alpha+"/rules/main/decide", w.owner(), "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &view))
+	require.NotEmpty(t, view.Decisions)
+	assert.Equal(t, map[string]int{
+		// The owner's own change is listed and waits for somebody else.
+		queueChange: 2, queueSuggestion: len(view.Decisions) + 4, queueSource: 2, queueTranslation: 4,
+	}, waiting(q))
+	assert.Equal(t, map[string]int{"fr": 3, "de": 1}, languagesWaiting(q))
+
+	own := map[string]bool{}
+	for _, e := range ofKind(q, queueChange) {
+		own[e.Line] = e.Own
+	}
+	assert.Equal(t, map[string]bool{
+		"by owner": true, "by member": false, "pushed from beta": false,
+		// The change that puts the terms the owner pushed in force.
+		"Terms that wait for review": true,
+	}, own)
+
+	// A term of the whole workspace is listed once, under the first project.
+	terms := map[string]queueEntry{}
+	for _, e := range ofKind(q, queueSuggestion) {
+		if e.Term != nil {
+			assert.Equal(t, w.alpha, e.Project)
+			terms[e.Line] = e
+		}
+	}
+	require.Len(t, terms, 3)
+	assert.Equal(t, contextop.ItemRef{Kind: contextop.ItemConcept, ID: "c-new"}, terms[`Add "workbench" to the terms`].Term.Item)
+	french := terms[`Translate "dashboard" as "tableau de bord"`]
+	assert.Equal(t, "fr", french.Locale)
+	assert.Equal(t, termProposalItem("c-kept", "fr"), french.Term.Item)
+
+	// A question names the document it was recorded in.
+	var seen []string
+	for _, e := range ofKind(q, queueSuggestion) {
+		if e.Place != nil {
+			seen = append(seen, e.Place.Doc)
+		}
+	}
+	assert.ElementsMatch(t, []string{"docs/a.md", "docs/b.md", "help/c.md"}, seen)
+
+	translations := ofKind(q, queueTranslation)
+	require.Len(t, translations, 4)
+	at := slices.IndexFunc(translations, func(e queueEntry) bool { return e.Line == "Press {save} to keep your work." })
+	require.GreaterOrEqual(t, at, 0, "a placeholder stays in the line")
+	first := translations[at]
+	assert.Equal(t, w.alpha, first.Project)
+	assert.Equal(t, "Alpha", first.ProjectName)
+	stored, err := w.srv.ContentStore.GetBlock(t.Context(), w.alpha, "main", first.BlockID)
+	require.NoError(t, err)
+	require.NotNil(t, first.Place)
+	assert.Equal(t, "zz-review.md", first.Place.Doc)
+	assert.Equal(t, change.BlockKey(stored.Block), first.Place.Block, "the place is the address a passage is read by")
+	assert.Equal(t, model.Variant(model.LocaleID(first.Locale)), first.Place.Edition)
+
+	for _, e := range ofKind(q, queueSource) {
+		require.NotNil(t, e.Place)
+		assert.Equal(t, "zz-review.md", e.Place.Doc)
+		assert.Contains(t, e.Place.Block, "unit-")
+	}
+}
+
+// A suggestion records the path a person knows a file by. Its place is the
+// stored document of that path, and a path the stream has no document for
+// gives no place.
+func TestReviewQueue_FindsTheDocumentOfAPath(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	ctx := t.Context()
+	require.NoError(t, w.srv.ContentStore.StoreItem(ctx, w.beta, "main", &platstore.Item{
+		Name: "src/App.tsx.json", Properties: map[string]string{platstore.ItemPropSourcePath: "src/App.tsx"},
+	}))
+	documentAt := w.srv.documentsByPath(&queueProject{Project: &platstore.Project{ID: w.beta}, stream: "main"})
+	for path, want := range map[string]string{"src/App.tsx": "src/App.tsx.json", "b.md": "b.md", "gone.md": ""} {
+		doc, err := documentAt(ctx, path)
+		require.NoError(t, err)
+		assert.Equal(t, want, doc, path)
+	}
+}
+
+// A caller sees and counts only what they may decide.
+func TestReviewQueue_CountsNothingTheCallerMayNotDecide(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+
+	t.Run("a reviewer of one language in one project", func(t *testing.T) {
+		q := w.read(t, w.role(t, "fr-reviewer", w.alpha, "reviewer", "fr"), "?limit=200")
+		assert.Equal(t, map[string]int{queueTranslation: 2}, waiting(q))
+		assert.Equal(t, map[string]int{"fr": 2}, languagesWaiting(q))
+		for _, e := range q.Entries {
+			assert.Equal(t, w.alpha, e.Project)
+			assert.Equal(t, "fr", e.Locale)
+		}
+		require.Len(t, q.Entries, 2)
+	})
+	t.Run("the language they may not review, asked for", func(t *testing.T) {
+		tok := w.role(t, "de-reviewer", w.alpha, "reviewer", "de")
+		q := w.read(t, tok, "?locale=fr")
+		assert.Empty(t, q.Entries)
+		assert.Empty(t, waiting(q))
+	})
+	t.Run("a reviewer of the source language", func(t *testing.T) {
+		q := w.read(t, w.role(t, "en-reviewer", w.alpha, "reviewer", "en"), "?limit=200")
+		assert.Equal(t, map[string]int{queueSource: 1}, waiting(q), "the approval, and not the correction of the wording")
+		require.Len(t, q.Entries, 1)
+		assert.Contains(t, q.Entries[0].Place.Block, string(bstore.SourceProposalApprove))
+	})
+	t.Run("a member with no role on a project", func(t *testing.T) {
+		q := w.read(t, w.otherMember, "?limit=200")
+		assert.Empty(t, q.Entries)
+		assert.Empty(t, waiting(q))
+	})
+	t.Run("a project they may not view, asked for", func(t *testing.T) {
+		tok := w.role(t, "beta-reviewer", w.beta, "reviewer")
+		q := w.read(t, tok, "?limit=200")
+		assert.Equal(t, map[string]int{queueSource: 0, queueTranslation: 1}, waiting(q))
+		assert.Equal(t, http.StatusNotFound, w.do(t, http.MethodGet, "/api/v1/policy/review/queue?project=none", tok, "").Code)
+	})
+	t.Run("someone outside the workspace", func(t *testing.T) {
+		rec := w.do(t, http.MethodGet, "/api/v1/policy/review/queue", w.outsider, "")
+		assert.GreaterOrEqual(t, rec.Code, 400)
+		assert.NotContains(t, rec.Body.String(), "counts")
+	})
+	t.Run("a manager of terms who reaches one language", func(t *testing.T) {
+		q := w.read(t, w.role(t, "fr-admin", w.alpha, "project-admin", "fr"), "?kind=suggestion&limit=200")
+		var proposed []string
+		for _, e := range q.Entries {
+			assert.Nil(t, e.Correction, "a rule of the workspace's voice profile")
+			if e.Term != nil {
+				proposed = append(proposed, e.ID+" "+e.Locale)
+			}
+		}
+		assert.Equal(t, []string{"c-kept/fr fr", "c-new "}, proposed)
+	})
+	t.Run("a token narrowed to reading", func(t *testing.T) {
+		q := w.read(t, w.mintToken(t, "reader", `["read"]`), "?limit=200")
+		assert.Empty(t, q.Entries)
+		assert.Empty(t, waiting(q))
+	})
+	t.Run("a token bound to one project", func(t *testing.T) {
+		q := w.read(t, w.mintToken(t, "bound", `["project:`+w.alpha+`:*"]`), "?limit=200")
+		for _, e := range q.Entries {
+			assert.Equal(t, w.alpha, e.Project, "%s %s", e.Kind, e.ID)
+			assert.Nil(t, e.Correction, "a rule of the workspace's voice profile")
+		}
+		assert.Empty(t, ofKind(q, queueChange), "a change belongs to the workspace")
+		assert.NotContains(t, waiting(q), queueChange)
+		assert.Equal(t, 3, waiting(q)[queueTranslation])
+		assert.Equal(t, 2, waiting(q)[queueSource])
+	})
+}
+
+// A store that cannot list the waiting translations is an error. A queue that
+// leaves a kind out must not read as one with nothing in it.
+func TestReviewQueue_RefusesAStoreThatListsNoTranslations(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	require.Equal(t, 4, waiting(w.read(t, w.owner(), "?limit=0"))[queueTranslation])
+	w.srv.ContentStore = struct{ platstore.ContentStore }{w.srv.ContentStore}
+	rec := w.do(t, http.MethodGet, "/api/v1/policy/review/queue?limit=0", w.owner(), "")
+	assert.Equal(t, http.StatusInternalServerError, rec.Code, rec.Body.String())
+}
+
+// A cursor whose key is not one of its section's is the caller's mistake,
+// whichever kind the section holds.
+func TestReviewQueue_RefusesACursorItCannotRead(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	cursorFor := func(kind, project string, key ...string) string {
+		sec := queueSection{kind: kind}
+		if project != "" {
+			proj, err := w.srv.ContentStore.GetProject(t.Context(), project)
+			require.NoError(t, err)
+			sec.project = &queueProject{Project: proj}
+		}
+		return encodeQueueCursor(queueCursor{Section: sec.place(), Key: key})
+	}
+	for name, cursor := range map[string]string{
+		"no cursor at all":                          "x",
+		"a change with no time":                     cursorFor(queueChange, "", "yesterday", "id"),
+		"a change with one part":                    cursorFor(queueChange, "", sortTime(time.Now())),
+		"a correction with no time":                 cursorFor(queueSuggestion, "", "yesterday", "id"),
+		"a suggestion of no rank":                   cursorFor(queueSuggestion, w.alpha, "9", "id"),
+		"a term without its language":               cursorFor(queueSuggestion, w.alpha, "2", "0000000001", "c-new"),
+		"a source proposal with no time":            cursorFor(queueSource, w.alpha, "yesterday", "id"),
+		"a source proposal with three parts":        cursorFor(queueSource, w.alpha, time.Now().Format(time.RFC3339Nano), "id", "more"),
+		"a translation of two parts":                cursorFor(queueTranslation, w.alpha, "zz-review.md", "1"),
+		"a translation whose position is no number": cursorFor(queueTranslation, w.alpha, "zz-review.md", "first", "one", "fr"),
+		"a key with no parts":                       cursorFor(queueTranslation, w.alpha),
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := w.do(t, http.MethodGet, "/api/v1/policy/review/queue?cursor="+url.QueryEscape(cursor), w.owner(), "")
+			assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), errQueueCursor.Error())
+		})
+	}
+}
+
+// The pages hold every entry once and in the order of the whole list, and only
+// the first carries the counts.
+func TestReviewQueue_PagesAcrossTheKinds(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	ids := func(q queueResponse) []string {
+		var out []string
+		for _, e := range q.Entries {
+			out = append(out, e.Kind+" "+e.Project+" "+e.ID)
+		}
+		return out
+	}
+	want := ids(w.read(t, w.owner(), "?limit=200"))
+	require.Greater(t, len(want), 9)
+	for _, size := range []string{"1", "2", "3", "7"} {
+		var got []string
+		cursor := ""
+		for page := 0; ; page++ {
+			require.Less(t, page, len(want)+2, "the pages end")
+			q := w.read(t, w.owner(), "?limit="+size+"&cursor="+url.QueryEscape(cursor))
+			assert.Equal(t, page == 0, q.Counts != nil)
+			got = append(got, ids(q)...)
+			if cursor = q.Next; cursor == "" {
+				break
+			}
+		}
+		assert.Equal(t, want, got, "pages of %s", size)
+	}
+	assert.Equal(t, http.StatusBadRequest, w.do(t, http.MethodGet, "/api/v1/policy/review/queue?cursor=x", w.owner(), "").Code)
+}
+
+// A word rule from corrections that is proposed for the terms store is listed
+// there and nowhere else.
+func TestReviewQueue_ListsAProposedRuleOnce(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	rules := func() (corrections, terms []queueEntry) {
+		for _, e := range ofKind(w.read(t, w.owner(), "?kind=suggestion&limit=200"), queueSuggestion) {
+			switch {
+			case e.Correction != nil:
+				corrections = append(corrections, e)
+			case e.Term != nil && e.Term.Avoid != "":
+				terms = append(terms, e)
+			}
+		}
+		return corrections, terms
+	}
+	corrections, terms := rules()
+	require.Len(t, corrections, 1)
+	require.Empty(t, terms)
+	c := corrections[0].Correction
+	assert.Equal(t, `Use "use" instead of "utilise"`, corrections[0].Line)
+
+	tb, err := w.srv.wsStores.getTerms(t.Context(), "policy")
+	require.NoError(t, err)
+	_, err = termcandidate.FileRule(t.Context(), tb, w.beta, "en", c.ProfileID,
+		coreprofile.SuggestedRule{Term: c.Term, Replacement: c.Replacement, CorrectionCount: c.Corrections}, nil, nil, time.Now().UTC())
+	require.NoError(t, err)
+	corrections, terms = rules()
+	assert.Empty(t, corrections)
+	require.Len(t, terms, 1)
+	assert.Equal(t, w.beta, terms[0].Project)
+	assert.Equal(t, `Use "use" instead of "utilise"`, terms[0].Line)
+	assert.Equal(t, "utilise", terms[0].Term.Avoid)
+}
+
+// The filters narrow the list. The kinds keep their counts, so a filter that
+// is switched off still says what it holds.
+func TestReviewQueue_Filters(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	whole := waiting(w.read(t, w.owner(), "?limit=0"))
+
+	q := w.read(t, w.owner(), "?kind=translation&limit=200")
+	assert.Len(t, q.Entries, 4)
+	assert.Equal(t, whole, waiting(q))
+
+	q = w.read(t, w.owner(), "?kind=translation&locale=de")
+	require.Len(t, q.Entries, 1)
+	assert.Equal(t, "de", q.Entries[0].Locale)
+	assert.Equal(t, 1, waiting(q)[queueTranslation])
+
+	q = w.read(t, w.owner(), "?limit=0")
+	assert.Empty(t, q.Entries, "a limit of 0 asks for the counts alone")
+	assert.Empty(t, q.Next)
+
+	q = w.read(t, w.owner(), "?project="+w.alpha+"&limit=200")
+	for _, e := range q.Entries {
+		assert.Contains(t, []string{"", w.alpha}, e.Project)
+		assert.NotEqual(t, "pushed from beta", e.Line, "a change another project pushed")
+	}
+	assert.Equal(t, 1, waiting(q)[queueChange])
+
+	assert.Empty(t, w.read(t, w.owner(), "?assigned=me").Entries)
+	question := ofKind(w.read(t, w.owner(), "?kind=suggestion&project="+w.alpha), queueSuggestion)
+	at := slices.IndexFunc(question, func(e queueEntry) bool { return e.Correction == nil && e.Term == nil })
+	require.GreaterOrEqual(t, at, 0)
+	body, err := json.Marshal(ruleAssignRequest{ID: question[at].ID, UserID: &w.ownerID})
+	require.NoError(t, err)
+	rec := w.do(t, http.MethodPost, "/api/v1/policy/"+w.alpha+"/rules/main/assign", w.owner(), string(body))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	mine := w.read(t, w.owner(), "?assigned=me")
+	require.Len(t, mine.Entries, 1)
+	assert.Equal(t, question[at].ID, mine.Entries[0].ID)
+	require.NotNil(t, mine.Entries[0].Assignee)
+	assert.True(t, mine.Entries[0].Assignee.Me)
+	assert.Equal(t, map[string]int{queueSuggestion: 1}, waiting(mine))
+
+	for _, bad := range []string{"?kind=finding", "?assigned=ada", "?limit=x"} {
+		assert.Equal(t, http.StatusBadRequest, w.do(t, http.MethodGet, "/api/v1/policy/review/queue"+bad, w.owner(), "").Code, bad)
+	}
+}
+
+// Without a language asked for, the queue follows the languages the member
+// chose for the project.
+func TestReviewQueue_FollowsTheChosenLanguages(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	follow, ok := platstore.FollowedLanguages(w.srv.ContentStore)
+	require.True(t, ok)
+	require.NoError(t, follow.PutFollowedLanguages(t.Context(), w.ownerID, w.alpha, []string{"de"}))
+	assert.Equal(t, map[string]int{"de": 1, "fr": 1}, languagesWaiting(w.read(t, w.owner(), "")), "French waits in beta")
+	assert.Equal(t, map[string]int{"fr": 3}, languagesWaiting(w.read(t, w.owner(), "?locale=fr")))
+}
+
+// A keep that waits for approval is listed once, as the change that carries
+// it: for the members who may approve it, and as their own for the member who
+// sent it. The suggestion it keeps is not listed beside it.
+func TestReviewQueue_AKeepThatWaitsIsListedAsItsChange(t *testing.T) {
+	env, f, _ := changeSetEnv(t)
+	queueOf := func(p principalKind) queueResponse {
+		t.Helper()
+		status, raw := env.send(t, p, f, http.MethodGet, "/api/v1/test/review/queue", nil)
+		require.Equal(t, http.StatusOK, status, string(raw))
+		var q queueResponse
+		require.NoError(t, json.Unmarshal(raw, &q))
+		return q
+	}
+	before := queueOf(pAdmin)
+	require.Empty(t, before.Entries)
+
+	open := env.pushRuleSuggestion(t, f, f.A, f.KeyA)
+	rules, change := proposeKeeps(t, env, f, "mx-rule-queue", "mx-rule-queue-two")
+
+	for _, tc := range []struct {
+		reader  principalKind
+		own     bool
+		changes int
+	}{{pAdmin, false, 1}, {pManager, true, 0}} {
+		q := queueOf(tc.reader)
+		changes := ofKind(q, queueChange)
+		require.Len(t, changes, 1)
+		assert.Equal(t, change, changes[0].ID)
+		assert.Equal(t, tc.own, changes[0].Own)
+		assert.Equal(t, tc.changes, waiting(q)[queueChange])
+		suggestions := ofKind(q, queueSuggestion)
+		require.Len(t, suggestions, 1, "the kept rules %v wait in the change", rules)
+		assert.Equal(t, open, suggestions[0].ID, "a suggestion nobody kept is still asked about")
+		assert.Equal(t, 1, waiting(q)[queueSuggestion])
+	}
+
+	for _, id := range rules {
+		card := deckCardWhere(t, deckAs(t, env, f, pAdmin), func(c contextDeckCard) bool { return c.Item.ID == id })
+		status, body := keepAs(t, env, f, pAdmin, card)
+		require.Equal(t, http.StatusOK, status, body)
+	}
+	after := queueOf(pAdmin)
+	assert.Empty(t, ofKind(after, queueChange), "nothing the change carried waits any more")
+	assert.Len(t, ofKind(after, queueSuggestion), 1)
+}

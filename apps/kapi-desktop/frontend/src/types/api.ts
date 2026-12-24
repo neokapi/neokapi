@@ -35,6 +35,7 @@ export type {
   ReaderRefusal,
   ReaderRule,
   RuleAnswer,
+  RuleConsequence,
   RuleDecideResult,
   RuleDecision,
   RuleOption,
@@ -915,7 +916,7 @@ export interface ShareView {
 }
 
 /** A part of a connected project the Share page's preview reads from Bowrain. */
-export type VenuePreviewPart = "overview" | "reader" | "decide" | "kept";
+export type VenuePreviewPart = "overview" | "reader" | "decide" | "kept" | "passage";
 
 /** Why the server, or this Mac, read nothing for the preview. */
 export interface PreviewRefusal {
@@ -933,6 +934,8 @@ export interface VenuePreviewAnswer {
   reader?: ReaderFile;
   decide?: RulesDecideView;
   kept?: KeptRule[];
+  /** What the Passage binding answers, as its JSON. */
+  passage?: string;
   refusal?: PreviewRefusal;
 }
 

@@ -137,6 +137,8 @@ function watchRefusals(
     readerFile: (path) => watchReader(port.readerFile(path)),
     decideView: () => watch(port.decideView()),
     keptRules: port.keptRules ? () => watch(port.keptRules!()) : undefined,
+    // A place that cannot be read says so itself, in its question.
+    passage: port.passage.bind(port),
     actorName: port.actorName?.bind(port),
   };
 }

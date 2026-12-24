@@ -1,7 +1,7 @@
 // The shapes the Overview, the Reader and Decide render. The desktop backend and
 // the Bowrain server each produce them; the views read nothing else.
 
-import type { Anchor, Run } from "@neokapi/contract-types";
+import type { Anchor, PassageAddress, Run } from "@neokapi/contract-types";
 
 // --- The Reader (matches backend ReaderFileDTO, backend/reader.go) ---
 
@@ -29,6 +29,8 @@ export interface ReaderFile {
 /** One block of the file. */
 export interface ReaderBlock {
   id: string;
+  /** The key an address names the block by, where it is not the id. */
+  key?: string;
   runs: Run[];
   findings: ReaderFinding[];
 }
@@ -195,6 +197,20 @@ export interface MapSuggestionRow {
   files: number;
 }
 
+/** What a check reports once a rule is kept (ReportedDTO). */
+export interface RuleReported {
+  /** Every block that writes a wording the rule avoids. */
+  blocks: number;
+  /** The first of them in reading order, each at the first such wording. */
+  places: PassageAddress[];
+}
+
+/** What keeping a form the person typed does (RuleConsequenceDTO). */
+export interface RuleConsequence {
+  consequence: string;
+  reported?: RuleReported;
+}
+
 /** One answer to a Decide question (RuleOptionDTO): a form of a name, or one side of a disagreement. */
 export interface RuleOption {
   /** One wording of a name. */
@@ -206,8 +222,9 @@ export interface RuleOption {
   /** Where the project's source writes it. */
   blocks: number;
   files: number;
-  /** What keeping this option does. */
+  /** What keeping this option does, and where a check then reports it. */
   consequence: string;
+  reported?: RuleReported;
   /** Who suggested the side, for a disagreement. */
   recorded_by?: ContextActor;
   /** The members whose keep of the side waits for approval. */
@@ -234,10 +251,18 @@ export interface RuleDecision {
   chosen: number;
   /** The question takes a form the person types (Other…). */
   other: boolean;
-  /** What keeping it does, for a question with no options. */
+  /** What keeping it does and where a check then reports it, for a question with no options. */
   consequence?: string;
+  reported?: RuleReported;
   /** The sentence the suggestion was seen in, and its file. */
   seen?: ContextEvidence;
+  /** The sentence's place in the project's source as it is now. */
+  seen_at?: PassageAddress;
+  /**
+   * Why there is no such place: the project has no such document, the document
+   * does not hold the text, or it holds it more than once.
+   */
+  seen_lost?: "document" | "text" | "several";
   /** Where a kept rule holds. */
   applies: string;
   recorded_by: ContextActor;

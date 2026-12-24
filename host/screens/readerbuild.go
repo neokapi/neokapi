@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/host/screens/screentypes"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
@@ -144,7 +145,11 @@ func PlaceFindings(blocks []*model.Block, findings []CheckedFinding) ReaderPlace
 	index := make(map[string]int, len(blocks))
 	for _, b := range blocks {
 		index[b.ID] = len(out.Blocks)
-		out.Blocks = append(out.Blocks, screentypes.ReaderBlockDTO{ID: b.ID, Runs: b.SourceRuns(), Findings: []screentypes.ReaderFindingDTO{}})
+		dto := screentypes.ReaderBlockDTO{ID: b.ID, Runs: b.SourceRuns(), Findings: []screentypes.ReaderFindingDTO{}}
+		if key := change.BlockKey(b); key != b.ID {
+			dto.Key = key
+		}
+		out.Blocks = append(out.Blocks, dto)
 	}
 	seen := map[string]int{}
 	for _, cf := range findings {

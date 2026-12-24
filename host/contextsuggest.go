@@ -16,6 +16,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -359,9 +360,10 @@ type suggestCorpus struct {
 
 // suggestBlock is one source block: the file it sits in, its text with each
 // inline code standing as one ObjectReplacement rune, and its plain text for
-// a quote.
+// a quote. key is the key a change set and a passage address it by.
 type suggestBlock struct {
 	file  string
+	key   string
 	text  string
 	plain string
 }
@@ -410,7 +412,7 @@ func (s *contextOpsSession) suggestCorpus(ctx context.Context) (suggestCorpus, e
 			if strings.TrimSpace(text) == "" {
 				continue
 			}
-			c.blocks = append(c.blocks, suggestBlock{file: rel, text: text, plain: b.SourceText()})
+			c.blocks = append(c.blocks, suggestBlock{file: rel, key: change.BlockKey(b), text: text, plain: b.SourceText()})
 		}
 	}
 	sort.Strings(c.files)
@@ -785,7 +787,7 @@ func spellingFinding(c suggestCorpus, key string, forms map[string]*variantCount
 	// other files that write an avoided form follow, since they are where the
 	// rule would report, and then the files that write the form to use.
 	sample := c.blocks[list[1].v.sample]
-	evidence := []optypes.Evidence{{Path: sample.file, Quote: quoteAround(sample.plain, list[1].written)}}
+	evidence := []optypes.Evidence{{Path: sample.file, Unit: sample.key, Quote: quoteAround(sample.plain, list[1].written)}}
 	named := map[string]bool{sample.file: true}
 	order := append(slices.Clone(list[1:]), list[0])
 	for _, r := range order {
@@ -957,9 +959,9 @@ func packFindings(c suggestCorpus) ([]suggestFinding, error) {
 }
 
 // fileEvidence names the files a finding was seen in, the sample block's file
-// first and quoted.
+// first, with the block and its quote.
 func fileEvidence(files []string, sample suggestBlock, form string) []optypes.Evidence {
-	out := []optypes.Evidence{{Path: sample.file, Quote: quoteAround(sample.plain, form)}}
+	out := []optypes.Evidence{{Path: sample.file, Unit: sample.key, Quote: quoteAround(sample.plain, form)}}
 	for _, f := range files {
 		if f == sample.file || len(out) == maxSuggestEvidence {
 			continue

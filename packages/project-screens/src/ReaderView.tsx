@@ -48,6 +48,7 @@ export interface ReaderViewProps extends ScreenNavigation {
   proposed?: ReaderProposal[];
   /** Open a filed proposal. Absent, its id is drawn with no link. */
   onOpenProposal?: (id: string) => void;
+  /** The block to open at, by its id or by the key an address names it by. */
   focusBlockID?: string;
   /** A fix is being applied. */
   busy?: boolean;
@@ -108,17 +109,20 @@ export function ReaderView({
 
   // The page scrolls to the block it opened at once, when that block is first
   // drawn. A fix reads the file again, and the reader stays where they are.
+  const focusedID = reader.blocks.find(
+    (b) => b.id === focusBlockID || (b.key && b.key === focusBlockID),
+  )?.id;
   const blocksRef = useRef<HTMLDivElement>(null);
   const scrolledTo = useRef<string | null>(null);
   useEffect(() => {
-    if (!focusBlockID || scrolledTo.current === focusBlockID) return;
+    if (!focusBlockID || !focusedID || scrolledTo.current === focusBlockID) return;
     const el = blocksRef.current?.querySelector<HTMLElement>(
-      `[data-block-id="${CSS.escape(focusBlockID)}"]`,
+      `[data-block-id="${CSS.escape(focusedID)}"]`,
     );
     if (!el) return;
     scrolledTo.current = focusBlockID;
     el.scrollIntoView?.({ block: "center" });
-  }, [focusBlockID, reader]);
+  }, [focusBlockID, focusedID, reader]);
 
   return (
     <PageContainer width="wide">
@@ -186,7 +190,7 @@ export function ReaderView({
                 <BlockView
                   key={block.id}
                   block={block}
-                  focused={block.id === focusBlockID}
+                  focused={block.id === focusedID}
                   refusals={refusals}
                   filed={filed}
                   busy={busy}

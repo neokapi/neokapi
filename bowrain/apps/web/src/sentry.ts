@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react";
-import { ApiError } from "@neokapi/ui";
+import { changeTexts, pathsOnly } from "@neokapi/ui/analytics/address.ts";
+import { ApiError } from "@neokapi/ui/errors/ApiError.ts";
 import posthog from "posthog-js";
 
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN as string | undefined;
@@ -30,37 +31,25 @@ function posthogSessionTags(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
 }
 
 /**
- * What a report may say of an address or an element: the path of the address,
- * and the element without its labels. A request for the blocks that hold some
- * words has them in its query, a sign-in comes back with a code there, a claim
- * or an invitation has its secret in the path, and a label quotes what its
+ * What a report may say of an address or an element: the path of the address
+ * (`pathsOnly`), and the element without its labels, as a label quotes what its
  * button acts on.
  */
 function unquoted(text: string): string {
-  return text
-    .replace(/\[(aria-label|title|alt|name)=".*?"\](?=$|\[| > )/gs, "[$1]")
-    .replace(/^((?:https?:\/)?\/[^\s?#]*)[?#].*$/s, "$1")
-    .replace(/(\/[^\s?#]*)[?#]\S*/g, "$1")
-    .replace(/(\/(?:claim|join)\/)[^\s/]+/g, "$1*");
+  return pathsOnly(text.replace(/\[(aria-label|title|alt|name)=".*?"\](?=$|\[| > )/gs, "[$1]"));
 }
 
 /** The attributes that hold an address's query or fragment alone. */
 const AFTER_THE_PATH = /^(url|http)\.(query|fragment)$/;
 
-/** A report with every text in it unquoted, wherever the SDK put the text. */
-function unquotedReport<T>(value: T): T {
-  if (typeof value === "string") return unquoted(value) as T;
-  if (Array.isArray(value)) return value.map(unquotedReport) as T;
-  if (!value || Object.getPrototypeOf(value) !== Object.prototype) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([name]) => !AFTER_THE_PATH.test(name))
-      // The SDK's own objects, which it never sends.
-      .map(([name, held]) => [
-        name,
-        name === "sdkProcessingMetadata" ? held : unquotedReport(held),
-      ]),
-  ) as T;
+/** A report with every text in it unquoted. */
+function unquotedReport<T>(report: T): T {
+  return changeTexts(
+    report,
+    (text, name) => (AFTER_THE_PATH.test(name) ? undefined : unquoted(text)),
+    // The SDK's own objects, which it never sends.
+    ["sdkProcessingMetadata"],
+  );
 }
 
 /**

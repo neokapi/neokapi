@@ -37,7 +37,7 @@ a file itself.
 | --- | --- | --- |
 | Overview | What needs attention in this project? | Counts, files, suggestions and next steps |
 | Reader | Why did this file get this verdict? | Ordered blocks, findings, applicable rules and refused fixes |
-| Decide | What should become a rule? | Questions, evidence and the available answers |
+| Decide | What should become a rule? | Questions, the places each answer would affect, evidence and the available answers |
 | Kept rules | Which decisions are in force? | Rules and the actors who kept them |
 
 The Go types in `host/screens/screentypes` describe the answers. The
@@ -59,8 +59,16 @@ the current file and a callback for a fix.
 
 A host can also implement `ProjectScreensPort`. The screen then reads the
 data and passes it to the view. A port supplies the Overview, Reader
-and Decide reads. The kept rules read and the actions are optional.
-A host can offer a read-only preview by supplying only reads.
+and Decide reads. It also reads a [passage](passages.md), so that a screen
+can show an item in its document. The kept rules read and the actions are
+optional. A host can offer a read-only preview by supplying only reads.
+
+A Decide answer carries addresses and no text around them: the first blocks
+a check would report for each option, beside the number of all of them, and
+the place the suggestion was seen in. The screen reads the passage of one
+address at a time. A place that cannot be given has a reason instead: the
+project has no such file, the file no longer says it, or the file says it
+more than once.
 
 <SwimlaneDiagram
   actors={[
@@ -90,7 +98,7 @@ A host can offer a read-only preview by supplying only reads.
   Both can include refused fixes. A failed request is an error. The view
   must not report a successful edit in any of these other cases.
 - `ScreenTarget` names a destination such as the Reader at a particular
-  block. `ScreenNavigation` maps that destination to a route or tab.
+  block. A block is named by its id or by the key an address gives it. `ScreenNavigation` maps that destination to a route or tab.
   A host with limited navigation declares which targets it can open.
 - When the host changes the project behind a screen, a late answer for
   the previous project must not replace the new project's data.

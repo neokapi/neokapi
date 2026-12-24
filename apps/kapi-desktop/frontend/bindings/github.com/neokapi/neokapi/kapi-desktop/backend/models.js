@@ -11395,6 +11395,14 @@ export class VenuePreviewAnswer {
         }
         if (/** @type {any} */(false)) {
             /**
+             * Passage is what the Passage binding answers, as its JSON.
+             * @member
+             * @type {string | undefined}
+             */
+            this["passage"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * @member
              * @type {PreviewRefusal | null | undefined}
              */
@@ -11414,7 +11422,7 @@ export class VenuePreviewAnswer {
         const $$createField1_0 = $$createType178;
         const $$createField2_0 = $$createType180;
         const $$createField3_0 = $$createType182;
-        const $$createField4_0 = $$createType184;
+        const $$createField5_0 = $$createType184;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("overview" in $$parsedSource) {
             $$parsedSource["overview"] = $$createField0_0($$parsedSource["overview"]);
@@ -11429,7 +11437,7 @@ export class VenuePreviewAnswer {
             $$parsedSource["kept"] = $$createField3_0($$parsedSource["kept"]);
         }
         if ("refusal" in $$parsedSource) {
-            $$parsedSource["refusal"] = $$createField4_0($$parsedSource["refusal"]);
+            $$parsedSource["refusal"] = $$createField5_0($$parsedSource["refusal"]);
         }
         return new VenuePreviewAnswer(/** @type {Partial<VenuePreviewAnswer>} */($$parsedSource));
     }

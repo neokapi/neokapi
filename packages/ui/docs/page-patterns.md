@@ -196,3 +196,6 @@ a caption under a section.
   nothing. A fill marks the words that led there. A line under words marks
   something recorded, in a pattern for each kind. A mark that asks the reader
   for something has an icon too.
+- **`PassagePlaces`** (`@neokapi/ui-primitives/passage`) shows several places one
+  at a time, under a heading that says what they have in common. Use it where a
+  person decides something that affects text in more than one place.

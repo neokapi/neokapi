@@ -22,6 +22,25 @@ leaves another refresh due. A missing snapshot or changed inputs force a
 count on the request. Branches count on the request. The server adds the
 caller's followed languages and eligible decisions separately.
 
+## List what waits {#queue}
+
+`server/handlers_queue.go` answers `GET /api/v1/:ws/review/queue`. It resolves
+the caller on each project, builds one section for each kind they may decide
+there, and reads the sections in order until the page is full.
+
+- Translations come from `PendingReviewPager` in `core/store`: a count by
+  language, and a page after the key of the last entry. A page loads the blocks
+  it lists and no others.
+- Proposals about the source are counted and paged the same way.
+- Changes, questions about the context log, proposed terms and the rules that
+  corrections suggest are read whole, filtered, and then paged in memory.
+
+A rule that corrections suggest and that is already proposed for the terms
+store appears once, as the proposed term. A suggestion that a member kept, and
+whose answer waits in an open change, appears once too, as the change. A test in
+`server/handlers_queue_test.go` checks that no role sees or counts an entry it
+may not decide.
+
 ## Decide a term {#terms}
 
 `GET /context/deck` returns the cards. `POST /context/deck/decide`
