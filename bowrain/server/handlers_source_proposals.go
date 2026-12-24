@@ -388,7 +388,9 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 		return false, &blockChangedError{current: sb}
 	}
 	text := p.ProposedSource
-	if err := s.writeSource(c, proj, stream, "source-proposal:"+p.ID, sb, change.Content{Text: &text}); err != nil {
+	if err := s.writeSource(c, sourceWrite{
+		proj: proj, stream: stream, note: "source-proposal:" + p.ID, block: sb, content: change.Content{Text: &text},
+	}); err != nil {
 		return false, err
 	}
 

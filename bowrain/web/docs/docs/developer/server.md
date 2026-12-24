@@ -132,10 +132,12 @@ You need permission to edit the source to answer it:
 POST /api/v1/:ws/:id/conflicts/:conflict/decide  # Settle a conflict
 ```
 
-Send `{"answer": "server", "shown": "…"}` to keep the server's text. The answer
-`pushed` takes the file's text, and `text` stores the one you send in `runs`.
-`shown` is the conflict's `revision`. If one of the texts changed after you read
-it, the route answers `409` with the conflict as it reads now.
+Send `{"answer": "server", "shown": "…"}` to keep the server's text. Your file
+keeps its own until you pull. The answer `pushed` takes the file's text, and
+`text` stores the one you send in `runs`. `shown` is the conflict's `revision`.
+If one of the texts changed after you read it, the route answers `409` with the
+conflict as it reads now. You can answer in a collection that `kapi.yaml`
+declares, where you can't otherwise edit the source text.
 
 ### Content changes {#content-changes}
 

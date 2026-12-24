@@ -371,10 +371,26 @@ The history of edits must therefore outlive the first push after that.
 
 **A conflict.** A block has at most one open conflict. It names the two texts,
 who pushed the file's, and when. A person who may edit the source text answers
-it by keeping the server's text, taking the file's, or writing a third. The
-answer is an ordinary edit with its author in the block's history. It also moves
-the base to the text the file holds, so a push that repeats that text does not
-ask again. An open conflict changes without an answer in two ways:
+it by keeping the server's text, taking the file's, or writing a third. For a
+block the file no longer has, the answer keeps the block or removes it. An
+answer moves the base to the text the file holds, so a push that repeats that
+text does not ask again.
+
+An answer that changes the block is an edit with its author, under the rules of
+an edit. A restricted or published block keeps its own. Two rules differ,
+because an answer settles what a push brought:
+
+- It is taken in a collection whose source is edited in the repository, where
+  the server refuses any other edit of it.
+- The file's text lands with its findings, as the push would have landed it. A
+  text the person writes is held to the checks.
+
+The edit and the answer are one transaction. An answer holds for the two texts
+the person read: if either changed, it is refused and nothing is written. The
+server's text reaches the file with a pull, and the file keeps its own until
+then.
+
+An open conflict changes without an answer in two ways:
 
 - A later push that carries another text updates it.
 - A push whose file holds the server's text, or the base again, ends it.

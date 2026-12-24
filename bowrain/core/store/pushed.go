@@ -121,17 +121,33 @@ const (
 // ConflictAnswer settles one open conflict.
 type ConflictAnswer struct {
 	ID string
-	// Answer is AnswerServer, AnswerPushed or AnswerText. The two that change
-	// the source of a ConflictSource are written as an edit of the block
-	// first; the settled conflict records them.
+	// Answer is AnswerServer, AnswerPushed or AnswerText. One that changes the
+	// block's source goes with the block write that changes it
+	// (WithConflictAnswer).
 	Answer string
 	// By is the member who answered.
 	By string
 	// ServerRevision and PushedRevision are the versions the member was
-	// shown. The answer is refused with ErrConflictMoved when the file's is
-	// another one now, and for an answer that writes no source first, when
-	// the stream's is.
+	// shown. The answer is refused with ErrConflictMoved when either is
+	// another one now.
 	ServerRevision, PushedRevision string
+}
+
+type conflictAnswerKey struct{}
+
+// WithConflictAnswer returns ctx for the block write that carries out a. The
+// write settles the conflict in its own transaction: BeginBlockWrite returns
+// ErrConflictEnded or ErrConflictMoved when the answer does not hold, and a
+// write that is discarded leaves the conflict open.
+func WithConflictAnswer(ctx context.Context, a ConflictAnswer) context.Context {
+	return context.WithValue(ctx, conflictAnswerKey{}, a)
+}
+
+// ConflictAnswerOf returns the answer WithConflictAnswer set, and whether it
+// set one.
+func ConflictAnswerOf(ctx context.Context) (ConflictAnswer, bool) {
+	a, ok := ctx.Value(conflictAnswerKey{}).(ConflictAnswer)
+	return a, ok
 }
 
 var (
@@ -157,7 +173,8 @@ type ConflictStore interface {
 	// AnswerConflict settles a conflict in one transaction: it records the
 	// answer and who gave it, and takes the file's version as the base, so a
 	// push that repeats the version does not ask again. AnswerPushed to a
-	// ConflictRemoved removes the block.
+	// ConflictRemoved removes the block. It writes no source: an answer that
+	// changes one goes with the block write (WithConflictAnswer).
 	AnswerConflict(ctx context.Context, projectID string, a ConflictAnswer) error
 }
 

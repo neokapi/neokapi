@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"time"
@@ -30,6 +31,10 @@ const (
 )
 
 // queueConflictTexts is what an entry of the kind conflict asks about.
+//
+// The answer server changes nothing in the file. It keeps its text until a pull
+// brings it the server's, and the person who gives the answer should read so
+// beside it: "Your file keeps its text until you pull."
 type queueConflictTexts struct {
 	// Field is source, for two texts of the block, or removed, for a block
 	// its file no longer has.
@@ -133,11 +138,16 @@ type ConflictMovedResponse struct {
 }
 
 // HandleDecideConflict answers an open conflict. The file's text, and a text
-// the member writes, are stored as the member's own edit of the source, with
-// every rule an edit in the editor has. Whatever the answer, the file's
-// version is on record as answered, so a push that repeats it does not ask
-// again. A file that still holds another text than the server takes the
-// server's with the next pull.
+// the member writes, are stored as the member's own edit of the source, and a
+// block is removed for whoever may edit its source. A restricted or a published
+// block is held to its own rules. The answer is taken where the source is
+// synced from a repository too, because it settles what a push brought from
+// there. The file's text lands with its findings, as the push would have landed
+// it, and a text the member writes is held to the checks.
+//
+// Whatever the answer, the file's version is on record as answered, so a push
+// that repeats it does not ask again. An answer sent twice counts once: the
+// second finds the conflict settled.
 //
 // POST /:ws/:id/conflicts/:conflict/decide
 func (s *Server) HandleDecideConflict(c *echo.Context) error {
@@ -180,56 +190,72 @@ func (s *Server) HandleDecideConflict(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "a block its file no longer has is kept (server) or removed (pushed)"})
 	}
 
-	wrote := conflict.Field == platstore.ConflictSource && req.Answer != platstore.AnswerServer
-	if wrote {
-		runs := conflict.PushedSource
-		if req.Answer == platstore.AnswerText {
-			runs = codesFrom(req.Runs, conflict.ServerSource, conflict.PushedSource)
-		}
-		err := s.writeConflictAnswer(c, proj, conflict, runs)
-		if _, moved := asBlockChanged(err); moved {
-			return s.answerConflictMoved(c, store, proj, conflict.ID)
-		}
-		if err != nil {
-			return answerSourceRefused(c, err)
-		}
-	}
-
 	userID, _ := c.Get("user_id").(string)
-	err = store.AnswerConflict(s.boundStreamWait(ctx), proj.ID, platstore.ConflictAnswer{
+	answer := platstore.ConflictAnswer{
 		ID: conflict.ID, Answer: req.Answer, By: userID,
 		ServerRevision: conflict.ServerRevision, PushedRevision: conflict.PushedRevision,
-	})
+	}
+	source, gate := conflict.PushedSource, change.GateReport
+	if req.Answer == platstore.AnswerText {
+		source, gate = codesFrom(req.Runs, conflict.ServerSource, conflict.PushedSource), change.GateEnforce
+	}
+	// A text that is the server's already leaves nothing to write.
+	writes := conflict.Field == platstore.ConflictSource && req.Answer != platstore.AnswerServer &&
+		model.RunsRevision(model.Variant(proj.DefaultSourceLanguage), source) != conflict.ServerRevision
+	removes := conflict.Field == platstore.ConflictRemoved && req.Answer == platstore.AnswerPushed
 	switch {
-	case errors.Is(err, platstore.ErrConflictEnded) && wrote:
-		// A push that brought the text just written ended it first.
-	case errors.Is(err, platstore.ErrConflictEnded), errors.Is(err, platstore.ErrConflictMoved):
+	case writes:
+		err = s.writeConflictAnswer(c, proj, conflict, answer, source, gate)
+	case removes:
+		err = s.removeConflictBlock(c, store, proj, conflict, answer)
+	default:
+		err = store.AnswerConflict(s.boundStreamWait(ctx), proj.ID, answer)
+	}
+	if _, changed := asBlockChanged(err); changed || errors.Is(err, platstore.ErrConflictEnded) || errors.Is(err, platstore.ErrConflictMoved) {
 		return s.answerConflictMoved(c, store, proj, conflict.ID)
-	case err != nil:
-		return serverErr(c, err)
+	}
+	if err != nil {
+		return answerSourceRefused(c, err)
 	}
 
 	started := false
 	switch {
-	case wrote:
+	case writes:
 		started = s.startSourceRun(ctx, proj.ID, conflict.Stream, conflict.ItemName)
-	case conflict.Field == platstore.ConflictRemoved && req.Answer == platstore.AnswerPushed:
+	case removes:
 		s.conflictRemovedBlock(c, proj, conflict)
 	}
 	return c.JSON(http.StatusOK, map[string]any{"ok": true, "run_started": started})
 }
 
-// writeConflictAnswer stores runs as the source of the conflict's block, if
-// the block still holds the text the member read.
-func (s *Server) writeConflictAnswer(c *echo.Context, proj *platstore.Project, conflict *platstore.OpenConflict, runs []model.Run) error {
+// writeConflictAnswer stores source on the conflict's block as the member's
+// edit, and settles the conflict in the same write.
+func (s *Server) writeConflictAnswer(c *echo.Context, proj *platstore.Project, conflict *platstore.OpenConflict, answer platstore.ConflictAnswer, source []model.Run, gate change.Gate) error {
 	sb, err := s.ContentStore.GetBlock(c.Request().Context(), proj.ID, conflict.Stream, conflict.BlockID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return platstore.ErrConflictEnded
+	}
 	if err != nil {
 		return err
 	}
 	if sb.SourceRevision != conflict.ServerRevision {
-		return &blockChangedError{current: sb}
+		return platstore.ErrConflictMoved
 	}
-	return s.writeSource(c, proj, conflict.Stream, "conflict:"+conflict.ID, sb, change.Content{Runs: runs})
+	return s.writeSource(c, sourceWrite{
+		proj: proj, stream: conflict.Stream, note: "conflict:" + conflict.ID, block: sb,
+		content: change.Content{Runs: source}, gate: gate, answers: &answer,
+	})
+}
+
+// removeConflictBlock removes the conflict's block, if the member may.
+func (s *Server) removeConflictBlock(c *echo.Context, store platstore.ConflictStore, proj *platstore.Project, conflict *platstore.OpenConflict, answer platstore.ConflictAnswer) error {
+	ctx := c.Request().Context()
+	sc := s.newStreamChange(ctx, c, proj, conflict.Stream, proj.WorkspaceID, c.Param("ws"), requestSender(c))
+	sc.policy.settlesPush = true
+	if refused := sc.policy.permitRemoval(conflict.ItemName, conflict.BlockID); refused != nil {
+		return refused
+	}
+	return store.AnswerConflict(s.boundStreamWait(ctx), proj.ID, answer)
 }
 
 // answerConflictMoved answers with the conflict as it reads now, or says it is

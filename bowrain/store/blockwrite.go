@@ -78,6 +78,12 @@ func (s *PostgresStore) BeginBlockWrite(ctx context.Context, projectID, stream s
 	if err != nil {
 		return nil, err
 	}
+	if answer, ok := platstore.ConflictAnswerOf(ctx); ok {
+		if err := answerConflictTx(ctx, tx, projectID, stream, answer); err != nil {
+			_ = tx.Rollback()
+			return nil, err
+		}
+	}
 	w := &pgBlockWrite{s: s, tx: tx, projectID: projectID, stream: stream, held: map[string]heldRow{}}
 	w.ctx, w.lapses = s.collectLapses(ctx)
 	return w, nil

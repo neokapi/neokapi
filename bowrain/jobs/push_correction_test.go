@@ -372,20 +372,31 @@ func TestTheReportNamesTheBlocksKey(t *testing.T) {
 }
 
 // answer settles the one open conflict as the decide route does: a text that
-// is not the server's is written as an edit first.
+// is not the server's is written in the write that settles it.
 func (c *checkout) answer(answer, text string) {
 	c.t.Helper()
+	ctx := c.t.Context()
 	conflicts := c.deps.ContentStore.(store.ConflictStore)
-	open, err := conflicts.ListOpenConflicts(c.t.Context(), c.pid, c.stream, nil, 10)
+	open, err := conflicts.ListOpenConflicts(ctx, c.pid, c.stream, nil, 10)
 	require.NoError(c.t, err)
 	require.Len(c.t, open, 1)
-	if answer != store.AnswerServer {
-		c.correct(model.RunsText(open[0].ServerSource), text)
-	}
-	require.NoError(c.t, conflicts.AnswerConflict(c.t.Context(), c.pid, store.ConflictAnswer{
+	settled := store.ConflictAnswer{
 		ID: open[0].ID, Answer: answer, By: "maria",
 		ServerRevision: open[0].ServerRevision, PushedRevision: open[0].PushedRevision,
-	}))
+	}
+	if answer == store.AnswerServer {
+		require.NoError(c.t, conflicts.AnswerConflict(ctx, c.pid, settled))
+		return
+	}
+	w, err := c.deps.ContentStore.(store.BlockWriteStore).BeginBlockWrite(store.WithConflictAnswer(ctx, settled), c.pid, c.stream)
+	require.NoError(c.t, err)
+	defer func() { _ = w.Rollback() }()
+	held, err := w.Hold(ctx, open[0].ItemName, []string{open[0].Unit})
+	require.NoError(c.t, err)
+	require.Len(c.t, held, 1)
+	held[0].Block.SetSourceText(text)
+	require.NoError(c.t, w.Store(ctx, held))
+	require.NoError(c.t, w.Commit())
 }
 
 // Once a person answered, a push that repeats the file's text changes nothing

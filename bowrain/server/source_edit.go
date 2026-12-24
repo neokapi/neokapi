@@ -15,10 +15,25 @@ import (
 	"github.com/neokapi/neokapi/core/venue"
 )
 
+// sourceWrite is a new source for one block.
+type sourceWrite struct {
+	proj   *platstore.Project
+	stream string
+	// note says what the write answers, on its record.
+	note    string
+	block   *venue.StoredBlock
+	content change.Content
+	// gate says what a finding the text introduces does (change.Set.Gate).
+	gate change.Gate
+	// answers is the conflict the write settles, nil for an edit that answers
+	// none.
+	answers *platstore.ConflictAnswer
+}
+
 // writeSource writes a block's source as the request's member, through the
-// stream's change service. The edit is guarded by the revision of sb, held to
-// what the member may do and to the checks in force where the item sits, and
-// recorded as theirs. A block that changed since sb was read is a
+// stream's change service. The edit is guarded by the revision the block was
+// read at, held to what the member may do and to the checks in force where the
+// item sits, and recorded as theirs. A block that changed since is a
 // blockChangedError, and any other refusal a change.Error.
 //
 // The translations stay where they are. The write moves the block's source
@@ -28,16 +43,17 @@ import (
 // reads that and drafts the unit again (startSourceRun), with the previous
 // translation in place for a reviewer to compare. A translation the ledger has
 // no record of is not drafted again.
-func (s *Server) writeSource(c *echo.Context, proj *platstore.Project, stream, note string, sb *venue.StoredBlock, content change.Content) error {
-	ctx := c.Request().Context()
-	sb.Block.SourceLocale = proj.DefaultSourceLanguage
-	set := change.Set{Note: note, Ops: []change.Op{{
+func (s *Server) writeSource(c *echo.Context, w sourceWrite) error {
+	ctx, sb := c.Request().Context(), w.block
+	sb.Block.SourceLocale = w.proj.DefaultSourceLanguage
+	set := change.Set{Note: w.note, Gate: w.gate, Ops: []change.Op{{
 		Kind: change.KindSetContent, At: change.Ref{Doc: sb.ItemName, Block: sb.Block.ID},
-		IfMatch: model.EditionRevision(sb.Block, model.EditionKey{}), Body: &change.SetContent{Content: content},
+		IfMatch: model.EditionRevision(sb.Block, model.EditionKey{}), Body: &change.SetContent{Content: w.content},
 	}}}
 	wsID, _ := c.Get("workspace_id").(string)
 	sender := requestSender(c)
-	sc := s.newStreamChange(ctx, c, proj, stream, wsID, c.Param("ws"), sender)
+	sc := s.newStreamChange(ctx, c, w.proj, w.stream, wsID, c.Param("ws"), sender)
+	sc.home.Answers, sc.policy.settlesPush = w.answers, w.answers != nil
 	res, err := sc.apply(ctx, set, change.Actor{Kind: change.ActorPerson, Name: sender.userID})
 	if err != nil {
 		return err
@@ -53,7 +69,7 @@ func (s *Server) writeSource(c *echo.Context, proj *platstore.Project, stream, n
 		return &change.Error{Code: change.CodeInvalid, Message: "the source change was refused"}
 	}
 	if refusal.Code == change.CodeStale {
-		if current, err := s.ContentStore.GetBlock(ctx, proj.ID, stream, sb.Block.ID); err == nil && current != nil {
+		if current, err := s.ContentStore.GetBlock(ctx, w.proj.ID, w.stream, sb.Block.ID); err == nil && current != nil {
 			return &blockChangedError{current: current}
 		}
 	}

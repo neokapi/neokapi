@@ -65,6 +65,10 @@ type Home struct {
 	// beyond its content (BlockMeta): nil permits the write, an error leaves
 	// the block out (CommitDrafts).
 	PermitMeta func(doc, block string, m BlockMeta) *change.Error
+	// Answers, when set, is the conflict the change set settles. Its write
+	// lands with the answer or not at all, and one whose answer does not hold
+	// fails with the store's reason (store.WithConflictAnswer).
+	Answers *store.ConflictAnswer
 
 	// mu guards w, the write of the change set whose rows are held.
 	mu sync.Mutex
@@ -94,6 +98,9 @@ func (h *Home) write(ctx context.Context, ws store.BlockWriteStore) (*streamWrit
 	defer h.mu.Unlock()
 	if h.w != nil && !h.w.done {
 		return h.w, nil
+	}
+	if h.Answers != nil {
+		ctx = store.WithConflictAnswer(ctx, *h.Answers)
 	}
 	bw, err := ws.BeginBlockWrite(ctx, h.ProjectID, h.stream())
 	if errors.Is(err, store.ErrStreamBusy) {

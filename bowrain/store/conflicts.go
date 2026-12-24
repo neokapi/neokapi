@@ -107,13 +107,24 @@ func (s *PostgresStore) AnswerConflict(ctx context.Context, projectID string, a 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := answerConflictTx(ctx, tx, projectID, stream, a); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit the answer to conflict %s: %w", a.ID, err)
+	}
+	return nil
+}
 
+// answerConflictTx settles a conflict of the stream on a transaction that
+// holds the stream's write lock and has not written the block yet.
+func answerConflictTx(ctx context.Context, tx Runner, projectID, stream string, a platstore.ConflictAnswer) error {
 	var block, field, status, pushed, content, stored string
-	err = tx.QueryRowContext(ctx,
+	err := tx.QueryRowContext(ctx,
 		`SELECT c.block_id, c.field, c.status, c.pushed_revision, c.pushed_content_hash, b.source_revision
 		 FROM block_conflicts c
 		 JOIN blocks b ON b.project_id = c.project_id AND b.stream = c.stream AND b.id = c.block_id
-		 WHERE c.project_id = $1 AND c.id = $2 FOR UPDATE`, projectID, a.ID).
+		 WHERE c.project_id = $1 AND c.id = $2 AND c.stream = $3 FOR UPDATE`, projectID, a.ID, stream).
 		Scan(&block, &field, &status, &pushed, &content, &stored)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && status != "open" {
 		return platstore.ErrConflictEnded
@@ -121,9 +132,7 @@ func (s *PostgresStore) AnswerConflict(ctx context.Context, projectID string, a 
 	if err != nil {
 		return fmt.Errorf("read conflict %s: %w", a.ID, err)
 	}
-	// An answer that wrote a source moved the stream's own text just now.
-	wrote := field == platstore.ConflictSource && a.Answer != platstore.AnswerServer
-	if pushed != a.PushedRevision || !wrote && stored != a.ServerRevision {
+	if pushed != a.PushedRevision || stored != a.ServerRevision {
 		return platstore.ErrConflictMoved
 	}
 
@@ -143,11 +152,5 @@ func (s *PostgresStore) AnswerConflict(ctx context.Context, projectID string, a 
 	case a.Answer == platstore.AnswerPushed:
 		err = deleteBlocksTx(ctx, tx, projectID, stream, []string{block})
 	}
-	if err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit the answer to conflict %s: %w", a.ID, err)
-	}
-	return nil
+	return err
 }

@@ -1,0 +1,299 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/terms/termtypes"
+)
+
+// sourceEditor gives the workspace's members the permission to edit the source
+// and no other beside reading, and returns the token of one.
+func (p *conflictProject) sourceEditor() string {
+	p.t.Helper()
+	require.NoError(p.t, p.srv.AuthStore.SetWorkspaceRoleOverride(p.t.Context(), p.wsID, platauth.RoleMember,
+		platauth.PermViewContent|platauth.PermEditSource))
+	return p.byRole[platauth.RoleMember]
+}
+
+// edits counts the changes of a block's source in the stream's change log.
+func (p *conflictProject) edits(blockID string) int {
+	p.t.Helper()
+	cs, ok := p.srv.ContentStore.(interface{ DB() *storage.PgDB })
+	require.True(p.t, ok)
+	var n int
+	require.NoError(p.t, cs.DB().QueryRowContext(p.t.Context(),
+		`SELECT COUNT(*) FROM change_log WHERE project_id = $1 AND block_id = $2 AND change_type = 'source_modified'`,
+		p.pid, blockID).Scan(&n))
+	return n
+}
+
+// An answer is held to the rules an edit of the source is: a published block
+// takes a project manager, a restricted one its owner or a reviewer. That holds
+// for the removal of a block as for a new text, and a refusal leaves the
+// conflict open.
+func TestDecideConflict_HoldsAnAnswerToTheBlocksAccess(t *testing.T) {
+	for name, pushed := range map[string][]model.Run{"removed": nil, "source": textRuns("Hi")} {
+		for _, access := range []string{bstore.BlockAccessPublished, bstore.BlockAccessRestricted} {
+			t.Run(name+" "+access, func(t *testing.T) {
+				p := newConflictProject(t)
+				editor := p.sourceEditor()
+				id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("Hello there"), pushed, "user-member")
+				block := p.held()[0].ID
+				as, ok := platstore.Capability[platstore.BlockAccessStore](p.srv.ContentStore)
+				require.True(t, ok)
+				require.NoError(t, as.SetBlockAccess(t.Context(), p.pid, "main", block, access, ""))
+				req := DecideConflictRequest{Answer: platstore.AnswerPushed, Shown: p.queue()[0].Conflict.Revision}
+
+				code, body := p.decide(editor, id, req)
+				require.Equal(t, http.StatusForbidden, code, string(body))
+				assert.Equal(t, textRuns("Hello there"), p.source(block))
+				require.Len(t, p.queue(), 1)
+				assert.Equal(t, id, p.held()[0].Conflict)
+
+				require.NoError(t, as.SetBlockAccess(t.Context(), p.pid, "main", block, bstore.BlockAccessOpen, ""))
+				code, body = p.decide(editor, id, req)
+				require.Equal(t, http.StatusOK, code, string(body))
+				assert.Empty(t, p.queue())
+			})
+		}
+	}
+}
+
+// A source that a recipe's collection holds is edited in the repository, and a
+// conflict comes from exactly such a push. Every answer to it is taken.
+func TestDecideConflict_AnswersWhereTheRepositoryHoldsTheSource(t *testing.T) {
+	for name, tt := range map[string]struct {
+		pushed []model.Run
+		req    DecideConflictRequest
+	}{
+		"server":  {textRuns("Hi"), DecideConflictRequest{Answer: platstore.AnswerServer}},
+		"pushed":  {textRuns("Hi"), DecideConflictRequest{Answer: platstore.AnswerPushed}},
+		"text":    {textRuns("Hi"), DecideConflictRequest{Answer: platstore.AnswerText, Runs: textRuns("Hey there")}},
+		"removal": {nil, DecideConflictRequest{Answer: platstore.AnswerPushed}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newConflictProject(t)
+			docs := seedOwnedCollection(t, p.srv, p.pid, "docs", venue.ContextOwnerRecipe)
+			require.NoError(t, p.srv.ContentStore.StoreItem(t.Context(), p.pid, "main",
+				&platstore.Item{Name: conflictDoc, Format: "markdown", ItemType: "file", CollectionID: docs.ID}))
+			id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("Hello there"), tt.pushed, "user-member")
+
+			edit, err := json.Marshal(change.Set{Ops: []change.Op{{
+				Kind: change.KindSetContent, At: change.Ref{Doc: conflictDoc, Block: "intro"},
+				IfMatch: sourceRevisionOf(textRuns("Hello there")), Body: &change.SetContent{Runs: textRuns("Hey")},
+			}}})
+			require.NoError(t, err)
+			rec := p.do(t, http.MethodPost, "/api/v1/policy/projects/"+p.pid+"/streams/main/changes", p.byRole[platauth.RoleOwner], string(edit))
+			require.Equal(t, http.StatusForbidden, rec.Code, "an edit of the source is refused here: %s", rec.Body.String())
+
+			tt.req.Shown = p.queue()[0].Conflict.Revision
+			code, body := p.decide(p.sourceEditor(), id, tt.req)
+			require.Equal(t, http.StatusOK, code, string(body))
+			assert.Empty(t, p.queue())
+		})
+	}
+}
+
+// The file's text lands with its findings, as a push of it does. A text the
+// member writes is held to the checks, and a refusal leaves the conflict open.
+func TestDecideConflict_HoldsAWrittenTextToTheChecks(t *testing.T) {
+	p := newConflictProject(t)
+	voices, err := voice.NewPostgresVoiceStore(p.srv.ContentStore.(*bstore.PostgresStore).DB())
+	require.NoError(t, err)
+	p.srv.VoiceStore = voices
+	house := &coreprofile.VoiceProfile{Name: "House", Scope: p.wsID}
+	require.NoError(t, voices.CreateProfile(t.Context(), house))
+	proj, err := p.srv.ContentStore.GetProject(t.Context(), p.pid)
+	require.NoError(t, err)
+	proj.Properties = map[string]string{coreprofile.PropertyProfileID: house.ID}
+	require.NoError(t, p.srv.ContentStore.UpdateProject(t.Context(), proj))
+	words, err := p.srv.wsStores.getTerms(t.Context(), p.slug)
+	require.NoError(t, err)
+	require.NoError(t, words.AddConcept(t.Context(), termtypes.Concept{ID: "c-affordable", Terms: []termtypes.Term{
+		{Text: "affordable", Locale: "en", Status: model.TermPreferred}, {Text: "cheap", Locale: "en", Status: model.TermForbidden},
+	}}))
+	id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("The affordable plan"), textRuns("The cheap plan"), "user-member")
+	block, shown := p.held()[0].ID, p.queue()[0].Conflict.Revision
+
+	code, body := p.decide(p.byRole[platauth.RoleOwner], id, DecideConflictRequest{
+		Answer: platstore.AnswerText, Runs: textRuns("Our cheap plan"), Shown: shown})
+	require.Equal(t, change.CodeGateFailed.HTTPStatus(), code, string(body))
+	assert.Equal(t, textRuns("The affordable plan"), p.source(block))
+	require.Len(t, p.queue(), 1)
+
+	code, body = p.decide(p.byRole[platauth.RoleOwner], id, DecideConflictRequest{Answer: platstore.AnswerPushed, Shown: shown})
+	require.Equal(t, http.StatusOK, code, string(body))
+	assert.Equal(t, textRuns("The cheap plan"), p.source(block))
+}
+
+// A text that is the server's already settles the conflict and is no edit.
+func TestDecideConflict_TheServersOwnTextIsNoEdit(t *testing.T) {
+	p := newConflictProject(t)
+	id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", greeting("Hello there, "), textRuns("Hi"), "user-member")
+	block := p.held()[0].ID
+	code, body := p.decide(p.byRole[platauth.RoleOwner], id, DecideConflictRequest{
+		Answer: platstore.AnswerText, Runs: greeting("Hello there, "), Shown: p.queue()[0].Conflict.Revision})
+	require.Equal(t, http.StatusOK, code, string(body))
+	assert.JSONEq(t, `{"ok":true,"run_started":false}`, string(body))
+	assert.Empty(t, p.queue())
+	assert.Zero(t, p.edits(block))
+}
+
+// afterRead runs then once, after a request read the conflict and before it
+// writes its answer.
+type afterRead struct {
+	*bstore.PostgresStore
+	then func()
+}
+
+func (s *afterRead) GetOpenConflict(ctx context.Context, projectID, conflictID string) (*platstore.OpenConflict, error) {
+	c, err := s.PostgresStore.GetOpenConflict(ctx, projectID, conflictID)
+	if then := s.then; then != nil {
+		s.then = nil
+		then()
+	}
+	return c, err
+}
+
+// between makes then happen in the middle of the next answer.
+func (p *conflictProject) between(then func()) {
+	p.t.Helper()
+	cs, ok := p.srv.ContentStore.(*bstore.PostgresStore)
+	require.True(p.t, ok)
+	p.srv.ContentStore = &afterRead{PostgresStore: cs, then: then}
+}
+
+// pushAgain is what a further push of the document leaves of the open
+// conflict: the file holds pushed.
+func (p *conflictProject) pushAgain(block string, pushed []model.Run) {
+	p.t.Helper()
+	apply, _ := platstore.Capability[platstore.PushApplyStore](p.srv.ContentStore)
+	require.NoError(p.t, apply.ApplyPush(p.t.Context(), func(tx platstore.PushApplier) error {
+		_, err := tx.OpenConflicts(p.t.Context(), p.pid, "main", "user-member", "push-2", []platstore.PushConflict{{
+			BlockID: block, Field: platstore.ConflictSource, ServerRevision: sourceRevisionOf(textRuns("Hello there")),
+			PushedRevision: sourceRevisionOf(pushed), PushedSource: pushed, PushedContentHash: model.ComputeContentHash(model.RunsText(pushed)),
+		}})
+		return err
+	}))
+}
+
+// answers are the three answers to a conflict between "Hello there" on the
+// server and "Hi" in the file, with the text each leaves.
+var answers = map[string]struct {
+	req  DecideConflictRequest
+	want string
+}{
+	"server": {DecideConflictRequest{Answer: platstore.AnswerServer}, "Hello there"},
+	"pushed": {DecideConflictRequest{Answer: platstore.AnswerPushed}, "Hi"},
+	"text":   {DecideConflictRequest{Answer: platstore.AnswerText, Runs: textRuns("Hey there")}, "Hey there"},
+}
+
+// A push that lands in the middle of an answer comes before all of it. When it
+// brings the text the member read, the answer holds. When it brings another,
+// the answer is refused with that text, and nothing of it is written.
+func TestDecideConflict_APushInTheMiddle(t *testing.T) {
+	for name, tt := range answers {
+		t.Run(name, func(t *testing.T) {
+			p := newConflictProject(t)
+			id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("Hello there"), textRuns("Hi"), "user-member")
+			block := p.held()[0].ID
+			tt.req.Shown = p.queue()[0].Conflict.Revision
+
+			p.between(func() { p.pushAgain(block, textRuns("Good day")) })
+			code, body := p.decide(p.byRole[platauth.RoleOwner], id, tt.req)
+			require.Equal(t, http.StatusConflict, code, string(body))
+			var moved ConflictMovedResponse
+			require.NoError(t, json.Unmarshal(body, &moved))
+			assert.Equal(t, textRuns("Good day"), moved.Entry.Conflict.PushedRuns)
+			assert.Equal(t, textRuns("Hello there"), p.source(block))
+			assert.Zero(t, p.edits(block))
+			require.Len(t, p.queue(), 1)
+
+			p.pushAgain(block, textRuns("Hi"))
+			p.srv.ContentStore.(*afterRead).then = func() { p.pushAgain(block, textRuns("Hi")) }
+			tt.req.Shown = p.queueRevision(id)
+			code, body = p.decide(p.byRole[platauth.RoleOwner], id, tt.req)
+			require.Equal(t, http.StatusOK, code, string(body))
+			assert.Equal(t, textRuns(tt.want), p.source(block))
+			assert.Empty(t, p.queue())
+		})
+	}
+}
+
+func (p *conflictProject) queueRevision(id string) string {
+	p.t.Helper()
+	for _, e := range p.queue() {
+		if e.ID == id {
+			return e.Conflict.Revision
+		}
+	}
+	require.Fail(p.t, "conflict "+id+" is not in the queue")
+	return ""
+}
+
+// An answer waits for a push that is being applied, and one that waited too
+// long is refused with nothing written. It holds once the push has ended.
+func TestDecideConflict_WaitsForAPushBeingApplied(t *testing.T) {
+	for name, tt := range answers {
+		t.Run(name, func(t *testing.T) {
+			p := newConflictProject(t)
+			p.srv.streamWait = 200 * time.Millisecond
+			id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("Hello there"), textRuns("Hi"), "user-member")
+			block := p.held()[0].ID
+			tt.req.Shown = p.queue()[0].Conflict.Revision
+
+			end := pushApplying(t, p.srv.ContentStore.(*bstore.PostgresStore), p.pid)
+			code, body := p.decide(p.byRole[platauth.RoleOwner], id, tt.req)
+			require.Equal(t, http.StatusServiceUnavailable, code, string(body))
+			end()
+			assert.Equal(t, textRuns("Hello there"), p.source(block))
+			require.Len(t, p.queue(), 1)
+
+			code, body = p.decide(p.byRole[platauth.RoleOwner], id, tt.req)
+			require.Equal(t, http.StatusOK, code, string(body))
+			assert.Equal(t, textRuns(tt.want), p.source(block))
+		})
+	}
+}
+
+// The same answer sent twice at once counts once: the second finds the
+// conflict settled, and writes nothing.
+func TestDecideConflict_TheSameAnswerTwice(t *testing.T) {
+	for name, tt := range answers {
+		t.Run(name, func(t *testing.T) {
+			p := newConflictProject(t)
+			id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("Hello there"), textRuns("Hi"), "user-member")
+			block := p.held()[0].ID
+			tt.req.Shown = p.queue()[0].Conflict.Revision
+
+			var first int
+			p.between(func() { first, _ = p.decide(p.byRole[platauth.RoleOwner], id, tt.req) })
+			second, body := p.decide(p.byRole[platauth.RoleOwner], id, tt.req)
+			assert.Equal(t, http.StatusOK, first)
+			require.Equal(t, http.StatusNotFound, second, string(body))
+			assert.Contains(t, string(body), codeConflictEnded)
+			assert.Equal(t, textRuns(tt.want), p.source(block))
+			want := 1
+			if name == "server" {
+				want = 0
+			}
+			assert.Equal(t, want, p.edits(block))
+		})
+	}
+}
