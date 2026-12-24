@@ -546,7 +546,9 @@ func TestEditInAParagraphOfSeveralFormats(t *testing.T) {
 		{"text added at the start of the paragraph", []string{"Red", "The Red"}, "Red words ", "The Red words "},
 		{"text added between two runs", []string{"words ", "words so "}, "Red words ", "Red words so "},
 		{"text added at the end", []string{"last.", "last. More."}, "last.", "last. More."},
-		{"text over two runs", []string{"words marked", "one"}, "Red words </w:t></w:r>" + markRun, "Red </w:t></w:r>" + strings.Replace(markRun, "marked", "one", 1)},
+		{"text over two runs", []string{"words marked", "one"}, "Red words </w:t></w:r>" + markRun, "Red one</w:t></w:r>"},
+		{"a word added behind underlined text", []string{"words marked", "words so marked"}, "marked", "so marked"},
+		{"text over two runs, the first word stays", []string{"words marked", "words shown"}, "marked", "shown"},
 		{"a whole run removed", []string{"marked", ""}, markRun, ""},
 		{"a character that needs an escape", []string{"last", "<last>"}, "last", "&lt;last&gt;"},
 	} {
@@ -579,7 +581,7 @@ func textBox(shown, fallback string) string {
 // An edit that takes out a link and its words leaves what else the link holds,
 // whether the reader shows it or not, and then the link stays around it.
 func TestEditThatRemovesALinkKeepsWhatElseItHolds(t *testing.T) {
-	const see, last = `<w:r><w:t xml:space="preserve">Read the </w:t></w:r>`, `<w:r><w:t xml:space="preserve">%s and last</w:t></w:r>`
+	plain := func(text string) string { return `<w:r><w:t xml:space="preserve">` + text + `</w:t></w:r>` }
 	const guide = `<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t xml:space="preserve">user guide </w:t></w:r>`
 	for name, held := range map[string][2]string{
 		"a bookmark":              {`<w:bookmarkStart w:id="1" w:name="a"/>`, `<w:bookmarkEnd w:id="1"/>`},
@@ -594,14 +596,14 @@ func TestEditThatRemovesALinkKeepsWhatElseItHolds(t *testing.T) {
 		link := func(content string) string {
 			return `<w:hyperlink w:anchor="b">` + held[0] + content + held[1] + `</w:hyperlink>`
 		}
-		body := `<w:p>` + see + link(guide) + fmt.Sprintf(last, "first") + `</w:p>`
-		want := `<w:p>` + see + link("") + fmt.Sprintf(last, "manual") + `</w:p>`
+		body := `<w:p>` + plain("Read the ") + link(guide) + plain("first and last") + `</w:p>`
+		want := `<w:p>` + plain("Read manual") + link("") + plain(" and last") + `</w:p>`
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, want, editedBody(t, body, "user guide first", "manual"))
+			assert.Equal(t, want, editedBody(t, body, "the user guide first", "manual"))
 		})
 		t.Run(name+", without the link's codes", func(t *testing.T) {
 			out := editSourceInPlace(t, replayDocx(t, body), "a.docx", func(b *model.Block) {
-				editFirst(b, "user guide first", "manual")
+				editFirst(b, "the user guide first", "manual")
 				b.EditSourceRuns(slices.DeleteFunc(slices.Clone(b.SourceRuns()), func(r model.Run) bool {
 					return r.PcOpen != nil || r.PcClose != nil
 				}))
@@ -840,8 +842,10 @@ func TestEditOfTheWholeText(t *testing.T) {
 	const from, to = `<w:commentRangeStart w:id="0"/>`, `<w:commentRangeEnd w:id="0"/>`
 	field := func(text string) string { return `<w:sdt><w:sdtContent>` + text + `</w:sdtContent></w:sdt>` }
 	for _, tc := range []struct{ name, body, want string }{
-		{"over the start of a comment", run(red, "A few ") + from + run(blue, "words") + to, from + run(blue, "Another sentence.") + to},
-		{"with a word that was in front of the comment", run(red, "The sentence ") + from + run(red, "is short") + to, from + run(red, "Another sentence.") + to},
+		{"over the start of a comment", run(red, "A few ") + from + run(blue, "words") + to, run(red, "Another sentence.") + from + to},
+		{"with a word that was in front of the comment", run(red, "The sentence ") + from + run(red, "is short") + to, run(red, "Another sentence.") + from + to},
+		{"beside a comment", run(red, "Another ") + from + run(blue, "word") + to + run(red, "."), run(red, "Another ") + from + run(blue, "sentence") + to + run(red, ".")},
+		{"over a line break", run(red, "One line") + `<w:r><w:br/></w:r>` + run(blue, "and one more"), run(red, "Another sentence.") + `<w:r><w:br/></w:r>`},
 		{"over a link", run(red, "See ") + `<w:hyperlink w:anchor="a">` + run(blue, "the guide") + `</w:hyperlink>` + run(red, " first"), run(red, "Another sentence.")},
 		{"over a content control", run(red, "Fill in ") + field(run(blue, "your  name")) + run(red, " here"), run(red, "Another sentence.")},
 		{"over text of three formats", run(red, "One ") + run(blue, "two ") + run(red, "three") + run(blue, " four"), run(red, "Another sentence.")},
@@ -857,13 +861,14 @@ func TestEditOfTheWholeText(t *testing.T) {
 	}
 }
 
-// An edit over the end of underlined text takes the underline from the words
-// that stay, which no change of text in the file can do. A word that stays and
-// moves into text of another color loses its own.
+// An edit that writes a word into other formatting than it had changes how the
+// word looks, and so does one that takes the formatting off. An edit over the
+// same runs that leaves each word in its place is written.
 func TestEditThatMovesFormattingIsRefused(t *testing.T) {
 	colors := `<w:p><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">Red words </w:t></w:r><w:bookmarkStart w:id="1" w:name="a"/><w:r><w:t>and plain</w:t></w:r></w:p>`
-	requireEditRefused(t, colors, errEditMovesCodes, func(b *model.Block) { editFirst(b, "words and plain", "words so plain") })
-	requireEditRefused(t, mixed, errEditMovesCodes, func(b *model.Block) { editFirst(b, "words marked", "words so marked") })
+	assert.Equal(t, strings.Replace(colors, "and plain", "so plain", 1), editedBody(t, colors, "words and plain", "words so plain"))
+	requireEditRefused(t, colors, errEditMovesCodes, func(b *model.Block) { editFirst(b, "words and plain", "all plain things") })
+	requireEditRefused(t, mixed, errEditMovesCodes, func(b *model.Block) { editFirst(b, "words marked", "marked things") })
 	requireEditRefused(t, mixed, errEditMovesCodes, func(b *model.Block) {
 		b.EditSourceRuns([]model.Run{{Text: &model.TextRun{Text: b.SourceText()}}})
 	})

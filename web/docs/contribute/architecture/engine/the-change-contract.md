@@ -182,10 +182,15 @@ annotation's anchor marks that text.
 
 A `find` is placeholder text, so a sender can send back the text a read shows
 without changes. An inline code has zero width unless a `<x id="…"/>` token
-refers to it, and a token matches only the code it refers to. A
-`replace_text` takes a `path` to the plural form or select case that contains
-its edits. The `path` can be on the operation, for every edit, or on a single
-edit, where it overrides the operation's `path`.
+refers to it, and a token matches only the code it refers to. An edit of text
+alone changes only the words in which the two texts differ. The words that both
+start or end with stay as they are, and so do the codes beside them. The new
+text stands where the first replaced character stood, and a code among the
+replaced words that is kept stands behind it. Words that the edit only adds go
+into a code or a mark when everything the edit names lies in it, and beside it
+otherwise. A `replace_text` takes a `path` to the plural form or select case
+that contains its edits. The `path` can be on the operation, for every edit, or
+on a single edit, where it overrides the operation's `path`.
 
 Some in-process callers build each operation on the result of the one before,
 as a transform's passes do. They apply the operations with
@@ -827,18 +832,18 @@ fix, and Approve and Reject as `decide`
 
 When a rule specifies a replacement, `kapi check` attaches to the finding the
 operation that applies it (`check.Fix`). The operation is a `replace_text` of
-the flagged words, at the run range the checker reported, under the revision
-of the block's own edition that the check read. Sent unchanged, it lands while
-the block still contains what the check read. Once the block changes, the
-service rejects it as stale. The fixes for one block point to places in the
-same text, so they combine as the edits of one operation. As separate
-operations of one change set, each would see the text the previous one left.
-A replacement is plain text, and `ApplyTextEdits` keeps a code only at either
-end of the text it replaces. So a finding whose words contain an inline code
+the flagged words, at the run range the checker reported, under the revision of
+the block's own edition that the check read. Sent unchanged, it lands while the
+block still contains what the check read. Once the block changes, the service
+rejects it as stale. The fixes for one block point to places in the same text,
+so they combine as the edits of one operation. As separate operations of one
+change set, each would see the text the previous one left. A replacement is
+plain text, and `ApplyTextEdits` moves a code inside the replaced words behind
+the new text, or removes it. So a finding whose words contain an inline code
 gets no fix. The fix identifies its document as the project's change service
-resolves one, by its path from the project root. The file of a translation
-gets no fix. The service reads that file as the translation's edition, but
-the check read it as source and applied the source language's rules.
+resolves one, by its path from the project root. The file of a translation gets
+no fix. The service reads that file as the translation's edition, but the check
+read it as source and applied the source language's rules.
 
 ### Results and errors {#results-and-errors}
 

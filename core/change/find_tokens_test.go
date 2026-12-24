@@ -38,10 +38,10 @@ func TestApplyBlock_FindNamesCodesByToken(t *testing.T) {
 		assert.Equal(t, "Read the <1>store guide</1> before you <2>order</2>.", shape(b.SourceRuns()))
 	})
 
-	t.Run("a find of text alone behaves as before", func(t *testing.T) {
+	t.Run("a find of text alone replaces text and keeps the codes", func(t *testing.T) {
 		b := guideBlock()
 		requireApplied(t, apply(t, b, person, replace("", sourceRev(b), find("guide before", "manual, before"))))
-		assert.Equal(t, "Read the <1>shop </1>manual, before you <2>order</2>.", shape(b.SourceRuns()),
+		assert.Equal(t, "Read the <1>shop manual,</1> before you <2>order</2>.", shape(b.SourceRuns()),
 			"codes have zero width and stay where model.ApplyTextEdits places them")
 	})
 
