@@ -270,6 +270,8 @@ describe("PassageView: marks", () => {
     await waitFor(() => expect(details()).toHaveLength(1));
     expect(details()[0].textContent).toContain("Say alert, not alarm");
     expect(details()[0].textContent).toContain("Fails the check");
+    // It is drawn outside the view, and a session recording masks it all the same.
+    expect(details()[0].closest("[data-sensitive]")).not.toBeNull();
     // The message says the word to use, so it is not said again.
     expect(details()[0].textContent).not.toContain("Use instead");
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });

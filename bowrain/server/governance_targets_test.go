@@ -117,7 +117,8 @@ func TestWithTargetLanguagesIsTheRecipesGovernance(t *testing.T) {
 // language toggle does. On a project whose recipe a push has put in force,
 // target languages and the converge policy become a governance write over the
 // head and pending recipe changes. On a project with no head the route writes
-// the project's own values, as before. Codes are canonicalized either way.
+// the project's own values, as before. Codes are canonicalized either way. The
+// route answers the policy in force and who holds it, on a change and a read.
 func TestUpdateProjectWritesRecipeOwnedSettingsAsGovernance(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	env.s.RecipeChangeStore = env.cs
@@ -151,9 +152,26 @@ func TestUpdateProjectWritesRecipeOwnedSettingsAsGovernance(t *testing.T) {
 		}
 		return out
 	}
+	// held is the policy an answer names, and who holds it.
+	held := func(body string) [2]string {
+		t.Helper()
+		var info ProjectInfoResponse
+		require.NoError(t, json.Unmarshal([]byte(body), &info), body)
+		return [2]string{info.ConvergePolicy, info.SettingsOwner}
+	}
+	read := func(projectID, query string) string {
+		t.Helper()
+		status, raw := env.send(t, pAdmin, f, http.MethodGet, "/api/v1/test/"+projectID+query, nil)
+		require.Equal(t, http.StatusOK, status, string(raw))
+		return string(raw)
+	}
+	assert.Equal(t, [2]string{"on-push", "recipe"}, held(read(f.A, "")))
+	assert.Equal(t, [2]string{"on-push", "workspace"}, held(read(f.B, "")))
 
 	status, body := put(f.A, `{"target_languages":["fr","NB_no","fr"],"converge_policy":"manual"}`)
 	require.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, [2]string{"manual", "recipe"}, held(body))
+	assert.Equal(t, [2]string{"manual", "recipe"}, held(read(f.A, "?view=summary")))
 	targets, converge := project(f.A)
 	assert.Equal(t, []model.LocaleID{"fr", "nb-NO"}, targets, "the project runs by the new list at once")
 	assert.Equal(t, "manual", converge)
@@ -182,6 +200,7 @@ func TestUpdateProjectWritesRecipeOwnedSettingsAsGovernance(t *testing.T) {
 
 	status, body = put(f.B, `{"target_languages":["DE"],"converge_policy":"manual"}`)
 	require.Equal(t, http.StatusOK, status, body)
+	assert.Equal(t, [2]string{"manual", "workspace"}, held(body))
 	targets, converge = project(f.B)
 	assert.Equal(t, []model.LocaleID{"de"}, targets, "a project with no head keeps its own list")
 	assert.Equal(t, "manual", converge)

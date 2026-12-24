@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,7 +21,8 @@ import (
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 )
 
-// callCountingConnector hands out one file and counts how it is used.
+// callCountingConnector hands out one file, whose text changes with every
+// fetch, and counts how it is used.
 type callCountingConnector struct {
 	recordingConnector
 	fetches, publishes, lists, probes, checks int
@@ -31,7 +33,7 @@ var _ platconn.Publisher = (*callCountingConnector)(nil)
 func (r *callCountingConnector) Fetch(context.Context, platconn.FetchOptions) ([]*platconn.ContentItem, error) {
 	r.fetches++
 	b := &model.Block{ID: "b1", Translatable: true}
-	b.SetSourceText("Fetched")
+	b.SetSourceText(fmt.Sprintf("Fetched %d", r.fetches))
 	return []*platconn.ContentItem{{Path: "fetched.txt", Format: "txt", Blocks: []*model.Block{b}}}, nil
 }
 

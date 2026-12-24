@@ -118,7 +118,7 @@ export function ProposeSourceChangeDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="propose-source-dialog">
+      <DialogContent data-testid="propose-source-dialog" data-sensitive="">
         <DialogHeader>
           <DialogTitle>Propose a source change</DialogTitle>
           <DialogDescription>Somebody who may edit the source text approves it.</DialogDescription>

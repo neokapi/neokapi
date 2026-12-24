@@ -2,14 +2,15 @@ package jobs
 
 import (
 	"context"
-	"github.com/neokapi/neokapi/core/partjoin"
 	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
 )
@@ -39,6 +40,8 @@ type PromotionMemory interface {
 	// RecordDecision appends a verdict to the pair's review history, which
 	// stays when a rejection evicts the entry.
 	RecordDecision(ctx context.Context, id string, d memory.Decision) (bool, error)
+	// Decisions is the review history kept under an entry's ID.
+	Decisions(ctx context.Context, id string) ([]memory.Decision, error)
 }
 
 // promotionOrigin is the origin source an approval records on the entry that
@@ -157,16 +160,31 @@ func PromoteDecisionsToMemory(
 				continue
 			}
 
-			entryID := memoryEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns)
+			entryID, err := promotedEntryID(ctx, tm, sourceLocale, variant.Locale, sourceRuns, targetRuns)
+			if err != nil {
+				slog.WarnContext(ctx, "memory promotion: entry read failed",
+					"project", projectID, "unit", d.Unit, "error", err)
+				continue
+			}
 			if cfg.recordsHistory(d) {
 				recordDecision(ctx, tm, entryID, memory.PairHash(sourceLocale, variant.Locale, sourceRuns, targetRuns),
 					projectID, itemName, variant.Locale, d, now)
 			}
 			if d.ReviewState == "rejected" {
-				removed, err := withdrawApproval(ctx, tm, entryID, projectID, d.Unit, variant)
-				if err != nil {
-					slog.WarnContext(ctx, "memory eviction failed",
-						"project", projectID, "unit", d.Unit, "error", err)
+				// The approval may sit under either ID of the pair, or, given
+				// before linkedEntryID was used, on the entry of another text
+				// with the same words.
+				removed := false
+				for _, id := range slices.Compact([]string{
+					memoryEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns),
+					linkedEntryID(sourceLocale, variant.Locale, sourceRuns, targetRuns),
+				}) {
+					gone, err := withdrawApproval(ctx, tm, id, projectID, d.Unit, variant)
+					if err != nil {
+						slog.WarnContext(ctx, "memory eviction failed",
+							"project", projectID, "unit", d.Unit, "error", err)
+					}
+					removed = removed || gone
 				}
 				if removed {
 					evicted++
@@ -228,6 +246,36 @@ func PromoteDecisionsToMemory(
 		}
 	}
 	return promoted, evicted
+}
+
+// promotedEntryID is the ID the memory holds or will hold a pair under. Two
+// texts with the same words and other links are two pairs (linkedEntryID). An
+// entry written before that keeps the ID of its words, and stands for the pair
+// whose links it holds. So does the history of one a rejection evicted.
+func promotedEntryID(ctx context.Context, tm PromotionMemory, source, target model.LocaleID, sourceRuns, targetRuns []model.Run) (string, error) {
+	words, linked := memoryEntryID(source, target, sourceRuns, targetRuns), linkedEntryID(source, target, sourceRuns, targetRuns)
+	if words == linked {
+		return words, nil
+	}
+	entry, held, err := tm.GetEntry(ctx, words)
+	if err != nil {
+		return "", err
+	}
+	if held {
+		if edit.CodesKey(entry.Variant(source)) == edit.CodesKey(sourceRuns) && edit.CodesKey(entry.Variant(target)) == edit.CodesKey(targetRuns) {
+			return words, nil
+		}
+		return linked, nil
+	}
+	history, err := tm.Decisions(ctx, words)
+	if err != nil {
+		return "", err
+	}
+	pair := memory.PairHash(source, target, sourceRuns, targetRuns)
+	if slices.ContainsFunc(history, func(d memory.Decision) bool { return d.PairHash == pair }) {
+		return words, nil
+	}
+	return linked, nil
 }
 
 // approvesCurrentSource reports whether an approval's basis is the source the

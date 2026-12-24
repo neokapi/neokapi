@@ -8,52 +8,141 @@ import (
 	"unicode/utf8"
 )
 
-// RenderVoiceBrief renders a profile as the short brief a writer reads before
-// changing a file: the name and description, the tone and style fields the
-// profile sets as one sentence, then the patterns, comment limits, examples
-// and shared constraints it carries. Unset fields render nothing.
+// VoiceBrief is a profile in the parts a writer reads before changing a file.
+// A part the profile does not set is empty.
 //
 // Vocabulary is left out. A caller that shows a brief shows the word rules
 // beside it in one list, merged with the terms in force at the same point, so
 // the same rule is never stated twice. RenderVoiceGuide is the full guide.
-func RenderVoiceBrief(p *VoiceProfile) string {
+type VoiceBrief struct {
+	Name string `json:"name"`
+	// About says what the voice is for: the profile's description.
+	About string `json:"about,omitempty"`
+	// Manner is the tone and style fields as one sentence.
+	Manner     string `json:"manner,omitempty"`
+	Guidelines string `json:"guidelines,omitempty"`
+	// Avoid and Requires are the patterns, one line each.
+	Avoid    []string `json:"avoid,omitempty"`
+	Requires []string `json:"requires,omitempty"`
+	// Comments states the limits of code comments.
+	Comments string         `json:"comments,omitempty"`
+	Examples []BriefExample `json:"examples,omitempty"`
+	// Constraints are the rules several voices share that hold here, each as its
+	// statement. The guide says beside them what a check verifies.
+	Constraints []string `json:"constraints,omitempty"`
+}
+
+// BriefExample is a wording and what it becomes in the voice.
+type BriefExample struct {
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+// BriefOf reads a profile as its brief, nil for no profile.
+func BriefOf(p *VoiceProfile) *VoiceBrief {
 	if p == nil {
+		return nil
+	}
+	b := &VoiceBrief{
+		Name:        p.Name,
+		About:       sentence(p.Description),
+		Manner:      styleSentence(p),
+		Guidelines:  sentence(p.Tone.Guidelines),
+		Avoid:       patternHints(p.Style.ProhibitedPatterns),
+		Requires:    patternHints(p.Style.RequiredPatterns),
+		Constraints: constraintStatements(p),
+	}
+	if p.Style.Comments != nil {
+		l := p.Style.Comments.Limits()
+		b.Comments = fmt.Sprintf("sentences up to %d words; a comment up to %d words, a doc comment up to %d, "+
+			"a package doc comment up to %d; a change adding %d or more comment lines keeps to %s comment lines for each code line. "+
+			"Code spans, references and links are not counted.",
+			l.SentenceWords, l.CommentWords, l.DocWords, l.PackageDocWords,
+			l.DensityMinLines, strconv.FormatFloat(l.DensityRatio, 'f', -1, 64))
+	}
+	for _, ex := range p.Examples {
+		if len(b.Examples) == maxCompactExamples {
+			break
+		}
+		if ex.Before == "" || ex.After == "" {
+			continue
+		}
+		b.Examples = append(b.Examples, BriefExample{Before: ex.Before, After: ex.After})
+	}
+	return b
+}
+
+// constraintStatements are the shared constraints that hold for the profile.
+func constraintStatements(p *VoiceProfile) []string {
+	var out []string
+	for _, r := range ConstraintResolutions(p) {
+		if r.Status != "out_of_scope" && r.Status != "excepted" {
+			out = append(out, r.Constraint.Statement)
+		}
+	}
+	return out
+}
+
+// Line is the brief as one sentence: the first that says what the voice is
+// for, or else how it writes. It is empty for a voice that says neither.
+func (b *VoiceBrief) Line() string {
+	for _, part := range []string{b.About, b.Manner, b.Guidelines} {
+		if part != "" {
+			return firstSentence(part)
+		}
+	}
+	return ""
+}
+
+// firstSentence cuts s after its first sentence: at a line break, or at an end
+// mark with a space after it and no lower-case letter next, which leaves
+// "e.g. this" whole.
+func firstSentence(s string) string {
+	if line, _, broken := strings.Cut(s, "\n"); broken {
+		s = strings.TrimSpace(line)
+	}
+	for i, r := range s {
+		if !strings.ContainsRune(".!?", r) {
+			continue
+		}
+		rest := s[i+1:]
+		next := strings.TrimLeft(rest, " ")
+		if next == "" || next == rest {
+			continue
+		}
+		if r, _ := utf8.DecodeRuneInString(next); !unicode.IsLower(r) {
+			return s[:i+1]
+		}
+	}
+	return s
+}
+
+// RenderVoiceBrief renders a profile's brief as text: the name, what the voice
+// is for and how it writes as one paragraph, then the patterns, comment limits,
+// examples and shared constraints it carries.
+func RenderVoiceBrief(p *VoiceProfile) string {
+	brief := BriefOf(p)
+	if brief == nil {
 		return ""
 	}
-	var lead []string
-	lead = append(lead, "Voice: "+sentence(p.Name))
-	if d := strings.TrimSpace(p.Description); d != "" {
-		lead = append(lead, sentence(d))
-	}
-	if s := styleSentence(p); s != "" {
-		lead = append(lead, s)
-	}
-	if g := strings.TrimSpace(p.Tone.Guidelines); g != "" {
-		lead = append(lead, sentence(g))
+	lead := []string{"Voice: " + sentence(brief.Name)}
+	for _, part := range []string{brief.About, brief.Manner, brief.Guidelines} {
+		if part != "" {
+			lead = append(lead, part)
+		}
 	}
 
 	var b strings.Builder
 	b.WriteString(strings.Join(lead, " "))
 	b.WriteString("\n")
 
-	briefList(&b, "Avoid:", patternHints(p.Style.ProhibitedPatterns))
-	briefList(&b, "Every document carries:", patternHints(p.Style.RequiredPatterns))
-	if p.Style.Comments != nil {
-		l := p.Style.Comments.Limits()
-		fmt.Fprintf(&b, "\nCode comments: sentences up to %d words; a comment up to %d words, a doc comment up to %d, "+
-			"a package doc comment up to %d; a change adding %d or more comment lines keeps to %s comment lines for each code line. "+
-			"Code spans, references and links are not counted.\n",
-			l.SentenceWords, l.CommentWords, l.DocWords, l.PackageDocWords,
-			l.DensityMinLines, strconv.FormatFloat(l.DensityRatio, 'f', -1, 64))
+	briefList(&b, "Avoid:", brief.Avoid)
+	briefList(&b, "Every document carries:", brief.Requires)
+	if brief.Comments != "" {
+		fmt.Fprintf(&b, "\nCode comments: %s\n", brief.Comments)
 	}
 	var pairs []string
-	for _, ex := range p.Examples {
-		if len(pairs) == maxCompactExamples {
-			break
-		}
-		if ex.Before == "" || ex.After == "" {
-			continue
-		}
+	for _, ex := range brief.Examples {
 		pairs = append(pairs, fmt.Sprintf("%q becomes %q", ex.Before, ex.After))
 	}
 	briefList(&b, "Rewrite in this direction:", pairs)

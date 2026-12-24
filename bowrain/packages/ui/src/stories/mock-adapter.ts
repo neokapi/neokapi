@@ -85,6 +85,7 @@ import {
   sampleProject,
   sampleBlockNotes,
   sampleBlockHistory,
+  sampleText,
   sampleCheckIssues,
   sampleFileCheckResults,
   sampleAutomationRules,
@@ -2099,6 +2100,13 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       consequence: `${form} becomes the name in 3 blocks.`,
     }),
     readPassage: async (_ws, _projectId, request) => readKapiMart(request),
+    readTexts: async (_ws, _projectId, { doc }) => ({
+      doc,
+      home: "stream:main",
+      format: "json",
+      head: "",
+      blocks: [sampleText],
+    }),
     readDocuments: async () => ({ documents: [], total: 0, languages: [], columns: [] }),
     getReviewLanguages: async () => ({
       followed: ["fr-FR", "de-DE"],

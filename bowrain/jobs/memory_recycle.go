@@ -338,9 +338,24 @@ func isLanguageEdition(key model.EditionKey) bool {
 // memoryEntryID derives a deterministic, content-addressed entry ID from the
 // language pair and the flattened source/target text. Two ingests of the same
 // translation therefore hit the same row (Add upserts by ID) and never
-// duplicate, the "add idempotently, content-hash keyed" contract.
+// duplicate, the "add idempotently, content-hash keyed" contract. A pair with
+// links of its own has linkedEntryID, and one promoted before that ID was
+// used stays under this one (promotedEntryID).
 func memoryEntryID(sourceLocale, targetLocale model.LocaleID, sourceRuns, targetRuns []model.Run) string {
 	sum := sha256.Sum256([]byte(partjoin.NUL(string(sourceLocale), string(targetLocale), model.RunsText(sourceRuns), model.RunsText(targetRuns))))
+	return "tmseed-" + hex.EncodeToString(sum[:])[:32]
+}
+
+// linkedEntryID is the entry ID of a pair whose codes hold something, such as
+// where a link leads: the words of memoryEntryID, and what the codes of both
+// texts hold (edit.CodesKey). It is memoryEntryID for any other pair.
+func linkedEntryID(sourceLocale, targetLocale model.LocaleID, sourceRuns, targetRuns []model.Run) string {
+	source, target := edit.CodesKey(sourceRuns), edit.CodesKey(targetRuns)
+	if source == "" && target == "" {
+		return memoryEntryID(sourceLocale, targetLocale, sourceRuns, targetRuns)
+	}
+	sum := sha256.Sum256([]byte(partjoin.NUL(string(sourceLocale), string(targetLocale),
+		model.RunsText(sourceRuns), model.RunsText(targetRuns), source, target)))
 	return "tmseed-" + hex.EncodeToString(sum[:])[:32]
 }
 

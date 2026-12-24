@@ -80,8 +80,8 @@ layer as a block on the target project's main content stream. Call
 ```
 
 The response reports how many items were fetched. A fetch stores source content
-and starts no run. Start a [run](/server/staying-up-to-date) afterwards to check
-the text and draft its translations.
+and starts a [run](/server/staying-up-to-date#who-starts-a-run), which checks
+the text and drafts its translations.
 
 A script or a Figma plugin of your own can take the translations to the design.
 See

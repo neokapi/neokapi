@@ -26,12 +26,13 @@ type DigestSettings struct {
 	Timezone    string          `json:"timezone,omitempty"`    // IANA timezone, e.g. "America/New_York"
 }
 
-// DefaultDigestSettings returns the default digest settings for a user.
+// DefaultDigestSettings are the settings of a person who chose none. They get no
+// digest.
 func DefaultDigestSettings(userID, workspaceID string) *DigestSettings {
 	return &DigestSettings{
 		UserID:      userID,
 		WorkspaceID: workspaceID,
-		Frequency:   DigestDaily,
+		Frequency:   DigestOff,
 		Timezone:    "UTC",
 	}
 }
@@ -107,7 +108,8 @@ func (s *DigestStore) ListUsersWithFrequency(ctx context.Context, frequency Dige
 	return settings, rows.Err()
 }
 
-// GetState returns the last digest sent time for a user/workspace/frequency.
+// GetState returns when the last digest was sent to a user in a workspace, at a
+// frequency. LastSentAt is zero when none was sent.
 func (s *DigestStore) GetState(ctx context.Context, userID, workspaceID, frequency string) (*DigestState, error) {
 	var ds DigestState
 	err := s.db.QueryRowContext(ctx,
@@ -119,7 +121,6 @@ func (s *DigestStore) GetState(ctx context.Context, userID, workspaceID, frequen
 			UserID:      userID,
 			WorkspaceID: workspaceID,
 			Frequency:   frequency,
-			LastSentAt:  time.Now().UTC().Add(-24 * time.Hour), // default: look back 24h
 		}, nil
 	}
 	if err != nil {

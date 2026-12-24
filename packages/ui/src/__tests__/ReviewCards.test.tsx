@@ -125,6 +125,14 @@ describe("PointCard", () => {
     expect(slot("review-point-terms-total")?.textContent).toContain("3 of 40");
   });
 
+  it("marks what a rule says about a term as content, which a session recording masks", async () => {
+    const rule = { term: "basket", replacement: "cart", note: "Merger wording" };
+    render(<PointCard point={{ ...point, term_rules: [rule] }} />);
+    await userEvent.hover(screen.getByTestId("point-term-rule-0"));
+    const shown = await screen.findAllByText(/Merger wording/);
+    expect(shown.filter((el) => !el.closest("[data-sensitive]"))).toEqual([]);
+  });
+
   it("lists the terms the source matches", () => {
     render(<PointCard point={point} {...platformRows} />);
     expect(screen.getByTestId("point-terms").textContent).toContain("mot de passe");

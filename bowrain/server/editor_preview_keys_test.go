@@ -75,7 +75,7 @@ func TestEditorUpload_PreviewMarksEachBlockByItsStoredKey(t *testing.T) {
 				created++
 			}
 		})
-		_, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
+		_, _, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
 		require.NoError(t, err)
 		// Unsubscribe returns once the handler has seen every event delivered.
 		bus.Unsubscribe(sub)
@@ -123,13 +123,14 @@ func TestFetchedItem_PreviewMarksEachBlockByItsStoredKey(t *testing.T) {
 	pid := createProject(t, srv, token)
 	const name = "locales/en/app.json"
 
-	require.NoError(t, connector.StoreFetched(t.Context(), srv.ContentStore, pid, "main", []*connector.ContentItem{{
+	_, err := connector.StoreFetched(t.Context(), srv.ContentStore, pid, "main", []*connector.ContentItem{{
 		ID: name, Path: name, Format: "json",
 		Blocks: []*model.Block{
 			model.NewBlock("greeting", "Hello from the app"),
 			model.NewBlock("farewell", "Goodbye from the app"),
 		},
-	}}))
+	}})
+	require.NoError(t, err)
 
 	keys := storedSourceIDs(t, srv, pid, name)
 	require.Len(t, keys, 2)

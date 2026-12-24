@@ -6,8 +6,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
-import type { PassageAddress, PassageOnly } from "@neokapi/contract-types";
-import { addNote } from "@neokapi/editor";
+import type { ChangeOp, PassageAddress, PassageOnly } from "@neokapi/contract-types";
+import { addNote, removeNote } from "@neokapi/editor";
 import { t } from "@neokapi/i18n-react/runtime";
 import { parseEditionKey, passageLink } from "@neokapi/kapi-format";
 import { DocumentChecks, useDocumentText } from "@neokapi/project-screens";
@@ -47,6 +47,11 @@ import { useDocumentTextPort } from "./document-text";
 import { useStreamPassages } from "./passages";
 import { useScreenNavigate } from "./project-screens-nav";
 import { bowrainOpens, useProjectScreensPort } from "./project-screens-port";
+
+/** Goes on from the text with the keyboard, where the button that was pressed leaves the panel. */
+function toTheText() {
+  document.querySelector<HTMLElement>("[data-passage-place]")?.focus({ preventScroll: true });
+}
 
 /** The page of a document, at the place its address names. */
 export function DocumentRoute() {
@@ -123,6 +128,11 @@ export function DocumentRoute() {
     [project, waiting],
   );
 
+  const changeNotes = async (ops: ChangeOp[]) => {
+    await apply(ops);
+    invalidateProjectQueries(queries, ws, projectId);
+  };
+
   const panel: DocumentPanel = {
     label: t("About the text"),
     render: (close, place) => {
@@ -157,14 +167,17 @@ export function DocumentRoute() {
               projectId={projectId}
               stream={stream}
               at={place}
-              onNote={async (note) => {
-                await apply([addNote(place.ref.doc, place.ref.block, note)]);
-                invalidateProjectQueries(queries, ws, projectId);
+              onOpen={(edition) => {
+                close();
+                goTo({ doc: at.doc, block: place.ref.block, edition });
               }}
+              onNote={(note) => changeNotes([addNote(place.ref.doc, place.ref.block, note)])}
+              onRemoveNote={(id) => changeNotes([removeNote(place.ref.doc, place.ref.block, id)])}
               onUse={
                 texts.rights(place).edit === "write"
                   ? (runs) => {
                       close();
+                      toTheText();
                       void text.save(place, runs);
                     }
                   : undefined

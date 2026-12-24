@@ -46,9 +46,9 @@ You need to be an owner of the GitHub account the repository belongs to.
    files to read.
 4. Under **On each push**, choose whether a push only imports the changes, or
    imports them and also starts a run that keeps the pull request current. To
-   change this later, set
-   [`server.converge`](/server/automation#catching-up-on-every-push) in the recipe,
-   or `converge_policy` with `PATCH /api/v1/<workspace>/<project>`.
+   change this later, use
+   [**When new content arrives**](/server/staying-up-to-date#draft-at-once-or-wait)
+   in the project's settings, or `server.converge` in the recipe.
 
 An installation belongs to the first workspace that connects it.
 

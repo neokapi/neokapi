@@ -225,7 +225,7 @@ func TestEditorUpload_AfterAPushOfTheSameFileKeepsThePushedRowsAndTranslations(t
 	require.NoError(t, err)
 
 	// The same file, uploaded through the editor.
-	info, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
+	info, _, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
 	require.NoError(t, err)
 	require.Empty(t, info.Skipped)
 
@@ -256,7 +256,7 @@ func TestEditorUpload_APushAfterAnUploadOfTheSameFileKeepsTheUploadedRows(t *tes
 	proj, err := srv.ContentStore.GetProject(ctx, pid)
 	require.NoError(t, err)
 
-	info, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
+	info, _, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
 	require.NoError(t, err)
 	require.Empty(t, info.Skipped)
 	uploaded := itemRows(t, srv, pid, name)

@@ -4,7 +4,7 @@ import type { CodeRead, CurrentEdition, StructureRead } from "@neokapi/contract-
 import { t } from "@neokapi/i18n-react/runtime";
 
 import { ABSENT_REVISION } from "../changes";
-import { PlaceholderText } from "../views/PlaceholderText";
+import { EditionText } from "../views/EditionText";
 import type { ChangeAction } from "./useChangeSender";
 
 /** A change on one translation, as the prompt speaks of it. */
@@ -64,76 +64,6 @@ function intro(action: ChangeAction): string {
         "Someone changed this translation after you opened it, so your decision was not recorded. Read the translation as it stands before you decide.",
       );
   }
-}
-
-/** The order a person reads plural forms in. */
-const FORM_ORDER = ["zero", "one", "two", "few", "many", "other"];
-
-function branchNames(st: StructureRead): string[] {
-  const names = Object.keys(st.branches);
-  if (st.kind !== "plural") return names.sort();
-  return [
-    ...FORM_ORDER.filter((f) => names.includes(f)),
-    ...names.filter((n) => !FORM_ORDER.includes(n)).sort(),
-  ];
-}
-
-/**
- * An edition's wording: the edition as it stands, or the person's version.
- * Placeholder text shows one branch of each plural or select, so wording that
- * holds one also lists every branch, and the one the person edited is among
- * them. Wording that is one plural or select and nothing around it is shown by
- * its branches alone.
- */
-function EditionText({
-  text,
-  structures = [],
-  codes,
-  locale,
-  "data-slot": dataSlot,
-}: {
-  text: string;
-  structures?: readonly StructureRead[];
-  codes?: Readonly<Record<string, CodeRead>>;
-  locale?: string;
-  "data-slot"?: string;
-}) {
-  const top = structures.filter((st) => st.path.length === 1);
-  const whole = top.length === 1 && Object.values(top[0].branches).includes(text);
-  return (
-    <div className="space-y-1.5" data-slot={dataSlot}>
-      {!whole && <PlaceholderText text={text} codes={codes} locale={locale} />}
-      {structures.map((st, i) => (
-        <div key={i} className="space-y-0.5" data-slot="stale-prompt-structure">
-          <p className="text-[11px] text-muted-foreground">
-            {st.kind === "select"
-              ? st.pivot
-                ? t("Cases of {pivot}", { pivot: st.pivot })
-                : t("Cases")
-              : st.pivot
-                ? t("Plural forms of {pivot}", { pivot: st.pivot })
-                : t("Plural forms")}
-          </p>
-          {branchNames(st).map((name) => (
-            <div key={name} className="flex gap-3" data-slot="stale-prompt-branch" data-form={name}>
-              <span
-                className="w-16 shrink-0 text-right text-xs text-muted-foreground"
-                translate="no"
-              >
-                {name}
-              </span>
-              <PlaceholderText
-                text={st.branches[name]}
-                codes={codes}
-                locale={locale}
-                className="min-w-0 flex-1 whitespace-pre-wrap text-sm"
-              />
-            </div>
-          ))}
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function reapplyLabelFor(action: ChangeAction): string {

@@ -48,6 +48,8 @@ function triggerLabel(trigger: string): string {
     cli: "kapi up",
     push: "On push",
     preview: "Preview push",
+    upload: "Upload",
+    fetch: "Fetch",
     recheck: "Recheck",
     "try-again": "Try again",
     review: "After review",
