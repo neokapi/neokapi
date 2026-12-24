@@ -304,7 +304,7 @@ export function DecideView({
     shown.find((d) => decisionKey(d) === chosen) ??
     (chosen === null ? (opened ?? shown[0]) : shown[0]);
   const selectedKey = selected ? decisionKey(selected) : null;
-  // A document opens in the Reader at the block, when the host opens it.
+  // A document opens at the block, when the host opens it.
   const onOpenDocument = opens(screenNav, { kind: "reader", path: "" })
     ? (at: PassageAddress) => {
         const { doc, block } = at;

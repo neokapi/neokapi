@@ -1,6 +1,6 @@
 // @neokapi/project-screens: the project screens kapi-desktop and the Bowrain
-// web app both draw (the Overview, the Reader and Decide), with the shapes they
-// render (Apache-2.0). Each app reads its own backend and passes the data in.
+// web app both draw (the Overview, Decide and what stands beside a document), with
+// the shapes they render (Apache-2.0). Each app reads its own backend and passes the data in.
 
 export type {
   ContextActor,
@@ -59,7 +59,6 @@ export {
   type DocumentTextPort,
   type TextRights,
 } from "./DocumentText";
-export { ReaderView, type ReaderViewProps } from "./ReaderView";
 export { KeptRulesView, type KeptRulesViewProps } from "./KeptRulesView";
 export {
   DecideView,
@@ -74,12 +73,10 @@ export {
   KeptRulesScreen,
   OverviewScreen,
   QuestionScreen,
-  ReaderScreen,
   type DecideScreenProps,
   type KeptRulesScreenProps,
   type OverviewScreenProps,
   type QuestionScreenProps,
-  type ReaderScreenProps,
 } from "./screens";
 
 export {

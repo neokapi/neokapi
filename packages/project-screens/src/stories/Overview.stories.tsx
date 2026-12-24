@@ -19,7 +19,7 @@ import {
 /**
  * The Overview, the page a project opens on: the files, what applies to them, and
  * four counts. A suggestion's Decide opens Decide on that row; a file's Open
- * opens the file in the Reader.
+ * opens it as a document.
  */
 const meta: Meta<typeof OverviewView> = {
   title: "Project screens/Overview",
@@ -90,7 +90,7 @@ const READ_ONLY: ProjectScreensPort = {
   passage: readKapiMart,
 };
 
-/** A read-only preview: drawn through a port with no actions, opening only the Reader. */
+/** A read-only preview: drawn through a port with no actions, opening only a document. */
 export const ReadOnly: StoryObj<typeof OverviewScreen> = {
   render: () => (
     <OverviewScreen

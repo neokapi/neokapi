@@ -1,25 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ProjectScreensPort } from "@neokapi/project-screens";
-import {
-  DECIDE_VIEW,
-  KEPT_RULES,
-  MAP_PENDING,
-  READER_WITH_FIXES,
-  readKapiMart,
-} from "@neokapi/project-screens/fixtures";
 import { VenuePreviewSheet } from "../components/VenuePreviewSheet";
 import { PreviewRefusalError } from "../lib/previewPort";
 import type { PreviewRefusal } from "../types/api";
-
-/** The Fernwell fixtures through the reads a local preview makes. */
-const FERNWELL_LOCAL: ProjectScreensPort = {
-  overviewSummary: async () => MAP_PENDING,
-  readerFile: async () => READER_WITH_FIXES,
-  decideView: async () => DECIDE_VIEW,
-  keptRules: async () => KEPT_RULES,
-  passage: readKapiMart,
-};
+import { FERNWELL_PORT } from "./fixtures/fernwellPort";
 
 /**
  * Preview on the Share page's Bowrain rung: the project's Overview and Rules as a
@@ -33,7 +18,7 @@ const meta: Meta<typeof VenuePreviewSheet> = {
     open: true,
     onOpenChange: fn(),
     projectName: "Fernwell",
-    port: FERNWELL_LOCAL,
+    port: FERNWELL_PORT,
   },
 };
 
@@ -67,19 +52,22 @@ export const RulesTabDark: Story = {
   globals: { theme: "dark" },
 };
 
-/** A file on Home opened in the Reader inside the sheet, with the way back to Home. */
-export const ReaderInside: Story = {
+/** A document on Home opened inside the sheet, with the way back to Home. */
+export const DocumentInside: Story = {
   play: async () => {
     const sheet = await screen.findByRole("dialog");
     await within(sheet).findByRole("heading", { name: "Fernwell" });
     await userEvent.click(within(sheet).getAllByRole("button", { name: "Open" })[0]);
-    await waitFor(() =>
-      expect(
-        within(sheet).getByRole("heading", { name: READER_WITH_FIXES.path }),
-      ).toBeInTheDocument(),
-    );
-    await expect(within(sheet).queryByRole("button", { name: /^Fix/ })).toBeNull();
+    await within(sheet).findByRole("heading", { level: 1, name: "Billing" });
+    await within(sheet).findByRole("heading", { name: "Rules here" });
+    await expect(within(sheet).queryByRole("button", { name: /^(Fix|Edit)/ })).toBeNull();
   },
+};
+
+export const DocumentInsideDark: Story = {
+  ...DocumentInside,
+  name: "Document inside (dark)",
+  globals: { theme: "dark" },
 };
 
 /**
@@ -87,7 +75,7 @@ export const ReaderInside: Story = {
  * a rule is named, and the person signed in is shown by their name.
  */
 const FERNWELL_SERVER: ProjectScreensPort = {
-  ...FERNWELL_LOCAL,
+  ...FERNWELL_PORT,
   actorName: (actor) => actor.name || (actor.kind === "person" ? "Mira Holt" : undefined),
 };
 
