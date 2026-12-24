@@ -114,6 +114,10 @@ workspace connectors API covers automation.
 Static tokens keep working alongside app mode. GitLab always uses a project
 access token.
 
+The App feeds one project from a repository. To move a repository to another
+project, remove its connector first. Running the setup again for the same
+project keeps the connector and imports the repository again.
+
 See [The GitHub App](/connect/github-app) for the steps in the browser.
 
 ## Delivering files your CI produced {#delivering-files-your-ci-produced}

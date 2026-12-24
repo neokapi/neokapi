@@ -107,6 +107,11 @@ Both need the **manage connectors** permission on the project. A connector can
 belong to one project, as a GitHub repository does. You then need the permission
 on that project to browse, fetch, publish, deliver files or remove the connector.
 
+Adding a connector never replaces one. A project, or the workspace for a
+connector without a project, connects each site, Figma file, HubSpot account or
+repository once. To give one other settings, change it as described below, or
+remove it and add it again.
+
 Write the address of a site or a repository without a user name or a password.
 They have fields of their own, which Bowrain encrypts. To change a connector,
 send its whole configuration to `PUT /api/v1/{workspace}/connectors/{id}`. A

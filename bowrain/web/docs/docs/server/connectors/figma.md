@@ -42,7 +42,7 @@ The connector accepts the following configuration keys:
 | `file_key` | Yes | The file key from the Figma file URL: the segment after `/file/` or `/design/` in `https://www.figma.com/design/<file_key>/...`. |
 | `token` | Yes | A Figma [personal access token](https://www.figma.com/developers/api#access-tokens). It is sent in the `X-Figma-Token` request header. |
 | `name` | No | A human-readable name for the connector instance. |
-| `id` | No | A stable identifier for the connector instance. When omitted, one is derived from the file key. |
+| `id` | No | A stable identifier for the connector instance, which no other connector of the workspace has. When omitted, Bowrain makes one. |
 
 ## Setup {#setup}
 

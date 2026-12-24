@@ -124,12 +124,10 @@ func newForgeTestServer(t *testing.T, cfgID, projectID, secret string) (*Server,
 	reg := platconn.NewRegistry()
 	stub := &stubForgeConnector{id: cfgID}
 	reg.Register("forge", venueconn.CategoryCode, func(config map[string]string) (platconn.IntegrationConnector, error) {
-		// The shared stub serves the harness's pinned connector; anything else
-		// (e.g. a setup-flow bind) gets its own identity, mirroring how the
-		// real constructor derives ids, a pinned-id stub would collide with
-		// the pre-seeded config row.
-		if config["id"] == "" && config["name"] != "" {
-			return &stubForgeConnector{id: "forge-" + config["name"]}, nil
+		// The shared stub serves the harness's pinned connector. Anything else,
+		// such as one the GitHub setup binds, has the id of its config.
+		if id := config["id"]; id != "" && id != cfgID {
+			return &stubForgeConnector{id: id}, nil
 		}
 		return stub, nil
 	})

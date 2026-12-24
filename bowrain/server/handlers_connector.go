@@ -218,52 +218,7 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 	})
 }
 
-// createConnector builds a connector, saves its config so that it survives a
-// restart, and makes it active, in that order: a refusal changes nothing. An id
-// that is in use names the connector this one replaces, so the caller needs the
-// right to remove that one. It has answered the request when it returns an
-// error.
-func (s *Server) createConnector(c *echo.Context, wsID, connType string, config map[string]string) (connector.IntegrationConnector, error) {
-	conn, err := s.Services.Connector.NewConnector(wsID, connType, config)
-	if err != nil {
-		_ = apiErr(c, http.StatusBadRequest, err.Error())
-		return nil, errAccessDenied
-	}
-	ctx := c.Request().Context()
-	if err := s.connectorRemoval(ctx, wsID, conn.ID()); err != nil {
-		if refused := s.connectorRefusal(c, err); refused != nil {
-			return nil, refused
-		}
-		return nil, serverErr(c, err)
-	}
-	if s.ConnectorConfigStore != nil {
-		if _, err := s.ConnectorConfigStore.Upsert(ctx, &bstore.ConnectorConfig{
-			ID:          conn.ID(),
-			WorkspaceID: wsID,
-			Type:        connType,
-			Name:        conn.Name(),
-			Config:      config,
-		}); err != nil {
-			return nil, connectorConfigErr(c, err)
-		}
-	}
-	s.Services.Connector.Activate(wsID, conn, config["project_id"])
-	return conn, nil
-}
-
-// connectorConfigErr answers a config the store did not take: a 400 that names
-// the secrets to give again, or a server error.
-func connectorConfigErr(c *echo.Context, err error) error {
-	if needed, ok := errors.AsType[*bstore.SecretNeededError](err); ok {
-		_ = apiErr(c, http.StatusBadRequest, needed.Error())
-		return errAccessDenied
-	}
-	return serverErr(c, err)
-}
-
-// HandleUpdateConnector reconfigures a connector in place: it builds the
-// connector from the new config, saves the config and replaces the live
-// instance, in that order, so a refusal changes nothing. Secret fields follow
+// HandleUpdateConnector reconfigures a connector in place. Secret fields follow
 // preserve-on-blank semantics: an empty secret in the request keeps the stored
 // credential, as long as the connector goes to the same server.
 func (s *Server) HandleUpdateConnector(c *echo.Context) error {
@@ -320,28 +275,16 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 		return err
 	}
 
-	update := &bstore.ConnectorConfig{
+	saved, err := s.updateConnector(c, &bstore.ConnectorConfig{
 		ID:          id,
 		WorkspaceID: wsID,
 		Type:        connType,
 		Name:        req.Config["name"],
 		Config:      req.Config,
-	}
-	config, err := s.ConnectorConfigStore.Resolve(c.Request().Context(), update)
+	})
 	if err != nil {
-		return connectorConfigErr(c, err)
+		return err
 	}
-	config["id"] = id // keep the live instance addressable by the same id
-	conn, err := s.Services.Connector.NewConnector(wsID, connType, config)
-	if err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-	saved, err := s.ConnectorConfigStore.Upsert(c.Request().Context(), update)
-	if err != nil {
-		return connectorConfigErr(c, err)
-	}
-	_ = s.Services.Connector.RemoveConnector(wsID, id)
-	s.Services.Connector.Activate(wsID, conn, config["project_id"])
 
 	return c.JSON(http.StatusOK, connectorInfo{
 		ID:       saved.ID,

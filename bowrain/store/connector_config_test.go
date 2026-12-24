@@ -36,6 +36,28 @@ func testCipher(t *testing.T) *crypto.Cipher {
 	return c
 }
 
+func TestConnectorConfigCreateNeverReplaces(t *testing.T) {
+	store, db := newTestConnectorStore(t, testCipher(t))
+	first := &bstore.ConnectorConfig{ID: "wp-1", WorkspaceID: "ws", Type: "wordpress", Name: "Blog", Config: map[string]string{"password": "hunter2"}}
+	saved, err := store.Create(t.Context(), first)
+	require.NoError(t, err)
+	assert.Empty(t, saved.Config["password"], "Create redacts the secret it returns")
+	assert.Equal(t, "hunter2", first.Config["password"], "the caller's config is unchanged")
+	var stored string
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT config FROM connector_configs WHERE id='wp-1'`).Scan(&stored))
+	assert.Contains(t, stored, "enc:v1:")
+
+	_, err = store.Create(t.Context(), &bstore.ConnectorConfig{ID: "wp-1", WorkspaceID: "ws", Type: "wordpress", Name: "Other"})
+	require.ErrorIs(t, err, bstore.ErrConnectorConfigExists)
+	got, err := store.Get(t.Context(), "ws", "wp-1")
+	require.NoError(t, err)
+	assert.Equal(t, "Blog", got.Name)
+	assert.Equal(t, "hunter2", got.Config["password"])
+
+	_, err = store.Create(t.Context(), &bstore.ConnectorConfig{ID: "wp-1", WorkspaceID: "ws-2", Type: "wordpress"})
+	require.NoError(t, err, "another workspace")
+}
+
 func TestConnectorConfigCRUDAndSealing(t *testing.T) {
 	store, db := newTestConnectorStore(t, testCipher(t))
 	ctx := context.Background()
