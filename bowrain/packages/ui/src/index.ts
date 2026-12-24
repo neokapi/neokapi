@@ -225,6 +225,7 @@ export type {
 export { ProjectView } from "./components/ProjectView";
 export { FormattedFileName, formatIcon } from "./components/FormattedFileName";
 export { OpenInDesktop } from "./components/OpenInDesktop";
+export { serverOrigin, setServerOrigin } from "./serverOrigin";
 export { TranslationEditor } from "./components/TranslationEditor";
 export type { TranslateView } from "./components/TranslationEditor";
 
@@ -233,6 +234,7 @@ export type { PassageAddress } from "@neokapi/contract-types";
 // The panes that decide an item of the review queue, one for each kind.
 export type { Answered, EntryDetailProps } from "./components/review/entryDetail";
 export { ChangeDetail, type ChangeDetailProps } from "./components/review/ChangeDetail";
+export { ConflictDetail, type ConflictDetailProps } from "./components/review/ConflictDetail";
 export { CorrectionDetail, type CorrectionDetailProps } from "./components/review/CorrectionDetail";
 export { SourceDetail, type SourceDetailProps } from "./components/review/SourceDetail";
 export { TermDetail } from "./components/review/TermDetail";
@@ -241,6 +243,7 @@ export {
   pendingTranslationQueryOptions,
   type TranslationDetailProps,
 } from "./components/review/TranslationDetail";
+export { TextContext, type TextContextProps } from "./components/document/TextContext";
 export { ApprovePassing, type ApprovePassingProps } from "./components/review/ApprovePassing";
 export { MarkSourceTermDialog } from "./components/review/MarkSourceTermDialog";
 export type { MarkSourceTermDialogProps } from "./components/review/MarkSourceTermDialog";
@@ -1189,5 +1192,6 @@ export {
 export { ProjectFeedView, projectFeedKey } from "./project-feed/ProjectFeedView";
 export { FeedCard, FeedAvatar, FeedPreview } from "./project-feed/FeedCard";
 export type { ProjectFeedViewProps } from "./project-feed/ProjectFeedView";
+export { activitySentence } from "./project-feed/activitySentence";
 export { FeedTouchedView, TOUCHING_KINDS } from "./project-feed/FeedTouchedView";
 export type { FeedTouchedViewProps } from "./project-feed/FeedTouchedView";

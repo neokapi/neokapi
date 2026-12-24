@@ -185,10 +185,10 @@ func (o *convergenceOrchestrator) settleBatch(
 		return nil
 	}
 	// What settlement moved (the source status, its stamps, the findings the
-	// source checks left) lands on the rows held, and only on a row that still
-	// holds the content this batch read. A block a person or a push changed
-	// since the read keeps what it holds, translations included, and the next
-	// settle reads it as it now is. A store that keeps no held writes (the
+	// source checks left) lands on the rows held, and only while it stands on
+	// them (changes.Home.WriteMeta). A block whose source a person or a push
+	// changed since the read keeps what it holds, and the next settle reads it
+	// as it now is. A store that keeps no held writes (the
 	// SQLite store) writes the blocks back to the rows that still hold the
 	// source revision they were read with.
 	if _, held := o.server.ContentStore.(platstore.BlockWriteStore); !held {

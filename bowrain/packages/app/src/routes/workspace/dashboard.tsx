@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery, useQueryClient } from "@tanstack/react-query";
+import { useNeokapi } from "@neokapi/i18n-react/runtime";
 import {
   ProjectDashboard,
   ConfirmDialog,
   useApi,
   useAnalytics,
   AnalyticsEvents,
+  activitySentence,
   type LoopStatusData,
   type ProjectInfo,
 } from "@neokapi/ui";
@@ -44,6 +46,7 @@ const LOOP_ACTIVITY_TYPES = new Set([
 ]);
 
 export function ProjectDashboardRoute() {
+  const { locale } = useNeokapi();
   const navigate = useNavigate();
   const { workspace } = useParams({ strict: false });
   const adapter = useApi();
@@ -145,14 +148,14 @@ export function ProjectDashboardRoute() {
 
     return {
       latestActivity: latest
-        ? { summary: latest.summary, created_at: latest.created_at }
+        ? { summary: activitySentence(latest, locale), created_at: latest.created_at }
         : undefined,
       latestRun,
       openReviewTasks,
       ship,
       brand,
     };
-  }, [hasProjects, activitiesData, reviewTaskCounts, voiceRollup, loopRollup]);
+  }, [hasProjects, activitiesData, reviewTaskCounts, voiceRollup, loopRollup, locale]);
 
   const invalidateProjects = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["projects", ws] });

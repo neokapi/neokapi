@@ -27,10 +27,10 @@ import (
 )
 
 // reviewQueueWorkspace is a workspace with an entry of every kind the review
-// queue holds: project alpha with translations into French and German, two
-// source proposals, the questions of the parity ledger, a proposed term and a
-// term with a proposed translation, project beta with translations into French,
-// three changes, and a word rule from corrections.
+// queue holds. Project alpha has translations into French and German, two source
+// proposals, a conflict, the questions of the parity ledger, a proposed term and
+// a term with a proposed translation. Project beta has translations into French.
+// The workspace has three changes, and a word rule from corrections.
 type reviewQueueWorkspace struct {
 	*policyWorkspace
 	alpha, beta string
@@ -74,6 +74,8 @@ func newReviewQueueWorkspace(t *testing.T) *reviewQueueWorkspace {
 			Unit: "unit-" + string(kind), OriginalSource: "Colour", ProposedSource: `<x id="1"/>Color<x id="/1"/>`,
 		}))
 	}
+
+	leaveConflict(t, pw.srv.ContentStore, w.alpha, "intro", textRuns("Hello there"), textRuns("Hi"), "user-member")
 
 	for name, by := range map[string]string{"by owner": pw.ownerID, "by member": "user-member", "pushed from beta": "user-member"} {
 		cs := &knowledge.ChangeSet{WorkspaceID: pw.wsID, Name: name, CreatedBy: by}
@@ -181,7 +183,7 @@ func TestReviewQueue_ListsEveryKindWithItsPlace(t *testing.T) {
 	require.NotEmpty(t, view.Decisions)
 	assert.Equal(t, map[string]int{
 		// The owner's own change is listed and waits for somebody else.
-		queueChange: 2, queueSuggestion: len(view.Decisions) + 4, queueSource: 2, queueTranslation: 4,
+		queueChange: 2, queueSuggestion: len(view.Decisions) + 4, queueConflict: 1, queueSource: 2, queueTranslation: 4,
 	}, waiting(q))
 	assert.Equal(t, map[string]int{"fr": 3, "de": 1}, languagesWaiting(q))
 
@@ -543,6 +545,30 @@ func TestReviewQueue_FollowsTheChosenLanguages(t *testing.T) {
 	require.NoError(t, follow.PutFollowedLanguages(t.Context(), w.ownerID, w.alpha, []string{"de"}))
 	assert.Equal(t, map[string]int{"de": 1, "fr": 1}, languagesWaiting(w.read(t, w.owner(), "")), "French waits in beta")
 	assert.Equal(t, map[string]int{"fr": 3}, languagesWaiting(w.read(t, w.owner(), "?locale=fr")))
+}
+
+// Nobody has to approve a translation into a test language, so the queue lists
+// one only for a member who asks for the language or follows it.
+func TestReviewQueue_LeavesTestLanguagesToWhoAsks(t *testing.T) {
+	w := newReviewQueueWorkspace(t)
+	ctx := t.Context()
+	proj, err := w.srv.ContentStore.GetProject(ctx, w.beta)
+	require.NoError(t, err)
+	proj.TargetLanguages = []model.LocaleID{"fr", "qpa"}
+	require.NoError(t, w.srv.ContentStore.UpdateProject(ctx, proj))
+	b := pendingFrBlock("three", "Three", "Trois")
+	b.SetTargetText("qpa", "Ṭḥṛẹẹ")
+	b.SetEditionStatus(model.Variant("qpa"), model.Status(model.TargetStatusDraft))
+	require.NoError(t, w.srv.ContentStore.StoreBlocksForItem(ctx, w.beta, "main", "b.md", []*model.Block{b}))
+
+	in := "?project=" + w.beta
+	assert.Equal(t, map[string]int{"fr": 1}, languagesWaiting(w.read(t, w.owner(), in)))
+	assert.Equal(t, map[string]int{"qpa": 1}, languagesWaiting(w.read(t, w.owner(), in+"&locale=qpa")))
+
+	follow, ok := platstore.FollowedLanguages(w.srv.ContentStore)
+	require.True(t, ok)
+	require.NoError(t, follow.PutFollowedLanguages(ctx, w.ownerID, w.beta, []string{"fr", "qpa"}))
+	assert.Equal(t, map[string]int{"fr": 1, "qpa": 1}, languagesWaiting(w.read(t, w.owner(), in)))
 }
 
 // A keep that waits for approval is listed once, as the change that carries

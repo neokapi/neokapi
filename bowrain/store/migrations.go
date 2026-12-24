@@ -3343,4 +3343,68 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     112,
+		Description: "the version of a block its file last pushed, and the conflicts a push leaves",
+		SQL: `
+			-- pushed_blocks holds, by its hashes, the version of a block the
+			-- stream's files held in the last push that read it. The stored
+			-- block differs from it once somebody changed the source on the
+			-- server, and a push that sends this version again carries no
+			-- change of its own. gone marks a block its file no longer
+			-- holds, kept because of such a change.
+			--
+			-- A block with no row was stored before this table existed. The
+			-- first push that sends it reads the change_log and the
+			-- audit_log to learn whether a person changed it. Rows of either
+			-- log must not be cut before that push: a change whose
+			-- content.changed record is gone reads as the file's own, and the
+			-- push replaces it.
+			--
+			-- block_conflicts holds a source that changed on the server and
+			-- in the file to two different texts. The stored block keeps the
+			-- server's text, so only the pushed one is here. A block has at
+			-- most one open conflict; a later push updates it.
+			--
+			-- Two new tables: no row is read or rewritten, neither has a
+			-- foreign key, so no other table is locked, and a server of the
+			-- previous release never reads them. The delete sweeps name both
+			-- (storeutil).
+			CREATE TABLE IF NOT EXISTS pushed_blocks (
+				project_id      TEXT NOT NULL,
+				stream          TEXT NOT NULL DEFAULT 'main',
+				block_id        TEXT COLLATE "C" NOT NULL,
+				content_hash    TEXT NOT NULL,
+				context_hash    TEXT NOT NULL,
+				source_revision TEXT NOT NULL,
+				translatable    BOOLEAN NOT NULL DEFAULT TRUE,
+				gone            BOOLEAN NOT NULL DEFAULT FALSE,
+				updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (project_id, stream, block_id)
+			);
+			CREATE TABLE IF NOT EXISTS block_conflicts (
+				id                  TEXT PRIMARY KEY,
+				project_id          TEXT NOT NULL,
+				stream              TEXT NOT NULL DEFAULT 'main',
+				block_id            TEXT COLLATE "C" NOT NULL,
+				field               TEXT NOT NULL,
+				server_revision     TEXT NOT NULL,
+				pushed_revision     TEXT NOT NULL DEFAULT '',
+				pushed_content_hash TEXT NOT NULL DEFAULT '',
+				pushed_source       TEXT NOT NULL DEFAULT '[]',
+				pushed_by           TEXT NOT NULL DEFAULT '',
+				push_id             TEXT NOT NULL DEFAULT '',
+				status              TEXT NOT NULL DEFAULT 'open',
+				resolution          TEXT NOT NULL DEFAULT '',
+				resolved_by         TEXT NOT NULL DEFAULT '',
+				created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				resolved_at         TIMESTAMPTZ
+			);
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_block_conflicts_open
+				ON block_conflicts (project_id, stream, block_id) WHERE status = 'open';
+			CREATE INDEX IF NOT EXISTS idx_block_conflicts_block
+				ON block_conflicts (project_id, stream, block_id);
+		`,
+	},
 }

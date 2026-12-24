@@ -111,6 +111,12 @@ func TestTextEditKeepsTheDocumentsBytes(t *testing.T) {
 			from: "and   utilize&amp;", to: "and   use&amp;",
 		},
 		{
+			name: "a word beside a link around an image",
+			doc:  "<html><body><p><a href=\"/map\"><img src=\"map.png\"></a> We utilize it.</p><p>Keep   this.</p></body></html>",
+			pick: "We", op: replaceWord("utilize", "use"),
+			from: "utilize", to: "use",
+		},
+		{
 			name: "a title",
 			doc:  "<!DOCTYPE html>\n<html><head><title>We  utilize \"it\"</title></head>\n<body><p>Keep   this.</p></body></html>\n",
 			pick: "it", op: replaceWord("utilize", "use"),

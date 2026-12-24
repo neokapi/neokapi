@@ -201,23 +201,10 @@ func TestCollabWebSocket_OriginPolicy(t *testing.T) {
 	}
 }
 
-// TestNotificationWebSocket_OriginPolicy pins the same boundary for the
-// notification stream, which carries a user's workspace activity.
-func TestNotificationWebSocket_OriginPolicy(t *testing.T) {
-	for _, tt := range wsOriginCases {
-		t.Run(tt.name, func(t *testing.T) {
-			s := &Server{notificationHub: newNotificationHub(), Config: tt.cfg}
-			ok := dialWS(t, s, s.HandleNotificationWebSocket,
-				"/ws/acme/notifications/ws", tt.origin, nil)
-			assert.Equal(t, tt.wantAllow, ok)
-		})
-	}
-}
-
 // TestWebSocketsRequireAuthenticationBeforeOrigin keeps the two gates
 // independent: an unauthenticated caller is refused even from a good origin.
 func TestWebSocketsRequireAuthenticationBeforeOrigin(t *testing.T) {
-	s := &Server{collabHub: newCollabHub(), notificationHub: newNotificationHub()}
+	s := &Server{collabHub: newCollabHub()}
 	e := echo.New()
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/ws1/p1/collab/main?item=f.html&locale=fr", nil)

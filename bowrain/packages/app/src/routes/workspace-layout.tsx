@@ -52,6 +52,7 @@ import { useWorkspaceEvents } from "../hooks/useWorkspaceEvents";
 import { useDesktopFreshness } from "../hooks/useDesktopFreshness";
 import { useConnectivity } from "../hooks/useConnectivity";
 import { useNotifications } from "../hooks/useNotifications";
+import { useProjectName } from "../hooks/useProjectName";
 import type { WorkspaceRouteContext } from ".";
 
 /**
@@ -96,6 +97,7 @@ function ConnectedTopBar({
   const notifications = useNotifications(workspaceSlug);
 
   const { data: activitiesData } = useQuery(activitiesQueryOptions(api, workspaceSlug));
+  const projectName = useProjectName(workspaceSlug);
   const { data: myTasksData } = useQuery(myTasksQueryOptions(api, workspaceSlug));
   // The dropdown shows one page; the badge counts every open task assigned to
   // the caller, which only the server can answer.
@@ -119,6 +121,7 @@ function ConnectedTopBar({
       onRetryConnection={connectivity.retry}
       activities={activitiesData?.activities}
       newActivityCount={activitiesData?.new_count}
+      projectName={projectName}
       myTasks={myTasksData?.tasks}
       myTaskCount={myTaskCounts?.total}
       onViewAllActivities={onViewAllActivities}
@@ -211,8 +214,8 @@ export function WorkspaceLayout() {
   // stream/member/brand/term change). Scope to the active project when the URL
   // is on a project route to reduce noise; otherwise stream the whole
   // workspace. Yjs collab WS keeps handling per-cursor presence.
-  // The change-event stream is a raw same-origin EventSource with cookie auth —
-  // that only works in the browser. On the desktop the server is reached over
+  // The change-event stream is a same-origin request with the session cookie,
+  // which only works in the browser. On the desktop the server is reached over
   // Wails with a keychain token, and freshness arrives via the backend-event
   // bridge instead, so pass no slug to keep the stream off (the hook early-
   // returns on an empty slug).

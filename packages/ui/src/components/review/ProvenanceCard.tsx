@@ -172,7 +172,7 @@ export function ProvenanceCard({
         {stale && (
           <div className="flex items-center gap-1.5 text-warning-ink">
             <AlertTriangle size={11} aria-hidden />
-            {t("The source has changed since that decision.")}
+            {t("The original has changed since that decision.")}
           </div>
         )}
 

@@ -8,6 +8,7 @@ import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { rewrite } from "./rewrite";
 import { TranslationEditor } from "../components/TranslationEditor";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider } from "../context/ApiContext";
@@ -384,6 +385,32 @@ describe("TranslationEditor — while the changed-translation prompt waits", () 
     expect(adapter.opsOf("set_content")).toHaveLength(1);
     const stored = await adapter.getBlock("demo", sampleProject.id, "b1");
     expect(stored.targets["fr-FR"]).toMatchObject({ text: "Salut le monde" });
+  });
+
+  it.each([
+    ["visual", "target-display"],
+    ["table", "target-cell-0"],
+  ] as const)("saves what was typed since, in the %s view", async (view, cell) => {
+    const user = userEvent.setup();
+    const { adapter } = renderEditor({ view });
+    await waitForBlocks(3);
+
+    await user.click(screen.getByTestId(cell));
+    const editor = await screen.findByTestId("unified-target-editor");
+    adapter.editElsewhere("b1", "fr-FR", "Salut le monde");
+    await user.click(screen.getByTestId("unified-save"));
+    await screen.findByTestId("stale-prompt");
+    rewrite(editor.querySelector("[contenteditable]"), "le monde", "à tous");
+    await waitFor(() =>
+      expect(screen.getByTestId("stale-mine").textContent).toBe("Bonjour à tous"),
+    );
+    await user.click(screen.getByTestId("stale-reapply"));
+
+    await waitFor(async () => {
+      const saved = await adapter.getBlock("demo", sampleProject.id, "b1");
+      expect(saved.targets["fr-FR"]).toMatchObject({ text: "Bonjour à tous" });
+    });
+    expect(screen.queryByTestId("stale-prompt")).toBeNull();
   });
 });
 

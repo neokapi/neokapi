@@ -550,6 +550,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		parts.VoiceLeft = contextResult.VoiceLeft
 		parts.Retired, parts.Returned = outcome.Retired, outcome.Returned
+		parts.Merges = outcome.Merges
 		if manifest.WholeRecipe {
 			parts.Outside = plan.Outside
 		}
@@ -665,6 +666,9 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		emitLog(deps, job.StepID, "info",
 			fmt.Sprintf("Brought back %d file(s) with their translations: %s",
 				len(outcome.Returned), strings.Join(outcome.Returned, ", ")), nil)
+	}
+	if summary := mergeSummary(outcome.Merges); summary != "" {
+		emitLog(deps, job.StepID, "info", summary, nil)
 	}
 
 	// The corpus follows the decisions, once they have committed: approvals

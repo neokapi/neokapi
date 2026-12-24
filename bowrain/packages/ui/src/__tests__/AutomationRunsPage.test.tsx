@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { AutomationRunsPage } from "../components/AutomationRunsPage";
@@ -7,47 +7,7 @@ import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import type { ApiAdapter } from "../api/adapter";
 import type { AutomationRun, AutomationStep, Workspace } from "../types/api";
-
-type Listener = (e: MessageEvent) => void;
-
-class FakeEventSource {
-  static CONNECTING = 0;
-  static OPEN = 1;
-  static CLOSED = 2;
-  static instances: FakeEventSource[] = [];
-  url: string;
-  readyState = FakeEventSource.CONNECTING;
-  onopen: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  listeners = new Map<string, Set<Listener>>();
-  closed = false;
-
-  constructor(url: string) {
-    this.url = url;
-    FakeEventSource.instances.push(this);
-  }
-  addEventListener(type: string, listener: Listener) {
-    let s = this.listeners.get(type);
-    if (!s) {
-      s = new Set();
-      this.listeners.set(type, s);
-    }
-    s.add(listener);
-  }
-  close() {
-    this.closed = true;
-    this.readyState = FakeEventSource.CLOSED;
-  }
-  open() {
-    this.readyState = FakeEventSource.OPEN;
-    this.onopen?.();
-  }
-  emit(type: string, data: unknown) {
-    for (const l of this.listeners.get(type) ?? []) {
-      l({ data: JSON.stringify(data) } as MessageEvent);
-    }
-  }
-}
+import { fakeStreams, type FakeStream } from "./fakeStreams";
 
 const workspace: Workspace = {
   id: "ws-1",
@@ -142,9 +102,9 @@ describe("AutomationRunsPage files", () => {
 });
 
 describe("AutomationRunsPage live stream", () => {
+  let streams: FakeStream[];
   beforeEach(() => {
-    FakeEventSource.instances = [];
-    vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    streams = fakeStreams();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -159,46 +119,42 @@ describe("AutomationRunsPage live stream", () => {
 
     // Selecting the run opens its stream; until it connects the steps come
     // from one poll.
-    expect(FakeEventSource.instances).toHaveLength(1);
-    const es = FakeEventSource.instances[0];
-    expect(es.url).toBe("/api/v1/acme/p1/automations/runs/run-1/events");
+    expect(streams).toHaveLength(1);
+    const [stream] = streams;
+    expect(stream.url).toBe("/api/v1/acme/p1/automations/runs/run-1/events");
     expect(await screen.findByText("checks-on-push")).toBeInTheDocument();
     expect(getAutomationRun).toHaveBeenCalledTimes(1);
     expect(screen.getByText("running")).toBeInTheDocument();
     expect(screen.getByText("●")).toBeInTheDocument();
 
-    act(() => es.open());
+    await stream.open();
 
     // The step finishing arrives as a push and is drawn at once.
-    act(() =>
-      es.emit("message", {
-        type: "step.finished",
-        run: { ...runningRun, done_count: 1 },
-        steps: [{ ...runningStep, status: "completed", ended_at: new Date().toISOString() }],
-      }),
-    );
+    await stream.emit("message", {
+      type: "step.finished",
+      run: { ...runningRun, done_count: 1 },
+      steps: [{ ...runningStep, status: "completed", ended_at: new Date().toISOString() }],
+    });
     expect(screen.getByText("✓")).toBeInTheDocument();
     expect(screen.getByText(/1\/1 step/)).toBeInTheDocument();
 
     // The run settling updates its badge in the list from the same frame.
-    act(() =>
-      es.emit("message", {
-        type: "run.finished",
-        run: {
-          ...runningRun,
-          status: "completed",
-          done_count: 1,
-          ended_at: new Date().toISOString(),
-        },
-        steps: [{ ...runningStep, status: "completed", ended_at: new Date().toISOString() }],
-      }),
-    );
+    await stream.emit("message", {
+      type: "run.finished",
+      run: {
+        ...runningRun,
+        status: "completed",
+        done_count: 1,
+        ended_at: new Date().toISOString(),
+      },
+      steps: [{ ...runningStep, status: "completed", ended_at: new Date().toISOString() }],
+    });
     expect(screen.getByText("completed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
 
     // The stream closing on the settled run refreshes the list once.
     const listCallsBeforeDone = listAutomationRuns.mock.calls.length;
-    act(() => es.emit("done", {}));
+    await stream.emit("done", {});
     expect(listAutomationRuns.mock.calls.length).toBe(listCallsBeforeDone + 1);
 
     // No step poll ran while the stream was open.
@@ -214,31 +170,29 @@ describe("AutomationRunsPage live stream", () => {
     expect(await screen.findByText("checks-on-push")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
 
-    const es = FakeEventSource.instances[0];
-    act(() => es.open());
+    const [stream] = streams;
+    await stream.open();
 
     // Cancelling closes the run and the step it stopped, and the frame the
     // server pushes carries both.
-    act(() =>
-      es.emit("message", {
-        type: "run.finished",
-        run: {
-          ...runningRun,
-          status: "cancelled",
-          done_count: 1,
+    await stream.emit("message", {
+      type: "run.finished",
+      run: {
+        ...runningRun,
+        status: "cancelled",
+        done_count: 1,
+        error: "cancelled by user",
+        ended_at: new Date().toISOString(),
+      },
+      steps: [
+        {
+          ...runningStep,
+          status: "skipped",
           error: "cancelled by user",
           ended_at: new Date().toISOString(),
         },
-        steps: [
-          {
-            ...runningStep,
-            status: "skipped",
-            error: "cancelled by user",
-            ended_at: new Date().toISOString(),
-          },
-        ],
-      }),
-    );
+      ],
+    });
 
     expect(screen.getByText("cancelled")).toBeInTheDocument();
     expect(screen.getByText("\u00B7")).toBeInTheDocument();
@@ -252,7 +206,7 @@ describe("AutomationRunsPage live stream", () => {
 
     await user.click(await screen.findByText("Content pushed"));
     expect(await screen.findByText("checks-on-push")).toBeInTheDocument();
-    expect(FakeEventSource.instances).toHaveLength(0);
+    expect(streams).toHaveLength(0);
     expect(getAutomationRun).toHaveBeenCalledTimes(1);
   });
 });

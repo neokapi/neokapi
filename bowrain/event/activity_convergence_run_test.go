@@ -36,7 +36,7 @@ func TestMapEventToActivity_ConvergenceActivitySummarized(t *testing.T) {
 		assert.Equal(t, bstore.ActivityFlowCompleted, a.Type)
 		assert.Equal(t, "run", a.EntityType)
 		assert.Equal(t, "run-7", a.EntityID)
-		assert.Equal(t, "convergence run converged: 3 languages · 128 translations produced", a.Summary)
+		assert.Equal(t, "drafted 128 translations in 3 languages", a.Summary)
 		assert.Equal(t, "system", a.ActorID, "a run has no human actor")
 		// The locale list rides the data for drill-down; the summary counts it.
 		assert.Equal(t, "fr,de,ja", a.Data["locales"])
@@ -79,7 +79,7 @@ func TestMapEventToActivity_ConvergenceRunFailed(t *testing.T) {
 	})
 	if assert.NotNil(t, a) {
 		assert.Equal(t, bstore.ActivityFlowFailed, a.Type)
-		assert.Equal(t, "convergence run failed", a.Summary)
+		assert.Equal(t, "could not finish a run", a.Summary)
 	}
 }
 
@@ -103,42 +103,72 @@ func TestConvergenceRunSummary(t *testing.T) {
 		{
 			name: "converged with work done",
 			data: map[string]string{"state": "converged", "locales_count": "3", "produced_count": "128"},
-			want: "convergence run converged: 3 languages · 128 translations produced",
+			want: "drafted 128 translations in 3 languages",
 		},
 		{
 			name: "singular language and translation",
 			data: map[string]string{"state": "converged", "locales_count": "1", "produced_count": "1"},
-			want: "convergence run converged: 1 language · 1 translation produced",
+			want: "drafted 1 translation in 1 language",
 		},
 		{
 			name: "converged with nothing new to produce",
 			data: map[string]string{"state": "converged", "locales_count": "2", "produced_count": "0"},
-			want: "convergence run converged: 2 languages · 0 translations produced",
+			want: "had nothing to draft",
 		},
 		{
 			name: "parked names the reason it stopped",
 			data: map[string]string{"state": "parked", "stall_reason": "needs_credits", "locales_count": "2", "produced_count": "4"},
-			want: "convergence run parked (needs_credits): 2 languages · 4 translations produced",
+			want: "stopped because the workspace is out of AI credits",
 		},
 		{
 			name: "held on source before any locale was worked",
 			data: map[string]string{"state": "parked", "stall_reason": "source_not_ready"},
-			want: "convergence run parked (source_not_ready)",
+			want: "is waiting for the source text to be reviewed",
+		},
+		{
+			name: "parked for review says what waits",
+			data: map[string]string{"state": "parked", "stall_reason": "no_progress", "locales_count": "2", "produced_count": "4"},
+			want: "drafted 4 translations in 2 languages for review",
+		},
+		{
+			name: "parked with nothing drafted still waits for review",
+			data: map[string]string{"state": "parked"},
+			want: "has translations waiting for review",
+		},
+		{
+			name: "one draft that fails",
+			data: map[string]string{"state": "parked", "stall_reason": "checks_failing", "locales_count": "1", "produced_count": "1"},
+			want: "drafted 1 translation in 1 language, and it fails a check",
+		},
+		{
+			name: "drafts of which some fail",
+			data: map[string]string{"state": "parked", "stall_reason": "checks_failing", "locales_count": "1", "produced_count": "3"},
+			want: "drafted 3 translations in 1 language, and some fail a check",
+		},
+		{
+			name: "a reason the feed has no words for",
+			data: map[string]string{"state": "parked", "stall_reason": "something_new"},
+			want: "stopped before finishing",
+		},
+		{
+			name: "canceled",
+			data: map[string]string{"state": "canceled", "produced_count": "3"},
+			want: "canceled a run",
 		},
 		{
 			name: "large counts are grouped, never enumerated",
 			data: map[string]string{"state": "converged", "locales_count": "12", "produced_count": "20345"},
-			want: "convergence run converged: 12 languages · 20,345 translations produced",
+			want: "drafted 20,345 translations in 12 languages",
 		},
 		{
 			name: "a quiet period of several runs counts them",
 			data: map[string]string{"state": "converged", "views": "3", "locales_count": "1", "produced_count": "9"},
-			want: "convergence run converged: 3 runs · 1 language · 9 translations produced",
+			want: "drafted 9 translations in 1 language, over 3 runs",
 		},
 		{
 			name: "an event with no state still reads as an outcome",
 			data: map[string]string{},
-			want: "convergence run finished",
+			want: "had nothing to draft",
 		},
 	}
 	for _, tc := range cases {

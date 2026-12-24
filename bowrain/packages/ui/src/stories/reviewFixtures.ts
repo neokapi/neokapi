@@ -2,7 +2,8 @@
 // tests of the review queue's panes.
 import type { ContextCard, ContextItemRef } from "@neokapi/bowrain-client";
 import type { PassageRole, PassageUnit } from "@neokapi/contract-types";
-import type { QueueEntry } from "@neokapi/project-screens";
+import type { Run } from "@neokapi/kapi-format";
+import type { QueueConflict, QueueEntry } from "@neokapi/project-screens";
 import { reportedIn } from "@neokapi/project-screens/fixtures";
 import type { PassageRead } from "@neokapi/ui-primitives/passage";
 import type { BlockInfo, SourceProposal } from "../types/api";
@@ -208,3 +209,121 @@ export const correctionEntry: QueueEntry = {
   line: "utilize",
   correction: sampleCorrection,
 };
+
+const link = (href: string) => ({
+  id: "1",
+  type: "link:hyperlink",
+  data: `<a href="${href}">`,
+  equiv: "",
+  attrs: { href },
+});
+const linkEnd = { pcClose: { id: "1", type: "link:hyperlink", data: "</a>" } };
+const seats = { ph: { id: "2", type: "code:variable", data: "{seats}", equiv: "{seats}" } };
+const plan = { ph: { id: "2", type: "code:variable", data: "{plan}", equiv: "{plan}" } };
+
+/** A text that changed in Bowrain and in its file, in words alone. */
+export const conflictTexts: QueueConflict = {
+  field: "source",
+  server_runs: [{ text: "Each invoice lists every seat on your plan." }],
+  pushed_runs: [{ text: "An invoice names the seats of your plan." }],
+  by: { id: "u-maria", name: "Maria Lind" },
+  revision: "r:01+r:02",
+};
+
+/** The same, where the codes of the two texts differ as well. */
+export const conflictWithCodes: QueueConflict = {
+  ...conflictTexts,
+  server_runs: [
+    { text: "Your plan has " },
+    seats,
+    { text: " seats. " },
+    { pcOpen: link("/billing/seats") },
+    { text: "Change the number of seats" },
+    linkEnd,
+    { text: " when your team grows." },
+  ],
+  pushed_runs: [
+    { text: "Your " },
+    plan,
+    { text: " plan has enough seats. " },
+    { pcOpen: link("/account/plan") },
+    { text: "Change the number of seats" },
+    linkEnd,
+    { text: " when your team grows." },
+  ],
+};
+
+const paragraph = [
+  "You pay for each seat from the day you add it.",
+  "When you remove a seat, the rest of the month is taken off your next invoice.",
+  "The administrator of the workspace gets a copy of every invoice by email,",
+  "and finds the earlier ones on the billing page for seven years.",
+  "If your company needs an order number on its invoices, write it in the billing details",
+  "before the first day of the month, and it is on every invoice after that.",
+].join(" ");
+
+/** The same, for a long text that differs in a few words. */
+export const conflictLong: QueueConflict = {
+  ...conflictTexts,
+  server_runs: [{ text: `${paragraph} ${paragraph}` }],
+  pushed_runs: [
+    {
+      text: `${paragraph.replace("the rest of the month", "what is left of the month")} ${paragraph.replace("seven years", "ten years")}`,
+    },
+  ],
+};
+
+/** A text that somebody changed in Bowrain and that its file no longer has. */
+export const conflictRemoved: QueueConflict = {
+  field: "removed",
+  server_runs: conflictTexts.server_runs,
+  tool: "github",
+  revision: "r:01+",
+};
+
+/** Where the text of a conflict stands: a section of a help page. */
+export const conflictPlace = { doc: "help/billing.html", block: "u-invoice" };
+
+/** An entry of the queue about a conflict. */
+export const conflictEntry = (conflict: QueueConflict = conflictTexts): QueueEntry => ({
+  id: "cf-1",
+  kind: "conflict",
+  line: "An invoice names the seats of your plan.",
+  project: sampleProject.id,
+  stream: "main",
+  place: conflictPlace,
+  at: "2026-12-21T09:00:00Z",
+  conflict,
+});
+
+/** Reads the document of a conflict, which holds the server's text. */
+export const readConflict =
+  ({ server_runs }: QueueConflict = conflictTexts): PassageRead =>
+  async ({ ref }) => {
+    const { doc } = conflictPlace;
+    const unit = (block: string, role: PassageRole, runs: Run[]): PassageUnit => ({
+      ref: { doc, block },
+      role,
+      ...(role === "heading" ? { level: 2 } : {}),
+      source: { rev: "r:0a1b2c3d4e5f6071", runs },
+    });
+    return {
+      schema: "kapi.passage/v1",
+      ref: { ...ref, block: conflictPlace.block },
+      document: { doc, title: "Billing", format: "html", language: "en-US" },
+      container: { kind: "section", title: "Your invoices", more_before: true, more_after: true },
+      units: [
+        unit("u-title", "heading", [{ text: "Your invoices" }]),
+        unit("u-when", "paragraph", [{ text: "You get an invoice on the first of the month." }]),
+        unit(conflictPlace.block, "paragraph", server_runs),
+      ],
+      rung: "laid_out",
+      ladder: [
+        { rung: "live", reached: false, why: "no_component" },
+        { rung: "rendered", reached: false, why: "no_copy" },
+        { rung: "laid_out", reached: true },
+        { rung: "neighbours", reached: true },
+      ],
+      marks: [],
+    };
+  };

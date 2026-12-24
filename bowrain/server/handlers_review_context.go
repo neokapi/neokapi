@@ -206,7 +206,11 @@ func (s *Server) fillReviewPoint(
 		if ierr == nil && item != nil && item.CollectionID != "" {
 			out.CollectionID = item.CollectionID
 			if coll, cerr := s.ContentStore.GetCollection(ctx, proj.ID, item.CollectionID); cerr == nil && coll != nil {
-				p.Collection = coll.Name
+				// The collection every project starts with says nothing about
+				// where the content sits.
+				if !coll.IsDefault {
+					p.Collection = coll.Name
+				}
 				p.Channel = coll.ConnectorConfig[coreprofile.PropertyChannel]
 				if len(coll.Context) > 0 {
 					p.Coordinates = coll.Context

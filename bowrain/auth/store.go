@@ -91,18 +91,25 @@ type AuthStore interface {
 	UpdateAPITokenLastUsed(ctx context.Context, id string) error
 
 	// Refresh tokens
-	StoreRefreshToken(ctx context.Context, userID, tokenHash string, expiresAt time.Time) (string, error)
+
+	// StoreRefreshToken starts a sign-in of the user with its first refresh
+	// token and returns the sign-in's id, which its rotated tokens keep.
+	StoreRefreshToken(ctx context.Context, userID, tokenHash string, expiresAt time.Time) (sessionID string, err error)
+	// SessionStands reports whether the sign-in still holds a refresh token
+	// that can be redeemed. It holds none once the person signs out, or once
+	// the replay of one of its tokens revoked them all.
+	SessionStands(ctx context.Context, sessionID string) (bool, error)
 	ValidateRefreshTokenByHash(ctx context.Context, tokenHash string) (userID string, err error)
 	// RotateRefreshToken atomically consumes the presented refresh token and
 	// mints its successor (newTokenHash) in the same family. It returns the
-	// owning user's ID on success. A token consumed less than RefreshReuseGrace
-	// ago gets a sibling successor instead, up to RefreshReuseSiblingCap. Any
-	// other presentation of a consumed token (a replayed, likely-stolen token)
-	// revokes the entire family and returns ErrRefreshTokenReuse; if the token
-	// is unknown or expired it returns
+	// owning user's ID and the id of the sign-in on success. A token consumed
+	// less than RefreshReuseGrace ago gets a sibling successor instead, up to
+	// RefreshReuseSiblingCap. Any other presentation of a consumed token (a
+	// replayed, likely-stolen token) revokes the entire family and returns
+	// ErrRefreshTokenReuse; if the token is unknown or expired it returns
 	// ErrRefreshTokenInvalid. Prefer this over ValidateRefreshTokenByHash +
 	// StoreRefreshToken for the rotation path.
-	RotateRefreshToken(ctx context.Context, presentedHash, newTokenHash string, newExpiresAt time.Time) (userID string, err error)
+	RotateRefreshToken(ctx context.Context, presentedHash, newTokenHash string, newExpiresAt time.Time) (userID, sessionID string, err error)
 	RevokeRefreshToken(ctx context.Context, tokenID string) error
 	RevokeUserRefreshTokens(ctx context.Context, userID string) error
 

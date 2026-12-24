@@ -27,7 +27,7 @@ func SourceWordRules(concepts []termtypes.Concept, loc model.LocaleID) []profile
 	var out []profile.TermRule
 	for _, c := range concepts {
 		for _, t := range c.Terms {
-			if !inLocales(t.Locale, langs) {
+			if !InLocales(t.Locale, langs) {
 				continue
 			}
 			retired := t.Status == model.TermDeprecated
@@ -50,7 +50,9 @@ func SourceWordRules(concepts []termtypes.Concept, loc model.LocaleID) []profile
 	return out
 }
 
-func inLocales(loc model.LocaleID, langs []model.LocaleID) bool {
+// InLocales reports whether a term written in loc is one of those a lookup in
+// langs finds (LookupLocales).
+func InLocales(loc model.LocaleID, langs []model.LocaleID) bool {
 	for _, l := range langs {
 		if sameLocale(loc, l) {
 			return true

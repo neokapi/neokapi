@@ -295,6 +295,11 @@ type ContentStore interface {
 	Close() error
 }
 
+// UnitVariant names one translation of a unit of an item.
+type UnitVariant struct {
+	ItemName, Unit, Variant string
+}
+
 // PushApplier is the write surface one push performs, every call landing in
 // the same transaction. It holds the verbs a push uses and no others, so what a
 // push can do inside a transition is a readable list rather than the whole
@@ -306,12 +311,10 @@ type ContentStore interface {
 // against the rows this same transition is about to replace. A lookup made on
 // the pool would answer from the state the push started in, and the answer
 // would be wrong in exactly the cases that matter.
-// UnitVariant names one translation of a unit of an item.
-type UnitVariant struct {
-	ItemName, Unit, Variant string
-}
-
 type PushApplier interface {
+	// Which source a push leaves on a block that changed on the server too.
+	PushMergeStore
+
 	StoreItem(ctx context.Context, projectID, stream string, item *Item) error
 	StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error
 	StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error
@@ -350,11 +353,11 @@ type PushApplier interface {
 	// CreditMovedWriters sees the writers of wording the push removes.
 	WritersOf(ctx context.Context, projectID, stream string, items []string) ([]RecordedWriter, error)
 	// CreditMovedWriters credits the people who wrote a translation's wording
-	// by hand at another path of the project, once the push has stored its
-	// blocks and before it records its edition writes (translation_credits).
-	// touched names every translation the push stored or wrote, and before is
-	// WritersOf over every item the push stores, prunes or retires, read
-	// before it wrote any. The credits follow from what the store holds,
+	// by hand at another path of the project (translation_credits). A push
+	// calls it once it has stored its blocks and before it records its
+	// edition writes. touched names every translation the push stored or
+	// wrote. before is WritersOf over every item the push stores, prunes or
+	// retires, read before it wrote any. The credits follow from what the store holds,
 	// never from what the push declared.
 	CreditMovedWriters(ctx context.Context, projectID, stream, pusher string, touched []TranslationRef, before []RecordedWriter) error
 	// RecordDirector names member as answering for every translation this

@@ -4,7 +4,6 @@ import * as React from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { chosenWords, type ChosenWords } from "./selection";
-import styles from "./PassageView.module.css";
 
 /** How long the button says that the link is copied. */
 const SAID_MS = 2000;
@@ -69,7 +68,7 @@ export function CopyLink({
   };
 
   return (
-    <div ref={root} className={styles.actions}>
+    <div ref={root} className="contents">
       <Button
         variant="ghost"
         size="xs"

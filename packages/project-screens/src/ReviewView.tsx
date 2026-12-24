@@ -9,8 +9,8 @@
 // j and k (and the arrows) move the selection from anywhere on the page. The
 // keys of a decision belong to the item's own bar.
 
-import { useEffect, useRef, type ReactNode } from "react";
-import { FileText, Languages, Lightbulb, Pencil, X, type LucideIcon } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { FileDiff, FileText, Languages, Lightbulb, Pencil, X, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   ALL_LANGUAGES,
@@ -46,6 +46,7 @@ import {
 const KIND_ICON: Record<QueueKind, LucideIcon> = {
   change: Pencil,
   suggestion: Lightbulb,
+  conflict: FileDiff,
   source: FileText,
   translation: Languages,
 };
@@ -57,6 +58,8 @@ export function queueKindLabel(kind: QueueKind): string {
       return t("Changes", "review queue kind");
     case "suggestion":
       return t("Suggestions", "review queue kind");
+    case "conflict":
+      return t("Conflicts", "review queue kind");
     case "source":
       return t("Source text", "review queue kind");
     case "translation":
@@ -149,7 +152,8 @@ export function ReviewView({
 
   const root = useRef<HTMLDivElement>(null);
   const nav = useListNavigation({ ids: keys, selectedId: selected, onSelect });
-  useEffect(() => {
+  // A key works from the moment the list is drawn.
+  useLayoutEffect(() => {
     if (!keyboard) return;
     const onKey = (e: KeyboardEvent) => {
       // The arrows scroll a pane or move inside a control that has the focus.
@@ -336,6 +340,8 @@ function refusedTitle(kind: QueueKind): string {
       return t("You can’t decide changes here.");
     case "suggestion":
       return t("You can’t decide suggestions here.");
+    case "conflict":
+      return t("You can’t decide conflicts here.");
     case "source":
       return t("You can’t decide changes to the source text here.");
     case "translation":

@@ -40,6 +40,13 @@ export { RecordedBy, RecordedMark, memberName, toolName, unnamedMember } from ".
 
 export { OverviewView, decideRowKey, type OverviewViewProps } from "./OverviewView";
 export { DocumentChecks, type DocumentChecksProps, type FixAll } from "./DocumentChecks";
+export {
+  canSuggest,
+  useDocumentText,
+  type DocumentText,
+  type DocumentTextPort,
+  type TextRights,
+} from "./DocumentText";
 export { ReaderView, type ReaderViewProps } from "./ReaderView";
 export { KeptRulesView, type KeptRulesViewProps } from "./KeptRulesView";
 export {
@@ -64,10 +71,12 @@ export {
 } from "./screens";
 
 export {
+  DecisionActs,
   DecisionBar,
   isPageKey,
   isSubmitKey,
   type DecisionAction,
+  type DecisionActsProps,
   type DecisionBarProps,
 } from "./DecisionBar";
 export {
@@ -77,6 +86,7 @@ export {
   knownKinds,
   queueKey,
   queueTotal,
+  type QueueConflict,
   type QueueCorrection,
   type QueueCounts,
   type QueueEntry,

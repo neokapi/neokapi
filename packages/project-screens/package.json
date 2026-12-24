@@ -22,7 +22,9 @@
   },
   "dependencies": {
     "@neokapi/contract-types": "*",
+    "@neokapi/editor": "*",
     "@neokapi/i18n-react": "*",
+    "@neokapi/kapi-format": "*",
     "@neokapi/ui-primitives": "*",
     "lucide-react": "^1.94.0"
   },

@@ -255,6 +255,27 @@ export const reviewCountsQueryOptions = (
     refetchInterval: 60_000,
   });
 
+/** How many translations of a document wait for the reader, by language. */
+export const documentWaitingQueryOptions = (
+  api: ApiAdapter,
+  workspaceSlug: string,
+  { project, stream, document }: { project: string; stream: string; document: string },
+) =>
+  queryOptions({
+    // Under the project, so that a change of its content counts again.
+    queryKey: ["project", workspaceSlug, project, stream, "waiting", document],
+    queryFn: async () => {
+      const { counts } = await api.getReviewQueue(workspaceSlug, {
+        project,
+        stream,
+        document,
+        limit: 0,
+      });
+      return new Map(counts?.languages.map(({ locale, waiting }) => [locale, waiting]));
+    },
+    staleTime: 30_000,
+  });
+
 /** Page size for the dashboard's per-file table (server-sorted, lazy-loaded). */
 export const DASHBOARD_ITEM_PAGE_SIZE = 100;
 

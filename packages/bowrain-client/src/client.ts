@@ -39,6 +39,7 @@ import {
   type ServerReviewInboxProject,
   type ServerReviewLanguages,
 } from "./languages.ts";
+import { followEvents, type EventStreamOptions } from "./eventStream.ts";
 import {
   conceptUsesFromServer,
   decisionFromServer,
@@ -197,7 +198,8 @@ export interface BowrainClientOptions {
   getAccessToken: () => string | null | Promise<string | null>;
   /**
    * Obtain a fresh access token after a 401, or null when the session is over.
-   * Called at most once per request.
+   * Rejects when the server did not answer, and the request fails with that
+   * error. Called at most once per request.
    */
   onUnauthorized?: () => Promise<string | null>;
   fetch?: typeof fetch;
@@ -217,6 +219,15 @@ export interface ProjectScope {
 
 export interface BowrainClient {
   readonly baseUrl: string;
+  /**
+   * Follows one of the server's event streams with this client's session
+   * (followEvents), until the returned function is called. `path` is what
+   * comes after `/api/v1`.
+   */
+  follow(
+    path: string,
+    options: Omit<EventStreamOptions, "url" | "headers" | "refresh">,
+  ): () => void;
   /**
    * This client with a signal that cancels its requests, such as the one a
    * query passes when the screen that asked is gone.
@@ -725,6 +736,17 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
     baseUrl,
 
     with: (o) => createBowrainClient({ ...opts, ...o }),
+
+    follow: (path, options) =>
+      followEvents({
+        ...options,
+        url: `${api}${path}`,
+        headers: async (): Promise<Record<string, string>> => {
+          const token = await opts.getAccessToken();
+          return token ? { Authorization: `Bearer ${token}` } : {};
+        },
+        refresh: async () => Boolean(await opts.onUnauthorized?.()),
+      }),
 
     loginUrl(redirectUri, codeChallenge, state) {
       return `${api}/auth/desktop/login${query({

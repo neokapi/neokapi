@@ -191,9 +191,6 @@ type Server struct {
 	// collabHub manages collaborative editing WebSocket rooms.
 	collabHub *collabHub
 
-	// notificationHub manages per-user WebSocket connections for real-time notifications.
-	notificationHub *notificationHub
-
 	// JobStore persists translation job state. Nil when job system is not configured.
 	JobStore jobs.JobStore
 
@@ -536,15 +533,14 @@ func NewServer(cfg Config) *Server {
 	}
 
 	s := &Server{
-		Config:          cfg,
-		GitHubApp:       githubApp,
-		FormatRegistry:  formatReg,
-		ToolRegistry:    toolReg,
-		ConnectorReg:    connReg,
-		EventBus:        createEventBus(cfg),
-		wsStores:        newWorkspaceStores(),
-		collabHub:       newCollabHub(),
-		notificationHub: newNotificationHub(),
+		Config:         cfg,
+		GitHubApp:      githubApp,
+		FormatRegistry: formatReg,
+		ToolRegistry:   toolReg,
+		ConnectorReg:   connReg,
+		EventBus:       createEventBus(cfg),
+		wsStores:       newWorkspaceStores(),
+		collabHub:      newCollabHub(),
 	}
 	installOwner = s
 
@@ -920,7 +916,7 @@ func NewServer(cfg Config) *Server {
 			targetFn = s.resolveNotificationTargets
 		}
 		s.NotificationDispatcher = event.NewNotificationDispatcher(
-			s.EventBus, s.NotificationStore, s.PreferenceStore, s, targetFn)
+			s.EventBus, s.NotificationStore, s.PreferenceStore, targetFn)
 
 		// Wire immediate email delivery for high-priority notifications, and
 		// the assignment email for tasks marked high or urgent.
@@ -945,11 +941,6 @@ func NewServer(cfg Config) *Server {
 					}
 					return ws.Slug, nil
 				})
-		}
-
-		// Wire quiet hours enforcement for push/email suppression.
-		if s.DigestStore != nil {
-			s.NotificationDispatcher.SetDigestStore(s.DigestStore)
 		}
 
 		// A failed job summons the person waiting on it. Separate from the
@@ -1880,7 +1871,6 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/notifications/:nid/read", s.HandleMarkNotificationRead)
 	g.POST("/notifications/read-all", s.HandleMarkAllNotificationsRead)
 	g.DELETE("/notifications/:nid", s.HandleDeleteNotification)
-	g.GET("/notifications/ws", s.HandleNotificationWebSocket)
 	g.GET("/notification-preferences", s.HandleGetNotificationPreferences)
 	g.PUT("/notification-preferences", s.HandleUpdateNotificationPreferences)
 	g.GET("/digest-settings", s.HandleGetDigestSettings)
@@ -2195,6 +2185,10 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/:id/source-proposals", s.HandleListSourceProposals)
 	g.POST("/:id/source-proposals", s.HandleCreateSourceProposal)
 	g.POST("/:id/source-proposals/:pid/decide", s.refuseTool(s.HandleDecideSourceProposal))
+
+	// A source text that changed on the server and in its file waits for a
+	// person (PermEditSource): /:ws/:id/conflicts/:conflict/decide
+	g.POST("/:id/conflicts/:conflict/decide", s.refuseTool(s.HandleDecideConflict))
 
 	// Voice, Bowrain AD-011: /:ws/:id/voice/:ref
 	g.GET("/:id/voice/:ref/scores", s.HandleGetVoiceScores)

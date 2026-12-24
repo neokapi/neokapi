@@ -15,7 +15,6 @@ import {
   foldedSentence,
   proposedByline,
 } from "../lib/feed";
-import { changeTypeOf, createSseParser } from "../lib/sse";
 
 function entry(over: Partial<FeedEntry>): FeedEntry {
   return {
@@ -329,16 +328,5 @@ describe("feed rows", () => {
     expect(dayLabel(0, new Date(), "en")).toBe("Today");
     expect(dayLabel(1, new Date(), "en")).toBe("Yesterday");
     expect(dayLabel(5, new Date(2026, 10, 9), "en")).toContain("November");
-  });
-});
-
-describe("event stream", () => {
-  it("reads change events across chunk boundaries and skips comments", () => {
-    const parse = createSseParser();
-    expect(parse(': connected\n\nevent: change\ndata: {"type":"rec')).toEqual([]);
-    const out = parse('ipe.changed"}\n\n: heartbeat\n\nevent: other\ndata: x\n\n');
-    expect(out).toEqual(['{"type":"recipe.changed"}']);
-    expect(changeTypeOf(out[0])).toBe("recipe.changed");
-    expect(changeTypeOf("not json")).toBe("");
   });
 });

@@ -57,7 +57,8 @@ export function opens(nav: ScreenNavigation, target: ScreenTarget): boolean {
  */
 export interface ProjectScreensPort {
   overviewSummary(): Promise<OverviewSummary>;
-  readerFile(path: string): Promise<ReaderFile>;
+  /** One document. Its rules are for text in `language`, the original's when absent. */
+  readerFile(path: string, language?: string): Promise<ReaderFile>;
   /**
    * The questions to decide. A host whose count takes a while marks them
    * `uncounted` and answers the counts from decideCounts.

@@ -6,6 +6,7 @@ import { PageHeader } from "../PageHeader";
 import { Button } from "../ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet";
 import { PassageAt, type PassageAtProps } from "./PassageAt";
+import { placeText, type PlaceText } from "./PassageView";
 
 /** The narrowest page, in pixels, with room for a readable line and a panel beside it. */
 const ROOM_BESIDE = 860;
@@ -14,8 +15,11 @@ const ROOM_BESIDE = 860;
 export interface DocumentPanel {
   /** Names the panel, and the button to it where it has no room. */
   label: string;
-  /** Draws the panel. `close` leads back to the text where the panel covers it. */
-  render: (close: () => void) => React.ReactNode;
+  /**
+   * Draws the panel. `close` leads back to the text where the panel covers it.
+   * `at` is the text at the place, once it is read.
+   */
+  render: (close: () => void, at?: PlaceText) => React.ReactNode;
 }
 
 export interface DocumentViewProps extends Omit<
@@ -50,12 +54,15 @@ export function DocumentView({
 }: DocumentViewProps): React.ReactElement {
   const root = React.useRef<HTMLDivElement>(null);
   const beside = useRoom(root);
-  const [read, setRead] = React.useState<{ doc: string; title: string } | undefined>();
-  const onRead = React.useCallback(({ document: { title }, ref: { doc } }: Passage) => {
-    setRead((was) => (was?.doc === doc && was.title === title ? was : { doc, title }));
-  }, []);
+  const [passage, setPassage] = React.useState<Passage | undefined>();
   const name = at.doc.split("/").pop() || at.doc;
-  const title = read?.doc === at.doc ? read.title : name;
+  const title = passage?.ref.doc === at.doc ? passage.document.title : name;
+  const text = React.useMemo(() => {
+    const { ref, units = [] } = passage ?? {};
+    const unit =
+      ref?.block && units.find((u) => u.ref.doc === ref.doc && u.ref.block === ref.block);
+    return passage && unit ? placeText(passage, { unit }) : undefined;
+  }, [passage]);
   return (
     // The title is content too, and a host's session recording masks content.
     <div ref={root} data-slot="document-view" data-sensitive="" className="flex min-w-0 flex-col">
@@ -75,7 +82,7 @@ export function DocumentView({
           (actions || (panel && !beside)) && (
             <>
               {actions}
-              {panel && !beside && <PanelButton {...panel} />}
+              {panel && !beside && <PanelButton {...panel} at={text} />}
             </>
           )
         }
@@ -89,7 +96,7 @@ export function DocumentView({
           titled={false}
           // How a text stands is a question about a translation.
           showStatus={showStatus ?? at.edition !== undefined}
-          onRead={onRead}
+          onRead={setPassage}
           onPlace={onPlace}
           onOpenDocument={onPlace}
         />
@@ -99,7 +106,7 @@ export function DocumentView({
             data-slot="document-panel"
             className="sticky top-20 max-h-[calc(100dvh-6rem)] w-72 shrink-0 overflow-y-auto"
           >
-            {panel.render(() => {})}
+            {panel.render(() => {}, text)}
           </aside>
         )}
       </div>
@@ -108,14 +115,18 @@ export function DocumentView({
 }
 
 /** The panel of a document behind a button, over the text it is about. */
-function PanelButton({ label, render }: DocumentPanel): React.ReactElement {
+function PanelButton({
+  label,
+  render,
+  at,
+}: DocumentPanel & { at: PlaceText | undefined }): React.ReactElement {
   const [open, setOpen] = React.useState(false);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button variant="outline" size="sm">
           <PanelRight aria-hidden />
-          {label}
+          <span className="max-sm:sr-only">{label}</span>
         </Button>
       </SheetTrigger>
       <SheetContent
@@ -126,7 +137,7 @@ function PanelButton({ label, render }: DocumentPanel): React.ReactElement {
         data-sensitive=""
       >
         <SheetTitle>{label}</SheetTitle>
-        <div className="min-h-0 overflow-y-auto">{render(() => setOpen(false))}</div>
+        <div className="min-h-0 overflow-y-auto">{render(() => setOpen(false), at)}</div>
       </SheetContent>
     </Sheet>
   );

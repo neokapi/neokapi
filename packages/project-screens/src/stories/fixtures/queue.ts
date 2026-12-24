@@ -24,6 +24,24 @@ export const QUEUE_SUGGESTIONS: QueueEntry[] = DECIDE_VIEW.decisions.map((d) => 
   line: d.sentence || d.question,
 }));
 
+/** A text that a push and the server disagree about. */
+export const QUEUE_CONFLICT: QueueEntry = {
+  ...KAPIMART,
+  id: "cf-1",
+  kind: "conflict",
+  line: "You can return a parcel for 30 days.",
+  block_id: "b9",
+  place: { doc: "docs/returns.md", block: "b9" },
+  at: "2026-12-21T08:00:00Z",
+  conflict: {
+    field: "source",
+    server_runs: [{ text: "Return a parcel within 30 days." }],
+    pushed_runs: [{ text: "You can return a parcel for 30 days." }],
+    by: { id: "u2", name: "Maria Schmidt" },
+    revision: "r:01+r:02",
+  },
+};
+
 /** A proposed wording of the source. */
 export const QUEUE_SOURCE: QueueEntry = {
   ...KAPIMART,
@@ -53,6 +71,7 @@ export const QUEUE_TRANSLATIONS: QueueEntry[] = [
 export const QUEUE_ENTRIES: QueueEntry[] = [
   QUEUE_CHANGE,
   ...QUEUE_SUGGESTIONS,
+  QUEUE_CONFLICT,
   QUEUE_SOURCE,
   ...QUEUE_TRANSLATIONS,
 ];
@@ -61,6 +80,7 @@ export const QUEUE_COUNTS: QueueCounts = {
   kinds: [
     { kind: "change", waiting: 1 },
     { kind: "suggestion", waiting: QUEUE_SUGGESTIONS.length },
+    { kind: "conflict", waiting: 1 },
     { kind: "source", waiting: 1 },
     { kind: "translation", waiting: QUEUE_TRANSLATIONS.length },
   ],

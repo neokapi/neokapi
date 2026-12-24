@@ -1092,10 +1092,10 @@ describe("ReviewPage language selector", () => {
       expect(els.length).toBe(3);
       return els;
     });
-    // The source language leads, marked as the source rather than named a lane.
+    // The source language leads, marked as the original rather than named a lane.
     expect(options[0].getAttribute("data-language")).toBe("en-US");
     expect(options[0].textContent).toContain("English");
-    expect(options[0].textContent?.toLowerCase()).toContain("source");
+    expect(options[0].textContent?.toLowerCase()).toContain("original");
     // Each entry carries what is waiting behind it: two French units, one German.
     const counts = Array.from(options).map((el) => [
       el.getAttribute("data-language"),

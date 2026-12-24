@@ -489,6 +489,11 @@
       "identity": "2393609a88b7ffe7a27edc5ef2734ebd",
       "names": ["the redrafts of translations that failed the checks"]
     },
+    "73": {
+      "description": "the version of a block its file last pushed, and the conflicts a push leaves",
+      "identity": "8f4a756c4dad3c54dbb9eac5d732bd68",
+      "names": ["the version of a block its file last pushed, and the conflicts a push leaves"]
+    },
     "8": {
       "description": "connector last-sync timestamp (real status, not fabricated now)",
       "identity": "10e51319e4c4842177fccb952d24b685",
@@ -560,6 +565,11 @@
       "description": "the redrafts of translations that failed the checks",
       "identity": "57971205ef1b0d014de450ce12014335",
       "names": ["the redrafts of translations that failed the checks"]
+    },
+    "112": {
+      "description": "the version of a block its file last pushed, and the conflicts a push leaves",
+      "identity": "653b1020c0cb9dab3d0b81a861a16184",
+      "names": ["the version of a block its file last pushed, and the conflicts a push leaves"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

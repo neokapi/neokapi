@@ -146,7 +146,7 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 	// One authorship query for the whole selection: the separation-of-duties
 	// gate then costs nothing per block.
 	if sc.decide.sod, err = s.newReviewSoD(ctx, c, pid, stream, req.BlockIDs, []string{req.TargetLocale}); err != nil {
-		return serverErr(c, err)
+		return gateErr(c, err)
 	}
 	res, applied, refused, err := sc.applyEach(ctx, set, change.Actor{Kind: change.ActorPerson, Name: sc.sender.userID})
 	if err != nil {
@@ -332,7 +332,12 @@ func (s *Server) HandleBulkApplyMemory(c *echo.Context) error {
 		case !b.Translatable:
 			resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: bid, Reason: "block is not translatable"})
 			continue
-		case !s.blockEditAllowed(c, pid, bid, req.TargetLocale):
+		}
+		may, err := s.blockEditAllowed(c, pid, bid, req.TargetLocale)
+		if err != nil {
+			return permissionsUnavailable(c, err)
+		}
+		if !may {
 			// The access state a person's edit meets: restricted or published
 			// content is not editable by an ordinary translate permission.
 			resp.Skipped = append(resp.Skipped, SkippedMemory{BlockID: bid, Reason: "not permitted to edit this block"})

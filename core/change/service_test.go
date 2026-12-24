@@ -968,6 +968,55 @@ func TestService_ReadsTheDerivationAnEditionRecords(t *testing.T) {
 	assert.True(t, b.Editions["sv"].Stale)
 }
 
+// An approval holds for the authoritative edition as it stands, so an edition
+// it approves is not stale, whether the edition or the host records what it
+// was made from. Nobody is asked about an edition that is up to date.
+func TestService_AnApprovedEditionIsNotStale(t *testing.T) {
+	mb := textBlock("one", "First", "nb", "Første", "de", "Erste", "sv", "Första")
+	probe := model.NewBlock("probe", "First")
+	probe.SourceLocale = "en"
+	mb.derived = map[model.EditionKey]model.Derivation{
+		{Locale: "nb"}: {From: model.Variant("en"), Rev: model.EditionRevision(probe, model.EditionKey{})},
+		{Locale: "de"}: {From: model.Variant("en"), Rev: "r:0000000000000000"},
+	}
+	states := &approvedStates{}
+	svc := newMemService(newMemHome(map[string][]memBlock{"a": {mb}}), change.WithEditionStates(states))
+	stale := func() []string {
+		states.asked = nil
+		var out []string
+		for k, e := range readBlock(t, svc, "a", "one").Editions {
+			if e.Stale {
+				out = append(out, k)
+			}
+		}
+		return out
+	}
+	assert.ElementsMatch(t, []string{"de", "sv"}, stale())
+	assert.ElementsMatch(t, []string{"de", "sv"}, states.asked)
+	states.approved = true
+	assert.Empty(t, stale())
+}
+
+// approvedStates gives every edition an older basis, and records which it is
+// asked for an approval of.
+type approvedStates struct {
+	approved bool
+	asked    []string
+}
+
+func (s *approvedStates) Document(context.Context, change.DocInfo, int) change.DocumentStates {
+	return s
+}
+
+func (s *approvedStates) EditionState(*model.Block, model.EditionKey) (change.EditionState, bool) {
+	return change.EditionState{Basis: "r:1111111111111111"}, true
+}
+
+func (s *approvedStates) Approves(_ *model.Block, k model.EditionKey) bool {
+	s.asked = append(s.asked, string(k.Locale))
+	return s.approved
+}
+
 // A read lists every plural and select with the path that reaches it and the
 // text of each branch: one inside a branch after the one that holds it, so an
 // operation can name any branch from what a read shows.
@@ -1013,6 +1062,8 @@ func (f editionStates) Document(context.Context, change.DocInfo, int) change.Doc
 func (f editionStates) EditionState(b *model.Block, k model.EditionKey) (change.EditionState, bool) {
 	return f(b, k)
 }
+
+func (editionStates) Approves(*model.Block, model.EditionKey) bool { return false }
 
 // TestService_ReadAsksForEditionStatesOncePerDocument pins that a read asks
 // the host where a document's editions stand once for the document, a page

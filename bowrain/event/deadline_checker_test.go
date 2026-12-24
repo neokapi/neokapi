@@ -5,6 +5,7 @@ import (
 	"time"
 
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/notified"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,23 +19,22 @@ func newTestTaskStore(t *testing.T) *bstore.TaskStore {
 	return bstore.NewTaskStore(db.DB)
 }
 
-func newTestDispatcher(t *testing.T) (*NotificationDispatcher, *bstore.NotificationStore, *mockSender) {
+func newTestDispatcher(t *testing.T) (*NotificationDispatcher, *bstore.NotificationStore, *notified.Reader) {
 	t.Helper()
 	bus := NewChannelEventBus()
 	t.Cleanup(func() { bus.Close() })
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, told := newTestNotifStore(t)
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, nil)
+	d := NewNotificationDispatcher(bus, notifStore, nil, nil)
 	t.Cleanup(func() { d.Close() })
 
-	return d, notifStore, sender
+	return d, notifStore, told
 }
 
 func TestDeadlineChecker_Check(t *testing.T) {
 	taskStore := newTestTaskStore(t)
-	dispatcher, notifStore, sender := newTestDispatcher(t)
+	dispatcher, notifStore, told := newTestDispatcher(t)
 	ctx := t.Context()
 
 	// Create a task due within 24 hours (should trigger notification).
@@ -75,7 +75,7 @@ func TestDeadlineChecker_Check(t *testing.T) {
 	dc.check()
 
 	// Only user-1's task is due within 24h, so only one notification.
-	assert.Equal(t, 1, sender.count())
+	assert.Equal(t, 1, told.Count())
 
 	notifs, err := notifStore.List(ctx, "user-1", 10, false)
 	require.NoError(t, err)
@@ -93,7 +93,7 @@ func TestDeadlineChecker_Check(t *testing.T) {
 
 func TestDeadlineChecker_CheckInProgressTasks(t *testing.T) {
 	taskStore := newTestTaskStore(t)
-	dispatcher, notifStore, sender := newTestDispatcher(t)
+	dispatcher, notifStore, told := newTestDispatcher(t)
 	ctx := t.Context()
 
 	dueIn6h := time.Now().UTC().Add(6 * time.Hour)
@@ -114,7 +114,7 @@ func TestDeadlineChecker_CheckInProgressTasks(t *testing.T) {
 	dc := NewDeadlineChecker(taskStore, dispatcher, time.Hour)
 	dc.check()
 
-	assert.Equal(t, 1, sender.count())
+	assert.Equal(t, 1, told.Count())
 
 	notifs, err := notifStore.List(ctx, "user-3", 10, false)
 	require.NoError(t, err)
@@ -137,7 +137,7 @@ func TestDeadlineChecker_StartStop(t *testing.T) {
 
 func TestDeadlineChecker_SkipsTasksWithoutAssignee(t *testing.T) {
 	taskStore := newTestTaskStore(t)
-	dispatcher, notifStore, sender := newTestDispatcher(t)
+	dispatcher, notifStore, told := newTestDispatcher(t)
 	ctx := t.Context()
 
 	dueIn3h := time.Now().UTC().Add(3 * time.Hour)
@@ -158,7 +158,7 @@ func TestDeadlineChecker_SkipsTasksWithoutAssignee(t *testing.T) {
 	dc := NewDeadlineChecker(taskStore, dispatcher, time.Hour)
 	dc.check()
 
-	assert.Equal(t, 0, sender.count())
+	assert.Equal(t, 0, told.Count())
 
 	// No notifications should exist for anyone.
 	notifs, err := notifStore.List(ctx, "", 10, false)
@@ -168,7 +168,7 @@ func TestDeadlineChecker_SkipsTasksWithoutAssignee(t *testing.T) {
 
 func TestDeadlineChecker_SkipsTasksWithoutDueAt(t *testing.T) {
 	taskStore := newTestTaskStore(t)
-	dispatcher, notifStore, sender := newTestDispatcher(t)
+	dispatcher, notifStore, told := newTestDispatcher(t)
 	ctx := t.Context()
 
 	err := taskStore.Create(ctx, &bstore.Task{
@@ -190,7 +190,7 @@ func TestDeadlineChecker_SkipsTasksWithoutDueAt(t *testing.T) {
 
 	// The task has no DueAt, so the query with DueBefore won't return it,
 	// and even if it did, the check() method skips tasks without DueAt.
-	assert.Equal(t, 0, sender.count())
+	assert.Equal(t, 0, told.Count())
 
 	notifs, err := notifStore.List(ctx, "user-1", 10, false)
 	require.NoError(t, err)

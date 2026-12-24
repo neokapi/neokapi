@@ -13,7 +13,7 @@ import {
   cn,
   directionAttrs,
 } from "@neokapi/ui-primitives";
-import { PassageAt, type PassageRead } from "@neokapi/ui-primitives/passage";
+import { PassageAt } from "@neokapi/ui-primitives/passage";
 import { DecisionBar, type DecisionAction } from "@neokapi/project-screens";
 import {
   CollapsedTargetCell,
@@ -27,6 +27,7 @@ import {
   revisionAfter,
   savedTranslation,
   sourceRuns,
+  structuresOf,
   withSavedTranslation,
 } from "@neokapi/editor";
 import { translationOps } from "../../api/contentChanges";
@@ -42,6 +43,7 @@ import type { BlockInfo, PendingReviewEntry, ProjectInfo } from "../../types/api
 import { blockToContentNode } from "../../preview/toContentTree";
 import { blockEdition } from "../blockAdapter";
 import { ChangePrompts } from "../editor/ChangePrompts";
+import { useWritten } from "../../hooks/useWritten";
 import { AlertTriangle, CircleCheck, FileText, Info, RefreshCw, Tag, Wand2 } from "../icons";
 import { TargetEditor, type TargetSaveResult } from "../TargetEditor";
 import { chosenText, type ChosenText } from "./chosenText";
@@ -56,6 +58,7 @@ import {
   termHitViews,
 } from "./reviewContext";
 import { SuggestVoiceRuleDialog } from "./SuggestVoiceRuleDialog";
+import { usePlace } from "./usePlace";
 import {
   uncheckedReasons,
   verdictDetail,
@@ -184,29 +187,6 @@ function Title({ entry }: { entry: TranslationDetailProps["entry"] }) {
   );
 }
 
-/**
- * Reads the place of one wording: another wording is another function, which
- * reads it again. `placeRead` says whether the document showed the text.
- */
-function usePlace(read: PassageRead, revision: string) {
-  const [placeRead, setPlaceRead] = useState<"read" | "failed">();
-  const readPlace = useCallback<PassageRead>(
-    async (request) => {
-      try {
-        return await read(request);
-      } catch (error) {
-        // A page of more text can fail with the place still on screen.
-        setPlaceRead((was) => was ?? "failed");
-        throw error;
-      }
-    },
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [read, revision],
-  );
-  const onPlaceRead = useCallback(() => setPlaceRead("read"), []);
-  return { readPlace, placeRead, onPlaceRead };
-}
-
 type WaitingTranslation = PendingReviewEntry & { block: BlockInfo };
 
 interface WaitingProps extends TranslationDetailProps {
@@ -245,6 +225,7 @@ function Waiting({
   const api = useEditorApi();
   const qc = useQueryClient();
   const { sender } = useContentChanges(project.id);
+  const { written, onWritten } = useWritten(sender, editing);
   const { can } = useCallerPermissions(project.id);
   const voiceProfileId = useMemo(() => voiceProfileOf(project, stream), [project, stream]);
   const sourceLocale = project.default_source_language;
@@ -297,6 +278,8 @@ function Waiting({
   };
   const voiceFindings = context.data?.judgement.findings ?? [];
   const targetText = getTargetText(block, locale);
+  // A proposal is one text, which cannot stand for the forms of a plural.
+  const structured = structuresOf(sourceRuns(block)).length > 0;
   const node = useMemo(
     () =>
       blockToContentNode(block, {
@@ -348,7 +331,7 @@ function Waiting({
   );
 
   const save = useCallback(
-    async (result: TargetSaveResult) => {
+    async (result: TargetSaveResult, over = false) => {
       setBusy(true);
       setFailure(null);
       const show = (saved: BlockInfo) => {
@@ -360,8 +343,8 @@ function Waiting({
       try {
         const content = savedTranslation(result);
         // A held change leaves the editor open on the reviewer's wording until
-        // they answer the prompt.
-        await sender.send(
+        // they answer the prompt, which saves it over the text that changed.
+        await (over ? sender.reapply : sender.send)(
           translationOps(itemName, block, locale, { runs: content.runs, edits: result.edits }),
           {
             context: {
@@ -513,7 +496,16 @@ function Waiting({
             variant="inline"
           />
         )}
-        <ChangePrompts sender={sender} className="space-y-2" />
+        <ChangePrompts
+          sender={sender}
+          editing={
+            written && {
+              written: savedTranslation(written),
+              onReapply: () => void save(written, true),
+            }
+          }
+          className="space-y-2"
+        />
       </div>
       {done && (
         <p role="status" className="text-sm text-success">
@@ -567,7 +559,8 @@ function Waiting({
                     <TargetEditor
                       block={block}
                       locale={locale}
-                      onSave={save}
+                      onSave={(result) => save(result)}
+                      onChange={onWritten}
                       onCancel={() => onEditing(false)}
                       compact
                     />
@@ -631,10 +624,12 @@ function Waiting({
               Suggest a rule
             </Button>
           )}
-          <Button size="xs" variant="ghost" onClick={() => setOpen({ dialog: "source" })}>
-            <FileText aria-hidden />
-            Propose a source change
-          </Button>
+          {!structured && (
+            <Button size="xs" variant="ghost" onClick={() => setOpen({ dialog: "source" })}>
+              <FileText aria-hidden />
+              Propose a source change
+            </Button>
+          )}
         </div>
         {entities.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
@@ -735,11 +730,10 @@ function Waiting({
           open
           onOpenChange={(o) => !o && setOpen(undefined)}
           projectId={project.id}
-          blockId={block.id}
+          block={block}
           itemName={itemName}
           sourceLocale={sourceLocale}
           foundInLocale={locale}
-          initialSource={block.source}
           localeCount={project.target_languages?.length ?? 0}
           onDone={setDone}
         />

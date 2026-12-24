@@ -320,6 +320,36 @@ func TestSeenByAndActorPhrase(t *testing.T) {
 	assert.Equal(t, "an agent's", ActorPhrase(optypes.Actor{Kind: optypes.ActorAgent}, true))
 }
 
+// The list for a language holds the terms a check of text in it looks up.
+func TestTermsInForceInOneLanguage(t *testing.T) {
+	for name, tt := range map[string]struct {
+		asked, held model.LocaleID
+		listed      bool
+	}{
+		"the language":                     {"en", "en", true},
+		"the language beneath":             {"en-US", "en", true},
+		"a region of the language":         {"en", "en-US", false},
+		"another region":                   {"en-GB", "en-US", false},
+		"another spelling of the locale":   {"fr_CA", "fr-CA", true},
+		"a term with the other spelling":   {"fr-CA", "fr_CA", true},
+		"another language":                 {"fr", "en", false},
+		"no language, so every one":        {"", "en", true},
+		"no language, a term for a region": {"", "fr-CA", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			concepts := []termtypes.Concept{{ID: "use", Terms: []termtypes.Term{
+				{Text: "utilize", Locale: tt.held, Status: model.TermForbidden},
+			}}}
+			hits, total := TermsInForce(concepts, tt.asked, time.Time{}, 0)
+			assert.Equal(t, tt.listed, total == 1)
+			assert.Len(t, hits, total)
+			if tt.asked != "" {
+				assert.Len(t, terms.SourceWordRules(concepts, tt.asked), total, "as a check reads them")
+			}
+		})
+	}
+}
+
 // A kept replacement holds the line: "say cart", with the concept's
 // preferred "shopping cart" among the other admitted wordings.
 func TestSayThisNotThatKeepsTheKeptWord(t *testing.T) {

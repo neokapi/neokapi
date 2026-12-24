@@ -16,6 +16,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/notified"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -340,13 +341,13 @@ func TestSourceProposal_SettledByAWriteOfItsWording(t *testing.T) {
 
 	name, ok := h.s.memberName(t.Context(), h.ownerID, map[string]string{})
 	require.True(t, ok)
-	require.Eventually(t, func() bool { return len(notes.recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
-	assert.Equal(t, []string{h.finder}, notes.recipients())
-	assert.Equal(t, name+" wrote the wording you suggested", notes.sent[0].Title)
-	assert.Equal(t, "It is in ui.json now.", notes.sent[0].Body)
-	assert.Contains(t, notes.sent[0].LinkURL, "/p/"+h.projID+"/s/main/at/ui.json?block="+h.blockID)
+	require.Eventually(t, func() bool { return len(notes.Recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
+	assert.Equal(t, []string{h.finder}, notes.Recipients())
+	assert.Equal(t, name+" wrote the wording you suggested", notes.All()[0].Title)
+	assert.Equal(t, "It is in ui.json now.", notes.All()[0].Body)
+	assert.Contains(t, notes.All()[0].LinkURL, "/p/"+h.projID+"/s/main/at/ui.json?block="+h.blockID)
 	h.s.tellProposers(h.ownerID, settled[0].ID, got)
-	assert.Len(t, notes.recipients(), 1, "an event delivered again tells nobody twice")
+	assert.Len(t, notes.Recipients(), 1, "an event delivered again tells nobody twice")
 
 	// Somebody who still has it on their screen reads who wrote it.
 	c, answer := spCtx(h.wsID, h.projID, same.ID, platauth.PermEditSource|platauth.PermViewContent, h.ownerID, `{"decision":"approve"}`)
@@ -355,15 +356,14 @@ func TestSourceProposal_SettledByAWriteOfItsWording(t *testing.T) {
 	assert.Contains(t, answer.Body.String(), name+" has already written this wording")
 }
 
-// notifies gives the harness a notification store, and records what is sent.
-func (h *approvalHarness) notifies(t *testing.T) *recordingNotifier {
+// notifies gives the harness a notification store, and reads who was told.
+func (h *approvalHarness) notifies(t *testing.T) *notified.Reader {
 	t.Helper()
 	pg, ok := h.s.ContentStore.(*bstore.PostgresStore)
 	require.True(t, ok)
-	notes := &recordingNotifier{}
-	h.s.NotificationDispatcher = event.NewNotificationDispatcher(h.s.EventBus, bstore.NewNotificationStore(pg.SQLDB()), nil, notes, h.s.resolveNotificationTargets)
+	h.s.NotificationDispatcher = event.NewNotificationDispatcher(h.s.EventBus, bstore.NewNotificationStore(pg.SQLDB()), nil, h.s.resolveNotificationTargets)
 	t.Cleanup(h.s.NotificationDispatcher.Close)
-	return notes
+	return notified.In(t, pg.SQLDB())
 }
 
 // Another wording leaves a proposal to a person, who reads the text as it is
@@ -421,9 +421,9 @@ func TestSourceProposal_ApprovingAWordingTheTextHasSettlesIt(t *testing.T) {
 	assert.Equal(t, written.ID, settled[0].Data["proposal_id"])
 	assert.Equal(t, revision, settled[0].Data["current"])
 	require.Eventually(t, func() bool { return !taskOpen() }, 5*time.Second, 20*time.Millisecond, "the settled proposal's task closes")
-	require.Eventually(t, func() bool { return len(notes.recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
-	assert.Equal(t, []string{h.finder}, notes.recipients())
-	assert.Equal(t, "Somebody wrote the wording you suggested", notes.sent[0].Title)
+	require.Eventually(t, func() bool { return len(notes.Recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
+	assert.Equal(t, []string{h.finder}, notes.Recipients())
+	assert.Equal(t, "Somebody wrote the wording you suggested", notes.All()[0].Title)
 
 	for _, p := range []*bstore.ProposedSourceChange{other, dnt} {
 		assert.Equal(t, http.StatusConflict, decide(p).Code)
@@ -452,11 +452,11 @@ func TestSourceProposal_TheProposerIsToldTheAnswer(t *testing.T) {
 		h.s.tellProposers(h.ownerID, "", p)
 	}
 
-	require.Equal(t, []string{h.finder, h.finder}, notes.recipients())
-	assert.Equal(t, "Your suggested change was rejected", notes.sent[0].Title)
-	assert.Equal(t, name+" rejected your change to ui.json. We say hello.", notes.sent[0].Body)
-	assert.Equal(t, "Your suggested change was approved", notes.sent[1].Title)
-	assert.Equal(t, h.ownerID, notes.sent[1].ActorID)
+	require.Equal(t, []string{h.finder, h.finder}, notes.Recipients())
+	assert.Equal(t, "Your suggested change was rejected", notes.All()[0].Title)
+	assert.Equal(t, name+" rejected your change to ui.json. We say hello.", notes.All()[0].Body)
+	assert.Equal(t, "Your suggested change was approved", notes.All()[1].Title)
+	assert.Equal(t, h.ownerID, notes.All()[1].ActorID)
 }
 
 // Approving a proposal settles the others that ask for the same wording. The
@@ -535,7 +535,7 @@ func TestSourceProposal_AnApprovalThatIsNotWrittenLeavesItOpen(t *testing.T) {
 			assert.Equal(t, "Hello", h.stored(t).Block.SourceText())
 			assert.NotEqual(t, model.SourceStatusEstablished, sourceStatusOf(h.stored(t).Block))
 			assert.Empty(t, kept())
-			assert.Empty(t, notes.recipients())
+			assert.Empty(t, notes.Recipients())
 
 			_, err = db.ExecContext(t.Context(), `DROP TRIGGER server_stopped ON blocks`)
 			require.NoError(t, err)
@@ -569,6 +569,102 @@ func TestSourceProposal_AMarkOfTheTextAsItReadsIsApproved(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "Hello", entries[0].Text)
+}
+
+// A proposal carries the codes of the text it rewords. One that lost a code is
+// refused when it is made, for its approval would take the code out of the
+// document.
+func TestSourceProposal_KeepsTheCodesOfTheText(t *testing.T) {
+	s, wsID, ownerID := newRecheckHarness(t)
+	bold := func(text string) []model.Run {
+		return []model.Run{
+			{Text: &model.TextRun{Text: "Pick a "}},
+			{PcOpen: &model.PcOpenRun{ID: "1", Type: "fmt:bold", Data: "<b>"}},
+			{Text: &model.TextRun{Text: text}},
+			{PcClose: &model.PcCloseRun{ID: "1", Type: "fmt:bold", Data: "</b>"}},
+		}
+	}
+	text := &model.Block{ID: "b1", Translatable: true}
+	text.SetSourceRuns(bold("colour"))
+	accent := &model.Block{ID: "b2", Translatable: true}
+	accent.SetSourceRuns([]model.Run{
+		{Text: &model.TextRun{Text: "Caf"}},
+		{Ph: &model.PlaceholderRun{ID: "1", Type: "code:entity", Data: "&eacute;", Equiv: "é"}},
+	})
+	counted := &model.Block{ID: "b3", Translatable: true}
+	counted.SetSourceRuns([]model.Run{{Plural: &model.PluralRun{Pivot: "n", Forms: map[model.PluralForm][]model.Run{
+		model.PluralOther: {{Text: &model.TextRun{Text: "colours"}}},
+	}}}})
+	projID, ids := seedMultiLocaleProject(t, s, wsID, []*model.Block{text, accent, counted})
+
+	propose := func(t *testing.T, block, kind, proposed string) (*httptest.ResponseRecorder, bstore.ProposedSourceChange) {
+		body, err := json.Marshal(CreateSourceProposalRequest{BlockID: ids[block], ItemName: "ui.json", ProposedSource: proposed, Kind: kind})
+		require.NoError(t, err)
+		c, rec := spCtx(wsID, projID, "", platauth.PermReview|platauth.PermViewContent, "reviewer-1", string(body))
+		require.NoError(t, s.HandleCreateSourceProposal(c))
+		var p bstore.ProposedSourceChange
+		if rec.Code == http.StatusCreated {
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &p))
+		}
+		return rec, p
+	}
+
+	for name, tc := range map[string]struct{ block, proposed, want string }{
+		"the plain words":          {"Pick a colour", "Pick a color", "formatting or a variable of this text would be lost"},
+		"one half of a pair":       {"Pick a colour", `Pick a <x id="1"/>color`, "formatting or a variable of this text would be lost"},
+		"the text as it reads":     {"Pick a colour", `Pick a <x id="1"/>colour<x id="/1"/>`, "identical"},
+		"the same words, no codes": {"Pick a colour", "Pick a colour", "identical"},
+		"a text with forms":        {"colours", "colors", "a form for each number or case"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec, _ := propose(t, tc.block, "text-fix", tc.proposed)
+			assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+			assert.Contains(t, rec.Body.String(), tc.want)
+		})
+	}
+
+	t.Run("a form of a text with forms", func(t *testing.T) {
+		word := "colors"
+		code, out := proposeChanges(t, s, wsID, projID, platauth.PermReview|platauth.PermViewContent, change.Set{Ops: []change.Op{{
+			Kind: change.KindSetContent, At: at("ui.json", ids["colours"], ""), IfMatch: change.AnyRevision,
+			Body: &change.SetContent{Path: model.RunPath{{Kind: model.StepIndex}, {Kind: model.StepPlural, PluralForm: model.PluralOther}}, Text: &word},
+		}}})
+		require.Equal(t, http.StatusOK, code)
+		assert.Empty(t, out.Proposals)
+		require.Len(t, out.Refused, 1)
+		assert.Contains(t, out.Refused[0].Error.Message, "a form for each number or case")
+	})
+
+	t.Run("a character may go", func(t *testing.T) {
+		rec, _ := propose(t, accent.SourceText(), "text-fix", "Coffee")
+		assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	})
+
+	t.Run("a mark of the text as it reads keeps the codes and lists the words", func(t *testing.T) {
+		rec, p := propose(t, "Pick a colour", "mark-dnt", "Pick a colour")
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		c, decided := spCtx(wsID, projID, p.ID, platauth.PermEditSource|platauth.PermViewContent, ownerID, `{"decision":"approve"}`)
+		require.NoError(t, s.HandleDecideSourceProposal(c))
+		require.Equal(t, http.StatusOK, decided.Code, decided.Body.String())
+		sb, err := s.ContentStore.GetBlock(t.Context(), projID, "main", ids["Pick a colour"])
+		require.NoError(t, err)
+		assert.Equal(t, `Pick a <x id="1"/>colour<x id="/1"/>`, model.RunsEditText(sb.Block.SourceRuns()))
+		entries, err := bstore.NewReviewQueueStore(s.ContentStore.(*bstore.PostgresStore).SQLDB()).ListDNTEntries(t.Context(), projID)
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		assert.Equal(t, "Pick a colour", entries[0].Text)
+	})
+
+	t.Run("an approved wording keeps the codes", func(t *testing.T) {
+		rec, p := propose(t, "Pick a colour", "text-fix", `Pick a <x id="1"/>color<x id="/1"/>`)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		c, decided := spCtx(wsID, projID, p.ID, platauth.PermEditSource|platauth.PermViewContent, ownerID, `{"decision":"approve"}`)
+		require.NoError(t, s.HandleDecideSourceProposal(c))
+		require.Equal(t, http.StatusOK, decided.Code, decided.Body.String())
+		sb, err := s.ContentStore.GetBlock(t.Context(), projID, "main", ids["Pick a colour"])
+		require.NoError(t, err)
+		assert.Equal(t, bold("color"), sb.Block.SourceRuns())
+	})
 }
 
 // An approval and a rejection race. Exactly one wins, and a rejected wording

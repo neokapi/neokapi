@@ -134,7 +134,8 @@ type EditionRead struct {
 	// Basis is the authoritative edition's revision the edition was made
 	// from, where the host keeps it.
 	Basis string `json:"basis,omitempty"`
-	// Stale says the authoritative edition has moved since the basis.
+	// Stale says the authoritative edition has moved since the basis, and
+	// nobody has approved the edition for what it says now.
 	Stale bool `json:"stale"`
 }
 
@@ -365,6 +366,7 @@ func readBlock(info DocInfo, states DocumentStates, desc Description, b *model.B
 					er.Stale = st.Basis != "" && st.Basis != authRev
 				}
 			}
+			er.Stale = er.Stale && !states.Approves(b, k)
 		}
 		if er.Status == "" {
 			// No status is recorded: the edition is new, or holds the

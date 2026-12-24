@@ -1398,7 +1398,10 @@ export interface EditionRead {
    * where the host keeps it.
    */
   basis?: string;
-  /** Stale says the authoritative edition has moved since the basis. */
+  /**
+   * Stale says the authoritative edition has moved since the basis, and nobody
+   * has approved the edition for what it says now.
+   */
   stale: boolean;
 }
 

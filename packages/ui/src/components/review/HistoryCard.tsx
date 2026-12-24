@@ -123,7 +123,7 @@ export function HistoryCard({
                 className="tabular-nums"
                 data-slot="review-memory-score"
                 data-testid="memory-match-score"
-                title={t("{score}% match against the source of this block", {
+                title={t("{score}% match with the original of this text", {
                   score: match.score,
                 })}
               >

@@ -58,7 +58,9 @@ body is a request of the
 ```
 
 Each unit in the answer has its role, its text in both languages, and the
-revision to send back with a change. The marks are the terms, findings,
+revision to send back with a change. `document.owner` is there when the original
+is edited elsewhere: its `kind` is `repository` or `connector`, and the server
+refuses an edit of the original. The marks are the terms, findings,
 proposals, decisions, changes and notes recorded about those units. `link` opens
 the same place in the web app. Send `"extent": "document"` to read the whole
 document in pages: `before` and `after` are the cursors to the rest. You need
@@ -74,10 +76,11 @@ does not write answers `404`.
 GET /api/v1/:ws/review/queue  # Everything you may decide in the workspace (?project=&stream=&kind=&locale=&assigned=me&limit=&cursor=)
 ```
 
-The queue lists four kinds of entry, in this order: `change` (a proposed change
+The queue lists these kinds of entry, in this order: `change` (a proposed change
 to the shared context), `suggestion` (a rule or a term somebody or a scan
-proposes), `source` (a proposed change to a source text, or an approval of one)
-and `translation`. Without `project`, it reads each project you can view on its
+proposes), `conflict` (a source text that changed on the server and in its
+file), `source` (a proposed change to a source text, or an approval of one) and
+`translation`. Without `project`, it reads each project you can view on its
 default stream.
 
 An entry is an address and one line. `place` is the document, the block and the
@@ -130,6 +133,21 @@ request waits for it.
 many source texts write one of the wordings as whole words, and `places`, the
 first of them by document. A large project is read up to a limit. `complete` is
 then `false`, and there are at least as many as `blocks` says.
+
+A conflict comes with both texts in `conflict`: `server_runs` and `pushed_runs`.
+You need permission to edit that source text to see it and to answer it:
+
+```
+POST /api/v1/:ws/:id/conflicts/:conflict/decide  # Settle a conflict
+```
+
+Send `{"answer": "server", "shown": "…"}` to keep the server's text. Your file
+keeps its own. The answer `pushed` takes the file's text, and `text` stores the
+one you send in `runs`. For a text that its file no longer has, `pushed` removes
+it with its translations. `shown` is the conflict's `revision`.
+If one of the texts changed after you read it, the route answers `409` with the
+conflict as it reads now. You can answer in a collection that `kapi.yaml`
+declares, where you can't otherwise edit the source text.
 
 ### Content changes {#content-changes}
 
@@ -362,15 +380,20 @@ A block whose source moved, or whose translation a person changed, since the
 read keeps its current content, and the rest of the change set is committed;
 the server logs how many blocks a commit left out, by code. A removed item
 stays removed. The block annotations and properties a tool writes
-(content-memory candidates, extracted terminology) are written to the rows that
-contain the content it produced, in the same held write that source settlement
-and the review recheck use: those two check content without changing it, and
-their statuses, stamps and findings are written only to a row that still
-contains the content they read, so a translation a person rewrote meanwhile
-keeps the rewrite. The properties such work records on
-a block, such as the source settlement stamp, are stored without changing the
-block's stored context hash, so the producer's next push compares against the
-hashes its own push stored and uploads only what changed.
+(content-memory candidates, extracted terminology) are written in a second,
+held write, which source settlement and the review recheck also use: those two
+check content without changing it. A row takes this data while its source, and
+the translation in each language the work was about, still read as the work left
+them. A change to another language of the block has no effect on it, so two jobs
+can draft two languages of a block at the same time. Work that names no language,
+such as a verdict on the whole block, is written only when every edition still
+reads as it did. The candidates of all languages are held together, and each
+job adds and replaces only its own: a new draft replaces the candidate of the
+last draft in its language, and a candidate read from the file stays. The
+properties such work records on a block, such as the source settlement stamp,
+are stored without changing the block's stored context hash, so the producer's
+next push compares against the hashes its own push stored and uploads only what
+changed.
 
 Approving a source proposal is the approver's edit of the source through the
 changes route's rules, guarded by the source the proposal was made against.
@@ -409,21 +432,18 @@ confirms a push for a few seconds before it may start a run, and a large push
 applies for longer, so settlement reads what the push wrote rather than the
 blocks the push is about to change or remove.
 
-A run's event stream sends a comment frame every 15 seconds while a stage works
-in silence, which is well inside the 60 seconds any connection may sit idle
-between a client and this server. The comment contains no id and no data, so it
-moves no resume point and no client renders it. A client whose connection drops
-resumes from the last event id it received, through the `Last-Event-ID` header
-or `?after=<seq>`, and the server replays the persisted events past that point.
-A run executes on the server: it continues, and its events are recorded,
-whether or not anyone is watching the stream.
-
 A push applies under a write lock on its project stream, and so does removing a
 file from the editor. The server's block writes on that stream, write-backs
 among them, share the lock with one another. A block write waits for an
 applying push to commit and a push waits for the block writes already in
 progress, and both complete. A write-back that waited skips the blocks the push
 removed or changed.
+
+`POST /:ws/:id/source-proposals` takes the new source as text in which each
+inline code stands as its marker, `<x id="…"/>`. It answers 422 when a code of
+the source is missing, because an approval would remove that code from the
+document. The words of the source sent without markers keep their codes. Neither
+this route nor `…/changes/propose` takes a proposal for a plural or a select.
 
 Approving a source proposal is rejected when the block's source differs from
 the source the proposal was made against, and the proposal stays open.
@@ -445,6 +465,36 @@ settled by somebody else, as long as they may still read the content.
 The same routes exist under `/api/v1/projects/:id/sync/:ref/...` for a project
 that has not yet been claimed into a workspace, authenticated by its claim token.
 See [`kapi push`](/connect/push-and-pull#what-a-push-sends) for the protocol as a client sees it.
+
+### Event streams {#event-streams}
+
+A workspace's changes, an automation run and a server run are server-sent event
+streams, and presence is a WebSocket. The server judges the caller of a
+connection when it opens, and again every 30 seconds: the sign-in or the token
+still stands, and the caller may still view the project or the workspace. When
+the answer is no, the connection ends:
+
+| Connection | How it ends | What the client does |
+| --- | --- | --- |
+| An event stream | a last frame with `event: closed` and no data | does not open it again |
+| A WebSocket | close code `4403` | does not open it again |
+
+A client opens every other connection it loses again, after a pause that grows
+with each attempt. After a `401` it renews its token once. Every other `4xx`
+answer to an event stream is final, except `408` and `429`.
+
+A database that doesn't answer takes nobody's access away. The connection stays
+open and ends only after four failed checks in a row, with close code `4503` on a
+WebSocket.
+
+A run's event stream sends a comment frame every 15 seconds while a stage works
+in silence, which is well inside the 60 seconds any connection may sit idle
+between a client and this server. The comment contains no id and no data, so it
+moves no resume point and no client renders it. A client whose connection drops
+resumes from the last event id it received, through the `Last-Event-ID` header
+or `?after=<seq>`, and the server replays the persisted events past that point.
+A run executes on the server: it continues, and its events are recorded,
+whether or not anyone is watching the stream.
 
 ### Connectors {#connectors}
 
@@ -622,7 +672,8 @@ Two RPCs use server-side streaming:
   sends.
 
 A stream ends with `UNAUTHENTICATED` when the token it was opened with expires.
-Open it again with a new token to continue.
+Open it again with a new token to continue. `Subscribe` also ends that way within
+30 seconds of a sign-out or of the deletion of its API token.
 
 Block content is not sent through this service. It moves over the canonical
 `neokapi.content.v1` sync wire (`core/proto/sync/v1/sync.proto`), which

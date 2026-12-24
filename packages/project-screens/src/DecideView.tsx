@@ -23,7 +23,7 @@
 // it is assigned to, the detail pane holds a picker of the members, and the
 // header holds an Assigned to me filter. Later leaves the assignment as it is.
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FileText, Loader2 } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
@@ -426,7 +426,8 @@ export function DecideView({
     }
     if (acted) e.preventDefault();
   };
-  useEffect(() => {
+  // A key works from the moment the question is drawn.
+  useLayoutEffect(() => {
     if (!keyboard) return;
     const listener = (e: KeyboardEvent) => onKey.current(e);
     window.addEventListener("keydown", listener, true);
@@ -1142,7 +1143,8 @@ export function QuestionPane({
     } else return;
     e.preventDefault();
   };
-  useEffect(() => {
+  // A key works from the moment the question is drawn.
+  useLayoutEffect(() => {
     if (!keyboard) return;
     const listener = (e: KeyboardEvent) => onKey.current(e);
     window.addEventListener("keydown", listener);

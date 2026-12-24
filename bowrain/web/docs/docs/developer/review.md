@@ -30,8 +30,13 @@ there, and reads the sections in order until the page is full.
 
 - Translations come from `PendingReviewPager` in `core/store`: a count by
   language, and a page after the key of the last entry. A page loads the blocks
-  it lists and no others.
-- Proposals about the source are counted and paged the same way.
+  it lists and no others. The languages are the ones `?locale=` names, or the
+  ones the caller follows in each project. Whoever has saved no list follows
+  every language they may review except the test languages, whose codes are
+  `qaa` to `qtz`.
+- Proposals about the source are counted and paged the same way. So are the
+  conflicts that pushes leave (`ConflictStore`), which come with both texts.
+  `server/handlers_conflicts.go` lists and answers them.
 - Changes, questions about the context log, proposed terms and the rules that
   corrections suggest are read whole, filtered, and then paged in memory.
 

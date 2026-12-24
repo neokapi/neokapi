@@ -129,6 +129,8 @@ import type {
   ApprovePassingResult,
   SourceProposal,
   CreateSourceProposalRequest,
+  ConflictAnswer,
+  DecideConflictResult,
   DecideSourceProposalResult,
   ContextScanRequest,
   ContextScanUploadResult,
@@ -249,12 +251,12 @@ export interface ApiAdapter {
   getCurrentUser(): Promise<User | null>;
   /**
    * Attempt a session refresh through the normal auth-refresh path, without
-   * carrying a request. Resolves true when the session is (again) valid.
-   * Consumers that cannot see HTTP status codes (the SSE EventSource, which
-   * silently reconnect-loops on 401 after session expiry) call this before
-   * reconnecting. Optional: only cookie/token adapters (web REST) implement
-   * it; the desktop's keychain-Bearer transport has no cookie session to
-   * refresh, and callers must treat an absent member as "nothing to refresh".
+   * carrying a request. Resolves true when the session is (again) valid and
+   * false when it is over, and rejects when the server did not answer. An event
+   * stream calls it after a 401. Optional: only cookie/token adapters (web
+   * REST) implement it; the desktop's keychain-Bearer transport has no cookie
+   * session to refresh, and callers must treat an absent member as "nothing to
+   * refresh".
    */
   refreshSession?(): Promise<boolean>;
 
@@ -912,6 +914,19 @@ export interface ApiAdapter {
     /** For a proposed approval: the revision of the source the reviewer read. */
     sourceRevision?: string,
   ): Promise<DecideSourceProposalResult>;
+
+  /**
+   * Settles a source text that a push and the server disagree about
+   * (POST /:ws/:id/conflicts/:conflict/decide). When a text changed since the
+   * reader read it, the refusal carries the entry as it reads now, which
+   * `conflictRefusal` takes out of the error.
+   */
+  decideConflict(
+    workspaceSlug: string,
+    projectId: string,
+    conflictId: string,
+    answer: ConflictAnswer,
+  ): Promise<DecideConflictResult>;
 
   /**
    * Promote a marked source entity to a real terms concept (RV-F piece 3).
@@ -1713,12 +1728,16 @@ export interface ApiAdapter {
     projectId: string,
     stream?: string,
   ): Promise<OverviewSummary>;
-  /** One item as the Reader draws it (GET /:ws/:id/reader/:ref?item=). */
+  /**
+   * One item as the Reader draws it (GET /:ws/:id/reader/:ref?item=), with the
+   * rules for text in `language`, the source language when absent.
+   */
   getReaderFile(
     workspaceSlug: string,
     projectId: string,
     itemName: string,
     stream?: string,
+    language?: string,
   ): Promise<ReaderFile>;
   /**
    * Every question waiting for a decision (GET /:ws/:id/rules/:ref/decide). The

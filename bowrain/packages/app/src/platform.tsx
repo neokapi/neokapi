@@ -13,9 +13,7 @@ import type { ConnectionState } from "@neokapi/ui";
  * `openExternal` and `analytics` are consumed by the shared routes today. The
  * remaining members are desktop capabilities the Wails shell provides (Phase 2);
  * they are optional so the web shell can omit them and callers must
- * feature-detect before use. `onDeepLink` is the one wired into the router in
- * this package (see BowrainApp); the rest are consumed by components migrated
- * to the seam in later phases.
+ * feature-detect before use.
  */
 export interface PlatformAdapter {
   kind: "web" | "desktop";
@@ -93,7 +91,7 @@ export interface PlatformAdapter {
   signOut?(): Promise<void>;
   /**
    * Watch a project for backend content-change events (desktop only). The web
-   * shell reads freshness from a same-origin SSE EventSource; the desktop cannot
+   * shell reads freshness from a same-origin event stream; the desktop cannot
    * (keychain-Bearer auth over Wails), so the Go backend runs the SSE→Wails-events
    * watcher instead. Each change is normalized to the same `{ type }` the web SSE
    * relay emits, so the caller invalidates React Query identically. A reconnect
@@ -104,12 +102,6 @@ export interface PlatformAdapter {
     projectId: string | undefined,
     onChange: (event: { type: string }) => void,
   ): () => void;
-  /**
-   * OS deep links (e.g. bowrain://…) normalized by the shell to an in-app route
-   * path. BowrainApp subscribes and navigates the router. Returns an
-   * unsubscribe.
-   */
-  onDeepLink?(cb: (path: string) => void): () => void;
   checkForUpdates?(): Promise<void>;
 }
 

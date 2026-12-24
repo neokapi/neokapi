@@ -163,14 +163,14 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				// as opaque markup; nothing inside it is extracted as
 				// translatable text. ECMA-376-1 §17.16.22 (CT_Hyperlink)
 				// places `<w:hyperlink>` as a direct `<w:p>` child, so we
-				// reuse the U+E108 field-markup sentinel which the writer
+				// reuse the U+0018 field-markup sentinel which the writer
 				// emits verbatim with NO `<w:r>` wrapper.
 				//
 				// Without this branch, the standard hyperlink path opens
 				// inHyperlink=true and routes inner runs through
 				// dropTextRuns (since the surrounding field is non-
 				// extractable) — the inner `<w:t>Text of Heading 1</w:t>`
-				// is dropped, and the U+E103/U+E104 paired-code sentinels
+				// is dropped, and the U+0013/U+0014 paired-code sentinels
 				// emitted by wrapHyperlinkRuns hit the all-sentinel
 				// `isEmptyRuns` branch where `runToXML` lacks an open/
 				// close hyperlink case and falls through to the default
@@ -183,7 +183,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 					if err != nil {
 						return err
 					}
-					runs = append(runs, textRun{text: ":hyperlinkOpaque", data: raw})
+					runs = append(runs, textRun{text: "\u0018:hyperlinkOpaque", data: raw})
 					continue
 				}
 				inHyperlink = true
@@ -242,7 +242,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				//
 				// We reuse the bookmark sentinel machinery: capture
 				// the element verbatim, tag with a comment-range
-				// sentinel char ( / ), and let the writer
+				// sentinel char (\u001B / \u001C), and let the writer
 				// re-emit the raw XML at the original position so the
 				// commentRangeStart/end pair survives a round-trip
 				// without being absorbed into a neighbouring <w:r>.
@@ -342,7 +342,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				if err != nil {
 					return err
 				}
-				runs = append(runs, textRun{text: "", data: raw})
+				runs = append(runs, textRun{text: "\u0015", data: raw})
 
 			case "AlternateContent":
 				// Paragraph-level mc:AlternateContent (rare but legal:
@@ -351,13 +351,13 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				// run-level handler — keep the wrapper + selected
 				// Choice, drop Fallback. ECMA-376 Part 3 §10. See
 				// captureAlternateContent for citations. Tagged with the
-				// paragraph-level sentinel  so runToXML emits it
+				// paragraph-level sentinel \u0015 so runToXML emits it
 				// without wrapping in <w:r>.
 				raw, err := captureAlternateContent(d, t)
 				if err != nil {
 					return err
 				}
-				runs = append(runs, textRun{text: "", data: raw})
+				runs = append(runs, textRun{text: "\u0015", data: raw})
 
 			case "fldSimple":
 				// Simple field — `<w:fldSimple w:instr="...">...</
@@ -388,9 +388,9 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 				// noProof intact, not stripped + empty-rPr-collapsed.
 				raw = protectFieldPayloadFromStripping(raw)
 				if inHyperlink {
-					hyperlinkRuns = append(hyperlinkRuns, textRun{text: ":fldSimple", data: raw})
+					hyperlinkRuns = append(hyperlinkRuns, textRun{text: "\u0018:fldSimple", data: raw})
 				} else {
-					runs = append(runs, textRun{text: ":fldSimple", data: raw})
+					runs = append(runs, textRun{text: "\u0018:fldSimple", data: raw})
 				}
 
 			default:
@@ -1141,7 +1141,7 @@ func (p *wmlParser) parseParagraph(d *rawDecoder, partPath string, emitBlock fun
 						// <w:drawing/></w:r>` was being emitted as
 						// `<w:r><AC/></w:r><w:r><drawing/></w:r>`).
 						//
-						// Both runs must be opaque sentinels ()
+						// Both runs must be opaque sentinels (\u0011)
 						// so we can splice their payloads safely;
 						// non-opaque follower runs fall through to the
 						// per-run path below.
@@ -1391,7 +1391,7 @@ func (p *wmlParser) parseRevisionInsertion(d *rawDecoder, wrapperName string, ru
 	// classify it as skippable — the QName binds to the transitional
 	// URI via Namespaces.WordProcessingML.getQName (Namespaces.java:26)
 	// — so the wrapper round-trips around its child runs verbatim.
-	// Emit paired-code sentinels (\uE10E open, \uE10F close) carrying
+	// Emit paired-code sentinels (\u001E open, \u001F close) carrying
 	// the captured `<w:ins ...>` / `<w:moveTo ...>` start tag and the
 	// synthesised matching close tag; buildBlock dispatches them into
 	// PcOpen/PcClose with TypeRevisionIns so the writer re-emits the
@@ -1399,7 +1399,7 @@ func (p *wmlParser) parseRevisionInsertion(d *rawDecoder, wrapperName string, ru
 	strictWrapper := p.strict && wrapperStart.Name.Space == wmlStrictNamespace
 	if strictWrapper {
 		rawStart := p.names().startElementToRaw(wrapperStart)
-		*runs = append(*runs, textRun{text: "\uE10E:" + wrapperName + ":" + rawStart, props: runProps{}})
+		*runs = append(*runs, textRun{text: "\u001E:" + wrapperName + ":" + rawStart, props: runProps{}})
 	}
 	for {
 		tok, err := d.Token()
@@ -1447,7 +1447,7 @@ func (p *wmlParser) parseRevisionInsertion(d *rawDecoder, wrapperName string, ru
 			if t.Name.Local == wrapperName {
 				if strictWrapper {
 					closeData := "</w:" + wrapperName + ">"
-					*runs = append(*runs, textRun{text: "\uE10F:" + wrapperName + ":" + closeData, props: runProps{}})
+					*runs = append(*runs, textRun{text: "\u001F:" + wrapperName + ":" + closeData, props: runProps{}})
 				}
 				return nil
 			}
@@ -1457,7 +1457,7 @@ func (p *wmlParser) parseRevisionInsertion(d *rawDecoder, wrapperName string, ru
 
 // parseSmartTag drains a <w:smartTag> wrapper, processing its <w:r>
 // children as if they were direct paragraph children and emitting
-// paired-code sentinels ( open,  close) around them so
+// paired-code sentinels (\u0019 open, \u001A close) around them so
 // the writer can round-trip the smartTag start/end tags verbatim.
 //
 // Mirrors upstream Okapi's RunContainer model (RunContainer.java
@@ -1483,7 +1483,7 @@ func (p *wmlParser) parseRevisionInsertion(d *rawDecoder, wrapperName string, ru
 // the caller via startElementToRaw. It is paired with the literal
 // "</w:smartTag>" close tag in the close sentinel.
 func (p *wmlParser) parseSmartTag(d *rawDecoder, runs *[]textRun, cfs *complexFieldState, rawStart string) error {
-	*runs = append(*runs, textRun{text: ":" + rawStart, props: runProps{}})
+	*runs = append(*runs, textRun{text: "\u0019:" + rawStart, props: runProps{}})
 	for {
 		tok, err := d.Token()
 		if err != nil {
@@ -1546,7 +1546,7 @@ func (p *wmlParser) parseSmartTag(d *rawDecoder, runs *[]textRun, cfs *complexFi
 			}
 		case xml.EndElement:
 			if t.Name.Local == "smartTag" {
-				*runs = append(*runs, textRun{text: ":</w:smartTag>", props: runProps{}})
+				*runs = append(*runs, textRun{text: "\u001A:</w:smartTag>", props: runProps{}})
 				return nil
 			}
 		}

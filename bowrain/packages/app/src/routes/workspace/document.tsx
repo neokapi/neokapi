@@ -1,18 +1,49 @@
-// A document of a project, opened at a place in it. This is what the link to a
-// place opens, and what a screen that shows a passage opens for the rest of the
-// document. The findings of the document and the rules at it stand beside it.
+// A document of a project, opened at a place in it, to read, to edit and to
+// decide in any of its languages. This is what the link to a place opens, and
+// what a screen that shows a passage opens for the rest of the document. What is
+// known about the text at the place, and about the document, stands beside it.
 
-import { useCallback, useEffect, useMemo } from "react";
-import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useBlocker, useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
 import type { PassageAddress } from "@neokapi/contract-types";
+import { addNote } from "@neokapi/editor";
 import { t } from "@neokapi/i18n-react/runtime";
-import { passageLink } from "@neokapi/kapi-format";
-import { DocumentChecks } from "@neokapi/project-screens";
-import { useUserDisplayNames } from "@neokapi/ui";
-import { DocumentView, type DocumentPanel } from "@neokapi/ui-primitives/passage";
+import { parseEditionKey, passageLink } from "@neokapi/kapi-format";
+import { DocumentChecks, useDocumentText } from "@neokapi/project-screens";
+import {
+  ConfirmDialog,
+  OpenInDesktop,
+  serverOrigin,
+  TextContext,
+  useApi,
+  useContentChanges,
+  useUserDisplayNames,
+} from "@neokapi/ui";
+import {
+  ReviewLanguageSelect,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@neokapi/ui-primitives";
+import {
+  DocumentView,
+  type DocumentPanel,
+  type PassageReading,
+} from "@neokapi/ui-primitives/passage";
+import {
+  documentWaitingQueryOptions,
+  invalidateProjectQueries,
+  projectQueryOptions,
+} from "../../queries";
 import { passagePage, usePassageAddress } from "../../passage-link";
+import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
 import { useDocumentFixes } from "./document-fixes";
+import { useDocumentTextPort } from "./document-text";
 import { useStreamPassages } from "./passages";
 import { useScreenNavigate } from "./project-screens-nav";
 import { bowrainOpens, useProjectScreensPort } from "./project-screens-port";
@@ -22,6 +53,7 @@ export function DocumentRoute() {
   const at = usePassageAddress();
   const { projectId = "", stream = "main" } = useParams({ strict: false });
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
+  const platform = usePlatform();
   const ws = activeWorkspace.slug;
   const scope = useMemo(() => ({ ws, projectId, stream }), [ws, projectId, stream]);
   const read = useStreamPassages(scope);
@@ -30,6 +62,24 @@ export function DocumentRoute() {
   const { nameOf } = useUserDisplayNames();
   const navigate = useNavigate();
   const open = useScreenNavigate(scope);
+  const api = useApi();
+  const queries = useQueryClient();
+  const { data: project } = useQuery(projectQueryOptions(api, ws, projectId, stream));
+  const { data: waiting } = useQuery(
+    documentWaitingQueryOptions(api, ws, { project: projectId, stream, document: at.doc }),
+  );
+  const [reading, setReading] = useState<PassageReading>("edition");
+  const [beside, setBeside] = useState<"text" | "document">();
+  const { apply } = useContentChanges(projectId);
+
+  const texts = useDocumentTextPort(scope, project?.target_languages.length);
+  const text = useDocumentText(texts, `${at.doc}#${at.block ?? ""}@${at.edition ?? ""}`);
+  const { unsaved, hold } = text;
+  const leaving = useBlocker({
+    shouldBlockFn: () => unsaved,
+    enableBeforeUnload: () => unsaved,
+    withResolver: true,
+  });
 
   useEffect(() => {
     document.title = `${at.doc} · Bowrain`;
@@ -38,42 +88,96 @@ export function DocumentRoute() {
   // The page stays where it is while the reader goes on in it, and the way back
   // leads to where the document was opened from.
   const goTo = useCallback(
-    (to: PassageAddress) =>
-      void navigate({ ...passagePage(scope, to), replace: true, resetScroll: false }),
-    [navigate, scope],
+    (to: PassageAddress) => {
+      // The words the reader is writing stay on the page until they are saved.
+      if (unsaved) hold();
+      else void navigate({ ...passagePage(scope, to), replace: true, resetScroll: false });
+    },
+    [navigate, scope, unsaved, hold],
   );
   const linkOf = useCallback(
     (to: PassageAddress) =>
       passageLink({
         ...to,
-        server: window.location.origin,
+        server: serverOrigin(),
         workspace: ws,
         project: projectId,
         stream,
       }),
     [ws, projectId, stream],
   );
+  const source = project?.default_source_language;
+  const lanes = useMemo(
+    () =>
+      project
+        ? [
+            { language: project.default_source_language, source: true },
+            ...project.target_languages.map((language) => ({
+              language,
+              ...(waiting?.get(language) && { pending: waiting.get(language) }),
+            })),
+          ]
+        : [],
+    [project, waiting],
+  );
+
   const panel: DocumentPanel = {
-    label: t("Findings and rules"),
-    render: (close) => (
-      <DocumentChecks
-        port={port}
-        path={at.doc}
-        translated={at.edition !== undefined}
-        place={at.block}
-        onPlace={(block) => {
-          close();
-          goTo({ doc: at.doc, block, ...(at.edition && { edition: at.edition }) });
-        }}
-        fixAll={fixAll}
-        navigate={open}
-        canNavigate={bowrainOpens}
-      />
-    ),
+    label: t("About the text"),
+    render: (close, place) => {
+      const document = (
+        <DocumentChecks
+          port={port}
+          path={at.doc}
+          translation={at.edition && parseEditionKey(at.edition).locale}
+          place={at.block}
+          onPlace={(block) => {
+            close();
+            goTo({ doc: at.doc, block, ...(at.edition && { edition: at.edition }) });
+          }}
+          fixAll={fixAll}
+          navigate={open}
+          canNavigate={bowrainOpens}
+        />
+      );
+      if (!place) return document;
+      return (
+        <Tabs
+          // The original has its rules and findings under the document.
+          value={beside ?? (at.edition ? "text" : "document")}
+          onValueChange={(v) => setBeside(v as typeof beside)}
+        >
+          <TabsList className="mb-3">
+            <TabsTrigger value="text">{t("This text")}</TabsTrigger>
+            <TabsTrigger value="document">{t("Document")}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="text">
+            <TextContext
+              projectId={projectId}
+              stream={stream}
+              at={place}
+              onNote={async (note) => {
+                await apply([addNote(place.ref.doc, place.ref.block, note)]);
+                invalidateProjectQueries(queries, ws, projectId);
+              }}
+              onUse={
+                texts.rights(place).edit === "write"
+                  ? (runs) => {
+                      close();
+                      void text.save(place, runs);
+                    }
+                  : undefined
+              }
+            />
+          </TabsContent>
+          <TabsContent value="document">{document}</TabsContent>
+        </Tabs>
+      );
+    },
   };
 
   return (
     <div className="mx-auto w-full max-w-6xl px-6 pb-6 max-sm:px-3">
+      {platform.kind === "web" && <OpenInDesktop page={linkOf(at)} className="mt-4" />}
       <DocumentView
         at={at}
         read={read}
@@ -81,7 +185,53 @@ export function DocumentRoute() {
         linkOf={linkOf}
         nameOf={nameOf}
         fixes={fixes}
+        renderPlace={text.renderPlace}
+        reading={reading}
         panel={panel}
+        actions={
+          source && (
+            <>
+              {at.edition && (
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  size="sm"
+                  aria-label={t("Show")}
+                  value={reading}
+                  onValueChange={(v) => v && setReading(v as PassageReading)}
+                >
+                  <ToggleGroupItem value="edition">
+                    {t("Text", "how a text is shown")}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="both">{t("With original")}</ToggleGroupItem>
+                </ToggleGroup>
+              )}
+              <ReviewLanguageSelect
+                size="sm"
+                label={t("Language")}
+                data-slot="document-language"
+                lanes={lanes}
+                value={at.edition ? parseEditionKey(at.edition).locale : source}
+                onChange={(language) =>
+                  goTo({
+                    doc: at.doc,
+                    ...(at.block && { block: at.block }),
+                    ...(language !== source && { edition: language }),
+                  })
+                }
+              />
+            </>
+          )
+        }
+      />
+      <ConfirmDialog
+        open={leaving.status === "blocked"}
+        onOpenChange={(open) => !open && leaving.reset?.()}
+        onConfirm={() => leaving.proceed?.()}
+        title={t("Leave without saving?")}
+        description={t("The text you wrote is not saved.")}
+        confirmLabel={t("Leave")}
+        cancelLabel={t("Stay")}
       />
     </div>
   );

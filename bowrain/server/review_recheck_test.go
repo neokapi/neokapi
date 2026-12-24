@@ -169,6 +169,33 @@ func TestReviewRecheck_KeepsATranslationRewrittenDuringTheSweep(t *testing.T) {
 	assert.Equal(t, model.TargetStatusDraft, frStatus(t, s, projID, ids["Use the tool"]), "the untouched translation is demoted")
 }
 
+// The demotion of a translation is judged by that translation, so a person who
+// writes another language of the block during the sweep does not hold it up.
+func TestReviewRecheck_DemotesWhileAnotherLanguageIsWritten(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{reviewedBlock("b1", "Use the app", "Utiliser l'application")})
+	proj, err := s.ContentStore.GetProject(t.Context(), projID)
+	require.NoError(t, err)
+	proj.TargetLanguages = []model.LocaleID{"fr", "de"}
+	require.NoError(t, s.ContentStore.UpdateProject(t.Context(), proj))
+
+	id := ids["Use the app"]
+	edited := false
+	violates := func(_ *venue.StoredBlock, _, locale model.LocaleID) bool {
+		if !edited {
+			edited = true
+			editAsPerson(t, s, projID, id, "de", textContent("Die App verwenden"))
+		}
+		return locale == "fr"
+	}
+	require.NoError(t, s.recheckProjectTargets(t.Context(), proj, "test", violates, "system"))
+	require.True(t, edited)
+
+	got := getStoredBlock(t, s.ContentStore.(*bstore.PostgresStore), projID, id)
+	assert.Equal(t, "Die App verwenden", got.TargetText("de"))
+	assert.Equal(t, model.TargetStatusDraft, targetStatusOf(t, got, "fr"))
+}
+
 func reviewedBlock(id, source, frTarget string) *model.Block {
 	b := &model.Block{ID: id, Translatable: true}
 	b.SetSourceText(source)

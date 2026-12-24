@@ -41,6 +41,12 @@ concerns: one publishes an event for every change (see
   names with what it holds, so a stale write is refused, never merged.
 - **Runs** write drafted and checked translations through the same paths.
 
+A push doesn't undo a source text you corrected on the server. The store keeps
+the version of each block its file last pushed (`PushedVersion`). The worker
+compares the file with that version and with the stored text, and leaves a
+conflict when both changed (`PushConflict`). The change service stores the answer
+to a conflict in the same transaction as the edit it makes.
+
 The history row of each translation write names its author. A write an agent,
 a model or a tool made for a member names that member as its director instead
 (`directed`), and `TargetAuthorStore.DirectedTargets` reports it to the review

@@ -307,6 +307,17 @@ func TestFromPosix(t *testing.T) {
 	assert.Equal(t, "nb-NO", FromPosix("nb_NO"))
 }
 
+func TestIsTest(t *testing.T) {
+	t.Parallel()
+	for _, id := range []model.LocaleID{"qps", "qpa", "qps-Ploc", "QPS-ploc", "qaa", "qtz"} {
+		assert.True(t, IsTest(id), id)
+	}
+	// Quechua is "qu" and "quz", and an empty or broken code is no language.
+	for _, id := range []model.LocaleID{"nb", "en-GB", "qu", "quz", "en-x-pseudo", "", "?"} {
+		assert.False(t, IsTest(id), id)
+	}
+}
+
 func TestFormatCode(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "pt-BR", FormatCode("pt-BR", FormatBCP47))

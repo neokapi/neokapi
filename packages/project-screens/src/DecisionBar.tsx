@@ -4,7 +4,13 @@
 // before it (page-patterns "Hierarchy"). The bar stays at the top of the pane
 // while the item scrolls beneath it.
 
-import { useEffect, useRef, type KeyboardEvent as FieldKeyEvent, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent as FieldKeyEvent,
+  type ReactNode,
+} from "react";
 import { Button, ListDetailToolbar, cn } from "@neokapi/ui-primitives";
 
 /** One act of a decision. */
@@ -15,8 +21,13 @@ export interface DecisionAction {
   label: ReactNode;
   /** The key that takes it, one character. */
   shortcut?: string;
-  /** confirm accepts the item, refuse turns it down, and other does neither. */
-  role: "confirm" | "refuse" | "other";
+  /**
+   * confirm accepts the item and refuse turns it down. choice is one of several
+   * answers that are as good as each other. other decides nothing.
+   */
+  role: "confirm" | "refuse" | "choice" | "other";
+  /** What the act does, under its button, where a person has to know it first. */
+  effect?: string;
   disabled?: boolean;
   /** Why the act is disabled, or what it does where the label cannot say it. */
   title?: string;
@@ -25,8 +36,13 @@ export interface DecisionAction {
   onAct: () => void;
 }
 
-const VARIANT = { confirm: "success", refuse: "destructive", other: "ghost" } as const;
-const ORDER = { other: 0, refuse: 1, confirm: 2 } as const;
+const VARIANT = {
+  confirm: "success",
+  refuse: "destructive",
+  choice: "outline",
+  other: "ghost",
+} as const;
+const ORDER = { other: 0, refuse: 1, choice: 2, confirm: 3 } as const;
 
 /** The elements that keep the keys pressed in them. */
 const KEEPS_KEYS =
@@ -55,7 +71,8 @@ export function useDecisionKeys(actions: readonly DecisionAction[], enabled = tr
   // the item on screen now.
   const latest = useRef(actions);
   latest.current = actions;
-  useEffect(() => {
+  // A key works from the moment its button is drawn.
+  useLayoutEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || !isPageKey(e)) return;
@@ -85,18 +102,50 @@ export interface DecisionBarProps {
   className?: string;
 }
 
-/** The header of the item being decided, with its acts. */
-export function DecisionBar({
-  title,
-  meta,
+export interface DecisionActsProps extends Pick<
+  DecisionBarProps,
+  "actions" | "busy" | "keyboard" | "data-slot" | "className"
+> {
+  size?: "sm" | "xs";
+}
+
+/**
+ * The acts open on an item, each on its button and its key. The act that
+ * confirms comes last.
+ */
+export function DecisionActs({
   actions = [],
   busy = false,
   keyboard = true,
+  size = "sm",
   "data-slot": slot = "decision-actions",
   className,
-}: DecisionBarProps) {
+}: DecisionActsProps) {
   useDecisionKeys(actions, keyboard && !busy);
+  if (actions.length === 0) return null;
   const shown = [...actions].sort((a, b) => ORDER[a.role] - ORDER[b.role]);
+  return (
+    <div
+      data-slot={slot}
+      aria-busy={busy || undefined}
+      className={cn("flex flex-wrap items-start gap-1.5", className)}
+    >
+      {shown.map((a, i) => (
+        <DecisionButton
+          key={a.id}
+          {...a}
+          size={size}
+          disabled={busy || a.disabled}
+          // Clear space around the refusal, so it is not taken for the other.
+          className={cn(i > 0 && a.role !== "other" && "ml-2")}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** The header of the item being decided, with its acts. */
+export function DecisionBar({ title, meta, className, ...acts }: DecisionBarProps) {
   return (
     <ListDetailToolbar
       // The pane's own padding is above the bar, so the bar covers it too.
@@ -114,25 +163,7 @@ export function DecisionBar({
           )}
         </span>
       }
-      actions={
-        shown.length > 0 && (
-          <div
-            data-slot={slot}
-            aria-busy={busy || undefined}
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {shown.map((a, i) => (
-              <DecisionButton
-                key={a.id}
-                {...a}
-                disabled={busy || a.disabled}
-                // Clear space around the refusal, so it is not taken for the other.
-                className={cn(i > 0 && a.role !== "other" && "ml-2")}
-              />
-            ))}
-          </div>
-        )
-      }
+      actions={acts.actions?.length ? <DecisionActs {...acts} /> : undefined}
     />
   );
 }
@@ -141,30 +172,43 @@ function DecisionButton({
   id,
   label,
   role,
+  effect,
   shortcut,
   disabled,
   title,
   describedBy,
   onAct,
+  size,
   className,
-}: DecisionAction & { className?: string }) {
-  return (
+}: DecisionAction & { size: "sm" | "xs"; className?: string }) {
+  const says = useId();
+  const button = (
     <Button
-      size="sm"
+      size={size}
       variant={VARIANT[role]}
       data-slot={id}
       aria-keyshortcuts={shortcut}
       disabled={disabled}
       title={title}
-      aria-describedby={describedBy}
+      aria-describedby={[describedBy, effect && says].filter(Boolean).join(" ") || undefined}
       onClick={onAct}
       // A held Enter presses a button again, which can be the next item's.
       onKeyDown={(e) => e.repeat && e.key === "Enter" && e.preventDefault()}
-      className={className}
+      className={effect ? undefined : className}
     >
       {label}
       {shortcut && <Shortcut k={shortcut} />}
     </Button>
+  );
+  if (!effect) return button;
+  return (
+    // The space is behind it, so that one on a line of its own starts at the edge.
+    <span className="mr-2 flex max-w-56 flex-col items-start gap-1">
+      {button}
+      <span id={says} className="text-xs font-normal text-muted-foreground">
+        {effect}
+      </span>
+    </span>
   );
 }
 

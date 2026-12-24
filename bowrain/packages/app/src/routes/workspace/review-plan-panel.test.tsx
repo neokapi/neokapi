@@ -19,11 +19,12 @@ const plan: ServerReviewPlan = {
   languages: [{ locale: "fr", waiting: 1, failing: 0, pages: 0, settleable: 1 }],
 };
 
-function setup(permissions: PermissionName[], stream = "main") {
+function setup(permissions: PermissionName[], stream = "main", served: ServerReviewPlan = plan) {
   const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const api = {
     getCallerPermissions: vi.fn().mockResolvedValue({ permissions, languages: [] }),
-    getReviewPlan: vi.fn().mockResolvedValue(plan),
+    getReviewPlan: vi.fn().mockResolvedValue(served),
+    getKnownLocales: vi.fn().mockResolvedValue([]),
     confirmReviewCoordinates: vi.fn().mockResolvedValue(undefined),
     setReviewInvolvement: vi.fn().mockResolvedValue(undefined),
     settleReviewPlan: vi.fn().mockResolvedValue({ approved: 1, first_pass: true }),
@@ -76,6 +77,55 @@ describe("the review plan on Overview", () => {
     await waitFor(() => expect(screen.getByRole("combobox")).toBeEnabled());
     expect(screen.queryByRole("button", { name: "Confirm coordinates" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Scan again" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Establish/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Approve the translation" })).toBeEnabled();
+  });
+
+  /** A plan whose every count is n. */
+  const counting = (n: number): ServerReviewPlan => ({
+    ...plan,
+    next: "context",
+    held: "context",
+    coordinates: { source_language: "en", target_languages: ["de", "nb"], confirmed: true },
+    context: { waiting: n, concepts: n, untranslated: { de: n } },
+    exceptions: {
+      source_findings: n,
+      by_rule: { targets: { de: [{ rule: "Say sign in", count: n }] } },
+    },
+    languages: [
+      { locale: "de", waiting: n, failing: n, pages: n, pages_total: n, settleable: n, held: n },
+    ],
+    policy: { settle: "held", context_open: n },
+  });
+
+  it("writes one of a thing in the singular, and names each language", async () => {
+    setup(["view_content"], "main", counting(1));
+    const panel = await screen.findByTestId("review-plan");
+    for (const sentence of [
+      "English into German, Norwegian Bokm\u00e5l",
+      "1 term or voice rule to decide \u00b7 1 term in the source language",
+      "1 term has no German term yet",
+      "1 finding in the source \u00b7 1 translation fails a check",
+      "German, by rule",
+      "Read 1 of 1 page: one in ten from each channel",
+      "1 translation clears every check.",
+      "Held until the context is decided: 1 decision is still open.",
+      "1 German translation is held until the context is decided.",
+    ])
+      expect(panel).toHaveTextContent(sentence);
+  });
+
+  it("writes many in the plural, with the count grouped", async () => {
+    setup(["view_content"], "main", counting(1200));
+    const panel = await screen.findByTestId("review-plan");
+    for (const sentence of [
+      "1,200 terms and voice rules to decide \u00b7 1,200 terms in the source language",
+      "1,200 terms have no German term yet",
+      "1,200 findings in the source \u00b7 1,200 translations fail a check",
+      "Read 1,200 of 1,200 pages: one in ten from each channel",
+      "1,200 translations clear every check.",
+      "Held until the context is decided: 1,200 decisions are still open.",
+      "1,200 German translations are held until the context is decided.",
+    ])
+      expect(panel).toHaveTextContent(sentence);
   });
 });

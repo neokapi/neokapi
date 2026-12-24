@@ -297,7 +297,7 @@ describe("LocaleLabel", () => {
   it("marks the source language", () => {
     render(<LocaleLabel locale="en-US" source />);
     expect(container!.querySelector("[data-slot='locale-label']")!.textContent).toContain(
-      "· source",
+      "· original",
     );
   });
 

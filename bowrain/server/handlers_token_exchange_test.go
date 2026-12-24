@@ -1,15 +1,18 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -303,4 +306,85 @@ func TestHandleTokenExchange_TheJWTActsAsTheToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, seen{}, observe(t, plain))
 	assert.Equal(t, seen{}, observe(t, exchange(t, plain)))
+}
+
+// unreadSessions is an auth store that cannot say whether a sign-in stands.
+type unreadSessions struct{ auth.AuthStore }
+
+func (unreadSessions) SessionStands(context.Context, string) (bool, error) {
+	return false, errors.New("connection refused")
+}
+
+// A person's JWT is exchanged for one that lasts no longer, and only while the
+// sign-in it belongs to stands.
+func TestHandleTokenExchange_GivesNoMoreThanTheSignIn(t *testing.T) {
+	srv, _, _ := newTokenTestServer(t)
+	store := srv.AuthStore
+	user := &platauth.User{Email: "session@example.com", Name: "Session User"}
+	require.NoError(t, store.CreateUser(t.Context(), user))
+
+	ask := func(t *testing.T, bearer, path string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		rec := httptest.NewRecorder()
+		srv.GetEcho().ServeHTTP(rec, req)
+		return rec
+	}
+	const exchange = "/api/v1/auth/token/exchange"
+	claimsOf := func(t *testing.T, jwt string) *platauth.Claims {
+		t.Helper()
+		claims, err := platauth.ValidateToken(jwt, srv.Config.JWTSecret)
+		require.NoError(t, err)
+		return claims
+	}
+	signIn := func(t *testing.T) string {
+		t.Helper()
+		access, _, err := srv.startSession(t.Context(), user)
+		require.NoError(t, err)
+		return access
+	}
+	// exchanged exchanges bearer twice in a row and returns the last claims.
+	exchanged := func(t *testing.T, bearer string) *platauth.Claims {
+		t.Helper()
+		var resp TokenExchangeResponse
+		for range 2 {
+			rec := ask(t, bearer, exchange)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+			bearer = resp.AccessToken
+		}
+		claims := claimsOf(t, bearer)
+		assert.InDelta(t, time.Until(claims.ExpiresAt.Time).Seconds(), resp.ExpiresIn, 2)
+		return claims
+	}
+
+	t.Run("a sign-in that stands", func(t *testing.T) {
+		access := signIn(t)
+		given, got := claimsOf(t, access), exchanged(t, access)
+		assert.False(t, got.ExpiresAt.After(given.ExpiresAt.Time), "%s after %s", got.ExpiresAt, given.ExpiresAt)
+		assert.Equal(t, given.SessionID, got.SessionID)
+	})
+	t.Run("a sign-in that is over", func(t *testing.T) {
+		access := signIn(t)
+		require.Equal(t, http.StatusOK, ask(t, access, "/api/v1/auth/logout").Code)
+		assert.Equal(t, http.StatusUnauthorized, ask(t, access, exchange).Code)
+	})
+	t.Run("a sign-in that cannot be read", func(t *testing.T) {
+		access := signIn(t)
+		srv.AuthStore = unreadSessions{store}
+		defer func() { srv.AuthStore = store }()
+		rec := ask(t, access, exchange)
+		assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+		assert.Contains(t, rec.Body.String(), codePermissionsLookupFailed)
+	})
+	t.Run("a JWT that names no sign-in", func(t *testing.T) {
+		short, err := platauth.GenerateToken(user, srv.Config.JWTSecret, 10*time.Minute)
+		require.NoError(t, err)
+		assert.False(t, exchanged(t, short).ExpiresAt.After(claimsOf(t, short).ExpiresAt.Time))
+
+		long, err := platauth.GenerateToken(user, srv.Config.JWTSecret, 5*time.Hour)
+		require.NoError(t, err)
+		assert.WithinDuration(t, time.Now().Add(tokenExchangeExpiry), exchanged(t, long).ExpiresAt.Time, 5*time.Second)
+	})
 }

@@ -21,6 +21,10 @@ type Claims struct {
 	// as the tool's, a push it commits carries no approval, and once the
 	// token is deleted or expired the JWT is refused.
 	TokenID string `json:"tid,omitempty"`
+	// SessionID names the sign-in a person's session JWT belongs to. Each
+	// refresh keeps it, and it ends when the person signs out. It is empty on
+	// a JWT that belongs to no sign-in.
+	SessionID string `json:"sid,omitempty"`
 }
 
 const (
@@ -59,20 +63,20 @@ var ErrEmptySecret = errors.New("jwt: empty signing secret")
 // generateToken mints a signed HS256 JWT with the Bowrain issuer and the given
 // audience.
 func generateToken(subject, email, name, secret, audience, tokenID string, expiry time.Duration) (string, error) {
+	return signClaims(Claims{Subject: subject, Email: email, Name: name, TokenID: tokenID}, secret, audience, expiry)
+}
+
+// signClaims mints a signed HS256 JWT of claims with the Bowrain issuer, the
+// given audience and the given lifetime.
+func signClaims(claims Claims, secret, audience string, expiry time.Duration) (string, error) {
 	if secret == "" {
 		return "", ErrEmptySecret
 	}
 	now := time.Now()
-	claims := Claims{
-		Issuer:    TokenIssuer,
-		Subject:   subject,
-		Audience:  jwt.ClaimStrings{audience},
-		IssuedAt:  jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(now.Add(expiry)),
-		Email:     email,
-		Name:      name,
-		TokenID:   tokenID,
-	}
+	claims.Issuer = TokenIssuer
+	claims.Audience = jwt.ClaimStrings{audience}
+	claims.IssuedAt = jwt.NewNumericDate(now)
+	claims.ExpiresAt = jwt.NewNumericDate(now.Add(expiry))
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
 	if err != nil {
 		return "", fmt.Errorf("sign token: %w", err)
@@ -83,6 +87,11 @@ func generateToken(subject, email, name, secret, audience, tokenID string, expir
 // GenerateToken creates a signed user session JWT (audience bowrain-api).
 func GenerateToken(user *User, secret string, expiry time.Duration) (string, error) {
 	return generateToken(user.ID, user.Email, user.Name, secret, TokenAudience, "", expiry)
+}
+
+// GenerateSessionToken creates a user session JWT of the sign-in sessionID.
+func GenerateSessionToken(user *User, sessionID, secret string, expiry time.Duration) (string, error) {
+	return signClaims(Claims{Subject: user.ID, Email: user.Email, Name: user.Name, SessionID: sessionID}, secret, TokenAudience, expiry)
 }
 
 // GenerateExchangedToken creates a user session JWT that acts as the API token

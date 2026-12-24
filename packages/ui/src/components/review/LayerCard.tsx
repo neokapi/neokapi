@@ -84,7 +84,7 @@ export function LayerCard({
       data-slot={dataSlot}
       data-testid={testId}
       data-open={expanded || undefined}
-      className={className}
+      className={cn("gap-0 py-0", className)}
     >
       <CardContent className="p-0">
         {collapsible ? (
@@ -103,7 +103,7 @@ export function LayerCard({
         )}
         <Collapsible open={expanded}>
           <CollapsibleContent>
-            <div className={cn("border-t px-3 pb-3 pt-2 text-xs")}>{children}</div>
+            <div className="border-t px-3 pt-2 pb-3 text-xs">{children}</div>
           </CollapsibleContent>
         </Collapsible>
       </CardContent>
