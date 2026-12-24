@@ -383,7 +383,7 @@ func (s *Server) createSourceProposalTask(ctx context.Context, proj *platstore.P
 		return
 	}
 	s.notifySourceOwners(ctx, task, owners,
-		"Source change proposed", "A reviewer proposed a change to your source content")
+		"Source change proposed", proj.Name+": a reviewer proposed a change to the source content.")
 	s.notifyDemotedApprovers(ctx, task, owners, s.priorApprovers(ctx, p.ProjectID, p.Stream, p.BlockID))
 }
 

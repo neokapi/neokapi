@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/bowrain/connector"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
@@ -238,7 +239,7 @@ func (s *Server) runPRImpact(cfg bstore.ConnectorConfig, ev forge.PullRequestEve
 	if !ok {
 		return
 	}
-	projectURL := s.prProjectURL(ctx, cfg)
+	projectURL := s.prProjectURL(ctx, proj)
 
 	checkID := s.startPRCheck(ctx, ev, projectURL)
 	complete := func(conclusion string, out forge.CheckRunOutput) {
@@ -398,15 +399,10 @@ func (s *Server) prImpactProject(ctx context.Context, cfg bstore.ConnectorConfig
 	return proj, true
 }
 
-// prProjectURL links the project in the web app, or "" when this deployment
-// does not know its own origin.
-func (s *Server) prProjectURL(ctx context.Context, cfg bstore.ConnectorConfig) string {
-	slug := s.workspaceSlugOf(ctx, cfg.WorkspaceID)
-	projectID := cfg.Config["project_id"]
-	if slug == "" || projectID == "" {
-		return ""
-	}
-	return s.absoluteAppURL("/" + slug + "/p/" + projectID)
+// prProjectURL links the project's default stream in the web app, or "" when
+// this deployment does not know its own origin.
+func (s *Server) prProjectURL(ctx context.Context, proj *platstore.Project) string {
+	return s.absoluteAppURL(applink.Project(s.workspaceSlugOf(ctx, proj.WorkspaceID), proj.ID, proj.DefaultStream))
 }
 
 func (s *Server) workspaceSlugOf(ctx context.Context, workspaceID string) string {

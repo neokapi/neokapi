@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -321,7 +322,7 @@ func (s *Server) HandleApplyChanges(c *echo.Context) error {
 	}
 	if res.Status == change.SetApplied || res.Status == change.SetPartial {
 		s.trackContentChange(sender.userID, proj.ID, set, res)
-		s.notifyNoteMentions(c, proj.ID, set, res)
+		s.notifyNoteMentions(c, proj, stream, set, res)
 	}
 	return answerResult(c, res)
 }
@@ -370,8 +371,10 @@ func (s *Server) trackContentChange(userID, projectID string, set change.Set, re
 }
 
 // notifyNoteMentions tells each person a note the change set added mentions
-// (@name) that they were mentioned.
-func (s *Server) notifyNoteMentions(c *echo.Context, projectID string, set change.Set, res *change.Result) {
+// (@ada@example.com) that they were mentioned, and links the note's block. The
+// notification quotes the note, so it goes only to people who may see the
+// project's content.
+func (s *Server) notifyNoteMentions(c *echo.Context, proj *store.Project, stream string, set change.Set, res *change.Result) {
 	if s.NotificationDispatcher == nil || s.AuthStore == nil {
 		return
 	}
@@ -389,10 +392,23 @@ func (s *Server) notifyNoteMentions(c *echo.Context, projectID string, set chang
 		if json.Unmarshal(body.Value, &note) != nil || note.Text == "" {
 			continue
 		}
-		for _, username := range parseMentions(note.Text) {
-			if user, err := s.AuthStore.GetUserByEmail(ctx, username); err == nil && user != nil {
-				s.NotificationDispatcher.DispatchMention(ctx, user.ID, actorID, actorName, note.Text, projectID, "")
+		link := ""
+		if op.At != nil {
+			link = applink.Block(c.Param("ws"), proj.ID, stream, op.At.Doc, op.At.Block)
+		}
+		for _, email := range parseMentions(note.Text) {
+			user, err := s.AuthStore.GetUserByEmail(ctx, email)
+			if err != nil || user == nil {
+				continue
 			}
+			var role platauth.Role
+			if m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, user.ID); err == nil && m != nil {
+				role = m.Role
+			}
+			if !s.projectPermissionsFor(ctx, proj, user.ID, role).Has(platauth.PermViewContent) {
+				continue
+			}
+			s.NotificationDispatcher.DispatchMention(ctx, user.ID, actorID, actorName, note.Text, proj.ID, link)
 		}
 	}
 }
