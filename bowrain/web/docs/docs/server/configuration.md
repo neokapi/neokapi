@@ -162,7 +162,7 @@ Set `BOWRAIN_SMTP_HOST` + `BOWRAIN_SMTP_FROM` for an unauthenticated relay
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Stripe API + webhook secrets |
 | `STRIPE_PRO_PRICE_ID` / `STRIPE_TEAM_PRICE_ID` / `STRIPE_CREDIT_PRICE_ID` | Stripe price IDs |
 | `POSTHOG_API_KEY` / `POSTHOG_HOST` | PostHog analytics |
-| `BOWRAIN_AUDIT_RETENTION_DAYS` | Prune audit-log rows older than N days (0 = keep forever) |
+| `BOWRAIN_AUDIT_RETENTION_DAYS` | Prune audit-log rows older than N days (0 = keep forever). After an upgrade to 1.5, push every project once before you set or shorten it: the first push reads the log to find corrections made on the server |
 | `BOWRAIN_AUDIT_SIEM_WEBHOOK_URL` | Forward every audit event as NDJSON to an external SIEM |
 
 ### GitHub App {#github-app}
