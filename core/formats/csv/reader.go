@@ -206,6 +206,9 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// how far down the file it happens to sit (see naming.go).
 	keyCols := r.nameKeyColumns(headers, records, startRow)
 
+	// The table the cells sit in.
+	var grid model.Grid
+
 	// Emit rows before the data start (other than the header row itself) as
 	// Data parts (preamble). The header row becomes a table-row of header
 	// cells inside the table group below so cross-format writers can render a
@@ -267,6 +270,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			hb.Type = "table-cell"
 			hb.Translatable = false
 			hb.SetSemanticRole(model.RoleTableHeader, 0)
+			grid.Place(hb, 1, colIdx+1)
 			hb.Properties["column"] = strconv.Itoa(colIdx)
 			hb.Properties["header"] = "true"
 			if !r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: hb}) {
@@ -281,6 +285,11 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	for rowIdx := startRow; rowIdx < len(records); rowIdx++ {
 		row := records[rowIdx]
 		rowNum := rowIdx - startRow + 1
+		// The header row is the table's first, whether or not it is content.
+		gridRow := rowNum
+		if headerRow >= 0 {
+			gridRow++
+		}
 
 		// Bilingual (column-role) mode: one Block per row, source column as
 		// source text, target column as existing target.
@@ -348,6 +357,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 					// (mirrors the header cells: visible to ingestion, skipped
 					// by MT) instead of an opaque Data part.
 					block := r.newNonTranslatableCell(id, name, cell, colIdx, rowNum)
+					grid.Place(block, gridRow, colIdx+1)
 					ids.Assign(block)
 					if !r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block}) {
 						return
@@ -395,6 +405,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			block.Name = r.cellName(rowAddr, colName, rowNum)
 			block.Type = "table-cell"
 			block.SetSemanticRole(model.RoleTableCell, 0)
+			grid.Place(block, gridRow, colIdx+1)
 			block.Properties["column"] = strconv.Itoa(colIdx)
 			block.Properties["row"] = strconv.Itoa(rowNum)
 			if rowComment != "" {
@@ -530,6 +541,9 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 	var ids model.IDBuilder
 	keyCols := r.nameKeyColumns(headers, records, startRow)
 
+	// The table the cells sit in.
+	var grid model.Grid
+
 	// Process each raw line, matching against parsed records.
 	for rowIdx, rawLine := range rawLines {
 		if rowIdx >= len(records) {
@@ -584,6 +598,11 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 		}
 
 		rowNum := rowIdx - startRow + 1
+		// The header row is the table's first, whether or not it is content.
+		gridRow := rowNum
+		if headerRow >= 0 {
+			gridRow++
+		}
 
 		// Bilingual (column-role) mode: the whole row is skeleton except the
 		// target cell, which becomes the ref the writer fills on merge.
@@ -655,6 +674,7 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 					// (mirrors header cells: visible to ingestion, skipped by
 					// MT). The body rides the skeleton text above, not a ref.
 					block := r.newNonTranslatableCell(id, name, parsedValue, colIdx, rowNum)
+					grid.Place(block, gridRow, colIdx+1)
 					ids.Assign(block)
 					if !r.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block}) {
 						return
@@ -712,6 +732,7 @@ func (r *Reader) readContentSkeleton(ctx context.Context, ch chan<- model.PartRe
 			// The same role the reader gives a cell without a skeleton, so
 			// `kapi inspect`, which reads as the edit path does, reports it.
 			block.SetSemanticRole(model.RoleTableCell, 0)
+			grid.Place(block, gridRow, colIdx+1)
 			block.Properties["column"] = strconv.Itoa(colIdx)
 			block.Properties["row"] = strconv.Itoa(rowNum)
 			if rc.prefix == "\"" {

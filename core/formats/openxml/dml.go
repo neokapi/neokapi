@@ -118,6 +118,8 @@ type dmlParser struct {
 	// a:tr of the open table so that row's cells take the header role.
 	headerRow bool
 	rowIndex  int
+	// grid places the open table's cells.
+	grid model.Grid
 }
 
 // openTableStruct brackets a DrawingML table (a:tbl / a:tr) as a Group and
@@ -127,7 +129,7 @@ type dmlParser struct {
 func (p *dmlParser) openTableStruct(t xml.StartElement) {
 	switch t.Name.Local {
 	case "tbl":
-		p.headerRow, p.rowIndex = false, 0
+		p.headerRow, p.rowIndex, p.grid = false, 0, model.Grid{}
 		p.tblHas, p.tblX, p.tblY = p.hasOff && p.hasExt, p.offX, p.offY
 		p.gridCols, p.rowTop, p.rowH = nil, 0, 0
 	case "tr":
@@ -230,6 +232,7 @@ func (p *dmlParser) markTableCell(block *model.Block) {
 	// Every paragraph of the cell carries the cell's grid address, so a cell
 	// holding several paragraphs still places each one under its column. The
 	// keys and their 0-based values are the ones the worksheet reader stamps.
+	p.grid.Place(block, p.rowIndex, p.cellCol+1)
 	block.Properties["column"] = strconv.Itoa(p.cellCol)
 	block.Properties[projection.PropFlatRow] = strconv.Itoa(p.rowIndex - 1)
 	if p.pendingMerged {

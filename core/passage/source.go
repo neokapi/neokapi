@@ -1,0 +1,85 @@
+package passage
+
+import (
+	"context"
+
+	"github.com/neokapi/neokapi/core/model"
+)
+
+// Source reads the blocks of documents. A checkout and a server each provide
+// one, and everything a passage says about containers, roles and cursors is
+// worked out over it, so the two cannot disagree.
+type Source interface {
+	// Stretch reads the blocks of one document around a block, in reading
+	// order, and no more of the document than q asks for. A document that
+	// does not exist, or that the caller may not see, is a *change.Error with
+	// CodeNotFound and Field doc; a block that has gone, Field block; and an
+	// edition the project does not write, Field edition.
+	Stretch(ctx context.Context, q Query) (*Stretch, error)
+}
+
+// Query names the blocks to read.
+type Query struct {
+	Doc string
+	// Block is any key the block answers to. Empty reads from the start of
+	// the document.
+	Block string
+	// Before and After are the most blocks to read on either side of Block.
+	Before, After int
+	// Edition is the edition the answer shows beside the document's own. A
+	// source that keeps it in another file joins it in.
+	Edition model.EditionKey
+}
+
+// Stretch is part of a document.
+type Stretch struct {
+	// Document describes the document, by its canonical name.
+	Document Document
+	// Edition is set when the name sent was that of one edition's own file:
+	// the edition the caller means when they name no other.
+	Edition model.EditionKey
+	// Blocks are in reading order.
+	Blocks []Block
+	// At is the index in Blocks of the block asked for, and -1 when the query
+	// named none.
+	At int
+	// MoreBefore and MoreAfter report that the document holds blocks on
+	// either side of these.
+	MoreBefore, MoreAfter bool
+}
+
+// Block is a block as a source reads it.
+type Block struct {
+	*model.Block
+	// ID is the handle the source's other routes take for the block, where it
+	// is not the block's key.
+	ID string
+	// SourceRev is the revision of the document's own edition, where the
+	// source keeps one. Empty, it is worked out from the content.
+	SourceRev string
+	// Status is where the edition asked for stands, where the source records
+	// that beside the content. Empty, the edition's own status is used.
+	Status string
+	// Stale reports that the edition was made from a source that has changed.
+	Stale bool
+}
+
+// Marker gathers marks. It is asked about the blocks of one answer at a time,
+// so it reads what is recorded about those and nothing else.
+type Marker interface {
+	// Kinds are the kinds of mark it gathers.
+	Kinds() []MarkKind
+	// Marks returns the marks of its kinds on q's blocks. A mark names its
+	// block and edition, and its span where it sits on words: the reader adds
+	// the document, the words and their occurrence.
+	Marks(ctx context.Context, q MarkQuery) ([]Mark, error)
+}
+
+// MarkQuery is what a Marker is asked about.
+type MarkQuery struct {
+	Document Document
+	// Edition is the edition the answer shows, and the zero key when it shows
+	// the document's own.
+	Edition model.EditionKey
+	Blocks  []Block
+}

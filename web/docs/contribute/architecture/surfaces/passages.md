@@ -102,6 +102,14 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   for. Each edition holds its runs, the revision an operation sends back, and
   its status. Text that stays the same in every language, such as a code
   sample, is a unit too, because a reader sees it.
+- **The position in a table**, on a unit that sits in one: the table, the row,
+  the column, and how many rows and columns a merged cell covers. Rows and
+  columns are counted from the start of the table, so a passage that begins in
+  the middle of one gives the same numbers. An empty cell is no unit, and it
+  keeps its number. The table is named by a key of its first block. A client
+  that has a cell without its column heading asks for the document at that key.
+  The reader of the format records the position, and a unit whose reader
+  records none has none.
 - **The ladder**, described below.
 - **The marks**, described below.
 - **The link**, when the project is connected to a server.
@@ -148,6 +156,15 @@ them in its address and gives their run anchor.
 | `change` | a recorded change of an edition's wording | `state`, the status it left | the change |
 | `note` | what a person or an agent wrote about the block | `by`, `at` | the note |
 
+The state of a term is one of four:
+
+| State | The wording |
+| --- | --- |
+| `used` | renders the term as its rule asks |
+| `missed` | does not render a term the document's own edition uses. The mark sits on the words that ask for it |
+| `wanted` | does not exist yet, and the document's own edition uses the term |
+| `avoid` | uses a word its rule says to avoid |
+
 `fails` and `suggested` mean what they mean in a check report. A mark that fails
 breaks the check. One raised by a rule nobody has established is a suggestion
 and never fails.
@@ -158,8 +175,10 @@ It never searches the text for the words again
 
 ### Bounds {#bounds}
 
-A passage never reads a whole project, and it never reads a whole document to
-show a part of one.
+A passage never reads a whole project, and an answer never holds a whole
+document to show a part of one. A store reads only the blocks an answer can
+hold. A file can only be parsed from its start, so a checkout parses the one
+document.
 
 - A container has a fixed reach on either side of the block. When the
   container goes on past it, the answer says so.
@@ -216,6 +235,18 @@ one set of codes.
 
 The last row matters most. An empty list of findings means that a check found
 nothing, so a surface must be able to tell it from a check that did not run.
+
+### The source of the blocks {#the-source}
+
+A checkout keeps documents as files and a server keeps them in a store. Each
+provides one reading, `passage.Source`: a bounded stretch of one document around
+a block, in reading order. `passage.Reader` works out everything else over that
+reading: the container, the roles, the ladder, the cursors and the refusals.
+Each kind of mark is gathered by a `passage.Marker`, which is asked about the
+units of one answer at a time.
+
+The source decides what its caller may see. A document outside the caller's
+reach is reported as one that does not exist.
 
 ## Consequences {#consequences}
 
