@@ -378,6 +378,59 @@ func TestSourceProposal_WaitsWhileTheTextSaysSomethingElse(t *testing.T) {
 	assert.Equal(t, bstore.SourceProposalSettled, h.status(t, p))
 }
 
+// Approving a suggestion whose wording the text already has, written before a
+// write settled anything, settles it: the approver reads that the text has it,
+// its task closes, and who proposed it is told. A wording the text does not
+// have is still refused over a changed text.
+func TestSourceProposal_ApprovingAWordingTheTextHasSettlesIt(t *testing.T) {
+	h := newApprovalHarness(t)
+	h.s.recordSourceApprovalLapses()
+	editAsPerson(t, h.s, h.projID, h.blockID, "", textContent("Hello there"))
+	decide := func(p *bstore.ProposedSourceChange) *httptest.ResponseRecorder {
+		c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermEditSource|platauth.PermViewContent, h.ownerID, `{"decision":"approve"}`)
+		require.NoError(t, h.s.HandleDecideSourceProposal(c))
+		return rec
+	}
+	old := func(kind bstore.SourceProposalKind, text string) *bstore.ProposedSourceChange {
+		p := &bstore.ProposedSourceChange{
+			WorkspaceID: h.wsID, ProjectID: h.projID, Stream: "main", ItemName: "ui.json", BlockID: h.blockID,
+			Kind: kind, OriginalSource: "Hello", ProposedSource: text, FinderUser: h.finder,
+		}
+		require.NoError(t, h.s.SourceProposalStore.Create(t.Context(), p))
+		return p
+	}
+	written, other := old(bstore.SourceProposalTextFix, "Hello there"), old(bstore.SourceProposalTextFix, "Hi there")
+	dnt := old(bstore.SourceProposalMarkDNT, "Hello there")
+	taskOpen := h.openTask(t, written)
+	notes := h.notifies(t)
+	revision := h.revision(t)
+
+	for range 2 { // the second is somebody who still has it on their screen
+		rec := decide(written)
+		assert.Equal(t, http.StatusConflict, rec.Code)
+		assert.JSONEq(t, `{"error":"the text already has this wording"}`, rec.Body.String())
+	}
+	got, err := h.s.SourceProposalStore.Get(t.Context(), written.ID)
+	require.NoError(t, err)
+	assert.Equal(t, bstore.SourceProposalSettled, got.Status)
+	assert.Equal(t, "system", got.DecidedBy, "the approver did not write the wording")
+	assert.Equal(t, revision, h.revision(t), "the text stays as it is")
+
+	settled := h.events.wait(t, platev.EventSourceProposalSettled, 1)
+	require.Len(t, settled, 1)
+	assert.Equal(t, written.ID, settled[0].Data["proposal_id"])
+	assert.Equal(t, revision, settled[0].Data["current"])
+	require.Eventually(t, func() bool { return !taskOpen() }, 5*time.Second, 20*time.Millisecond, "the settled proposal's task closes")
+	require.Eventually(t, func() bool { return len(notes.recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
+	assert.Equal(t, []string{h.finder}, notes.recipients())
+	assert.Equal(t, "Somebody wrote the wording you suggested", notes.sent[0].Title)
+
+	for _, p := range []*bstore.ProposedSourceChange{other, dnt} {
+		assert.Equal(t, http.StatusConflict, decide(p).Code)
+		assert.Equal(t, bstore.SourceProposalOpen, h.status(t, p), "what it asks for is still to decide")
+	}
+}
+
 // The member who proposed a change is told of an approval and of a rejection,
 // with the reason somebody gave. Nobody is told of their own answer, and a tool
 // or a member who may no longer open the text is not told either.

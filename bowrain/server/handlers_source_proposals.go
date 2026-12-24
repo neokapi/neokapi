@@ -11,9 +11,11 @@ import (
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // The back-to-source lane (RV-F). Every other review effect is scoped to one
@@ -371,6 +373,9 @@ func (s *Server) HandleDecideSourceProposal(c *echo.Context) error {
 		if now := s.decidedMeanwhile(ctx, proposalID); now != nil {
 			return s.answerProposalDecided(c, now)
 		}
+		if written, ok := errors.AsType[*wordingWrittenError](err); ok {
+			return s.settleWrittenProposal(c, proposal, written.current)
+		}
 		if changed, ok := asBlockChanged(err); ok {
 			return s.answerBlockChanged(c, pid, changed, proposal.FoundInLocale)
 		}
@@ -399,6 +404,37 @@ func (s *Server) decidedMeanwhile(ctx context.Context, proposalID string) *bstor
 		return nil
 	}
 	return p
+}
+
+// wordingWrittenError is the refusal to approve a wording the text already has.
+type wordingWrittenError struct{ current *venue.StoredBlock }
+
+func (e *wordingWrittenError) Error() string { return "the text already has this wording" }
+
+// settleWrittenProposal closes a proposal whose wording the text has, and
+// answers as for one a write settled. The write of a wording closes its open
+// proposals (settleTextFixesPg), so few reach this: those from before the server
+// did that. No record says who wrote the wording, and the approver did not.
+func (s *Server) settleWrittenProposal(c *echo.Context, p *bstore.ProposedSourceChange, current *venue.StoredBlock) error {
+	ctx := c.Request().Context()
+	const writer = "system"
+	settled, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalSettled, writer, "the text already had this wording")
+	if err != nil {
+		return serverErr(c, err)
+	}
+	now, err := s.SourceProposalStore.Get(ctx, p.ID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if settled {
+		// The event closes the task and tells who proposed it, as it does
+		// after a write.
+		jobs.EmitLapsedSourceApprovals(context.WithoutCancel(ctx), s.EventBus, "server", writer, []platstore.LapsedSourceApproval{{
+			ID: p.ID, ProjectID: p.ProjectID, Stream: p.Stream, ItemName: p.ItemName, BlockID: p.BlockID,
+			Current: model.EditionRevision(current.Block, model.EditionKey{}), Proposer: p.FinderUser, Settled: true,
+		}})
+	}
+	return s.answerProposalDecided(c, now)
 }
 
 // answerProposalDecided answers a decision on a proposal that holds one, and
@@ -444,6 +480,11 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	if err != nil || sb == nil {
 		return false, &change.Error{Code: change.CodeNotFound, Message: "the block the proposal names is gone"}
 	}
+	// No row keeps the language its source is in, and a revision names it.
+	sb.Block.SourceLocale = proj.DefaultSourceLanguage
+	if p.Kind == bstore.SourceProposalTextFix && model.RunsEditText(sb.Block.SourceRuns()) == p.ProposedSource {
+		return false, &wordingWrittenError{current: sb}
+	}
 	// A proposal made against source that has since been rewritten is refused
 	// with the current block, and nothing is applied over the newer wording.
 	if p.OriginalSource != "" && sb.Block.SourceText() != p.OriginalSource {
@@ -456,7 +497,6 @@ func (s *Server) applySourceProposal(c *echo.Context, p *bstore.ProposedSourceCh
 	// every target's projection against the ledger in the same write, so each
 	// target's recorded basis names wording the block no longer holds. A plain
 	// text fix is a single text run; this lane carries no inline markup.
-	sb.Block.SourceLocale = proj.DefaultSourceLanguage
 	text := p.ProposedSource
 	set := change.Set{Note: "source-proposal:" + p.ID, Ops: []change.Op{{
 		Kind: change.KindSetContent, At: change.Ref{Doc: sb.ItemName, Block: sb.Block.ID},
