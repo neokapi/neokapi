@@ -780,9 +780,10 @@ jobs:
         run: cd kapi && go build -o kapi-${{ matrix.goos }}-${{ matrix.goarch }} ./cmd/kapi
 ```
 
-The Okapi Java bridge is **not** built in this CI; it is a separate repo
-([okapi-bridge](https://github.com/neokapi/okapi-bridge)) released as a plugin
-binary, so no `setup-java` / `mvn package` step exists here.
+The Okapi Java bridge has a repository of its own,
+[okapi-bridge](https://github.com/neokapi/okapi-bridge), which builds it and
+releases it as a plugin binary. This CI therefore has no `setup-java` or
+`mvn package` step.
 
 ### Lint coverage
 
