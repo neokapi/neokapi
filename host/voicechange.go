@@ -66,11 +66,11 @@ func (a *App) RecordedVoiceWrite(ctx context.Context, root string, prof *corepro
 }
 
 // restoreVoiceEdit puts back the profile an edit replaced, for dropping the
-// edit. It refuses when the profile has been written since, because restoring
+// edit. A suggested edit replaced nothing. It refuses when the profile has been written since, because restoring
 // then would undo that later write too, and reports where it restored to.
 func (s *contextOpsSession) restoreVoiceEdit(ctx context.Context, r contextop.Record, apply bool) (string, error) {
 	edit := r.Voice
-	if edit == nil || edit.Previous == "" {
+	if edit == nil || edit.Previous == "" || !r.Established {
 		return "", nil
 	}
 	w, err := s.writer(ctx, r)
@@ -79,7 +79,7 @@ func (s *contextOpsSession) restoreVoiceEdit(ctx context.Context, r contextop.Re
 	}
 	store := voiceWriter(w)
 	if store == nil {
-		return "", errors.New("voice: this project has no voice store")
+		return "", errNoVoiceStore
 	}
 	current, err := store.GetProfile(ctx, edit.Profile)
 	if err != nil {

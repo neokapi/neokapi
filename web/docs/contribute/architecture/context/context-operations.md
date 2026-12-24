@@ -182,6 +182,32 @@ flags, and adds widening and lifetime windows
 A single decision has no undo. To change a decision about a rule, a person
 records a new decision beside the one it replaces.
 
+### What a person is asked {#what-a-person-is-asked}
+
+The log contains every suggestion as it was recorded, and a person is asked
+about fewer. `rulesview.WaitingIn` reads the questions from the folded log.
+Every surface that lists, counts or answers suggestions uses it, so their
+numbers agree.
+
+- Records in which one author states the same thing for the same place are one
+  question. It takes the id of the first record, and the id of any of them finds
+  it. One decision settles all of them: it targets the first, and a `drop` of
+  each of the others names the first in `because`.
+- A suggestion of a rule that is already established for the same place is no
+  question.
+- A suggested `edit` of a voice profile asks whether to accept the change. The
+  question names the profile and lists each field as the profile states it now
+  and as the change leaves it. Accepting it writes the profile. An edit with no
+  field left to change is no question: the profile states it already, or a later
+  write replaced it.
+- A record of where context came from, such as an `import`, is no question. A
+  pull by a release before 1.5 recorded the arrival of terms as a plain note.
+  The fold reads such a note as the `import` record it stands for.
+
+A voice profile on a hosted venue belongs to every project of the workspace. A
+decision about an edit of it is therefore recorded in the log of each project,
+in one transaction with the write of the profile.
+
 ### Writing kept rules through the existing appliers {#keeping-writes-through-the-existing-appliers}
 
 `kapi apply` is the one write command. Its asset operations write the terms

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
@@ -34,6 +35,7 @@ const (
 	RuleDecisionWord         = rulesview.DecisionWord
 	RuleDecisionNote         = rulesview.DecisionNote
 	RuleDecisionMemory       = rulesview.DecisionMemory
+	RuleDecisionVoice        = rulesview.DecisionVoice
 	RuleDecisionDisagreement = rulesview.DecisionDisagreement
 )
 
@@ -86,7 +88,14 @@ type RuleDecision struct {
 	Applies string `json:"applies"`
 	// SuggestedBy names who suggested it.
 	SuggestedBy string `json:"suggested_by,omitempty"`
+	// Times is how often they suggested it and LastAt when last, for a
+	// suggestion said more than once. One answer settles all of them.
+	Times  int       `json:"times,omitempty"`
+	LastAt time.Time `json:"last_at,omitzero"`
+	// Voice is what accepting a suggested edit of a voice changes.
+	Voice *rulesview.VoiceQuestion `json:"voice,omitempty"`
 
+	others     []string
 	subject    optypes.Subject
 	scope      contextop.Scope
 	recordedBy optypes.Actor
@@ -109,6 +118,7 @@ type RuleOption struct {
 	Consequence string             `json:"consequence"`
 	Reported    rulesview.Reported `json:"reported"`
 
+	others     []string
 	subject    optypes.Subject
 	scope      contextop.Scope
 	recordedBy optypes.Actor
@@ -180,13 +190,14 @@ func ruleDecisionFrom(d rulesview.Decision) RuleDecision {
 		Sentence: d.Sentence, Chosen: d.Chosen, Consequence: d.Consequence, Reported: d.Reported,
 		Seen: d.Seen, SeenAt: d.SeenAt, SeenLost: d.SeenLost,
 		Applies: d.Applies, SuggestedBy: d.SuggestedBy,
-		subject: d.Subject, scope: d.Scope, recordedBy: d.RecordedBy,
+		Times: d.Times, LastAt: d.LastAt, Voice: d.Voice,
+		others: d.Others, subject: d.Subject, scope: d.Scope, recordedBy: d.RecordedBy,
 	}
 	for _, o := range d.Options {
 		out.Options = append(out.Options, RuleOption{
 			Form: o.Form, ID: o.ID, Short: o.Short, Sentence: o.Sentence,
 			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence, Reported: o.Reported,
-			subject: o.Subject, scope: o.Scope, recordedBy: o.RecordedBy,
+			others: o.Others, subject: o.Subject, scope: o.Scope, recordedBy: o.RecordedBy,
 		})
 	}
 	return out
@@ -200,13 +211,14 @@ func (d RuleDecision) Model() rulesview.Decision {
 		Sentence: d.Sentence, Chosen: d.Chosen, Consequence: d.Consequence, Reported: d.Reported,
 		Seen: d.Seen, SeenAt: d.SeenAt, SeenLost: d.SeenLost,
 		Applies: d.Applies, SuggestedBy: d.SuggestedBy,
-		Subject: d.subject, Scope: d.scope, RecordedBy: d.recordedBy,
+		Times: d.Times, LastAt: d.LastAt, Voice: d.Voice,
+		Others: d.others, Subject: d.subject, Scope: d.scope, RecordedBy: d.recordedBy,
 	}
 	for _, o := range d.Options {
 		out.Options = append(out.Options, rulesview.Option{
 			Form: o.Form, ID: o.ID, Short: o.Short, Sentence: o.Sentence,
 			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence, Reported: o.Reported,
-			Subject: o.subject, Scope: o.scope, RecordedBy: o.recordedBy,
+			Others: o.others, Subject: o.subject, Scope: o.scope, RecordedBy: o.recordedBy,
 		})
 	}
 	return out
@@ -329,9 +341,10 @@ func (d RuleDecision) Label() string { return d.Model().Label() }
 func (d RuleDecision) Avoided() int { return d.Model().Avoided() }
 
 // Find returns the question id belongs to, and the option it names: id is a
-// suggestion's own, or one side's of a disagreement. The option is -1 for a
-// suggestion's own id.
+// suggestion's own, one side's of a disagreement, or that of a record that says
+// the same as either. The option is -1 for a suggestion's own id.
 func (v *RulesDecideView) Find(id string) (RuleDecision, int, bool) {
+	id = v.st.waiting.ID(id)
 	for _, d := range v.Decisions {
 		if id != "" && d.ID == id {
 			return d, -1, true
@@ -461,7 +474,9 @@ func (d RuleDecision) Write(w io.Writer, chosen int) error {
 	if d.Reason != "" {
 		b.WriteString("  " + capitalSentence(d.Reason) + "\n")
 	}
-	if d.Sentence != "" && (len(d.Options) == 0 || d.Kind != RuleDecisionName) {
+	if d.Voice != nil {
+		writeVoiceChanges(&b, d.Voice)
+	} else if d.Sentence != "" && (len(d.Options) == 0 || d.Kind != RuleDecisionName) {
 		b.WriteString("  " + d.Sentence + "\n")
 	}
 	for i, o := range d.Options {
@@ -487,8 +502,30 @@ func (d RuleDecision) Write(w io.Writer, chosen int) error {
 	if line := seenLine(d.Seen); line != "" {
 		b.WriteString("  Seen " + line + "\n")
 	}
+	if again := saidAgain(d.Times, d.LastAt); again != "" {
+		b.WriteString("  Suggested by " + d.SuggestedBy + again + "\n")
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// writeVoiceChanges prints what accepting a suggested edit changes in a voice:
+// each field as it reads now and as it then does.
+func writeVoiceChanges(b *strings.Builder, q *rulesview.VoiceQuestion) {
+	for _, c := range q.Changes {
+		fmt.Fprintf(b, "  %s\n", c.Field)
+		if c.From != "" {
+			fmt.Fprintf(b, "    now   %s\n", c.From)
+		}
+		after := c.To
+		if after == "" {
+			after = "(removed)"
+		}
+		fmt.Fprintf(b, "    after %s\n", after)
+	}
+	if q.Omitted > 0 {
+		fmt.Fprintf(b, "  and %d more\n", q.Omitted)
+	}
 }
 
 // fileCount renders a count of files.

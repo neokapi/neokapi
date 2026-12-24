@@ -615,6 +615,8 @@ func TestContextDeck_DirectorsKeepIsAudited(t *testing.T) {
 
 			peerRule := env.pushAgentRuleSuggestion(t, f, f.A, f.KeyA)
 			keep(pAdmin, peerRule)
+			// Another word: nobody is asked about a rule that is in force.
+			env.seq++
 			ownRule := env.pushAgentRuleSuggestion(t, f, f.A, f.KeyA)
 			rec := serve(t, env.s, http.MethodGet, "/api/v1/test/"+f.A+"/context/deck", env.owner, nil)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

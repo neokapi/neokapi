@@ -58,7 +58,6 @@ export {
     ContextScopeDTO,
     ContextSearchResult,
     ContextSubjectDTO,
-    ContextVoiceChangeDTO,
     ContextVoiceDTO,
     ContextVoiceEditDTO,
     ContextWidenCoverage,

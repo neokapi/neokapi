@@ -30,6 +30,8 @@ export type {
   RuleReported,
   RulesDecideView,
   ScreenMember,
+  VoiceChange,
+  VoiceQuestion,
 } from "./types";
 
 export type { ProjectScreensPort, ScreenNavigation, ScreenTarget } from "./port";

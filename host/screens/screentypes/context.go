@@ -60,6 +60,13 @@ type DigestItem struct {
 	RecordedBy optypes.Actor `json:"recorded_by"`
 	// At is when it was recorded.
 	At time.Time `json:"at"`
+	// Others are the later records in which the same author suggested it
+	// again, oldest first, and LastAt when they last did. One answer settles
+	// all of them.
+	Others []string  `json:"others,omitempty"`
+	LastAt time.Time `json:"last_at,omitzero"`
+	// Voice is what accepting it does to a voice, for a suggested edit of one.
+	Voice *VoiceQuestionDTO `json:"voice,omitempty"`
 	// New reports an item recorded (or, for an established rule, established)
 	// after the marker.
 	New bool `json:"new"`
@@ -85,6 +92,33 @@ type DigestItem struct {
 
 // Established reports an item that is a rule in force.
 func (it DigestItem) Established() bool { return !it.EstablishedAt.IsZero() }
+
+// VoiceQuestionDTO is what accepting a suggested edit of a voice does now.
+type VoiceQuestionDTO struct {
+	// Name is the voice's name, empty for a voice nothing names.
+	Name string `json:"name,omitempty"`
+	// Creates and Removes report an edit that adds the voice or takes it
+	// away, and Missing one of a voice the project does not hold.
+	Creates bool `json:"creates,omitempty"`
+	Removes bool `json:"removes,omitempty"`
+	Missing bool `json:"missing,omitempty"`
+	// Changes are the fields accepting it changes, as the voice reads now and
+	// as it then does. Omitted counts the ones past the cap a record keeps.
+	Changes []VoiceChangeDTO `json:"changes"`
+	Omitted int              `json:"omitted,omitempty"`
+	// Refused says why the change cannot be accepted, and is empty for one
+	// that can.
+	Refused string `json:"refused,omitempty"`
+}
+
+// VoiceChangeDTO is one field of a voice before and after. From is empty for
+// a field the change adds, and To for one it removes.
+type VoiceChangeDTO struct {
+	// Field is the field's path in the voice's document: "tone.formality".
+	Field string `json:"field"`
+	From  string `json:"from,omitempty"`
+	To    string `json:"to,omitempty"`
+}
 
 // DigestUsage is how often the project's content writes a rule's forms.
 type DigestUsage struct {

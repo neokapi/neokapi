@@ -26,6 +26,9 @@ func DigestItemFrom(it rulesview.Item) screentypes.DigestItem {
 		Usage:         (*screentypes.DigestUsage)(it.Usage),
 		RecordedBy:    it.RecordedBy,
 		At:            it.At,
+		Others:        it.Others,
+		LastAt:        it.LastAt,
+		Voice:         VoiceQuestionFrom(it.Voice),
 		New:           it.New,
 		Scope:         it.Scope,
 		Keepable:      it.Keepable,
@@ -35,6 +38,21 @@ func DigestItemFrom(it rulesview.Item) screentypes.DigestItem {
 		EstablishedAt: it.EstablishedAt,
 		How:           it.How,
 	}
+}
+
+// VoiceQuestionFrom shapes what accepting a suggested edit of a voice does.
+func VoiceQuestionFrom(q *rulesview.VoiceQuestion) *screentypes.VoiceQuestionDTO {
+	if q == nil {
+		return nil
+	}
+	out := &screentypes.VoiceQuestionDTO{
+		Name: q.Name, Creates: q.Creates, Removes: q.Removes, Missing: q.Missing,
+		Changes: make([]screentypes.VoiceChangeDTO, len(q.Changes)), Omitted: q.Omitted, Refused: q.Refused,
+	}
+	for i, c := range q.Changes {
+		out.Changes[i] = screentypes.VoiceChangeDTO(c)
+	}
+	return out
 }
 
 // DigestItemsFrom shapes a list of digest items, keeping a nil list nil and

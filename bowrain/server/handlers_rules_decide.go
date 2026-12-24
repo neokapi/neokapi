@@ -73,6 +73,8 @@ type decideState struct {
 	ledger  *contextop.Ledger
 	records []contextop.Record
 	byID    map[string]contextop.Record
+	// waiting says which of the suggestions a person is asked about.
+	waiting rulesview.Waiting
 	places  rulesview.Places
 	// items are the stream's items, and collectionOf names the collection
 	// each item's path sits in.
@@ -123,6 +125,9 @@ func (s *Server) decideState(c *echo.Context) (*decideState, error) {
 			return nil, rerr
 		}
 		st.records = rulesview.SeenBy(records, st.reader)
+		if st.waiting, err = s.waitingIn(ctx, proj, st.key, st.records); err != nil {
+			return nil, err
+		}
 	}
 	for _, r := range st.records {
 		st.byID[r.ID] = r
@@ -204,7 +209,7 @@ func (st *decideState) questions() []rulesview.Decision {
 	if st.key == "" {
 		return []rulesview.Decision{}
 	}
-	digest := rulesview.BuildDigest(st.records, st.key, time.Time{}, time.Now().UTC(), st.collectionFor())
+	digest := rulesview.BuildDigest(st.records, st.key, time.Time{}, time.Now().UTC(), st.collectionFor(), st.waiting)
 	return rulesview.Questions(digest, st.records)
 }
 
@@ -266,20 +271,33 @@ func (st *decideState) counted(ctx context.Context, cs platstore.ContentStore) (
 }
 
 // find returns the question id belongs to and the option it names: id is a
-// suggestion's own, or one side's of a disagreement. The option is -1 for a
-// suggestion's own id.
+// suggestion's own, one side's of a disagreement, or that of a record that
+// says the same again. The option is -1 for a suggestion's own id.
 func find(questions []rulesview.Decision, id string) (rulesview.Decision, int, bool) {
+	if id == "" {
+		return rulesview.Decision{}, -1, false
+	}
 	for _, d := range questions {
-		if id != "" && d.ID == id {
+		if d.ID == id || slices.Contains(d.Others, id) {
 			return d, -1, true
 		}
 		for i, o := range d.Options {
-			if id != "" && o.ID == id {
+			if o.ID == id || slices.Contains(o.Others, id) {
 				return d, i, true
 			}
 		}
 	}
 	return rulesview.Decision{}, -1, false
+}
+
+// answerIDs are the ids of every record an answer to a question settles:
+// those it answers to, and those that say the same again.
+func answerIDs(d rulesview.Decision) []string {
+	ids := append(questionIDs(d), d.Others...)
+	for _, o := range d.Options {
+		ids = append(ids, o.Others...)
+	}
+	return ids
 }
 
 // questionIDs are the ids a question answers to: the suggestion's, or each
@@ -298,11 +316,12 @@ func questionIDs(d rulesview.Decision) []string {
 }
 
 // established is every rule in force the ledger holds for the project: term
-// rules and notes a person kept or the evidence settled, newest first.
+// rules and notes a person kept or the evidence settled, newest first. An edit
+// of a voice is no rule: the voice says what it changed.
 func (st *decideState) established() []contextop.Record {
 	var out []contextop.Record
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || !r.Established || !r.Status.Answers() {
+		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || r.VoiceWrite() || !r.Established || !r.Status.Answers() {
 			continue
 		}
 		if r.Subject.Kind != optypes.SubjectTerm && r.Subject.Kind != optypes.SubjectNote {
@@ -322,14 +341,7 @@ func (st *decideState) counts() (rules, suggested, narrowed int) {
 			narrowed++
 		}
 	}
-	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || r.Established ||
-			!r.Status.Advisory() || r.Subject.Kind == optypes.SubjectNone {
-			continue
-		}
-		suggested++
-	}
-	return rules, suggested, narrowed
+	return rules, st.waiting.Count(), narrowed
 }
 
 // assignees reads who each question is assigned to, by suggestion id.
@@ -361,14 +373,15 @@ func questionKey(d rulesview.Decision) string {
 }
 
 // assignmentOf is the assignment a question holds: the one under
-// questionKey, or else one under another of its sides, in id order. A
-// question can hold one under another side when it was assigned before it
-// gained an older side; the next assignment moves it to questionKey.
+// questionKey, or else one under another of its sides or of the records that
+// say the same, in id order. A question can hold one under another side when it
+// was assigned before it gained an older side; the next assignment moves it to
+// questionKey.
 func assignmentOf(d rulesview.Decision, assigned map[string]platstore.ContextAssignment) (platstore.ContextAssignment, bool) {
 	if a, ok := assigned[questionKey(d)]; ok && a.Assignee != "" {
 		return a, true
 	}
-	for _, id := range slices.Sorted(slices.Values(questionIDs(d))) {
+	for _, id := range slices.Sorted(slices.Values(answerIDs(d))) {
 		if a, ok := assigned[id]; ok && a.Assignee != "" {
 			return a, true
 		}
@@ -534,7 +547,8 @@ func (s *Server) proposers(ctx context.Context, st *decideState, questions []rul
 
 // waitingSenders are the user ids of the members whose decision on each of
 // the suggestions ids waits for review. A suggestion nobody decided is
-// absent.
+// absent. A decision on a record that says the same again counts for the
+// suggestion.
 func (s *Server) waitingSenders(ctx context.Context, st *decideState, ids ...string) (map[string][]string, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -546,7 +560,7 @@ func (s *Server) waitingSenders(ctx context.Context, st *decideState, ids ...str
 	}
 	out := map[string][]string{}
 	for _, id := range ids {
-		if _, senders := src.waitingFor(id, st.byID); len(senders) > 0 {
+		if _, senders := src.waitingForAny(st.waiting.IDs(id), st.byID); len(senders) > 0 {
 			out[id] = senders
 		}
 	}
@@ -651,6 +665,9 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 		out.Later = len(questionIDs(d))
 		return c.JSON(http.StatusOK, out)
 	case ruleAnswerKeep:
+		if d.Voice != nil && d.Voice.Refused != "" {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: d.Voice.Refused})
+		}
 		plan, err = st.keepPlan(d, option, req.Form)
 	case ruleAnswerDrop:
 		plan, err = st.dropPlan(d)
@@ -671,8 +688,18 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 	}
-	recorded, err := s.recordPlan(ctx, st, plan)
+	var recorded recordedPlan
+	if d.Voice != nil {
+		recorded, err = s.recordVoiceAnswer(ctx, st, plan, *d.Voice, req.Answer == ruleAnswerKeep)
+	} else {
+		recorded, err = s.recordPlan(ctx, st, plan)
+	}
 	if err != nil {
+		if d.Voice != nil {
+			if refused, ok := refuseVoiceAnswer(c, err); ok {
+				return refused
+			}
+		}
 		if errors.Is(err, ErrOutsideReach) {
 			return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
 		}
@@ -680,6 +707,10 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 	}
 	recorded.proposers = proposed[req.ID]
 	for _, r := range plan {
+		if len(r.Because) > 0 {
+			// It says the same again, and the answer counts once.
+			continue
+		}
 		switch r.Kind {
 		case contextop.KindKeep:
 			out.Kept++
@@ -716,7 +747,7 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string) (
 		}
 		keep := st.record(contextop.KindKeep, chosen)
 		keep.Scope = chosen.Scope
-		return append(plan, keep), nil
+		return append(append(plan, keep), st.settleOthers(chosen, d.Options[option].Others)...), nil
 	}
 	target, ok := st.byID[d.ID]
 	if !ok {
@@ -738,11 +769,25 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string) (
 			keep.Subject = edited
 		}
 	}
-	return []contextop.Record{keep}, nil
+	return append([]contextop.Record{keep}, st.settleOthers(target, d.Others)...), nil
+}
+
+// settleOthers is the records that settle others, which say the same as the
+// suggestion an answer is given to: each is set aside and names it.
+func (st *decideState) settleOthers(answered contextop.Record, others []string) []contextop.Record {
+	var plan []contextop.Record
+	for _, id := range others {
+		if again, ok := st.byID[id]; ok && again.Status.Answers() {
+			drop := st.record(contextop.KindDrop, again)
+			drop.Because = []string{answered.ID}
+			plan = append(plan, drop)
+		}
+	}
+	return plan
 }
 
 // dropPlan is the records a drop of d writes: a drop of the suggestion, or of
-// every side of a disagreement.
+// every side of a disagreement, and of what says the same again.
 func (st *decideState) dropPlan(d rulesview.Decision) ([]contextop.Record, error) {
 	var plan []contextop.Record
 	for _, id := range questionIDs(d) {
@@ -754,6 +799,7 @@ func (st *decideState) dropPlan(d rulesview.Decision) ([]contextop.Record, error
 			return nil, &decideRefusal{status: http.StatusConflict, msg: fmt.Sprintf("operation %s is already %s", target.Short, target.Status)}
 		}
 		plan = append(plan, st.record(contextop.KindDrop, target))
+		plan = append(plan, st.settleOthers(target, st.waiting.Others(id))...)
 	}
 	return plan, nil
 }
@@ -845,7 +891,7 @@ func (s *Server) HandleAssignRule(c *echo.Context) error {
 	// the request names: another side's assignment of the same disagreement
 	// goes.
 	key := questionKey(d)
-	for _, id := range questionIDs(d) {
+	for _, id := range answerIDs(d) {
 		if id == key {
 			continue
 		}
@@ -977,7 +1023,7 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 	out := contextQueue{Projects: []contextQueueProject{}}
 	for _, p := range projects {
 		row := contextQueueProject{ProjectID: p.ID, ProjectName: p.Name}
-		asked, qerr := s.projectQuestions(ctx, p.ID, userID)
+		asked, qerr := s.projectQuestions(ctx, p, userID)
 		if qerr != nil {
 			return serverErr(c, qerr)
 		}
@@ -999,40 +1045,78 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 // writes, and writes them as one segment, so a refusal of any record writes
 // none.
 func (s *Server) recordPlan(ctx context.Context, st *decideState, plan []contextop.Record) (recordedPlan, error) {
-	objects, ok := s.contextObjects()
-	if !ok {
-		return recordedPlan{}, errors.New("context objects not configured")
+	log, err := s.answerLog(st)
+	if err != nil {
+		return recordedPlan{}, err
 	}
 	var out recordedPlan
-	log := &contextLog{
-		objects:  objects,
-		cache:    s.contextLogs.project(st.project.ID),
-		project:  st.project.ID,
-		actor:    optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name},
-		member:   st.member,
-		onJudged: func(j contextop.Judged) { out.judged = j },
+	log.onJudged = func(j contextop.Judged) { out.judged = j }
+	ops, err := stage(ctx, log, st.key, plan)
+	if err != nil {
+		return recordedPlan{}, err
 	}
-	staged := &stagedLog{log: log, key: st.key}
-	ledger := contextop.NewLedger(staged, contextop.AdmissionDecides)
-	for _, r := range plan {
-		if _, err := ledger.Append(ctx, r); err != nil {
-			return recordedPlan{}, err
-		}
-	}
-	var err error
-	if out.ops, err = log.Record(ctx, staged.ops...); err != nil {
+	if out.ops, err = log.Record(ctx, ops...); err != nil {
 		return recordedPlan{}, err
 	}
 	return out, nil
 }
 
+// stagePlan returns the operations recordPlan would write, each stamped with
+// who answers, and writes none of them.
+func (s *Server) stagePlan(ctx context.Context, st *decideState, plan []contextop.Record) ([]workspace.Op, error) {
+	log, err := s.answerLog(st)
+	if err != nil {
+		return nil, err
+	}
+	ops, err := stage(ctx, log, st.key, plan)
+	if err != nil {
+		return nil, err
+	}
+	for i := range ops {
+		if ops[i].Payload, err = stampActor(ops[i].Payload, log.actor); err != nil {
+			return nil, err
+		}
+	}
+	return ops, nil
+}
+
+// answerLog is the project's log as the member who answers writes it.
+func (s *Server) answerLog(st *decideState) (*contextLog, error) {
+	objects, ok := s.contextObjects()
+	if !ok {
+		return nil, errors.New("context objects not configured")
+	}
+	return &contextLog{
+		objects: objects,
+		cache:   s.contextLogs.project(st.project.ID),
+		project: st.project.ID,
+		actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name},
+		member:  st.member,
+	}, nil
+}
+
+// stage appends the records of a plan to a log held back, and returns the
+// operations it holds.
+func stage(ctx context.Context, log *contextLog, key workspace.ProjectKey, plan []contextop.Record) ([]workspace.Op, error) {
+	staged := &stagedLog{log: log, key: key}
+	ledger := contextop.NewLedger(staged, contextop.AdmissionDecides)
+	for _, r := range plan {
+		if _, err := ledger.Append(ctx, r); err != nil {
+			return nil, err
+		}
+	}
+	return staged.ops, nil
+}
+
 // recordedPlan is what one answer recorded: its operations, one per record of
 // the plan, and what admission decided about them. proposers are the user ids
-// of the members who had already proposed what a keep settled.
+// of the members who had already proposed what a keep settled, and voice says
+// what an answer to a suggested edit of a voice was about.
 type recordedPlan struct {
 	ops       []workspace.Op
 	judged    contextop.Judged
 	proposers []string
+	voice     string
 }
 
 // stagedLog is a project's log with the operations recorded through it held

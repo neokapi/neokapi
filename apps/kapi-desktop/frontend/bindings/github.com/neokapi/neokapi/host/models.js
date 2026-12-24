@@ -2647,7 +2647,9 @@ export class ContextOperation {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Because names the operations an establish operation rested on.
+             * Because names the operations an establish operation rested on. On a
+             * drop it names the suggestion a person answered, for one that said the
+             * same thing again and is settled by that answer.
              * @member
              * @type {string[] | undefined}
              */

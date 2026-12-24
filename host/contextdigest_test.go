@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -230,7 +231,7 @@ func TestBuildDigest_EstablishedOnEvidenceAndDrift(t *testing.T) {
 		{ID: "01", Project: key, Kind: contextop.KindObserve, Actor: agent, At: at(-48), Status: optypes.StatusEstablished, Established: true,
 			Subject: optypes.Subject{Kind: optypes.SubjectTerm, Term: rule}},
 	}
-	d := buildDigest(records, key, at(-10), now, nil)
+	d := buildDigest(records, key, at(-10), now, nil, rulesview.WaitingIn(records, key, rulesview.Voices{}))
 
 	require.Len(t, d.Established, 1)
 	assert.Equal(t, []string{"merged in #412", "your correction in docs/billing.md"}, d.Established[0].How)
@@ -449,7 +450,7 @@ func TestLatestActivity(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, latestActivity(tt.records, key, tt.since, now))
+			assert.Equal(t, tt.want, latestActivity(tt.records, key, tt.since, now, rulesview.WaitingIn(tt.records, key, rulesview.Voices{})))
 		})
 	}
 }

@@ -218,6 +218,9 @@ func (f Filter) matches(r Record) bool {
 	if f.Status != "" && r.Status != f.Status {
 		return false
 	}
+	if f.Status == optypes.StatusSuggested && r.Arrival() {
+		return false
+	}
 	if f.Actor != "" && !strings.EqualFold(r.Actor.Name, f.Actor) && !strings.EqualFold(string(r.Actor.Kind), f.Actor) {
 		return false
 	}

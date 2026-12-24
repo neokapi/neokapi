@@ -21,7 +21,7 @@ type RuleDecisionDTO struct {
 	// carries its side's.
 	ID    string `json:"id,omitempty"`
 	Short string `json:"short,omitempty"`
-	// Kind is "name", "word", "note", "memory" or "disagreement".
+	// Kind is "name", "word", "note", "memory", "voice" or "disagreement".
 	Kind     string `json:"kind"`
 	Question string `json:"question"`
 	// Reason says what a disagreement is about.
@@ -53,6 +53,12 @@ type RuleDecisionDTO struct {
 	// Applies is where a kept rule holds.
 	Applies    string          `json:"applies"`
 	RecordedBy ContextActorDTO `json:"recorded_by"`
+	// Times is how often they suggested it and LastAt when last (RFC 3339),
+	// for a suggestion said more than once. One answer settles all of them.
+	Times  int    `json:"times,omitempty"`
+	LastAt string `json:"last_at,omitempty"`
+	// Voice is what accepting a suggested edit of a voice changes.
+	Voice *VoiceQuestionDTO `json:"voice,omitempty"`
 	// ProposedBy are the members whose keep of the suggestion waits for
 	// another member's approval, on a surface that holds keeps for review.
 	// Each option of a disagreement carries its side's.

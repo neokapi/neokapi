@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -13,6 +14,7 @@ import (
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -147,6 +149,9 @@ func (s *Server) resolveVoiceSuggestion(c *echo.Context, by string) error {
 	if target == nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such suggestion awaiting review"})
 	}
+	if answered, resp := s.answerVoiceQuestion(c, target.ID, by == projector.OriginKeep); answered {
+		return resp
+	}
 	var op workspace.Op
 	if by == projector.OriginKeep {
 		op, err = projector.KeepSuggestion(ctx, view.reader, *target, time.Now())
@@ -177,6 +182,53 @@ func (s *Server) resolveVoiceSuggestion(c *echo.Context, by string) error {
 		return serverErr(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// answerVoiceQuestion answers the question a suggested voice write waits with
+// (rulesview.VoiceQuestion), so the edit beside it is settled too and nobody
+// is asked again. It reports false for a write no question carries.
+func (s *Server) answerVoiceQuestion(c *echo.Context, write string, accept bool) (answered bool, resp error) {
+	ctx := c.Request().Context()
+	st, err := s.decideState(c)
+	if err != nil {
+		return true, decideError(c, err)
+	}
+	questions := st.questions()
+	i := slices.IndexFunc(questions, func(d rulesview.Decision) bool {
+		return d.Voice != nil && slices.Contains(d.Voice.Writes, write)
+	})
+	if i < 0 {
+		return false, nil
+	}
+	d := questions[i]
+	plan, err := st.dropPlan(d)
+	if accept {
+		if d.Voice.Refused != "" {
+			return true, c.JSON(http.StatusConflict, ErrorResponse{Error: d.Voice.Refused})
+		}
+		plan, err = st.keepPlan(d, -1, "")
+	}
+	if refusal, ok := errors.AsType[*decideRefusal](err); ok {
+		return true, c.JSON(refusal.status, ErrorResponse{Error: refusal.msg, Code: refusal.code})
+	}
+	if err != nil {
+		return true, serverErr(c, err)
+	}
+	recorded, err := s.recordVoiceAnswer(ctx, st, plan, *d.Voice, accept)
+	if err != nil {
+		if refused, ok := refuseVoiceAnswer(c, err); ok {
+			return true, refused
+		}
+		if resp, ok := admissionRefusal(c, err); ok {
+			return true, resp
+		}
+		return true, serverErr(c, err)
+	}
+	s.emitDecidedContext(c, st, d.ID, recorded)
+	if len(recorded.judged.IDs(contextop.Suggested)) > 0 {
+		return true, c.JSON(http.StatusAccepted, map[string]string{"status": "suggested", "op": recorded.ops[0].ID})
+	}
+	return true, c.NoContent(http.StatusNoContent)
 }
 
 // HandleRebuildVoice answers POST /:ws/voice-profiles/rebuild: it brings the

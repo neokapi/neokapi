@@ -913,6 +913,10 @@ func (a *App) KeepContextOperations(ctx context.Context, req ContextKeepRequest)
 		return ContextKeepResult{}, err
 	}
 
+	waiting, err := s.waiting(ctx)
+	if err != nil {
+		return ContextKeepResult{}, err
+	}
 	var out ContextKeepResult
 	var targets []contextop.Record
 	if req.Session != "" {
@@ -923,10 +927,14 @@ func (a *App) KeepContextOperations(ctx context.Context, req ContextKeepRequest)
 		// Oldest first, so the keeps read in the order the session worked.
 		for _, r := range slices.Backward(held) {
 			switch {
-			case r.Actor.Session != req.Session || r.Established || !r.Status.Advisory():
+			case r.Actor.Session != req.Session || r.Established || !r.Status.Advisory() || r.Provenance():
 			case r.Status == optypes.StatusContested:
 				out.Skipped = append(out.Skipped, ContextKeepSkip{ID: r.ID, Reason: contestedReason(r)})
 			default:
+				if _, ok, verr := waiting.Accept(r); ok && verr != nil {
+					out.Skipped = append(out.Skipped, ContextKeepSkip{ID: r.ID, Reason: verr.Error()})
+					continue
+				}
 				targets = append(targets, r)
 			}
 		}
@@ -949,8 +957,19 @@ func (a *App) KeepContextOperations(ctx context.Context, req ContextKeepRequest)
 	}
 	// The writes this records are admitted as the same actor.
 	ctx = contextop.WithActor(ctx, actor)
+	kept := map[string]bool{}
 	for _, target := range targets {
-		op, kerr := s.keep(ctx, actor, note, target, req)
+		// A suggestion said more than once is kept once, by its first record.
+		if first := waiting.ID(target.ID); first != target.ID {
+			if target, err = s.ledger.Subject(ctx, first); err != nil {
+				return out, err
+			}
+		}
+		if kept[target.ID] {
+			continue
+		}
+		kept[target.ID] = true
+		op, kerr := s.keep(ctx, actor, note, target, req, waiting)
 		if kerr != nil {
 			return out, kerr
 		}
@@ -1002,8 +1021,13 @@ func contestedReason(r contextop.Record) string {
 	return "it is contested by " + strings.Join(others, ", ")
 }
 
-// keep records one keep and lands the rule it establishes.
-func (s *contextOpsSession) keep(ctx context.Context, actor optypes.Actor, note string, target contextop.Record, req ContextKeepRequest) (ContextOperation, error) {
+// keep records one keep and lands the rule it establishes, or the change to a
+// voice it accepts. The records that say the same thing are settled with it.
+func (s *contextOpsSession) keep(ctx context.Context, actor optypes.Actor, note string, target contextop.Record, req ContextKeepRequest, waiting rulesview.Waiting) (ContextOperation, error) {
+	voice, editsVoice, err := waiting.Accept(target)
+	if err != nil {
+		return ContextOperation{}, fmt.Errorf("operation %s cannot be kept: %w", contextop.ShortID(target.ID), err)
+	}
 	keep := contextop.Record{
 		Actor:   actor,
 		Kind:    contextop.KindKeep,
@@ -1045,11 +1069,32 @@ func (s *contextOpsSession) keep(ctx context.Context, actor optypes.Actor, note 
 		return ContextOperation{Record: written}, nil
 	}
 	target.Status = optypes.StatusEstablished
-	landed, err := s.landAt(ctx, target, req.WidenTo != "")
+	var landed string
+	if editsVoice {
+		landed, err = s.acceptVoice(ctx, target, voice)
+	} else {
+		landed, err = s.landAt(ctx, target, req.WidenTo != "")
+	}
 	if err != nil {
 		return ContextOperation{}, err
 	}
+	if err := s.settleOthers(ctx, actor, target.ID, waiting.Others(target.ID)); err != nil {
+		return ContextOperation{}, err
+	}
 	return ContextOperation{Record: written, Landed: landed}, nil
+}
+
+// settleOthers sets aside the records that say the same as a suggestion a
+// person just answered, each naming the one that was.
+func (s *contextOpsSession) settleOthers(ctx context.Context, actor optypes.Actor, answered string, others []string) error {
+	for _, id := range others {
+		if _, err := s.ledger.Append(ctx, contextop.Record{
+			Actor: actor, Kind: contextop.KindDrop, Target: id, Project: s.key, Because: []string{answered},
+		}); err != nil {
+			return teachRefusal(err)
+		}
+	}
+	return nil
 }
 
 // widenScope moves a scope outward. "workspace" puts the rule in force in every
@@ -1121,7 +1166,8 @@ func withoutProfileAxes(coordinates map[string]string) map[string]string {
 // DropContextOperation sets a suggestion or a rule aside. It stops answering at
 // once, and an established rule is taken back out of the stores keeping wrote
 // it to. Changing your mind about a rule is this: a new decision, recorded
-// beside the one it replaces.
+// beside the one it replaces. A suggestion said more than once is set aside
+// with every record that says it.
 func (a *App) DropContextOperation(ctx context.Context, req ContextDropRequest) (ContextOperation, error) {
 	s, err := a.contextOps(ctx, req.Project)
 	if err != nil {
@@ -1134,6 +1180,16 @@ func (a *App) DropContextOperation(ctx context.Context, req ContextDropRequest) 
 	}
 	if !target.Status.Answers() {
 		return ContextOperation{}, fmt.Errorf("operation %s is already %s", target.ID, target.Status)
+	}
+	waiting, err := s.waiting(ctx)
+	if err != nil {
+		return ContextOperation{}, err
+	}
+	said := waiting.Of(target.ID)
+	if said != nil && said.ID != target.ID {
+		if target, err = s.ledger.Subject(ctx, said.ID); err != nil {
+			return ContextOperation{}, err
+		}
 	}
 	// A voice-profile edit is undone by restoring the profile it replaced,
 	// checked before anything is recorded so a refusal leaves the log alone.
@@ -1161,6 +1217,16 @@ func (a *App) DropContextOperation(ctx context.Context, req ContextDropRequest) 
 	}
 	if restored != "" {
 		dropped.Landed = joinLanded(dropped.Landed, restored)
+	}
+	if said != nil {
+		if err := s.settleOthers(ctx, actor, target.ID, said.Others); err != nil {
+			return dropped, err
+		}
+		if said.Voice != nil {
+			if err := s.dropVoiceWrites(ctx, said.Voice.Writes); err != nil {
+				return dropped, err
+			}
+		}
 	}
 	if !target.Established {
 		return dropped, nil

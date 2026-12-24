@@ -30,6 +30,7 @@ import (
 	"github.com/neokapi/neokapi/core/partjoin"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -522,6 +523,29 @@ func (src deckSource) waitingFor(id string, records map[string]contextop.Record)
 	return ids, senders
 }
 
+// asked reads which suggestions of the project's log a card asks about. A
+// suggested edit of a voice is never a card (contextop.Record.Bulk), so no
+// voice is read.
+func (src deckSource) asked() rulesview.Waiting {
+	return rulesview.WaitingIn(src.records, src.key, rulesview.Voices{})
+}
+
+// waitingForAny is waitingFor for several items that say the same.
+func (src deckSource) waitingForAny(items []string, records map[string]contextop.Record) (ids, senders []string) {
+	for _, item := range items {
+		waiting, by := src.waitingFor(item, records)
+		for _, id := range waiting {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+		for _, sender := range by {
+			senders = addSender(senders, sender)
+		}
+	}
+	return ids, senders
+}
+
 func addSender(senders []string, sender string) []string {
 	if sender != "" && !slices.Contains(senders, sender) {
 		return append(senders, sender)
@@ -742,7 +766,9 @@ func (s *Server) pendingContext(ctx context.Context, src deckSource, rv deckRevi
 // contextItems deals every context item of the project, reviewed or not, in
 // deck order, each with the bulk operation that brought it in. A bulk
 // operation (contextop.Record.Bulk) is never a card of its own: the concepts
-// and voice rules it carried are, one by one.
+// and voice rules it carried are, one by one. A note of where terms came from
+// asks nothing, and what the same author suggested again is one card with the
+// first.
 //
 // Dealing is traced as one span.
 func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReviewer) (cards []contextDeckCard, err error) {
@@ -758,6 +784,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 	for _, r := range src.records {
 		byID[r.ID] = r
 	}
+	asked := src.asked()
 
 	for _, r := range src.records {
 		if !r.Kind.Bears() || !r.Status.Answers() {
@@ -768,6 +795,9 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		}
 		if r.Bulk() {
 			bulk = append(bulk, r)
+			continue
+		}
+		if r.Provenance() || asked.Hides(r.ID) {
 			continue
 		}
 		card := contextDeckCard{
@@ -800,7 +830,7 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		default:
 			continue
 		}
-		card.waiting, card.waitingBy = src.waitingFor(r.ID, byID)
+		card.waiting, card.waitingBy = src.waitingForAny(asked.IDs(r.ID), byID)
 		card.judge(rv, governingPermission(r.Subject.Kind), rv.reach.Unconstrained() || rv.reach.Reaches(r.Scope.Coordinates), bound, true)
 		cards = append(cards, card)
 	}
