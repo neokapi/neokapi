@@ -4,14 +4,15 @@
 // it came from and who changed it, its relations, and the platform's record.
 //
 // The acts are the platform's: Approve sets a proposed headline term to
-// approved, Relate relates the concept to another, and Edit sets each term's
-// status. An ordinary change lands at once. A governed one (banning or
-// promoting a term, a replaced-by relation) is refused by the server and opens
-// the change-set prompt the page holds.
+// approved, Relate relates the concept to another, and Edit sets the definition,
+// the domain, do-not-translate and each term's status. An ordinary change lands
+// at once. A governed one (banning or promoting a term, do-not-translate, a
+// replaced-by relation) is refused by the server and opens the prompt the page
+// holds, which sends it for review.
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { ConceptDataSource, ConceptNaming, ConceptSummary, Term } from "@neokapi/concept-ui";
+import type { ConceptNaming, ConceptSummary, Term } from "@neokapi/concept-ui";
 import { primaryName } from "@neokapi/concept-ui";
 import {
   ActorMark,
@@ -54,14 +55,14 @@ import { ConceptEditDialog } from "./ConceptEditDialog";
 import { ConceptRecord } from "./ConceptRecord";
 import { ConceptRelations, RelateDialog } from "./ConceptRelations";
 import { TermStatusChip } from "./TermStatusChip";
-import type { GovernedEditError } from "./restConceptSource";
+import type { GovernedEditError, WorkspaceConceptSource } from "./restConceptSource";
 
 export interface ConceptDetailProps {
   conceptId: string;
   /** The concept as the list read it, shown while the full record is read. */
   summary?: ConceptSummary;
   /** The governance-aware source the edit dialog and Approve write through. */
-  source: ConceptDataSource;
+  source: WorkspaceConceptSource;
   naming: ConceptNaming;
   /** The workspace's named markets, which each language is labelled with. */
   markets?: Market[];
@@ -307,7 +308,7 @@ export function ConceptDetail({
 
       {full.data && (
         <ConceptEditDialog
-          concept={conceptFromInfo(full.data)}
+          concept={full.data}
           source={source}
           open={editing}
           onOpenChange={setEditing}

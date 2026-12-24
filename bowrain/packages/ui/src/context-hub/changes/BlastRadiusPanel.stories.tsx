@@ -105,7 +105,7 @@ const pad: Decorator = (Story) => (
 );
 
 const meta: Meta<typeof BlastRadiusPanel> = {
-  title: "Context/Experiments/BlastRadiusPanel",
+  title: "Context/Changes/BlastRadiusPanel",
   component: BlastRadiusPanel,
   tags: ["autodocs"],
   decorators: [pad],

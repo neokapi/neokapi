@@ -44,9 +44,6 @@ export function ConceptsRoute() {
             params: { workspace: ws, id },
           })
         }
-        onOpenExperiments={() =>
-          void navigate({ to: "/$workspace/context/changes", params: { workspace: ws } })
-        }
       />
     </PageContainer>
   );

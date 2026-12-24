@@ -216,8 +216,6 @@ import type {
   ConceptStatusCounts,
   LocaleCoverageReport,
   MergeResult,
-  Pilot,
-  StartPilotRequest,
 } from "../types/brand-graph";
 import type { ContextProfilesResponse } from "../types/context-profiles";
 import type {
@@ -4000,7 +3998,7 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  // ── Brand knowledge graph: change-sets and experiments ───────────────────
+  // ── Brand knowledge graph: change-sets ───────────────────────────────────
 
   async listChangesets(workspaceSlug: string, status?: ChangeSetStatus): Promise<ChangeSet[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
@@ -4104,29 +4102,6 @@ export class RestApiAdapter implements ApiAdapter {
     // `fresh=1` is the one value the server reads as "walk it now"; nothing is
     // persisted, so the stored summary is left as it was.
     return this.fetchJSON(`${this.changesetEp(workspaceSlug, changesetId)}/blast-radius?fresh=1`);
-  }
-
-  async addPilot(
-    workspaceSlug: string,
-    changesetId: string,
-    req: StartPilotRequest,
-  ): Promise<Pilot> {
-    return this.fetchJSON(`${this.changesetEp(workspaceSlug, changesetId)}/pilots`, {
-      method: "POST",
-      body: JSON.stringify(req),
-    });
-  }
-
-  async removePilot(
-    workspaceSlug: string,
-    changesetId: string,
-    projectId: string,
-    stream: string,
-  ): Promise<void> {
-    await this.fetchJSON(
-      `${this.changesetEp(workspaceSlug, changesetId)}/pilots/${encodeURIComponent(projectId)}/${encodeURIComponent(stream)}`,
-      { method: "DELETE" },
-    );
   }
 
   async trialFindings(

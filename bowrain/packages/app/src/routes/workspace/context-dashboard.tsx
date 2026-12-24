@@ -18,13 +18,13 @@ export function ContextDashboardRoute() {
 
   return (
     <VoiceDashboardView
-      onOpenExperiment={(id) =>
+      onOpenChangeset={(id) =>
         void navigate({
           to: "/$workspace/context/changes/$id",
           params: { workspace: ws, id },
         })
       }
-      onViewExperiments={() =>
+      onViewChanges={() =>
         void navigate({ to: "/$workspace/context/changes", params: { workspace: ws } })
       }
       onViewConcepts={() =>

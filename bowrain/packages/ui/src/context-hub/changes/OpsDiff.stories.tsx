@@ -81,7 +81,7 @@ const pad: Decorator = (Story) => (
 );
 
 const meta: Meta<typeof OpsDiff> = {
-  title: "Context/Experiments/OpsDiff",
+  title: "Context/Changes/OpsDiff",
   component: OpsDiff,
   tags: ["autodocs"],
   decorators: [pad],

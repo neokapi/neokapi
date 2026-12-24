@@ -1,8 +1,6 @@
-// Merge confirmation (AD-021): merging applies a change-set's ops to the live
-// graph, so we re-show the blast radius one last time before the user commits —
-// and if the merge hits stale-draft conflicts (409 + OpConflict list), we
-// surface them clearly with the re-base guidance rather than a raw error string.
-import { useState } from "react";
+// Merge confirmation (AD-021). Merging applies a change-set's ops to the live
+// graph, so the dialog shows the blast radius once more. A merge refused over
+// stale operations (409 with a conflict list) names each one.
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
 import {
   Badge,
@@ -19,7 +17,7 @@ import type { OpConflict } from "../../types/brand-graph";
 import { useChangesetBlastRadius, useMergeChangeset } from "../../hooks/useChangesetsApi";
 import { BlastRadiusPanel } from "./BlastRadiusPanel";
 import { ReachPanel } from "./ReachPanel";
-import { parseMergeError } from "./merge";
+import { mergeConflicts } from "./conflicts";
 
 export interface MergeConfirmDialogProps {
   open: boolean;
@@ -38,28 +36,16 @@ export function MergeConfirmDialog({
 }: MergeConfirmDialogProps) {
   const { data: impact, isLoading } = useChangesetBlastRadius(changesetId, open);
   const merge = useMergeChangeset(changesetId);
-  const [conflicts, setConflicts] = useState<OpConflict[]>([]);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const conflicts = merge.data?.conflicts ?? mergeConflicts(merge.error);
 
-  const onMerge = () => {
-    setConflicts([]);
-    setErrorMsg(null);
+  const onMerge = () =>
     merge.mutate(undefined, {
       onSuccess: (result) => {
-        if (result.conflicts && result.conflicts.length > 0) {
-          setConflicts(result.conflicts);
-          return;
-        }
+        if (result.conflicts && result.conflicts.length > 0) return;
         onMerged?.();
         onOpenChange(false);
       },
-      onError: (err) => {
-        const parsed = parseMergeError(err);
-        setConflicts(parsed.conflicts);
-        setErrorMsg(parsed.conflicts.length > 0 ? null : parsed.message);
-      },
     });
-  };
 
   const blocked = conflicts.length > 0;
 
@@ -74,8 +60,7 @@ export function MergeConfirmDialog({
         </DialogHeader>
 
         <p className="text-sm text-muted-foreground">
-          Merging applies these operations to the live graph and retires any pilots. Here is the
-          measured impact one last time.
+          Merging applies these operations to the live graph. This is their measured impact.
         </p>
 
         <BlastRadiusPanel impact={impact} isLoading={isLoading} hideSamples />
@@ -83,7 +68,7 @@ export function MergeConfirmDialog({
 
         {blocked && <ConflictView conflicts={conflicts} />}
 
-        {errorMsg && <ErrorNotice error={errorMsg} variant="inline" />}
+        {merge.error && !blocked ? <ErrorNotice error={merge.error} variant="inline" /> : null}
 
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -91,7 +76,7 @@ export function MergeConfirmDialog({
           </Button>
           <Button onClick={onMerge} disabled={merge.isPending}>
             <GitMerge />
-            {merge.isPending ? "Merging…" : blocked ? "Retry merge" : "Merge experiment"}
+            {merge.isPending ? "Merging…" : blocked ? "Retry merge" : "Merge"}
           </Button>
         </div>
       </DialogContent>
@@ -112,9 +97,8 @@ function ConflictView({ conflicts }: { conflicts: OpConflict[] }) {
         </h3>
       </div>
       <p className="text-xs text-muted-foreground">
-        These operations were authored against concept revisions that have since changed. Re-base
-        them (reopen the op, re-validate against the current concept, and resubmit), then merge
-        again.
+        These concepts have changed since the edits were proposed. Abandon this change and propose
+        the edits again.
       </p>
       <ul className="space-y-1.5">
         {conflicts.map((c) => (

@@ -15,7 +15,6 @@ import { WhatsNew } from "../context-hub/dashboard/WhatsNew";
 import { whatsNewRows } from "../context-hub/dashboard/newsRows";
 import { VoiceDashboardView } from "../context-hub/dashboard/VoiceDashboardView";
 import { PendingConceptChanges } from "../context-hub/concepts/PendingConceptChanges";
-import { OpBuilder } from "../context-hub/experiments/OpBuilder";
 import { sampleConcepts } from "../stories/voiceHubFixtures";
 
 const workspace: Workspace = {
@@ -311,40 +310,5 @@ describe("VoiceDashboardView", () => {
     expect(calls.some(([, params]) => params?.sort === "updated_at")).toBe(true);
     // No call asks for the whole vocabulary in order to take six of it.
     expect(calls.every(([, params]) => (params?.limit ?? 0) <= 100)).toBe(true);
-  });
-});
-
-describe("OpBuilder concept picker", () => {
-  it("searches the vocabulary server-side rather than filtering a fetched page", async () => {
-    const user = userEvent.setup();
-    const adapter = mockAdapter({
-      listConcepts: vi.fn().mockResolvedValue({ concepts: sampleConcepts, total_count: 340 }),
-    });
-    renderWithProviders(<OpBuilder changesetId="cs-1" />, adapter);
-
-    await user.click(screen.getByRole("button", { name: /Ban a term/ }));
-    await user.type(screen.getByTestId("op-term-concept"), "check");
-
-    await waitFor(() => {
-      const calls = (adapter.listConcepts as ReturnType<typeof vi.fn>).mock.calls;
-      expect(calls.some(([, params]) => params?.q === "check")).toBe(true);
-    });
-    // Never the whole vocabulary: the search is what finds a concept past page one.
-    const calls = (adapter.listConcepts as ReturnType<typeof vi.fn>).mock.calls;
-    expect(calls.every(([, params]) => (params?.limit ?? 0) <= 20)).toBe(true);
-  });
-
-  it("says how much of the vocabulary the list shows", async () => {
-    const user = userEvent.setup();
-    const adapter = mockAdapter({
-      listConcepts: vi.fn().mockResolvedValue({ concepts: sampleConcepts, total_count: 340 }),
-    });
-    renderWithProviders(<OpBuilder changesetId="cs-1" />, adapter);
-
-    await user.click(screen.getByRole("button", { name: /Ban a term/ }));
-    await user.click(screen.getByTestId("op-term-concept"));
-
-    await waitFor(() => expect(screen.getByTestId("list-cap-row")).toBeInTheDocument());
-    expect(screen.getByTestId("list-cap-row")).toHaveTextContent("of 340 concepts");
   });
 });

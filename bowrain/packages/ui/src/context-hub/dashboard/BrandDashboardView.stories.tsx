@@ -189,8 +189,8 @@ const meta: Meta<typeof VoiceDashboardView> = {
   tags: ["autodocs"],
   parameters: { layout: "fullscreen" },
   args: {
-    onOpenExperiment: fn(),
-    onViewExperiments: fn(),
+    onOpenChangeset: fn(),
+    onViewChanges: fn(),
     onViewConcepts: fn(),
     onViewVoice: fn(),
     onOpenConcept: fn(),

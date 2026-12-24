@@ -30,11 +30,11 @@ function activity(partial: Partial<ActivityInfo>): ActivityInfo {
 describe("typePrefixesFor", () => {
   it("expresses a category as the type families the server matches by prefix", () => {
     expect(typePrefixesFor(["concept"])).toEqual(["concept."]);
-    expect(typePrefixesFor(["experiment"])).toEqual(["changeset.", "review.", "pilot."]);
+    expect(typePrefixesFor(["change"])).toEqual(["changeset.", "review.", "pilot."]);
   });
 
   it("orders by the canonical category order and deduplicates", () => {
-    expect(typePrefixesFor(["comment", "experiment"])).toEqual([
+    expect(typePrefixesFor(["comment", "change"])).toEqual([
       "changeset.",
       "review.",
       "pilot.",
@@ -51,9 +51,9 @@ describe("categoryForType", () => {
   it("claims each recorded knowledge family", () => {
     expect(categoryForType("concept.created")).toBe("concept");
     expect(categoryForType("concept.term.status_changed")).toBe("concept");
-    expect(categoryForType("changeset.abandoned")).toBe("experiment");
-    expect(categoryForType("review.decided")).toBe("experiment");
-    expect(categoryForType("pilot.started")).toBe("experiment");
+    expect(categoryForType("changeset.abandoned")).toBe("change");
+    expect(categoryForType("review.decided")).toBe("change");
+    expect(categoryForType("pilot.started")).toBe("change");
     expect(categoryForType("observation.added")).toBe("observation");
     expect(categoryForType("comment.added")).toBe("comment");
   });
@@ -86,7 +86,7 @@ describe("toFeedItem", () => {
     expect(item.title).toBe("Prefer ‘Paiement’ for fr-FR");
     expect(item.detail).toBe("submitted a change for review");
     expect(item.changesetId).toBe("cs-1");
-    expect(item.category).toBe("experiment");
+    expect(item.category).toBe("change");
   });
 
   it("falls back to the sentence rather than showing an id", () => {
@@ -194,7 +194,7 @@ describe("sessionsOf", () => {
     ]);
     expect(decisionsOf(session).map((i) => i.id)).toEqual(["a", "c"]);
     expect(categoryCounts(session)).toEqual([
-      ["experiment", 2],
+      ["change", 2],
       ["concept", 1],
       ["comment", 1],
     ]);

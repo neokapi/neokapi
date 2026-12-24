@@ -7,7 +7,7 @@ export * from "./profiles";
 export * from "./proposals";
 export * from "./shell";
 export * from "./concepts";
-export * from "./experiments";
+export * from "./changes";
 export * from "./activity";
 export * from "./memory";
 export * from "./dashboard";

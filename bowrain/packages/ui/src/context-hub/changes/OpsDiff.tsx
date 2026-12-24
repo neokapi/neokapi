@@ -21,7 +21,7 @@ export function OpsDiff({ ops, editable, onRemove, removingSeq, className }: Ops
   if (ops.length === 0) {
     return (
       <p className={cn("text-sm text-muted-foreground", className)}>
-        No operations yet. Add concept, term, relation, or voice-rule edits to this draft.
+        This change holds no operations.
       </p>
     );
   }

@@ -41,7 +41,6 @@ import {
   Activity,
   Archive,
   Check,
-  FlaskConical,
   GitFork,
   GitMerge,
   GitPullRequest,
@@ -79,7 +78,7 @@ const NAMED_CONCEPTS = 100;
 
 function categoryLabel(category: ActivityCategory): string {
   switch (category) {
-    case "experiment":
+    case "change":
       return t("Changes", "activity category");
     case "concept":
       return t("Concepts", "activity category");
@@ -93,7 +92,7 @@ function categoryLabel(category: ActivityCategory): string {
 /** A category's count, worded: "2 concepts", "1 change". */
 function categoryCount(category: ActivityCategory, count: number): string {
   switch (category) {
-    case "experiment":
+    case "change":
       return t("{count, plural, one {# change} other {# changes}}", { count });
     case "concept":
       return t("{count, plural, one {# concept} other {# concepts}}", { count });
@@ -108,14 +107,14 @@ function categoryCount(category: ActivityCategory, count: number): string {
 
 export interface ActivityViewProps {
   onOpenConcept?: (conceptId: string) => void;
-  onOpenExperiment?: (changesetId: string) => void;
+  onOpenChangeset?: (changesetId: string) => void;
   /** The session to open on, by its id. Absent opens on the newest. */
   defaultSelected?: string;
 }
 
 export function ActivityView({
   onOpenConcept,
-  onOpenExperiment,
+  onOpenChangeset,
   defaultSelected,
 }: ActivityViewProps) {
   const api = useApi();
@@ -278,7 +277,7 @@ export function ActivityView({
                 nameOf={nameOf}
                 names={names}
                 onOpenConcept={onOpenConcept}
-                onOpenExperiment={onOpenExperiment}
+                onOpenChangeset={onOpenChangeset}
               />
             ) : (
               <ListDetailEmpty title={t("Choose a session to see what it changed")} />
@@ -394,7 +393,7 @@ interface SessionDetailProps {
   nameOf: NameResolver;
   names: EntityNames;
   onOpenConcept?: (conceptId: string) => void;
-  onOpenExperiment?: (changesetId: string) => void;
+  onOpenChangeset?: (changesetId: string) => void;
 }
 
 const FACTS_CLASS =
@@ -406,7 +405,7 @@ function SessionDetail({
   nameOf,
   names,
   onOpenConcept,
-  onOpenExperiment,
+  onOpenChangeset,
 }: SessionDetailProps) {
   const name = actorName(session, nameOf);
   const decisions = decisionsOf(session);
@@ -463,9 +462,7 @@ function SessionDetail({
                       <EntityLink
                         label={names[decision.changesetId]}
                         onOpen={
-                          onOpenExperiment
-                            ? () => onOpenExperiment(decision.changesetId!)
-                            : undefined
+                          onOpenChangeset ? () => onOpenChangeset(decision.changesetId!) : undefined
                         }
                       />
                     )}
@@ -485,7 +482,7 @@ function SessionDetail({
               <OperationRow
                 item={item}
                 onOpenConcept={onOpenConcept}
-                onOpenExperiment={onOpenExperiment}
+                onOpenChangeset={onOpenChangeset}
               />
             </li>
           ))}
@@ -519,11 +516,11 @@ function EntityLink({ label, onOpen }: { label: string; onOpen?: () => void }) {
 function typeLabel(type: string): string {
   switch (type) {
     case "changeset.created":
-      return t("Experiment opened", "activity type");
+      return t("Change opened", "activity type");
     case "changeset.abandoned":
-      return t("Experiment abandoned", "activity type");
+      return t("Change abandoned", "activity type");
     case "changeset.superseded":
-      return t("Experiment superseded", "activity type");
+      return t("Change superseded", "activity type");
     case "review.assigned":
       return t("Submitted for review", "activity type");
     case "review.decided":
@@ -555,7 +552,7 @@ function TypeIcon({ type }: { type: string }) {
   let icon: React.ReactNode;
   switch (type) {
     case "changeset.created":
-      icon = <FlaskConical />;
+      icon = <GitPullRequest />;
       break;
     case "changeset.abandoned":
     case "changeset.superseded":
@@ -605,16 +602,16 @@ function TypeIcon({ type }: { type: string }) {
 function OperationRow({
   item,
   onOpenConcept,
-  onOpenExperiment,
+  onOpenChangeset,
 }: {
   item: FeedItem;
   onOpenConcept?: (conceptId: string) => void;
-  onOpenExperiment?: (changesetId: string) => void;
+  onOpenChangeset?: (changesetId: string) => void;
 }) {
   const { changesetId, conceptId } = item;
   const open =
-    changesetId && onOpenExperiment
-      ? () => onOpenExperiment(changesetId)
+    changesetId && onOpenChangeset
+      ? () => onOpenChangeset(changesetId)
       : conceptId && onOpenConcept
         ? () => onOpenConcept(conceptId)
         : undefined;

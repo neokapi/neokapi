@@ -43,7 +43,7 @@ const mostlyAnnotate: Reach = {
 };
 
 const meta: Meta<typeof ReachPanel> = {
-  title: "Context/Experiments/ReachPanel",
+  title: "Context/Changes/ReachPanel",
   component: ReachPanel,
   tags: ["autodocs"],
   decorators: [

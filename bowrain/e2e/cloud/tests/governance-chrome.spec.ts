@@ -207,14 +207,34 @@ test.describe("Governance chrome", () => {
 
     // The breakdown offers the collection axis the reach panel counts on.
     await expect(page.getByRole("tab", { name: "By collection" })).toBeVisible();
+  });
 
-    // A pilot's trial is fetched when asked for, never on load.
-    await api.startPilot(wsSlug, cs.id, projectId, "main");
+  test("an edit that needs review goes from the concept to its change-set", async ({
+    api,
+    authenticatedPage: page,
+  }) => {
+    await page.goto(`/${wsSlug}/context/concepts/${conceptId}`);
+    await page.getByRole("button", { name: "Edit" }).click({ timeout: 30_000 });
+    await page.getByRole("combobox", { name: `Status for ${TERM}` }).click();
+    await page.getByRole("option", { name: "Admitted" }).click();
+
+    // The server refuses the edit as governed, and the page offers the review.
+    await page.getByRole("button", { name: "Send for review" }).click();
+    await page.waitForURL(/\/context\/changes\/[^/]+$/);
+    const changesetId = page.url().split("/").pop()!;
+    const detail = await api.getChangeset(wsSlug, changesetId);
+    expect(detail.status).toBe("in_review");
+    expect(detail.governed).toBe(true);
+
+    // The counts are stored when the change is submitted. The affected text is
+    // measured when a reviewer asks for it.
+    await expect
+      .poll(async () => (await api.changesetBlastRadius(wsSlug, changesetId)).stored, {
+        timeout: 30_000,
+      })
+      .toBe(true);
     await page.reload();
-    const compare = page.getByRole("button", { name: "Compare findings" });
-    await expect(compare).toBeVisible({ timeout: 30_000 });
-    await compare.click();
-    await expect(page.getByText(/Trial on/)).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText(/Terms are computed for this report/)).toBeVisible();
+    await page.getByRole("button", { name: "Show affected text" }).click({ timeout: 30_000 });
+    await expect(page.getByText(`You can ${TERM} the API to fetch a quote.`)).toBeVisible();
   });
 });

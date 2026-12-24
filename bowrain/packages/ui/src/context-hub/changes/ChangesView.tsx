@@ -1,10 +1,8 @@
-// Experiments — change-sets in the Brand hub (AD-021). A change-set is a named,
-// reviewable draft of graph + voice edits whose blast radius is measured before
-// merge. This view lists them grouped by lifecycle status; "New experiment"
-// opens the what-if wizard to compose one with a live blast-radius preview.
+// The Changes section (AD-021): the workspace's change-sets grouped by lifecycle
+// status, each opening on the page where it is decided. A change-set arrives
+// from a governed edit in Concepts or Review, or from `kapi push`.
 import { useMemo, useState } from "react";
 import {
-  Button,
   Card,
   CardContent,
   Select,
@@ -14,7 +12,7 @@ import {
   SelectValue,
   Skeleton,
 } from "@neokapi/ui-primitives";
-import { Plus, FlaskConical } from "../../components/icons";
+import { GitPullRequest } from "../../components/icons";
 import type { ChangeSet, ChangeSetStatus } from "../../types/brand-graph";
 import { CHANGE_SET_STATUSES } from "../../types/brand-graph";
 import { useChangesetCounts, useChangesets } from "../../hooks/useChangesetsApi";
@@ -26,7 +24,6 @@ import {
   EmptyState,
   formatRelative,
 } from "../shell/atoms";
-import { WhatIfWizard } from "./WhatIfWizard";
 
 const ALL = "all";
 
@@ -40,13 +37,12 @@ const GROUP_ORDER: ChangeSetStatus[] = [
   "superseded",
 ];
 
-export interface ExperimentsViewProps {
-  onOpenExperiment: (changesetId: string) => void;
+export interface ChangesViewProps {
+  onOpenChangeset: (changesetId: string) => void;
 }
 
-export function ExperimentsView({ onOpenExperiment }: ExperimentsViewProps) {
+export function ChangesView({ onOpenChangeset }: ChangesViewProps) {
   const [filter, setFilter] = useState<string>(ALL);
-  const [wizardOpen, setWizardOpen] = useState(false);
   const { nameOf } = useUserDisplayNames();
 
   const { data: changesets, isLoading } = useChangesets(
@@ -72,14 +68,8 @@ export function ExperimentsView({ onOpenExperiment }: ExperimentsViewProps) {
   return (
     <ContextHub
       title="Changes"
-      description="Governed changes travel as change-sets: a reviewable draft whose impact on published content is measured before it merges."
+      description="Governed edits to concepts and terms. Each one shows what it does to stored content, and a reviewer decides it."
       width="wide"
-      actions={
-        <Button size="sm" onClick={() => setWizardOpen(true)}>
-          <Plus />
-          New change
-        </Button>
-      }
       toolbar={
         <Select value={filter} onValueChange={setFilter}>
           <SelectTrigger className="w-44" size="sm">
@@ -104,15 +94,9 @@ export function ExperimentsView({ onOpenExperiment }: ExperimentsViewProps) {
         </div>
       ) : groups.length === 0 ? (
         <EmptyState
-          icon={<FlaskConical />}
+          icon={<GitPullRequest />}
           title="No changes yet"
-          description="Start a change-set to propose a governed change: banning a term, changing a preferred term, or piloting a rule on real content."
-          action={
-            <Button size="sm" variant="outline" onClick={() => setWizardOpen(true)}>
-              <Plus />
-              New change
-            </Button>
-          }
+          description="A governed edit in Concepts or Review, such as banning a term or changing a preferred one, waits here for a decision."
         />
       ) : (
         <div className="space-y-6">
@@ -126,11 +110,11 @@ export function ExperimentsView({ onOpenExperiment }: ExperimentsViewProps) {
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {group.items.map((cs) => (
-                  <ExperimentCard
+                  <ChangeCard
                     key={cs.id}
                     changeset={cs}
                     authorName={nameOf(cs.created_by)}
-                    onOpen={() => onOpenExperiment(cs.id)}
+                    onOpen={() => onOpenChangeset(cs.id)}
                   />
                 ))}
               </div>
@@ -138,20 +122,11 @@ export function ExperimentsView({ onOpenExperiment }: ExperimentsViewProps) {
           ))}
         </div>
       )}
-
-      <WhatIfWizard
-        open={wizardOpen}
-        onOpenChange={setWizardOpen}
-        onSubmitted={(id) => {
-          setWizardOpen(false);
-          onOpenExperiment(id);
-        }}
-      />
     </ContextHub>
   );
 }
 
-function ExperimentCard({
+function ChangeCard({
   changeset,
   authorName,
   onOpen,

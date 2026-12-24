@@ -18,7 +18,8 @@ import {
   SelectItem,
 } from "@neokapi/ui-primitives";
 import { useCreateConcept } from "../../hooks/useConceptsApi";
-import { useCreateChangeset } from "../../hooks/useChangesetsApi";
+import { useProposeChange } from "../../hooks/useChangesetsApi";
+import { newEntityId } from "../../api/entityId";
 import { ErrorNotice } from "../../errors";
 import { ShieldCheck, Info } from "../icons";
 
@@ -61,10 +62,9 @@ export interface MarkSourceTermDialogProps {
 
 /**
  * MarkSourceTermDialog marks a selected source span as a term. Governance
- * matters: a discovery-level `admitted` mark is created directly, but a
- * status-changing `preferred` / `forbidden` mark is a governed transition: it
- * opens a change-set for review rather than being applied silently (the direct
- * path would 409). Marking a term re-checks the translations that use it across
+ * matters: a discovery-level `admitted` mark is created directly, while a
+ * `preferred` or `forbidden` mark is a governed transition, so the concept goes
+ * into a change-set and waits for a reviewer. Marking a term re-checks the translations that use it across
  * the project's locales when the change is merged; that fan-out is a separate
  * track, so this affordance stays correct and legible without triggering it.
  */
@@ -78,7 +78,7 @@ export function MarkSourceTermDialog({
   onOpenChangeset,
 }: MarkSourceTermDialogProps) {
   const createConcept = useCreateConcept();
-  const createChangeset = useCreateChangeset();
+  const proposeChange = useProposeChange();
   const [term, setTerm] = useState(initialTerm);
   const [domain, setDomain] = useState("general");
   const [definition, setDefinition] = useState("");
@@ -91,14 +91,14 @@ export function MarkSourceTermDialog({
       setDefinition("");
       setStatus("admitted");
       createConcept.reset();
-      createChangeset.reset();
+      proposeChange.reset();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialTerm]);
 
   const opt = STATUS_OPTIONS.find((o) => o.value === status)!;
-  const pending = createConcept.isPending || createChangeset.isPending;
-  const error = createConcept.error ?? createChangeset.error;
+  const pending = createConcept.isPending || proposeChange.isPending;
+  const error = createConcept.error ?? proposeChange.error;
   const canSubmit = term.trim().length > 0 && !pending;
 
   const submit = () => {
@@ -122,15 +122,31 @@ export function MarkSourceTermDialog({
       );
       return;
     }
-    // Governed transition → open a change-set for review (never a silent 409).
-    createChangeset.mutate(
+    // Governed: the concept is proposed, limited to this project like a direct mark.
+    const now = new Date().toISOString();
+    proposeChange.mutate(
       {
         name: `Mark "${text}" ${status}`,
-        description: `Requested from review: mark the ${sourceLocale} term "${text}" as ${status}. Add the governed concept op and submit for approval.`,
+        op: {
+          op: "concept.create",
+          payload: {
+            concept: {
+              id: newEntityId(),
+              project_id: projectId,
+              domain: domain.trim() || "general",
+              definition: definition.trim() || text,
+              terms: [{ text, locale: sourceLocale, status }],
+              // The property the server reads a concept's project limit from.
+              properties: { project_id: projectId },
+              created_at: now,
+              updated_at: now,
+            },
+          },
+        },
       },
       {
         onSuccess: (cs) => {
-          onDone?.(`Opened change-set "${cs.name}" for review.`);
+          onDone?.(`Sent "${text}" for review.`);
           onOpenChange(false);
           onOpenChangeset?.(cs.id);
         },
@@ -144,8 +160,8 @@ export function MarkSourceTermDialog({
         <DialogHeader>
           <DialogTitle>Mark as term</DialogTitle>
           <DialogDescription>
-            Add a source term to the shared terms. Preferred and forbidden marks are governed: they
-            open a change-set for review.
+            Add a source term to the shared terms. A preferred or forbidden mark goes to a reviewer
+            first.
           </DialogDescription>
         </DialogHeader>
 
@@ -228,7 +244,7 @@ export function MarkSourceTermDialog({
             Cancel
           </Button>
           <Button onClick={submit} disabled={!canSubmit} data-testid="mark-term-submit">
-            {opt.governed ? "Open change-set" : "Add term"}
+            {opt.governed ? "Send for review" : "Add term"}
           </Button>
         </DialogFooter>
       </DialogContent>

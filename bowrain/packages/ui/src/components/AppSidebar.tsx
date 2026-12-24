@@ -34,7 +34,7 @@ import {
   Layers,
   Compass,
   Network,
-  FlaskConical,
+  GitPullRequest,
   Activity,
   Rocket,
   Plug,
@@ -263,10 +263,8 @@ export const subNavConfig = (): Record<string, SubNavItem[]> => ({
     { id: "concepts", label: t("Concepts"), icon: <Network /> },
     { id: "voice", label: t("Voice"), icon: <Palette /> },
     { id: "memory", label: t("Content memory"), icon: <Brain /> },
-    // "Changes", not "Experiments": these are change-sets with a reach preview
-    // and an optional pilot — the ONLY route a governed change can take, not
-    // optional exploration. Nav labels name destinations, so a noun.
-    { id: "changes", label: t("Changes"), icon: <FlaskConical /> },
+    // The change-sets a governed edit goes into, each decided on its own page.
+    { id: "changes", label: t("Changes"), icon: <GitPullRequest /> },
     { id: "activity", label: t("Activity"), icon: <Activity /> },
   ],
   // What the graph tells you back. locale-demand moves in rather than leaving:

@@ -1,8 +1,7 @@
-// The blast-radius hero (AD-021): the one number that turns a what-if into a
-// measured experiment — how many stored blocks a change-set's draft would newly
-// flag or resolve — with a per-project / per-locale break-down and a sample of
-// the affected content. Pure presentation over a ChangeSetImpact; reused by the
-// experiment detail view, the merge confirmation, and the live wizard preview.
+// The blast radius (AD-021): how many stored blocks a change-set would newly flag
+// or resolve, with a breakdown by project, collection and locale, and a sample of
+// the affected content. Pure presentation over a ChangeSetImpact, shared by the
+// page a change-set is decided on and its merge confirmation.
 import { useMemo, useState } from "react";
 import { One, Other, Plural } from "@neokapi/i18n-react/runtime";
 import {
@@ -50,7 +49,7 @@ export interface BlastRadiusPanelProps {
   error?: unknown;
   /** Re-run the impact query. Renders a retry action on the error state. */
   onRetry?: () => void;
-  /** A short caption shown above the chart (e.g. "Live preview"). */
+  /** A short caption shown above the chart. */
   caption?: string;
   /** Hide the sample-blocks list (e.g. in the compact merge confirmation). */
   hideSamples?: boolean;
@@ -89,7 +88,7 @@ export function BlastRadiusPanel({
   if (!impact) {
     return (
       <p className={cn("text-sm text-muted-foreground", className)}>
-        No impact computed yet. Add an operation to measure it.
+        No impact has been measured yet.
       </p>
     );
   }
@@ -103,7 +102,7 @@ export function BlastRadiusPanel({
     return (
       <div className={cn("space-y-4", className)}>
         <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
-          No stored content was scanned, so this draft's reach is unknown. It measures against
+          No stored content was scanned, so this change's reach is unknown. It measures against
           content already pushed to the workspace.
         </p>
       </div>
@@ -117,11 +116,12 @@ export function BlastRadiusPanel({
       <StatRow impact={impact} />
       {empty ? (
         <p className="rounded-lg border border-dashed bg-muted/20 px-4 py-6 text-center text-sm text-muted-foreground">
-          This draft touches none of the {impact.total_blocks.toLocaleString()} stored blocks, so
+          This change touches none of the {impact.total_blocks.toLocaleString()} stored blocks, so
           there is no measurable impact on published content.
         </p>
       ) : (
-        <BreakdownChart impact={impact} partial={impact.partial} />
+        // A stored summary keeps the counts and drops the breakdown behind them.
+        !impact.stored && <BreakdownChart impact={impact} partial={impact.partial} />
       )}
       {!hideSamples && (impact.samples?.length ?? 0) > 0 && (
         <Samples samples={impact.samples ?? []} />
@@ -182,18 +182,24 @@ function Hero({ impact, caption }: { impact: ChangeSetImpact; caption?: string }
             </Plural>
           </span>
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">
-          <Plural count={projectCount}>
-            <One>
-              {formatPercent(share)} of {impact.total_blocks.toLocaleString()} stored blocks across{" "}
-              {projectCount} project.
-            </One>
-            <Other>
-              {formatPercent(share)} of {impact.total_blocks.toLocaleString()} stored blocks across{" "}
-              {projectCount} projects.
-            </Other>
-          </Plural>
-        </p>
+        {impact.stored ? (
+          <p className="mt-1 text-sm text-muted-foreground">
+            {formatPercent(share)} of {impact.total_blocks.toLocaleString()} stored blocks.
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-muted-foreground">
+            <Plural count={projectCount}>
+              <One>
+                {formatPercent(share)} of {impact.total_blocks.toLocaleString()} stored blocks
+                across {projectCount} project.
+              </One>
+              <Other>
+                {formatPercent(share)} of {impact.total_blocks.toLocaleString()} stored blocks
+                across {projectCount} projects.
+              </Other>
+            </Plural>
+          </p>
+        )}
       </div>
     </div>
   );
