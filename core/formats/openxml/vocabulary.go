@@ -226,6 +226,10 @@ const (
 	SubTypeNoBreakHyphen = "openxml:noBreakHyphen"
 	SubTypeSoftHyphen    = "openxml:softHyphen"
 	SubTypeCR            = "openxml:cr"
+	// SubTypeSymbol tags a `<w:sym>`, a character of a symbol font. Its Ph.Data
+	// starts with the source run's own `<w:rPr>`, when that run has one, and the
+	// writer gives it a `<w:r>` with nothing added.
+	SubTypeSymbol = "openxml:sym"
 	// SubTypeBidi tags a `<w:bidi>` element that appears as a DIRECT
 	// child of `<w:r>` (rather than its schema-correct position inside
 	// `<w:rPr>`). ECMA-376-1 §17.3.1.6 defines `<w:bidi>` as a CT_OnOff
