@@ -149,8 +149,23 @@ describe("StreamCreateDialog", () => {
     expect(screen.getByText("Create Stream")).toBeInTheDocument();
     expect(screen.getByText("Name")).toBeInTheDocument();
     expect(screen.getByText("Parent Stream")).toBeInTheDocument();
-    expect(screen.getByText("Visibility")).toBeInTheDocument();
     expect(screen.getByText("Description")).toBeInTheDocument();
+  });
+
+  it("says who can see the stream and offers no choice about it", () => {
+    render(
+      <StreamCreateDialog
+        streams={[mainStream, devStream]}
+        onSubmit={() => {}}
+        onClose={() => {}}
+        open={true}
+      />,
+    );
+    expect(
+      screen.getByText("Everyone who can open this project can see this stream."),
+    ).toBeInTheDocument();
+    // The parent stream is the only choice left.
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
   });
 
   it("calls onSubmit with form data", async () => {
@@ -171,13 +186,11 @@ describe("StreamCreateDialog", () => {
     const createButton = screen.getByRole("button", { name: "Create" });
     await user.click(createButton);
 
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: "feature/new",
-        parent: "main",
-        visibility: "private",
-      }),
-    );
+    expect(onSubmit).toHaveBeenCalledWith({
+      name: "feature/new",
+      parent: "main",
+      description: "",
+    });
   });
 
   it("validates required fields — Create button is disabled when name is empty", () => {
@@ -225,11 +238,16 @@ describe("StreamEditDialog", () => {
     const saveButton = screen.getByRole("button", { name: "Save" });
     await user.click(saveButton);
 
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: "Updated description",
-      }),
-    );
+    // The stream is stored as shared, and saving leaves that value alone.
+    expect(onSubmit).toHaveBeenCalledWith({ description: "Updated description" });
+  });
+
+  it("says who can see the stream and offers no choice about it", () => {
+    render(<StreamEditDialog stream={stream} onSubmit={() => {}} onClose={() => {}} open={true} />);
+    expect(
+      screen.getByText("Everyone who can open this project can see this stream."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
   });
 });
 
@@ -336,6 +354,25 @@ describe("StreamSelector", () => {
       expect(screen.getByText("dev")).toBeInTheDocument();
       expect(screen.getByText("shared-work")).toBeInTheDocument();
     });
+  });
+
+  it("lists the streams in one list, in the order they came", async () => {
+    const user = userEvent.setup();
+    render(
+      <StreamSelector
+        streams={[devStream, sharedStream, mainStream, makeStream({ name: "old", archived: true })]}
+        activeStream={mainStream}
+        onStreamChange={() => {}}
+      />,
+    );
+
+    await user.click(screen.getByText("main"));
+
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual(["dev", "shared-work", "maindefault"]);
+    for (const label of ["Public", "Shared", "Private"]) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
   });
 
   it("shows 'default' badge on the default stream", async () => {

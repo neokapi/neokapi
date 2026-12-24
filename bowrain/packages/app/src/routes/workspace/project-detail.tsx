@@ -32,7 +32,6 @@ import {
 import type {
   NotTakenTranslation,
   SkippedFile,
-  StreamVisibility,
   StreamMergeResult,
   StreamDiffResult,
   StreamInfo,
@@ -232,7 +231,6 @@ export function ProjectDetailRoute() {
     (data: {
       name: string;
       parent: string;
-      visibility: StreamVisibility;
       description: string;
       properties?: Record<string, string>;
     }) =>
@@ -250,11 +248,7 @@ export function ProjectDetailRoute() {
   }, []);
 
   const handleEditStreamSubmit = useCallback(
-    (data: {
-      description: string;
-      visibility: StreamVisibility;
-      properties?: Record<string, string>;
-    }) =>
+    (data: { description: string; properties?: Record<string, string> }) =>
       runAction(async () => {
         if (!editingStream) return;
         await adapter.updateStream(ws, project.id, editingStream.name, data);
