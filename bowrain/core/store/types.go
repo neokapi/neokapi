@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -430,7 +431,7 @@ const (
 )
 
 // Stream represents a named branch of content within a project.
-// Every project has an implicit "main" stream. Additional streams branch
+// Every project has a "main" stream. Additional streams branch
 // from a parent stream at a specific cursor position (copy-on-write).
 type Stream struct {
 	ProjectID   string            `json:"project_id"`
@@ -508,6 +509,19 @@ func (s *Stream) SetOrigin(o venue.OverlayOrigin) {
 	if o.Ref != "" {
 		s.Properties[StreamPropertyOriginRef] = o.Ref
 	}
+}
+
+// ContentModel returns the highest content model (core/venue.ContentModelEpoch)
+// a push stored in the stream, and 0 for a stream that records none.
+func (s *Stream) ContentModel() int {
+	if s == nil {
+		return 0
+	}
+	n, err := strconv.Atoi(s.Properties[venue.ContentModelEpochProperty])
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // ---------------------------------------------------------------------------

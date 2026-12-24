@@ -53,7 +53,6 @@ func newRefHarness(t *testing.T) *refHarness {
 		TargetLanguages:       []model.LocaleID{model.LocaleFrench},
 	}
 	require.NoError(t, cs.CreateProject(ctx, p))
-	require.NoError(t, EnsureMainStream(ctx, cs, p.ID))
 
 	srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
 	srv.ContentStore = cs

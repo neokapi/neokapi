@@ -12,6 +12,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // HandleListStreams returns all streams for a project.
@@ -532,10 +533,10 @@ func (s *Server) HandleListProjectTags(c *echo.Context) error {
 
 // serverOwnedStreamProperty refuses a stream property only the server sets:
 // an overlay's own properties, such as its origin, by which a forge finds
-// the overlay.
+// the overlay, and the content model a push recorded.
 func serverOwnedStreamProperty(props map[string]string) error {
 	for k := range props {
-		if strings.HasPrefix(k, store.StreamPropertyOverlayPrefix) {
+		if strings.HasPrefix(k, store.StreamPropertyOverlayPrefix) || k == venue.ContentModelEpochProperty {
 			return fmt.Errorf("stream property %q is set by the server", k)
 		}
 	}

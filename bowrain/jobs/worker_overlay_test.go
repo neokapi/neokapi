@@ -36,7 +36,6 @@ func TestWorkerOverlay_RecyclesAndDraftsNothing(t *testing.T) {
 		DefaultSourceLanguage: "en",
 		TargetLanguages:       []model.LocaleID{"fr"},
 	}))
-	require.NoError(t, cs.CreateStream(ctx, &store.Stream{ProjectID: projectID, Name: "main"}))
 	require.NoError(t, cs.CreateStream(ctx, &store.Stream{
 		ProjectID: projectID, Name: "pr-7", Parent: "main", Kind: store.StreamKindOverlay,
 	}))

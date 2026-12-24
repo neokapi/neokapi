@@ -386,7 +386,6 @@ func (h *outageHarness) projectIn(name, workspaceID string) string {
 	}
 	require.NoError(t, h.cs.CreateProject(ctx, p))
 	require.NoError(t, EnsureDefaultCollection(ctx, h.cs, p.ID))
-	require.NoError(t, EnsureMainStream(ctx, h.cs, p.ID))
 	for _, item := range []struct{ name, word string }{{"a.json", "Alpha"}, {"b.json", "Bravo"}} {
 		require.NoError(t, h.cs.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: item.name, Format: "json", ItemType: "file"}))
 		blocks := make([]*model.Block, 0, 3)

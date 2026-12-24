@@ -117,6 +117,9 @@ func (s *PostgresStore) CreateProject(ctx context.Context, p *platstore.Project)
 	if err != nil {
 		return fmt.Errorf("insert project: %w", err)
 	}
+	if err := ensureMainStream(ctx, tx, p.ID, now); err != nil {
+		return err
+	}
 	if err := openProjectLogTx(ctx, tx, p.ID, p.ContextKey, now); err != nil {
 		return err
 	}

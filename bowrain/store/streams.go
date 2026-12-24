@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // ---------------------------------------------------------------------------
@@ -27,7 +29,6 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 	if platstore.ReservedStream(st.Name) || platstore.ReservedStream(st.Parent) {
 		return platstore.ErrReservedStream
 	}
-	// "main" can now be created explicitly (e.g. during project setup).
 	if st.Visibility == "" {
 		st.Visibility = platstore.StreamPublic
 	}
@@ -41,6 +42,20 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 			return fmt.Errorf("get parent cursor: %w", err)
 		}
 		st.BaseCursor = cursor
+	}
+	// The new stream starts from what its parent holds, content model included.
+	if parent := storeutil.DefaultStream(st.Parent); parent != st.Name {
+		from, err := s.GetStream(ctx, st.ProjectID, parent)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("get parent stream: %w", err)
+		}
+		if held := from.ContentModel(); held > st.ContentModel() {
+			st.Properties = maps.Clone(st.Properties)
+			if st.Properties == nil {
+				st.Properties = map[string]string{}
+			}
+			st.Properties[venue.ContentModelEpochProperty] = strconv.Itoa(held)
+		}
 	}
 
 	propsJSON, err := json.Marshal(st.Properties)
@@ -69,6 +84,40 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 		return fmt.Errorf("branch %q from %q: %w", st.Name, parentStream, err)
 	}
 
+	return nil
+}
+
+// ensureMainStream writes the row of a project's main stream. A project created
+// before CreateProject wrote it can lack one.
+func ensureMainStream(ctx context.Context, ex Execer, projectID string, now time.Time) error {
+	if _, err := ex.ExecContext(ctx,
+		`INSERT INTO streams (project_id, name, visibility, created_at) VALUES ($1, 'main', $2, $3)
+		 ON CONFLICT (project_id, name) DO NOTHING`,
+		projectID, string(platstore.StreamPublic), now); err != nil {
+		return fmt.Errorf("insert the main stream: %w", err)
+	}
+	return nil
+}
+
+// raiseContentModel raises the content model recorded for a stream to epoch.
+// It never lowers it.
+func raiseContentModel(ctx context.Context, ex Execer, projectID, stream string, epoch int) error {
+	if epoch <= 0 {
+		return nil
+	}
+	if stream == "main" {
+		if err := ensureMainStream(ctx, ex, projectID, time.Now().UTC()); err != nil {
+			return err
+		}
+	}
+	held := jsonObject("properties") + ` ->> '` + venue.ContentModelEpochProperty + `'`
+	if _, err := ex.ExecContext(ctx,
+		`UPDATE streams SET properties = (`+jsonObject("properties")+` || jsonb_build_object('`+venue.ContentModelEpochProperty+`', $3::text))::text
+		 WHERE project_id = $1 AND name = $2
+		   AND CASE WHEN `+held+` ~ '^[0-9]{1,9}$' THEN (`+held+`)::int ELSE 0 END < $4`,
+		projectID, stream, strconv.Itoa(epoch), epoch); err != nil {
+		return fmt.Errorf("record the content model of stream %q: %w", stream, err)
+	}
 	return nil
 }
 
@@ -342,14 +391,14 @@ func (s *PostgresStore) UpdateStream(ctx context.Context, st *platstore.Stream) 
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE streams SET parent=$1, base_cursor=$2, archived=$3, visibility=$4, description=$5, locked=$6, locked_by=$7, locked_at=$8,
 		   properties = (
-		     (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb) FROM jsonb_each(`+jsonObject("$9")+`) WHERE NOT starts_with(key, $12))
+		     (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb) FROM jsonb_each(`+jsonObject("$9")+`) WHERE NOT (starts_with(key, $12) OR key = $13))
 		     || (SELECT COALESCE(jsonb_object_agg(key, value), '{}'::jsonb)
-		         FROM jsonb_each(`+jsonObject("streams.properties")+`) WHERE starts_with(key, $12))
+		         FROM jsonb_each(`+jsonObject("streams.properties")+`) WHERE starts_with(key, $12) OR key = $13)
 		   )::text
 		 WHERE project_id=$10 AND name=$11`,
 		st.Parent, st.BaseCursor, st.Archived, string(st.Visibility),
 		st.Description, st.Locked, st.LockedBy, st.LockedAt, string(propsJSON), st.ProjectID, st.Name,
-		platstore.StreamPropertyOverlayPrefix)
+		platstore.StreamPropertyOverlayPrefix, venue.ContentModelEpochProperty)
 	if err != nil {
 		return fmt.Errorf("update stream: %w", err)
 	}
@@ -501,6 +550,9 @@ func (s *PostgresStore) MergeStream(ctx context.Context, projectID, streamName s
 	now := time.Now().UTC()
 	if err := branchStreamContent(ctx, tx, projectID, streamName, parentStream, false, now); err != nil {
 		return nil, fmt.Errorf("fast-forward %q onto %q: %w", parentStream, streamName, err)
+	}
+	if err := raiseContentModel(ctx, tx, projectID, parentStream, stream.ContentModel()); err != nil {
+		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM pushed_blocks p WHERE p.project_id=$1 AND p.stream=$2

@@ -258,8 +258,8 @@ type pushCommitHead struct {
 	// on `kapi push` is told at once, and again in the worker, which is
 	// where the write actually lands.
 	ExpectedRef ref.Ref `json:"expected_ref"`
-	// ContentModelEpoch is the generation this push wrote, recorded on the
-	// stream now that it has been accepted.
+	// ContentModelEpoch is the generation this push wrote. The worker records
+	// it on the stream with the content.
 	ContentModelEpoch int `json:"content_model_epoch"`
 	// WholeRecipe says the scope is the recipe's own rather than the paths
 	// of a scoped push.
@@ -456,18 +456,6 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		if err := s.JobQueue.Enqueue(c.Request().Context(), pushID); err != nil {
 			_ = s.JobStore.DeleteJob(c.Request().Context(), pushID)
 			return apiErr(c, http.StatusInternalServerError, "failed to enqueue push job")
-		}
-	}
-
-	// Raise the stream's model generation to the one this push carried, now
-	// that it is accepted. On commit rather than at init: a push that
-	// negotiated and then failed must not close a stream to producers whose
-	// content it never delivered. Best-effort: the next push records it.
-	if manifest.ContentModelEpoch > 0 {
-		if err := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache).RecordContentModelEpoch(
-			c.Request().Context(), manifest.ProjectID, manifest.Stream, manifest.ContentModelEpoch); err != nil {
-			slog.WarnContext(c.Request().Context(), "the content model of a push was not recorded",
-				"project_id", manifest.ProjectID, "stream", manifest.Stream, "error", err)
 		}
 	}
 

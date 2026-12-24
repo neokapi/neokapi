@@ -690,8 +690,8 @@ func (s *Server) createProjectAs(ctx context.Context, userID string, p *store.Pr
 
 // createProject creates p in its workspace with what every new project gets:
 // the creator as a review-capable member, so governed review has someone to
-// assign to, the default collection and the main stream. Those three are
-// best-effort and never block creation.
+// assign to, and the default collection. Those two are best-effort and never
+// block creation.
 func (s *Server) createProject(ctx context.Context, userID string, p *store.Project) error {
 	if err := s.Services.Project.CreateProject(ctx, p); err != nil {
 		return err
@@ -701,7 +701,6 @@ func (s *Server) createProject(ctx context.Context, userID string, p *store.Proj
 	}
 	if s.ContentStore != nil {
 		_ = EnsureDefaultCollection(ctx, s.ContentStore, p.ID)
-		_ = EnsureMainStream(ctx, s.ContentStore, p.ID)
 	}
 	props := analytics.Props(p.WorkspaceID, p.ID)
 	props["source_language"] = string(p.DefaultSourceLanguage)

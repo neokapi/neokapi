@@ -16,7 +16,6 @@ func TestStreamKind_RoundTrips(t *testing.T) {
 	ctx := t.Context()
 	p := createTestProject(t, s)
 
-	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "main"}))
 	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "feature/x", Parent: "main"}))
 	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
 		ProjectID: p.ID, Name: "pr-7", Parent: "main", Kind: platstore.StreamKindOverlay,
@@ -58,7 +57,6 @@ func TestStreamOrigin_RoundTrips(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
 	p := createTestProject(t, s)
-	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "main"}))
 
 	origin := venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "neokapi/demo#7"}
 	overlay := &platstore.Stream{ProjectID: p.ID, Name: "pr/7", Parent: "main", Kind: platstore.StreamKindOverlay}

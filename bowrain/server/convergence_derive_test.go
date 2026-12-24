@@ -44,7 +44,6 @@ func newDeriveHarness(t *testing.T, targets []model.LocaleID) (*Server, *sqlites
 	}
 	require.NoError(t, cs.CreateProject(ctx, p))
 	require.NoError(t, EnsureDefaultCollection(ctx, cs, p.ID))
-	require.NoError(t, EnsureMainStream(ctx, cs, p.ID))
 
 	runStore := bstore.NewConvergenceRunStore(cs.DB())
 	s := &Server{ContentStore: cs, ConvergenceRunStore: runStore}

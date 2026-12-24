@@ -116,6 +116,11 @@ type syncPushManifest struct {
 	// out.
 	WholeRecipe bool `json:"whole_recipe,omitempty"`
 
+	// ContentModelEpoch is the content model this push wrote
+	// (core/venue.ContentModelEpoch), recorded on the stream with its content.
+	// 0 when the producer states none.
+	ContentModelEpoch int `json:"content_model_epoch"`
+
 	// Terms is the terminology part (host/venue/client.TermsEdits), applied
 	// after the content inside the transition. TermsAuthor and
 	// TermsOnBehalfOf are who the commit handler attributed the edits to.
@@ -569,6 +574,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		record, merr := json.Marshal(applied)
 		if merr != nil {
 			return fmt.Errorf("record the push apply: %w", merr)
+		}
+		// With the content and never before it: a push that is not applied
+		// must not close a stream to producers whose content it never held.
+		if err := tx.RaiseContentModel(ctx, projectID, stream, manifest.ContentModelEpoch); err != nil {
+			return err
 		}
 		return tx.RecordPushApply(ctx, job.ID, record)
 	}
