@@ -2,126 +2,148 @@
 
 _Changes since [`bowrain-v1.4.0`](https://github.com/neokapi/neokapi/releases/tag/bowrain-v1.4.0)._
 
-Bowrain 1.5.0 is the server-side companion to kapi 1.5.0. It contains the kapi-bowrain plugin, Bowrain Desktop and the server. A project's context now travels with `kapi pull`, `kapi push` and `kapi up`, and governed term rules wait for review on the server. Every route judges the caller on the project it acts on, with project roles, deny rules, token scopes and an agent session's grant. The server publishes translations to a content delivery bundle that builds read without signing in, and pull request previews run in overlay streams. The recipe owns a project's target languages, and git connectors reach repositories over https only.
+Bowrain 1.5.0 shows your team its content and the decisions behind it, on the web and on the phone. You can see why a rule applies and what a change would affect before you make it. A pull request gets a report of the content it changes and a preview of its translations. Work that has to wait says what it waits for, and resumes on its own when it can.
 
-## Breaking changes
+If you host Bowrain yourself, read [Before you upgrade a server](#before-you-upgrade-a-server) first: the upgrade removes the terms and voice profiles that 1.4.0 stored.
 
-### Server settings take neutral names
+## What your team can do now
 
-The plugin and Bowrain Desktop read the server from a recipe's `server:` block and from `KAPI_SERVER_TOKEN`, `KAPI_SERVER_URL`, `KAPI_SERVER_PROJECT_URL` and `KAPI_SERVER_CONFIG_DIR`. The `bowrain:` recipe key and the `BOWRAIN_*` variables are refused with the new name in the message. Everyone signs in again, because the sign-in moved to `<config>/kapi-server/` and new keychain entries. See the kapi 1.5.0 notes for the full table. ([#4608](https://github.com/neokapi/neokapi/pull/4608))
+### See the content and why a rule applies
 
-- kapi 1.5.0 refuses a plugin older than 1.5.0-rc9 in a project with a `server:` block. Upgrade kapi and the plugin together. ([#4679](https://github.com/neokapi/neokapi/pull/4679))
-- `kapi pull --collection` needs the 1.5.0 plugin. kapi refuses the flag with an earlier plugin, which would pull every collection. ([#4866](https://github.com/neokapi/neokapi/pull/4866))
+**Context → Explorer** on the web and **Explore** on the phone show a map of your content by product, channel, collection or file. ([#4069](https://github.com/neokapi/neokapi/pull/4069), [#4070](https://github.com/neokapi/neokapi/pull/4070), [#4085](https://github.com/neokapi/neokapi/pull/4085), [#4087](https://github.com/neokapi/neokapi/pull/4087), [#4164](https://github.com/neokapi/neokapi/pull/4164), [#4165](https://github.com/neokapi/neokapi/pull/4165), [#4174](https://github.com/neokapi/neokapi/pull/4174), [#4182](https://github.com/neokapi/neokapi/pull/4182))
 
-### `kapi share` is retired
+- Open a text to see the voice and terms that apply to it, where each one was set, the texts like it and the decisions made about it.
+- Try a change, such as a new term rule or another voice, and see what it would affect before anyone makes it.
+- Draft a translation again from its decision. The new draft waits for review.
+- Pin a collection to keep it at hand for the whole team. **Pinned** on the web and on the phone shows its state and starts a review of it. ([#4093](https://github.com/neokapi/neokapi/pull/4093), [#4099](https://github.com/neokapi/neokapi/pull/4099), [#4187](https://github.com/neokapi/neokapi/pull/4187), [#4191](https://github.com/neokapi/neokapi/pull/4191), [#4226](https://github.com/neokapi/neokapi/pull/4226))
 
-`kapi init --server` connects a project, and the `server:` block alone decides where its context is kept. A recipe with a `context:` block no longer loads. `kapi pull`, `kapi push` and `kapi up` read and send the project's context, so a CI job no longer needs `kapi context sync` around `kapi up`. ([#4777](https://github.com/neokapi/neokapi/pull/4777), [#4687](https://github.com/neokapi/neokapi/pull/4687))
+### Decide on the phone
 
-<!--
-  Pending before GA: #4618 stage 3 renames the wire values `converged`,
-  `convergence.run.*`, `server.converge` and the `venue` fields. Add them
-  here when that pull request merges, or leave the vocabulary for 1.6.0.
--->
+Review on the phone has two parts. **Context changes** holds the suggestions about words and rules: each card shows what changes, where it applies and its impact, and you keep, edit or drop it. **Content** holds the translations. ([#4188](https://github.com/neokapi/neokapi/pull/4188))
 
-### The recipe owns target languages
+### See what an agent wrote for a member
 
-A push sets the project's target languages from the recipe's `target_languages`, beside `converge`, `frozen_languages` and the term rules. A recipe that declares none leaves the server's list as it is. Turning a language on or off in the web app records a change to the recipe and applies it at once, and the next pull writes it into `kapi.yaml`. The last target language cannot be turned off. The project settings route (`PUT /:ws/:id` with `target_languages`) still writes the list, and the next push from the recipe replaces it. ([#4868](https://github.com/neokapi/neokapi/pull/4868), [#4794](https://github.com/neokapi/neokapi/pull/4794))
+Work an agent did for you is shown as yours, with the agent as co-author. A filter in review shows only co-authored work or only your own, and **Approve all passing** approves only what the filter shows. ([#4277](https://github.com/neokapi/neokapi/pull/4277), [#4282](https://github.com/neokapi/neokapi/pull/4282), [#4285](https://github.com/neokapi/neokapi/pull/4285), [#4286](https://github.com/neokapi/neokapi/pull/4286), [#4287](https://github.com/neokapi/neokapi/pull/4287), [#4300](https://github.com/neokapi/neokapi/pull/4300))
 
-A push from CI that changes the recipe needs the full git history (`fetch-depth: 0`). From a one-commit checkout, the push reports that `kapi.yaml` does not hold the server's governance and sends nothing.
+The member who directed an agent can approve its work. In a team that separates writing from approving, that approval is recorded as a self-review, and a colleague's approval is still needed. ([#4268](https://github.com/neokapi/neokapi/pull/4268), [#4799](https://github.com/neokapi/neokapi/pull/4799))
 
-### Git connectors use https only
+### See a pull request's effect on content
 
-The git connector, which forge delivery and the context scan use, reaches repositories over https on public addresses. ([#4837](https://github.com/neokapi/neokapi/pull/4837))
+With the GitHub App connected, a pull request gets a check that counts the content it changes in each collection, and how much of it each language already holds in content memory. You can also have the report posted as a comment. ([#4344](https://github.com/neokapi/neokapi/pull/4344))
 
-- A saved connector with an ssh, `git://` or scp-like (`git@host:path`) repository URL fails when it is built. The message says that the git connector reaches repositories over https only. Change its URL to the https form.
-- A repository URL that names or resolves to a loopback, private or link-local address is refused before git runs. A redirect is refused.
-- A forge URL with a port other than the scheme's default reaches the forge's API on that port. A GitHub App connector refuses a URL with a port. ([#4830](https://github.com/neokapi/neokapi/pull/4830))
+- `kapi push --preview` in the pull request's CI job gives it a preview of its own. Translations the content memory already holds are filled in. AI drafting starts when a project manager adds the label `bowrain:draft`. ([#4494](https://github.com/neokapi/neokapi/pull/4494), [#4522](https://github.com/neokapi/neokapi/pull/4522), [#4524](https://github.com/neokapi/neokapi/pull/4524), [#4601](https://github.com/neokapi/neokapi/pull/4601))
+- Reviews of recycled translations made in the preview carry over when the pull request merges into the tracked branch. The preview closes with the pull request, or after 14 days without activity. ([#4523](https://github.com/neokapi/neokapi/pull/4523), [#4527](https://github.com/neokapi/neokapi/pull/4527))
+- An owner of the GitHub account or organization connects the App by signing in with GitHub. ([#4327](https://github.com/neokapi/neokapi/pull/4327))
 
-### Runs apply more checks
+### Know what a project waits for
 
-- The checks in a run fail a translation that breaks a recipe term rule, unless the rule is marked `advisory: true`. A run that converged before can park on `checks_failing`. The review deck classifies each translation with the checks bound at its item's collection, so its counts match the run's. Each deck classifies its translations once more after the upgrade. ([#4863](https://github.com/neokapi/neokapi/pull/4863))
-- A target that drops or changes a code span fails `placeholder.protected-text`. A target drafted by a model or a machine translation provider is drafted again. A person's translation is reported. ([#4786](https://github.com/neokapi/neokapi/pull/4786))
+The **Runs** page shows one state for each stream: working, held, needs a person, behind or up to date. ([#4497](https://github.com/neokapi/neokapi/pull/4497))
 
-### Governed term rules wait for review
+- Work is held when credits run out, a usage limit is reached or the AI service is down. It resumes when the cause is gone, and translations the content memory holds are filled in meanwhile. ([#4345](https://github.com/neokapi/neokapi/pull/4345), [#4431](https://github.com/neokapi/neokapi/pull/4431), [#4950](https://github.com/neokapi/neokapi/pull/4950), [#4963](https://github.com/neokapi/neokapi/pull/4963))
+- **Recheck** runs the checks again and redrafts the model's translations that fail. **Try again** starts over the files that were left for a person. ([#4551](https://github.com/neokapi/neokapi/pull/4551), [#4534](https://github.com/neokapi/neokapi/pull/4534))
+- A draft that fails a check is drafted once more with the finding in the prompt. If it fails again, it waits for review. ([#4909](https://github.com/neokapi/neokapi/pull/4909))
+- When a release improves how translations are drafted, the page asks whether to translate older drafts again or keep them. ([#4546](https://github.com/neokapi/neokapi/pull/4546), [#4557](https://github.com/neokapi/neokapi/pull/4557))
+- Large projects are drafted by several jobs at once, and workspaces share the capacity. ([#4521](https://github.com/neokapi/neokapi/pull/4521), [#4536](https://github.com/neokapi/neokapi/pull/4536))
 
-- A preferred, forbidden or competitor term that a push writes waits for another member's review, also when the pusher manages terms. The owner of a workspace with no other member approves their own, recorded as a self-review. Rules in effect before the upgrade stay in effect. ([#4750](https://github.com/neokapi/neokapi/pull/4750), [#4642](https://github.com/neokapi/neokapi/pull/4642))
-- One change-set per author and project holds what waits. A merge checks its status, an approval and separation of duties before it writes, then applies everything or nothing. A change that moved since the approval answers 409. ([#4750](https://github.com/neokapi/neokapi/pull/4750))
-- Keeping a suggestion that changes a governed rule needs the review permission as well as the permission to manage terms. Only the author, the member a tool acted for, or a reviewer may abandon a change-set that holds waiting changes. ([#4750](https://github.com/neokapi/neokapi/pull/4750))
-- A term status change names the status it starts from, and a stale one answers 409. Removing a preferred or forbidden term goes through review. ([#4645](https://github.com/neokapi/neokapi/pull/4645), [#4666](https://github.com/neokapi/neokapi/pull/4666))
-- When corrections of a voice profile reach the threshold, the word rule they suggest is proposed for review instead of taking effect. The correction response field `auto_promoted` is replaced by `proposed`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
-- An older mobile app that approves a waiting change gets 428 with the instruction to update the app.
+### Publish translations to your builds
 
-### Ownership and roles
+A project can publish its approved translations to a delivery address, and a build reads them with `kapi pull --bundle` without calling the server. `kapi stream tag` marks a release, and `kapi pull --at <tag>` reads the translations as they stood then. ([#4558](https://github.com/neokapi/neokapi/pull/4558), [#4597](https://github.com/neokapi/neokapi/pull/4597), [#4421](https://github.com/neokapi/neokapi/pull/4421))
 
-- Only an owner makes or changes an owner, on every path that sets a workspace role. An admin gets 403 `owner_only`. A change that would leave a workspace with no owner answers 409 `last_owner`. ([#4766](https://github.com/neokapi/neokapi/pull/4766))
-- A role template or role override grants only permissions its author holds. A deny rule names a project of its own workspace. ([#4758](https://github.com/neokapi/neokapi/pull/4758))
-- An API token mints only scopes it carries itself, and an agent session mints only scopes within its grant. ([#4760](https://github.com/neokapi/neokapi/pull/4760))
+A frozen language is still published and pulled, and no longer drafted. ([#4794](https://github.com/neokapi/neokapi/pull/4794))
+
+### Change terms with review
+
+**Context → Changes** lists the changes to terms that wait for review. Open one and select **Show affected text** to see the text it would touch before you decide. A term marked in review or edited under Concepts goes there with **Send for review**. ([#5007](https://github.com/neokapi/neokapi/pull/5007))
+
+## What breaks, and what to do
+
+### Before you upgrade a server
+
+**1.5.0 removes the terms and the voice profiles that 1.4.0 stored on the server.** Bowrain now keeps a record of every change to them, and removes an entry that has none. 1.4.0 kept no such record, so expect to lose them all at the first start. Content, translations and content memory stay. ([#4126](https://github.com/neokapi/neokapi/pull/4126), [#4201](https://github.com/neokapi/neokapi/pull/4201))
+
+1. Back up the database. 1.4.0 doesn't start on a database that 1.5.0 has opened, so the backup is the only way back.
+2. Save the terms of each workspace while 1.4.0 runs: `GET /api/v1/<workspace>/concepts/export/json`. The file holds the concepts and their terms, and not the relations between concepts.
+3. Note which collections and projects each voice profile is bound to.
+4. Upgrade the server and the worker together.
+5. Remove the `revisions` field from the saved file and import it: `POST /api/v1/<workspace>/concepts/import/json`, with the file's text in `json_content`. With `revisions` left in, the import reports every concept as deleted and adds none. The workspace needs at least one project.
+6. Push from a checkout that holds the voice profile, or enter the profile again under **Context**, and bind it again. A profile's id is now made from its name. ([#4104](https://github.com/neokapi/neokapi/pull/4104))
+
+The server stops at start when it can't open or update its database. 1.4.0 logged a warning and started without it. ([#4563](https://github.com/neokapi/neokapi/pull/4563))
+
+### Upgrade kapi and the plugin together
+
+The recipe key `bowrain:` is now `server:`, the `BOWRAIN_*` variables are now `KAPI_*`, and everyone signs in again. The [kapi 1.5.0 notes](https://github.com/neokapi/neokapi/releases/tag/v1.5.0) have the full table and the changes to pull, push and target languages. kapi 1.5.0 refuses the 1.4.0 plugin in a connected project. ([#4608](https://github.com/neokapi/neokapi/pull/4608), [#4679](https://github.com/neokapi/neokapi/pull/4679))
+
+### Preferred and forbidden terms wait for review
+
+A pushed term rule that prefers, forbids or marks a competitor's name takes effect after another member approves it, also when the author manages terms. The owner of a workspace with no other member approves their own. ([#4750](https://github.com/neokapi/neokapi/pull/4750), [#4642](https://github.com/neokapi/neokapi/pull/4642), [#4666](https://github.com/neokapi/neokapi/pull/4666))
+
+A word that people correct often enough becomes a suggestion for review and no longer a rule at once. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
+
+### Features that are gone
+
+- **@bravo.** The chat assistant, its API under `/api/v1/<workspace>/bravo`, its `BOWRAIN_AGENT_*` variables and the MCP tool `execute_script` are removed. Your own agent can work through the MCP server. ([#4991](https://github.com/neokapi/neokapi/pull/4991))
+- **Experiments.** The what-if and pilot screens are removed, and their API routes stay. A pilot that is running ends when its change is merged or abandoned. ([#5007](https://github.com/neokapi/neokapi/pull/5007))
+- **Locale demand** is removed. A stored PostHog configuration stays until you delete it with `DELETE /api/v1/<workspace>/<project>/collections/main/<collection>`. ([#5010](https://github.com/neokapi/neokapi/pull/5010))
+- **The Pulse status app** and `BOWRAIN_PULSE_ENABLED` are removed. ([#4926](https://github.com/neokapi/neokapi/pull/4926), [#4944](https://github.com/neokapi/neokapi/pull/4944))
+- **Offline editing in Bowrain Desktop.** The desktop app now shows the same workspace as the browser and needs a connection. Before you upgrade, go online and let 1.4.0 send its offline edits, because 1.5.0 doesn't read them. ([#4353](https://github.com/neokapi/neokapi/pull/4353), [#4369](https://github.com/neokapi/neokapi/pull/4369))
+- **The `auto_translate_new_locale` automation.** An added language is drafted without it. ([#4543](https://github.com/neokapi/neokapi/pull/4543))
+
+### Git connectors use https
+
+A connector with an `ssh`, `git://` or `git@host:path` address fails. Change it to the `https` form. An address on a private or local network is refused. ([#4837](https://github.com/neokapi/neokapi/pull/4837))
+
+### More translations fail a check
+
+A run fails a translation that breaks a term rule of the recipe, unless the rule is marked `advisory: true`, and one that drops or changes a code span. A project that was up to date can have failing translations after the upgrade. ([#4863](https://github.com/neokapi/neokapi/pull/4863), [#4786](https://github.com/neokapi/neokapi/pull/4786))
+
+### Roles and tokens
+
+- Only an owner can make or change an owner, and a workspace always keeps one. ([#4766](https://github.com/neokapi/neokapi/pull/4766))
+- An API token works only in the workspace it was created in. Create one for each workspace. ([#4797](https://github.com/neokapi/neokapi/pull/4797))
+- A role or token can't grant more than its author holds. ([#4758](https://github.com/neokapi/neokapi/pull/4758), [#4760](https://github.com/neokapi/neokapi/pull/4760))
+- A token limited to a project reaches that project only. ([#4779](https://github.com/neokapi/neokapi/pull/4779))
 
 ### API clients
 
-- gRPC calls apply the permissions of the matching REST routes. `CreateProject` requires the new `workspace_id` field when the server authenticates callers, and no longer accepts `properties`. A member without the permission receives `PERMISSION_DENIED`; a caller outside the workspace receives `NOT_FOUND`. ([#4698](https://github.com/neokapi/neokapi/pull/4698))
-- Asset and variant uploads need a client that sends the content's SHA-256. On a server whose blob store signs uploads, an upload request without it answers 426 with an instruction to upgrade kapi and the bowrain plugin. Registering an asset needs its blob to be stored, and answers 409 otherwise. ([#4753](https://github.com/neokapi/neokapi/pull/4753), [#4764](https://github.com/neokapi/neokapi/pull/4764))
-- A push granted before the upgrade and committed after it answers "chunk not found". Push again. ([#4767](https://github.com/neokapi/neokapi/pull/4767))
-- An API token works only in the workspace it was created in. In another workspace, the workspace and its projects answer 404. Create one token per workspace. ([#4797](https://github.com/neokapi/neokapi/pull/4797))
-- A token scope that names a project (`project:<id>:<action>`) grants on that project only. A project none of a token's scopes reach answers 404 and is left out of the project list. ([#4779](https://github.com/neokapi/neokapi/pull/4779))
-- Restoring a project to a point in time moved to `POST /:id/restore-to-point`. `POST /:id/restore` unarchives a project. ([#4800](https://github.com/neokapi/neokapi/pull/4800))
-- Saving or testing a provider configuration answers 400 for an empty or unknown `provider_type`, and for `demo` and `claude-code`. An unknown provider no longer falls back to a canned provider: an AI request or a job that names one fails with the reason. ([#4801](https://github.com/neokapi/neokapi/pull/4801), [#4802](https://github.com/neokapi/neokapi/pull/4802))
-- A missing resource answers 404 with a generic message, and a store failure answers 500 with no database text in the body. A missing stream or tag answers 404, and a connector transfer without a project answers 400. ([#4796](https://github.com/neokapi/neokapi/pull/4796), [#4791](https://github.com/neokapi/neokapi/pull/4791))
-- A project membership or group binding whose stored language or coordinate scope does not parse answers 403 `permissions_scope_unreadable` until an admin repairs it. ([#4778](https://github.com/neokapi/neokapi/pull/4778))
-- A flow run and every other tool job store their drafts at `translated` at most and keep approved translations. `run_flow` reports `approved_kept`. A redraft of an approved translation needs the review permission for its language. ([#4775](https://github.com/neokapi/neokapi/pull/4775))
-- The `auto_translate_new_locale` automation action is retired. An added target language is drafted by the update loop. ([#4543](https://github.com/neokapi/neokapi/pull/4543))
+- `PUT /api/v1/<workspace>/<project>` records a change of target languages as a change to the recipe, which the next pull writes to `kapi.yaml`. It answers 409 for properties the recipe owns, and 403 `tool_token_refused` for an agent session's token. ([#4929](https://github.com/neokapi/neokapi/pull/4929))
+- Restoring a project to a point in time is now `POST /api/v1/<workspace>/<project>/restore-to-point`. `restore` unarchives a project. ([#4800](https://github.com/neokapi/neokapi/pull/4800))
+- gRPC `CreateProject` needs `workspace_id` and no longer takes `properties`. gRPC calls apply the permissions of the REST routes. ([#4698](https://github.com/neokapi/neokapi/pull/4698))
+- The MCP voice tools, prompts and resources need the workspace. A term or voice change in a workspace with no project answers 409. ([#4104](https://github.com/neokapi/neokapi/pull/4104), [#4209](https://github.com/neokapi/neokapi/pull/4209))
+- Creating or removing a rule from corrections (`promote-rule`, `demote-rule`) needs permission to manage both terms and voice. ([#4126](https://github.com/neokapi/neokapi/pull/4126))
+- A provider configuration needs its API key again when its type or address changes, and answers 400 for an unknown type. ([#4955](https://github.com/neokapi/neokapi/pull/4955), [#4801](https://github.com/neokapi/neokapi/pull/4801))
+- Asset uploads need the content's SHA-256. An older kapi or plugin gets 426 with the request to upgrade. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
+- The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
+- A route that returns the text of content needs the permission to view content. ([#4792](https://github.com/neokapi/neokapi/pull/4792))
 
-## Permissions
+## Other changes
 
-Each route below judges the caller on the project or workspace it acts on. A record of another project or workspace answers 404, as an id that does not exist does. A permissions read that fails grants nothing and answers 503.
+**Permissions**
 
-- Workspace routes (members, invitations, roles, groups, deny rules, role overrides, separation of duties, tokens) check the caller's resolved workspace permissions. A member sees the governance rows they may read. ([#4760](https://github.com/neokapi/neokapi/pull/4760), [#4762](https://github.com/neokapi/neokapi/pull/4762), [#4733](https://github.com/neokapi/neokapi/pull/4733))
-- Concepts limited to projects, content-memory entries and content walks (blast radius, concept projects) include only projects the caller may view. A concept write is judged on every project the concept applies in. ([#4759](https://github.com/neokapi/neokapi/pull/4759), [#4757](https://github.com/neokapi/neokapi/pull/4757), [#4739](https://github.com/neokapi/neokapi/pull/4739), [#4742](https://github.com/neokapi/neokapi/pull/4742), [#4769](https://github.com/neokapi/neokapi/pull/4769))
-- Review-queue items, automation rules, runs and tasks, asset variants, recipe changes and push status are read and written only within their own project. ([#4732](https://github.com/neokapi/neokapi/pull/4732), [#4737](https://github.com/neokapi/neokapi/pull/4737), [#4738](https://github.com/neokapi/neokapi/pull/4738), [#4747](https://github.com/neokapi/neokapi/pull/4747), [#4680](https://github.com/neokapi/neokapi/pull/4680))
-- A translation job needs the translate permission on its project in its language. Starting or stopping a pilot needs `manage_terms` on the pilot's project. Evaluating a voice rule needs view permission on the project, and a voice correction names a profile of the workspace. ([#4730](https://github.com/neokapi/neokapi/pull/4730), [#4743](https://github.com/neokapi/neokapi/pull/4743), [#4746](https://github.com/neokapi/neokapi/pull/4746), [#4749](https://github.com/neokapi/neokapi/pull/4749))
-- Every REST route that returns a block's text, its translations or a diff of them needs `view_content`. ([#4792](https://github.com/neokapi/neokapi/pull/4792))
-- MCP tools, resources and prompts ask for the permissions of the matching REST routes, and a tool's writes in `run_flow` are held to the caller's permissions (`blocks_left_out`). ([#4785](https://github.com/neokapi/neokapi/pull/4785))
-- A request for a source review reaches only members who hold `edit_source` and `view_content` on the project after deny rules. ([#4782](https://github.com/neokapi/neokapi/pull/4782))
-- Every use of a connector needs `manage_connectors` on the project it is bound to and on the project the request names. ([#4703](https://github.com/neokapi/neokapi/pull/4703), [#4701](https://github.com/neokapi/neokapi/pull/4701))
-- A project's event stream opens only for a project the caller can view, and each event reaches only clients of its own workspace. ([#4735](https://github.com/neokapi/neokapi/pull/4735), [#4741](https://github.com/neokapi/neokapi/pull/4741))
-- A Bravo conversation, its messages and its tool calls are reached only by the member who started it, in its workspace. ([#4744](https://github.com/neokapi/neokapi/pull/4744))
-- An anonymous project is created before its claim token, and a failed request leaves neither behind. ([#4763](https://github.com/neokapi/neokapi/pull/4763))
+- Each route, MCP tool and event stream checks what the caller may do in the project it acts on. A record of another project answers 404, as a record that doesn't exist does. ([#4760](https://github.com/neokapi/neokapi/pull/4760), [#4759](https://github.com/neokapi/neokapi/pull/4759), [#4732](https://github.com/neokapi/neokapi/pull/4732), [#4785](https://github.com/neokapi/neokapi/pull/4785), [#4735](https://github.com/neokapi/neokapi/pull/4735), [#4703](https://github.com/neokapi/neokapi/pull/4703))
+- A flow and every tool job keep approved translations. Drafting an approved translation again needs permission to review its language. ([#4775](https://github.com/neokapi/neokapi/pull/4775))
+- Under a policy that blocks approving your own work, you can't approve your wording after a push copies it to another file. ([#4772](https://github.com/neokapi/neokapi/pull/4772))
+- API tokens can call the MCP server. ([#4193](https://github.com/neokapi/neokapi/pull/4193))
 
-## Pushes and review
+**Pushes and runs**
 
-- The review check on a push compares an approval with the wording, file, variant and source the server holds. Each tone and channel variant is reviewed on its own. ([#4685](https://github.com/neokapi/neokapi/pull/4685), [#4686](https://github.com/neokapi/neokapi/pull/4686))
-- A verdict recorded after a checkout last read stands against its push. A file that moves keeps its approvals and the record of who wrote its translations. ([#4740](https://github.com/neokapi/neokapi/pull/4740), [#4697](https://github.com/neokapi/neokapi/pull/4697))
-- A push that read no file under a pattern removes nothing under it. An item whose source file is gone is retired with its translations kept. ([#4670](https://github.com/neokapi/neokapi/pull/4670), [#4684](https://github.com/neokapi/neokapi/pull/4684))
-- Bilingual files uploaded in the editor and content a connector fetches follow the review rules of a push: a status in the file is never a verdict. ([#4774](https://github.com/neokapi/neokapi/pull/4774))
-- Under a policy that blocks approving your own work, the writer of a translation cannot approve the same wording after a push copies it into another file. ([#4772](https://github.com/neokapi/neokapi/pull/4772))
-- An approval of a translation that an agent, a model or a tool wrote for a member is recorded as a self-review. Under a warn or block policy, a peer's approval is still needed. ([#4799](https://github.com/neokapi/neokapi/pull/4799))
-- Each author holds one open proposal of pushed terms per project. ([#4700](https://github.com/neokapi/neokapi/pull/4700))
-- A refused push carries a stable `code` (`content_model_newer`, `source_language_mismatch`, `preview_target`). A throttled push or client gets a `message`, a `reference` and `retry_after_seconds`, and a throttled push gets `Retry-After`. ([#4807](https://github.com/neokapi/neokapi/pull/4807), [#4806](https://github.com/neokapi/neokapi/pull/4806))
-- A pushed block is matched to its stored row by its key, on the push's transaction, so an edit made on the server during a push is seen. A push takes its stream's lock first, and a review or a save waits for a push for a bounded time. ([#4770](https://github.com/neokapi/neokapi/pull/4770), [#4729](https://github.com/neokapi/neokapi/pull/4729), [#4731](https://github.com/neokapi/neokapi/pull/4731))
+- A push that is refused says why with a stable code. One that is slowed down says when to try again. ([#4807](https://github.com/neokapi/neokapi/pull/4807), [#4806](https://github.com/neokapi/neokapi/pull/4806))
+- A status written in a bilingual file is not taken as an approval. ([#4774](https://github.com/neokapi/neokapi/pull/4774))
+- An approval counts for the wording, file and variant it was made on. ([#4685](https://github.com/neokapi/neokapi/pull/4685), [#4686](https://github.com/neokapi/neokapi/pull/4686))
+- A canceled run stops, and the next one takes up what it left. ([#4862](https://github.com/neokapi/neokapi/pull/4862))
+- A run reports what it drafted with AI, what it recycled and what was there already. ([#4813](https://github.com/neokapi/neokapi/pull/4813))
+- A pause that an AI provider asks for holds back that provider's key only. ([#4811](https://github.com/neokapi/neokapi/pull/4811))
 
-## Runs
+**Bowrain Desktop and the phone**
 
-- A push to a project that converges manually records the items it changed, and the next run derives those items alone. ([#4860](https://github.com/neokapi/neokapi/pull/4860))
-- A run drafts a model's translation that fails the checks once more, with the failing check and its finding, once per source revision. A redraft that fails again waits for review on its own, and the run parks on `checks_failing`. A translation a person, an agent or the content memory wrote is not redrafted. ([#4909](https://github.com/neokapi/neokapi/pull/4909))
-- A canceled run stops and leaves the work it read owed, so the next run derives the same items. ([#4862](https://github.com/neokapi/neokapi/pull/4862))
-- A run that parks after its drafts changed a target delivers the stream. The delivery bar keeps failing translations out of the bundle. ([#4814](https://github.com/neokapi/neokapi/pull/4814))
-- A run reports the blocks it drafted with AI, the blocks it recycled and the targets the store already held, apart. ([#4813](https://github.com/neokapi/neokapi/pull/4813))
-- A block with no text to translate is owed no draft. A block of inline codes alone keeps its source as its translation. ([#4812](https://github.com/neokapi/neokapi/pull/4812), [#4845](https://github.com/neokapi/neokapi/pull/4845))
-- The translation worker checks the workspace's credits before each chunk on the platform's AI account. On an empty balance it keeps what it drafted and holds the rest until credits are added. When one job of a push is refused by the AI service or its quota, the other jobs recycle their content-memory matches before they stop. ([#4804](https://github.com/neokapi/neokapi/pull/4804), [#4844](https://github.com/neokapi/neokapi/pull/4844))
-- A provider's `Retry-After` pauses the provider key for that time. A queued job whose message went missing runs within seconds. ([#4811](https://github.com/neokapi/neokapi/pull/4811), [#4838](https://github.com/neokapi/neokapi/pull/4838))
-- AI translation gives back every byte a reader marks as kept as written, in batched and single requests. ([#4781](https://github.com/neokapi/neokapi/pull/4781))
-- A panic in the worker or in the server's background work is logged with its stack and ends only that round. ([#4696](https://github.com/neokapi/neokapi/pull/4696), [#4793](https://github.com/neokapi/neokapi/pull/4793))
-- A function timeout names the CPU time the invocation got beside its wall-clock time. The function runner accepts the previous token while its token rotates (`BOWRAIN_FUNCTIONS_RUNNER_TOKEN_PREVIOUS`). ([#4858](https://github.com/neokapi/neokapi/pull/4858), [#4798](https://github.com/neokapi/neokapi/pull/4798))
-- The runs page labels every run trigger and shows a preview held because drafting is off. The mobile feed names a run that waits for a person or for the AI service. ([#4873](https://github.com/neokapi/neokapi/pull/4873), [#4835](https://github.com/neokapi/neokapi/pull/4835), [#4818](https://github.com/neokapi/neokapi/pull/4818))
+- Choose the server when you sign in, or set it for your organization with the managed preference `ServerURL` of `io.github.neokapi.bowrain`. `KAPI_SERVER_URL` replaces `BOWRAIN_SERVER_URL`. ([#4365](https://github.com/neokapi/neokapi/pull/4365), [#4367](https://github.com/neokapi/neokapi/pull/4367), [#4369](https://github.com/neokapi/neokapi/pull/4369))
 
-## Delivery and previews
+**Hosting**
 
-- A frozen language (`defaults.frozen_languages`) is published from the translations the server holds, under its delivery bar, and its manifest entry carries `"frozen": true`. ([#4794](https://github.com/neokapi/neokapi/pull/4794))
-
-- The server publishes approved translations to a content delivery bundle on the CDN, also from a private workspace, and builds read it with `kapi pull --bundle`. A manual run that translates the whole stream requests a publication. ([#4558](https://github.com/neokapi/neokapi/pull/4558), [#4597](https://github.com/neokapi/neokapi/pull/4597), [#4708](https://github.com/neokapi/neokapi/pull/4708))
-- Pull request previews push into overlay streams that store only what they change. An overlay shows its state as a check on the pull request, closes with the pull request or after 14 days idle, and drafts with AI once the pull request opts in. ([#4494](https://github.com/neokapi/neokapi/pull/4494), [#4522](https://github.com/neokapi/neokapi/pull/4522), [#4523](https://github.com/neokapi/neokapi/pull/4523), [#4524](https://github.com/neokapi/neokapi/pull/4524), [#4525](https://github.com/neokapi/neokapi/pull/4525))
-- AI translations record the prompt contract they were made with. Reuse is keyed on it, a newer contract asks before translating again, and `--redraft` is honoured on the server. ([#4541](https://github.com/neokapi/neokapi/pull/4541), [#4546](https://github.com/neokapi/neokapi/pull/4546), [#4555](https://github.com/neokapi/neokapi/pull/4555), [#4599](https://github.com/neokapi/neokapi/pull/4599))
-- Work is held on credits, quota and an AI outage, and released in one step. Free simulated providers are not metered against the AI quota, and Ollama is. ([#4431](https://github.com/neokapi/neokapi/pull/4431), [#4712](https://github.com/neokapi/neokapi/pull/4712), [#4609](https://github.com/neokapi/neokapi/pull/4609), [#4621](https://github.com/neokapi/neokapi/pull/4621))
+- The GitHub App needs `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`. Without them nobody can connect it. ([#4327](https://github.com/neokapi/neokapi/pull/4327))
+- New settings for the worker: `BOWRAIN_TRANSLATION_CONCURRENCY` (16 by default) and `BOWRAIN_WORKSPACE_SHARE` (0.5). ([#4521](https://github.com/neokapi/neokapi/pull/4521), [#4536](https://github.com/neokapi/neokapi/pull/4536))
+- A canceled request stops its query in PostgreSQL. ([#4552](https://github.com/neokapi/neokapi/pull/4552))
+- A panic in background work is logged and ends only that round. A run that panics three times in a row stops and says so. ([#4696](https://github.com/neokapi/neokapi/pull/4696), [#4793](https://github.com/neokapi/neokapi/pull/4793), [#4941](https://github.com/neokapi/neokapi/pull/4941))
 
 ## Installation
 
