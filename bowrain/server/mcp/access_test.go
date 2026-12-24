@@ -81,7 +81,7 @@ func TestConnectorTools_RefuseAProjectOfAnotherWorkspace(t *testing.T) {
 	f.ms.membership = &fakeMembership{members: map[string]bool{
 		tenantOwn + "/" + tenantUser: true, tenantOther + "/" + tenantUser: true,
 	}}
-	_, _, err := f.ms.handleConnectorPush(t.Context(), callAs(tenantUser), connectorPushInput{
+	_, _, err := f.ms.handleConnectorPull(t.Context(), callAs(tenantUser), connectorPullInput{
 		WorkspaceID: tenantOwn, ProjectID: f.other, ConnectorID: "c1",
 	})
 	require.ErrorIs(t, err, ErrProjectNotFound)

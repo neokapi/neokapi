@@ -197,7 +197,7 @@ func refuseBusyDecisions(res *change.Result) {
 }
 
 // landed does what a change set that landed asks of the rest of the server.
-// It reports whether an approval emptied the project's review queue and handed
+// It reports whether a decision emptied the project's review queue and handed
 // off to a completing run. The proposed source approvals the change set's
 // source writes lapsed, collected on ctx, go to the audit trail.
 func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
@@ -208,7 +208,7 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 	sc.mu.Lock()
 	written := maps.Clone(sc.written)
 	sc.mu.Unlock()
-	decided := len(sc.decide.approved) > 0 || slices.ContainsFunc(res.Ops, func(r change.OpResult) bool {
+	decided := len(sc.decide.reviewed) > 0 || slices.ContainsFunc(res.Ops, func(r change.OpResult) bool {
 		return r.Op == change.KindDecide && r.Status == change.OpApplied
 	})
 	if len(written) == 0 && !decided {
@@ -223,11 +223,11 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 			}
 		}
 	}
-	if len(sc.decide.approved) == 0 || sc.holdLoop {
+	if len(sc.decide.reviewed) == 0 || sc.holdLoop {
 		return false
 	}
-	locales := make([]model.LocaleID, 0, len(sc.decide.approved))
-	for l := range sc.decide.approved {
+	locales := make([]model.LocaleID, 0, len(sc.decide.reviewed))
+	for l := range sc.decide.reviewed {
 		locales = append(locales, l)
 	}
 	slices.Sort(locales)

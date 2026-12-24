@@ -19,6 +19,11 @@ overview: |
   paragraph/character style or highlight colour. This mirrors Okapi's
   OpenXML filter, including its default of accepting tracked changes
   before extraction.
+
+  An edit of the text in a Word file keeps the formatting of every
+  character it leaves in place. A translated paragraph keeps bold and italic
+  text, links and icons, and can lose a color, a highlight or a font size
+  that only some of its words have.
 parameters:
   # ── Word options ──────────────────────────────────────────────────
   translate_doc_properties:

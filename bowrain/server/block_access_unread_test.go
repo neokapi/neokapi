@@ -20,10 +20,18 @@ import (
 )
 
 // unreadStore is a content store whose reads fail while an error is set: of a
-// block's access state, and of the rows of an item.
+// block's access state, of the rows of an item, and of the last decision on a
+// translation.
 type unreadStore struct {
 	*bstore.PostgresStore
-	access, rows error
+	access, rows, decisions error
+}
+
+func (s *unreadStore) GetUnitDecision(ctx context.Context, projectID, stream, item, unit, variant string) (*venue.UnitDecision, error) {
+	if s.decisions != nil {
+		return nil, s.decisions
+	}
+	return s.PostgresStore.GetUnitDecision(ctx, projectID, stream, item, unit, variant)
 }
 
 func (s *unreadStore) GetBlockAccess(ctx context.Context, projectID, stream, blockID string) (string, string, error) {

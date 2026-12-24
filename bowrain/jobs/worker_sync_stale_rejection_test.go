@@ -16,10 +16,11 @@ import (
 // is about text nobody is looking at any more.
 
 // decisionPush sends one decision record for the unit and no content, as a push
-// does when only the committed record changed.
+// does when only the committed record changed. Of the actors, u-reviewer may
+// review the language.
 func (r *rejectionRedraft) decisionPush(jobID, actor, recorded, reviewState string, rung model.TargetStatus, updated time.Duration, note string) {
 	r.t.Helper()
-	r.deps.ReviewAuthority = pushAuthority{review: map[string]bool{}}
+	r.deps.ReviewAuthority = pushAuthority{review: map[string]bool{redraftLocale: actor == "u-reviewer"}}
 	at := time.Now().UTC().Add(updated).Format(time.RFC3339)
 	record := venue.UnitDecision{
 		ItemName: r.item, Unit: redraftUnit, Variant: redraftLocale,
@@ -100,7 +101,7 @@ func TestPushedRejectionOfAnOlderTranslation(t *testing.T) {
 		require.Equal(t, 1, r.draft("job-draft-1"))
 		current := r.target()
 
-		r.decisionPush("job-reject-placeholder", "u-translator", current,
+		r.decisionPush("job-reject-placeholder", "u-reviewer", current,
 			venue.ReviewStateRejected, model.TargetStatusDraft, time.Hour, "placeholder dropped")
 
 		d := r.ledgerRow()

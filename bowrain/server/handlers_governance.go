@@ -144,8 +144,14 @@ func (s *Server) HandleDeleteGroup(c *echo.Context) error {
 	if err := s.requireWorkspacePermission(c, platauth.PermManageMembers); err != nil {
 		return err
 	}
+	if err := s.groupInWorkspace(c); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 	gid := c.Param("gid")
+	if err := s.requireGroupWithinCaller(c, gid, ""); err != nil {
+		return err
+	}
 	if err := s.AuthStore.DeleteGroup(c.Request().Context(), wsID, gid); err != nil {
 		return notFoundOr(c, err, "group")
 	}
@@ -187,6 +193,10 @@ func (s *Server) HandleAddGroupMember(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "user_id is required"})
 	}
 	gid := c.Param("gid")
+	// A person added to a group gets what its bindings grant.
+	if err := s.requireGroupWithinCaller(c, gid, ""); err != nil {
+		return err
+	}
 	if err := s.AuthStore.AddGroupMember(c.Request().Context(), gid, req.UserID); err != nil {
 		return serverErr(c, err)
 	}
@@ -206,6 +216,9 @@ func (s *Server) HandleRemoveGroupMember(c *echo.Context) error {
 	}
 	gid := c.Param("gid")
 	uid := c.Param("uid")
+	if err := s.requireGroupWithinCaller(c, gid, ""); err != nil {
+		return err
+	}
 	if err := s.AuthStore.RemoveGroupMember(c.Request().Context(), gid, uid); err != nil {
 		return serverErr(c, err)
 	}
@@ -266,9 +279,11 @@ func (s *Server) HandleAddGroupBinding(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
 	}
-	// Binding a role to a team grants its permissions to every member of the
-	// team, so the caller must hold them as a role grant requires.
-	if err := s.requireGrantWithinCaller(c, tmpl.Permissions); err != nil {
+	// Binding a role to a team grants it to every member of the team, so the
+	// caller must hold it on the project as a membership requires.
+	if err := s.requireGrantWithinCaller(c, req.ProjectID, platauth.ResolvedPermission{
+		Permissions: tmpl.Permissions, Languages: req.Languages,
+	}); err != nil {
 		return err
 	}
 	b := &platauth.GroupRoleBinding{
@@ -297,6 +312,9 @@ func (s *Server) HandleRemoveGroupBinding(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	bid := c.Param("bid")
+	if err := s.requireGroupWithinCaller(c, c.Param("gid"), bid); err != nil {
+		return err
+	}
 	if err := s.AuthStore.RemoveGroupRoleBinding(c.Request().Context(), wsID, bid); err != nil {
 		return notFoundOr(c, err, "role binding")
 	}
@@ -433,7 +451,7 @@ func (s *Server) HandleSetRoleOverride(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	perms := platauth.ParsePermissions(req.Permissions)
-	if err := s.requireGrantWithinCaller(c, perms); err != nil {
+	if err := s.requireGrantWithinCaller(c, "", platauth.ResolvedPermission{Permissions: perms}); err != nil {
 		return err
 	}
 	if err := s.AuthStore.SetWorkspaceRoleOverride(c.Request().Context(), wsID, role, perms); err != nil {

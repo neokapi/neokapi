@@ -29,6 +29,7 @@ import type {
   AddConceptRequest,
 } from "../types/api";
 import { useEditorApi } from "../hooks/useEditorApi";
+import { useCallerPermissions } from "../hooks/useCallerPermissions";
 import { useContentChanges } from "../hooks/useContentChanges";
 import { useApi } from "../context/ApiContext";
 import { useAnalytics } from "../context/AnalyticsContext";
@@ -171,6 +172,7 @@ export function TranslationEditor({
 
   const api = useEditorApi();
   const changes = useContentChanges(project.id);
+  const { can } = useCallerPermissions(project.id);
   const { written, onWritten } = useWritten(changes.sender, editingIndex);
   const { capture } = useAnalytics();
   const { getFileBlocks, getBlockCounts, getWordCount: getWordCountApi } = api;
@@ -905,7 +907,7 @@ export function TranslationEditor({
                 onSave={handleVisualSave}
                 onCancelEditing={() => setEditingIndex(null)}
                 onApprove={handleVisualApprove}
-                onReject={handleVisualReject}
+                onReject={can("review", targetLocale) ? handleVisualReject : undefined}
                 memoryMatches={memoryMatches}
                 termMatches={termMatches}
                 onApplyMemory={handleApplyMemory}

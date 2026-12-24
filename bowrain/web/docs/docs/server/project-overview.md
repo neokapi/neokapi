@@ -95,10 +95,17 @@ allows:
 | **Edit**, or **Translate** for a text without a translation | <kbd>E</kbd> or <kbd>Enter</kbd> | `translate`, or `edit_source` for the original | The text becomes a field. **Save** or <kbd>Enter</kbd> writes it, and <kbd>Esc</kbd> closes it. After a change to the original, the page says how many translations need an update. |
 | **Suggest a change** | <kbd>E</kbd> or <kbd>Enter</kbd> | `review`, on the original | Your wording waits for somebody who may edit the original. |
 | **Approve** | <kbd>A</kbd> | `review` | The translation is approved for the original as it is now. |
-| **Reject** | <kbd>R</kbd> | `translate`, or `review` once it is approved | The translation is written again. |
+| **Reject** | <kbd>R</kbd> | `review` | You say what is wrong, if you like, and the translation leaves **Review** until a new draft is written with your answer. |
+| **Draft again** | <kbd>D</kbd> | `translate` | On a rejected translation, and on one whose original has changed: a new draft is written now, and it waits for approval. |
+| **Draft with AI** | <kbd>D</kbd> | `translate` | On a text without a translation: the first draft is written now, and it waits for approval. |
 
 **The original has changed since** marks a translation of an older original.
 **Approve** says that the translation still holds, and the mark goes.
+
+**Restricted** or **Published** beside the buttons means that not everybody may
+change the text. A restricted text takes an edit or a new draft from its owner
+and from the reviewers of its language, and a published one from a project
+manager.
 
 When the files of the project come from a repository or a connector, the
 original has no **Edit**. The page names the place to edit it. You edit and

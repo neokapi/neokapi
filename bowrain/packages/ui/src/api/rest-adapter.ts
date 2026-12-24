@@ -1433,21 +1433,6 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  async publishConnector(
-    workspaceSlug: string,
-    connectorId: string,
-    projectId: string,
-    message?: string,
-  ): Promise<{ status: string }> {
-    return this.fetchJSON(
-      `/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}/publish`,
-      {
-        method: "POST",
-        body: JSON.stringify({ connector_id: connectorId, project_id: projectId, message }),
-      },
-    );
-  }
-
   async listConnectorContent(
     workspaceSlug: string,
     connectorId: string,
@@ -1581,6 +1566,19 @@ export class RestApiAdapter implements ApiAdapter {
       `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/changes/propose`,
       { method: "POST", body: JSON.stringify(set) },
     );
+  }
+
+  async redraft(
+    workspaceSlug: string,
+    projectId: string,
+    text: { block: string; document: string; locale: string },
+    stream?: string,
+  ): Promise<{ job_id: string }> {
+    const q = stream ? `?${new URLSearchParams({ stream }).toString()}` : "";
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/context/redraft${q}`, {
+      method: "POST",
+      body: JSON.stringify(text),
+    });
   }
 
   async pseudoTranslateFile(

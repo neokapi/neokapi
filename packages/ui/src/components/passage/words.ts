@@ -32,6 +32,7 @@ import type { ComponentType } from "react";
 import { findingOutcomeTone, type FindingTone } from "../../lib/finding-severity";
 import { formatList } from "../../lib/list";
 import { formatLocale } from "../../lib/locale-name";
+import { reasonLabel } from "../review/ProvenanceCard";
 import { statusMeta } from "../ui/status-badge";
 import type { TextSide } from "./place";
 import { parseEditionKey } from "@neokapi/kapi-format";
@@ -174,6 +175,16 @@ export function isHistory(mark: PassageMark): boolean {
 /** Whether a mark is the decision that approved a text. */
 export function isApproval(mark: PassageMark): boolean {
   return mark.kind === "decision" && mark.state === "approved";
+}
+
+/** Whether a mark is the decision that rejected a text. */
+export function isRejection(mark: PassageMark): boolean {
+  return mark.kind === "decision" && mark.state === "rejected";
+}
+
+/** Why a decision was made, in the reader's words, where its reasons are recorded. */
+export function markReasons(mark: PassageMark): string | undefined {
+  return mark.reasons?.length ? formatList(mark.reasons.map(reasonLabel)) : undefined;
 }
 
 /** What a mark does to a check, in a word, for the kinds a check raises. */

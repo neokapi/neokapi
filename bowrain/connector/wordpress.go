@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -19,7 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// WordPressConnector integrates with WordPress sites via the REST API.
+// WordPressConnector reads the posts of a WordPress site over its REST API.
 type WordPressConnector struct {
 	id       string
 	connName string
@@ -117,55 +115,9 @@ func (c *WordPressConnector) Fetch(ctx context.Context, opts platconn.FetchOptio
 			Format:      "html",
 			Blocks:      blocks,
 			LastChanged: itemTime("wordpress", fmt.Sprintf("post-%d", post.ID), wpTimeLayout, post.ModifiedGMT),
-			Metadata:    map[string]string{"wp_id": strconv.Itoa(post.ID)},
 		})
 	}
 	return items, nil
-}
-
-func (c *WordPressConnector) Publish(ctx context.Context, items []*platconn.ContentItem, opts platconn.PublishOptions) error {
-	for _, item := range items {
-		wpID := item.Metadata["wp_id"]
-		if wpID == "" {
-			slog.Warn("wordpress: skipping item with no wp_id", "item", item.Name)
-			continue
-		}
-
-		payload := map[string]string{}
-		for _, b := range item.Blocks {
-			switch b.Type {
-			case "title":
-				payload["title"] = b.SourceText()
-			case "content":
-				payload["content"] = b.SourceText()
-			case "excerpt":
-				payload["excerpt"] = b.SourceText()
-			default:
-				slog.Warn("wordpress: skipping block with unsupported type", "block_id", b.ID, "type", b.Type, "post_id", wpID)
-			}
-		}
-
-		body, _ := json.Marshal(payload)
-		url := fmt.Sprintf("%s/wp-json/wp/v2/posts/%s", c.baseURL, wpID)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(string(body)))
-		if err != nil {
-			return safehttp.WithoutAddress(err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		if c.username != "" {
-			req.SetBasicAuth(c.username, c.password)
-		}
-
-		resp, err := c.client.Do(req)
-		if err != nil {
-			return fmt.Errorf("update post %s: %w", wpID, safehttp.WithoutAddress(err))
-		}
-		resp.Body.Close()
-		if resp.StatusCode >= 400 {
-			return fmt.Errorf("update post %s: HTTP %d", wpID, resp.StatusCode)
-		}
-	}
-	return nil
 }
 
 func (c *WordPressConnector) List(ctx context.Context) ([]*platconn.ContentItem, error) {

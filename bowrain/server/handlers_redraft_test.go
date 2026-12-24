@@ -2,9 +2,11 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +19,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -80,11 +83,22 @@ func TestRedraft_QueuesOneJobGatedAndAudited(t *testing.T) {
 		require.Equal(t, http.StatusAccepted, code, body)
 	})
 
+	t.Run("by the block's id, which a page that shows it has", func(t *testing.T) {
+		code, body := post(ownerToken, `{"block":"`+blockID+`","document":"en.json","locale":"fr"}`)
+		require.Equal(t, http.StatusAccepted, code, body)
+		var out RedraftResponse
+		require.NoError(t, json.Unmarshal([]byte(body), &out))
+		job, err := s.JobStore.GetJob(ctx, out.JobID)
+		require.NoError(t, err)
+		assert.Equal(t, blockID, job.RedraftBlock)
+		assert.Equal(t, "en.json", job.ItemName)
+	})
+
 	t.Run("each request is audited", func(t *testing.T) {
 		require.Eventually(t, func() bool {
 			mu.Lock()
 			defer mu.Unlock()
-			return len(audited) == 2
+			return len(audited) == 3
 		}, 5*time.Second, 20*time.Millisecond)
 		mu.Lock()
 		ev := audited[0]
@@ -118,6 +132,46 @@ func TestRedraft_QueuesOneJobGatedAndAudited(t *testing.T) {
 		s.GetEcho().ServeHTTP(rec, r)
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	})
+}
+
+// Where the worker would make no draft, none is queued and the answer says so:
+// on a stream whose drafting is off, and for a source that is not ready to be
+// translated.
+func TestRedraft_RefusesWhereNoDraftWouldBeMade(t *testing.T) {
+	s, ownerToken := newTestServer(t)
+	ctx := t.Context()
+	require.NoError(t, s.ContentStore.CreateProject(ctx, &platstore.Project{
+		ID: "redraft-off", Name: "Redraft off", DefaultSourceLanguage: "en",
+		TargetLanguages: []model.LocaleID{"fr"}, WorkspaceID: "test-ws",
+		Properties: map[string]string{platstore.TranslateAfterProperty: string(model.TranslateAfterEstablished)},
+	}))
+	written := model.NewBlock("b1", "Departing soon")
+	written.SetEditionStatus(model.EditionKey{}, model.Status(model.SourceStatusWritten))
+	id := storeItemBlock(t, s.ContentStore, "redraft-off", "en.json", written)
+	streams, ok := s.ContentStore.(platstore.StreamBranchStore)
+	require.True(t, ok)
+	require.NoError(t, streams.CreateStream(ctx, &platstore.Stream{
+		ProjectID: "redraft-off", Name: "pr/1", Kind: platstore.StreamKindOverlay, Parent: "main",
+		Visibility: platstore.StreamPublic,
+	}))
+
+	post := func(stream string) (int, string) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/test/redraft-off/context/redraft?stream="+url.QueryEscape(stream),
+			strings.NewReader(`{"block":"`+id+`","locale":"fr"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+ownerToken)
+		rec := httptest.NewRecorder()
+		s.GetEcho().ServeHTTP(rec, r)
+		return rec.Code, rec.Body.String()
+	}
+
+	code, body := post("main")
+	assert.Equal(t, http.StatusConflict, code, body)
+	assert.Contains(t, body, "the original is not ready to be translated")
+	code, body = post("pr/1")
+	assert.Equal(t, http.StatusConflict, code, body)
+	assert.Contains(t, body, "drafting is off for stream pr/1")
 }
 
 // Re-drafting an approved translation withdraws its approval, so it takes the
@@ -182,4 +236,111 @@ func TestRedraft_AnApprovedTranslationTakesReviewPermission(t *testing.T) {
 	job = queued(body)
 	assert.Equal(t, "fr", job.RedraftEdition)
 	assert.True(t, job.RedraftCleared)
+}
+
+// A draft replaces the translation as an edit does, so the block's access
+// state asks the same of whoever requests one: a restricted block takes its
+// owner or a reviewer of the language, a published one a project manager. The
+// state is the one of the stream the draft is for, and the job keeps it. A
+// state that cannot be read queues nothing.
+func TestRedraft_AsksWhatTheBlocksAccessAsks(t *testing.T) {
+	s, _ := newTestServer(t)
+	ctx := t.Context()
+	const project = "redraft-access"
+	require.NoError(t, s.ContentStore.CreateProject(ctx, &platstore.Project{
+		ID: project, Name: "Redraft access", DefaultSourceLanguage: "en",
+		TargetLanguages: []model.LocaleID{"fr", "de"}, WorkspaceID: "test-ws",
+	}))
+	cs := &unreadStore{PostgresStore: s.ContentStore.(*bstore.PostgresStore)}
+	s.ContentStore = cs
+	require.NoError(t, cs.CreateStream(ctx, &platstore.Stream{
+		ProjectID: project, Name: "release", Parent: "main", Visibility: platstore.StreamPublic,
+	}))
+	states := map[string]map[string]string{
+		"main":    {"open": bstore.BlockAccessOpen, "held": bstore.BlockAccessRestricted, "out": bstore.BlockAccessPublished},
+		"release": {"open": bstore.BlockAccessRestricted, "held": bstore.BlockAccessOpen, "out": bstore.BlockAccessOpen},
+	}
+	require.NoError(t, s.AuthStore.SeedDefaultRoleTemplates(ctx, "test-ws"))
+	member := func(role string, languages ...string) (string, string) {
+		id := addProjectMember(t, s, "test-ws", project, role, languages)
+		tok, err := platauth.GenerateToken(&platauth.User{ID: id, Email: id + "@test.com"}, "test-secret", time.Hour)
+		require.NoError(t, err)
+		return id, tok
+	}
+	ownerID, blockOwner := member("translator", "de", "fr")
+	_, translator := member("translator", "fr")
+	_, french := member("reviewer", "fr")
+	_, german := member("reviewer", "de")
+	_, manager := member("project-admin")
+	for stream, units := range states {
+		var blocks []*model.Block
+		for unit := range units {
+			b := model.NewBlock(unit, "Departing "+unit)
+			b.SetTargetText("fr", "Départ "+unit)
+			blocks = append(blocks, b)
+		}
+		require.NoError(t, cs.StoreBlocksForItem(ctx, project, stream, "en.json", blocks))
+		rows, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: project, Stream: stream, ItemName: "en.json"})
+		require.NoError(t, err)
+		require.Len(t, rows, len(units))
+		for _, sb := range rows {
+			require.NoError(t, cs.SetBlockAccess(ctx, project, stream, sb.Block.ID, units[sb.SourceID], ownerID))
+		}
+	}
+	post := func(token, stream, unit string) (int, string) {
+		t.Helper()
+		body := `{"decision":"` + contextnav.DecisionRefID("en.json", unit, "fr") + `"}`
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/test/"+project+"/context/redraft?stream="+stream, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		s.GetEcho().ServeHTTP(rec, r)
+		return rec.Code, rec.Body.String()
+	}
+	queued := func() int {
+		t.Helper()
+		list, err := s.JobStore.ListJobs(ctx, "test", nil, 100)
+		require.NoError(t, err)
+		return len(list)
+	}
+
+	people := map[string]string{"translator": translator, "owner of the text": blockOwner, "reviewer": french, "manager": manager}
+	may := map[string][]string{
+		"open": {"translator", "owner of the text", "reviewer", "manager"},
+		"held": {"owner of the text", "reviewer", "manager"},
+		"out":  {"manager"},
+	}
+	for unit, allowed := range may {
+		for who, token := range people {
+			before := queued()
+			code, body := post(token, "main", unit)
+			if !slices.Contains(allowed, who) {
+				assert.Equal(t, http.StatusForbidden, code, "%s, %s: %s", unit, who, body)
+				assert.Equal(t, before, queued(), "and no job")
+				continue
+			}
+			require.Equal(t, http.StatusAccepted, code, "%s, %s: %s", unit, who, body)
+			var out RedraftResponse
+			require.NoError(t, json.Unmarshal([]byte(body), &out))
+			job, err := s.JobStore.GetJob(ctx, out.JobID)
+			require.NoError(t, err)
+			assert.Equal(t, states["main"][unit], job.RedraftAccess, "the job keeps the state it was judged at")
+		}
+	}
+	code, body := post(german, "main", "held")
+	assert.Equal(t, http.StatusForbidden, code, body)
+
+	code, body = post(translator, "release", "open")
+	assert.Equal(t, http.StatusForbidden, code, "restricted on this stream: %s", body)
+	assert.Contains(t, body, "drafting a restricted text again takes the review permission for fr")
+	code, body = post(translator, "release", "out")
+	assert.Equal(t, http.StatusAccepted, code, "published on main alone: %s", body)
+
+	before := queued()
+	cs.access = errors.New("the database does not answer")
+	for who, token := range people {
+		code, body = post(token, "main", "open")
+		assert.Equal(t, http.StatusServiceUnavailable, code, "%s: %s", who, body)
+	}
+	assert.Equal(t, before, queued(), "nothing is queued on a state nobody read")
 }

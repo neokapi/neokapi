@@ -838,6 +838,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		Stream:    jobStream,
 		ItemName:  job.ItemName,
 	}
+	if err := checkRedraftAccess(ctx, deps.ContentStore, job, jobStream); err != nil {
+		return err
+	}
 	// A re-draft reads its one block.
 	if job.RedraftBlock != "" {
 		query.IDs = []string{job.RedraftBlock}
@@ -946,6 +949,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// recorded before the recycle pass and the translate tool change it.
 	producer := changes.NewProducer(deps.ContentStore, proj, jobStream, nil, deps.publishChange)
 	producer.Read(storedBlocks)
+	holdRedraftAccess(producer, job)
 	// A re-draft cleared for review permission may replace the approved
 	// wording of the one edition it names, at translated at most. Any other
 	// re-draft keeps an approved translation, as every tool draft does.
@@ -1256,6 +1260,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			blocks, err = producer.Commit(ctx, "ai-translate", blocks)
 			if err != nil {
 				return fmt.Errorf("store blocks: %w", err)
+			}
+			if producer.AccessMoved() {
+				return errRedraftAccess
 			}
 			// The stream home stamped each draft's basis on its edition; a
 			// decided unit's row also gets the mark of the source it was
@@ -1626,6 +1633,12 @@ func gateBlocksBySource(blocks []*venue.StoredBlock, gate model.TranslateAfterLe
 		}
 	}
 	return kept
+}
+
+// SourceHeld reports whether a translation job leaves the block out because its
+// source is not ready to be translated in the project.
+func SourceHeld(proj *store.Project, sb *venue.StoredBlock) bool {
+	return len(gateBlocksBySource([]*venue.StoredBlock{sb}, store.TranslateAfterFor(proj))) == 0
 }
 
 // storedBlocksToParts converts stored blocks to Part slice (same as editor.go).

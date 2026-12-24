@@ -17,12 +17,12 @@ It implements the storage side of the server protocol:
 
 ## Architecture {#architecture}
 
-The store sits between connectors, which pull and push external content, and the processing pipeline: flows, tools, content memory and terms. Versions record named snapshots of the store.
+The store sits between connectors, which fetch external content and deliver files to repositories, and the processing pipeline: flows, tools, content memory and terms. Versions record named snapshots of the store.
 
 <PipelineDiagram
   channelLabel=""
   stages={[
-    { label: "Connectors", sub: "fetch · publish", role: "io" },
+    { label: "Connectors", sub: "fetch · deliver", role: "io" },
     { label: "ContentStore", sub: "blocks · versions", role: "annotate" },
     { label: "Flows and tools", sub: "read and write blocks", role: "translate" },
   ]}
@@ -101,6 +101,7 @@ BeginBlockWrite(ctx context.Context, projectID, stream string) (BlockWrite, erro
 
 // BlockWrite
 Hold(ctx context.Context, itemName string, keys []string) ([]*StoredBlock, error)
+BlockAccess(ctx context.Context, blockID string) (string, error)
 Store(ctx context.Context, blocks []*StoredBlock) error
 Commit() error
 Rollback() error
@@ -108,7 +109,9 @@ Rollback() error
 
 `keys` identifies blocks by their durable key, their name or their row id. A
 `BlockWrite` is one transaction under the stream's shared write lock. `Hold`
-reads an item's blocks and locks their rows until the write ends. `Store`
+reads an item's blocks and locks their rows until the write ends. `BlockAccess`
+reads the access state of a held block, so a write can keep to the state it was
+permitted at. `Store`
 writes the changed blocks back to those rows with their history and change-log
 entries, and deletes the row of each translation the change removed, recording
 the removal as `target_removed`. The change service holds every item a change

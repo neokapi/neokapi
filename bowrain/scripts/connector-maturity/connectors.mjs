@@ -2,6 +2,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 
 const integrations = "bowrain/connector";
 const project = "host/venue/source";
+const readOnly = [
+  "register_test.go",
+  "TestConnectorsThatTakeFiles",
+  "The connector reads content and has no publish operation.",
+  "unsupported",
+];
 const probes = {
   file: {
     list: ["file_test.go", "TestFileConnectorList", "Discover a file and identify its format."],
@@ -25,32 +31,20 @@ const probes = {
       "TestWordPressFetch",
       "Read posts into blocks from a fixture REST endpoint.",
     ],
-    publish: [
-      "wordpress_test.go",
-      "TestWordPressPublish",
-      "Send reviewed fields to the original post at a fixture REST endpoint.",
-    ],
+    publish: readOnly,
   },
+  git: { publish: readOnly },
   hubspot: {
     fetch: [
       "hubspot_test.go",
-      "TestHubSpotExchange",
+      "TestHubSpotFetch",
       "Extract a page title and description from a fixture REST endpoint.",
     ],
-    publish: [
-      "hubspot_test.go",
-      "TestHubSpotExchange",
-      "Update the title and preserve the description on the original page.",
-    ],
+    publish: readOnly,
   },
   figma: {
     fetch: ["figma_test.go", "TestFigmaFetch", "Read design text through a fixture REST endpoint."],
-    publish: [
-      "figma_test.go",
-      "TestFigmaPublishIsReadOnly",
-      "The connector reports that design nodes are read-only.",
-      "unsupported",
-    ],
+    publish: readOnly,
   },
   "bowrain-source": {
     push: [

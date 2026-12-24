@@ -3,7 +3,13 @@
 // decide a translation. The page asks `renderPlace` what to draw there.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import type { ChangeResult, ChangeSet, CodeRead, PassageOwner } from "@neokapi/contract-types";
+import type {
+  ChangeResult,
+  ChangeSet,
+  CodeRead,
+  PassageAccess,
+  PassageOwner,
+} from "@neokapi/contract-types";
 import {
   ABSENT_REVISION,
   EditionEditor,
@@ -32,24 +38,29 @@ import {
 } from "@neokapi/ui-primitives/passage";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Languages, Lock } from "lucide-react";
+import type { Why } from "./AskWhy";
 import { DecisionActs, type DecisionAction } from "./DecisionBar";
 
 /** What the reader may do with a text. */
 export interface TextRights {
   /** `write` saves the text. `suggest` sends it to somebody who may write it. */
   edit?: "write" | "suggest";
-  approve?: boolean;
-  reject?: boolean;
+  /** Approves the translation, and rejects it. */
+  decide?: boolean;
+  /** Asks for a draft of the translation. */
+  draft?: boolean;
 }
 
 /** What a host answers for the texts of its documents. */
 export interface DocumentTextPort {
-  /** What the reader may do with a text, by its permissions. */
+  /** What the reader may do with a text, by its permissions and its access. */
   rights: (at: PlaceText) => TextRights;
   /** Writes a change set, and has the page read the text again. */
   apply: (set: ChangeSet) => Promise<ChangeResult | null>;
   /** Sends the changes of the original to somebody who may write them. */
   suggest?: (set: ChangeSet) => Promise<FixOutcome>;
+  /** Asks for a new draft of a translation, or for its first one. */
+  draft?: (at: PlaceText) => Promise<unknown>;
   /** How many languages the document is translated into. */
   languages?: number;
 }
@@ -88,6 +99,9 @@ const wordsOf = (edits: readonly EditionEdit[]) =>
   edits.find((e) => e.text !== undefined && !e.path)?.text;
 const sameText = (a: PlaceText, b: PlaceText) =>
   a.ref.doc === b.ref.doc && a.ref.block === b.ref.block && a.ref.edition === b.ref.edition;
+/** The text stands as it did: the same wording, and nothing came of it since. */
+const unmoved = ({ text: a }: PlaceText, { text: b }: PlaceText) =>
+  a.rev === b.rev && a.waiting === b.waiting && a.rejected === b.rejected && a.stale === b.stale;
 
 /**
  * Editing and deciding on the page of a document. `place` names the text the
@@ -102,6 +116,8 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
   const hold = () => setHeld((n) => n + 1);
   const [said, setSaid] = useState<ReactNode>();
   const [failure, setFailure] = useState<Failure>();
+  // The texts a draft was asked for, as they were.
+  const [asked, setAsked] = useState<PlaceText[]>([]);
 
   const close = useCallback(() => {
     setWriting(undefined);
@@ -169,9 +185,21 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
     }
   };
 
-  const decide = async (at: PlaceText, outcome: "establish" | "reject") => {
+  const draft = async (at: PlaceText) => {
     setFailure(undefined);
-    await sender.send([decideOp(at.ref, at.text.rev, outcome)], {
+    setAsked((before) => [...before, at]);
+    try {
+      await port.draft?.(at);
+    } catch (error) {
+      setAsked((before) => before.filter((a) => a !== at));
+      setFailure({ title: t("No draft was asked for"), error });
+    }
+  };
+
+  const decide = async (at: PlaceText, outcome: "establish" | "reject", why?: Why) => {
+    setFailure(undefined);
+    await sender.send([decideOp(at.ref, at.text.rev, outcome, why?.reasons)], {
+      note: why?.note,
       context: { action: outcome, locale: at.locale ?? "", codes: editionOf(at).codes },
       onRefused: (error) => {
         if (isSelfReviewed(error)) {
@@ -247,6 +275,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
           ),
         };
       }
+      const drafting = asked.some((a) => sameText(a, at) && unmoved(a, at));
       return {
         ...(edit && { onEnter: edit }),
         actions: (
@@ -256,14 +285,15 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
               rights={rights}
               busy={sender.busy}
               onEdit={edit}
-              onDecide={(outcome) => void decide(at, outcome)}
+              onDraft={port.draft && !drafting ? () => void draft(at) : undefined}
+              onDecide={(outcome, why) => void decide(at, outcome, why)}
             />
-            {said && (
+            {(said || drafting) && (
               <span
                 role="status"
                 className="inline-flex items-center gap-1 text-xs text-muted-foreground [&_svg]:size-3"
               >
-                {said}
+                {said ?? t("Draft requested")}
               </span>
             )}
             {answers()}
@@ -307,22 +337,37 @@ function ownerLine(owner: PassageOwner): string {
   }
 }
 
+/** Who may change a text that is not open to everybody who may write it. */
+function accessLine({ state, yours }: PassageAccess): string {
+  switch (state) {
+    case "restricted":
+      return yours ? t("Restricted") : t("Restricted: a reviewer can change it");
+    case "published":
+      return yours ? t("Published") : t("Published: a project manager can change it");
+  }
+}
+
 /** What the reader can do with the text at the place. */
 function TextActs({
   at,
   rights,
   busy,
   onEdit,
+  onDraft,
   onDecide,
 }: {
   at: PlaceText;
   rights: TextRights;
   busy: boolean;
   onEdit?: () => void;
-  onDecide: (outcome: "establish" | "reject") => void;
+  onDraft?: () => void;
+  onDecide: (outcome: "establish" | "reject", why?: Why) => void;
 }) {
+  const { waiting, rejected, stale } = at.text;
   const written = translated(at) && at.text.rev !== ABSENT_REVISION;
   const owner = translated(at) ? undefined : at.document.owner;
+  const { access } = at.text;
+  const kept = owner && !onEdit ? ownerLine(owner) : access && accessLine(access);
   const acts: DecisionAction[] = [];
   if (onEdit) {
     acts.push({
@@ -339,17 +384,28 @@ function TextActs({
       onAct: onEdit,
     });
   }
-  if (written && rights.reject) {
+  if (onDraft && translated(at) && rights.draft && (!written || rejected || stale)) {
+    acts.push({
+      id: "text-draft",
+      label: written ? t("Draft again") : t("Draft with AI"),
+      role: "other",
+      shortcut: "d",
+      onAct: onDraft,
+    });
+  }
+  // One that waits for a new draft has been rejected.
+  if (written && rights.decide && (waiting || !rejected)) {
     acts.push({
       id: "text-reject",
       label: t("Reject"),
       role: "refuse",
       shortcut: "r",
-      onAct: () => onDecide("reject"),
+      asksWhy: true,
+      onAct: (why) => onDecide("reject", why),
     });
   }
   // Approving an outdated translation says that it holds for the original as it is now.
-  if (written && rights.approve && (at.text.waiting || at.text.stale)) {
+  if (written && rights.decide && (waiting || rejected || stale)) {
     acts.push({
       id: "text-approve",
       label: t("Approve"),
@@ -361,14 +417,14 @@ function TextActs({
   return (
     <>
       <DecisionActs actions={acts} busy={busy} size="xs" data-slot="text-acts" />
-      {owner && !onEdit && (
+      {kept && (
         <span
-          data-slot="text-owner"
+          data-slot="text-kept"
           // The row starts where the padding of its buttons does.
           className="inline-flex items-center gap-1 pl-2 text-xs text-muted-foreground"
         >
           <Lock aria-hidden className="size-3" />
-          {ownerLine(owner)}
+          {kept}
         </span>
       )}
     </>

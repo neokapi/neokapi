@@ -14,21 +14,22 @@ import (
 // (pendingReviewScope). Constant skeleton and $N placeholders only; every
 // value binds through args (this package's G201 contract).
 //
-// The status test is the review-completion gate's predicate (see
-// server/review_loop.go targetPendingReview): anything below reviewed is
-// pending, an empty status included. Known edge: a code-only target
-// (RunsHaveContent true, text empty) is pending for the gate but skipped
-// here, where the text has to be non-empty.
+// The test is the review-completion gate's (server/review_loop.go,
+// targetPendingReview): anything below established is pending, an empty status
+// included, except a rejected translation, which waits for a new draft
+// (pgRejected). Known edge: a code-only target (RunsHaveContent true, text
+// empty) is pending for the gate but skipped here, where the text has to be
+// non-empty.
 //
 // The items join carries each block's collection. It is a LEFT join, so a
 // block whose item has no row for the stream stays in the queue as
 // ungrouped. The filter tests the same COALESCE the projection returns.
-const pendingReviewSelect = `SELECT %s FROM blocks b JOIN translations t
+var pendingReviewSelect = `SELECT %s FROM blocks b JOIN translations t
 	ON t.project_id = b.project_id AND t.block_id = b.id AND t.stream = $2
 	LEFT JOIN items i
 	ON i.project_id = b.project_id AND i.stream = $2 AND i.name = b.item_name
 	WHERE b.project_id = $1 AND b.stream = $2 AND b.translatable AND t.text <> ''
-	AND COALESCE(t.target_json->>'status', '') <> 'established'%s`
+	AND COALESCE(t.target_json->>'status', '') <> 'established' AND NOT ` + pgRejected + `%s`
 
 // pendingReviewOrder reads the waiting translations in document order.
 const pendingReviewOrder = BlockListOrder + `, t.locale`

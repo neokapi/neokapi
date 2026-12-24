@@ -46,7 +46,9 @@ func (s *Server) HandleReadPassage(c *echo.Context) error {
 		return refuseRead(c, ce)
 	}
 	ctx := c.Request().Context()
-	p, err := s.passageReader(ctx, proj, unescapeParam(c.Param("stream")), c.Param("ws"), q).Read(ctx, q)
+	userID, _ := c.Get("user_id").(string)
+	by := &passageReaderOf{userID: userID, holds: callerHolds(c)}
+	p, err := s.passageReader(ctx, proj, unescapeParam(c.Param("stream")), c.Param("ws"), by, q).Read(ctx, q)
 	return answerRead(c, p, err)
 }
 

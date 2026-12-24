@@ -125,8 +125,14 @@ defines, and the ship gates read them. There is one human rung and no second
 rung above it. An agent reviews before the person and gives a score with its
 reasons. The queue shows them, and they never count as a decision.
 
-Every verdict applies to a language. A reviewer decides the languages they have
-review permission for. Promotion must also pass the workspace
+Every verdict applies to a language. A verdict ends the wait for a reviewer, so
+an approval and a rejection both take the review permission for that language,
+on every route in: the clients, the bulk decisions and a push. A translation
+that waits for a new draft after a rejection is no review work. It goes back to
+the queue with its new wording. A withdrawal puts a translation back in the
+queue. It takes the translate permission, and the review permission when it
+takes back a reviewer's decision on the wording the translation has now,
+whether that is an approval or a rejection and whoever gave it. Promotion must also pass the workspace
 separation-of-duties policy, which checks the writer of the wording under
 review. The person who last wrote a translation by hand is its author and
 cannot approve it, unless the policy is off or set to warn. The member who
@@ -461,11 +467,11 @@ translations and ledger rows once:
   the basis and the draft mark unchanged.
 - A write by hand records its author.
 
-The server is authoritative for what has been approved in it. So every rung
+The server is authoritative for what has been decided in it. So every rung
 above translated, and every approval in a push, must pass the same gate as the
 server's own review surfaces: the pusher's review permission for that language
 in that project, and the workspace separation-of-duties policy with the pusher
-as the decider. One function serves every caller, so the review endpoint, the
+as the decider. A rejection in a push must pass the first of the two. One function serves every caller, so the review endpoint, the
 bulk routes and the ingest worker cannot drift apart.
 
 A verdict made on the server records what governed it, as a verdict made in a
@@ -486,6 +492,11 @@ decider, whatever decider the payload stated. The project's own record then
 moves the rejected verdicts to the same basis. This stops the next push from
 sending them again.
 
+A rejection that fails the gate leaves the text at draft, where the push put it.
+The translation then waits for a reviewer, because nobody who may review it has
+rejected it. If the server has a decision on that translation, the decision
+stands and is sent back for the project to take.
+
 Before the gate runs, a rejection is checked against the translation it refers
 to. If the server has replaced that translation since, the rejection is dropped:
 the block keeps its rung, its ledger record and its draft mark. The rejection
@@ -496,10 +507,11 @@ block, so the next run drafts it again.
 
 In the other direction, one rule applies. A push that lowers a target the server
 stores at `established`, while keeping the translation and the source that the
-decision approved, withdraws the decision. The review surfaces allow an
-un-review or a rejection to do this only for a caller with review permission for
-the language. The ingest worker applies the same check. If the pusher lacks
-that permission, the server keeps its rung and ledger record, counts a demotion
+decision approved, withdraws the decision. So does a record without a decision
+that would replace the server's rejection of the same wording. The review
+surfaces allow a withdrawal of an approval or a rejection only for a caller with
+review permission for the language. The ingest worker applies the same check. If
+the pusher lacks that permission, the server keeps its rung and ledger record, counts a demotion
 that it did not apply, and sends back the record it kept. The project's own
 record is restored to that record. The separation-of-duties policy is not
 checked, because a withdrawal approves nothing. A pushed target that changes the

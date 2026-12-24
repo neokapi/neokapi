@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { ProjectMemberManager } from "../components/ProjectMemberManager";
 import { ApiProvider } from "../context/ApiContext";
+import { apiErrorFromResponse } from "../errors/ApiError";
 import type { ApiAdapter } from "../api/adapter";
 import type { ProjectMembership, RoleTemplate, Workspace } from "../types/api";
 
@@ -106,6 +107,21 @@ describe("ProjectMemberManager: the region a member governs", () => {
         "u1",
         expect.objectContaining({ coordinates: undefined }),
       ),
+    );
+  });
+});
+
+describe("ProjectMemberManager: a change the server refuses", () => {
+  it("shows the server's sentence and keeps the dialog open", async () => {
+    const api = renderManager([member()]);
+    const refusal = "cannot grant languages beyond your own: choose from nb";
+    api.updateProjectMember.mockRejectedValueOnce(
+      apiErrorFromResponse(403, JSON.stringify({ error: refusal })),
+    );
+    await userEvent.click(await screen.findByTestId("project-member-edit-btn"));
+    await userEvent.click(screen.getByTestId("project-member-save-btn"));
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
+      "Cannot grant languages beyond your own: choose from nb",
     );
   });
 });

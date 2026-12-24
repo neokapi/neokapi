@@ -143,6 +143,11 @@ func (w *pgBlockWrite) Hold(ctx context.Context, itemName string, keys []string)
 	return rows, nil
 }
 
+func (w *pgBlockWrite) BlockAccess(ctx context.Context, blockID string) (string, error) {
+	access, _, err := blockAccess(ctx, w.tx, w.projectID, w.stream, blockID)
+	return access, err
+}
+
 func (w *pgBlockWrite) Store(ctx context.Context, blocks []*venue.StoredBlock) error {
 	// A write-back: each block lands on the row Hold read, which still holds
 	// the source revision it read because the row is held. It keeps the row's

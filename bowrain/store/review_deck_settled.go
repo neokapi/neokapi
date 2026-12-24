@@ -86,10 +86,11 @@ const settledDeckCounts = `SELECT pg_current_snapshot()::text, pg_snapshot_xmin(
 
 // settledDeckExpiry is when the first facts of a waiting translation of the
 // languages expire: the time reviewDeckFresh stops holding for them.
-const settledDeckExpiry = `SELECT MIN(f.computed_at + INTERVAL '1 day' + ` + reviewDeckFactsSpread + `)
+var settledDeckExpiry = `SELECT MIN(f.computed_at + INTERVAL '1 day' + ` + reviewDeckFactsSpread + `)
 	FROM review_deck_facts f JOIN translations t
 	ON t.project_id = f.project_id AND t.stream = f.stream AND t.block_id = f.block_id AND t.locale = f.locale
-	WHERE f.project_id = $1 AND f.stream = $2 AND f.locale = ANY($3) AND t.text <> ''` + reviewDeckPending
+	WHERE f.project_id = $1 AND f.stream = $2 AND f.locale = ANY($3) AND t.text <> ''` + reviewDeckPending + `
+	AND (f.block_id, f.locale) NOT IN (` + pgRejectedRefs + `)`
 
 // stillSettled reports whether a deck that a scan found settled still is:
 // its first facts have not expired, no row the deck's freshness reads was

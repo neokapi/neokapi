@@ -250,7 +250,7 @@ func pendingIn(t *testing.T, s *Server, projID string, ids map[string]string, so
 		stored, err := s.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: projID, Stream: "main", IDs: []string{ids[src]}})
 		require.NoError(t, err)
 		require.Len(t, stored, 1)
-		out[src] = targetPendingReview(stored[0].Block, "fr")
+		out[src] = targetPendingReview(stored[0].Block, "fr", nil)
 	}
 	return out
 }

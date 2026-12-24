@@ -107,11 +107,18 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
 - **The units**, one per block, in reading order. A unit has its address, its
   role and heading level, the document's own edition, and the edition asked
   for. Each edition holds its runs, the revision an operation sends back, and
-  its status. A translation is `waiting` until somebody approves it, and `stale`
+  its status. A translation is `waiting` until a reviewer decides it, and `stale`
   once the text it was made from has changed. An approval says that the
   translation holds for the text as it is now, so it ends both. A rejection ends
-  neither. Text that stays the same in every language, such as a code
-  sample, is a unit too, because a reader sees it.
+  the wait, and the translation is `rejected` until a new draft or an edit
+  replaces its wording. It is `rejected` and `waiting` when the new draft says
+  the same again, because a person has to decide then. An edition that not
+  everybody who may write its language may change carries its `access`: the
+  state, `restricted` or `published`, and `yours` when this reader may change it
+  all the same. A surface then offers a new wording or a draft only where it is
+  `yours`. Deciding changes no wording, so `access` does not limit it. An
+  edition without `access` is open. Text that stays the same in every language,
+  such as a code sample, is a unit too, because a reader sees it.
 - **The position in a table**, on a unit that sits in one: the table, the row,
   the column, and how many rows and columns a merged cell covers. Rows and
   columns are counted from the start of the table, so a passage that begins in

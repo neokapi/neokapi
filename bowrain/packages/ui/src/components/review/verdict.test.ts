@@ -68,6 +68,7 @@ describe("the verdict on a waiting translation", () => {
 
   it("names the bars it turns on", () => {
     expect(verdictLabel(judged())).toBe("Passes every check");
+    expect(verdictLabel(judged(), 2)).toBe("2 findings");
     expect(verdictLabel(judged({ termCompliance: "", voiceBar: 80 }))).toBe(
       "Not checked: terms, voice",
     );

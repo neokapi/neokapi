@@ -654,110 +654,6 @@ func (x *PullContentResponse) GetBlockCount() int32 {
 	return 0
 }
 
-type PushContentRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ConnectorId   string                 `protobuf:"bytes,1,opt,name=connector_id,json=connectorId,proto3" json:"connector_id,omitempty"`
-	ProjectId     string                 `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	TargetLocale  string                 `protobuf:"bytes,3,opt,name=target_locale,json=targetLocale,proto3" json:"target_locale,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PushContentRequest) Reset() {
-	*x = PushContentRequest{}
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PushContentRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PushContentRequest) ProtoMessage() {}
-
-func (x *PushContentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PushContentRequest.ProtoReflect.Descriptor instead.
-func (*PushContentRequest) Descriptor() ([]byte, []int) {
-	return file_proto_v1_neokapi_service_proto_rawDescGZIP(), []int{11}
-}
-
-func (x *PushContentRequest) GetConnectorId() string {
-	if x != nil {
-		return x.ConnectorId
-	}
-	return ""
-}
-
-func (x *PushContentRequest) GetProjectId() string {
-	if x != nil {
-		return x.ProjectId
-	}
-	return ""
-}
-
-func (x *PushContentRequest) GetTargetLocale() string {
-	if x != nil {
-		return x.TargetLocale
-	}
-	return ""
-}
-
-type PushContentResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PushedCount   int32                  `protobuf:"varint,1,opt,name=pushed_count,json=pushedCount,proto3" json:"pushed_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PushContentResponse) Reset() {
-	*x = PushContentResponse{}
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PushContentResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PushContentResponse) ProtoMessage() {}
-
-func (x *PushContentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PushContentResponse.ProtoReflect.Descriptor instead.
-func (*PushContentResponse) Descriptor() ([]byte, []int) {
-	return file_proto_v1_neokapi_service_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *PushContentResponse) GetPushedCount() int32 {
-	if x != nil {
-		return x.PushedCount
-	}
-	return 0
-}
-
 type ExecuteFlowRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	FlowConfig    string                 `protobuf:"bytes,1,opt,name=flow_config,json=flowConfig,proto3" json:"flow_config,omitempty"` // YAML flow configuration
@@ -768,7 +664,7 @@ type ExecuteFlowRequest struct {
 
 func (x *ExecuteFlowRequest) Reset() {
 	*x = ExecuteFlowRequest{}
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[13]
+	mi := &file_proto_v1_neokapi_service_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -780,7 +676,7 @@ func (x *ExecuteFlowRequest) String() string {
 func (*ExecuteFlowRequest) ProtoMessage() {}
 
 func (x *ExecuteFlowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[13]
+	mi := &file_proto_v1_neokapi_service_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -793,7 +689,7 @@ func (x *ExecuteFlowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteFlowRequest.ProtoReflect.Descriptor instead.
 func (*ExecuteFlowRequest) Descriptor() ([]byte, []int) {
-	return file_proto_v1_neokapi_service_proto_rawDescGZIP(), []int{13}
+	return file_proto_v1_neokapi_service_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ExecuteFlowRequest) GetFlowConfig() string {
@@ -823,7 +719,7 @@ type FlowProgressResponse struct {
 
 func (x *FlowProgressResponse) Reset() {
 	*x = FlowProgressResponse{}
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[14]
+	mi := &file_proto_v1_neokapi_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -835,7 +731,7 @@ func (x *FlowProgressResponse) String() string {
 func (*FlowProgressResponse) ProtoMessage() {}
 
 func (x *FlowProgressResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[14]
+	mi := &file_proto_v1_neokapi_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -848,7 +744,7 @@ func (x *FlowProgressResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FlowProgressResponse.ProtoReflect.Descriptor instead.
 func (*FlowProgressResponse) Descriptor() ([]byte, []int) {
-	return file_proto_v1_neokapi_service_proto_rawDescGZIP(), []int{14}
+	return file_proto_v1_neokapi_service_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *FlowProgressResponse) GetStage() string {
@@ -895,7 +791,7 @@ type SubscribeRequest struct {
 
 func (x *SubscribeRequest) Reset() {
 	*x = SubscribeRequest{}
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[15]
+	mi := &file_proto_v1_neokapi_service_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -907,7 +803,7 @@ func (x *SubscribeRequest) String() string {
 func (*SubscribeRequest) ProtoMessage() {}
 
 func (x *SubscribeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[15]
+	mi := &file_proto_v1_neokapi_service_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -920,7 +816,7 @@ func (x *SubscribeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeRequest) Descriptor() ([]byte, []int) {
-	return file_proto_v1_neokapi_service_proto_rawDescGZIP(), []int{15}
+	return file_proto_v1_neokapi_service_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SubscribeRequest) GetEventTypes() []string {
@@ -945,7 +841,7 @@ type EventResponse struct {
 
 func (x *EventResponse) Reset() {
 	*x = EventResponse{}
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[16]
+	mi := &file_proto_v1_neokapi_service_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -957,7 +853,7 @@ func (x *EventResponse) String() string {
 func (*EventResponse) ProtoMessage() {}
 
 func (x *EventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_v1_neokapi_service_proto_msgTypes[16]
+	mi := &file_proto_v1_neokapi_service_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -970,7 +866,7 @@ func (x *EventResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventResponse.ProtoReflect.Descriptor instead.
 func (*EventResponse) Descriptor() ([]byte, []int) {
-	return file_proto_v1_neokapi_service_proto_rawDescGZIP(), []int{16}
+	return file_proto_v1_neokapi_service_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *EventResponse) GetId() string {
@@ -1086,14 +982,7 @@ const file_proto_v1_neokapi_service_proto_rawDesc = "" +
 	"\rsource_locale\x18\x03 \x01(\tR\fsourceLocale\"6\n" +
 	"\x13PullContentResponse\x12\x1f\n" +
 	"\vblock_count\x18\x01 \x01(\x05R\n" +
-	"blockCount\"{\n" +
-	"\x12PushContentRequest\x12!\n" +
-	"\fconnector_id\x18\x01 \x01(\tR\vconnectorId\x12\x1d\n" +
-	"\n" +
-	"project_id\x18\x02 \x01(\tR\tprojectId\x12#\n" +
-	"\rtarget_locale\x18\x03 \x01(\tR\ftargetLocale\"8\n" +
-	"\x13PushContentResponse\x12!\n" +
-	"\fpushed_count\x18\x01 \x01(\x05R\vpushedCount\"T\n" +
+	"blockCount\"T\n" +
 	"\x12ExecuteFlowRequest\x12\x1f\n" +
 	"\vflow_config\x18\x01 \x01(\tR\n" +
 	"flowConfig\x12\x1d\n" +
@@ -1119,7 +1008,7 @@ const file_proto_v1_neokapi_service_proto_rawDesc = "" +
 	"\bmetadata\x18\a \x03(\v2..neokapi.server.v1.EventResponse.MetadataEntryR\bmetadata\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\xd9\x06\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\xfb\x05\n" +
 	"\x0eNeokapiService\x12\\\n" +
 	"\rCreateProject\x12'.neokapi.server.v1.CreateProjectRequest\x1a\".neokapi.server.v1.ProjectResponse\x12V\n" +
 	"\n" +
@@ -1127,8 +1016,7 @@ const file_proto_v1_neokapi_service_proto_rawDesc = "" +
 	"\fListProjects\x12&.neokapi.server.v1.ListProjectsRequest\x1a'.neokapi.server.v1.ListProjectsResponse\x12\\\n" +
 	"\rCreateVersion\x12'.neokapi.server.v1.CreateVersionRequest\x1a\".neokapi.server.v1.VersionResponse\x12_\n" +
 	"\fListVersions\x12&.neokapi.server.v1.ListVersionsRequest\x1a'.neokapi.server.v1.ListVersionsResponse\x12\\\n" +
-	"\vPullContent\x12%.neokapi.server.v1.PullContentRequest\x1a&.neokapi.server.v1.PullContentResponse\x12\\\n" +
-	"\vPushContent\x12%.neokapi.server.v1.PushContentRequest\x1a&.neokapi.server.v1.PushContentResponse\x12_\n" +
+	"\vPullContent\x12%.neokapi.server.v1.PullContentRequest\x1a&.neokapi.server.v1.PullContentResponse\x12_\n" +
 	"\vExecuteFlow\x12%.neokapi.server.v1.ExecuteFlowRequest\x1a'.neokapi.server.v1.FlowProgressResponse0\x01\x12T\n" +
 	"\tSubscribe\x12#.neokapi.server.v1.SubscribeRequest\x1a .neokapi.server.v1.EventResponse0\x01B6Z4github.com/neokapi/neokapi/bowrain/proto/v1;serverv1b\x06proto3"
 
@@ -1144,7 +1032,7 @@ func file_proto_v1_neokapi_service_proto_rawDescGZIP() []byte {
 	return file_proto_v1_neokapi_service_proto_rawDescData
 }
 
-var file_proto_v1_neokapi_service_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_proto_v1_neokapi_service_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_proto_v1_neokapi_service_proto_goTypes = []any{
 	(*CreateProjectRequest)(nil), // 0: neokapi.server.v1.CreateProjectRequest
 	(*GetProjectRequest)(nil),    // 1: neokapi.server.v1.GetProjectRequest
@@ -1157,42 +1045,38 @@ var file_proto_v1_neokapi_service_proto_goTypes = []any{
 	(*ListVersionsResponse)(nil), // 8: neokapi.server.v1.ListVersionsResponse
 	(*PullContentRequest)(nil),   // 9: neokapi.server.v1.PullContentRequest
 	(*PullContentResponse)(nil),  // 10: neokapi.server.v1.PullContentResponse
-	(*PushContentRequest)(nil),   // 11: neokapi.server.v1.PushContentRequest
-	(*PushContentResponse)(nil),  // 12: neokapi.server.v1.PushContentResponse
-	(*ExecuteFlowRequest)(nil),   // 13: neokapi.server.v1.ExecuteFlowRequest
-	(*FlowProgressResponse)(nil), // 14: neokapi.server.v1.FlowProgressResponse
-	(*SubscribeRequest)(nil),     // 15: neokapi.server.v1.SubscribeRequest
-	(*EventResponse)(nil),        // 16: neokapi.server.v1.EventResponse
-	nil,                          // 17: neokapi.server.v1.CreateProjectRequest.PropertiesEntry
-	nil,                          // 18: neokapi.server.v1.ProjectResponse.PropertiesEntry
-	nil,                          // 19: neokapi.server.v1.EventResponse.MetadataEntry
+	(*ExecuteFlowRequest)(nil),   // 11: neokapi.server.v1.ExecuteFlowRequest
+	(*FlowProgressResponse)(nil), // 12: neokapi.server.v1.FlowProgressResponse
+	(*SubscribeRequest)(nil),     // 13: neokapi.server.v1.SubscribeRequest
+	(*EventResponse)(nil),        // 14: neokapi.server.v1.EventResponse
+	nil,                          // 15: neokapi.server.v1.CreateProjectRequest.PropertiesEntry
+	nil,                          // 16: neokapi.server.v1.ProjectResponse.PropertiesEntry
+	nil,                          // 17: neokapi.server.v1.EventResponse.MetadataEntry
 }
 var file_proto_v1_neokapi_service_proto_depIdxs = []int32{
-	17, // 0: neokapi.server.v1.CreateProjectRequest.properties:type_name -> neokapi.server.v1.CreateProjectRequest.PropertiesEntry
-	18, // 1: neokapi.server.v1.ProjectResponse.properties:type_name -> neokapi.server.v1.ProjectResponse.PropertiesEntry
+	15, // 0: neokapi.server.v1.CreateProjectRequest.properties:type_name -> neokapi.server.v1.CreateProjectRequest.PropertiesEntry
+	16, // 1: neokapi.server.v1.ProjectResponse.properties:type_name -> neokapi.server.v1.ProjectResponse.PropertiesEntry
 	3,  // 2: neokapi.server.v1.ListProjectsResponse.projects:type_name -> neokapi.server.v1.ProjectResponse
 	6,  // 3: neokapi.server.v1.ListVersionsResponse.versions:type_name -> neokapi.server.v1.VersionResponse
-	19, // 4: neokapi.server.v1.EventResponse.metadata:type_name -> neokapi.server.v1.EventResponse.MetadataEntry
+	17, // 4: neokapi.server.v1.EventResponse.metadata:type_name -> neokapi.server.v1.EventResponse.MetadataEntry
 	0,  // 5: neokapi.server.v1.NeokapiService.CreateProject:input_type -> neokapi.server.v1.CreateProjectRequest
 	1,  // 6: neokapi.server.v1.NeokapiService.GetProject:input_type -> neokapi.server.v1.GetProjectRequest
 	2,  // 7: neokapi.server.v1.NeokapiService.ListProjects:input_type -> neokapi.server.v1.ListProjectsRequest
 	5,  // 8: neokapi.server.v1.NeokapiService.CreateVersion:input_type -> neokapi.server.v1.CreateVersionRequest
 	7,  // 9: neokapi.server.v1.NeokapiService.ListVersions:input_type -> neokapi.server.v1.ListVersionsRequest
 	9,  // 10: neokapi.server.v1.NeokapiService.PullContent:input_type -> neokapi.server.v1.PullContentRequest
-	11, // 11: neokapi.server.v1.NeokapiService.PushContent:input_type -> neokapi.server.v1.PushContentRequest
-	13, // 12: neokapi.server.v1.NeokapiService.ExecuteFlow:input_type -> neokapi.server.v1.ExecuteFlowRequest
-	15, // 13: neokapi.server.v1.NeokapiService.Subscribe:input_type -> neokapi.server.v1.SubscribeRequest
-	3,  // 14: neokapi.server.v1.NeokapiService.CreateProject:output_type -> neokapi.server.v1.ProjectResponse
-	3,  // 15: neokapi.server.v1.NeokapiService.GetProject:output_type -> neokapi.server.v1.ProjectResponse
-	4,  // 16: neokapi.server.v1.NeokapiService.ListProjects:output_type -> neokapi.server.v1.ListProjectsResponse
-	6,  // 17: neokapi.server.v1.NeokapiService.CreateVersion:output_type -> neokapi.server.v1.VersionResponse
-	8,  // 18: neokapi.server.v1.NeokapiService.ListVersions:output_type -> neokapi.server.v1.ListVersionsResponse
-	10, // 19: neokapi.server.v1.NeokapiService.PullContent:output_type -> neokapi.server.v1.PullContentResponse
-	12, // 20: neokapi.server.v1.NeokapiService.PushContent:output_type -> neokapi.server.v1.PushContentResponse
-	14, // 21: neokapi.server.v1.NeokapiService.ExecuteFlow:output_type -> neokapi.server.v1.FlowProgressResponse
-	16, // 22: neokapi.server.v1.NeokapiService.Subscribe:output_type -> neokapi.server.v1.EventResponse
-	14, // [14:23] is the sub-list for method output_type
-	5,  // [5:14] is the sub-list for method input_type
+	11, // 11: neokapi.server.v1.NeokapiService.ExecuteFlow:input_type -> neokapi.server.v1.ExecuteFlowRequest
+	13, // 12: neokapi.server.v1.NeokapiService.Subscribe:input_type -> neokapi.server.v1.SubscribeRequest
+	3,  // 13: neokapi.server.v1.NeokapiService.CreateProject:output_type -> neokapi.server.v1.ProjectResponse
+	3,  // 14: neokapi.server.v1.NeokapiService.GetProject:output_type -> neokapi.server.v1.ProjectResponse
+	4,  // 15: neokapi.server.v1.NeokapiService.ListProjects:output_type -> neokapi.server.v1.ListProjectsResponse
+	6,  // 16: neokapi.server.v1.NeokapiService.CreateVersion:output_type -> neokapi.server.v1.VersionResponse
+	8,  // 17: neokapi.server.v1.NeokapiService.ListVersions:output_type -> neokapi.server.v1.ListVersionsResponse
+	10, // 18: neokapi.server.v1.NeokapiService.PullContent:output_type -> neokapi.server.v1.PullContentResponse
+	12, // 19: neokapi.server.v1.NeokapiService.ExecuteFlow:output_type -> neokapi.server.v1.FlowProgressResponse
+	14, // 20: neokapi.server.v1.NeokapiService.Subscribe:output_type -> neokapi.server.v1.EventResponse
+	13, // [13:21] is the sub-list for method output_type
+	5,  // [5:13] is the sub-list for method input_type
 	5,  // [5:5] is the sub-list for extension type_name
 	5,  // [5:5] is the sub-list for extension extendee
 	0,  // [0:5] is the sub-list for field type_name
@@ -1209,7 +1093,7 @@ func file_proto_v1_neokapi_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_v1_neokapi_service_proto_rawDesc), len(file_proto_v1_neokapi_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   20,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -26,7 +26,7 @@ export interface DeliveryConnectorStatus {
   id: string;
   /** Display name (caller falls back to the connector id when unnamed). */
   name: string;
-  /** RFC3339 time of the last successful fetch/publish; empty = never synced. */
+  /** RFC3339 time of the last successful fetch or delivery; empty = never synced. */
   lastSync?: string;
   /** Most recent sync failure, cleared by the next successful sync. */
   lastError?: string;

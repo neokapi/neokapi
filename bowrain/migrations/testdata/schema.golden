@@ -1433,6 +1433,7 @@ translation_jobs.project_id text NOT NULL
 translation_jobs.provider_config_id text NOT NULL DEFAULT ''::text
 translation_jobs.push_id text NOT NULL DEFAULT ''::text
 translation_jobs.recycle_only boolean NOT NULL DEFAULT false
+translation_jobs.redraft_access text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_block text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_cleared boolean NOT NULL DEFAULT false
 translation_jobs.redraft_edition text NOT NULL DEFAULT ''::text
@@ -1548,6 +1549,7 @@ unclaimed_projects.target_languages text NOT NULL
 unit_decisions.agent_host text NOT NULL DEFAULT ''::text
 unit_decisions.assignee text NOT NULL DEFAULT ''::text
 unit_decisions.basis text NOT NULL DEFAULT ''::text
+unit_decisions.by_reviewer boolean NOT NULL DEFAULT false
 unit_decisions.decided_at text NOT NULL DEFAULT ''::text
 unit_decisions.decided_by text NOT NULL DEFAULT ''::text
 unit_decisions.draft_basis text NOT NULL DEFAULT ''::text
@@ -2111,8 +2113,8 @@ CREATE INDEX idx_block_texts_nested ON public.block_texts USING btree (project_i
 CREATE INDEX idx_block_texts_trgm ON public.block_texts USING gin (text gin_trgm_ops)
 CREATE INDEX idx_blocks_content_hash ON public.blocks USING btree (content_hash)
 CREATE INDEX idx_blocks_item ON public.blocks USING btree (project_id, stream, item_name)
-CREATE INDEX idx_blocks_item_id ON public.blocks USING btree (project_id, stream, item_id)
 CREATE INDEX idx_blocks_item_position ON public.blocks USING btree (project_id, stream, item_name, "position")
+CREATE INDEX idx_blocks_item_unit ON public.blocks USING btree (project_id, stream, item_id, source_id)
 CREATE INDEX idx_blocks_project ON public.blocks USING btree (project_id)
 CREATE INDEX idx_blocks_written ON public.blocks USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_bvc_profile_dim ON public.voice_corrections USING btree (profile_id, dimension)

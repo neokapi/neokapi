@@ -32,14 +32,24 @@ import (
 // postPassage sends body to the passage route of the project's main stream.
 func postPassage(t *testing.T, s *Server, wsID, projID string, perms platauth.Permission, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return postPassageAs(t, s, wsID, projID, "u-reader", perms, nil, body)
+}
+
+// postPassageAs is postPassage for a member and the languages they work in,
+// which are all of them when none is named.
+func postPassageAs(t *testing.T, s *Server, wsID, projID, user string, perms platauth.Permission, languages []string, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	c := echo.New().NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}, {Name: "stream", Value: "main"}})
 	c.Set("workspace_id", wsID)
-	c.Set("user_id", "u-reader")
+	c.Set("user_id", user)
 	setCallerPermissions(c, perms)
+	if languages != nil {
+		setCallerLanguages(c, languages)
+	}
 	if err := s.HandleReadPassage(c); err != nil {
 		require.ErrorIs(t, err, errAccessDenied)
 	}
@@ -543,7 +553,7 @@ func markedProject(t *testing.T, s *Server, wsID string) (string, *venue.StoredB
 	require.NoError(t, err)
 	_, err = cs.UpsertUnitDecisions(ctx, projID, "main", []venue.UnitDecision{{
 		ItemName: "guide.md", Unit: sb.SourceID, Variant: "fr", Status: string(model.TargetStatusDraft),
-		ReviewState: venue.ReviewStateRejected, Note: "Too literal.", DecidedBy: "owner@rc.test", DecidedAt: "2026-12-24T01:00:00Z",
+		ReviewState: venue.ReviewStateRejected, Note: "Too literal.", Reasons: []string{"tone"}, DecidedBy: "owner@rc.test", DecidedAt: "2026-12-24T01:00:00Z",
 		Revision: platstore.TargetRevision(sb, "fr"),
 	}, {
 		ItemName: "guide.md", Unit: heading.SourceID, Variant: "fr", Status: string(model.TargetStatusEstablished),
@@ -613,6 +623,7 @@ func TestReadPassage_MarksWhatIsRecorded(t *testing.T) {
 		assert.Equal(t, french, m[1].Ref)
 		assert.Equal(t, venue.ReviewStateRejected, m[1].State)
 		assert.Equal(t, "Rejected: Too literal.", m[1].Title)
+		assert.Equal(t, []string{"tone"}, m[1].Reasons)
 		assert.Equal(t, "Owner", m[1].By)
 		assert.Equal(t, french.String(), m[1].ID)
 	})
@@ -696,5 +707,55 @@ func TestReadPassage_ThroughTheRouter(t *testing.T) {
 	for _, refused := range []*httptest.ResponseRecorder{call("test", ""), call("another", token)} {
 		assert.GreaterOrEqual(t, refused.Code, http.StatusUnauthorized)
 		assert.NotContains(t, refused.Body.String(), "Hello")
+	}
+}
+
+// A text that somebody holds back says so, with whether the reader may change
+// it all the same, in each language it is shown in. An open one says nothing.
+func TestReadPassage_SaysWhoMayChangeAText(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, _ := plansProject(t, s, wsID)
+	pg := s.ContentStore.(*bstore.PostgresStore)
+	held, out := plansBlock(t, s, projID, "p-2"), plansBlock(t, s, projID, "p-1")
+	read := func(user string, perms platauth.Permission, languages ...string) map[string]passage.Unit {
+		t.Helper()
+		body, err := json.Marshal(passage.Request{Ref: addressOf(plansDoc, held.SourceID, "fr"), Extent: passage.ExtentDocument})
+		require.NoError(t, err)
+		rec := postPassageAs(t, s, wsID, projID, user, perms, languages, string(body))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		units := map[string]passage.Unit{}
+		for _, u := range decodeJSON[passage.Passage](t, rec).Units {
+			units[u.Ref.Block] = u
+		}
+		return units
+	}
+	translate := platauth.PermViewContent | platauth.PermTranslate
+	for _, u := range read("u-reader", translate) {
+		assert.Nil(t, u.Edition.Access)
+		assert.Nil(t, u.Source.Access)
+	}
+	require.NoError(t, pg.SetBlockAccess(t.Context(), projID, "main", held.ID, bstore.BlockAccessRestricted, "u-owner"))
+	require.NoError(t, pg.SetBlockAccess(t.Context(), projID, "main", out.ID, bstore.BlockAccessPublished, "u-owner"))
+	for name, tc := range map[string]struct {
+		user                         string
+		perms                        platauth.Permission
+		languages                    []string
+		restricted, original, public bool // whether each is the reader's to change
+	}{
+		"a translator":         {user: "u-reader", perms: translate},
+		"its owner":            {user: "u-owner", perms: translate, restricted: true, original: true},
+		"a reviewer":           {user: "u-reader", perms: translate | platauth.PermReview, restricted: true, original: true},
+		"a reviewer of German": {user: "u-reader", perms: translate | platauth.PermReview, languages: []string{"de"}},
+		"a reviewer of French": {user: "u-reader", perms: translate | platauth.PermReview, languages: []string{"fr"}, restricted: true},
+		"a project manager":    {user: "u-reader", perms: platauth.PermAll, restricted: true, original: true, public: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			units := read(tc.user, tc.perms, tc.languages...)
+			restricted, published := units[held.SourceID], units[out.SourceID]
+			assert.Equal(t, &passage.Access{State: passage.AccessRestricted, Yours: tc.restricted}, restricted.Edition.Access)
+			assert.Equal(t, &passage.Access{State: passage.AccessRestricted, Yours: tc.original}, restricted.Source.Access)
+			assert.Equal(t, &passage.Access{State: passage.AccessPublished, Yours: tc.public}, published.Edition.Access)
+			assert.Equal(t, &passage.Access{State: passage.AccessPublished, Yours: tc.public}, published.Source.Access)
+		})
 	}
 }

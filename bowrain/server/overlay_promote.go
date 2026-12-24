@@ -464,10 +464,9 @@ func (g *promotionGate) refuses(blockID string, d venue.UnitDecision) string {
 	if g.refused != "" {
 		return g.refused
 	}
-	// An approval and a rejection pass the same gate: the review
-	// permission for the language, which is stricter for a rejection than
-	// the translate permission a rejection on main asks, and separation of
-	// duties on main's target.
+	// An approval and a rejection pass the same gate: the review permission
+	// for the language, as on main, and separation of duties on main's
+	// target, which main asks of an approval only.
 	if !g.allows(platauth.PermReview, d.Variant) {
 		return "the decider may no longer review this language"
 	}

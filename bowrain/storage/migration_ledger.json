@@ -134,6 +134,11 @@
       "description": "whether a job only recycles from content memory",
       "identity": "d5032386fed49a90de17c4201a1f4d31",
       "names": ["whether a job only recycles from content memory"]
+    },
+    "25": {
+      "description": "the access state a re-draft was permitted at",
+      "identity": "a6e8f28cfd646a61e2a731e2ab0ad26b",
+      "names": ["the access state a re-draft was permitted at"]
     }
   },
   "knowledge_schema_migrations": {
@@ -580,6 +585,18 @@
       "description": "the last finished answer of the public ship manifest",
       "identity": "5306a9ca01351cf65585b68121ce6b26",
       "names": ["the last finished answer of the public ship manifest"]
+    },
+    "115": {
+      "description": "rejections by a reviewer, the draft mark of a rejected translation somebody has written since, and blocks by item and unit",
+      "identity": "4b4083bfe0279c00daeebd9a0edbf6c5",
+      "names": [
+        "rejections by a reviewer, the draft mark of a rejected translation somebody has written since, and blocks by item and unit"
+      ]
+    },
+    "116": {
+      "description": "the voice's averages are counted from the ship verdicts, one state per day",
+      "identity": "6318dd799472bea2538aa973b1e3ccfb",
+      "names": ["the voice's averages are counted from the ship verdicts, one state per day"]
     },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",

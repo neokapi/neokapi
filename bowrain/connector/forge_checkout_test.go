@@ -160,7 +160,7 @@ func words(t *testing.T, c platconn.IntegrationConnector) string {
 	return strings.Join(out, "\n")
 }
 
-func deliver(t *testing.T, c platconn.IntegrationConnector) error {
+func deliver(t *testing.T, c platconn.Publisher) error {
 	t.Helper()
 	return c.Publish(t.Context(), []*platconn.ContentItem{{
 		ID: "fr.txt", Path: "fr.txt", Format: "plaintext", Blocks: []*model.Block{model.NewBlock("b", "Bonjour")},

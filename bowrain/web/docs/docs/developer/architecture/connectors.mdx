@@ -17,8 +17,9 @@ This page covers how Bowrain's connectors are built.
 Content reaches Bowrain from two kinds of system:
 
 - **Systems Bowrain reaches into**, such as a content platform, a design tool
-  or a repository it watches. Bowrain fetches their content and publishes
-  results back to them, on a schedule, a webhook or a person's action.
+  or a repository it watches. Bowrain fetches their content on a webhook or a
+  person's action. It writes to a repository only, as a pull request. A content
+  platform and a design tool are read and never written.
 - **Systems that push to Bowrain**, such as kapi in a checkout or CI. They
   push source and pull results, and Bowrain never calls them.
 
@@ -27,6 +28,10 @@ The checkout can therefore push and pull without importing server code.
 Bowrain defines the integration interface for systems that it contacts
 itself. The server registry creates those integrations. A checkout
 initiates its own connection and never registers there.
+
+The integration interface lists and fetches. Taking files is a contract of its
+own, which the connector to a repository implements. The server delivers through
+that contract and refuses a connector that lacks it.
 
 ## Where connectors run {#where-connectors-run}
 

@@ -25,9 +25,6 @@ func (c *testConnector) Category() venueconn.Category { return venueconn.Categor
 func (c *testConnector) Fetch(_ context.Context, _ connector.FetchOptions) ([]*connector.ContentItem, error) {
 	return c.items, nil
 }
-func (c *testConnector) Publish(_ context.Context, _ []*connector.ContentItem, _ connector.PublishOptions) error {
-	return nil
-}
 func (c *testConnector) List(_ context.Context) ([]*connector.ContentItem, error) {
 	return c.items, nil
 }
@@ -76,17 +73,14 @@ func TestConnectorServiceWorkspaceScoping(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "wp-shared-id", c.ID())
 
-	// Workspace B cannot see, get, fetch, publish, status, or remove it — even
-	// though connector IDs are deterministic and thus guessable.
+	// Workspace B cannot see, get, fetch, status, or remove it, even though
+	// connector IDs are deterministic and thus guessable.
 	assert.Empty(t, svc.ListActive("ws-b"))
 
 	_, err = svc.Connector(t.Context(), "ws-b", "wp-shared-id")
 	require.ErrorIs(t, err, ErrConnectorNotFound)
 
 	_, err = svc.Fetch(context.Background(), "ws-b", "wp-shared-id", "proj-1", connector.FetchOptions{})
-	require.ErrorIs(t, err, ErrConnectorNotFound)
-
-	err = svc.Publish(context.Background(), "ws-b", "wp-shared-id", "proj-1", connector.PublishOptions{})
 	require.ErrorIs(t, err, ErrConnectorNotFound)
 
 	_, err = svc.ConnectorStatus(context.Background(), "ws-b", "wp-shared-id")

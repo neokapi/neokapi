@@ -290,7 +290,10 @@ describe("parseAppError", () => {
       for (const body of [
         '{"error":"no review permission for fr"}',
         '{"error":"no access to language: fr"}',
-        '{"error":"moving an approved translation takes the review permission for fr"}',
+        '{"error":"taking back an approval takes the review permission for fr"}',
+        '{"error":"taking back a rejection takes the review permission for fr"}',
+        '{"error":"drafting a published text again takes the manage project permission"}',
+        '{"error":"drafting a restricted text again takes the review permission for fr"}',
         '{"error":"you may not translate fr: it takes the translate permission"}',
       ]) {
         const parsed = parseAppError(new Error(`403: ${body}`));
@@ -346,6 +349,7 @@ describe("the permission refusals are the ones the server writes", () => {
     "handlers_governance.go",
     "content_changes_policy.go",
     "content_changes_decide.go",
+    "handlers_redraft.go",
   ]
     .map((file) => readFileSync(join(REPO_ROOT, "bowrain/server", file), "utf8"))
     .join("\n");
