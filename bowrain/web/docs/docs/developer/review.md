@@ -77,10 +77,21 @@ Follow them in `server/handlers_context_deck.go`.
    Keeping the proposal or the reviewer's edit writes a term. Rejecting it
    records that wording as rejected for this language.
 5. The card of a term that somebody suggested names the operation in the log
-   (`kind=op`). It lists in `writes` what the operation would leave of each
-   concept, beside the concept as it is now. Keeping it records the same change
-   under the member who keeps it, and rejecting it records that it is dropped.
-6. A card for a pushed change that waits for review carries `approval`: who
+   (`kind=op`). The server works out what a keep would change by folding the
+   workspace's logs with the keep accepted last (`admission.EffectOf`). The
+   card lists each concept the operation writes beside the concept as it is now
+   (`writes`), the concepts it removes (`removed`) and how many links it
+   changes (`links`). `more_details` says that it changes something else of a
+   concept. A concept of another project is marked `other_project`, nothing of
+   it as it is now is sent, and the card offers no keep.
+6. A keep of such a term sends back the card's `base_revision`, which covers
+   every concept and link the operation writes. Without it the server answers
+   428. The server compares it again on the transaction that records the keep,
+   under the lock that every write of the workspace's terms takes. When
+   something changed in the meantime it answers 409 `stale` with the card as it
+   reads now. A keep records the same change under the member who keeps it. A
+   reject needs the operation alone, and records that it is dropped.
+7. A card for a pushed change that waits for review carries `approval`: who
    proposed it (`proposed_by`, by name), the waiting operations, each
    governed rule they change and a digest of those changes.
    `GET /terms/suggestions` lists the same object for a waiting suggestion,
@@ -91,7 +102,7 @@ Follow them in `server/handlers_context_deck.go`.
    from what the client sent, it answers 409 and changes nothing. Only a
    person approves; the sender approves only as the workspace's sole
    reviewer. Follow it in `server/review_release.go`.
-7. A keep or drop of the rule itself settles what waited on it. The waiting
+8. A keep or drop of the rule itself settles what waited on it. The waiting
    operations are withdrawn, and the open change-set is closed, or replaced
    by one that holds what still waits (`server/changeset_waiting.go`). Only
    a reviewer, or the member who sent all of the waiting operations, may

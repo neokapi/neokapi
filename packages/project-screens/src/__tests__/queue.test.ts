@@ -39,6 +39,22 @@ describe("the line of an item", () => {
       "Change “workbench” and 1 more term",
     ],
     [
+      "a change to a term of another project",
+      { term: { item, text: "workbench", other_project: true } },
+      "Change a term of another project",
+    ],
+    [
+      "a term to remove",
+      { term: { item, text: "", removes: "bench" } },
+      "Remove “bench” from the terms",
+    ],
+    [
+      "everything a proposal does",
+      { term: { item, text: "workbench", removes: "bench", removes_more: 1, links: 2 } },
+      "Add “workbench” to the terms · Remove “bench” and 1 more term · Change 2 links between terms",
+    ],
+    ["links alone", { term: { item, text: "", links: 1 } }, "Change 1 link between terms"],
+    [
       "what corrections repeat",
       {
         correction: {

@@ -5,14 +5,9 @@ import type {
   ContextDecision,
   ContextDecisionResult,
   ContextItemRef,
-  ContextTerm,
-  ContextWrite,
 } from "@neokapi/bowrain-client";
-import type { TermStatus } from "@neokapi/concept-ui";
 import { t } from "@neokapi/i18n-react/runtime";
-import { ArrowRight } from "lucide-react";
 import {
-  Badge,
   Input,
   ListDetailPane,
   Skeleton,
@@ -31,7 +26,6 @@ import {
 import { useApi } from "../../context/ApiContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { ApiError, ErrorNotice } from "../../errors";
-import { TermStatusChip } from "../../context-hub/concepts/TermStatusChip";
 import {
   Fact,
   Facts,
@@ -40,6 +34,7 @@ import {
   type Answered,
   type ProjectEntryProps,
 } from "./entryDetail";
+import { SuggestedWrites, writeInWords } from "./SuggestedWrite";
 import { Uses } from "./Uses";
 
 /** The code of a refused decision (server handlers_context_deck.go). */
@@ -76,6 +71,10 @@ function keepRefused(reason: ContextCard["keep_refused"]): string | undefined {
       return t("You can’t keep this in this project.");
     case "contested":
       return t("Members disagree about this. Settle that first.");
+    case "other_project":
+      return t("This changes a term of another project, so it can’t be kept here.");
+    case "no_change":
+      return t("The terms say this already.");
     default:
       return undefined;
   }
@@ -101,12 +100,16 @@ function outcomeMessage(result: ContextDecisionResult): string | undefined {
   }
 }
 
-/** The proposal in one line, from the queue's entry or the card. */
+/**
+ * The proposal in one line, from the queue's entry or the card. The card of a
+ * suggested write is read later than the entry, and says what it does now.
+ */
 function titleOf(entry: ProjectEntryProps["entry"], card?: ContextCard): string {
   const rule = card?.term;
+  const written = card?.links || card?.writes || card?.removed ? writeInWords(card) : undefined;
   return (
     proposalLine(
-      entry.term ?? {
+      (entry.term?.translation ? entry.term : (written ?? entry.term)) ?? {
         text: card?.translation?.term ?? (rule ? rule.replacement : card?.terms?.[0]?.text),
         avoid: rule?.term,
         translation: card?.translation?.proposed,
@@ -117,97 +120,10 @@ function titleOf(entry: ProjectEntryProps["entry"], card?: ContextCard): string 
 
 /** The wordings to look for in the source: the one to avoid, else the term. */
 function wordings(entry: ProjectEntryProps["entry"], card: ContextCard): string[] {
-  if (entry.term) return [entry.term.avoid ?? entry.term.text];
+  if (entry.term) return [entry.term.avoid || entry.term.text || (entry.term.removes ?? "")];
   if (card.term) return [card.term.term, ...(card.term.forms ?? [])];
   if (card.translation) return [card.translation.term];
   return card.terms?.[0] ? [card.terms[0].text] : [];
-}
-
-/** Text that a proposal changes: as it is now, crossed out, and as it would be. */
-function Changed({ was, now }: { was?: string; now?: string }) {
-  const old = was && was !== now ? shown(was) : "";
-  return (
-    <span className="min-w-0 break-words" translate="no">
-      {old && <del className="text-muted-foreground">{old}</del>}
-      {old && now && " "}
-      {now && shown(now)}
-    </span>
-  );
-}
-
-/** One term as a suggestion would leave it, beside what it changes of it. */
-function TermLine({
-  term,
-  was,
-  mark,
-}: {
-  term: ContextTerm;
-  was?: ContextTerm;
-  mark?: "new" | "gone";
-}) {
-  const status = (term.status || "approved") as TermStatus;
-  const before = was && ((was.status || "approved") as TermStatus);
-  return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1" {...directionAttrs(term.locale)}>
-      <Changed
-        was={mark === "gone" ? term.text : undefined}
-        now={mark === "gone" ? undefined : term.text}
-      />
-      {before && before !== status && (
-        <>
-          <TermStatusChip status={before} />
-          <ArrowRight
-            role="img"
-            aria-label={t("becomes", "a term's status changes")}
-            className="size-3 text-muted-foreground rtl:rotate-180"
-          />
-        </>
-      )}
-      {mark !== "gone" && <TermStatusChip status={status} />}
-      {mark === "new" && (
-        <Badge variant="secondary" className="h-4 px-1.5 text-[11px]">
-          {t("New", "a term that a suggestion adds")}
-        </Badge>
-      )}
-    </span>
-  );
-}
-
-/**
- * What a suggestion would leave of one concept: its definition and its terms by
- * language, with what it replaces crossed out.
- */
-function Written({ write }: { write: ContextWrite }) {
-  const { was } = write;
-  const same = (a: ContextTerm) => (b: ContextTerm) => a.text === b.text && a.locale === b.locale;
-  const gone = (was?.terms ?? []).filter((term) => !write.terms.some(same(term)));
-  const locales = [...new Set([...write.terms, ...gone].map((term) => term.locale))];
-  return (
-    <Facts>
-      {(write.definition || was?.definition) && (
-        <Fact name={t("Definition")}>
-          <Changed was={was?.definition} now={write.definition} />
-        </Fact>
-      )}
-      {locales.map((locale) => (
-        <Fact key={locale} name={<LanguageName locale={locale} />}>
-          {gone
-            .filter((term) => term.locale === locale)
-            .map((term) => (
-              <TermLine key={term.text} term={term} mark="gone" />
-            ))}
-          {write.terms
-            .filter((term) => term.locale === locale)
-            .map((term) => {
-              const before = was?.terms.find(same(term));
-              const mark = was && !before ? "new" : undefined;
-              return <TermLine key={term.text} term={term} was={before} mark={mark} />;
-            })}
-        </Fact>
-      ))}
-      {write.do_not_translate && <Fact name={t("Translation")}>{t("Do not translate")}</Fact>}
-    </Facts>
-  );
 }
 
 /**
@@ -296,6 +212,9 @@ export function TermDetail({
   const mayKeep = card.actions.includes("keep") && (!editable || !!wording.trim());
   const why = keepRefused(card.keep_refused);
   const { author } = card;
+  // "Not a term" answers a proposal that does nothing but add one.
+  const { edit, other_project: elsewhere, removes, links } = entry.term ?? {};
+  const adds = !(card.translation || edit || elsewhere || removes || links);
   return (
     <ListDetailPane
       data-slot="review-term"
@@ -316,7 +235,7 @@ export function TermDetail({
             },
             {
               id: "review-reject",
-              label: card.translation || entry.term?.edit ? t("Reject") : t("Not a term"),
+              label: adds ? t("Not a term") : t("Reject"),
               role: "refuse",
               shortcut: "r",
               disabled: !card.actions.includes("reject"),
@@ -346,16 +265,7 @@ export function TermDetail({
           <HiddenIn text={wording} />
         </div>
       )}
-      {card.writes?.map((write, i) => (
-        <Written key={i} write={write} />
-      ))}
-      {card.writes && (card.write_count ?? 0) > card.writes.length && (
-        <p className="text-sm text-muted-foreground">
-          {t("{count, plural, one {# more term} other {# more terms}}", {
-            count: (card.write_count ?? 0) - card.writes.length,
-          })}
-        </p>
-      )}
+      <SuggestedWrites card={card} />
       <Facts>
         {!card.writes && entry.term?.definition && (
           <Fact name="Definition">{shown(entry.term.definition)}</Fact>

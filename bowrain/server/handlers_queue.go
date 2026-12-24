@@ -128,10 +128,18 @@ type queueTerm struct {
 	// takes the place of, for a proposed word rule.
 	Text  string `json:"text"`
 	Avoid string `json:"avoid,omitempty"`
-	// Edit marks a proposed change to a term the project holds, and More is
-	// how many other terms the same proposal writes.
-	Edit bool `json:"edit,omitempty"`
-	More int  `json:"more,omitempty"`
+	// Edit marks a proposed change to a term the project holds, OtherProject
+	// one to a term of another project, and More is how many other terms the
+	// same proposal writes.
+	Edit         bool `json:"edit,omitempty"`
+	OtherProject bool `json:"other_project,omitempty"`
+	More         int  `json:"more,omitempty"`
+	// Removes is a term the proposal takes out of the project, RemovesMore how
+	// many others, and Links how many links between terms it writes. Text is
+	// empty for a proposal that writes no term.
+	Removes     string `json:"removes,omitempty"`
+	RemovesMore int    `json:"removes_more,omitempty"`
+	Links       int    `json:"links,omitempty"`
 	// Translation is the term proposed in the entry's language.
 	Translation string `json:"translation,omitempty"`
 	Definition  string `json:"definition,omitempty"`

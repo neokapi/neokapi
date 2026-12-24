@@ -22,7 +22,7 @@ export interface QueueTerm {
     id: string;
     profile?: string;
   };
-  /** The term in the project's own language. */
+  /** The term in the project's own language. Empty for one that writes no term. */
   text: string;
   /** The term it takes the place of, for a proposed word rule. */
   avoid?: string;
@@ -33,8 +33,15 @@ export interface QueueTerm {
   blocks?: number;
   /** It changes a term the project has. */
   edit?: boolean;
+  /** It changes a term of another project. */
+  other_project?: boolean;
   /** How many other terms the same proposal writes. */
   more?: number;
+  /** A term the proposal takes out of the project, and how many others. */
+  removes?: string;
+  removes_more?: number;
+  /** How many links between terms it writes. */
+  links?: number;
 }
 
 /** A word rule that repeated corrections suggest. */
@@ -155,15 +162,44 @@ export interface WordProposal {
   translation?: string;
   /** It changes a term the project has. */
   edit?: boolean;
+  /** It changes a term of another project. */
+  other_project?: boolean;
   /** How many other terms the same proposal writes. */
   more?: number;
+  /** A term it takes out of the terms, and how many others. */
+  removes?: string;
+  removes_more?: number;
+  /** How many links between terms it writes. */
+  links?: number;
 }
 
 /**
  * A proposal in one line, the same wherever it is shown, with each character a
- * reader would not see written as its code.
+ * reader would not see written as its code. It names everything the proposal
+ * does: what it writes, what it removes and how many links it changes.
  */
 export function proposalLine(words: WordProposal): string | undefined {
+  const parts = [writeLine(words), removalLine(words), linksLine(words)].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : undefined;
+}
+
+function removalLine({ removes, removes_more: more }: WordProposal): string | undefined {
+  if (!removes) return undefined;
+  const term = shown(removes);
+  return more
+    ? t("Remove “{term}” and {count, plural, one {# more term} other {# more terms}}", {
+        term,
+        count: more,
+      })
+    : t("Remove “{term}” from the terms", { term });
+}
+
+function linksLine({ links }: WordProposal): string | undefined {
+  if (!links) return undefined;
+  return t("Change {count, plural, one {# link} other {# links}} between terms", { count: links });
+}
+
+function writeLine(words: WordProposal): string | undefined {
   const { text, avoid, translation } = {
     text: words.text && shown(words.text),
     avoid: words.avoid && shown(words.avoid),
@@ -176,6 +212,14 @@ export function proposalLine(words: WordProposal): string | undefined {
     return text
       ? t("Write “{use}”, not “{avoid}”", { use: text, avoid })
       : t("Avoid “{avoid}”", { avoid });
+  }
+  if (words.other_project) {
+    return words.more
+      ? t(
+          "Change a term of another project and {count, plural, one {# more term} other {# more terms}}",
+          { count: words.more },
+        )
+      : t("Change a term of another project");
   }
   if (!text) return undefined;
   if (words.more) {

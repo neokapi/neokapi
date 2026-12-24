@@ -258,8 +258,13 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 			return s.selfReviewCard(c, card.src, card.rv, card.card, contextDeckDecideRequest{Item: card.card.Item, Revision: card.card.Revision, Action: deckActionKeep})
 		}
 	}
-	judged, op, err := s.recordSuggestionAnswer(c, projectID, *target, view.reader, by)
+	// A suggestion that a change waits to settle is dropped whatever it would
+	// change now.
+	judged, op, err := s.recordSuggestionAnswer(c, projectID, *target, view.reader, by, nil)
 	if err != nil {
+		if resp, ok := suggestionRefusal(c, err); ok {
+			return resp
+		}
 		if resp, ok := admissionRefusal(c, err); ok {
 			return resp
 		}
@@ -351,27 +356,29 @@ func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op works
 	} else if src.key != "" {
 		// A suggestion whose keep changes a governed rule is decided as a
 		// governed change-set is: with the review permission too.
-		if card.governs, err = s.suggestionGoverns(ctx, projectID, src.key, op.ID); err != nil {
+		effect, err := s.suggestionEffect(ctx, projectID, src.key, op.ID)
+		if err != nil {
 			return nil, err
 		}
+		card.governs = len(effect.Rules) > 0
 	}
 	card.judge(rv, platauth.PermManageTerms, rv.reach.Unconstrained(), src.key != "", true)
 	return &suggestionCard{src: src, rv: rv, card: card}, nil
 }
 
-// suggestionGoverns reports whether keeping the suggestion op of a project
-// changes a governed rule in force.
-func (s *Server) suggestionGoverns(ctx context.Context, projectID string, key workspace.ProjectKey, op string) (bool, error) {
+// suggestionEffect reads what keeping the suggestion op of a project would
+// change.
+func (s *Server) suggestionEffect(ctx context.Context, projectID string, key workspace.ProjectKey, op string) (admission.Effect, error) {
 	txs, ok := platstore.ContextTxs(s.ContentStore)
 	if !ok {
-		return false, errNoContextTx
+		return admission.Effect{}, errNoContextTx
 	}
-	var diffs []admission.Difference
+	var effect admission.Effect
 	err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
-		diffs, err = admission.WouldChange(ctx, tx, admission.Project{ID: projectID, Key: key}, []string{op})
+		effect, err = admission.EffectOf(ctx, tx, admission.Project{ID: projectID, Key: key}, op)
 		return err
 	})
-	return len(diffs) > 0, err
+	return effect, err
 }
 
 // approveSuggestion puts in force a suggestion that waits for review, as

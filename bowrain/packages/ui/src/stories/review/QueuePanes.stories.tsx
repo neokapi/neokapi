@@ -29,6 +29,10 @@ import {
   sampleProposal,
   shopPlace,
   sourceEntry,
+  otherProjectTermCard,
+  otherProjectTermEntry,
+  removedTermsCard,
+  removedTermsEntry,
   suggestedTermCard,
   suggestedTermEntry,
   termCard,
@@ -241,6 +245,38 @@ export const TermSuggested: StoryObj = story(
   />,
   {
     contextCards: [suggestedTermCard],
+    contextUses: { blocks: 2, places: [shopPlace], complete: true },
+  },
+);
+
+/** A suggestion that removes terms and changes links between others. */
+export const TermsRemoved: StoryObj = story(
+  <TermDetail
+    {...acts}
+    {...read}
+    entry={removedTermsEntry}
+    item={removedTermsCard.item}
+    projectId="p1"
+    stream="main"
+  />,
+  {
+    contextCards: [removedTermsCard],
+    contextUses: { blocks: 2, places: [shopPlace], complete: true },
+  },
+);
+
+/** A suggestion that would replace a term of another project offers no Keep. */
+export const TermOfAnotherProject: StoryObj = story(
+  <TermDetail
+    {...acts}
+    {...read}
+    entry={otherProjectTermEntry}
+    item={otherProjectTermCard.item}
+    projectId="p1"
+    stream="main"
+  />,
+  {
+    contextCards: [otherProjectTermCard],
     contextUses: { blocks: 2, places: [shopPlace], complete: true },
   },
 );
