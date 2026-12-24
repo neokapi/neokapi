@@ -44,14 +44,53 @@ func Basis(b *model.Block, source model.LocaleID, basis string) string {
 	return basis
 }
 
+// BasisStale reports whether a record made against basis was made against a
+// source other than the one a block holds at sourceRevision: basis names a
+// revision, and not that one. A record that names no basis was made against no
+// known source, and is not stale.
+func BasisStale(basis, sourceRevision string) bool {
+	return basis != "" && basis != sourceRevision
+}
+
+// TranslationStale reports whether the translation k of b, a block as a venue
+// holds it with its source at sourceRevision, was made from a source that has
+// changed since: by the source the translation records it was made from, else
+// by the one its decision d names. A translation neither describes is not
+// stale: nothing says that it belongs to another text. d is the zero record
+// where the caller holds none about this translation.
+//
+// An approval of the wording for the source as it is now holds, whatever the
+// wording was made from. d says so, and so does the translation's status: a
+// venue keeps a translation established only while the approval names the
+// source the block holds.
+//
+// The server shows a translation as stale by this rule, and a pull holds one
+// back by it.
+func TranslationStale(b *model.Block, k model.EditionKey, d UnitDecision, sourceRevision string) bool {
+	if b == nil || k.IsZero() || b.IsSourceEdition(k) {
+		return false
+	}
+	e, ok := b.Edition(k)
+	if !ok {
+		return false
+	}
+	if e.Derived == nil || e.Derived.Rev == "" {
+		return BasisStale(d.Basis, sourceRevision)
+	}
+	approved := model.TargetStatus(e.Status).Rank() >= model.TargetStatusEstablished.Rank() ||
+		d.ReviewState == ReviewStateApproved && d.Revision == model.RunsRevision(k, e.Runs) &&
+			d.Basis != "" && !BasisStale(d.Basis, sourceRevision)
+	return !approved && b.BasisStanding(*e.Derived) == model.StandingStale
+}
+
 // RejectsWording reports whether d, the latest decision on a translation, is a
 // rejection of runs, the wording the translation k has now. A rejection of
-// another wording says nothing about this one. A venue keeps the latest
-// decision alone, so an approval after the rejection, or its withdrawal, ends
-// it.
+// another wording says nothing about this one. It holds until somebody decides
+// again or writes the translation again, also where the project makes no new
+// draft.
 //
-// The server shows a translation as rejected by this rule, and a pull holds
-// one back by it.
+// The server shows a translation as rejected and leaves it out of a delivery
+// by this rule, and a pull holds one back by it.
 func RejectsWording(d UnitDecision, k model.EditionKey, runs []model.Run) bool {
 	return d.ReviewState == ReviewStateRejected && d.Revision == model.RunsRevision(k, runs)
 }

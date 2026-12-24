@@ -77,10 +77,11 @@ func (t *commitTargetsTool) commitOne(ctx context.Context, sess blockstore.Sessi
 	// edited the wording, and a merge compares the stamp with the source it
 	// reads from the file.
 	overlay := blockstore.TargetOverlay{
-		Runs:   tgt.Runs,
-		Status: string(tgt.Status),
-		Source: blockstore.BlockSourceStamp(b),
-		Origin: blockstore.OverlayOrigin(tgt.Origin),
+		Runs:        tgt.Runs,
+		Status:      string(tgt.Status),
+		Source:      blockstore.BlockSourceStamp(b),
+		SourceCodes: blockstore.BlockSourceCodes(b),
+		Origin:      blockstore.OverlayOrigin(tgt.Origin),
 	}
 	// The producer's own fingerprint of what it sent, carried forward from the
 	// overlay it wrote earlier in this pass. That fingerprint is what lets the

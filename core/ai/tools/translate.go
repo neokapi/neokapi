@@ -258,13 +258,13 @@ func (t *AITranslateTool) reuses(ctx context.Context, b *model.Block, stored blo
 	if fb.Held {
 		// A unit rejected tool.MaxRejections times is drafted no more: it
 		// keeps the draft it has, under whatever it was made, for a person.
-		return stored.ReusableFor(blockstore.AsReadSourceText(b), stored.Config, stored.ContextFingerprint())
+		return stored.ReusableFor(b, t.targetLocale, stored.Config, stored.ContextFingerprint())
 	}
 	want := t.cacheFingerprint(ctx, b)
 	if contract, rest, ok := t.madeUnder(stored.Config); ok && (keepOlder || contract == t.contract) {
 		stored.Config = t.configFP + rest
 	}
-	return stored.ReusableFor(blockstore.AsReadSourceText(b), want, tool.FeedbackFingerprint(t.contextFP, fb))
+	return stored.ReusableFor(b, t.targetLocale, want, tool.FeedbackFingerprint(t.contextFP, fb))
 }
 
 // madeUnder reads a stored target's configuration as this tool's own under an
@@ -361,7 +361,10 @@ func (t *AITranslateTool) restampStored(ctx context.Context, sess blockstore.Ses
 // key. It reports whether the block was served.
 func (t *AITranslateTool) serveStored(ctx context.Context, sess blockstore.Session, o blockstore.Overlay, b *model.Block) bool {
 	var cached blockstore.TargetOverlay
-	if err := json.Unmarshal(o.Payload, &cached); err != nil || !t.ReusesStoredTarget(ctx, b, cached) || t.applyStored(ctx, b, cached) != nil {
+	if err := json.Unmarshal(o.Payload, &cached); err != nil || !t.ReusesStoredTarget(ctx, b, cached) {
+		return false
+	}
+	if cached, _ = cached.For(b, t.targetLocale); t.applyStored(ctx, b, cached) != nil {
 		return false
 	}
 	p := t.forBlock(constraint.BlockOf(b))
@@ -420,13 +423,14 @@ func (t *AITranslateTool) storedTarget(ctx context.Context, block *model.Block, 
 		return p.storedTarget(ctx, block, target, configFP)
 	}
 	return blockstore.TargetOverlay{
-		Runs:     block.TargetRuns(t.targetLocale),
-		Text:     target,
-		Status:   string(model.TargetStatusDraft),
-		Provider: string(t.provider.Name()),
-		Config:   configFP,
-		Source:   blockstore.BlockSourceStamp(block),
-		Origin:   blockstore.OverlayOrigin(t.aiOrigin(ctx, block.UnitKey())),
+		Runs:        block.TargetRuns(t.targetLocale),
+		Text:        target,
+		Status:      string(model.TargetStatusDraft),
+		Provider:    string(t.provider.Name()),
+		Config:      configFP,
+		Source:      blockstore.BlockSourceStamp(block),
+		SourceCodes: blockstore.BlockSourceCodes(block),
+		Origin:      blockstore.OverlayOrigin(t.aiOrigin(ctx, block.UnitKey())),
 	}
 }
 

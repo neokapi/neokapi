@@ -1,8 +1,10 @@
 package blockstore
 
 import (
+	"bytes"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -94,6 +96,13 @@ type TargetOverlay struct {
 	// drafts the block again, and a merge treats it as stale.
 	Source string `json:"source,omitempty"`
 
+	// SourceCodes are the inline codes of that source, without its words
+	// (edit.CodesOnly): the links and images the translation was made beside.
+	// Source stands for the words alone, so a link corrected in a text that
+	// reads the same is told by these (For). None are recorded for a source
+	// that has none, by an earlier kapi, or by an import.
+	SourceCodes []model.Run `json:"source_codes,omitempty"`
+
 	// Origin is the provenance the producer stamped: how the target was made,
 	// and the governing context it was made under (#2344). It travels here
 	// because most target formats have nowhere to keep it. A plain JSON catalog
@@ -134,6 +143,47 @@ func AsReadSourceText(b *model.Block) string {
 // producer stamps a translation with it and a merge compares the stamp with
 // the one of the block it reads from the file, so both name the same text.
 func BlockSourceStamp(b *model.Block) string { return SourceStamp(AsReadSourceText(b)) }
+
+// BlockSourceCodes are the inline codes of b's source as read, which a
+// producer records beside the stamp (TargetOverlay.SourceCodes).
+func BlockSourceCodes(b *model.Block) []model.Run {
+	runs, _ := b.SourceAsRead()
+	return edit.CodesOnly(runs)
+}
+
+// For returns the overlay as the translation of b into target. The words of
+// the translation stand while the stamp names b's source (StaleFor). What its
+// links and images hold belongs to the source as it is now, so where that
+// changed, the runs carry the codes of b's source (edit.WithCodesOf) and the
+// translation is a draft again when one leads elsewhere than before. ok is
+// false for a stale overlay, which includes one whose codes no longer answer
+// to those of the source.
+func (o TargetOverlay) For(b *model.Block, target model.LocaleID) (overlay TargetOverlay, ok bool) {
+	if o.StaleFor(b) {
+		return o, false
+	}
+	now := BlockSourceCodes(b)
+	if len(o.Runs) == 0 || bytes.Equal(model.CanonicalRunsJSON(now), model.CanonicalRunsJSON(o.SourceCodes)) {
+		return o, true
+	}
+	source, _ := b.SourceAsRead()
+	if len(o.SourceCodes) == 0 {
+		// The original's codes are not known. The translation serves while
+		// its own are those of the source.
+		runs, same := edit.OwnCodes(source, o.Runs)
+		o.Runs = runs
+		return o, same
+	}
+	runs, recoded, fits := edit.WithCodesOf(source, o.SourceCodes, o.Runs, target)
+	if !fits {
+		return o, false
+	}
+	o.Runs, o.SourceCodes = runs, now
+	if recoded {
+		o.Status = string(model.TargetStatusDraft)
+	}
+	return o, true
+}
 
 // StaleFor reports whether the overlay is a translation of a source other
 // than b's source as read: its stamp names a source the block no longer holds.
@@ -189,11 +239,12 @@ func (o TargetOverlay) ContextFingerprint() string {
 	return o.Origin.ContextFingerprint
 }
 
-// ReusableFor reports whether a producer about to translate a block whose
-// source as read is sourceText (AsReadSourceText) can serve this stored target
-// instead of calling out. Three anchors must hold:
+// ReusableFor reports whether a producer about to translate b into target can
+// serve this stored target (For) instead of calling out. Three anchors must
+// hold:
 //
-//   - the same source wording (Source), because the key says nothing about it;
+//   - the same source wording, with codes the translation's own answer to
+//     (For), because the key says nothing about either;
 //   - the same producer configuration (Config), which covers the engine, the
 //     model and the prompt as well as the governance it sends, and the text
 //     it sends when a step rewrote the source (ReuseConfig);
@@ -204,12 +255,16 @@ func (o TargetOverlay) ContextFingerprint() string {
 // An overlay carrying neither Config nor a source stamp is not reusable: it was
 // written by a producer that recorded neither, and serving it would answer a
 // question nobody asked.
-func (o TargetOverlay) ReusableFor(sourceText, config, contextFP string) bool {
+func (o TargetOverlay) ReusableFor(b *model.Block, target model.LocaleID, config, contextFP string) bool {
 	if o.Source == "" || o.Config == "" {
 		return false
 	}
 	if o.TargetText() == "" {
 		return false
 	}
-	return o.Source == SourceStamp(sourceText) && o.Config == config && o.ContextFingerprint() == contextFP
+	if o.Config != config || o.ContextFingerprint() != contextFP {
+		return false
+	}
+	_, current := o.For(b, target)
+	return current
 }

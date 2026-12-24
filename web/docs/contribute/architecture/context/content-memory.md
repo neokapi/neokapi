@@ -153,6 +153,12 @@ as it is. When a code holds something else than at the approval, the
 fill is a changed text, and the approval does not count for it. A sentence
 repeated with other links is reviewed once for each of them.
 
+A stored translation is written into a file under the same rule. The file is
+read again when a translation is written into it, so its codes may have changed
+since the translation was made: a link was corrected, or an Office file was
+saved again with other numbers for its links. The words are the translation's
+and the codes are the file's.
+
 An entry pairs each source with a translation that has the same links, except
 one a person changed for the language. A project's memory holds one entry for a
 source text at a point, with the links of one of the texts that say it. The

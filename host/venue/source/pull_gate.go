@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/core/icu"
 	"github.com/neokapi/neokapi/core/model"
 	coretools "github.com/neokapi/neokapi/core/tools"
+	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 )
 
 // The pull gate. A pull writes a translation from the server into a file a
@@ -39,6 +40,8 @@ import (
 // Rules a held translation names, in the report and in --json.
 const (
 	gateSource       = "source"
+	gateStale        = venueconn.HeldStale
+	gateRejected     = venueconn.HeldRejected
 	gateCodes        = "codes"
 	gatePlaceholders = "placeholders"
 	gateMarkup       = "markup"

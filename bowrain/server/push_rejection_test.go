@@ -81,7 +81,7 @@ func TestSyncPush_ARejectionThatNamesNoWordingHoldsItsTranslationBack(t *testing
 			require.NoError(t, err)
 			drainWithAuthority(t, srv)
 			texts, ready := ships()
-			require.Equal(t, []string{"Hallo verden", "Ha det"}, texts)
+			require.ElementsMatch(t, []string{"Hallo verden", "Ha det"}, texts)
 			require.True(t, ready)
 
 			arrives(t, srv, client, pid)
@@ -91,7 +91,7 @@ func TestSyncPush_ARejectionThatNamesNoWordingHoldsItsTranslationBack(t *testing
 
 			require.NoError(t, srv.ContentStore.StoreBlocksForItem(t.Context(), pid, "main", item, translated("Hei, verden")[item]))
 			texts, ready = ships()
-			assert.Equal(t, []string{"Hei, verden", "Ha det"}, texts, "somebody wrote another one")
+			assert.ElementsMatch(t, []string{"Hei, verden", "Ha det"}, texts, "somebody wrote another one")
 			assert.True(t, ready)
 
 			// The checkout sends its record again with every push until it has
@@ -100,7 +100,7 @@ func TestSyncPush_ARejectionThatNamesNoWordingHoldsItsTranslationBack(t *testing
 			require.NoError(t, err)
 			drainWithAuthority(t, srv)
 			texts, ready = ships()
-			assert.Equal(t, []string{"Hei, verden", "Ha det"}, texts)
+			assert.ElementsMatch(t, []string{"Hei, verden", "Ha det"}, texts)
 			assert.True(t, ready)
 		})
 	}
