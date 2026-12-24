@@ -213,7 +213,7 @@ func TestTasks_OutsideTheWorkspace(t *testing.T) {
 	t.Run("create in another workspace's project", func(t *testing.T) {
 		code := do(t, s, http.MethodPost, "/api/v1/other/tasks", f.otherToken,
 			`{"project_id":"proj-a","type":"source_review","title":"Planted"}`)
-		assert.Equal(t, http.StatusForbidden, code)
+		assert.Equal(t, http.StatusNotFound, code)
 	})
 
 	res, err := s.TaskStore.List(ctx, bstore.TaskQuery{WorkspaceID: "test-ws"})

@@ -204,12 +204,6 @@ func TestConceptProjectsTellsNoUseFromNoGraph(t *testing.T) {
 	assert.Empty(t, held.Projects)
 	assert.NotEmpty(t, held.Notes, "the graph holds it and nothing uses it — that is an answer")
 
-	unknown := h.ask(t, "/", "c-never-pushed")
-	assert.Equal(t, "scan", unknown.Source,
-		"a concept the graph never recorded falls back rather than reporting nothing")
-	require.NotEmpty(t, unknown.Notes)
-	assert.Contains(t, unknown.Notes[0], "bounded scan")
-
 	// A concept added after the last push is in the terms store and not in the
 	// graph, which is exactly the case the fallback exists for. It answers the
 	// same question, so it answers it at the same narrowing: a reader who pinned
@@ -221,7 +215,10 @@ func TestConceptProjectsTellsNoUseFromNoGraph(t *testing.T) {
 	}))
 
 	wide := h.ask(t, "/", "c-late")
-	require.Equal(t, "scan", wide.Source)
+	require.Equal(t, "scan", wide.Source,
+		"a concept the graph never recorded falls back rather than reporting nothing")
+	require.NotEmpty(t, wide.Notes)
+	assert.Contains(t, wide.Notes[0], "bounded scan")
 	require.Len(t, wide.Projects, 1, "the walk finds the use the graph has not recorded yet")
 
 	pinned := h.ask(t, "/?project="+proj.ID, "c-late")
@@ -374,9 +371,22 @@ func TestListConceptsResolvesTheWindowAtAnInstant(t *testing.T) {
 // answered at now, which would report a different point than the one asked for.
 func TestConceptProjectsRejectsAnUnreadableInstant(t *testing.T) {
 	h := newContextGraphHarness(t)
+	require.NoError(t, h.terms.AddConcept(t.Context(), termtypes.Concept{
+		ID:    "c-memory",
+		Terms: []termtypes.Term{{Text: "content memory", Locale: "en", Status: model.TermApproved}},
+	}))
 	c, rec := h.req(t, "/?at=last-tuesday", "c-memory")
 	require.NoError(t, h.srv.HandleConceptProjects(c))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+// TestConceptProjectsOfAConceptThatIsNotThere answers as every other read of a
+// concept does.
+func TestConceptProjectsOfAConceptThatIsNotThere(t *testing.T) {
+	h := newContextGraphHarness(t)
+	c, rec := h.req(t, "/", "c-never-made")
+	require.ErrorIs(t, h.srv.HandleConceptProjects(c), errAnswered)
+	assert.Equal(t, http.StatusNotFound, rec.Code)
 }
 
 // TestContextGraphRouteRegistered proves the read surface is wired: the query

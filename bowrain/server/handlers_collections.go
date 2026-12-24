@@ -154,6 +154,9 @@ func mergeConnectorConfig(existing, incoming map[string]string) map[string]strin
 
 // HandleListCollections returns all collections for a project, filtered by stream.
 func (s *Server) HandleListCollections(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -237,6 +240,9 @@ func (s *Server) HandleCreateCollection(c *echo.Context) error {
 
 // HandleGetCollection returns a single collection.
 func (s *Server) HandleGetCollection(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}

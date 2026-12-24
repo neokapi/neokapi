@@ -114,7 +114,8 @@ func (s *Server) HandleGetReviewContext(c *echo.Context) error {
 
 	// History: the wording the corpus already blessed.
 	out.History = s.reviewHistory(ctx, &out.Point, proj, ws, sb, loc, recordedGoverning(decision))
-	out.Notes = blockNotes(sb.Block)
+	names := &actorNames{s: s, workspaceID: proj.WorkspaceID}
+	out.Notes = names.notes(ctx, sb.Block)
 
 	// Judgement: the findings behind the score, not only the number, and the
 	// pre-review an agent recorded on the translation as it stands.
@@ -123,6 +124,7 @@ func (s *Server) HandleGetReviewContext(c *echo.Context) error {
 
 	// Provenance: how this target was produced, and the decision in force.
 	out.Provenance = reviewProvenanceOf(decision, sb, loc)
+	out.Provenance.By = names.of(ctx, out.Provenance.By)
 
 	return c.JSON(http.StatusOK, out)
 }

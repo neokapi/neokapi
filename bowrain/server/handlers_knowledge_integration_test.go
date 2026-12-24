@@ -191,6 +191,7 @@ func TestMarketAndObservationIntegration(t *testing.T) {
 	require.Len(t, markets, 1)
 	assert.Equal(t, "dach", markets[0].Name)
 
+	makeConcept(t, srv, "ws-kg-int", "c-int")
 	obsBody := `{"kind":"competitor","quote":"they say 'log in'","source":"acme.com"}`
 	c, rec = kgIntegrationCtx(srv, http.MethodPost, "/", obsBody, author, "cid", "c-int")
 	require.NoError(t, srv.HandleAddObservation(c))

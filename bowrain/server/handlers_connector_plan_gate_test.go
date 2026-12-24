@@ -58,7 +58,7 @@ func TestPlanGate_StopsEveryConnectorRoute(t *testing.T) {
 			c := echo.New().NewContext(r, rec)
 			c.Set("workspace_id", "ws1")
 			c.Set("workspace_role", platauth.RoleOwner)
-			setCallerPermissions(c, platauth.PermManageConnectors|platauth.PermManageProject)
+			setCallerPermissions(c, platauth.PermViewContent|platauth.PermManageConnectors|platauth.PermManageProject)
 			c.Set("workspace_plan", string(billing.PlanFree))
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: "conn1"}})
 			return rec, s.HandleUpdateConnector(c)

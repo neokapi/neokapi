@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -26,6 +27,9 @@ type ActivityListResponse struct {
 
 // HandleListActivities returns activities for a workspace, optionally filtered.
 func (s *Server) HandleListActivities(c *echo.Context) error {
+	if err := s.requireNamedProject(c, c.QueryParam("project_id"), platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ActivityStore == nil {
 		return c.JSON(http.StatusOK, ActivityListResponse{Activities: []bstore.Activity{}})
 	}

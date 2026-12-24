@@ -669,6 +669,9 @@ func (s *Server) HandleSetPRComment(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	ctx := c.Request().Context()
+	if err := s.connectorInView(c, wsID, connectorIDParam(c), "connector not found"); err != nil {
+		return err
+	}
 	existing, err := s.ConnectorConfigStore.Get(ctx, wsID, connectorIDParam(c))
 	if err != nil {
 		if errors.Is(err, bstore.ErrConnectorConfigNotFound) {

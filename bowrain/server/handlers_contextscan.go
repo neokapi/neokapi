@@ -554,6 +554,10 @@ type VoiceDraftCheckRequest struct {
 // before it is ever persisted. Deterministic matcher only: no provider
 // call, hence no QuotaGuard.
 func (s *Server) HandleCheckVoiceDraft(c *echo.Context) error {
+	// The findings quote the workspace's word rules.
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	var req VoiceDraftCheckRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})

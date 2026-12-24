@@ -37,7 +37,7 @@ func (s *Server) requireTermsWrite(c *echo.Context, landing string) (*termslog.O
 		return nil, serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
 	if !recorded {
-		return nil, s.requireLandingPermission(c, landing, platauth.PermManageTerms)
+		return nil, s.requireNamedProject(c, landing, platauth.PermManageTerms)
 	}
 	p, err := s.requireContextWrite(c, landing, platauth.PermManageTerms)
 	if err != nil {

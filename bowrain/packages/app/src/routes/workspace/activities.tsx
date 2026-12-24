@@ -1,9 +1,11 @@
 import { useEffect, useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ActivityFeed,
   Button,
+  ErrorNotice,
   useWorkspace,
   useApi,
   Card,
@@ -30,7 +32,7 @@ export function ActivitiesRoute() {
     }
   }, [activeWorkspace]);
 
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, error, refetch } = useQuery({
     queryKey: ["activities", ws, cursor],
     queryFn: () => api.listActivities(ws, { limit: LIMIT, cursor: cursor || undefined }),
     enabled: !!ws,
@@ -100,14 +102,22 @@ export function ActivitiesRoute() {
           </Button>
         }
       />
-      <ActivityFeed
-        activities={allActivities}
-        loading={isFetching}
-        hasMore={hasMore}
-        onLoadMore={handleLoadMore}
-        onActivityClick={handleActivityClick}
-        canNavigate={(a) => !!a.project_id}
-      />
+      {error && !data ? (
+        <ErrorNotice
+          error={error}
+          title={t("The activity could not be read")}
+          onRetry={() => void refetch()}
+        />
+      ) : (
+        <ActivityFeed
+          activities={allActivities}
+          loading={isFetching}
+          hasMore={hasMore}
+          onLoadMore={handleLoadMore}
+          onActivityClick={handleActivityClick}
+          canNavigate={(a) => !!a.project_id}
+        />
+      )}
     </PageContainer>
   );
 }

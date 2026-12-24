@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/stretchr/testify/assert"
@@ -48,6 +49,7 @@ func TestHandleCheckVoice_WholeWordAndConceptID(t *testing.T) {
 		// the handler's cross-tenant guard (profile.WorkspaceID must match the
 		// request workspace) resolves to the profile's own workspace.
 		c.Set("workspace_id", profile.Scope)
+		setCallerPermissions(c, platauth.PermViewContent)
 		require.NoError(t, srv.HandleCheckVoice(c))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		var out VoiceCheckResponse

@@ -228,9 +228,10 @@ func (s *PostgresKnowledgeStore) AddObservation(ctx context.Context, o *Observat
 	return nil
 }
 
-func (s *PostgresKnowledgeStore) DeleteObservation(ctx context.Context, workspaceID, observationID string) error {
+func (s *PostgresKnowledgeStore) DeleteObservation(ctx context.Context, workspaceID, conceptID, observationID string) error {
 	res, err := s.run().ExecContext(ctx,
-		`DELETE FROM kg_observations WHERE workspace_id = $1 AND id = $2`, workspaceID, observationID)
+		`DELETE FROM kg_observations WHERE workspace_id = $1 AND concept_id = $2 AND id = $3`,
+		workspaceID, conceptID, observationID)
 	if err != nil {
 		return fmt.Errorf("delete observation: %w", err)
 	}
@@ -300,9 +301,10 @@ func (s *PostgresKnowledgeStore) AddComment(ctx context.Context, c *Comment) err
 	return nil
 }
 
-func (s *PostgresKnowledgeStore) DeleteComment(ctx context.Context, workspaceID, commentID string) error {
+func (s *PostgresKnowledgeStore) DeleteComment(ctx context.Context, workspaceID, conceptID, commentID string) error {
 	res, err := s.run().ExecContext(ctx,
-		`DELETE FROM kg_comments WHERE workspace_id = $1 AND id = $2`, workspaceID, commentID)
+		`DELETE FROM kg_comments WHERE workspace_id = $1 AND concept_id = $2 AND id = $3`,
+		workspaceID, conceptID, commentID)
 	if err != nil {
 		return fmt.Errorf("delete comment: %w", err)
 	}
@@ -313,10 +315,10 @@ func (s *PostgresKnowledgeStore) DeleteComment(ctx context.Context, workspaceID,
 	return nil
 }
 
-func (s *PostgresKnowledgeStore) ResolveComment(ctx context.Context, workspaceID, commentID string, resolved bool) error {
+func (s *PostgresKnowledgeStore) ResolveComment(ctx context.Context, workspaceID, conceptID, commentID string, resolved bool) error {
 	res, err := s.run().ExecContext(ctx,
-		`UPDATE kg_comments SET resolved = $1 WHERE workspace_id = $2 AND id = $3`,
-		resolved, workspaceID, commentID)
+		`UPDATE kg_comments SET resolved = $1 WHERE workspace_id = $2 AND concept_id = $3 AND id = $4`,
+		resolved, workspaceID, conceptID, commentID)
 	if err != nil {
 		return fmt.Errorf("resolve comment: %w", err)
 	}

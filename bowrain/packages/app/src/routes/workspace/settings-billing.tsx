@@ -22,6 +22,8 @@ import {
   type RunnerUsage,
   ModelUsageTable,
   EmptyState,
+  ErrorNotice,
+  parseAppError,
 } from "@neokapi/ui";
 import { useSearch } from "@tanstack/react-router";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -152,6 +154,8 @@ export function SettingsBillingRoute() {
   const [ledgerOperation, setLedgerOperation] = useState<string>(ALL_OPERATIONS);
   const [ledgerOffset, setLedgerOffset] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  /** The refusal of a member whose role does not include billing. */
+  const [refused, setRefused] = useState<unknown>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -159,7 +163,9 @@ export function SettingsBillingRoute() {
     void api
       .billingGetOverview(ws)
       .then(setOverview)
-      .catch(() => {})
+      .catch((err: unknown) => {
+        if (parseAppError(err).status === 403) setRefused(err);
+      })
       .finally(() => setLoaded(true));
     void api
       .billingGetPlans(ws)
@@ -253,7 +259,11 @@ export function SettingsBillingRoute() {
               onUpgrade={handleUpgrade}
             />
           )}
-          <EmptyState title={t("This server has no billing")} />
+          {refused ? (
+            <ErrorNotice error={refused} title={t("The billing could not be read")} />
+          ) : (
+            <EmptyState title={t("This server has no billing")} />
+          )}
         </div>
       </SettingsPage>
     );

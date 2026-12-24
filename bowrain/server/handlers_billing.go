@@ -27,6 +27,9 @@ import (
 // remaining trial credits from it.
 // GET /api/v1/:ws/billing
 func (s *Server) HandleGetBilling(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.BillingStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "billing not configured"})
 	}
@@ -109,6 +112,9 @@ type BillingUsageResponse struct {
 // narrowed by ?operation. total counts the entries the same filter matches.
 // GET /api/v1/:ws/billing/usage
 func (s *Server) HandleGetBillingUsage(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.BillingStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "billing not configured"})
 	}
@@ -171,6 +177,9 @@ func (s *Server) HandleGetBillingUsage(c *echo.Context) error {
 // HandleGetBillingModelUsage returns token usage grouped by model and operation.
 // GET /api/v1/workspaces/:ws/billing/model-usage
 func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.QuotaStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "usage tracking not configured"})
 	}
@@ -230,6 +239,9 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // UI shows no upgrade buttons rather than buttons that 503.
 // GET /api/v1/:ws/billing/plans
 func (s *Server) HandleListPlans(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 
 	current := billing.PlanFree
@@ -435,9 +447,16 @@ func (s *Server) HandleCreatePortal(c *echo.Context) error {
 	})
 }
 
-// HandleGetInvoices returns invoice history from Stripe.
+// HandleGetInvoices returns invoice history from Stripe, to the owner, who
+// manages billing.
 // GET /api/v1/:ws/billing/invoices
 func (s *Server) HandleGetInvoices(c *echo.Context) error {
+	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
+		return err
+	}
+	if err := s.requirePermission(c, platauth.PermManageProject); err != nil {
+		return err
+	}
 	if s.StripeClient == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"})
 	}

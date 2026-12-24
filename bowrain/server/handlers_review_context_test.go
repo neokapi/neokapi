@@ -185,7 +185,7 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	// Provenance: the decision in force, and how the target was produced.
 	assert.Equal(t, "rejected", got.Provenance.ReviewState)
 	assert.Equal(t, "draft", got.Provenance.Status)
-	assert.Equal(t, "owner@rc.test", got.Provenance.By)
+	assert.Equal(t, "Owner", got.Provenance.By, "named by their account, not by the address on record")
 	assert.Equal(t, "2026-09-01T11:00:00Z", got.Provenance.At)
 	assert.Equal(t, "Reads as machine output", got.Provenance.Note)
 	assert.Equal(t, []string{"tone"}, got.Provenance.Reasons, "the review sheet reads the reasons beside the note")
@@ -471,8 +471,13 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 	assert.Equal(t, wantMatch.Target, got.History.Match.Target)
 	assert.Equal(t, wantMatch.Source, got.History.Match.Source)
 
-	// Provenance: the decision in force, and the target's origin.
-	assert.Equal(t, review.ProvenanceOf(unit, "fr", record), got.Provenance)
+	// Provenance: the decision in force, and the target's origin. A checkout
+	// records whoever decided as Git names them, and the server names their
+	// account.
+	want := review.ProvenanceOf(unit, "fr", record)
+	assert.Equal(t, "owner@rc.test", want.By)
+	want.By = "Owner"
+	assert.Equal(t, want, got.Provenance)
 	assert.Equal(t, "established", got.Provenance.Status)
 	assert.False(t, got.Provenance.Stale)
 

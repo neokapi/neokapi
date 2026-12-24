@@ -266,6 +266,7 @@ func TestVoiceLoop_Drift(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: projectID}, {Name: "ref", Value: "main"}})
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, srv.HandleGetVoiceDrift(c))
 	require.Equal(t, http.StatusOK, rec.Code)
 

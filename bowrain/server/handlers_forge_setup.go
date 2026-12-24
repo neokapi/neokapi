@@ -135,7 +135,7 @@ func (s *Server) requireOnProject(c *echo.Context, proj *platstore.Project, perm
 	if err := s.requirePermission(c, perm); err != nil {
 		return err
 	}
-	return s.requireLandingPermission(c, proj.ID, perm)
+	return s.requireNamedProject(c, proj.ID, perm)
 }
 
 // githubSignInRedirect is where GitHub returns a person after the app's
@@ -390,7 +390,7 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 	if s.ContentStore != nil {
 		p, err := s.ContentStore.GetProject(c.Request().Context(), req.ProjectID)
 		if err != nil || p == nil || p.WorkspaceID != wsID {
-			return apiErr(c, http.StatusNotFound, "project not found")
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 		}
 		proj = p
 	}
