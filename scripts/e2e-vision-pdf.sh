@@ -54,6 +54,7 @@ YAML
 export KAPI_NO_PROJECT=1
 export KAPI_PLUGINS_DIR_ONLY=1
 export KAPI_CONFIG_DIR="$WORK/config"
+export KAPI_SERVER_CONFIG_DIR="$WORK/config/kapi-server"
 export XDG_DATA_HOME="$WORK/data"
 export XDG_CACHE_HOME="$WORK/cache"
 

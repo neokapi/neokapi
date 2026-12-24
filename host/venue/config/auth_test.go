@@ -1,13 +1,46 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/keychain"
+	hostconfig "github.com/neokapi/neokapi/host/config"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// A test that names no directory must not reach the developer's sign-in: the
+// file resolves under the system temporary directory, where this test binary
+// keeps its own tree, and it holds no sign-in to load.
+func TestAuthFilePathInATestBinaryIsNotTheDevelopersOwn(t *testing.T) {
+	t.Setenv(ConfigDirEnvVar, "")
+	t.Setenv("KAPI_CONFIG_DIR", "")
+	t.Setenv(TokenEnvVar, "")
+
+	path := AuthFilePath()
+	assert.True(t, strings.HasPrefix(path, os.TempDir()), "AuthFilePath() = %s", path)
+	_, err := LoadAuth()
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
+// KAPI_SERVER_CONFIG_DIR moves the sign-in and the server settings together.
+// KAPI_CONFIG_DIR moves the settings alone, which is why the in-repo isolation
+// contract names both.
+func TestServerConfigDirMovesTheSignInAndTheSettings(t *testing.T) {
+	kapiDir, serverDir := t.TempDir(), t.TempDir()
+	t.Setenv("KAPI_CONFIG_DIR", kapiDir)
+	t.Setenv(ConfigDirEnvVar, serverDir)
+	assert.Equal(t, filepath.Join(serverDir, "auth.json"), AuthFilePath())
+	assert.Equal(t, filepath.Join(serverDir, ConfigApp+".yaml"), hostconfig.GlobalConfigFilePath(ConfigApp))
+
+	t.Setenv(ConfigDirEnvVar, "")
+	assert.NotContains(t, AuthFilePath(), kapiDir)
+	assert.Equal(t, filepath.Join(kapiDir, ConfigApp, ConfigApp+".yaml"), hostconfig.GlobalConfigFilePath(ConfigApp))
+}
 
 func TestLoadAuthFromEnvVar(t *testing.T) {
 	keychain.Reset()

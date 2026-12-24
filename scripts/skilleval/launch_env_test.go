@@ -26,7 +26,7 @@ const developerDataDir = "/developer/kapi-data"
 
 // contractVars are the isolation variables every launch sets to a throwaway
 // root.
-var contractVars = []string{"KAPI_DATA_DIR", "KAPI_CONFIG_DIR", "XDG_DATA_HOME", "XDG_CACHE_HOME"}
+var contractVars = []string{"KAPI_DATA_DIR", "KAPI_CONFIG_DIR", "KAPI_SERVER_CONFIG_DIR", "XDG_DATA_HOME", "XDG_CACHE_HOME"}
 
 // requireIsolated fails unless env sets every contract variable, each under
 // root, and KAPI_PLUGINS_DIR_ONLY=1.
