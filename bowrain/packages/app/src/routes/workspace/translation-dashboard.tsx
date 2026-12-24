@@ -233,8 +233,7 @@ export function TranslationDashboardRoute() {
       search: {
         ...picked,
         ...(reviewScope && {
-          collection: reviewScope.ungrouped ? undefined : reviewScope.collectionId,
-          ungrouped: reviewScope.ungrouped || undefined,
+          collection: reviewScope.ungrouped ? "" : reviewScope.collectionId,
         }),
       },
     });
@@ -262,8 +261,9 @@ export function TranslationDashboardRoute() {
       }),
     onOpenReview: (itemName) =>
       void navigate({
-        to: "/$workspace/p/$projectId/s/$stream/review/$",
-        params: { ...routeParams, _splat: itemName },
+        to: "/$workspace/review",
+        params: page,
+        search: { ...picked, document: itemName },
       }),
     onOpenPreProcess: (itemName) =>
       void navigate({

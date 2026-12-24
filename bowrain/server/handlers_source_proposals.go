@@ -214,6 +214,12 @@ func (s *Server) HandleProposeChanges(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// proposedWords is the wording a proposal asks for as a person reads it in one
+// line: its words, without the inline codes its edit text names.
+func proposedWords(p *bstore.ProposedSourceChange) string {
+	return model.RunsText(model.ParseRunsEditText(p.ProposedSource, nil))
+}
+
 // openTextFix is the proposal of the same wording for the block's text as it is
 // that waits already, nil when there is none.
 func (s *Server) openTextFix(ctx context.Context, projectID, stream string, block *model.Block, proposed string) (*bstore.ProposedSourceChange, error) {

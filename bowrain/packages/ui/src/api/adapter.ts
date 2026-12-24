@@ -1,8 +1,16 @@
-import type { ReviewInvolvement, ServerReviewPlan } from "@neokapi/bowrain-client";
+import type {
+  ContextCard,
+  ContextDecision,
+  ContextDecisionResult,
+  ContextItemRef,
+  ReviewInvolvement,
+  ServerReviewPlan,
+} from "@neokapi/bowrain-client";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
   OverviewSummary,
+  QueuePage,
   ReaderFile,
   RuleConsequence,
   RuleDecideResult,
@@ -122,7 +130,6 @@ import type {
   SourceProposal,
   CreateSourceProposalRequest,
   DecideSourceProposalResult,
-  SourceApprovalsWaiting,
   ContextScanRequest,
   ContextScanUploadResult,
   ContextScanJob,
@@ -134,15 +141,12 @@ import type {
   RepoDetection,
   RepoDetectOptions,
   ModelRecommendationsResponse,
-  PendingReviewOptions,
-  PendingReviewPage,
+  ReviewQueueQuery,
+  ContextUses,
+  PendingReviewEntry,
   BlockQueryOptions,
   BlockCounts,
   ItemInfo,
-  BulkReviewBlocksRequest,
-  BulkReviewBlocksResult,
-  BulkApplyMemoryRequest,
-  BulkApplyMemoryResult,
   BulkDeleteResult,
   ConnectorStatusBatch,
   AutomationHistoryPage,
@@ -159,7 +163,6 @@ import type {
   ProposedChanges,
   DecideRuleRequest,
   SuggestionAssignment,
-  ContextQueue,
 } from "../types/api";
 import type {
   VoiceProfile,
@@ -168,7 +171,6 @@ import type {
   CreateVoiceProfileRequest,
   UpdateVoiceProfileRequest,
   CandidateRule,
-  BlastRadius,
   DriftResult,
   VoiceRollup,
   VoiceRollupOptions,
@@ -197,7 +199,6 @@ import type {
   UpdateChangeSetRequest,
   ReviewRequest,
   ChangeSetImpact,
-  TrialReport,
   ChangeSetCounts,
   ConceptStatusCounts,
   LocaleCoverageReport,
@@ -673,32 +674,6 @@ export interface ApiAdapter {
     stream?: string,
   ): Promise<ItemInfo>;
   /**
-   * Apply one review decision across a selection of blocks in a single
-   * request. A block that refuses is reported in its own result; the call
-   * itself succeeds.
-   */
-  bulkReviewBlocks(
-    workspaceSlug: string,
-    req: BulkReviewBlocksRequest,
-  ): Promise<BulkReviewBlocksResult>;
-  /**
-   * Write the best content-memory match above the threshold into each
-   * selected block's target, in one request.
-   */
-  bulkApplyMemory(
-    workspaceSlug: string,
-    req: BulkApplyMemoryRequest,
-  ): Promise<BulkApplyMemoryResult>;
-  /**
-   * One page of the server-side translation review queue: (block, locale)
-   * pairs still awaiting a decision, each with its hydrated block.
-   */
-  getPendingReview(
-    workspaceSlug: string,
-    projectId: string,
-    opts?: PendingReviewOptions,
-  ): Promise<PendingReviewPage>;
-  /**
    * Apply a change set (kapi.change/v1) to a stream of a project: how a person
    * saves a translation, decides on one, writes or removes a note and marks an
    * entity (see `contentChanges`). Every operation names its item by path as
@@ -836,6 +811,48 @@ export interface ApiAdapter {
   ): Promise<void>;
 
   /**
+   * One page of everything that waits for the caller's decision in the
+   * workspace (GET /:ws/review/queue). The counts come with the first page.
+   */
+  getReviewQueue(workspaceSlug: string, query?: ReviewQueueQuery): Promise<QueuePage>;
+  /**
+   * One translation of the queue, with the bars the server holds it to (GET
+   * /:ws/:id/pending-review/:ref?block=), or null when it no longer waits.
+   */
+  getPendingTranslation(
+    workspaceSlug: string,
+    projectId: string,
+    blockId: string,
+    locale: string,
+    stream?: string,
+  ): Promise<PendingReviewEntry | null>;
+  /**
+   * One item of the project's context that waits for review (GET
+   * /:ws/:id/context/deck/card). A 404 says that it no longer does.
+   */
+  getContextCard(
+    workspaceSlug: string,
+    projectId: string,
+    item: ContextItemRef,
+  ): Promise<ContextCard>;
+  /** Record a decision about a context item (POST /:ws/:id/context/deck/decide). */
+  decideContextCard(
+    workspaceSlug: string,
+    projectId: string,
+    decision: ContextDecision,
+  ): Promise<ContextDecisionResult>;
+  /**
+   * Where the project's source writes one of the wordings (POST
+   * /:ws/:id/context/uses). They are content, so they go in the body and
+   * never in the URL, which is logged.
+   */
+  getContextUses(
+    workspaceSlug: string,
+    projectId: string,
+    forms: string[],
+    stream?: string,
+  ): Promise<ContextUses>;
+  /**
    * Bulk "Approve all passing": promote to reviewed every pending block that
    * passes checks + the compliance bar, leaving flagged ones. When this empties
    * the project's review queue the server starts the completing convergence
@@ -895,8 +912,6 @@ export interface ApiAdapter {
     /** For a proposed approval: the revision of the source the reviewer read. */
     sourceRevision?: string,
   ): Promise<DecideSourceProposalResult>;
-  /** The caller's proposed source approvals waiting, by project, across workspaces. */
-  getSourceApprovalsWaiting(): Promise<SourceApprovalsWaiting[]>;
 
   /**
    * Promote a marked source entity to a real terms concept (RV-F piece 3).
@@ -1184,16 +1199,6 @@ export interface ApiAdapter {
     profileId: string,
     rule: { term: string; replacement?: string },
   ): Promise<void>;
-  evaluateVoiceRule(
-    workspaceSlug: string,
-    profileId: string,
-    req: {
-      term: string;
-      replacement?: string;
-      project_id: string;
-      stream?: string;
-    },
-  ): Promise<BlastRadius>;
   getVoiceDrift(
     workspaceSlug: string,
     projectId: string,
@@ -1695,28 +1700,11 @@ export interface ApiAdapter {
   mergeChangeset(workspaceSlug: string, changesetId: string): Promise<MergeResult>;
   abandonChangeset(workspaceSlug: string, changesetId: string): Promise<ChangeSet>;
   /**
-   * A change-set's blast radius. A submitted change-set answers from its
-   * stored summary: `stored: true`, `computed_at` set, and null `projects`
-   * and `samples`, since the summary never carried the breakdown. Ask
-   * {@link ApiAdapter.refreshChangesetBlastRadius} for the breakdown.
-   */
-  getChangesetBlastRadius(workspaceSlug: string, changesetId: string): Promise<ChangeSetImpact>;
-  /**
    * Walk the blast radius now, ignoring any stored summary. Nothing is
    * persisted; the walk has a server-side time budget and reports `partial`
    * when it runs out.
    */
   refreshChangesetBlastRadius(workspaceSlug: string, changesetId: string): Promise<ChangeSetImpact>;
-  /**
-   * The findings diff for one stream: what the check matchers raise under the
-   * live graph and under the graph the change-set would produce.
-   */
-  trialFindings(
-    workspaceSlug: string,
-    changesetId: string,
-    projectId: string,
-    stream: string,
-  ): Promise<TrialReport>;
 
   // The project screens: the Overview, the Reader and Decide over one stream.
   /** The Overview of a project's stream (GET /:ws/:id/map/:ref). */
@@ -1793,8 +1781,6 @@ export interface ApiAdapter {
   ): Promise<ProjectCheckStarted>;
   /** A job's state (GET /:ws/jobs/:id). */
   getJob(workspaceSlug: string, jobId: string): Promise<JobState>;
-  /** The questions waiting in each project of the workspace (GET /:ws/context/queue). */
-  getContextQueue(workspaceSlug: string): Promise<ContextQueue>;
 
   // Utility
   getKnownLocales(): Promise<LocaleInfo[]>;

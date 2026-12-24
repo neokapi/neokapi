@@ -128,7 +128,6 @@ function Layers({
         termHits={ctx ? termHitViews(ctx.terms) : undefined}
         voiceScore={ctx?.voice_score}
         voiceBar={ctx?.voice_bar}
-        loading={loading}
         defaultOpen={open}
       />
       <NeighbourhoodCard
@@ -147,7 +146,6 @@ function Layers({
       />
       <HistoryCard
         history={ctx?.history}
-        loading={loading}
         sourceLocale="en-US"
         locale="fr-FR"
         defaultOpen={open}

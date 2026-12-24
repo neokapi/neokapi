@@ -38,6 +38,7 @@ import {
 } from "../../queries";
 import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
+import { inProject } from "../project-scope";
 import { useProjectScope } from "../project-scope";
 
 /**
@@ -75,12 +76,11 @@ export function ProjectDetailRoute() {
     });
   const setPreview = (itemName: string | undefined) => setSourceSearch({ preview: itemName });
 
-  // The three item surfaces share a shape: the item name travels as the splat.
+  // The two item surfaces share a shape: the item name travels as the splat.
   const openItemIn =
     (
       to:
         | "/$workspace/p/$projectId/s/$stream/translate/$"
-        | "/$workspace/p/$projectId/s/$stream/review/$"
         | "/$workspace/p/$projectId/s/$stream/pre-process/$",
     ) =>
     (itemName: string) =>
@@ -426,7 +426,12 @@ export function ProjectDetailRoute() {
           targetLocales: project.target_languages,
           sourceLocale: project.default_source_language,
           onOpenTranslate: openItemIn("/$workspace/p/$projectId/s/$stream/translate/$"),
-          onOpenReview: openItemIn("/$workspace/p/$projectId/s/$stream/review/$"),
+          onOpenReview: (itemName) =>
+            void navigate({
+              to: "/$workspace/review",
+              params: { workspace: workspace ?? ws },
+              search: { ...inProject(project.id, activeStream), document: itemName },
+            }),
           onOpenPreProcess: openItemIn("/$workspace/p/$projectId/s/$stream/pre-process/$"),
         }}
         collection={{

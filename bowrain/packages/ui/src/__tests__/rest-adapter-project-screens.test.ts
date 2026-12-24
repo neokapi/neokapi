@@ -186,20 +186,6 @@ describe("Decide", () => {
     expect(out).toEqual(members);
   });
 
-  it("reads the workspace's queue", async () => {
-    const fetchMock = mockFetch({
-      projects: [{ project_id: "p1", project_name: "Fernwell", waiting: 2, assigned: 1 }],
-    });
-    const out = await api().getContextQueue("acme");
-    expect(call(fetchMock).path).toBe("/api/v1/acme/context/queue");
-    expect(out.projects[0]).toEqual({
-      project_id: "p1",
-      project_name: "Fernwell",
-      waiting: 2,
-      assigned: 1,
-    });
-  });
-
   it("reports the server's refusal", async () => {
     mockFetch({ error: "no suggestion s-9 waits for a decision" }, 404);
     await expect(api().decideRule("acme", "p1", { id: "s-9", answer: "drop" })).rejects.toThrow(

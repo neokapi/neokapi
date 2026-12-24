@@ -493,7 +493,7 @@ func TestChangesetSeparationOfDuties(t *testing.T) {
 		withActor(c, author)
 		require.NoError(t, h.srv.HandleApproveChangeSet(c))
 		assert.Equal(t, http.StatusForbidden, rec.Code)
-		assert.Contains(t, rec.Body.String(), "separation of duties")
+		assert.Contains(t, rec.Body.String(), "you wrote this change, so another member reviews it")
 	})
 
 	t.Run("author cannot reject own change-set", func(t *testing.T) {
@@ -502,7 +502,7 @@ func TestChangesetSeparationOfDuties(t *testing.T) {
 		withActor(c, author)
 		require.NoError(t, h.srv.HandleRejectChangeSet(c))
 		assert.Equal(t, http.StatusForbidden, rec.Code)
-		assert.Contains(t, rec.Body.String(), "separation of duties")
+		assert.Contains(t, rec.Body.String(), "you wrote this change, so another member reviews it")
 	})
 
 	t.Run("a different reviewer can approve", func(t *testing.T) {

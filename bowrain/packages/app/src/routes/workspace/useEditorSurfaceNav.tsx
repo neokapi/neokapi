@@ -1,11 +1,10 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { EditorSurfaceTabs, type EditorSurface, useStream } from "@neokapi/ui";
+import { inProject } from "../project-scope";
 
 /**
- * Shared hook that renders the cross-surface switcher (Pre-process / Translate
- * / Review) for the per-file editor routes, navigating between the three
- * sibling routes via TanStack Router. Keeps the wiring in one place so the
- * three routes don't each re-implement it.
+ * The switcher over a document's surfaces, for the routes that edit it. Review
+ * is the queue, narrowed to the document.
  */
 export function useEditorSurfaceNav(active: EditorSurface): React.ReactNode {
   const navigate = useNavigate();
@@ -14,12 +13,18 @@ export function useEditorSurfaceNav(active: EditorSurface): React.ReactNode {
 
   const go = (surface: EditorSurface) => {
     if (surface === active || !projectId || !_splat) return;
+    if (surface === "review") {
+      void navigate({
+        to: "/$workspace/review",
+        params: { workspace: workspace ?? "" },
+        search: { ...inProject(projectId, activeStream), document: _splat },
+      });
+      return;
+    }
     const path =
       surface === "translate"
         ? "/$workspace/p/$projectId/s/$stream/translate/$"
-        : surface === "review"
-          ? "/$workspace/p/$projectId/s/$stream/review/$"
-          : "/$workspace/p/$projectId/s/$stream/pre-process/$";
+        : "/$workspace/p/$projectId/s/$stream/pre-process/$";
     void navigate({
       to: path,
       params: {

@@ -817,7 +817,7 @@ func (m *proposalMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]pass
 			mk.Title += ": " + why
 		}
 		if p.ProposedSource != p.OriginalSource {
-			mk.Suggestion = p.ProposedSource
+			mk.Suggestion = proposedWords(&p)
 		}
 		out = append(out, mk)
 	}

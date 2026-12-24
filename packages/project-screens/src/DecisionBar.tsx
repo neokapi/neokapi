@@ -1,0 +1,182 @@
+// The header of an item a person decides: what the item is at the left, and
+// the acts open on it at the right, in the same order on every kind of item.
+// The act that confirms comes last, at the trailing edge, with the refusal
+// before it (page-patterns "Hierarchy"). The bar stays at the top of the pane
+// while the item scrolls beneath it.
+
+import { useEffect, useRef, type KeyboardEvent as FieldKeyEvent, type ReactNode } from "react";
+import { Button, ListDetailToolbar, cn } from "@neokapi/ui-primitives";
+
+/** One act of a decision. */
+export interface DecisionAction {
+  /** Names the act, and the button's `data-slot`. */
+  id: string;
+  /** What the act is called, in the reader's language. */
+  label: ReactNode;
+  /** The key that takes it, one character. */
+  shortcut?: string;
+  /** confirm accepts the item, refuse turns it down, and other does neither. */
+  role: "confirm" | "refuse" | "other";
+  disabled?: boolean;
+  /** Why the act is disabled, or what it does where the label cannot say it. */
+  title?: string;
+  /** The id of the element that says what the act does. */
+  describedBy?: string;
+  onAct: () => void;
+}
+
+const VARIANT = { confirm: "success", refuse: "destructive", other: "ghost" } as const;
+const ORDER = { other: 0, refuse: 1, confirm: 2 } as const;
+
+/** The elements that keep the keys pressed in them. */
+const KEEPS_KEYS =
+  'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="combobox"]';
+
+/** Whether a key press is the page's to answer: no field, dialog or menu has it. */
+export function isPageKey(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return false;
+  return !(e.target instanceof Element && e.target.closest(KEEPS_KEYS));
+}
+
+/**
+ * Whether a key press in a field sends what the field holds: Enter, pressed
+ * once, and not the Enter that ends the composition of a character.
+ */
+export function isSubmitKey(e: FieldKeyEvent): boolean {
+  return e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing;
+}
+
+/**
+ * Takes an act when its key is pressed on the page. A key that is held takes
+ * one: the item after it is drawn at once, and nobody has read it.
+ */
+export function useDecisionKeys(actions: readonly DecisionAction[], enabled = true) {
+  // Read through a ref, so the listener is bound once and takes the act of
+  // the item on screen now.
+  const latest = useRef(actions);
+  latest.current = actions;
+  useEffect(() => {
+    if (!enabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || !isPageKey(e)) return;
+      const act = latest.current.find((a) => a.shortcut === e.key);
+      if (!act || act.disabled) return;
+      e.preventDefault();
+      act.onAct();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [enabled]);
+}
+
+export interface DecisionBarProps {
+  /** What the item is, or the question it asks. */
+  title: ReactNode;
+  /** At most three facts about it, under the title. */
+  meta?: ReactNode;
+  /** The acts open on it. None draws the title alone. */
+  actions?: readonly DecisionAction[];
+  /** An act is being recorded: every button waits. */
+  busy?: boolean;
+  /** Take the acts' keys. A host with a keyboard model of its own leaves them. */
+  keyboard?: boolean;
+  /** Names the group of buttons. */
+  "data-slot"?: string;
+  className?: string;
+}
+
+/** The header of the item being decided, with its acts. */
+export function DecisionBar({
+  title,
+  meta,
+  actions = [],
+  busy = false,
+  keyboard = true,
+  "data-slot": slot = "decision-actions",
+  className,
+}: DecisionBarProps) {
+  useDecisionKeys(actions, keyboard && !busy);
+  const shown = [...actions].sort((a, b) => ORDER[a.role] - ORDER[b.role]);
+  return (
+    <ListDetailToolbar
+      // The pane's own padding is above the bar, so the bar covers it too.
+      className={cn("sticky top-0 z-10 -mx-5 -mt-4 bg-background px-5 pt-4", className)}
+      title={
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="min-w-0">{title}</span>
+          {meta && (
+            <span
+              data-slot="decision-meta"
+              className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[11px] font-normal text-muted-foreground"
+            >
+              {meta}
+            </span>
+          )}
+        </span>
+      }
+      actions={
+        shown.length > 0 && (
+          <div
+            data-slot={slot}
+            aria-busy={busy || undefined}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {shown.map((a, i) => (
+              <DecisionButton
+                key={a.id}
+                {...a}
+                disabled={busy || a.disabled}
+                // Clear space around the refusal, so it is not taken for the other.
+                className={cn(i > 0 && a.role !== "other" && "ml-2")}
+              />
+            ))}
+          </div>
+        )
+      }
+    />
+  );
+}
+
+function DecisionButton({
+  id,
+  label,
+  role,
+  shortcut,
+  disabled,
+  title,
+  describedBy,
+  onAct,
+  className,
+}: DecisionAction & { className?: string }) {
+  return (
+    <Button
+      size="sm"
+      variant={VARIANT[role]}
+      data-slot={id}
+      aria-keyshortcuts={shortcut}
+      disabled={disabled}
+      title={title}
+      aria-describedby={describedBy}
+      onClick={onAct}
+      // A held Enter presses a button again, which can be the next item's.
+      onKeyDown={(e) => e.repeat && e.key === "Enter" && e.preventDefault()}
+      className={className}
+    >
+      {label}
+      {shortcut && <Shortcut k={shortcut} />}
+    </Button>
+  );
+}
+
+/** A key, shown on its button while the button is hovered or focused. */
+function Shortcut({ k }: { k: string }) {
+  return (
+    <kbd
+      aria-hidden
+      translate="no"
+      className="ml-1 hidden rounded border border-current/30 px-1 font-mono text-[10px] leading-4 group-hover/button:inline-block group-focus-visible/button:inline-block"
+    >
+      {k}
+    </kbd>
+  );
+}

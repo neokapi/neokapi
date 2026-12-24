@@ -35,6 +35,7 @@ import {
   type BreadcrumbItem,
 } from "@neokapi/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queueTotal } from "@neokapi/project-screens";
 import { useUIStore } from "../stores/ui-store";
 import { pageFromPath, pageTarget } from "./places";
 import { allProjects, inProject, useProjectScope } from "./project-scope";
@@ -45,7 +46,7 @@ import {
   projectsQueryOptions,
   myTaskCountsQueryOptions,
   myTasksQueryOptions,
-  pendingChangesetsQueryOptions,
+  reviewCountsQueryOptions,
 } from "../queries";
 import { useWorkspaceEvents } from "../hooks/useWorkspaceEvents";
 import { useDesktopFreshness } from "../hooks/useDesktopFreshness";
@@ -166,9 +167,10 @@ export function WorkspaceLayout() {
   const adapter = useApi();
   const platform = usePlatform();
 
-  // The changes waiting on a review, counted on their tab.
-  const { data: pendingChangesets } = useQuery({
-    ...pendingChangesetsQueryOptions(adapter, workspaceSlug ?? ""),
+  // What waits where Review opens: in the picked project, or in every project
+  // the member may view.
+  const { data: reviewCounts } = useQuery({
+    ...reviewCountsQueryOptions(adapter, workspaceSlug ?? "", projectId, stream),
     enabled: !!workspaceSlug,
   });
 
@@ -405,7 +407,7 @@ export function WorkspaceLayout() {
   // The full-height pages lay out fixed panes and scroll inside them, so the
   // shell's scroll container is off for them. Any other page is a document that
   // grows past the window and needs it.
-  const isSelfScrollingRoute = place === "review" && tab === "translations" && !!projectId;
+  const isSelfScrollingRoute = place === "review";
 
   return (
     <AuthProvider initialUser={user}>
@@ -423,7 +425,7 @@ export function WorkspaceLayout() {
             place={place}
             tab={tab}
             onOpen={openPage}
-            counts={{ "review/changes": pendingChangesets?.length ?? 0 }}
+            counts={{ review: queueTotal(reviewCounts) }}
             projectName={projectId ? (project?.name ?? projectId) : undefined}
             breadcrumbs={breadcrumbs}
             pickerSlot={

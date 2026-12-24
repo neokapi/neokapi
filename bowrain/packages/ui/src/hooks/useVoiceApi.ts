@@ -188,21 +188,6 @@ export function useRejectVoiceRule(profileId: string) {
   });
 }
 
-export function useEvaluateVoiceRule(profileId: string) {
-  const api = useApi();
-  const { activeWorkspace } = useWorkspace();
-  const ws = activeWorkspace?.slug ?? "";
-
-  return useMutation({
-    mutationFn: (req: {
-      term: string;
-      replacement?: string;
-      project_id: string;
-      stream?: string;
-    }) => api.evaluateVoiceRule(ws, profileId, req),
-  });
-}
-
 export function useVoiceDrift(
   projectId: string,
   opts?: { recentDays?: number; minScore?: number; dropPoints?: number },

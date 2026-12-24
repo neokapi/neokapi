@@ -7,6 +7,7 @@
 // by the list/get/create concept routes reuse `ConceptInfo` / `TermInfo` /
 // `TermSearchResult` from ./api; the types here add the graph, governance, and
 // collaboration shapes that hang off a concept.
+import type { PassageAddress } from "@neokapi/contract-types";
 
 // ---------------------------------------------------------------------------
 // Shared atoms (terms + core/graph)
@@ -473,6 +474,26 @@ export interface ChangeSetDetail extends ChangeSet {
    * which rule, is each review's `basis`.
    */
   solo_review: boolean;
+  /**
+   * A term of each concept the ops act on, by the concept's id. A concept that
+   * is gone, or whose project the reader may not view, has none.
+   */
+  concept_names?: Record<string, string>;
+  /**
+   * The first texts the change-set changes what the checks say about, in the
+   * projects the reader may view. Looked up when it is submitted.
+   */
+  affected?: AffectedPlace[];
+}
+
+/** One text about which a change-set changes what the checks say (knowledge.AffectedPlace). */
+export interface AffectedPlace {
+  project: string;
+  project_name: string;
+  stream: string;
+  place: PassageAddress;
+  new_violations?: number;
+  resolved?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -488,6 +509,8 @@ export interface BlockSample {
   locale: string;
   item_name: string;
   block_id: string;
+  /** Where the text is, for a link to it. */
+  place: PassageAddress;
   text: string;
   new_violations?: number;
   resolved?: number;
@@ -597,49 +620,6 @@ export interface ChangeSetImpact {
    * the locale lists and project names are empty.
    */
   reach?: Reach;
-}
-
-/**
- * One named finding in a trial (knowledge.TrialFinding): enough to recognize
- * the rule that fired and the text it fired on.
- */
-export interface TrialFinding {
-  /** The gate that raised it. */
-  kind: "term";
-  /** The designation that fired. */
-  rule: string;
-  /** What the rule says to write instead, when it says. */
-  replacement?: string;
-  concept_id?: string;
-  block_id: string;
-  item_name: string;
-  collection_name?: string;
-  locale: string;
-  text: string;
-}
-
-/**
- * Findings for a stream under the live and proposed graphs, matching
- * knowledge.TrialReport. Term changes are simulated for this report; regular
- * checks do not resolve terms per stream. terms_computed marks that
- * limitation.
- */
-export interface TrialReport {
-  changeset_id: string;
-  project_id: string;
-  stream: string;
-  /** (block, locale) rows scanned, and the rows whose findings changed. */
-  total_blocks: number;
-  changed_blocks: number;
-  /** The findings the draft adds and removes. Capped; the totals are not. */
-  raised: TrialFinding[];
-  cleared: TrialFinding[];
-  raised_total: number;
-  cleared_total: number;
-  terms_computed: boolean;
-  partial?: boolean;
-  partial_reason?: string;
-  computed_at: string;
 }
 
 /**

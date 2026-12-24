@@ -415,9 +415,9 @@ export function ReviewPlanSteps({
           <ProposalsState context={plan.context} />
           <div className="flex flex-wrap items-center gap-3">
             <Link
-              to="/$workspace/review/suggestions"
+              to="/$workspace/review"
               params={params}
-              search={search}
+              search={{ ...search, kind: "suggestion" }}
               className="text-primary"
             >
               Review context
@@ -485,7 +485,7 @@ export function ReviewPlanSteps({
               <Link
                 to="/$workspace/review"
                 params={params}
-                search={search}
+                search={{ ...search, kind: "translation" }}
                 className="text-primary"
               >
                 Read the pages

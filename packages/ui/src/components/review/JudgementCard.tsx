@@ -74,8 +74,14 @@ export function JudgementCard({
         <>
           <span className="text-foreground">
             {failing > 0
-              ? t("{count} findings, {failing} failing", { count: list.length, failing })
-              : t("{count} findings", { count: list.length })}
+              ? t(
+                  "{count, plural, one {# finding} other {# findings}}, {failing, number} failing",
+                  {
+                    count: list.length,
+                    failing,
+                  },
+                )
+              : t("{count, plural, one {# finding} other {# findings}}", { count: list.length })}
           </span>
           {top && findingLabel(top) && (
             <Badge variant="outline" className={findingToneBadgeClass(top.tone)}>
@@ -105,13 +111,16 @@ export function JudgementCard({
     >
       {children && <div className="mb-2 space-y-2">{children}</div>}
       {list.length === 0 ? (
-        <div
-          className="flex items-center gap-1.5 text-xs text-muted-foreground"
-          data-testid="findings-none"
-        >
-          <CheckCircle2 size={12} className="text-success" />
-          {t("No findings for this block.")}
-        </div>
+        // The summary says so already, where the surface has something to add.
+        !children && (
+          <div
+            className="flex items-center gap-1.5 text-xs text-muted-foreground"
+            data-testid="findings-none"
+          >
+            <CheckCircle2 size={12} className="text-success" />
+            {t("No findings for this block.")}
+          </div>
+        )
       ) : (
         <ul className="space-y-1.5" data-testid="findings">
           {list.map((f, i) => (

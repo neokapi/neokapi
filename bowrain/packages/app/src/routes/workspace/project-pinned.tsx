@@ -59,7 +59,7 @@ export function ProjectPinnedRoute() {
       void navigate({
         to: "/$workspace/review",
         params: { workspace: ws },
-        search: { ...inProject(projectId, stream), pinned: c.id },
+        search: { ...inProject(projectId, stream), kind: "translation", pinned: c.id },
       }),
     [navigate, ws, projectId, stream],
   );

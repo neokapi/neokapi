@@ -556,7 +556,7 @@ func markedProject(t *testing.T, s *Server, wsID string) (string, *venue.StoredB
 	require.NoError(t, err)
 	require.NoError(t, s.SourceProposalStore.Create(ctx, &bstore.ProposedSourceChange{
 		WorkspaceID: wsID, ProjectID: projID, Stream: "main", ItemName: "guide.md", BlockID: bid, Kind: bstore.SourceProposalTextFix,
-		OriginalSource: "Run the installer.", ProposedSource: "Start the installer.", Rationale: "We say start.", FinderUser: "ai/reader",
+		OriginalSource: "Run the installer.", ProposedSource: `Start <x id="1"/>the installer<x id="/1"/>.`, Rationale: "We say start.", FinderUser: "ai/reader",
 	}))
 	return projID, sb
 }
@@ -623,7 +623,7 @@ func TestReadPassage_MarksWhatIsRecorded(t *testing.T) {
 		m := marksOf(got, passage.MarkProposal)
 		require.Len(t, m, 1)
 		assert.Equal(t, source, m[0].Ref)
-		assert.Equal(t, "Start the installer.", m[0].Suggestion)
+		assert.Equal(t, "Start the installer.", m[0].Suggestion, "the words, without the codes between them")
 		assert.Equal(t, "Change this wording: We say start.", m[0].Title)
 		assert.Equal(t, "ai/reader", m[0].By)
 	})

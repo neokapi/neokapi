@@ -22,7 +22,7 @@ export interface PlaceItem {
   id: Place;
   label: string;
   icon: ReactNode;
-  /** The pages of the place. */
+  /** The pages of the place. One page draws no row of tabs. */
   tabs: PlaceTabItem[];
 }
 
@@ -42,12 +42,7 @@ export const places = (): PlaceItem[] => [
     id: "review",
     label: t("Review"),
     icon: <ListChecks />,
-    tabs: [
-      { id: "translations", label: t("Translations") },
-      { id: "suggestions", label: t("Suggestions") },
-      { id: "changes", label: t("Changes"), shared: true },
-      { id: "voice-rules", label: t("Voice rules"), shared: true },
-    ],
+    tabs: [{ id: "queue", label: t("Review") }],
   },
   {
     id: "content",

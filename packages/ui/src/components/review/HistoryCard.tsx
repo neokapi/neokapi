@@ -3,7 +3,6 @@ import { t } from "@neokapi/i18n-react/runtime";
 import { directionAttrs } from "../../lib/text-direction";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Skeleton } from "../ui/skeleton";
 import { LayerCard } from "./LayerCard";
 import type { ReviewHistory } from "@neokapi/contract-types";
 
@@ -18,12 +17,14 @@ import type { ReviewHistory } from "@neokapi/contract-types";
  * neutral: it describes the context this unit sits in, and the findings
  * belong to the Checks card. A surface with a write offers the match's wording
  * as the target through `onUseMatch`.
+ *
+ * With no prior version and no match the card is left out, unless the store
+ * has not read the project's context yet: then nothing could be looked up.
  */
 export interface HistoryCardProps {
   history?: ReviewHistory;
   sourceLocale?: string;
   locale?: string;
-  loading?: boolean;
   /** The bare match percent the unit carries, shown when the model has not
    *  arrived and the wording behind it is therefore unknown. */
   fallbackMemoryScore?: number;
@@ -31,10 +32,6 @@ export interface HistoryCardProps {
   onUseMatch?: () => void;
   /** The match has been taken already. */
   matchApplied?: boolean;
-  /** What an empty history says. The default names only the memory, which is
-   *  what every host carries; a host that also carries prior approvals passes
-   *  the fuller sentence. */
-  emptyText?: string;
   defaultOpen?: boolean;
   testId?: string;
   className?: string;
@@ -44,11 +41,9 @@ export function HistoryCard({
   history,
   sourceLocale,
   locale,
-  loading,
   fallbackMemoryScore,
   onUseMatch,
   matchApplied,
-  emptyText,
   defaultOpen,
   testId,
   className,
@@ -57,6 +52,7 @@ export function HistoryCard({
   const match = history?.match;
   const bareScore = !match && fallbackMemoryScore ? fallbackMemoryScore : undefined;
   const score = match?.score ?? bareScore;
+  if (!prior && score === undefined && !history?.unread) return null;
 
   // The verdict, in the order a reviewer weighs it: what this unit said before,
   // then what the content memory holds for something like it.
@@ -66,11 +62,7 @@ export function HistoryCard({
       : t("Approved before, under a context that has moved")
     : score !== undefined
       ? t("Content memory best match {score}%", { score })
-      : !history && loading
-        ? t("Reading what was approved before…")
-        : history?.unread
-          ? t("This project's context files have not been read into its store yet.")
-          : t("No close match in the content memory.");
+      : t("This project's context files have not been read into its store yet.");
 
   return (
     <LayerCard
@@ -84,8 +76,6 @@ export function HistoryCard({
       className={className}
     >
       <div className="space-y-2">
-        {!history && loading && <Skeleton className="h-4 w-3/5" />}
-
         {prior && (
           <div className="space-y-1" data-slot="review-history-prior">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -188,13 +178,11 @@ export function HistoryCard({
           </div>
         )}
 
-        {history && !prior && !match && bareScore === undefined && (
-          <p className="text-muted-foreground" data-slot="review-history-empty">
-            {history.unread
-              ? t(
-                  "This project's context files have not been read into its store yet, so nothing can be matched. `kapi store import` reads them.",
-                )
-              : (emptyText ?? t("No content-memory match for this block."))}
+        {!prior && score === undefined && (
+          <p className="text-muted-foreground" data-slot="review-history-unread">
+            {t(
+              "This project's context files have not been read into its store yet, so nothing can be matched. `kapi store import` reads them.",
+            )}
           </p>
         )}
       </div>

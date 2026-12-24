@@ -9,8 +9,6 @@ import { TaskBoard } from "../components/TaskBoard";
 import { TaskIndicator } from "../components/ActivityTaskIndicators";
 import { ConnectorsPanel } from "../components/ConnectorsPanel";
 import { AutomationHistory } from "../components/AutomationHistory";
-import { ChangesView } from "../context-hub/changes/ChangesView";
-import { sampleChangesets } from "../stories/voiceHubFixtures";
 import type { ApiAdapter } from "../api/adapter";
 import type {
   AutomationHistoryEntry,
@@ -299,29 +297,5 @@ describe("AutomationHistory pagination", () => {
 
     await waitFor(() => expect(screen.getByText("Event: evt-h1")).toBeInTheDocument());
     expect(screen.queryByTestId("automation-history-older")).not.toBeInTheDocument();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Changes grouping
-// ---------------------------------------------------------------------------
-
-describe("ChangesView group counts", () => {
-  it("reports each bucket's workspace total, not the filtered list's length", async () => {
-    const adapter = mockAdapter({
-      listConcepts: vi.fn().mockResolvedValue({ concepts: [], total_count: 0 }),
-      listMarkets: vi.fn().mockResolvedValue([]),
-      listChangesets: vi.fn().mockResolvedValue(sampleChangesets),
-      getChangesetCounts: vi
-        .fn()
-        .mockResolvedValue({ total: 61, by_status: { draft: 9, in_review: 40, merged: 12 } }),
-      listMembers: vi.fn().mockResolvedValue([]),
-    });
-
-    renderWithProviders(<ChangesView onOpenChangeset={vi.fn()} />, adapter);
-
-    await waitFor(() => expect(screen.getByText("In review")).toBeInTheDocument());
-    expect(screen.getByText("40")).toBeInTheDocument();
-    expect(screen.getByText("12")).toBeInTheDocument();
   });
 });

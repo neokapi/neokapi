@@ -94,7 +94,6 @@ function invalidateAfterOpEdit(
   changesetId: string,
 ) {
   void qc.invalidateQueries({ queryKey: ["changeset", ws, changesetId] });
-  void qc.invalidateQueries({ queryKey: ["changeset-blast-radius", ws, changesetId] });
 }
 
 export function useRemoveChangesetOp(changesetId: string) {
@@ -172,55 +171,14 @@ export function useAbandonChangeset(changesetId: string) {
 
 // ── Impact ───────────────────────────────────────────────────────────────────
 
-export function useChangesetBlastRadius(changesetId: string, enabled = true) {
-  const { api, ws } = useWs();
-  return useQuery({
-    queryKey: ["changeset-blast-radius", ws, changesetId],
-    queryFn: () => api.getChangesetBlastRadius(ws, changesetId),
-    enabled: enabled && !!ws && !!changesetId,
-    staleTime: 30_000,
-    // This is the slowest read in the platform — a walk over every stored block
-    // in the workspace. The default retry schedule turns one slow request into
-    // four, which is how a panel ends up loading for minutes and reads as never
-    // resolving. One retry, then say so.
-    retry: 1,
-    refetchOnWindowFocus: false,
-  });
-}
-
 /**
- * Measure the blast radius now. A submitted change-set answers from the summary
- * stored with it, which holds the counts without the projects or the sentences;
- * this walk returns both, in place of the summary.
+ * Look up what a change-set affects now. A submitted one carries the totals and
+ * the first places as they were then (`impact_summary`, `affected`); this walk
+ * reads the workspace again.
  */
 export function useMeasureChangesetBlastRadius(changesetId: string) {
   const { api, ws } = useWs();
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.refreshChangesetBlastRadius(ws, changesetId),
-    onSuccess: (impact) => qc.setQueryData(["changeset-blast-radius", ws, changesetId], impact),
-  });
-}
-
-/**
- * The findings diff for one stream. Scoped to a single project and stream, so
- * unlike the blast radius it is a small read — but it is still a walk, so it
- * follows the same one-retry rule rather than turning a slow stream into four
- * slow requests.
- */
-export function useTrialFindings(
-  changesetId: string,
-  projectId: string,
-  stream: string,
-  enabled = true,
-) {
-  const { api, ws } = useWs();
-  return useQuery({
-    queryKey: ["changeset-trial", ws, changesetId, projectId, stream],
-    queryFn: () => api.trialFindings(ws, changesetId, projectId, stream),
-    enabled: enabled && !!ws && !!changesetId && !!projectId && !!stream,
-    staleTime: 30_000,
-    retry: 1,
-    refetchOnWindowFocus: false,
   });
 }

@@ -251,7 +251,7 @@ export function ProjectDashboardRoute() {
 
   // The "Awaiting review" card opens Review on every project, not only on what
   // is assigned to the reader.
-  const handleOpenReviewInbox = useCallback(() => {
+  const handleOpenReview = useCallback(() => {
     void navigate({
       to: "/$workspace/review",
       params: { workspace: workspace ?? ws },
@@ -316,7 +316,7 @@ export function ProjectDashboardRoute() {
         onOpenActivities={handleOpenActivities}
         onOpenRuns={handleOpenRuns}
         onOpenTasks={handleOpenTasks}
-        onOpenReview={handleOpenReviewInbox}
+        onOpenReview={handleOpenReview}
         onOpenDelivery={handleOpenDelivery}
         onOpenVoiceDashboard={handleOpenVoiceDashboard}
       />

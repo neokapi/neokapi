@@ -262,26 +262,6 @@ export interface CandidateRule extends SuggestedRule {
   decided_at?: string;
 }
 
-/** Per-collection slice of a blast radius. */
-export interface CollectionBlastRadius {
-  collection_id: string;
-  collection_name: string;
-  affected_blocks: number;
-  avg_score_delta: number;
-}
-
-/** Impact of promoting a candidate rule across existing content. */
-export interface BlastRadius {
-  total_blocks: number;
-  affected_blocks: number;
-  improved_blocks: number;
-  degraded_blocks: number;
-  new_violations: number;
-  resolved_violations: number;
-  failing_count: number;
-  collections: CollectionBlastRadius[];
-}
-
 /** Outcome of a voice compliance drift analysis. */
 export interface DriftResult {
   drifted: boolean;

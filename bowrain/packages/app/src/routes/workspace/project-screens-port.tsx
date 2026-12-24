@@ -136,6 +136,9 @@ export function restScreensPort(
  */
 const GOVERNING: PermissionName[] = ["manage_terms", "manage_voice", "manage_memory"];
 
+/** Whether a member may answer some kind of question. */
+const mayGovern = (can: (permission: PermissionName) => boolean) => GOVERNING.some((p) => can(p));
+
 /**
  * The port with only the actions the member may take: Decide's answers and
  * assignments with a permission that governs rules, and the project-wide check
@@ -146,7 +149,7 @@ export function permittedPort<P extends ProjectScreensPort>(
   can: (permission: PermissionName) => boolean,
 ): ProjectScreensPort {
   const out: ProjectScreensPort = { ...port };
-  if (!GOVERNING.some((p) => can(p))) {
+  if (!mayGovern(can)) {
     delete out.decide;
     delete out.decideConsequence;
     delete out.assign;
@@ -180,7 +183,7 @@ export function useProjectScreensPort(scope: ScreensScope): ProjectScreensPort {
   const api = useApi();
   const { ws, projectId, stream } = scope;
   const { nameOf } = useUserDisplayNames();
-  const { can, data: permissions } = useCallerPermissions(projectId);
+  const { can } = useCallerPermissions(projectId);
 
   // The member list names a person the server names by their id.
   const names = useRef({ nameOf });
@@ -197,8 +200,12 @@ export function useProjectScreensPort(scope: ScreensScope): ProjectScreensPort {
       ),
     [api, ws, projectId, stream],
   );
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `can` reads `permissions`.
-  const port = useMemo(() => permittedPort(rest, can), [rest, permissions]);
+  // A screen reads again on another port, so the port changes with what the
+  // member may do and not with each answer about it.
+  const governs = mayGovern(can);
+  const reviews = can("review");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `governs` and `reviews` are what the port takes from `can`.
+  const port = useMemo(() => permittedPort(rest, can), [rest, governs, reviews]);
 
   const version = useStreamVersion({ ws, projectId, stream });
   useEffect(() => {

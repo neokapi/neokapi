@@ -132,9 +132,7 @@ export function ReviewLanguageSelect({
               {t("Choose a language")}
             </span>
           )}
-          {triggerCount !== undefined && (
-            <span className="tabular-nums text-muted-foreground">{triggerCount}</span>
-          )}
+          <PendingCount count={triggerCount} />
           <ChevronsUpDown className="size-3 shrink-0 opacity-50" aria-hidden />
         </Button>
       </PopoverTrigger>
@@ -192,5 +190,9 @@ export function ReviewLanguageSelect({
 /** How many units this language is waiting on, where the surface counts them. */
 function PendingCount({ count }: { count?: number }) {
   if (count === undefined) return null;
-  return <span className="tabular-nums text-muted-foreground">{count}</span>;
+  return (
+    <span className="tabular-nums text-muted-foreground">
+      {t("{count, number}", "how much waits in a language", { count })}
+    </span>
+  );
 }

@@ -85,16 +85,14 @@ describe("Decide's question", () => {
     expect(screen.getByRole("textbox", { name: "Form to write" })).toBeTruthy();
   });
 
-  it("states what keeping the picked option does before the actions", async () => {
+  it("states what keeping the picked option does, and Keep names it", async () => {
     renderDecide(NAME_VIEW);
-    const consequence = slot("decide-consequence")!;
-    expect(consequence.textContent).toBe(NAME_DECISION.options[0].consequence);
-    expect(
-      consequence.compareDocumentPosition(slot("decide-actions")!) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const keep = () => screen.getByRole("button", { name: /^Keep/ });
+    expect(slot("decide-consequence")!.textContent).toBe(NAME_DECISION.options[0].consequence);
+    expect(keep()).toHaveAccessibleDescription(NAME_DECISION.options[0].consequence);
     await userEvent.click(all("decide-option")[1]);
     expect(slot("decide-consequence")!.textContent).toBe(NAME_DECISION.options[1].consequence);
+    expect(keep()).toHaveAccessibleDescription(NAME_DECISION.options[1].consequence);
   });
 
   it("states a yes-or-no rule's consequence, and shows the document and who filed it", () => {
@@ -105,6 +103,20 @@ describe("Decide's question", () => {
     expect(slot("decide-open-file")!.textContent).toBe("about.html");
     expect(slot("decide-open-file")!.getAttribute("title")).toBe("site/about.html");
     expect(slot("decide-recorded")!.textContent).toContain("claude-code");
+  });
+
+  it("says how often a suggestion came, when last, and that no document was named", () => {
+    const at = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    renderDecide({
+      ...WORD_VIEW,
+      decisions: [
+        { ...WORD_DECISION, seen: undefined, seen_at: undefined, times: 25, last_at: at },
+      ],
+    });
+    expect(slot("decide-times")!.textContent).toBe("25 times");
+    expect(slot("decide-when")!.textContent).toBe("3 days ago");
+    expect(slot("decide-no-place")).not.toBeNull();
+    expect(slot("decide-evidence")).toBeNull();
   });
 
   it("gives each side of a disagreement its own consequence line", () => {
@@ -373,6 +385,9 @@ describe("Decide's answers", () => {
       'If you keep "Quick-cast": it is counted.',
     );
     // A letter typed in the field is a letter, not an answer.
+    expect(onAnswer).not.toHaveBeenCalled();
+    // This Enter ends the composition of a character.
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
     expect(onAnswer).not.toHaveBeenCalled();
     await userEvent.type(field, "{Enter}");
     expect(onAnswer).toHaveBeenLastCalledWith(NAME_DECISION, "keep", { other: "Quick-cast" });

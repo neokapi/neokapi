@@ -218,10 +218,9 @@ const BOWRAIN_PEER_TOKEN = process.env.BOWRAIN_PEER_TOKEN || "";
 const BOWRAIN_PEER_NAME = process.env.BOWRAIN_PEER_NAME || "Maria Schmidt";
 // The shared file the two users co-occupy (written to harness/.env by
 // scripts/seed-bowrain.ts). The Translate route addresses a file by its name
-// (the route's trailing splat, routes/index.tsx `translate/$`); the review
-// queue keys its rows by the item id.
+// (the route's trailing splat, routes/index.tsx `translate/$`), and Review
+// narrows to it by the same name.
 const BOWRAIN_PROJECT_ID = process.env.BOWRAIN_PROJECT_ID || "";
-const BOWRAIN_ITEM_ID = process.env.BOWRAIN_ITEM_ID || "";
 const BOWRAIN_ITEM_NAME = process.env.BOWRAIN_ITEM_NAME || "";
 const BOWRAIN_COLLAB_LOCALE = process.env.BOWRAIN_COLLAB_LOCALE || "fr";
 // The two review-queue rows the separation-of-duties beats need: one target Bob
@@ -1709,17 +1708,17 @@ async function bowrainEditorWalk(c: WalkCtx): Promise<void> {
 /**
  * Review and approve on the platform, with two genuine users.
  *
- * The surface is the project review session (`p/{id}/s/{stream}/review`,
- * ReviewSessionRoute), reached from the workspace review inbox. One establishing
- * beat carries the inbox, the session and the language the queue is scoped to;
- * everything after it is a decision.
+ * The surface is the workspace's Review page: one list of what waits for a
+ * decision, with the selected item beside it. One establishing beat carries the
+ * whole list and then the list of one document; everything after it is a
+ * decision.
  *
  * The closing beats are the workspace's separation-of-duties policy, as the
  * server actually applies it. `harness/scripts/seed-collaboration.mjs` sets the
  * policy to `block`, grants Bob the reviewer role on the target locale and has
  * Bob write one target. So Alice approves what Bob wrote, the server refuses her
- * on what she wrote herself (`reviewSoD.vet` → 403, rendered inline by
- * ReviewSession's ErrorNotice), and Bob decides that one off camera. Nothing is
+ * on what she wrote herself (`reviewSoD.vet` → 403, rendered in the item by its
+ * ErrorNotice), and Bob decides that one off camera. Nothing is
  * staged in the frontend: every refusal and every approval is a real API call
  * by a real user.
  */
@@ -1730,60 +1729,66 @@ async function bowrainReviewWalk(c: WalkCtx): Promise<void> {
   const themeParam = startUrl.searchParams.get("theme");
   const themeQ = themeParam ? `?theme=${themeParam}` : "";
   const slug = startUrl.pathname.replace(/^\/+|\/+$/g, "").split("/")[0] || "";
-  const reviewUrl = BOWRAIN_PROJECT_ID
-    ? `${wsBase}/review?project=${BOWRAIN_PROJECT_ID}${themeParam ? `&theme=${themeParam}` : ""}`
-    : "";
-  const row = (blockId: string) =>
-    page.locator(
-      `[data-testid="queue-row-${BOWRAIN_ITEM_ID}::${blockId}::${BOWRAIN_COLLAB_LOCALE}"]`,
-    );
+  // The translations of one document, where the seed names one. Alice and Bob
+  // read the same list, and an item is found in it by its block and language.
+  const query = new URLSearchParams();
+  if (BOWRAIN_PROJECT_ID) query.set("project", BOWRAIN_PROJECT_ID);
+  if (BOWRAIN_PROJECT_ID && BOWRAIN_ITEM_NAME) query.set("document", BOWRAIN_ITEM_NAME);
+  const waiting = '[data-slot="review-item"][data-kind="translation"]';
+  const item = (p: Page, blockId: string) =>
+    p.locator(`${waiting}[data-id="${blockId}::${BOWRAIN_COLLAB_LOCALE}"]`);
+  const detail = '[data-slot="review-translation"]';
+  const narrow = async (p: Page, base: string, theme?: string | null) => {
+    const q = new URLSearchParams(query);
+    if (theme) q.set("theme", theme);
+    await p.goto(`${base}/review?${q}`, { waitUntil: "domcontentloaded" });
+    await p.waitForSelector(waiting, { timeout: 30_000 });
+  };
 
-  // One establishing beat: the workspace inbox, then the project's queue,
-  // scoped to a language with the source marked.
-  await beatEls("queue", ['[data-testid="review-queue"]', '[data-testid="review-filters"]'], async () => {
+  // One establishing beat: everything that waits in the workspace, then one
+  // document's translations.
+  await beatEls("queue", ['[data-slot="review-filters"]', waiting], async () => {
     await page.goto(`${wsBase}/review${themeQ}`, { waitUntil: "domcontentloaded" });
     await injectCursor(page); // goto wiped the page-injected cursor
-    await page.waitForSelector('[data-testid="review-inbox"]', { timeout: 30_000 }).catch(() => {});
+    await page.waitForSelector('[data-slot="review-item"]', { timeout: 30_000 });
+    await page.waitForTimeout(1200);
+    await cursorTo('[data-slot="review-filters"]');
     await page.waitForTimeout(1600);
-    const projectRow = page.locator('[data-testid^="review-inbox-project-"]').first();
-    if (await projectRow.count()) {
-      await humanClick(page, projectRow);
-    } else if (reviewUrl) {
-      await page.goto(reviewUrl, { waitUntil: "domcontentloaded" });
+    if (BOWRAIN_PROJECT_ID) {
+      await narrow(page, wsBase, themeParam);
       await injectCursor(page);
     }
-    await page.waitForSelector('[data-testid="review-session"]', { timeout: 30_000 });
     await page.waitForTimeout(1600);
-    await cursorTo('[data-testid="filter-language"]');
+    await cursorTo('[data-slot="review-language"]');
     await page.waitForTimeout(1600);
   });
 
-  // One unit in focus: its verdict against every bar the server applies.
-  await beatEls("focus", ['[data-testid="focused-reviewer"]'], async () => {
-    const bobRow = BOWRAIN_PEER_BLOCK_ID ? row(BOWRAIN_PEER_BLOCK_ID) : null;
-    if (bobRow && (await bobRow.count())) await humanClick(page, bobRow);
-    await page.waitForSelector('[data-testid="focused-reviewer"]', { timeout: 20_000 });
+  // One translation in its document, and what the checks say of it.
+  await beatEls("focus", [detail], async () => {
+    const theirs = BOWRAIN_PEER_BLOCK_ID ? item(page, BOWRAIN_PEER_BLOCK_ID) : page.locator(waiting).first();
+    await humanClick(page, theirs);
+    await page.waitForSelector(`${detail} [data-passage-place]`, { timeout: 20_000 });
     await page.waitForTimeout(1200);
-    await cursorTo('[data-testid="reviewer-verdict-passing"], [data-testid="reviewer-verdict-failing"]');
+    await cursorTo('[data-slot="review-verdict"]');
     await page.waitForTimeout(2200);
   });
 
   // Alice approves the translation Bob wrote. A second pair of eyes.
-  await beatEls("approve", ['[data-testid="reviewer-approve"]', '[data-testid="review-pending-count"]'], async () => {
-    await cursorTo('[data-testid="reviewer-approve"]');
-    await humanClick(page, page.getByTestId("reviewer-approve"));
+  await beatEls("approve", ['[data-slot="review-approve"]', '[data-testid="count-review"]'], async () => {
+    await cursorTo('[data-slot="review-approve"]');
+    await humanClick(page, page.locator('[data-slot="review-approve"]'));
     await page.waitForTimeout(2800);
   });
 
   // Her own translation is a different matter. The workspace policy refuses it,
   // and the server's own sentence lands on screen.
   await beatEls("duties", ['[data-testid="error-notice"]'], async () => {
-    const own = BOWRAIN_SELF_BLOCK_ID ? row(BOWRAIN_SELF_BLOCK_ID) : null;
+    const own = BOWRAIN_SELF_BLOCK_ID ? item(page, BOWRAIN_SELF_BLOCK_ID) : null;
     if (own && (await own.count())) {
       await humanClick(page, own);
       await page.waitForTimeout(1400);
     }
-    await humanClick(page, page.getByTestId("reviewer-approve"));
+    await humanClick(page, page.locator('[data-slot="review-approve"]'));
     // The narration says the workspace refused this approval, so a take where it
     // did not is a broken take, not a quieter one. Fail the capture rather than
     // film a screen that contradicts what is said over it. A run with no seeded
@@ -1798,20 +1803,15 @@ async function bowrainReviewWalk(c: WalkCtx): Promise<void> {
     await page.waitForTimeout(2600);
   });
 
-  // Bob decides it instead, in his own session, and Alice's queue catches up.
-  await beatEls("second-reviewer", ['[data-testid="review-queue"]', '[data-testid="review-pending-count"]'], async () => {
+  // Bob decides it instead, in his own session, and Alice's list catches up.
+  await beatEls("second-reviewer", ['[data-slot="review-filters"]', '[data-testid="count-review"]'], async () => {
     if (peer && BOWRAIN_PROJECT_ID && BOWRAIN_SELF_BLOCK_ID) {
       await peer.act(async (bp) => {
-        await bp.goto(`${BOWRAIN_BASE}/${slug}/review?project=${BOWRAIN_PROJECT_ID}`, {
-          waitUntil: "domcontentloaded",
-        });
-        await bp.waitForSelector('[data-testid="review-session"]', { timeout: 30_000 }).catch(() => {});
-        const target = bp.locator(
-          `[data-testid="queue-row-${BOWRAIN_ITEM_ID}::${BOWRAIN_SELF_BLOCK_ID}::${BOWRAIN_COLLAB_LOCALE}"]`,
-        );
+        await narrow(bp, `${BOWRAIN_BASE}/${slug}`).catch(() => {});
+        const target = item(bp, BOWRAIN_SELF_BLOCK_ID);
         if (await target.count()) await target.click().catch(() => {});
         await bp.waitForTimeout(1200);
-        const approve = bp.getByTestId("reviewer-approve");
+        const approve = bp.locator('[data-slot="review-approve"]');
         if ((await approve.count()) && (await approve.isEnabled().catch(() => false)))
           await approve.click().catch(() => {});
         await bp.waitForTimeout(1500);
@@ -1819,9 +1819,9 @@ async function bowrainReviewWalk(c: WalkCtx): Promise<void> {
     }
     await page.reload({ waitUntil: "domcontentloaded" });
     await injectCursor(page);
-    await page.waitForSelector('[data-testid="review-session"]', { timeout: 30_000 }).catch(() => {});
+    await page.waitForSelector('[data-slot="review-filters"]', { timeout: 30_000 }).catch(() => {});
     await page.waitForTimeout(1600);
-    await cursorTo('[data-testid="review-pending-count"]');
+    await cursorTo('[data-slot="review-filters"]');
     await page.waitForTimeout(2400);
   });
 }
@@ -2026,8 +2026,8 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
   });
 
   // The work waiting for review, where it waits: the project's own delivery card links
-  // straight into the review session.
-  await beatEls("parked", ['[data-testid="delivery-panel"]', '[data-testid="review-session"]'], async () => {
+  // straight into Review.
+  await beatEls("parked", ['[data-testid="delivery-panel"]', '[data-slot="review-item"]'], async () => {
     await humanClick(page, page.getByTestId("nav-content"));
     await page.waitForSelector('[data-testid="tab-languages"]', { timeout: 20_000 });
     await humanClick(page, page.getByTestId("tab-languages"));
@@ -2036,126 +2036,88 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
     if (await toReview.count()) {
       await cursorTo('[data-testid="delivery-open-review"]');
       await humanClick(page, toReview);
-      await page.waitForSelector('[data-testid="review-session"]', { timeout: 30_000 }).catch(() => {});
+      await page.waitForSelector('[data-slot="review-item"]', { timeout: 30_000 }).catch(() => {});
     }
     await page.waitForTimeout(2400);
   });
 }
 
-/** Bowrain web: the correction-learning loop. Candidate rules drawn from a
- *  team's corrections, a blast-radius preview held while its numbers are read,
- *  and promotion into the workspace's terms. The voice profile's review route is
- *  /:ws/review/voice-rules?profile=:profileId; the workspace slug comes from
- *  BOWRAIN_WORKSPACE_SLUG
- *  and the profile id from BOWRAIN_DEMO_PROFILE_ID (both printed by
+/** Bowrain web: the correction-learning loop. Word rules drawn from a team's
+ *  corrections, waiting on the Review page beside everything else, the places
+ *  the project writes the word today, and the rule kept in the workspace's
+ *  terms. The workspace slug comes from BOWRAIN_WORKSPACE_SLUG and the project
+ *  from BOWRAIN_PROJECT_ID (both printed by
  *  harness/scripts/seed-correction-loop.mjs).
  *
- *  Each pass promotes a rule, and the review lists it under Established from
- *  then on, so a dark pass on the light pass's workspace starts one rule
- *  short. A second seed run's workspace and profile, given as
- *  BOWRAIN_WORKSPACE_SLUG_DARK and BOWRAIN_DEMO_PROFILE_ID_DARK, give the dark
- *  pass the same list; the same session token reaches both, since one user
- *  seeds both.
- *
- *  The review is a list beside a detail pane (CandidateReview): one row per
- *  rule with the count of corrections behind it, grouped Suggested and
- *  Established, and the selected rule's acts and facts in the pane. */
+ *  Each pass keeps a rule, which leaves the list, so a dark pass on the light
+ *  pass's workspace starts one rule short. A second seed run's workspace and
+ *  project, given as BOWRAIN_WORKSPACE_SLUG_DARK and BOWRAIN_PROJECT_ID_DARK,
+ *  give the dark pass the same list; the same session token reaches both, since
+ *  one user seeds both. */
 async function bowrainCorrectionLoopWalk(c: WalkCtx): Promise<void> {
-  const { page, beatEls, beatSpan, cursorTo } = c;
+  const { page, beatSpan, cursorTo } = c;
   const startUrl = new URL(page.url());
   const themeParam = startUrl.searchParams.get("theme");
   // The page opened at origin/<slug>; that pathname is the workspace base,
   // unless the dark pass has a workspace of its own.
-  const dark = themeParam === "dark";
-  const darkSlug = dark ? process.env.BOWRAIN_WORKSPACE_SLUG_DARK || "" : "";
+  const darkSlug = themeParam === "dark" ? process.env.BOWRAIN_WORKSPACE_SLUG_DARK || "" : "";
   const wsBase = darkSlug
     ? `${startUrl.origin}/${darkSlug}`
     : `${startUrl.origin}${startUrl.pathname}`.replace(/\/$/, "");
-  const profileId =
-    (darkSlug && process.env.BOWRAIN_DEMO_PROFILE_ID_DARK) || process.env.BOWRAIN_DEMO_PROFILE_ID || "";
-  // The list and the selected rule's toolbar and facts, under the page's title.
-  const review = [
-    "text=Review suggested rules",
-    '[data-testid="voice-review-list"]',
-    '[data-slot="candidate-detail"] [data-slot="list-detail-toolbar"]',
-    '[data-slot="candidate-facts"]',
-  ];
-  const suggested = '[data-slot="candidate-item"][data-group="suggested"]';
+  const projectId = (darkSlug && process.env.BOWRAIN_PROJECT_ID_DARK) || BOWRAIN_PROJECT_ID;
+  if (!projectId) throw new Error("bowrain-web-correction-loop: BOWRAIN_PROJECT_ID is not set");
   // The screencast runs a few tenths of a second ahead of the clock the beats
-  // are timed by, so a still second after a beat keeps the next act (the
-  // project picker, the Escape that closes the dialog) out of its last frames.
+  // are timed by, so a still second after a beat keeps the next act out of its
+  // last frames.
   const settle = () => page.waitForTimeout(1000);
 
-  await page.goto(`${wsBase}/review/voice-rules?profile=${profileId}${themeParam ? `&theme=${themeParam}` : ""}`, { waitUntil: "domcontentloaded" });
+  const query = new URLSearchParams({ project: projectId, kind: "suggestion" });
+  if (themeParam) query.set("theme", themeParam);
+  await page.goto(`${wsBase}/review?${query}`, { waitUntil: "domcontentloaded" });
   await injectCursor(page); // goto wiped the page-injected cursor; re-add it
-  await page.waitForSelector(suggested, { timeout: 30_000 });
+  const rows = page.locator('[data-slot="review-item"][data-kind="suggestion"]');
+  await rows.first().waitFor({ timeout: 30_000 });
+  const detail = page.locator('[data-slot="review-correction"]');
+  await detail.waitFor({ timeout: 20_000 });
   await page.waitForTimeout(1800);
 
-  // The candidates: each one a phrasing the team kept correcting, with the
-  // count of corrections standing behind it. The first is selected, and the
-  // pane beside the list gives its count again with its kind. The pane's
-  // toolbar and facts run its full width, so the crop is drawn from the
-  // rule's name and the two values.
-  const facts = '[data-slot="candidate-facts"]';
+  // The suggestions: each one a phrasing the team kept correcting. The first is
+  // selected, and its header says how often it was corrected.
   await beatSpan("candidates", async (mark) => {
-    await cursorTo(suggested, 900);
+    await cursorTo('[data-slot="review-item"]', 900);
     await page.waitForTimeout(2600);
-    await mark(page.getByText("Review suggested rules"));
-    await mark(page.getByTestId("voice-review-list"));
-    await mark(page.locator('[data-slot="candidate-detail"] [data-slot="list-detail-toolbar"] h2'));
-    await mark(page.locator(`${facts} span.tabular-nums`));
-    await mark(page.locator(`${facts} span.inline-flex`));
+    await mark(rows.first());
+    await mark(rows.last());
+    await mark(detail.locator('[data-slot="decision-meta"]'));
   });
   await settle();
 
-  // The blast radius, before anything lands: open a candidate's impact dialog
-  // and hold on it while the numbers are read. The project it is priced over
-  // is chosen first, between the beats: the picker sits at the window's far
-  // edge, and a crop that reached it left the dialog small in a shot of
-  // empty page. The crop spans the button and the dialog.
-  const sel = page.locator("select").first();
-  await humanClick(page, sel);
-  await sel.selectOption({ index: 1 });
-  const preview = page.locator('[data-slot="evaluate-candidate"]').first();
-  await preview.waitFor({ timeout: 10_000 });
-  await page.waitForTimeout(700);
+  // Where the project writes the word today, in its document, before anyone
+  // makes a rule of it.
+  const uses = detail.locator("[data-passage-places]");
+  await uses.waitFor({ timeout: 20_000 });
   await beatSpan("evaluate", async (mark) => {
-    await mark(preview);
-    await cursorTo('[data-slot="evaluate-candidate"]');
-    await humanClick(page, preview);
-    await page.waitForSelector('[role="dialog"]', { timeout: 20_000 });
-    await page.waitForTimeout(600);
-    await mark(page.locator('[role="dialog"]'));
+    await cursorTo("[data-passage-places]");
+    await page.waitForTimeout(1400);
+    await mark(uses);
     await page.waitForTimeout(2800);
   });
   await settle();
 
-  // Promote it. The rule leaves Suggested once the list is read again, and
-  // Established, a closed group, counts it; the beat opens the group and
-  // selects the rule, whose pane gives its status, who promoted it and when.
-  // The impact dialog is dismissed here rather than at the end of the beat
-  // above, because a beat's crop is resolved once its actions have settled:
-  // an Escape inside that beat closes the dialog it framed and the crop
-  // resolves against nothing.
-  const establishedToggle = page.locator('[data-slot="review-established"] button[aria-expanded]');
-  await beatEls("promote", review, async () => {
-    await page.keyboard.press("Escape");
-    await page.waitForSelector('[role="dialog"]', { state: "detached", timeout: 10_000 });
-    await page.waitForTimeout(600);
-    // The rule promoted is the one selected, found again under Established by its term.
-    const term = await page.locator(`${suggested}[aria-selected="true"]`).getAttribute("data-term");
-    if (!term) throw new Error("bowrain-web-correction-loop: no suggested rule is selected to promote");
-    const promoted = page.locator(`[data-slot="candidate-item"][data-group="promoted"][data-term="${term}"]`);
-    await cursorTo('[data-slot="promote-candidate"]');
-    await humanClick(page, page.locator('[data-slot="promote-candidate"]').first());
-    await establishedToggle.waitFor({ timeout: 15_000 });
-    await page.waitForTimeout(1200);
-    await humanClick(page, establishedToggle);
-    await promoted.waitFor({ timeout: 10_000 });
-    await page.waitForTimeout(500);
-    await humanClick(page, promoted);
-    await page.locator('[data-slot="candidate-facts"]').filter({ hasText: "Promoted" }).waitFor({ timeout: 10_000 });
-    await page.waitForTimeout(1500);
+  // Keep it. The rule goes to the workspace's terms, and the next suggestion
+  // takes its place in the list.
+  await beatSpan("promote", async (mark) => {
+    const before = await rows.count();
+    await mark(page.locator('[data-slot="review-filters"]'));
+    await mark(rows.first());
+    await cursorTo('[data-slot="review-keep"]');
+    await humanClick(page, page.locator('[data-slot="review-keep"]'));
+    await page.waitForFunction(
+      (n) => document.querySelectorAll('[data-slot="review-item"][data-kind="suggestion"]').length < n,
+      before,
+      { timeout: 15_000 },
+    );
+    await page.waitForTimeout(2600);
   });
 }
 
