@@ -19,7 +19,14 @@ const WEB_APP_INIT = {
   // SPA pageviews come from the router subscription, not full loads.
   capture_pageview: false,
   capture_pageleave: true,
+  // Clicks without the words on them (posthogClicks.test.ts).
   autocapture: true,
+  mask_all_text: true,
+  mask_all_element_attributes: true,
+  capture_dead_clicks: false,
+  capture_heatmaps: false,
+  capture_exceptions: false,
+  logs: { beforeSend: expect.any(Function) as unknown },
   // Session replay, privacy-first (all inputs masked).
   disable_session_recording: false,
   session_recording: {

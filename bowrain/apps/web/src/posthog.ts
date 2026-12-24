@@ -41,7 +41,22 @@ function startAuthenticatedSession(): boolean {
       // the params-scrubbed route pattern.
       capture_pageview: false,
       capture_pageleave: true,
+      // A captured click says which kind of element was clicked and where it
+      // sits on the page. It carries no text and no attributes: on most screens
+      // the text is the customer's own, and a title, a label, a link or a test
+      // id can quote it or name a file.
       autocapture: true,
+      mask_all_text: true,
+      mask_all_element_attributes: true,
+      // What is captured is decided here, never by a setting of the analytics
+      // project. Session replay starts from those settings, so they are still
+      // read, and each capture we do not use is refused by name.
+      capture_dead_clicks: false,
+      capture_heatmaps: false,
+      capture_exceptions: false,
+      // Console output has no such refusal: the project's setting wins over
+      // `captureConsoleLogs: false`, so each record is dropped before it is sent.
+      logs: { beforeSend: () => null },
       // Session replay — the best tool for reproducing a user-reported error:
       // watch exactly what they did. Privacy-first (GDPR / EU PostHog): every
       // text input is masked by default; mark extra-sensitive DOM with
