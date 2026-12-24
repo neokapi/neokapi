@@ -3,14 +3,16 @@ import { describe, it, expect } from "vite-plus/test";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { act } from "react";
-import RenderedDocument from "../components/preview/RenderedDocument";
+import RenderedDocument, {
+  type RenderedDocumentProps,
+} from "../components/preview/RenderedDocument";
 import type { RenderNode } from "../components/preview/types";
 
-function render(node: RenderNode): HTMLDivElement {
+function render(node: RenderNode, props: Partial<RenderedDocumentProps> = {}): HTMLDivElement {
   const container = document.createElement("div");
   document.body.appendChild(container);
   act(() => {
-    createRoot(container).render(createElement(RenderedDocument, { node }));
+    createRoot(container).render(createElement(RenderedDocument, { node, ...props }));
   });
   return container;
 }
@@ -43,28 +45,52 @@ describe("RenderedDocument", () => {
     expect(a?.textContent).toBe("link");
   });
 
-  it("renders an image placeholder as <img>", () => {
-    const node: RenderNode = {
-      role: "document",
-      children: [
-        {
-          role: "paragraph",
-          runs: [
-            {
-              ph: {
-                id: "i",
-                type: "media:image",
-                equiv: "logo",
-                attrs: { src: "/l.png", alt: "Logo" },
-              },
-            },
-          ],
-        },
-      ],
-    };
-    const img = render(node).querySelector("img");
-    expect(img?.getAttribute("src")).toBe("/l.png");
-    expect(img?.getAttribute("alt")).toBe("Logo");
+  const picture = (src: string): RenderNode => ({
+    role: "document",
+    children: [
+      {
+        role: "paragraph",
+        runs: [
+          { ph: { id: "i", type: "media:image", equiv: "logo", attrs: { src, alt: "Logo" } } },
+        ],
+      },
+    ],
+  });
+  const PIXEL = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
+  it("draws a picture that holds its own bytes", () => {
+    for (const src of [PIXEL, "blob:https://app.example.com/6f1c"]) {
+      const img = render(picture(src)).querySelector("img");
+      expect(img?.getAttribute("src")).toBe(src);
+      expect(img?.getAttribute("alt")).toBe("Logo");
+    }
+  });
+
+  it("shows the text of a picture at any other address, and asks for nothing", () => {
+    for (const src of [
+      "https://example.com/seen.png",
+      "HTTP://example.com/seen.png",
+      "//example.com/seen.png",
+      " https://example.com/seen.png",
+      "/example.com/seen.png",
+      "example.com/seen.png",
+    ]) {
+      const c = render(picture(src));
+      expect(c.querySelector("img")).toBeNull();
+      expect(c.innerHTML).not.toContain("example.com");
+      const shown = c.querySelector('[role="img"]');
+      expect(shown?.getAttribute("aria-label")).toBe("Logo");
+      expect(shown?.textContent).toBe("Logo");
+    }
+  });
+
+  it("draws the picture its host resolves, and no other", () => {
+    const resolveImage = (address: string) => (address === "logo.png" ? PIXEL : undefined);
+    const img = render(picture("logo.png"), { resolveImage }).querySelector("img");
+    expect(img?.getAttribute("src")).toBe(PIXEL);
+    expect(render(picture("https://example.com/a.png"), { resolveImage }).innerHTML).not.toContain(
+      "example.com",
+    );
   });
 
   it("reconstructs a table with header cells and spans", () => {

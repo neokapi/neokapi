@@ -189,3 +189,10 @@ a caption under a section.
 - **`ListDetail`** is the list-and-detail shape: a keyboard-driven list of
   one-line rows, grouped under sticky headers, beside a detail pane whose
   toolbar holds the item's actions.
+- **`PassageView`** (`@neokapi/ui-primitives/passage`) shows a place in its
+  document: a sentence in its paragraph and section, under the document's
+  name, with everything recorded about it marked on its words. Use it wherever
+  a screen would show a sentence on its own. It draws a `Passage` and fetches
+  nothing. A fill marks the words that led there. A line under words marks
+  something recorded, in a pattern for each kind. A mark that asks the reader
+  for something has an icon too.
