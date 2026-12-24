@@ -145,6 +145,9 @@ export const qk = {
   deeperLookModel: (tabID: string) => ["ai", "deeper-look-model", tabID] as const,
   readerFile: (tabID: string, relPath: string) => ["reader-file", tabID, relPath] as const,
   checks: (tabID: string, filterID: string) => ["checks", tabID, filterID] as const,
+
+  // Places read in their documents, by request.
+  passages: (tabID: string) => ["passages", tabID] as const,
   reviewQueue: (tabID: string) => ["review-queue", tabID] as const,
   reviewUnit: (tabID: string, locale: string, file: string, key: string) =>
     ["review-unit", tabID, locale, file, key] as const,

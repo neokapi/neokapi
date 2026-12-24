@@ -123,7 +123,7 @@ func TestProjectCheck_RefusesTargetLinkedOut(t *testing.T) {
 		result:  &ProjectCheck{},
 		root:    root,
 	}
-	_, err := p.checkFile(context.Background(), nil, nil, src, nil, nil, nil, checkRunOptions{})
+	_, err := p.checkFile(context.Background(), nil, nil, src, checkedFile{}, nil)
 	requireEscape(t, err)
 	for _, f := range p.result.Files {
 		assert.Empty(t, f.Targets, "the linked target is not reported as translated")

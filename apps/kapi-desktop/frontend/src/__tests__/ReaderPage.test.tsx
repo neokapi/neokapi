@@ -210,7 +210,15 @@ describe("the Reader", () => {
 });
 
 /** The Overview, the Checks page and the Reader, routed by view as ViewSwitch routes them. */
-function Routed({ summary, start }: { summary: OverviewSummary; start: string }) {
+function Routed({
+  summary,
+  start,
+  back = "map",
+}: {
+  summary: OverviewSummary;
+  start: string;
+  back?: string;
+}) {
   const [view, setView] = useState(start);
   const target = readerTargetOf(view);
   if (target) {
@@ -219,7 +227,7 @@ function Routed({ summary, start }: { summary: OverviewSummary; start: string })
         tabID="t1"
         path={target.path}
         focusBlockID={target.blockID}
-        onBack={() => setView("map")}
+        onBack={() => setView(back)}
       />
     );
   }
@@ -300,11 +308,41 @@ describe("opening the Reader", () => {
         <Routed summary={MAP_PENDING} start="checks" />
       </ErrorProvider>,
     );
-    const card = await screen.findByTestId("finding-card");
-    await userEvent.click(within(card).getByTestId("finding-open-document"));
+    await userEvent.click(await screen.findByTestId("finding-open-document"));
     expect(await screen.findByRole("heading", { name: "docs/billing.md" })).toBeInTheDocument();
     expect(read).toHaveBeenCalledWith("t1", "/work/fernwell/docs/billing.md");
     expect(block("p3").getAttribute("data-focused")).toBe("true");
+  });
+
+  it("goes back to the finding it opened from", async () => {
+    vi.spyOn(api, "lastProjectChecks").mockResolvedValue({
+      pass: false,
+      verdict: "failed",
+      score: 80,
+      files: [
+        {
+          path: "/work/fernwell/docs/billing.md",
+          findings: ["One", "Two", "Three"].map((message) => ({
+            category: "vocabulary",
+            fails: true,
+            message,
+            block_id: "p3",
+          })),
+        },
+      ],
+    });
+    vi.spyOn(api, "readerFile").mockResolvedValue(READER_WITH_FIXES);
+    render(
+      <ErrorProvider>
+        <Routed summary={MAP_PENDING} start="checks" back="checks" />
+      </ErrorProvider>,
+    );
+    await userEvent.click((await screen.findAllByTestId("finding-row"))[1]);
+    await userEvent.click(screen.getByTestId("finding-open-document"));
+    await screen.findByRole("heading", { name: "docs/billing.md" });
+    await userEvent.click(screen.getByRole("button", { name: /Back/ }));
+    const rows = await screen.findAllByTestId("finding-row");
+    expect(rows[1]).toHaveAttribute("aria-selected", "true");
   });
 
   it("opens a finding on a comment in the preview, which shows it by line", async () => {
@@ -335,11 +373,8 @@ describe("opening the Reader", () => {
         <ChecksPanel tabID="t1" onOpenReader={open} />
       </ErrorProvider>,
     );
-    const card = await screen.findByTestId("finding-card");
-    await userEvent.click(within(card).getByTestId("finding-open-document"));
+    await userEvent.click(await screen.findByTestId("finding-open-document"));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
-    await userEvent.click(screen.getByTestId("file-open-document"));
     expect(open).not.toHaveBeenCalled();
     expect(read).not.toHaveBeenCalled();
   });

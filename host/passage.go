@@ -1,0 +1,184 @@
+package host
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/core/project"
+	coretools "github.com/neokapi/neokapi/core/tools"
+)
+
+// Passage reads a place in a document of the project at recipe: the text
+// around it, how it can be drawn, and what is recorded about each part
+// (kapi.passage/v1). The documents are read through the change service, so a
+// passage shows a block as an edit of it would find it.
+//
+// What a check finds is gathered by running the check `kapi check` runs, over
+// the one document, for the marks of its kinds that q asks for. A kind nothing
+// here gathers is in the answer's Unread. A refusal is a *change.Error.
+//
+// A check holds the App it runs on, so a surface that reads passages while it
+// checks gives each its own App.
+func (a *App) Passage(ctx context.Context, recipe string, q passage.Request) (*passage.Passage, error) {
+	opts := ChangeServiceOptions{Project: recipe, Origin: "passage", Unchecked: true}
+	layout, err := a.newProjectLayout(opts)
+	if err != nil {
+		return nil, err
+	}
+	if !q.Ref.Edition.IsZero() {
+		opts.TargetLocale = SoleTargetLocale([]model.EditionKey{q.Ref.Edition}, layout.source)
+	}
+	svc, err := a.ChangeService(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	r := &passage.Reader{
+		Source:  &passage.Documents{Service: svc, Describe: layout.describe},
+		Markers: []passage.Marker{&checkMarks{app: a, recipe: recipe, layout: layout}},
+	}
+	return r.Read(ctx, q)
+}
+
+// describe says what the recipe knows of the document at ref: the collection
+// that claims it, the language it is written in, and the languages it is
+// translated into. A document the recipe does not claim is named by its
+// reference alone.
+func (l *projectChangeLayout) describe(_ context.Context, ref string) (passage.Document, []model.EditionKey, error) {
+	doc := passage.Document{Doc: ref}
+	rf, ok := l.sourceFile(ref)
+	if !ok {
+		return doc, nil, nil
+	}
+	doc.Collection, doc.Format = rf.Collection, rf.Format
+	doc.Language = string(l.source)
+	units := l.editionUnits(rf)
+	writes := make([]model.EditionKey, 0, len(units))
+	for loc := range units {
+		writes = append(writes, model.Variant(loc))
+	}
+	return doc, writes, nil
+}
+
+// checkMarks marks a passage with what the check of its document finds: the
+// words its terms say to avoid, what its voice says of the wording, and every
+// other finding.
+type checkMarks struct {
+	app    *App
+	recipe string
+	layout *projectChangeLayout
+}
+
+// Kinds are the marks a check raises (check.PassageMarks).
+func (m *checkMarks) Kinds() []passage.MarkKind {
+	return []passage.MarkKind{passage.MarkTerm, passage.MarkFinding, passage.MarkVoice}
+}
+
+// Marks checks the document q's blocks are from, and its translation when the
+// passage shows one.
+func (m *checkMarks) Marks(ctx context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+	doc := q.Document.Doc
+	rf, ok := m.layout.sourceFile(doc)
+	if !ok {
+		return nil, fmt.Errorf("check %s: it is not one of the project's content files", doc)
+	}
+	file := ProjectCheckFileRef{Path: rf.Path}
+	if path := m.targetPath(rf, q.Edition.Locale); path != "" {
+		file.Targets = []ProjectCheckTargetRef{{Locale: string(q.Edition.Locale), Path: path}}
+	}
+	root := m.layout.root
+	var run ProjectCheck
+	err := m.app.WithDocumentCache(root, func() error {
+		var err error
+		run, err = m.app.ComputeProjectCheck(ctx, ProjectCheckRequest{
+			Recipe: m.recipe, Root: root, SourceLang: string(m.layout.source), Files: []ProjectCheckFileRef{file},
+		})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	// A run that did not do its work found nothing, which is not the same as
+	// finding that nothing is wrong.
+	if run.Report.Verdict == check.VerdictDidNotRun {
+		return nil, fmt.Errorf("check %s: %s", doc, strings.Join(run.Report.DidNotRun, "; "))
+	}
+
+	asked := make(map[string]bool, len(q.Blocks))
+	for _, b := range q.Blocks {
+		asked[change.BlockKey(b.Block)] = true
+	}
+	out, err := m.termMarks(ctx, rf, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range run.Files {
+		for _, d := range f.Findings {
+			if at := d.Location.Block; asked[at] && d.Location.CommentSHA256 == "" {
+				out = append(out, check.PassageMarks(change.Ref{Block: at}, []check.Diagnostic{d})...)
+			}
+		}
+		for _, t := range f.Targets {
+			if model.NormalizeLocale(model.LocaleID(t.Locale)) != model.NormalizeLocale(q.Edition.Locale) {
+				continue
+			}
+			for _, d := range t.Findings {
+				// term-check reports a missed term by a sentence alone, and
+				// termMarks has it on its words.
+				if at := d.Location.Block; asked[at] && d.Rule != termCheckRule {
+					out = append(out, check.TranslationMarks(at, q.Edition, []check.Diagnostic{d})...)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// termMarks are the terms q's blocks use that their translation has to render,
+// and the places it does, by the rules `kapi check` holds the translation to.
+// There are none where the passage shows the document's own edition.
+func (m *checkMarks) termMarks(ctx context.Context, rf project.ResolvedFile, q passage.MarkQuery) ([]passage.Mark, error) {
+	source := m.layout.source
+	loc := SoleTargetLocale([]model.EditionKey{q.Edition}, source)
+	if loc == "" {
+		return nil, nil
+	}
+	declared, err := declaredTermRules(m.layout.proj, m.layout.root)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := m.app.gateTermRules(projectCommand(ctx, "passage", m.recipe), declared, string(source), string(loc),
+		m.app.governancePointIn(nil, m.layout.root, rf.Path))
+	if err != nil {
+		return nil, err
+	}
+	cfg := &coretools.TermCheckConfig{TermRules: rules, SourceLocale: source, TargetLocale: loc}
+	var out []passage.Mark
+	for _, b := range q.Blocks {
+		e, written := b.Edition(q.Edition)
+		if !b.Translatable {
+			continue
+		}
+		overlays := coretools.TermCheckOverlays(cfg, b.SourceRuns(), e.Runs)
+		out = append(out, passage.TermMarks(change.BlockKey(b.Block), q.Edition, written && len(e.Runs) > 0, overlays)...)
+	}
+	return out, nil
+}
+
+// targetPath is the file of rf's translation into locale, and empty for one
+// the recipe names no file for.
+func (m *checkMarks) targetPath(rf project.ResolvedFile, locale model.LocaleID) string {
+	u, ok := m.layout.editionUnits(rf)[model.NormalizeLocale(locale)]
+	if !ok {
+		return ""
+	}
+	if filepath.IsAbs(u.TargetPath) {
+		return u.TargetPath
+	}
+	return filepath.Join(m.layout.root, u.TargetPath)
+}

@@ -21,8 +21,9 @@ import styles from "../preview/FormatPreview.module.css";
  * finding's run anchor by the same arithmetic the preview marks it with, so the
  * card and the opened document agree about which words are meant.
  *
- * Kapi Desktop's Checks page and the platform's problems panel both read
- * through this, so the same finding reads the same on either surface.
+ * The platform's problems panel reads its findings through this, and Kapi
+ * Desktop's Checks page the ones that have no place in a document's text: a
+ * finding on a comment. `PassageAt` draws the others in their document.
  */
 export interface FindingSnippetProps {
   /** The block's runs on the side the finding is about. */

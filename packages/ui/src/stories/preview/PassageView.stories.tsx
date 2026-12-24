@@ -4,6 +4,8 @@ import type { Passage } from "@neokapi/contract-types";
 import {
   addTableHeads,
   growPassage,
+  PassageAt,
+  PassageRefused,
   PassageView,
   type PassageSide,
   type PassageViewProps,
@@ -212,6 +214,32 @@ const onAPhone: Story["decorators"] = [
     </div>
   ),
 ];
+
+/** The text was edited after somebody recorded this place. */
+export const ChangedSince: Story = { args: { rev: "r:1111111111111111" } };
+
+const readGuide = () => Promise.resolve(guide);
+const neverHere = () => new Promise<Passage>(() => {});
+const blockGone = () =>
+  Promise.reject(
+    new PassageRefused({ code: "not_found", field: "block", message: "no such block" }),
+  );
+const offline = () => Promise.reject(new Error("The server did not answer."));
+
+/**
+ * What a screen that holds only an address shows: the shape of a paragraph
+ * while the text is read, a place that is gone, and a reading that failed.
+ */
+export const ReadFromItsAddress: Story = {
+  render: () => (
+    <div className="flex flex-col gap-8">
+      <PassageAt at={guide.ref} read={readGuide} onOpenDocument={() => {}} />
+      <PassageAt at={guide.ref} read={neverHere} />
+      <PassageAt at={guide.ref} read={blockGone} onOpenDocument={() => {}} />
+      <PassageAt at={guide.ref} read={offline} />
+    </div>
+  ),
+};
 
 /** A phone's width, with the translation over its source. */
 export const PhoneWidth: Story = { args: { passage: translated }, decorators: onAPhone };

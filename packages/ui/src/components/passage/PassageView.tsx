@@ -18,6 +18,7 @@ import {
   Component,
   Ellipsis,
   FileText,
+  History,
   Info,
   Lock,
   SearchX,
@@ -106,6 +107,11 @@ export interface PassageViewProps {
   /** The display name of whoever made a mark, for a host that knows people. */
   nameOf?: (by: string) => string | undefined;
   /**
+   * The revision the text had when the place was recorded. The view says at the
+   * place when the text has another one now.
+   */
+  rev?: string;
+  /**
    * Scroll the page to the place when the view opens. On for a whole document,
    * and off for a container, which opens beside the thing that led to it.
    */
@@ -132,6 +138,7 @@ export function PassageView({
   onOpenDocument,
   onOpenMark,
   nameOf,
+  rev,
   reveal,
   className,
 }: PassageViewProps): React.ReactElement {
@@ -230,7 +237,9 @@ export function PassageView({
             {u.focus && <Forms placed={other} />}
           </div>
         )}
-        {u.focus && <PlaceDetails unit={u} main={main} other={other} passage={passage} />}
+        {u.focus && (
+          <PlaceDetails unit={u} main={main} other={other} passage={passage} recorded={rev} />
+        )}
         {gap && !gapInTable(gap) && <Unfold gap={gap} onUnfold={unfold} />}
       </div>
     );
@@ -388,8 +397,10 @@ function OpenDocument({
   passage: Passage;
   onOpenDocument?: (ref: PassageAddress) => void;
 }): React.ReactElement | null {
-  // The whole document is what the reader has already.
-  if (passage.container.kind === "document") return null;
+  // A link to a document that is all here already leads nowhere new. A host
+  // that opens the document itself has more to show there.
+  const allHere = passage.container.kind === "document" && !passage.before && !passage.after;
+  if (allHere && !onOpenDocument) return null;
   const open = t("Open the document");
   if (passage.link) {
     return (
@@ -556,17 +567,29 @@ function PlaceDetails({
   main,
   other,
   passage,
+  recorded,
 }: {
   unit: PlacedUnit;
   main: PlacedText;
   other: PlacedText | undefined;
   passage: Passage;
+  recorded: string | undefined;
 }): React.ReactElement | null {
   const madeBy = useMaker();
   const { words, ref, document } = passage;
   const text = unit.edition ?? unit.source;
+  const gone = words !== undefined && !words.found;
+  const now = (ref.edition ? unit.unit.edition : unit.unit.source)?.rev;
   const whole = [...main.whole, ...(other?.whole ?? [])];
   const facts: React.ReactElement[] = [];
+  // Words that are gone say it for themselves.
+  if (recorded && now && recorded !== now && !gone) {
+    facts.push(
+      <Fact key="changed" icon={History}>
+        {t("This text has changed since", "since the place was recorded")}
+      </Fact>,
+    );
+  }
   if (unit.missing && ref.edition) {
     facts.push(
       <Fact key="missing" icon={CircleDashed}>
@@ -606,7 +629,6 @@ function PlaceDetails({
       </Fact>,
     );
   }
-  const gone = words !== undefined && !words.found;
   if (!gone && facts.length === 0 && whole.length === 0 && !approved) return null;
   const Approval = MARK_KINDS.decision.icon;
   return (

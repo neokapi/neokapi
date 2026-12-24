@@ -40,16 +40,18 @@ const result: CheckRunResult = {
   ],
 };
 
+const choose = (i: number) => userEvent.click(screen.getAllByTestId("finding-row")[i]);
+
 describe("ChecksPanel click-through", () => {
-  it("names the rule that fired", () => {
+  it("names the rule that fired", async () => {
     render(
       <ErrorProvider>
         <ChecksPanel tabID="t1" result={result} />
       </ErrorProvider>,
     );
-    const rules = screen.getAllByTestId("finding-rule");
-    expect(rules[0]).toHaveTextContent("{count}");
-    expect(rules[1]).toHaveTextContent("log in");
+    expect(screen.getByTestId("finding-rule")).toHaveTextContent("{count}");
+    await choose(1);
+    expect(screen.getByTestId("finding-rule")).toHaveTextContent("log in");
   });
 
   it("opens Context at the finding's point, carrying the rule", async () => {
@@ -59,9 +61,10 @@ describe("ChecksPanel click-through", () => {
         <ChecksPanel tabID="t1" result={result} onOpenContext={onOpenContext} />
       </ErrorProvider>,
     );
-    const points = screen.getAllByTestId("finding-point");
-    expect(points[1]).toHaveTextContent("support/docs");
-    await userEvent.click(points[1]);
+    await choose(1);
+    const point = screen.getByTestId("finding-point");
+    expect(point).toHaveTextContent("support/docs");
+    await userEvent.click(point);
     expect(onOpenContext).toHaveBeenCalledWith({
       coordinate: "support/docs",
       collection: "Docs",
@@ -77,9 +80,9 @@ describe("ChecksPanel click-through", () => {
         <ChecksPanel tabID="t1" result={result} onOpenContext={onOpenContext} />
       </ErrorProvider>,
     );
-    const points = screen.getAllByTestId("finding-point");
-    expect(points[0]).toHaveTextContent("project default");
-    await userEvent.click(points[0]);
+    const point = screen.getByTestId("finding-point");
+    expect(point).toHaveTextContent("project default");
+    await userEvent.click(point);
     expect(onOpenContext).toHaveBeenCalledWith({
       coordinate: undefined,
       collection: "App",
@@ -95,6 +98,6 @@ describe("ChecksPanel click-through", () => {
       </ErrorProvider>,
     );
     expect(screen.queryByTestId("finding-point")).not.toBeInTheDocument();
-    expect(screen.getAllByTestId("finding-rule")).toHaveLength(2);
+    expect(screen.getByTestId("finding-rule")).toBeInTheDocument();
   });
 });

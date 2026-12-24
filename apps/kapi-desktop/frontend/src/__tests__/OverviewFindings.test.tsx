@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen } from "./testUtils";
+import { render, screen, waitFor } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, it, expect, vi } from "vite-plus/test";
 import { ErrorProvider } from "../components/ErrorBanner";
@@ -7,7 +7,7 @@ import { ChecksPanel } from "../components/ChecksPanel";
 import { OverviewPage } from "../components/OverviewPage";
 import { api } from "../hooks/useApi";
 import { MAP_PENDING } from "@neokapi/project-screens/fixtures";
-import type { CheckRunResult } from "../types/api";
+import type { CheckRunResult, KapiProject } from "../types/api";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -62,8 +62,37 @@ describe("the Overview's findings count", () => {
       </ErrorProvider>,
     );
     await userEvent.click(screen.getByRole("button", { name: "4 findings" }));
-    expect(await screen.findByText('Forbidden term "customer" found')).toBeInTheDocument();
-    expect(screen.getByText("Placeholder {name} is missing")).toBeInTheDocument();
+    const rows = await screen.findAllByTestId("finding-row");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      'Forbidden term "customer" found',
+      'Forbidden term "business" found',
+      "Sentence is longer than the voice allows",
+      "Placeholder {name} is missing",
+    ]);
     expect(run).not.toHaveBeenCalled();
+  });
+
+  // The Overview counts findings over every language, so a run started on the
+  // checks page has to cover them too. With only the sources checked, the
+  // findings on the translations would go and a failing project would pass.
+  it("runs the checks again over every language the project writes", async () => {
+    vi.spyOn(api, "lastProjectChecks").mockResolvedValue(LAST_RUN);
+    vi.spyOn(api, "getProject").mockResolvedValue({
+      version: "v1",
+      name: "Fernwell",
+      defaults: { target_languages: ["nb", "de"] },
+      collections: [],
+    } as KapiProject);
+    const run = vi.spyOn(api, "runChecks").mockResolvedValue(LAST_RUN);
+    render(
+      <ErrorProvider>
+        <ChecksPanel tabID="t1" />
+      </ErrorProvider>,
+    );
+    await screen.findAllByTestId("finding-row");
+    await userEvent.click(screen.getByRole("button", { name: "Run checks" }));
+    await waitFor(() =>
+      expect(run).toHaveBeenLastCalledWith("t1", { id: "", name: "", languages: ["nb", "de"] }),
+    );
   });
 });

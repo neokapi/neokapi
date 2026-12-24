@@ -233,6 +233,8 @@ export function rungName(rung: PassageRung): string {
 
 /** What the status of a text is called, on the ladder of its side. */
 export function statusName(side: TextSide, status: string): string {
+  // A translation nobody has recorded, which holds the original's text.
+  if (status === "untranslated") return t("Not translated yet");
   return statusMeta(side === "source" ? "source" : "content", status).label;
 }
 
@@ -262,7 +264,7 @@ function whyMissing(why: PassageWhy | undefined): string | undefined {
     case "no_copy":
       return t("There is no copy of the published page here.");
     case "no_table":
-      return t("The copy of the published page here does not show the table.");
+      return t("The copy of the published page here leaves out how the table is laid out.");
     case "no_component":
     case "no_rendering":
     case "no_structure":

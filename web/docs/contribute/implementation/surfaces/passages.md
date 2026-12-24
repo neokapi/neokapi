@@ -81,6 +81,25 @@ the file home. When the name sent is that of an edition's own file, the first
 block says so. The key is then translated to the document's, and the document is
 read with that edition beside it.
 
+### The marks of a checkout {#the-marks-of-a-checkout}
+
+`host.App.Passage` reads a passage of a project and gathers its marks with the
+check that `kapi check` runs (`ComputeProjectCheck`), on the one file and, for an
+edition, its translation. Three kinds come from there:
+
+| Kind | Read from |
+| --- | --- |
+| `finding`, `voice` | the findings of the check, through `check.PassageMarks` and `check.TranslationMarks` |
+| `term` | the term rules at the file's point, through `passage.TermMarks` |
+
+The anchor of a finding is over the document's own runs, also when the finding is
+on a translation. `check.TranslationMarks` therefore puts a finding with an anchor
+on the words of the original, and one with none on the whole translation.
+
+A file the project does not check, or a check that did not run, leaves the three
+kinds `unread`. The other kinds have no source here yet and are `unread` too.
+A finding on a comment in code sits on no unit, so it is no mark.
+
 ## A stream of a server {#a-stream}
 
 ```text
