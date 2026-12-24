@@ -148,6 +148,22 @@ describe("DocumentView", () => {
     expect(asked).toHaveLength(1);
   });
 
+  it("takes the focus along for a key pressed the moment the page is there", async () => {
+    const { read } = readerOf(longDocument);
+    render(<Page open={{ doc: DOC, block: "p-12" }} read={read} />);
+    // waitFor looks as soon as the page is drawn, before React runs its effects.
+    let pressed = false;
+    await waitFor(() => {
+      expect(place()).toBeTruthy();
+      if (pressed) return;
+      pressed = true;
+      place().focus();
+      press("ArrowDown");
+    });
+    expect(place()?.textContent).toContain("Read the log from the top.");
+    expect(document.activeElement).toBe(place());
+  });
+
   it("moves the page as little as it can for the reader, and shows what is around a place it is led to", async () => {
     const { read } = readerOf(longDocument);
     // Where each text stands on a page of 768 px.

@@ -260,7 +260,8 @@ export function PassageView({
   // one who is led there from outside the text sees what is around it.
   const revealed = React.useRef("");
   const chosen = React.useRef<string | undefined>(undefined);
-  const followed = React.useRef(false);
+  // The text the keys went on to, until the focus is on it.
+  const followed = React.useRef<string | undefined>(undefined);
   // The text a host asked to go on to, until the page is there.
   const entered = React.useRef<string | undefined>(undefined);
   React.useEffect(() => {
@@ -268,9 +269,10 @@ export function PassageView({
     const to = chosen.current === passage.ref.block ? "nearest" : "seen";
     revealPlace(root, revealPage && (revealed.current === text ? to : "center"));
     revealed.current = text;
-    if (followed.current) {
+    // A key pressed on a page just drawn runs this for the place it leaves first.
+    if (followed.current !== undefined && followed.current === passage.ref.block) {
       root?.querySelector<HTMLElement>(PLACE_SELECTOR)?.focus({ preventScroll: true });
-      followed.current = false;
+      followed.current = undefined;
     }
     // The place decides when to scroll. Growing and re-reading do not.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -351,7 +353,7 @@ export function PassageView({
           onKeyDown: (e) => {
             if (e.target !== e.currentTarget || !["ArrowDown", "Enter"].includes(e.key)) return;
             e.preventDefault();
-            followed.current = true;
+            followed.current = u.unit.ref.block;
             choose(u);
           },
         }),
@@ -374,7 +376,7 @@ export function PassageView({
         e.preventDefault();
         const next = shown[shown.findIndex((s) => s.id === u.id) + by];
         if (!next) return;
-        followed.current = true;
+        followed.current = next.unit.ref.block;
         choose(next);
       },
     };
