@@ -2,6 +2,8 @@ package sync
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -38,6 +40,9 @@ func (e *ContentModelConflict) Error() string {
 //
 // A producer that states nothing reads as generation 0 — it predates the
 // mechanism, so it cannot be assumed to write what the stream already holds.
+//
+// Any error but a *ContentModelConflict says that the generation could not be
+// read, so the push cannot be judged.
 func (d *DiffEngine) CheckContentModelEpoch(
 	ctx context.Context,
 	projectID, stream string,
@@ -66,10 +71,12 @@ func (d *DiffEngine) RecordContentModelEpoch(
 		return nil
 	}
 	s, err := d.contentStore.GetStream(ctx, projectID, stream)
-	if err != nil || s == nil {
-		// A stream the store does not hold is not worth failing a committed
-		// push over: the next push records it.
-		return nil //nolint:nilerr // see comment
+	if errors.Is(err, sql.ErrNoRows) {
+		// The worker has yet to create the stream. The next push records it.
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("record content model epoch: %w", err)
 	}
 	if current := epochOf(s.Properties); stated <= current {
 		return nil
@@ -86,10 +93,13 @@ func (d *DiffEngine) RecordContentModelEpoch(
 
 func (d *DiffEngine) recordedEpoch(ctx context.Context, projectID, stream string) (int, error) {
 	s, err := d.contentStore.GetStream(ctx, projectID, stream)
-	if err != nil || s == nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		// A stream with no row holds no content either, so there is nothing to
 		// downgrade.
-		return 0, nil //nolint:nilerr // see comment
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read the content model epoch: %w", err)
 	}
 	return epochOf(s.Properties), nil
 }

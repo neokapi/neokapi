@@ -552,7 +552,7 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// Route sync-push jobs to the dedicated handler.
 	if job.ItemName == "__sync_push__" {
 		return containHandler(ctx, deps, job, epoch, func(ctx context.Context) error {
-			return processSyncPushJob(ctx, deps, job)
+			return processSyncPushJob(ctx, deps, job, epoch)
 		})
 	}
 
@@ -1714,7 +1714,7 @@ func sleepCtx(ctx context.Context, d time.Duration) {
 
 // ProcessSyncPushJobForTest is an exported wrapper for testing the sync push worker.
 func ProcessSyncPushJobForTest(ctx context.Context, deps *WorkerDeps, jobID string) error {
-	claimed, _, err := deps.JobStore.ClaimJob(ctx, jobID)
+	claimed, epoch, err := deps.JobStore.ClaimJob(ctx, jobID)
 	if err != nil || !claimed {
 		return err
 	}
@@ -1722,7 +1722,7 @@ func ProcessSyncPushJobForTest(ctx context.Context, deps *WorkerDeps, jobID stri
 	if err != nil {
 		return err
 	}
-	return processSyncPushJob(ctx, deps, job)
+	return processSyncPushJob(ctx, deps, job, epoch)
 }
 
 // withoutFailedDrafts returns blocks less those whose reply failed draft

@@ -83,7 +83,9 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "content store not configured")
 	}
 
-	if r := s.streamKindRefusal(c.Request().Context(), req.ProjectID, req.Stream, req.Preview, req.Origin); r.status != 0 {
+	if r, err := s.streamKindRefusal(c.Request().Context(), req.ProjectID, req.Stream, req.Preview, req.Origin); err != nil {
+		return streamUnavailable(c, err)
+	} else if r.status != 0 {
 		return r.write(c)
 	}
 
@@ -98,7 +100,7 @@ func (s *Server) HandleSyncPushInit(c *echo.Context) error {
 			if conflict, ok := errors.AsType[*bowsync.ContentModelConflict](err); ok {
 				return pushRefusal{http.StatusConflict, apiclient.PushContentModelNewerCode, conflict.Error()}.write(c)
 			}
-			return serverErr(c, err)
+			return streamUnavailable(c, err)
 		}
 	}
 
@@ -348,7 +350,9 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 
 	// A stream keeps its kind: a preview lands only in an overlay, and an
 	// overlay takes nothing else.
-	if r := s.pushStreamRefusal(c.Request().Context(), &manifest, parts); r.status != 0 {
+	if r, err := s.pushStreamRefusal(c.Request().Context(), &manifest, parts); err != nil {
+		return streamUnavailable(c, err)
+	} else if r.status != 0 {
 		return r.write(c)
 	}
 
@@ -460,8 +464,11 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// negotiated and then failed must not close a stream to producers whose
 	// content it never delivered. Best-effort: the next push records it.
 	if manifest.ContentModelEpoch > 0 {
-		_ = bowsync.NewDiffEngine(s.ContentStore, s.SyncCache).RecordContentModelEpoch(
-			c.Request().Context(), manifest.ProjectID, manifest.Stream, manifest.ContentModelEpoch)
+		if err := bowsync.NewDiffEngine(s.ContentStore, s.SyncCache).RecordContentModelEpoch(
+			c.Request().Context(), manifest.ProjectID, manifest.Stream, manifest.ContentModelEpoch); err != nil {
+			slog.WarnContext(c.Request().Context(), "the content model of a push was not recorded",
+				"project_id", manifest.ProjectID, "stream", manifest.Stream, "error", err)
+		}
 	}
 
 	resp := map[string]any{

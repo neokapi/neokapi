@@ -180,6 +180,7 @@ var messages = map[string]string{
 	// client is told to retry rather than told its workspace is gone.
 	"workspace_lookup_failed":   "The workspace could not be looked up just now. This is temporary, so try again.",
 	"permissions_lookup_failed": "Your permissions could not be read just now. This is temporary, so try again.",
+	"stream_lookup_failed":      "The stream could not be read just now. This is temporary, so try again.",
 	// A stored grant that does not parse stays refused until someone repairs
 	// it, so this sentence names who can, rather than suggesting a retry.
 	"custodian_count_failed":       "The workspace's custodian seats could not be counted, so this membership was not granted. Try again.",

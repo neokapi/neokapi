@@ -21,6 +21,17 @@ import (
 // and caller set as the router sets them.
 func commitOnStream(t *testing.T, s *Server, projectID, stream string, body map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
+	_, rec, err := handleCommit(t, s, projectID, stream, body)
+	if err != nil {
+		require.ErrorIs(t, err, errAccessDenied)
+	}
+	return rec
+}
+
+// handleCommit is commitOnStream with the error the handler left to the server's
+// error handler, and the context to render it in.
+func handleCommit(t *testing.T, s *Server, projectID, stream string, body map[string]any) (*echo.Context, *httptest.ResponseRecorder, error) {
+	t.Helper()
 	payload, err := json.Marshal(body)
 	require.NoError(t, err)
 	r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(payload))
@@ -34,10 +45,7 @@ func commitOnStream(t *testing.T, s *Server, projectID, stream string, body map[
 	perms := platauth.PermManageFiles | platauth.PermViewContent
 	p.Project, p.Workspace = perms, p.Workspace&perms
 	setPrincipal(c, p)
-	if err := s.HandleSyncPushCommit(c); err != nil {
-		require.ErrorIs(t, err, errAccessDenied)
-	}
-	return rec
+	return c, rec, s.HandleSyncPushCommit(c)
 }
 
 // gh is a GitHub pull request's origin, as a commit body carries it.
