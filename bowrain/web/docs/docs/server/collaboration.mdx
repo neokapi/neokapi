@@ -1,7 +1,7 @@
 ---
 title: Real-time collaboration
 sidebar_label: Real-time collaboration
-description: A team works together in Bowrain. See who is on which block, watch edits and reviews appear live, and hand off review, with the web and desktop apps as equal real-time clients of the same server.
+description: A team works together in Bowrain. See who has the same document open, watch edits and reviews appear live, and hand off review, with the web and desktop apps as equal real-time clients of the same server.
 keywords: [collaboration, presence, real-time, co-editing, review, web, desktop, bowrain]
 ---
 
@@ -10,8 +10,8 @@ import { ThemedVideo } from "@neokapi/docs-shared";
 # Real-time collaboration
 
 In Bowrain, a **team** works on the same content at the same time. You see who
-is on which block, and edits and reviews appear live in the web app and the
-desktop app.
+has the same document open, and edits and reviews appear live in the web app and
+the desktop app.
 
 The web app and the desktop app are clients of one server with the same
 real-time features. You invite teammates with roles, bound to a language or a
@@ -28,10 +28,13 @@ when ready.
 
 ## Presence: see who is here {#presence-see-who-is-here}
 
-Open a project and you see your teammates: their names and avatars appear on the
-blocks they are editing, and move with them as they navigate. You can see who is
-on block 42 before you start typing there. The server sends presence to every
-client watching the same project, in the browser or in the desktop app.
+Open a document in the editor. At the top you see the pictures of the teammates
+who have it open too. Hold the pointer over one to read the name. When somebody
+arrives or leaves, you see it at once, in the browser and in the desktop app.
+
+You see the people who work in the same language on the same
+[stream](/server/web-overview#collaboration-and-streams). Somebody who has the
+document open on another stream isn't shown.
 
 ## Live updates {#live-updates}
 
@@ -46,9 +49,8 @@ edit the same translation, the first save is stored and the second is paused.
 The editor shows the second person the current translation and offers to save
 theirs over it or keep the current one. Edits to different languages of one
 block stay independent. A review decision records the wording it applies to in
-the same way, so an approval always applies to the wording the reviewer read. Live cursors and the roster show
-presence; two people do not type in one block at once. The browser and the
-desktop app work the same way.
+the same way, so an approval always applies to the wording the reviewer read.
+The browser and the desktop app work the same way.
 
 ## Review handoff {#review-handoff}
 
@@ -78,9 +80,8 @@ work:
 | Best for | Quick access, reviewers, occasional contributors | Daily contributors who want the workspace in its own window |
 
 Presence, edits, reviews, content memory and terms are the same in both. A
-reviewer in the browser and a contributor in the desktop app see each other's
-presence, and a change one saves appears in the other's view without a
-refresh.
+reviewer in the browser and a contributor in the desktop app see each other in a
+document, and a change one saves appears in the other's view without a refresh.
 
 The desktop app runs the same application as the browser and keeps no copy of
 the content. The server stores it. See [The desktop app](/server/desktop-app).

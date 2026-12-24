@@ -160,7 +160,9 @@ the list before you rely on a pass:
 `empty` marks a file of no bytes, and `properties` a file whose properties were
 checked. The text output names the same files, each on a line that starts with
 `no content:`. A code file kapi reads for its comments is never listed. With
-`--ship`, each gate has its own list, under `coverage.no_content`.
+`--ship`, each gate has its own list, under `coverage.no_content`, and one gate
+whose files all lack content makes the whole run exit `4`, also when the other
+gates pass.
 
 Every `did_not_run` verdict carries a `did_not_run_cause`, and the causes share
 exit code `4`, so read the cause before acting on it:
