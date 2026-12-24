@@ -48,8 +48,8 @@ curl -X POST "$SERVER/api/v1/$WORKSPACE/connectors" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{
     "type": "forge",
-    "name": "website",
     "config": {
+      "name": "website",
       "repo": "https://github.com/acme/website.git",
       "branch": "main",
       "project_id": "<project-id>",
@@ -84,8 +84,8 @@ installation. A connector in app mode sets `auth` to `app`:
 ```json
 {
   "type": "forge",
-  "name": "website",
   "config": {
+    "name": "website",
     "repo": "https://github.com/acme/website.git",
     "branch": "main",
     "project_id": "<project-id>",
