@@ -56,5 +56,4 @@ export { LocalePill } from "./LocalePill";
 export { TermStatusBadge } from "./TermStatusBadge";
 export { BulkActionBar } from "./BulkActionBar";
 export { ResourceCard } from "./ResourceCard";
-export { ImportProgress } from "./ImportProgress";
 export { Pagination } from "./Pagination";

@@ -3,11 +3,9 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VoiceScoreGauge } from "../voice/VoiceScoreGauge";
 import { VoiceDimensionBreakdown } from "../voice/VoiceDimensionBreakdown";
-import { VoiceExamplePair } from "../voice/VoiceExamplePair";
 import { VoiceFindingsList } from "../voice/VoiceFindingsList";
 import { VoiceProfileCard } from "../voice/VoiceProfileCard";
 import { VoiceProfileList } from "../voice/VoiceProfileList";
-import { VoiceDashboard } from "../voice/VoiceDashboard";
 import {
   DEFAULT_MIN_SCORE,
   barForProfile,
@@ -146,42 +144,6 @@ describe("VoiceDimensionBreakdown", () => {
       />,
     );
     expect(screen.queryByText(/issue/)).toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// VoiceExamplePair
-// ---------------------------------------------------------------------------
-
-describe("VoiceExamplePair", () => {
-  it("renders before and after text", () => {
-    const example: VoiceExample = {
-      before: "We are pleased to inform you",
-      after: "Great news!",
-    };
-    render(<VoiceExamplePair example={example} />);
-    expect(screen.getByText("We are pleased to inform you")).toBeInTheDocument();
-    expect(screen.getByText("Great news!")).toBeInTheDocument();
-    expect(screen.getByText("Before")).toBeInTheDocument();
-    expect(screen.getByText("After")).toBeInTheDocument();
-  });
-
-  it("renders explanation when provided", () => {
-    const example: VoiceExample = {
-      before: "Old text",
-      after: "New text",
-      explanation: "More casual tone matches our brand",
-    };
-    render(<VoiceExamplePair example={example} />);
-    expect(screen.getByText("More casual tone matches our brand")).toBeInTheDocument();
-  });
-
-  it("hides explanation when not provided", () => {
-    const example: VoiceExample = { before: "Old text", after: "New text" };
-    const { container } = render(<VoiceExamplePair example={example} />);
-    // Only the before/after paragraphs, no explanation paragraph
-    const paragraphs = container.querySelectorAll("p");
-    expect(paragraphs).toHaveLength(2);
   });
 });
 
@@ -415,31 +377,5 @@ describe("a profile with min_score 90 renders an 85 below the bar everywhere", (
     expect(screen.getByTestId("dimension-score-tone").dataset.belowBar).toBe("true");
     rerender(<VoiceDimensionBreakdown dimensions={dimensions} />);
     expect(screen.getByTestId("dimension-score-tone").dataset.belowBar).toBe("false");
-  });
-
-  it("in the compliance dashboard's gauge and recent checks", () => {
-    const score = {
-      overall: 85,
-      dimensions: [makeDimension({ dimension: "tone", score: 85 })],
-      findings: [],
-    } as unknown as Parameters<typeof VoiceDashboard>[0]["score"];
-    const recent = [
-      {
-        id: "s1",
-        project_id: "p",
-        stream: "main",
-        block_id: "b1",
-        profile_id: "prof-1",
-        locale: "fr",
-        score: 85,
-        dimensions: [],
-        findings: [],
-        checked_at: "2026-01-01T00:00:00Z",
-      },
-    ];
-    render(<VoiceDashboard score={score} trends={[]} recentScores={recent} bar={bar} />);
-    expect(screen.getByTestId("voice-score").dataset.belowBar).toBe("true");
-    expect(screen.getByTestId("recent-score").dataset.belowBar).toBe("true");
-    expect(screen.getByTestId("dimension-score-tone").dataset.belowBar).toBe("true");
   });
 });
