@@ -20,7 +20,7 @@ A bell shows what is new for you, such as a task, a review request or a mention,
 
 ### Decide everything on one page
 
-**Review** lists all that waits for you, with a filter for each kind: changes to terms, suggestions, source text and translations. An item opens in its document with the buttons above it, and **Later** goes on to the next one. A suggestion opens at once, and the texts it changes are counted after it. ([#5091](https://github.com/neokapi/neokapi/pull/5091), [#5045](https://github.com/neokapi/neokapi/pull/5045), [#5126](https://github.com/neokapi/neokapi/pull/5126))
+**Review** lists all that waits for you, with a filter for each kind: changes to terms, suggestions, source text and translations. An item opens in its document with the buttons above it, and **Later** goes on to the next one. A suggestion opens at once, and the texts it changes are counted after it. ([#5091](https://github.com/neokapi/neokapi/pull/5091), [#5045](https://github.com/neokapi/neokapi/pull/5045), [#5126](https://github.com/neokapi/neokapi/pull/5126), [#5138](https://github.com/neokapi/neokapi/pull/5138))
 
 ### Keep a source text corrected in Bowrain
 
@@ -160,7 +160,11 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - `author` in the history of a text is empty where it held an email address. `authorName` is unchanged. ([#5074](https://github.com/neokapi/neokapi/pull/5074))
 - `POST /api/v1/<workspace>/<project>/reader/<stream>/fix` and `/fix-file` are removed. Use `POST /api/v1/<workspace>/projects/<project>/streams/<stream>/changes/propose`, which takes the same change set as `/changes` and needs permission to review. A finding of `GET …/reader/<stream>` now holds the change to send as `fix`. ([#5081](https://github.com/neokapi/neokapi/pull/5081))
 - An address that names a project answers 503 while the server can't look the project up. It answered 404. ([#5120](https://github.com/neokapi/neokapi/pull/5120))
-- A push whose stream can't be read answers 503 with the code `stream_lookup_failed`, and nothing of it is stored. Send the push again. ([#5128](https://github.com/neokapi/neokapi/pull/5128))
+- Reading a project, its collections or its files in the Reader, changing its settings, uploading and deleting answer 503 with the code `source_owner_lookup_failed` while the server can't read where the project's source is edited. The `owner` of a passage has the new kind `unread` for the same case. ([#5139](https://github.com/neokapi/neokapi/pull/5139))
+- A push whose stream can't be read answers 503 with the code `stream_lookup_failed`, and nothing of it is stored. Send the push again. Reading the sync tree, or the content memory entries and terms of one stream, answers the same, and so does making a tag. ([#5128](https://github.com/neokapi/neokapi/pull/5128), [#5139](https://github.com/neokapi/neokapi/pull/5139), [#5143](https://github.com/neokapi/neokapi/pull/5143))
+- `POST /api/v1/projects/claim` can answer 503 with the code `project_claim_failed` and 409 with `project_claimed_by_another`. After a 503, make the same claim again. ([#5143](https://github.com/neokapi/neokapi/pull/5143))
+- The lists of a project's streams always include `main`, also in `kapi stream list` and the MCP tool `list_streams`. `PATCH` on a stream answers 400 for the property `content_model_epoch`, which only the server sets. ([#5135](https://github.com/neokapi/neokapi/pull/5135))
+- A kapi older than 1.2.0 can't make the first push to a new stream when the project holds newer content. The refusal says what to do. ([#5135](https://github.com/neokapi/neokapi/pull/5135))
 - The socket of an open document, `GET /api/v1/<workspace>/<project>/collab/<document>`, passes on who is there and the text each person selected. It drops document messages and what else a client says about itself. ([#5129](https://github.com/neokapi/neokapi/pull/5129))
 - Asset uploads need the content's SHA-256. An older kapi or plugin gets 426 with the request to upgrade. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
 - A source proposal can have the status `settled`: somebody wrote the wording it asked for. Deciding on it answers 409, as it does for one that is already approved or rejected. ([#5090](https://github.com/neokapi/neokapi/pull/5090))
@@ -187,6 +191,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - A suggested change to a voice is a question about that voice, with each field before and after. Accepting it changes the voice for every project of the workspace, and needs the permission to manage voices in the workspace. If the voice changes while you read, the page shows the question again. ([#5082](https://github.com/neokapi/neokapi/pull/5082))
 - A wording you suggested for a text closes by itself when somebody writes exactly that wording. You are told who wrote it, or that a reviewer approved or rejected it, with the reason. ([#5090](https://github.com/neokapi/neokapi/pull/5090))
 - A wording you suggest for a source text keeps the formatting and the variables of the text. ([#5104](https://github.com/neokapi/neokapi/pull/5104))
+- A key that you hold down on a suggestion decides that one, and no longer the next ones too. ([#5133](https://github.com/neokapi/neokapi/pull/5133))
 - What the same assistant suggests in several sessions is one question, and one answer settles it. Bowrain no longer asks about terms that arrived with a pull. ([#5082](https://github.com/neokapi/neokapi/pull/5082))
 
 **Reading a text**
@@ -198,6 +203,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 
 **Pushes and runs**
 
+- Claiming a project puts it in a workspace you own, and you can review in it at once. A claim that fails part way can be made again. ([#5143](https://github.com/neokapi/neokapi/pull/5143))
 - A push that is refused says why with a stable code. One that is slowed down says when to try again. ([#4807](https://github.com/neokapi/neokapi/pull/4807), [#4806](https://github.com/neokapi/neokapi/pull/4806))
 - A push keeps the notes and marks people put on a sentence, also when the sentence changes. So does a connector that reads its pages again. ([#5016](https://github.com/neokapi/neokapi/pull/5016))
 - A status written in a bilingual file is not taken as an approval. ([#4774](https://github.com/neokapi/neokapi/pull/4774))
