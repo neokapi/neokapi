@@ -105,3 +105,16 @@ func TestCopyEntryWritesAFolderWithoutData(t *testing.T) {
 	assert.Equal(t, zr.File[1].CRC32, got.File[1].CRC32)
 	assert.Equal(t, zr.File[1].CompressedSize64, got.File[1].CompressedSize64)
 }
+
+// A name that ends in a slash with data behind it is refused, not written
+// without the data.
+func TestCopyEntryRefusesAFolderThatHoldsData(t *testing.T) {
+	t.Parallel()
+	src := bytes.ReplaceAll(archiveWithFolder(t), []byte("word/document.xml"), []byte("word/documentxml/"))
+	zr, err := zip.NewReader(bytes.NewReader(src), int64(len(src)))
+	require.NoError(t, err)
+	require.Equal(t, "word/documentxml/", zr.File[1].Name)
+	require.NotZero(t, zr.File[1].UncompressedSize64)
+
+	assert.Error(t, safeio.CopyEntry(zip.NewWriter(&bytes.Buffer{}), zr.File[1]))
+}

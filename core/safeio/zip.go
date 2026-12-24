@@ -239,11 +239,12 @@ func RewriteHeader(src *zip.FileHeader) *zip.FileHeader {
 	return &fh
 }
 
-// CopyEntry writes the entry f to w with its compressed bytes as they are. A
-// folder's entry is written without data: some programs store an empty
-// compressed stream in it, which [zip.Writer.Copy] refuses to write.
+// CopyEntry writes the entry f to w with its compressed bytes as they are. An
+// empty folder's entry is written without data: some programs store an empty
+// compressed stream in it, which [zip.Writer.Copy] refuses to write. A folder's
+// entry that holds data is an error, because the copy would lose the data.
 func CopyEntry(w *zip.Writer, f *zip.File) error {
-	if !strings.HasSuffix(f.Name, "/") {
+	if !strings.HasSuffix(f.Name, "/") || f.UncompressedSize64 > 0 {
 		return w.Copy(f)
 	}
 	_, err := w.CreateHeader(RewriteHeader(&f.FileHeader))
