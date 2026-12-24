@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -373,4 +374,64 @@ func TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn(t *testing.T) {
 	claim, err = svc.ReadClaim(ctx, per, "claim")
 	require.NoError(t, err)
 	assert.Equal(t, karis.ID, claim.Workspace.ID)
+}
+
+// A new workspace cannot have a word that an address of Bowrain has in its
+// place, a slug in use, or one a renamed workspace had. Nothing is created, and
+// the person learns why.
+func TestCreateWorkspaceWithOwnerRefusesASlugItCannotServe(t *testing.T) {
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "test-secret")
+	ctx := t.Context()
+	u, err := svc.GetOrCreateUser(ctx, "dana@example.com", "Dana", "", "sub-dana", "en")
+	require.NoError(t, err)
+	acme := &platauth.Workspace{Name: "Acme", Slug: "acme"}
+	require.NoError(t, svc.CreateWorkspaceWithOwner(ctx, acme, u.ID))
+	require.NoError(t, store.ReserveSlug(ctx, acme.ID, "acme-old", time.Now().Add(time.Hour)))
+
+	for slug, want := range map[string]string{
+		"settings":  "reserved",
+		"auth":      "reserved",
+		"Two Words": "lowercase",
+		"acme":      "not available",
+		"acme-old":  "not available",
+	} {
+		t.Run(slug, func(t *testing.T) {
+			err := svc.CreateWorkspaceWithOwner(ctx, &platauth.Workspace{Name: "New", Slug: slug}, u.ID)
+			r, ok := refusal.Of(err)
+			require.True(t, ok, "a refusal, not %v", err)
+			assert.Contains(t, r.Error(), want)
+		})
+	}
+	own, err := store.ListWorkspaces(ctx, u.ID)
+	require.NoError(t, err)
+	assert.Len(t, own, 1, "a refused workspace is not created")
+}
+
+// A suggested address is one the person can have.
+func TestSlugSuggestionIsNeverReserved(t *testing.T) {
+	svc := NewAuthService(newTestAuthStore(t), "test-secret")
+	for base, want := range map[string]string{"settings": "settings-2", "info": "info-2", "dana": "dana"} {
+		got, err := svc.FindAvailableSlug(t.Context(), base)
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	}
+}
+
+func TestIsSlugAvailableSaysWhyNot(t *testing.T) {
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "test-secret")
+	ctx := t.Context()
+	acme := &platauth.Workspace{Name: "Acme", Slug: "acme"}
+	require.NoError(t, store.CreateWorkspace(ctx, acme))
+	require.NoError(t, store.ReserveSlug(ctx, acme.ID, "acme-old", time.Now().Add(time.Hour)))
+
+	for slug, want := range map[string]string{
+		"free": "", "Two Words": "invalid", "welcome": "not_allowed", "acme": "taken", "acme-old": "reserved",
+	} {
+		ok, reason, err := svc.IsSlugAvailable(ctx, slug)
+		require.NoError(t, err)
+		assert.Equal(t, want == "", ok, slug)
+		assert.Equal(t, want, reason, slug)
+	}
 }

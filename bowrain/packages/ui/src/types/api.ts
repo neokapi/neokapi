@@ -53,7 +53,7 @@ export interface OnboardingStatus {
 /** Response from GET /api/v1/auth/check-slug. */
 export interface SlugCheckResponse {
   available: boolean;
-  /** "invalid" | "reserved" | "taken" when not available. */
+  /** "invalid" | "not_allowed" | "reserved" | "taken" when not available. */
   reason?: string;
 }
 
