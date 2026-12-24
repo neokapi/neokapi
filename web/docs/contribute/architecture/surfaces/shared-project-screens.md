@@ -74,7 +74,8 @@ optional. A host can offer a read-only preview by supplying only reads.
 A host that has a page for a whole document leads there instead of to the
 Reader. The web application does. It draws the document as a passage, with each
 fix at the text it changes, and puts what the Reader's read answers beside it:
-the findings of the whole document and the rules at its place.
+the findings of the whole document, and the rules at its place for text in the
+language on the page.
 
 A Decide answer carries addresses and no text around them: the first blocks
 a check would report for each option, beside the number of all of them, and

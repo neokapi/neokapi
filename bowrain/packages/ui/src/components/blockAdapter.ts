@@ -11,79 +11,21 @@
  * block already carries.
  */
 
-import type { ChangeRun, CodeRead, PathStep, RunPath } from "@neokapi/contract-types";
+import type { ChangeRun, PathStep, RunPath } from "@neokapi/contract-types";
 import type { Run } from "@neokapi/kapi-format";
-import {
-  projectRuns,
-  referenceWord,
-  unescapeLiteralTags,
-  type ModelRunSpec,
-} from "@neokapi/kapi-format";
+import { projectRuns, unescapeLiteralTags, type ModelRunSpec } from "@neokapi/kapi-format";
 
 import {
-  placeholderText,
+  codeEntries,
   renderedRevision,
+  runsEdition,
   sourceRuns,
-  structuresOf,
   translationRuns,
   type EditionContent,
   type EditionEdit,
   type EditionEditorProps,
 } from "@neokapi/editor";
 import type { BlockInfo } from "../types/api";
-
-type Entry<T> = [string, T];
-
-/**
- * A code as a change read lists it; a text equivalent equal to the data is not
- * one. A character reference is labelled with the character it stands for.
- */
-function readCode(
-  kind: string,
-  c: {
-    type?: string;
-    data?: string;
-    equiv?: string;
-    disp?: string;
-    attrs?: Record<string, string>;
-  },
-): CodeRead {
-  const out: CodeRead = { kind };
-  if (c.type) out.type = c.type;
-  if (c.attrs) out.attrs = c.attrs;
-  if (c.equiv && c.equiv !== c.data) out.equiv = c.equiv;
-  const character = referenceWord(c.data);
-  if (character !== undefined) out.disp = character;
-  else if (c.disp && c.disp !== c.data) out.disp = c.disp;
-  return out;
-}
-
-/** Each code of a run sequence, branches included, under its token, with the run that is it. */
-function codeEntries(runs: readonly Run[]): Entry<{ read: CodeRead; run: Run }>[] {
-  return projectRuns(runs, CODES).flat();
-}
-
-const CODES: ModelRunSpec<Entry<{ read: CodeRead; run: Run }>[]> = {
-  text: () => [],
-  ph: (r) => [[`${r.ph.id}/`, { read: readCode("placeholder", r.ph), run: r }]],
-  pcOpen: (r) => [[r.pcOpen.id, { read: readCode("paired", r.pcOpen), run: r }]],
-  pcClose: (r) => [[`/${r.pcClose.id}`, { read: readCode("paired", r.pcClose), run: r }]],
-  sub: (r) => [
-    [`sub:${r.sub.id}`, { read: { kind: "subblock", attrs: { ref: r.sub.ref ?? "" } }, run: r }],
-  ],
-  plural: ({ plural }) => Object.values(plural.forms).flatMap((form) => codeEntries(form ?? [])),
-  select: ({ select }) => Object.values(select.cases).flatMap((c) => codeEntries(c)),
-  fallback: () => [],
-};
-
-/** The codes a read lists for runs: a closing code is listed under its opening half. */
-function readCodes(runs: readonly Run[]): Record<string, CodeRead> {
-  const out: Record<string, CodeRead> = {};
-  for (const [token, { read }] of codeEntries(runs)) {
-    if (!token.startsWith("/") && !(token in out)) out[token] = read;
-  }
-  return out;
-}
 
 /** The revision a block's translation was served at, or none when it was served without one. */
 function revisionOf(block: BlockInfo, locale: string): string {
@@ -102,22 +44,15 @@ export function blockEdition(
   block: BlockInfo,
   locale: string,
 ): { content: EditionContent; reference: NonNullable<EditionEditorProps["reference"]> } {
-  const source = sourceRuns(block);
-  const target = translationRuns(block, locale);
-  const sourceCodes = readCodes(source);
+  const reference = sourceEdition(sourceRuns(block));
   return {
-    content: {
-      ref: { doc: "", block: block.id, edition: locale },
-      rev: revisionOf(block, locale),
-      text: placeholderText(target),
-      codes: { ...sourceCodes, ...readCodes(target) },
-      structures: structuresOf(target),
-    },
-    reference: {
-      text: placeholderText(source),
-      codes: sourceCodes,
-      structures: structuresOf(source),
-    },
+    content: runsEdition(
+      { doc: "", block: block.id, edition: locale },
+      revisionOf(block, locale),
+      translationRuns(block, locale),
+      reference.codes,
+    ),
+    reference,
   };
 }
 
@@ -126,13 +61,7 @@ export function blockEdition(
  * the editor takes it without a reference.
  */
 export function sourceEdition(source: readonly Run[], rev = ""): EditionContent {
-  return {
-    ref: { doc: "", block: "" },
-    rev,
-    text: placeholderText(source),
-    codes: readCodes(source),
-    structures: structuresOf(source),
-  };
+  return runsEdition({ doc: "", block: "" }, rev, source);
 }
 
 /** One `<x id="…"/>` token of placeholder text. */

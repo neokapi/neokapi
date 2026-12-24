@@ -220,7 +220,8 @@ func (a *App) readerRead(tabID, relPath string) (*readerRead, error) {
 	}
 	out.place(blocks, findings)
 
-	answer, err := a.ContextAt(tabID, rel, "", host.DefaultContextTermsLimit)
+	// The Reader shows the source, so its rules are the ones for that language.
+	answer, err := a.ContextAt(tabID, rel, string(op.Project.Defaults.SourceLanguage), host.DefaultContextTermsLimit)
 	if err != nil {
 		return nil, fmt.Errorf("read the rules for %s: %w", rel, err)
 	}

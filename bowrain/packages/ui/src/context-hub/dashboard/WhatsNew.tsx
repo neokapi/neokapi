@@ -7,7 +7,7 @@
 // submitted, never a live walk. A voice profile's row counts the rules the
 // team's corrections suggest, by kind, and opens the profile's review. j and k
 // (or the arrows) move over the rows and Enter opens the one under the cursor.
-import { useEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   ActorMark,
@@ -57,7 +57,8 @@ export function WhatsNew({
     [onOpenChangeset, onOpenReview],
   );
 
-  useEffect(() => {
+  // A key works from the moment the rows are drawn.
+  useLayoutEffect(() => {
     if (!keyboard || rows.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;

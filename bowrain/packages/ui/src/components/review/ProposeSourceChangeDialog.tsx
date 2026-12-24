@@ -20,41 +20,27 @@ import {
 } from "@neokapi/ui-primitives";
 import { useCreateSourceProposal } from "../../hooks/useSourceProposalsApi";
 import { ErrorNotice } from "../../errors";
-import { AlertTriangle } from "../icons";
 import type { BlockInfo, SourceProposalKind } from "../../types/api";
 import { sourceEdition } from "../blockAdapter";
 
 /** The kinds of source change a reviewer can propose, in the UI language. */
-function kindOptions(): { value: SourceProposalKind; label: string; hint: string }[] {
+function kindOptions(): { value: SourceProposalKind; label: string }[] {
   return [
-    {
-      value: "text-fix",
-      label: t("Fix the source text"),
-      hint: t(
-        "A typo or wording fix. The new source replaces the old one and every locale is re-drafted from it.",
-      ),
-    },
-    {
-      value: "mark-dnt",
-      label: t("Mark do-not-translate"),
-      hint: t(
-        "This string should not be translated. The new source is applied and recorded do-not-translate.",
-      ),
-    },
+    { value: "text-fix", label: t("Fix the source text") },
+    { value: "mark-dnt", label: t("Mark do-not-translate") },
   ];
 }
 
-/** How far an approved source change reaches, as one sentence. */
-function impactText(localeCount: number | undefined): string {
-  if (localeCount && localeCount > 0) {
-    return t(
-      "{count, plural, one {On approval this re-drafts the # locale, wider than a term mark, which only re-checks the locales that use the term.} other {On approval this re-drafts all # locales, wider than a term mark, which only re-checks the locales that use the term.}}",
-      { count: localeCount },
-    );
-  }
-  return t(
-    "On approval this re-drafts every locale, wider than a term mark, which only re-checks the locales that use the term.",
-  );
+/** What an approval of the change does to the translations. */
+function effectOf(kind: SourceProposalKind, languages = 0): string {
+  if (kind === "mark-dnt")
+    return t("Once approved, these words stay as they are in every language.");
+  return languages > 0
+    ? t(
+        "{count, plural, one {Once approved, the text is translated again in # language.} other {Once approved, the text is translated again in # languages.}}",
+        { count: languages },
+      )
+    : t("Once approved, the text is translated again in every language.");
 }
 
 export interface ProposeSourceChangeDialogProps {
@@ -67,19 +53,16 @@ export interface ProposeSourceChangeDialogProps {
   sourceLocale: string;
   /** The target locale the reviewer was working on (attribution). */
   foundInLocale?: string;
-  /** How many target locales a source change re-drafts (blast-radius legibility). */
+  /** How many languages the project is translated into. */
   localeCount?: number;
   /** Called with a status message on success. */
   onDone?: (message: string) => void;
 }
 
 /**
- * ProposeSourceChangeDialog is the back-to-source lane (RV-F). A reviewer who
- * catches a source-TEXT problem while reviewing a target proposes a fix here.
- * Unlike "Mark as term" (annotate → re-check the locales that use the term), a
- * source change is a TRANSFORM: once a source owner approves it, the source is
- * rewritten and EVERY locale is re-drafted. The dialog makes that wider blast
- * radius legible so a reviewer knows the difference before proposing.
+ * Suggests another wording of a source text to somebody who may edit it, from
+ * the translation a reviewer found the fault in. The dialog says what an
+ * approval does: every language is translated again.
  */
 export function ProposeSourceChangeDialog({
   open,
@@ -109,8 +92,6 @@ export function ProposeSourceChangeDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, source]);
 
-  const options = kindOptions();
-  const opt = options.find((o) => o.value === kind)!;
   const trimmed = proposed.trim();
   const unchanged = trimmed === source.text.trim();
   const canSubmit =
@@ -128,7 +109,7 @@ export function ProposeSourceChangeDialog({
       },
       {
         onSuccess: () => {
-          onDone?.("Source change proposed. A source owner will review it.");
+          onDone?.(t("Suggested. It waits for approval."));
           onOpenChange(false);
         },
       },
@@ -140,12 +121,7 @@ export function ProposeSourceChangeDialog({
       <DialogContent data-testid="propose-source-dialog">
         <DialogHeader>
           <DialogTitle>Propose a source change</DialogTitle>
-          <DialogDescription>
-            Caught a problem in the source while reviewing{" "}
-            {foundInLocale ? <LocaleLabel locale={foundInLocale} hideCode /> : "a translation"}?
-            Propose a fix. A source owner approves it, and because that changes the source itself it
-            is governed separately from your target review.
-          </DialogDescription>
+          <DialogDescription>Somebody who may edit the source text approves it.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
@@ -156,7 +132,7 @@ export function ProposeSourceChangeDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {options.map((o) => (
+                {kindOptions().map((o) => (
                   <SelectItem key={o.value} value={o.value}>
                     {o.label}
                   </SelectItem>
@@ -194,16 +170,9 @@ export function ProposeSourceChangeDialog({
             />
           </div>
 
-          {/* Blast-radius legibility: a source change is wider than a term mark. */}
-          <div
-            className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 p-2 text-xs text-warning-ink"
-            data-testid="propose-source-impact"
-          >
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>
-              {opt.hint} {impactText(localeCount)}
-            </span>
-          </div>
+          <p className="text-xs text-muted-foreground" data-testid="propose-source-impact">
+            {effectOf(kind, localeCount)}
+          </p>
 
           {createProposal.error && (
             <ErrorNotice

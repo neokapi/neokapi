@@ -22,6 +22,7 @@ import {
 } from "../stories/reviewFixtures";
 import type { BlockInfo, CheckIssue, ReviewContext } from "../types/api";
 import { act, paneProps, renderPane } from "./reviewPane";
+import { rewrite } from "./rewrite";
 
 const entry = (over: Partial<QueueEntry> = {}): QueueEntry => ({ ...translationEntry, ...over });
 
@@ -224,6 +225,17 @@ describe("correcting a translation", () => {
       expect(field()).toBe(typed);
       // The question opens above the editor, which can be all that is on screen.
       expect(scrolled.mock.contexts).toContain(dialog.closest("[class*='scroll-mt']"));
+      // The editor takes more words, and those are the ones that are saved.
+      rewrite(field(), "Réinitialisez", "Choisissez");
+      await waitFor(() =>
+        expect(within(dialog).getByTestId("stale-mine")).toHaveTextContent(/^Choisissez/),
+      );
+      await userEvent.click(within(dialog).getByTestId("stale-reapply"));
+      await waitFor(() => expect(target()).toHaveTextContent("Choisissez votre mot de passe"));
+      expect(adapter.opsOf("set_content")[1]).toMatchObject({
+        if_match: expect.not.stringMatching(adapter.opsOf("set_content")[0].if_match!),
+        text: "Choisissez votre mot de passe",
+      });
     });
 
     it("keeps the editor when the translation cannot be read again", async () => {
@@ -259,6 +271,29 @@ describe("correcting a translation", () => {
     await userEvent.click(within(dialog).getByTestId("findings-override"));
     await waitFor(() => expect(adapter.changeSetCalls).toHaveLength(2));
     expect(adapter.changeSetCalls[1].set.gate).toBe("report");
+  });
+
+  it("checks again when the words that were refused have changed", async () => {
+    const { adapter } = await open({
+      prepare: (a) => {
+        a.failingCheck = [{ rule: "terms.vocabulary", message: "Say accès", fails: true }];
+      },
+    });
+    await userEvent.click(act("edit"));
+    await userEvent.click(screen.getByTestId("unified-save"));
+    await screen.findByTestId("gate-prompt");
+    rewrite(
+      document.querySelector("[data-slot='review-editor'] [contenteditable]"),
+      "mot de passe",
+      "accès",
+    );
+    await waitFor(() => expect(screen.queryByTestId("gate-prompt")).toBeNull());
+    await userEvent.click(screen.getByTestId("unified-save"));
+    await waitFor(() => expect(adapter.changeSetCalls).toHaveLength(2));
+    expect(adapter.changeSetCalls[1].set).toMatchObject({
+      ops: [{ text: "Réinitialisez votre accès" }],
+    });
+    expect(adapter.changeSetCalls[1].set.gate).toBeUndefined();
   });
 
   // The match holds a variable, and its text spells the code flat: a save of

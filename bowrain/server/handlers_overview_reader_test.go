@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/host/screens/screentypes"
@@ -253,6 +254,43 @@ func assertSameJSON(t *testing.T, want, got any, what string) {
 	g, err := json.MarshalIndent(got, "", "  ")
 	require.NoError(t, err)
 	assert.Equal(t, string(w), string(g), "%s differs from the desktop's", what)
+}
+
+// TestReader_RulesOfOneLanguage: a rule about a word of another language says
+// nothing to somebody who reads the text.
+func TestReader_RulesOfOneLanguage(t *testing.T) {
+	caller := &decideCaller{userID: "member-a", perms: platauth.PermViewContent}
+	srv, e, cs := overviewReaderSQLiteServer(t, caller)
+	pid := seedOverviewParity(t, srv, e, cs, caller)
+	tb, err := srv.wsStores.getTerms(t.Context(), "ws")
+	require.NoError(t, err)
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "account", Terms: []termtypes.Term{
+		{Text: "profil", Locale: "fr", Status: model.TermPreferred},
+		{Text: "compte", Locale: "fr", Status: model.TermForbidden},
+	}}))
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "cloud", Terms: []termtypes.Term{
+		{Text: "cloud platform", Locale: "en", Status: model.TermPreferred},
+		{Text: "plateforme cloud", Locale: "fr-CA", Status: model.TermPreferred},
+		{Text: "nuagique", Locale: "fr-CA", Status: model.TermForbidden},
+	}}))
+	rules := func(language string) string {
+		t.Helper()
+		var got screentypes.ReaderFileDTO
+		require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, pid,
+			"/reader/main?item="+url.QueryEscape("site/locales/en/child.json")+language, nil, &got))
+		var said []string
+		for _, r := range got.Rules {
+			said = append(said, r.Rule)
+		}
+		assert.Len(t, got.Rules, got.RulesTotal)
+		return strings.Join(said, "\n")
+	}
+	assert.Contains(t, rules(""), "cloud platform")
+	assert.NotContains(t, rules(""), "nuagique")
+	assert.Contains(t, rules("&language=fr_CA"), "plateforme cloud, not nuagique")
+	assert.Contains(t, rules("&language=fr_CA"), "profil, not compte", "a term for the broader language")
+	assert.NotContains(t, rules("&language=fr"), "nuagique", "a term for one region")
+	assert.NotContains(t, rules("&language=fr_CA"), "cloud platform")
 }
 
 // TestReader_UnknownItemAndMissingItem: the Reader names one item, and an

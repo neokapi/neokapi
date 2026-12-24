@@ -113,7 +113,28 @@ type Document struct {
 	// id a server gives it.
 	Collection   string `json:"collection,omitempty"`
 	CollectionID string `json:"collection_id,omitempty"`
+	// Owner is where the document's own text is edited, when that is outside
+	// the holder of the content. The holder takes no edit of that text then.
+	Owner *Owner `json:"owner,omitempty"`
 }
+
+// Owner is what a document's own text belongs to outside the holder.
+type Owner struct {
+	Kind OwnerKind `json:"kind"`
+	// Name is what a person calls it, such as a repository's path. Empty where
+	// nothing records one.
+	Name string `json:"name,omitempty"`
+}
+
+// OwnerKind says what kind of place an owner is.
+type OwnerKind string
+
+const (
+	// OwnerRepository: the text is a file, and a push or a sync brings it.
+	OwnerRepository OwnerKind = "repository"
+	// OwnerConnector: the text is in another system that a connector reads.
+	OwnerConnector OwnerKind = "connector"
+)
 
 // ContainerKind says what a passage's units are a stretch of.
 type ContainerKind string

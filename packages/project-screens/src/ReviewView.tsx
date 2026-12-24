@@ -9,7 +9,7 @@
 // j and k (and the arrows) move the selection from anywhere on the page. The
 // keys of a decision belong to the item's own bar.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { FileDiff, FileText, Languages, Lightbulb, Pencil, X, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
@@ -152,7 +152,8 @@ export function ReviewView({
 
   const root = useRef<HTMLDivElement>(null);
   const nav = useListNavigation({ ids: keys, selectedId: selected, onSelect });
-  useEffect(() => {
+  // A key works from the moment the list is drawn.
+  useLayoutEffect(() => {
     if (!keyboard) return;
     const onKey = (e: KeyboardEvent) => {
       // The arrows scroll a pane or move inside a control that has the focus.

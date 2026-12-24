@@ -1,9 +1,15 @@
-import { GatePrompt, StalePrompt, type ChangeSender } from "@neokapi/editor";
+import { GatePrompt, StalePrompt, type ChangeSender, type SavedTranslation } from "@neokapi/editor";
 import { useLocales } from "../../hooks/useLocales";
 
 export interface ChangePromptsProps {
   /** The surface's change loop (`useContentChanges().sender`). */
   sender: ChangeSender;
+  /**
+   * The translation in an editor that is open under the prompt, and how it is
+   * saved over the one that changed: the person can have typed on since their
+   * save was refused.
+   */
+  editing?: { written: SavedTranslation; onReapply: () => void };
   className?: string;
 }
 
@@ -13,11 +19,12 @@ export interface ChangePromptsProps {
  * save the project's checks refused, with what they found. Nothing shows
  * while no change is held.
  */
-export function ChangePrompts({ sender, className }: ChangePromptsProps) {
+export function ChangePrompts({ sender, editing, className }: ChangePromptsProps) {
   const { getDisplayName } = useLocales();
   const { stale, gated, busy } = sender;
   if (!stale && !gated) return null;
   const context = stale?.context ?? gated?.context;
+  const { mine, mineStructures } = editing?.written ?? context ?? {};
   const locale = context?.locale ?? "";
   const language = getDisplayName(locale) || locale;
 
@@ -31,11 +38,11 @@ export function ChangePrompts({ sender, className }: ChangePromptsProps) {
           translation={{
             action: stale.context?.action ?? "save",
             language,
-            mine: stale.context?.mine,
-            mineStructures: stale.context?.mineStructures,
+            mine,
+            mineStructures,
           }}
           busy={busy}
-          onReapply={() => void sender.reapply()}
+          onReapply={editing?.onReapply ?? (() => void sender.reapply())}
           onDiscard={() => void sender.discard()}
         />
       )}
@@ -43,7 +50,7 @@ export function ChangePrompts({ sender, className }: ChangePromptsProps) {
         <GatePrompt
           findings={gated.findings}
           locale={locale}
-          translation={{ language, mine: gated.context?.mine }}
+          translation={{ language, mine }}
           busy={busy}
           onOverride={() => void sender.override()}
           onDismiss={sender.clear}

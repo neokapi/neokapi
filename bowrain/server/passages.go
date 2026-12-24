@@ -57,8 +57,8 @@ type streamPassages struct {
 	rows       map[string]*venue.StoredBlock
 	decisions  map[decisionOn]venue.UnitDecision
 	decided    error
-	// synced says whether the source is edited somewhere else, once asked.
-	synced *bool
+	// owner is where the source is edited, when that is not here.
+	owner *passage.Owner
 }
 
 // decisionOn names the decision on one edition of a unit.
@@ -82,6 +82,8 @@ func (p *streamPassages) Stretch(ctx context.Context, q passage.Query) (*passage
 			doc.Collection = p.collection.Name
 		}
 	}
+	p.owner = p.s.sourceSyncedFrom(ctx, p.proj.WorkspaceID, p.proj.ID, p.collection).owner()
+	doc.Owner = p.owner
 	if !p.anyEdition && !p.writes(q.Edition) {
 		return nil, passage.NoEdition(item.Name, q.Edition, editionsOf(p.proj))
 	}
@@ -250,7 +252,8 @@ func (p *streamPassages) readDecisions(ctx context.Context, item string, rows []
 
 // stale reports whether the edition shown was made from a source that has
 // changed: by the source it records it was made from, else by the one its
-// decision names.
+// decision names. An approval of the wording for the source as it is now holds,
+// whatever the wording was made from.
 func (p *streamPassages) stale(sb *venue.StoredBlock, k model.EditionKey) bool {
 	if k.IsZero() || sb.Block.IsSourceEdition(k) {
 		return false
@@ -259,20 +262,14 @@ func (p *streamPassages) stale(sb *venue.StoredBlock, k model.EditionKey) bool {
 	if !ok {
 		return false
 	}
-	if e.Derived != nil && e.Derived.Rev != "" {
-		return sb.Block.BasisStanding(*e.Derived) == model.StandingStale
+	decision := p.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(k)}]
+	if e.Derived == nil || e.Derived.Rev == "" {
+		return store.BasisStale(decision.Basis, sb.SourceRevision)
 	}
-	return store.BasisStale(p.decisions[decisionOn{sb.SourceID, bstore.VariantKeyText(k)}].Basis, sb.SourceRevision)
-}
-
-// sourceSynced reports whether a connector syncs the source of the item, so
-// that the stream takes no edit of it (streamPolicy.sourceSynced).
-func (p *streamPassages) sourceSynced(ctx context.Context) bool {
-	if p.synced == nil {
-		synced := collectionConnected(p.collection) || p.s.projectHasSourceConnector(ctx, p.proj.WorkspaceID, p.proj.ID)
-		p.synced = &synced
-	}
-	return *p.synced
+	approved := decision.ReviewState == venue.ReviewStateApproved &&
+		decision.Revision == model.RunsRevision(k, e.Runs) &&
+		store.BasisCurrent(decision.Basis, sb.SourceRevision)
+	return !approved && sb.Block.BasisStanding(*e.Derived) == model.StandingStale
 }
 
 // host names where a component of the item's collection runs.
@@ -426,7 +423,7 @@ func (w *wordingChecks) findings(ctx context.Context, q passage.MarkQuery) ([]wo
 			}
 			for _, f := range found {
 				w.found = append(w.found, wordingFinding{
-					at: at, family: jobs.VoiceFamily(f), finding: f, fix: w.fix(ctx, q.Document.Doc, b.Block, at, runs, f),
+					at: at, family: jobs.VoiceFamily(f), finding: f, fix: w.fix(q.Document.Doc, b.Block, at, runs, f),
 				})
 			}
 		})
@@ -437,7 +434,7 @@ func (w *wordingChecks) findings(ctx context.Context, q passage.MarkQuery) ([]wo
 // fix is the operation that writes what f asks for (check.Fix), where the
 // stream takes it. The words of a translation are found by their text, and
 // words that stand there twice name no place.
-func (w *wordingChecks) fix(ctx context.Context, doc string, b *model.Block, at change.Ref, runs []model.Run, f check.Finding) *change.Op {
+func (w *wordingChecks) fix(doc string, b *model.Block, at change.Ref, runs []model.Run, f check.Finding) *change.Op {
 	at.Doc = doc
 	rev := check.SourceRevision(b, w.src.proj.DefaultSourceLanguage)
 	if !at.Edition.IsZero() {
@@ -447,7 +444,7 @@ func (w *wordingChecks) fix(ctx context.Context, doc string, b *model.Block, at 
 		rev = model.EditionRevision(b, at.Edition)
 	}
 	op := check.Fix(f, runs, at, rev)
-	if op == nil || at.Edition.IsZero() && w.src.sourceSynced(ctx) {
+	if op == nil || at.Edition.IsZero() && w.src.owner != nil {
 		return nil
 	}
 	return op

@@ -130,6 +130,11 @@ export type EditionEdit =
       runs: ChangeRun[];
     };
 
+/** Whether two lists of edits say the same thing. */
+export function sameEdits(a: readonly EditionEdit[], b: readonly EditionEdit[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 /** The set_content operations that write edits to an edition read at `rev`. */
 export function setContentOps(
   content: Pick<EditionContent, "ref" | "rev">,

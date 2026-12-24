@@ -517,7 +517,7 @@ passage:
 | Route | Response |
 | --- | --- |
 | `<P>/map/<ref>` | the Overview (`OverviewSummaryDTO`) |
-| `<P>/reader/<ref>?item=<path>` | one item in the Reader (`ReaderFileDTO`) |
+| `<P>/reader/<ref>?item=<path>` | one item in the Reader (`ReaderFileDTO`), with the rules for text in the source language, or in the one `language=` names |
 | `<P>/rules/<ref>/decide` | questions waiting for a decision (`RulesDecideViewDTO`) |
 | `<P>/rules/<ref>/kept` | the rules in force and who kept each (`KeptRuleDTO` list) |
 | `POST` [the passage route](../surfaces/passages.md#a-stream) | a place in its document (`passage.Passage`) |

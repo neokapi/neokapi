@@ -18,6 +18,7 @@ import type {
   ChangeSet,
   Passage,
   PassageMark,
+  PassageOwner,
   PassageRequest,
   PassageUnit,
 } from "@neokapi/contract-types";
@@ -31,6 +32,7 @@ import {
   type ProposedChanges,
   type Workspace,
 } from "@neokapi/ui";
+import userEvent from "@testing-library/user-event";
 import { passageHistory, passageSearch } from "../../passage-link";
 import { DocumentRoute } from "./document";
 
@@ -46,7 +48,7 @@ const units: PassageUnit[] = [
   ref: { doc: DOC, block },
   role: role as PassageUnit["role"],
   source: said(source, "r:1"),
-  edition: said(edition, "r:2"),
+  edition: { ...said(edition, "r:2"), status: "translated", waiting: true },
 }));
 
 const at = { doc: DOC, block: "p2" };
@@ -127,6 +129,24 @@ const written: ChangeResult = {
 };
 const proposed: ProposedChanges = { proposals: [{ id: "sp-1", at }], refused: [] };
 
+const project = {
+  id: "p1",
+  name: "Prices",
+  default_source_language: "en",
+  target_languages: ["nb", "de"],
+};
+const queue = {
+  entries: [],
+  counts: { kinds: [], languages: [{ locale: "nb", waiting: 2 }] },
+};
+const context = {
+  terms: [],
+  notes: [],
+  judgement: { findings: [] },
+  history: { match: { score: 100, source: "Ask first.", target: "Spør først.", kind: "exact" } },
+  provenance: {},
+};
+
 const answer = ({ ref }: PassageRequest): Passage => ({
   schema: "kapi.passage/v1",
   ref,
@@ -141,6 +161,23 @@ const answer = ({ ref }: PassageRequest): Passage => ({
 
 afterEach(cleanup);
 
+const editor = () =>
+  document.querySelector<HTMLElement>('[data-slot="text-editor"] [contenteditable]')!;
+
+/** Rewrites the words in the editor. jsdom sends it no typing. */
+function rewrite(from: string, to: string) {
+  const { __lexicalEditor: lexical } = editor() as unknown as {
+    __lexicalEditor: {
+      getEditorState(): { toJSON(): unknown };
+      parseEditorState(json: string): unknown;
+      setEditorState(state: unknown): void;
+    };
+  };
+  const state = JSON.stringify(lexical.getEditorState().toJSON());
+  expect(state).toContain(from);
+  act(() => lexical.setEditorState(lexical.parseEditorState(state.replace(from, to))));
+}
+
 describe("the page of a document", () => {
   const copied: string[] = [];
   beforeEach(() => {
@@ -154,7 +191,8 @@ describe("the page of a document", () => {
     {
       may = ["view_content"],
       result = written,
-    }: { may?: PermissionName[]; result?: ChangeResult } = {},
+      owner,
+    }: { may?: PermissionName[]; result?: ChangeResult; owner?: PassageOwner } = {},
   ) {
     const urls: string[] = [];
     const asked: PassageRequest[] = [];
@@ -163,10 +201,14 @@ describe("the page of a document", () => {
       urls.push(decodeURIComponent(url.replace(/\+/g, " ")));
       if (url.endsWith("/passages/read")) {
         asked.push(JSON.parse(String(init?.body)));
-        return Response.json(answer(asked[asked.length - 1]));
+        const passage = answer(asked[asked.length - 1]);
+        return Response.json({ ...passage, document: { ...passage.document, owner } });
       }
       if (url.endsWith("/permissions")) return Response.json({ permissions: may, languages: [] });
       if (url.includes("/reader/main?item=")) return Response.json(checked);
+      if (url.endsWith("/p1?view=summary")) return Response.json(project);
+      if (url.includes("/review/queue?")) return Response.json(queue);
+      if (url.includes("/review-context?")) return Response.json(context);
       const change = /\/streams\/main\/(changes(?:\/propose)?)$/.exec(url);
       if (!change) return Response.json([]);
       sent.push({ to: change[1], set: JSON.parse(String(init?.body)) });
@@ -296,11 +338,20 @@ describe("the page of a document", () => {
 
   describe("the findings and the rules of the document", () => {
     async function panel() {
-      fireEvent.click(await screen.findByRole("button", { name: "Findings and rules" }));
-      const sheet = within(await screen.findByRole("dialog", { name: "Findings and rules" }));
+      fireEvent.click(await screen.findByRole("button", { name: "About the text" }));
+      const sheet = within(await screen.findByRole("dialog", { name: "About the text" }));
       await sheet.findByText("Address the reader as you.");
       return sheet;
     }
+
+    it("list the rules for the language the document is read in", async () => {
+      const { urls } = open(path({ block: "p1", edition: "nb" }));
+      fireEvent.click(await screen.findByRole("button", { name: "About the text" }));
+      const sheet = within(await screen.findByRole("dialog", { name: "About the text" }));
+      await userEvent.setup().click(sheet.getByRole("tab", { name: "Document" }));
+      await sheet.findByText("Address the reader as you.");
+      expect(urls).toContainEqual(expect.stringMatching(/\/reader\/main\?item=.*&language=nb$/));
+    });
 
     it("lead to the text of a finding", async () => {
       const { history } = open(path({ block: "p1" }));
@@ -315,6 +366,154 @@ describe("the page of a document", () => {
       fireEvent.click(sheet.getByRole("button", { name: "Fix all 2" }));
       expect(await sheet.findByText("Fixed. 1 translation needs an update.")).toBeTruthy();
       expect(sent.map(({ to, set }) => [to, set.ops])).toEqual([["changes", [fix, fix]]]);
+    });
+  });
+
+  describe("the languages of the document", () => {
+    const language = () => screen.findByRole("combobox", { name: "Language" });
+
+    it("lead to the same text in another language, with what waits in each", async () => {
+      const { history } = open(path({ block: "p2" }));
+      fireEvent.click(await language());
+      const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+      await waitFor(() =>
+        expect(options()).toEqual(["Englishen· original", "Norwegian Bokmålnb2", "Germande"]),
+      );
+      fireEvent.click(screen.getAllByRole("option")[1]);
+      await waitFor(() => expect(history.location.href).toBe(path({ block: "p2", edition: "nb" })));
+      expect((await language()).textContent).toContain("Norwegian Bokmål");
+    });
+
+    it("lead back to the original", async () => {
+      const { history } = open(path({ block: "p2", edition: "nb" }));
+      fireEvent.click(await language());
+      fireEvent.click((await screen.findAllByRole("option"))[0]);
+      await waitFor(() => expect(history.location.href).toBe(path({ block: "p2" })));
+    });
+  });
+
+  describe("writing in the document", () => {
+    const acts = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-slot="text-acts"] button')].map(
+        (b) => b.firstChild?.textContent,
+      );
+    const translation = path({ block: "p2", edition: "nb" });
+
+    it("offers each act to a member who may do it", async () => {
+      const offered = async (to: string, may: PermissionName[]) => {
+        open(to, { may: ["view_content", ...may] });
+        await screen.findByRole("button", { name: "Copy link" });
+        const shown = acts();
+        cleanup();
+        return shown;
+      };
+      expect(await offered(translation, [])).toEqual([]);
+      expect(await offered(translation, ["translate"])).toEqual(["Edit", "Reject"]);
+      expect(await offered(translation, ["translate", "review"])).toEqual([
+        "Edit",
+        "Reject",
+        "Approve",
+      ]);
+      // No decision is recorded on the wording for one tone or channel.
+      const formal = path({ block: "p2", edition: "nb;tone=formal" });
+      expect(await offered(formal, ["translate", "review"])).toEqual(["Edit"]);
+      expect(await offered(path({ block: "p2" }), ["edit_source"])).toEqual(["Edit"]);
+      expect(await offered(path({ block: "p2" }), ["review"])).toEqual(["Suggest a change"]);
+      expect(await offered(path({ block: "p2" }), ["translate"])).toEqual([]);
+    });
+
+    it("offers no edit of an original that a repository owns, and names it", async () => {
+      open(path({ block: "p2" }), {
+        may: ["view_content", "edit_source", "review"],
+        owner: { kind: "repository", name: "acme/site" },
+      });
+      expect(await screen.findByText("Edited in acme/site")).toBeTruthy();
+      expect(acts()).toEqual([]);
+    });
+
+    it("approves the wording, and reads the document and what waits again", async () => {
+      const { sent, asked, urls } = open(translation, { may: ["view_content", "review"] });
+      fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+      await waitFor(() => expect(asked).toHaveLength(2));
+      expect(sent.map(({ to, set }) => [to, set.ops])).toEqual([
+        [
+          "changes",
+          [
+            {
+              op: "decide",
+              at: { doc: DOC, block: "p2", edition: "nb" },
+              if_match: "r:2",
+              outcome: "establish",
+            },
+          ],
+        ],
+      ]);
+      await waitFor(() => expect(urls.filter((u) => u.includes("/review/queue?"))).toHaveLength(2));
+    });
+
+    it("stays at a text that is not saved, and asks before it leaves the page", async () => {
+      const { history } = open(translation, { may: ["view_content", "translate"] });
+      fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+      rewrite("Spør", "Si fra");
+      await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeEnabled());
+      fireEvent.click(screen.getByText("Prisen gjelder i ett år."));
+      expect(await screen.findByText("Save or cancel first")).toBeTruthy();
+      expect(history.location.href).toBe(translation);
+
+      act(() => history.push("/elsewhere"));
+      const asks = within(await screen.findByRole("dialog", { name: "Leave without saving?" }));
+      fireEvent.click(asks.getByRole("button", { name: "Stay" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(history.location.href).toBe(translation);
+      expect(editor().textContent).toContain("Si fra");
+
+      act(() => history.push("/elsewhere"));
+      fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
+      await waitFor(() => expect(history.location.href).toBe("/elsewhere"));
+    });
+  });
+
+  describe("what is known about a text", () => {
+    async function about(link: string, may: PermissionName[]) {
+      const page = open(link, { may: ["view_content", ...may] });
+      fireEvent.click(await screen.findByRole("button", { name: "About the text" }));
+      return { ...page, sheet: within(await screen.findByRole("dialog")) };
+    }
+
+    it("offers a recycled translation to a member who translates", async () => {
+      const { sheet, sent } = await about(path({ block: "p2", edition: "nb" }), ["translate"]);
+      fireEvent.click(await sheet.findByRole("button", { name: "Use this wording" }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].set.ops).toEqual([
+        {
+          op: "set_content",
+          at: { doc: DOC, block: "p2", edition: "nb" },
+          if_match: "r:2",
+          runs: [{ text: "Spør først." }],
+        },
+      ]);
+    });
+
+    it("shows it to one who only reads, without the button", async () => {
+      const { sheet } = await about(path({ block: "p2", edition: "nb" }), []);
+      expect(await sheet.findByText("Spør først.")).toBeTruthy();
+      expect(sheet.queryByRole("button", { name: "Use this wording" })).toBeNull();
+    });
+
+    it("opens on the document for the original, and takes a note on the text", async () => {
+      const { sheet, sent } = await about(path({ block: "p2" }), []);
+      expect(await sheet.findByText("Address the reader as you.")).toBeTruthy();
+      const user = userEvent.setup();
+      await user.click(sheet.getByRole("tab", { name: "This text" }));
+      await user.type(sheet.getByRole("textbox", { name: "New note" }), "Is this so?{Enter}");
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0].set.ops).toEqual([
+        expect.objectContaining({
+          op: "annotate",
+          at: { doc: DOC, block: "p2" },
+          value: { text: "Is this so?" },
+        }),
+      ]);
     });
   });
 
