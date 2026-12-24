@@ -58,7 +58,7 @@ type checkResult struct {
 }
 
 // DocOutcome is what one check did with one document, kept whole so the
-// dashboard can show the prose, the plants and the findings together.
+// dataset can show the prose, the plants and the findings together.
 type DocOutcome struct {
 	Doc      string    `json:"doc"`
 	Kind     string    `json:"kind"`

@@ -148,7 +148,7 @@ func TestActivityRecorder_MapsKnowledgeEvents(t *testing.T) {
 			wantType:   bstore.ActivityChangeSetOpened,
 			wantEntity: "changeset",
 			wantID:     "cs-1",
-			wantIn:     "opened an experiment",
+			wantIn:     "opened a change",
 		},
 		{
 			name:       "change-set abandoned",

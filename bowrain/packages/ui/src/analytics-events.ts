@@ -46,8 +46,6 @@ export const AnalyticsEvents = {
    * spellings across the cutover.
    */
   glossarySaved: "glossary_saved",
-  /** The locale-demand "Connect PostHog" affordance was clicked ({reconnect}). */
-  localeDemandConnectClicked: "locale_demand_connect_clicked",
   /**
    * The run-now consent dialog opened and the pre-flight estimate was shown
    * ({source_held?, covers_all_ai?, estimated_credits_bucket, ai_units_bucket,

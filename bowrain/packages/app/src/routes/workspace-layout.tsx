@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, type ReactNode } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { usePlatform } from "../platform";
 import { setPendingSavesUser } from "../pendingSaves";
 import { useSignOutGuard } from "../useSignOutGuard";
@@ -31,11 +31,6 @@ import {
   type StreamInfo,
   StreamActionsProvider,
   useStreamActions,
-  BravoProvider,
-  BravoSidebar,
-  BravoPanelTrigger,
-  useBravo,
-  useBravoAssistantRuntime,
   subNavConfig,
   viewLabel,
   type BreadcrumbItem,
@@ -44,7 +39,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUIStore } from "../stores/ui-store";
 import { projectSectionTargets, subNavTarget, type ProjectSectionId } from "./sub-nav-targets";
-import { projectViewFromPath, viewFromPath, type WorkspaceView } from "./view-from-path";
+import { projectViewFromPath, viewFromPath } from "./view-from-path";
 import {
   activitiesQueryOptions,
   projectQueryOptions,
@@ -160,7 +155,6 @@ function ConnectedTopBar({
   onSettings,
   workspaceSlug,
   leftSlot,
-  beforeAvatarSlot,
   onViewAllActivities,
   onViewAllTasks,
   onTaskClick,
@@ -171,7 +165,6 @@ function ConnectedTopBar({
   onSettings?: () => void;
   workspaceSlug: string;
   leftSlot?: React.ReactNode;
-  beforeAvatarSlot?: React.ReactNode;
   onViewAllActivities?: () => void;
   onViewAllTasks?: () => void;
   onTaskClick?: (task: import("@neokapi/ui").TaskInfo) => void;
@@ -203,7 +196,6 @@ function ConnectedTopBar({
       connectionState={connectivity.state}
       onRetryConnection={connectivity.retry}
       leftSlot={leftSlot}
-      beforeAvatarSlot={beforeAvatarSlot}
       activities={activitiesData?.activities}
       newActivityCount={activitiesData?.new_count}
       myTasks={myTasksData?.tasks}
@@ -213,68 +205,6 @@ function ConnectedTopBar({
       onViewAllTasks={onViewAllTasks}
       onTaskClick={onTaskClick}
       onCompleteTask={onCompleteTask}
-    />
-  );
-}
-
-/** @bravo trigger button for the top bar. */
-function ConnectedBravoTrigger() {
-  const { state, actions } = useBravo();
-  return <BravoPanelTrigger onClick={actions.togglePanel} active={state.panelOpen} />;
-}
-
-/**
- * Mounts BravoProvider only when @bravo is entitled for the workspace. @bravo is
- * dark by default (billing.FeatureBravo is false on every plan; epic 015): the
- * server returns `features.bravo` on the workspace, gated by plan + per-workspace
- * override. When off we render children without the provider so no @bravo network
- * calls or chrome exist; the trigger/panel are also withheld (they useBravo() and
- * would throw without the provider).
- */
-function MaybeBravoProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
-  return enabled ? <BravoProvider>{children}</BravoProvider> : <>{children}</>;
-}
-
-/** @bravo chat panel — renders as an assistant-ui powered sidebar. */
-function ConnectedBravoPanel() {
-  const { state, actions } = useBravo();
-  const runtime = useBravoAssistantRuntime();
-
-  const [view, setView] = useState<"list" | "chat">(state.activeConversation ? "chat" : "list");
-
-  // Switch to chat view when a conversation becomes active.
-  useEffect(() => {
-    if (state.activeConversation) setView("chat");
-  }, [state.activeConversation]);
-
-  return (
-    <BravoSidebar
-      open={state.panelOpen}
-      onOpenChange={(open) => (open ? actions.openPanel() : actions.closePanel())}
-      runtime={runtime}
-      view={view}
-      onBack={() => setView("list")}
-      activeTitle={state.activeConversation?.title || "Conversation"}
-      conversationListProps={{
-        conversations: state.conversations,
-        activeId: state.activeConversation?.id,
-        onSelect: (conv) => {
-          void actions.selectConversation(conv);
-          setView("chat");
-        },
-        onDelete: (conv) => void actions.deleteConversation(conv),
-        onNew: () => {
-          void actions.newConversation();
-          setView("chat");
-        },
-        loading: state.loading,
-      }}
-      coldStarting={state.coldStarting}
-      mode={state.mode}
-      onModeChange={actions.setMode}
-      stepUp={state.stepUp}
-      onStepUpSwitch={actions.handleModeSwitch}
-      onStepUpDismiss={actions.dismissStepUp}
     />
   );
 }
@@ -393,11 +323,7 @@ export function WorkspaceLayout() {
   // Derive the insights sub-nav from the URL. Without this the section had no
   // highlight at all: activeSubNav fell through to settingsSubNav, which
   // returns undefined for any view that is not settings.
-  const insightsSubNav = useMemo(() => {
-    if (activeView !== "insights") return undefined;
-    if (pathname.startsWith(`/${workspaceSlug}/locale-demand`)) return "locale-demand";
-    return "dashboard";
-  }, [activeView, pathname, workspaceSlug]);
+  const insightsSubNav = activeView === "insights" ? "dashboard" : undefined;
 
   // Derive settings sub-nav from URL.
   const settingsSubNav = useMemo(() => {
@@ -413,7 +339,6 @@ export function WorkspaceLayout() {
     if (rest === "providers") return "providers";
     if (rest === "tokens") return "tokens";
     if (rest === "system") return "system";
-    if (rest === "bravo") return "bravo";
     if (rest === "billing") return "billing";
     return "general";
   }, [activeView, pathname, workspaceSlug]);
@@ -481,9 +406,8 @@ export function WorkspaceLayout() {
   const sidebarContext = useMemo<SidebarContext | undefined>(() => {
     const projectParams = parseProjectParams(pathname, workspaceSlug ?? "");
     if (!projectParams) {
-      // Workspace-level: use default flat nav. The cast covers web-only views
-      // ("locale-demand") that the shared SidebarContext type doesn't know yet.
-      return { level: "workspace", activeView: effectiveView as View };
+      // Workspace-level: use default flat nav.
+      return { level: "workspace", activeView: effectiveView };
     }
 
     // Try to read project from React Query cache (populated by child route loaders)
@@ -709,17 +633,11 @@ export function WorkspaceLayout() {
   const { request: requestSignOut, dialog: signOutDialog } = useSignOutGuard(handleSignOut);
 
   const handleViewChange = useCallback(
-    (view: WorkspaceView) => {
+    (view: View) => {
       const wsSlug = workspaceSlug ?? "";
       switch (view) {
         case "translate":
           void navigate({ to: "/$workspace", params: { workspace: wsSlug } });
-          break;
-        case "locale-demand":
-          void navigate({
-            to: "/$workspace/locale-demand",
-            params: { workspace: wsSlug },
-          });
           break;
         case "context":
           void navigate({
@@ -835,14 +753,6 @@ export function WorkspaceLayout() {
   // wheel, nothing) on any window short enough to matter. Match the route.
   const isSelfScrollingRoute = /\/(translate|review|pre-process)$/.test(pathname);
 
-  // @bravo is dark by default (epic 015): only surface it when the server reports
-  // the workspace is entitled (plan matrix + per-workspace override). It is also
-  // web-only: @bravo streams over an EventSource-style SSE response, which the
-  // desktop's request/response Wails proxy transport cannot carry (it buffers the
-  // whole body and times out), so we withhold the chrome rather than render a
-  // chat that never streams.
-  const bravoEnabled = platform.kind === "web" && Boolean(activeWorkspace.features?.bravo);
-
   return (
     <AuthProvider initialUser={user}>
       <WorkspaceProvider
@@ -850,105 +760,100 @@ export function WorkspaceLayout() {
         initialWorkspace={activeWorkspace}
         initialWorkspaces={workspaces}
       >
-        <MaybeBravoProvider enabled={bravoEnabled}>
-          <StreamActionsProvider>
-            <AppShell
-              workspaces={workspaces}
-              activeWorkspace={activeWorkspace}
-              onSelectWorkspace={handleSelectWorkspace}
-              onCreateWorkspace={serverMode === "server" ? () => setShowCreateWs(true) : undefined}
-              activeView={effectiveView}
-              onViewChange={handleViewChange}
-              hiddenSubNavIds={bravoEnabled ? undefined : ["bravo"]}
-              subNavCounts={{
-                changes: pendingChangesets?.length ?? 0,
-                pinned: pinnedCollections?.length ?? 0,
-              }}
-              user={user}
-              onSignOut={serverMode === "server" ? requestSignOut : undefined}
-              collapsed={sidebarCollapsed}
-              onCollapsedChange={setSidebarCollapsed}
-              breadcrumbs={breadcrumbs}
-              showThemeToggle={false}
-              sidebarContext={sidebarContext}
-              activeSubNav={contextSubNav ?? insightsSubNav ?? settingsSubNav}
-              onSubNavChange={handleSubNavChange}
-              headerSlot={
-                <ConnectedTopBar
-                  user={user}
-                  onSignOut={serverMode === "server" ? requestSignOut : undefined}
-                  onSettings={
-                    serverMode === "server"
-                      ? () =>
-                          void navigate({
-                            to: "/$workspace/user-settings",
-                            params: { workspace: ws },
-                          })
-                      : undefined
-                  }
-                  workspaceSlug={ws}
-                  onViewAllActivities={() =>
+        <StreamActionsProvider>
+          <AppShell
+            workspaces={workspaces}
+            activeWorkspace={activeWorkspace}
+            onSelectWorkspace={handleSelectWorkspace}
+            onCreateWorkspace={serverMode === "server" ? () => setShowCreateWs(true) : undefined}
+            activeView={effectiveView}
+            onViewChange={handleViewChange}
+            subNavCounts={{
+              changes: pendingChangesets?.length ?? 0,
+              pinned: pinnedCollections?.length ?? 0,
+            }}
+            user={user}
+            onSignOut={serverMode === "server" ? requestSignOut : undefined}
+            collapsed={sidebarCollapsed}
+            onCollapsedChange={setSidebarCollapsed}
+            breadcrumbs={breadcrumbs}
+            showThemeToggle={false}
+            sidebarContext={sidebarContext}
+            activeSubNav={contextSubNav ?? insightsSubNav ?? settingsSubNav}
+            onSubNavChange={handleSubNavChange}
+            headerSlot={
+              <ConnectedTopBar
+                user={user}
+                onSignOut={serverMode === "server" ? requestSignOut : undefined}
+                onSettings={
+                  serverMode === "server"
+                    ? () =>
+                        void navigate({
+                          to: "/$workspace/user-settings",
+                          params: { workspace: ws },
+                        })
+                    : undefined
+                }
+                workspaceSlug={ws}
+                onViewAllActivities={() =>
+                  void navigate({
+                    to: "/$workspace/activities",
+                    params: { workspace: ws },
+                  })
+                }
+                onViewAllTasks={() =>
+                  void navigate({
+                    to: "/$workspace/tasks",
+                    params: { workspace: ws },
+                  })
+                }
+                onTaskClick={(task) => {
+                  if (task.project_id) {
+                    const taskStream = task.stream || "main";
                     void navigate({
-                      to: "/$workspace/activities",
-                      params: { workspace: ws },
-                    })
+                      to: "/$workspace/p/$projectId/s/$stream/languages",
+                      params: {
+                        workspace: ws,
+                        projectId: task.project_id,
+                        stream: taskStream,
+                      },
+                    });
                   }
-                  onViewAllTasks={() =>
-                    void navigate({
-                      to: "/$workspace/tasks",
-                      params: { workspace: ws },
-                    })
-                  }
-                  onTaskClick={(task) => {
-                    if (task.project_id) {
-                      const taskStream = task.stream || "main";
-                      void navigate({
-                        to: "/$workspace/p/$projectId/s/$stream/languages",
-                        params: {
-                          workspace: ws,
-                          projectId: task.project_id,
-                          stream: taskStream,
-                        },
-                      });
-                    }
-                  }}
-                  onCompleteTask={async (taskId) => {
-                    await adapter.completeTask(ws, taskId);
-                    void queryClient.invalidateQueries({
-                      queryKey: ["myTasks", ws],
-                    });
-                    void queryClient.invalidateQueries({
-                      queryKey: ["tasks", ws],
-                    });
-                    void queryClient.invalidateQueries({
-                      queryKey: ["myTaskCounts", ws],
-                    });
-                    void queryClient.invalidateQueries({
-                      queryKey: ["taskCounts", ws],
-                    });
-                  }}
-                  leftSlot={
-                    sidebarContext?.level === "project" &&
-                    sidebarContext.project.streams &&
-                    sidebarContext.project.streams.length > 0 ? (
-                      <TopBarStreamSelector
-                        sidebarContext={sidebarContext}
-                        onStreamChange={handleStreamChange}
-                      />
-                    ) : undefined
-                  }
-                  beforeAvatarSlot={bravoEnabled ? <ConnectedBravoTrigger /> : undefined}
-                />
-              }
-              rightPanelSlot={bravoEnabled ? <ConnectedBravoPanel /> : undefined}
-              contentClassName={isSelfScrollingRoute ? "overflow-hidden" : "overflow-auto"}
-            >
-              <StreamProvider initialStream={currentStream} onStreamChange={handleStreamChange}>
-                <Outlet />
-              </StreamProvider>
-            </AppShell>
-          </StreamActionsProvider>
-        </MaybeBravoProvider>
+                }}
+                onCompleteTask={async (taskId) => {
+                  await adapter.completeTask(ws, taskId);
+                  void queryClient.invalidateQueries({
+                    queryKey: ["myTasks", ws],
+                  });
+                  void queryClient.invalidateQueries({
+                    queryKey: ["tasks", ws],
+                  });
+                  void queryClient.invalidateQueries({
+                    queryKey: ["myTaskCounts", ws],
+                  });
+                  void queryClient.invalidateQueries({
+                    queryKey: ["taskCounts", ws],
+                  });
+                }}
+                leftSlot={
+                  sidebarContext?.level === "project" &&
+                  sidebarContext.project.streams &&
+                  sidebarContext.project.streams.length > 0 ? (
+                    <TopBarStreamSelector
+                      sidebarContext={sidebarContext}
+                      onStreamChange={handleStreamChange}
+                    />
+                  ) : undefined
+                }
+              />
+            }
+            contentClassName={isSelfScrollingRoute ? "overflow-hidden" : "overflow-auto"}
+          >
+            <StreamProvider initialStream={currentStream} onStreamChange={handleStreamChange}>
+              <Outlet />
+            </StreamProvider>
+          </AppShell>
+        </StreamActionsProvider>
 
         {signOutDialog}
         <CreateWorkspaceDialog

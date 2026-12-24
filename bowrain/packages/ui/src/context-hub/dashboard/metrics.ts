@@ -73,7 +73,7 @@ export function sortByRecent(changesets: ChangeSet[]): ChangeSet[] {
 }
 
 /** Change-sets that are not yet settled (a draft, in review, or approved-not-merged). */
-export function activeExperiments(changesets: ChangeSet[]): ChangeSet[] {
+export function openChanges(changesets: ChangeSet[]): ChangeSet[] {
   return changesets.filter((c) => !TERMINAL_CHANGESET_STATUSES.has(c.status));
 }
 

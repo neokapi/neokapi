@@ -47,11 +47,14 @@ type output struct {
 //   - change.gen.ts: the change contract AD, the change set from the
 //     schema core/change/changeschema generates, and the result, read page and
 //     format description reflected from core/change (see change.go).
+//   - passage.gen.ts: a place in its document, the request and the answer
+//     reflected from core/passage (see passage.go).
 var outputs = []output{
 	{"packages/contract-types/src/contract.gen.ts", emit},
 	{"packages/contract-types/src/content.gen.ts", emitContent},
 	{"packages/contract-types/src/review.gen.ts", emitReview},
 	{"packages/contract-types/src/change.gen.ts", emitChange},
+	{"packages/contract-types/src/passage.gen.ts", emitPassage},
 	{"core/proto/content/v1/content.schema.json", emitSchema},
 }
 

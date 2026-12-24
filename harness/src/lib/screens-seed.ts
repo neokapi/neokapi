@@ -1,5 +1,5 @@
 /**
- * What the project-screens walkthrough's context has to hold before a take,
+ * What the screenshot project's context has to hold before a take,
  * read from the scratch checkout's `kapi context log --json`.
  *
  * The seed records its suggestions from a checkout (`kapi context note`), keeps

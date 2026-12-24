@@ -308,7 +308,6 @@ export function normalizeTranscript(jsonlPath: string, m: DemoManifest): DemoCap
     id: m.id,
     title: m.title,
     subtitle: m.subtitle,
-    tagline: m.tagline,
     aspects: m.aspects,
     prompt: m.prompt ?? "",
     events,

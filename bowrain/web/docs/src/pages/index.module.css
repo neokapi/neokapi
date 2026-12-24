@@ -103,12 +103,10 @@
   min-width: 0;
 }
 
-/* ── The faux "suggested rules" card (the correction-learning loop) ───────── */
+/* ── The question card ──────────────────────────────────────────────────── */
 
-/* A static illustration of bowrain's correction loop: the corrections a team
-   repeats on AI output surface as candidate rules; promoting one hardens it into
-   a versioned check, enforced on every future generation. Catppuccin-Mocha
-   palette, matching the app panels a reader sees elsewhere in the docs. */
+/* A static picture of the question a person gets about one word. Catppuccin
+   Mocha palette, matching the app panels a reader sees elsewhere in the docs. */
 .heroCard {
   display: block;
   width: 100%;
@@ -164,42 +162,26 @@
 }
 
 .heroCardTitle {
-  font-size: 0.98rem;
+  font-size: 1.25rem;
   font-weight: 700;
+  line-height: 1.3;
   color: #cdd6f4;
 }
 
 .heroCardHint {
-  margin: 0.15rem 0 0.9rem;
+  margin: 0 0 0.25rem;
   font-size: 0.8rem;
   color: #9399b2;
 }
 
-.ruleList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.ruleRow {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 0.65rem;
+.sentence {
+  margin: 0.9rem 0 0;
+  padding: 0.6rem 0.75rem;
   border: 1px solid rgba(205, 214, 244, 0.1);
   border-radius: 9px;
   background: rgba(205, 214, 244, 0.03);
-  font-size: 0.86rem;
-}
-
-.ruleTerms {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.45ch;
-  font-family: var(--ifm-font-family-monospace, ui-monospace, Menlo, monospace);
+  font-size: 0.92rem;
+  line-height: 1.5;
 }
 
 .ruleFrom {
@@ -208,41 +190,30 @@
   text-decoration-thickness: 1px;
 }
 
-.ruleArrow {
-  color: #9399b2;
-}
-
 .ruleTo {
   color: #a6e3a1;
 }
 
-.ruleCount {
-  margin-left: auto;
-  font-size: 0.72rem;
-  color: #9399b2;
-  white-space: nowrap;
+.answers {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
 }
 
-.rulePromote {
-  flex-shrink: 0;
-  padding: 0.2rem 0.6rem;
-  border-radius: 999px;
-  border: 1px solid rgba(166, 227, 161, 0.45);
-  color: #a6e3a1;
-  font-size: 0.72rem;
+.answer {
+  flex: 1;
+  padding: 0.4rem 0.6rem;
+  border-radius: 9px;
+  border: 1px solid rgba(205, 214, 244, 0.16);
+  font-size: 0.86rem;
   font-weight: 600;
+  text-align: center;
 }
 
-.heroOk {
-  color: #a6e3a1;
-  font-weight: 600;
-}
-
-.heroCardFoot {
-  margin: 0.95rem 0 0;
-  font-size: 0.8rem;
-  line-height: 1.5;
-  color: #9399b2;
+.answer[data-main="true"] {
+  background: #a6e3a1;
+  border-color: #a6e3a1;
+  color: #1e1e2e;
 }
 
 .features {

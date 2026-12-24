@@ -15,13 +15,7 @@ import {
 import { setFeatureOverride } from "../api";
 import { capture } from "../analytics";
 
-const FEATURES = [
-  "bravo-code-exec",
-  "connectors-git",
-  "connectors-custom",
-  "api-access",
-  "sso-saml",
-] as const;
+const FEATURES = ["connectors-git", "connectors-custom", "api-access", "sso-saml"] as const;
 
 interface FeatureOverrideDialogProps {
   open: boolean;

@@ -86,7 +86,7 @@ func TestSkillScenariosCarryNoMCPExpectation(t *testing.T) {
 //
 // The dataset is one file holding several reports. Keying it on mode alone was
 // enough while every scenario used the skill; with two surfaces an MCP sweep
-// would silently erase the skill numbers, and the dashboard would show a
+// would silently erase the skill numbers, and the dataset would show a
 // smaller suite with no sign anything had been lost.
 func TestTheTwoSurfacesDoNotOverwriteEachOther(t *testing.T) {
 	keys := map[string]bool{}

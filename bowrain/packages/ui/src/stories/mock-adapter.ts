@@ -1764,78 +1764,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     getNotificationPreferences: async () => ({ preferences: [] }),
     updateNotificationPreferences: noop,
 
-    // --- @bravo Agent (Bowrain AD-016) ----------------------------------------------
-    bravoCreateConversation: async () => ({
-      id: "conv-mock",
-      workspace_id: "ws-1",
-      user_id: "user-1",
-      project_id: "",
-      title: "New conversation",
-      status: "active" as const,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }),
-    bravoListConversations: async () => ({ conversations: [], total: 0 }),
-    bravoGetConversation: async () => ({
-      conversation: {
-        id: "conv-mock",
-        workspace_id: "ws-1",
-        user_id: "user-1",
-        project_id: "",
-        title: "Mock",
-        status: "active" as const,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      },
-      messages: [],
-    }),
-    bravoDeleteConversation: noop,
-    bravoSendMessage: async () => ({
-      user_message: {
-        id: "msg-u",
-        conversation_id: "conv-mock",
-        role: "user" as const,
-        content: "hello",
-        created_at: new Date().toISOString(),
-      },
-      assistant_message: {
-        id: "msg-a",
-        conversation_id: "conv-mock",
-        role: "assistant" as const,
-        content: "Mock response",
-        created_at: new Date().toISOString(),
-      },
-    }),
-    bravoListMessages: async () => ({ messages: [] }),
-    bravoApproveToolCall: noop,
-    bravoDenyToolCall: noop,
-    bravoCancelConversation: noop,
-    bravoGetConfig: async () => ({
-      workspace_id: "ws-1",
-      enabled: false,
-      code_exec_enabled: false,
-      max_concurrent: 3,
-    }),
-    bravoUpdateConfig: async () => ({
-      workspace_id: "ws-1",
-      enabled: false,
-      code_exec_enabled: false,
-      max_concurrent: 3,
-    }),
-    bravoListTools: async () => ({ tools: [] }),
-    bravoGetUsage: async () => ({
-      workspace_id: "ws-1",
-      total_input_tokens: 0,
-      total_output_tokens: 0,
-      total_container_sec: 0,
-      message_count: 0,
-    }),
-    bravoUpdateMode: async (_ws: string, _id: string, mode: string) => ({
-      mode,
-      permissions: ["view_content"],
-    }),
-    bravoSendMessageSSE: () => new AbortController(),
-
     // --- Billing (Bowrain AD-018) ---------------------------------------------------
     billingGetOverview: async () => ({
       subscription: {
@@ -1907,8 +1835,8 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     billingGetUsage: async () => ({
       aiTranslation: 80_000,
       aiQualityCheck: 15_000,
-      bravoMessages: 25_000,
-      bravoContainer: 3_000,
+      aiFlowRuns: 25_000,
+      automationRuns: 3_000,
       total: 123_000,
     }),
     billingGetModelUsage: async () => ({
@@ -1939,7 +1867,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
         },
       ],
       runner_usage: [
-        { operation: "bravo_container", total_seconds: 1_842, count: 47 },
+        { operation: "automation", total_seconds: 1_842, count: 47 },
         { operation: "auto_translate", total_seconds: 623, count: 12 },
       ],
       from: new Date(Date.now() - 7 * 86400_000).toISOString(),
@@ -2008,21 +1936,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       repository: req.repository,
       project_id: req.project_id,
       branch: req.branch ?? "main",
-    }),
-
-    // --- PostHog ------------------------------------------------------------
-    getPostHogConnector: async () => ({ configured: false }),
-    savePostHogConnector: async () => ({ configured: true }),
-    deletePostHogConnector: async () => {},
-    getPostHogDemand: async (_ws, _project, range) => ({
-      range,
-      generated_at: MOCK_NOW,
-      total_sessions: 0,
-      countries: null,
-      languages: null,
-      source: { kind: "posthog", host_label: "mock", posthog_project_id: "0" },
-      cached_at: MOCK_NOW,
-      cached: false,
     }),
 
     // --- Context profiles ---------------------------------------------------
@@ -2171,15 +2084,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     abandonChangeset: async (_ws, changesetId) => mockChangeset(changesetId, "abandoned"),
     getChangesetBlastRadius: async () => mockImpact(),
     refreshChangesetBlastRadius: async () => mockImpact(),
-    addPilot: async (_ws, changesetId, req) => ({
-      workspace_id: "ws-1",
-      changeset_id: changesetId,
-      project_id: req.project_id,
-      stream: req.stream,
-      created_by: "storybook",
-      created_at: MOCK_NOW,
-    }),
-    removePilot: async () => {},
     trialFindings: async (_ws, changesetId, projectId, stream) => ({
       changeset_id: changesetId,
       project_id: projectId,

@@ -146,6 +146,7 @@ redirect its slug in `web/docusaurus.config.ts`.
 | [The review model](surfaces/context-centric-review.md) | suggestions, decisions and shared review rendering |
 | [In-app help](surfaces/in-app-help.md) | help topics, embedded sections and tours |
 | [Shared project screens](surfaces/shared-project-screens.md) | shared answers, optional actions and navigation for desktop and web clients |
+| [Passages: a place in its document](surfaces/passages.md) | the address of a place, the read of its surroundings and marks, the link that opens it |
 
 ## Multilingual {#multilingual}
 

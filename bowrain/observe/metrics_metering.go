@@ -22,9 +22,7 @@ import (
 const (
 	// MeterAITokens is the ai_usage abuse-cap ledger (jobs.QuotaStore.RecordUsage).
 	MeterAITokens = "ai_tokens"
-	// MeterAgentTokens is the @bravo per-message token ledger (AgentStore.RecordUsage).
-	MeterAgentTokens = "agent_tokens"
-	// MeterRunnerSeconds is container/runner wall time (QuotaStore.RecordRunnerUsage).
+	// MeterRunnerSeconds is the run time of automation steps (QuotaStore.RecordRunnerUsage).
 	MeterRunnerSeconds = "runner_seconds"
 )
 
@@ -32,7 +30,6 @@ const (
 // site cannot mislabel one.
 var meterUnits = map[string]string{
 	MeterAITokens:      "tokens",
-	MeterAgentTokens:   "tokens",
 	MeterRunnerSeconds: "seconds",
 }
 

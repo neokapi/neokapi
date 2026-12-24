@@ -51,8 +51,9 @@ fires and whether an agent picks the right MCP tool,
 same name (`make check-eval`, `make conversion-eval`, `make context-eval`,
 `make batch-eval`, `make authoring-eval`, `make skill-eval`, `make mcp-eval`),
 a `-publish` variant where a run costs calls, and a committed dataset under
-`web/src/pages/<eval>/` that the site renders. `make eval-index` rebuilds the
-cover page. Each card reads its freshness from its dataset, so nobody types it
+`bench/results/`. `make eval-index` rebuilds `docs/internals/eval-index.md`,
+which says what each eval covers, what it misses, its latest number and where
+the dataset is. Each card reads its date from its dataset, so nobody types it
 on the card.
 
 ## Site layout {#site-layout}
@@ -61,7 +62,7 @@ on the card.
 web/
 ├── docusaurus.config.ts     # site configuration (single docs instance at "/")
 ├── sidebars.ts              # docs sidebar
-├── src/pages/               # custom React pages (landing, dashboards)
+├── src/pages/               # custom React pages (home, reference grids)
 ├── docs/                    # all documentation, served at "/"
 │   ├── kapi/                # CLI + desktop + get-started + guides + walkthrough MDX
 │   ├── framework/           # concepts: content model, flows, formats, segmentation

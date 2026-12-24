@@ -51,6 +51,9 @@
 #                         bowrain.cloud, so "localization" is NOT banned — only
 #                         the product calling itself a localization platform,
 #                         which R2 retires as a headline and R12 as a frame.
+#   "content workbench", "context workbench"
+#                         A description of either desktop app. The approved
+#                         lines are in packaging/product-lines.json.
 #
 # What fails under VOCABULARY: termbase, glossary, localize in any inflection,
 # l10n, translation memory, and "brand voice" as the name of the mechanism. The
@@ -119,7 +122,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 # actually contains: "brand **memory**" and a "brand\nmemory" split across two
 # lines both count. Matching is per-line, so the wrap case is handled by
 # normalising whitespace before the scan rather than by the pattern.
-readonly RETIRED_RE='(?i)brand[[:space:]*_]+memor(y|ies)|brand-first|Kapi[[:space:]*_]+drafts|for your whole team|locali[sz]ation[[:space:]*_]+platform'
+readonly RETIRED_RE='(?i)brand[[:space:]*_]+memor(y|ies)|brand-first|Kapi[[:space:]*_]+drafts|for your whole team|locali[sz]ation[[:space:]*_]+platform|conte(n|x)t[[:space:]*_-]+workbench'
 
 # The inflections are the point: a noun-only search misses "localized", which is
 # how most of these survive a sweep. TMX and TBX are deliberately absent — they
@@ -144,12 +147,6 @@ readonly VOCAB_BOUNDARY_RE='"termbases"'
 # is never reported here as prose. Lowercase `qa` never matches, and that is the
 # point: it names the tool, the flow id, the overlay type and the gate id.
 readonly RETIRED_CASED_RE='\bQA\b|[Qq]uality [Aa]ssurance'
-
-# Deleted from a line before the CASED match runs:
-#
-#   QA: "634"    ISO 3166-1 alpha-2 for Qatar, in the country-code table the
-#                locale-demand view reads. The code is the standard's, not ours.
-readonly CASED_BOUNDARY_RE='QA: "634"'
 
 # The identifier rule. Four shapes, and bare `qa` is none of them:
 #
@@ -347,10 +344,6 @@ readonly ALLOWED_FILES=(
 # Files the CASED rule alone excuses, on top of ALLOWED_FILES. Kept separate so
 # a file excused one word is still held to the other two rule sets.
 readonly CASED_ALLOWED_FILES=(
-  # A captured dataset: the transcripts an assistant produced against this
-  # repo, stored verbatim as the evidence a skill eval reports on. Editing the
-  # words in it would make the record say something that was never said.
-  web/src/pages/skill-eval/_skilleval.json
   # A target-locale catalog. Translations are written by the loop and land here
   # compiled; a source string that changes orphans its entry until the next
   # convergence, which is the normal drift and never a build failure.
@@ -501,6 +494,7 @@ self_test() {
 Bowrain is the shared brand memory for your team and your agents.
 The brand-first story led with voice.
 Bowrain — Localization platform
+Bowrain - Context Workbench
 Kapi drafts, Bowrain governs.
 It converges it for your whole team, all the time.
 EOF
@@ -513,7 +507,7 @@ memory that every project draws on.
 EOF
 
   cat >"$tmp/surface/clean.md" <<'EOF'
-Bowrain is the context graph your people and agents plug into.
+Bowrain: your content, in context.
 Content memory keeps its name: the store of approved wording.
 Bowrain governs and stewards multilingual content.
 An SEO page may say localization; the product may not call itself one.
@@ -531,7 +525,7 @@ Score a draft against its brand voice.
 EOF
 
   cat >"$tmp/surface/vocab-clean.md" <<'EOF'
-Kapi — the context-aware content workbench
+Kapi: neokapi on your machine
 Import your terms store; the content memory holds approved wording.
 Useful for multilingual checks and for translated builds.
 Score a draft against its voice profile.
@@ -551,7 +545,6 @@ The rule-based checks report every finding.
 `kapi exec qa` runs the tool, and `translate-qa` is the flow it sits in.
 The overlay type is "qa" and so is the gate id.
 QAFoo and BarQABaz are identifiers, and a rename takes them together.
-QA: "634" is Qatar in the ISO 3166-1 table.
 EOF
 
   # The identifier rule set, which all three others deliberately let pass.
@@ -580,12 +573,12 @@ EOF
     status=1
   else
     n=$(printf '%s\n' "$out" | grep -c . || true)
-    if [ "$n" -ne 5 ]; then
-      echo "✖ self-test: expected 5 hits in the planted file, got ${n}:"
+    if [ "$n" -ne 6 ]; then
+      echo "✖ self-test: expected 6 hits in the planted file, got ${n}:"
       printf '%s\n' "$out"
       status=1
     else
-      echo "✓ self-test: flags all five retired phrases (5 hits)"
+      echo "✓ self-test: flags all six retired phrases (6 hits)"
     fi
   fi
 
@@ -626,7 +619,7 @@ EOF
     status=1
   fi
 
-  if out=$(scan_paths "$RETIRED_CASED_RE" "$CASED_BOUNDARY_RE" "" "$tmp/surface/cased.md"); then
+  if out=$(scan_paths "$RETIRED_CASED_RE" "" "" "$tmp/surface/cased.md"); then
     echo "✖ self-test: the cased matcher did NOT flag planted QA"
     status=1
   else
@@ -642,8 +635,8 @@ EOF
 
   # The case split is the whole rule, so assert it rather than assuming it: a
   # matcher that also caught the tool name would fail every recipe in the docs.
-  if out=$(scan_paths "$RETIRED_CASED_RE" "$CASED_BOUNDARY_RE" "" "$tmp/surface/cased-clean.md"); then
-    echo "✓ self-test: the qa tool name, camel-cased identifiers and the Qatar code pass"
+  if out=$(scan_paths "$RETIRED_CASED_RE" "" "" "$tmp/surface/cased-clean.md"); then
+    echo "✓ self-test: the qa tool name and camel-cased identifiers pass"
   else
     echo "✖ self-test: the cased matcher flagged a boundary:"
     printf '%s\n' "$out"
@@ -714,9 +707,12 @@ else
   echo "                          Bowrain holds the same graph across projects."
   echo "                          Reach, not capability."
   echo "  for your whole team   → team is one angle, not the venue."
-  echo "  localization platform → the context graph. (l10n stays as SEO"
-  echo "                          vocabulary; the product does not call"
+  echo "  localization platform → Bowrain's line in"
+  echo "                          packaging/product-lines.json. (l10n stays as"
+  echo "                          SEO vocabulary; the product does not call"
   echo "                          itself a localization platform.)"
+  echo "  content workbench     → kapi's line in packaging/product-lines.json;"
+  echo "  context workbench       Bowrain's for its own desktop app."
   echo ""
 fi
 
@@ -745,7 +741,7 @@ fi
 cased_allowed="$(allow_re \
   ${ALLOWED_FILES[@]+"${ALLOWED_FILES[@]}"} \
   ${CASED_ALLOWED_FILES[@]+"${CASED_ALLOWED_FILES[@]}"})"
-if hits=$(scan_paths "$RETIRED_CASED_RE" "$CASED_BOUNDARY_RE" "$cased_allowed" "${SWEPT_SURFACES[@]}"); then
+if hits=$(scan_paths "$RETIRED_CASED_RE" "" "$cased_allowed" "${SWEPT_SURFACES[@]}"); then
   echo "✓ no QA in the swept prose"
 else
   status=1

@@ -6,7 +6,7 @@ sidebar_position: 10
 # Local Development
 
 A full bowrain instance is a few cooperating processes: the **server** (REST +
-gRPC API; also drives the kapi loop's runs), an **async worker** (processes the
+gRPC API; also drives the runs), an **async worker** (processes the
 drafting jobs those runs enqueue, and push ingestion), and backing
 services: PostgreSQL, ElasticMQ (SQS-compatible job queue), Redis (event
 bus), an S3-compatible gateway (blob storage), Keycloak (OIDC), and Mailpit (SMTP). The server and
@@ -111,7 +111,7 @@ COMPOSE_PROJECT_NAME=bowrain-two STACK_SERVER_PORT=18080 STACK_KEYCLOAK_PORT=181
 
 ## The worker {#the-worker}
 
-The `bowrain-worker` processes the drafting jobs that loop runs enqueue (a push
+The `bowrain-worker` processes the drafting jobs that runs enqueue (a push
 to an `on-push` project starts one). Its upstream provider for these platform
 jobs is configured by environment:
 
@@ -149,8 +149,8 @@ kapi state path
 Check that the recipe has a direct project URL and the terminal prints
 a claim link. Keep that link private. Anonymous creation needs no Keycloak
 login. The checkout can share context after you sign in to this server
-and [claim the project](/cli/commands/auth#auth-claim). To start with a
-workspace instead, [connect as a signed-in user](/server/connectors/kapi#setting-it-up).
+and [claim the project](/connect#without-an-account). To start with a
+workspace instead, [connect as a signed-in user](/connect#set-it-up).
 The custom Keycloak login theme is optional. Build it with `make keycloak-theme`.
 
 ## Pseudo locales {#pseudo-locales}

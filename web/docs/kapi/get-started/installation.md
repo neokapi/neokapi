@@ -11,7 +11,7 @@ neokapi ships two artifacts you can install independently:
 
 - the **`kapi` CLI**, a single self-contained binary that runs offline by
   default and operates directly on your files;
-- **Kapi Desktop**, the visual companion app, which bundles the CLI.
+- **Kapi Desktop**, the desktop app, which bundles the CLI.
 
 If you only want the command line, the first section below is all you need.
 
@@ -109,8 +109,8 @@ for the subscription option and
 
 ## Install Kapi Desktop {#install-kapi-desktop}
 
-Kapi Desktop is the visual companion to the CLI. Each package below installs the
-`kapi` CLI as a dependency, so a single install covers both. See the
+Each Kapi Desktop package below installs the `kapi` CLI as a dependency, so a
+single install covers both. See the
 [Kapi Desktop overview](/kapi/desktop/overview) for what it does.
 
 ### macOS (Homebrew) {#macos-homebrew}

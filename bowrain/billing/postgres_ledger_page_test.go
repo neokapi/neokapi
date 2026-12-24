@@ -17,7 +17,7 @@ func seedLedger(t *testing.T, store *PgBillingStore, ws string) {
 		require.NoError(t, store.DeductCredits(ctx, ws, 100, "ai_translation", "job:"+string(rune('a'+i))))
 	}
 	for i := range 4 {
-		require.NoError(t, store.DeductCredits(ctx, ws, 10, "bravo_message", "msg:"+string(rune('a'+i))))
+		require.NoError(t, store.DeductCredits(ctx, ws, 10, "ai_flow_run", "msg:"+string(rune('a'+i))))
 	}
 }
 
@@ -54,13 +54,13 @@ func TestPgGetLedgerPage(t *testing.T) {
 
 	t.Run("the operation filter narrows entries and total together", func(t *testing.T) {
 		page, err := store.GetLedgerPage(ctx, ws, LedgerQuery{
-			From: from, To: to, Operation: "bravo_message", Limit: 50,
+			From: from, To: to, Operation: "ai_flow_run", Limit: 50,
 		})
 		require.NoError(t, err)
 		assert.Equal(t, 4, page.Total)
 		require.Len(t, page.Entries, 4)
 		for _, e := range page.Entries {
-			assert.Equal(t, "bravo_message", e.Operation)
+			assert.Equal(t, "ai_flow_run", e.Operation)
 		}
 	})
 
@@ -96,7 +96,7 @@ func TestPgGetUsageByOperation(t *testing.T) {
 	require.NoError(t, err)
 
 	// Debits only, returned positive; the grant contributes nothing.
-	assert.Equal(t, map[string]int64{"ai_translation": 600, "bravo_message": 40}, byOp)
+	assert.Equal(t, map[string]int64{"ai_translation": 600, "ai_flow_run": 40}, byOp)
 }
 
 // TestPgGetNetByOperation: the spend breakdown's key set is not the window's
@@ -117,7 +117,7 @@ func TestPgGetNetByOperation(t *testing.T) {
 	assert.Equal(t, map[string]int64{
 		"grant":          1_000_000,
 		"ai_translation": -600,
-		"bravo_message":  -40,
+		"ai_flow_run":    -40,
 	}, net)
 
 	spend, err := store.GetUsageByOperation(ctx, ws, from, to)

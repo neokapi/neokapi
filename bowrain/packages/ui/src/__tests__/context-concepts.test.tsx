@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import type { ApiAdapter } from "../api/adapter";
+import { governedRefusalError } from "../errors/ApiError";
 import type { ConceptInfo, Membership, Workspace } from "../types/api";
 import type { ConceptStory } from "../types/brand-graph";
 import { ConceptsSection } from "../context-hub/concepts/ConceptsSection";
@@ -219,28 +220,109 @@ describe("ConceptsSection", () => {
     expect(screen.getByRole("button", { name: /Relate/ })).toBeInTheDocument();
   });
 
-  it("raises the change-set prompt when the server refuses an edit as governed", async () => {
+  // The refusal the adapter raises for the server's 409.
+  const refusal = governedRefusalError("a term status transition to/from forbidden or preferred");
+
+  it("sends an edit the server refuses as governed for review, and opens its change-set", async () => {
     const user = userEvent.setup();
+    const createChangeset = vi.fn().mockResolvedValue({ id: "cs-new" });
+    const appendChangesetOp = vi.fn().mockResolvedValue({});
+    const submitChangeset = vi.fn().mockResolvedValue({ id: "cs-new" });
     const adapter = mockAdapter({
-      updateConcept: vi
-        .fn()
-        .mockRejectedValue(
-          new Error(
-            '409: {"error":"governed change requires a change-set","detail":"the term status","hint":"open a change-set"}',
-          ),
-        ),
+      updateConcept: vi.fn().mockRejectedValue(refusal),
+      createChangeset,
+      appendChangesetOp,
+      submitChangeset,
     });
-    const onOpenExperiments = vi.fn();
+    const onOpenChangeSet = vi.fn();
     renderSection(
-      <ConceptsSection selectedId="c-pay" onOpenExperiments={onOpenExperiments} />,
+      <ConceptsSection selectedId="c-pay" onOpenChangeSet={onOpenChangeSet} />,
       adapter,
     );
 
     await user.click(await screen.findByRole("button", { name: /Approve/ }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("This change needs review")).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: /Open Changes/ }));
-    expect(onOpenExperiments).toHaveBeenCalled();
+    expect(createChangeset).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: /Send for review/ }));
+
+    await waitFor(() => expect(onOpenChangeSet).toHaveBeenCalledWith("cs-new"));
+    expect(createChangeset).toHaveBeenCalledWith("demo", {
+      name: 'Mark "payment" (en-US) approved',
+    });
+    expect(appendChangesetOp).toHaveBeenCalledWith("demo", "cs-new", {
+      op: "term.status",
+      payload: {
+        concept_id: "c-pay",
+        locale: "en-US",
+        text: "payment",
+        from: "proposed",
+        to: "approved",
+      },
+    });
+    expect(submitChangeset).toHaveBeenCalledWith("demo", "cs-new");
+  });
+
+  it("abandons the draft and says so when a change cannot be submitted", async () => {
+    const user = userEvent.setup();
+    const abandonChangeset = vi.fn().mockResolvedValue({});
+    const adapter = mockAdapter({
+      updateConcept: vi.fn().mockRejectedValue(refusal),
+      createChangeset: vi.fn().mockResolvedValue({ id: "cs-new" }),
+      appendChangesetOp: vi.fn().mockResolvedValue({}),
+      submitChangeset: vi.fn().mockRejectedValue(new Error("409: the terms have changed")),
+      abandonChangeset,
+    });
+    const onOpenChangeSet = vi.fn();
+    renderSection(
+      <ConceptsSection selectedId="c-pay" onOpenChangeSet={onOpenChangeSet} />,
+      adapter,
+    );
+
+    await user.click(await screen.findByRole("button", { name: /Approve/ }));
+    await user.click(await screen.findByRole("button", { name: /Send for review/ }));
+
+    expect(await screen.findByText("The change was not sent for review")).toBeInTheDocument();
+    expect(abandonChangeset).toHaveBeenCalledWith("demo", "cs-new");
+    expect(onOpenChangeSet).not.toHaveBeenCalled();
+  });
+
+  it("saves the definition at once and sends do-not-translate for review", async () => {
+    const user = userEvent.setup();
+    const updateConcept = vi.fn().mockImplementation(async (_ws, req) => {
+      if (req.do_not_translate !== undefined) throw refusal;
+    });
+    const appendChangesetOp = vi.fn().mockResolvedValue({});
+    const adapter = mockAdapter({
+      updateConcept,
+      createChangeset: vi.fn().mockResolvedValue({ id: "cs-new" }),
+      appendChangesetOp,
+      submitChangeset: vi.fn().mockResolvedValue({ id: "cs-new" }),
+    });
+    renderSection(<ConceptsSection selectedId="c-pay" />, adapter);
+
+    await user.click(await screen.findByRole("button", { name: /Edit/ }));
+    const definition = await screen.findByLabelText("Definition");
+    await user.clear(definition);
+    await user.type(definition, "Settling an order.");
+    await user.click(screen.getByLabelText("Do not translate"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(await screen.findByRole("button", { name: /Send for review/ }));
+
+    await waitFor(() => expect(appendChangesetOp).toHaveBeenCalled());
+    expect(updateConcept).toHaveBeenCalledTimes(2);
+    expect(updateConcept.mock.calls[0][1]).toMatchObject({
+      concept_id: "c-pay",
+      definition: "Settling an order.",
+      domain: "commerce",
+      terms: paiement.terms,
+      base_revision: "rev-pay",
+    });
+    expect(updateConcept.mock.calls[0][1]).not.toHaveProperty("do_not_translate");
+    expect(appendChangesetOp).toHaveBeenCalledWith("demo", "cs-new", {
+      op: "concept.update",
+      payload: { concept_id: "c-pay", do_not_translate: true },
+    });
   });
 
   it("links an observation's source only for an http or https address", async () => {

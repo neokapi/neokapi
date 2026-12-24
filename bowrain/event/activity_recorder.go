@@ -460,17 +460,17 @@ func (r *ActivityRecorder) mapEventToActivity(ev platev.Event) *bstore.Activity 
 		a.Type = bstore.ActivityChangeSetOpened
 		a.EntityType = "changeset"
 		a.EntityID = ev.Data["changeset_id"]
-		a.Summary = "opened an experiment"
+		a.Summary = "opened a change"
 	case knowledge.EventChangeSetAbandoned:
 		a.Type = bstore.ActivityChangeSetAbandoned
 		a.EntityType = "changeset"
 		a.EntityID = ev.Data["changeset_id"]
-		a.Summary = "abandoned an experiment"
+		a.Summary = "abandoned a change"
 	case knowledge.EventChangeSetSuperseded:
 		a.Type = bstore.ActivityChangeSetSuperseded
 		a.EntityType = "changeset"
 		a.EntityID = ev.Data["changeset_id"]
-		a.Summary = "superseded an experiment with a newer proposal"
+		a.Summary = "superseded a change with a newer proposal"
 
 	// Pilots: a change-set bound to a project's content stream, tried before it
 	// is merged everywhere.

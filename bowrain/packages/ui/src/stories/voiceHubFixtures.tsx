@@ -109,7 +109,7 @@ const sampleComments: ConceptComment[] = [
     workspace_id: "ws-1",
     concept_id: "c-checkout",
     parent_id: "cm-1",
-    body: "Marketing prefers ‘Paiement’. Let's open an experiment.",
+    body: "Marketing prefers ‘Paiement’. Let's propose it.",
     author: "alex",
     created_at: now,
     resolved: false,
@@ -122,7 +122,7 @@ const sampleStory: ConceptStory = {
     { kind: "revision", at: earlier, actor: "alex", summary: "Created concept with 3 terms." },
     { kind: "observation", at: earlier, actor: "alex", summary: "Recorded a competitor phrasing." },
     { kind: "comment", at: now, actor: "sam", summary: "Asked about the fr-FR status." },
-    { kind: "changeset", at: now, actor: "sam", summary: "Opened experiment ‘Prefer Paiement’." },
+    { kind: "changeset", at: now, actor: "sam", summary: "Opened change ‘Prefer Paiement’." },
   ],
 };
 
@@ -376,7 +376,7 @@ export const sampleActivities: ActivityInfo[] = [
     type: "changeset.created",
     entity_type: "changeset",
     entity_id: "cs-2",
-    summary: "opened an experiment",
+    summary: "opened a change",
     created_at: "2026-06-09T09:00:00Z",
   },
 ];

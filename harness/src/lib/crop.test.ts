@@ -53,8 +53,7 @@ test("unionRect clamps the padding at the window's edges", () => {
 });
 
 test("unionRect drops an element scrolled off camera", () => {
-  // kapi-desktop-content/extract: the gate cells sat below the viewport and
-  // the union wrote h: -0.13 into screencast.json.
+  // An element below the viewport must not give the union a negative height.
   const onCamera = { x: 192, y: 108, width: 384, height: 216 };
   const below = { x: 384, y: 1263, width: 260, height: 40 };
   assert.deepEqual(

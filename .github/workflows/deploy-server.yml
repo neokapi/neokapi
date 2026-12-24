@@ -41,7 +41,6 @@ on:
       # the same reason: they decide what image is produced.
       - ".github/workflows/deploy-server.yml"
       - ".github/workflows/_build-server-images.yml"
-      - ".github/workflows/_build-bravo-images.yml"
 
 permissions:
   packages: write
@@ -102,13 +101,6 @@ jobs:
       build-date: ${{ needs.image-tag.outputs.build_date }}
     secrets:
       BOWRAIN_AUTH_TOKEN: ${{ secrets.BOWRAIN_AUTH_TOKEN }}
-
-  build-bravo:
-    name: Build Bravo Agent Images
-    needs: image-tag
-    uses: ./.github/workflows/_build-bravo-images.yml
-    with:
-      image-tag: ${{ needs.image-tag.outputs.value }}
 
   deploy:
     name: Deploy to ECS

@@ -99,7 +99,7 @@ describe("billingGetUsage", () => {
     mockFetch({
       usage_by_operation: {
         ai_translation: 80_000,
-        bravo_message: 25_000,
+        ai_flow_run: 25_000,
         // An operation the breakdown has no named row for must still be counted.
         context_scan: 3_683,
       },
@@ -108,7 +108,7 @@ describe("billingGetUsage", () => {
     const usage = await adapter().billingGetUsage("acme");
 
     expect(usage.aiTranslation).toBe(80_000);
-    expect(usage.bravoMessages).toBe(25_000);
+    expect(usage.aiFlowRuns).toBe(25_000);
     expect(usage.aiQualityCheck).toBe(0);
     expect(usage.total).toBe(108_683);
   });

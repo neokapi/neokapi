@@ -2232,7 +2232,7 @@ beside all of them in package-sized PRs.
     catalog back in schema 2.0.
   - The Go and TypeScript serializers write the same bytes for every edition shape and for a
     schema 1.0 file (`packages/kapi-format/tests/editions.test.ts` over the format fixtures,
-    `make kbf-smoke`, the `/kbf-tests` conformance page).
+    `make kbf-smoke`).
   - An edition key Go cannot hold (a dimension other than tone and channel, a dimension twice or
     empty, no language) is read by `kbf.ReadKey` as an error, never as the shorter key its text
     would leave. The KBF reader keeps such an edition on its annotation and the writer writes it
@@ -2295,9 +2295,8 @@ beside all of them in package-sized PRs.
 - **Contents:** the change contract AD final; the context store and graph AD, the block state and the decision record AD, the content model AD, the identity AD, the format system AD, the tool system AD, the kapi CLI AD to the review model AD checked against what
   shipped; the generated reference page; `brand-communication.md` gains edition and change set; the
   walkthroughs whose CLI or desktop surface changed are re-recorded per
-  `docs/internals/rerecord-1.3.md` (contract-first names `09-toolbox-find-replace`,
-  `10-cli-points-and-voice`, `11-cli-terms-and-queue`, `s0-northsea-checks` and
-  `s1-compass-ship-gate`, plus the desktop review demos).
+  `docs/internals/rerecord-1.3.md` (contract-first names `09-toolbox-find-replace`
+  and `s0-northsea-checks`, plus the desktop review demos).
 - **Acceptance:** section 14's list holds; release.
 
 ---

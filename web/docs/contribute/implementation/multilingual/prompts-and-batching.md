@@ -80,19 +80,19 @@ person.
 ## The batch-eval record {#batch-eval-record}
 
 The publishing target runs the real models and appends the results to a
-committed history behind the **/batch-eval** dashboard. Three design choices
+committed history, `bench/results/batch-eval.json`. Three design choices
 keep that record reliable:
 
 - **Runs are stamped with the corpus digest**, which is part of the history key.
   When the corpus changes, the digest changes, and runs measured on the old
   corpus cannot be compared with new ones. A 600-block sweep therefore cannot overwrite
-  a 30-block sweep from the same morning. The dashboard shows the two as
-  separate experiments, with separate lines.
+  a 30-block sweep from the same morning. The two are separate
+  experiments.
 - **A same-day re-run replaces its entry** and does not append a second point.
   Running the target twice therefore never looks like change over time.
 - **Transient failures are retried before they are recorded.** If an overloaded
   API were recorded as "the model could not answer at this batch size", the
-  chart would show a false drop. That error is especially misleading, because it
+  history would show a false drop. That error is especially misleading, because it
   has the exact shape of the result the eval looks for. Throttling also affects
   *small* batches most. Recording it would draw a curve that seems to show
   batching rescuing a failing model.

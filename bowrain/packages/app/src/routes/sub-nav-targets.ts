@@ -5,8 +5,8 @@
  * comparison: every item the sidebar renders must have a destination here.
  * Adding an item to `subNavConfig()` and adding its case to the handler were
  * two unrelated edits with nothing tying them together, and the failure mode was
- * silent — the item rendered, highlighted on hover, and went nowhere. Both
- * "Content memory" and "Locale demand" shipped that way.
+ * silent — the item rendered, highlighted on hover, and went nowhere.
+ * "Content memory" shipped that way.
  *
  * `subNavTargetsAreComplete` in sub-nav-targets.test.ts holds the two in step.
  */
@@ -21,10 +21,8 @@ export const subNavTargets = {
   activity: "/$workspace/context/activity",
 
   // Insights — what the graph reports back. The overview lives under the
-  // context section's route while locale demand has its own top-level path;
-  // viewFromPath maps both to the insights view.
+  // context section's route; viewFromPath maps it to the insights view.
   dashboard: "/$workspace/context/dashboard",
-  "locale-demand": "/$workspace/locale-demand",
 
   // Settings, plus the two workspace-level surfaces that appear in its menu.
   general: "/$workspace/settings",
@@ -35,7 +33,6 @@ export const subNavTargets = {
   providers: "/$workspace/settings/providers",
   tokens: "/$workspace/settings/tokens",
   system: "/$workspace/settings/system",
-  bravo: "/$workspace/settings/bravo",
   billing: "/$workspace/settings/billing",
   auditlog: "/$workspace/auditlog",
   bin: "/$workspace/bin",

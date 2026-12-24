@@ -12,7 +12,7 @@ const (
 	KindAI Kind = "ai"
 	// KindMT is a machine-translation provider.
 	KindMT Kind = "mt"
-	// KindConnector is a content-source integration (WordPress, Figma, HubSpot, PostHog).
+	// KindConnector is a content-source integration (WordPress, Figma, HubSpot).
 	KindConnector Kind = "connector"
 	// KindForge is a source-control host REST API (GitHub, GitLab).
 	KindForge Kind = "forge"

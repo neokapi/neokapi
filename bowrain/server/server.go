@@ -38,7 +38,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/connector"
-	platagent "github.com/neokapi/neokapi/bowrain/core/agent"
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -188,10 +187,6 @@ type Server struct {
 
 	// collabHub manages collaborative editing WebSocket rooms.
 	collabHub *collabHub
-
-	// posthogDemand caches PostHog locale-demand snapshots per (project,
-	// range), the PostHog query API is rate-limited.
-	posthogDemand *posthogDemandCache
 
 	// notificationHub manages per-user WebSocket connections for real-time notifications.
 	notificationHub *notificationHub
@@ -424,14 +419,6 @@ type Server struct {
 	// proposals into one job per quiet period.
 	proposeLater projectDebouncer
 
-	// AgentStore persists @bravo agent conversations, messages, and config (Bowrain AD-016).
-	// Nil when agent system is not configured.
-	AgentStore platagent.AgentStore
-
-	// AgentService orchestrates @bravo agent lifecycle (Bowrain AD-016).
-	// Nil when agent system is not configured.
-	AgentService *service.AgentService
-
 	// BillingStore persists subscription and credit data (Bowrain AD-018).
 	// Nil when billing is not configured.
 	BillingStore billing.BillingStore
@@ -555,7 +542,6 @@ func NewServer(cfg Config) *Server {
 		wsStores:        newWorkspaceStores(),
 		collabHub:       newCollabHub(),
 		notificationHub: newNotificationHub(),
-		posthogDemand:   newPostHogDemandCache(),
 	}
 	installOwner = s
 
@@ -745,7 +731,6 @@ func NewServer(cfg Config) *Server {
 			s.VoiceStore = pg.Brand
 			s.KnowledgeStore = pg.Knowledge
 			s.GraphStore = pg.GraphStore
-			s.AgentStore = pg.Agent
 			s.BillingStore = pg.Billing
 			s.PlatformConfig = platformconfig.NewService(pg.PlatformConfig, platformConfigDefaults(cfg))
 			if cfg.JWTSecret != "" {
@@ -1084,24 +1069,6 @@ func NewServer(cfg Config) *Server {
 		}
 	}
 
-	// Initialize agent service (Bowrain AD-016).
-	if s.AgentStore != nil {
-		s.AgentService = service.NewAgentService(s.AgentStore, s.EventBus)
-
-		switch cfg.AgentRuntime {
-		case "docker":
-			// Direct mode: API server manages containers directly.
-			if pool := s.buildAgentPool(); pool != nil {
-				s.AgentService.SetPool(pool)
-				slog.Info("agent pool initialized", "runtime", cfg.AgentRuntime)
-			}
-		case "":
-			// No runtime, mock mode.
-		default:
-			slog.Warn("unknown agent runtime", "runtime", cfg.AgentRuntime)
-		}
-	}
-
 	// Initialize Stripe client (Bowrain AD-018).
 	if cfg.StripeSecretKey != "" {
 		s.StripeClient = billing.NewStripeClient(cfg.StripeSecretKey)
@@ -1197,10 +1164,6 @@ func NewServer(cfg Config) *Server {
 		}
 
 		s.BillingHooks = billingHooks
-
-		if s.AgentService != nil {
-			s.AgentService.SetBillingHooks(billingHooks)
-		}
 	}
 
 	return s
@@ -1599,9 +1562,6 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 
 		s.registerWorkspaceContentRoutes(wsSpecific, aiLimit)
 
-		// @bravo agent routes (Bowrain AD-016) with QuotaGuard for credit-consuming operations.
-		s.registerBravoRoutes(wsSpecific, aiLimit)
-
 		// Billing routes (Bowrain AD-018, workspace-scoped)
 		billingGroup := wsSpecific.Group("/billing")
 		billingGroup.GET("", s.HandleGetBilling)
@@ -1782,10 +1742,6 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// token's scopes.
 	if s.AuthStore != nil {
 		g.Use(s.ProjectAccessMiddleware())
-	}
-	// Narrow permissions based on session grants for @bravo/MCP (Layer 3).
-	if s.SessionStore != nil {
-		g.Use(SessionGrantMiddleware(s.SessionStore))
 	}
 
 	// -----------------------------------------------------------------------
@@ -2165,14 +2121,6 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.PUT("/:id/sync/:ref/push/chunks/:uploadId/:chunkIndex", s.HandleSyncProxyChunkUpload, chunkRateLimit)
 	g.POST("/:id/sync/:ref/push/diff", s.HandleSyncPushDiffRetired)
 	g.POST("/:id/sync/:ref/translate", s.HandleCreateProjectTranslationJob)
-
-	// PostHog locale-demand connector, /:ws/:id/connectors/posthog
-	// Per-project analytics connector config (secret stored sealed, masked on
-	// read) plus the cached demand snapshot endpoint.
-	g.GET("/:id/connectors/posthog", s.HandleGetPostHogConfig)
-	g.PUT("/:id/connectors/posthog", s.HandleSavePostHogConfig)
-	g.DELETE("/:id/connectors/posthog", s.HandleDeletePostHogConfig)
-	g.GET("/:id/connectors/posthog/demand", s.HandlePostHogDemand)
 
 	// Collections, Bowrain AD-011: /:ws/:id/collections/:ref
 	g.GET("/:id/collections/:ref", s.HandleListCollections)

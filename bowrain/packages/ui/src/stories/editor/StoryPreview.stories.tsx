@@ -49,7 +49,7 @@ function emailBlocks(): BlockInfo[] {
       "Dine AI-kreditter er i ferd med å ta slutt",
     ),
     b("eXjOLgmiqT6", "Upgrade Plan", "Oppgrader planen"),
-    b("clVnq5E37Ir", "The context graph for your content", "Kontekstgrafen for innholdet ditt"),
+    b("iMI8HONCRsT", "Your content, in context.", "Innholdet ditt, i kontekst."),
     b(
       "e3nbQxeay21",
       "Button not working? Copy and paste this link into your browser:",

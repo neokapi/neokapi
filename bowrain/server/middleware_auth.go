@@ -837,36 +837,6 @@ func callerReach(c *echo.Context) platauth.CoordinateReach {
 	return p.Coordinates
 }
 
-// SessionGrantMiddleware narrows the request's principal by an active session
-// grant (used by @bravo conversations and MCP tool sessions). It applies only
-// when bravo_session_id is present on the echo context.
-func SessionGrantMiddleware(stateStore SessionStateStore) echo.MiddlewareFunc {
-	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
-			sessionID, _ := c.Get("bravo_session_id").(string)
-			if sessionID == "" {
-				return next(c)
-			}
-
-			grant, err := GetSessionGrant(c.Request().Context(), stateStore, sessionID)
-			if err != nil || grant == nil {
-				return next(c) // no grant found, no restriction
-			}
-			c.Set("bravo_mode", string(grant.Mode))
-			p, ok := principalOf(c)
-			if !ok {
-				return next(c)
-			}
-			reqProject := projectParam(c)
-			if reqProject == "" {
-				reqProject = c.Param("id")
-			}
-			setPrincipal(c, narrowBySession(p, sessionID, grant, reqProject))
-			return next(c)
-		}
-	}
-}
-
 // containsString reports whether s is present in the slice.
 func containsString(slice []string, s string) bool {
 	return slices.Contains(slice, s)

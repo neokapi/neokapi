@@ -7,7 +7,7 @@ import {
   waitingSince,
   sortByWaiting,
   sortByRecent,
-  activeExperiments,
+  openChanges,
   pendingDecisions,
 } from "./metrics";
 
@@ -102,8 +102,8 @@ describe("change-set ordering", () => {
     expect(sortByRecent([a, c, d]).map((x) => x.id)).toEqual(["d", "c", "a"]);
   });
 
-  it("activeExperiments drops merged and abandoned", () => {
-    expect(activeExperiments([a, b, c, d]).map((x) => x.id)).toEqual(["a", "b", "c"]);
+  it("openChanges drops merged and abandoned", () => {
+    expect(openChanges([a, b, c, d]).map((x) => x.id)).toEqual(["a", "b", "c"]);
   });
 
   it("pendingDecisions keeps in_review and approved, oldest-first", () => {

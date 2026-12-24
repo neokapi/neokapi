@@ -7,7 +7,7 @@
 // other one, and the window it holds in when it carries one. Selecting the
 // other concept opens it in the pane. Relate, in the pane's toolbar, opens the
 // dialog; the cross on a line removes that relation. A replaced-by relation is
-// governed, so adding one raises the change-set prompt instead of landing.
+// governed, so adding one raises the prompt to send it for review.
 import { useMemo, useState } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Plus, Search, X } from "lucide-react";
@@ -48,6 +48,7 @@ import {
   useConceptRelations,
   useDeleteConceptRelation,
 } from "../../hooks/useConceptsApi";
+import { newEntityId } from "../../api/entityId";
 import { ErrorNotice } from "../../errors";
 import {
   asGovernedEditError,
@@ -244,7 +245,21 @@ export function RelateDialog({
       {
         onSuccess: close,
         onError: (error) => {
-          const governed = asGovernedEditError(error, concept.id);
+          const governed = asGovernedEditError(error, concept.id, {
+            name: `Replace "${name}" with "${primaryName(target, naming)}"`,
+            op: {
+              op: "relation.add",
+              payload: {
+                relation: {
+                  id: newEntityId(),
+                  source_id: concept.id,
+                  target_id: target.id,
+                  relation_type: type,
+                  created_at: new Date().toISOString(),
+                },
+              },
+            },
+          });
           if (governed) {
             close();
             onGoverned(governed);

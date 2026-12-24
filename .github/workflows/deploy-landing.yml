@@ -28,6 +28,7 @@ on:
       - "bowrain/web/landing/**"
       - "bowrain/web/docs/**"
       - "packages/docs-shared/**"
+      - "packaging/product-lines.json"
       - "packages/i18n-react/**"
       - ".github/actions/pseudo-locale/**"
       # qps generation depends on the docs, the recipe and the pinned kapi

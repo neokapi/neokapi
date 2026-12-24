@@ -7,8 +7,8 @@ import (
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
-// A price is a cost published on /batch-eval that people budget against. Quoting
-// one for a model the catalog does not list means the dashboard is advertising
+// A price is a cost the batch eval reports and people budget against. Quoting
+// one for a model the catalog does not list means the report is advertising
 // support kapi does not claim — so every priced model must resolve to a catalogued
 // one. This is the always-on, keyless half of `make check-models`: the live half
 // needs provider credentials, but this needs only the two committed files.

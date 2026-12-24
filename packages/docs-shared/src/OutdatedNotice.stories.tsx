@@ -85,7 +85,7 @@ export const WithNote: Story = {
     <Embed
       kind="interface"
       note="The Termbases section is now Terms."
-      caption="walkthrough player (kapi-desktop-explorer)"
+      caption="walkthrough player (kapi-desktop-projects)"
     />
   ),
 };

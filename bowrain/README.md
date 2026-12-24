@@ -4,6 +4,9 @@
 [![Web Landing](https://github.com/neokapi/neokapi/actions/workflows/web-landing.yml/badge.svg)](https://github.com/neokapi/neokapi/actions/workflows/web-landing.yml)
 [![Pages Deploy](https://github.com/neokapi/neokapi/actions/workflows/pages-deploy.yml/badge.svg)](https://github.com/neokapi/neokapi/actions/workflows/pages-deploy.yml)
 
+**Your content, in context.** Every question, finding and translation, on the
+page it belongs to. Decide once, and your team and its agents work from it.
+
 Bowrain shares writing guidance, terms, approved wording and review decisions
 across projects. Its context graph connects content to the rules that apply to
 its audience, channel, language and other coordinates. Built on the
@@ -183,7 +186,7 @@ Most are also reachable from the repo root as `make -C bowrain <target>`.
 
 - **[bowrain docs](https://bowrain.cloud/docs/)** — published Docusaurus site
 - **[bowrain landing](https://bowrain.cloud/)** — marketing/intro site
-- **[Server reference](web/docs/docs/server/)**, **[CLI reference](web/docs/docs/cli/)**, **[Developer reference](web/docs/docs/developer/)**
+- **[Server reference](web/docs/docs/server/)**, **[Connect a repository](web/docs/docs/connect/)**, **[Developer reference](web/docs/docs/developer/)**
 
 ## License
 

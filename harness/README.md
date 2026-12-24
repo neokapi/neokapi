@@ -21,59 +21,34 @@ and reference. See [The frame grid](#the-frame-grid) for dimensions and
 
 ## The demos
 
-Every directory under `demos/` (bar `_retired/`) is one demo. A row with no mode
-tag runs a live Claude session; **shell** marks a scripted shell demo and
+Every directory under `demos/` (bar `_retired/`) is one demo, and a page on one
+of the documentation sites embeds each recording or shows a placeholder for it.
+Remove a demo when its last page goes. **shell** marks a scripted shell demo and
 **desktop** one recorded against a running app.
 
-| # | id | What it shows |
-|---|----|----------------|
-| 1 | `01-translate-landing-page`        | Translate a landing page to French: a plain request, and the kapi skill keeps the HTML intact |
-| 2 | `02-nextjs-zero-to-i18n`          | A Next.js app ships in Japanese with its JSX left as it was written |
-| 3 | `03-translate-docx`               | A Word announcement translated into Japanese, headings, lists and formatting preserved |
-| 4 | `04-i18n-react-catalogs`          | An existing react-i18next catalog gains French and German, with the placeholders checked |
-| 5 | `05-ai-checks-guardrail`          | **shell.** `kapi check` reads an AI translation against its source, and the gate exits 3 on camera |
-| 6 | `06-multi-format-publishing`      | Two files in two formats, one request, each round-tripped back into its own format |
-| 7 | `07-global-launch-many-languages` | One source file, four target languages, and the plan read before the pass runs |
-| 8 | `08-mcp-tools`                    | The same engine, exposed to the assistant as Model Context Protocol tools |
-| 9 | `09-toolbox-find-replace`         | **shell.** kcat, kgrep and ksed work on the text kapi reads out of a document, not on raw bytes |
-| 10 | `10-cli-points-and-voice`        | **shell.** Where a file sits, the voice in force there, and one gate over three surfaces |
-| 11 | `11-cli-terms-and-queue`         | **shell.** One list of term rules reaching the model and the gate, and one review queue |
-| 12 | `s0-northsea-context`            | **shell.** The context graph arrives as files, and answers where you are and what a word means here |
-| 13 | `s0-northsea-checks`             | **shell.** Gates over prose, a correction the graph keeps, and a green converge |
-| 14 | `s1-compass-converge`            | **shell.** Three languages converged, memory recycled first, and one language waiting for review |
-| 15 | `s1-compass-ship-gate`           | **shell.** Review moves the edge, and the language picker reads one file |
-| 16 | `s2-tidewatch-build-output`      | **shell.** The i18n tree is build output, written where the site build already looks |
-| 17 | `s2-tidewatch-ci`                | **shell.** Coverage reported on a pull request, with only the source gated |
-| 18 | `kapi-bilingual-workflow`        | **shell.** kapi emits a bilingual XLIFF pre-filled from content memory and merges the return |
-| 19 | `kapi-desktop-projects`          | **desktop.** A folder opened as a project, given a language and a collection, and its plan read |
-| 20 | `kapi-desktop-content`           | **desktop.** The collections read as the project opens, and one file read as keys and values |
-| 21 | `kapi-desktop-flows`             | **desktop.** Project flows: a flow gains a step, is reordered, and becomes the project default |
-| 22 | `kapi-desktop-review`            | **desktop.** The review queue, and the five layers behind one decision |
-| 23 | `kapi-desktop-explorer`          | **desktop.** A project's terms and content memory, searched in the Context hub |
-| 24 | `kapi-desktop-config`            | **desktop.** Appearance, plugins, and where a provider key is stored |
-| 25 | `bowrain-cli-getting-started`    | **shell.** Your content stays in your repository: `kapi init` connects it, `push` moves the source up, and `kapi up` runs the loop on the server and pulls the results back |
-| 26 | `bowrain-cli-auth-and-workspaces` | **shell.** Pseudo-translate breaks the layout on your own screen first; `kapi auth` and `kapi workspace` then say where the content would go |
-| 27 | `bowrain-desktop-automations`    | **desktop.** A rule fires on push, a run is started on camera, and what needs a person waits in review |
-| 28 | `bowrain-web-editor`             | **desktop.** One block edited over the rendered page, a memory match applied in a click, and the same file in the next language |
-| 29 | `bowrain-web-review`             | **desktop.** Two people, one queue, and the server refusing an approval of its author's own work |
-| 30 | `bowrain-web-governance`         | **desktop.** One concept's record, the memory that answers for its wording, and that wording reaching the editor |
-| 31 | `bowrain-web-collaboration`      | **desktop.** A teammate's avatar arriving live in the file you are already in |
-| 32 | `bowrain-web-correction-loop`    | **desktop.** Corrections that recur become a candidate rule, its blast radius is priced, and it is promoted into a versioned check |
-| 33 | `bowrain-sizzle`                 | **desktop.** A reel of the Bowrain platform: governance, collaboration, and quality |
-| 34 | `e2-communication-is-context`    | **explainer.** One rename becomes a different rule on each surface, and each rule belongs to a place |
-| 35 | `e2-assistant-run`               | The live run behind E2's beat 6: an assistant edits a help article and an API page, and kapi gives each its own rule |
-| 36 | `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Overview, kept, changed and settled in Decide, then the brief for a file, a note arriving live, and Share |
+| id | What it shows |
+|----|----------------|
+| `05-ai-checks-guardrail`          | **shell.** `kapi check` reads an AI translation against its source, and the gate exits 3 on camera |
+| `09-toolbox-find-replace`         | **shell.** kcat, kgrep and ksed work on the text kapi reads out of a document, not on raw bytes |
+| `s0-northsea-checks`             | **shell.** Gates over prose, a correction the graph keeps, and a green converge |
+| `kapi-bilingual-workflow`        | **shell.** kapi emits a bilingual XLIFF pre-filled from content memory and merges the return |
+| `kapi-cli-first-project`         | **shell.** A project set up from the terminal, its rules chosen, the text that breaks them fixed, and the rules committed |
+| `kapi-desktop-projects`          | **desktop.** A folder opened as a project, given a language and a collection, and its plan read |
+| `kapi-desktop-flows`             | **desktop.** Project flows: a flow gains a step, is reordered, and becomes the project default |
+| `kapi-desktop-review`            | **desktop.** The review queue, and the five layers behind one decision |
+| `kapi-desktop-config`            | **desktop.** Appearance, plugins, and where a provider key is stored |
+| `bowrain-cli-getting-started`    | **shell.** Your content stays in your repository: `kapi init` connects it, `push` moves the source up, and `kapi up` runs the loop on the server and pulls the results back |
+| `bowrain-cli-auth-and-workspaces` | **shell.** Pseudo-translate breaks the layout on your own screen first; `kapi auth` and `kapi workspace` then say where the content would go |
+| `bowrain-desktop-automations`    | **desktop.** A rule fires on push, a run is started on camera, and what needs a person waits in review |
+| `bowrain-web-editor`             | **desktop.** One block edited over the rendered page, a memory match applied in a click, and the same file in the next language |
+| `bowrain-web-review`             | **desktop.** Two people, one queue, and the server refusing an approval of its author's own work |
+| `bowrain-web-governance`         | **desktop.** One concept's record, the memory that answers for its wording, and that wording reaching the editor |
+| `bowrain-web-collaboration`      | **desktop.** A teammate's avatar arriving live in the file you are already in |
+| `bowrain-web-correction-loop`    | **desktop.** Corrections that recur become a candidate rule, its blast radius is priced, and it is promoted into a versioned check |
+| `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Overview, kept, changed and settled in Decide, then the brief for a file, a note arriving live, and Share |
 
-An **explainer** (`terminal: explainer`) has no capture: every scene is a
-`kind: diagram` beat drawn in React and SVG under `src/remotion/explainer/`,
-timed to its narration and held to its `hold`. `vpx tsx src/cli/stills.ts <id>`
-renders the frame each scene settles on, in both themes, for a look before the
-whole video is rendered.
-
-Rows 1 to 18 exercise the task sections of the kapi skill
-(`references/translate.md`, `references/i18n.md`, `references/voice.md`,
-`references/toolbox.md`) plus the MCP tool surface. Rows 19 to 24 and 37 record
-Kapi Desktop, and rows 25 to 34 record the Bowrain CLI, desktop app and web app.
+`vpx tsx src/cli/stills.ts <id>` renders the frame each scene settles on, in both
+themes, for a look before the whole video is rendered.
 
 ### Scripted shell demos (no Claude)
 
@@ -209,7 +184,7 @@ filenames; any other locale suffixes every derived asset:
 
 ```bash
 # Norwegian Bokmål pass for one published demo (after the English capture exists):
-pnpm run demo kapi-desktop-explorer -- --locale=nb --only=narrate,render,publish --theme=both
+pnpm run demo kapi-desktop-projects -- --locale=nb --only=narrate,render,publish --theme=both
 #   narrate → public/<id>/narration-nb.json + audio-nb/
 #   render  → out/<id>-nb.mp4 + out/<id>-nb-light.mp4
 #   publish → web/static/video/kapi/<publishAs>-nb-{light,dark}.webm (+ .jpg posters)
@@ -248,13 +223,13 @@ pnpm install
 pnpm run setup
 
 # run the whole pipeline for one demo (or `all`)
-pnpm run demo 01-translate-landing-page
+pnpm run demo 05-ai-checks-guardrail
 pnpm run demo all
 
 # run a single stage (each stage is idempotent; --force re-runs it)
 pnpm run demo all -- --only=capture          # just the live Claude sessions
 pnpm run demo all -- --only=artifacts,narrate,render
-pnpm run demo 02-nextjs-zero-to-i18n -- --only=render --force
+pnpm run demo 09-toolbox-find-replace -- --only=render --force
 
 pnpm run list                                 # list demos
 pnpm run studio                               # open the Remotion studio to preview

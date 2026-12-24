@@ -28,7 +28,7 @@ type Price struct {
 	OutputPerMTok float64 `json:"output_per_mtok"`
 	Route         string  `json:"route"`
 	// Metered is false for a subscription route — the rates are the right ones
-	// to reason with, but the run was not billed per token, and the dashboard
+	// to reason with, but the run was not billed per token, and a report
 	// must say so rather than present a fabricated invoice.
 	Metered bool   `json:"metered"`
 	Source  string `json:"source"`
@@ -61,7 +61,7 @@ func loadPrices() priceTable {
 }
 
 // priceFor resolves a provider/model pair to its rates, longest matching prefix
-// first. An unpriced model reports no price and the dashboard shows a blank —
+// first. An unpriced model reports no price and the cost stays blank:
 // a number someone might budget against must not be invented.
 func priceFor(provider, model string) (Price, bool) {
 	key := provider + ":" + model

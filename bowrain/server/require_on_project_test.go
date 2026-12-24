@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/auth"
@@ -73,18 +72,15 @@ func (g unreadableGrants) ResolveProjectPermissions(ctx context.Context, project
 	return nil, errors.New("connection reset by peer")
 }
 
-// A request signed in with a narrowed token, or run in an agent session, keeps
-// that limit on the project a body names.
+// A request signed in with a narrowed token keeps that limit on the project a
+// body names.
 func TestRequireOnProject_KeepsTheRequestsLimits(t *testing.T) {
 	s, wsID, owner := newRecheckHarness(t)
-	sessions := NewMemorySessionStore()
-	t.Cleanup(func() { _ = sessions.Close() })
-	s.SessionStore = sessions
 	projID, _ := seedGovernedProject(t, s, wsID, nil)
 	proj, err := s.ContentStore.GetProject(t.Context(), projID)
 	require.NoError(t, err)
 
-	check := func(scopes string, projects []string) error {
+	check := func(scopes string) error {
 		c := echo.New().NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder())
 		c.Set("user_id", owner)
 		c.Set("workspace_id", wsID)
@@ -94,18 +90,10 @@ func TestRequireOnProject_KeepsTheRequestsLimits(t *testing.T) {
 			c.Set("api_token_id", "t1")
 			c.Set("api_token_scopes", scopes)
 		}
-		if projects != nil {
-			p.Session = "session-1"
-			require.NoError(t, SetSessionGrant(t.Context(), s.SessionStore, &platauth.SessionGrant{
-				SessionID: "session-1", UserID: owner, Permissions: platauth.PermAll,
-				ProjectIDs: projects, ExpiresAt: time.Now().Add(time.Hour),
-			}))
-		}
 		setPrincipal(c, p)
 		return s.requireOnProject(c, proj, platauth.PermManageConnectors)
 	}
-	require.NoError(t, check("", nil))
-	require.NoError(t, check(`["*"]`, []string{projID}))
-	require.Error(t, check(`["read"]`, nil), "the token's scopes")
-	require.Error(t, check("", []string{"another-project"}), "the session's projects")
+	require.NoError(t, check(""))
+	require.NoError(t, check(`["*"]`))
+	require.Error(t, check(`["read"]`), "the token's scopes")
 }

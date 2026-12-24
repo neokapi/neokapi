@@ -189,7 +189,6 @@ export async function captureScript(m: DemoManifest, opts: { force?: boolean } =
     id,
     title: m.title,
     subtitle: m.subtitle,
-    tagline: m.tagline,
     aspects: m.aspects ?? [],
     prompt: m.prompt ?? "",
     terminal: "shell",

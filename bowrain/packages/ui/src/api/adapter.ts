@@ -66,9 +66,6 @@ import type {
   PullRequestCommentMode,
   ConnectorSyncStatus,
   ConnectorContentItem,
-  PostHogConnectorConfig,
-  PostHogConnectorConfigRequest,
-  PostHogDemandResponse,
   AuditEntry,
   AuditQuery,
   AuditChainVerification,
@@ -98,12 +95,6 @@ import type {
   TaskPage,
   CreateTaskRequest,
   NotificationPreference,
-  BravoConversation,
-  BravoMessage,
-  BravoConfig,
-  BravoToolInfo,
-  BravoUsageSummary,
-  BravoSSEHandler,
   BillingOverview,
   BillingPlan,
   BillingPlansResponse,
@@ -209,8 +200,6 @@ import type {
   ConceptStatusCounts,
   LocaleCoverageReport,
   MergeResult,
-  Pilot,
-  StartPilotRequest,
 } from "../types/brand-graph";
 import type { ContextProfilesResponse } from "../types/context-profiles";
 import type { ChangeResult, ContentChangeSet } from "@neokapi/editor";
@@ -634,22 +623,6 @@ export interface ApiAdapter {
     connectorId: string,
     projectId?: string,
   ): Promise<ConnectorContentItem[]>;
-
-  // PostHog locale-demand connector (project-scoped, phase 0, read-only).
-  // The personal API key is write-only: config reads return a masked tail.
-  getPostHogConnector(workspaceSlug: string, projectId: string): Promise<PostHogConnectorConfig>;
-  savePostHogConnector(
-    workspaceSlug: string,
-    projectId: string,
-    req: PostHogConnectorConfigRequest,
-  ): Promise<PostHogConnectorConfig>;
-  deletePostHogConnector(workspaceSlug: string, projectId: string): Promise<void>;
-  getPostHogDemand(
-    workspaceSlug: string,
-    projectId: string,
-    range: string,
-    refresh?: boolean,
-  ): Promise<PostHogDemandResponse>;
 
   // Editor
   /**
@@ -1442,63 +1415,6 @@ export interface ApiAdapter {
     preferences: NotificationPreference[],
   ): Promise<void>;
 
-  // @bravo Agent
-  bravoCreateConversation(
-    workspaceSlug: string,
-    projectId?: string,
-    title?: string,
-  ): Promise<BravoConversation>;
-  bravoListConversations(
-    workspaceSlug: string,
-    limit?: number,
-    offset?: number,
-  ): Promise<{ conversations: BravoConversation[]; total: number }>;
-  bravoGetConversation(
-    workspaceSlug: string,
-    conversationId: string,
-  ): Promise<{ conversation: BravoConversation; messages: BravoMessage[] }>;
-  bravoDeleteConversation(workspaceSlug: string, conversationId: string): Promise<void>;
-  bravoSendMessage(
-    workspaceSlug: string,
-    conversationId: string,
-    content: string,
-  ): Promise<{ user_message: BravoMessage; assistant_message: BravoMessage }>;
-  bravoListMessages(
-    workspaceSlug: string,
-    conversationId: string,
-    limit?: number,
-    offset?: number,
-  ): Promise<{ messages: BravoMessage[] }>;
-  bravoApproveToolCall(
-    workspaceSlug: string,
-    conversationId: string,
-    toolCallId: string,
-  ): Promise<void>;
-  bravoDenyToolCall(
-    workspaceSlug: string,
-    conversationId: string,
-    toolCallId: string,
-  ): Promise<void>;
-  bravoCancelConversation(workspaceSlug: string, conversationId: string): Promise<void>;
-  bravoGetConfig(workspaceSlug: string): Promise<BravoConfig>;
-  bravoUpdateConfig(workspaceSlug: string, config: Partial<BravoConfig>): Promise<BravoConfig>;
-  bravoListTools(workspaceSlug: string): Promise<{ tools: BravoToolInfo[] }>;
-  bravoGetUsage(workspaceSlug: string, from?: string, to?: string): Promise<BravoUsageSummary>;
-  bravoUpdateMode(
-    workspaceSlug: string,
-    conversationId: string,
-    mode: string,
-  ): Promise<{ mode: string; permissions: string[] }>;
-  /** Send a message and stream the response via SSE. Returns an AbortController to cancel. */
-  bravoSendMessageSSE(
-    workspaceSlug: string,
-    conversationId: string,
-    content: string,
-    handler: BravoSSEHandler,
-    mode?: string,
-    context?: { projectId?: string; stream?: string; itemId?: string },
-  ): AbortController;
-
   // Billing
   billingGetOverview(workspaceSlug: string): Promise<BillingOverview>;
   billingGetUsage(workspaceSlug: string): Promise<BillingUsageBreakdown>;
@@ -1733,7 +1649,7 @@ export interface ApiAdapter {
   /** Deletes a market at the revision the caller read; the server refuses a stale one. */
   deleteMarket(workspaceSlug: string, marketId: string, baseRevision: string): Promise<void>;
 
-  // Brand knowledge graph: Change-sets / experiments (AD-021)
+  // Brand knowledge graph: Change-sets (AD-021)
   /** Change-set headers, each carrying `ops_count`. */
   listChangesets(workspaceSlug: string, status?: ChangeSetStatus): Promise<ChangeSet[]>;
   /** The workspace's change-sets bucketed by lifecycle status. */
@@ -1777,18 +1693,9 @@ export interface ApiAdapter {
    * when it runs out.
    */
   refreshChangesetBlastRadius(workspaceSlug: string, changesetId: string): Promise<ChangeSetImpact>;
-  addPilot(workspaceSlug: string, changesetId: string, req: StartPilotRequest): Promise<Pilot>;
-  removePilot(
-    workspaceSlug: string,
-    changesetId: string,
-    projectId: string,
-    stream: string,
-  ): Promise<void>;
   /**
    * The findings diff for one stream: what the check matchers raise under the
-   * live graph and under the graph the draft would produce. No pilot need
-   * exist: a reviewer may ask what a draft would do to a stream before binding
-   * it to one.
+   * live graph and under the graph the change-set would produce.
    */
   trialFindings(
     workspaceSlug: string,

@@ -20,7 +20,8 @@ missing from the catalog.
 
 This live check needs provider credentials, so it runs manually or on a
 schedule. A rate-limited provider must never be mistaken for a retired one.
-The [batch eval](/batch-eval) guards against the same false-cliff trap.
+The [batch eval](../multilingual/prompts-and-batching.md#batch-eval-record)
+guards against the same false-cliff trap.
 
 The check that needs no key verifies that every published price belongs to a
 catalogued model. It is an ordinary unit test and runs in `make test`. The

@@ -3,7 +3,15 @@
 # check-eval-publishable.sh — Refuse to publish a sweep that carries a secret.
 #
 # Usage:
-#   ./scripts/check-eval-publishable.sh [dir]     # default: web/static/skill-eval
+#   ./scripts/check-eval-publishable.sh [dir]        # default: bench/results/skill-eval
+#   ./scripts/check-eval-publishable.sh --self-test  # prove it on scratch folders
+#
+# A folder named on the command line must exist and hold a file: a guard whose
+# folder has moved would otherwise pass without reading anything. The default
+# folder is untracked and exists only after a sweep, so its absence is fine.
+#
+# Exit status: 0 nothing found, 1 something found, 2 the named folder is
+# missing or empty.
 #
 # Eval transcripts are no longer capped: every tool result is recorded whole. The
 # agents that produce them run with bypassPermissions, a shell, and $HOME — so
@@ -24,10 +32,69 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-dir="${1:-web/static/skill-eval}"
-if [ ! -d "$dir" ]; then
-  echo "✓ $dir does not exist — nothing to publish, nothing to check"
-  exit 0
+# self_test runs a copy of this script in a scratch tree, so it covers how the
+# folder argument is read as well as what the scan finds. The planted strings
+# are assembled here, so this file holds nothing shaped like a credential.
+self_test() {
+  local tmp failures=0 rc
+  tmp="$(mktemp -d)"
+  mkdir -p "$tmp/scripts" "$tmp/clean" "$tmp/empty" "$tmp/key" "$tmp/export" "$tmp/home"
+  cp "$root/scripts/check-eval-publishable.sh" "$tmp/scripts/check.sh"
+  echo "The agent read the file and answered." >"$tmp/clean/a.md"
+  printf 'token %s%s\n' AKIA ABCDEFGHIJKLMNOP >"$tmp/key/a.md"
+  printf '%s=%s\n' OPENAI_API_KEY abcdefghijklmnop >"$tmp/export/a.md"
+  printf 'read /%s/someone/notes.md\n' Users >"$tmp/home/a.md"
+  expect() { # expect <want> <name> [args...]
+    local want="$1" name="$2"
+    shift 2
+    rc=0
+    bash "$tmp/scripts/check.sh" "$@" >/dev/null 2>&1 || rc=$?
+    if [ "$rc" -ne "$want" ]; then
+      echo "self-test: $name: exit $rc, want $want" >&2
+      failures=$((failures + 1))
+    fi
+  }
+  expect 0 "a clean folder" clean
+  expect 1 "a credential-shaped string" key
+  expect 1 "an exported credential" export
+  expect 1 "an absolute home path" home
+  expect 2 "a named folder that is missing" moved-away
+  expect 2 "a named folder that is empty" empty
+  expect 2 "an empty folder name" ""
+  expect 0 "the default folder, before any sweep"
+  mkdir -p "$tmp/bench/results/skill-eval"
+  expect 2 "the default folder by name, empty" bench/results/skill-eval
+  cp "$tmp/key/a.md" "$tmp/bench/results/skill-eval/a.md"
+  expect 1 "the default folder, holding a credential"
+  rm -rf "${tmp:?}"
+  if [ "$failures" -gt 0 ]; then
+    return 1
+  fi
+  echo "check-eval-publishable: self-test passed"
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+  self_test
+  exit $?
+fi
+
+if [ $# -gt 0 ]; then
+  dir="$1"
+  if [ -z "$dir" ] || [ ! -d "$dir" ]; then
+    echo "✖ the folder '$dir' does not exist, so nothing was checked." >&2
+    echo "  If its files moved, name the new folder where this script is called." >&2
+    exit 2
+  fi
+  if [ -z "$(find "$dir" -type f | head -1)" ]; then
+    echo "✖ the folder '$dir' holds no file, so nothing was checked." >&2
+    exit 2
+  fi
+else
+  dir=bench/results/skill-eval
+  if [ ! -d "$dir" ]; then
+    echo "✓ $dir does not exist: no sweep has run here, so there is nothing to publish"
+    exit 0
+  fi
 fi
 
 # Credential shapes. Each is a prefix a vendor documents, so a match is a real
@@ -42,13 +109,13 @@ fail=0
 
 if hits=$(grep -rIlE "$SECRET_RE" "$dir" 2>/dev/null); then
   echo "✖ credential-shaped strings:"
-  printf '  %s\n' $hits
+  printf '  %s\n' "${hits//$'\n'/$'\n'  }"
   fail=1
 fi
 
 if hits=$(grep -rIlE "$ASSIGN_RE" "$dir" 2>/dev/null); then
   echo "✖ what looks like an exported credential:"
-  printf '  %s\n' $hits
+  printf '  %s\n' "${hits//$'\n'/$'\n'  }"
   fail=1
 fi
 
@@ -57,7 +124,7 @@ fi
 # does. Checked here for both, so one caller does not depend on the other.
 if hits=$(grep -rIlE '/(Users|home)/[a-z][a-z0-9_-]*/' "$dir" 2>/dev/null); then
   echo "✖ absolute home paths:"
-  printf '  %s\n' $hits
+  printf '  %s\n' "${hits//$'\n'/$'\n'  }"
   echo "  scrubPaths (scripts/skilleval/transcript.go, scripts/authoringlab/agent.go)"
   echo "  should have removed these."
   fail=1

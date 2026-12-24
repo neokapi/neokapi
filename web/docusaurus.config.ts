@@ -153,24 +153,11 @@ const cdnModelsVersion = (() => {
 // every link-integrity setting below, so one policy governs them all.
 const linkIntegrity = (process.env.DOCUSAURUS_CURRENT_LOCALE ?? "en") === "en" ? "throw" : "warn";
 
-// Whether the eval dashboards appear in the navbar.
-//
-// Off keeps every page reachable by URL and out of the top-level menu, which is
-// what a visitor sees first. The dashboards publish measurements taken against
-// real models, and several carry datasets that are older than the code they
-// describe; a menu entry invites a reader to treat all of them as current.
-//
-// A boolean rather than deleting the entry: the grouping below is the thing
-// that was hard to get right, and it stays type-checked while hidden.
-const showEvalDashboards = false;
-
-// The tagline lives in brand.json rather than here, so kapi governs it. This
-// file is TypeScript and kapi has no reader for it; brand.json is content in a
-// format it reads, declared as a collection and checked on every PR. Reading a
-// sibling file at config-eval time is the same thing models.version does below.
-const brand = JSON.parse(fs.readFileSync(path.join(__dirname, "brand.json"), "utf8")) as {
-  tagline: string;
-};
+// The approved sentences live in packaging/product-lines.json, which kapi reads
+// and checks on every PR. It has no reader for this file.
+const productLines = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "../packaging/product-lines.json"), "utf8"),
+) as { neokapi: { line: string } };
 
 // The locales one build covers. Docusaurus builds them one after another, and
 // each costs as much as the first, so a pull request that changes no
@@ -189,7 +176,7 @@ if (!docsLocales.includes("en") || docsLocales.some((locale) => !allLocales.incl
 
 const config: Config = {
   title: "neokapi",
-  tagline: brand.tagline,
+  tagline: productLines.neokapi.line,
   favicon: "img/favicon.png",
 
   url: siteUrl,
@@ -330,7 +317,28 @@ const config: Config = {
           { from: "/reference/kbf/package", to: "/reference/serialization/project-archive" },
           { from: "/reference/formats/klf", to: "/reference/formats/kbf" },
           { from: "/klf-lab", to: "/learn/kbf-anatomy" },
-          { from: "/klf-tests", to: "/kbf-tests" },
+          { from: "/klf-tests", to: "/reference/serialization/content-bundle" },
+          { from: "/kbf-tests", to: "/reference/serialization/content-bundle" },
+          // The eval results are for the people who work on kapi and live in
+          // the repository (docs/internals/eval-index.md). Format maturity is
+          // the measurement a reader of the documentation uses.
+          ...[
+            "/evals",
+            "/evals/engine",
+            "/evals/ai",
+            "/evals/skills",
+            "/authoring-eval",
+            "/authoring-lab",
+            "/batch-eval",
+            "/check-eval",
+            "/content-lab",
+            "/context-eval",
+            "/conversion-eval",
+            "/coordinate",
+            "/pseudobench",
+            "/skill-eval",
+          ].map((from) => ({ from, to: "/format-maturity" })),
+          { from: "/ml-benchmark", to: "/models" },
           {
             from: "/contribute/architecture/025-klf-package",
             to: "/contribute/architecture/multilingual/content-packages",
@@ -1331,8 +1339,7 @@ const config: Config = {
       { name: "twitter:site", content: "@neokapi" },
       {
         name: "description",
-        content:
-          "neokapi is an open-source, format-aware content engine in Go. It parses any format into one unified content model, resolves the context that applies to the content inside it, lets you or your AI agent edit and check it, and writes it back byte-for-byte. The same engine makes that content work in every language.",
+        content: `${productLines.neokapi.line}. It opens a document, shows the terms and rules that apply to it, checks each edit, and writes the edit back in the document's own format. Open source, in Go.`,
       },
     ],
     navbar: {
@@ -1387,11 +1394,6 @@ const config: Config = {
           label: "Reference",
           position: "left",
           items: [
-            // Reader-facing reference only. The individual dashboards (parity,
-            // benchmarks, per-eval results) stay out of this dropdown: one of
-            // them is a slice of telemetry, not something a reader arrives
-            // looking for. What kapi is measured against is its own navbar
-            // item, below.
             { label: "Reference Overview", to: "/reference" },
             { label: "Commands", to: "/commands" },
             { label: "Formats", to: "/formats" },
@@ -1442,57 +1444,6 @@ const config: Config = {
             { label: "Implementation notes", to: "/contribute/implementation/index" },
           ],
         },
-        ...(showEvalDashboards
-          ? [
-              {
-                // What kapi is measured against, at the top level rather than inside
-                // Reference. A reader deciding whether to trust the thing does not
-                // look under a reference dropdown for the evidence, and the pages
-                // most worth finding were the ones hardest to reach. The band pages
-                // are the three kinds of claim: deterministic assertions about the
-                // engine, sampled estimates about AI, and scenario scores for an
-                // agent driving kapi.
-                // `as const` on both: inside a conditional branch there is no
-                // contextual type to narrow against, so these widen to `string`
-                // and stop matching NavbarItem.
-                type: "dropdown" as const,
-                label: "Tests & Evals",
-                position: "left" as const,
-                items: [
-                  // The whole set, grouped by the band each measurement belongs to,
-                  // because the bands are three kinds of claim rather than three
-                  // topics: deterministic assertions about the engine, sampled
-                  // estimates about AI, scenario scores for an agent driving kapi.
-                  //
-                  // The list used to live in the Reference sidebar and on the
-                  // Reference overview page, in two copies that had already drifted
-                  // to twelve entries and six against a real eleven. Both now point
-                  // here, and /evals is the one index: it is generated from
-                  // scripts/evalindex, so a new eval appears in it without anybody
-                  // remembering to add a link.
-                  { label: "Overview", to: "/evals" },
-
-                  { label: "Engine and formats", to: "/evals/engine" },
-                  { label: "· Format maturity", to: "/format-maturity" },
-                  { label: "· Document conversion", to: "/conversion-eval" },
-                  { label: "· Engine throughput", to: "/pseudobench" },
-                  { label: "· Local ML models", to: "/ml-benchmark" },
-                  { label: "· Bundle conformance", to: "/kbf-tests" },
-
-                  { label: "AI and context", to: "/evals/ai" },
-                  { label: "· Content checks", to: "/check-eval" },
-                  { label: "· Context injection", to: "/context-eval" },
-                  { label: "· Voice and authoring", to: "/authoring-eval" },
-                  { label: "· Batching", to: "/batch-eval" },
-                  { label: "· Reuse and governance", to: "/coordinate" },
-
-                  { label: "Agent skills", to: "/evals/skills" },
-                  { label: "· Skill and MCP", to: "/skill-eval" },
-                  { label: "· Authoring lab", to: "/authoring-lab" },
-                ],
-              },
-            ]
-          : []),
         {
           // Neokapi WebAssembly Lab status widget — engine + plugin state for
           // this browser tab, with explicit per-plugin Download (custom type
@@ -1567,8 +1518,8 @@ const config: Config = {
               to: "/formats",
             },
             {
-              label: "Tests & Evals",
-              to: "/evals",
+              label: "Format maturity",
+              to: "/format-maturity",
             },
           ],
         },

@@ -146,7 +146,7 @@ An API token can move content but cannot approve it. A `kapi push` made with an
 API token stores its content and records no approval, of a source or of a translation,
 whatever the token's scope. A person approves with their own sign-in, in the
 web app or by a push from their machine (see
-[Decisions the server accepts](/cli/commands/push#decisions-the-server-accepts)).
+[Which decisions count](/connect/push-and-pull#which-decisions-count)).
 
 A token works only in the workspace it was created in. In any other
 workspace, including one you belong to, requests made with it are answered as
@@ -156,7 +156,7 @@ reach several workspaces from one machine, create a token in each.
 The token value is shown once, at creation, so copy it then. Deleting a token
 revokes access at once for anything using it. From the command line,
 `kapi auth token create`, `list` and `delete` do the same (see
-[`kapi auth`](/cli/commands/auth)).
+[`kapi auth`](/connect/commands#auth)).
 
 ## Governance controls {#governance-controls}
 

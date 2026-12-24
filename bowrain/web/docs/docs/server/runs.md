@@ -12,7 +12,7 @@ still working on it, and if not, why not. Most states resolve on their own.
 This page says which ones wait for you, and what you do about them.
 
 For how a run drafts and checks content, see
-[Keeping content caught up](/the-loop).
+[How content stays up to date](/server/staying-up-to-date).
 
 ## A stream's state {#a-streams-state}
 
@@ -132,8 +132,8 @@ the setting applies.
 
 ## In the terminal {#in-the-terminal}
 
-[`kapi status`](/cli/commands/status) and a connected
-[`kapi up`](/cli/commands/up) print one line for a stream that is held, needs
+[`kapi status`](/connect/commands#status) and a connected
+[`kapi up`](/connect/commands#up) print one line for a stream that is held, needs
 a person or is behind. The reason in brackets is the hold reason:
 `needs_credits`, `quota_exceeded`, `ai_unavailable`, `provider_quota`,
 `needs_ai_key` or `source_not_ready`.
@@ -144,7 +144,7 @@ stream main held (needs_credits) · 120 held · 2 need a person · 14 owed
 
 ## Related {#related}
 
-- [Keeping content caught up](/the-loop): what a run does
+- [How content stays up to date](/server/staying-up-to-date): what a run does
 - [Troubleshooting](/server/troubleshooting): credits, files that need a person, and rechecks
 - [Billing and credits](/server/billing-and-credits): credits and the monthly limit
 - [Pull request previews](/server/pull-request-previews): streams for a pull request

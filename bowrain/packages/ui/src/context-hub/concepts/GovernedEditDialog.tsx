@@ -1,6 +1,7 @@
 // The prompt an edit raises when the server refuses it as governed: banning or
-// promoting a term, un-forbidding one, or a replaced-by relation travels
-// through a reviewed change-set, so the edit opens as an experiment instead.
+// promoting a term, un-forbidding one, a do-not-translate flag or a replaced-by
+// relation. Sending it for review puts the edit into a change-set, which another
+// person decides in Changes.
 import {
   Button,
   Dialog,
@@ -10,44 +11,71 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@neokapi/ui-primitives";
-import { FlaskConical } from "../../components/icons";
+import { GitPullRequest } from "../../components/icons";
+import { ErrorNotice } from "../../errors";
+import { useProposeChange } from "../../hooks/useChangesetsApi";
 import type { GovernedEditError } from "./restConceptSource";
 
 export interface GovernedEditDialogProps {
   /** The refusal to explain, or null when the dialog is closed. */
   error: GovernedEditError | null;
   onClose: () => void;
-  /** Open the Changes section, where the edit goes into a change-set. Absent hides the act. */
-  onOpenExperiments?: () => void;
+  /** The edit was sent for review: open its change-set. */
+  onProposed?: (changesetId: string) => void;
 }
 
-export function GovernedEditDialog({ error, onClose, onOpenExperiments }: GovernedEditDialogProps) {
+export function GovernedEditDialog({ error, onClose, onProposed }: GovernedEditDialogProps) {
+  const propose = useProposeChange();
+  const proposal = error?.proposal;
+
+  const close = () => {
+    propose.reset();
+    onClose();
+  };
+
   return (
-    <Dialog open={error !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={error !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent className="sm:max-w-md" data-slot="concept-governed-dialog">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <FlaskConical className="size-4 text-primary" />
+            <GitPullRequest className="size-4 text-primary" />
             This change needs review
           </DialogTitle>
           <DialogDescription>
-            {error?.detail
-              ? `Changing ${error.detail} is governed: it must travel through a reviewed change-set before it reaches the live graph.`
-              : "This change is governed: it must travel through a reviewed change-set before it reaches the live graph."}
+            It takes effect once a reviewer approves it and it merges.
           </DialogDescription>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          Open it as an experiment in the Changes section: add the governed change there, then
-          submit it for review.
-        </p>
+        {proposal && (
+          <p className="rounded-md border bg-muted/20 px-3 py-2 text-sm" translate="no">
+            {proposal.name}
+          </p>
+        )}
+        {propose.error ? (
+          <ErrorNotice
+            variant="inline"
+            error={propose.error}
+            title="The change was not sent for review"
+          />
+        ) : null}
         <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={onClose}>
+          <Button variant="ghost" size="sm" onClick={close}>
             Not now
           </Button>
-          {onOpenExperiments && (
-            <Button size="sm" onClick={onOpenExperiments}>
-              <FlaskConical />
-              Open Changes
+          {proposal && (
+            <Button
+              size="sm"
+              disabled={propose.isPending}
+              onClick={() =>
+                propose.mutate(proposal, {
+                  onSuccess: (changeset) => {
+                    close();
+                    onProposed?.(changeset.id);
+                  },
+                })
+              }
+            >
+              <GitPullRequest />
+              Send for review
             </Button>
           )}
         </DialogFooter>

@@ -49,5 +49,5 @@ files.
 ## Other clients {#other-clients}
 
 `bowrain/apps/ctrl/src/api.ts` serves the operator console. It is not a
-workspace route in the shared application. For remote tools
-and conversational requests, see [Agent and tool requests](/developer/execution#agents).
+workspace route in the shared application. For remote
+tools, see [Requests from remote tools](/developer/execution#mcp).

@@ -461,8 +461,11 @@ footnote, section roles, and the form-field family. Some block names include the
 text of their ancestors. For those blocks, the `structure` annotation also stores
 `Address`. This is the same structural path, with each such segment replaced by
 that ancestor's own identity, so it is the same in every language
-([Identity](identity.md#identity-across-languages)). A tool reads only the facet
-it needs. A Block with no media facet is plain text anchored by runs.
+([Identity](identity.md#identity-across-languages)). For a block read out of a
+table, it stores `Cell`: the table, the row and the column, counted from the
+start of the table with its empty and covered cells. Only the reader sees those
+cells, so only the reader records the position. A tool reads only the facet it
+needs. A Block with no media facet is plain text anchored by runs.
 
 The role also marks **non-modifiable content kept for context**. A block is not
 always modifiable. A reader may write `Block{Translatable: false}` with a role

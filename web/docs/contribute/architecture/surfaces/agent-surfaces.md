@@ -256,8 +256,8 @@ on the right tasks. `scripts/skilleval` runs a real assistant session
 agent did. `make skill-eval` scores triggering over positive and negative
 prompts. `make skill-eval-completion` runs each positive scenario until the gate
 is green. `make mcp-eval` measures whether an agent picks the right MCP tool.
-The results and the full transcripts are published on the
-[skill eval page](/skill-eval) ([Testing and documentation](../assurance/testing-and-documentation.md)).
+The results are committed beside those of the other evals
+([Testing and documentation](../assurance/testing-and-documentation.md)).
 None of the three runs in CI, because they cost money and need local
 credentials.
 

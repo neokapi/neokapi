@@ -83,7 +83,7 @@ came from (AI, content memory or a person), never who wrote or approved it.
 
 ## When Bowrain publishes {#when-bowrain-publishes}
 
-Bowrain publishes after the project's main stream catches up. When a run
+Bowrain publishes once the project's main stream is up to date. When a run
 finishes and the stream stays quiet for a short while, Bowrain builds a new
 bundle and moves the stream's **latest** pointer to it. A stream that stays
 busy is not published until it goes quiet, so a build never reads a bundle
@@ -126,7 +126,7 @@ fails a build.
 
 A build runs `kapi pull --bundle` in the project's checkout. It reads the
 bundle from the delivery address and writes each translation through the same
-checks and format writers as an ordinary [`kapi pull`](/cli/commands/pull). It
+checks and format writers as an ordinary [`kapi pull`](/connect/push-and-pull#what-a-pull-writes). It
 reads nothing from the server and needs no sign-in.
 
 ```bash
@@ -178,7 +178,7 @@ operator configures; see
 
 ## Related {#related}
 
-- [`kapi pull`](/cli/commands/pull): every source a pull reads, and how it falls back
+- [`kapi pull`](/connect/push-and-pull#what-a-pull-writes): every source a pull reads, and how it falls back
 - [Review](/server/review): ship states, and the approvals a delivery bar can require
-- [Keeping content caught up](/the-loop): the runs that bring a stream up to date
+- [How content stays up to date](/server/staying-up-to-date): the runs that bring a stream up to date
 - [Members and roles](/server/members-and-roles): who holds the manage project permission

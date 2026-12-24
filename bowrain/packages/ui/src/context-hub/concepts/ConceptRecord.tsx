@@ -20,7 +20,7 @@ import {
   When,
   cn,
 } from "@neokapi/ui-primitives";
-import { Check, FlaskConical, MessageSquare, Pencil, Quote, type LucideIcon } from "lucide-react";
+import { Check, GitPullRequest, MessageSquare, Pencil, Quote, type LucideIcon } from "lucide-react";
 import { ErrorNotice } from "../../errors";
 import { useConceptComments, useConceptStory, useObservations } from "../../hooks/useConceptsApi";
 import { useUserDisplayNames, type NameResolver } from "../../hooks/useMembersApi";
@@ -82,7 +82,7 @@ const STORY_ICONS: Record<ConceptStoryKind, LucideIcon> = {
   revision: Pencil,
   observation: Quote,
   comment: MessageSquare,
-  changeset: FlaskConical,
+  changeset: GitPullRequest,
 };
 
 function storyKindLabel(kind: ConceptStoryKind): string {

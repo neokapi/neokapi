@@ -91,8 +91,8 @@ type FileChange struct {
 	// Skipped says why a file was not published, when it was not.
 	Skipped string `json:"skipped,omitempty"`
 	// content is the bytes, held until the run is staged. Unexported, so it
-	// never reaches the dataset: fifty megabytes of .docx in a JSON file the
-	// page imports would be the problem this solves.
+	// never reaches the dataset: fifty megabytes of .docx in a committed JSON
+	// file would be the problem this solves.
 	content []byte
 }
 
@@ -296,7 +296,7 @@ func snapshot(dir string) (map[string][]byte, error) {
 	return out, err
 }
 
-// diffWorkspace compares two snapshots into something a dashboard can render.
+// diffWorkspace compares two snapshots into something a report can show.
 func diffWorkspace(before, after map[string][]byte) []FileChange {
 	var changes []FileChange
 	for path, post := range after {

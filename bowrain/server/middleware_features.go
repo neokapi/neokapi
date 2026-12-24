@@ -17,9 +17,8 @@ import (
 //     admin toggle that turns a feature on or off across every workspace,
 //     layered OVER the plan matrix but UNDER per-workspace grants.
 //  2. Per-workspace feature overrides (billing store): admin-granted or -revoked
-//     per workspace, which win over the instance-wide flags — so the founder can
-//     dogfood a dark feature (e.g. FeatureBravo) on one workspace regardless of
-//     the global default.
+//     per workspace, which win over the instance-wide flags, so one workspace can
+//     have a feature its plan and the global default leave out.
 //
 // The resulting map is what makes both layers take effect: PlanGuard reads the
 // overrides key, and HasFeature treats a present key as authoritative over the

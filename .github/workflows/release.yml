@@ -826,7 +826,7 @@ jobs:
           tags: ${{ steps.tags.outputs.base }}
           labels: |
             org.opencontainers.image.title=kapi
-            org.opencontainers.image.description=kapi CLI with the kapi-bowrain plugin preinstalled: a format-aware content engine with server sync for CI and nothing else to install
+            org.opencontainers.image.description=neokapi on your machine: the kapi command line with the Bowrain plugin installed, for CI
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.setup.outputs.version }}
             org.opencontainers.image.licenses=Apache-2.0 AND AGPL-3.0
@@ -1492,7 +1492,7 @@ jobs:
 
             url "https://github.com/neokapi/neokapi/releases/download/v#{version}/kapi-#{version}-macOS-arm64.dmg"
             name "Kapi"
-            desc "Desktop workbench for a project's content context"
+            desc "Desktop app for kapi: neokapi on your machine"
             homepage "https://github.com/neokapi/neokapi"
 
           ${CONFLICTS}  depends_on formula: "neokapi/tap/${DEP}"

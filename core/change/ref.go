@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -34,16 +35,56 @@ func (r Ref) EditionText() string {
 	return keyText(r.Edition)
 }
 
-// String renders the reference for messages: doc#block@edition.
+// String is the reference in its text form, doc#block@edition, which a command
+// prints and ParseRef reads back. The signs that separate the parts are
+// percent-encoded inside a document name or a block key.
 func (r Ref) String() string {
-	s := r.Doc
+	s := refEscaper.Replace(r.Doc)
 	if r.Block != "" {
-		s += "#" + r.Block
+		s += "#" + refEscaper.Replace(r.Block)
 	}
 	if e := r.EditionText(); e != "" {
 		s += "@" + e
 	}
 	return s
+}
+
+// refEscaper encodes the signs that separate the parts of a text reference,
+// and refUnescaper reads them back.
+var (
+	refEscaper   = strings.NewReplacer("%", "%25", "#", "%23", "@", "%40")
+	refUnescaper = strings.NewReplacer("%25", "%", "%23", "#", "%40", "@")
+)
+
+// ParseRef reads the text form String writes: doc, doc#block, doc@edition or
+// doc#block@edition. An @ in a document name written by hand is part of the
+// name when a block follows it, or when what follows it is no edition.
+func ParseRef(s string) (Ref, error) {
+	if s == "" {
+		return Ref{}, errorf(CodeInvalid, "a reference names a document: doc#block@edition")
+	}
+	doc, block, hasBlock := strings.Cut(s, "#")
+	if !hasBlock {
+		if name, edition, ok := strings.CutLast(doc, "@"); ok && !strings.Contains(edition, "/") {
+			if k, err := model.ParseEditionKey(edition); err == nil && edition != "" {
+				return Ref{Doc: refUnescaper.Replace(name), Edition: k}, nil
+			}
+		}
+		return Ref{Doc: refUnescaper.Replace(doc)}, nil
+	}
+	r := Ref{Doc: refUnescaper.Replace(doc)}
+	if key, edition, ok := strings.CutLast(block, "@"); ok {
+		k, err := model.ParseEditionKey(edition)
+		if err != nil || edition == "" {
+			return Ref{}, errorf(CodeInvalid, "%q names no edition after its @; write an @ inside a block key as %%40", s)
+		}
+		block, r.Edition = key, k
+	}
+	if doc == "" || block == "" {
+		return Ref{}, errorf(CodeInvalid, "%q is no reference: write doc#block@edition", s)
+	}
+	r.Block = refUnescaper.Replace(block)
+	return r, nil
 }
 
 // MarshalJSON writes {"doc", "block", "edition"}, leaving out an empty block

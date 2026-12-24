@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestCommittedReportIsCurrent is the guard that keeps the dashboard honest.
+// TestCommittedReportIsCurrent is the guard that keeps the report honest.
 //
 // Every number on /coordinate is computed by calling the real resolver, corpus
 // and prompt builder. That only means anything while the committed file is what
@@ -30,14 +30,14 @@ import (
 // edit to the file is still caught.
 func TestCommittedReportIsCurrent(t *testing.T) {
 	committed, err := os.ReadFile(filepath.Join("..", "..", DefaultOut))
-	require.NoError(t, err, "the dashboard data is missing — run: go run ./scripts/coordinatereport")
+	require.NoError(t, err, "the committed report is missing — run: go run ./scripts/coordinatereport")
 
 	var stamp struct {
 		Generated string `json:"generated"`
 		Commit    string `json:"commit"`
 	}
 	require.NoError(t, json.Unmarshal(committed, &stamp),
-		"the committed dashboard data is not valid JSON")
+		"the committed report is not valid JSON")
 
 	report, err := Build(t.Context())
 	require.NoError(t, err)
@@ -48,7 +48,7 @@ func TestCommittedReportIsCurrent(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, string(committed), string(fresh),
-		"the committed dashboard data is stale — regenerate with: go run ./scripts/coordinatereport")
+		"the committed report is stale — regenerate with: go run ./scripts/coordinatereport")
 }
 
 // TestCommittedReportSurvivesANewCommit is the regression on the gate itself.

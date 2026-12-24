@@ -378,7 +378,7 @@ subcommands, so `kapi kgrep` and `kgrep` behave the same way ([Toolbox utilities
 - [The plugin system](../engine/plugin-system.md): runtime plugin discovery and `kapi plugin`
 - [Model providers](../engine/model-providers.md): the credentials in the store
 - [The project model](../context/project-model.md): the `kapi.yaml` recipe that project mode loads
-- [Kapi Desktop](kapi-desktop.md): the visual companion that shares this credential store
+- [Kapi Desktop](kapi-desktop.md): the desktop app, which shares this credential store
 - [Agent surfaces](agent-surfaces.md): MCP, skills, and the hooks
 - [Toolbox utilities](toolbox.md): the multi-call names on this binary
 - [The review model](context-centric-review.md): what `kapi status --review` renders

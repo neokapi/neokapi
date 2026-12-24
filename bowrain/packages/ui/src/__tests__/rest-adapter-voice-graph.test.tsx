@@ -347,18 +347,10 @@ describe("RestApiAdapter — brand knowledge graph routes", () => {
     expect(lastRequest().url).toBe(`${BASE}/api/v1/acme/changesets/cs1/blast-radius`);
   });
 
-  it("addPilot POSTs project_id + stream", async () => {
-    await adapter.addPilot("acme", "cs1", { project_id: "p1", stream: "review" });
-    const { url, method, body } = lastRequest();
-    expect(method).toBe("POST");
-    expect(url).toBe(`${BASE}/api/v1/acme/changesets/cs1/pilots`);
-    expect(body).toEqual({ project_id: "p1", stream: "review" });
-  });
-
-  it("removePilot DELETEs /pilots/:project/:stream with encoding", async () => {
-    await adapter.removePilot("acme", "cs1", "p1", "feature/x");
-    const { url, method } = lastRequest();
-    expect(method).toBe("DELETE");
-    expect(url).toBe(`${BASE}/api/v1/acme/changesets/cs1/pilots/p1/feature%2Fx`);
+  it("trialFindings GETs the findings of one stream with encoding", async () => {
+    await adapter.trialFindings("acme", "cs1", "p1", "feature/x");
+    expect(lastRequest().url).toBe(
+      `${BASE}/api/v1/acme/changesets/cs1/pilots/p1/feature%2Fx/findings`,
+    );
   });
 });

@@ -220,13 +220,12 @@ jobs:
           # match nothing, skip the job, and merge the edit unrun.
           check_paths harness '^harness/' '^\.github/workflows/ci\.yml$'
 
-          # The /evals index copies each eval dataset's date and headline, so a
+          # The eval index copies each eval dataset's date and headline, so a
           # pull request that republishes only a dataset leaves the committed
-          # index stale. The datasets sit under web/static/data/ and beside their
-          # pages as web/src/pages/<page>/_<name>.json, where the framework filter
-          # does not look, and the index tests also resolve the make targets the
-          # cards name.
-          check_paths eval_index '^web/static/data/' '^web/src/pages/[^/]+/_[^/]+\.json$' '^scripts/evalindex/' '^Makefile$' '^\.github/workflows/ci\.yml$'
+          # index stale. The datasets sit in bench/results/ and, for format
+          # maturity, web/static/data/, where the framework filter does not look,
+          # and the index tests also resolve the make targets the cards name.
+          check_paths eval_index '^web/static/data/' '^bench/results/' '^docs/internals/eval-index\.md$' '^scripts/evalindex/' '^Makefile$' '^\.github/workflows/ci\.yml$'
 
           # The store suites under GOOS=js run every store package over the
           # browser's SQLite driver, whose Go half is core/storage and whose
@@ -1118,7 +1117,7 @@ jobs:
         run: go test -tags "fts5,integration" ./migrations/ -v
         working-directory: bowrain
 
-  # ── The /evals index matches its datasets ─────────────────────────────────
+  # ── The eval index matches its datasets ───────────────────────────────────
   # TestCommittedIndexIsCurrent also runs in Test (framework), which a pull
   # request that changes only an eval dataset never reaches. This job runs the
   # index tests for exactly those changes.

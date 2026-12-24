@@ -132,7 +132,7 @@ func (s *Server) connectorBinding(ctx context.Context, workspaceID, connectorID 
 }
 
 // principalOn resolves the caller on another project of the workspace, with
-// the token's scopes and the session's grant applied again. A project outside
+// the token's scopes applied again. A project outside
 // the workspace is principal.ErrNoMember.
 func (s *Server) principalOn(ctx context.Context, own principal.Principal, workspaceID, projectID string) (principal.Principal, error) {
 	if s.ContentStore == nil {
@@ -148,19 +148,6 @@ func (s *Server) principalOn(ctx context.Context, own principal.Principal, works
 	p, err := s.resolveCaller(ctx, caller{userID: own.UserID, tokenID: own.TokenID}, workspaceID, projectID)
 	if err != nil {
 		return principal.Principal{}, err
-	}
-	if own.Session != "" {
-		if s.SessionStore == nil {
-			return principal.Principal{}, principal.ErrNoMember
-		}
-		grant, err := GetSessionGrant(ctx, s.SessionStore, own.Session)
-		if err != nil {
-			return principal.Principal{}, fmt.Errorf("read the session's grant: %w", err)
-		}
-		if grant == nil {
-			return principal.Principal{}, principal.ErrNoMember
-		}
-		p = narrowBySession(p, own.Session, grant, projectID)
 	}
 	return p, nil
 }

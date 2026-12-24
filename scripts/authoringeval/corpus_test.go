@@ -124,7 +124,7 @@ func valueOf(profile, field string) string {
 //
 // The measurements call models and cannot be reproduced in a test, but the
 // corpus is a pure function of this package. So the guard is over the corpus
-// half: edit a document or a plant without rerunning, and the dashboard shows
+// half: edit a document or a plant without rerunning, and the dataset shows
 // prose the numbers were not computed from.
 func TestTheCommittedCorpusIsCurrent(t *testing.T) {
 	root, err := repoRoot()

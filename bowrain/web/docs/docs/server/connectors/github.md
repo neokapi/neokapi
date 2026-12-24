@@ -7,15 +7,15 @@ keywords: [github, gitlab, forge, connector, pull request, merge request, webhoo
 
 # GitHub / GitLab connector
 
-The `forge` connector keeps a repository's content caught up without anyone
+The `forge` connector keeps a repository's content up to date without anyone
 running a command. It monitors a repository branch. When content changes, it
 catches the repository up on the server and delivers the results as **one open
 pull/merge request**, which every later delivery updates in place. The tracked
 branch changes only when you merge.
 
 The repository needs no pipeline, nobody installs a CLI, and there is no
-scheduled job. To run the same work from a developer's machine, use the
-[kapi connector](/server/connectors/kapi). Both can run side by side against
+scheduled job. To run the same work from a developer's machine,
+[connect the checkout with kapi](/connect). Both can run side by side against
 one project.
 
 :::note
@@ -97,7 +97,7 @@ installation. A connector in app mode sets `auth` to `app`:
 
 A self-hosted server registers its own app once. The events, permissions and
 server settings it needs are listed under
-[Self-hosting: register the app](/cli/ci/github-app#self-hosting-register-the-app).
+[Self-hosting: register the app](/connect/github-app#self-hosting-register-the-app).
 
 The only per-repository step is to install the app on the repository. GitHub
 then returns you to Bowrain's setup page. An installation joins your workspace
@@ -114,7 +114,7 @@ workspace connectors API covers automation.
 Static tokens keep working alongside app mode. GitLab always uses a project
 access token.
 
-See [The Bowrain GitHub App](/cli/ci/github-app) for the end-to-end walkthrough.
+See [The GitHub App](/connect/github-app) for the steps in the browser.
 
 ## Delivering files your CI produced {#delivering-files-your-ci-produced}
 
@@ -171,5 +171,5 @@ answered `408`.
 ## Related {#related}
 
 - [Connectors](/server/connectors): the full connector row
-- [kapi connector](/server/connectors/kapi): the same repository, driven by a developer
-- [Keeping content caught up](/the-loop): what a delivery contains
+- [Connect a repository](/connect): the same repository, from a checkout or a pipeline
+- [How content stays up to date](/server/staying-up-to-date): what a delivery contains

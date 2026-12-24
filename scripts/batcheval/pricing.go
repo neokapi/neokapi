@@ -63,7 +63,7 @@ type Price struct {
 	Route         string  `json:"route"`
 	// Metered is false for a subscription route — the rates are still the right
 	// ones to reason with (they are what the same model costs on the API) but the
-	// run was not billed per token, and the dashboard must say so rather than
+	// run was not billed per token, and a report must say so rather than
 	// present a fabricated invoice.
 	Metered bool   `json:"metered"`
 	Source  string `json:"source"`
@@ -98,8 +98,8 @@ func loadPrices() priceTable {
 // priceFor resolves a provider/model pair to its rates, longest matching prefix
 // first, so `gemini-3.1-pro-preview` picks up the `gemini-3.1-pro` entry.
 //
-// An unpriced model is not guessed at. It reports no price, and the dashboard
-// shows a blank — a number someone might budget against must not be invented.
+// An unpriced model is not guessed at. It reports no price and the
+// cost stays blank: a number someone might budget against must not be invented.
 func priceFor(provider, model string) (Price, bool) {
 	key := provider + ":" + model
 	var best Price

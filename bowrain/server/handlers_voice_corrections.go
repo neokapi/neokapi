@@ -170,8 +170,7 @@ func (s *Server) HandlePromoteSuggestedRule(c *echo.Context) error {
 			DecidedBy:       userID,
 			DecidedAt:       time.Now().UTC(),
 		})
-		actor, _ := requestSession(c)
-		s.publishVoiceRuleEvent(c, EventVoiceRulePromoted, actor, platev.ContextOpKeep, wsID, userID, profileID, req.Term, req.Replacement)
+		s.publishVoiceRuleEvent(c, EventVoiceRulePromoted, platev.ContextOpKeep, wsID, userID, profileID, req.Term, req.Replacement)
 	}
 	// Announce the concept the promotion created or joined.
 	s.publishKnowledgeEvents(c, kgEvents)
@@ -219,8 +218,7 @@ func (s *Server) HandleDemoteSuggestedRule(c *echo.Context) error {
 	}
 
 	if changed {
-		actor, _ := requestSession(c)
-		change := voiceRuleChange(c, actor, platev.ContextOpRetire, req.Term)
+		change := voiceRuleChange(c, platev.ContextOpRetire, req.Term)
 		change.Extra = map[string]string{"term": req.Term, "profile_id": profileID}
 		s.emitAudit(c, auditEvent{
 			Type:         EventVoiceRuleDemoted,

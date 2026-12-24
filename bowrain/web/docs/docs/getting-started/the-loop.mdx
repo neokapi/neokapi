@@ -1,220 +1,126 @@
 ---
-sidebar_position: 3
-title: Keeping content caught up
+sidebar_position: 2
+title: The loop
 slug: /the-loop
-description: How a Bowrain project stays current. A connector sync, a push or a developer's command starts a server run that drafts and checks content. Items that need a person go to review, and the ship gate controls release. The formal name for the model is the update loop.
-keywords: [update loop, up to date, catch up, bowrain, server run, run on push, ship gate, review, runs, waiting for review, connectors]
+description: Follow one sentence through Bowrain. An agent writes a page, a person gets one question, decides and sees the effect, the languages follow, and the next draft starts from the decision.
+keywords: [the loop, bowrain, suggestion, decision, rule, agent, review, translation, phone, pull request]
 ---
 
-import { PhaseFlow, LanesDiagram, GatedLoopDiagram, ThemedVideo, KapiLink } from "@neokapi/docs-shared";
+import { CycleDiagram } from "@neokapi/docs-shared";
 
-# Keeping content caught up
+# The loop
 
-When source content changes, translations and previous check results may need
-updating. A Bowrain **run** reuses eligible content memory, drafts the remaining
-text and checks the results. Work that needs a reviewer is marked **waiting for
-review** and added to the team's review queue.
+Fernwell is a made-up company. An agent writes a page for its help site,
+`docs/billing.md`, and the first sentence reads:
 
-Runs execute on the server using the configured AI credentials and the
-workspace's shared terms, content memory and voice profiles. Content imported
-through a [connector](/server/connectors) uses the same processing flow.
+> **Login** to see your invoices, then download them.
 
-The steps below happen on the server. The model behind them, with its
-lifecycle ladders, coverage gates and ship states, is documented on the kapi
-site as <KapiLink to="/kapi/convergence">the kapi loop</KapiLink>.
+Two other files already say "Sign in". This page follows that sentence from the
+first draft to the next one. Each step says what happens, where you see it, and
+what you do.
 
-## Produce, promote, release {#produce-promote-release}
-
-Each of the three steps happens in its own place:
-
-<PhaseFlow
-  nodes={[
-    {
-      label: "produce",
-      sub: "connector sync · on push · a developer's command: a run on the server",
-      role: "translate",
-      loop: ["each pass re-derives", "coverage and repeats"],
-    },
-    {
-      label: "promote",
-      sub: "Review in the web or desktop app",
-      role: "annotate",
-      edge: "translations waiting for review land here",
-    },
-    {
-      label: "release",
-      sub: "the ship gate, in CI",
-      role: "qa",
-      edge: "gate met",
-    },
+<CycleDiagram
+  steps={[
+    { label: "Draft" },
+    { label: "Question" },
+    { label: "Decision" },
+    { label: "Languages" },
+    { label: "Next draft" },
   ]}
-  caption="A server run produces content. A person reviews the items that need a decision in the app. The ship gate controls release."
+  caption="One sentence, five steps. The next draft starts from the decision the last one led to."
 />
 
-- **Produce: a run.** A server-side flow over connector content, a push under
-  the `server.converge` policy, or a developer's `kapi up` takes each block as
-  far up its lifecycle as a flow can without a person.
-- **Promote: review.** Items that a run sets aside appear in the project's
-  [review session](/server/review). There a person, or several people sharing
-  the decisions, approves each translation that needs a person's decision.
-- **Release: the ship gate.** [`kapi check --ship`](/cli/use-cases/brand-terminology-ci)
-  reports whether a scope is shippable. You add it to a pipeline as the
-  enforcement point for a release. An ordinary build passes when target
-  languages are behind.
+## 1. An agent writes a page {#an-agent-writes-a-page}
 
-:::note[The formal name]
-The model behind this (derived state, lifecycle ladders, coverage gates) is
-called **the update loop**. A run on the server is the same loop, run by the
-server. On the kapi site the same model is named *the kapi loop*.
-:::
+The agent writes "Login". Then it finds "Sign in" in `help/start.md` and
+`app/en.json`. It leaves the choice to a person: it records a note with both
+words and the file it saw them in, and finishes the page.
 
-## Source first {#source-first}
+In Bowrain the note is a **suggestion**. Checks report a suggestion, and nothing
+fails on it until a person decides.
 
-A run **settles the source first**. It checks source content and translates it
-only once its status meets the configured `translate_after` level. A source problem
-fixed before translation is fixed once, instead of once in each target language.
-You can set the gate to require a person's approval.
+| Where | What you see | What you do |
+| --- | --- | --- |
+| Agent | It reads the project's rules before it writes, and records the note itself. | [Connect the agent](/connect/mcp) once. The note reaches Bowrain with the next `kapi push` or `kapi up`. |
+| Pull request | On a [connected GitHub repository](/server/pull-request-previews), the **Bowrain** check counts the text the pull request adds, changes and removes. | Nothing. The check never fails. |
+| Web | The project's [Overview](/server/project-overview) lists the note under **Suggestions**, with a quote from the page. | Select **Decide** to open the question. |
 
-<GatedLoopDiagram
-  nodes={[
-    {
-      kind: "phase",
-      role: "source",
-      label: "settle source",
-      steps: ["source checks", "protect DNT", "rule-based checks"],
-    },
-    {
-      kind: "gate",
-      label: "source hold",
-      sub: "translate_after",
-      hold: "hold: source review",
-    },
-    {
-      kind: "phase",
-      role: "translate",
-      label: "translate settled source",
-      steps: ["recycle (memory-first)", "AI remainder", "target checks"],
-    },
-    {
-      kind: "gate",
-      label: "target ship-gate",
-      sub: "ship_gate",
-      hold: "wait: review queue",
-    },
-    { kind: "done", label: "up to date" },
-  ]}
-  caption="A server run checks the source first. It translates a block only when its source status meets translate_after. Work that needs review is added to the review queue."
-/>
+## 2. Ada gets one question {#ada-gets-one-question}
 
-- **Settle the source.** A server run's first pass covers the source locale
-  only. It runs the source checks and the rule-based checks, and marks
-  do-not-translate terms as **protected** so translation leaves them unchanged.
-  It then moves each block's source status up the authoring ladder
-  (*written → approved*).
-- **Hold the source.** The project's `defaults.translate_after` (default
-  `written`) is the source-side counterpart of
-  the ship gate. Source below that level is **held**: the run stops with the reason
-  `source_not_ready`, opens a **source-review task** in the team's queue (see
-  [Review](/server/review)), and reports how many blocks are blocked on source.
-  Set `translate_after: none` to translate without holding the source.
-- **Translate source that meets the gate.** The run processes settled source
-  per locale, memory first. It reuses matches from the shared content memory,
-  translates the remainder with AI, and checks the result. Protected terms stay
-  unchanged.
-- **Hold at the target ship-gate.** A locale that clears its `ship_gate` is
-  shippable. Items that need a person's decision are marked **waiting for
-  review**.
+Ada decides about words at Fernwell. She gets one question: which form should
+the project use? It arrives with both words, the number of places that use each,
+and where the agent found them.
 
-Editing a source block re-opens the hold for the changed segments, and the next
-run checks and regenerates them. The kapi site documents the ladders and gate
-thresholds under <KapiLink to="/kapi/convergence#source-first">Source first</KapiLink>.
+| Where | What you see | What you do |
+| --- | --- | --- |
+| Web | **Rules** shows the question, the forms with their counts, and the quote with its file. | Select the file name to read the page. **Assigned to** gives the question to a colleague. |
+| Phone | **Review** opens on **Context changes**. The card shows **What changes**, **Where it applies** and **Impact**. | Decide on the card. To read the whole page first, open the question on the web. |
 
-## Who starts a run {#who-starts-a-run}
+Everyone who can open the project can read the question. Answering it needs the
+[permission to manage terms](/server/members-and-roles#project-role-templates).
 
-A connector, push policy or explicit command can start a server run:
+## 3. Ada decides, and sees the effect {#ada-decides}
 
-<LanesDiagram
-  lanes={[
-    {
-      title: "A connector",
-      sub: "CMS · design · repository",
-      role: "io",
-      steps: ["fetch or webhook", "run server-side", "publish / deliver a PR"],
-    },
-    {
-      title: "A push policy",
-      sub: "server.converge: on-push",
-      role: "qa",
-      steps: ["a push is received", "the server runs", "results are ready to pull"],
-    },
-    {
-      title: "A developer",
-      sub: "kapi up",
-      role: "translate",
-      steps: ["push the drift", "server runs", "progress streams back"],
-    },
-  ]}
-  caption="The same server-side run, started by a connector, a push policy, or a developer's command."
-/>
+Before she answers, the question says what keeping "Sign in" does: how many
+blocks of text then need a correction, and where the rule applies. Ada keeps it.
+It applies to the whole project: the docs, the app and the emails.
 
-- **From a connector, with no checkout.** For content connected server-side,
-  such as a content platform or a design tool, a
-  [server-side flow](/server/flows) or automation rule runs over the content
-  in its source system and publishes the results back to it. A
-  [repository connector](/server/connectors/github) turns a push webhook into a
-  run and delivers the results as a pull request. The repository needs no
-  pipeline.
-- **From a push policy.** With `server.converge: on-push` in the recipe's
-  `server:` block, every push starts a server-side run, and the project stays
-  current without anyone running a command. You set the policy per project, in
-  the same way a repository sets CI to run on `git push`. See
-  [Automation](/server/automation).
-- **From a developer's terminal or CI.** [`kapi up`](/cli/commands/up) on a
-  connected project prints where the run happens first (*server*), pushes the
-  drift, streams the run's progress live into the same terminal view, and pulls
-  the results down. `kapi up --local` overrides that choice for one run: the work
-  runs on that machine with its keys, and kapi pushes the results so the server
-  stays current. `kapi up --server` requires the server and fails if it is
-  unavailable, for CI that must never spend local keys.
-  See the [kapi connector](/server/connectors/kapi) and
-  [the loop in CI](/cli/ci/overview).
+The suggestion is now a **rule**. Bowrain keeps it with Ada's name, the day and
+where it applies. Three sentences at Fernwell still say "Login":
 
-## Seeing it {#seeing-it}
+- `docs/billing.md`: "Login to see your invoices, then download them."
+- `docs/invites.md`: "Login with the address your invitation came to."
+- `emails/welcome.md`: "Login to finish setting up your team."
 
-Every surface reads the same derived state:
+| Where | What you see | What you do |
+| --- | --- | --- |
+| Web | **Rules** states the effect above the buttons, and lists the rule under **Kept by** afterwards. Open a file to see each sentence that breaks the rule marked in place. | Choose **Keep**, **Not a rule** or **Later**. |
+| Phone | **Impact** gives the number of blocks the rule reaches, and how many approvals go back for review. | Tap **Keep** or **Drop**, or **Edit** to keep your own wording. |
+| Agent | `kapi pull` brings the rule to the repository, in the rules file the agent reads. `kapi check` names each file and sentence that breaks it. | Ask the agent to correct them. |
+| Pull request | A [pipeline that runs the check](/connect/ci#check-the-words-your-team-decided-on) fails on a page that still says "Login". | Correct the page, then merge. |
 
-- **In the web and desktop app**, a project's **Runs** view lists the
-  server-side runs (*Running*, *Up to date*, *Waiting for review*) with the trigger
-  (*Manual*, *kapi up*, *On push*), the pass count, and a per-language summary
-  such as "3 shippable · 1 waiting for review". A **Run now** button starts a run from the
-  app, and an in-flight run can be canceled.
-- **In the terminal**, [`kapi status`](/cli/commands/status) shows the
-  per-language coverage grid, the server standing, where runs happen, and the
-  `server.converge` policy.
-- **In the review session**, translations waiting for review are the worklist.
-  A run reports them as awaiting a person and exits zero.
+Correct a page where it is stored. For a page in a repository, that is the file
+itself.
 
-A run started from the app and a run started from a terminal emit the same event
-stream. The Runs view, CLI and `--json` output report progress from those events.
+## 4. The languages follow {#the-languages-follow}
 
-## See it run {#see-it-run}
+The page now says "Sign in to see your invoices, then download them." Bowrain
+translates the changed sentences again and leaves the rest of the page as it
+was, approvals included. Each draft follows the rules for its language and is
+checked before anyone reads it.
 
-The video shows the developer route: connect a repository, push, and bring it
-up to date on the server.
+The Norwegian reviewer gets one sentence, on the page it belongs to:
 
-<ThemedVideo
-  sources={{
-    light: "/video/bowrain-cli/bowrain-cli-getting-started-light.webm",
-    dark: "/video/bowrain-cli/bowrain-cli-getting-started-dark.webm",
-  }}
-  outdated="wording"
-/>
+> Logg på for å se fakturaene dine, og last dem ned.
+
+| Where | What you see | What you do |
+| --- | --- | --- |
+| Web | [Review](/server/review) shows the sentence on its page, beside the source. | **Approve** it, correct it, or **Reject** it for a new draft. |
+| Phone | **Review**, then **Content**, lists the languages you review with the sentences waiting in each. | The same decisions, [one at a time or on the page](/server/review-on-your-phone). |
+| Pull request | For a [connected repository](/server/connectors/github), Bowrain keeps one pull request open with the translations and updates it. | Merge it when you are ready. |
+
+[How content stays up to date](/server/staying-up-to-date) describes the runs
+that do this work.
+
+## 5. The next draft starts there {#the-next-draft-starts-there}
+
+A week later an agent writes `docs/plans.md`. The rule is in the file it reads
+before it writes, so the page starts right:
+
+> Sign in to change your plan or add a member.
+
+| Where | What you see | What you do |
+| --- | --- | --- |
+| Agent | The rules file says to write "Sign in" and avoid "Login". If the old word slips in, the check fails and names the sentence. | Nothing. The agent corrects its draft before you see it. |
+| Web | **Rules** still shows who decided, when and where the rule applies. | Open it when someone asks why. |
+
+Corrections start the loop too. When reviewers keep making the same correction,
+it becomes a suggestion, and the next question starts from there. See
+[Voice and corrections](/server/context-voice).
 
 ## What's next {#whats-next}
 
-- [Connectors](/server/connectors): every route into a workspace
-- [Quick start](/quickstart): get content in, from your systems or from a codebase
-- [Review](/server/review): where work waiting for review gets promoted
-- [Run states](/server/runs): what each state on the Runs page means, and held work
-- [The loop in CI](/cli/ci/overview): pipelines and the ship gate
-- <KapiLink to="/kapi/convergence">The full model on the kapi site</KapiLink>: ladders, gates, ship states
+- [Quick start](/quickstart): bring in your first content
+- [Review](/server/review): read and decide on translations
+- [Context](/server/context): the rules, terms and voice your team shares
+- [How content stays up to date](/server/staying-up-to-date): what a run does, and who starts it

@@ -3,7 +3,7 @@
 // (issue #817). Apache-2.0; safe for both the Apache `packages/*` zone and the
 // AGPL `bowrain/*` zone to import.
 //
-// Five layers:
+// Six layers:
 //   - ./contract.gen — IO-contract atoms generated from Go (core/schema,
 //     core/format/schema, core/model). DO NOT EDIT; regenerate with
 //     `make generate-contract-types`.
@@ -17,6 +17,8 @@
 //     (kapi.change/v1) from the schema core/change generates, and the result
 //     (kapi.change-result/v1), read page and format description reflected from
 //     core/change. DO NOT EDIT; regenerate with `make generate-contract-types`.
+//   - ./passage.gen: a place in its document (kapi.passage/v1), reflected from
+//     core/passage. DO NOT EDIT; regenerate with `make generate-contract-types`.
 //   - ./manual — the superset envelope types (ComponentSchema, PropertySchema,
 //     ConditionExpr, ToolDoc, ToolDocParam) the UI extends beyond Go.
 
@@ -24,4 +26,5 @@ export * from "./contract.gen.ts";
 export * from "./content.gen.ts";
 export * from "./review.gen.ts";
 export * from "./change.gen.ts";
+export * from "./passage.gen.ts";
 export * from "./manual.ts";

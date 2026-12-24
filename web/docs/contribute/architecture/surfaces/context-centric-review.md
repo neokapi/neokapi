@@ -579,6 +579,7 @@ smallest screen has the same facts as the client with the largest.
 - [Context retrieval](../context/retrieval.md): the two primitives that Review uses
 - [The kapi CLI](kapi-cli.md): `kapi status --review` and `kapi apply`
 - [Kapi Desktop](kapi-desktop.md): the queue, the document view and the digest
+- [Passages](passages.md): the request that returns a block in its container, with the marks on it
 - [Context operations](../context/context-operations.md): the operations the digest reads and the actions it offers
 - [Agent surfaces](agent-surfaces.md): the MCP review tools
 - [The visual editor data model](visual-editor.md): the kit the document view is built on

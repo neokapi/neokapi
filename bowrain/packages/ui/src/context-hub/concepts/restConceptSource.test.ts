@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { resolveCapabilities } from "@neokapi/concept-ui";
 import type { ApiAdapter } from "../../api/adapter";
+import { apiErrorFromResponse, governedRefusalError } from "../../errors/ApiError";
 import type { ConceptInfo, TermSearchResult } from "../../types/api";
 import type {
   Comment as GraphComment,
@@ -283,13 +284,7 @@ describe("createRestConceptSource", () => {
   it("turns a governed addRelation 409 into a GovernedEditError and notifies", async () => {
     const onGovernedEdit = vi.fn();
     const adapter = fakeAdapter({
-      addConceptRelation: vi.fn(async () =>
-        Promise.reject(
-          new Error(
-            '409: {"error":"governed change requires a change-set","detail":"a REPLACED_BY relation","hint":"open a change-set"}',
-          ),
-        ),
-      ),
+      addConceptRelation: vi.fn().mockRejectedValue(governedRefusalError("a REPLACED_BY relation")),
     });
     const source = createRestConceptSource(adapter, WS, { onGovernedEdit });
 
@@ -322,16 +317,14 @@ describe("createRestConceptSource", () => {
     });
   });
 
-  it("turns a governed setTermStatus 409 (desktop proxy form) into a GovernedEditError", async () => {
+  it("carries a refused status change as the op to propose", async () => {
     const onGovernedEdit = vi.fn();
     const adapter = fakeAdapter({
-      updateConcept: vi.fn(async () =>
-        Promise.reject(
-          new Error(
-            'PUT /api/v1/acme/concepts/c1: server returned 409: {"detail":"a term status transition to/from forbidden or preferred","error":"governed change requires a change-set","hint":"open a change-set"}',
-          ),
+      updateConcept: vi
+        .fn()
+        .mockRejectedValue(
+          governedRefusalError("a term status transition to/from forbidden or preferred"),
         ),
-      ),
     });
     const source = createRestConceptSource(adapter, WS, { onGovernedEdit });
 
@@ -339,14 +332,25 @@ describe("createRestConceptSource", () => {
       source.setTermStatus!("c1", { locale: "en-US", text: "Skyline" }, "forbidden"),
     ).rejects.toBeInstanceOf(GovernedEditError);
     expect(onGovernedEdit).toHaveBeenCalledTimes(1);
-    expect((onGovernedEdit.mock.calls[0][0] as GovernedEditError).detail).toMatch(/forbidden/);
+    const refused = onGovernedEdit.mock.calls[0][0] as GovernedEditError;
+    expect(refused.detail).toMatch(/forbidden/);
+    expect(refused.proposal?.op).toEqual({
+      op: "term.status",
+      payload: {
+        concept_id: "c1",
+        locale: "en-US",
+        text: "Skyline",
+        from: "preferred",
+        to: "forbidden",
+      },
+    });
   });
 
   it("re-throws non-governed errors unchanged", async () => {
     const onGovernedEdit = vi.fn();
     const adapter = fakeAdapter({
       addConceptRelation: vi.fn(async () =>
-        Promise.reject(new Error('409: {"error":"stale draft conflict"}')),
+        Promise.reject(apiErrorFromResponse(409, '{"error":"stale draft conflict"}')),
       ),
     });
     const source = createRestConceptSource(adapter, WS, { onGovernedEdit });
@@ -362,20 +366,16 @@ describe("createRestConceptSource", () => {
 });
 
 describe("asGovernedEditError", () => {
-  it("recognises the governed-conflict body", () => {
-    const err = asGovernedEditError(
-      new Error(
-        '409: {"error":"governed change requires a change-set","detail":"deleting a concept"}',
-      ),
-      "c5",
-    );
+  it("recognises the server's refusal", () => {
+    const err = asGovernedEditError(governedRefusalError("deleting a concept"), "c5");
     expect(err).toBeInstanceOf(GovernedEditError);
     expect(err?.conceptId).toBe("c5");
     expect(err?.detail).toBe("deleting a concept");
   });
 
   it("ignores non-409 and non-governed 409 errors", () => {
-    expect(asGovernedEditError(new Error("500: boom"), "c1")).toBeNull();
-    expect(asGovernedEditError(new Error('409: {"error":"version conflict"}'), "c1")).toBeNull();
+    expect(asGovernedEditError(apiErrorFromResponse(500, "boom"), "c1")).toBeNull();
+    const other = '{"error":"version conflict","detail":"the concept","hint":"read it again"}';
+    expect(asGovernedEditError(apiErrorFromResponse(409, other), "c1")).toBeNull();
   });
 });

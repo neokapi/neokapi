@@ -107,17 +107,15 @@ const posthogKey = process.env.POSTHOG_KEY ?? "";
 const posthogHost = process.env.POSTHOG_HOST ?? "https://eu.i.posthog.com";
 const analyticsEnvironment = docsBaseUrl.includes("/prs/") ? "preview" : "prod";
 
-// The tagline lives in brand.json rather than here, so kapi governs it. This
-// file is TypeScript and kapi has no reader for it; brand.json is content in a
-// format it reads, declared as a collection and checked on every PR. Reading a
-// sibling file at config-eval time is the same thing models.version does below.
-const brand = JSON.parse(
-  fs.readFileSync(path.join(__dirname, "brand.json"), "utf8"),
-) as { tagline: string };
+// The approved sentences live in packaging/product-lines.json, which kapi reads
+// and checks on every PR. It has no reader for this file.
+const productLines = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "../../../packaging/product-lines.json"), "utf8"),
+) as { bowrain: { line: string } };
 
 const config: Config = {
   title: "Bowrain",
-  tagline: brand.tagline,
+  tagline: productLines.bowrain.line,
   favicon: "img/favicon.png",
 
   url: siteUrl,
@@ -253,10 +251,10 @@ const config: Config = {
             to: "/developer/content-store",
           },
           { from: "/architecture-decisions/008-connector-system", to: "/developer/connectors" },
-          { from: "/architecture-decisions/009-sync-protocol", to: "/cli/overview" },
+          { from: "/architecture-decisions/009-sync-protocol", to: "/connect" },
           {
             from: "/architecture-decisions/010-bowrain-cli-and-project-model",
-            to: "/cli/project-model",
+            to: "/connect",
           },
           { from: "/architecture-decisions/011-rest-api", to: "/developer/server" },
           { from: "/architecture-decisions/012-distributed-event-bus", to: "/developer/events" },
@@ -271,7 +269,7 @@ const config: Config = {
           },
           {
             from: "/architecture-decisions/019-correction-learning-loop",
-            to: "/the-loop",
+            to: "/server/context-voice",
           },
           {
             from: "/architecture-decisions/020-governance-audit-rollback",
@@ -283,14 +281,14 @@ const config: Config = {
           },
           {
             from: "/architecture-decisions/022-convergence-as-a-service",
-            to: "/the-loop",
+            to: "/server/staying-up-to-date",
           },
           { from: "/notes/index", to: "/developer/server" },
           { from: "/notes/admin-control-plane", to: "/server/configuration" },
           { from: "/notes/automation-run-visibility", to: "/server/automation" },
           { from: "/notes/voice-data-model", to: "/server/context-voice" },
           { from: "/notes/bravo-agent-implementation", to: "/server/web-overview" },
-          { from: "/notes/cli-commands-reference", to: "/cli/overview" },
+          { from: "/notes/cli-commands-reference", to: "/connect" },
           { from: "/notes/connector-interfaces", to: "/developer/connectors" },
           { from: "/notes/content-store-schema", to: "/developer/content-store" },
           { from: "/notes/entity-term-extraction", to: "/server/terminology" },
@@ -298,12 +296,41 @@ const config: Config = {
           { from: "/notes/knowledge-graph-data-model", to: "/getting-started/the-context-graph" },
           { from: "/notes/media-asset-storage", to: "/developer/content-store" },
           { from: "/notes/observability", to: "/server/configuration" },
-          { from: "/notes/sync-protocol", to: "/cli/overview" },
+          { from: "/notes/sync-protocol", to: "/connect" },
           { from: "/notes/translation-job-queue", to: "/server/automation" },
           { from: "/notes/translator-workflow", to: "/server/review" },
           // The recipe's `hooks:` block was retired in favour of
           // `automations:`, which the automation page documents.
           { from: "/cli/flows/hooks", to: "/server/automation" },
+          // The command line section is "Connect a repository", which covers what
+          // a connected project adds. The kapi site documents kapi itself.
+          { from: "/cli/overview", to: "/connect" },
+          { from: "/cli/project-model", to: "/connect" },
+          { from: "/cli/mcp", to: "/connect/mcp" },
+          { from: "/cli/commands/init", to: "/connect/commands" },
+          { from: "/cli/commands/status", to: "/connect/commands" },
+          { from: "/cli/commands/diff", to: "/connect/commands" },
+          { from: "/cli/commands/pull", to: "/connect/push-and-pull" },
+          { from: "/cli/commands/push", to: "/connect/push-and-pull" },
+          { from: "/cli/commands/up", to: "/connect/commands" },
+          { from: "/cli/commands/run", to: "/connect/commands" },
+          { from: "/cli/commands/auth", to: "/connect/commands" },
+          { from: "/cli/commands/config", to: "/connect/commands" },
+          { from: "/cli/commands/workspace", to: "/connect/commands" },
+          { from: "/cli/commands/plugins", to: "/connect/commands" },
+          { from: "/cli/flows/overview", to: "/server/flows" },
+          { from: "/cli/flows/custom-flows", to: "/server/flows" },
+          { from: "/cli/ci/overview", to: "/connect/ci" },
+          { from: "/cli/ci/gitlab", to: "/connect/gitlab" },
+          { from: "/cli/ci/github-app", to: "/connect/github-app" },
+          { from: "/cli/use-cases/github-actions", to: "/connect/github-actions" },
+          { from: "/cli/use-cases/brand-terminology-ci", to: "/connect/ci" },
+          { from: "/cli/use-cases/website-translation", to: "/connect" },
+          { from: "/cli/use-cases/source-prep", to: "/connect/ci" },
+          { from: "/walkthroughs/bowrain-getting-started", to: "/connect" },
+          { from: "/walkthroughs/bowrain-auth", to: "/connect/commands" },
+          { from: "/walkthroughs/bowrain-automation", to: "/connect" },
+          { from: "/server/connectors/kapi", to: "/connect" },
           // The hub the product calls Context was documented as Brand while the
           // app still routed /brand. The pages now carry the mechanism's name —
           // the context graph and the voice profiles on it — and brand is the
@@ -392,8 +419,8 @@ const config: Config = {
         },
         {
           type: "docSidebar",
-          sidebarId: "cliSidebar",
-          label: "Connect (CLI)",
+          sidebarId: "connectSidebar",
+          label: "Connect a repository",
           position: "left",
         },
         {
@@ -441,7 +468,7 @@ const config: Config = {
             { label: "Using Bowrain", to: "/server/web-overview" },
             { label: "Connectors", to: "/server/connectors" },
             { label: "Connector maturity", to: "/connector-maturity" },
-            { label: "Connect (CLI)", to: "/cli/overview" },
+            { label: "Connect a repository", to: "/connect" },
           ],
         },
         {

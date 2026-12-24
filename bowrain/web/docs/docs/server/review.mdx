@@ -9,11 +9,11 @@ import { ThemedImage, ThemedVideo, PhaseFlow } from "@neokapi/docs-shared";
 
 # Review
 
-Review is the promote step of [catching content up](/the-loop). A run drafts
-and checks content, and **sets aside for review** the items that need a
-person's decision. A person approves them here. Bowrain records every decision against the
-workspace and adds it to the [context graph](/server/context), and the
-decisions set what each locale can ship as.
+A [run](/server/staying-up-to-date) drafts and checks content, and **sets aside
+for review** the items that need a person's decision. A person approves them
+here. Bowrain records every decision against the workspace and adds it to the
+[context graph](/server/context), and the decisions set what each locale can
+ship as.
 
 <ThemedVideo
   sources={{
@@ -93,7 +93,7 @@ session change the context instead of the block:
 
 - **Mark a source term.** Records that a word in the source is a term, with the
   status it should have. Setting a governed status such as `forbidden` or
-  `preferred` opens a [change-set](/server/context#experiments-change-sets-and-pilots),
+  `preferred` opens a [change-set](/server/context#changes),
   and someone other than the author approves it.
 - **Propose a source change.** A fix that belongs in the source goes to the
   source owner as a proposal. Once accepted, it invalidates every locale of
@@ -135,7 +135,7 @@ target: block by block, over a selection, through **Approve everything
 passing**, and decisions pushed from a working copy.
 
 Decisions made in a working copy are sent to the workspace by
-[`kapi push`](/cli/commands/push). They need the same review permission and
+[`kapi push`](/connect/push-and-pull#what-a-push-sends). They need the same review permission and
 are subject to the same separation-of-duties policy as decisions made here.
 The push reports any approval the workspace did not accept, and the content is
 stored as a translation awaiting review.
@@ -196,7 +196,7 @@ delivers the approved content.
 ## Source review: the first worklist {#source-review-the-first-worklist}
 
 Target review is the second gate. A run settles the source **before** it
-translates ([source first](/the-loop)), so there is an earlier worklist:
+translates ([source first](/server/staying-up-to-date#source-first)), so there is an earlier worklist:
 **source review**. When a run finds source below the project's
 `translate_after` level, it stops translation for that content and sends it to
 a person for review. You pay to translate the source once it is settled.
@@ -217,7 +217,7 @@ the task lifts the affected source to the gate, and the next run translates the
 approved content, memory first. To translate without a source hold, set
 `translate_after: none`. The level is the recipe's `defaults.translate_after`,
 which every push sends to the server; see
-[Settings a push carries](/cli/project-model#settings-a-push-carries).
+[Settings a push carries](/connect#settings-a-push-carries).
 
 ## The review inbox {#the-review-inbox}
 
@@ -254,7 +254,7 @@ to, such as a target made only of inline codes, also keeps the locale at
 block whose target uses a forbidden term counts as a failing check, and so does
 one that misses a rendering the workspace terms or the recipe's `term_rules:`
 require, unless the rule is advisory. The recipe's rules are sent to the server
-with each push ([Settings a push carries](/cli/project-model#settings-a-push-carries)),
+with each push ([Settings a push carries](/connect#settings-a-push-carries)),
 so a language they list is checked here as it is in `kapi check --ship`.
 
 Otherwise the locale is `translated` while some targets await a person, and
@@ -264,7 +264,7 @@ state unchanged. A block under the voice profile's bar is held out of bulk
 approval.
 
 The state appears on the project dashboard, per collection, in the Runs view's
-per-locale summary, and in the workspace loop rollup. It is also published at
+per-locale summary, and in the workspace summary. It is also published at
 the delivery edge: `GET /api/v1/projects/:id/ship.json` serves a per-locale
 manifest a site's language picker can read to hide locales that are not
 shippable and to badge those that ship `translated`. The entry for a locale
@@ -277,7 +277,7 @@ states.
 Set the bar to suit the content. A legal notice needs a person's approval
 (`established`). A help article may ship when its checks pass (`translated`).
 The recipe's `ship_gate` and per-scope `ship_gates` store that setting (see
-[Project model](/cli/project-model)).
+[Ship gates](https://neokapi.github.io/reference/project-file#ship-gates)).
 
 ## Review in place {#review-in-place}
 
@@ -321,7 +321,7 @@ rule's author.
 ## Related {#related}
 
 - [Review on your phone](/server/review-on-your-phone): the review deck in the mobile app
-- [Keeping content caught up](/the-loop): what a run sets aside for review, and why
+- [How content stays up to date](/server/staying-up-to-date): what a run sets aside for review, and why
 - [Voice and corrections](/server/context-voice): how a correction becomes a rule
 - [Members and roles](/server/members-and-roles): who may review which point
-- [The loop in CI](/cli/ci/overview): the ship gate, in a pipeline
+- [Continuous integration](/connect/ci): the ship gate, in a pipeline

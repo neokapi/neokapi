@@ -1,8 +1,9 @@
 # neokapi-plugins — Claude Code marketplace
 
-The Claude Code plugin marketplace for [neokapi](https://github.com/neokapi/neokapi):
-give your AI coding assistant the terms, voice and rules your project goes by,
-check every edit against them, and publish content in every language and format.
+The Claude Code plugin marketplace for [neokapi](https://github.com/neokapi/neokapi),
+the open content engine for people and AI agents. The `kapi` plugin gives your
+agent the terms, voice and rules your project goes by and checks every edit
+against them, in any format and every language you publish.
 
 ## Install
 

@@ -76,8 +76,6 @@ export interface ConceptsSectionProps {
   onSelect?: (conceptId: string) => void;
   /** Open a change-set's review page. */
   onOpenChangeSet?: (changesetId: string) => void;
-  /** Open the Changes section, where a governed edit goes into a change-set. */
-  onOpenExperiments?: () => void;
 }
 
 export function ConceptsSection({
@@ -85,7 +83,6 @@ export function ConceptsSection({
   defaultSelected,
   onSelect,
   onOpenChangeSet,
-  onOpenExperiments,
 }: ConceptsSectionProps) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
@@ -315,14 +312,7 @@ export function ConceptsSection({
       <GovernedEditDialog
         error={governed}
         onClose={() => setGoverned(null)}
-        onOpenExperiments={
-          onOpenExperiments
-            ? () => {
-                setGoverned(null);
-                onOpenExperiments();
-              }
-            : undefined
-        }
+        onProposed={onOpenChangeSet}
       />
     </div>
   );

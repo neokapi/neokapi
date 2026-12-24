@@ -112,11 +112,11 @@ export default defineConfig({
       // the sites build in CI without re-running them — but they are codegen
       // output, not hand-authored, so the formatter must leave them untouched
       // (reformatting them is pure churn on every regeneration).
-      "**/static/data/**", // dashboard datasets (parity, format-maturity, pseudobench, contract-audit, …)
+      "**/static/data/**", // published datasets (format-maturity, content-capabilities)
+      "bench/results/**", // eval results, written by the harnesses
       "**/scenes/**/messages.json", // generated scene narration (TTS)
       "**/demos/**/out/**", // generated demo outputs
       "**/demos/**/fixtures/**", // authored, byte-sensitive demo inputs (reformatting alters the demo)
-      "**/pages/**/_*.json", // colocated generated page data (_eval.json, _benchmark.json)
       "packages/context-atlas/src/geo/**/*.json", // map shapes written minified by build-geometry
       "packages/project-screens/fixtures/**", // screen JSON written and pinned by TestFixtures in host/screens
       // Package-manager-owned manifests — pnpm rewrites these on install, so the

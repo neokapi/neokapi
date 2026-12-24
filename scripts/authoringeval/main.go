@@ -27,8 +27,8 @@ import (
 	"time"
 )
 
-// DefaultOut is the dataset the dashboard reads.
-const DefaultOut = "web/src/pages/authoring-eval/_authoringeval.json"
+// DefaultOut is the committed dataset.
+const DefaultOut = "bench/results/authoring-eval.json"
 
 // Report contains the authoring evaluation dataset.
 type Report struct {

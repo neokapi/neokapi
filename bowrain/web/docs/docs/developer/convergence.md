@@ -1,22 +1,21 @@
 ---
-title: The update loop on the server
+title: The run reconciler
 description: The needs-work set, the reconciler's pacing and leases, hold releases, the AI outage monitor's timings, needs-person rows and preview drafting, with the files and routes that implement them.
 ---
 
-# The update loop on the server
+# The run reconciler
 
-Architecture: [The update loop](/developer/architecture/convergence).
+Architecture: [Server runs](/developer/architecture/convergence).
 
-The run and stream states
-and hold reasons a client reads are the kapi contract in
-[The update loop on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence)
+The run and stream states and hold reasons a client reads are in
+[the server run contract](https://neokapi.github.io/next/contribute/architecture/server/server-convergence)
 and are not repeated here. Streams and overlays in the store are under
 [Streams](/developer/content-store#streams).
 
 ## The needs-work set {#the-needs-work-set}
 
-The update loop on the server is driven by marks, not by polling content. The needs-work
-set (`bowrain/store/convergence_work.go`) holds one row per stream, item and
+Runs are driven by marks. The needs-work set
+(`bowrain/store/convergence_work.go`) holds one row per stream, item and
 language that needs machine work:
 
 - A change marks rows (`MarkWork`). A push marks each item it changed in every

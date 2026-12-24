@@ -48,8 +48,7 @@ To connect a checkout:
    recorded, and `kapi up` does both. `kapi context sync` exchanges the context
    without the content.
 
-The fields and the sign-in rules are in
-[The project model](/cli/project-model#sharing-the-projects-context-on-bowrain).
+[Connect a repository](/connect) has the setup.
 
 ## Overview {#overview}
 
@@ -74,8 +73,9 @@ The fields and the sign-in rules are in
 The Reader shows one file: its blocks, each finding under the block it is in,
 and in the margin the rules that hold at that file.
 
-- **Fix** on a finding files a source proposal. The file stays as it is until
-  someone approves the proposal.
+- **Fix** on a finding files a source proposal. The text stays as it is until
+  someone approves the proposal. Approving it changes the text Bowrain holds.
+  When the file is stored in a repository, correct it there too.
 - **Fix N in this file** files one proposal per block with a fixable finding.
   It shows only while no fix on the page has been filed.
 - **Proposed** replaces **Fix** once it is filed, with the proposal's id as
@@ -116,6 +116,6 @@ filtered to **Assigned to me** when you hold assignments there.
 
 ## Related {#related}
 
-- [The project model](/cli/project-model): the recipe and the `server:` block
+- [Connect a repository](/connect): what the recipe records, and what a push may change
 - [Members and roles](/server/members-and-roles): the permissions named above
 - [Review](/server/review): the session and the inbox

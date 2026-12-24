@@ -501,6 +501,19 @@ entries:
           - apps/kapi-desktop/backend/venue_preview.go
           - host/venue/client/screens.go
 
+  - ad: surfaces/passages.md
+    paths:
+      # the address, the request and the answer
+      - core/passage/address.go
+      - core/passage/passage.go
+      # the canonical link
+      - core/passage/link.go
+      - core/passage/source.go
+    notes:
+      - note: surfaces/passages.md
+        paths:
+          - packages/contract-types/src/passage.gen.ts
+
   - ad: surfaces/in-app-help.md
     paths:
       # help topics and the docs-to-topic contract
@@ -683,7 +696,6 @@ entries:
     paths:
       - bowrain/proto/functionrunner/v1/runner.proto
       - bowrain/jobs/queue.go
-      - bowrain/core/agent/agent.go
   - ad: bowrain/architecture/content-and-streams.mdx
     paths:
       - bowrain/core/store/store.go

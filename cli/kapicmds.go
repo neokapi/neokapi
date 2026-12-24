@@ -16,10 +16,11 @@ import (
 // generator, which cannot import the kapi module, emits them into
 // commands.json under the cli.commands.kapi.* scopes.
 const (
-	KapiRootShort = "A format-aware content engine that knows your project's context"
-	KapiRootLong  = `kapi reads any format into one content model, checks the content against the
-project's rules, and writes edits back faithfully. It holds the project's
-context, such as its terms and its voice, which its checks and AI tools apply.`
+	KapiRootShort = "neokapi on your machine"
+	KapiRootLong  = `kapi is neokapi on your machine. It reads any format into one content model,
+checks the content against the project's rules, and writes edits back
+faithfully. It holds the project's context, such as its terms and its voice,
+which its checks and AI tools apply.`
 )
 
 // KapiCommandSet constructs the full built-in command set of the kapi CLI,

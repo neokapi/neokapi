@@ -759,14 +759,6 @@ function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | unde
   return { page, beat, beatEls, beatSpan, cursorTo, cue, sidebar, peer };
 }
 
-/** A Context hub section tab by its label. The hub's tab list carries the
- *  sections (Decide · Explore · Search · Voice · Terms · Content Memory). */
-function contextSection(page: Page, label: string): Locator {
-  return page.locator(
-    `[role="tablist"][aria-label="Context sections"] [role="tab"]:has-text("${label}")`,
-  );
-}
-
 /** One tab of Project Settings: Settings, Content, Assistants or Share. */
 function settingsTab(page: Page, label: string): Locator {
   return page.locator(`[data-slot="project-settings-tabs"] [role="tab"]:has-text("${label}")`);
@@ -778,97 +770,6 @@ async function openSettingsTab(page: Page, label: string): Promise<void> {
   await page.waitForSelector('[data-slot="project-settings-tabs"]', { timeout: 20_000 });
   await humanClick(page, settingsTab(page, label));
   await page.waitForTimeout(1000);
-}
-
-/** Terms + content memory, read at the project that agreed them.
- *
- *  The two stores are sections of the Context pillar rather than rail items,
- *  and each shows the OPEN PROJECT's store:
- *  TermsPage/MemoriesPage auto-select the project handle and skip the picker
- *  entirely (TermsPage.tsx `activeHandle = projectHandle || handle`). The walk
- *  therefore opens KapiMart first and reads its terms and its memory.
- *
- *  Both stores open on a search, because the question a reader has is "what did
- *  we agree for this word", not "what does this tab look like". Each store is a
- *  list beside a detail pane, with its search at the top of the list, and the
- *  row selected in the list opens in the pane beside it. The two searches are
- *  driven as they behave: the concept search filters as you type (debounced,
- *  ConceptsView.tsx), the memory search is the filter bar's and is sent on
- *  Enter (MemoryListDetail.tsx). */
-async function explorerWalk(c: WalkCtx): Promise<void> {
-  const { page, beatEls, beatSpan, cursorTo, sidebar } = c;
-  // Terms in a project is a list of concepts beside a detail pane
-  // (ConceptsView): its search box is labelled, and each concept is a row.
-  const conceptSearch = 'input[aria-label="Search concepts"]';
-  const conceptRow = '[data-slot="terms-concept"]';
-  // Open the project's Terms and search it in one beat: the result of the
-  // search is the beat, not the tab it happened on.
-  // Getting to the store is not a beat, so it happens before one starts: a beat
-  // carries one crop for its whole slice, and a crop chosen for the search would
-  // otherwise be applied to the navigation under it.
-  await landOnHome(page);
-  await openSample(page, "sample-kapimart", "Context");
-  await humanClick(page, sidebar("Context"));
-  await page.waitForTimeout(800);
-  await humanClick(page, contextSection(page, "Terms"));
-  await page.waitForSelector(conceptSearch, { timeout: 30_000 });
-  await page.waitForSelector(conceptRow, { timeout: 30_000 });
-  await page.waitForTimeout(600);
-  await beatEls("search-term", [conceptSearch, conceptRow], async () => {
-    await humanType(page, page.locator(conceptSearch), "cart");
-    // The list filters as you type, debounced; the wait is for the filtered
-    // list, so the narration's "here it is" lands on the result and not on the
-    // unfiltered list underneath it.
-    await page.waitForTimeout(1800);
-  });
-  // Select the concept the search found: the pane beside the list shows its
-  // definition, the forms it retires, and its terms per language with the
-  // status that marks the preferred one.
-  //
-  // The pane's sections run its full width, so a crop over any of them is the
-  // whole window. The walk marks what fills them instead: the row, the
-  // concept's name, its definition (as wide as a line of prose) and the last
-  // term's status.
-  const conceptDetail = '[data-slot="terms-concept-detail"]';
-  await beatSpan("concept", async (mark) => {
-    await humanClick(page, page.locator(conceptRow).first());
-    await page.waitForSelector(conceptDetail, { timeout: 20_000 });
-    await page.waitForTimeout(2400);
-    await mark(page.locator(conceptRow).first());
-    await mark(page.locator(`${conceptDetail} [data-slot="list-detail-toolbar"] h2`));
-    await mark(page.locator(`${conceptDetail} p.max-w-prose`));
-    await mark(page.locator(`${conceptDetail} [data-slot="terms-translations"] [data-slot="term-status"]`).last());
-  });
-  // Content Memory, searched from the filter bar at the top of its list. This
-  // search is sent on Enter, and the bar's tokens narrow it by facet.
-  const memorySearch = '[data-testid="tm-browser"] [data-testid="filterbar-search"]';
-  await beatEls("search-tm", ['[data-slot="memory-filter-bar"]', '[data-testid^="tm-entry-"]'], async () => {
-    await humanClick(page, contextSection(page, "Content Memory"));
-    await page.waitForSelector(memorySearch, { timeout: 30_000 });
-    await page.waitForTimeout(800);
-    await humanType(page, page.locator(memorySearch), "checkout", { submit: true });
-    await page.waitForSelector('[data-testid^="tm-entry-"]', { timeout: 30_000 });
-    await page.waitForTimeout(1600);
-  });
-  // One pair, selected: the source string and its translation in full in the
-  // pane, the other languages the entry holds, the file it came from and the
-  // key that uses it.
-  // As with the concept, the crop is drawn from what fills the pane: the row,
-  // the pair's languages, the source (as wide as a line of prose) and the key.
-  const pairDetail = '[data-slot="memory-pair-detail"]';
-  await beatSpan("inspect-tm", async (mark) => {
-    const first = page.locator('[data-testid^="tm-entry-"]').first();
-    await first.scrollIntoViewIfNeeded().catch(() => {});
-    await page.waitForTimeout(300);
-    await cursorTo('[data-testid^="tm-entry-"]');
-    await humanClick(page, first);
-    await page.waitForSelector(pairDetail, { timeout: 20_000 });
-    await page.waitForTimeout(2400);
-    await mark(first);
-    await mark(page.locator(`${pairDetail} [data-slot="list-detail-toolbar"] h2`));
-    await mark(page.locator(`${pairDetail} [data-slot="memory-variant"] .max-w-prose`));
-    await mark(page.locator(`${pairDetail} [data-testid="entry-unit"]`));
-  });
 }
 
 /**
@@ -1115,127 +1016,6 @@ async function openSample(page: Page, testid: string, readyLabel: string): Promi
   // so every caller starts from the same place.
   await page.waitForSelector('[data-slot="overview"]', { timeout: 60_000 });
   await page.waitForTimeout(1200);
-}
-
-/**
- * Expand one collection on Project Settings → Content and open one of its files in the
- * preview sheet.
- *
- * The matched-file table nests: a shared output pattern renders as a
- * `matched-pattern-row` that opens to the source file and one row per locale
- * (CollectionsPanel.tsx). A file with no shared pattern is a `matched-source-row`
- * directly. Try the source row first, then open the pattern that carries the
- * name and try again, so both shapes reach the same sheet.
- */
-async function openCollectionFile(page: Page, collection: string, filename: string): Promise<void> {
-  const expand = page.locator('button[aria-label="Expand"]').filter({ hasText: collection }).first();
-  if (await expand.count()) {
-    await humanClick(page, expand);
-    await page.waitForTimeout(900);
-  }
-  const sourceRow = page
-    .locator('tr[data-slot="matched-source-row"]')
-    .filter({ hasText: filename })
-    .first();
-  // A pattern row is a disclosure, and which one hides this file is not
-  // knowable from the file name: the row's cells carry the output pattern and
-  // the glob, either of which may spell the stem differently. Open them in turn
-  // until the source row is on the page, rather than guess once and then wait
-  // out a timeout on a row that never appeared.
-  // The pattern row that names the file is the likely one, so it goes first:
-  // every other row opened is a second or more on camera with nothing shown.
-  const named = page.locator('tr[data-slot="matched-pattern-row"]').filter({ hasText: filename }).first();
-  if (!(await sourceRow.count()) && (await named.count())) {
-    await humanClick(page, named);
-    await page.waitForTimeout(500);
-  }
-  if (!(await sourceRow.count())) {
-    const patterns = page.locator('tr[data-slot="matched-pattern-row"]');
-    const n = await patterns.count();
-    for (let i = 0; i < n; i++) {
-      await humanClick(page, patterns.nth(i));
-      await page.waitForTimeout(500);
-      if (await sourceRow.count()) break;
-    }
-  }
-  await sourceRow.waitFor({ state: "visible", timeout: 15_000 });
-  await sourceRow.scrollIntoViewIfNeeded().catch(() => {});
-  await humanClick(page, sourceRow);
-  await page.waitForSelector('[data-preview="keyed-table"], [data-preview="data"]', { timeout: 30_000 });
-  await page.waitForTimeout(1200);
-}
-
-/**
- * A project's content: what a collection matched, and what one file holds.
- *
- * The collections are the Content tab of Project Settings: the standing and
- * the point map sit above them and every collection opens in place. The app reads the project's files
- * itself as the tab opens and again when one changes (App.tsx
- * useProjectStoreSync), so the walk waits for the counts that read produces.
- * Opening a file from a collection raises the preview sheet, which reads a
- * keyed format (JSON, YAML, .properties) as a table of keys beside their
- * values, with the file itself one click away.
- */
-async function contentWalk(c: WalkCtx): Promise<void> {
-  const { page, beatEls, cursorTo } = c;
-  // Open the KapiMart sample: it lands on its Overview, and the walk goes on
-  // to Project Settings → Content, which opens on the standing.
-  await beatEls("open-project", ['[data-testid="project-standing"]'], async () => {
-    await landOnHome(page);
-    await openSample(page, "sample-kapimart", "Overview");
-    await openSettingsTab(page, "Content");
-    await moveTo(page, WIDTH * 0.5, HEIGHT * 0.24, 700);
-    await page.waitForTimeout(1800);
-  });
-  // What the read produced: a file count per collection and a gate cell per
-  // language. Reading the collections takes a moment, and the beat is the
-  // counts being there, so the wait is for the gate cells rather than a fixed
-  // pause, and a take without them fails rather than film an empty table.
-  // The screencast runs a few tenths ahead of the beat clock, so each beat
-  // after the first opens on a still second: the previous beat's last frames
-  // then show its own end, not this beat's first scroll.
-  const settle = () => page.waitForTimeout(1000);
-  await beatEls("extract", ['div.rounded-lg.border:has([data-testid="collection-file-count"])'], async () => {
-    await settle();
-    await page.waitForSelector('[data-slot="ship-gate-cell"]', { timeout: 120_000 }).catch(() => {
-      throw new Error("kapi-desktop-content: no ship-gate cell rendered within 120 s of opening the project");
-    });
-    // The collections table sits below the project standing, at the page's
-    // end: scroll to its last row, so the chart and the table share the shot.
-    await page
-      .locator('[data-testid="collection-file-count"]')
-      .last()
-      .evaluate((el) => el.scrollIntoView({ behavior: "smooth", block: "end" }))
-      .catch(() => {});
-    await page.waitForTimeout(900);
-    await cursorTo('[data-testid="collection-file-count"]');
-    await page.waitForTimeout(2600);
-  });
-  // Open one collection: its patterns, and the files they match.
-  await beatEls("patterns", ['[data-slot="matched-files-scroll"]'], async () => {
-    await settle();
-    const expand = page.locator('button[aria-label="Expand"]').filter({ hasText: "Online Store" }).first();
-    if (await expand.count()) await humanClick(page, expand);
-    await page.waitForTimeout(1600);
-    await centre(page, page.locator('[data-slot="matched-files-scroll"]').first()).catch(() => {});
-    // Rest on the file name, at the row's left, rather than over the format
-    // column, where the row's tooltip would cover it.
-    const row = page.locator('tr[data-slot="matched-pattern-row"], tr[data-slot="matched-source-row"]').first();
-    if (await row.count()) await moveTo(page, ...(await centreOf(row)));
-    await page.waitForTimeout(2000);
-  });
-  // Open a JSON catalog → the preview sheet reads it as keys and values, and
-  // the key column is the thing to look at.
-  // The table spans the sheet while its text sits in the left half, so the
-  // shot frames the key and text columns of the first dozen rows.
-  const KEY_ROWS: ZoomRect = { x: 0.505, y: 0.15, w: 0.3, h: 0.4 };
-  await beatEls("keys", ['[data-preview="keyed-table"]'], async () => {
-    await settle();
-    await openCollectionFile(page, "Online Store", "store-ui.json");
-    await page.waitForTimeout(1200);
-    await cursorTo('[data-preview="keyed-table"] tr[data-key-path]');
-    await page.waitForTimeout(2400);
-  }, KEY_ROWS);
 }
 
 /**
@@ -2372,182 +2152,8 @@ async function bowrainCorrectionLoopWalk(c: WalkCtx): Promise<void> {
   });
 }
 
-/**
- * The project Bowrain's Overview, Reader and Rules read: one whose context holds
- * suggestions nobody has decided, synced from a checkout through the bowrain
- * context backend (`context: {backend: server}` and `kapi context sync`),
- * with at least one file a check reports a fixable finding in. seed-bowrain.ts
- * builds it (ensureScreensProject); the walk refuses to start without its id.
- */
-const BOWRAIN_SCREENS_PROJECT_ID = process.env.BOWRAIN_SCREENS_PROJECT_ID || "";
-
-/**
- * Bowrain web: a project opens on its Overview, a whole-project check runs on the
- * server, a fix from the Reader files a source proposal, and Rules holds the
- * team queue, an assignment, a keep, and Kept by.
- *
- * Every act is a real API call by the signed-in owner, who holds review and
- * the permissions that govern rules. Each beat waits for the server's answer
- * and fails the take when it does not arrive, so no narration plays over a
- * screen that contradicts it. The assign beat drives the assignee picker the
- * team queue adds to Decide; it is reached by its label and role.
- */
-async function bowrainProjectScreensWalk(c: WalkCtx): Promise<void> {
-  const { page, beatEls, beatSpan, cursorTo, cue } = c;
-  if (!BOWRAIN_SCREENS_PROJECT_ID) {
-    throw new Error(
-      "bowrain-web-project-screens: set BOWRAIN_SCREENS_PROJECT_ID to a project whose context holds undecided suggestions (sync it with context: {backend: server} and kapi context sync)",
-    );
-  }
-  const map = ['[data-slot="overview-decide"]', '[data-slot="overview-counts"]', '[data-slot="overview-suggestions"]'];
-  const waiting = '[data-slot="overview-suggestions"] [data-slot="overview-suggestion"]';
-  const restOn = async (item: Locator) => moveTo(page, ...(await centreOf(item)));
-  const settle = () => page.waitForTimeout(1000);
-
-  // The projects list opens a project on its Overview.
-  await page.waitForSelector(`[data-testid="project-card-${BOWRAIN_SCREENS_PROJECT_ID}"]`, { timeout: 30_000 });
-  await page.waitForTimeout(800);
-  await beatEls("overview", map, async () => {
-    await humanClick(page, page.getByTestId(`project-card-${BOWRAIN_SCREENS_PROJECT_ID}`));
-    await page.waitForSelector(waiting, { timeout: 30_000 });
-    await cue("row", 4.0);
-    await restOn(page.locator(waiting).first());
-    await cue("decide", 9.0);
-    await cursorTo('[data-slot="overview-decide"]', 700);
-    await page.waitForTimeout(1000);
-  });
-  await settle();
-
-  // Run on everything starts the check as a job on the server; the button
-  // reads Checking until the job completes and the Overview reads again.
-  const run = page.locator('[data-slot="overview-run"]');
-  await beatEls("run", ['[data-slot="overview-run"]', '[data-slot="overview-counts"]'], async () => {
-    await cue("run", 0.6);
-    await humanClick(page, run);
-    await page.waitForFunction(
-      () => {
-        const b = document.querySelector('[data-slot="overview-run"]');
-        return !!b && !b.textContent?.includes("Checking");
-      },
-      undefined,
-      { timeout: 120_000 },
-    );
-    await cue("findings", 7.0);
-    await cursorTo('[data-slot="overview-counts"]', 700);
-    await page.waitForTimeout(1200);
-  });
-  await settle();
-
-  // A file with findings opens in the Reader.
-  const withFindings = page
-    .locator('[data-slot="overview-file"]')
-    .filter({ has: page.locator('[data-slot="overview-file-findings"]') })
-    .first();
-  await withFindings.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(600);
-  const fixable = page.locator('[data-slot="reader-finding"]').filter({ has: page.locator('[data-slot="reader-fix"]') }).first();
-  await beatSpan("reader", async (mark) => {
-    await humanClick(page, withFindings.locator('[data-slot="overview-file-open"]'));
-    await page.waitForSelector('[data-slot="reader-blocks"]', { timeout: 30_000 });
-    await fixable.waitFor({ state: "visible", timeout: 20_000 });
-    await fixable.scrollIntoViewIfNeeded();
-    await cue("block", 3.6);
-    await restOn(fixable);
-    await mark(fixable);
-    await cue("margin", 6.8);
-    await cursorTo('[data-slot="reader-rules"]', 700);
-    await mark(page.locator('[data-slot="reader-rules"]'));
-    await page.waitForTimeout(1000);
-  });
-  await settle();
-
-  // Fix files a source proposal; its short id takes the button's place and
-  // opens the list of open proposals.
-  const findingId = await fixable.getAttribute("data-id");
-  const filed = page.locator(`[data-slot="reader-finding"][data-id="${findingId}"] [data-slot="reader-proposed"]`);
-  await beatSpan("fix", async (mark) => {
-    await cue("fix", 0.6);
-    await humanClick(page, fixable.locator('[data-slot="reader-fix"]'));
-    await filed.waitFor({ state: "visible", timeout: 20_000 }).catch(() => {
-      throw new Error("bowrain-web-project-screens: the fix filed no proposal within 20 s (no Proposed id under the finding)");
-    });
-    await mark(page.locator(`[data-slot="reader-finding"][data-id="${findingId}"]`));
-    await cue("list", 6.2);
-    await humanClick(page, filed);
-    await page.waitForSelector('[data-testid="source-proposal-item"]', { timeout: 20_000 });
-    await cursorTo('[data-testid="source-proposal-approve"]', 700);
-    await mark(page.getByTestId("source-proposals-dialog"));
-    await page.waitForTimeout(1500);
-  });
-  await page.keyboard.press("Escape");
-  await page.waitForSelector('[data-testid="source-proposals-dialog"]', { state: "detached", timeout: 10_000 });
-  await settle();
-
-  // Rules: the queue beside the question about the selected suggestion.
-  const list = '[data-slot="list-detail-list"]';
-  const question = page.locator('[data-slot="decide-question"]');
-  await beatEls("rules", [list, '[data-slot="decide-question"]'], async () => {
-    await humanClick(page, page.getByTestId("subnav-rules"));
-    await page.waitForSelector('[data-slot="decide-item"]', { timeout: 30_000 });
-    await page.waitForTimeout(1200);
-    await cue("question", 4.2);
-    await restOn(question);
-    await page.waitForTimeout(1200);
-  });
-  await settle();
-
-  // The question goes to a teammate: the assignee picker lists the
-  // workspace's members, and the queue's Assigned to column names her.
-  const picker = page.getByRole("combobox", { name: "Assigned to" });
-  await beatSpan("assign", async (mark) => {
-    await mark(page.locator(list));
-    await cue("assigned", 0.6);
-    await humanClick(page, picker);
-    await page.waitForTimeout(600);
-    await cue(BOWRAIN_PEER_NAME.split(" ")[0] ?? "", 4.0);
-    await humanClick(page, page.getByRole("option", { name: BOWRAIN_PEER_NAME }));
-    await page
-      .locator('[data-slot="decide-item"]')
-      .filter({ hasText: BOWRAIN_PEER_NAME })
-      .first()
-      .waitFor({ state: "visible", timeout: 15_000 });
-    await mark(question);
-    await page.waitForTimeout(1200);
-  });
-  await settle();
-
-  // Keep records the rule as the signed-in member; the row leaves the queue.
-  const selected = page.locator('[data-slot="decide-item"][aria-selected="true"]').first();
-  const keptRule = await selected.getAttribute("data-id");
-  await beatSpan("keep", async (mark) => {
-    await mark(selected);
-    await mark(question);
-    await cue("keep", 0.8);
-    await humanClick(page, page.locator('[data-slot="decide-keep"]'));
-    if (keptRule) {
-      await page
-        .locator(`[data-slot="decide-item"][data-id="${keptRule}"]`)
-        .waitFor({ state: "detached", timeout: 15_000 });
-    }
-    await page.waitForTimeout(1200);
-  });
-  await settle();
-
-  // Kept by: every rule in force, newest first, with who kept it.
-  const kept = page.locator('[data-slot="kept-rules"]');
-  await kept.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(800);
-  await beatEls("kept", ['[data-slot="kept-rules"]'], async () => {
-    await cue("top", 5.0);
-    await restOn(kept.locator('[data-slot="kept-rule"]').first());
-    await page.waitForTimeout(1500);
-  });
-}
-
 const WALKTHROUGHS: Record<string, (c: WalkCtx) => Promise<void>> = {
-  "kapi-desktop-explorer": explorerWalk,
   "kapi-desktop-projects": projectsWalk,
-  "kapi-desktop-content": contentWalk,
   "kapi-desktop-config": configWalk,
   "kapi-desktop-flows": flowsWalk,
   "kapi-desktop-review": reviewWalk,
@@ -2557,7 +2163,6 @@ const WALKTHROUGHS: Record<string, (c: WalkCtx) => Promise<void>> = {
   "bowrain-web-review": bowrainReviewWalk,
   "bowrain-web-collaboration": bowrainCollaborationWalk,
   "bowrain-web-correction-loop": bowrainCorrectionLoopWalk,
-  "bowrain-web-project-screens": bowrainProjectScreensWalk,
   "bowrain-desktop-automations": bowrainDesktopAutomationsWalk,
 };
 
@@ -3035,7 +2640,7 @@ export async function recordDesktop(id: string, opts: RecordOptions = {}): Promi
 
 // Allow direct invocation: tsx src/driver/record-desktop.ts <id>
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const id = process.argv[2] || "kapi-desktop-explorer";
+  const id = process.argv[2] || "kapi-desktop-projects";
   const force = process.argv.includes("--force");
   recordDesktop(id, { force }).catch((e) => {
     console.error("record-desktop error:", e?.stack || e?.message || e);

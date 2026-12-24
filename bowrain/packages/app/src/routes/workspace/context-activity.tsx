@@ -30,7 +30,7 @@ export function ContextActivityRoute() {
             params: { workspace: ws, cid },
           })
         }
-        onOpenExperiment={(id) =>
+        onOpenChangeset={(id) =>
           void navigate({
             to: "/$workspace/context/changes/$id",
             params: { workspace: ws, id },

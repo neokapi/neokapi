@@ -116,7 +116,7 @@ func TestCatalogIsInternallyConsistent(t *testing.T) {
 	}
 
 	// A superseded model must point at a successor, and that successor must exist —
-	// a dangling superseded_by is a broken promise on the dashboard.
+	// a dangling superseded_by is a broken promise in the model reference.
 	for _, m := range Models() {
 		if m.Status == StatusSuperseded {
 			assert.NotEmptyf(t, m.SupersededBy, "%q is superseded but names no successor", m.ID)

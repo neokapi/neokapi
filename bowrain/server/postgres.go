@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	bragent "github.com/neokapi/neokapi/bowrain/agent"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
-	platagent "github.com/neokapi/neokapi/bowrain/core/agent"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/jobs"
@@ -34,7 +32,6 @@ type pgStores struct {
 	Brand          coreprofile.Store
 	Knowledge      knowledge.Store
 	GraphStore     coreg.GraphStore
-	Agent          platagent.AgentStore
 	Billing        billing.BillingStore
 	PlatformConfig *platformconfig.Store
 	DB             *storage.PgDB // shared connection pool for Memory/TB
@@ -125,12 +122,10 @@ func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 		}
 	}
 
-	// Initialize agent store (Bowrain AD-016).
-	ags, err := bragent.NewStore(db)
-	if err != nil {
-		slog.Warn("failed to init agent store (agent features disabled)", "error", err)
-	} else {
-		stores.Agent = ags
+	// Tables a removed feature left behind. Nothing reads them, so a failure
+	// here takes nothing away from the server.
+	if err := migrations.ApplyRetired(db); err != nil {
+		slog.Warn("failed to migrate a retired schema", "error", err)
 	}
 
 	// Initialize billing store (Bowrain AD-018).
@@ -155,7 +150,7 @@ func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 // checkLaterLedgers compares, at start and before any store is built, every
 // ledger with the code. A database a newer release migrated fails the start
 // whichever ledger moved ahead, including one whose store the server would
-// otherwise run without (voice, agent, billing): this build would read and
+// otherwise run without (voice, billing): this build would read and
 // write that store in a shape it does not know. Each ledger the server
 // migrates only on first workspace access (terms, memory) also fails the
 // start on any other disagreement, rather than every request for one

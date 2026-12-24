@@ -15,7 +15,7 @@ import {
   RelationBadge,
 } from "../context-hub/shell/atoms";
 import { ContextHub } from "../context-hub/shell/ContextHub";
-import { ExperimentsView } from "../context-hub/experiments/ExperimentsView";
+import { ChangesView } from "../context-hub/changes/ChangesView";
 import { RollupMatrix } from "../context-hub/dashboard/RollupMatrix";
 import { sampleChangesets } from "../stories/voiceHubFixtures";
 
@@ -93,12 +93,12 @@ describe("ContextHub shell", () => {
   });
 });
 
-describe("ExperimentsView", () => {
+describe("ChangesView", () => {
   it("groups change-sets under their status", async () => {
     const adapter = mockAdapter({
       listChangesets: vi.fn().mockResolvedValue(sampleChangesets),
     });
-    renderWithProviders(<ExperimentsView onOpenExperiment={vi.fn()} />, adapter);
+    renderWithProviders(<ChangesView onOpenChangeset={vi.fn()} />, adapter);
 
     await waitFor(() => {
       expect(screen.getByText("Prefer ‘Paiement’ for fr-FR")).toBeInTheDocument();

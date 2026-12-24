@@ -79,9 +79,6 @@ import type {
   PullRequestCommentMode,
   ConnectorSyncStatus,
   ConnectorContentItem,
-  PostHogConnectorConfig,
-  PostHogConnectorConfigRequest,
-  PostHogDemandResponse,
   AuditEntry,
   AuditQuery,
   AuditChainVerification,
@@ -111,20 +108,6 @@ import type {
   TaskPage,
   CreateTaskRequest,
   NotificationPreference,
-  BravoConversation,
-  BravoMessage,
-  BravoConfig,
-  BravoToolInfo,
-  BravoUsageSummary,
-  BravoSSEHandler,
-  BravoSSEMessageStart,
-  BravoSSEContentDelta,
-  BravoSSEToolCallStart,
-  BravoSSEToolCallEnd,
-  BravoSSENeedsApproval,
-  BravoSSEMessageEnd,
-  BravoSSEError,
-  BravoSSEStepUp,
   BillingOverview,
   BillingPlan,
   BillingPlansResponse,
@@ -230,8 +213,6 @@ import type {
   ConceptStatusCounts,
   LocaleCoverageReport,
   MergeResult,
-  Pilot,
-  StartPilotRequest,
 } from "../types/brand-graph";
 import type { ContextProfilesResponse } from "../types/context-profiles";
 import type {
@@ -1473,48 +1454,6 @@ export class RestApiAdapter implements ApiAdapter {
       `/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}/content${query}`,
     );
     return res?.items ?? [];
-  }
-
-  // ── PostHog locale-demand connector ─────────────────────────────────────
-  // /:ws/:id/connectors/posthog: the personal API key is write-only; the
-  // server stores it sealed and config reads return only a masked tail.
-
-  async getPostHogConnector(
-    workspaceSlug: string,
-    projectId: string,
-  ): Promise<PostHogConnectorConfig> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/connectors/posthog`);
-  }
-
-  async savePostHogConnector(
-    workspaceSlug: string,
-    projectId: string,
-    req: PostHogConnectorConfigRequest,
-  ): Promise<PostHogConnectorConfig> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/connectors/posthog`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(req),
-    });
-  }
-
-  async deletePostHogConnector(workspaceSlug: string, projectId: string): Promise<void> {
-    await this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/connectors/posthog`, {
-      method: "DELETE",
-    });
-  }
-
-  async getPostHogDemand(
-    workspaceSlug: string,
-    projectId: string,
-    range: string,
-    refresh?: boolean,
-  ): Promise<PostHogDemandResponse> {
-    const params = new URLSearchParams({ range });
-    if (refresh) params.set("refresh", "true");
-    return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/connectors/posthog/demand?${params}`,
-    );
   }
 
   async uploadToCollection(
@@ -3364,256 +3303,6 @@ export class RestApiAdapter implements ApiAdapter {
     return this.fetchJSON(`/api/v1/${workspaceSlug}/audit-log/verify`);
   }
 
-  // ── @bravo Agent (Bowrain AD-016) ────────────────────────────────────────────────
-
-  private bravoEp(ws: string) {
-    return `/api/v1/${ws}/bravo`;
-  }
-
-  async bravoCreateConversation(
-    workspaceSlug: string,
-    projectId?: string,
-    title?: string,
-  ): Promise<BravoConversation> {
-    return this.fetchJSON(`${this.bravoEp(workspaceSlug)}/conversations`, {
-      method: "POST",
-      body: JSON.stringify({ project_id: projectId, title }),
-    });
-  }
-
-  async bravoListConversations(
-    workspaceSlug: string,
-    limit?: number,
-    offset?: number,
-  ): Promise<{ conversations: BravoConversation[]; total: number }> {
-    const params = new URLSearchParams();
-    if (limit) params.set("limit", String(limit));
-    if (offset) params.set("offset", String(offset));
-    const qs = params.toString();
-    return this.fetchJSON(`${this.bravoEp(workspaceSlug)}/conversations${qs ? `?${qs}` : ""}`);
-  }
-
-  async bravoGetConversation(
-    workspaceSlug: string,
-    conversationId: string,
-  ): Promise<{ conversation: BravoConversation; messages: BravoMessage[] }> {
-    return this.fetchJSON(
-      `${this.bravoEp(workspaceSlug)}/conversations/${encodeURIComponent(conversationId)}`,
-    );
-  }
-
-  async bravoDeleteConversation(workspaceSlug: string, conversationId: string): Promise<void> {
-    await this.fetchJSON(
-      `${this.bravoEp(workspaceSlug)}/conversations/${encodeURIComponent(conversationId)}`,
-      { method: "DELETE" },
-    );
-  }
-
-  async bravoSendMessage(
-    workspaceSlug: string,
-    conversationId: string,
-    content: string,
-  ): Promise<{ user_message: BravoMessage; assistant_message: BravoMessage }> {
-    return this.fetchJSON(
-      `${this.bravoEp(workspaceSlug)}/conversations/${encodeURIComponent(conversationId)}/messages`,
-      {
-        method: "POST",
-        body: JSON.stringify({ content }),
-      },
-    );
-  }
-
-  async bravoListMessages(
-    workspaceSlug: string,
-    conversationId: string,
-    limit?: number,
-    offset?: number,
-  ): Promise<{ messages: BravoMessage[] }> {
-    const params = new URLSearchParams();
-    if (limit) params.set("limit", String(limit));
-    if (offset) params.set("offset", String(offset));
-    const qs = params.toString();
-    return this.fetchJSON(
-      `${this.bravoEp(workspaceSlug)}/conversations/${encodeURIComponent(conversationId)}/messages${qs ? `?${qs}` : ""}`,
-    );
-  }
-
-  async bravoApproveToolCall(
-    workspaceSlug: string,
-    conversationId: string,
-    toolCallId: string,
-  ): Promise<void> {
-    await this.fetchJSON(
-      `${this.bravoEp(workspaceSlug)}/conversations/${encodeURIComponent(conversationId)}/tool-calls/${encodeURIComponent(toolCallId)}/approve`,
-      { method: "POST" },
-    );
-  }
-
-  async bravoDenyToolCall(
-    workspaceSlug: string,
-    conversationId: string,
-    toolCallId: string,
-  ): Promise<void> {
-    await this.fetchJSON(
-      `${this.bravoEp(workspaceSlug)}/conversations/${encodeURIComponent(conversationId)}/tool-calls/${encodeURIComponent(toolCallId)}/deny`,
-      { method: "POST" },
-    );
-  }
-
-  async bravoCancelConversation(workspaceSlug: string, conversationId: string): Promise<void> {
-    await this.fetchJSON(
-      `${this.bravoEp(workspaceSlug)}/conversations/${encodeURIComponent(conversationId)}/cancel`,
-      { method: "POST" },
-    );
-  }
-
-  async bravoGetConfig(workspaceSlug: string): Promise<BravoConfig> {
-    return this.fetchJSON(`${this.bravoEp(workspaceSlug)}/config`);
-  }
-
-  async bravoUpdateConfig(
-    workspaceSlug: string,
-    config: Partial<BravoConfig>,
-  ): Promise<BravoConfig> {
-    return this.fetchJSON(`${this.bravoEp(workspaceSlug)}/config`, {
-      method: "PUT",
-      body: JSON.stringify(config),
-    });
-  }
-
-  async bravoListTools(workspaceSlug: string): Promise<{ tools: BravoToolInfo[] }> {
-    return this.fetchJSON(`${this.bravoEp(workspaceSlug)}/tools`);
-  }
-
-  async bravoGetUsage(
-    workspaceSlug: string,
-    from?: string,
-    to?: string,
-  ): Promise<BravoUsageSummary> {
-    const params = new URLSearchParams();
-    if (from) params.set("from", from);
-    if (to) params.set("to", to);
-    const qs = params.toString();
-    return this.fetchJSON(`${this.bravoEp(workspaceSlug)}/usage${qs ? `?${qs}` : ""}`);
-  }
-
-  async bravoUpdateMode(
-    workspaceSlug: string,
-    conversationId: string,
-    mode: string,
-  ): Promise<{ mode: string; permissions: string[] }> {
-    return this.fetchJSON(
-      `${this.bravoEp(workspaceSlug)}/conversations/${encodeURIComponent(conversationId)}/mode`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ mode }),
-      },
-    );
-  }
-
-  bravoSendMessageSSE(
-    workspaceSlug: string,
-    conversationId: string,
-    content: string,
-    handler: BravoSSEHandler,
-    mode?: string,
-    context?: { projectId?: string; stream?: string; itemId?: string },
-  ): AbortController {
-    const controller = new AbortController();
-    const url = `${this.baseUrl}${this.bravoEp(workspaceSlug)}/conversations/${encodeURIComponent(conversationId)}/messages`;
-
-    const run = async () => {
-      try {
-        const resp = await this.fetchImpl(url, {
-          method: "POST",
-          headers: {
-            ...this.headers(),
-            Accept: "text/event-stream",
-          },
-          credentials: "same-origin",
-          body: JSON.stringify({ content, mode, context }),
-          signal: controller.signal,
-        });
-
-        if (!resp.ok || !resp.body) {
-          handler.onError?.({ error: `HTTP ${resp.status}` });
-          return;
-        }
-
-        const reader = resp.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let currentEvent = "";
-        let receivedEnd = false;
-
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-
-          for (const line of lines) {
-            if (line.startsWith("event: ")) {
-              currentEvent = line.slice(7).trim();
-            } else if (line.startsWith("data: ") && currentEvent) {
-              const json = line.slice(6);
-              try {
-                const data = JSON.parse(json);
-                switch (currentEvent) {
-                  case "message_start":
-                    handler.onMessageStart?.(data as BravoSSEMessageStart);
-                    break;
-                  case "content_delta":
-                    handler.onContentDelta?.(data as BravoSSEContentDelta);
-                    break;
-                  case "tool_call_start":
-                    handler.onToolCallStart?.(data as BravoSSEToolCallStart);
-                    break;
-                  case "tool_call_end":
-                    handler.onToolCallEnd?.(data as BravoSSEToolCallEnd);
-                    break;
-                  case "needs_approval":
-                    handler.onNeedsApproval?.(data as BravoSSENeedsApproval);
-                    break;
-                  case "message_end":
-                    receivedEnd = true;
-                    handler.onMessageEnd?.(data as BravoSSEMessageEnd);
-                    break;
-                  case "step_up":
-                    handler.onStepUp?.(data as BravoSSEStepUp);
-                    break;
-                  case "error":
-                    receivedEnd = true;
-                    handler.onError?.(data as BravoSSEError);
-                    break;
-                }
-              } catch {
-                // Skip malformed JSON
-              }
-              currentEvent = "";
-            } else if (line === "") {
-              currentEvent = "";
-            }
-          }
-        }
-
-        // Stream closed without a terminal event: clean up.
-        if (!receivedEnd) {
-          handler.onError?.({ error: "stream ended unexpectedly" });
-        }
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") {
-          handler.onError?.({ error: (err as Error).message });
-        }
-      }
-    };
-
-    void run();
-    return controller;
-  }
-
   // ── Billing (Bowrain AD-018) ────────────────────────────────────────────────────
 
   private billingEp(ws: string) {
@@ -3670,8 +3359,8 @@ export class RestApiAdapter implements ApiAdapter {
     return {
       aiTranslation: byOp.ai_translation ?? 0,
       aiQualityCheck: byOp.ai_quality_check ?? 0,
-      bravoMessages: byOp.bravo_message ?? 0,
-      bravoContainer: byOp.bravo_container ?? 0,
+      aiFlowRuns: byOp.ai_flow_run ?? 0,
+      automationRuns: byOp.automation_run ?? 0,
       // The total is the sum of everything charged, not of the four named rows:
       // a new operation type (context_scan, say) must land in the total rather than
       // vanish from it.
@@ -4264,7 +3953,7 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  // ── Brand knowledge graph: change-sets and experiments ───────────────────
+  // ── Brand knowledge graph: change-sets ───────────────────────────────────
 
   async listChangesets(workspaceSlug: string, status?: ChangeSetStatus): Promise<ChangeSet[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
@@ -4368,29 +4057,6 @@ export class RestApiAdapter implements ApiAdapter {
     // `fresh=1` is the one value the server reads as "walk it now"; nothing is
     // persisted, so the stored summary is left as it was.
     return this.fetchJSON(`${this.changesetEp(workspaceSlug, changesetId)}/blast-radius?fresh=1`);
-  }
-
-  async addPilot(
-    workspaceSlug: string,
-    changesetId: string,
-    req: StartPilotRequest,
-  ): Promise<Pilot> {
-    return this.fetchJSON(`${this.changesetEp(workspaceSlug, changesetId)}/pilots`, {
-      method: "POST",
-      body: JSON.stringify(req),
-    });
-  }
-
-  async removePilot(
-    workspaceSlug: string,
-    changesetId: string,
-    projectId: string,
-    stream: string,
-  ): Promise<void> {
-    await this.fetchJSON(
-      `${this.changesetEp(workspaceSlug, changesetId)}/pilots/${encodeURIComponent(projectId)}/${encodeURIComponent(stream)}`,
-      { method: "DELETE" },
-    );
   }
 
   async trialFindings(

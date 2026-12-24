@@ -34,7 +34,7 @@ import {
   Layers,
   Compass,
   Network,
-  FlaskConical,
+  GitPullRequest,
   Activity,
   Rocket,
   Plug,
@@ -138,7 +138,6 @@ export interface AppSidebarProps<V extends string = string> {
   onCreateWorkspace?: () => void;
   activeView: V;
   onViewChange: (view: V) => void;
-  extraNavItems?: NavItem[];
   user: User | null;
   onSignOut?: () => void;
   collapsed: boolean;
@@ -149,11 +148,6 @@ export interface AppSidebarProps<V extends string = string> {
   sidebarContext?: SidebarContext;
   activeSubNav?: string;
   onSubNavChange?: (id: string) => void;
-  /**
-   * Sub-nav item ids to hide from the secondary menu (e.g. gate a feature-flagged
-   * item like the @bravo settings entry). Filtered out of the rendered sub-nav.
-   */
-  hiddenSubNavIds?: string[];
   /**
    * Counts of work waiting behind a sub-nav entry, keyed by item id. A non-zero
    * count renders as a pill on that entry — the nav is where someone looks to
@@ -268,18 +262,12 @@ export const subNavConfig = (): Record<string, SubNavItem[]> => ({
     { id: "concepts", label: t("Concepts"), icon: <Network /> },
     { id: "voice", label: t("Voice"), icon: <Palette /> },
     { id: "memory", label: t("Content memory"), icon: <Brain /> },
-    // "Changes", not "Experiments": these are change-sets with a reach preview
-    // and an optional pilot — the ONLY route a governed change can take, not
-    // optional exploration. Nav labels name destinations, so a noun.
-    { id: "changes", label: t("Changes"), icon: <FlaskConical /> },
+    // The change-sets a governed edit goes into, each decided on its own page.
+    { id: "changes", label: t("Changes"), icon: <GitPullRequest /> },
     { id: "activity", label: t("Activity"), icon: <Activity /> },
   ],
-  // What the graph tells you back. locale-demand moves in rather than leaving:
-  // demand by market is evidence for a coordinate decision, not a stray report.
-  insights: [
-    { id: "dashboard", label: t("Overview"), icon: <LayoutDashboard /> },
-    { id: "locale-demand", label: t("Locale demand"), icon: <Globe /> },
-  ],
+  // What the graph tells you back.
+  insights: [{ id: "dashboard", label: t("Overview"), icon: <LayoutDashboard /> }],
   settings: [
     { id: "general", label: t("General"), icon: <Settings /> },
     { id: "languages", label: t("Languages"), icon: <Globe /> },
@@ -290,7 +278,6 @@ export const subNavConfig = (): Record<string, SubNavItem[]> => ({
     { id: "tokens", label: t("API Tokens"), icon: <KeyRound /> },
     { id: "auditlog", label: t("Audit Log"), icon: <Clock /> },
     { id: "bin", label: t("Recycle Bin"), icon: <Trash2 /> },
-    { id: "bravo", label: t("@bravo Agent"), icon: <Sparkles /> },
     { id: "billing", label: t("Billing"), icon: <CreditCard /> },
     { id: "system", label: t("System Info"), icon: <Info /> },
   ],
@@ -313,15 +300,13 @@ export const subNavConfig = (): Record<string, SubNavItem[]> => ({
 function IconNav<V extends string>({
   activeView,
   onViewChange,
-  extraNavItems = [],
   sidebarContext,
 }: {
   activeView: V;
   onViewChange: (view: V) => void;
-  extraNavItems?: NavItem[];
   sidebarContext: SidebarContext;
 }) {
-  const mainItems = [...workspaceNavItems(), ...extraNavItems];
+  const mainItems = workspaceNavItems();
   // Inside a project, Projects is the section you are in — the rail says so
   // even though the URL is a project's, not the list's.
   const railView = sidebarContext.level === "project" ? "translate" : activeView;
@@ -378,24 +363,20 @@ function IconNav<V extends string>({
 function MobileNav<V extends string>({
   activeView,
   onViewChange,
-  extraNavItems = [],
   sidebarContext,
   activeSubNav,
   onSubNavChange,
-  hiddenSubNavIds,
   subNavCounts,
 }: {
   activeView: V;
   onViewChange: (view: V) => void;
-  extraNavItems?: NavItem[];
   sidebarContext: SidebarContext;
   activeSubNav?: string;
   onSubNavChange?: (id: string) => void;
-  hiddenSubNavIds?: string[];
   subNavCounts?: Record<string, number>;
 }) {
   const { setOpenMobile } = useSidebar();
-  const mainItems = [...workspaceNavItems(), ...extraNavItems];
+  const mainItems = workspaceNavItems();
   const isProject = sidebarContext.level === "project";
   const projectCtx = isProject
     ? (sidebarContext as Extract<SidebarContext, { level: "project" }>)
@@ -424,9 +405,7 @@ function MobileNav<V extends string>({
   // The workspace's own sub-nav, shown when no project is open — a project
   // fills this slot with its own sections instead. Keep undefined (not []) when
   // a view has no sub-nav, so the secondary menu stays hidden for those views.
-  const subItems = isProject
-    ? undefined
-    : subNavConfig()[activeView as string]?.filter((item) => !hiddenSubNavIds?.includes(item.id));
+  const subItems = isProject ? undefined : subNavConfig()[activeView as string];
 
   return (
     <>
@@ -544,11 +523,9 @@ export function AppSidebar<V extends string = string>({
   onCreateWorkspace,
   activeView,
   onViewChange,
-  extraNavItems = [],
   sidebarContext,
   activeSubNav,
   onSubNavChange,
-  hiddenSubNavIds,
   subNavCounts,
   // Consumed but not passed to Sidebar DOM
   user: _user,
@@ -583,11 +560,9 @@ export function AppSidebar<V extends string = string>({
           <MobileNav
             activeView={activeView}
             onViewChange={onViewChange}
-            extraNavItems={extraNavItems}
             sidebarContext={effectiveContext}
             activeSubNav={activeSubNav}
             onSubNavChange={onSubNavChange}
-            hiddenSubNavIds={hiddenSubNavIds}
             subNavCounts={subNavCounts}
           />
         </SidebarContent>
@@ -615,7 +590,6 @@ export function AppSidebar<V extends string = string>({
         <IconNav
           activeView={activeView}
           onViewChange={onViewChange}
-          extraNavItems={extraNavItems}
           sidebarContext={effectiveContext}
         />
       </SidebarContent>

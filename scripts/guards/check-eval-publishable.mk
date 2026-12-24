@@ -5,4 +5,5 @@
 GUARDS += check-eval-publishable
 GUARD_LANES.check-eval-publishable := lint ci
 check-eval-publishable: ## Guard: no credential shape in a committed eval transcript
-	@./scripts/check-eval-publishable.sh web/static/authoring-lab
+	@./scripts/check-eval-publishable.sh --self-test
+	@./scripts/check-eval-publishable.sh bench/results/authoring-lab

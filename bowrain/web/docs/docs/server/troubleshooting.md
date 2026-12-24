@@ -32,7 +32,7 @@ rebuilt, `kapi push --force` re-uploads every block and `kapi pull --force`
 re-downloads everything, unchanged blocks included. Use these only when you
 want to skip the content-hash comparison, because they do more work.
 
-See [the developer route](/cli/overview) for the full command set.
+See [Commands](/connect/commands) for every option.
 
 ## AI operations are blocked ("out of credits") {#ai-operations-are-blocked-out-of-credits}
 
