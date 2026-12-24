@@ -149,6 +149,9 @@ var authClaimCmd = &cobra.Command{
 If no token is given, it is read from the project's sync state, and sent
 only to the server it was issued by: the server you are logged in to must be
 the one the sync state records.
+
+When the project has been claimed already, in the browser for example, the
+command connects this checkout to it.
 Requires authentication (run 'kapi auth login' first).`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		stored, err := config.LoadAuth()
@@ -156,7 +159,9 @@ Requires authentication (run 'kapi auth login' first).`,
 			return errors.New("not authenticated. Run: kapi auth login")
 		}
 
-		var claimToken string
+		// issuedFor is the project the sync state's claim token was issued
+		// for, empty for a token given as an argument.
+		var claimToken, issuedFor string
 		if len(args) > 0 {
 			claimToken = args[0]
 		} else {
@@ -177,35 +182,16 @@ Requires authentication (run 'kapi auth login' first).`,
 			if issued != config.NormalizeServerURL(stored.ServerURL) {
 				return fmt.Errorf("the claim token in the project's sync state was issued by %s, and you are logged in to %s; log in to %s to claim the project", cache.ServerURL, stored.ServerURL, cache.ServerURL)
 			}
-			claimToken = cache.ClaimToken
+			claimToken, issuedFor = cache.ClaimToken, cache.ProjectID
 		}
 
-		// Call server to claim.
-		body, _ := json.Marshal(map[string]string{"claim_token": claimToken})
-		req, err := http.NewRequest(http.MethodPost, stored.ServerURL+"/api/v1/projects/claim", bytes.NewReader(body))
+		result, err := claimProject(cmd.Context(), stored, claimToken)
+		var refused *apiclient.StatusError
+		if errors.As(err, &refused) && refused.Code == claimTokenUnknown && issuedFor != "" {
+			result, err = findClaimed(cmd.Context(), stored, issuedFor)
+		}
 		if err != nil {
 			return err
-		}
-		req.Header.Set("Authorization", "Bearer "+stored.AccessToken)
-		req.Header.Set("Content-Type", "application/json")
-
-		resp, err := apiclient.PinnedHTTPClient(30 * time.Second).Do(req)
-		if err != nil {
-			return fmt.Errorf("claim request: %w", err)
-		}
-		defer resp.Body.Close()
-
-		if resp.StatusCode != http.StatusOK {
-			respBody, _ := io.ReadAll(resp.Body)
-			return apiclient.NewStatusError("claim", resp.StatusCode, respBody)
-		}
-
-		var result struct {
-			ProjectID     string `json:"project_id"`
-			WorkspaceSlug string `json:"workspace_slug"`
-		}
-		if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-			return fmt.Errorf("decode claim response: %w", err)
 		}
 
 		// Point the recipe's `server.url` at the workspace project.
@@ -220,11 +206,56 @@ Requires authentication (run 'kapi auth login' first).`,
 			}
 		}
 
-		return output.Print(cmd, output.AuthClaimOutput{
-			ProjectID:     result.ProjectID,
-			WorkspaceSlug: result.WorkspaceSlug,
-		})
+		return output.Print(cmd, result)
 	},
+}
+
+// claimProject takes the project of claimToken into the signed-in person's
+// workspace. A refusal is a *apiclient.StatusError.
+func claimProject(ctx context.Context, signIn *config.StoredAuth, claimToken string) (output.AuthClaimOutput, error) {
+	var out output.AuthClaimOutput
+	body, _ := json.Marshal(map[string]string{"claim_token": claimToken})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, signIn.ServerURL+"/api/v1/projects/claim", bytes.NewReader(body))
+	if err != nil {
+		return out, err
+	}
+	req.Header.Set("Authorization", "Bearer "+signIn.AccessToken)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := apiclient.PinnedHTTPClient(30 * time.Second).Do(req)
+	if err != nil {
+		return out, fmt.Errorf("claim request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		respBody, _ := io.ReadAll(resp.Body)
+		return out, apiclient.NewStatusError("claim", resp.StatusCode, respBody)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return out, fmt.Errorf("decode claim response: %w", err)
+	}
+	return out, nil
+}
+
+// claimTokenUnknown is the server's error for a claim token it does not hold.
+// It keeps a token until the project is claimed, or deleted unclaimed.
+const claimTokenUnknown = "invalid claim token"
+
+// findClaimed looks for a project whose claim token is spent in the
+// workspaces of the signed-in person.
+func findClaimed(ctx context.Context, signIn *config.StoredAuth, projectID string) (output.AuthClaimOutput, error) {
+	id, err := apiclient.ProjectContextKey(ctx, signIn.ServerURL, signIn.AccessToken, "", projectID)
+	var refused *apiclient.StatusError
+	if errors.As(err, &refused) && (refused.StatusCode == http.StatusNotFound || refused.StatusCode == http.StatusForbidden) {
+		return output.AuthClaimOutput{}, fmt.Errorf(
+			"the project has been claimed or deleted, and none of your workspaces on %s holds it. If someone else claimed project %s, ask them to add you to it, then run `kapi auth claim` again. The server deletes a project that nobody claims in time: to start again, remove the `%s:` block from the recipe and run `kapi init --server %s --anonymous`",
+			signIn.ServerURL, projectID, schema.VenueKey, signIn.ServerURL)
+	}
+	if err != nil {
+		return output.AuthClaimOutput{}, fmt.Errorf("look for project %s in your workspaces: %w", projectID, err)
+	}
+	return output.AuthClaimOutput{ProjectID: projectID, WorkspaceSlug: id.WorkspaceSlug, AlreadyClaimed: true}, nil
 }
 
 // pointRecipeAtClaim sets the recipe's server URL to the claimed project,
