@@ -2014,6 +2014,9 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// person changes a stream's content, decides on a translation and
 	// annotates a block. Each operation addresses an item by its path.
 	g.POST("/projects/:id/streams/:stream/changes", s.HandleApplyChanges)
+	// The same change set, for a sender who may not edit the source: its
+	// changes wait as source proposals for somebody who may.
+	g.POST("/projects/:id/streams/:stream/changes/propose", s.HandleProposeChanges)
 	// The contract's reads beside it: a page of an item's blocks as an
 	// operation addresses them, what the stream accepts for a format, and an
 	// edition's recorded changes.

@@ -1,6 +1,10 @@
 package screentypes
 
-import "github.com/neokapi/neokapi/core/model"
+import (
+	"encoding/json"
+
+	"github.com/neokapi/neokapi/core/model"
+)
 
 // ReaderFileDTO is one content file as the Reader draws it.
 type ReaderFileDTO struct {
@@ -70,8 +74,11 @@ type ReaderFindingDTO struct {
 	// rule nobody has established raised, which never fails.
 	Fails     bool `json:"fails"`
 	Suggested bool `json:"suggested,omitempty"`
-	// Fixable says the finding carries a fix.
-	Fixable bool `json:"fixable"`
+	// Fixable says the check knows a fix. Fix is the operation of a change set
+	// (kapi.change/v1) that writes it. It is absent where the file cannot be
+	// edited, such as on a server that receives it from a checkout.
+	Fixable bool            `json:"fixable"`
+	Fix     json.RawMessage `json:"fix,omitempty"`
 	// Locale is the language of the translation a target-side finding is
 	// about; empty for a finding on the source.
 	Locale string `json:"locale,omitempty"`

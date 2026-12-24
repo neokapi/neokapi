@@ -327,6 +327,72 @@ td .gap {
   margin-inline-start: -0.5rem;
 }
 
+/* ── What can be put right ───────────────────────────────────────────────── */
+.fixes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+  cursor: auto;
+  color: var(--foreground);
+}
+
+/* A list item's fixes start where its words do. */
+.unit[data-role="list_item"] > div:first-child > .fixes {
+  padding-inline-start: 1.15rem;
+}
+
+.fixes:focus {
+  outline: none;
+}
+
+/* As high with its button as without, so that a fix moves nothing. */
+.fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.75rem;
+  min-height: 1.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.fixWords {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fixWords del {
+  color: var(--muted-foreground);
+  text-decoration-thickness: 1px;
+}
+
+.fixWords ins {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.became {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.5rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.became > svg {
+  flex-shrink: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
 .notice {
   display: flex;
   gap: 0.4rem;

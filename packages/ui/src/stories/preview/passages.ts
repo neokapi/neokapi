@@ -308,6 +308,7 @@ export const unread: Passage = {
   ...everyKind,
   unread: [
     { kind: "voice", why: "not_kept" },
+    { kind: "change", why: "not_kept" },
     { kind: "note", why: "failed" },
   ],
   marks: everyKind.marks.filter((m) => m.kind !== "voice" && m.kind !== "note"),

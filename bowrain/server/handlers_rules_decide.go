@@ -190,6 +190,19 @@ func itemSourcePath(it *platstore.Item) string {
 	return it.Name
 }
 
+// itemFor is the item doc names: by its name, or by the file its content was
+// lifted out of, which is the path a checkout and the project's screens have.
+func itemFor(items []*platstore.Item, doc string) *platstore.Item {
+	for _, name := range []func(*platstore.Item) string{func(it *platstore.Item) string { return it.Name }, itemSourcePath} {
+		for _, it := range items {
+			if name(it) == doc {
+				return it
+			}
+		}
+	}
+	return nil
+}
+
 // collectionFor names the collection a path sits in, for the digest. A
 // stream with no named collection has none.
 func (st *decideState) collectionFor() func(string) string {

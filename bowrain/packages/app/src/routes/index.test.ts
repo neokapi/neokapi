@@ -265,17 +265,19 @@ describe("a document's address", () => {
     expect((matches[matches.length - 1] as AnyRoute).params._splat).toBe(itemName);
   });
 
-  it("opens the Reader at the block it names", () => {
-    const { href } = newRouter().buildLocation({
-      to: "/$workspace/p/$projectId/s/$stream/read/$",
-      params: { workspace: "acme", projectId: "proj-1", stream: "main", _splat: "docs/a b.md" },
-      search: { block: "p2" },
-    });
-    expect(href).toBe("/acme/p/proj-1/s/main/read/docs/a%20b.md?block=p2");
-    const route = opens(href);
-    expect(route.routeId).toBe("/$workspace/p/$projectId/s/$stream/read/$");
-    expect(route.params._splat).toBe("docs/a b.md");
-    expect(route.search.block).toBe("p2");
+  it("leads an old address of a document's findings to the document", () => {
+    const router = newRouter();
+    const old = opens("/acme/p/proj-1/s/pr%2F12/read/docs/a%20b.md?block=404");
+    let to: AnyRoute;
+    try {
+      (router.routesById as AnyRoute)[old.routeId].options.beforeLoad(old);
+    } catch (thrown) {
+      to = thrown;
+    }
+    expect(to.options.replace).toBe(true);
+    expect(router.buildLocation(to.options).href).toBe(
+      "/acme/p/proj-1/s/pr%2F12/at/docs/a%20b.md?block=%22404%22",
+    );
   });
 
   // `review` is a linked address at the bare path and a document's surface when

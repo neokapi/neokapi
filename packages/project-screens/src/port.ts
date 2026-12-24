@@ -9,7 +9,6 @@ import type {
   KeptRule,
   OverviewSummary,
   ReaderFile,
-  ReaderFixFiled,
   RuleAnswer,
   RuleConsequence,
   RuleDecideResult,
@@ -75,13 +74,6 @@ export interface ProjectScreensPort {
   assign?(id: string, userId: string | null): Promise<void>;
   /** The members a question can be assigned to, read where assign is present. */
   members?(): Promise<ScreenMember[]>;
-  /**
-   * Apply one finding's fix and answer with the file read again, or file it as
-   * a proposal and answer with what was filed. Absent, the Reader draws no Fix.
-   */
-  fixFinding?(path: string, findingId: string): Promise<ReaderFile | ReaderFixFiled>;
-  /** Apply every fix in a file, or file each as a proposal, and answer as fixFinding does. */
-  fixFile?(path: string): Promise<ReaderFile | ReaderFixFiled>;
   /** Run the checks over the whole project. Absent, the Overview draws no check action. */
   runChecks?(): Promise<void>;
   /** The name a person is shown by. Absent, or answering nothing, a person with no name is "you". */

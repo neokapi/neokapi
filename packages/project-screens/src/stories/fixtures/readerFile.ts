@@ -1,7 +1,7 @@
 // Reader fixtures: one file of the Fernwell sample as ReaderFile answers it,
 // in the states the page draws. Shared by the stories and the tests.
 
-import type { ReaderFile, ReaderRule } from "../../types";
+import type { ReaderFile, ReaderFinding, ReaderRule } from "../../types";
 
 /** The context answer for docs/billing.md, in the order `kapi context` prints it. */
 export const BILLING_RULES: ReaderRule[] = [
@@ -29,6 +29,14 @@ export const BILLING_RULES: ReaderRule[] = [
     at: "2026-10-28T14:10:00Z",
   },
 ];
+
+/** The fix of a finding on some words of a text with one run. */
+const inPlaceOf = (start: number, end: number, text: string): ReaderFinding["fix"] => ({
+  op: "replace_text",
+  at: { doc: "docs/billing.md", block: "p2" },
+  if_match: "r:3f1c2a9e5b7d0846",
+  edits: [{ range: { start: { run: 0, offset: start }, end: { run: 0, offset: end } }, text }],
+});
 
 /** Findings with fixes: two term rules with a replacement, and a voice rule. */
 export const READER_WITH_FIXES: ReaderFile = {
@@ -58,6 +66,7 @@ export const READER_WITH_FIXES: ReaderFile = {
           label: "Sign in, not Login",
           fails: true,
           fixable: true,
+          fix: inPlaceOf(0, 5, "Sign in"),
         },
         {
           id: "b2c3-1",
@@ -68,6 +77,7 @@ export const READER_WITH_FIXES: ReaderFile = {
           label: "use, not utilize",
           fails: true,
           fixable: true,
+          fix: inPlaceOf(33, 40, "use"),
         },
       ],
     },
@@ -144,6 +154,43 @@ export const READER_CLEAN: ReaderFile = {
       findings: [],
     },
   ],
+};
+
+/** More findings than a panel lists at first, one of them about the file. */
+export const READER_WITH_MANY: ReaderFile = {
+  ...READER_WITH_FIXES,
+  document: [
+    { id: "d1", kind: "hygiene", label: "The file has no title.", fails: false, fixable: false },
+  ],
+  blocks: Array.from({ length: 9 }, (_, i) => ({
+    ...READER_WITH_FIXES.blocks[1],
+    id: `u-${i}`,
+    key: `k-${i}`,
+    findings: [
+      ...(i === 0 ? [READER_WITH_FIXES.blocks[1].findings[0]] : []),
+      { ...READER_WITH_FIXES.blocks[1].findings[1], id: `m${i}`, block_id: `u-${i}` },
+      ...(i < 5
+        ? [
+            {
+              ...READER_WITH_FIXES.blocks[2].findings[0],
+              id: `s${i}`,
+              block_id: `u-${i}`,
+              label: `Sentence of ${20 + i} words, up to 18.`,
+            },
+          ]
+        : []),
+    ],
+  })),
+  findings: 16,
+  fixable: 10,
+};
+
+/** Nothing was checked: no voice is set for the file. */
+export const READER_NOT_CHECKED: ReaderFile = {
+  ...READER_CLEAN,
+  verdict: "did_not_run",
+  rules: [],
+  rules_total: 0,
 };
 
 /** A fix the change service refused, with its reason, under the finding it was for. */

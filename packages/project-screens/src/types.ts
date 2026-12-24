@@ -1,7 +1,7 @@
 // The shapes the Overview, the Reader and Decide render. The desktop backend and
 // the Bowrain server each produce them; the views read nothing else.
 
-import type { Anchor, PassageAddress, Run } from "@neokapi/contract-types";
+import type { Anchor, PassageAddress, ReplaceTextOp, Run } from "@neokapi/contract-types";
 
 // --- The Reader (matches backend ReaderFileDTO, backend/reader.go) ---
 
@@ -37,7 +37,7 @@ export interface ReaderBlock {
 
 /** One finding, placed on its block. */
 export interface ReaderFinding {
-  /** Names the finding for FixFinding. */
+  /** Names the finding among those of its file. */
   id: string;
   block_id?: string;
   position?: Anchor;
@@ -48,6 +48,11 @@ export interface ReaderFinding {
   fails: boolean;
   suggested?: boolean;
   fixable: boolean;
+  /**
+   * The operation that writes the fix, in a change set. Absent where the file
+   * cannot be edited, such as on a server that receives it from a checkout.
+   */
+  fix?: ReplaceTextOp;
   /** The translation a target-side finding is about. */
   locale?: string;
 }
@@ -69,22 +74,6 @@ export interface ReaderRule {
 export interface ReaderRefusal {
   finding_id: string;
   reason: string;
-}
-
-/** A finding whose fix a host filed as a proposal for a person to approve. */
-export interface ReaderProposal {
-  finding_id: string;
-  /** The proposal's id. */
-  proposal: string;
-}
-
-/**
- * What a fix answers on a host that files each fix as a proposal and leaves
- * the file as it is: the proposals filed and the fixes that could not be.
- */
-export interface ReaderFixFiled {
-  proposed: ReaderProposal[];
-  refused: ReaderRefusal[];
 }
 
 // --- Context operations: who recorded a rule, where it was seen, the digest ---

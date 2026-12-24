@@ -1,12 +1,4 @@
-import {
-  PASSAGE_MARK_KINDS,
-  PASSAGE_UNREAD_WHYS,
-  type Passage,
-  type PassageAddress,
-  type PassageMark,
-  type PassageStep,
-  type PassageUnread,
-} from "@neokapi/contract-types";
+import type { Passage, PassageAddress, PassageMark, PassageStep } from "@neokapi/contract-types";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import {
   ChevronDown,
@@ -26,7 +18,6 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import * as React from "react";
-import { formatList } from "../../lib/list";
 import { cn } from "../../lib/utils";
 import { LoadingSpinner } from "../LoadingSpinner";
 import FormatPreview from "../preview/FormatPreview";
@@ -36,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { When } from "../ui/when";
 import { CopyLink } from "./CopyLink";
+import { UnitFixes, type PassageFixes } from "./Fixes";
 import type { PassageSide } from "./grow";
 import { KeepPlace, PLACE_SELECTOR, revealPlace } from "./KeepPlace";
 import { MarkHostContext, MarkIcon, MarkTrigger, useMaker, type MarkHost } from "./MarkPopover";
@@ -62,9 +54,9 @@ import {
   laidOut,
   MARK_KINDS,
   missingViews,
+  notRead,
   rungName,
   statusName,
-  WHY_UNREAD,
 } from "./words";
 import styles from "./PassageView.module.css";
 
@@ -119,6 +111,11 @@ export interface PassageViewProps {
    * the words the reader has selected there.
    */
   linkOf?: (ref: PassageAddress) => string | undefined;
+  /**
+   * Puts right what a mark reports, for a host that can. Beneath each text stand
+   * the fixes its marks carry, for the reader who may send them.
+   */
+  fixes?: PassageFixes;
   /** Opens the thing a mark stands for, from its details. */
   onOpenMark?: (mark: PassageMark) => void;
   /** The display name of whoever made a mark, for a host that knows people. */
@@ -165,6 +162,7 @@ export function PassageView({
   onOpenDocument,
   onPlace,
   linkOf,
+  fixes,
   onOpenMark,
   nameOf,
   rev,
@@ -210,12 +208,15 @@ export function PassageView({
   const drawnAs = picture ? "picture" : "text";
   const shape = `${place}|${drawnAs}`;
   // A document opens with its place in the middle of the page. A reader who
-  // then goes on to another place in it is moved no further than it takes.
+  // then goes on to another place in it is moved no further than it takes, and
+  // one who is led there from outside the text sees what is around it.
   const revealed = React.useRef("");
+  const chosen = React.useRef<string | undefined>(undefined);
   const followed = React.useRef(false);
   React.useEffect(() => {
     const root = keeper.current?.root.current ?? null;
-    revealPlace(root, revealPage && (revealed.current === text ? "nearest" : "center"));
+    const to = chosen.current === passage.ref.block ? "nearest" : "seen";
+    revealPlace(root, revealPage && (revealed.current === text ? to : "center"));
     revealed.current = text;
     if (followed.current) {
       root?.querySelector<HTMLElement>(PLACE_SELECTOR)?.focus({ preventScroll: true });
@@ -225,9 +226,28 @@ export function PassageView({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [shape]);
 
+  // The text whose fix the reader sent stays where it is on the screen while
+  // its words change, until the reader goes on to another place.
+  const [fixing, setFixing] = React.useState({ place, unit: "" });
+  const held = fixing.place === place && fixing.unit ? fixing.unit : undefined;
+  const fixesFor = (u: PlacedUnit, placed: PlacedText) =>
+    fixes && (
+      <UnitFixes
+        key={`${text}#${placed.side}`}
+        placed={placed}
+        rev={(placed.side === "source" ? u.unit.source : u.unit.edition)?.rev ?? ""}
+        proposed={placed.whole.some((m) => m.kind === "proposal")}
+        fixes={fixes}
+        onSend={() => setFixing({ place, unit: u.id })}
+      />
+    );
+
   const { words: _words, occurrence: _occurrence, ...here } = passage.ref;
   const goTo = whole ? onPlace : undefined;
-  const choose = (u: PlacedUnit) => goTo?.({ ...here, block: u.unit.ref.block });
+  const choose = (u: PlacedUnit) => {
+    chosen.current = u.unit.ref.block;
+    goTo?.({ ...here, block: u.unit.ref.block });
+  };
   /** What makes a unit a text the reader can choose, and the place one to go on from. */
   const choosing = (u: PlacedUnit): React.HTMLAttributes<HTMLElement> => {
     if (!goTo) return {};
@@ -320,6 +340,7 @@ export function PassageView({
         <div>
           {block}
           {u.focus && <Forms placed={main} />}
+          {fixesFor(u, main)}
         </div>
         {other && (
           <div className={styles.other}>
@@ -328,6 +349,7 @@ export function PassageView({
             )}
             <PassageText placed={other} focus={u.focus} />
             {u.focus && <Forms placed={other} />}
+            {fixesFor(u, other)}
           </div>
         )}
         {u.focus && (
@@ -438,7 +460,7 @@ export function PassageView({
         <KeepPlace
           ref={keeper}
           within={`${text}|${drawnAs}`}
-          place={units.find((u) => u.focus)?.id}
+          place={held ?? units.find((u) => u.focus)?.id}
           className="flex min-w-0 flex-col gap-1.5"
         >
           {picture && (
@@ -460,7 +482,7 @@ export function PassageView({
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 empty:hidden">
           {/* A reader who chose the text has the better view one press away. */}
           {!drawn && <ShownAs passage={passage} rung={textRung(passage)} />}
-          <NotChecked passage={passage} />
+          <NotRead passage={passage} />
         </div>
       </section>
     </MarkHostContext.Provider>
@@ -901,47 +923,20 @@ function ShownAs({
 /** A path on a server is for the host to open: it means nothing on its own. */
 const isWebAddress = (url: string | undefined): url is string => !!url && /^https?:\/\//.test(url);
 
-/** The kinds of record nobody could read, so that no marks never reads as none. */
-function NotChecked({ passage }: { passage: Passage }): React.ReactElement | null {
-  const unread = passage.unread ?? [];
-  if (unread.length === 0) return null;
-  const names = (of: readonly PassageUnread[]) =>
-    formatList(of.map((u) => MARK_KINDS[u.kind].many));
-  const reasons = PASSAGE_UNREAD_WHYS.map((why) => ({
-    why,
-    of: unread.filter((u) => u.why === why),
-  })).filter((r) => r.of.length > 0);
+/** What was not checked or could not be read, so that no marks never reads as nothing found. */
+function NotRead({ passage }: { passage: Passage }): React.ReactElement {
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="h-auto min-h-6 shrink py-1 text-start font-normal whitespace-normal text-muted-foreground"
-          data-passage-unread={unread.map((u) => u.kind).join(" ")}
+    <>
+      {notRead(passage).map(({ why, text }) => (
+        <span
+          key={why}
+          className="inline-flex items-start gap-1 px-2 text-xs text-muted-foreground"
+          data-passage-unread={why}
         >
-          <CircleDashed aria-hidden />
-          {/* With nothing read, the list of kinds is every kind there is. */}
-          {unread.length === PASSAGE_MARK_KINDS.length
-            ? t("Not checked")
-            : t("Not checked: {kinds}", { kinds: names(unread) })}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        collisionPadding={12}
-        className="w-80 max-w-[calc(100vw-1.5rem)] p-3"
-        aria-label={t("Not checked")}
-      >
-        <ul className="flex flex-col gap-2.5">
-          {reasons.map(({ why, of }) => (
-            <li key={why}>
-              <p className="text-sm first-letter:uppercase">{names(of)}</p>
-              <p className="text-xs text-muted-foreground">{WHY_UNREAD[why].text}</p>
-            </li>
-          ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
+          <CircleDashed aria-hidden className="mt-0.5 size-3 shrink-0" />
+          {text}
+        </span>
+      ))}
+    </>
   );
 }

@@ -2144,8 +2144,12 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     getRuleAssignees: async () => DECIDE_MEMBERS,
     runProjectChecks: async () => ({ job_id: "job-check-1" }),
     getJob: async (_ws, jobId) => ({ id: jobId, status: "completed", progress: 100 }),
-    fixFinding: async () => ({ proposals: ["sp-fernwell-0001"], refused: [] }),
-    fixFile: async () => ({ proposals: ["sp-fernwell-0002"], refused: [] }),
+    proposeChanges: async (_ws, _projectId, set) => ({
+      proposals: set.ops.flatMap((op, i) =>
+        "at" in op ? [{ id: `sp-fernwell-${i + 1}`, at: op.at }] : [],
+      ),
+      refused: [],
+    }),
     getContextQueue: async () => ({
       projects: [{ project_id: "p1", project_name: "Fernwell", waiting: 3, assigned: 1 }],
     }),

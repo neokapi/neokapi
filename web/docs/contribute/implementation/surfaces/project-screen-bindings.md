@@ -21,7 +21,7 @@ data and callbacks. The `*Screen` components in `screens.tsx` read through
 | --- | --- | --- |
 | Local desktop tab | `OverviewPage`, `ReaderPage`, `DecidePage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the view. |
 | Desktop preview | `VenuePreviewSheet` | `frontend/src/lib/previewPort.ts` supplies a read-only port for the tab or server. |
-| Web application | `OverviewScreen`, `ReaderScreen`, `DecideScreen` | The application's port resolves the current project and stream, calls its API and converts replies to screen data. |
+| Web application | `OverviewScreen`, `DocumentChecks`, `DecideScreen` | The application's port resolves the current project and stream, calls its API and converts replies to screen data. |
 | Documentation example | `web/src/components/home/OverviewPreviewInner.tsx` | A prepared summary goes directly to `OverviewView`. |
 
 The desktop paths above start in `apps/kapi-desktop/`. The API module
@@ -56,11 +56,16 @@ answers and unsubscribes on cleanup. An optional `subscribe` callback
 signals a new Overview, Reader or Decide read. The kept rules view
 listens for Decide changes.
 
-A host can supply `fixFinding` or `fixFile`. After a local edit the screen
-replaces its `ReaderFile` with the new answer. A `ReaderFixFiled` reply
-instead carries proposals and refusals. The screen keeps the original
-file and replaces proposals for the affected finding IDs. A rejected
-request sets an error on the action.
+`ReaderScreen` reads and applies no change. The desktop's `ReaderPage` passes
+`onFix` and `onFixAll` to `ReaderView` itself, and replaces its `ReaderFile` with
+the answer.
+
+The web application opens the target `reader` on its document page, which draws
+`DocumentView` with `DocumentChecks` as its panel. `DocumentChecks` lists each
+finding once with the number of its places, and leads to the next place after the
+one the page is at. The host's `useDocumentFixes` sends the `fix` of a mark, or
+every `fix` of the file, to the [two routes](passages.md#a-stream) that write and
+propose a change set. Which one depends on the member's permissions.
 
 A navigation host implements `navigate` and can restrict destinations
 through `canNavigate`. Without the restriction, `opens` accepts every
