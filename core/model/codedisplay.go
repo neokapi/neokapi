@@ -128,6 +128,20 @@ var CodeKindWords = map[CodeKind]string{
 	CodeKindUnknown:  "code",
 }
 
+// ReferenceText returns the text a page shows for a placeholder whose data is
+// one character reference, and whether it is one: the characters the reference
+// stands for, or the reference as written when no table knows its name, as a
+// browser draws it.
+func ReferenceText(p *PlaceholderRun) (string, bool) {
+	if chars, ok := CharacterReference(p); ok {
+		return chars, true
+	}
+	if p == nil || !charRefDataRE.MatchString(p.Data) {
+		return "", false
+	}
+	return p.Data, true
+}
+
 // PlaceholderWord is what a reader sees for a placeholder: its human name
 // (from Disp, Equiv or the name inside its native form), else the word for
 // its kind. Never its native form or a synthesized identifier.
