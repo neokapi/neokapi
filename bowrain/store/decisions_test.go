@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
@@ -729,12 +730,16 @@ func TestTallyDecisionBasis_RejectionOwesADraft(t *testing.T) {
 	assert.Equal(t, 1, got.RejectedOwed,
 		"the rejection on an unmoved source is owed a draft no grading of the basis can see")
 	assert.LessOrEqual(t, got.Owed, got.Stale, "Owed stays a subset of Stale")
+	assert.Equal(t, 2, got.Rejected, "both still have the wording somebody rejected, stale or not")
+	assert.Zero(t, got.RejectedForPerson, "and a draft is on its way for both")
 
 	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
 		{ItemName: "en.json", Unit: "refused", Variant: "nb", Basis: sourceRevision("Hello")},
 	}))
 	got = tally()
 	assert.Zero(t, got.RejectedOwed, "drafted since the rejection: the unit waits on the next verdict")
+	assert.Equal(t, 2, got.Rejected, "the draft gave the rejected wording again")
+	assert.Equal(t, 1, got.RejectedForPerson, "so nobody but a person settles it")
 	assert.Equal(t, 1, got.Owed, "the stale unit is untouched by another unit's mark")
 
 	require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
@@ -751,6 +756,27 @@ func TestTallyDecisionBasis_RejectionOwesADraft(t *testing.T) {
 		{ItemName: "en.json", Unit: "refused", Variant: "nb"},
 	}))
 	assert.Equal(t, 1, tally().RejectedOwed, "a second rejection owes a second draft")
+
+	for i, text := range []string{"God dag", "Hallo"} {
+		require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "en.json", []*model.Block{
+			blockWithTarget("refused", "Hello", text, model.TargetStatusDraft),
+		}))
+		assert.Equal(t, 1, tally().Rejected, "another wording is not the rejected one")
+		_, err = s.UpsertUnitDecisions(ctx, p.ID, "main", []venue.UnitDecision{{
+			ItemName: "en.json", Unit: "refused", Variant: "nb",
+			Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected,
+			DecidedBy: "reviewer-1", Revision: nbTextRevision(text),
+			Basis: sourceRevision("Hello"), Updated: fmt.Sprintf("2026-09-01T1%d:00:00Z", 2+i),
+		}})
+		require.NoError(t, err)
+		require.NoError(t, s.RecordDraftBases(ctx, p.ID, "main", []platstore.DraftBasis{
+			{ItemName: "en.json", Unit: "refused", Variant: "nb"},
+		}))
+	}
+	got = tally()
+	assert.Zero(t, got.RejectedOwed, "rejected as often as drafts are made of it")
+	assert.Equal(t, 2, got.Rejected)
+	assert.Equal(t, 1, got.RejectedForPerson)
 }
 
 // TestUnitDecisions_RevisionPairingRoundTrips: a decision carries the revision

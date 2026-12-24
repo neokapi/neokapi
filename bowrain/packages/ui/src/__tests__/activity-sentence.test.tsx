@@ -30,9 +30,7 @@ describe("the sentence of an activity", () => {
     expect(gate("gate.passed", "stale")).toBe(
       "No German decision is about source text that has changed",
     );
-    expect(gate("gate.passed", "rejected")).toBe(
-      "No rejected German translation waits for a new draft",
-    );
+    expect(gate("gate.passed", "rejected")).toBe("No German translation is rejected");
     expect(gate("gate.failed", "translated", "3", "1200")).toBe(
       "3 of 1,200 blocks are translated into German",
     );
@@ -48,9 +46,8 @@ describe("the sentence of an activity", () => {
     expect(gate("gate.failed", "stale", "1")).toBe(
       "1 German decision is about source text that has changed",
     );
-    expect(gate("gate.failed", "rejected", "2")).toBe(
-      "2 rejected German translations wait for a new draft",
-    );
+    expect(gate("gate.failed", "rejected", "1")).toBe("1 German translation is rejected");
+    expect(gate("gate.failed", "rejected", "2")).toBe("2 German translations are rejected");
   });
 
   it("words a row of the project feed as that feed does", () => {

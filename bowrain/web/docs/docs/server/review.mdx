@@ -241,6 +241,11 @@ recipe. Where terms apply, a text without a result for them also keeps the
 language at `pending`. A low voice score does not change the state. It only keeps
 the text out of **Approve all that pass**.
 
+A rejected translation keeps the language at `pending` until the text has another
+translation or somebody approves this one. Bowrain stops making drafts of a text
+whose drafts you keep rejecting. A person then writes the translation, and the
+language waits for it.
+
 When a term or a voice changes, Bowrain checks the translations again. The page
 shows how many are **not checked yet**, and the language stays at `pending` until
 they are done. If the voice profile you bound was deleted or can't be used, its

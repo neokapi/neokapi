@@ -674,9 +674,12 @@ func unitDecision(ctx context.Context, q Runner, projectID, stream, itemName, un
 // so the two counts stay disjoint, and a unit held at the stop
 // (platstore.RejectionTally.Holds) owes the loop nothing.
 //
-// Both reads join the project's whole decision ledger to its whole block set,
-// so they run as a whole-set read (storage.WholeSetRead): a stale plan after a
-// large push made the context map take seconds (#4095).
+// Rejected counts every translation that still has the wording its decision
+// rejects (TallyRejected).
+//
+// The first two reads join the project's whole decision ledger to its whole
+// block set, so all run as a whole-set read (storage.WholeSetRead): a stale
+// plan after a large push made the context map take seconds (#4095).
 func (s *PostgresStore) TallyDecisionBasis(ctx context.Context, projectID, stream string) ([]platstore.DecisionBasisTally, error) {
 	stream = storeutil.DefaultStream(stream)
 	var out []platstore.DecisionBasisTally
@@ -753,7 +756,32 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 		}
 		out = platstore.AddDerivedStale(out, item, variant, n)
 	}
-	return out, derived.Err()
+	if err := derived.Err(); err != nil {
+		return nil, err
+	}
+	derived.Close()
+	return tallyRejected(ctx, tx, projectID, stream, out)
+}
+
+// tallyRejected adds the stream's rejected translations to tallies. The
+// translation is a subquery and not a join: a whole-set read joins by hashing
+// alone, which would read every translation of the project for the few that are
+// rejected.
+func tallyRejected(ctx context.Context, tx *sql.Tx, projectID, stream string, tallies []platstore.DecisionBasisTally) ([]platstore.DecisionBasisTally, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT d.item_name, d.variant, d.revision,
+			NOT `+pgBasisStale+` AND (`+pgDraftCurrent+` OR `+pgRejectionHeld+`),
+			(SELECT t.target_json::text FROM translations t
+				WHERE t.project_id = $1 AND t.stream = $2 AND t.block_id = b.id AND t.locale = d.variant)
+		 FROM unit_decisions d
+		 JOIN blocks b ON b.project_id = d.project_id AND b.stream = d.stream
+			AND b.item_id = d.item_id AND b.source_id = d.unit
+		 WHERE d.project_id = $1 AND d.stream = $2 AND d.review_state = 'rejected' AND b.translatable`,
+		projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("tally the rejected translations: %w", err)
+	}
+	return TallyRejected(tallies, rows)
 }
 
 // TallyGoverningBases implements platstore.GoverningTallier: one grouped read

@@ -152,7 +152,7 @@ func TestQualityGateSummary(t *testing.T) {
 		"checks":     "found no French translation that fails a check",
 		"terms":      "found every French translation checked for its terms",
 		"stale":      "found no French decision on source text that has changed",
-		"rejected":   "found no rejected French translation waiting for a new draft",
+		"rejected":   "found no rejected French translation",
 		"other":      "found the other gate met for French",
 	}
 	for gate, want := range met {
@@ -167,7 +167,7 @@ func TestQualityGateSummary(t *testing.T) {
 		{"checks", "2", "0", "false", "found 2 French translations that fail a check"},
 		{"terms", "4", "0", "true", "found 4 French translations whose terms are not checked"},
 		{"stale", "1", "0", "false", "found 1 French decision on source text that has changed"},
-		{"rejected", "2", "0", "false", "found 2 rejected French translations waiting for a new draft"},
+		{"rejected", "2", "0", "false", "found 2 rejected French translations"},
 		{"other", "2", "0", "false", "found the other gate not met for French"},
 	} {
 		assert.Equal(t, tc.want, qualityGateSummary(map[string]string{
