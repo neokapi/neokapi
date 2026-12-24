@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/crypto"
@@ -55,8 +56,15 @@ func secretKeySet(connectorType string) map[string]struct{} {
 //     set) and never leave the server.
 //
 // On Upsert an empty value for a secret key means "leave the stored secret
-// unchanged" (so a rename or endpoint edit does not wipe the credential),
-// mirroring the provider-config and settings-providers precedent.
+// unchanged" (so a rename or a new path does not wipe the credential),
+// mirroring the provider-config and settings-providers precedent. The stored
+// secret stays with the address it was given for: a config that goes to another
+// scheme, host or port, or is of another type, is refused with a
+// SecretNeededError until the secret is given again.
+//
+// An address stored with a user name or a password is redacted to the address
+// without them, and Upsert keeps the stored one when the redacted one comes
+// back.
 type ConnectorConfig struct {
 	ID          string
 	WorkspaceID string
@@ -116,40 +124,23 @@ func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig)
 	// Load the existing stored config (secret values still sealed) so a blank
 	// secret in the new config preserves the previously stored credential. A
 	// nil error means the row exists (drives INSERT vs UPDATE below).
-	existingSealed, _, rawErr := s.rawConfig(ctx, cfg.WorkspaceID, cfg.ID)
+	existingSealed, existingType, rawErr := s.rawConfig(ctx, cfg.WorkspaceID, cfg.ID)
 	rowExists := rawErr == nil
 	if rawErr != nil && !errors.Is(rawErr, ErrConnectorConfigNotFound) {
 		return ConnectorConfig{}, rawErr
 	}
 
-	secrets := secretKeySet(cfg.Type)
-	toStore := make(map[string]string, len(cfg.Config))
-	for k, v := range cfg.Config {
-		if _, isSecret := secrets[k]; isSecret {
-			if v == "" {
-				// Blank secret: keep the previously stored (sealed) value, if any.
-				if prev, ok := existingSealed[k]; ok && prev != "" {
-					toStore[k] = prev
-				}
-				continue
-			}
-			sealed, sErr := s.cipher.Seal(v)
-			if sErr != nil {
-				return ConnectorConfig{}, fmt.Errorf("seal connector secret %q: %w", k, sErr)
-			}
-			toStore[k] = sealed
-			continue
-		}
-		toStore[k] = v
+	toStore, sealed, err := joinStored(cfg, existingSealed, existingType)
+	if err != nil {
+		return ConnectorConfig{}, err
 	}
-	// Preserve any stored secret whose key was omitted entirely from the new
-	// config (an omitted secret is treated the same as a blank one).
-	for k, prev := range existingSealed {
-		if _, isSecret := secrets[k]; !isSecret || prev == "" {
+	for _, k := range secretConfigKeys[cfg.Type] {
+		v := toStore[k]
+		if v == "" || sealed[k] {
 			continue
 		}
-		if _, present := toStore[k]; !present {
-			toStore[k] = prev
+		if toStore[k], err = s.cipher.Seal(v); err != nil {
+			return ConnectorConfig{}, fmt.Errorf("seal connector secret %q: %w", k, err)
 		}
 	}
 
@@ -178,6 +169,63 @@ func (s *ConnectorConfigStore) Upsert(ctx context.Context, cfg *ConnectorConfig)
 	}
 
 	return s.Get(ctx, cfg.WorkspaceID, cfg.ID, WithRedactedSecrets())
+}
+
+// Resolve is the config Upsert would save for cfg, with its secrets in plain
+// text. It saves nothing, so a caller can build the connector before it saves.
+func (s *ConnectorConfigStore) Resolve(ctx context.Context, cfg *ConnectorConfig) (map[string]string, error) {
+	stored, storedType, err := s.rawConfig(ctx, cfg.WorkspaceID, cfg.ID)
+	if err != nil && !errors.Is(err, ErrConnectorConfigNotFound) {
+		return nil, err
+	}
+	config, sealed, err := joinStored(cfg, stored, storedType)
+	if err != nil {
+		return nil, err
+	}
+	for k := range sealed {
+		if config[k], err = s.cipher.Open(config[k]); err != nil {
+			return nil, fmt.Errorf("open connector secret %q: %w", k, err)
+		}
+	}
+	return config, nil
+}
+
+// joinStored is the config to save for cfg, given what is stored under its id:
+// cfg's own values, with the stored one for each secret it leaves blank or out
+// and for each address it sends back as it was shown. sealed names the secrets
+// taken from stored.
+func joinStored(cfg *ConnectorConfig, stored map[string]string, storedType string) (config map[string]string, sealed map[string]bool, err error) {
+	config = maps.Clone(cfg.Config)
+	if config == nil {
+		config = map[string]string{}
+	}
+	for _, k := range addressConfigKeys {
+		if prev := stored[k]; prev != "" && config[k] == publicAddress(prev) {
+			config[k] = prev
+		}
+	}
+
+	stays := cfg.Type == storedType && sameServer(config, stored)
+	sealed = map[string]bool{}
+	var needed []string
+	for _, k := range secretConfigKeys[cfg.Type] {
+		if config[k] != "" {
+			continue
+		}
+		delete(config, k)
+		switch {
+		case stored[k] == "":
+		case stays:
+			config[k], sealed[k] = stored[k], true
+		default:
+			needed = append(needed, k)
+		}
+	}
+	// A connector that acts as the GitHub App uses no secret of its own.
+	if len(needed) > 0 && config["auth"] != "app" {
+		return nil, nil, &SecretNeededError{Fields: needed}
+	}
+	return config, sealed, nil
 }
 
 // getOptions controls how a read projects secret config values.
@@ -361,6 +409,13 @@ func (s *ConnectorConfigStore) scan(sc storage.Scanner, redact bool) (ConnectorC
 			continue
 		}
 		cfg.Config[k] = v
+	}
+	if redact {
+		for _, k := range addressConfigKeys {
+			if v, ok := cfg.Config[k]; ok {
+				cfg.Config[k] = publicAddress(v)
+			}
+		}
 	}
 	return cfg, nil
 }

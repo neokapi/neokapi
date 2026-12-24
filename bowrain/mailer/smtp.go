@@ -58,8 +58,12 @@ func NewSMTPSender(cfg SMTPConfig) *SMTPSender {
 	return &SMTPSender{cfg: cfg}
 }
 
-// Send sends an HTML email via SMTP.
+// Send sends an HTML email via SMTP. Its error names no email address.
 func (s *SMTPSender) Send(_ context.Context, to, subject, htmlBody string) error {
+	return withoutRecipient(s.send(to, subject, htmlBody), to)
+}
+
+func (s *SMTPSender) send(to, subject, htmlBody string) error {
 	m := mail.NewMsg()
 	if err := m.From(s.cfg.From); err != nil {
 		return fmt.Errorf("set From: %w", err)
@@ -77,7 +81,7 @@ func (s *SMTPSender) Send(_ context.Context, to, subject, htmlBody string) error
 	}
 
 	if err := c.DialAndSend(m); err != nil {
-		return fmt.Errorf("send email to %s via %s:%d: %w", to, s.cfg.Host, s.cfg.Port, err)
+		return fmt.Errorf("send email via %s:%d: %w", s.cfg.Host, s.cfg.Port, err)
 	}
 	return nil
 }

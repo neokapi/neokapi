@@ -46,8 +46,13 @@ type resendError struct {
 	Message    string `json:"message"`
 }
 
-// Send sends an HTML email via the Resend API.
+// Send sends an HTML email via the Resend API. Its error names no email
+// address.
 func (r *ResendSender) Send(ctx context.Context, to, subject, htmlBody string) error {
+	return withoutRecipient(r.send(ctx, to, subject, htmlBody), to)
+}
+
+func (r *ResendSender) send(ctx context.Context, to, subject, htmlBody string) error {
 	payload := resendRequest{
 		From:    r.from,
 		To:      []string{to},

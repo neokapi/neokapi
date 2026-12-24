@@ -448,21 +448,9 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 		}
 	}
 
-	conn, err := s.Services.Connector.AddConnector(wsID, "forge", config)
+	conn, err := s.createConnector(c, wsID, "forge", config)
 	if err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
-	}
-	if s.ConnectorConfigStore != nil {
-		if _, err := s.ConnectorConfigStore.Upsert(c.Request().Context(), &bstore.ConnectorConfig{
-			ID:          conn.ID(),
-			WorkspaceID: wsID,
-			Type:        "forge",
-			Name:        conn.Name(),
-			Config:      config,
-		}); err != nil {
-			_ = s.Services.Connector.RemoveConnector(wsID, conn.ID())
-			return serverErr(c, err)
-		}
+		return err
 	}
 
 	// The policy changes only once the binding exists, and before the first

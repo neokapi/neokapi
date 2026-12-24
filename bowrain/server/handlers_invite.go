@@ -108,7 +108,7 @@ func (s *Server) sendInviteEmail(ctx context.Context, inv *platauth.Invite, base
 	}
 
 	if err := s.Mailer.SendInvite(ctx, inv.Email, locale, data); err != nil {
-		slog.Info("failed to send invite email to", "id", inv.Email, "error", err)
+		slog.Info("failed to send invite email", "invite", inv.ID, "error", err)
 	}
 }
 

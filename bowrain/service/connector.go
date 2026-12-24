@@ -94,6 +94,16 @@ func (s *ConnectorService) ListConnectorTypes() []connector.Info {
 
 // AddConnector creates and registers an active connector instance in a workspace.
 func (s *ConnectorService) AddConnector(workspaceID, name string, config map[string]string) (connector.IntegrationConnector, error) {
+	c, err := s.NewConnector(workspaceID, name, config)
+	if err != nil {
+		return nil, err
+	}
+	s.Activate(workspaceID, c, config["project_id"])
+	return c, nil
+}
+
+// NewConnector creates a connector for a workspace. Activate registers it.
+func (s *ConnectorService) NewConnector(workspaceID, name string, config map[string]string) (connector.IntegrationConnector, error) {
 	if name == "" {
 		return nil, ErrConnectorNameRequired
 	}
@@ -109,6 +119,12 @@ func (s *ConnectorService) AddConnector(workspaceID, name string, config map[str
 	if err != nil {
 		return nil, fmt.Errorf("create connector %s: %w", name, err)
 	}
+	return c, nil
+}
+
+// Activate registers c as the active connector of its id in a workspace, bound
+// to projectID, or to no project when that is empty.
+func (s *ConnectorService) Activate(workspaceID string, c connector.IntegrationConnector, projectID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ws := s.active[workspaceID]
@@ -120,8 +136,7 @@ func (s *ConnectorService) AddConnector(workspaceID, name string, config map[str
 	if s.bound[workspaceID] == nil {
 		s.bound[workspaceID] = make(map[string]string)
 	}
-	s.bound[workspaceID][c.ID()] = config["project_id"]
-	return c, nil
+	s.bound[workspaceID][c.ID()] = projectID
 }
 
 // Connector returns the live connector instance for a workspace, once the use
