@@ -1,0 +1,163 @@
+---
+sidebar_position: 6
+title: How content stays up to date
+sidebar_label: Staying up to date
+description: What a Bowrain run does when content or a rule changes. Who starts it, how it checks the source before it translates, what waits for a person, and where to follow it.
+keywords: [run, up to date, run on push, source first, translate_after, ship gate, waiting for review, connectors, automation]
+---
+
+import { PhaseFlow, GatedLoopDiagram, ThemedVideo, KapiLink } from "@neokapi/docs-shared";
+
+# How content stays up to date
+
+A page changes, a rule changes or a language is added. Translations and earlier
+check results may then be out of date. A **run** brings them up to date on the
+server: it reuses wording you approved before, translates the rest with AI and
+checks the result. What needs a person waits in [review](/server/review).
+
+Runs use the workspace's AI service and the terms, content memory and voice
+profiles your projects share. They work the same way for content from a
+[connector](/server/connectors) and content pushed from a repository.
+
+For the whole path from a question to a corrected page, see
+[The loop](/the-loop).
+
+## Draft, review, release {#draft-review-release}
+
+<PhaseFlow
+  nodes={[
+    {
+      label: "draft",
+      sub: "a run on the server",
+      role: "translate",
+      loop: ["repeats until only", "a person's work is left"],
+    },
+    {
+      label: "review",
+      sub: "web, desktop or phone",
+      role: "annotate",
+      edge: "waiting for review",
+    },
+    {
+      label: "release",
+      sub: "the ship gate, in CI",
+      role: "qa",
+      edge: "gate met",
+    },
+  ]}
+  caption="A run drafts and checks. A person reviews what needs a decision. The ship gate says whether a language is ready to release."
+/>
+
+- **Draft.** A run takes each piece of text as far as it can go without a
+  person.
+- **Review.** The project's [review session](/server/review) lists the
+  translations that need a person's decision. Several people can share the
+  work.
+- **Release.** [`kapi check --ship`](/cli/use-cases/brand-terminology-ci)
+  reports whether a language is ready. Add it to the pipeline that releases.
+  An ordinary build passes while a language is behind.
+
+## Source first {#source-first}
+
+A run checks the source before it translates. A problem fixed in the source is
+fixed once, instead of once in every language.
+
+<GatedLoopDiagram
+  nodes={[
+    {
+      kind: "phase",
+      role: "source",
+      label: "check the source",
+      steps: ["source checks", "protect names", "rule-based checks"],
+    },
+    {
+      kind: "gate",
+      label: "source gate",
+      sub: "translate_after",
+      hold: "held: source review",
+    },
+    {
+      kind: "phase",
+      role: "translate",
+      label: "translate",
+      steps: ["content memory first", "AI for the rest", "translation checks"],
+    },
+    {
+      kind: "gate",
+      label: "ship gate",
+      sub: "ship_gate",
+      hold: "waiting for review",
+    },
+    { kind: "done", label: "up to date" },
+  ]}
+  caption="A run translates a piece of text once its source passes the source gate."
+/>
+
+1. **Check the source.** The run checks the source text and marks the terms you
+   never translate as **protected**, so every translation keeps them unchanged.
+2. **Hold source that is not ready.** `defaults.translate_after` in the project's
+   recipe sets the level source text must reach: `written` (the default) or
+   `established`, which means approved. Source below it is **held**: the run stops with the
+   reason `source_not_ready`, opens a source-review task, and says how much text
+   is waiting. `translate_after: none` translates without waiting.
+3. **Translate.** The run reuses matches from content memory, translates the
+   rest with AI and checks each result.
+4. **Hold what needs a person.** A language that meets its `ship_gate` is ready
+   to release. Translations that need a decision are marked **Waiting for
+   review**.
+
+When someone edits the source later, the next run checks the edited text and
+translates it again. The rest stays as it is. The kapi site describes the levels
+and gates in full under
+<KapiLink to="/kapi/convergence#source-first">Source first</KapiLink>.
+
+## Who starts a run {#who-starts-a-run}
+
+A run starts in one of three ways:
+
+- **A connector.** For content from a content platform or a design tool, a
+  [flow](/server/flows) or an automation rule runs when new content arrives and
+  publishes the results back. A
+  [connected repository](/server/connectors/github) starts a run when someone
+  pushes to its branch, and gets the results as a pull request.
+- **A push.** Every push starts a run, unless the project sets
+  `server.converge: manual`. See
+  [Automation](/server/automation#catching-up-on-every-push).
+- **A person.** **Run now** on the project's **Runs** page starts one. In a
+  repository, [`kapi up`](/cli/commands/up) pushes what changed, shows the run's
+  progress in the terminal and pulls the results. `kapi up --local` does the
+  work on your machine with your own AI key. `kapi up --server` fails when the
+  server is unavailable, which suits a pipeline that must not use a local key.
+
+A decision about a term or a voice rule also marks the translations it reaches,
+and the next run checks them again. See [Recheck](/server/runs#recheck) to start
+that check yourself.
+
+## Follow a run {#follow-a-run}
+
+- **In the web and desktop app**, the project's **Runs** page lists each run with
+  its state (*Running*, *Up to date*, *Waiting for review*), what started it and
+  a summary for each language. You can cancel a run while it works.
+  [Run states](/server/runs) explains each one.
+- **In the terminal**, [`kapi status`](/cli/commands/status) shows how much of
+  each language is translated and reviewed, and where runs happen.
+- **In review**, the translations that wait for a person are listed. Work waiting
+  for review is a normal end to a run, and `kapi up` exits with `0`.
+
+The video shows a repository connected, pushed and brought up to date.
+
+<ThemedVideo
+  sources={{
+    light: "/video/bowrain-cli/bowrain-cli-getting-started-light.webm",
+    dark: "/video/bowrain-cli/bowrain-cli-getting-started-dark.webm",
+  }}
+  outdated="wording"
+/>
+
+## Related {#related}
+
+- [Run states](/server/runs): what each state means, and how held work resumes
+- [Review](/server/review): where work waiting for review is decided
+- [Connectors](/server/connectors): every route into a workspace
+- [Continuous integration](/cli/ci/overview): run from a pipeline and gate a release
+- <KapiLink to="/kapi/convergence">Levels, gates and ship states</KapiLink> on the kapi site

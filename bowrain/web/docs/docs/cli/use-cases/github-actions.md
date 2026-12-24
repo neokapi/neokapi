@@ -5,7 +5,7 @@ sidebar_label: GitHub Actions
 
 # Use Case: kapi in GitHub Actions
 
-A GitHub Actions workflow can keep every language caught up on the server,
+A GitHub Actions workflow can keep every language up to date on the server,
 commit the results back, and block a pull request that misses the ship gate.
 The workflows below run kapi with the bowrain plugin for drafting, quality
 checks and server sync.
@@ -15,7 +15,7 @@ checks and server sync.
 The [`setup-kapi`](https://github.com/neokapi/setup-kapi) GitHub Action installs kapi on any runner, with the bowrain plugin included by default. It handles platform detection, checksum verification, binary caching and optional server authentication.
 
 For the other CI and delivery surfaces (GitLab CI, container runners, and the
-no-pipeline Bowrain GitHub App), start at [The loop in CI](/cli/ci/overview).
+no-pipeline Bowrain GitHub App), start at [Continuous integration](/cli/ci/overview).
 
 ## Setup {#setup}
 
@@ -99,7 +99,7 @@ jobs:
           git push
 ```
 
-With `command: up` (the default), the action runs `kapi up` (the kapi loop on the server: push → catch up → pull) and reports what the run left in the working tree. The action commits nothing; the last step above commits and pushes.
+With `command: up` (the default), the action runs `kapi up` (push, a run on the server, pull) and reports what the run left in the working tree. The action commits nothing; the last step above commits and pushes.
 
 - A run that **caught up** (outcome `converged`: every gated locale cleared its ship gate) leaves the produced results.
 - A run that leaves work **waiting for review** (outcome `parked`) leaves what did catch up and annotates the languages waiting for review.
@@ -167,7 +167,7 @@ jobs:
 ```
 
 On a server-connected project the `bowrain-auth-token` secret and `server`
-input are all the job needs; the loop runs on the Bowrain server. A
+input are all the job needs; the work runs on the Bowrain server. A
 local run passes the `anthropic-api-key` secret instead. The workflow
 exposes `outcome`, `passes`, `parked-locales`, `has-changes`, and
 `pull-request-url` as job outputs.
@@ -415,10 +415,10 @@ Pin the CLI version to avoid surprises from new releases:
 
 ## Related {#related}
 
-- [The loop in CI](/cli/ci/overview): every CI and delivery surface, the exit-code contract, CI authentication
+- [Continuous integration](/cli/ci/overview): every CI and delivery surface, the exit-code contract, CI authentication
 - [CLI Overview](/cli/overview)
 - [Automation](/server/automation)
-- [kapi up](/cli/commands/up): run the kapi loop on the server (push → catch up → pull)
+- [kapi up](/cli/commands/up): push, start a run on the server and pull the results
 - [kapi push](/cli/commands/push) and [kapi pull](/cli/commands/pull)
 - [kapi auth](/cli/commands/auth)
 - [Source Language Preparation](/cli/use-cases/source-prep): checks on source content in CI

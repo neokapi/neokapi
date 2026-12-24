@@ -271,7 +271,7 @@ const config: Config = {
           },
           {
             from: "/architecture-decisions/019-correction-learning-loop",
-            to: "/the-loop",
+            to: "/server/context-voice",
           },
           {
             from: "/architecture-decisions/020-governance-audit-rollback",
@@ -283,7 +283,7 @@ const config: Config = {
           },
           {
             from: "/architecture-decisions/022-convergence-as-a-service",
-            to: "/the-loop",
+            to: "/server/staying-up-to-date",
           },
           { from: "/notes/index", to: "/developer/server" },
           { from: "/notes/admin-control-plane", to: "/server/configuration" },

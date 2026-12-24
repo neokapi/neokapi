@@ -17,71 +17,55 @@ import styles from "./index.module.css";
 // JSX text takes <Translate>; strings that live in a data array or a prop take
 // translate(), because the JSX walker never sees those.
 
-// A static faux-UI panel illustrating bowrain's correction-learning loop: the
-// repeated corrections a team makes to AI output surface as candidate rules, and
-// promoting one hardens it into a versioned check enforced on every future
-// generation. Purely decorative (aria-hidden) — the real flow lives in
-// Voice & corrections.
-function HeroPromote() {
-  // `from`/`to` are deliberately NOT translated: they are the example terms the
-  // rule is about — a vocabulary rule demonstrated, not prose.
-  const rules = [
-    { from: "leverage", to: "use", count: 4 },
-    { from: "best-in-class", to: "proven", count: 3 },
-  ];
+// A static picture of the question a person gets, with the sentence it came
+// from. The buttons carry the labels the app uses. Purely decorative
+// (aria-hidden): /the-loop tells the same story in text.
+function HeroQuestion() {
+  // The path, the words and the sentence are deliberately NOT translated: they
+  // are sample content, an English page the question is about.
+  const sentence = { path: "docs/billing.md", from: "Login", to: "Sign in" };
   return (
     <div className={styles.heroCard} aria-hidden="true">
       <div className={styles.heroCardBar}>
         <span className={styles.heroDot} data-tone="red" />
         <span className={styles.heroDot} data-tone="amber" />
         <span className={styles.heroDot} data-tone="green" />
-        <span className={styles.heroCardLabel}>
-          <Translate id="home.hero.card.label">brand checks</Translate>
-        </span>
+        <span className={styles.heroCardLabel}>{sentence.path}</span>
       </div>
       <div className={styles.heroCardBody}>
-        <div className={styles.heroCardTitle}>
-          <Translate id="home.hero.card.title">Suggested rules</Translate>
-        </div>
         <p className={styles.heroCardHint}>
-          <Translate id="home.hero.card.hint">
-            Repeated corrections become candidate rules.
-          </Translate>
+          <Translate id="home.hero.question.by">Suggested by an agent</Translate>
         </p>
-        <ul className={styles.ruleList}>
-          {rules.map((r) => (
-            <li className={styles.ruleRow} key={r.from}>
-              <span className={styles.ruleTerms}>
-                <span className={styles.ruleFrom}>{r.from}</span>
-                <span className={styles.ruleArrow}>&rarr;</span>
-                <span className={styles.ruleTo}>{r.to}</span>
-              </span>
-              <span className={styles.ruleCount}>
-                <Translate id="home.hero.card.corrections" values={{ count: r.count }}>
-                  {"{count} corrections"}
-                </Translate>
-              </span>
-              <span className={styles.rulePromote}>
-                <Translate id="home.hero.card.promote">Promote</Translate>
-              </span>
-            </li>
-          ))}
-        </ul>
-        <p className={styles.heroCardFoot}>
-          <span className={styles.heroOk}>
-            <Translate id="home.hero.card.promoted">Promoted</Translate>
-          </span>{" "}
-          <Translate id="home.hero.card.promotedTail">
-            → a versioned check, enforced on every future generation.
+        <div className={styles.heroCardTitle}>
+          <Translate
+            id="home.hero.question.title"
+            values={{ to: sentence.to, from: sentence.from }}
+          >
+            {"Say “{to}”, not “{from}”"}
           </Translate>
+        </div>
+        <p className={styles.sentence}>
+          <span className={styles.ruleFrom}>{sentence.from}</span>{" "}
+          <span className={styles.ruleTo}>{sentence.to}</span> to see your invoices, then download
+          them.
         </p>
+        <div className={styles.answers}>
+          <span className={styles.answer}>
+            <Translate id="home.hero.question.drop">Drop</Translate>
+          </span>
+          <span className={styles.answer}>
+            <Translate id="home.hero.question.edit">Edit</Translate>
+          </span>
+          <span className={styles.answer} data-main="true">
+            <Translate id="home.hero.question.keep">Keep</Translate>
+          </span>
+        </div>
       </div>
     </div>
   );
 }
 
 function HomepageHeader() {
-  const { siteConfig } = useDocusaurusContext();
   return (
     <header className={clsx("hero", styles.heroBanner)}>
       <div className={clsx("container", styles.heroGrid)}>
@@ -92,35 +76,25 @@ function HomepageHeader() {
             className={styles.heroLogo}
           />
           <Heading as="h1" className={clsx("hero__title", styles.heroTitle)}>
-            {siteConfig.title}
+            <Translate id="home.hero.title">Your content, in context.</Translate>
           </Heading>
-          {/* Split at the <strong>: <Translate> takes a string, not JSX
-              children, so a sentence with inline markup becomes two units. */}
           <p className={styles.heroSubtitle}>
-            <strong>
-              <Translate id="home.hero.lede">
-                The context graph your people and agents plug into
-              </Translate>
-            </strong>{" "}
             <Translate id="home.hero.subtitle">
-              — record and steer the coordinates for content, so what you ship is on‑brand and
-              on‑profile for the audience it was written for. Voice, vocabulary, approved wording,
-              and corrections, versioned and learning from every review. Connected to the systems
-              your content already lives in, with collaborative editing, review, and automation
-              around them.
+              Every question, finding and translation, on the page it belongs to. Decide once, and
+              your team and its agents work from it.
             </Translate>
           </p>
           <div className={styles.buttons}>
-            <Link className={clsx("button button--lg", styles.tryButton)} to="/quickstart">
-              <Translate id="home.cta.getStarted">Get Started</Translate>
+            <Link className={clsx("button button--lg", styles.tryButton)} to="/the-loop">
+              <Translate id="home.cta.loop">Follow one sentence</Translate>
             </Link>
-            <Link className="button button--secondary button--lg" to="/introduction">
-              <Translate id="home.cta.introduction">Introduction</Translate>
+            <Link className="button button--secondary button--lg" to="/quickstart">
+              <Translate id="home.cta.getStarted">Get started</Translate>
             </Link>
           </div>
         </div>
         <div className={styles.heroAside}>
-          <HeroPromote />
+          <HeroQuestion />
         </div>
       </div>
     </header>
@@ -140,44 +114,47 @@ type ProductItem = {
 // the same reason.
 const BowrainFeatures: ProductItem[] = [
   {
-    title: translate({ id: "home.feature.graph.title", message: "One graph, every project" }),
+    title: translate({ id: "home.feature.review.title", message: "Review on the page" }),
+    description: translate({
+      id: "home.feature.review.body",
+      message:
+        "Read a translation beside its source, in the document it belongs to, on the web or on your phone.",
+    }),
+    link: "/server/review",
+    linkText: translate({ id: "home.feature.review.link", message: "Review" }),
+  },
+  {
+    title: translate({ id: "home.feature.graph.title", message: "One set of rules" }),
     description: translate({
       id: "home.feature.graph.body",
       message:
-        "Share voice profiles, terms and content memory across projects. Review recurring corrections and promote approved rules into shared guidance.",
+        "Projects share the words, the voice and the approved translations. Each rule keeps who decided it and where it applies.",
     }),
-    link: "/getting-started/the-context-graph",
-    linkText: translate({ id: "home.feature.graph.link", message: "The context graph" }),
+    link: "/server/context",
+    linkText: translate({ id: "home.feature.graph.link", message: "Context" }),
   },
   {
-    title: translate({ id: "home.feature.collab.title", message: "Real-time collaboration" }),
-    description: translate({
-      id: "home.feature.collab.body",
-      message:
-        "A web editor and a native desktop app connect to the same server: Visual and Table views with content memory and terminology, while edits and presence propagate live to every client.",
-    }),
-    link: "/server/collaboration",
-    linkText: translate({ id: "home.feature.collab.link", message: "Collaboration" }),
-  },
-  {
-    title: translate({ id: "home.feature.connectors.title", message: "Connectors" }),
+    title: translate({ id: "home.feature.connectors.title", message: "Your content stays put" }),
     description: translate({
       id: "home.feature.connectors.body",
       message:
-        "Import content from content platforms, design tools, repositories or a local checkout. Server-side connectors run without a local installation.",
+        "Bowrain reads the repositories, websites and design files you already have, and delivers approved text back.",
     }),
     link: "/server/connectors",
     linkText: translate({ id: "home.feature.connectors.link", message: "Connectors" }),
   },
   {
-    title: translate({ id: "home.feature.current.title", message: "Content that stays current" }),
+    title: translate({ id: "home.feature.current.title", message: "Every language up to date" }),
     description: translate({
       id: "home.feature.current.body",
       message:
-        "Start a server run from a connector sync, push or explicit command. Reuse eligible content memory, draft remaining text and check the results. Work needing a person goes to the review queue.",
+        "When a page changes, Bowrain translates the changed sentences again. When a rule changes, it checks the translations the rule reaches.",
     }),
-    link: "/the-loop",
-    linkText: translate({ id: "home.feature.current.link", message: "Keeping content caught up" }),
+    link: "/server/staying-up-to-date",
+    linkText: translate({
+      id: "home.feature.current.link",
+      message: "How content stays up to date",
+    }),
   },
 ];
 
@@ -215,7 +192,7 @@ export default function Home() {
       description={translate({
         id: "home.meta.description",
         message:
-          "Bowrain shares writing guidance, terms and review decisions across projects, with collaborative editing and content automation.",
+          "Your content, in context. Every question, finding and translation, on the page it belongs to. Decide once, and your team and its agents work from it.",
       })}
     >
       <HomepageHeader />

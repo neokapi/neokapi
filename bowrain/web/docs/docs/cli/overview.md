@@ -70,7 +70,7 @@ kapi up --plan   # dry run: pending work, reuse from memory, and a cost estimate
 
 On a connected project, `kapi up` first prints where it runs (*server*).
 See [`kapi up`](/cli/commands/up) for flags and how it chooses between local and remote, and
-[Keeping content caught up](/the-loop) for what a run does.
+[How content stays up to date](/server/staying-up-to-date) for what a run does.
 
 ## Moving content without producing {#moving-content-without-producing}
 
@@ -88,7 +88,7 @@ Only changed blocks transfer; sync is content-addressed.
 
 ## Running one flow {#running-one-flow}
 
-To run one named flow in one pass, without the gate loop, define the flow
+To run one named flow in one pass, without the gates, define the flow
 inline in the recipe or in a file in the directory set by the recipe's
 `flows_dir:` key, and run it:
 
@@ -117,4 +117,4 @@ See [`kapi config`](/cli/commands/config).
 - [Project model](/cli/project-model): the recipe reference
 - [Commands](/cli/commands/init): the full command reference
 - [Flows](/cli/flows/overview): composing and customizing runs
-- [The loop in CI](/cli/ci/overview): pipelines and the ship gate
+- [Continuous integration](/cli/ci/overview): pipelines and the ship gate

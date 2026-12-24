@@ -53,7 +53,7 @@ two more lines:
 
 ### Local or remote {#the-venue}
 
-Where `kapi up` would run the loop, `server` or `local`, with the recipe's
+Where `kapi up` would do its work, `server` or `local`, with the recipe's
 `server.converge` policy, and a note when the remote run is unavailable (a server is
 declared but the bowrain plugin is missing).
 

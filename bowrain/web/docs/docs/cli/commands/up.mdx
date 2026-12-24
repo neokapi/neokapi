@@ -13,31 +13,32 @@ content memory and terms, and what needs a person goes to the team's review
 session. The **Run now** button in the project's Runs view starts the same run
 from the browser or the desktop app.
 
-`kapi up` runs [the kapi loop](/the-loop). It treats the recipe as the desired
-state and runs the project's default flow over all content in every target
-language, looping until every gated locale is shippable or is waiting for review.
+`kapi up` starts a [run](/server/staying-up-to-date). It treats the recipe as
+the desired state and runs the project's default flow over all content in every
+target language. It repeats until every gated locale is shippable or waiting for
+review.
 
 On a **server-connected** project (the recipe declares a `server:` block),
-`kapi up` runs the loop **on the Bowrain server** by default:
+`kapi up` does the work **on the Bowrain server** by default:
 
 1. It pushes what drifted.
-2. The server runs the loop, and progress streams back live.
+2. The server does the work, and progress streams back live.
 3. The results pull down, and translations waiting for review enter the team's
    review session.
 
-`kapi up --local` runs the loop on this machine and pushes the results instead.
+`kapi up --local` does the work on this machine and pushes the results instead.
 
 `kapi up` needs the bowrain plugin released with your `kapi`. If the plugin is
 missing, or is too old to read the `server:` block, `kapi up`, `kapi push` and
 `kapi pull` fail and name the version to install. `kapi up --local` then still
-runs the loop on this machine, and pushes nothing.
+does the work on this machine, and pushes nothing.
 
 The push phase reports the verdicts the server did not accept, per language, in
 the lines [`kapi push`](/cli/commands/push) prints. With `--json` they are
 written as one `governance` record in the stream.
 
 `kapi push` and `kapi pull` only move project state and never translate. There
-is no `kapi sync`: a connected `kapi up` pushes, catches up, then pulls.
+is no `kapi sync`: a connected `kapi up` pushes, waits for the run, then pulls.
 
 ## Usage {#usage}
 
@@ -72,11 +73,11 @@ kapi up --passes 1
 | `--local`      | Catch up on this machine, then push the results (override the server)         | `false`        |
 | `--server`     | Require a server run: fail rather than fall back to a local run              | `false`        |
 | `--timeout`    | Server runs: maximum time to wait for the server run before pulling available results | `15m` |
-| `--passes`     | Maximum reconciliation passes (`0` = loop until up to date or waiting for review, capped at 5; `1` = single pass) | `0` |
+| `--passes`     | Maximum reconciliation passes (`0` = repeat until up to date or waiting for review, capped at 5; `1` = single pass) | `0` |
 | `--jobs`       | How many languages to catch up concurrently per pass                        | `4`            |
-| `--materialize`| After the loop, write target files for every shippable locale               | `false`        |
+| `--materialize`| After the run, write target files for every shippable locale               | `false`        |
 | `--no-extract` | Skip the pre-pass source-drift check and block-store re-extraction          | `false`        |
-| `--no-checks`  | Skip the bound checks in the loop                                           | `false`        |
+| `--no-checks`  | Skip the bound checks                                           | `false`        |
 | `--json`       | Stream the run events as NDJSON, with one `result` record                    | `false`        |
 | `--fail-on-incomplete-watch` | Server runs: when the event stream ends before the run does, pull nothing and fail, instead of reporting it and pulling what is ready | `false` |
 | `--fail-on-unwritten` | Server runs: exit `1` when the pull could not write a translation, instead of reporting it and writing the rest | `false` |
@@ -123,11 +124,11 @@ lists the same translations after the summary.
 [`kapi pull`](/cli/commands/pull#unwritten-translations) describes what happens
 to them next.
 
-## The loop {#the-loop}
+## Passes {#passes}
 
 Each pass re-derives coverage from the working tree, runs the flow only for the
 locales still short of their gate, then runs the project's bound checks over what
-was produced. The loop stops when every gated locale is shippable, a pass makes no
+was produced. The run stops when every gated locale is shippable, a pass makes no
 progress, or the pass cap is reached. Anything a flow cannot advance without a
 person is marked **waiting for review**: `kapi up` reports it as awaiting a person and exits
 0. Target languages that are behind never fail the build.
@@ -200,9 +201,9 @@ gates, locally or on the server:
 
 - **CI/CD pipelines**: `kapi up --json` from a workflow to catch up on push and
   fail only on an explicit `kapi check --ship` gate; see
-  [The loop in CI](/cli/ci/overview) for the ready-made surfaces.
+  [Continuous integration](/cli/ci/overview) for the ready-made surfaces.
 - **Developer workflows**: update source content, then `kapi up` to get
   results back and see what still needs a human.
 
-For a *custom* one-off pipeline (one named flow, one pass, no gate loop), use
+For a *custom* one-off pipeline (one named flow, one pass, no gates), use
 [`kapi run <flow>`](/cli/flows/overview) instead.

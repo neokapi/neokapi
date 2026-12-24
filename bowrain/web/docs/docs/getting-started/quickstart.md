@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 3
 title: Quick start
 slug: /quickstart
 description: Get content into a Bowrain workspace, from the systems where it is already stored, from a repository with no pipeline, or from a developer's checkout.
@@ -40,12 +40,12 @@ in. Bowrain creates a personal workspace on your first login.
 3. **Review the context.** In the project's [review plan](/reviewing-a-large-project),
    confirm the product, channel and languages. Decide the source terms and
    check which translations still need a decision.
-4. **Check the article.** A [run](/the-loop) may already have drafted it.
+4. **Check the article.** A [run](/server/staying-up-to-date) may already have drafted it.
    Read the findings against the terms you chose. Check a sentence in each
    language you review.
 5. **Review and publish.** Step through the [review session](/server/review),
-   approve what is right (corrections are recorded for the
-   [learning loop](/server/context-voice)), then export, or publish back
+   approve what is right (a recurring correction can
+   [become a rule](/server/context-voice)), then export, or publish back
    through the connector.
 
 The end-to-end path for this route is
@@ -78,7 +78,8 @@ results and inspect the changed files before committing them.
 ## Next steps {#next-steps}
 
 - [Connectors](/server/connectors): every route into a workspace, side by side
-- [Keeping content caught up](/the-loop): what a run does and who starts it
+- [The loop](/the-loop): one sentence, from the first draft to the next
+- [How content stays up to date](/server/staying-up-to-date): what a run does and who starts it
 - [Publish on brand](/server/publish-on-brand): the content route, end to end
-- [The loop in CI](/cli/ci/overview): pipelines and the ship gate
+- [Continuous integration](/cli/ci/overview): pipelines and the ship gate
 - [Walkthrough](/walkthroughs/bowrain-getting-started): the developer route on video

@@ -5,7 +5,7 @@ sidebar_position: 13
 
 # Event System and Automation
 
-Architecture: [Events and automation](/developer/architecture/events) and [The update loop](/developer/architecture/convergence).
+Architecture: [Events and automation](/developer/architecture/events) and [Server runs](/developer/architecture/convergence).
 
 The event system provides pub/sub for reacting to content changes, triggering
 automation rules, and delivering webhooks. In a deployment the bus runs on
@@ -14,7 +14,7 @@ worker; the in-process `ChannelEventBus` below backs single-process
 development and tests.
 
 The run events and stream states a client reads follow the server
-protocol in [The update loop on the server](https://neokapi.github.io/next/contribute/architecture/server/server-convergence).
+protocol in [the server run contract](https://neokapi.github.io/next/contribute/architecture/server/server-convergence).
 
 ## EventBus {#eventbus}
 
@@ -95,7 +95,7 @@ webhook delivery live in `bowrain/event`.
 | `content.changed`            | A change set is committed to a stream: who sent it, from which surface, and the correlation id of its history rows |
 | `content.access_changed`     | A block moves along the access ladder (open, restricted, published) that controls who may edit it |
 | `voice.check.started` / `voice.check.completed` | A voice check runs            |
-| `voice.drift` / `voice.corrected` / `voice.profile.updated` | The voice loop moves |
+| `voice.drift` / `voice.corrected` / `voice.profile.updated` | A voice profile drifts, is corrected or is updated |
 | `forge.draft_label.refused` | Someone who may not turn drafting on adds the `bowrain:draft` label to a pull request. Data carries `repo`, `pr`, `pr_url`, `sender` (the GitHub login), `stream` and `workspace_slug`. The project's managers are notified |
 | `stream.created` / `stream.merged` / `stream.deleted` / `stream.locked` / `stream.unlocked` / `stream.tagged` | A stream changes |
 | `member.*`, `role.template.*`, `invite.*`, `token.*`, `auth.*`, `authz.denied` | Membership and access |

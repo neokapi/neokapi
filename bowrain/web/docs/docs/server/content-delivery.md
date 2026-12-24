@@ -83,7 +83,7 @@ came from (AI, content memory or a person), never who wrote or approved it.
 
 ## When Bowrain publishes {#when-bowrain-publishes}
 
-Bowrain publishes after the project's main stream catches up. When a run
+Bowrain publishes once the project's main stream is up to date. When a run
 finishes and the stream stays quiet for a short while, Bowrain builds a new
 bundle and moves the stream's **latest** pointer to it. A stream that stays
 busy is not published until it goes quiet, so a build never reads a bundle
@@ -180,5 +180,5 @@ operator configures; see
 
 - [`kapi pull`](/cli/commands/pull): every source a pull reads, and how it falls back
 - [Review](/server/review): ship states, and the approvals a delivery bar can require
-- [Keeping content caught up](/the-loop): the runs that bring a stream up to date
+- [How content stays up to date](/server/staying-up-to-date): the runs that bring a stream up to date
 - [Members and roles](/server/members-and-roles): who holds the manage project permission

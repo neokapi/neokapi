@@ -7,7 +7,7 @@ import { SwimlaneDiagram } from "@neokapi/docs-shared";
 
 # The Bowrain GitHub App
 
-A repository can stay caught up with no CI configuration. The `forge`
+A repository can stay up to date with no CI configuration. The `forge`
 connector links a GitHub or GitLab repository to a workspace server-side, and
 the results are delivered as **one open pull/merge request** that every later
 delivery updates in place.
@@ -170,7 +170,7 @@ The server and the worker read the app id, key and webhook secret; set them on b
 
 ## Related {#related}
 
-- [The loop in CI](/cli/ci/overview): the surfaces map and when to prefer a pipeline
+- [Continuous integration](/cli/ci/overview): the surfaces map and when to prefer a pipeline
 - [GitHub / GitLab connector](/server/connectors/github): the full forge connector configuration reference
 - [Automation](/server/automation): the on-push run policy and server-side rules
-- [Keeping content caught up](/the-loop): produce, promote, release
+- [How content stays up to date](/server/staying-up-to-date): what a run does

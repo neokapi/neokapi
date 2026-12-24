@@ -105,7 +105,7 @@ kapi auth token delete <token-id>
 The token value (`bwt_…`) is shown once, at creation. On a runner, export it as
 `KAPI_SERVER_TOKEN`; the CLI checks that variable before any stored login, and
 pairs it with `KAPI_SERVER_URL` on a self-hosted server. See
-[The loop in CI](/cli/ci/overview#authenticating-a-runner).
+[Continuous integration](/cli/ci/overview#authenticating-a-runner).
 
 ## How it works {#how-it-works}
 

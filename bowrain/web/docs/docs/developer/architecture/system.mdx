@@ -23,7 +23,7 @@ contracts.
 
 | Component | Role |
 | --- | --- |
-| `bowrain-server` | REST and gRPC API, sign-in, live updates to clients, the reconciler of the update loop, the forge webhooks |
+| `bowrain-server` | REST and gRPC API, sign-in, live updates to clients, the reconciler that drives runs, the forge webhooks |
 | `bowrain-worker` | Ingests pushes, runs drafting and extraction jobs, publishes delivery bundles |
 | `function-runner` | Optional WebAssembly invocation service. The server and worker probe its readiness |
 | PostgreSQL | The one authoritative store: content, streams, context, workspaces, jobs, the needs-work set |
@@ -86,7 +86,7 @@ console (`ctrl`) is a separate web app over the same API.
 - [Shared context and review](/developer/architecture/context-and-review)
 - [Background execution](/developer/architecture/execution)
 - [Content and streams](/developer/architecture/content-and-streams)
-- [The update loop](/developer/architecture/convergence)
+- [Server runs](/developer/architecture/convergence)
 - [Events and automation](/developer/architecture/events)
 - [Connectors](/developer/architecture/connectors)
 - [Content delivery](/developer/architecture/delivery)

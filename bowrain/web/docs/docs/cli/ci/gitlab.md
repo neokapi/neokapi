@@ -6,8 +6,8 @@ sidebar_label: GitLab CI
 # GitLab CI
 
 The [`kapi-components`](https://gitlab.com/neokapi/kapi-components) in the
-GitLab CI/CD Catalog run the kapi loop from a `.gitlab-ci.yml` include: `up`
-catches the project up and reports what changed, and opens a merge request
+GitLab CI/CD Catalog start a run from a `.gitlab-ci.yml` include: `up`
+brings the project up to date and reports what changed, and opens a merge request
 when you set `deliver: mr`; `check` gates merge requests on the project's ship
 gates. Both run on the `ghcr.io/neokapi/kapi` image with the server-sync
 plugin preinstalled, so a job needs no install step.
@@ -22,8 +22,8 @@ Set these under **Settings → CI/CD → Variables**:
 | `GITLAB_API_TOKEN` | Project access token with **api** scope; pushes the branch and opens the MR under `deliver: mr`, and posts and updates the MR notes |
 | `KAPI_SERVER_URL` | **Self-hosted only.** The hosted service (`https://app.bowrain.cloud`) is the built-in default, and project commands read the server from the checked-out recipe's `server:` block |
 
-On a connected project (a recipe with a `server:` block), `kapi up` runs the
-loop on the **server**: the organization's AI keys, shared content memory, and
+On a connected project (a recipe with a `server:` block), `kapi up` does the
+work on the **server**: the organization's AI keys, shared content memory, and
 terms are stored there, so the job needs no AI keys of its own. Only a
 local run, a project with no `server:` block, or `kapi up --local`,
 needs a provider key such as `ANTHROPIC_API_KEY` in the job. See
@@ -98,7 +98,7 @@ languages are behind. To leave pushes to the default branch ungated, set the
 
 ## Report the cost of a change on its merge request {#report-the-cost-of-a-change-on-its-merge-request}
 
-With `plan: true` the job dry-runs the loop (pending translations, memory reuse, and
+With `plan: true` the job makes a dry run (pending translations, memory reuse, and
 a token estimate; no writes, no provider calls) and posts the result as one
 threaded MR note that re-runs update in place. Declare the `kapi` stage as in
 the catch-up example:
@@ -115,7 +115,7 @@ include:
 
 ## Related {#related}
 
-- [The loop in CI](/cli/ci/overview): the surfaces map, the exit-code contract, and CI authentication
+- [Continuous integration](/cli/ci/overview): the surfaces map, the exit-code contract, and CI authentication
 - [The Bowrain GitHub App](/cli/ci/github-app): forge delivery with no pipeline, GitLab included
 - [`kapi up`](/cli/commands/up): flags, choosing a local or remote run, the run stream
 - [Gate governed terms in CI](/cli/use-cases/brand-terminology-ci): governed terms as a merge gate
