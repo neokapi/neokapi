@@ -39,9 +39,9 @@ func TestTranslationMarks(t *testing.T) {
 		{Rule: "placeholder.missing", Check: "placeholder", Fails: true, Message: "A placeholder is missing"},
 	})
 	require.Len(t, got, 2)
-	assert.Equal(t, passage.Address{Ref: change.Ref{Block: "u-1"}}, got[0].Ref)
+	assert.Equal(t, passage.Address{Block: "u-1"}, got[0].Ref)
 	assert.Equal(t, &span, got[0].Span)
-	assert.Equal(t, passage.Address{Ref: change.Ref{Block: "u-1", Edition: nb}}, got[1].Ref)
+	assert.Equal(t, passage.Address{Block: "u-1", Edition: nb}, got[1].Ref)
 	assert.Nil(t, got[1].Span)
 }
 

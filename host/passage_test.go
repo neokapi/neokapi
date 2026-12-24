@@ -51,7 +51,7 @@ func readPassage(t *testing.T, root string, q passage.Request) *passage.Passage 
 // blockSaying is the key of the block of doc whose text holds words.
 func blockSaying(t *testing.T, root, doc, words string) string {
 	t.Helper()
-	p := readPassage(t, root, passage.Request{Ref: passage.Address{Ref: change.Ref{Doc: doc}}, Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}})
+	p := readPassage(t, root, passage.Request{Ref: passage.Address{Doc: doc}, Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}})
 	for _, u := range p.Units {
 		if strings.Contains(model.RunsDisplayText(u.Source.Runs), words) {
 			return u.Ref.Block
@@ -68,7 +68,7 @@ func TestPassageMarksTheWordsACheckFinds(t *testing.T) {
 	block := blockSaying(t, root, "en/visit.md", "Open the app")
 
 	p := readPassage(t, root, passage.Request{
-		Ref:   passage.Address{Ref: change.Ref{Doc: "en/visit.md", Block: block}, Words: "log in", Occurrence: 2},
+		Ref:   passage.Address{Doc: "en/visit.md", Block: block, Words: "log in", Occurrence: 2},
 		Marks: []passage.MarkKind{passage.MarkTerm, passage.MarkFinding, passage.MarkVoice},
 	})
 
@@ -163,7 +163,7 @@ func TestPassageOfAPlaceThatChanged(t *testing.T) {
 	root := writePassageProject(t, map[string]string{"en/visit.md": guidePage})
 	doc := filepath.Join(root, "en", "visit.md")
 	block := blockSaying(t, root, "en/visit.md", "Open the app")
-	at := passage.Address{Ref: change.Ref{Doc: "en/visit.md", Block: block}, Words: "log in", Occurrence: 2}
+	at := passage.Address{Doc: "en/visit.md", Block: block, Words: "log in", Occurrence: 2}
 
 	require.NoError(t, os.WriteFile(doc, []byte(strings.Replace(guidePage, "Later you can log in from a phone.", "Later you can use a phone.", 1)), 0o600))
 	p := readPassage(t, root, passage.Request{Ref: at})

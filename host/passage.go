@@ -152,7 +152,7 @@ func (m *checkMarks) termMarks(ctx context.Context, rf project.ResolvedFile, q p
 	if err != nil {
 		return nil, err
 	}
-	rules, err := m.app.gateTermRules(projectCommand(ctx, "passage", m.recipe), declared, string(source), string(loc), //nolint:contextcheck // ctx travels on the command
+	rules, err := m.app.gateTermRules(projectCommand(ctx, "passage", m.recipe), declared, string(source), string(loc),
 		m.app.governancePointIn(nil, m.layout.root, rf.Path))
 	if err != nil {
 		return nil, err
