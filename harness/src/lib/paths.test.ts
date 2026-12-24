@@ -10,6 +10,7 @@ test("every kapi root the isolation contract names is set", () => {
     "XDG_CACHE_HOME",
     "KAPI_DATA_DIR",
     "KAPI_CONFIG_DIR",
+    "KAPI_SERVER_CONFIG_DIR",
     "KAPI_PLUGINS_DIR",
   ]) {
     assert.equal(path.isAbsolute(env[name]), true, `${name} names an absolute throwaway directory`);

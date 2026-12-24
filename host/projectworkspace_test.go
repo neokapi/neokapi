@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/projectdb"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/host/venue/config"
 )
 
 // seedProjectStore opens a project's store the way a command does, through an
@@ -173,16 +174,18 @@ func TestDataDirNeverResolvesToTheRealUserRootInATest(t *testing.T) {
 	assert.Equal(t, named, DataDir())
 }
 
-// TestIsolationEnvironmentsCarryTheDataDir reads the three isolation
-// environments the repository maintains and asserts each pins $KAPI_DATA_DIR.
+// TestIsolationEnvironmentsNameEveryRoot reads the isolation environments the
+// repository maintains and asserts each pins $KAPI_DATA_DIR, $KAPI_CONFIG_DIR
+// and $KAPI_SERVER_CONFIG_DIR.
 //
 // $KAPI_DATA_DIR wins over $XDG_DATA_HOME, so an environment that sets only the
 // latter leaves a developer's exported KAPI_DATA_DIR in force and an in-repo
-// kapi writing into their own workspace. The other three surfaces launch a
-// released binary, which is not a test binary and resolves the platform
-// default, so the variable is the only thing standing between them and the
-// developer's context.
-func TestIsolationEnvironmentsCarryTheDataDir(t *testing.T) {
+// kapi writing into their own workspace. $KAPI_SERVER_CONFIG_DIR holds the
+// server sign-in, which $KAPI_CONFIG_DIR does not move. These surfaces launch a
+// binary that is not a test binary and resolves the platform default, so the
+// variables are the only thing standing between them and the developer's
+// context and account.
+func TestIsolationEnvironmentsNameEveryRoot(t *testing.T) {
 	// Relative to the host module, which sits one level under the repository
 	// root.
 	files := []struct {
@@ -192,6 +195,8 @@ func TestIsolationEnvironmentsCarryTheDataDir(t *testing.T) {
 		{"the Makefile's KAPI_ISO_ENV", filepath.Join("..", "Makefile")},
 		{"kapi/e2e's isoEnv", filepath.Join("..", "kapi", "e2e", "e2e_test.go")},
 		{"the harness's kapiIsolationEnv", filepath.Join("..", "harness", "src", "lib", "paths.ts")},
+		{"the harness's desktop recorder", filepath.Join("..", "harness", "src", "driver", "record-desktop.ts")},
+		{"the verify skill's kapi-sandbox.sh", filepath.Join("..", ".claude", "skills", "verify", "scripts", "kapi-sandbox.sh")},
 	}
 	for _, f := range files {
 		t.Run(f.name, func(t *testing.T) {
@@ -200,8 +205,13 @@ func TestIsolationEnvironmentsCarryTheDataDir(t *testing.T) {
 				t.Skipf("%s is not in this checkout", f.path)
 			}
 			require.NoError(t, err)
-			assert.Contains(t, string(body), EnvDataDir,
-				"%s must pin %s; see the isolation contract in CLAUDE.md", f.name, EnvDataDir)
+			for _, name := range []string{EnvDataDir, "KAPI_CONFIG_DIR", config.ConfigDirEnvVar} {
+				// The variable given a value: NAME=/dir in a shell or a Go
+				// environment, NAME: dir in TypeScript. Naming it, or emptying
+				// it, is not enough.
+				assert.Regexp(t, name+`(: |=)["$]?[^\s,]`, string(body),
+					"%s must pin %s; see the isolation contract in CLAUDE.md", f.name, name)
+			}
 		})
 	}
 }

@@ -199,6 +199,7 @@ func kapiIsolation() []string {
 		"KAPI_NO_PROJECT=1",
 		"KAPI_HOME=" + filepath.Join(dir, "home"),
 		"KAPI_CONFIG_DIR=" + filepath.Join(dir, "config"),
+		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(dir, "config", "kapi-server"),
 		"XDG_DATA_HOME=" + filepath.Join(dir, "data"),
 		"XDG_CACHE_HOME=" + filepath.Join(dir, "cache"),
 		"KAPI_PLUGINS_DIR_ONLY=1",

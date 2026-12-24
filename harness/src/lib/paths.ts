@@ -91,13 +91,14 @@ export const PLUGIN_DIR = path.join(PLUGIN_MARKETPLACE_DIR, "plugins", "kapi");
 /**
  * Isolated kapi state so demos don't depend on this machine's installed plugins,
  * flows, Memories or config. Set via env (XDG_DATA_HOME / KAPI_CONFIG_DIR / KAPI_PLUGINS_DIR)
- * for every kapi invocation. (AI credentials still live in the OS keychain, which is
- * machine-global; the harness manages its own "harness-gemini" entry.)
+ * for every kapi invocation. (AI credentials and server tokens still live in the OS
+ * keychain, which is machine-global; the harness manages its own "harness-gemini" entry.)
  */
 export const KAPI_ISO = path.join(HARNESS_ROOT, ".kapi");
 export const KAPI_ISO_DATA = path.join(KAPI_ISO, "data"); // XDG_DATA_HOME → plugins live in <data>/kapi/plugins
 export const KAPI_ISO_DATA_ROOT = path.join(KAPI_ISO_DATA, "kapi"); // KAPI_DATA_DIR → the workspace lives in <root>/workspaces
 export const KAPI_ISO_HOME = path.join(KAPI_ISO, "home"); // KAPI_CONFIG_DIR → KAPI_HOME (memory/terms/flows)
+export const KAPI_ISO_SERVER = path.join(KAPI_ISO, "kapi-server-config"); // KAPI_SERVER_CONFIG_DIR → the server sign-in (auth.json)
 export const KAPI_ISO_PLUGINS = path.join(KAPI_ISO_DATA, "kapi", "plugins");
 export const KAPI_ISO_CACHE = path.join(KAPI_ISO, "cache"); // XDG_CACHE_HOME → <cache>/kapi/plugins-cache.json
 
@@ -106,6 +107,8 @@ export const KAPI_ISO_CACHE = path.join(KAPI_ISO, "cache"); // XDG_CACHE_HOME �
  * environment after configuring PATH.
  *
  * XDG_DATA_HOME and KAPI_CONFIG_DIR isolate user data and configuration.
+ * KAPI_SERVER_CONFIG_DIR isolates the server sign-in, which KAPI_CONFIG_DIR does
+ * not move.
  * KAPI_PLUGINS_DIR_ONLY restricts discovery to KAPI_PLUGINS_DIR, excluding both
  * user and system plugin roots. XDG_CACHE_HOME prevents reuse of the developer's
  * plugin cache.
@@ -124,6 +127,7 @@ export function kapiIsolationEnv(): Record<string, string> {
     XDG_CACHE_HOME: KAPI_ISO_CACHE,
     KAPI_DATA_DIR: KAPI_ISO_DATA_ROOT,
     KAPI_CONFIG_DIR: KAPI_ISO_HOME,
+    KAPI_SERVER_CONFIG_DIR: KAPI_ISO_SERVER,
     KAPI_PLUGINS_DIR: KAPI_ISO_PLUGINS,
     KAPI_PLUGINS_DIR_ONLY: "1",
     KAPI_NO_PROJECT: "1",

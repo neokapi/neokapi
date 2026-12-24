@@ -22,6 +22,7 @@ func isolationEnv(workdir string) []string {
 		"KAPI_NO_PROJECT=1",
 		"KAPI_HOME=" + home,
 		"KAPI_CONFIG_DIR=" + filepath.Join(workdir, "config"),
+		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(workdir, "config", "kapi-server"),
 		"XDG_DATA_HOME=" + filepath.Join(workdir, "data"),
 		"XDG_CACHE_HOME=" + filepath.Join(workdir, "cache"),
 		// XDG_DATA_HOME alone isolates the user plugin root. Without this a

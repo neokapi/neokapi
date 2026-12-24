@@ -64,6 +64,7 @@ P="$WORK/proj"
 # config, plugins and caches.
 export KAPI_NO_PROJECT=1 KAPI_TELEMETRY=0 KAPI_PLUGINS_DIR_ONLY=1
 export KAPI_CONFIG_DIR="$WORK/iso/config" XDG_DATA_HOME="$WORK/iso/data"
+export KAPI_SERVER_CONFIG_DIR="$WORK/iso/config/kapi-server"
 export XDG_CACHE_HOME="$WORK/iso/cache" KAPI_PLUGINS_DIR="$WORK/iso/plugins"
 
 echo "==> working copy"

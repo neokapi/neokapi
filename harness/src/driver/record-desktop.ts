@@ -163,7 +163,8 @@ interface Band {
 
 const KAPI_DESKTOP_DIR = path.join(REPO_ROOT, "apps", "kapi-desktop");
 // Isolated roots so the real app never touches the developer's own data
-// (honored via KAPI_CONFIG_DIR / KAPI_HOME_DIR / KAPI_DESKTOP_CONFIG_DIR — see
+// (honored via KAPI_CONFIG_DIR / KAPI_SERVER_CONFIG_DIR / KAPI_HOME_DIR /
+// KAPI_DESKTOP_CONFIG_DIR, see
 // backend/paths.go). The home dir holds created projects (project walkthrough).
 //
 // The temporary directory is named by its real path. On macOS os.tmpdir() is a
@@ -341,6 +342,8 @@ function goEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     CGO_ENABLED: "1",
     PKG_CONFIG_PATH: pkg,
     KAPI_CONFIG_DIR: ISO_DIR,
+    // The server sign-in, which KAPI_CONFIG_DIR does not move.
+    KAPI_SERVER_CONFIG_DIR: path.join(ISO_DIR, "kapi-server"),
     KAPI_HOME_DIR: ISO_HOME,
     KAPI_DESKTOP_CONFIG_DIR: ISO_DESKTOP,
     KAPI_DATA_DIR: ISO_DATA,

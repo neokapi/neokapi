@@ -24,6 +24,7 @@ trap 'rm -rf "$WORK"' EXIT
 # explicit -p, which wins over KAPI_NO_PROJECT.
 export KAPI_NO_PROJECT=1 KAPI_PLUGINS_DIR_ONLY=1 NO_COLOR=1
 export KAPI_CONFIG_DIR="$WORK/config" XDG_DATA_HOME="$WORK/data" XDG_CACHE_HOME="$WORK/cache"
+export KAPI_SERVER_CONFIG_DIR="$WORK/config/kapi-server"
 
 mkproject() {
   local dir="$1"
