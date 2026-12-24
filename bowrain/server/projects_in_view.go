@@ -14,6 +14,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/terms"
 )
 
@@ -43,16 +44,27 @@ func (s *Server) accessInView(c *echo.Context, projects []*platstore.Project) ([
 		}
 		return out, nil
 	}
-	ctx := c.Request().Context()
 	userID, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
 	role, _ := c.Get("workspace_role").(platauth.Role)
 	plan, _ := c.Get("workspace_plan").(string)
-	at, err := s.principals().InWorkspace(ctx, requestPrincipal(c, principal.Request{
+	out, err := s.accessOf(c.Request().Context(), requestPrincipal(c, principal.Request{
 		UserID: userID, WorkspaceID: wsID, Role: role, Plan: plan,
-	}))
-	if principal.Unresolved(err) {
+	}), projects, "path", c.Path(), "reference", requestID(c))
+	if err != nil {
 		return nil, permissionsUnavailable(c, err)
+	}
+	return out, nil
+}
+
+// accessOf is accessInView for whoever req names, in req.WorkspaceID. An error
+// says that their permissions could not be read. read describes the read in
+// the log line about a grant that does not parse.
+func (s *Server) accessOf(ctx context.Context, req principal.Request, projects []*platstore.Project, read ...any) ([]projectAccess, error) {
+	out := make([]projectAccess, 0, len(projects))
+	at, err := s.principals().InWorkspace(ctx, req)
+	if principal.Unresolved(err) {
+		return nil, err
 	}
 	if err != nil {
 		return out, nil
@@ -65,7 +77,7 @@ func (s *Server) accessInView(c *echo.Context, projects []*platstore.Project) ([
 		if err == nil && pr.Project.Has(platauth.PermViewContent) {
 			out = append(out, projectAccess{Project: p, Caller: pr})
 		}
-		scopeUnreadable(ctx, err, "path", c.Path(), "reference", requestID(c))
+		scopeUnreadable(ctx, err, read...)
 	}
 	return out, nil
 }
@@ -94,41 +106,97 @@ type inView struct {
 	all bool
 }
 
+// viewOf is what lists hold for someone who may view viewed of a workspace's
+// projects, and what is filed under none of them when they may view the
+// workspace.
+func viewOf(projects []*platstore.Project, viewed []projectAccess, workspace bool) inView {
+	out := inView{projects: make([]string, 0, len(viewed)+1), all: len(viewed) == len(projects)}
+	for _, a := range viewed {
+		out.projects = append(out.projects, a.Project.ID)
+	}
+	if workspace {
+		out.projects = append(out.projects, "")
+	}
+	return out
+}
+
 // has reports whether the list holds an entry of the project, or of no project
 // for an empty id.
 func (v inView) has(projectID string) bool {
 	return v.projects == nil || slices.Contains(v.projects, projectID)
 }
 
+// memory are the projects whose entries a lookup in the workspace's content
+// memory answers from, nil for every one.
+func (v inView) memory() *memory.ProjectAllowList {
+	if v.all {
+		return nil
+	}
+	return &memory.ProjectAllowList{IDs: v.projects}
+}
+
+// listInViewKey holds what listInView resolved for the request.
+const listInViewKey = "list_in_view"
+
 // listInView resolves what a list of the request's workspace holds for the
-// caller. It answers a read that failed itself.
+// caller, once for a request. It answers a read that failed itself.
 func (s *Server) listInView(c *echo.Context) (inView, error) {
 	if s.AuthStore == nil || s.ContentStore == nil {
 		return inView{all: true}, nil
 	}
-	ctx := c.Request().Context()
+	if v, ok := c.Get(listInViewKey).(inView); ok {
+		return v, nil
+	}
 	wsID, _ := c.Get("workspace_id").(string)
-	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
+	projects, err := s.workspaceProjects(c.Request().Context(), wsID)
 	if err != nil {
-		return inView{}, permissionsUnavailable(c, fmt.Errorf("list the projects: %w", err))
+		return inView{}, permissionsUnavailable(c, err)
 	}
-	archived, err := s.ContentStore.ListArchivedProjects(ctx, wsID)
-	if err != nil {
-		return inView{}, permissionsUnavailable(c, fmt.Errorf("list the archived projects: %w", err))
-	}
-	projects = append(projects, archived...)
-	viewed, err := s.projectsInView(c, projects)
+	viewed, err := s.accessInView(c, projects)
 	if err != nil {
 		return inView{}, err
 	}
-	out := inView{projects: make([]string, 0, len(viewed)+1), all: len(viewed) == len(projects)}
-	for _, p := range viewed {
-		out.projects = append(out.projects, p.ID)
-	}
-	if hasPermission(c, platauth.PermViewContent) {
-		out.projects = append(out.projects, "")
-	}
+	out := viewOf(projects, viewed, hasPermission(c, platauth.PermViewContent))
+	c.Set(listInViewKey, out)
 	return out, nil
+}
+
+// callerInView is listInView for a caller off the REST routes. An error says
+// that their permissions could not be read.
+func (s *Server) callerInView(ctx context.Context, who caller, workspaceID string) (inView, error) {
+	if s.AuthStore == nil || s.ContentStore == nil {
+		return inView{all: true}, nil
+	}
+	req, err := s.callerRequest(ctx, who, workspaceID)
+	if err != nil {
+		return inView{}, err
+	}
+	own, err := s.resolvePrincipal(ctx, req)
+	if principal.Unresolved(err) {
+		return inView{}, err
+	}
+	projects, err := s.workspaceProjects(ctx, workspaceID)
+	if err != nil {
+		return inView{}, err
+	}
+	viewed, err := s.accessOf(ctx, req, projects, "path", who.path)
+	if err != nil {
+		return inView{}, err
+	}
+	return viewOf(projects, viewed, own.Workspace.Has(platauth.PermViewContent)), nil
+}
+
+// workspaceProjects are the workspace's projects, the archived ones included.
+func (s *Server) workspaceProjects(ctx context.Context, workspaceID string) ([]*platstore.Project, error) {
+	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list the projects: %w", err)
+	}
+	archived, err := s.ContentStore.ListArchivedProjects(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list the archived projects: %w", err)
+	}
+	return append(projects, archived...), nil
 }
 
 // projectsOfList are the projects a list that ?project_id narrows is of: the one
@@ -151,6 +219,11 @@ func (s *Server) termsInView(c *echo.Context) (terms.Store, error) {
 	if err != nil {
 		return nil, serverErrStatus(c, http.StatusServiceUnavailable, err)
 	}
+	return s.readableTerms(c, tb)
+}
+
+// readableTerms is termsInView of a terms store that is already open.
+func (s *Server) readableTerms(c *echo.Context, tb terms.Store) (terms.Store, error) {
 	v, err := s.listInView(c)
 	if err != nil {
 		return nil, err
@@ -162,19 +235,23 @@ func (s *Server) termsInView(c *echo.Context) (terms.Store, error) {
 }
 
 // memberMayView reports whether userID is a member of the project's workspace
-// who may view the project's content, so its work can be given to them.
-func (s *Server) memberMayView(ctx context.Context, userID, projectID string) (bool, error) {
+// who may view the project's content, so its work can be given to them. An empty
+// projectID asks it of workspaceID, for work of no project.
+func (s *Server) memberMayView(ctx context.Context, userID, workspaceID, projectID string) (bool, error) {
 	if s.AuthStore == nil || s.ContentStore == nil {
 		return true, nil // nobody to judge by
 	}
-	proj, err := s.ContentStore.GetProject(ctx, projectID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+	if projectID != "" {
+		proj, err := s.ContentStore.GetProject(ctx, projectID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("read the project: %w", err)
+		}
+		workspaceID = proj.WorkspaceID
 	}
-	if err != nil {
-		return false, fmt.Errorf("read the project: %w", err)
-	}
-	p, err := s.resolveCaller(ctx, caller{userID: userID}, proj.WorkspaceID, projectID)
+	p, err := s.resolveCaller(ctx, caller{userID: userID}, workspaceID, projectID)
 	if principal.Unresolved(err) {
 		return false, err
 	}

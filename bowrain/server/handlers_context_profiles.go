@@ -169,12 +169,20 @@ func (s *Server) HandleListContextProfiles(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	wsSlug := c.Param("ws")
 
-	projects, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
+	listed, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		return serverErr(c, err)
 	}
+	projects, err := s.projectsInView(c, listed)
+	if err != nil {
+		return err
+	}
+	concepts, rules, err := s.sharedVocabulary(c)
+	if err != nil {
+		return err
+	}
 
-	voices := s.contextProfileVoices(ctx, wsID, wsSlug)
+	voices := s.contextProfileVoices(ctx, wsID, rules)
 	points := newProfilePoints()
 	for _, p := range projects {
 		if p == nil {
@@ -186,7 +194,7 @@ func (s *Server) HandleListContextProfiles(c *echo.Context) error {
 	resp := ContextProfilesResponse{
 		Profiles:  points.profiles(voices),
 		Axes:      points.axes(),
-		Terms:     ContextProfileTerms{ConceptCount: s.workspaceConceptCount(ctx, wsSlug)},
+		Terms:     ContextProfileTerms{ConceptCount: concepts},
 		Scan:      s.latestContextScan(ctx, wsSlug),
 		ScanScope: "workspace",
 	}
@@ -377,9 +385,9 @@ func cloneCoordinates(coords map[string]string) map[string]string {
 }
 
 // contextProfileVoices reads the workspace's voice profiles into the summary the
-// cards show, keyed by id. The term counts are the workspace terms store's word
-// rules, which every voice in the workspace applies.
-func (s *Server) contextProfileVoices(ctx context.Context, wsID, wsSlug string) map[string]*ContextProfileVoice {
+// cards show, keyed by id. The term counts are of the word rules given, which
+// every voice in the workspace applies.
+func (s *Server) contextProfileVoices(ctx context.Context, wsID string, rules []coreprofile.TermRule) map[string]*ContextProfileVoice {
 	out := map[string]*ContextProfileVoice{}
 	if s.VoiceStore == nil || wsID == "" {
 		return out
@@ -388,7 +396,6 @@ func (s *Server) contextProfileVoices(ctx context.Context, wsID, wsSlug string) 
 	if err != nil {
 		return out
 	}
-	rules, _ := s.workspaceWordRules(ctx, wsSlug, "", "")
 	preferred, forbidden, competitor := voicescope.WordRuleCounts(rules)
 	for _, p := range profiles {
 		if p == nil {
@@ -503,21 +510,29 @@ func (s *Server) attachCheckStanding(
 	}
 }
 
-// workspaceConceptCount reports how many concepts the workspace vocabulary
-// holds — the base every profile shares. Zero when the store is unavailable.
-func (s *Server) workspaceConceptCount(ctx context.Context, wsSlug string) int {
-	if s.wsStores == nil || wsSlug == "" {
-		return 0
+// sharedVocabulary is the base every profile shares: how many of the
+// workspace's concepts the caller may read, and the word rules those impose.
+// It is empty when the terms store is unavailable. It answers a failed read of
+// the caller's permissions itself.
+func (s *Server) sharedVocabulary(c *echo.Context) (int, []coreprofile.TermRule, error) {
+	if s.wsStores == nil || c.Param("ws") == "" {
+		return 0, nil, nil
 	}
-	tb, err := s.wsStores.getTerms(ctx, wsSlug)
+	ctx := c.Request().Context()
+	held, err := s.wsStores.getTerms(ctx, c.Param("ws"))
 	if err != nil {
-		return 0
+		return 0, nil, nil
 	}
-	_, total, err := tb.Search(ctx, "", "", "", 0, 1)
+	tb, err := s.readableTerms(c, held)
 	if err != nil {
-		return 0
+		return 0, nil, err
 	}
-	return total
+	concepts, err := tb.Count(ctx)
+	if err != nil {
+		return 0, nil, nil
+	}
+	rules, _ := voicescope.WordRules(ctx, tb, "")
+	return concepts, rules, nil
 }
 
 // latestContextScan returns the workspace's most recent scan, or nil when none has

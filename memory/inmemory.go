@@ -266,7 +266,7 @@ func (tm *InMemoryStore) tieredLookup(plainKey, structKey, generalKey string, en
 		if !se.entry.HasLocale(targetLocale) {
 			return variantKeys{}, false
 		}
-		if !projectAllowed(se.entry.ProjectID, opts) {
+		if !opts.Admits(se.entry.ProjectID) {
 			return variantKeys{}, false
 		}
 		return k, true
@@ -419,18 +419,6 @@ func matchSnapshots(matches []Match, limit int) []Match {
 	return result
 }
 
-func projectAllowed(entryProject string, opts LookupOptions) bool {
-	switch opts.ProjectScope {
-	case ProjectScopeAll:
-		return true
-	case ProjectScopeOnly:
-		return entryProject == opts.ProjectID
-	case ProjectScopeExclude:
-		return entryProject != opts.ProjectID
-	}
-	return true
-}
-
 // --- Retrieval ---
 
 // GetEntry fetches a single entry by ID.
@@ -548,7 +536,7 @@ func matchesSearchFilter(entry Entry, filter SearchFilter) bool {
 	if filter.ProjectID != "" && entry.ProjectID != filter.ProjectID {
 		return false
 	}
-	if filter.AllowProjects != nil && entry.ProjectID != "" && !slices.Contains(filter.AllowProjects.IDs, entry.ProjectID) {
+	if !filter.AllowProjects.Has(entry.ProjectID) {
 		return false
 	}
 	if len(filter.SessionIDs) > 0 {

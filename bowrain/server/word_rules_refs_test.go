@@ -28,7 +28,6 @@ func entityRun(id, data string) model.Run {
 // form finds it: the text is read as written, as `kapi check` reads a block of
 // one text run, so "caf&eacute;" holds no "café".
 func TestVoiceGateFindingsReadCharacterReferences(t *testing.T) {
-	s := &Server{}
 	profile := (&coreprofile.VoiceProfile{ID: "p"}).Carry("pack references", referenceRules)
 	cases := []struct {
 		text    string
@@ -42,8 +41,7 @@ func TestVoiceGateFindingsReadCharacterReferences(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.text, func(t *testing.T) {
 			want := coreprofile.MatchTermRulesInText(coreprofile.CarriedRuleSets(profile), tc.text)
-			findings, err := s.voiceGateFindings(t.Context(), "", profile, "en", tc.text)
-			require.NoError(t, err)
+			findings := voiceGateFindings(nil, profile, tc.text)
 			require.Len(t, findings, len(want))
 			if tc.matched == "" {
 				assert.Empty(t, findings)

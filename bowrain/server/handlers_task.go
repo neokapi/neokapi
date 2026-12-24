@@ -235,20 +235,26 @@ func (s *Server) requireTaskManagement(c *echo.Context, task *bstore.Task) error
 	return s.requireLandingPermission(c, task.ProjectID, platauth.PermManageMembers)
 }
 
-// requireAssignee checks who a task of the project is given to: nobody, or a
-// member who may view the project's content. For anybody else it answers 422
-// with one text, whether or not the id names an account.
+// requireAssignee checks who a task of the project is given to, or a task of the
+// workspace for an empty projectID: nobody, or a member who may view the content
+// there. For anybody else it answers 422 with one text, whether or not the id
+// names an account.
 func (s *Server) requireAssignee(c *echo.Context, assigneeID, projectID string) error {
 	if assigneeID == "" {
 		return nil
 	}
-	ok, err := s.memberMayView(c.Request().Context(), assigneeID, projectID)
+	wsID, _ := c.Get("workspace_id").(string)
+	ok, err := s.memberMayView(c.Request().Context(), assigneeID, wsID, projectID)
 	if err != nil {
 		return permissionsUnavailable(c, err)
 	}
 	if !ok {
+		of := "project"
+		if projectID == "" {
+			of = "workspace"
+		}
 		_ = c.JSON(http.StatusUnprocessableEntity, ErrorResponse{
-			Error: "the assignee is not a member who may view this project",
+			Error: "the assignee is not a member who may view this " + of,
 		})
 		return errAnswered
 	}

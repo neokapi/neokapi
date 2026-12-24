@@ -234,6 +234,23 @@ func TestTasks_AreGivenToMembersInView(t *testing.T) {
 	task, err := env.srv.TaskStore.Get(t.Context(), env.wsID, env.task)
 	require.NoError(t, err)
 	assert.Empty(t, task.AssigneeID, "a task can be given back")
+
+	// A task of no project is the workspace's: whoever may view the workspace
+	// takes it, the member shut out of one project too.
+	env.ofTheGuide(t)
+	of := &bstore.Task{WorkspaceID: env.wsID, Type: "review_terms", Title: "Review a change"}
+	require.NoError(t, env.srv.TaskStore.Create(t.Context(), of))
+	for id, want := range map[string]int{shutOut: http.StatusOK, admin: http.StatusOK, env.userID(t, "guest"): http.StatusUnprocessableEntity, outsider: http.StatusUnprocessableEntity} {
+		for _, rec := range []*httptest.ResponseRecorder{
+			env.ask(t, "owner", http.MethodPatch, "/tasks/"+of.ID, `{"assignee_id":"`+id+`"}`),
+			env.ask(t, "owner", http.MethodPost, "/tasks/"+of.ID+"/assign", `{"assignee_id":"`+id+`"}`),
+		} {
+			assert.Equal(t, want, rec.Code, rec.Body.String())
+			if want != http.StatusOK {
+				assert.JSONEq(t, `{"error":"the assignee is not a member who may view this workspace"}`, rec.Body.String())
+			}
+		}
+	}
 }
 
 // A history entry names its author by user id and name when a member made the

@@ -96,7 +96,7 @@ func (s *MCPServer) handleReadVocabulary(ctx context.Context, req *mcp.ReadResou
 	if profile == nil {
 		return nil, mcp.ResourceNotFoundError(uri)
 	}
-	rules, err := s.workspaceWordRules(ctx, profile.Scope, "")
+	rules, err := s.workspaceWordRules(ctx, profile.Scope, "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func (s *MCPServer) handleReadTerminology(ctx context.Context, req *mcp.ReadReso
 	if err != nil {
 		return nil, fmt.Errorf("list profiles: %w", err)
 	}
-	rules, err := s.workspaceWordRules(ctx, workspaceID, "")
+	rules, err := s.workspaceWordRules(ctx, workspaceID, "", "")
 	if err != nil {
 		return nil, err
 	}

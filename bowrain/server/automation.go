@@ -585,7 +585,7 @@ func (s *Server) executeNotifyAction(ctx context.Context, action event.Automatio
 	}
 
 	if userID := cmp.Or(action.Config["user_id"], ev.Data["user_id"]); userID != "" {
-		ok, err := s.memberMayView(ctx, userID, ev.ProjectID)
+		ok, err := s.memberMayView(ctx, userID, ev.WorkspaceID, ev.ProjectID)
 		if ok && err == nil {
 			s.NotificationDispatcher.DispatchToUsers(ctx, []string{userID}, n)
 			return
@@ -934,7 +934,7 @@ func (s *Server) createSourceReviewTask(ctx context.Context, action event.Automa
 	// source, so the hold must not depend on one member being available.
 	reviewer := action.Config["reviewer"]
 	if reviewer != "" {
-		if ok, err := s.memberMayView(ctx, reviewer, proj.ID); err != nil || !ok {
+		if ok, err := s.memberMayView(ctx, reviewer, proj.WorkspaceID, proj.ID); err != nil || !ok {
 			slog.WarnContext(ctx, "create-source-review: the reviewer the rule names is not a member who may view the project; the source's editors are told instead",
 				"project", proj.ID, "rule", action.Name, "error", err)
 			reviewer = ""

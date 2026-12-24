@@ -78,7 +78,7 @@ func (s *Server) navReadSources(c *echo.Context, projectID string) (contextnav.S
 		if tb, terr := s.wsStores.getProjectTerms(ctx, c.Param("ws"), projectID); terr == nil && tb != nil {
 			src.Terms = tb
 		}
-		if tm, merr := s.wsStores.getMemory(ctx, wsID); merr == nil {
+		if tm, merr := s.wsStores.getMemory(ctx, c.Param("ws")); merr == nil {
 			if vr, ok := tm.(memory.VersionReader); ok {
 				src.Versions = platgraph.ProjectVersions{Reader: vr, ProjectID: projectID}
 			}

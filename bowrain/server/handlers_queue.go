@@ -517,7 +517,11 @@ func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queue
 		return s.translationSections(c, f, projects)
 	}
 	var out []queueSection
-	proposed, changes := s.proposedTerms(c, projects), s.openChanges(c)
+	proposed := s.proposedTerms(c, projects)
+	changes, err := s.openChanges(c)
+	if err != nil {
+		return nil, err
+	}
 	if f.assignedTo == "" {
 		sec, ok, err := s.changeSection(c, f, projects, changes)
 		if err != nil {
@@ -710,6 +714,7 @@ func (s *Server) changeSection(c *echo.Context, f queueFilter, projects []*queue
 
 // heldChanges is the workspace's open changes.
 type heldChanges struct {
+	// list are the ones the caller may read.
 	list []knowledge.OpenChange
 	// ops are the operations of each change that releases some of a context
 	// log, by the change's id, and released the log operations they name.
@@ -720,8 +725,13 @@ type heldChanges struct {
 // openChanges reads the open changes, once for a request.
 type openChanges func(ctx context.Context) (heldChanges, error)
 
-func (s *Server) openChanges(c *echo.Context) openChanges {
+func (s *Server) openChanges(c *echo.Context) (openChanges, error) {
+	view, err := s.listInView(c)
+	if err != nil {
+		return nil, err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
+	wsSlug := c.Param("ws")
 	var held heldChanges
 	var loaded bool
 	return func(ctx context.Context) (heldChanges, error) {
@@ -752,9 +762,20 @@ func (s *Server) openChanges(c *echo.Context) openChanges {
 				}
 			}
 		}
+		// What waits in a change is taken out of the suggestions whoever may
+		// read it, and the change itself is listed to those who may.
+		sets := make([]*knowledge.ChangeSet, len(open))
+		for i, ch := range open {
+			sets[i] = ch.ChangeSet
+		}
+		inView, err := s.changeSetsIn(ctx, view, wsID, wsSlug, sets)
+		if err != nil {
+			return held, err
+		}
+		read.list = slices.DeleteFunc(open, func(ch knowledge.OpenChange) bool { return !inView(ch.ID) })
 		held, loaded = read, true
 		return held, nil
-	}
+	}, nil
 }
 
 // wroteChange reports whether member is an author of the change, as the review

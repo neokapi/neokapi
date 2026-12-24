@@ -246,8 +246,10 @@ string. The block contains the entity annotations and inline codes that the
 generalized and structural keys need. A segment lookup uses one segment of a
 segmentation overlay as its key
 ([Bilingual format interop](../multilingual/bilingual-interop.md)). A text
-lookup uses flattened text, for entries that a block lookup cannot reach. The
-interface is in the
+lookup uses flattened text, for entries that a block lookup cannot reach. A
+lookup can be limited to the entries of no project and of the projects it
+names. A memory that several projects share then answers a person from the
+projects they may read. The interface is in the
 [matching note](../../implementation/context/memory-matching-algorithm.md#the-lookup-interface).
 
 ### Fuzzy search {#fuzzy-search-is-for-a-person}

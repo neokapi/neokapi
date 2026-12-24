@@ -57,7 +57,7 @@ func (s *MCPServer) handleCheckVocabulary(ctx context.Context, req *mcp.CallTool
 		profile = coreprofile.ResolveProfile(profile, model.LocaleID(input.Locale), "", "")
 	}
 
-	findings, err := s.voiceFindings(ctx, profile, model.LocaleID(input.Locale), input.Text)
+	findings, err := s.voiceFindings(ctx, profile, "", model.LocaleID(input.Locale), input.Text)
 	if err != nil {
 		return nil, checkVocabularyOutput{}, err
 	}

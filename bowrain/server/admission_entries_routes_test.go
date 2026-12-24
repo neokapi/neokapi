@@ -375,7 +375,7 @@ func (env *matrixEnv) mcpSession(t *testing.T, p principalKind) *mcp.ClientSessi
 	t.Helper()
 	s := env.s
 	ms, err := mcpserver.NewMCPServerWithStore(s.VoiceStore, s.ContentStore, mcpserver.Config{JWTSecret: s.Config.JWTSecret},
-		mcpserver.WithMemoryResolver(&memoryResolverAdapter{ws: s.wsStores}),
+		mcpserver.WithMemoryResolver(&memoryResolverAdapter{s: s}),
 		mcpserver.WithTermsResolver(&tbResolverAdapter{s: s}),
 		mcpserver.WithChangeSetProposer(&changeSetProposerAdapter{s: s}),
 		mcpserver.WithMembershipChecker(&mcpMembershipAdapter{auth: s.AuthStore, s: s}),
