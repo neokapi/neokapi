@@ -9,6 +9,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/workspace"
 )
 
 // WaitingRelease is what of a project's context log waits for review and
@@ -49,17 +50,21 @@ func LeftToReview(ctx context.Context, tx platstore.ContextTx, project admission
 		log = append(log, e.Op)
 	}
 	subjects := contextchange.SubjectsIn(log)
-	var names, waiting []string
+	var names []string
+	var unnamed []workspace.Op
 	for _, op := range held {
 		if subject, ok := subjects(op.ID); ok && subject.Phrase() != "" {
 			names = append(names, subject.Phrase())
 			continue
 		}
-		waiting = append(waiting, admission.LeftWaiting(entries, op)...)
+		unnamed = append(unnamed, op)
+	}
+	waiting, err := admission.LeftWaiting(ctx, entries, unnamed)
+	if err != nil {
+		return nil, err
 	}
 	if len(waiting) > 0 {
-		slices.Sort(waiting)
-		diffs, err := admission.Changes(ctx, tx, project, slices.Compact(waiting))
+		diffs, err := admission.Changes(ctx, tx, project, waiting)
 		if err != nil {
 			return nil, err
 		}

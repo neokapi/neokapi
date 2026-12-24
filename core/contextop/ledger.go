@@ -577,6 +577,10 @@ func foldDecoded(decoded []decodedOp, axes func(workspace.ProjectKey) axis.Space
 			continue
 		}
 		switch act.Kind {
+		case KindKeep, KindDrop, KindWithdraw:
+			records[i].decidedBy = append(records[i].decidedBy, act.ID)
+		}
+		switch act.Kind {
 		case KindKeep:
 			records[i].Status = optypes.StatusEstablished
 			establishedAt[i] = act.Seq

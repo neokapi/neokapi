@@ -473,8 +473,132 @@ func TestAdmit_AResetOfTheSuggestionAloneIsLeftToItsReviewer(t *testing.T) {
 			assert.Equal(t, shown, changes(t, s, proj, keep.ID))
 			entries, err := admission.ReadProjectLog(t.Context(), s, proj.ID, proj.Key)
 			require.NoError(t, err)
-			assert.Equal(t, []string{keep.ID}, admission.LeftWaiting(entries, between))
+			left, err := admission.LeftWaiting(t.Context(), entries, []workspace.Op{between})
+			require.NoError(t, err)
+			assert.Equal(t, []string{keep.ID}, left)
 			require.NoError(t, release(t, s, proj, []string{keep.ID}, shown))
+		})
+	}
+}
+
+// A reset that sets aside an earlier one brings back what that one had set
+// aside. When a drop of the rule is among it, the rule would be decided
+// again, so the reset is left to the reviewer. On both stores.
+func TestAdmit_AResetThatBringsADecisionBackIsLeftToItsReviewer(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			ada, ben := memberOf(proj.ID, "ada", termsOnly), memberOf(proj.ID, "ben", termsOnly)
+			push := func(p principal.Principal, ops ...workspace.Op) contextop.Judged {
+				judged, err := admit(t, s, p, proj, admission.Batch{Ops: ops, Pushed: true})
+				require.NoError(t, err)
+				return judged
+			}
+			reset := func(before string) workspace.Op {
+				return ledgerOp(t, "ben", contextop.KindReset, map[string]any{"before": before})
+			}
+			rule := ledgerOp(t, "ada", contextop.KindObserve, map[string]any{"subject": map[string]any{
+				"kind": "term", "term": profile.TermRule{Term: "boat", Replacement: "vessel"},
+			}})
+			drop := decision(t, "ben", contextop.KindDrop, rule.ID)
+			undone := reset(drop.ID)
+			back := reset(undone.ID)
+			keep := decision(t, "ada", contextop.KindKeep, rule.ID)
+
+			push(ada, rule)
+			require.Empty(t, push(ben, drop, undone).IDs(contextop.Suggested), "nothing waits on the rule yet")
+			require.Equal(t, optypes.StatusSuggested, statusOf(t, s, proj, rule.ID))
+			require.Equal(t, []string{keep.ID}, push(ada, keep).IDs(contextop.Suggested), "the keep waits for review")
+			shown := changes(t, s, proj, keep.ID)
+			require.NotEmpty(t, shown)
+
+			judged := push(ben, back)
+			require.Len(t, judged.Ops, 1)
+			assert.Equal(t, contextop.Suggested, judged.Ops[0].Outcome)
+			assert.Equal(t, admission.HeldWhy, judged.Ops[0].Why)
+			assert.Equal(t, optypes.StatusSuggested, statusOf(t, s, proj, rule.ID), "the rule still waits for its reviewer")
+			assert.Equal(t, shown, changes(t, s, proj, keep.ID))
+			require.NoError(t, release(t, s, proj, []string{keep.ID}, shown))
+		})
+	}
+}
+
+// A reset covers what a colleague wrote to the terms store too, so one that
+// would set aside a waiting write is left to the reviewer. On both stores.
+func TestAdmit_AResetOfAWaitingWriteIsLeftToItsReviewer(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			ada, ben := memberOf(proj.ID, "ada", termsOnly), memberOf(proj.ID, "ben", termsOnly)
+			own := ledgerOp(t, "ben", contextop.KindObserve, map[string]any{"subject": map[string]any{
+				"kind": "term", "term": profile.TermRule{Term: "ship", Replacement: "vessel"},
+			}})
+			_, err := admit(t, s, ben, proj, admission.Batch{Ops: []workspace.Op{own}, Pushed: true})
+			require.NoError(t, err)
+			at = at.Add(time.Second)
+			ban := scaleOp(t, proj.Key, "c-ban", model.TermForbidden, "")
+			judged, err := admit(t, s, ada, proj, admission.Batch{Ops: []workspace.Op{ban}, Pushed: true})
+			require.NoError(t, err)
+			require.Equal(t, []string{ban.ID}, judged.IDs(contextop.Suggested))
+			shown := changes(t, s, proj, ban.ID)
+			require.NotEmpty(t, shown)
+
+			reset := ledgerOp(t, "ben", contextop.KindReset, map[string]any{"before": min(own.ID, ban.ID)})
+			require.Greater(t, reset.ID, ban.ID)
+			judged, err = admit(t, s, ben, proj, admission.Batch{Ops: []workspace.Op{reset}, Pushed: true})
+			require.NoError(t, err)
+			require.Len(t, judged.Ops, 1)
+			assert.Equal(t, admission.HeldWhy, judged.Ops[0].Why)
+			assert.Equal(t, shown, changes(t, s, proj, ban.ID))
+			require.NoError(t, release(t, s, proj, []string{ban.ID}, shown))
+		})
+	}
+}
+
+// Of a push that answers many rules, only the answers that end something of
+// a colleague's are held. The rest of it takes effect, whatever the order.
+func TestAdmit_OnlyWhatEndsAColleaguesChangeIsHeld(t *testing.T) {
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			proj := project(t, s)
+			ada, ben := memberOf(proj.ID, "ada", termsOnly), memberOf(proj.ID, "ben", termsOnly)
+			observe := func(by, word string) workspace.Op {
+				return ledgerOp(t, by, contextop.KindObserve, map[string]any{"subject": map[string]any{
+					"kind": "term", "term": profile.TermRule{Term: word, Replacement: word + " two"},
+				}})
+			}
+			var batch, free []workspace.Op
+			var held []string
+			for i := range 6 {
+				rule, _ := proposal(t, s, proj, ada, fmt.Sprintf("boat%d", i))
+				drop := decision(t, "ben", contextop.KindDrop, rule)
+				own := observe("ben", fmt.Sprintf("ship%d", i))
+				mine := decision(t, "ben", contextop.KindDrop, own.ID)
+				batch = append(batch, own, mine, drop)
+				free, held = append(free, own, mine), append(held, drop.ID)
+			}
+			last, _ := proposal(t, s, proj, ada, "raft")
+			covers := ledgerOp(t, "ben", contextop.KindReset, map[string]any{"before": last})
+			note := observe("ben", "canoe")
+			only := ledgerOp(t, "ben", contextop.KindReset, map[string]any{"before": note.ID})
+			batch = append(batch, covers, note, only)
+			free, held = append(free, note, only), append(held, covers.ID)
+
+			judged, err := admit(t, s, ben, proj, admission.Batch{Ops: batch, Pushed: true})
+			require.NoError(t, err)
+			assert.ElementsMatch(t, held, judged.IDs(contextop.Suggested))
+			var freeIDs []string
+			for _, op := range free {
+				freeIDs = append(freeIDs, op.ID)
+			}
+			assert.ElementsMatch(t, freeIDs, judged.IDs(contextop.Admitted))
+			for _, keep := range waitingNow(t, s, proj) {
+				assert.NotEmpty(t, changes(t, s, proj, keep))
+			}
+			assert.Equal(t, optypes.StatusSuggested, statusOf(t, s, proj, last))
 		})
 	}
 }
