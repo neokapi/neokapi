@@ -886,7 +886,7 @@ written by hand.
 
 Provider configuration and installed plugins are under the kapi config home,
 shared with the CLI. `providers.json` is there, API keys are in the OS
-keychain under the `kapi` service name, and plugins are under `plugins/`
+keychain, and plugins are under `plugins/`
 ([the kapi CLI](kapi-cli.md)). The CLI and the desktop both read an
 alternative plugin discovery root from `KAPI_PLUGINS_DIR`. Both also honour
 `KAPI_PLUGINS_DIR_ONLY`, which skips the user and system roots entirely. Dev,

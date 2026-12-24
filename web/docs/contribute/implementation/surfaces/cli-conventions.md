@@ -182,8 +182,8 @@ kapi's own keys and the namespace of every installed plugin.
 
 `KAPI_CONFIG_DIR` contains plugin config files too
 (`$KAPI_CONFIG_DIR/<plugin>/<plugin>.yaml`), so the in-repo isolation contract
-covers namespaced writes. It does not contain the server sign-in
-(`auth.json`): `KAPI_SERVER_CONFIG_DIR` moves that file.
+covers namespaced writes. The server sign-in (`auth.json`) lies in the same
+place as the server plugin's settings.
 
 ## Binary layout {#binary-layout}
 

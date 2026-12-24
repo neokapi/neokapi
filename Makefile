@@ -145,10 +145,10 @@ export OKAPI_REPO
 # where the workspace holding every project's terms, voice profiles, content
 # memory and recorded decisions lives, so an in-repo kapi that left it alone
 # would act on the developer's own context whenever they have it exported.
-# KAPI_SERVER_CONFIG_DIR holds the server sign-in (auth.json). KAPI_CONFIG_DIR
-# does not move that file, so without it an in-repo kapi signs in as the
-# developer. KAPI_SERVER_TOKEN and KAPI_SERVER_URL are set empty for the same
-# reason: an exported token signs in before any file is read.
+# KAPI_SERVER_CONFIG_DIR names the place of the server sign-in (auth.json), and
+# it wins over KAPI_CONFIG_DIR, so a developer's exported value would otherwise
+# stay in force. KAPI_SERVER_TOKEN and KAPI_SERVER_URL are set empty for the
+# same reason: an exported token signs in before any file is read.
 # KAPI_PARSE_CACHE_DIR is set empty, so the parse cache stays in each checkout's
 # own state rather than in a directory a developer exported.
 # KAPI_NO_PROGRESS hides progress lines, so a target that compares or keeps
@@ -3057,13 +3057,15 @@ check-reference-docs: i18n-catalogs ## Drift gate: fail if the committed referen
 # term rules. A pull writes nothing there. It needs a sign-in: CI sets
 # KAPI_SERVER_TOKEN and KAPI_SERVER_URL from its secret, and on a developer's
 # machine the pull uses the developer's own sign-in, whose stored token it can
-# refresh. So this target alone leaves the KAPI_SERVER_* settings out of the
-# isolation and keeps the caller's. Every other setting holds. --no-files keeps
+# refresh. So this target alone leaves the KAPI_SERVER_* settings and
+# KAPI_CONFIG_DIR, which the sign-in belongs to, out of the isolation. Naming an
+# update channel keeps a prerelease build from recording one in the developer's
+# configuration. Every other setting holds. --no-files keeps
 # the sync from rewriting the checkout's committed rules files (.kapi/rules.md,
 # .claude/rules/) from the isolated store: the gates read the context from the
 # store, not from those files.
 import-dogfood-context: build ## Pull the repository's context from Bowrain into the isolated store the gates use
-	$(filter-out KAPI_SERVER_%,$(KAPI_ISO_ENV)) $(BIN_DIR)/kapi context sync --no-push --no-files -p $(CURDIR)/kapi.yaml
+	$(filter-out KAPI_SERVER_% KAPI_CONFIG_DIR=%,$(KAPI_ISO_ENV)) KAPI_UPDATE_CHANNEL=stable $(BIN_DIR)/kapi context sync --no-push --no-files -p $(CURDIR)/kapi.yaml
 
 # Latency budgets: time kapi's everyday commands on this repository, cold and
 # warm, against scripts/perf-budgets.json (docs/internals/performance.md). It

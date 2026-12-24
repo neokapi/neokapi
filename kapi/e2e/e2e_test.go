@@ -61,7 +61,7 @@ func TestMain(m *testing.M) {
 		// not notice or emit (the isolation contract, epic 018 workstream G).
 		"KAPI_TELEMETRY=0",
 		"KAPI_CONFIG_DIR=" + filepath.Join(iso, "config"),
-		// The server sign-in, which KAPI_CONFIG_DIR does not move, and an
+		// The server sign-in, whose variable wins over KAPI_CONFIG_DIR, and an
 		// exported token, which signs in before any file is read.
 		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(iso, "config", "kapi-server"),
 		"KAPI_SERVER_TOKEN=",

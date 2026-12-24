@@ -58,6 +58,9 @@ The other options set up a local project. See
 The sign-in is kept in your system's keychain. `KAPI_SERVER_TOKEN` takes its
 place, for a [pipeline](/connect/ci#sign-in-a-runner).
 
+If you set `KAPI_CONFIG_DIR`, kapi keeps a separate sign-in and separate
+provider keys for that directory. Sign in once for each directory you use.
+
 ## push {#push}
 
 `kapi push [paths...]` sends your changes.
