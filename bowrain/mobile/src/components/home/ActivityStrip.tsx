@@ -1,6 +1,6 @@
 // Who worked on a project lately, as the feed records it: the avatars of the
 // last few people and agents, and the newest entry as a sentence. It opens the
-// Activity tab, which shows the project's feed whole.
+// project's feed.
 import type { FeedEntry } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, Text, View } from "react-native";

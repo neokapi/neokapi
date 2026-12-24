@@ -113,6 +113,7 @@ import type {
   User,
   Workspace,
   ReviewContainer,
+  DocumentList,
   DocumentPage,
   DeckPage,
   DeckPages,
@@ -361,6 +362,14 @@ export interface BowrainClient {
   reviewContext(scope: ProjectScope, blockId: string, locale: string): Promise<ReviewContext>;
   /** The block's container: its component, its section, or the blocks around it. */
   reviewContainer(scope: ProjectScope, blockId: string, locale: string): Promise<ReviewContainer>;
+  /**
+   * One page of the project's files, by name. `collection` narrows the list to
+   * one collection by its id; the empty string is the files in none.
+   */
+  documents(
+    scope: ProjectScope,
+    opts?: { collection?: string; offset?: number; limit?: number },
+  ): Promise<DocumentList>;
   /**
    * One page of a document's blocks in document order, each with its role
    * and markup, and its translation into `locale` when one is given.
@@ -971,6 +980,21 @@ export function createBowrainClient(opts: BowrainClientOptions): BowrainClient {
       return containerFromServer(body);
     },
 
+    async documents(scope, o = {}) {
+      const limit = o.limit ?? DOCUMENTS_PAGE_SIZE;
+      const offset = o.offset ?? 0;
+      const body = await get<ServerDocumentList>(
+        `/${enc(scope.workspace)}/${enc(scope.project)}/dashboard/${stream(scope)}${query({
+          collection: o.collection,
+          ungrouped: o.collection === "" ? 1 : undefined,
+          sort: "name",
+          limit,
+          offset,
+        })}`,
+      );
+      return documentListOf(body, offset);
+    },
+
     async documentBlocks(scope, item, o = {}) {
       const limit = o.limit ?? DOCUMENT_PAGE_SIZE;
       const offset = o.offset ?? 0;
@@ -1560,6 +1584,53 @@ export function conceptFromServer(c: ServerConcept): Concept {
       partOfSpeech: t.part_of_speech || undefined,
       note: t.note || undefined,
     })),
+  };
+}
+
+/** How many files one page of a project's files carries. */
+export const DOCUMENTS_PAGE_SIZE = 100;
+
+/** What the project's figures say about its files (TranslationDashboardStats). */
+export interface ServerDocumentList {
+  item_stats?:
+    | {
+        item_id: string;
+        item_name: string;
+        source_path?: string;
+        collection_id?: string;
+        locales?: { locale: string; translated_blocks: number }[] | null;
+      }[]
+    | null;
+  item_total?: number;
+  item_base?: string;
+  collection_stats?:
+    | { collection_id: string; collection_name?: string; item_count: number }[]
+    | null;
+}
+
+/** A page of the project's figures as a page of its files. */
+export function documentListOf(body: ServerDocumentList, offset: number): DocumentList {
+  const items = body.item_stats ?? [];
+  const next = offset + items.length;
+  const total = body.item_total ?? next;
+  return {
+    documents: items.map((i) => ({
+      id: i.item_id,
+      item: i.item_name,
+      path: i.source_path || i.item_name,
+      collection: i.collection_id || undefined,
+      locales: (i.locales ?? []).filter((l) => l.translated_blocks > 0).map((l) => l.locale),
+    })),
+    total,
+    base: body.item_base ?? "",
+    collections: (body.collection_stats ?? [])
+      .filter((c) => c.item_count > 0)
+      .map((c) => ({
+        id: c.collection_id,
+        name: c.collection_name ?? "",
+        documents: c.item_count,
+      })),
+    nextOffset: items.length > 0 && next < total ? next : undefined,
   };
 }
 

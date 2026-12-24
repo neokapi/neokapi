@@ -2,7 +2,7 @@ import type { FeedEntry, FeedPage } from "@neokapi/bowrain-client";
 import { createTestQueryClient, withTestProviders } from "./testProviders";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import FeedEntryDetail from "../app/(tabs)/activity/[ws]/[project]/[entry]";
+import FeedEntryDetail from "../app/(tabs)/(home)/activity/[ws]/[project]/[entry]";
 import { feedKey } from "../lib/feed";
 
 jest.mock("expo-router", () => ({

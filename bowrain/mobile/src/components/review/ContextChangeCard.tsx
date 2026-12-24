@@ -1,4 +1,4 @@
-// One proposed context change as a card on the Review tab's first path. It
+// One proposed context change as a card on the Review tab. It
 // answers three questions in order: what changes (the rule, term, voice rule
 // or note itself), where it applies (its point: the level and the
 // coordinates), and its impact (the blocks it reaches and the approvals it
