@@ -36,7 +36,8 @@ type AppConfig struct {
 //     not `$HOME/.config/kapi`.
 //
 // `$HOME/.config/kapi/kapi.yaml` and `/etc/kapi/kapi.yaml` are still read as
-// lower-precedence layers (see legacyConfigPaths).
+// lower-precedence layers, unless $KAPI_CONFIG_DIR is set (see
+// legacyConfigPaths).
 func NewAppConfig() *AppConfig {
 	v := viper.New()
 	v.SetConfigType("yaml")
@@ -107,7 +108,14 @@ func NewOverlayAppConfig(appName string, configure func(cfg *AppConfig)) *AppCon
 // recipe, not app configuration, and searching it is what made `kapi models
 // default` unreadable inside any project (see NewAppConfig). A path equal to the
 // pinned file is skipped, so nothing is read twice.
+//
+// With $KAPI_CONFIG_DIR set there are none: that directory is the whole
+// configuration, so a run that names one never picks up a setting from the
+// person's own or the machine's.
 func legacyConfigPaths() []string {
+	if os.Getenv(EnvConfigDir) != "" {
+		return nil
+	}
 	paths := []string{filepath.Join("/etc", "kapi", "kapi.yaml")}
 	if home, err := dataroot.UserHomeDir(); err == nil {
 		paths = append([]string{filepath.Join(home, ".config", "kapi", "kapi.yaml")}, paths...)
@@ -252,6 +260,13 @@ const DefaultRegistryURL = "https://neokapi.github.io/registry/manifest-plugins.
 // (a prerelease build defaults to "beta"), see UpdateChannel.
 const DefaultUpdateChannel = "stable"
 
+// EnvConfigDir is the environment variable that names the directory kapi keeps
+// its configuration in. When it is set, that directory is the whole
+// configuration: the settings, the provider list, the plugins' settings and the
+// server sign-in live beneath it, no other settings file is read, and the
+// secrets in the OS keychain carry a name of their own (core/keychain).
+const EnvConfigDir = "KAPI_CONFIG_DIR"
+
 // EnvUpdateChannel is the environment variable that overrides the update channel
 // for both the CLI and the desktop apps.
 const EnvUpdateChannel = "KAPI_UPDATE_CHANNEL"
@@ -364,7 +379,7 @@ func parseStringSlice(raw any) []string {
 //  1. The per-app env override <NAME>_CONFIG_DIR, with hyphens mapped to
 //     underscores (e.g. "kapi-desktop" → KAPI_DESKTOP_CONFIG_DIR), so
 //     hyphenated app names get a legal environment variable name.
-//  2. KAPI_CONFIG_DIR, which nests a sibling app under kapi's config root
+//  2. EnvConfigDir, which nests a sibling app under kapi's config root
 //     ($KAPI_CONFIG_DIR/<name>/<name>.yaml). This is what makes the isolation
 //     contract whole: `kapi config set bowrain.…` writes a *plugin's* config
 //     file, so pinning KAPI_CONFIG_DIR must contain that write too, otherwise
@@ -379,7 +394,7 @@ func GlobalConfigFilePath(appName ...string) string {
 	if dir := os.Getenv(envKey); dir != "" {
 		return filepath.Join(dir, name+".yaml")
 	}
-	if dir := os.Getenv("KAPI_CONFIG_DIR"); dir != "" {
+	if dir := os.Getenv(EnvConfigDir); dir != "" {
 		if name == "kapi" {
 			return filepath.Join(dir, "kapi.yaml")
 		}

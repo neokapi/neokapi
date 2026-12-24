@@ -46,6 +46,18 @@ func SignInFor(server string) (*StoredAuth, string, error) {
 	return auth, normalized, nil
 }
 
+// CheckTokenStaysLocal is for a program that hands what kapi can do to another
+// program on this machine, as the recording bridges do. It returns an error
+// that names variable, which holds a token for server, unless server is on this
+// machine: a token exported for a real server is not for others to use.
+func CheckTokenStaysLocal(variable, server string) error {
+	if u, err := url.Parse(server); err == nil && IsLoopbackHost(u.Hostname()) {
+		return nil
+	}
+	return fmt.Errorf("%s holds a token for %s, which is not on this machine: unset %s, or set %s to a server on this machine",
+		variable, server, variable, ServerURLEnvVar)
+}
+
 // IsLoopbackHost reports whether host names this machine.
 func IsLoopbackHost(host string) bool {
 	switch host {
