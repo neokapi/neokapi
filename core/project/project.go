@@ -78,6 +78,37 @@ func RetiredProjectKey(key string) (replacement string, retired bool) {
 	return replacement, retired
 }
 
+// CheckRetiredKeys refuses the recipe data, read from path, when it carries a
+// top-level key recipes no longer have, in the words a load refuses it with.
+// It is for a reader that takes one block of a recipe and does not load it, and
+// for a Document, whose decode drops a key no field matches. Either would take
+// a project connected under a retired key for one with no server. A document
+// that does not parse passes, since the caller's own decode reports it.
+func CheckRetiredKeys(path string, data []byte) error {
+	var top map[string]yaml.Node
+	if err := yaml.Unmarshal(data, &top); err != nil {
+		return nil // the caller's decode reports the parse error
+	}
+	if err := refuseRetiredKeys(top); err != nil {
+		return fmt.Errorf("invalid project file %s: %w", path, err)
+	}
+	return nil
+}
+
+// refuseRetiredKeys refuses the first of a recipe's top-level keys that recipes
+// no longer have, and names what to write instead.
+func refuseRetiredKeys(top map[string]yaml.Node) error {
+	if _, held := top["context"]; held {
+		return ErrContextBlock
+	}
+	for _, key := range sortedKeys(top) {
+		if replacement, retired := retiredProjectKeys[key]; retired {
+			return fmt.Errorf("%s: is no longer a recipe key. Use %s", key, replacement)
+		}
+	}
+	return nil
+}
+
 // KapiProject is the root type for a .kapi project file.
 type KapiProject struct {
 	Version string `yaml:"version" json:"version"`
@@ -1621,13 +1652,8 @@ func (p *KapiProject) validate(opts LoadOptions) error {
 	if err := p.validateFlowsDir(); err != nil {
 		return err
 	}
-	if _, held := p.Extras["context"]; held {
-		return ErrContextBlock
-	}
-	for _, key := range sortedKeys(p.Extras) {
-		if replacement, retired := retiredProjectKeys[key]; retired {
-			return fmt.Errorf("%s: is no longer a recipe key. Use %s", key, replacement)
-		}
+	if err := refuseRetiredKeys(p.Extras); err != nil {
+		return err
 	}
 	for _, key := range sortedKeys(p.Defaults.Extras) {
 		if replacement, renamed := renamedDefaultsKeys[key]; renamed {

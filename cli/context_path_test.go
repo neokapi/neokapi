@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// `kapi context <path>` — the by-location half of the retrieval surface
-// (AD-037), CLI leg. These assert that the verb prints the host answer's own
+// `kapi context <path>`, the by-location half of the retrieval surface, on the
+// command line. These assert that the verb prints the host answer's own
 // rendering rather than a second one: the `context://` MCP resources serve the
 // same bytes, and the parity between the two surfaces is a test, not a
 // convention.
@@ -194,7 +194,7 @@ func TestContextPath_JSONIsTheSameDocument(t *testing.T) {
 }
 
 // TestContextPath_UnclaimedPathSaysSo: a location no collection claims is
-// governed by the project default, which is an answer — and a different one
+// governed by the project default, which is an answer, and a different one
 // from "no governance exists".
 func TestContextPath_UnclaimedPathSaysSo(t *testing.T) {
 	writeGovernedProject(t)
@@ -219,7 +219,7 @@ func TestContextPath_NoAddressShowsHelp(t *testing.T) {
 // distinct from the one `defaults.voice` binds. Two voices is what makes a
 // misresolved point visible: an answer at the wrong point does not merely name
 // the wrong ref, it hands back the wrong guidance under the same confident
-// wording. It leaves the working directory alone — these tests choose it.
+// wording. It leaves the working directory alone, since these tests choose it.
 func writeTwoVoiceProject(t *testing.T) string {
 	t.Helper()
 	// Every root the run could otherwise inherit is pinned to a throwaway dir,
@@ -266,9 +266,9 @@ description: The voice the guides profile binds.
 	return root
 }
 
-// foreignCwd puts the test in a directory with nothing to do with the project —
-// the position of every caller that binds a project by -p: an agent runner, a
-// CI step, an editor extension.
+// foreignCwd puts the test in a directory with nothing to do with the project,
+// where every caller that binds a project by -p stands: an agent runner, a CI
+// step, an editor extension.
 func foreignCwd(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -279,8 +279,8 @@ func foreignCwd(t *testing.T) string {
 // TestContextPath_RelativePathBoundByFlagResolvesAgainstTheProject: a relative
 // location named alongside -p means what the recipe means by it. Read against a
 // foreign working directory it lands outside the project, and answering it from
-// the default point returns another location's voice — the failure this holds
-// shut, because the caller that binds by -p is the one that cannot see it.
+// the default point returns another location's voice. The caller that binds by
+// -p is the one that cannot see that failure.
 func TestContextPath_RelativePathBoundByFlagResolvesAgainstTheProject(t *testing.T) {
 	root := writeTwoVoiceProject(t)
 	foreignCwd(t)
@@ -425,4 +425,21 @@ func TestContextPath_RetiredVerbNamesTheNewCommand(t *testing.T) {
 	assert.Contains(t, runContext(t, a, "./import"), "# Writing import")
 	_, err := runContextE(t, a, "import")
 	require.Error(t, err, "the bare verb stays refused when a file has its name")
+}
+
+// kapi context sync refuses a recipe whose server block has its earlier key,
+// and prints nothing about where the context is shared.
+func TestContextSync_RefusesARetiredServerKey(t *testing.T) {
+	recipe := writeRecipe(t, "version: v1\nbowrain:\n  url: https://bowrain.example/acme/p123\n")
+	a := &App{}
+	for _, args := range [][]string{
+		{"sync", "--status"},
+		{"sync", "--status", "--json"},
+		{"sync", "--no-push"},
+		{"sync"},
+	} {
+		out, err := runContextE(t, a, append(args, "-p", recipe)...)
+		require.ErrorContainsf(t, err, "bowrain: is no longer a recipe key. Use server", "kapi context %v", args)
+		assert.Emptyf(t, out, "kapi context %v", args)
+	}
 }
