@@ -175,6 +175,7 @@ func TestSuggestFromFiles_SpellingFiledByKapi(t *testing.T) {
 	require.NotNil(t, spelling[0].Quote)
 	assert.Equal(t, "docs/a.md", spelling[0].Quote.Path)
 	assert.Equal(t, "Or send an e-mail.", spelling[0].Quote.Quote, "the quote shows the form the rule avoids")
+	assert.NotEmpty(t, spelling[0].Quote.Unit, "the block the quote is from is recorded with it")
 
 	op, err := app.ContextSubject(ctx, recipeOf(root), spelling[0].ID)
 	require.NoError(t, err)

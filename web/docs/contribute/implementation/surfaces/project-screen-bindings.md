@@ -41,7 +41,9 @@ The remote port calls `App.VenuePreview` in `backend/venue_preview.go`.
 `host/venue/client/screens.go` reads the [server routes](../server/server-wire.md#read-views).
 The Overview file rows pair a relative path with the server's item name.
 When a Reader opens first, the port requests the Overview to learn the
-mapping. It falls back to the path for an unknown item. A refused server
+mapping. It falls back to the path for an unknown item. A passage is the
+fifth part of `VenuePreview`: its item is the request as JSON, and its answer
+is what the `Passage` binding returns. A refused server
 read becomes a `PreviewRefusalError`. The port does not replace that
 answer with a local file.
 
@@ -64,6 +66,22 @@ A navigation host implements `navigate` and can restrict destinations
 through `canNavigate`. Without the restriction, `opens` accepts every
 target. The desktop preview accepts only `overview`, `reader`, `rules`
 and `kept`.
+
+## Show an item in its document {#passages}
+
+`DecideView` draws the addresses of an answer with `PassagePlaces`
+(`@neokapi/ui-primitives/passage`), which reads one place at a time through the
+port's `passage`. A port rejects with `PassageRefused` when the place is gone, and
+the view then says so. `PassageAt` reads again when it is given another function,
+so a host changes the function when the content does: `useTabPassages` on the
+desktop, `useStreamPassages` in the web application. Decide asks for no marks. A
+checkout gathers marks by checking the whole file, and the question is about the
+words alone.
+
+The words of an address are content. The web application sends them in the body
+of a request and never in an address, because servers, analytics and error reports
+record addresses. `data-sensitive` on the view marks the text that a session
+recording masks.
 
 ## Change an answer {#change-an-answer}
 

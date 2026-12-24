@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +22,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
 	"github.com/neokapi/neokapi/bowrain/testutil/sqlitetest"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -73,6 +74,7 @@ type decideParityPushed struct {
 		Name       string   `json:"name"`
 		Collection string   `json:"collection"`
 		Blocks     []string `json:"blocks"`
+		Names      []string `json:"names"`
 	} `json:"items"`
 }
 
@@ -115,9 +117,13 @@ func seedDecideParityIn(t *testing.T, cs platstore.ContentStore, wsID string, re
 		}))
 		var blocks []*model.Block
 		for i, text := range it.Blocks {
-			blocks = append(blocks, model.NewBlock(fmt.Sprintf("%s#%d", it.Name, i), text))
+			b := model.NewBlock(fmt.Sprintf("%s#%d", it.Name, i), text)
+			b.Name = it.Names[i]
+			blocks = append(blocks, b)
 		}
 		require.NoError(t, cs.StoreBlocksForItem(ctx, p.ID, "main", it.Name, blocks))
+		// A push records the order the document is read in.
+		require.NoError(t, cs.SetBlockOrder(ctx, p.ID, "main", it.Name, platstore.DocumentOrderKeys(blocks)))
 	}
 
 	segment, err := os.ReadFile(filepath.Join(decideParityDir, "log.jsonl"))
@@ -334,7 +340,8 @@ const decideAll = platauth.PermViewContent | platauth.PermManageTerms | platauth
 
 // The server's Decide view of the parity ledger is the JSON the desktop's
 // Decide reads for it (host TestDecideParity), apart from the assignee, which
-// only the server holds.
+// only the server holds, and the key of a block, which the server assigns.
+// Each address is read in the store and compared by the name of its block.
 func TestRulesDecide_TheDesktopsViewOfOneLedger_SQLite(t *testing.T) {
 	caller := &decideCaller{userID: "member-a", perms: decideAll}
 	e, cs := decideSQLiteServer(t, caller)
@@ -345,11 +352,42 @@ func TestRulesDecide_TheDesktopsViewOfOneLedger_SQLite(t *testing.T) {
 		view.Decisions[i].Assignee = nil
 		view.Decisions[i].AssigneeID = ""
 	}
+	nameBlocks(t, cs, pid, view)
 	got, err := json.MarshalIndent(view, "", "  ")
 	require.NoError(t, err)
 	want, err := os.ReadFile(filepath.Join(decideParityDir, "decide-view.json"))
 	require.NoError(t, err)
 	assert.Equal(t, string(want), string(got)+"\n")
+}
+
+// nameBlocks replaces the block of each place in view by the name its format
+// gives it, read from the store by the address.
+func nameBlocks(t *testing.T, cs platstore.ContentStore, pid string, view screentypes.RulesDecideViewDTO) {
+	t.Helper()
+	named := 0
+	name := func(at *screentypes.PlaceDTO) {
+		rows, err := cs.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: at.Doc})
+		require.NoError(t, err)
+		rows = slices.DeleteFunc(rows, func(b *venue.StoredBlock) bool { return b.SourceID != at.Block && b.Block.ID != at.Block })
+		require.Len(t, rows, 1, "%s holds one block %s", at.Doc, at.Block)
+		at.Block = rows[0].Block.Name
+		named++
+	}
+	for i := range view.Decisions {
+		d := &view.Decisions[i]
+		if d.SeenAt != nil {
+			name(d.SeenAt)
+		}
+		for j := range d.Reported.Places {
+			name(&d.Reported.Places[j])
+		}
+		for _, o := range d.Options {
+			for j := range o.Reported.Places {
+				name(&o.Reported.Places[j])
+			}
+		}
+	}
+	require.Positive(t, named)
 }
 
 // One answer at a time: later records nothing, a keep of a name writes the
@@ -373,12 +411,13 @@ func TestRulesDecide_RecordsOneAnswerAtATime_SQLite(t *testing.T) {
 	assert.Equal(t, screentypes.RuleDecideResultDTO{Answer: "later", Later: 1}, res)
 	assert.Len(t, readDecideView(t, e, pid).Decisions, len(view.Decisions), "later records nothing")
 
-	var consequence ruleConsequence
-	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodGet, pid,
-		"/rules/main/decide/consequence?id="+name.ID+"&form="+url.QueryEscape("Sign-in"), nil, &consequence))
+	var consequence screentypes.RuleConsequenceDTO
+	require.Equal(t, http.StatusOK, decideRoute(t, e, http.MethodPost, pid, "/rules/main/decide/consequence",
+		ruleConsequenceRequest{ID: name.ID, Form: "Sign-in"}, &consequence))
 	for _, o := range name.Options {
 		if o.Form == "Sign-in" {
 			assert.Equal(t, o.Consequence, consequence.Consequence, "the consequence of a form is the one its option states")
+			assert.Equal(t, o.Reported, consequence.Reported)
 		}
 	}
 

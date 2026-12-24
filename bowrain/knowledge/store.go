@@ -91,6 +91,9 @@ type Store interface {
 	// ListChangeSetSummaries returns the same page as ListChangeSets with each
 	// change-set's op count attached, counted in the same query.
 	ListChangeSetSummaries(ctx context.Context, workspaceID string, status ChangeSetStatus) ([]*ChangeSetSummary, error)
+	// ListOpenChanges returns the workspace's draft, in-review and approved
+	// change-sets with their authors, the longest waiting first.
+	ListOpenChanges(ctx context.Context, workspaceID string) ([]OpenChange, error)
 	// CountChangeSetsByStatus returns how many change-sets the workspace holds
 	// in each lifecycle status. Statuses with none are absent from the map.
 	CountChangeSetsByStatus(ctx context.Context, workspaceID string) (map[ChangeSetStatus]int, error)

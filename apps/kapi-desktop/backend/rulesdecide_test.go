@@ -120,7 +120,7 @@ func TestRulesDecideView_KapiMart(t *testing.T) {
 	// A form the person types is counted over the same blocks.
 	typed, err := app.RulesDecideConsequence(tabID, quickcast.ID, "QuickCast")
 	require.NoError(t, err)
-	assert.Contains(t, typed, "If you keep \"QuickCast\": ")
+	assert.Contains(t, typed.Consequence, "If you keep \"QuickCast\": ")
 	_, err = app.RulesDecideConsequence(tabID, business.ID, "trade")
 	require.Error(t, err, "only a name takes a form of its own")
 }
@@ -169,7 +169,7 @@ func TestRulesDecideView_CountsAgainWhenAFileChanges(t *testing.T) {
 	assert.Equal(t, blocksOf(again, "Kapi Mart")+1, blocksOf(changed, "Kapi Mart"), "the written file is read again")
 	typedAfter, err := app.RulesDecideConsequence(tabID, name.ID, "KapiMart")
 	require.NoError(t, err)
-	assert.NotEqual(t, typedBefore, typedAfter, "a typed form is counted over the new read")
+	assert.Equal(t, typedBefore.Reported.Blocks+1, typedAfter.Reported.Blocks, "a typed form is counted over the new read")
 }
 
 // TestDecideRule_KeepRecordsWhatRulesKeepRecords: keeping a suggestion in

@@ -27,6 +27,7 @@ var openReads = map[string]string{
 	"/api/v1/:ws/projects":          "lists the projects the caller may view",
 	"/api/v1/:ws/archived-projects": "lists the projects the caller may view",
 	"/api/v1/:ws/context/queue":     "counts in the projects the caller may view",
+	"/api/v1/:ws/review/queue":      "lists what the caller may decide in the projects they may view",
 	"/api/v1/:ws/loop-rollup":       "sums the projects the caller may view",
 	"/api/v1/:ws/voice/rollup":      "sums the projects the caller may view",
 

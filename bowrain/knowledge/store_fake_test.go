@@ -262,6 +262,27 @@ func (s *memStore) ListChangeSetSummaries(ctx context.Context, ws string, status
 	return out, nil
 }
 
+func (s *memStore) ListOpenChanges(ctx context.Context, ws string) ([]OpenChange, error) {
+	sets, err := s.ListChangeSets(ctx, ws, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []OpenChange
+	for _, cs := range sets {
+		switch cs.Status {
+		case ChangeSetDraft, ChangeSetInReview, ChangeSetApproved:
+			ops := s.ops[csKey(ws, cs.ID)]
+			open := OpenChange{ChangeSet: cs, OpsCount: len(ops), Authors: []string{cs.CreatedBy}}
+			for _, op := range ops {
+				open.Authors = append(open.Authors, op.CreatedBy)
+				open.Releases = open.Releases || op.Op == OpLogRelease
+			}
+			out = append(out, open)
+		}
+	}
+	return out, nil
+}
+
 func (s *memStore) CountChangeSetsByStatus(_ context.Context, ws string) (map[ChangeSetStatus]int, error) {
 	out := map[ChangeSetStatus]int{}
 	for _, cs := range s.changesets {

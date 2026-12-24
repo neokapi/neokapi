@@ -132,16 +132,18 @@ vi.mock("../components/ContextFeedPanel", () => ({
 vi.mock("../components/DecidePage", () => ({
   DecidePage: ({
     tabID,
-    onOpenFile,
+    onOpenReader,
     onOpenOverview,
   }: {
     tabID: string;
-    onOpenFile?: (p: string) => void;
+    onOpenReader?: (p: string, block?: string, back?: string) => void;
     onOpenOverview?: () => void;
   }) => (
     <div>
       decide for {tabID}
-      <button onClick={() => onOpenFile?.("docs/billing.md")}>open file</button>
+      <button onClick={() => onOpenReader?.("docs/billing.md", "b2", "context:rules")}>
+        open file
+      </button>
       {onOpenOverview && <button onClick={onOpenOverview}>open the overview</button>}
     </div>
   ),
@@ -366,11 +368,11 @@ describe("ContextHub", () => {
     expect(contextSectionOf("context:nowhere")).toBeUndefined();
   });
 
-  it("opens the explorer at a file Decide names", async () => {
-    render(<ContextHub tabID="t1" projectName="Northsea" />);
+  it("opens the Reader at a place Decide names, with its way back", async () => {
+    const onOpenReader = vi.fn();
+    render(<ContextHub tabID="t1" projectName="Northsea" onOpenReader={onOpenReader} />);
     await userEvent.click(screen.getByRole("button", { name: "open file" }));
-    expect(screen.getByText("explorer for t1")).toBeInTheDocument();
-    expect(screen.getByTestId("explorer-pinned-path")).toHaveTextContent("docs/billing.md");
+    expect(onOpenReader).toHaveBeenCalledWith("docs/billing.md", "b2", "context:rules");
   });
 
   it("moves to Voice and marks it current", async () => {

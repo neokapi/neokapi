@@ -28,21 +28,28 @@ import (
 // changes it.
 var forgeCheckoutRoot = filepath.Join(os.TempDir(), "neokapi-forge")
 
-// forgeCheckoutPath names the checkout directory for a connector, derived
-// entirely from values the server can vouch for.
+// forgeCheckoutPath names the checkout directory of a workspace's connector for
+// one branch of one repository. No two workspaces share a directory: the id is
+// not enough, because connectors that name none get theirs from the
+// repository's name. The branch is a part, because a clone holds only one.
 //
-// Both inputs reach here from tenant-supplied config, so neither is joined
-// into a path as-is: an id of "../.." would otherwise walk out of the root.
-// The digest carries the identity, it is what makes two connectors distinct
-// and one connector stable across restarts, while the slug is there only so
-// an operator looking at the directory can tell which connector it belongs to.
-func forgeCheckoutPath(id, repoPath string) string {
-	sum := sha256.Sum256([]byte(partjoin.NUL(id, repoPath)))
-	name := hex.EncodeToString(sum[:8])
+// The id and the repository are tenant input, so neither is joined into a path
+// as-is: an id of "../.." would otherwise walk out of the root. The digest
+// carries the identity, and is the same after a restart. The slug is there only
+// so an operator looking at the directory can tell which connector it belongs
+// to.
+func forgeCheckoutPath(workspaceID, id string, repo forge.Repo, branch string) string {
+	name := checkoutDigest(workspaceID, repo.Host, id, repo.Path, branch)
 	if slug := checkoutSlug(id); slug != "" {
 		name = slug + "-" + name
 	}
 	return filepath.Join(forgeCheckoutRoot, name)
+}
+
+// checkoutDigest is a directory name for what a checkout belongs to.
+func checkoutDigest(parts ...string) string {
+	sum := sha256.Sum256([]byte(partjoin.NUL(parts...)))
+	return hex.EncodeToString(sum[:8])
 }
 
 // checkoutSlug reduces s to a short, unmistakably safe directory-name fragment:
@@ -164,6 +171,10 @@ func newForgeConnector(formatReg *registry.FormatRegistry, config map[string]str
 	if projectID == "" {
 		return nil, errors.New("forge connector requires 'project_id' config (the Bowrain project this repository feeds)")
 	}
+	workspaceID := config[WorkspaceConfigKey]
+	if workspaceID == "" {
+		return nil, errors.New("forge connector: it belongs to no workspace, so it has no checkout of its own")
+	}
 
 	// The git connector does the clone/fetch/file mechanics; default its id
 	// so the two types never collide on the same repo basename.
@@ -179,7 +190,7 @@ func newForgeConnector(formatReg *registry.FormatRegistry, config map[string]str
 	// than reject it: the key is meaningless for a forge connector either way,
 	// and a delivery should not start failing over a field that never had an
 	// effect worth keeping.
-	gitCfg["local_path"] = forgeCheckoutPath(gitCfg["id"], repo.Path)
+	gitCfg["local_path"] = forgeCheckoutPath(workspaceID, gitCfg["id"], repo, gitCfg["branch"])
 	git, err := NewGitConnector(formatReg, gitCfg)
 	if err != nil {
 		return nil, err
@@ -235,7 +246,7 @@ func newForgeConnector(formatReg *registry.FormatRegistry, config map[string]str
 		token:          token,
 		app:            appIfMode(appMode, app),
 		owner:          owner,
-		workspaceID:    config[WorkspaceConfigKey],
+		workspaceID:    workspaceID,
 		projectID:      projectID,
 		deliveryBranch: deliveryBranch,
 		prTitle:        prTitle,
@@ -342,8 +353,10 @@ func (c *ForgeConnector) List(ctx context.Context) ([]*platconn.ContentItem, err
 
 // tokenAuthEnv returns GIT_CONFIG_* environment variables that inject the
 // forge token as an https Authorization header, environment, not argv, so the
-// credential never shows up in a process listing. The basic-auth username is
-// the forge's token convention; both forges only check the password half.
+// credential never shows up in a process listing. git sends it to the
+// connector's own host only, whatever address a command contacts. The
+// basic-auth username is the forge's token convention; both forges only check
+// the password half.
 func (c *ForgeConnector) tokenAuthEnv(token string) []string {
 	user := "oauth2"
 	if c.kind == forge.KindGitHub {
@@ -352,19 +365,18 @@ func (c *ForgeConnector) tokenAuthEnv(token string) []string {
 	basic := base64.StdEncoding.EncodeToString([]byte(user + ":" + token))
 	return []string{
 		"GIT_CONFIG_COUNT=1",
-		"GIT_CONFIG_KEY_0=http.extraHeader",
+		"GIT_CONFIG_KEY_0=http.https://" + c.repo.Host + "/.extraHeader",
 		"GIT_CONFIG_VALUE_0=Authorization: Basic " + basic,
 	}
 }
 
 // deliveryPush builds the force-push of the delivery branch, held to the
-// vetted addresses of origin's push URL, with token auth injected.
+// vetted addresses of the connector's repository, with token auth injected.
 func (c *ForgeConnector) deliveryPush(ctx context.Context, token string) (*exec.Cmd, error) {
-	remote, err := c.git.originURL(ctx, true)
-	if err != nil {
+	if err := c.git.requireOwnOrigin(ctx); err != nil {
 		return nil, err
 	}
-	cmd, err := vettedGitCommand(ctx, remote, "-C", c.git.localPath, "push", "--force", "origin", "--", c.deliveryBranch)
+	cmd, err := vettedGitCommand(ctx, c.git.repoURL, "-C", c.git.localPath, "push", "--force", "origin", "--", c.deliveryBranch)
 	if err != nil {
 		return nil, err
 	}

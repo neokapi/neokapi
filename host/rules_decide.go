@@ -13,7 +13,9 @@ import (
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
 )
@@ -71,10 +73,15 @@ type RuleDecision struct {
 	// form the suggestion names, or the side the files use most.
 	Options []RuleOption `json:"options,omitempty"`
 	Chosen  int          `json:"chosen"`
-	// Consequence says what keeping it does, for a decision with no options.
-	Consequence string `json:"consequence,omitempty"`
-	// Seen is where the suggestion was seen.
-	Seen *optypes.Evidence `json:"seen,omitempty"`
+	// Consequence says what keeping it does, for a decision with no options,
+	// and Reported where a check then reports it.
+	Consequence string             `json:"consequence,omitempty"`
+	Reported    rulesview.Reported `json:"reported"`
+	// Seen is where the suggestion was seen. SeenAt is its place in the
+	// project's source as it is now, and SeenLost why there is none.
+	Seen     *optypes.Evidence `json:"seen,omitempty"`
+	SeenAt   *passage.Address  `json:"seen_at,omitempty"`
+	SeenLost rulesview.Lost    `json:"seen_lost,omitempty"`
 	// Applies is where a kept rule holds.
 	Applies string `json:"applies"`
 	// SuggestedBy names who suggested it.
@@ -97,8 +104,10 @@ type RuleOption struct {
 	// the wording the side says to use.
 	Blocks int `json:"blocks"`
 	Files  int `json:"files"`
-	// Consequence says what keeping this option does.
-	Consequence string `json:"consequence"`
+	// Consequence says what keeping this option does, and Reported where a
+	// check then reports it.
+	Consequence string             `json:"consequence"`
+	Reported    rulesview.Reported `json:"reported"`
 
 	subject    optypes.Subject
 	scope      contextop.Scope
@@ -127,8 +136,8 @@ func (a *App) decideView(ctx context.Context, st *rulesState, withCounts, counte
 	v := &RulesDecideView{Project: string(st.key), Decisions: []RuleDecision{}, st: st}
 
 	questions := rulesview.Questions(digest, st.records)
-	if counted && rulesview.NeedsBlocks(questions) {
-		v.blocks, v.stamp = a.ruleBlocks(ctx, st, reuse)
+	if wanted := rulesview.BlocksWanted(questions); counted && wanted != nil {
+		v.blocks, v.stamp = a.ruleBlocks(ctx, st, wanted, reuse)
 	}
 	counter := v.counter()
 	for i := range questions {
@@ -151,9 +160,10 @@ func (a *App) decideView(ctx context.Context, st *rulesState, withCounts, counte
 	return v, nil
 }
 
-// Consequence states what keeping a name with form as the one to write does.
-// The form may be one the person typed rather than one of the options.
-func (v *RulesDecideView) Consequence(d RuleDecision, form string) string {
+// Consequence states what keeping a name with form as the one to write does,
+// and where a check then reports it. The form may be one the person typed
+// rather than one of the options.
+func (v *RulesDecideView) Consequence(d RuleDecision, form string) (string, rulesview.Reported) {
 	return v.counter().Consequence(d.Model(), form)
 }
 
@@ -167,14 +177,15 @@ func (v *RulesDecideView) counter() rulesview.Counter {
 func ruleDecisionFrom(d rulesview.Decision) RuleDecision {
 	out := RuleDecision{
 		ID: d.ID, Short: d.Short, Kind: d.Kind, Question: d.Question, Reason: d.Reason,
-		Sentence: d.Sentence, Chosen: d.Chosen, Consequence: d.Consequence, Seen: d.Seen,
+		Sentence: d.Sentence, Chosen: d.Chosen, Consequence: d.Consequence, Reported: d.Reported,
+		Seen: d.Seen, SeenAt: d.SeenAt, SeenLost: d.SeenLost,
 		Applies: d.Applies, SuggestedBy: d.SuggestedBy,
 		subject: d.Subject, scope: d.Scope, recordedBy: d.RecordedBy,
 	}
 	for _, o := range d.Options {
 		out.Options = append(out.Options, RuleOption{
 			Form: o.Form, ID: o.ID, Short: o.Short, Sentence: o.Sentence,
-			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence,
+			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence, Reported: o.Reported,
 			subject: o.Subject, scope: o.Scope, recordedBy: o.RecordedBy,
 		})
 	}
@@ -186,33 +197,35 @@ func ruleDecisionFrom(d rulesview.Decision) RuleDecision {
 func (d RuleDecision) Model() rulesview.Decision {
 	out := rulesview.Decision{
 		ID: d.ID, Short: d.Short, Kind: d.Kind, Question: d.Question, Reason: d.Reason,
-		Sentence: d.Sentence, Chosen: d.Chosen, Consequence: d.Consequence, Seen: d.Seen,
+		Sentence: d.Sentence, Chosen: d.Chosen, Consequence: d.Consequence, Reported: d.Reported,
+		Seen: d.Seen, SeenAt: d.SeenAt, SeenLost: d.SeenLost,
 		Applies: d.Applies, SuggestedBy: d.SuggestedBy,
 		Subject: d.subject, Scope: d.scope, RecordedBy: d.recordedBy,
 	}
 	for _, o := range d.Options {
 		out.Options = append(out.Options, rulesview.Option{
 			Form: o.Form, ID: o.ID, Short: o.Short, Sentence: o.Sentence,
-			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence,
+			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence, Reported: o.Reported,
 			Subject: o.subject, Scope: o.scope, RecordedBy: o.recordedBy,
 		})
 	}
 	return out
 }
 
-// ruleBlocks reads every block of the project's source once, with the
-// coordinates of the point each file sits at, and the stamp of what it read.
-// When reuse read the same project's source and no file or the recipe has
-// changed since, its blocks are returned without reading a file. A file that
+// ruleBlocks reads the blocks of the project's source files that wanted names,
+// once, with the coordinates of the point each file sits at, and the stamp of
+// what it read. When reuse read the same files and neither they nor the recipe
+// have changed since, its blocks are returned without reading a file. A file that
 // will not read is left out: a count is advice, and not worth failing the
 // question over.
-func (a *App) ruleBlocks(ctx context.Context, st *rulesState, reuse *RulesDecideView) ([]rulesview.Block, string) {
+func (a *App) ruleBlocks(ctx context.Context, st *rulesState, wanted func(string) bool, reuse *RulesDecideView) ([]rulesview.Block, string) {
 	a.InitRegistries()
 	pctx := project.NewProjectContext(st.proj, st.recipe)
 	resolved, err := pctx.ResolveContent(a.FormatReg)
 	if err != nil {
 		return nil, ""
 	}
+	resolved = slices.DeleteFunc(resolved, func(rf project.ResolvedFile) bool { return !wanted(filepath.ToSlash(rf.Relative)) })
 	stamp := sourceStamp(st.root, st.recipe, resolved)
 	if reuse != nil && reuse.st != nil && reuse.st.key == st.key && reuse.stamp == stamp {
 		return reuse.blocks, stamp
@@ -239,7 +252,7 @@ func (a *App) ruleBlocks(ctx context.Context, st *rulesState, reuse *RulesDecide
 			continue
 		}
 		for _, b := range blocks {
-			out = append(out, rulesview.Block{Path: rel, Coordinates: coordinates, Text: b.SourceText()})
+			out = append(out, rulesview.Block{Path: rel, Coordinates: coordinates, Text: b.SourceText(), Doc: rel, Key: change.BlockKey(b), Name: b.Name})
 		}
 	}
 	return out, stamp

@@ -15,21 +15,61 @@
           "form": "Invoicely",
           "blocks": 12,
           "files": 4,
-          "consequence": "If you keep \"Invoicely\": the other form becomes a finding in 2 blocks. Applies to the whole project."
+          "consequence": "If you keep \"Invoicely\": the other form becomes a finding in 2 blocks. Applies to the whole project.",
+          "reported": {
+            "blocks": 2,
+            "places": [
+              {
+                "doc": "docs/billing.md",
+                "block": "b2",
+                "words": "Invoice-ly"
+              },
+              {
+                "doc": "docs/start.md",
+                "block": "s4",
+                "words": "Invoice-ly",
+                "occurrence": 2
+              }
+            ]
+          }
         },
         {
           "form": "Invoice-ly",
           "blocks": 2,
           "files": 1,
-          "consequence": "If you keep \"Invoice-ly\": the other form becomes a finding in 12 blocks. Applies to the whole project."
+          "consequence": "If you keep \"Invoice-ly\": the other form becomes a finding in 12 blocks. Applies to the whole project.",
+          "reported": {
+            "blocks": 12,
+            "places": [
+              {
+                "doc": "docs/billing.md",
+                "block": "b4",
+                "words": "Invoicely"
+              },
+              {
+                "doc": "docs/start.md",
+                "block": "s1",
+                "words": "Invoicely"
+              }
+            ]
+          }
         }
       ],
       "chosen": 0,
       "other": true,
+      "reported": {
+        "blocks": 0,
+        "places": []
+      },
       "seen": {
         "path": "docs/billing.md",
         "unit": "b4",
         "quote": "Invoicely sends the receipt."
+      },
+      "seen_at": {
+        "doc": "docs/billing.md",
+        "block": "b4",
+        "words": "Invoicely"
       },
       "applies": "the whole project",
       "recorded_by": {
@@ -60,6 +100,26 @@
           "blocks": 14,
           "files": 5,
           "consequence": "If you keep it: \"Quick cast\" or \"QuickCast\" become findings in 3 blocks. Applies to the whole project.",
+          "reported": {
+            "blocks": 3,
+            "places": [
+              {
+                "doc": "docs/billing.md",
+                "block": "b1",
+                "words": "Quick cast"
+              },
+              {
+                "doc": "docs/start.md",
+                "block": "s2",
+                "words": "Quick cast"
+              },
+              {
+                "doc": "docs/start.md",
+                "block": "s3",
+                "words": "QuickCast"
+              }
+            ]
+          },
           "recorded_by": {
             "kind": "agent",
             "name": "claude-code",
@@ -74,6 +134,16 @@
           "blocks": 2,
           "files": 1,
           "consequence": "If you keep it: \"Quickcast\" becomes a finding in 14 blocks. Applies to the whole project.",
+          "reported": {
+            "blocks": 14,
+            "places": [
+              {
+                "doc": "docs/billing.md",
+                "block": "b5",
+                "words": "Quickcast"
+              }
+            ]
+          },
           "recorded_by": {
             "kind": "person"
           }
@@ -81,10 +151,19 @@
       ],
       "chosen": 0,
       "other": false,
+      "reported": {
+        "blocks": 0,
+        "places": []
+      },
       "seen": {
         "path": "docs/billing.md",
-        "unit": "b2",
+        "unit": "b5",
         "quote": "Quickcast keeps your credits."
+      },
+      "seen_at": {
+        "doc": "docs/billing.md",
+        "block": "b5",
+        "words": "Quickcast"
       },
       "applies": "the whole project",
       "recorded_by": {
@@ -106,6 +185,15 @@
       "chosen": 0,
       "other": false,
       "consequence": "If you keep it: it is stated to writers and assistants where it applies. No check reads it. Applies to docs/release-notes.md.",
+      "reported": {
+        "blocks": 0,
+        "places": []
+      },
+      "seen": {
+        "path": "docs/release-notes.md",
+        "quote": "Quickcast now records your voice."
+      },
+      "seen_lost": "several",
       "applies": "docs/release-notes.md",
       "recorded_by": {
         "kind": "person"

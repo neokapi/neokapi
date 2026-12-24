@@ -24,6 +24,16 @@ describe("RecordedBy", () => {
   });
 });
 
+describe("RecordedBy, for an assistant", () => {
+  it("shows its name, and its session only in the tooltip", () => {
+    const { container } = render(
+      <RecordedBy who={{ kind: "agent", name: "claude-code", session: "fcb9fd63" }} />,
+    );
+    expect(container.textContent).not.toContain("fcb9fd63");
+    expect(screen.getByText("claude-code").title).toBe("Session fcb9fd63");
+  });
+});
+
 describe("memberName", () => {
   const nameOf = (id: string) => (id === "u-mira" ? "Mira Holt" : id);
 

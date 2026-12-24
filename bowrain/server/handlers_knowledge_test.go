@@ -868,6 +868,27 @@ func (f *fakeKnowledgeStore) ListChangeSetSummaries(ctx context.Context, ws stri
 	return out, nil
 }
 
+func (f *fakeKnowledgeStore) ListOpenChanges(ctx context.Context, ws string) ([]knowledge.OpenChange, error) {
+	sets, err := f.ListChangeSets(ctx, ws, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []knowledge.OpenChange
+	for _, cs := range sets {
+		switch cs.Status {
+		case knowledge.ChangeSetDraft, knowledge.ChangeSetInReview, knowledge.ChangeSetApproved:
+			ops := f.ops[fakeKey(ws, cs.ID)]
+			open := knowledge.OpenChange{ChangeSet: cs, OpsCount: len(ops), Authors: []string{cs.CreatedBy}}
+			for _, op := range ops {
+				open.Authors = append(open.Authors, op.CreatedBy)
+				open.Releases = open.Releases || op.Op == knowledge.OpLogRelease
+			}
+			out = append(out, open)
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeKnowledgeStore) CountChangeSetsByStatus(_ context.Context, ws string) (map[knowledge.ChangeSetStatus]int, error) {
 	out := map[knowledge.ChangeSetStatus]int{}
 	for _, cs := range f.changesets {

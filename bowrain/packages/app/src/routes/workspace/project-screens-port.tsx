@@ -3,7 +3,6 @@
 // stream, with the actions the signed-in member holds the permission for.
 
 import { useEffect, useMemo, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   useApi,
@@ -21,6 +20,7 @@ import type {
   ReaderFixFiled,
   ScreenTarget,
 } from "@neokapi/project-screens";
+import { passageReader, useStreamVersion } from "./passages";
 
 /** The project stream a port reads. */
 export interface ScreensScope {
@@ -148,6 +148,7 @@ export function restScreensPort(
       return api.getReaderFile(ws, projectId, await names.resolve(path), stream);
     },
     decideView: () => api.getDecideView(ws, projectId, stream),
+    passage: passageReader(api, scope),
     keptRules: () => api.getKeptRules(ws, projectId, stream),
     decideConsequence: (id, form) => api.getDecideConsequence(ws, projectId, id, form, stream),
     async decide(id, answer, form) {
@@ -274,24 +275,20 @@ export function useProjectScreensPort(scope: ScreensScope): ProjectScreensPort {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `can` reads `permissions`.
   const port = useMemo(() => permittedPort(rest, can), [rest, permissions]);
 
-  const { dataUpdatedAt } = useQuery({
-    queryKey: ["project", ws, projectId, stream, "screens"],
-    queryFn: async () => Date.now(),
-    staleTime: Infinity,
-  });
+  const version = useStreamVersion({ ws, projectId, stream });
   useEffect(() => {
     rest.resume();
     return () => rest.dispose();
   }, [rest]);
 
-  const seen = useRef(dataUpdatedAt);
+  const seen = useRef(version);
   useEffect(() => {
-    if (seen.current === dataUpdatedAt) return;
-    seen.current = dataUpdatedAt;
+    if (seen.current === version) return;
+    seen.current = version;
     rest.notify("overview");
     rest.notify("reader");
     rest.notify("decide");
-  }, [rest, dataUpdatedAt]);
+  }, [rest, version]);
 
   return port;
 }

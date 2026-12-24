@@ -114,3 +114,41 @@ func TestSetChangeSetImpactRoundtrips(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, cleared.Impact)
 }
+
+// ListOpenChanges lists what still waits, with everyone who wrote a part of
+// it.
+func TestListOpenChangesNamesTheAuthors(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	add := func(name string, to ...ChangeSetStatus) *ChangeSet {
+		t.Helper()
+		cs := &ChangeSet{WorkspaceID: testWS, Name: name, CreatedBy: "alice"}
+		require.NoError(t, store.CreateChangeSet(ctx, cs))
+		for _, by := range []string{"bea", "alice"} {
+			require.NoError(t, store.AppendOp(ctx, &ChangeSetOp{
+				WorkspaceID: testWS, ChangesetID: cs.ID, Op: OpConceptDelete,
+				Payload: mustJSON(t, ConceptDeletePayload{ConceptID: "c1"}), CreatedBy: by,
+			}))
+		}
+		for _, status := range to {
+			require.NoError(t, store.SetChangeSetStatus(ctx, testWS, cs.ID, status))
+		}
+		return cs
+	}
+	add("draft")
+	add("in review", ChangeSetInReview)
+	add("approved", ChangeSetInReview, ChangeSetApproved)
+	add("abandoned", ChangeSetInReview, ChangeSetAbandoned)
+	require.NoError(t, store.CreateChangeSet(ctx, &ChangeSet{WorkspaceID: testWS, Name: "empty", CreatedBy: "carl"}))
+
+	open, err := store.ListOpenChanges(ctx, testWS)
+	require.NoError(t, err)
+	authors, ops := map[string][]string{}, map[string]int{}
+	for _, cs := range open {
+		authors[cs.Name], ops[cs.Name] = cs.Authors, cs.OpsCount
+	}
+	assert.Equal(t, map[string][]string{
+		"draft": {"alice", "bea"}, "in review": {"alice", "bea"}, "approved": {"alice", "bea"}, "empty": {"carl"},
+	}, authors)
+	assert.Equal(t, map[string]int{"draft": 2, "in review": 2, "approved": 2, "empty": 0}, ops)
+}

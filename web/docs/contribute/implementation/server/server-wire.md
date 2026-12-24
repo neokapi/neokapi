@@ -464,7 +464,8 @@ Rejections contain a `code`: `object_exists` (409, the name exists with other by
 ## Read views {#read-views}
 
 Kapi Desktop shows a connected project as it is on the server, through four
-routes that return the screen types in `host/screens`:
+routes that return the screen types in `host/screens`, and one that returns a
+passage:
 
 | Route | Response |
 | --- | --- |
@@ -472,6 +473,11 @@ routes that return the screen types in `host/screens`:
 | `<P>/reader/<ref>?item=<path>` | one item in the Reader (`ReaderFileDTO`) |
 | `<P>/rules/<ref>/decide` | questions waiting for a decision (`RulesDecideViewDTO`) |
 | `<P>/rules/<ref>/kept` | the rules in force and who kept each (`KeptRuleDTO` list) |
+| `POST` [the passage route](../surfaces/passages.md#a-stream) | a place in its document (`passage.Passage`) |
+
+The web application also counts what a form a person types would turn into a
+finding: `POST <P>/rules/<ref>/decide/consequence` with `{"id", "form"}` in the
+body.
 
 The workspace's terms are read and curated under `/api/v1/<ws>/concepts`,
 `/api/v1/<ws>/changesets` and `/api/v1/<ws>/graph`. `client/knowledge.go` lists
