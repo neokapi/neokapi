@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
@@ -24,6 +26,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -150,8 +154,7 @@ func TestTermDecision_ASuggestionIsShownToWhoDecides(t *testing.T) {
 func TestTermDecision_AKeepAdmissionOnlySuggests(t *testing.T) {
 	p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
 	logged := p.loggedOps(t, p.f)
-	manager, err := p.s.inboxPrincipal(t.Context(), matrixManager, &platauth.Workspace{ID: "test-ws", Role: platauth.RoleMember},
-		&platstore.Project{ID: p.f.A}, inboxToken{})
+	manager, err := principalsOf(t, p.s, matrixManager, platauth.RoleMember)(p.f.A)
 	require.NoError(t, err)
 	src := deckSource{project: &platstore.Project{ID: p.f.A, DefaultSourceLanguage: "en"}, wsID: "test-ws", wsSlug: "test"}
 	ctx := principal.WithContext(platev.WithActor(t.Context(), matrixManager, matrixManager), manager)
@@ -289,7 +292,7 @@ func TestTermDecision_ALimitToARegion(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
-			owner, err := p.s.inboxPrincipal(t.Context(), matrixOwner, &platauth.Workspace{ID: "test-ws", Role: platauth.RoleOwner}, &platstore.Project{ID: p.f.A}, inboxToken{})
+			owner, err := principalsOf(t, p.s, matrixOwner, platauth.RoleOwner)(p.f.A)
 			require.NoError(t, err)
 			cp, rev, _, err := p.tb.GetConceptAt(t.Context(), p.cid)
 			require.NoError(t, err)
@@ -319,6 +322,56 @@ func TestTermDecision_ALimitToARegion(t *testing.T) {
 	}
 }
 
+// principalsOf is a member of the test workspace on each of its projects.
+func principalsOf(t *testing.T, s *Server, user string, role platauth.Role) func(projectID string) (principal.Principal, error) {
+	t.Helper()
+	at, err := s.inboxPrincipals(t.Context(), user, &platauth.Workspace{ID: "test-ws", Role: role}, inboxToken{})
+	require.NoError(t, err)
+	return at
+}
+
+// projectReads counts what the permission reads of one project ask of the
+// store.
+type projectReads struct {
+	auth.AuthStore
+	n int
+}
+
+func (r *projectReads) ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error) {
+	r.n++
+	return r.AuthStore.ResolveProjectPermissions(ctx, projectID, userID)
+}
+
+// A term that applies everywhere asks for its reader's rights in every project
+// of the workspace. They are read together, so the reads of a page do not grow
+// with the projects.
+func TestTermDecider_ReadsTheProjectsTogether(t *testing.T) {
+	p := proposedTermIn(t, platauth.SoDOff, func(*matrixFixture) string { return "" })
+	reads := &projectReads{AuthStore: p.s.AuthStore}
+	p.s.AuthStore = reads
+	count := func(path string) int {
+		t.Helper()
+		reads.n = 0
+		status, raw := p.send(t, pManager, p.f, http.MethodGet, path, nil)
+		require.Equal(t, http.StatusOK, status, "%s: %s", path, raw)
+		return reads.n
+	}
+	pages := []string{
+		"/api/v1/test/" + p.f.A + "/context/deck", "/api/v1/test/review/queue",
+		"/api/v1/test/" + p.f.A + "/review/plan", "/api/v1/auth/me/review",
+	}
+	before := map[string]int{}
+	for _, page := range pages {
+		before[page] = count(page)
+	}
+	for i := range 6 {
+		boundProject(t, p.cs, fmt.Sprintf("mx-more-%d", i), workspace.ProjectKey(project.NewID()))
+	}
+	for _, page := range pages {
+		assert.Equal(t, before[page], count(page), page)
+	}
+}
+
 // What the decider answers is what admission does with the write: it says
 // "decides" exactly where the write takes effect. Admission asks a terms write
 // for its author's permission in each project and not for the region it
@@ -331,9 +384,7 @@ func TestTermDecider_AgreesWithAdmission(t *testing.T) {
 	tb, ok := opened.(*sqlterms.PostgresStore)
 	require.True(t, ok)
 	at := func(user string, role platauth.Role) func(string) (principal.Principal, error) {
-		return func(projectID string) (principal.Principal, error) {
-			return env.s.inboxPrincipal(t.Context(), user, &platauth.Workspace{ID: "test-ws", Role: role}, &platstore.Project{ID: projectID}, inboxToken{})
-		}
+		return principalsOf(t, env.s, user, role)
 	}
 	// everywhere is the user's principal on project A as a request carries it
 	// to admission, with their standing in the other project.

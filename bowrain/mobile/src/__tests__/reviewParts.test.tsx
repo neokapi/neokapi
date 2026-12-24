@@ -221,6 +221,41 @@ describe("the Review tab's parts", () => {
     expect(mockDecide.mock.calls[0][2]).toMatchObject({ text: "melding", forms: ["meldinger"] });
   });
 
+  it("writes the hidden characters of a wording as codes, on the card and by the fields", async () => {
+    const proposal: ContextCard = {
+      ...note,
+      item: { kind: "term_proposal", id: "c9/nb" },
+      kind: "term_translation",
+      text: "A mes\u202esage.",
+      translation: {
+        term: "al\u200bert",
+        proposed: "var\u00adsel",
+        forms: ["vars\u200bler"],
+        locale: "nb",
+        suggested: [{ by: "Mai Berg", text: "mel\u202eding", forms: ["meld\u2060inger"], at: "" }],
+      },
+      actions: ["keep", "edit", "reject"],
+    };
+    mockDeck.mockResolvedValue({ ...deck, cards: [proposal] });
+    await render(withTestProviders(<ReviewInbox />));
+    expect(await screen.findByTestId("context-suggested")).toHaveTextContent(
+      /mel\\u202eding, meld\\u2060inger/,
+    );
+    expect(screen.getByTestId("context-translation-source")).toHaveTextContent("al\\u200bert");
+    expect(screen.getByTestId("context-translation-proposed")).toHaveTextContent("var\\u00adsel");
+    expect(screen.getByTestId("context-translation-forms")).toHaveTextContent("vars\\u200bler");
+    expect(screen.getByText("A mes\\u202esage.")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("change-edit"));
+    await fireEvent.press(screen.getByLabelText("Use “mel\\u202eding”"));
+    expect(screen.getByTestId("change-edit-field").props.value).toBe("mel\u202eding");
+    const hidden = () => screen.queryAllByTestId("wording-hidden");
+    expect(hidden()[0]).toHaveTextContent("With its hidden characters: mel\\u202eding");
+    expect(hidden()[1]).toHaveTextContent("With its hidden characters: meld\\u2060inger");
+    await fireEvent.changeText(screen.getByTestId("change-edit-field"), "melding");
+    await fireEvent.changeText(screen.getByTestId("wording-form"), "meldinger");
+    expect(hidden()).toHaveLength(0);
+  });
+
   it("keeps a proposed translation with the forms the reviewer leaves", async () => {
     const proposal: ContextCard = {
       ...note,

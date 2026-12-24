@@ -7,6 +7,7 @@
 // session, the channels it appears in and the target terms proposed for it.
 // The server decides every field; the card only lays them out.
 import type { ContextCard as Card, ContextTranslation } from "@neokapi/bowrain-client";
+import { shown } from "@neokapi/kapi-format";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -187,7 +188,7 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
         <View className="gap-1">
           <Label>{t("Source term")}</Label>
           <Text testID="context-translation-source" className="text-foreground text-lg">
-            {card.translation.term}
+            {shown(card.translation.term)}
           </Text>
         </View>
         <View className="gap-1">
@@ -196,7 +197,7 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
             testID="context-translation-proposed"
             className="text-foreground text-2xl font-semibold"
           >
-            {card.translation.proposed}
+            {shown(card.translation.proposed)}
           </Text>
         </View>
         {card.translation.forms?.length ? (
@@ -207,7 +208,7 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
               translate="no"
               className="text-foreground text-lg"
             >
-              {card.translation.forms.join(", ")}
+              {card.translation.forms.map(shown).join(", ")}
             </Text>
           </View>
         ) : null}
@@ -217,7 +218,7 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
             {card.translation.suggested.map((s, i) => (
               <View key={i} className="flex-row flex-wrap items-baseline gap-x-3">
                 <Text translate="no" className="text-foreground text-lg">
-                  {[s.text, ...(s.forms ?? [])].join(", ")}
+                  {[s.text, ...(s.forms ?? [])].map(shown).join(", ")}
                 </Text>
                 <Text className="text-muted-foreground text-sm">
                   {s.mine
@@ -228,7 +229,9 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
             ))}
           </View>
         ) : null}
-        {card.text ? <Text className="text-muted-foreground text-sm">{card.text}</Text> : null}
+        {card.text ? (
+          <Text className="text-muted-foreground text-sm">{shown(card.text)}</Text>
+        ) : null}
       </View>
     );
   }

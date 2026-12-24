@@ -7,10 +7,25 @@ import {
   type ProposedWording,
   type WordingEdit,
 } from "@neokapi/bowrain-client";
+import { shown } from "@neokapi/kapi-format";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
+
+/**
+ * The text of a field with its hidden characters written as codes, where it
+ * holds any: the field shows them as nothing, or shows the others out of order.
+ */
+function HiddenIn({ text }: { text: string }) {
+  const said = shown(text);
+  if (said === text) return null;
+  return (
+    <Text testID="wording-hidden" className="text-muted-foreground text-sm">
+      {t("With its hidden characters: {text}", { text: said })}
+    </Text>
+  );
+}
 
 export function WordingFields({
   wording,
@@ -46,6 +61,7 @@ export function WordingFields({
         autoCorrect={false}
         className="border-border text-foreground min-h-12 rounded-xl border px-3 py-2.5 text-lg"
       />
+      <HiddenIn text={edit.text} />
       {wording.suggested?.length ? (
         <View className="flex-row flex-wrap gap-2">
           {wording.suggested.map((s, i) => (
@@ -53,12 +69,12 @@ export function WordingFields({
               key={i}
               testID="wording-suggested"
               accessibilityRole="button"
-              accessibilityLabel={t("Use “{term}”", { term: s.text })}
+              accessibilityLabel={t("Use “{term}”", { term: shown(s.text) })}
               onPress={() => onEdit({ text: s.text, forms: s.forms ?? [] })}
               className="bg-muted min-h-11 justify-center rounded-xl px-3 active:opacity-70"
             >
               <Text translate="no" className="text-foreground text-base">
-                {s.text}
+                {shown(s.text)}
               </Text>
             </Pressable>
           ))}
@@ -84,7 +100,7 @@ export function WordingFields({
               <Pressable
                 testID="wording-form-remove"
                 accessibilityRole="button"
-                accessibilityLabel={t("Remove “{form}”", { form })}
+                accessibilityLabel={t("Remove “{form}”", { form: shown(form) })}
                 onPress={() => setForms(forms.filter((_, at) => at !== i))}
                 className="min-h-11 min-w-11 items-center justify-center active:opacity-70"
               >
@@ -103,6 +119,7 @@ export function WordingFields({
           </Pressable>
         </View>
       ) : null}
+      {withForms ? <HiddenIn text={forms.join(", ")} /> : null}
     </View>
   );
 }

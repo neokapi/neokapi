@@ -69,17 +69,18 @@ func (s *Server) withLogProjects(c *echo.Context, p principal.Principal) (princi
 			ids = append(ids, pr.ID)
 		}
 	}
-	return s.withProjects(c, p, ids)
+	return s.withProjects(c, p, ids, s.principalsIn(c))
 }
 
 // withProjects adds to p, the request's principal, what it holds on each of
-// projects (principal.Principal.InProjects). A server that resolves nobody
-// leaves p as it is. A permission that could not be read is a 503.
-func (s *Server) withProjects(c *echo.Context, p principal.Principal, projects []string) (principal.Principal, error) {
+// projects (principal.Principal.InProjects), as at reads it. A server that
+// resolves nobody leaves p as it is. A permission that could not be read is a
+// 503.
+func (s *Server) withProjects(c *echo.Context, p principal.Principal, projects []string, at func(projectID string) (principal.Principal, error)) (principal.Principal, error) {
 	if s.AuthStore == nil {
 		return p, nil
 	}
-	in, err := p.InProjects(projects, func(projectID string) (principal.Principal, error) { return s.principalAt(c, projectID) })
+	in, err := p.InProjects(projects, at)
 	if err != nil {
 		return p, permissionsUnavailable(c, err)
 	}

@@ -118,11 +118,12 @@ func (d *termDecider) landsIn(ctx context.Context) ([]string, error) {
 
 // termDeciderOf is the decider of a request's caller in the workspace wsID.
 func (s *Server) termDeciderOf(c *echo.Context, wsID string) *termDecider {
+	at := s.principalsIn(c)
 	return s.newTermDecider(c.Request().Context(), wsID, func(projectID string) (principal.Principal, error) {
 		if _, ok := principalOf(c); !ok && s.AuthStore == nil {
 			return unguardedPrincipal(requestActorOf(c), projectID), nil
 		}
-		p, err := s.principalAt(c, projectID)
+		p, err := at(projectID)
 		if principal.Unresolved(err) {
 			return principal.Principal{}, err
 		}
