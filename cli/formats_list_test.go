@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/host/output"
-	"github.com/neokapi/neokapi/host/progresstest"
 )
 
 // decodeFormats parses the --json listing of kapi formats.
@@ -43,9 +42,6 @@ func TestFormats_BareCommandListsFormats(t *testing.T) {
 // kapi formats list is the spelling the other command families use; it prints
 // exactly what the bare command prints, in both forms.
 func TestFormats_ListPrintsWhatTheBareCommandPrints(t *testing.T) {
-	// The runs are compared, and a run that passes host.ProgressDelay draws a
-	// progress line into the output.
-	progresstest.Hide(t)
 	bare, err := runFormats(t, "--json")
 	require.NoError(t, err, bare)
 	listed, err := runFormats(t, "list", "--json")
@@ -60,9 +56,6 @@ func TestFormats_ListPrintsWhatTheBareCommandPrints(t *testing.T) {
 }
 
 func TestFormats_ListFiltersByExtension(t *testing.T) {
-	// The runs are compared, and a run that passes host.ProgressDelay draws a
-	// progress line into the output.
-	progresstest.Hide(t)
 	out, err := runFormats(t, "list", "--json", "--ext", ".json")
 	require.NoError(t, err, out)
 	list := decodeFormats(t, out)

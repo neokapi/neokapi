@@ -82,8 +82,8 @@ type Progress struct {
 // names the operation ("checking", "reading"); total is the number of steps, or
 // 0 when unknown (the reporter then shows a bare count, or only the label and
 // the elapsed time when nothing is counted). It returns nil, a working no-op,
-// when the app is quiet, stderr is missing, or a test hid progress lines
-// (progresstest.Hide).
+// when the app is quiet, stderr is missing, or progress lines are hidden
+// (KAPI_NO_PROGRESS, or progresstest.Hide in a test binary).
 //
 // The caller must call Done before it writes the command's own output, so the
 // terminal line is cleared first.
