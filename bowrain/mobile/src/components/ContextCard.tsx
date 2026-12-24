@@ -7,6 +7,7 @@
 // session, the channels it appears in and the target terms proposed for it.
 // The server decides every field; the card only lays them out.
 import type { ContextCard as Card, ContextTranslation } from "@neokapi/bowrain-client";
+import { shown } from "@neokapi/kapi-format";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -187,7 +188,7 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
         <View className="gap-1">
           <Label>{t("Source term")}</Label>
           <Text testID="context-translation-source" className="text-foreground text-lg">
-            {card.translation.term}
+            {shown(card.translation.term)}
           </Text>
         </View>
         <View className="gap-1">
@@ -196,10 +197,41 @@ export function ContextBody({ card, scope }: { card: Card; scope?: CardScope }) 
             testID="context-translation-proposed"
             className="text-foreground text-2xl font-semibold"
           >
-            {card.translation.proposed}
+            {shown(card.translation.proposed)}
           </Text>
         </View>
-        {card.text ? <Text className="text-muted-foreground text-sm">{card.text}</Text> : null}
+        {card.translation.forms?.length ? (
+          <View className="gap-1">
+            <Label>{t("Forms", "of a term")}</Label>
+            <Text
+              testID="context-translation-forms"
+              translate="no"
+              className="text-foreground text-lg"
+            >
+              {card.translation.forms.map(shown).join(", ")}
+            </Text>
+          </View>
+        ) : null}
+        {card.translation.suggested?.length ? (
+          <View className="gap-1" testID="context-suggested">
+            <Label>{t("Suggested")}</Label>
+            {card.translation.suggested.map((s, i) => (
+              <View key={i} className="flex-row flex-wrap items-baseline gap-x-3">
+                <Text translate="no" className="text-foreground text-lg">
+                  {[s.text, ...(s.forms ?? [])].map(shown).join(", ")}
+                </Text>
+                <Text className="text-muted-foreground text-sm">
+                  {s.mine
+                    ? t("You", "the reader, who suggested a term")
+                    : s.by || t("Unnamed member", "a person whose account has no name")}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {card.text ? (
+          <Text className="text-muted-foreground text-sm">{shown(card.text)}</Text>
+        ) : null}
       </View>
     );
   }

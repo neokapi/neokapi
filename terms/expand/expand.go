@@ -1,8 +1,8 @@
 // Package expand proposes the surface forms each term takes in its own
 // language (the plural, the definite form, a case ending) and writes them onto
 // the terms. A declared form is how a check recognises a rendering that
-// changes the word. `kapi terms expand` and the platform's term-forms job both
-// run it.
+// changes the word. `kapi terms expand` and the platform's term-proposal job
+// both run it.
 package expand
 
 import (

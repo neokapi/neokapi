@@ -1246,26 +1246,25 @@ func (tb *PostgresStore) Concepts(ctx context.Context) ([]termtypes.Concept, err
 	return concepts, nil
 }
 
-// ConceptsWith returns the workspace's concepts that hold a term of status, or
-// a property whose name starts with property. The shadow namespace is not
-// among them, as in Concepts.
-func (tb *PostgresStore) ConceptsWith(ctx context.Context, status model.TermStatus, property string) ([]termtypes.Concept, error) {
+// ConceptsWith returns the workspace's concepts that hold a term of status,
+// and those among ids. The shadow namespace is not among them, as in Concepts.
+func (tb *PostgresStore) ConceptsWith(ctx context.Context, status model.TermStatus, ids []string) ([]termtypes.Concept, error) {
 	notShadow, shadowArg := fw.NotShadowSQL("c.id", "$2")
 	rows, err := tb.run().QueryContext(ctx,
 		`SELECT c.id FROM tb_concepts c WHERE c.workspace_id = $1 AND `+notShadow+`
 		 AND (EXISTS (SELECT 1 FROM tb_terms t WHERE t.workspace_id = c.workspace_id AND t.concept_id = c.id AND t.status = $3)
-		   OR strpos(COALESCE(c.properties, ''), $4) > 0)
+		   OR c.id = ANY($4))
 		 ORDER BY c.id`,
-		tb.workspaceID, shadowArg, string(status), `"`+property)
+		tb.workspaceID, shadowArg, string(status), ids)
 	if err != nil {
 		return nil, fmt.Errorf("list concepts with a %s term: %w", status, err)
 	}
 	defer rows.Close()
-	ids, err := fw.ScanConceptIDs(rows)
+	found, err := fw.ScanConceptIDs(rows)
 	if err != nil {
 		return nil, fmt.Errorf("iterate concepts: %w", err)
 	}
-	return tb.scanConcepts(ctx, ids)
+	return tb.scanConcepts(ctx, found)
 }
 
 // ConceptsByID returns the concepts of ids that exist, in the order of ids.

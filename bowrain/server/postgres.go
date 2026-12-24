@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	coreg "github.com/neokapi/neokapi/core/graph"
@@ -36,6 +37,7 @@ type pgStores struct {
 	GraphStore     coreg.GraphStore
 	Billing        billing.BillingStore
 	PlatformConfig *platformconfig.Store
+	TermProposals  *termproposal.Store
 	DB             *storage.PgDB // shared connection pool for Memory/TB
 }
 
@@ -69,6 +71,11 @@ func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 		return nil, fmt.Errorf("init PostgreSQL auth store: %w", err)
 	}
 	as.SetRowsUnder(hasRowsUnderAddress)
+
+	tps, err := termproposal.NewStore(context.Background(), db)
+	if err != nil {
+		return nil, fmt.Errorf("init PostgreSQL term proposals store: %w", err)
+	}
 
 	js, err := jobs.NewJobStore(db)
 	if err != nil {
@@ -116,7 +123,7 @@ func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 		return nil, fmt.Errorf("init PostgreSQL content memory: %w", err)
 	}
 
-	stores := &pgStores{Content: cs, Auth: as, Job: js, Extraction: es, ContextScan: bsj, Quota: qs, Sweep: sws, Brand: bs, DB: db}
+	stores := &pgStores{Content: cs, Auth: as, Job: js, Extraction: es, ContextScan: bsj, Quota: qs, Sweep: sws, Brand: bs, TermProposals: tps, DB: db}
 	if ks != nil {
 		stores.Knowledge = ks
 	}

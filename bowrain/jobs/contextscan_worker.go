@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/safehttp"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 	"github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
@@ -68,6 +70,9 @@ type ContextScanWorkerDeps struct {
 	// TermsResolver opens a workspace's terms store, where a project scan
 	// files its candidates. Optional; nil leaves them in the result only.
 	TermsResolver TermsResolver
+	// TermProposals keeps the target terms a term-proposal job proposes. Such
+	// a job fails before it asks the AI when it is nil.
+	TermProposals *termproposal.Store
 	// MaxJobAttempts bounds transient-failure retries before a job is failed.
 	// Zero uses defaultMaxJobAttempts.
 	MaxJobAttempts int
@@ -269,7 +274,11 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	defer stopHeartbeat()
 
 	var req ContextScanRequest
-	if err := json.Unmarshal(job.Request, &req); err != nil {
+	// A request naming work this worker does not know fails: read past, it
+	// would run as a scan of the whole project, and be billed as one.
+	dec := json.NewDecoder(bytes.NewReader(job.Request))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
 		return fmt.Errorf("decode brand-scan request: %w", err)
 	}
 	if !req.HasSource() {
@@ -277,9 +286,6 @@ func executeContextScan(ctx context.Context, deps *ContextScanWorkerDeps, job *C
 	}
 	if req.TermProposals != nil {
 		return executeTermProposals(ctx, deps, job, epoch, &req)
-	}
-	if req.TermForms != nil {
-		return executeTermForms(ctx, deps, job, epoch, &req)
 	}
 
 	setContextScanProgress(ctx, deps, job.ID, epoch, contextScanProgressReading, "reading-sources")

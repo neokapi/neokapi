@@ -89,8 +89,8 @@ type contextDeckDecideRequest struct {
 	Revision string `json:"revision"`
 	// BaseRevision is the card's base_revision: the terms-store revision of
 	// the concept it showed. A decision that writes the concept (keeping or
-	// dropping a candidate, retiring a concept) acts at it, and is refused
-	// without it.
+	// dropping a candidate, retiring a concept, keeping a proposed target
+	// term) acts at it, and is refused without it.
 	BaseRevision string `json:"base_revision,omitempty"`
 	// Approval is what the card showed of a change that waits for review. A
 	// keep of such a card is refused without it, and refused as stale when
@@ -103,6 +103,10 @@ type contextDeckDecideRequest struct {
 	// offers edit: the target term to add in place of the proposed one, or
 	// the replacement a suggested term rule is kept with.
 	Text string `json:"text,omitempty"`
+	// Forms are the other forms to keep a proposed target term with, each as
+	// proposed or the reviewer's own. Left out, the keep takes the proposed
+	// forms with the proposed term, and none with the reviewer's own wording.
+	Forms *[]string `json:"forms,omitempty"`
 }
 
 // contextDeckDecideResponse is what a decision did.
@@ -181,6 +185,7 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 		languages: languages,
 		sod:       s.reviewerSoD(ctx, wsID),
 		person:    member.Tool == "" && member.Claim == "",
+		terms:     s.termDeciderOf(c, wsID),
 	}
 }
 
@@ -460,9 +465,16 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		})
 	}
 	if !slices.Contains(card.Actions, req.Action) {
-		return c.JSON(http.StatusForbidden, ErrorResponse{Error: req.Action + " is not offered on this card", Code: deckCodeNotOffered})
+		refusal := req.Action + " is not offered on this card"
+		if card.may == termSuggests {
+			refusal = "this term also applies where you do not manage terms, so a member who manages them there decides it"
+		}
+		if card.KeepRefused == keepRefusedSuggested && req.Action == deckActionKeep {
+			refusal = "you already suggested a wording for this term, and another member decides it"
+		}
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: refusal, Code: deckCodeNotOffered})
 	}
-	if req.Text != "" && (req.Action != deckActionKeep || !slices.Contains(card.Actions, deckActionEdit)) {
+	if (req.Text != "" || req.Forms != nil) && (req.Action != deckActionKeep || !slices.Contains(card.Actions, deckActionEdit)) {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "this card's wording cannot be edited", Code: deckCodeNotOffered})
 	}
 
@@ -475,9 +487,6 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		if m := s.ledgerMemberOf(c); m.Tool == "" && m.Claim == "" {
 			return s.selfReviewCard(c, src, rv, card, req)
 		}
-	}
-	if card.Kind == deckKindTermTranslation {
-		return s.decideTermTranslation(c, src, rv, cards, card, req)
 	}
 	if writesConcept(card, req.Action) {
 		// The decision acts on the concept as the card showed it. An app
@@ -492,8 +501,14 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 			return s.refuseStaleCard(c, src, rv, card)
 		}
 	}
+	if card.Kind == deckKindTermTranslation {
+		return s.decideTermTranslation(c, src, rv, cards, card, req)
+	}
 	promoted := false
 	if card.Proposed && card.Item.Kind == contextop.ItemConcept {
+		if _, err := s.requireTermsWrite(c, src.project.ID); err != nil {
+			return err
+		}
 		if req.Action == deckActionReject {
 			return s.forgetCandidate(c, src, rv, card)
 		}
@@ -719,8 +734,12 @@ func (s *Server) attestEdited(c *echo.Context, st *decideState, card contextDeck
 }
 
 // writesConcept reports whether action on card writes its concept: keeping
-// or dropping a candidate, and rejecting (retiring) any concept.
+// or dropping a candidate, rejecting (retiring) any concept, and keeping a
+// proposed target term.
 func writesConcept(card contextDeckCard, action string) bool {
+	if card.Kind == deckKindTermTranslation {
+		return action == deckActionKeep
+	}
 	if card.Item.Kind != contextop.ItemConcept {
 		return false
 	}
@@ -1112,10 +1131,10 @@ type contextInboxEntry struct {
 	ByKind        map[string]int `json:"by_kind"`
 }
 
-// contextInbox counts the project's pending context for a member who may
-// keep at least one kind of it, and reports false when there is nothing to
-// count for them.
-func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *platstore.Project, userID string, perms platauth.Permission, reach platauth.CoordinateReach) (contextInboxEntry, bool, error) {
+// contextInbox counts the pending context of the project that a member may
+// keep, and reports false when there is none. terms answers for the terms
+// among it.
+func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *platstore.Project, userID string, perms platauth.Permission, reach platauth.CoordinateReach, terms *termDecider) (contextInboxEntry, bool, error) {
 	if perms&(platauth.PermManageTerms|platauth.PermManageVoice) == 0 {
 		return contextInboxEntry{}, false, nil
 	}
@@ -1123,9 +1142,10 @@ func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *pl
 	if err != nil || src.key == "" {
 		return contextInboxEntry{}, false, err
 	}
+	_, byTool := platev.ToolFromContext(ctx)
 	rv := deckReviewer{
 		userID: userID, name: s.ledgerName(ctx, userID), perms: perms, reach: reach,
-		solo: s.soleReviewer(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID),
+		solo: s.soleReviewer(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID), person: !byTool, terms: terms,
 	}
 	cards, err := s.pendingContext(ctx, src, rv)
 	if err != nil {

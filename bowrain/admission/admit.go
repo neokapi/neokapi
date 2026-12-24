@@ -609,13 +609,13 @@ func (a authority) Holds(need contextop.Need, at contextop.Landing) bool {
 }
 
 // Reaches implements contextop.Authority.
-func (a authority) Reaches(points []map[string]string) bool {
-	if a.p.Coordinates.Unconstrained() {
-		return true
-	}
-	for _, point := range points {
-		if !a.p.Coordinates.Reaches(point) {
-			return false
+func (a authority) Reaches(points []map[string]string, at contextop.Landing) bool {
+	for _, id := range append([]string{a.project}, at.Projects...) {
+		reach := a.p.ReachIn(id)
+		for _, point := range points {
+			if !reach.Reaches(point) {
+				return false
+			}
 		}
 	}
 	return true

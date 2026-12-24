@@ -146,8 +146,8 @@ func (t *TermsFormsTarget) Close() {
 	}
 }
 
-// The proposal and the write live in terms/expand, which the platform's
-// term-forms job runs too. These names keep the host API the CLI calls.
+// The proposal and the write live in terms/expand; the platform's term-proposal
+// job proposes with it too. These names keep the host API the CLI calls.
 type (
 	// TermsExpandOptions selects the terms `kapi terms expand` asks about.
 	TermsExpandOptions = expand.Options

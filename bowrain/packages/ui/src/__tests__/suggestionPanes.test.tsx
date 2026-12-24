@@ -1,7 +1,7 @@
 // The panes of the suggestions a workspace holds beside the project's own
 // questions: a proposed term, and a word rule from corrections.
 import { describe, it, expect, vi } from "vite-plus/test";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ContextCard } from "@neokapi/bowrain-client";
 import { CorrectionDetail } from "../components/review/CorrectionDetail";
@@ -23,6 +23,8 @@ import {
   termItem,
 } from "../stories/reviewFixtures";
 import { act, paneProps, renderPane } from "./reviewPane";
+
+const valueOf = (field: HTMLElement) => (field as HTMLInputElement).value;
 
 describe("a proposed term", () => {
   function open(
@@ -62,6 +64,48 @@ describe("a proposed term", () => {
     ]);
   });
 
+  it("shows the forms it is kept with, each changed or taken out", async () => {
+    const { adapter, onAnswered } = open();
+    const forms = within(await screen.findByRole("group", { name: "Forms" }));
+    const values = () => forms.queryAllByRole("textbox", { name: "Form" }).map(valueOf);
+    expect(values()).toEqual(["sporingssiden", "sporingssider", "sporingssidene"]);
+    await userEvent.click(forms.getByRole("button", { name: "Remove “sporingssider”" }));
+    expect(values()).toEqual(["sporingssiden", "sporingssidene"]);
+    expect(forms.getAllByRole("textbox")[1]).toHaveFocus();
+    await userEvent.type(forms.getAllByRole("textbox")[0], "e");
+    await userEvent.click(forms.getByRole("button", { name: "Add form" }));
+    await userEvent.keyboard("sporingsside-");
+    await userEvent.click(act("keep"));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalled());
+    const [sent] = adapter.decideContextCardCalls;
+    expect(sent.forms).toEqual(["sporingssidene", "sporingssidene", "sporingsside-"]);
+    expect(sent.text).toBeUndefined();
+  });
+
+  it("is kept as proposed without a word about its forms", async () => {
+    const { adapter, onAnswered } = open();
+    await screen.findByRole("group", { name: "Forms" });
+    await userEvent.click(act("keep"));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalled());
+    const [sent] = adapter.decideContextCardCalls;
+    expect([sent.text, sent.forms]).toEqual([undefined, undefined]);
+  });
+
+  it("drops the proposed forms for a term in the reader's own wording", async () => {
+    open();
+    const wording = await screen.findByRole("textbox", { name: "Wording to keep" });
+    await userEvent.type(wording, "n");
+    expect(screen.queryByRole("textbox", { name: "Form" })).toBeNull();
+    await userEvent.type(wording, "{Backspace}");
+    expect(screen.getAllByRole("textbox", { name: "Form" })).toHaveLength(3);
+  });
+
+  it("names the forms to a reader who may not keep it", async () => {
+    open({ actions: ["reject"], keep_refused: "own_work" });
+    expect(await screen.findByText("sporingssiden, sporingssider, sporingssidene")).toBeVisible();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
   it("is kept once by Enter, and never by the Enter that ends a composition", async () => {
     const { adapter } = open({}, (a) => {
       a.decideContextCard = vi.fn(() => new Promise<never>(() => {}));
@@ -89,6 +133,78 @@ describe("a proposed term", () => {
     expect(
       screen.getByText("With its hidden characters: sporing\\u202egro.elpmaxe"),
     ).toBeInTheDocument();
+  });
+
+  it("is suggested by a reader who may not decide it, who is offered no Reject", async () => {
+    const { adapter, onAnswered } = open({ actions: ["keep", "edit", "later"], suggests: true });
+    await waitFor(() => expect(act("keep")).toBeEnabled());
+    expect(act("keep")).toHaveTextContent("Suggest");
+    expect(act("reject")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "r" });
+    vi.spyOn(adapter, "decideContextCard").mockResolvedValue({ outcome: "suggested" });
+    await userEvent.click(act("keep"));
+    await waitFor(() =>
+      expect(onAnswered).toHaveBeenCalledWith({
+        outcome: "decided",
+        message: "Saved as your suggestion. Another member decides it.",
+      }),
+    );
+    expect(adapter.decideContextCard).toHaveBeenCalledTimes(1);
+  });
+
+  const suggested = (over: object) => ({
+    ...termCard.translation!,
+    suggested: [{ by: "Mai Berg", text: "sporing", forms: ["sporinger"], at: "", ...over }],
+  });
+
+  it("says that the reader suggested it, and what", async () => {
+    open({
+      actions: ["later"],
+      keep_refused: "suggested",
+      translation: suggested({ mine: true }),
+    });
+    expect(
+      await screen.findByText("You suggested this. Another member decides it."),
+    ).toBeInTheDocument();
+    const row = within(screen.getByRole("listitem"));
+    expect(row.getByText("sporing, sporinger")).toBeInTheDocument();
+    expect(row.getByText("You")).toBeInTheDocument();
+    expect(row.queryByRole("button")).toBeNull();
+    expect(act("keep")).toBeDisabled();
+  });
+
+  it("takes its words from the card when it is opened by its address", async () => {
+    const { read } = open({ text: "Where a parcel is now." }, undefined, {
+      ...termEntry,
+      line: "",
+      term: { item: termItem, text: "" },
+    });
+    expect(
+      await screen.findByText("Translate “tracking page” as “sporingsside”"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Where a parcel is now.")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(read).toHaveBeenCalledWith(expect.objectContaining({ ref: shopPlace })),
+    );
+  });
+
+  it("shows what a member suggests, which the reader takes over and keeps", async () => {
+    const { adapter, onAnswered } = open({ translation: suggested({}) });
+    const row = within(await screen.findByRole("listitem"));
+    expect(row.getByText("Mai Berg")).toBeInTheDocument();
+    await userEvent.click(row.getByRole("button", { name: "Use “sporing”" }));
+    expect(screen.getByRole("textbox", { name: "Wording to keep" })).toHaveValue("sporing");
+    expect(screen.getAllByRole("textbox", { name: "Form" }).map(valueOf)).toEqual(["sporinger"]);
+    await userEvent.click(act("keep"));
+    await waitFor(() => expect(onAnswered).toHaveBeenCalled());
+    expect(adapter.decideContextCardCalls).toMatchObject([
+      { action: "keep", text: "sporing", forms: ["sporinger"] },
+    ]);
+  });
+
+  it("names a member whose account has no name in words", async () => {
+    open({ translation: suggested({ by: "" }) });
+    expect(within(await screen.findByRole("listitem")).getByText("Unnamed member")).toBeVisible();
   });
 
   it("offers no Keep to its author, and says who keeps it", async () => {
@@ -168,14 +284,20 @@ describe("a term somebody suggested", () => {
     ]);
   });
 
-  it("names what it removes, and counts the links it changes", async () => {
+  it.each([
+    ["from the queue", removedTermsEntry],
+    [
+      "by its address",
+      { ...removedTermsEntry, line: "", term: { item: removedTermsCard.item, text: "" } },
+    ],
+  ])("names what it removes, and counts the links it changes, opened %s", async (_, entry) => {
     const adapter = createMockAdapter([]);
     adapter.contextCards = [removedTermsCard];
     adapter.contextUses = { blocks: 0, places: [], complete: true };
     renderPane(
       adapter,
       <TermDetail
-        {...paneProps(removedTermsEntry)}
+        {...paneProps(entry)}
         item={removedTermsCard.item}
         projectId="p1"
         stream="main"

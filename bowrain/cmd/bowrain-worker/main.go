@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bowsync "github.com/neokapi/neokapi/bowrain/sync"
+	"github.com/neokapi/neokapi/bowrain/termproposal"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
@@ -765,6 +766,10 @@ func runWorker(dbURL string) error {
 	if err != nil {
 		return fmt.Errorf("open PostgreSQL brand-scan job store: %w", err)
 	}
+	termProposals, err := termproposal.NewStore(ctx, pgdb)
+	if err != nil {
+		return fmt.Errorf("open PostgreSQL term proposals store: %w", err)
+	}
 	contextScanDeps := &jobs.ContextScanWorkerDeps{
 		Store:            pgBSS,
 		Queue:            contextScanQueue,
@@ -777,6 +782,7 @@ func runWorker(dbURL string) error {
 		// candidate terms in the workspace terms store the server reads.
 		ContentStore:  cs,
 		TermsResolver: translationDeps.TermsResolver,
+		TermProposals: termProposals,
 		// A completed project scan is announced, so the server proposes
 		// target terms for it. Nil without Redis, as it is for translation.
 		EventBus: translationDeps.EventBus,

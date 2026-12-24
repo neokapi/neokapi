@@ -120,9 +120,10 @@ func newReviewQueueWorkspaceOn(t *testing.T, db *storage.PgDB) *reviewQueueWorks
 		Terms: []termtypes.Term{{Text: "workbench", Locale: "en", Status: model.TermProposed}},
 	}))
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
-		ID: "c-kept", Properties: map[string]string{termcandidate.PropTranslationPrefix + "fr": "tableau de bord", termcandidate.PropTranslationPrefix + "de": "Übersicht"},
-		Terms: []termtypes.Term{{Text: "dashboard", Locale: "en", Status: model.TermPreferred}},
+		ID: "c-kept", Terms: []termtypes.Term{{Text: "dashboard", Locale: "en", Status: model.TermPreferred}},
 	}))
+	proposeTranslation(t, pw.srv, pw.wsID, "c-kept", "fr", "tableau de bord")
+	proposeTranslation(t, pw.srv, pw.wsID, "c-kept", "de", "Übersicht")
 	return w
 }
 

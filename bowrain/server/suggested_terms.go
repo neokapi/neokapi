@@ -154,7 +154,7 @@ func (s *Server) heldConcepts(ctx context.Context, wsSlug string, ids []string) 
 // are the project's context log. A tool's term the caller has self-reviewed
 // waits for another member, and is left out.
 func (s *Server) suggestedTermRows(ctx context.Context, wsSlug string, p *queueProject, reviewer func() deckReviewer, locales []string, records []contextop.Record) ([]queueRow, error) {
-	if !p.decidesTerms() {
+	if !p.managesTerms() || !p.may.Coordinates.Unconstrained() {
 		return nil, nil
 	}
 	src := deckSource{wsID: p.WorkspaceID, wsSlug: wsSlug, project: p.Project, records: records}

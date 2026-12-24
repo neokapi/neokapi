@@ -52,9 +52,10 @@ type Authority interface {
 	// Holds reports whether the principal holds need at every place the
 	// landing names. NeedNothing is held by any principal that writes.
 	Holds(need Need, at Landing) bool
-	// Reaches reports whether the principal's grants reach every point,
-	// each a set of coordinates; an empty point is the whole project.
-	Reaches(points []map[string]string) bool
+	// Reaches reports whether the principal's grants reach every point, each
+	// a set of coordinates, in the log's project and in every project the
+	// landing names; an empty point is the whole project.
+	Reaches(points []map[string]string, at Landing) bool
 }
 
 // SystemAuthority is an Authority that vouches for a write the venue makes
@@ -518,7 +519,7 @@ func judge(ctx context.Context, p AdmitPrincipal, project AdmitProject, op works
 		if err != nil {
 			return refuse(RefusedUnreadable, err)
 		}
-		if !p.Authority.Reaches(points) {
+		if !p.Authority.Reaches(points, landing) {
 			why = "it governs a point outside the coordinates the principal holds"
 		}
 	}

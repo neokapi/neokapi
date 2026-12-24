@@ -45,16 +45,7 @@ type LedgerMember struct {
 func (m LedgerMember) without(perm platauth.Permission) LedgerMember {
 	m.Permissions &^= perm
 	if m.Principal != nil {
-		p := *m.Principal
-		p.Project &^= perm
-		p.Workspace &^= perm
-		if p.Elsewhere != nil {
-			elsewhere := make(map[string]platauth.Permission, len(p.Elsewhere))
-			for id, held := range p.Elsewhere {
-				elsewhere[id] = held &^ perm
-			}
-			p.Elsewhere = elsewhere
-		}
+		p := m.Principal.Without(perm)
 		m.Principal = &p
 	}
 	return m

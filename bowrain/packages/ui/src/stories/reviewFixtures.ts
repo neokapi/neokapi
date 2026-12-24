@@ -180,7 +180,12 @@ export const termCard = {
   kind: "term_translation",
   revision: "r1",
   base_revision: "c1",
-  translation: { term: "tracking page", proposed: "sporingsside", locale: "nb" },
+  translation: {
+    term: "tracking page",
+    proposed: "sporingsside",
+    forms: ["sporingssiden", "sporingssider", "sporingssidene"],
+    locale: "nb",
+  },
   where: { level: "project" },
   author: { name: "claude", kind: "agent" },
   own_work: false,

@@ -959,7 +959,7 @@ func (s *Server) withdrawalOf(c *echo.Context, ops []knowledge.ChangeSetOp) (wit
 	for i, r := range out.releases {
 		projects[i] = r.ProjectID
 	}
-	if out.by, err = s.withProjects(c, out.by, projects); err != nil {
+	if out.by, err = s.withProjects(c, out.by, projects, s.principalByProject(c)); err != nil {
 		return out, err
 	}
 	for _, r := range out.releases {

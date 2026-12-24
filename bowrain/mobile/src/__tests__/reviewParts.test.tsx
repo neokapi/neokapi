@@ -182,6 +182,116 @@ describe("the Review tab's parts", () => {
     await waitFor(() => expect(screen.getAllByTestId("change-card")).toHaveLength(1));
   });
 
+  it("suggests a term the reviewer may not decide, and offers no drop", async () => {
+    const proposal: ContextCard = {
+      ...note,
+      item: { kind: "term_proposal", id: "c9/nb" },
+      kind: "term_translation",
+      translation: { term: "alert", proposed: "varsel", locale: "nb" },
+      actions: ["keep", "edit", "later"],
+      suggests: true,
+    };
+    mockDeck.mockResolvedValue({ ...deck, cards: [proposal] });
+    await render(withTestProviders(<ReviewInbox />));
+    expect(await screen.findByTestId("change-keep")).toHaveTextContent("Suggest");
+    expect(screen.queryByTestId("change-drop")).toBeNull();
+    await fireEvent.press(screen.getByTestId("change-edit"));
+    expect(screen.getByTestId("change-edit-save")).toHaveTextContent("Suggest");
+  });
+
+  it("takes over what a member suggests for a proposed translation", async () => {
+    const suggested = [{ by: "Mai Berg", text: "melding", forms: ["meldinger"], at: "" }];
+    const proposal: ContextCard = {
+      ...note,
+      item: { kind: "term_proposal", id: "c9/nb" },
+      kind: "term_translation",
+      translation: { term: "alert", proposed: "varsel", locale: "nb", suggested },
+      actions: ["keep", "edit", "reject"],
+    };
+    mockDeck.mockResolvedValue({ ...deck, cards: [proposal] });
+    await render(withTestProviders(<ReviewInbox />));
+    expect(await screen.findByTestId("context-suggested")).toHaveTextContent(
+      /melding, meldinger.*Mai Berg/,
+    );
+    await fireEvent.press(screen.getByTestId("change-edit"));
+    await fireEvent.press(screen.getByLabelText("Use “melding”"));
+    expect(screen.getByTestId("change-edit-field").props.value).toBe("melding");
+    await fireEvent.press(screen.getByTestId("change-edit-save"));
+    await waitFor(() => expect(mockDecide).toHaveBeenCalledTimes(1));
+    expect(mockDecide.mock.calls[0][2]).toMatchObject({ text: "melding", forms: ["meldinger"] });
+  });
+
+  it("writes the hidden characters of a wording as codes, on the card and by the fields", async () => {
+    const proposal: ContextCard = {
+      ...note,
+      item: { kind: "term_proposal", id: "c9/nb" },
+      kind: "term_translation",
+      text: "A mes\u202esage.",
+      translation: {
+        term: "al\u200bert",
+        proposed: "var\u00adsel",
+        forms: ["vars\u200bler"],
+        locale: "nb",
+        suggested: [{ by: "Mai Berg", text: "mel\u202eding", forms: ["meld\u2060inger"], at: "" }],
+      },
+      actions: ["keep", "edit", "reject"],
+    };
+    mockDeck.mockResolvedValue({ ...deck, cards: [proposal] });
+    await render(withTestProviders(<ReviewInbox />));
+    expect(await screen.findByTestId("context-suggested")).toHaveTextContent(
+      /mel\\u202eding, meld\\u2060inger/,
+    );
+    expect(screen.getByTestId("context-translation-source")).toHaveTextContent("al\\u200bert");
+    expect(screen.getByTestId("context-translation-proposed")).toHaveTextContent("var\\u00adsel");
+    expect(screen.getByTestId("context-translation-forms")).toHaveTextContent("vars\\u200bler");
+    expect(screen.getByText("A mes\\u202esage.")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("change-edit"));
+    await fireEvent.press(screen.getByLabelText("Use “mel\\u202eding”"));
+    expect(screen.getByTestId("change-edit-field").props.value).toBe("mel\u202eding");
+    const hidden = () => screen.queryAllByTestId("wording-hidden");
+    expect(hidden()[0]).toHaveTextContent("With its hidden characters: mel\\u202eding");
+    expect(hidden()[1]).toHaveTextContent("With its hidden characters: meld\\u2060inger");
+    await fireEvent.changeText(screen.getByTestId("change-edit-field"), "melding");
+    await fireEvent.changeText(screen.getByTestId("wording-form"), "meldinger");
+    expect(hidden()).toHaveLength(0);
+  });
+
+  it("keeps a proposed translation with the forms the reviewer leaves", async () => {
+    const proposal: ContextCard = {
+      ...note,
+      item: { kind: "term_proposal", id: "c9/nb" },
+      kind: "term_translation",
+      translation: {
+        term: "alert",
+        proposed: "varsel",
+        forms: ["varsler", "varselet"],
+        locale: "nb",
+      },
+      actions: ["keep", "edit", "reject"],
+    };
+    mockDeck.mockResolvedValue({ ...deck, cards: [proposal] });
+    await render(withTestProviders(<ReviewInbox />));
+    await fireEvent.press(await screen.findByTestId("change-edit"));
+    const values = () => screen.queryAllByTestId("wording-form").map((f) => f.props.value);
+    expect(values()).toEqual(["varsler", "varselet"]);
+    // Forms of the proposed term are not forms of another.
+    await fireEvent.changeText(screen.getByTestId("change-edit-field"), "melding");
+    expect(values()).toEqual([]);
+    await fireEvent.changeText(screen.getByTestId("change-edit-field"), "varsel");
+    await fireEvent.press(screen.getAllByLabelText("Remove “varsler”")[0]);
+    await fireEvent.press(screen.getByTestId("wording-form-add"));
+    await fireEvent.changeText(screen.getAllByTestId("wording-form")[1], "varslene");
+    await fireEvent.press(screen.getByTestId("change-edit-save"));
+    await waitFor(() => expect(mockDecide).toHaveBeenCalledTimes(1));
+    expect(mockDecide.mock.calls[0][2]).toEqual({
+      item: proposal.item,
+      revision: "r2",
+      base_revision: undefined,
+      action: "keep",
+      forms: ["varselet", "varslene"],
+    });
+  });
+
   it("says when the reviewer's wording waits for a second person", async () => {
     mockDecide.mockResolvedValue({ outcome: "suggested" });
     await render(withTestProviders(<ReviewInbox />));
@@ -189,7 +299,7 @@ describe("the Review tab's parts", () => {
     await fireEvent.changeText(screen.getByTestId("change-edit-field"), "Log in");
     await fireEvent.press(screen.getByTestId("change-edit-save"));
     expect(await screen.findByTestId("changes-notice")).toHaveTextContent(
-      "Your wording is saved as a suggestion. This workspace asks a second person to keep it.",
+      "Saved as your suggestion. Another member decides it.",
     );
   });
 
