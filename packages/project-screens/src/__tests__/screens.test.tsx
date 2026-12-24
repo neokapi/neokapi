@@ -199,7 +199,12 @@ describe("the counts of the questions, read apart", () => {
       decide: vi.fn(),
       ...over,
     });
-    return { port, asked, passage };
+    /** The nth count asked for. The page asks after it has drawn the question. */
+    const count = async (n: number) => {
+      await waitFor(() => expect(asked.length).toBeGreaterThan(n));
+      return asked[n];
+    };
+    return { port, asked, count, passage };
   }
   // The place it was seen in is the first of those a check reports.
   const counted: RulesDecideView = {
@@ -215,7 +220,7 @@ describe("the counts of the questions, read apart", () => {
   );
 
   it("shows the question and its document first, and leaves the document where it is", async () => {
-    const { port, asked, passage } = counting();
+    const { port, asked, count, passage } = counting();
     render(question(port, DECIDE_IDS.quickcast));
     expect(await screen.findByText("Which spelling should the project use?")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Where it was seen" })).toBeInTheDocument();
@@ -224,7 +229,8 @@ describe("the counts of the questions, read apart", () => {
     await act(async () => {});
     const reads = passage.mock.calls.length;
 
-    await act(async () => asked[0].answer(counted));
+    const first = await count(0);
+    await act(async () => first.answer(counted));
     expect(screen.queryByText("Counting the texts this changes…")).toBeNull();
     expect(screen.getByText("12 blocks · 5 files")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "What becomes a finding" })).toBeInTheDocument();
@@ -233,7 +239,7 @@ describe("the counts of the questions, read apart", () => {
   });
 
   it("picks the side the files use most once it is counted, and leaves a picked one", async () => {
-    const { port, asked } = counting();
+    const { port, count } = counting();
     const most = {
       ...counted,
       decisions: counted.decisions.map((d) =>
@@ -245,7 +251,8 @@ describe("the counts of the questions, read apart", () => {
     await screen.findByText("Which one holds?");
     expect(checked()).toEqual([false, false]);
     expect(screen.getByRole("button", { name: /^Keep/ })).toBeDisabled();
-    await act(async () => asked[0].answer(most));
+    const first = await count(0);
+    await act(async () => first.answer(most));
     expect(checked()).toEqual([false, true]);
     expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
     unmount();
@@ -253,20 +260,22 @@ describe("the counts of the questions, read apart", () => {
     render(question(port, DECIDE_IDS.store));
     await screen.findByText("Which one holds?");
     fireEvent.keyDown(document.body, { key: "1" });
-    await act(async () => asked[1].answer(most));
+    const second = await count(1);
+    await act(async () => second.answer(most));
     expect(checked()).toEqual([true, false]);
   });
 
   it("says when the count did not come, and counts again when asked", async () => {
-    const { port, asked } = counting();
+    const { port, count } = counting();
     render(question(port, DECIDE_IDS.business));
     await screen.findByText("Counting the texts this changes…");
-    await act(async () => asked[0].fail(new Error("no answer")));
+    const first = await count(0);
+    await act(async () => first.fail(new Error("no answer")));
     expect(screen.getByText(/number of texts is unknown/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Count again" }));
-    await waitFor(() => expect(asked).toHaveLength(2));
-    await act(async () => asked[1].answer(counted));
+    const second = await count(1);
+    await act(async () => second.answer(counted));
     expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
   });
 
@@ -287,7 +296,7 @@ describe("the counts of the questions, read apart", () => {
           answered = () => resolve({ answer: "keep", kept: 1, dropped: 0, later: 0 });
         }),
     );
-    const { port, asked } = counting({ decide });
+    const { port, asked, count } = counting({ decide });
     render(
       <DecideScreen
         port={port}
@@ -302,7 +311,8 @@ describe("the counts of the questions, read apart", () => {
     const left = DECIDE_VIEW.decisions.length - 1;
     expect(rows()).toHaveLength(left);
     // The counts come while the answer is being recorded: it stays answered.
-    await act(async () => asked[0].answer(counted));
+    const first = await count(0);
+    await act(async () => first.answer(counted));
     expect(rows()).toHaveLength(left);
     expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
     await act(async () => answered());
