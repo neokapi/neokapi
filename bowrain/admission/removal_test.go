@@ -151,8 +151,15 @@ func TestAdmit_RepeatedRemoval(t *testing.T) {
 				j, err := admit(t, s, limited, proj, admission.Batch{Pushed: true, Ops: []workspace.Op{removal}})
 				require.NoError(t, err)
 				require.Contains(t, j.IDs(contextop.Suggested), removal.ID)
-				_, err = admit(t, s, owner, proj, admission.Batch{Pushed: true, Ops: []workspace.Op{del()}})
-				assertUnreadable(t, err)
+				// The concept is in force again, whatever somebody suggests, so
+				// its removal is judged as a first one and not as a repeat.
+				again := del()
+				j, err = admit(t, s, owner, proj, admission.Batch{Pushed: true, Ops: []workspace.Op{again}})
+				require.NoError(t, err)
+				require.Contains(t, j.IDs(contextop.Admitted), again.ID)
+				fold, err := projector.FoldTerms(t.Context(), gated(t, s, proj).Reader, key, time.Time{}, nil)
+				require.NoError(t, err)
+				assert.NotContains(t, fold.Revisions, "c-own")
 			})
 		})
 	}
