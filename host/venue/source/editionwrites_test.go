@@ -207,20 +207,21 @@ func up(t *testing.T, c *Connector) {
 // A pull brings down a venue's translation, and the venue's record says which
 // source it made it from. Where that is the source the checkout holds, the
 // pull records it as the translation's basis, and a later source edit here is
-// drift. Where it is another wording (the checkout edited the source and has
-// not pushed it), or the venue does not know, the pull records none, and the
-// checkout claims nothing about the translation. Either way the push names no
-// source for a pulled translation: the venue keeps its own record of what it
-// made.
+// drift. Where the venue does not know, the pull records none, and the checkout
+// claims nothing about the translation. Either way the push names no source
+// for a pulled translation: the venue keeps its own record of what it made.
+// Where it is another wording, the pull holds the translation back and writes
+// nothing.
 func TestPull_RecordsTheBasisTheVenueGaveATranslation(t *testing.T) {
 	cases := []struct {
 		name      string
 		venue     string // the source the venue's record says it translated
 		basis     bool
+		held      bool
 		staleNext int
 	}{
 		{name: "the venue made it from the source the checkout holds", venue: "Hello there", basis: true, staleNext: 1},
-		{name: "the venue made it from another wording", venue: "Hello world"},
+		{name: "the venue made it from another wording", venue: "Hello world", held: true},
 		{name: "the venue does not know its source"},
 	}
 	for _, tc := range cases {
@@ -230,29 +231,44 @@ func TestPull_RecordsTheBasisTheVenueGaveATranslation(t *testing.T) {
 			ctx := context.Background()
 			require.NoError(t, os.WriteFile(filepath.Join(conn.project.Root, "locales", "en.json"),
 				[]byte(`{"greeting": "Hello there", "farewell": "Goodbye now"}`+"\n"), 0o644))
-			match := targetMatchKey("greeting", "Hello there")
-			targets := map[string][]model.Run{match: {{Text: &model.TextRun{Text: "Bonjour le monde"}}}}
-			var bases map[string]pulledBasis
+			fr := model.EditionKey{Locale: "fr"}
+			sent := &model.Block{ID: "row-greeting", Name: "greeting", Translatable: true, SourceLocale: "en"}
+			sent.SetSourceText("Hello there")
+			made := model.Edition{Runs: []model.Run{model.TextR("Bonjour le monde")}}
 			if tc.venue != "" {
-				bases = map[string]pulledBasis{match: pulledBasis(sourceRev(tc.venue))}
+				made.Derived = &model.Derivation{Rev: sourceRev(tc.venue)}
 			}
-			wrote, refused, err := conn.pullEdition(ctx, newPullServices(), "locales/en.json", "fr", targets, newPullGateFor(nil, "fr"), bases, nil)
+			sent.SetTargetEdition(fr, made)
+			blocks := []apiclient.SyncBlock{apiclient.BlockToSyncBlock(sent, "locales/en.json")}
+			gate := newPullGateFor(blocks, "fr")
+			gate.record = conn.recordedHolds(ctx, blocks, "fr", nil, false)
+			greeting := func() change.BlockRead {
+				svc, err := conn.app.ChangeService(ctx, host.ChangeServiceOptions{Project: conn.project.RecipePath(), SourceLocale: "en"})
+				require.NoError(t, err)
+				var read change.BlockRead
+				_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: "locales/en.json", Editions: []model.EditionKey{fr}},
+					func(_ *model.Block, r change.BlockRead) error {
+						if r.Ref.Block == "greeting" {
+							read = r
+						}
+						return nil
+					})
+				require.NoError(t, err)
+				return read
+			}
+			wrote, refused, err := conn.pullEdition(ctx, newPullServices(), "locales/en.json", "fr", pulledTargets(blocks, "fr"), gate, pulledBases(blocks, "fr", nil), nil)
 			require.NoError(t, err)
+			if tc.held {
+				require.False(t, wrote)
+				require.Len(t, refused, 1)
+				assert.Equal(t, gateStale, refused[0].hold.Rule)
+				assert.Empty(t, greeting().Editions["fr"].Rev, "the checkout held no translation, and holds none")
+				return
+			}
 			require.Empty(t, refused)
 			require.True(t, wrote)
 
-			svc, err := conn.app.ChangeService(ctx, host.ChangeServiceOptions{Project: conn.project.RecipePath(), SourceLocale: "en"})
-			require.NoError(t, err)
-			fr := model.EditionKey{Locale: "fr"}
-			var read change.BlockRead
-			_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: "locales/en.json", Editions: []model.EditionKey{fr}},
-				func(_ *model.Block, r change.BlockRead) error {
-					if r.Ref.Block == "greeting" {
-						read = r
-					}
-					return nil
-				})
-			require.NoError(t, err)
+			read := greeting()
 			require.NotEmpty(t, read.Editions["fr"].Rev)
 			if tc.basis {
 				assert.Equal(t, read.Rev, read.Editions["fr"].Basis, "made from the source the checkout holds")

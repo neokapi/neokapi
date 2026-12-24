@@ -631,7 +631,7 @@ func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.Pull
 		// A kapi older than the field prints nothing of it, so the list goes
 		// to the daemon's standard error, which kapi shows.
 		venueconn.WriteUnwritten(os.Stderr, res.Unwritten)
-		venueconn.WriteHeld(os.Stderr, res.Held)
+		venueconn.WriteHeld(os.Stderr, res.Held, true)
 		venueconn.WriteLevel(os.Stderr, res.Level, res.LevelReason)
 	}
 	if !req.GetListsContext() {

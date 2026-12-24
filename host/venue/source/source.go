@@ -1914,10 +1914,11 @@ func (c *Connector) Pull(ctx context.Context, opts venueconn.PullOptions) (*venu
 				var werr error
 				var refused []refusedEdition
 				done[pulledItem{itemName, loc}] = true
+				gate := newPullGateFor(blocks, loc)
+				gate.record = c.recordedHolds(ctx, blocks, loc, decisions, fixed || from == 0 && offline == nil)
 				if c.pullsAnEdition(itemName, outPath) {
-					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, newPullGateFor(blocks, loc), pulledBases(blocks, loc, decisions), mediaRepl)
+					wrote, refused, werr = c.pullEdition(ctx, services, itemName, loc, targetMap, gate, pulledBases(blocks, loc, decisions), mediaRepl)
 				} else {
-					gate := newPullGateFor(blocks, loc)
 					werr = c.writeTranslatedFile(ctx, absSource, absOut, formatName, loc, targetMap, gate, mediaRepl...)
 					refused = gate.held
 				}

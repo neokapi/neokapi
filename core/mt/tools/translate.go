@@ -64,9 +64,9 @@ func (t *MTTranslateTool) ReusesStoredTarget(ctx context.Context, b *model.Block
 	}
 	fb := t.feedback.ForBlock(ctx, b.UnitKey())
 	if fb.Held {
-		return stored.ReusableFor(blockstore.AsReadSourceText(b), stored.Config, stored.ContextFingerprint())
+		return stored.ReusableFor(b, t.targetLocale, stored.Config, stored.ContextFingerprint())
 	}
-	return stored.ReusableFor(blockstore.AsReadSourceText(b), blockstore.ReuseConfig(t.configFP, b), tool.FeedbackFingerprint(t.stamps.For(constraint.BlockOf(b)).ContextFP, fb))
+	return stored.ReusableFor(b, t.targetLocale, blockstore.ReuseConfig(t.configFP, b), tool.FeedbackFingerprint(t.stamps.For(constraint.BlockOf(b)).ContextFP, fb))
 }
 
 // MTTranslateConfig holds configuration for the MT translate tool.
@@ -339,6 +339,7 @@ func (t *MTTranslateTool) sessionHandleBlock(
 		if sc, err := sess.GetOverlay(overlayKind, hash); err == nil && len(sc.Payload) > 0 {
 			var cached blockstore.TargetOverlay
 			if err := json.Unmarshal(sc.Payload, &cached); err == nil && t.ReusesStoredTarget(ctx, block, cached) {
+				cached, _ = cached.For(block, t.targetLocale)
 				err := tool.WriteAs(ctx, block, t.ToolName, func(v tool.VariantView) error {
 					if len(cached.Runs) > 0 {
 						v.SetTargetRuns(t.targetLocale, cached.Runs)
@@ -363,13 +364,14 @@ func (t *MTTranslateTool) sessionHandleBlock(
 
 	if target := block.TargetText(t.targetLocale); target != "" {
 		payload, err := json.Marshal(blockstore.TargetOverlay{
-			Runs:     block.TargetRuns(t.targetLocale),
-			Text:     target,
-			Status:   string(model.TargetStatusDraft),
-			Provider: string(t.provider.Name()),
-			Config:   blockstore.ReuseConfig(t.configFP, block),
-			Source:   blockstore.BlockSourceStamp(block),
-			Origin:   blockstore.OverlayOrigin(t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))),
+			Runs:        block.TargetRuns(t.targetLocale),
+			Text:        target,
+			Status:      string(model.TargetStatusDraft),
+			Provider:    string(t.provider.Name()),
+			Config:      blockstore.ReuseConfig(t.configFP, block),
+			Source:      blockstore.BlockSourceStamp(block),
+			SourceCodes: blockstore.BlockSourceCodes(block),
+			Origin:      blockstore.OverlayOrigin(t.mtOrigin(ctx, block.UnitKey(), constraint.BlockOf(block))),
 		})
 		if err != nil {
 			return fmt.Errorf("translate: encode overlay: %w", err)

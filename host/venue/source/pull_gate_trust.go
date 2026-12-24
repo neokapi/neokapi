@@ -33,6 +33,10 @@ type pullGateFor struct {
 	served map[string][]model.Run
 	blocks map[string]string
 	held   []refusedEdition
+	// record returns why the server's record holds back the translation with
+	// a match key, for the local block b, or nil (recordedHolds). It is nil
+	// for a gate that has no record of its translations.
+	record func(match string, b *model.Block) *gateHold
 }
 
 // newPullGateFor is the gate for the translations into locale of the blocks
@@ -54,6 +58,11 @@ func (g *pullGateFor) admit(match string, b *model.Block, target []model.Run) ([
 	local := b.SourceRuns()
 	if served, ok := g.served[match]; ok && runsKey(served) != runsKey(local) {
 		return nil, &gateHold{Rule: gateSource, Detail: "the server made this translation from a source other than the one this checkout holds"}
+	}
+	if g.record != nil {
+		if hold := g.record(match, b); hold != nil {
+			return nil, hold
+		}
 	}
 	if hold := pullGate(local, target, g.locale); hold != nil {
 		return nil, hold
