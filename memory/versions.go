@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 )
 
@@ -22,6 +23,11 @@ type VersionQuery struct {
 	// Point restricts history to versions approved at one context point. Empty
 	// includes all points, including those the block occupied before a move.
 	Point string
+	// Project restricts history to the answers one project approved, and to
+	// those that name no project. Two projects that hold the same file give its
+	// blocks the same key, so a memory several projects share holds both their
+	// histories under one unit. Empty includes every project's.
+	Project string
 	// Limit caps how many are returned, newest first. Zero means DefaultVersionLimit.
 	Limit int
 }
@@ -75,6 +81,9 @@ func VersionsFrom(entries []Entry, q VersionQuery, excludeID string) []Version {
 		if q.Point != "" && e.Point != q.Point {
 			continue
 		}
+		if !isVersionOf(&e, q) {
+			continue
+		}
 		out = append(out, Version{Entry: e, ContextFingerprint: LatestFingerprint(&e)})
 	}
 
@@ -93,6 +102,33 @@ func VersionsFrom(entries []Entry, q VersionQuery, excludeID string) []Version {
 		out = out[:limit]
 	}
 	return out
+}
+
+// ReadsHistory reports whether the answer to q depends on the review history of
+// entries: one of them names another project first. A backend attaches the
+// history before VersionsFrom then, and saves the read otherwise.
+func (q VersionQuery) ReadsHistory(entries []Entry) bool {
+	return q.Project != "" && slices.ContainsFunc(entries, func(e Entry) bool {
+		return e.ProjectID != "" && e.ProjectID != q.Project
+	})
+}
+
+// isVersionOf reports whether an entry of q's unit is an answer of q's project.
+// An entry names the project that approved its pair first. Another project that
+// approves the same pair shares the entry, and only the review history says so:
+// its last verdict there decides. A decision that arrived with an import does
+// not count, because nothing vouches for the project it names.
+func isVersionOf(e *Entry, q VersionQuery) bool {
+	if q.Project == "" || e.ProjectID == "" || e.ProjectID == q.Project {
+		return true
+	}
+	approved := false
+	for _, d := range e.Decisions { // oldest first
+		if d.ProjectID == q.Project && d.Unit == q.Unit && !d.Imported {
+			approved = d.Action == DecisionApproved
+		}
+	}
+	return approved
 }
 
 // LatestFingerprint returns the fingerprint of the most recent origin that
@@ -169,6 +205,11 @@ func (tm *SQLiteStore) Versions(ctx context.Context, q VersionQuery, excludeID s
 	entries, err := tm.loadEntriesByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
+	}
+	if q.ReadsHistory(entries) {
+		if err := tm.attachDecisions(ctx, entries); err != nil {
+			return nil, err
+		}
 	}
 	return VersionsFrom(entries, q, excludeID), nil
 }

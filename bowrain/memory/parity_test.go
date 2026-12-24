@@ -20,6 +20,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -472,6 +473,67 @@ func TestMemoryParity_VersionChainIsWorkspaceScoped(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "mine", got[0].Entry.ID)
+}
+
+// Two projects of a workspace that hold the same file give its blocks the same
+// key. A chain asked for one project holds none of the other's answers, and
+// the ones that name no project.
+func TestMemoryParity_VersionChainOfOneProject(t *testing.T) {
+	sq, pg := openVersionParityStores(t)
+	t0 := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	for i, project := range []string{"docs", "", "app"} {
+		e := versionAnswer("p"+strconv.Itoa(i), "u-1", "", "Our plans", "Fra "+project, "fp", t0.Add(time.Duration(i)*time.Hour))
+		e.ProjectID = project
+		require.NoError(t, sq.Add(t.Context(), e))
+		if pg != nil {
+			require.NoError(t, pg.Add(t.Context(), e))
+		}
+	}
+	for project, want := range map[string][]string{"docs": {"p1", "p0"}, "app": {"p2", "p1"}, "": {"p2", "p1", "p0"}} {
+		var ids []string
+		for _, v := range runVersionParity(t, sq, pg, "project-"+project, memory.VersionQuery{Unit: "u-1", Project: project}, "") {
+			ids = append(ids, v.EntryID)
+		}
+		assert.Equal(t, want, ids, "project %q", project)
+	}
+
+	// The app approves the pair the docs approved first, takes that back, and
+	// an import claims the same for the site.
+	pair := memory.PairHash("en", "nb", []model.Run{model.TextR("Our plans")}, []model.Run{model.TextR("Fra docs")})
+	verdict := memory.Decision{Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "ana", DecidedAt: t0, Unit: "u-1", ProjectID: "app", PairHash: pair}
+	taken := verdict
+	taken.Action, taken.DecidedAt = memory.DecisionRejected, t0.Add(time.Hour)
+	claimed := verdict
+	claimed.ProjectID, claimed.Imported = "site", true
+	elsewhere := verdict
+	elsewhere.ProjectID, elsewhere.Unit = "shop", "u-2"
+	count := func(project string) int {
+		return len(runVersionParity(t, sq, pg, "shared-"+project, memory.VersionQuery{Unit: "u-1", Project: project}, ""))
+	}
+	for _, step := range []struct {
+		decision memory.Decision
+		project  string
+		want     int
+		why      string
+	}{
+		{verdict, "app", 3, "it approved the pair too"},
+		{taken, "app", 2, "its last verdict is a rejection"},
+		{claimed, "site", 1, "an import vouches for nothing"},
+		{elsewhere, "shop", 1, "that approval was of another text"},
+	} {
+		for _, tm := range []versionStore{sq, pg} {
+			if tm == nil {
+				continue
+			}
+			_, err := tm.(memory.DecisionHistory).RecordDecision(t.Context(), "p0", step.decision)
+			require.NoError(t, err)
+		}
+		assert.Equal(t, step.want, count(step.project), "%s: %s", step.project, step.why)
+	}
+
+	newest := runVersionParity(t, sq, pg, "project-limit", memory.VersionQuery{Unit: "u-1", Project: "docs", Limit: 1}, "")
+	require.Len(t, newest, 1, "the newer answer of the other project takes no place")
+	assert.Equal(t, "p1", newest[0].EntryID)
 }
 
 // originAdder is the part of both stores an approval writes through.

@@ -272,9 +272,10 @@ translations. Both the in-memory and the SQLite backends implement it:
 
 ```go
 type VersionQuery struct {
-    Unit  string // required
-    Point string // narrow to one point; empty = every point the block has sat at
-    Limit int    // newest first; zero = DefaultVersionLimit (10)
+    Unit    string // required
+    Point   string // narrow to one point; empty = every point the block has sat at
+    Project string // one project's answers, and those that name none; empty = every project's
+    Limit   int    // newest first; zero = DefaultVersionLimit (10)
 }
 
 type Version struct {
@@ -284,6 +285,11 @@ type Version struct {
 
 Versions(ctx, q VersionQuery, excludeID string) ([]Version, error)
 ```
+
+An entry names the project that approved its pair first. Another project that
+approves the same pair shares the entry, so `Project` also takes an entry on
+which that project's last verdict in the review history is an approval of the
+same unit. An imported decision does not count.
 
 `Version.GovernedBy(fingerprint)` is true only when both fingerprints are
 non-empty and equal. `memory/leverage.PriorVersionFor` walks the chain with

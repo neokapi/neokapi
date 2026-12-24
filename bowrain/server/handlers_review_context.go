@@ -318,7 +318,7 @@ func (s *Server) reviewHistory(
 		// order, so a unit reviewed on the platform and one reviewed in a
 		// project are judged governed by the same rule.
 		fingerprint := review.GoverningFingerprint(sb.Block, loc, recorded)
-		h.Prior = review.PriorVersionOf(ctx, vr, sb.Block, source, loc, fingerprint)
+		h.Prior = review.PriorVersionOf(ctx, vr, proj.ID, sb.Block, source, loc, fingerprint)
 	}
 
 	opts := memory.DefaultLookupOptions()

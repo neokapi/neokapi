@@ -381,6 +381,11 @@ func (tm *PostgresStore) Versions(ctx context.Context, q fw.VersionQuery, exclud
 	if err != nil {
 		return nil, err
 	}
+	if q.ReadsHistory(entries) {
+		if err := tm.attachDecisions(ctx, entries); err != nil {
+			return nil, err
+		}
+	}
 	return fw.VersionsFrom(entries, q, excludeID), nil
 }
 

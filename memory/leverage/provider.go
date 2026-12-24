@@ -47,12 +47,20 @@ func NewTool(tm memory.ContentMemory, source, target model.LocaleID, termRules [
 
 // Provider answers a content memory's questions for the framework.
 type Provider struct {
-	tm memory.ContentMemory
+	tm      memory.ContentMemory
+	project string
 }
 
 // NewProvider wraps a content memory as a producer-facing provider.
 func NewProvider(tm memory.ContentMemory) *Provider {
 	return &Provider{tm: tm}
+}
+
+// ForProject has the provider answer for the blocks of one project of a
+// memory that several share. A match is any project's, and an earlier version
+// of a text is its own project's.
+func (p *Provider) ForProject(id string) *Provider {
+	return &Provider{tm: p.tm, project: id}
 }
 
 var _ corememory.Provider = (*Provider)(nil)
@@ -147,7 +155,7 @@ func (p *Provider) PriorVersion(ctx context.Context, req corememory.VersionReque
 	if !versioned {
 		return corememory.Version{}, false
 	}
-	src, tgt, ok := PriorVersionFor(ctx, vr, req.Unit, req.Point, req.Source, req.Target, req.GovernedBy)
+	src, tgt, ok := PriorVersionFor(ctx, vr, p.project, req.Unit, req.Point, req.Source, req.Target, req.GovernedBy)
 	if !ok {
 		return corememory.Version{}, false
 	}
