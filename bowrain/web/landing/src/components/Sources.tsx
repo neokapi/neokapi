@@ -2,8 +2,8 @@ import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_SOURCES } from "../sections";
 import { docsUrl } from "../links";
 
-// The systems Bowrain reads from and writes to. Connector availability follows
-// the server's connector registry.
+// The systems Bowrain reads from, and what comes back to each. Connector
+// availability follows the server's connector registry.
 export function Sources() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_SOURCES);
 
@@ -15,8 +15,8 @@ export function Sources() {
             Your content stays where it is.
           </h2>
           <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
-            Bowrain reads the files and pages you already have, and writes approved changes back to
-            the same place.
+            Bowrain reads the files and pages you already have. Translations come back to a
+            repository as a pull request. Approved text goes into the same page on your website.
           </p>
         </div>
 
@@ -38,6 +38,7 @@ export function Sources() {
             <dd translate="no" className="mt-1 font-display text-2xl font-semibold">
               Figma
             </dd>
+            <dd className="mt-1 text-sm text-muted-foreground">Bowrain reads the text only</dd>
           </div>
           <div>
             <dt className="text-sm text-muted-foreground">Files</dt>

@@ -146,7 +146,7 @@ export function Loop() {
             n={3}
             title="Ada decides, and sees the effect"
             body={t(
-              "Keeping the rule shows every sentence it changes, each in its own file. The decision keeps Ada's name and the place it applies.",
+              "Keeping the rule shows every sentence that breaks it, each in its own file. The decision keeps Ada's name and the place it applies.",
             )}
           >
             <Frame title="“Sign in”, not “Login”" meta={t("3 sentences")}>
