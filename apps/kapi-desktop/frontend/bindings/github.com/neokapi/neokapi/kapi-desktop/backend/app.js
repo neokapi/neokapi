@@ -2520,11 +2520,11 @@ export function Read(tabID, request) {
 }
 
 /**
- * ReaderFile reads one content file of the project a tab holds: its blocks,
- * the findings a checks run over that file reports on each, in the source and
- * in every translation, and the rules the context answer for it holds for text
- * in the source language. relPath is project-relative, or absolute inside the
- * project. A file the project keeps a translation in is refused: the source
+ * ReaderFile reads one content file of the project a tab holds. It answers with
+ * the file's blocks, with what a checks run over the file finds in each, in the
+ * source and in every translation. With them come the rules that hold there for
+ * text in the source language. relPath is project-relative, or absolute inside
+ * the project. A file the project keeps a translation in is refused: the source
  * is what is read.
  * 
  * The findings take the file's place in the last run over the project, so the

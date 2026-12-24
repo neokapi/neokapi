@@ -32,8 +32,8 @@ type ReaderFileDTO struct {
 	// answer holds when the list is capped.
 	Rules      []ReaderRuleDTO `json:"rules"`
 	RulesTotal int             `json:"rules_total"`
-	// Attention is what the context answer says to act on before relying on
-	// it, such as a binding that failed to load.
+	// Attention says what could not be read, such as a voice that failed to
+	// load, so that the rules listed may not be all of them.
 	Attention []string `json:"attention"`
 	// Refused names the fixes the change service refused in the last fix,
 	// each with the service's reason. A refused fix changed nothing.

@@ -226,8 +226,6 @@ func TestOverviewReaderParity(t *testing.T) {
 	readGolden(t, "reader-file.json", &wantReader)
 	assert.Empty(t, reader.Abs)
 	assert.Empty(t, reader.Refused, "the Reader writes nothing")
-	assert.Empty(t, reader.Attention)
-	wantReader.Attention = reader.Attention
 	// The desktop holds the file and can write a fix. The server receives this
 	// file from a checkout, so its answer knows of the fix and offers none.
 	for _, b := range wantReader.Blocks {

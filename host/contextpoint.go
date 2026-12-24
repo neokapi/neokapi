@@ -170,6 +170,10 @@ type ContextAnswer struct {
 	// that failed to load, a location governed by a profile of its own. The
 	// text answer shows these and nothing else of Notes.
 	Attention []string `json:"attention,omitempty"`
+	// Unanswered are the lines of Attention that say what could not be read
+	// here, each as a sentence. The rest of Attention tells whoever writes the
+	// file what to do, which a page that shows the file has no use for.
+	Unanswered []string `json:"-"`
 	// Notes carries every caveat, including freshness and scope, so a thin
 	// answer is never ambiguous between "nothing applies here" and "nothing
 	// could be consulted". The text answer shows them under --explain.
@@ -967,8 +971,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 	// before relying on the rest.
 	for _, n := range src.Notes {
 		if n != "" {
-			res.Notes = append(res.Notes, n)
-			res.Attention = append(res.Attention, n)
+			res.unanswered(n)
 		}
 	}
 	// A location a profile claims is governed apart from the rest of the
@@ -987,9 +990,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 
 	switch {
 	case src.VoiceErr != nil:
-		note := "the voice bound here could not be loaded: " + src.VoiceErr.Error()
-		res.Notes = append(res.Notes, note)
-		res.Attention = append(res.Attention, note)
+		res.unanswered("the voice bound here could not be loaded: " + src.VoiceErr.Error())
 	case src.Voice != nil:
 		res.Constraints = coreprofile.ConstraintResolutions(src.Voice)
 		res.Voice = &ContextVoice{
@@ -1008,9 +1009,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 
 	switch {
 	case src.ConceptsErr != nil:
-		note := "the terms bound here could not be read: " + src.ConceptsErr.Error()
-		res.Notes = append(res.Notes, note)
-		res.Attention = append(res.Attention, note)
+		res.unanswered("the terms bound here could not be read: " + src.ConceptsErr.Error())
 	case len(src.Concepts) > 0:
 		// A capped list is stated by Terms against TermsTotal, so a caller
 		// that draws the list draws the count beside it; the text rendering
@@ -1182,6 +1181,13 @@ const recordingAdvice = "As you read the files around it, record with context_no
 	"(or `kapi context note`) any wording they keep consistent, including names your text does not contain: " +
 	"each product, feature and plan name as written, the spelling variety, and a word chosen over " +
 	"a common alternative. Leave alone a word spelled more than one way, with no note about it."
+
+// unanswered records that a part of the answer could not be read.
+func (r *ContextAnswer) unanswered(note string) {
+	r.Notes = append(r.Notes, note)
+	r.Attention = append(r.Attention, note)
+	r.Unanswered = append(r.Unanswered, capitalSentence(note))
+}
 
 // FormatText renders the answer as the brief a writer reads before changing a
 // file: the voice, what to say and what not, what has been suggested and not
