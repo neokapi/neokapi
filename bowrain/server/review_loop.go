@@ -67,15 +67,6 @@ func rejections(ctx context.Context, cs platstore.ContentStore, projectID, strea
 	return out, nil
 }
 
-// rejectsWording reports whether decision d rejects the wording runs has, as
-// the edition k of the text it was made on. A rejection says nothing about
-// another wording. It holds until somebody decides again or writes the
-// translation again, also where the project makes no new draft
-// (platstore.RejectionTally.Holds).
-func rejectsWording(d venue.UnitDecision, k model.EditionKey, runs []model.Run) bool {
-	return d.ReviewState == venue.ReviewStateRejected && d.Revision == model.RunsRevision(k, runs)
-}
-
 // targetPendingReview reports whether a block's target for a locale is awaiting
 // human review: it has committed, non-empty content that has not yet reached the
 // established rung (i.e. draft or translated). An established target, or a

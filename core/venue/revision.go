@@ -85,12 +85,12 @@ func TranslationStale(b *model.Block, k model.EditionKey, d UnitDecision, source
 
 // RejectsWording reports whether d, the latest decision on a translation, is a
 // rejection of runs, the wording the translation k has now. A rejection of
-// another wording says nothing about this one. A venue keeps the latest
-// decision alone, so an approval after the rejection, or its withdrawal, ends
-// it.
+// another wording says nothing about this one. It holds until somebody decides
+// again or writes the translation again, also where the project makes no new
+// draft.
 //
-// The server shows a translation as rejected by this rule, and a pull holds
-// one back by it.
+// The server shows a translation as rejected and leaves it out of a delivery
+// by this rule, and a pull holds one back by it.
 func RejectsWording(d UnitDecision, k model.EditionKey, runs []model.Run) bool {
 	return d.ReviewState == ReviewStateRejected && d.Revision == model.RunsRevision(k, runs)
 }
