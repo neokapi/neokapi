@@ -15,6 +15,9 @@ import {
   NAME_VIEW,
   WORD_DECISION,
   SEVERAL_VIEW,
+  VOICE_DECISION,
+  VOICE_REFUSED_VIEW,
+  VOICE_VIEW,
   WORD_VIEW,
   readKapiMart,
 } from "../stories/fixtures";
@@ -232,6 +235,93 @@ describe("the places a question is about", () => {
   });
 });
 
+describe("Decide's question about a voice", () => {
+  const rows = () =>
+    all("decide-voice-change").map((r) => Array.from(r.children).map((c) => c.textContent));
+
+  it("shows each field as the voice reads now and with the change", () => {
+    renderDecide(VOICE_VIEW);
+    expect(slot("decide-question-text")!.textContent).toBe(
+      'Accept this change to the voice "Shop pages"?',
+    );
+    expect(rows()).toEqual([
+      ["tone.formality", "neutral", "casual"],
+      ["style.sentence_length", "nothing", "short"],
+      ["tone.guidelines", "Write for a business that buys.", "nothing"],
+    ]);
+    expect(slot("decide-sentence")).toBeNull();
+    expect(slot("decide-item")!.getAttribute("data-kind")).toBe("voice");
+  });
+
+  it("draws one column for a voice the edit adds", () => {
+    const added = {
+      ...VOICE_DECISION,
+      voice: {
+        name: "Help",
+        creates: true,
+        revision: "r1",
+        changes: [{ field: "tone.formality", to: "casual" }],
+      },
+    };
+    renderDecide({ ...VOICE_VIEW, decisions: [added] });
+    expect(rows()).toEqual([["tone.formality", "casual"]]);
+  });
+
+  it("folds a long value, and unfolds all of it", async () => {
+    const long = `${"Say what it does. ".repeat(40)}And never apologize.`;
+    renderDecide({
+      ...VOICE_VIEW,
+      decisions: [
+        {
+          ...VOICE_DECISION,
+          voice: {
+            name: "Shop pages",
+            revision: "r1",
+            changes: [
+              { field: "description", to: long },
+              { field: "tone.formality", from: "neutral", to: "casual" },
+            ],
+          },
+        },
+      ],
+    });
+    const unfold = screen.getByRole("button", { name: "Show all" });
+    expect(all("decide-voice-unfold")).toHaveLength(1);
+    expect(unfold).toHaveAttribute("aria-expanded", "false");
+    const value = screen.getByText(long);
+    expect(value).toHaveClass("line-clamp-4");
+    await userEvent.click(unfold);
+    expect(value).not.toHaveClass("line-clamp-4");
+    expect(screen.getByRole("button", { name: "Show less" })).toBeInTheDocument();
+  });
+
+  it("accepts the change or leaves the voice as it is", async () => {
+    const { onAnswer } = renderDecide({
+      ...VOICE_VIEW,
+      decisions: [VOICE_DECISION, { ...VOICE_DECISION, id: "0njy7pfhjp00000000000006" }],
+    });
+    await userEvent.click(screen.getByRole("button", { name: /^Accept/ }));
+    expect(onAnswer).toHaveBeenLastCalledWith(VOICE_DECISION, "keep", { option: 0 });
+    await userEvent.click(screen.getByRole("button", { name: /^Leave it as it is/ }));
+    expect(onAnswer).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "0njy7pfhjp00000000000006" }),
+      "drop",
+      { option: 0 },
+    );
+  });
+
+  it("takes no Accept for a change that cannot be accepted", () => {
+    const { onAnswer } = renderDecide(VOICE_REFUSED_VIEW);
+    expect(screen.getByRole("button", { name: /^Accept/ })).toBeDisabled();
+    expect(slot("decide-consequence")!.textContent).toContain("without the full text");
+    expect(slot("decide-voice")!.textContent).toContain("3 more fields change.");
+    key("k");
+    expect(onAnswer).not.toHaveBeenCalled();
+    key("n");
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("Decide's answers", () => {
   it("records Keep, Not a rule and Later through onAnswer, and selects the next question", async () => {
     const { onAnswer } = renderDecide();
@@ -363,6 +453,15 @@ describe("what an answer sends to DecideRule", () => {
     });
     expect(answerArgs(DISAGREEMENT, "keep", { option: 1 })).toEqual({
       id: DECIDE_IDS.market,
+      form: "",
+    });
+    expect(answerArgs(VOICE_DECISION, "keep", { option: 0 })).toEqual({
+      id: VOICE_DECISION.id,
+      form: "",
+      revision: VOICE_DECISION.voice!.revision,
+    });
+    expect(answerArgs(VOICE_DECISION, "drop", { option: 0 })).toEqual({
+      id: VOICE_DECISION.id,
       form: "",
     });
     expect(answerArgs(DISAGREEMENT, "later", { option: 1 })).toEqual({

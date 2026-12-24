@@ -510,6 +510,7 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		member:  s.ledgerMemberOf(c),
 		reader:  optypes.Actor{Kind: optypes.ActorPerson, Name: rv.name},
 		byID:    map[string]contextop.Record{},
+		waiting: src.asked(),
 	}
 	for _, r := range src.records {
 		st.byID[r.ID] = r
@@ -940,6 +941,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 			target := st.byID[card.Item.ID]
 			keep := st.record(contextop.KindKeep, target)
 			keep.Scope = target.Scope
+			again := st.settleOthers(target, st.waiting.Others(target.ID))
 			// The reviewer's wording is kept as an edit of the rule, as a keep
 			// in Decide records a name's form (keepPlan). The edit gives the
 			// rule a new revision, which attestEdited attests once the keep
@@ -959,7 +961,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 				switch {
 				case mode == platauth.SoDBlock && !rv.solo:
 					st.member = st.member.without(governingPermission(target.Subject.Kind))
-					return []contextop.Record{keep}, deckOutcomeSuggested, nil
+					return append([]contextop.Record{keep}, again...), deckOutcomeSuggested, nil
 				case mode == platauth.SoDWarn:
 					s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, mode, 1)
 				}
@@ -968,9 +970,9 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 				// A reader who may not decide the card, a tool among them,
 				// keeps it as a suggestion (admission); an attestation is a
 				// person's who decides, so none is recorded.
-				return []contextop.Record{keep}, deckOutcomeKept, nil
+				return append([]contextop.Record{keep}, again...), deckOutcomeKept, nil
 			}
-			return []contextop.Record{keep, attest}, deckOutcomeKept, nil
+			return append([]contextop.Record{keep, attest}, again...), deckOutcomeKept, nil
 		}
 		return []contextop.Record{attest}, deckOutcomeAttested, nil
 	}
@@ -995,7 +997,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 	}
 	drop := st.record(contextop.KindDrop, st.byID[card.Item.ID])
 	drop.Note = req.Note
-	return []contextop.Record{drop}, deckOutcomeDropped, nil
+	return append([]contextop.Record{drop}, st.settleOthers(st.byID[card.Item.ID], st.waiting.Others(card.Item.ID))...), deckOutcomeDropped, nil
 }
 
 // proposeConceptRetire proposes a change set that deprecates every term of

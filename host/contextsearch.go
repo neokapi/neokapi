@@ -520,7 +520,7 @@ func (a *App) ContextSearchSourcesFor(cmd Command, termsPath, memoryPath string)
 			// it, the same as every other store.
 			if log, lerr := a.ContextOperations(ctxOrBackground(cmd.Context()), ContextLogRequest{Project: path, Subjects: true}); lerr == nil {
 				for _, op := range log.Operations {
-					if op.Status.Advisory() {
+					if op.Status.Advisory() && suggestsWords(op.Record) {
 						src.Operations = append(src.Operations, op.Record)
 					}
 				}

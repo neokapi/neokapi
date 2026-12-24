@@ -254,6 +254,8 @@ type rulesState struct {
 	records []contextop.Record
 	byID    map[string]contextop.Record
 	acts    map[string][]contextop.Record
+	// waiting says which suggestions a person is asked about.
+	waiting rulesview.Waiting
 	// places are the project's own point, its named collections and, for a
 	// project whose collections have no names, its source files, each with
 	// the coordinates of its point: what a rule's scope is read against to
@@ -298,6 +300,9 @@ func (a *App) rulesState(ctx context.Context, recipePath string) (*rulesState, e
 		st.byID[r.ID] = r
 	}
 	st.acts = rulesview.Acts(records, st.byID)
+	if st.waiting, err = a.waitingIn(ctx, s.key, records); err != nil {
+		return nil, err
+	}
 	if _, _, coordinates, perr := governedPoint(proj, project.GovernancePoint{Path: rulesRootSample, At: st.at}); perr == nil {
 		st.places.Root = coordinates
 	}
@@ -332,11 +337,12 @@ func (st *rulesState) applies(scope contextop.Scope) (string, bool) {
 }
 
 // established is every rule in force the project's log holds: term rules and
-// notes a person kept or the evidence settled, newest first.
+// notes a person kept or the evidence settled, newest first. An edit of a voice
+// is no rule: the voice says what it changed.
 func (st *rulesState) established() []contextop.Record {
 	var out []contextop.Record
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || !r.Established || !r.Status.Answers() {
+		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || r.VoiceWrite() || !r.Established || !r.Status.Answers() {
 			continue
 		}
 		if r.Subject.Kind != optypes.SubjectTerm && r.Subject.Kind != optypes.SubjectNote {
@@ -514,13 +520,17 @@ func (st *rulesState) opLine(r contextop.Record) RuleLine {
 func (st *rulesState) suggestionLines() []RuleLine {
 	var out []RuleLine
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || r.Established ||
-			!r.Status.Advisory() || r.Subject.Kind == optypes.SubjectNone {
+		said := st.waiting.Of(r.ID)
+		if said == nil || said.ID != r.ID {
 			continue
 		}
 		line := st.opLine(r)
+		if said.Voice != nil {
+			line.Sentence = said.Voice.Sentence()
+			line.words = []string{said.Voice.Name}
+		}
 		line.Group = RulesGroupSuggested
-		line.From = []string{"suggested by " + actorPhrase(r.Actor, false)}
+		line.From = []string{"suggested by " + actorPhrase(r.Actor, false) + saidAgain(said.Times(), said.LastAt)}
 		line.Narrowed = false
 		if r.Status == optypes.StatusContested {
 			line.Status = "contested"
@@ -528,6 +538,15 @@ func (st *rulesState) suggestionLines() []RuleLine {
 		out = append(out, line)
 	}
 	return out
+}
+
+// saidAgain says how often a suggestion was made and when last, for one its
+// author made more than once: ", 3 times, last on 2026-10-30".
+func saidAgain(times int, last time.Time) string {
+	if times < 2 {
+		return ""
+	}
+	return ", " + rulesview.Times(times) + ", last on " + last.UTC().Format(time.DateOnly)
 }
 
 // rulesAnswer reads the answer `kapi context` gives at the project's own
@@ -763,7 +782,7 @@ func (a *App) FindRules(ctx context.Context, req RulesFindRequest) (RulesFound, 
 		}
 	}
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Status != optypes.StatusDropped || !mentions(r, q) {
+		if r.Project != st.key || !r.Kind.Bears() || r.Status != optypes.StatusDropped || !mentions(r, q) || st.settledWithAnother(r) {
 			continue
 		}
 		line := st.opLine(r)
@@ -777,6 +796,14 @@ func (a *App) FindRules(ctx context.Context, req RulesFindRequest) (RulesFound, 
 		out.Decided = append(out.Decided, line)
 	}
 	return out, nil
+}
+
+// settledWithAnother reports a dropped suggestion that said again what another
+// one says, and was dropped by the answer to that one, whatever it was.
+func (st *rulesState) settledWithAnother(r contextop.Record) bool {
+	return slices.ContainsFunc(st.acts[r.ID], func(act contextop.Record) bool {
+		return act.Kind == contextop.KindDrop && len(act.Because) > 0
+	})
 }
 
 // lineMentions reports whether a line names a folded query.

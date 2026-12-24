@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/labstack/echo/v5"
@@ -13,7 +14,10 @@ import (
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/projector"
+	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/host/screens"
+	"github.com/neokapi/neokapi/host/screens/screentypes"
 )
 
 // A workspace's voice profiles are what its projects' logs fold to through
@@ -41,6 +45,17 @@ type VoiceSuggestion struct {
 	Tool   string                `json:"tool,omitempty"`
 	At     time.Time             `json:"at"`
 	Change projector.VoiceChange `json:"change"`
+	// Voice is the question the write waits with: what keeping it changes in
+	// the voice now, and the revision a keep names. It is absent for a write no
+	// question carries, whose keep records Change as it is.
+	Voice *screentypes.VoiceQuestionDTO `json:"voice,omitempty"`
+}
+
+// voiceKeepRequest is the body of POST /:ws/:id/voice/suggestions/:op/keep.
+type voiceKeepRequest struct {
+	// Revision is the revision of the question the write waits with
+	// (VoiceSuggestion.Voice). Another one is refused with 409.
+	Revision string `json:"revision,omitempty"`
 }
 
 // VoiceSuggestionsResponse lists a project's voice suggestions, oldest first.
@@ -100,13 +115,25 @@ func (s *Server) HandleListVoiceSuggestions(c *echo.Context) error {
 		return projectErr(c, err)
 	}
 	out := VoiceSuggestionsResponse{Suggestions: []VoiceSuggestion{}}
+	if len(ops) == 0 {
+		return c.JSON(http.StatusOK, out)
+	}
+	st, err := s.decideState(c)
+	if err != nil {
+		return decideError(c, err)
+	}
+	questions := st.questions()
 	for _, sg := range ops {
 		change, err := projector.VoiceChangeOf(ctx, view.reader, sg)
 		if err != nil {
 			return serverErr(c, err)
 		}
 		by := view.by[sg.ID]
-		out.Suggestions = append(out.Suggestions, VoiceSuggestion{ID: sg.ID, By: by.UserID, Tool: by.Tool, At: sg.At, Change: change})
+		row := VoiceSuggestion{ID: sg.ID, By: by.UserID, Tool: by.Tool, At: sg.At, Change: change}
+		if d, ok := questionOnWrite(questions, sg.ID); ok {
+			row.Voice = screens.VoiceQuestionFrom(d.Voice)
+		}
+		out.Suggestions = append(out.Suggestions, row)
 	}
 	return c.JSON(http.StatusOK, out)
 }
@@ -129,6 +156,12 @@ func (s *Server) resolveVoiceSuggestion(c *echo.Context, by string) error {
 	if _, err := s.requireContextWrite(c, c.Param("id"), platauth.PermManageVoice); err != nil {
 		return err
 	}
+	var req voiceKeepRequest
+	if c.Request().ContentLength != 0 {
+		if err := c.Bind(&req); err != nil {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+		}
+	}
 	ctx := c.Request().Context()
 	projectID := c.Param("id")
 	ops, view, err := s.projectVoiceSuggestions(ctx, projectID)
@@ -146,6 +179,9 @@ func (s *Server) resolveVoiceSuggestion(c *echo.Context, by string) error {
 	}
 	if target == nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such suggestion awaiting review"})
+	}
+	if answered, resp := s.answerVoiceQuestion(c, target.ID, by == projector.OriginKeep, req.Revision); answered {
+		return resp
 	}
 	var op workspace.Op
 	if by == projector.OriginKeep {
@@ -177,6 +213,61 @@ func (s *Server) resolveVoiceSuggestion(c *echo.Context, by string) error {
 		return serverErr(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// questionOnWrite is the question a suggested voice write waits with.
+func questionOnWrite(questions []rulesview.Decision, write string) (rulesview.Decision, bool) {
+	i := slices.IndexFunc(questions, func(d rulesview.Decision) bool {
+		return d.Voice != nil && slices.Contains(d.Voice.Writes, write)
+	})
+	if i < 0 {
+		return rulesview.Decision{}, false
+	}
+	return questions[i], true
+}
+
+// answerVoiceQuestion answers the question a suggested voice write waits with
+// (rulesview.VoiceQuestion), so the edit beside it is settled too and nobody
+// is asked again. A keep names the revision of the question it was shown. It
+// reports false for a write no question carries.
+func (s *Server) answerVoiceQuestion(c *echo.Context, write string, accept bool, revision string) (answered bool, resp error) {
+	ctx := c.Request().Context()
+	st, err := s.decideState(c)
+	if err != nil {
+		return true, decideError(c, err)
+	}
+	d, ok := questionOnWrite(st.questions(), write)
+	if !ok {
+		return false, nil
+	}
+	plan, err := st.dropPlan(d)
+	if accept {
+		if err := d.Voice.Shown(revision); err != nil {
+			return true, c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		}
+		plan, err = st.keepPlan(d, -1, "")
+	}
+	if refusal, ok := errors.AsType[*decideRefusal](err); ok {
+		return true, c.JSON(refusal.status, ErrorResponse{Error: refusal.msg, Code: refusal.code})
+	}
+	if err != nil {
+		return true, serverErr(c, err)
+	}
+	recorded, err := s.recordVoiceAnswer(ctx, st, plan, *d.Voice, accept)
+	if err != nil {
+		if refused, ok := refuseVoiceAnswer(c, err); ok {
+			return true, refused
+		}
+		if resp, ok := admissionRefusal(c, err); ok {
+			return true, resp
+		}
+		return true, serverErr(c, err)
+	}
+	s.emitDecidedContext(c, st, d.ID, recorded)
+	if len(recorded.judged.IDs(contextop.Suggested)) > 0 {
+		return true, c.JSON(http.StatusAccepted, map[string]string{"status": "suggested", "op": recorded.ops[0].ID})
+	}
+	return true, c.NoContent(http.StatusNoContent)
 }
 
 // HandleRebuildVoice answers POST /:ws/voice-profiles/rebuild: it brings the

@@ -848,7 +848,7 @@ func (s *Server) correctionSection(c *echo.Context, proposed proposedTerms) (que
 func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProject, proposed proposedTerms, changes openChanges) queueSection {
 	userID, _ := c.Get("user_id").(string)
 	sec := heldRows(queueSuggestion, p, func(ctx context.Context) ([]queueRow, error) {
-		asked, err := s.projectQuestions(ctx, p.ID, userID)
+		asked, err := s.projectQuestions(ctx, p.Project, p.may, userID)
 		if err != nil {
 			return nil, err
 		}
@@ -1032,10 +1032,11 @@ func wordRuleLine(avoid, use string) string {
 }
 
 // mayAnswer reports whether the caller holds what an answer to the question
-// takes, on the workspace for a rule that holds across it.
+// takes, on the workspace for a voice or a rule that holds across it.
 func (p *queueProject) mayAnswer(d rulesview.Decision) bool {
 	need := governingPermission(d.Subject.Kind)
-	if d.Scope.Level == contextop.LevelWorkspace {
+	// A voice belongs to the workspace, whichever project asks about it.
+	if d.Scope.Level == contextop.LevelWorkspace || d.Voice != nil {
 		return p.may.Workspace.Has(need)
 	}
 	return p.may.Project.Has(need) && p.may.Coordinates.Reaches(d.Scope.Coordinates)
@@ -1079,10 +1080,12 @@ func (w waitingQuestions) wrote(d rulesview.Decision, member string) bool {
 	return member != "" && by.UserID == member && by.Tool == "" && w.records[d.ID].Actor.Kind == optypes.ActorPerson
 }
 
-// projectQuestions reads a project's questions as the member. A project whose
-// context no push has bound has none.
-func (s *Server) projectQuestions(ctx context.Context, projectID, userID string) (waitingQuestions, error) {
+// projectQuestions reads a project's questions as the member, who may do on
+// the project what reader holds. A project whose context no push has bound has
+// none.
+func (s *Server) projectQuestions(ctx context.Context, p *platstore.Project, reader principal.Principal, userID string) (waitingQuestions, error) {
 	var out waitingQuestions
+	projectID := p.ID
 	cos, ok := s.contextObjects()
 	if !ok {
 		return out, nil
@@ -1105,7 +1108,11 @@ func (s *Server) projectQuestions(ctx context.Context, projectID, userID string)
 	if _, _, out.pushers, err = s.contextLogs.project(projectID).readPushers(ctx, cos, projectID); err != nil {
 		return out, err
 	}
-	digest := rulesview.BuildDigest(records, workspace.ProjectKey(key), time.Time{}, time.Now().UTC(), nil)
+	waiting, err := s.waitingIn(ctx, reader, p, workspace.ProjectKey(key), records)
+	if err != nil {
+		return out, err
+	}
+	digest := rulesview.BuildDigest(records, workspace.ProjectKey(key), time.Time{}, time.Now().UTC(), nil, waiting)
 	out.list = rulesview.Questions(digest, records)
 	out.records = make(map[string]contextop.Record, len(records))
 	for _, r := range records {
@@ -1130,10 +1137,8 @@ func (s *Server) answeredInChange(ctx context.Context, projectID string, asked w
 		return none, err
 	}
 	return func(d rulesview.Decision) bool {
-		return slices.ContainsFunc(questionIDs(d), func(id string) bool {
-			waiting, _ := src.waitingFor(id)
-			return slices.ContainsFunc(waiting, func(op string) bool { return open.released[op] })
-		})
+		waiting, _ := src.waitingForAny(answerIDs(d))
+		return slices.ContainsFunc(waiting, func(op string) bool { return open.released[op] })
 	}, nil
 }
 

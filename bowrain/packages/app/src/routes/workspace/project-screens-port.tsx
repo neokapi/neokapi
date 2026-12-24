@@ -96,8 +96,8 @@ export function restScreensPort(
     passage: passageReader(api, scope),
     keptRules: () => api.getKeptRules(ws, projectId, stream),
     decideConsequence: (id, form) => api.getDecideConsequence(ws, projectId, id, form, stream),
-    async decide(id, answer, form) {
-      const out = await api.decideRule(ws, projectId, { id, answer, form }, stream);
+    async decide(id, answer, form, revision) {
+      const out = await api.decideRule(ws, projectId, { id, answer, form, revision }, stream);
       notify("overview");
       return out;
     },

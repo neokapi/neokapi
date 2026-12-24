@@ -72,7 +72,7 @@ func TestDigestConvertsWhole(t *testing.T) {
 			Subject:  optypes.Subject{Kind: optypes.SubjectNote, Text: "Short sentences."},
 			Evidence: []optypes.Evidence{{Path: "docs/a.md", Quote: "A short one."}}},
 	}
-	model := rulesview.BuildDigest(records, key, now.Add(-10*time.Hour), now, func(string) string { return "docs" })
+	model := rulesview.BuildDigest(records, key, now.Add(-10*time.Hour), now, func(string) string { return "docs" }, rulesview.WaitingIn(records, key, rulesview.Voices{}))
 	require.Len(t, model.Drift, 1)
 
 	want, err := json.Marshal(model)

@@ -593,8 +593,8 @@ export const api = {
    * suggestion's own), drop (Not a rule) or later. `id` names the suggestion,
    * or the side of a disagreement a keep chooses.
    */
-  decideRule: (tabID: string, id: string, answer: RuleAnswer, form: string) =>
-    call<RuleDecideResult>("DecideRule", tabID, id, answer, form),
+  decideRule: (tabID: string, id: string, answer: RuleAnswer, form: string, revision = "") =>
+    call<RuleDecideResult>("DecideRule", tabID, id, answer, form, revision),
   /** What keeping a name with a form the person typed does. */
   rulesDecideConsequence: (tabID: string, id: string, form: string) =>
     call<RuleConsequence>("RulesDecideConsequence", tabID, id, form),

@@ -1,6 +1,7 @@
 package host
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,4 +44,16 @@ func TestAnArrivalNoteIsNotOfferedAsARule(t *testing.T) {
 	}
 	assert.Contains(t, offered, suggestion.ID, "a tool's note suggestion is offered")
 	assert.NotContains(t, offered, arrival.ID, "the arrival is a record of what happened")
+
+	// The history has both, and gives only the suggestion a standing.
+	log, err := app.ContextOperations(ctx, ContextLogRequest{Project: recipeOf(root)})
+	require.NoError(t, err)
+	for _, op := range log.Operations {
+		assert.Equal(t, op.ID == suggestion.ID, strings.Contains(op.line(), "[suggested]"), op.line())
+	}
+	require.Len(t, log.Operations, 2)
+	open, err := app.ContextOperations(ctx, ContextLogRequest{Project: recipeOf(root), Status: optypes.StatusSuggested})
+	require.NoError(t, err)
+	require.Len(t, open.Operations, 1)
+	assert.Equal(t, suggestion.ID, open.Operations[0].ID)
 }

@@ -25,5 +25,7 @@ export {
     RuleDecideResultDTO,
     RuleDecisionDTO,
     RuleOptionDTO,
-    RulesDecideViewDTO
+    RulesDecideViewDTO,
+    VoiceChangeDTO,
+    VoiceQuestionDTO
 } from "./models.js";
