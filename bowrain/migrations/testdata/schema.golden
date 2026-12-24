@@ -420,6 +420,7 @@ collections.updated_at timestamp with time zone NOT NULL DEFAULT now()
 connector_configs.config text NOT NULL DEFAULT '{}'::text
 connector_configs.created_at text NOT NULL DEFAULT ''::text
 connector_configs.id text NOT NULL
+connector_configs.last_delivery text NOT NULL DEFAULT ''::text
 connector_configs.last_error text NOT NULL DEFAULT ''::text
 connector_configs.last_sync_at text NOT NULL DEFAULT ''::text
 connector_configs.name text NOT NULL DEFAULT ''::text

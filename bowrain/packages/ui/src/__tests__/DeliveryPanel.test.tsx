@@ -57,6 +57,50 @@ describe("DeliveryPanel", () => {
     expect(screen.getByText("push failed: remote rejected ref")).toBeInTheDocument();
   });
 
+  it("says how the last delivery to each repository went", () => {
+    const at = "2026-07-17T09:12:00Z";
+    render(
+      <DeliveryPanel
+        localeStats={[locale({})]}
+        connectors={[
+          {
+            id: "app",
+            name: "app",
+            lastDelivery: {
+              at,
+              outcome: "updated",
+              files: 12,
+              leftOut: 4,
+              leftOutPaths: ["a.fr.md", "b.fr.md", "c.fr.md"],
+            },
+          },
+          {
+            id: "docs",
+            name: "docs",
+            lastDelivery: {
+              at,
+              outcome: "unchanged",
+              files: 0,
+              leftOut: 1,
+              leftOutPaths: ["fr.json"],
+            },
+          },
+          {
+            id: "site",
+            name: "site",
+            lastDelivery: { at, outcome: "failed", files: 0, leftOut: 0, leftOutPaths: [] },
+          },
+          { id: "new", name: "new" },
+        ]}
+      />,
+    );
+    expect(screen.getAllByTestId("last-delivery").map((el) => el.textContent)).toEqual([
+      "12 files delivered4 files left out:a.fr.md, b.fr.md, c.fr.md",
+      "Nothing new to deliver1 file left out:fr.json",
+      "The last delivery failed",
+    ]);
+  });
+
   it("shows the empty message when no connectors exist", () => {
     render(<DeliveryPanel localeStats={[locale({})]} connectors={[]} />);
     expect(screen.getByText(/no connectors deliver this project yet/i)).toBeInTheDocument();

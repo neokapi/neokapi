@@ -1815,6 +1815,17 @@ var storeMigrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     74,
+		Description: "how the last delivery to a repository went",
+		// Mirrors bowrain/store/migrations.go version 117.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "connector_configs", []string{
+				"last_delivery TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

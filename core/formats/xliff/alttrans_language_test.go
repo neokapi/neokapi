@@ -49,6 +49,7 @@ func TestReader_ACandidateHasTheLanguageTheDocumentSays(t *testing.T) {
 func TestWriter_ACandidateIsLabelledWithItsOwnLanguage(t *testing.T) {
 	t.Parallel()
 	block := model.NewBlock("1", "Hello")
+	block.SourceLocale = model.LocaleEnglish
 	block.SetTargetText("fr", "Bonjour")
 	for _, a := range []*model.AltTranslation{
 		{Locale: "fr", Target: []model.Run{model.TextR("Salut")}},

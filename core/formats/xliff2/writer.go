@@ -386,6 +386,17 @@ func (w *Writer) flush() error {
 		return w.flushRoundTrip(targetLang)
 	}
 
+	var blocks []*model.Block
+	for _, it := range w.items {
+		if it.kind == itemBlock {
+			blocks = append(blocks, it.block)
+		}
+	}
+	sourceLang, err := format.SourceLanguage("xliff2", w.sourceLang, blocks)
+	if err != nil {
+		return err
+	}
+
 	version := w.resolveVersion()
 	mergedNotes := mergeFileNotes(w.layerFileNotes, w.fileNotes)
 
@@ -393,7 +404,7 @@ func (w *Writer) flush() error {
 	doc.CreateProcInst("xml", `version="1.0" encoding="UTF-8"`)
 
 	xliffEl := doc.CreateElement("xliff")
-	w.setRootAttrs(xliffEl, version, targetLang)
+	w.setRootAttrs(xliffEl, version, sourceLang, targetLang)
 
 	fileEl := xliffEl.CreateElement("file")
 	fileEl.CreateAttr("id", w.fileID)
@@ -1388,7 +1399,7 @@ func applyExplicitFileNotes(fileEl *etree.Element, explicit []FileNote) {
 // order: xmlns first, then any captured xmlns:* prefix declarations
 // (sorted), then version/srcLang/trgLang, then any captured non-namespace
 // extra attributes.
-func (w *Writer) setRootAttrs(root *etree.Element, version string, targetLang model.LocaleID) {
+func (w *Writer) setRootAttrs(root *etree.Element, version string, sourceLang, targetLang model.LocaleID) {
 	root.CreateAttr("xmlns", NamespaceForVersion(version))
 
 	var nsAttrs []xml.Attr
@@ -1411,8 +1422,8 @@ func (w *Writer) setRootAttrs(root *etree.Element, version string, targetLang mo
 	}
 
 	root.CreateAttr("version", version)
-	if w.sourceLang != "" {
-		root.CreateAttr("srcLang", string(w.sourceLang))
+	if sourceLang != "" {
+		root.CreateAttr("srcLang", string(sourceLang))
 	}
 	if !targetLang.IsEmpty() {
 		root.CreateAttr("trgLang", string(targetLang))

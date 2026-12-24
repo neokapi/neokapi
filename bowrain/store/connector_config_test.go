@@ -260,6 +260,44 @@ func TestConnectorConfigLastError(t *testing.T) {
 	assert.False(t, got.LastSyncAt.IsZero())
 }
 
+func TestConnectorConfigLastDelivery(t *testing.T) {
+	store, _ := newTestConnectorStore(t, nil)
+	ctx := t.Context()
+	const wsID = "ws-acme"
+	_, err := store.Upsert(ctx, &bstore.ConnectorConfig{
+		ID: "forge-1", WorkspaceID: wsID, Type: "forge", Name: "site",
+		Config: map[string]string{"repo": "https://github.com/acme/site.git"},
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.SetLastError(ctx, wsID, "forge-1", "fetch failed"))
+	last := func() *bstore.ConnectorLastDelivery {
+		got, err := store.Get(ctx, wsID, "forge-1")
+		require.NoError(t, err)
+		listed, err := store.ListAll(ctx)
+		require.NoError(t, err)
+		require.Len(t, listed, 1)
+		assert.Equal(t, got.LastDelivery, listed[0].LastDelivery)
+		assert.Equal(t, "fetch failed", got.LastError, "a delivery says nothing of the last fetch")
+		assert.True(t, got.LastSyncAt.IsZero())
+		return got.LastDelivery
+	}
+	assert.Nil(t, last(), "before the first delivery")
+
+	went := bstore.ConnectorLastDelivery{
+		ProjectID: "p1", At: time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC),
+		Outcome: "updated", Files: 3, LeftOut: 1, LeftOutPaths: []string{"docs/guide.fr.md"},
+	}
+	require.NoError(t, store.SetLastDelivery(ctx, wsID, "forge-1", went))
+	assert.Equal(t, &went, last())
+
+	require.NoError(t, store.SetLastDelivery(ctx, "ws-other", "forge-1", bstore.ConnectorLastDelivery{Outcome: "opened"}))
+	assert.Equal(t, &went, last(), "a delivery of another workspace is not this one's")
+
+	went = bstore.ConnectorLastDelivery{ProjectID: "p1", At: went.At, Outcome: bstore.DeliveryFailed, LeftOutPaths: []string{}}
+	require.NoError(t, store.SetLastDelivery(ctx, wsID, "forge-1", went))
+	assert.Equal(t, &went, last(), "it replaces the one before")
+}
+
 func TestConnectorConfigCrossWorkspaceIsolation(t *testing.T) {
 	store, _ := newTestConnectorStore(t, testCipher(t))
 	ctx := context.Background()

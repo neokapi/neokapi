@@ -2509,7 +2509,29 @@ export interface ConnectorSyncStatus {
   pendingPull: number;
   pendingPush: number;
   errors: string[];
+  /** How the last delivery of translations went; absent before the first. */
+  lastDelivery?: ConnectorLastDelivery;
 }
+
+/**
+ * How a delivery of the project's translations to a repository went. Mirrors
+ * store.ConnectorLastDelivery, whose paths are the project's own and which
+ * holds no text of a document.
+ */
+export interface ConnectorLastDelivery {
+  /** RFC 3339 time of the delivery. */
+  at: string;
+  outcome: ConnectorDeliveryOutcome;
+  /** Files the delivery added or changed. */
+  files: number;
+  /** Files it did not write, or not with every translation. */
+  leftOut: number;
+  /** The first few of those, by path. */
+  leftOutPaths: string[];
+}
+
+/** What a delivery did: the publish outcomes of core/connector, or a failure. */
+export type ConnectorDeliveryOutcome = "opened" | "updated" | "unchanged" | "failed";
 
 /**
  * A whole panel's connector states in one read (`GET /:ws/connectors/status`).

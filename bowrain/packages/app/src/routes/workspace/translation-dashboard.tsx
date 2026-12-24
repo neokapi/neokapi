@@ -310,6 +310,7 @@ export function TranslationDashboardRoute() {
       name: c.name || c.id,
       lastSync: status?.lastSync,
       lastError: errors.length > 0 ? errors[errors.length - 1] : undefined,
+      lastDelivery: status?.lastDelivery,
     };
   });
 

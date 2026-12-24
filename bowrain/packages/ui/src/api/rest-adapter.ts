@@ -88,6 +88,7 @@ import type {
   CreateCollectionRequest,
   ConnectorInfo,
   PullRequestCommentMode,
+  ConnectorDeliveryOutcome,
   ConnectorSyncStatus,
   ConnectorContentItem,
   AuditEntry,
@@ -294,8 +295,9 @@ interface CreditLedgerEntryDTO {
  */
 /**
  * The wire shape of `core/venue/connector.SyncStatus`, which the per-connector and
- * batch status routes both answer with verbatim. The adapter normalises it into
- * the camelCase {@link ConnectorSyncStatus} the surfaces read.
+ * batch status routes answer with, together with the connector's last delivery.
+ * The adapter normalises it into the camelCase {@link ConnectorSyncStatus} the
+ * surfaces read.
  */
 interface ConnectorSyncStatusDTO {
   connector_id: string;
@@ -308,8 +310,22 @@ interface ConnectorSyncStatusDTO {
   errors: string[] | null;
 }
 
+interface ConnectorStatusResponseDTO extends ConnectorSyncStatusDTO {
+  last_delivery?: ConnectorLastDeliveryDTO;
+}
+
+/** The wire shape of `store.ConnectorLastDelivery`. */
+interface ConnectorLastDeliveryDTO {
+  project_id: string;
+  at: string;
+  outcome: ConnectorDeliveryOutcome;
+  files: number;
+  left_out: number;
+  left_out_paths: string[];
+}
+
 /** One DTO → the camelCase status, shared by the single and batch reads. */
-function connectorSyncStatus(dto: ConnectorSyncStatusDTO): ConnectorSyncStatus {
+function connectorSyncStatus(dto: ConnectorStatusResponseDTO): ConnectorSyncStatus {
   return {
     connectorId: dto.connector_id,
     lastSync: dto.last_sync,
@@ -319,6 +335,13 @@ function connectorSyncStatus(dto: ConnectorSyncStatusDTO): ConnectorSyncStatus {
     pendingPull: dto.pending_pull,
     pendingPush: dto.pending_push,
     errors: dto.errors ?? [],
+    lastDelivery: dto.last_delivery && {
+      at: dto.last_delivery.at,
+      outcome: dto.last_delivery.outcome,
+      files: dto.last_delivery.files,
+      leftOut: dto.last_delivery.left_out,
+      leftOutPaths: dto.last_delivery.left_out_paths,
+    },
   };
 }
 
@@ -1395,7 +1418,7 @@ export class RestApiAdapter implements ApiAdapter {
   ): Promise<ConnectorSyncStatus> {
     // Default = the server's cheap stored read; probe=1 opts into the deep
     // live probe (a clone for git/forge) for explicit "Test"/manual paths.
-    const dto = await this.fetchJSON<ConnectorSyncStatusDTO>(
+    const dto = await this.fetchJSON<ConnectorStatusResponseDTO>(
       `/api/v1/${workspaceSlug}/connectors/${encodeURIComponent(connectorId)}/status${
         opts?.probe ? "?probe=1" : ""
       }`,
@@ -1412,7 +1435,7 @@ export class RestApiAdapter implements ApiAdapter {
     const q = new URLSearchParams({ ids: connectorIds.join(",") });
     if (opts?.probe) q.set("probe", "1");
     const raw = await this.fetchJSON<{
-      statuses: Record<string, ConnectorSyncStatusDTO>;
+      statuses: Record<string, ConnectorStatusResponseDTO>;
       unknown: string[] | null;
     }>(`/api/v1/${workspaceSlug}/connectors/status?${q.toString()}`);
     const statuses: Record<string, ConnectorSyncStatus> = {};

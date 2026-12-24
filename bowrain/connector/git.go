@@ -91,8 +91,15 @@ func (c *GitConnector) validate() error {
 // other than the URL vetted. Proxy variables are left out
 // of its environment for the same reason: a proxy does the connecting, so the
 // address a remote command is pinned to would not be the address dialed.
+//
+// Every git command of a connector is built here. The checkout is somebody
+// else's, so git runs no hook and no file monitor in it, whatever its own
+// configuration says.
 func gitCommand(ctx context.Context, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{
+		"-c", "core.hooksPath=" + os.DevNull,
+		"-c", "core.fsmonitor=false",
+	}, args...)...)
 	env := make([]string, 0, len(os.Environ())+1)
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")

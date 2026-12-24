@@ -51,7 +51,7 @@ type stubForgeConnector struct {
 	// from its own goroutine (subscribeForgeDelivery fires delivery async), so
 	// tests that observe delivery must read through the accessors below.
 	mu        sync.Mutex
-	published []*platconn.ContentItem
+	published []platconn.DocumentTranslation
 	pubOpts   platconn.PublishOptions
 	publishes int
 }
@@ -78,13 +78,13 @@ func (f *stubForgeConnector) Fetch(ctx context.Context, opts platconn.FetchOptio
 func (f *stubForgeConnector) List(ctx context.Context) ([]*platconn.ContentItem, error) {
 	return nil, nil
 }
-func (f *stubForgeConnector) Publish(ctx context.Context, items []*platconn.ContentItem, opts platconn.PublishOptions) error {
+func (f *stubForgeConnector) Publish(ctx context.Context, docs []platconn.DocumentTranslation, opts platconn.PublishOptions) (platconn.PublishReport, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.published = items
+	f.published = docs
 	f.pubOpts = opts
 	f.publishes++
-	return nil
+	return platconn.PublishReport{Outcome: platconn.PublishOpened, Files: len(docs)}, nil
 }
 
 // Publishes counts the calls to Publish, guarded like Published.
@@ -94,14 +94,25 @@ func (f *stubForgeConnector) Publishes() int {
 	return f.publishes
 }
 
-// Published returns the items handed to the most recent Publish. Reads are
+// Published returns the translations handed to the most recent Publish. Reads are
 // guarded so a test goroutine can poll delivery while the async forge-delivery
 // subscriber may still be writing; the mutex establishes the happens-before
-// edge that makes the returned items safe to inspect.
-func (f *stubForgeConnector) Published() []*platconn.ContentItem {
+// edge that makes them safe to inspect.
+func (f *stubForgeConnector) Published() []platconn.DocumentTranslation {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.published
+}
+
+// shippedTexts are the translations a delivery holds for a document.
+func shippedTexts(d platconn.DocumentTranslation) []string {
+	var out []string
+	for _, text := range d.Texts {
+		if len(text.Translation) > 0 {
+			out = append(out, model.RunsText(text.Translation))
+		}
+	}
+	return out
 }
 
 // PublishOpts returns the options from the most recent Publish, guarded like
@@ -261,8 +272,8 @@ func TestForgeDelivery_MaterializesPerLocaleAndPublishes(t *testing.T) {
 	item := published[0]
 	assert.Equal(t, "locales/fr/app.txt", item.Path)
 	assert.Equal(t, model.LocaleID("fr"), item.Locale)
-	require.Len(t, item.Blocks, 1)
-	assert.Equal(t, "Bonjour", item.Blocks[0].SourceText(), "the target is promoted to the source position for the writer")
+	assert.Equal(t, "locales/en/app.txt", item.Source)
+	assert.Equal(t, []string{"Bonjour"}, shippedTexts(item))
 
 	opts := stub.PublishOpts()
 	assert.Equal(t, "Update translations (partial, review needed)", opts.Metadata["pr_title"], "German is behind")

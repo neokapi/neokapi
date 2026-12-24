@@ -160,11 +160,20 @@ func words(t *testing.T, c platconn.IntegrationConnector) string {
 	return strings.Join(out, "\n")
 }
 
-func deliver(t *testing.T, c platconn.Publisher) error {
+// deliver publishes the French README of the repository.
+func deliver(t *testing.T, c *ForgeConnector) error {
 	t.Helper()
-	return c.Publish(t.Context(), []*platconn.ContentItem{{
-		ID: "fr.txt", Path: "fr.txt", Format: "plaintext", Blocks: []*model.Block{model.NewBlock("b", "Bonjour")},
-	}}, platconn.PublishOptions{})
+	_, err := c.Publish(t.Context(), []platconn.DocumentTranslation{readme(t, c)}, platconn.PublishOptions{})
+	return err
+}
+
+func readme(t *testing.T, c *ForgeConnector) platconn.DocumentTranslation {
+	t.Helper()
+	doc := translated(t, c, "README.md", "README.fr.md", nil)
+	for i := range doc.Texts {
+		doc.Texts[i].Translation, doc.Texts[i].Current = []model.Run{model.TextR("Bonjour")}, true
+	}
+	return doc
 }
 
 // delivered reports whether the delivery branch reached the host.

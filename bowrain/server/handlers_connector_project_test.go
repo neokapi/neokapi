@@ -26,6 +26,8 @@ type callCountingConnector struct {
 	fetches, publishes, lists, probes, checks int
 }
 
+var _ platconn.Publisher = (*callCountingConnector)(nil)
+
 func (r *callCountingConnector) Fetch(context.Context, platconn.FetchOptions) ([]*platconn.ContentItem, error) {
 	r.fetches++
 	b := &model.Block{ID: "b1", Translatable: true}
@@ -33,9 +35,9 @@ func (r *callCountingConnector) Fetch(context.Context, platconn.FetchOptions) ([
 	return []*platconn.ContentItem{{Path: "fetched.txt", Format: "txt", Blocks: []*model.Block{b}}}, nil
 }
 
-func (r *callCountingConnector) Publish(context.Context, []*platconn.ContentItem, platconn.PublishOptions) error {
+func (r *callCountingConnector) Publish(context.Context, []platconn.DocumentTranslation, platconn.PublishOptions) (platconn.PublishReport, error) {
 	r.publishes++
-	return nil
+	return platconn.PublishReport{Outcome: platconn.PublishUnchanged}, nil
 }
 
 // The fetch route of a connector acts on a project of its workspace on which

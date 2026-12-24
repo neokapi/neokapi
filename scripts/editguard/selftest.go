@@ -62,6 +62,9 @@ func read(ctx context.Context, r format.DataFormatReader, d *model.RawDocument) 
 	}
 	return format.OpenDocument(ctx, r, d)
 }`},
+	{"a file replaced outside the file home, through no link", 1, `package f
+import "github.com/neokapi/neokapi/core/atomicfile"
+func write(data []byte) error { return atomicfile.ReplaceWithinNoLink(".", "out.html", data) }`},
 	{"a file replaced outside the file home", 3, `package f
 import (
 	"io"
