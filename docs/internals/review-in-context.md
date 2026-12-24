@@ -98,8 +98,11 @@ Done (PRs #3571 and the container PR):
 
 - the code-display rule on mobile, web, desktop and the Go display text, with
   the guard;
-- `GET …/blocks/:ref/:bid/container`: component, section or window, units with
-  roles and revisions;
+- `POST …/streams/:stream/passages/read`: a block in its component, section or
+  window, or a page of its document, with roles, revisions and marks (the
+  passages decision). `GET …/blocks/:ref/:bid/container` answers the released
+  mobile app from the same code;
+- the item's preview in the language `locale` names (rung 2);
 - the mobile context page and the swipe down;
 - the web review session opening the document at the block;
 - the mobile deck opening on pages (`GET …/review-deck/:ref/pages`), with a
@@ -120,7 +123,7 @@ Done (PRs #3571 and the container PR):
 Next, in the order that pays most per unit of work:
 
 1. **Rendered documents on mobile.** With the WebView in place, show the
-   item's preview HTML in the target language with the block marked, for
+   item's preview in the target language with the block marked, for
    markdown and HTML items (rung 2).
 2. **Review by page on web.** The pages route serves Bowrain web as it serves
    the app.

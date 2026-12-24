@@ -194,7 +194,7 @@ test.describe("Governance chrome", () => {
     });
     await blastRadiusOverContent(api, wsSlug, cs.id);
 
-    await page.goto(`/${wsSlug}/context/changes/${cs.id}`);
+    await page.goto(`/${wsSlug}/review/changes/${cs.id}`);
     await expect(page.getByRole("heading", { name: "Blast radius" })).toBeVisible({
       timeout: 30_000,
     });
@@ -213,14 +213,14 @@ test.describe("Governance chrome", () => {
     api,
     authenticatedPage: page,
   }) => {
-    await page.goto(`/${wsSlug}/context/concepts/${conceptId}`);
+    await page.goto(`/${wsSlug}/context/terms/${conceptId}`);
     await page.getByRole("button", { name: "Edit" }).click({ timeout: 30_000 });
     await page.getByRole("combobox", { name: `Status for ${TERM}` }).click();
     await page.getByRole("option", { name: "Admitted" }).click();
 
     // The server refuses the edit as governed, and the page offers the review.
     await page.getByRole("button", { name: "Send for review" }).click();
-    await page.waitForURL(/\/context\/changes\/[^/]+$/);
+    await page.waitForURL(/\/review\/changes\/[^/]+$/);
     const changesetId = page.url().split("/").pop()!;
     const detail = await api.getChangeset(wsSlug, changesetId);
     expect(detail.status).toBe("in_review");

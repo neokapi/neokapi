@@ -27,6 +27,7 @@ var rootResolverFiles = []string{
 	"pluginhost/cache.go",
 	"pluginhost/registry/cache.go",
 	"parsecachedir.go",
+	"venue/config/auth.go",
 	"../core/dataroot/cachedir.go",
 	"../core/project/recipepath.go",
 }
@@ -42,10 +43,11 @@ func TestRootEnvVars_CoversEveryRootResolver(t *testing.T) {
 		require.NoError(t, err, rel)
 		for _, m := range envLiteral.FindAllStringSubmatch(string(src), -1) {
 			name := m[1]
-			if name == "KAPI_REGISTRY_URL" || name == "KAPI_UPDATE_CHANNEL" {
+			switch name {
+			case "KAPI_REGISTRY_URL", "KAPI_UPDATE_CHANNEL", "KAPI_SERVER_URL", "KAPI_SERVER_TOKEN":
 				// Settings a resolver file happens to read: where the registry
-				// is and which release channel to follow, not where kapi
-				// keeps anything.
+				// or the server is, which release channel to follow, and a CI
+				// job's token, not where kapi keeps anything.
 				continue
 			}
 			assert.Contains(t, RootEnvVars, name, "%s reads %s, which RootEnvVars does not name", rel, name)

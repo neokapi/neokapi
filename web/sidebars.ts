@@ -315,7 +315,7 @@ const sidebars: SidebarsConfig = {
         "reference/serialization/project-state",
         "reference/serialization/voice-profile",
         "reference/serialization/choosing",
-        { type: "link", label: "Bundle anatomy", href: "/learn/kbf-anatomy" },
+        { type: "link", label: "Bundle anatomy", href: "/framework/explorers/kbf-anatomy" },
       ],
     },
   ],

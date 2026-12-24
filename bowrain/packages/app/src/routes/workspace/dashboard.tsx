@@ -17,6 +17,7 @@ import {
 } from "../../queries";
 import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
+import { inProject } from "../project-scope";
 
 /**
  * Activity types the loop itself produces (flows/jobs, ship gates, pushes,
@@ -178,8 +179,9 @@ export function ProjectDashboardRoute() {
       }
       invalidateProjects();
       void navigate({
-        to: "/$workspace/p/$projectId/s/$stream/overview",
-        params: { workspace: workspace ?? ws, projectId: info.id, stream: "main" },
+        to: "/$workspace",
+        params: { workspace: workspace ?? ws },
+        search: inProject(info.id),
       });
     },
     [ws, workspace, adapter, capture, navigate, invalidateProjects],
@@ -188,8 +190,9 @@ export function ProjectDashboardRoute() {
   const handleOpenProject = useCallback(
     (project: ProjectInfo) => {
       void navigate({
-        to: "/$workspace/p/$projectId/s/$stream/overview",
-        params: { workspace: workspace ?? ws, projectId: project.id, stream: "main" },
+        to: "/$workspace",
+        params: { workspace: workspace ?? ws },
+        search: inProject(project.id, project.default_stream),
       });
     },
     [navigate, workspace, ws],
@@ -204,8 +207,9 @@ export function ProjectDashboardRoute() {
     });
     invalidateProjects();
     void navigate({
-      to: "/$workspace/p/$projectId/s/$stream/overview",
-      params: { workspace: workspace ?? ws, projectId: info.id, stream: "main" },
+      to: "/$workspace",
+      params: { workspace: workspace ?? ws },
+      search: inProject(info.id),
     });
   }, [ws, workspace, adapter, capture, navigate, invalidateProjects]);
 
@@ -233,7 +237,7 @@ export function ProjectDashboardRoute() {
 
   const handleOpenActivities = useCallback(() => {
     void navigate({
-      to: "/$workspace/activities",
+      to: "/$workspace/activity",
       params: { workspace: workspace ?? ws },
     });
   }, [navigate, workspace, ws]);
@@ -245,11 +249,11 @@ export function ProjectDashboardRoute() {
     });
   }, [navigate, workspace, ws]);
 
-  // The "Awaiting review" card opens the workspace review inbox — pending
-  // review across every project, not just what's assigned to me.
+  // The "Awaiting review" card opens Review on every project, not only on what
+  // is assigned to the reader.
   const handleOpenReviewInbox = useCallback(() => {
     void navigate({
-      to: "/$workspace/review-inbox",
+      to: "/$workspace/review",
       params: { workspace: workspace ?? ws },
     });
   }, [navigate, workspace, ws]);
@@ -259,12 +263,9 @@ export function ProjectDashboardRoute() {
     const run = loopRollup?.latest_run;
     if (!run) return;
     void navigate({
-      to: "/$workspace/p/$projectId/s/$stream/runs",
-      params: {
-        workspace: workspace ?? ws,
-        projectId: run.project_id,
-        stream: run.stream || "main",
-      },
+      to: "/$workspace/runs",
+      params: { workspace: workspace ?? ws },
+      search: inProject(run.project_id, run.stream),
     });
   }, [navigate, workspace, ws, loopRollup]);
 
@@ -275,18 +276,15 @@ export function ProjectDashboardRoute() {
     const target = loopRollup?.ship?.projects?.[0];
     if (!target) return;
     void navigate({
-      to: "/$workspace/p/$projectId/s/$stream/languages",
-      params: {
-        workspace: workspace ?? ws,
-        projectId: target.project_id,
-        stream: target.stream || "main",
-      },
+      to: "/$workspace/content/languages",
+      params: { workspace: workspace ?? ws },
+      search: inProject(target.project_id, target.stream),
     });
   }, [navigate, workspace, ws, loopRollup]);
 
   const handleOpenVoiceDashboard = useCallback(() => {
     void navigate({
-      to: "/$workspace/context/dashboard",
+      to: "/$workspace/context/voice/compliance",
       params: { workspace: workspace ?? ws },
     });
   }, [navigate, workspace, ws]);

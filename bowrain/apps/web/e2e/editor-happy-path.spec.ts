@@ -79,7 +79,7 @@ test.describe("Editor happy path", () => {
 
     // ── 1. Upload a good JSON file + a bogus-extension file via the UI ──────
     // Uploads live on the source view; the stream root is the overview.
-    await page.goto(`/${wsSlug}/p/${projectId}/s/main/source`);
+    await page.goto(`/${wsSlug}/content?project=${projectId}`);
     await expect(page.getByTestId("file-drop-zone")).toBeVisible({ timeout: 15000 });
 
     const seedFile = path.resolve(__dirname, "../../../e2e/shared/seed-files", FILE_NAME);

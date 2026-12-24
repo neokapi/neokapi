@@ -273,6 +273,22 @@ describe("what a reader is told", () => {
     );
     expect(missing({ ...catalog, ladder: strings }, "neighbours")).toEqual([]);
   });
+
+  it("tells a page nobody kept from a format that publishes none", () => {
+    const why = (code: "no_copy" | "no_table" | "no_rendering") =>
+      missingViews(
+        {
+          ...guide,
+          ladder: guide.ladder.map((s) => (s.rung === "rendered" ? { ...s, why: code } : s)),
+        },
+        "laid_out",
+      ).map((m) => m.why);
+    expect(why("no_copy")).toEqual(["There is no copy of the published page here."]);
+    expect(why("no_table")).toEqual([
+      "The copy of the published page here leaves out how the table is laid out.",
+    ]);
+    expect(why("no_rendering")).toEqual([]);
+  });
 });
 
 describe("the table a passage's cells describe", () => {

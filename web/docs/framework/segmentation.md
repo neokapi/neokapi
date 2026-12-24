@@ -21,7 +21,9 @@ works on, usually sentences. neokapi records it as a **run-anchored stand-off
 overlay**: spans over the existing runs, which stay exactly as they were read
 ([Content Model](/contribute/architecture/foundations/content-model)). A block
 can carry several segmentation layers at once, and removing the overlay restores
-the unsegmented block exactly.
+the unsegmented block exactly. The
+[Segmentation explorer](/framework/explorers/segmentation) shows where each
+engine splits the same text.
 
 <StreamDiagram
   title="segment (overlay only; source runs unchanged)"

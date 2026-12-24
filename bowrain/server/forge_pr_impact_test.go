@@ -359,7 +359,7 @@ func TestPRImpact_OneCheckAndOneCommentWithCounts(t *testing.T) {
 	assert.Equal(t, "Bowrain", creates[0].Name)
 	assert.Equal(t, "head1111", creates[0].HeadSHA)
 	assert.Equal(t, "in_progress", creates[0].Status)
-	assert.Equal(t, "https://app.example/test/p/proj1", creates[0].DetailsURL)
+	assert.Equal(t, "https://app.example/test/content?project=proj1", creates[0].DetailsURL)
 
 	done := lastUpdate(updates, 101)
 	assert.Equal(t, "completed", done.Status)
@@ -379,7 +379,7 @@ func TestPRImpact_OneCheckAndOneCommentWithCounts(t *testing.T) {
 	for _, body := range comments {
 		assert.True(t, strings.HasPrefix(body, primpact.Marker))
 		assert.Contains(t, body, "| app | 2 | 1 | 1 | 7 |")
-		assert.Contains(t, body, "[Open Site in Bowrain](https://app.example/test/p/proj1)")
+		assert.Contains(t, body, "[Open Site in Bowrain](https://app.example/test/content?project=proj1)")
 	}
 }
 

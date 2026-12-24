@@ -5,14 +5,13 @@
 // with. Streams and collections override it in their own dialogs.
 
 import { useCallback, useEffect } from "react";
-import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
 import { useSuspenseQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useApi,
   useStream,
   Card,
   CardContent,
-  Button,
   PageContainer,
   PageHeader,
   SectionHeading,
@@ -28,6 +27,7 @@ import {
 } from "@neokapi/ui";
 import { Compass, Workflow } from "lucide-react";
 import type { WorkspaceRouteContext } from "..";
+import { useProjectScope } from "../project-scope";
 import {
   invalidateProjectQueries,
   projectQueryOptions,
@@ -36,8 +36,7 @@ import {
 import { ModelQualityCard } from "./model-quality-card";
 
 export function ProjectSettingsRoute() {
-  const navigate = useNavigate();
-  const { workspace, projectId } = useParams({ strict: false });
+  const { projectId } = useProjectScope();
   const adapter = useApi();
   const queryClient = useQueryClient();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
@@ -67,29 +66,7 @@ export function ProjectSettingsRoute() {
 
   return (
     <PageContainer width="standard" className="space-y-6">
-      <PageHeader
-        title="Project settings"
-        subtitle={project.name}
-        className="mb-0"
-        backButton={
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              navigate({
-                to: "/$workspace/p/$projectId/s/$stream",
-                params: {
-                  workspace: workspace ?? ws,
-                  projectId: project.id,
-                  stream: activeStream,
-                },
-              })
-            }
-          >
-            Back to project
-          </Button>
-        }
-      />
+      <PageHeader title="Project settings" subtitle={project.name} className="mb-0" />
 
       {/* Where content sits: the voice governing the project's point. */}
       <section>

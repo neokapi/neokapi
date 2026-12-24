@@ -135,14 +135,17 @@ export interface ScopeFilterBarProps {
 }
 
 export function ScopeFilterBar({ className }: ScopeFilterBarProps) {
-  const { scope, free, pinned, setDimension } = useScope();
+  const { scope, free, pinned, outside, setDimension } = useScope();
 
   // The ladder's free rungs first, then the two filters — the same order a
   // reader walks when narrowing from "everything" to "this point in this
   // language".
   const movable = useMemo(
-    () => [...LADDER, ...FILTERS].filter((d) => free.includes(d) && d !== "path"),
-    [free.join(",")],
+    () =>
+      [...LADDER, ...FILTERS].filter(
+        (d) => free.includes(d) && !outside.includes(d) && d !== "path",
+      ),
+    [free.join(","), outside.join(",")],
   );
 
   const pinnedChips = pinned.filter((d) => scope[d]);

@@ -1,11 +1,13 @@
 package event
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/neokapi/neokapi/bowrain/applink"
 	bauth "github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/mailer"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -16,6 +18,13 @@ var categoryActionLabels = map[string]string{
 	string(bstore.CategoryTask):       "Open Task",
 	string(bstore.CategoryQuality):    "Review Issues",
 	string(bstore.CategoryAutomation): "View Flow",
+}
+
+// priorityLabels are the priorities an assignment is mailed for, as the subject
+// line and the badge read them.
+var priorityLabels = map[bstore.TaskPriority]string{
+	bstore.TaskPriorityHigh:   "High priority",
+	bstore.TaskPriorityUrgent: "Urgent",
 }
 
 // MailerAdapter implements DigestEmailer by sending immediate emails
@@ -32,8 +41,8 @@ type MailerAdapter struct {
 //
 // appOrigin is this application's browser-facing origin (Config.AppPublicURL).
 // It is what turns an in-app path into a link a mail can follow; empty means the
-// deployment has not been told its own address, and messages whose only action
-// is a link are skipped rather than sent broken.
+// deployment has not been told its own address. A message whose only action is
+// a link is then skipped, and one with a body is sent without its button.
 func NewMailerAdapter(m *mailer.Mailer, authStore bauth.AuthStore, appOrigin string) *MailerAdapter {
 	return &MailerAdapter{
 		mailer:    m,
@@ -42,7 +51,9 @@ func NewMailerAdapter(m *mailer.Mailer, authStore bauth.AuthStore, appOrigin str
 	}
 }
 
-// SendImmediate sends an immediate email notification to the given user.
+// SendImmediate sends an immediate email notification to the given user. The
+// button opens the notification's link; a notification with no link, or one
+// this deployment cannot make absolute, is sent without a button.
 func (a *MailerAdapter) SendImmediate(ctx context.Context, userID string, notification *bstore.Notification) error {
 	u, err := a.authStore.GetUser(ctx, userID)
 	if err != nil {
@@ -62,7 +73,7 @@ func (a *MailerAdapter) SendImmediate(ctx context.Context, userID string, notifi
 		Body:        notification.Body,
 		Category:    notification.Category,
 		Priority:    notification.Priority,
-		ActionURL:   notification.LinkURL,
+		ActionURL:   applink.Absolute(a.appOrigin, notification.LinkURL),
 		ActionLabel: actionLabel,
 	})
 }
@@ -107,8 +118,8 @@ func (a *MailerAdapter) SendTaskAssigned(ctx context.Context, userID string, tas
 		WorkspaceName:   workspaceName,
 		TaskTitle:       task.Title,
 		TaskDescription: task.Description,
-		Priority:        string(task.Priority),
+		Priority:        cmp.Or(priorityLabels[task.Priority], string(task.Priority)),
 		AssignerName:    assigner,
-		TaskURL:         a.appOrigin + "/" + workspaceSlug + "/tasks",
+		TaskURL:         applink.Absolute(a.appOrigin, applink.Tasks(workspaceSlug)),
 	})
 }

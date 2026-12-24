@@ -87,8 +87,8 @@ test.describe("Project & Translation", () => {
 
     // Navigate to the project's translate view.
     await authenticatedPage.goto(`/${wsSlug}`);
-    await expect(authenticatedPage.getByTestId("nav-translate")).toBeVisible({ timeout: 15_000 });
-    await authenticatedPage.getByTestId("nav-translate").click();
+    await expect(authenticatedPage.getByTestId("nav-home")).toBeVisible({ timeout: 15_000 });
+    await authenticatedPage.getByTestId("nav-home").click();
     // Should see the project name or files listed.
     await expect(authenticatedPage.getByText("Browser Test")).toBeVisible({ timeout: 15_000 });
   });

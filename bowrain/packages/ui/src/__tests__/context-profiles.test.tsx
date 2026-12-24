@@ -113,7 +113,7 @@ describe("ProfilesView", () => {
   it("carries the workspace vocabulary onto every card, with the point's own rules", async () => {
     renderWithProviders(<ProfilesView onOpenProfile={vi.fn()} />, adapterFor(populatedProfiles));
 
-    await waitFor(() => expect(screen.getAllByText(/248 concepts/)).toHaveLength(4));
+    await waitFor(() => expect(screen.getAllByText(/248 terms/)).toHaveLength(4));
     // A point with a voice narrows the vocabulary through it.
     expect(screen.getAllByText(/23 rules here/)).toHaveLength(3);
   });

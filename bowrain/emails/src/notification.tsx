@@ -37,10 +37,13 @@ interface NotificationEmailProps {
   category: string;
   /** "high" or "normal" — high-priority gets visual emphasis. */
   priority: string;
-  /** URL to view the notification in context. */
-  actionURL: string;
-  /** Label for the CTA button. */
-  actionLabel: string;
+  /**
+   * Full address of what the notification concerns. Without one the email has
+   * no button and no fallback link.
+   */
+  actionURL?: string;
+  /** Label for the button. */
+  actionLabel?: string;
 }
 
 /**
@@ -87,20 +90,24 @@ export const NotificationEmail = ({
 
             <Text style={paragraph}>{body}</Text>
 
-            <Section style={btnWrapperLocal}>
-              <Button href={actionURL} style={isHigh ? btnUrgent : btnBase}>
-                {actionLabel}
-              </Button>
-            </Section>
+            {actionURL && (
+              <>
+                <Section style={btnWrapperLocal}>
+                  <Button href={actionURL} style={isHigh ? btnUrgent : btnBase}>
+                    {actionLabel}
+                  </Button>
+                </Section>
 
-            <Hr style={hr} />
+                <Hr style={hr} />
 
-            <Text style={fallback}>
-              Button not working? Copy and paste this link into your browser:
-            </Text>
-            <Link href={actionURL} style={link}>
-              {actionURL}
-            </Link>
+                <Text style={fallback}>
+                  Button not working? Copy and paste this link into your browser:
+                </Text>
+                <Link href={actionURL} style={link}>
+                  {actionURL}
+                </Link>
+              </>
+            )}
           </Section>
 
           {/* ── Footer ─────────────────────────────────── */}

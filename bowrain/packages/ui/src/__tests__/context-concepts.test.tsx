@@ -122,7 +122,7 @@ describe("ConceptsSection", () => {
     expect(within(rows[0]).getByText("Preferred")).toBeInTheDocument();
     // English and German: two languages, whatever their terms' statuses.
     expect(within(rows[0]).getByTitle("2 languages")).toHaveTextContent("2");
-    expect(screen.getByText("2 concepts")).toBeInTheDocument();
+    expect(screen.getByText("2 terms")).toBeInTheDocument();
   });
 
   it("asks the server for a search rather than filtering a page", async () => {
@@ -364,7 +364,7 @@ describe("ConceptsSection", () => {
       listConcepts: vi.fn().mockResolvedValue({ concepts: [], total_count: 0 }),
     });
     renderSection(<ConceptsSection />, adapter);
-    expect(await screen.findByText("No concepts yet")).toBeInTheDocument();
+    expect(await screen.findByText("No terms yet")).toBeInTheDocument();
   });
 
   it("says every concept is waiting on a review when a change-set holds them", async () => {
@@ -385,9 +385,7 @@ describe("ConceptsSection", () => {
       ]),
     });
     renderSection(<ConceptsSection />, adapter);
-    expect(
-      await screen.findByText("Every concept here is waiting on a review"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Every term here is waiting on a review")).toBeInTheDocument();
     expect(screen.getByText("Import the store's terms")).toBeInTheDocument();
   });
 });

@@ -27,17 +27,10 @@ async function injectAuthCookie(page: Page, authToken: string) {
   ]);
 }
 
-/**
- * Open a Context surface through the sidebar.
- *
- * Concepts, Voice, Content memory and Activity moved under the Context section
- * when the context hub landed, so none of them has a top-level `nav-*` entry
- * any more: the icon rail selects the section and the secondary panel selects
- * the surface within it.
- */
-async function openContextSurface(page: Page, surface: string) {
+/** Open a page of Context: the rail opens the place, its row of tabs the page. */
+async function openContextTab(page: Page, tab: string) {
   await page.getByTestId("nav-context").click();
-  const item = page.getByTestId(`subnav-${surface}`);
+  const item = page.getByTestId(`tab-${tab}`);
   await expect(item).toBeVisible({ timeout: 10000 });
   await item.click();
 }
@@ -76,25 +69,46 @@ test.describe("Routing", () => {
     expect(page.url()).toContain(`/${wsSlug}`);
   });
 
-  test("deep link to a project opens its overview", async ({ page }) => {
+  test("a project's linked address opens its documents", async ({ page }) => {
     await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/p/${projectId}/s/main`);
-
-    // The stream root redirects to the project's Overview.
-    await expect(page).toHaveURL(new RegExp(`/p/${projectId}/s/main/overview$`), {
-      timeout: 10000,
-    });
-    await expect(page.getByTestId("nav-translate")).toBeVisible({ timeout: 10000 });
+    // What kapi push prints, and what a pull request comment links to.
+    for (const address of [`/p/${projectId}/s/main`, `/p/${projectId}`]) {
+      await page.goto(`/${wsSlug}${address}`);
+      await expect(page).toHaveURL(new RegExp(`/${wsSlug}/content\\?project=${projectId}$`), {
+        timeout: 10000,
+      });
+      await expect(page.getByTestId("file-drop-zone")).toBeVisible({ timeout: 10000 });
+      await expect(page.getByTestId("project-picker")).toHaveText("Routing Test Project");
+    }
   });
 
-  test("the languages page's former /dashboard address still resolves", async ({ page }) => {
+  test("the account address without a workspace opens the account page", async ({ page }) => {
     await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/p/${projectId}/s/main/dashboard`);
+    await page.goto("/settings");
+    await expect(page).toHaveURL(/\/user-settings$/, { timeout: 10000 });
+  });
 
-    await expect(page.getByTestId("translation-dashboard")).toBeVisible({ timeout: 10000 });
-    await expect(page).toHaveURL(new RegExp(`/p/${projectId}/s/main/languages$`), {
-      timeout: 10000,
-    });
+  test("the picked project stays while the reader moves between places", async ({ page }) => {
+    await injectAuthCookie(page, token);
+    await createEditorProject(token, wsSlug, "Second Project", "en", ["fr"]);
+    await page.goto(`/${wsSlug}`);
+
+    await page.getByTestId("project-picker").click();
+    await page.getByTestId(`pick-project-${projectId}`).click();
+    await expect(page).toHaveURL(new RegExp(`\\?project=${projectId}$`), { timeout: 10000 });
+
+    for (const place of ["review", "content", "context", "settings", "home"]) {
+      await page.getByTestId(`nav-${place}`).click();
+      await expect(page).toHaveURL(new RegExp(`[?&]project=${projectId}`), { timeout: 10000 });
+    }
+
+    // Documents belong to one project, so with all of them it asks which.
+    await page.getByTestId("nav-content").click();
+    await page.getByTestId("project-picker").click();
+    await page.getByTestId("pick-all-projects").click();
+    await expect(page).toHaveURL(new RegExp(`/${wsSlug}/content$`), { timeout: 10000 });
+    await page.getByTestId(`choose-project-${projectId}`).click();
+    await expect(page.getByTestId("file-drop-zone")).toBeVisible({ timeout: 10000 });
   });
 
   test("the Flows tab lists the built-in flows", async ({ page }) => {
@@ -103,7 +117,7 @@ test.describe("Routing", () => {
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
     await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/p/${projectId}/s/main/automations`);
+    await page.goto(`/${wsSlug}/settings/automations?project=${projectId}`);
     await page.getByRole("button", { name: "Flows", exact: true }).click();
 
     await expect(page.getByTestId("flow-list")).toBeVisible({ timeout: 10000 });
@@ -114,12 +128,11 @@ test.describe("Routing", () => {
     expect(errors).toEqual([]);
   });
 
-  test("deep link to the source view loads the file list", async ({ page }) => {
+  test("deep link to the documents loads the file list", async ({ page }) => {
     await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/p/${projectId}/s/main/source`);
+    await page.goto(`/${wsSlug}/content?project=${projectId}`);
 
     await expect(page.getByTestId("file-drop-zone")).toBeVisible({ timeout: 10000 });
-    expect(page.url()).toContain(`/p/${projectId}/s/main/source`);
   });
 
   test("deep link to editor loads correctly", async ({ page }) => {
@@ -139,21 +152,18 @@ test.describe("Routing", () => {
 
   test("deep link to content memory explorer loads correctly", async ({ page }) => {
     await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/memory`);
+    await page.goto(`/${wsSlug}/context/memory`);
 
     // content memory browser should be visible
     await expect(page.getByTestId("tm-browser")).toBeVisible({ timeout: 10000 });
-    expect(page.url()).toContain("/memory");
   });
 
-  test("legacy terms deep link redirects to Brand · Concepts", async ({ page }) => {
+  test("deep link to the terms loads correctly", async ({ page }) => {
     await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/terms`);
-
-    // Terminology lives inside the brand graph now: /terms is a legacy
-    // redirect to the Concepts section of the Brand hub.
-    await expect(page).toHaveURL(new RegExp(`/${wsSlug}/context/concepts`), { timeout: 10000 });
-    await expect(page.getByRole("heading", { name: "Concepts" })).toBeVisible({ timeout: 10000 });
+    await page.goto(`/${wsSlug}/context/terms`);
+    await expect(page.getByRole("heading", { name: "Terms", level: 1 })).toBeVisible({
+      timeout: 10000,
+    });
   });
 
   test("deep link to settings loads correctly", async ({ page }) => {
@@ -166,23 +176,21 @@ test.describe("Routing", () => {
 
   test("URL persists on page refresh", async ({ page }) => {
     await injectAuthCookie(page, token);
-    await page.goto(`/${wsSlug}/p/${projectId}/s/main/languages`);
+    await page.goto(`/${wsSlug}/content/languages?project=${projectId}`);
     await expect(page.getByTestId("translation-dashboard")).toBeVisible({ timeout: 10000 });
 
     await page.reload();
 
     await expect(page.getByTestId("translation-dashboard")).toBeVisible({ timeout: 10000 });
-    await expect(page).toHaveURL(new RegExp(`/p/${projectId}/s/main/languages$`));
+    await expect(page).toHaveURL(new RegExp(`/content/languages\\?project=${projectId}$`));
   });
 
   test("sidebar navigation updates URL", async ({ page }) => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}`);
-    await expect(page.getByTestId("nav-translate")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId("nav-home")).toBeVisible({ timeout: 10000 });
 
-    // Content memory is a Context surface, so reaching it is two clicks: the
-    // icon rail selects the section, the secondary panel selects the surface.
-    await openContextSurface(page, "memory");
+    await openContextTab(page, "memory");
     await expect(page.getByTestId("tm-browser")).toBeVisible({ timeout: 10000 });
     expect(page.url()).toContain("/context/memory");
 
@@ -192,7 +200,7 @@ test.describe("Routing", () => {
     expect(page.url()).toContain("/settings");
 
     // Navigate back to dashboard via sidebar
-    await page.getByTestId("nav-translate").click();
+    await page.getByTestId("nav-home").click();
     await expect(page.getByText("Routing Test Project").first()).toBeVisible({ timeout: 10000 });
     // Dashboard route should be just the workspace slug
     expect(page.url()).toMatch(new RegExp(`/${wsSlug}/?$`));
@@ -201,10 +209,10 @@ test.describe("Routing", () => {
   test("browser back/forward navigation works", async ({ page }) => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}`);
-    await expect(page.getByTestId("nav-translate")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId("nav-home")).toBeVisible({ timeout: 10000 });
 
     // Navigate to content memory
-    await openContextSurface(page, "memory");
+    await openContextTab(page, "memory");
     await expect(page.getByTestId("tm-browser")).toBeVisible({ timeout: 10000 });
 
     // Navigate to settings
@@ -216,31 +224,29 @@ test.describe("Routing", () => {
     await expect(page.getByTestId("tm-browser")).toBeVisible({ timeout: 10000 });
     expect(page.url()).toContain("/context/memory");
 
-    // Go back again — should be on the Context section landing, then the
-    // dashboard: the icon rail and the secondary panel are two history entries.
+    // Go back again: the place's first page, then the dashboard. The rail and
+    // the row of tabs are two history entries.
     await page.goBack();
     await page.goBack();
     await expect(page.getByText("Routing Test Project").first()).toBeVisible({ timeout: 10000 });
 
-    // Go forward — should be on the Context section again
+    // Go forward: Context again.
     await page.goForward();
     await expect(page).toHaveURL(new RegExp(`/${wsSlug}/context`), { timeout: 10000 });
   });
 
-  test("the secondary panel lists the Context surfaces", async ({ page }) => {
+  test("the tabs of Context are its pages", async ({ page }) => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}`);
-    await expect(page.getByTestId("nav-translate")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId("nav-home")).toBeVisible({ timeout: 10000 });
 
-    // Selecting an icon-rail section must reveal its navigation entries.
     await page.getByTestId("nav-context").click();
-    for (const id of ["concepts", "voice", "memory", "activity"]) {
-      await expect(page.getByTestId(`subnav-${id}`)).toBeVisible({ timeout: 10000 });
+    for (const id of ["explorer", "terms", "rules", "voice", "memory"]) {
+      await expect(page.getByTestId(`tab-${id}`)).toBeVisible({ timeout: 10000 });
     }
 
-    // The rail survives the navigation into a surface.
-    await page.getByTestId("subnav-concepts").click();
-    await expect(page).toHaveURL(new RegExp(`/${wsSlug}/context/concepts`), { timeout: 10000 });
-    await expect(page.getByTestId("nav-context")).toBeVisible();
+    await page.getByTestId("tab-terms").click();
+    await expect(page).toHaveURL(new RegExp(`/${wsSlug}/context/terms`), { timeout: 10000 });
+    await expect(page.getByTestId("tab-terms")).toHaveAttribute("aria-current", "page");
   });
 });

@@ -142,6 +142,7 @@ func evalEnv(paths EvalPaths) []string {
 		"TERM=dumb",
 		"NO_COLOR=1",
 		"KAPI_CONFIG_DIR=" + paths.Config,
+		"KAPI_SERVER_CONFIG_DIR=" + filepath.Join(paths.Config, "kapi-server"),
 		"KAPI_DATA_DIR=" + paths.Data,
 		"XDG_DATA_HOME=" + filepath.Join(paths.Root, "xdg-data"),
 		"XDG_CACHE_HOME=" + paths.Cache,
@@ -845,7 +846,7 @@ func evalTrustedPaths(repo string) []string {
 // own `.codex/config.toml` (host.RootEnvVars), and the probe below reads them
 // back from Codex, so a launch forwards nothing by hand.
 var evalCodexForwardedRoots = []string{
-	"KAPI_DATA_DIR", "KAPI_CONFIG_DIR", "KAPI_PLUGINS_DIR", "KAPI_PLUGINS_DIR_ONLY", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+	"KAPI_DATA_DIR", "KAPI_CONFIG_DIR", "KAPI_SERVER_CONFIG_DIR", "KAPI_PLUGINS_DIR", "KAPI_PLUGINS_DIR_ONLY", "XDG_DATA_HOME", "XDG_CACHE_HOME",
 }
 
 // EvalCodexWiring is what Codex answers about this cell, read from its own

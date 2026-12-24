@@ -105,6 +105,7 @@ export function NotificationCenter({
                   className={`flex items-start gap-2 px-3 py-2.5 border-b border-border/50 last:border-b-0 hover:bg-accent/50 transition-colors cursor-pointer ${!n.read ? "bg-accent/20" : ""}`}
                   onClick={() => {
                     if (!n.read) onMarkRead(n.id);
+                    setOpen(false);
                     onNotificationClick?.(n);
                   }}
                 >

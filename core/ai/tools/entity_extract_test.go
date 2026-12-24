@@ -434,3 +434,50 @@ func TestAIEntityExtract_NEREngine(t *testing.T) {
 		assert.Equal(t, base.SideEffects, llm.SideEffects)
 	})
 }
+
+// An extraction reads a sentence a person has marked, or reads one it has read
+// before. The marks a person made stay as they are, and its own new marks take
+// the place of its old ones.
+func TestAIEntityExtractTool_KeepsTheMarksPeopleMade(t *testing.T) {
+	mock := aiprovider.NewMockProvider()
+	mock.ChatStructuredFunc = func(context.Context, []aiprovider.Message, aiprovider.JSONSchema) (*aiprovider.ChatResponse, error) {
+		return &aiprovider.ChatResponse{Model: "test", Content: extractionResponse([]extractionBlock{{
+			BlockID: "tu1",
+			Entities: []extractionEntity{
+				{Text: "John Smith", Type: "person", Offset: 0, Length: 10, Confidence: 0.95},
+				{Text: "Dashboard", Type: "other", Offset: 20, Length: 9, Confidence: 0.6},
+			},
+			TermCandidates: []extractionTermCan{
+				{Text: "daily", Category: "ui", Translatability: "consistent", Offset: 30, Length: 5},
+			},
+		}})}, nil
+	}
+	block := model.NewBlock("tu1", "John Smith uses the Dashboard daily")
+	runs := block.SourceRuns()
+	marked := model.Span{ID: "entity:0", Range: model.RangeAnchor(runs, 20, 29),
+		Value: &model.EntityAnnotation{Text: "Dashboard", Type: model.EntityProduct, DNT: true, Source: model.ExtractionSourceManual}}
+	block.AddOverlaySpan(model.OverlayEntity, marked)
+	block.AddOverlaySpan(model.OverlayEntity, model.Span{ID: "entity:1", Range: model.RangeAnchor(runs, 11, 15),
+		Value: &model.EntityAnnotation{Text: "uses", Type: model.EntityOther, Source: model.ExtractionSourceLLM}})
+	candidate := model.Span{ID: "term-candidate:0", Range: model.RangeAnchor(runs, 11, 15),
+		Value: &model.TermCandidateAnnotation{Text: "uses", Source: model.ExtractionSourceManual}}
+	block.AddOverlaySpan(model.OverlayTermCandidate, candidate)
+
+	in, out := make(chan *model.Part, 1), make(chan *model.Part, 1)
+	in <- &model.Part{Type: model.PartBlock, Resource: block}
+	close(in)
+	require.NoError(t, tools.NewAIEntityExtractTool(mock, nil, tools.AIEntityExtractConfig{Locale: "en-US"}).Process(t.Context(), in, out))
+	got := (<-out).Resource.(*model.Block)
+
+	entities := got.OverlayOf(model.OverlayEntity).Spans
+	require.Len(t, entities, 2, "one mark for each name")
+	assert.Equal(t, marked, *got.OverlaySpan(model.OverlayEntity, "entity:0"), "the mark a person made")
+	assert.Equal(t, "John Smith", entities[1].Value.(*model.EntityAnnotation).Text)
+	assert.NotEqual(t, entities[0].ID, entities[1].ID)
+
+	candidates := got.OverlayOf(model.OverlayTermCandidate).Spans
+	require.Len(t, candidates, 2)
+	assert.Equal(t, candidate, candidates[0])
+	assert.Equal(t, "daily", candidates[1].Value.(*model.TermCandidateAnnotation).Text)
+	assert.NotEqual(t, candidates[0].ID, candidates[1].ID)
+}

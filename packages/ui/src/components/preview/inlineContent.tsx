@@ -19,10 +19,10 @@ import React from "react";
 import { cn } from "../../lib/utils";
 import {
   chipDisplayLabel,
+  chipStyle,
   isLineBreakCode,
   namedChipLabel,
   semanticTooltip,
-  tagColors,
 } from "../editor/tagSemantics";
 import { isPresentationalCode, presentationalTag } from "./inlineStyle";
 import type { InlineCode } from "./renderDoc";
@@ -52,20 +52,11 @@ export function InlineCodeChip({
    */
   plain?: boolean;
 }): React.ReactElement {
-  const colors = tagColors(code.span);
   const isBreak = isLineBreakCode(code.span);
   const pill = (
     <span
       className={cn(styles.inlineCode, plain && styles.inlineCodePlain)}
-      {...(plain
-        ? {}
-        : {
-            style: {
-              backgroundColor: colors.bg,
-              borderColor: colors.border,
-              color: colors.text,
-            },
-          })}
+      {...(plain ? {} : { style: chipStyle(code.span) })}
       title={semanticTooltip(code.span)}
       data-inline-code={code.span.span_type}
       {...(isBreak ? { "data-line-break": "true" } : {})}
@@ -85,9 +76,8 @@ export function InlineCodeChip({
 
 /**
  * One overlay-marked stretch of text, with its reason on the tooltip. The
- * document preview draws a richer mark (a censor bar for redaction, a roll
- * animation for a term); this is the plain one, for a surface with no motion of
- * its own.
+ * document preview draws a richer mark, with a roll animation for a term; this
+ * is the plain one, for a surface with no motion of its own.
  */
 export function OverlayText({ segment }: { segment: TextSegment }): React.ReactElement {
   const overlay = segment.overlay;

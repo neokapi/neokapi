@@ -6,7 +6,7 @@ import type { WorkspaceRouteContext } from "..";
 /**
  * ContextActivityRoute is the workspace's context activity as a list of
  * sessions beside a detail pane. An operation about a concept opens it in the
- * Concepts list; one about a change-set opens its review.
+ * Terms list; one about a change opens its review.
  */
 export function ContextActivityRoute() {
   const navigate = useNavigate();
@@ -15,7 +15,7 @@ export function ContextActivityRoute() {
 
   useEffect(() => {
     if (activeWorkspace) {
-      document.title = `Activity · Context · ${activeWorkspace.name} · Bowrain`;
+      document.title = `Changes to the context · Activity · ${activeWorkspace.name} · Bowrain`;
     }
   }, [activeWorkspace]);
 
@@ -26,13 +26,13 @@ export function ContextActivityRoute() {
       <ActivityView
         onOpenConcept={(cid) =>
           void navigate({
-            to: "/$workspace/context/concepts/$cid",
+            to: "/$workspace/context/terms/$cid",
             params: { workspace: ws, cid },
           })
         }
         onOpenChangeset={(id) =>
           void navigate({
-            to: "/$workspace/context/changes/$id",
+            to: "/$workspace/review/changes/$id",
             params: { workspace: ws, id },
           })
         }

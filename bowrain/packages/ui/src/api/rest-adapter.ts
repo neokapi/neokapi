@@ -2237,11 +2237,10 @@ export class RestApiAdapter implements ApiAdapter {
     workspaceSlug: string,
     projectId: string,
     fileName: string,
-    targetLocale: string,
     stream?: string,
   ): Promise<string> {
     return this.fetchText(
-      `${this.projectEp(workspaceSlug, projectId)}/preview/${this.ref(stream)}?item=${encodeURIComponent(fileName)}&locale=${targetLocale}`,
+      `${this.projectEp(workspaceSlug, projectId)}/preview/${this.ref(stream)}?item=${encodeURIComponent(fileName)}`,
     );
   }
 
@@ -2685,13 +2684,13 @@ export class RestApiAdapter implements ApiAdapter {
 
   async markNotificationRead(workspaceSlug: string, id: string): Promise<void> {
     await this.fetchJSON(`/api/v1/${workspaceSlug}/notifications/${id}/read`, {
-      method: "PUT",
+      method: "POST",
     });
   }
 
   async markAllNotificationsRead(workspaceSlug: string): Promise<void> {
     await this.fetchJSON(`/api/v1/${workspaceSlug}/notifications/read-all`, {
-      method: "PUT",
+      method: "POST",
     });
   }
 

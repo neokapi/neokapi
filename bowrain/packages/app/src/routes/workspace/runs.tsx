@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AnalyticsEvents,
@@ -27,6 +27,7 @@ import {
 } from "../../queries";
 import { useConvergenceRunEvents } from "../../hooks/useConvergenceRunEvents";
 import { usePlatform } from "../../platform";
+import { useProjectScope } from "../project-scope";
 
 /**
  * Project-scoped Runs surface: the recent server-side convergence runs
@@ -36,7 +37,7 @@ import { usePlatform } from "../../platform";
  * a labeled stall/hold banner with a next action — never a silent spinner.
  */
 export function RunsRoute() {
-  const { projectId, stream } = useParams({ strict: false });
+  const { projectId, stream } = useProjectScope();
   const { activeWorkspace } = useWorkspace();
   const api = useApi();
   const platform = usePlatform();
@@ -222,8 +223,8 @@ export function RunsRoute() {
   // translation editor.
   const goToReviewSurface = () =>
     void navigate({
-      to: "/$workspace/p/$projectId/s/$stream/review",
-      params: { workspace: ws, projectId: projectId ?? "", stream: stream ?? "main" },
+      to: "/$workspace/review",
+      params: { workspace: ws },
     });
 
   return (

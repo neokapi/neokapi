@@ -50,50 +50,6 @@
   color: var(--doc-fg);
 }
 
-/* ── Redaction censor bar ─────────────────────────────────────────────────── */
-/* Marker blackout, matching the RedactionDiagram: a solid ink bar (so it reads
-   black on light and inverts to a light bar on dark) with felt-tip rough edges
-   from the shared SVG turbulence filter and a small skew. The cleartext stays in
-   place for natural width but is hidden under the bar and unselectable. */
-.censor {
-  display: inline-block;
-  vertical-align: baseline;
-  background: var(--doc-fg);
-  color: transparent;
-  border-radius: 2px;
-  padding: 0 0.15em;
-  transform: rotate(-0.55deg);
-  transform-origin: left center;
-  filter: url(#kapi-redact-marker);
-  cursor: help;
-  user-select: none;
-  -webkit-user-select: none;
-  /* Wipe the bar on like a marker stroke when redaction is applied. */
-  animation: censorIn 0.36s ease both;
-}
-
-@keyframes censorIn {
-  from {
-    transform: rotate(-0.55deg) scaleX(0.04);
-    opacity: 0.35;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .censor {
-    transform: none;
-    animation: none;
-  }
-}
-
-/* Off-canvas holder for the redaction marker <filter> def. */
-.svgDefs {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-}
-
 /* ── Memory-leverage highlight ────────────────────────────────────────────────── */
 /* A "from memory" tint that fades in behind a line filled from translation
    memory, paired with the slot roll into the matched target. */
@@ -340,13 +296,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-.rowHead {
-  width: 1.6rem;
+.sheet .rowHead {
+  padding-inline: 0.25rem;
   font-weight: 500;
 }
 
-.corner {
-  width: 1.6rem;
+/* A blank stretch of a sheet, drawn as one column or one row. */
+.colHead .sheetFold {
+  width: 2rem;
+}
+
+.sheet .sheetFoldNote {
+  color: var(--doc-muted);
+  background: var(--doc-subtle);
+  font-size: 0.7rem;
 }
 
 /* ── Document / page / sections ──────────────────────────────────────────── */

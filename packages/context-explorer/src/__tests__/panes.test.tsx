@@ -89,6 +89,37 @@ describe("LadderBreadcrumbs", () => {
   });
 });
 
+describe("ScopeProvider", () => {
+  const at = (scope: typeof pinnedScope, onScopeChange = vi.fn()) => (
+    <ScopeProvider
+      source={makeFreeSource()}
+      pinned={["workspace"]}
+      scope={scope}
+      onScopeChange={onScopeChange}
+    >
+      <LadderBreadcrumbs />
+    </ScopeProvider>
+  );
+  const address = () => screen.getByTestId("context-address").textContent;
+
+  it("moves when the page around it moves, without reporting it back", () => {
+    const onScopeChange = vi.fn();
+    const { rerender } = render(at(pinnedScope, onScopeChange));
+    expect(address()).toBe("context://site@main/docs/help/billing.md");
+
+    rerender(at({ workspace: "northsea", project: "shop" }, onScopeChange));
+    expect(address()).toBe("context://shop");
+    expect(onScopeChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps the reader's own move when the page renders again at the same point", async () => {
+    const { rerender } = render(at(pinnedScope));
+    await userEvent.click(screen.getByRole("button", { name: "docs" }));
+    rerender(at({ ...pinnedScope }));
+    expect(address()).toBe("context://site@main/docs");
+  });
+});
+
 describe("ScopeFilterBar", () => {
   it("shows pinned dimensions as chips and free ones as pickers", async () => {
     mountFree(<ScopeFilterBar />);
@@ -103,6 +134,23 @@ describe("ScopeFilterBar", () => {
     const bar = screen.getByTestId("scope-filter-bar");
     expect(within(bar).queryByLabelText("Project")).not.toBeInTheDocument();
     expect(within(bar).getByText("site")).toBeInTheDocument();
+  });
+
+  it("leaves a free dimension to the page that has its own control for it", async () => {
+    render(
+      <ScopeProvider
+        source={makeFreeSource()}
+        pinned={["workspace"]}
+        outside={["project", "stream"]}
+        scope={freeScope}
+      >
+        <ScopeFilterBar />
+      </ScopeProvider>,
+    );
+    const bar = screen.getByTestId("scope-filter-bar");
+    expect(await within(bar).findByLabelText("Collection")).toBeInTheDocument();
+    expect(within(bar).queryByLabelText("Project")).toBeNull();
+    expect(within(bar).queryByLabelText("Stream")).toBeNull();
   });
 
   it("drops a dimension the source claims but the mount pins", () => {

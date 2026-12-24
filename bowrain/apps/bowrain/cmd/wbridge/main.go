@@ -9,6 +9,7 @@
 // as it does in CI/headless mode. Run it isolated for recording:
 //
 //	BOWRAIN_DESKTOP_CONFIG_DIR=/tmp/iso/bowrain-desktop \
+//	  KAPI_SERVER_CONFIG_DIR=/tmp/iso/kapi-server \
 //	  KAPI_SERVER_URL=http://localhost:8080 BOWRAIN_TOKEN=<jwt> \
 //	  WBRIDGE_PORT=5275 go run ./cmd/wbridge
 //
@@ -20,8 +21,9 @@
 // SECURITY — this is a RECORDING/DEV-ONLY tool, never part of a shipped build
 // (it is not imported by the app's main.go). It exposes the whole backend over
 // HTTP, so it deliberately refuses to run unless:
-//   - BOWRAIN_DESKTOP_CONFIG_DIR is set to an ISOLATED dir (never the user's real
-//     desktop config), so it can only ever operate on throwaway local data; and
+//   - BOWRAIN_DESKTOP_CONFIG_DIR and KAPI_SERVER_CONFIG_DIR are set to ISOLATED
+//     dirs (never the user's real desktop config or server sign-in), so it can
+//     only ever operate on throwaway local data; and
 //   - it binds to 127.0.0.1 only, with CORS limited to the local dev origin.
 package main
 
@@ -94,26 +96,35 @@ type callRequest struct {
 	Args   []json.RawMessage `json:"args"`
 }
 
-// requireIsolatedConfig refuses to run unless BOWRAIN_DESKTOP_CONFIG_DIR is set
-// to a dir that is NOT the user's default desktop config — so wbridge can never
+// requireIsolatedConfig refuses to run unless the desktop config and the server
+// sign-in each have a dir that is NOT the user's default, so wbridge can never
 // expose the real local data/credentials, even if launched by mistake.
 func requireIsolatedConfig() {
-	dir := os.Getenv("BOWRAIN_DESKTOP_CONFIG_DIR")
+	requireIsolatedDir("BOWRAIN_DESKTOP_CONFIG_DIR", "bowrain-desktop")
+	requireIsolatedDir("KAPI_SERVER_CONFIG_DIR", "kapi-server")
+}
+
+// requireIsolatedDir refuses to run unless the variable env names a directory
+// other than app's default one under the user's configuration directory.
+func requireIsolatedDir(env, app string) {
+	dir := os.Getenv(env)
 	if dir == "" {
-		log.Fatal("wbridge refuses to run: set BOWRAIN_DESKTOP_CONFIG_DIR to an isolated directory. " +
-			"This tool exposes the backend over HTTP for recording only and must never serve your real config.")
+		log.Fatalf("wbridge refuses to run: set %s to an isolated directory. "+
+			"This tool exposes the backend over HTTP for recording only and must never serve your real config.", env)
 	}
 	if cfg, err := os.UserConfigDir(); err == nil {
-		def := filepath.Join(cfg, "bowrain-desktop")
+		def := filepath.Join(cfg, app)
 		abs, _ := filepath.Abs(dir)
 		same := abs == def
+		// Resolve symlinks too, so a link that ultimately points at the real
+		// config dir can't slip past the literal-path comparison.
 		if dr, e1 := filepath.EvalSymlinks(dir); e1 == nil {
 			if df, e2 := filepath.EvalSymlinks(def); e2 == nil && dr == df {
 				same = true
 			}
 		}
 		if same {
-			log.Fatalf("wbridge refuses to run: BOWRAIN_DESKTOP_CONFIG_DIR (%s) resolves to your default bowrain-desktop config. Use an isolated directory.", dir)
+			log.Fatalf("wbridge refuses to run: %s (%s) resolves to your default %s config. Use an isolated directory.", env, dir, app)
 		}
 	}
 }

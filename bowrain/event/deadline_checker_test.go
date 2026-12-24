@@ -82,7 +82,7 @@ func TestDeadlineChecker_Check(t *testing.T) {
 	require.Len(t, notifs, 1)
 	assert.Equal(t, bstore.NotificationDeadlineApproaching, notifs[0].Type)
 	assert.Equal(t, "high", notifs[0].Priority)
-	assert.Contains(t, notifs[0].Body, "Translate homepage")
+	assert.Equal(t, "Due soon: Translate homepage", notifs[0].Title)
 	assert.Equal(t, "task-due-soon", notifs[0].TaskID)
 
 	// user-2 should have no notifications.
@@ -120,7 +120,7 @@ func TestDeadlineChecker_CheckInProgressTasks(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, notifs, 1)
 	assert.Equal(t, bstore.NotificationDeadlineApproaching, notifs[0].Type)
-	assert.Contains(t, notifs[0].Body, "In-progress task")
+	assert.Equal(t, "Due soon: In-progress task", notifs[0].Title)
 }
 
 func TestDeadlineChecker_StartStop(t *testing.T) {

@@ -74,6 +74,7 @@ if [ -z "${KAPI_DATA_DIR:-}" ]; then
   kapi_scratch=$(mktemp -d)
   trap 'rm -rf "$kapi_scratch"' EXIT
   export KAPI_DATA_DIR="$kapi_scratch/data" KAPI_CONFIG_DIR="$kapi_scratch/config" \
+    KAPI_SERVER_CONFIG_DIR="$kapi_scratch/config/kapi-server" \
     XDG_DATA_HOME="$kapi_scratch/xdg-data" XDG_CACHE_HOME="$kapi_scratch/cache" \
     KAPI_PLUGINS_DIR_ONLY=1 KAPI_PLUGINS_DIR="" KAPI_PARSE_CACHE_DIR=
 fi

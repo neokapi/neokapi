@@ -4,7 +4,7 @@ import { ProfilesView } from "@neokapi/ui";
 import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
 
-/** The Context hub's landing: every point the workspace's content sits at. */
+/** Every point the workspace's content sits at, and the voice bound there. */
 export function ContextGovernanceProfilesRoute() {
   const navigate = useNavigate();
   const platform = usePlatform();
@@ -15,7 +15,7 @@ export function ContextGovernanceProfilesRoute() {
 
   useEffect(() => {
     if (activeWorkspace) {
-      document.title = `Profiles · Context · ${activeWorkspace.name} · Bowrain`;
+      document.title = `Where it applies · Voice · ${activeWorkspace.name} · Bowrain`;
     }
   }, [activeWorkspace]);
 
@@ -24,7 +24,7 @@ export function ContextGovernanceProfilesRoute() {
   const handleOpenProfile = useCallback(
     (slug: string) => {
       void navigate({
-        to: "/$workspace/context/profiles/$slug",
+        to: "/$workspace/context/voice/applies/$slug",
         params: { workspace: ws, slug },
       });
     },

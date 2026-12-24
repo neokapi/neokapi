@@ -11,6 +11,7 @@ import {
 } from "@neokapi/ui";
 import { projectQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
+import { inProject } from "../project-scope";
 import { useEditorSurfaceNav } from "./useEditorSurfaceNav";
 
 export function TranslateRoute() {
@@ -61,12 +62,9 @@ export function TranslateRoute() {
         onSelectedBlockChange={collabEnabled ? setSelectedBlock : undefined}
         onBack={() =>
           navigate({
-            to: "/$workspace/p/$projectId/s/$stream",
-            params: {
-              workspace: workspace ?? ws,
-              projectId: project.id,
-              stream: activeStream,
-            },
+            to: "/$workspace/content",
+            params: { workspace: workspace ?? ws },
+            search: inProject(project.id, activeStream),
           })
         }
         presenceSlot={

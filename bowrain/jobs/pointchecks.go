@@ -395,6 +395,27 @@ func CheckAtPoint(ctx context.Context, block *model.Block, checks PointChecks) P
 	return v
 }
 
+// WordingFindings holds the wording of one edition to the voice and the word
+// rules at the point: the patterns the voice prohibits, and the terms the voice
+// or the terms store retires, forbids or records as a competitor's. runs is
+// the edition and locale the language it is in. Every position is over runs,
+// where VoiceFindings and StandardFindings place theirs over the block's
+// source.
+func WordingFindings(ctx context.Context, runs []model.Run, locale model.LocaleID, checks PointChecks) ([]check.Finding, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	scratch := model.NewRunsBlock("", runs)
+	vocab := tools.NewVoiceVocabCheckTool(checks.Voice, checks.Terms).InSourceLocale(locale)
+	if _, err := vocab.ApplyContext(ctx, &model.Part{Type: model.PartBlock, Resource: scratch}); err != nil {
+		return nil, fmt.Errorf("wording check: %w", err)
+	}
+	if ann, ok := model.AnnoAs[*coreprofile.VoiceAnnotation](scratch, "voice"); ok {
+		return ann.Findings, nil
+	}
+	return nil, nil
+}
+
 // VoiceFamily names the family of a voice finding as `kapi check` reports
 // it: a word rule's finding is a terms finding, and every other the voice's.
 func VoiceFamily(f check.Finding) string {

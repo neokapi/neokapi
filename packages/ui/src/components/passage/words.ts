@@ -252,23 +252,21 @@ export interface MissingView {
 export function missingViews(passage: Passage, shown: PassageRung): MissingView[] {
   const at = passage.ladder.findIndex((s) => s.rung === shown);
   return passage.ladder.slice(0, Math.max(0, at)).flatMap((step) => {
-    const why = step.reached ? t("This screen cannot show it.") : whyMissing(passage, step.why);
+    const why = step.reached ? t("This screen cannot show it.") : whyMissing(step.why);
     return why ? [{ step, why }] : [];
   });
 }
 
-function whyMissing(passage: Passage, why: PassageWhy | undefined): string | undefined {
+function whyMissing(why: PassageWhy | undefined): string | undefined {
   switch (why) {
     case "no_host":
       return t("Nobody has set up where the app can be seen running.");
-    case "no_rendering":
-      // The code covers a format that publishes no pages too. Text with
-      // headings around it is read as a page. A component's strings are read in
-      // the app, and a list of strings nowhere on its own.
-      return passage.container.kind !== "component" && laidOut(passage)
-        ? t("There is no copy of the published page here.")
-        : undefined;
+    case "no_copy":
+      return t("There is no copy of the published page here.");
+    case "no_table":
+      return t("The copy of the published page here leaves out how the table is laid out.");
     case "no_component":
+    case "no_rendering":
     case "no_structure":
     case undefined:
       return undefined;

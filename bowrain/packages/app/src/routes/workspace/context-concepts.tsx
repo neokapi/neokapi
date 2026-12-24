@@ -5,7 +5,7 @@ import type { WorkspaceRouteContext } from "..";
 
 /**
  * ConceptsRoute is the workspace's concepts as a list beside a detail pane. It
- * renders at /concepts and at /concepts/$cid, and the segment is the selected
+ * renders at /terms and at /terms/$cid, and the segment is the selected
  * concept: a link from Activity, the dashboard or a review opens the list with
  * that concept selected, and selecting another rewrites the segment in place.
  */
@@ -17,14 +17,14 @@ export function ConceptsRoute() {
 
   useEffect(() => {
     if (activeWorkspace) {
-      document.title = `Concepts · Context · ${activeWorkspace.name} · Bowrain`;
+      document.title = `Terms · Context · ${activeWorkspace.name} · Bowrain`;
     }
   }, [activeWorkspace]);
 
   const onSelect = useCallback(
     (next: string) =>
       void navigate({
-        to: "/$workspace/context/concepts/$cid",
+        to: "/$workspace/context/terms/$cid",
         params: { workspace: ws, cid: next },
         // The selection is not a page of its own: Back leaves the list rather
         // than stepping through every concept the keyboard passed over.
@@ -40,7 +40,7 @@ export function ConceptsRoute() {
         onSelect={onSelect}
         onOpenChangeSet={(id) =>
           void navigate({
-            to: "/$workspace/context/changes/$id",
+            to: "/$workspace/review/changes/$id",
             params: { workspace: ws, id },
           })
         }

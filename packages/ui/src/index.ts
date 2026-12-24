@@ -267,6 +267,12 @@ export type {
   CheckFindingLike,
 } from "./components/review";
 export {
+  NavCount,
+  PlaceTabs,
+  type PlaceTab,
+  type PlaceTabsProps,
+} from "./components/ui/place-tabs";
+export {
   Popover,
   PopoverTrigger,
   PopoverContent,
@@ -443,6 +449,7 @@ export type { PluralCellPreview } from "./components/editor/pluralCellPreview";
 export {
   tagNameFromData,
   tagColors,
+  chipStyle,
   semanticLabel,
   semanticTooltip,
   semanticCategory,
