@@ -264,6 +264,10 @@ func TestReader_RulesOfOneLanguage(t *testing.T) {
 	pid := seedOverviewParity(t, srv, e, cs, caller)
 	tb, err := srv.wsStores.getTerms(t.Context(), "ws")
 	require.NoError(t, err)
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "account", Terms: []termtypes.Term{
+		{Text: "profil", Locale: "fr", Status: model.TermPreferred},
+		{Text: "compte", Locale: "fr", Status: model.TermForbidden},
+	}}))
 	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "cloud", Terms: []termtypes.Term{
 		{Text: "cloud platform", Locale: "en", Status: model.TermPreferred},
 		{Text: "plateforme cloud", Locale: "fr-CA", Status: model.TermPreferred},
@@ -284,6 +288,8 @@ func TestReader_RulesOfOneLanguage(t *testing.T) {
 	assert.Contains(t, rules(""), "cloud platform")
 	assert.NotContains(t, rules(""), "nuagique")
 	assert.Contains(t, rules("&language=fr_CA"), "plateforme cloud, not nuagique")
+	assert.Contains(t, rules("&language=fr_CA"), "profil, not compte", "a term for the broader language")
+	assert.NotContains(t, rules("&language=fr"), "nuagique", "a term for one region")
 	assert.NotContains(t, rules("&language=fr_CA"), "cloud platform")
 }
 

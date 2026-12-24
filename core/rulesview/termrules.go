@@ -32,18 +32,21 @@ type TermHit struct {
 }
 
 // TermsInForce projects the concepts bound at a point into hits: the terms
-// whose own window covers the instant, in locale (every locale when empty),
-// discouraged ones first, then by wording. It caps the list at limit and
-// returns the total in force as well, so a capped list says what it is a
-// part of.
+// whose own window covers the instant and that apply to text in locale,
+// discouraged ones first, then by wording. Those are the terms a check of the
+// text looks up: in the locale and in the language beneath it
+// (terms.LookupLocales). An empty locale means every language. It caps the
+// list at limit and returns the total in force as well, so a capped list says
+// what it is a part of.
 //
 // The discouraged-first order is the useful one when the list is capped. A
 // rule a writer must not break outranks a word it may reuse.
 func TermsInForce(concepts []termtypes.Concept, locale model.LocaleID, at time.Time, limit int) ([]TermHit, int) {
 	var all []TermHit
+	langs := terms.LookupLocales(locale)
 	for _, c := range concepts {
 		for _, t := range c.Terms {
-			if locale != "" && t.Locale != locale {
+			if locale != "" && !terms.InLocales(t.Locale, langs) {
 				continue
 			}
 			if !at.IsZero() && !t.Validity.Matches(graph.ScopeAt(at)) {
