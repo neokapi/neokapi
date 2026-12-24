@@ -12,18 +12,28 @@ import (
 
 func TestCollabHub_ARoomPerDocumentAndLanguage(t *testing.T) {
 	hub := newCollabHub()
-	one, two, other := &collabClient{}, &collabClient{}, &collabClient{}
-	hub.join("ws1:proj1:file.html:fr", one)
-	hub.join("ws1:proj1:file.html:fr", two)
-	hub.join("ws1:proj1:file.html:de", other)
+	key := collabRoomKey{project: "proj1", stream: "main", item: "a:b", locale: "fr"}
+	one, two := &collabClient{}, &collabClient{}
+	hub.join(key, one)
+	hub.join(key, two)
 	assert.Same(t, one.room, two.room)
-	assert.NotSame(t, one.room, other.room)
+	for _, other := range []collabRoomKey{
+		{project: "proj1", stream: "main", item: "a:b", locale: "de"},
+		{project: "proj1", stream: "feature", item: "a:b", locale: "fr"},
+		{project: "proj1", stream: "main", item: "a", locale: "b:fr"},
+		{project: "proj2", stream: "main", item: "a:b", locale: "fr"},
+	} {
+		client := &collabClient{}
+		hub.join(other, client)
+		assert.NotSame(t, one.room, client.room, "%+v", other)
+		hub.removeClient(client)
+		assert.NotContains(t, hub.rooms, other)
+	}
 
 	hub.removeClient(one)
-	assert.Contains(t, hub.rooms, "ws1:proj1:file.html:fr", "somebody is still there")
+	assert.Contains(t, hub.rooms, key, "somebody is still there")
 	hub.removeClient(two)
-	assert.NotContains(t, hub.rooms, "ws1:proj1:file.html:fr", "an empty room is removed")
-	assert.Contains(t, hub.rooms, "ws1:proj1:file.html:de")
+	assert.Empty(t, hub.rooms, "an empty room is removed")
 }
 
 func TestCollabWebSocket_RequiresLocale(t *testing.T) {

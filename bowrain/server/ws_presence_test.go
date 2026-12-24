@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -148,9 +149,15 @@ type present struct {
 // presentAt opens the presence socket of a document of the feeds project.
 func (e *openEnv) presentAt(t *testing.T, who, item string) *present {
 	t.Helper()
+	return e.presentOn(t, who, "main", item)
+}
+
+// presentOn is presentAt on a stream.
+func (e *openEnv) presentOn(t *testing.T, who, stream, item string) *present {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(e.url, "http")+"/api/v1/"+e.ws+"/"+e.feeds+"/collab/main?item="+item+"&locale=fr",
+	conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(e.url, "http")+"/api/v1/"+e.ws+"/"+e.feeds+"/collab/"+stream+"?item="+item+"&locale=fr",
 		&websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + e.jwts[who]}}})
 	require.NoError(t, err)
 	if resp.Body != nil {
@@ -306,6 +313,28 @@ func TestPresence_TheServerSaysWhoIsHere(t *testing.T) {
 		_ = resp.Body.Close()
 	}
 	b.hearsNothing(t)
+}
+
+// The same document on two streams is two rooms. A selected block is looked up on
+// the stream the person has open.
+func TestPresence_EachStreamIsItsOwnRoom(t *testing.T) {
+	env, _, _ := presentEnv(t)
+	cs := env.srv.ContentStore.(*bstore.PostgresStore)
+	require.NoError(t, cs.CreateStream(t.Context(), &platstore.Stream{ProjectID: env.feeds, Name: "feature", Parent: "main"}))
+	require.NoError(t, cs.StoreBlocksForItem(t.Context(), env.feeds, "feature", "new.json", []*model.Block{model.NewBlock("title", "New")}))
+	blocks, err := cs.ItemBlocks(t.Context(), env.feeds, "feature", "new.json", nil)
+	require.NoError(t, err)
+	require.Len(t, blocks, 1)
+	says := clientSays(7, `{"selectedBlock":"`+blocks[0].Block.ID+`"}`)
+
+	onMain, onFeature := env.presentAt(t, "owner", "new.json"), env.presentOn(t, "member", "feature", "new.json")
+	onMain.says(t, says)
+	onFeature.says(t, says)
+	onMain.hearsNothing(t)
+	onFeature.hearsNothing(t)
+
+	assert.Empty(t, env.presentAt(t, "member", "new.json").hears(t).who["selectedBlock"], "main does not have the block")
+	assert.Equal(t, blocks[0].Block.ID, env.presentOn(t, "owner", "feature", "new.json").hears(t).who["selectedBlock"])
 }
 
 // The others hear at once that somebody has left: when the client says so, when

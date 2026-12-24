@@ -15,10 +15,24 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
+
+// collabRoomKey names a room: one document of one stream, in one language.
+type collabRoomKey struct {
+	project, stream, item, locale string
+}
+
+// LogValue names the room in a log line.
+func (k collabRoomKey) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("project", k.project), slog.String("stream", k.stream),
+		slog.String("item", k.item), slog.String("locale", k.locale))
+}
 
 // collabRoom holds the people who have one document open in one language.
 type collabRoom struct {
+	key collabRoomKey
+
 	mu      sync.RWMutex
 	clients map[*collabClient]struct{}
 }
@@ -42,21 +56,21 @@ type collabClient struct {
 // collabHub manages all active rooms and clients.
 type collabHub struct {
 	mu    sync.RWMutex
-	rooms map[string]*collabRoom
+	rooms map[collabRoomKey]*collabRoom
 }
 
 func newCollabHub() *collabHub {
 	return &collabHub{
-		rooms: make(map[string]*collabRoom),
+		rooms: make(map[collabRoomKey]*collabRoom),
 	}
 }
 
 // join adds a client to the room of key, and tells the client who is there.
-func (h *collabHub) join(key string, client *collabClient) {
+func (h *collabHub) join(key collabRoomKey, client *collabClient) {
 	h.mu.Lock()
 	room, ok := h.rooms[key]
 	if !ok {
-		room = &collabRoom{clients: make(map[*collabClient]struct{})}
+		room = &collabRoom{key: key, clients: make(map[*collabClient]struct{})}
 		h.rooms[key] = room
 	}
 	client.room = room
@@ -86,14 +100,8 @@ func (h *collabHub) removeClient(client *collabClient) {
 	room.mu.Lock()
 	defer room.mu.Unlock()
 	delete(room.clients, client)
-	if len(room.clients) > 0 {
-		return
-	}
-	for k, r := range h.rooms {
-		if r == room {
-			delete(h.rooms, k)
-			break
-		}
+	if len(room.clients) == 0 {
+		delete(h.rooms, room.key)
 	}
 }
 
@@ -153,9 +161,9 @@ func (s *Server) presentPerson(ctx context.Context, userID string) presentPerson
 // selectedBlocks checks the blocks one client selects, one lookup for each
 // change of the selection.
 type selectedBlocks struct {
-	s                     *Server
-	project, stream, item string
-	asked, answered       string
+	s               *Server
+	key             collabRoomKey
+	asked, answered string
 }
 
 // in returns blockID when it is a block of the document, and "" otherwise.
@@ -166,14 +174,14 @@ func (b *selectedBlocks) in(ctx context.Context, blockID string) string {
 	if b.s.ContentStore == nil {
 		return ""
 	}
-	sb, err := b.s.ContentStore.GetBlock(ctx, b.project, b.stream, blockID)
+	sb, err := b.s.ContentStore.GetBlock(ctx, b.key.project, b.key.stream, blockID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		// Not remembered: the client reports the block again.
-		slog.WarnContext(ctx, "collab: the selected block could not be read", "project", b.project, "error", err)
+		slog.WarnContext(ctx, "collab: the selected block could not be read", "project", b.key.project, "error", err)
 		return ""
 	}
 	b.asked, b.answered = blockID, ""
-	if err == nil && sb.ItemName == b.item {
+	if err == nil && sb.ItemName == b.key.item {
 		b.answered = blockID
 	}
 	return b.answered
@@ -185,12 +193,13 @@ func (b *selectedBlocks) in(ctx context.Context, blockID string) string {
 // Route: GET /api/v1/:ws/:id/collab/:ref
 // Query params: item and locale (required)
 func (s *Server) HandleCollabWebSocket(c *echo.Context) error {
-	ws := c.Param("ws")
-	pid := projectParam(c)
-	fname := fileParam(c)
-	locale := c.QueryParam("locale")
-
-	if locale == "" {
+	key := collabRoomKey{
+		project: projectParam(c),
+		stream:  bstore.RunStream(streamParam(c)),
+		item:    fileParam(c),
+		locale:  c.QueryParam("locale"),
+	}
+	if key.locale == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "locale query param required")
 	}
 
@@ -201,8 +210,6 @@ func (s *Server) HandleCollabWebSocket(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
-
-	roomKey := fmt.Sprintf("%s:%s:%s:%s", ws, pid, fname, locale)
 
 	// Upgrade to WebSocket.
 	conn, err := websocket.Accept(upgradeWriter(c), c.Request(), &websocket.AcceptOptions{
@@ -218,21 +225,21 @@ func (s *Server) HandleCollabWebSocket(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	client := &collabClient{conn: conn, id: newPresenceID(), who: s.presentPerson(ctx, userID)}
-	s.collabHub.join(roomKey, client)
+	s.collabHub.join(key, client)
 
-	slog.Info("collab: user joined room", "user_id", userID, "room", roomKey)
+	slog.Info("collab: user joined room", "user_id", userID, "room", key)
 
 	defer func() {
 		s.collabHub.removeClient(client)
-		slog.Info("collab: user left room", "user_id", userID, "room", roomKey)
+		slog.Info("collab: user left room", "user_id", userID, "room", key)
 	}()
 
-	held, release := s.holdRequest(c, pid, principal.Need{Permission: platauth.PermViewContent})
+	held, release := s.holdRequest(c, key.project, principal.Need{Permission: platauth.PermViewContent})
 	defer release()
 	closeWithHeld(held, conn)
 
 	var reader presenceReader
-	blocks := selectedBlocks{s: s, project: pid, stream: streamParam(c), item: fname}
+	blocks := selectedBlocks{s: s, key: key}
 	for {
 		msgType, msg, err := conn.Read(ctx)
 		if err != nil {
