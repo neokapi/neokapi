@@ -1,11 +1,11 @@
-import { Button, useIsMobile } from "@neokapi/ui-primitives";
+import { Button, cn, useIsMobile } from "@neokapi/ui-primitives";
 import { useState, useEffect, useCallback } from "react";
 import { X, Monitor } from "./icons";
 
 interface OpenInDesktopProps {
-  projectId: string;
-  serverURL: string;
-  workspaceSlug: string;
+  /** The address of the page the app opens, on the server that serves it. */
+  page: string;
+  className?: string;
 }
 
 const DISMISSED_KEY = "bowrain-open-in-desktop-dismissed";
@@ -18,11 +18,8 @@ function detectOS(): "Mac" | "Windows" | "Linux" | "unknown" {
   return "unknown";
 }
 
-function buildDeepLink(projectId: string, serverURL: string, workspaceSlug: string): string {
-  return `bowrain://project/${projectId}?server=${encodeURIComponent(serverURL)}&workspace=${encodeURIComponent(workspaceSlug)}`;
-}
-
-export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDesktopProps) {
+/** Offers to open the page in Bowrain Desktop, which opens the same address. */
+export function OpenInDesktop({ page, className }: OpenInDesktopProps) {
   const isMobile = useIsMobile();
   const [dismissed, setDismissed] = useState(() => {
     try {
@@ -34,7 +31,7 @@ export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDes
   const [showFallback, setShowFallback] = useState(false);
 
   const os = detectOS();
-  const deepLink = buildDeepLink(projectId, serverURL, workspaceSlug);
+  const deepLink = `bowrain:${page}`;
 
   const handleOpen = useCallback(() => {
     setShowFallback(false);
@@ -69,10 +66,10 @@ export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDes
     }
   }, []);
 
-  // Reset fallback when project changes.
+  // Reset the fallback when the page changes.
   useEffect(() => {
     setShowFallback(false);
-  }, [projectId]);
+  }, [page]);
 
   if (dismissed || isMobile) return null;
 
@@ -80,7 +77,10 @@ export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDes
 
   return (
     <div
-      className="mb-4 flex items-center justify-between rounded-lg border border-border bg-muted/50 px-4 py-3"
+      className={cn(
+        "mb-4 flex items-center justify-between rounded-lg border border-border bg-muted/50 px-4 py-3",
+        className,
+      )}
       data-testid="open-in-desktop-banner"
     >
       <div className="flex items-center gap-3">
@@ -93,7 +93,7 @@ export function OpenInDesktop({ projectId, serverURL, workspaceSlug }: OpenInDes
           >
             {showFallback
               ? `Bowrain Desktop not found.`
-              : `Edit this project in the desktop app${osLabel}.`}
+              : `Open this page in the desktop app${osLabel}.`}
           </p>
         </div>
       </div>

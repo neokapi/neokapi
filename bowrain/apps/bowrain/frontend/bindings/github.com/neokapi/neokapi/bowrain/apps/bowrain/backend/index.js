@@ -12,6 +12,7 @@ export {
     CollabUser,
     ConnectionInfo,
     ConnectionState,
+    DeepLink,
     ProxyResponse,
     VersionInfo,
     WorkspaceInfo

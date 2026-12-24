@@ -45,16 +45,41 @@ describe("Explore links", () => {
     );
   });
 
-  it("opens a block's document on the web, in the browser", () => {
-    expect(
-      documentLinkOf("https://h/acme/context/explorer?project=p&view=focus&node=block%3Ak"),
-    ).toBe("https://h/acme/context/explorer?project=p&view=focus&node=block%3Ak&web=1&doc=1");
+  it("opens a document on the web, in the browser, at the block it is open at", () => {
+    const at = { server: "https://h", workspace: "acme", project: "p", doc: "docs/a b.md" };
+    expect(documentLinkOf(at)).toBe("https://h/acme/p/p/s/main/at/docs/a%20b.md?web=1");
+    expect(documentLinkOf({ ...at, block: "u-1", edition: "fr" })).toBe(
+      "https://h/acme/p/p/s/main/at/docs/a%20b.md?block=u-1&edition=fr&web=1",
+    );
   });
 
   it("marks the Open on web link so the association file leaves it to the browser", () => {
     expect(webLinkOf("https://h/acme/context/explorer?project=p")).toBe(
       "https://h/acme/context/explorer?project=p&web=1",
     );
+  });
+});
+
+describe("links to a place in a document", () => {
+  const link = "https://app.bowrain.cloud/acme/p/p-1/s/main/at/docs/a%26b.md";
+
+  it("opens the document at the block, in the language the link names", () => {
+    expect(appPathForLink(`${link}?block=u-1&edition=fr`)).toBe(
+      "/explore/acme/p-1/document?item=docs%2Fa%26b.md&unit=u-1&locale=fr&locales=fr",
+    );
+    expect(appPathForLink(link)).toBe("/explore/acme/p-1/document?item=docs%2Fa%26b.md");
+  });
+
+  it("keeps the exact words out of the app's path", () => {
+    expect(appPathForLink(`${link}?block=u-1#words=over%20%2425&occurrence=2`)).toBe(
+      "/explore/acme/p-1/document?item=docs%2Fa%26b.md&unit=u-1",
+    );
+  });
+
+  it("leaves a link to another stream alone", () => {
+    const other = link.replace("/s/main/", "/s/spring/");
+    expect(appPathForLink(other)).toBeUndefined();
+    expect(redirectSystemPath({ path: other, initial: false })).toBe(other);
   });
 });
 

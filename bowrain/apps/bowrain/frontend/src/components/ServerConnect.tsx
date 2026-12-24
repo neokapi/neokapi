@@ -1,5 +1,4 @@
-import { useState, useEffect } from "react";
-import { Events } from "@wailsio/runtime";
+import { useState, useEffect, useRef } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Button } from "@neokapi/ui-primitives/components/ui/button";
 import { Input } from "@neokapi/ui-primitives/components/ui/input";
@@ -32,6 +31,7 @@ import {
   serverOption,
   type ServerOption,
 } from "@neokapi/bowrain-client";
+import { dropDeepLink, useDeepLink, type DeepLink } from "../lib/deepLink";
 import { devBuild, loadServerChoice, saveServerChoice } from "../lib/serverChoice";
 
 interface ServerConnectProps {
@@ -87,6 +87,7 @@ export function ServerConnect({
 }: ServerConnectProps) {
   const [stage, setStage] = useState<Stage>("url");
   const [defaultURL, setDefaultURL] = useState(cloudServerUrl);
+  const [defaultKnown, setDefaultKnown] = useState(false);
   // The server the next sign-in uses: the last one chosen, else the default.
   const [server, setServer] = useState(() => currentServer(loadServerChoice(), cloudServerUrl));
   const [selected, setSelected] = useState<ServerOption>(() => serverOption(server, dev));
@@ -102,6 +103,7 @@ export function ServerConnect({
   useEffect(() => {
     const apply = (url: string) => {
       setDefaultURL(url);
+      setDefaultKnown(true);
       if (loadServerChoice() === null) {
         setServer(url);
         setSelected(serverOption(url, dev));
@@ -119,32 +121,42 @@ export function ServerConnect({
 
   // Opening a Bowrain web link picks the server it belongs to. A link comes
   // from outside the app, so only a server the app already knows switches at
-  // once; any other asks first, and an unsafe one is ignored.
+  // once; any other asks first, and an unsafe one is dropped. Each link is
+  // judged once, so a server the person picks afterwards stays, and the link
+  // waits for its page until they are signed in.
+  const link = useDeepLink();
+  const judged = useRef<DeepLink | null>(null);
   useEffect(() => {
-    const cancel = Events.On("deep-link-project", (event: { data: unknown }) => {
-      const raw = (event.data as { server_url?: string } | undefined)?.server_url ?? "";
-      const { verdict, url } = deepLinkVerdict(raw, {
-        defaultUrl: defaultURL,
-        chosen: server,
-        dev,
-      });
-      if (!url || verdict === "refuse") return;
-      if (verdict === "confirm") {
-        setPendingServer(url);
-        return;
-      }
-      choose(url);
-      setOptionsOpen(true);
+    if (!link || !defaultKnown || judged.current === link) return;
+    judged.current = link;
+    const { verdict, url } = deepLinkVerdict(link.server_url, {
+      defaultUrl: defaultURL,
+      chosen: server,
+      dev,
     });
-    return () => cancel?.();
+    if (!url || verdict === "refuse") {
+      dropDeepLink();
+      return;
+    }
+    if (verdict === "confirm") {
+      setPendingServer(url);
+      return;
+    }
+    choose(url);
+    setOptionsOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultURL, server, dev]);
+  }, [link, defaultKnown, defaultURL, server, dev]);
 
   const acceptPendingServer = () => {
     if (pendingServer) {
       choose(pendingServer);
       setOptionsOpen(true);
     }
+    setPendingServer(null);
+  };
+
+  const declinePendingServer = () => {
+    dropDeepLink();
     setPendingServer(null);
   };
 
@@ -328,7 +340,7 @@ export function ServerConnect({
       <Dialog
         open={pendingServer !== null}
         onOpenChange={(open) => {
-          if (!open) setPendingServer(null);
+          if (!open) declinePendingServer();
         }}
       >
         <DialogContent showCloseButton={false} data-testid="server-confirm">
@@ -347,7 +359,7 @@ export function ServerConnect({
               variant="outline"
               data-testid="server-confirm-cancel"
               autoFocus
-              onClick={() => setPendingServer(null)}
+              onClick={declinePendingServer}
             >
               {t("Cancel")}
             </Button>

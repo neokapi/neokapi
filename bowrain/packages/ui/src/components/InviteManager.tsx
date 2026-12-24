@@ -20,6 +20,7 @@ import type { Invite, Workspace } from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { useAnalytics } from "../context/AnalyticsContext";
 import { AnalyticsEvents } from "../analytics-events";
+import { serverOrigin } from "../serverOrigin";
 import { ErrorNotice } from "../errors";
 import { SettingsSection } from "./SettingsSection";
 import { UserPlus, Trash2, Copy, Clock } from "./icons";
@@ -84,7 +85,7 @@ export function InviteManager({ workspace }: InviteManagerProps) {
   };
 
   const handleCopyLink = (code: string) => {
-    const url = `${window.location.origin}/join/${code}`;
+    const url = `${serverOrigin()}/join/${code}`;
     void navigator.clipboard.writeText(url);
     setCopied(code);
     setTimeout(() => setCopied(null), 2000);

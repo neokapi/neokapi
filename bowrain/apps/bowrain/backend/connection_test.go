@@ -328,24 +328,6 @@ func TestTryAutoConnectNoAuth(t *testing.T) {
 	assert.Equal(t, StateDisconnected, app.GetConnectionState().State)
 }
 
-func TestHandleDeepLinkValid(t *testing.T) {
-	app := newTestApp(t)
-	// Should not panic. Without a.app, event emission is skipped.
-	app.HandleDeepLink("https://example.com/ws/my-ws/projects/proj_123")
-}
-
-func TestHandleDeepLinkInvalid(t *testing.T) {
-	app := newTestApp(t)
-	// Should not panic on invalid URL.
-	app.HandleDeepLink("://invalid")
-}
-
-func TestHandleDeepLinkMissingID(t *testing.T) {
-	app := newTestApp(t)
-	// URL with no project segment should be handled gracefully.
-	app.HandleDeepLink("https://example.com/ws/my-ws")
-}
-
 func TestTryAutoConnectExpiredAuth(t *testing.T) {
 	keychain.Reset()
 	tmpDir := t.TempDir()

@@ -1,33 +1,33 @@
-// Explore links on the device. A page's link is the web explorer's URL on the
-// server the app is signed in to (exploreLink in @neokapi/context-explorer),
-// so a link shared from the phone opens the same page in a browser, and the
-// app's associated domain hands it back to the app. An incoming link is
-// rewritten to the app's own page for the node (+native-intent.tsx); a link
-// that arrives signed out is held until sign-in and then opened.
+// Links into Explore on the device. A page's link is the web page's URL on the
+// server the app is signed in to: the explorer's for a node (exploreLink in
+// @neokapi/context-explorer), and the link to a place for a document
+// (passageLink in @neokapi/kapi-format). So a link shared from the phone opens
+// the same page in a browser, and the app's associated domain hands it back to
+// the app. An incoming link is rewritten to the app's own page
+// (+native-intent.tsx); a link that arrives signed out is held until sign-in
+// and then opened.
 import {
   exploreLink,
   parseExploreLink,
   type ExploreLinkTarget,
 } from "@neokapi/context-explorer/explore/link.ts";
 import { refString } from "@neokapi/context-explorer/explore/model.ts";
+import { parsePassageLink, passageLink, type PassageLink } from "@neokapi/kapi-format";
 
 export { exploreLink };
 
 /**
- * The link Open on web opens. The association file leaves out explorer URLs
- * carrying `web=1`, so iOS opens this one in the browser rather than handing
- * it back to the app.
+ * The link Open on web opens. The association file leaves out URLs carrying
+ * `web=1`, so iOS opens this one in the browser rather than handing it back to
+ * the app.
  */
 export function webLinkOf(link: string): string {
   return `${link}${link.includes("?") ? "&" : "?"}web=1`;
 }
 
-/**
- * The link a block's document opens on the web: the block's page, which
- * opens the document preview at the block (`doc=1`).
- */
-export function documentLinkOf(link: string): string {
-  return `${webLinkOf(link)}&doc=1`;
+/** The link that opens a document on the web, at the block it is open at here. */
+export function documentLinkOf(at: Omit<PassageLink, "stream">): string {
+  return webLinkOf(passageLink({ ...at, stream: "main" }));
 }
 
 /**
@@ -41,10 +41,31 @@ export function appPathOf(target: ExploreLinkTarget): string {
   return `/explore/${ws}/${project}/node?ref=${encodeURIComponent(ref)}`;
 }
 
-/** The app path for an incoming URL, or undefined when it is not an Explore link. */
+/**
+ * The app path that opens a place in a document: the document at its block, in
+ * the language the link names. Exact words are left out, so the page's path
+ * holds no content. The app reads the main stream only, so a link to another
+ * one is not for it.
+ */
+function documentPathOf(at: PassageLink): string | undefined {
+  if (at.stream !== "main") return undefined;
+  const place = new URLSearchParams({ item: at.doc });
+  if (at.block) place.set("unit", at.block);
+  if (at.edition) {
+    place.set("locale", at.edition);
+    place.set("locales", at.edition);
+  }
+  const ws = encodeURIComponent(at.workspace);
+  const project = encodeURIComponent(at.project);
+  return `/explore/${ws}/${project}/document?${place.toString()}`;
+}
+
+/** The app path for an incoming URL, or undefined when the app has no page for it. */
 export function appPathForLink(url: string): string | undefined {
   const target = parseExploreLink(url);
-  return target ? appPathOf(target) : undefined;
+  if (target) return appPathOf(target);
+  const at = parsePassageLink(url);
+  return at && documentPathOf(at);
 }
 
 // A link held while the person signs in. It lapses, so a link tapped and then

@@ -8,6 +8,7 @@ import {
   VoiceMCPGuide,
   WorkspaceModelSettings,
   useApi,
+  serverOrigin,
 } from "@neokapi/ui";
 import { Plug } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -79,7 +80,7 @@ export function AssistantGuideRoute() {
   useSettingsTrail(page);
   return (
     <SettingsPage page={page}>
-      <VoiceMCPGuide serverUrl={window.location.origin} />
+      <VoiceMCPGuide serverUrl={serverOrigin()} />
     </SettingsPage>
   );
 }

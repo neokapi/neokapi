@@ -81,18 +81,6 @@ export function BowrainApp({ api, platform, queryClient, history }: BowrainAppPr
     return router.subscribe("onResolved", fire);
   }, [plat, router]);
 
-  // Deep links (bowrain://…) are normalized by the desktop shell to an in-app
-  // path; navigate the router to it. No-op on the web (webPlatform has no
-  // onDeepLink), so this leaves web behavior untouched.
-  useEffect(() => {
-    if (!plat.onDeepLink) return;
-    return plat.onDeepLink((path) => {
-      // A resolved absolute path; push it through the router's history so it
-      // works identically under browser and hash history.
-      router.history.push(path);
-    });
-  }, [plat, router]);
-
   // SPA navigation analytics (epic 018, workstream B): posthog-js only fires
   // $pageview on full document loads, so router navigations are captured here
   // through the platform seam. Events carry the matched route PATTERN
