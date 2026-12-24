@@ -356,12 +356,16 @@ describe("StreamSelector", () => {
     });
   });
 
-  it("lists the streams in one list, in the order they came", async () => {
+  it.each([
+    { defaultStream: undefined, order: ["maindefault", "dev", "shared-work"] },
+    { defaultStream: "shared-work", order: ["shared-workdefault", "dev", "maincurrent"] },
+  ])("lists the default stream first ($defaultStream), in one list", async (c) => {
     const user = userEvent.setup();
     render(
       <StreamSelector
-        streams={[devStream, sharedStream, mainStream, makeStream({ name: "old", archived: true })]}
+        streams={[devStream, mainStream, makeStream({ name: "old", archived: true }), sharedStream]}
         activeStream={mainStream}
+        defaultStream={c.defaultStream}
         onStreamChange={() => {}}
       />,
     );
@@ -369,7 +373,7 @@ describe("StreamSelector", () => {
     await user.click(screen.getByText("main"));
 
     const items = await screen.findAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual(["dev", "shared-work", "maindefault"]);
+    expect(items.map((item) => item.textContent)).toEqual(c.order);
     for (const label of ["Public", "Shared", "Private"]) {
       expect(screen.queryByText(label)).not.toBeInTheDocument();
     }

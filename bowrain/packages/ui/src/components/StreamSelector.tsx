@@ -34,7 +34,13 @@ export function StreamSelector({
   onDiffStream,
   onDeleteStream,
 }: StreamSelectorProps) {
-  const listed = streams.filter((s) => !s.archived);
+  const defaultName = defaultStream || "main";
+  // The default stream first, then the others in the order the server sends.
+  const open = streams.filter((s) => !s.archived);
+  const listed = [
+    ...open.filter((s) => s.name === defaultName),
+    ...open.filter((s) => s.name !== defaultName),
+  ];
   const isNonMain = activeStream && activeStream.name !== "main";
   const hasAnyAction = onEditStream || onMergeStream || onDiffStream || onDeleteStream;
 
@@ -113,10 +119,10 @@ export function StreamSelector({
             <span translate="no" className="flex-1 truncate text-sm">
               {stream.name}
             </span>
-            {stream.name === (defaultStream || "main") && (
+            {stream.name === defaultName && (
               <span className="text-[10px] text-muted-foreground">default</span>
             )}
-            {stream.name === activeStream?.name && stream.name !== (defaultStream || "main") && (
+            {stream.name === activeStream?.name && stream.name !== defaultName && (
               <span className="text-[10px] text-muted-foreground">current</span>
             )}
           </DropdownMenuItem>
