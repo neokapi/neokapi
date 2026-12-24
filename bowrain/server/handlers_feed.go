@@ -295,6 +295,19 @@ func (s *Server) feedMemberNames(ctx context.Context, workspaceID string) func(s
 	}
 }
 
+// shownActor is the name of who an activity row is by. A person shows under
+// the name their account carries now; the name the row recorded is kept for an
+// account that is no member, and for an agent or a tool. memberName is
+// feedMemberNames' lookup.
+func shownActor(a *bstore.Activity, memberName func(string) string) string {
+	if a.ActorKind == "" || a.ActorKind == bstore.ActorKindPerson {
+		if name := memberName(a.ActorID); name != "" {
+			return name
+		}
+	}
+	return a.ActorName
+}
+
 // feedEntryOf renders one activity row as a feed entry.
 // viewer is the user id of the reader, which marks their own entries.
 func feedEntryOf(a *bstore.Activity, memberName func(string) string, viewer string) FeedEntry {
@@ -309,7 +322,7 @@ func feedEntryOf(a *bstore.Activity, memberName func(string) string, viewer stri
 		Actor: FeedActor{
 			ID:      a.ActorID,
 			Kind:    a.ActorKind,
-			Name:    a.ActorName,
+			Name:    shownActor(a, memberName),
 			Session: a.Session,
 			Host:    a.Data["host"],
 		},
@@ -321,12 +334,7 @@ func feedEntryOf(a *bstore.Activity, memberName func(string) string, viewer stri
 		e.Actor.Kind = bstore.ActorKindPerson
 	}
 	isViewer := viewer != "" && a.ActorID == viewer
-	// A person shows under the name their account carries now; the name the
-	// row recorded is kept for an account that no longer exists.
 	if e.Actor.Kind == bstore.ActorKindPerson {
-		if name := memberName(a.ActorID); name != "" {
-			e.Actor.Name = name
-		}
 		e.Actor.Viewer = isViewer
 	}
 	// An agent or a tool that ran under a member's login names the member.

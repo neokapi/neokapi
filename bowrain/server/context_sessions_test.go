@@ -178,7 +178,7 @@ func TestContextSessions_SummaryAndSince(t *testing.T) {
 	require.NoError(t, err)
 	bea := startSession(t, e, pid)
 	require.NotNil(t, bea.Since)
-	assert.Equal(t, "member-a", bea.Since.By)
+	assert.Empty(t, bea.Since.By, "no account is known here, and the id is not a name")
 	require.NotEmpty(t, bea.Cards)
 	require.Equal(t, http.StatusOK, decideSessionCard(t, e, pid, bea.Cards[0], "keep"))
 

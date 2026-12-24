@@ -984,7 +984,7 @@ export {
   useResolveConceptComment,
   useDeleteConceptComment,
 } from "./hooks/useConceptsApi";
-export { useWorkspaceMembers, useUserDisplayNames } from "./hooks/useMembersApi";
+export { useWorkspaceMembers, useUserDisplayNames, auditActorName } from "./hooks/useMembersApi";
 export {
   useMarkets,
   useCreateMarket,

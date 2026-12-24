@@ -92,7 +92,7 @@ func (s *Server) writeRecipeOwned(ctx context.Context, proj *platstore.Project, 
 		cache:   s.contextLogs.project(proj.ID),
 		project: proj.ID,
 		member:  member,
-		nameOf:  s.displayName,
+		nameOf:  s.ledgerName,
 	}
 	var judged contextop.Judged
 	log.onJudged = func(j contextop.Judged) { judged = j }

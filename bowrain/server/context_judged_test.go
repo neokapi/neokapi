@@ -37,7 +37,7 @@ func TestContextLog_WritesThroughAdmission(t *testing.T) {
 	cs := withPostgresTerms(t, srv)
 	boundProject(t, cs, "p-judged", judgedKey)
 	logOf := func(objects platstore.ContextObjectStore, member LedgerMember) *contextLog {
-		return &contextLog{objects: objects, cache: srv.contextLogs.project("p-judged"), project: "p-judged", member: member, nameOf: srv.displayName}
+		return &contextLog{objects: objects, cache: srv.contextLogs.project("p-judged"), project: "p-judged", member: member, nameOf: srv.ledgerName}
 	}
 	segments := func() int {
 		t.Helper()

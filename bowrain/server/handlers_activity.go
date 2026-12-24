@@ -60,6 +60,10 @@ func (s *Server) HandleListActivities(c *echo.Context) error {
 	if result.Activities == nil {
 		result.Activities = []bstore.Activity{}
 	}
+	names := s.feedMemberNames(ctx, wsID)
+	for i := range result.Activities {
+		result.Activities[i].ActorName = shownActor(&result.Activities[i], names)
+	}
 
 	resp := ActivityListResponse{
 		Activities: result.Activities,
