@@ -405,6 +405,9 @@ describe("the page of a document", () => {
         "Reject",
         "Approve",
       ]);
+      // No decision is recorded on the wording for one tone or channel.
+      const formal = path({ block: "p2", edition: "nb;tone=formal" });
+      expect(await offered(formal, ["translate", "review"])).toEqual(["Edit"]);
       expect(await offered(path({ block: "p2" }), ["edit_source"])).toEqual(["Edit"]);
       expect(await offered(path({ block: "p2" }), ["review"])).toEqual(["Suggest a change"]);
       expect(await offered(path({ block: "p2" }), ["translate"])).toEqual([]);

@@ -28,9 +28,9 @@ export interface TableViewProps {
   onCancelEditing: () => void;
   onSave: (index: number, result: TargetSaveResult) => void | Promise<void>;
   /** Ref receiving the open target editor's imperative handle (term insert at cursor). */
+  targetEditorRef?: React.Ref<TargetEditorHandle>;
   /** Called with the translation in the open editor each time it changes. */
   onWritten?: (result: TargetSaveResult) => void;
-  targetEditorRef?: React.Ref<TargetEditorHandle>;
 }
 
 /**

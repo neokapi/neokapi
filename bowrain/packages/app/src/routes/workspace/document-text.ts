@@ -4,6 +4,7 @@
 import { useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { contentChangeSet, useApi, useCallerPermissions, type ProposedChanges } from "@neokapi/ui";
+import { parseEditionKey } from "@neokapi/kapi-format";
 import { canSuggest, type DocumentTextPort } from "@neokapi/project-screens";
 import { invalidateProjectQueries } from "../../queries";
 import { proposalOf } from "./document-fixes";
@@ -23,11 +24,17 @@ export function useDocumentTextPort(scope: ScreensScope, languages?: number): Do
       rights: (at) => {
         if (!held) return {};
         if (at.ref.edition) {
+          const { tone, channel } = parseEditionKey(at.ref.edition);
           return {
             ...(can("translate", at.locale) && { edit: "write" }),
-            // Taking back an approval is a reviewer's decision.
-            reject: can(at.text.waiting ? "translate" : "review", at.locale),
-            approve: can("review", at.locale),
+            // The stream records decisions on the translation into a language,
+            // and none on its wording for one tone or channel.
+            ...(!tone &&
+              !channel && {
+                // Taking back an approval is a reviewer's decision.
+                reject: can(at.text.waiting ? "translate" : "review", at.locale),
+                approve: can("review", at.locale),
+              }),
           };
         }
         // Nobody could approve a suggestion for a text that is edited elsewhere.
