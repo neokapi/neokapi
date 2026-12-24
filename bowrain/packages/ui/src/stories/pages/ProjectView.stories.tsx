@@ -45,13 +45,13 @@ export const PublicProject: Story = {
   },
 };
 
-export const WithServerMode: Story = {
+export const WithDesktopBanner: Story = {
   args: {
     project: sampleProject,
     onOpenFile: fn(),
     onUploadFiles: fn(),
     onRemoveFile: fn(),
-    serverMode: { serverURL: "https://bowrain.example.com", workspaceSlug: "demo" },
+    page: "https://bowrain.example.com/demo/content?project=proj-1",
     onCreateCollection: fn(),
     onEditCollection: fn(),
     onDeleteCollection: fn(),

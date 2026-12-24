@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
+
+	"github.com/labstack/echo/v5"
 
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
@@ -21,9 +24,32 @@ import (
 // was exchanged for or the request carried.
 type caller struct {
 	userID, tokenID string
+	// sessionID is the sign-in a person's session JWT belongs to, and until
+	// the time the JWT expires. An open connection is held to them
+	// (mayKeepOpen).
+	sessionID string
+	until     time.Time
+	// claim is the hash of the claim token a request on an unclaimed project
+	// carried. Such a caller names no member.
+	claim string
 	// path names the surface and the call in an audit line.
 	path string
 }
+
+// callerOf is who signed in to a request, as the middleware read it.
+func callerOf(c *echo.Context) caller {
+	who := caller{path: c.Path()}
+	who.userID, _ = c.Get("user_id").(string)
+	who.tokenID, _ = c.Get("api_token_id").(string)
+	who.sessionID, _ = c.Get(sessionIDKey).(string)
+	who.until, _ = c.Get(sessionUntilKey).(time.Time)
+	who.claim, _ = c.Get(claimTokenKey).(string)
+	return who
+}
+
+// claimTokenKey is the echo context key of the hash of the claim token that
+// authenticated the request.
+const claimTokenKey = "claim_token"
 
 // callerPrincipal is resolveCaller, recording custody the workspace's plan
 // suspends as the middleware records it.

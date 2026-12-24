@@ -51,7 +51,11 @@ func grpcCaller(ctx context.Context, method string) (caller, error) {
 	if !ok || claims.Subject == "" {
 		return caller{}, status.Error(codes.Unauthenticated, "authentication required")
 	}
-	return caller{userID: claims.Subject, tokenID: claims.TokenID, path: "grpc/" + method}, nil
+	who := caller{userID: claims.Subject, tokenID: claims.TokenID, sessionID: claims.SessionID, path: "grpc/" + method}
+	if claims.ExpiresAt != nil {
+		who.until = claims.ExpiresAt.Time
+	}
+	return who, nil
 }
 
 // authorize judges the caller of method on projectID in workspaceID, or on

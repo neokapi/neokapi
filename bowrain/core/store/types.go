@@ -650,6 +650,21 @@ type BlockHashRow struct {
 	ContextHash    string
 	SourceRevision string
 	Translatable   bool
+	// Pushed is the version the block's file held in the last push that read
+	// it, nil when no push recorded one. It differs from the fields above
+	// once somebody changed the block's source on the server.
+	Pushed *BlockVersion
+	// Gone says the block's file no longer holds it. The stream keeps the
+	// block because its source was changed on the server.
+	Gone bool
+}
+
+// Stored is the version the row's own columns name.
+func (r BlockHashRow) Stored() BlockVersion {
+	return BlockVersion{
+		ContentHash: r.ContentHash, ContextHash: r.ContextHash,
+		SourceRevision: r.SourceRevision, Translatable: r.Translatable,
+	}
 }
 
 // Key is the block's durable key: its source id, or its row id for a block
@@ -1197,9 +1212,8 @@ const HistorySelfReview = "self_review"
 // fetch wrote with no acting member names nobody, so anyone with review
 // permission may approve it.
 //
-// Assert for it rather than for a concrete store type: a concrete-type
-// assertion dies the moment the store is wrapped in the event-emitting
-// decorator.
+// Assert for it, because the event-emitting decorator hides the store's
+// concrete type.
 type TargetAuthorStore interface {
 	// LastTargetAuthors returns the member who answers for the current
 	// wording of each (block, locale) target in the cross product of blockIDs

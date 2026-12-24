@@ -12,6 +12,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/principal"
 )
 
 // collabRoom represents a single collaborative editing room.
@@ -161,6 +162,10 @@ func (s *Server) HandleCollabWebSocket(c *echo.Context) error {
 		slog.Info("collab: user left room", "user_id", userID, "room", roomKey)
 	}()
 
+	held, release := s.holdRequest(c, pid, principal.Need{Permission: platauth.PermViewContent})
+	defer release()
+	closeWithHeld(held, conn)
+
 	// Read loop: relay incoming messages to all other clients in the room.
 	ctx := c.Request().Context()
 	for {
@@ -168,6 +173,9 @@ func (s *Server) HandleCollabWebSocket(c *echo.Context) error {
 		if err != nil {
 			// Normal close or context canceled.
 			return nil
+		}
+		if held.Err() != nil {
+			continue // the socket is closing: nothing more is relayed
 		}
 		if msgType == websocket.MessageBinary {
 			room.broadcast(client, msg)

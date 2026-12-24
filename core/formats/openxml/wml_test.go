@@ -272,19 +272,19 @@ func TestIsEmptyRuns(t *testing.T) {
 // classification must stay byte-identical to the slice-based version.
 func TestSentinelClassifiers(t *testing.T) {
 	const (
-		tab          = "\uE100"
-		image        = "\uE101"
-		opaqueIDA    = "\uE102:abc"
-		paraOpaque   = "\uE105"
-		bookmarkOpen = "\uE106"
-		bookmarkEnd  = "\uE107"
-		field        = "\uE108"
-		fieldPayload = "\uE108:fldChar"
-		commentOpen  = "\uE10B"
-		commentEnd   = "\uE10C"
-		topRange     = "\uE10F"
+		tab          = "\u0010"
+		image        = "\u0011"
+		opaqueIDA    = "\u0012:abc"
+		paraOpaque   = "\u0015"
+		bookmarkOpen = "\u0016"
+		bookmarkEnd  = "\u0017"
+		field        = "\u0018"
+		fieldPayload = "\u0018:fldChar"
+		commentOpen  = "\u001B"
+		commentEnd   = "\u001C"
+		topRange     = "\u001F"
 		// Multi-char sentinel without the required ':' separator.
-		badMulti = "\uE102x"
+		badMulti = "\u0012x"
 		// Just below / above the reserved sentinel range.
 		belowRange = "\uE0FF"
 		aboveRange = "\uE110"

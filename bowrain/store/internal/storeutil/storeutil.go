@@ -54,6 +54,8 @@ func BlockScopedTables() []string {
 		"block_history",
 		"proposed_source_changes",
 		"pre_reviews",
+		"pushed_blocks",
+		"block_conflicts",
 	}
 }
 
@@ -83,6 +85,8 @@ func StreamScopedTables() []string {
 		"unit_decisions",
 		"proposed_source_changes",
 		"pre_reviews",
+		"pushed_blocks",
+		"block_conflicts",
 	}
 }
 
@@ -96,6 +100,8 @@ func ProjectScopedTablesWithoutCascade() []string {
 		"block_asset_refs",
 		"unit_decisions",
 		"proposed_source_changes",
+		"pushed_blocks",
+		"block_conflicts",
 	}
 }
 

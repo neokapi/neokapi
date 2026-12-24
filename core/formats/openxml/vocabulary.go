@@ -93,7 +93,7 @@ const (
 	// path, BlockParser.java:240-260). The captured XML is stored
 	// in Ph.Data; the writer dumps it raw with no `<w:r>` wrapper
 	// because `<m:oMath>` and `<mc:AlternateContent>` are direct
-	// paragraph-level children. Carrier sentinel: U+E105.
+	// paragraph-level children. Carrier sentinel: U+0015.
 	// Canonical fixture: OpenXML_text_reference_v1_2.docx (an
 	// `<m:oMath>` integral equation immediately follows a paragraph's
 	// "Here is a math equation:  " text body inside the same `<w:p>`).

@@ -1526,7 +1526,7 @@ func (s *xmlParseState) handleStartElement(t xml.StartElement, tokOffset int) {
 				parent.runs = append(parent.runs, model.Run{Ph: &model.PlaceholderRun{
 					ID:   strconv.Itoa(s.spanCounter),
 					Type: "fmt:" + t.Name.Local,
-					Data: subtree,
+					Data: codeData(subtree),
 				}})
 			}
 			// Pop the wsStack push from above (no end-element will
@@ -1590,7 +1590,7 @@ func (s *xmlParseState) handleStartElement(t xml.StartElement, tokOffset int) {
 				parent.runs = append(parent.runs, model.Run{Ph: &model.PlaceholderRun{
 					ID:   strconv.Itoa(s.spanCounter),
 					Type: "fmt:" + t.Name.Local,
-					Data: subtree,
+					Data: codeData(subtree),
 				}})
 				if len(s.wsStack) > 0 {
 					s.wsStack = s.wsStack[:len(s.wsStack)-1]
@@ -1849,7 +1849,7 @@ func (s *xmlParseState) handleProcInst(t xml.ProcInst) {
 		textFrame.runs = append(textFrame.runs, model.Run{Ph: &model.PlaceholderRun{
 			ID:   strconv.Itoa(s.spanCounter),
 			Type: "xml:pi",
-			Data: piData,
+			Data: codeData(piData),
 		}})
 	} else {
 		s.dataCounter++
@@ -1869,7 +1869,7 @@ func (s *xmlParseState) handleComment(t xml.Comment) {
 		textFrame.runs = append(textFrame.runs, model.Run{Ph: &model.PlaceholderRun{
 			ID:   strconv.Itoa(s.spanCounter),
 			Type: "xml:comment",
-			Data: "<!--" + string(t) + "-->",
+			Data: codeData("<!--" + string(t) + "-->"),
 		}})
 	} else {
 		s.dataCounter++
@@ -2167,13 +2167,21 @@ func findAttrValueByteRange(content []byte, tagStart, tagEnd int, attrName, attr
 }
 
 // inlineAttrRefMarker wraps a block ID with C0 control characters
-// (`\x01` and `\x02`) that are forbidden in well-formed XML 1.0
-// character data, making the marker impossible to confuse with real
-// content. The xml writer scans for this marker inside captured inline-
-// element start-tag bytes (Ph.Data / PcOpen.Data) and substitutes the
-// translated attribute value from the referenced block.
+// (`\x01` and `\x02`) that XML 1.0 forbids. The decoder refuses them in
+// character data and attribute values, and lets them pass in a comment
+// or a processing instruction, where codeData sets them apart. The xml
+// writer scans for this marker inside inline code data (Ph.Data /
+// PcOpen.Data) and substitutes the translated attribute value from the
+// referenced block.
 func inlineAttrRefMarker(blockID string) string {
 	return "\x01REF:" + blockID + "\x02"
+}
+
+// codeData returns the markup of an inline code for its Data. A `\x01` the
+// document itself holds becomes a marker with nothing in it, and the
+// writer writes the character back.
+func codeData(raw string) string {
+	return strings.ReplaceAll(raw, "\x01", "\x01\x02")
 }
 
 // injectInlineAttrRefs rewrites a captured start-tag byte slice so each

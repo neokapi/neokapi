@@ -155,11 +155,6 @@ func TestRoundtripWithTranslation(t *testing.T) {
 func TestRoundTrip_Docx(t *testing.T) {
 	dir := testdataDir(t)
 	roundTripTestFiles(t, dir, "*.docx",
-		// OkapiMarkers.docx contains Okapi's own PUA marker characters (U+E101 etc.)
-		// which collide with our internal sentinel mechanism. The first read produces
-		// a block with PUA-only content; the roundtrip loses it. Not a real-world issue
-		// since actual documents never contain these characters.
-		"OkapiMarkers.docx",
 		// #598: text + <w:fldChar> in the same source <w:r> — the text run is emitted
 		// as a separate <w:r> on write-back, so the re-read duplicates a fragment
 		// ("a humanoid" → "a , a humanoid").

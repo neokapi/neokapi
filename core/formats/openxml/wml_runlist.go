@@ -173,16 +173,17 @@ func isSentinel(s string) bool {
 	if size == 0 {
 		return false
 	}
-	// Sentinel range covers all reserved Private Use Area code points
-	// used by the WML reader: \uE100 (tab) through \uE10F (revision-
-	// insertion close). Extending the range past \uE10D requires the
-	// matching dispatch in buildBlock \u2014 see the \uE10E / \uE10F
+	// Sentinel range covers the code points used by the WML reader,
+	// control characters XML 1.0 has no way to hold (\u00A72.2), so no
+	// text of a file is a sentinel: \u0010 (tab) through \u001F (revision-
+	// insertion close). Extending the range past \u001D requires the
+	// matching dispatch in buildBlock \u2014 see the \u001E / \u001F
 	// (revision-insertion paired-code OPEN/CLOSE) cases there.
-	if r0 < '\uE100' || r0 > '\uE10F' {
+	if r0 < '\u0010' || r0 > '\u001F' {
 		return false
 	}
-	// Single-char sentinels (tab \uE100, image \uE101, paragraph
-	// opaque \uE105). Note: \uE105 wraps math (m:oMathPara/m:oMath)
+	// Single-char sentinels (tab \u0010, image \u0011, paragraph
+	// opaque \u0015). Note: \u0015 wraps math (m:oMathPara/m:oMath)
 	// or paragraph-level mc:AlternateContent \u2014 content that is a
 	// direct <w:p> child rather than a <w:r> child, so the writer
 	// must not wrap it in <w:r> when re-emitting.
@@ -191,10 +192,10 @@ func isSentinel(s string) bool {
 		return true
 	}
 	// Multi-char sentinels must have ':' separator
-	// (\uE102:id, \uE103:data, \uE104:data, \uE106:id, \uE107:id,
-	// \uE108:fldChar / \uE108:fldSimple, \uE109:data, \uE10A:data,
-	// \uE10B:id, \uE10C:id, \uE10D:rawXML, \uE10E:wrapper:rawStart,
-	// \uE10F:wrapper:rawEnd)
+	// (\u0012:id, \u0013:data, \u0014:data, \u0016:id, \u0017:id,
+	// \u0018:fldChar / \u0018:fldSimple, \u0019:data, \u001A:data,
+	// \u001B:id, \u001C:id, \u001D:rawXML, \u001E:wrapper:rawStart,
+	// \u001F:wrapper:rawEnd)
 	r1, _ := utf8.DecodeRuneInString(rest)
 	return r1 == ':'
 }
@@ -226,8 +227,8 @@ func dropTextRuns(runs []textRun) []textRun {
 }
 
 // isCommentRangeSentinel reports whether a textRun's text marker
-// indicates a captured `<w:commentRangeStart>` (\uE10B) or
-// `<w:commentRangeEnd>` (\uE10C). Like bookmarks, comment-range
+// indicates a captured `<w:commentRangeStart>` (\u001B) or
+// `<w:commentRangeEnd>` (\u001C). Like bookmarks, comment-range
 // markers are direct children of `<w:p>` per ECMA-376 Part 1
 // \u00A717.13.4.3 / \u00A717.13.4.4 (CT_MarkupRangeStart /
 // CT_MarkupRange), so the writer must NOT wrap the captured XML
@@ -240,12 +241,12 @@ func isCommentRangeSentinel(text string) bool {
 	if size == 0 {
 		return false
 	}
-	return r0 == '\uE10B' || r0 == '\uE10C'
+	return r0 == '\u001B' || r0 == '\u001C'
 }
 
 // isBookmarkSentinel reports whether a textRun's text marker
-// indicates a captured `<w:bookmarkStart>` (\uE106) or
-// `<w:bookmarkEnd>` (\uE107). Bookmarks are direct children of
+// indicates a captured `<w:bookmarkStart>` (\u0016) or
+// `<w:bookmarkEnd>` (\u0017). Bookmarks are direct children of
 // `<w:p>` per ECMA-376 \u00A717.13.6, NOT children of `<w:r>`, so the
 // writer must NOT wrap the captured XML in `<w:r>...</w:r>`.
 func isBookmarkSentinel(text string) bool {
@@ -256,12 +257,12 @@ func isBookmarkSentinel(text string) bool {
 	if size == 0 {
 		return false
 	}
-	return r0 == '' || r0 == ''
+	return r0 == '\u0016' || r0 == '\u0017'
 }
 
 // isDrawingSentinel reports whether a textRun's text marker
 // indicates an opaque drawing/pict/object/AlternateContent payload
-// (run-level "" or paragraph-level ""). Used by
+// (run-level "\u0011" or paragraph-level "\u0015"). Used by
 // parseParagraph to scope drawing-XML pre-extraction to the runs
 // that actually carry captured payloads.
 func isDrawingSentinel(text string) bool {
@@ -272,7 +273,7 @@ func isDrawingSentinel(text string) bool {
 	if size == 0 {
 		return false
 	}
-	return r0 == '' || r0 == ''
+	return r0 == '\u0011' || r0 == '\u0015'
 }
 
 // isEmptyRuns returns true if all runs have no visible text content.
@@ -341,37 +342,37 @@ func allHidden(runs []textRun, inheritedVanish bool) bool {
 // run.data) or a <w:t> text element. Empty drawings (no captured data)
 // fall back to a self-closing <w:drawing/>.
 func runToXML(r textRun) string {
-	// Paragraph-level opaque sentinel (\uE105): emit captured raw
+	// Paragraph-level opaque sentinel (\u0015): emit captured raw
 	// XML directly with no <w:r> wrapper. Used for math (m:oMathPara,
 	// m:oMath) and paragraph-level mc:AlternateContent that appear
 	// as direct children of <w:p>.
-	if strings.HasPrefix(r.text, "\uE105") {
+	if strings.HasPrefix(r.text, "\u0015") {
 		if r.data != "" {
 			return r.data
 		}
 		return ""
 	}
-	// Bookmark sentinels (\uE106 / \uE107) \u2014 emit the captured raw
+	// Bookmark sentinels (\u0016 / \u0017) \u2014 emit the captured raw
 	// XML verbatim with no <w:r> wrapper. ECMA-376 Part 1
 	// \u00A717.13.6.1 / \u00A717.13.6.2 specify <w:bookmarkStart> /
 	// <w:bookmarkEnd> as direct children of <w:p>, not <w:r>.
 	if isBookmarkSentinel(r.text) {
 		return r.data
 	}
-	// Comment-range sentinels ( / ) — same shape as
+	// Comment-range sentinels (\u001B / \u001C) — same shape as
 	// bookmarks (paragraph-level direct child, no <w:r> wrapper).
 	// Per ECMA-376 Part 1 §17.13.4.3 / §17.13.4.4.
 	if isCommentRangeSentinel(r.text) {
 		return r.data
 	}
-	// Field-markup sentinel (\uE108) \u2014 captured payload already
+	// Field-markup sentinel (\u0018) \u2014 captured payload already
 	// carries the full <w:r>...</w:r> (for fldChar / instrText) or
 	// <w:fldSimple>...</w:fldSimple> wrapper, so emit verbatim with
 	// no additional wrapping. Mirrors the bookmark path above.
 	if isFieldSentinel(r.text) {
 		return r.data
 	}
-	// Generic paired-code wrapper sentinels (\uE10E open / \uE10F close)
+	// Generic paired-code wrapper sentinels (\u001E open / \u001F close)
 	// — used for strict-OOXML <w:ins>/<w:moveTo> revision wrappers
 	// (TypeRevisionIns, ECMA-376-1 §17.13.5.16) and inline <w:sdt>
 	// envelopes (TypeSDT, ECMA-376-1 §17.5.2). The captured payload
@@ -381,10 +382,20 @@ func runToXML(r textRun) string {
 	// envelope itself, not a run. Used by writeRunToSkel for empty-
 	// runs paragraphs (e.g. the 1085.docx
 	// <w:p><w:sdt>...</w:sdt></w:p>).
-	if strings.HasPrefix(r.text, "\uE10E:") || strings.HasPrefix(r.text, "\uE10F:") {
-		rest := r.text[len("\uE10E:"):] // drop sentinel + ':' (both are 1+1 chars)
+	if strings.HasPrefix(r.text, "\u001E:") || strings.HasPrefix(r.text, "\u001F:") {
+		rest := r.text[len("\u001E:"):] // drop sentinel + ':' (both are 1+1 chars)
 		_, data, _ := strings.Cut(rest, ":")
 		return data
+	}
+	// Link sentinels (\u0013 open / \u0014 close) and smart tag
+	// sentinels (\u0019 open / \u001A close): a tag around runs, with
+	// no <w:r> wrapper of its own.
+	switch {
+	case strings.HasPrefix(r.text, "\u0013:"), strings.HasPrefix(r.text, "\u0019:"), strings.HasPrefix(r.text, "\u001A:"):
+		_, data, _ := strings.Cut(r.text, ":")
+		return data
+	case strings.HasPrefix(r.text, "\u0014:"):
+		return "</w:hyperlink>"
 	}
 	var buf strings.Builder
 	buf.WriteString("<w:r>")
@@ -402,15 +413,18 @@ func runToXML(r textRun) string {
 	// RunProperties on every emitted run.
 	buf.WriteString(serializeFullRPrXML(r.props))
 	switch {
-	case strings.HasPrefix(r.text, ""):
+	case strings.HasPrefix(r.text, "\u0011"):
 		// drawing/pict/object/AlternateContent — emit captured raw XML
 		if r.data != "" {
 			buf.WriteString(r.data)
 		} else {
 			buf.WriteString("<w:drawing/>")
 		}
-	case r.text == "":
+	case r.text == "\u0010":
 		buf.WriteString("<w:tab/>")
+	case strings.HasPrefix(r.text, "\u001D:"):
+		// A symbol, a carriage return or another run child kept as markup.
+		buf.WriteString(strings.TrimPrefix(r.text, "\u001D:"))
 	case r.lineBreak:
 		// Prefer the captured br element (r.data) so any
 		// w:type="page" / w:type="column" / w:clear attribute
@@ -422,8 +436,8 @@ func runToXML(r textRun) string {
 		} else {
 			buf.WriteString("<w:br/>")
 		}
-	case strings.HasPrefix(r.text, ":"):
-		rest := strings.TrimPrefix(r.text, ":")
+	case strings.HasPrefix(r.text, "\u0012:"):
+		rest := strings.TrimPrefix(r.text, "\u0012:")
 		markerElem := "footnoteReference"
 		if after, ok := strings.CutPrefix(rest, "f:"); ok {
 			rest = after
@@ -441,22 +455,16 @@ func runToXML(r textRun) string {
 	return buf.String()
 }
 
-// writeRunToSkel emits a textRun directly into the skeleton stream.
-// Mostly delegates to runToXML, but for opaque drawing/pict/object/
-// AlternateContent payloads (sentinel "" or paragraph-level
-// ""), it scans the captured XML for translatable name=
-// attributes on <wp:docPr> / <pic:cNvPr> / <wps:cNvPr> elements and
-// emits a separate "property" Block per match — interleaving the raw
-// XML between attribute-value substitution points and skeleton refs
-// to those blocks. This mirrors Okapi's
-// RunParser.processTranslatableAttributes (line ~838 of
-// okapi/filters/openxml/src/main/java/net/sf/okapi/filters/openxml/
-// RunParser.java) which extracts wp:docPr/@name when
-// ConditionalParameters.getTranslateWordGraphicName() is true (the
-// default). Without this extraction, drawings round-trip with the
-// source-language object name still present (e.g. "Bild 1") while
-// Okapi would have translated it ("ßĩĺď 1" under pseudo-translation),
-// producing structural-but-semantic divergence.
+// writeRunToSkel emits a textRun directly into the skeleton stream. It
+// mostly delegates to runToXML. An opaque drawing, pict, object or
+// AlternateContent payload (sentinel "\u0011", or "\u0015" at paragraph
+// level) can hold translatable name= attributes on its <wp:docPr>,
+// <pic:cNvPr> and <wps:cNvPr> elements. Each becomes a "property" Block of
+// its own, and the skeleton gets the raw XML with a ref where the value was.
+//
+// Okapi does the same (RunParser.processTranslatableAttributes, when
+// ConditionalParameters.getTranslateWordGraphicName() is true, the default),
+// so an object name such as "Bild 1" is translated in both.
 func (p *wmlParser) writeRunToSkel(r textRun, partPath string, emitBlock func(*model.Block)) {
 	// A paragraph-direct OMML equation (captured as a paragraph-opaque sentinel
 	// run, sentinelParaOpaque + the raw <m:oMath…> payload): when
@@ -472,15 +480,15 @@ func (p *wmlParser) writeRunToSkel(r textRun, partPath string, emitBlock func(*m
 	}
 	// For opaque sentinel runs with captured data, do attribute
 	// extraction. Otherwise, fall back to the simple runToXML path.
-	isOpaque := strings.HasPrefix(r.text, "") || strings.HasPrefix(r.text, "")
+	isOpaque := strings.HasPrefix(r.text, "\u0011") || strings.HasPrefix(r.text, "\u0015")
 	if !isOpaque || r.data == "" {
 		p.skelText(runToXML(r))
 		return
 	}
 
 	// Wrap opaque payload in <w:r>...</w:r> for run-level sentinels;
-	// paragraph-level sentinels () carry no <w:r> wrapper.
-	wrap := strings.HasPrefix(r.text, "")
+	// paragraph-level sentinels (\u0015) carry no <w:r> wrapper.
+	wrap := strings.HasPrefix(r.text, "\u0011")
 	if wrap {
 		// Emit the run open tag (with rPr if needed) via runToXML on
 		// a stripped variant — simpler to construct a synthetic
@@ -559,17 +567,17 @@ func isEmptyTextPlaceholder(r textRun) bool {
 }
 
 // isRunLevelOpaque reports whether r is a run-level opaque sentinel
-// (`` carrier) with a captured XML payload — i.e. a drawing,
+// (`\u0011` carrier) with a captured XML payload — i.e. a drawing,
 // pict, object, mc:AlternateContent, or ruby element extracted by
 // parseRun. Used by the same-source-`<w:r>` grouping path in
 // parseParagraph to splice multiple opaque body children of one source
 // `<w:r>` back under a single envelope (992.docx canonical case:
 // `<w:r><mc:AlternateContent/><w:drawing/></w:r>`). Paragraph-level
-// opaque sentinels (`` for math / paragraph-level
+// opaque sentinels (`\u0015` for math / paragraph-level
 // mc:AlternateContent) are excluded — those are direct `<w:p>`
 // children and never share a `<w:r>` envelope.
 func isRunLevelOpaque(r textRun) bool {
-	if !strings.HasPrefix(r.text, "") {
+	if !strings.HasPrefix(r.text, "\u0011") {
 		return false
 	}
 	return r.data != ""
@@ -581,9 +589,9 @@ func isRunLevelOpaque(r textRun) bool {
 // raw XML and can be fused with adjacent same-rPr drawing runs into
 // one `<w:r>` envelope on emit.
 //
-// Opaque-drawing sentinels carry text "" ( — the run-level
+// Opaque-drawing sentinels carry text "" (\u0011 — the run-level
 // drawing carrier set by parseRunWithFieldState's drawing branch).
-// Paragraph-level drawings ("" / ) and other sentinels
+// Paragraph-level drawings ("" / \u0015) and other sentinels
 // don't fuse — only run-level drawings share the same `<w:r>`
 // container semantics under ECMA-376-1 §17.3.2.1 (CT_R).
 //
@@ -591,7 +599,7 @@ func isRunLevelOpaque(r textRun) bool {
 // neverendingloop.docx-style adjacent `<w:r><w:pict>...</w:pict></w:r>`
 // envelopes — see commit message at the call site.
 func isFusableDrawingRun(r textRun) bool {
-	if !strings.HasPrefix(r.text, "") {
+	if !strings.HasPrefix(r.text, "\u0011") {
 		return false
 	}
 	if r.data == "" {

@@ -38,14 +38,13 @@ func TestNotificationDispatcher_RedeliveryTellsNobodyTwice(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()
 
-	notifStore := newTestNotifStore(t)
-	sender := &mockSender{}
+	notifStore, told := newTestNotifStore(t)
 	mailer := &countingMailer{}
 	targetFn := func(context.Context, string, string) ([]string, error) {
 		return []string{"user-1", "user-2"}, nil
 	}
 
-	d := NewNotificationDispatcher(bus, notifStore, nil, sender, targetFn)
+	d := NewNotificationDispatcher(bus, notifStore, nil, targetFn)
 	defer d.Close()
 	d.SetMailer(mailer)
 
@@ -69,13 +68,13 @@ func TestNotificationDispatcher_RedeliveryTellsNobodyTwice(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, notifs, 1, "%s has one inbox row for one event", user)
 	}
-	assert.Equal(t, 2, sender.count(), "one push per person, not per delivery")
+	assert.Equal(t, 2, told.Count(), "one notification per person, not per delivery")
 	assert.Equal(t, 2, mailer.count(), "one email per person, not per delivery")
 
 	// A different event about the same project still reaches everyone.
 	next := ev
 	next.ID = "evt-gate-2"
 	require.NoError(t, d.handleEvent(next))
-	assert.Equal(t, 4, sender.count())
+	assert.Equal(t, 4, told.Count())
 	assert.Equal(t, 4, mailer.count())
 }

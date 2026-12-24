@@ -225,6 +225,7 @@ export type {
 export { ProjectView } from "./components/ProjectView";
 export { FormattedFileName, formatIcon } from "./components/FormattedFileName";
 export { OpenInDesktop } from "./components/OpenInDesktop";
+export { serverOrigin, setServerOrigin } from "./serverOrigin";
 export { TranslationEditor } from "./components/TranslationEditor";
 export type { TranslateView } from "./components/TranslationEditor";
 
@@ -233,6 +234,7 @@ export type { PassageAddress } from "@neokapi/contract-types";
 // The panes that decide an item of the review queue, one for each kind.
 export type { Answered, EntryDetailProps } from "./components/review/entryDetail";
 export { ChangeDetail, type ChangeDetailProps } from "./components/review/ChangeDetail";
+export { ConflictDetail, type ConflictDetailProps } from "./components/review/ConflictDetail";
 export { CorrectionDetail, type CorrectionDetailProps } from "./components/review/CorrectionDetail";
 export { SourceDetail, type SourceDetailProps } from "./components/review/SourceDetail";
 export { TermDetail } from "./components/review/TermDetail";

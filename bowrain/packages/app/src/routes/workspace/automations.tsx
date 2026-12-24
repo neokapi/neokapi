@@ -43,7 +43,7 @@ export function AutomationsRoute() {
         active={tab}
         onSelect={(id) => setTab(id as Tab)}
       />
-      {/* The run stream is a cookie-authenticated same-origin EventSource, which
+      {/* The run stream is a same-origin request with the session cookie, which
           only the web app can open; the desktop app polls the run instead. */}
       {tab === "automation-runs" && (
         <AutomationRunsPage projectId={project.id} live={platform.kind === "web"} />

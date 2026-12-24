@@ -19,8 +19,6 @@ type Story = StoryObj<typeof OpenInDesktop>;
 
 export const Default: Story = {
   args: {
-    projectId: "proj-1",
-    serverURL: "http://localhost:8080",
-    workspaceSlug: "acme",
+    page: "http://localhost:8080/acme/content?project=proj-1",
   },
 };

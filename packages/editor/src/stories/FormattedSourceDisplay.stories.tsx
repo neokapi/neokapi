@@ -61,6 +61,18 @@ export const MarkdownFormatting: Story = {
   },
 };
 
+/** What another version of the text does not have is marked: words and a code. */
+export const Changed: Story = {
+  args: {
+    runs: [
+      { text: "Your plan has " },
+      { ph: { id: "1", type: "code:variable", data: "{seats}", equiv: "{seats}" } },
+      { text: " seats. Change the number when your team grows." },
+    ],
+    changed: { text: [{ start: 22, end: 39 }], codes: new Set([0]) },
+  },
+};
+
 export const PlainText: Story = {
   args: {
     runs: [{ text: "Welcome to Neokapi — the AI-native localization engine." }],

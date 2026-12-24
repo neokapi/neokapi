@@ -8,7 +8,8 @@
 import { Link } from "@tanstack/react-router";
 import { inProject } from "../project-scope";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, ErrorNotice, useApi, useCallerPermissions } from "@neokapi/ui";
+import { t } from "@neokapi/i18n-react/runtime";
+import { Button, ErrorNotice, useApi, useCallerPermissions, useLocales } from "@neokapi/ui";
 import { invalidateProjectQueries } from "../../queries";
 import {
   coordinatesOpen,
@@ -190,7 +191,7 @@ function RuleList({ testId, title, rules }: { testId: string; title: string; rul
               {planRuleLabel(r)}
             </span>
             <span className="shrink-0 tabular-nums">
-              {r.count} {r.count === 1 ? "finding" : "findings"}
+              {t("{count, plural, one {# finding} other {# findings}}", { count: r.count })}
             </span>
           </li>
         ))}
@@ -205,6 +206,7 @@ function placeOf(coords: Record<string, string> | undefined): string {
 
 /** One change against the confirmed coordinates, as a sentence. */
 function ChangeText({ change: c }: { change: CoordinateChange }) {
+  const { getDisplayName } = useLocales();
   const where = placeOf(c.coordinates);
   switch (c.kind) {
     case "point_added":
@@ -240,9 +242,9 @@ function ChangeText({ change: c }: { change: CoordinateChange }) {
         <>{c.collection} now receives translations</>
       );
     case "language_added":
-      return <>Language added: {c.locale}</>;
+      return <>Language added: {getDisplayName(c.locale ?? "")}</>;
     case "language_removed":
-      return <>Language removed: {c.locale}</>;
+      return <>Language removed: {getDisplayName(c.locale ?? "")}</>;
   }
 }
 
@@ -290,6 +292,7 @@ export function ReviewPlanSteps({
   onScan?: () => void;
   busy?: boolean;
 }) {
+  const { getDisplayName } = useLocales();
   const products = planProducts(plan.coordinates.points);
   const untranslated = Object.entries(plan.context.untranslated).filter(([, n]) => n > 0);
   const failing = plan.languages.reduce((n, l) => n + l.failing, 0);
@@ -350,8 +353,14 @@ export function ReviewPlanSteps({
           title="Coordinates"
         >
           <p>
-            {plan.coordinates.sourceLanguage} into{" "}
-            {plan.coordinates.targetLanguages.join(", ") || "no target language yet"}
+            {plan.coordinates.targetLanguages.length > 0
+              ? t("{source} into {targets}", {
+                  source: getDisplayName(plan.coordinates.sourceLanguage),
+                  targets: plan.coordinates.targetLanguages.map(getDisplayName).join(", "),
+                })
+              : t("{source}, with no target language yet", {
+                  source: getDisplayName(plan.coordinates.sourceLanguage),
+                })}
           </p>
           {products.map((p) => (
             <p key={p.product}>
@@ -379,31 +388,46 @@ export function ReviewPlanSteps({
           title="Context"
         >
           <p>
-            {plan.context.waiting} terms and voice rules to decide · {plan.context.concepts} terms
-            in the source language
+            {t(
+              "{count, plural, one {# term or voice rule to decide} other {# terms and voice rules to decide}}",
+              { count: plan.context.waiting },
+            )}
+            {" · "}
+            {t(
+              "{count, plural, one {# term in the source language} other {# terms in the source language}}",
+              { count: plan.context.concepts },
+            )}
           </p>
           {untranslated.map(([locale, n]) => (
             <p key={locale}>
-              {n} terms have no {locale} term yet
+              {t(
+                "{count, plural, one {# term has no {language} term yet} other {# terms have no {language} term yet}}",
+                { count: n, language: getDisplayName(locale) },
+              )}
             </p>
           ))}
           {contextStep &&
             contextStep.mine !== undefined &&
             contextStep.mine !== contextStep.count && (
               <p data-testid="plan-context-team">
-                {contextStep.count} open for the team, {contextStep.mine} in your languages
+                {t("{count, number} open for the team, {mine, number} in your languages", {
+                  count: contextStep.count,
+                  mine: contextStep.mine,
+                })}
               </p>
             )}
           {otherLanguages?.locales?.length ? (
             <p data-testid="plan-context-other-languages">
-              Terms missing in {otherLanguages.locales.join(", ")}, reviewed by others
+              {t("Terms missing in {languages}, reviewed by others", {
+                languages: otherLanguages.locales.map(getDisplayName).join(", "),
+              })}
             </p>
           ) : null}
           {scanning && (
             <p>Scanning the project for terms, {plan.context.scan?.progress ?? 0}% done</p>
           )}
           {plan.context.scan?.status === "completed" && (
-            <p>The last scan finished. Its terms are in the context deck.</p>
+            <p>The last scan finished. Its terms are on the Review page.</p>
           )}
           {plan.context.scan?.status === "failed" && !plan.context.scanWaiting && (
             <p>The last scan failed. The next push starts it again, or you can scan again now.</p>
@@ -439,9 +463,16 @@ export function ReviewPlanSteps({
         >
           <p>
             {plan.exceptions.sourceFindings === null
-              ? "The source has not been checked yet"
-              : `${plan.exceptions.sourceFindings} findings in the source`}{" "}
-            · {failing} translations fail a check
+              ? t("The source has not been checked yet")
+              : t(
+                  "{count, plural, one {# finding in the source} other {# findings in the source}}",
+                  { count: plan.exceptions.sourceFindings },
+                )}
+            {" · "}
+            {t(
+              "{count, plural, one {# translation fails a check} other {# translations fail a check}}",
+              { count: failing },
+            )}
           </p>
           {(plan.exceptions.byRule.source.length > 0 ||
             Object.values(plan.exceptions.byRule.targets).some((rs) => rs.length > 0)) && (
@@ -459,7 +490,7 @@ export function ReviewPlanSteps({
             <RuleList
               key={l.locale}
               testId={`plan-rules-${l.locale}`}
-              title={`${l.locale}, by rule`}
+              title={t("{language}, by rule", { language: getDisplayName(l.locale) })}
               rules={plan.exceptions.byRule.targets[l.locale] ?? []}
             />
           ))}
@@ -474,11 +505,19 @@ export function ReviewPlanSteps({
         >
           {plan.involvement === "context" ? (
             <p>
-              Read {pages} of {pagesTotal} pages: one in ten from each channel, and every page with
-              a failing check.
+              {t(
+                "{total, plural, one {Read {pages, number} of # page: one in ten from each channel, and every page with a failing check.} other {Read {pages, number} of # pages: one in ten from each channel, and every page with a failing check.}}",
+                { pages, total: pagesTotal },
+              )}
             </p>
           ) : (
-            <p>{pages} pages with a translation waiting. Read every page, source first.</p>
+            <p>
+              {t(
+                "{count, plural, one {# page with a translation waiting.} other {# pages with a translation waiting.}}",
+                { count: pages },
+              )}{" "}
+              Read every page, source first.
+            </p>
           )}
           {pages > 0 && (
             <p>
@@ -505,11 +544,18 @@ export function ReviewPlanSteps({
             <p>Every translation is read by a person, so nothing is settled here.</p>
           ) : (
             <>
-              <p>{settleable} translations clear every check.</p>
+              <p>
+                {t(
+                  "{count, plural, one {# translation clears every check.} other {# translations clear every check.}}",
+                  { count: settleable },
+                )}
+              </p>
               {plan.policy.settle === "held" && (
                 <p>
-                  Held until the context is decided: {plan.policy.contextOpen} context cards are
-                  still open.
+                  {t(
+                    "{count, plural, one {Held until the context is decided: # decision is still open.} other {Held until the context is decided: # decisions are still open.}}",
+                    { count: plan.policy.contextOpen },
+                  )}
                 </p>
               )}
               {plan.policy.settle === "first_pass" && (
@@ -526,7 +572,10 @@ export function ReviewPlanSteps({
               )}
               {settleNow && settleable > 0 && onSettle && (
                 <Button size="sm" variant="outline" disabled={busy} onClick={onSettle}>
-                  Establish the {settleable} translations
+                  {t(
+                    "{count, plural, one {Establish the translation} other {Establish the # translations}}",
+                    { count: settleable },
+                  )}
                 </Button>
               )}
             </>
@@ -539,7 +588,10 @@ export function ReviewPlanSteps({
           data-testid={`plan-held-${l.locale}`}
           className="text-muted-foreground text-sm"
         >
-          {l.held} {l.locale} translations are held until the context is decided.
+          {t(
+            "{count, plural, one {# {language} translation is held until the context is decided.} other {# {language} translations are held until the context is decided.}}",
+            { count: l.held, language: getDisplayName(l.locale) },
+          )}
         </p>
       ))}
     </section>

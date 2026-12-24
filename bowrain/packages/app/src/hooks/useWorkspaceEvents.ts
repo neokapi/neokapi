@@ -1,23 +1,13 @@
 import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { isFeedSourceEvent } from "@neokapi/bowrain-client";
+import {
+  changeOf,
+  followEvents,
+  isFeedSourceEvent,
+  type WorkspaceChangeEvent,
+} from "@neokapi/bowrain-client";
 import { useApi } from "@neokapi/ui";
-
-/**
- * The change-event shape relayed by the server's SSE endpoint
- * (GET /api/v1/:ws/events). Mirrors event.ChangeEvent in the Go server.
- */
-export interface WorkspaceChangeEvent {
-  type: string;
-  projectId?: string;
-  stream?: string;
-  itemName?: string;
-  blockId?: string;
-  changedBy?: string;
-  changeType?: string;
-  actor?: string;
-}
 
 /**
  * The invalidations one change event should trigger, split by urgency.
@@ -55,8 +45,8 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   const debounced = (...keys: unknown[][]) => plan.debounced.push(...keys);
 
   // Presence frames ("editor.presence.*") carry cursor/focus signals, not data
-  // changes — the web app renders cursors over the Yjs awareness channel, so
-  // there is nothing to refetch. Ignore them (they are high-frequency; letting
+  // changes — the web app shows presence from its own socket, so there
+  // is nothing to refetch. Ignore them (they are high-frequency; letting
   // them fall through to the generic branch would thrash every query).
   if (t.startsWith("editor.presence.")) {
     return plan;
@@ -243,103 +233,17 @@ export function createEventInvalidator(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Reconnect / session-refresh policy (pure — exported for unit testing)
-// ---------------------------------------------------------------------------
-
-/** Backoff bounds for manual reconnects after a hard-closed stream. */
-export const SSE_INITIAL_BACKOFF_MS = 1000;
-export const SSE_MAX_BACKOFF_MS = 30_000;
-
-/**
- * How many CONSECUTIVE failed session refreshes stop the reconnect loop.
- *
- * An EventSource cannot see HTTP status codes, so after session expiry the
- * stream just hard-closes on every reconnect (the server 401s) and the old
- * loop churned forever at the backoff cap while live updates were silently
- * dead. The refresh attempt before each reconnect disambiguates: a refresh
- * that keeps failing means the session is gone and re-login is required —
- * nothing a further reconnect can fix — so the loop stops instead of churning.
- * (The web app has no persistent "disconnected" chrome to surface; the next
- * user-driven fetch hits the normal 401 → refresh → login redirect path.)
- * A transient outage (server restart, network blip) refreshes fine, keeps the
- * counter at zero, and retries forever, exactly as before.
- */
-export const SSE_MAX_REFRESH_FAILURES = 3;
-
-export interface SseReconnectState {
-  /** Delay before the next reconnect attempt (exponential, capped). */
-  backoffMs: number;
-  /** Consecutive refreshSession() failures since the last success/open. */
-  refreshFailures: number;
-}
-
-export function initialSseReconnectState(): SseReconnectState {
-  return { backoffMs: SSE_INITIAL_BACKOFF_MS, refreshFailures: 0 };
-}
-
-export type SseReconnectPlan =
-  | { action: "retry"; delayMs: number; next: SseReconnectState }
-  | { action: "stop" };
-
-/**
- * Spread a reconnect delay over [d/2, d], picking a point with frac in [0,1).
- * Every browser that lost the same server shares one schedule without it, so a
- * server restart is answered by the whole fleet at the same instant. The
- * desktop backend's own reconnect loop spreads its waits the same way.
- */
-export function sseJitter(delayMs: number, frac: number): number {
-  if (delayMs <= 0) return 0;
-  const half = delayMs / 2;
-  return Math.round(half + frac * half);
-}
-
-/**
- * Decide what to do after the stream hard-closed: wait the current backoff and
- * try again (refresh first), or stop once the refresh budget is exhausted.
- */
-export function sseClosed(s: SseReconnectState): SseReconnectPlan {
-  if (s.refreshFailures >= SSE_MAX_REFRESH_FAILURES) return { action: "stop" };
-  return {
-    action: "retry",
-    delayMs: s.backoffMs,
-    next: { ...s, backoffMs: Math.min(s.backoffMs * 2, SSE_MAX_BACKOFF_MS) },
-  };
-}
-
-/**
- * Fold the result of the pre-reconnect session refresh into the state: success
- * clears the failure streak (whatever closed the stream, it was not a dead
- * session), failure consumes one refresh attempt.
- */
-export function sseRefreshResult(s: SseReconnectState, ok: boolean): SseReconnectState {
-  return ok ? { ...s, refreshFailures: 0 } : { ...s, refreshFailures: s.refreshFailures + 1 };
-}
-
-/** True once the refresh budget is spent — do not reconnect again. */
-export function sseShouldStop(s: SseReconnectState): boolean {
-  return s.refreshFailures >= SSE_MAX_REFRESH_FAILURES;
-}
-
-/** A successful connection resets both the backoff and the refresh budget. */
-export function sseOpened(): SseReconnectState {
-  return initialSseReconnectState();
-}
-
 /**
  * Subscribe to the workspace's unified change-event stream and invalidate the
  * relevant React Query caches so no view shows stale state when content changes
  * from outside it (another user, a kapi push, a connector sync, an automation
  * or flow completion, a stream/member/brand/term change).
  *
- * Opens an EventSource to /api/v1/:ws/events (optionally scoped to one project),
- * reconnects with backoff on drop, and tears down on unmount or workspace
- * change. Same-origin cookies authenticate the stream. Because an EventSource
- * can neither send headers nor observe a 401, every manual reconnect is
- * preceded by a session refresh through the adapter's normal auth path
- * (ApiAdapter.refreshSession); bounded consecutive refresh failures stop the
- * loop (see SSE_MAX_REFRESH_FAILURES). The Yjs collab WebSocket keeps handling
- * per-cursor presence — this layer is purely about data freshness.
+ * Follows /api/v1/:ws/events (optionally scoped to one project) with the
+ * session cookie until unmount or a change of workspace. followEvents says when
+ * a stream that ended is opened again; one the server refuses ends without a
+ * word, and the next request of the page says what is wrong. The presence
+ * socket carries who has a document open (useCollaboration).
  */
 export function useWorkspaceEvents(workspaceSlug: string | undefined, projectId?: string): void {
   const queryClient = useQueryClient();
@@ -347,83 +251,19 @@ export function useWorkspaceEvents(workspaceSlug: string | undefined, projectId?
 
   useEffect(() => {
     if (!workspaceSlug) return;
-    if (typeof EventSource === "undefined") return; // SSR / non-browser guard.
-
-    let es: EventSource | null = null;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let closed = false;
-    let state = initialSseReconnectState();
     const invalidator = createEventInvalidator(queryClient, workspaceSlug);
-
-    const url = projectId
-      ? `/api/v1/${encodeURIComponent(workspaceSlug)}/events?project=${encodeURIComponent(projectId)}`
-      : `/api/v1/${encodeURIComponent(workspaceSlug)}/events`;
-
-    // Refresh the cookie/token session through the adapter's normal auth path.
-    // An adapter without the capability (desktop Bearer transport) has nothing
-    // to refresh — treat as fine so reconnect behavior is unchanged there.
-    const refreshSession = async (): Promise<boolean> => {
-      const attempt = api.refreshSession?.();
-      if (!attempt) return true;
-      try {
-        return await attempt;
-      } catch {
-        return false;
-      }
-    };
-
-    const connect = () => {
-      if (closed) return;
-      es = new EventSource(url, { withCredentials: true });
-
-      es.addEventListener("change", (e) => {
-        try {
-          const ev = JSON.parse((e as MessageEvent).data) as WorkspaceChangeEvent;
-          invalidator.handle(ev);
-        } catch {
-          /* ignore malformed frames */
-        }
-      });
-
-      es.onopen = () => {
-        state = sseOpened(); // reset backoff + refresh budget.
-      };
-
-      es.onerror = () => {
-        // EventSource auto-reconnects on transient errors, but if the
-        // connection is closed (server restart, auth rejection) we reconnect
-        // manually with backoff to avoid a tight loop.
-        if (es && es.readyState === EventSource.CLOSED) {
-          es.close();
-          es = null;
-          if (closed) return;
-          const plan = sseClosed(state);
-          if (plan.action === "stop") return; // dead session: stop churning.
-          state = plan.next;
-          reconnectTimer = setTimeout(
-            () => {
-              void (async () => {
-                // Session refresh BEFORE reconnecting: the EventSource itself
-                // cannot recover from an expired session (it can't see the 401,
-                // let alone fix it), but the normal fetch-path refresh can.
-                state = sseRefreshResult(state, await refreshSession());
-                if (closed || sseShouldStop(state)) return;
-                connect();
-              })();
-            },
-            sseJitter(plan.delayMs, Math.random()),
-          );
-        }
-      };
-    };
-
-    connect();
-
+    const events = `/api/v1/${encodeURIComponent(workspaceSlug)}/events`;
+    const close = followEvents({
+      url: projectId ? `${events}?project=${encodeURIComponent(projectId)}` : events,
+      refresh: async () => (await api.refreshSession?.()) ?? false,
+      onEvent: (event) => {
+        const change = changeOf(event);
+        if (change) invalidator.handle(change);
+      },
+    });
     return () => {
-      closed = true;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
+      close();
       invalidator.dispose();
-      es?.close();
     };
   }, [workspaceSlug, projectId, queryClient, api]);
 }

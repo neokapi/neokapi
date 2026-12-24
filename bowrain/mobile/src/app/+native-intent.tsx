@@ -1,6 +1,7 @@
-// Incoming links. An Explore link (the web explorer's URL, which the app's
-// associated domain hands to the app) opens the app's page for the same node;
-// every other link, the sign-in redirect among them, passes through as it came.
+// Incoming links, which the app's associated domain hands to the app. The web
+// explorer's URL opens the app's page for the same node, and the link to a place
+// in a document opens the document there; every other link, the sign-in redirect
+// among them, passes through as it came.
 // The path is also held, so a link that arrives signed out opens once the
 // person has signed in (sign-in.tsx).
 import { appPathForLink, holdLink } from "../lib/exploreLink";
