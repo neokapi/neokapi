@@ -235,7 +235,7 @@ For on-device **LLM** text generation (translation, chat, checks, voice), kapi
 drives a local [Ollama](https://ollama.com) runtime. Ollama runs GGUF models on
 the GPU (Metal/CUDA), and you manage it through `kapi models ollama` and
 `--provider ollama`. In the browser, the
-[Flow workspace lab](/learn/flow-workspace) runs a local model via WebGPU instead, since a web
+[Flow workspace lab](/framework/explorers/flow-workspace) runs a local model via WebGPU instead, since a web
 page cannot reach a local daemon.
 
 A minimal Go reference plugin in

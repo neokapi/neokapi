@@ -7,6 +7,7 @@ import {
   runsToSegments,
   semanticLabel,
   semanticTooltip,
+  chipStyle,
   tagColors,
   type SpanInfo,
   type TagColorScheme,
@@ -217,11 +218,7 @@ export function FormattedSourceDisplay({ runs, entities, locale }: FormattedSour
             <span
               key={i}
               className="inline-flex items-center px-1 mx-px rounded-sm border text-[10px] font-mono font-medium leading-4 align-middle cursor-default select-none whitespace-nowrap"
-              style={{
-                backgroundColor: colors.bg,
-                borderColor: colors.border,
-                color: colors.text,
-              }}
+              style={chipStyle(span)}
               title={semanticTooltip(span)}
               data-inline-code={span.span_type}
               dir="ltr"

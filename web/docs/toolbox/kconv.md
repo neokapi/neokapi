@@ -73,7 +73,7 @@ must be able to generate a document from the blocks the source provides.
 
 The [output evidence dashboard](/format-maturity#outputs) lists the
 built-in targets, the fixtures the tests convert, and the values each target
-reader recovers. You can also try the [Conversion lab](/learn/conversion).
+reader recovers. You can also try the [Conversion lab](/framework/explorers/conversion).
 
 **Not conversion targets:**
 

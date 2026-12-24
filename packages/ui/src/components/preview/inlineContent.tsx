@@ -19,10 +19,10 @@ import React from "react";
 import { cn } from "../../lib/utils";
 import {
   chipDisplayLabel,
+  chipStyle,
   isLineBreakCode,
   namedChipLabel,
   semanticTooltip,
-  tagColors,
 } from "../editor/tagSemantics";
 import { isPresentationalCode, presentationalTag } from "./inlineStyle";
 import type { InlineCode } from "./renderDoc";
@@ -52,20 +52,11 @@ export function InlineCodeChip({
    */
   plain?: boolean;
 }): React.ReactElement {
-  const colors = tagColors(code.span);
   const isBreak = isLineBreakCode(code.span);
   const pill = (
     <span
       className={cn(styles.inlineCode, plain && styles.inlineCodePlain)}
-      {...(plain
-        ? {}
-        : {
-            style: {
-              backgroundColor: colors.bg,
-              borderColor: colors.border,
-              color: colors.text,
-            },
-          })}
+      {...(plain ? {} : { style: chipStyle(code.span) })}
       title={semanticTooltip(code.span)}
       data-inline-code={code.span.span_type}
       {...(isBreak ? { "data-line-break": "true" } : {})}

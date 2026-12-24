@@ -21,6 +21,7 @@ import type {
 import { colLabel, lineSideText, treeToRenderDoc } from "./renderDoc";
 import RenderedDocument, { type RenderedBlocks } from "./RenderedDocument";
 import type { ResolveImage } from "./ownBytes";
+import { sheetGrid } from "./sheetGrid";
 import type { ContentNode, ContentTree, OverlayView } from "./types";
 import {
   resolveOverlaySpans,
@@ -611,30 +612,49 @@ function Sheet({
   sheet: RenderSheet;
   gridHeaders: boolean;
 }): React.ReactElement {
-  const grid: (RenderCell | null)[][] = [];
-  for (let r = 0; r < sheet.rows; r++) {
-    grid.push(Array.from<RenderCell | null>({ length: sheet.cols }).fill(null));
-  }
-  for (const c of sheet.cells) {
-    if (grid[c.row] && c.col < sheet.cols) grid[c.row][c.col] = c;
-  }
+  const { columns, rows } = useMemo(() => sheetGrid(sheet), [sheet]);
+  // The columns share the width of the table, so this one says what it needs.
+  const rowHead = { width: `calc(${String(sheet.rows).length}ch + 0.9rem)` };
   return (
     <div className={styles.sheetWrap}>
       <table className={styles.sheet}>
         <tbody>
           {gridHeaders && (
             <tr className={styles.colHead}>
-              <td className={styles.corner} aria-hidden="true" />
-              {Array.from({ length: sheet.cols }, (_, c) => (
-                <td key={c}>{colLabel(c)}</td>
-              ))}
+              <td className={styles.corner} style={rowHead} aria-hidden="true" />
+              {columns.map(({ from, count }) =>
+                count === 1 ? (
+                  <td key={from}>{colLabel(from)}</td>
+                ) : (
+                  <td
+                    key={from}
+                    className={styles.sheetFold}
+                    title={emptyColumns(count)}
+                    aria-label={emptyColumns(count)}
+                  >
+                    ⋯
+                  </td>
+                ),
+              )}
             </tr>
           )}
-          {grid.map((row, r) => (
-            <tr key={r}>
-              {gridHeaders && <td className={styles.rowHead}>{r + 1}</td>}
-              {row.map((cell, c) =>
-                cell ? <Cell key={c} cell={cell} /> : <td key={c} className={styles.cell} />,
+          {rows.map(({ band, places }) => (
+            <tr key={band.from}>
+              {gridHeaders && (
+                <td className={styles.rowHead}>{band.count === 1 ? band.from + 1 : "⋯"}</td>
+              )}
+              {places.map(({ cell, span }, i) =>
+                cell ? (
+                  <Cell key={cell.id} cell={cell} />
+                ) : (
+                  <td
+                    key={`blank-${i}`}
+                    className={cn(styles.cell, band.count > 1 && styles.sheetFoldNote)}
+                    {...(span > 1 ? { colSpan: span } : {})}
+                  >
+                    {band.count > 1 && i === 0 && emptyRows(band.count)}
+                  </td>
+                ),
               )}
             </tr>
           ))}
@@ -643,6 +663,12 @@ function Sheet({
     </div>
   );
 }
+
+const emptyColumns = (count: number) =>
+  t("{count, plural, one {# empty column} other {# empty columns}}", { count });
+
+const emptyRows = (count: number) =>
+  t("{count, plural, one {# empty row} other {# empty rows}}", { count });
 
 /**
  * Render one line's block element. Split from `lineEl` so it can read the

@@ -509,8 +509,9 @@ func executeExtraction(ctx context.Context, deps *ExtractionWorkerDeps, job *Ext
 }
 
 // createReviewItemsFromParts creates an entity review item for each entity the
-// processed parts carry. The term candidates the run found stay on the blocks
-// as overlay spans and file no review item.
+// processed parts carry. A name a person marked needs no review. The term
+// candidates the run found stay on the blocks as overlay spans and file no
+// review item.
 func createReviewItemsFromParts(ctx context.Context, deps *ExtractionWorkerDeps, job *ExtractionJob, parts []*model.Part, locale string) (int, error) {
 	if deps.ReviewQueueCreator == nil {
 		return 0, nil
@@ -532,7 +533,7 @@ func createReviewItemsFromParts(ctx context.Context, deps *ExtractionWorkerDeps,
 		if f := block.OverlayOf(model.OverlayEntity); f != nil {
 			for _, span := range f.Spans {
 				a, ok := span.Value.(*model.EntityAnnotation)
-				if !ok {
+				if !ok || a.Source == model.ExtractionSourceManual {
 					continue
 				}
 
