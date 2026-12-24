@@ -1,5 +1,5 @@
 ---
-sidebar_position: 5
+sidebar_position: 6
 title: Installation
 slug: /installation
 description: Bowrain runs as a server your team connects to. Use the hosted service at bowrain.cloud or run your own. Most routes into a workspace need nothing installed locally.
@@ -129,6 +129,6 @@ from source, and configuration. Keep the server, worker and web images on the
 ## Next steps {#next-steps}
 
 - [Quick start](/quickstart): get content in, from your systems or from a codebase
-- [Keeping content caught up](/the-loop): how a project stays current
+- [How content stays up to date](/server/staying-up-to-date): what runs on the server, and when
 - [Connectors](/server/connectors): sync a CMS, design tool, or git host
 - [Walkthrough](/walkthroughs/bowrain-getting-started): the kapi developer path

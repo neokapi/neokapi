@@ -93,7 +93,7 @@ and the results land in the tree. Items a machine cannot decide wait in the
 team's [review session](/server/review).
 
 The full command reference is in the [CLI section](/cli/overview); the
-mechanics of a run are in [Keeping content caught up](/the-loop).
+mechanics of a run are in [How content stays up to date](/server/staying-up-to-date).
 
 ## In CI {#in-ci}
 
@@ -109,7 +109,7 @@ It reports whether the scope is shippable, and exits **3** when the gate is
 unmet, a code distinct from an operational error. An ordinary build passes when
 target languages are behind; only this gate fails on them.
 
-See [The loop in CI](/cli/ci/overview) for GitHub Actions, GitLab CI, and the
+See [Continuous integration](/cli/ci/overview) for GitHub Actions, GitLab CI, and the
 exit-code contract.
 
 ## What stays local {#what-stays-local}
@@ -131,4 +131,4 @@ app runs the web app against the server and keeps no local copy; see
 - [Connectors](/server/connectors): the full connector row
 - [GitHub / GitLab connector](/server/connectors/github): the same repository, without a CLI
 - [CLI overview](/cli/overview): commands, flows, and the project model
-- [The loop in CI](/cli/ci/overview): pipelines and the ship gate
+- [Continuous integration](/cli/ci/overview): pipelines and the ship gate

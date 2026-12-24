@@ -30,7 +30,7 @@ you push.
 
 Day to day, [`kapi up`](/cli/commands/up) runs the project's default flow for
 you, on the server when the project is connected. Run a named flow yourself
-for one composition in one pass, without the gate loop.
+for one composition in one pass, without the gates.
 
 ## Built-in flows {#built-in-flows}
 

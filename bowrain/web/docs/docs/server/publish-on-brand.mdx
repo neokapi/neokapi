@@ -18,7 +18,7 @@ You end with:
 
 - a workspace with voice guidance and terms;
 - a project connected to your content platform or design tool;
-- [server runs](/the-loop) that draft and check the content;
+- [server runs](/server/staying-up-to-date) that draft and check the content;
 - a review session for what a machine cannot decide;
 - a publish step that writes the result back where it came from.
 
@@ -26,11 +26,11 @@ You end with:
   nodes={[
     { label: "Establish the context", sub: "axes + voice profile + terms", role: "annotate" },
     { label: "Connect", sub: "WordPress · HubSpot · Figma", role: "io", edge: "fetch" },
-    { label: "Draft and check", sub: "the loop runs on the server", role: "translate", edge: "run" },
+    { label: "Draft and check", sub: "a run on the server", role: "translate", edge: "run" },
     { label: "Review", sub: "work waiting for review, approvals", role: "qa", edge: "translations waiting for review" },
     { label: "Publish back", sub: "explicit, per connector", role: "io", edge: "approved" },
   ]}
-  caption="Context first, then connect, run the loop, review, and publish back."
+  caption="Context first, then connect, run, review, and publish back."
 />
 
 You need access to a Bowrain workspace; see
@@ -100,7 +100,7 @@ editor in its original format.
 ## 3. Draft and check {#3-draft-and-check}
 
 Content fetched from a connector is ordinary project content, and
-[a server run](/the-loop) catches it up. Each run:
+[a server run](/server/staying-up-to-date) brings it up to date. Each run:
 
 1. checks the source against the context;
 2. reuses matches from the workspace content memory;
@@ -155,7 +155,7 @@ Each connector page lists what its publish writes.
 
 ## What's next {#whats-next}
 
-- [Keeping content caught up](/the-loop): what a run does, who starts it, and where work waiting for review goes
+- [How content stays up to date](/server/staying-up-to-date): what a run does, who starts it, and where work waiting for review goes
 - [Context scan](/server/context-scan): propose axes, a voice profile and terms from material you already have
 - [Voice and corrections](/server/context-voice): how corrections become enforced rules
 - [Connectors](/server/connectors): every connector, including repositories and checkouts

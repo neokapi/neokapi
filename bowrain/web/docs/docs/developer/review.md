@@ -67,4 +67,4 @@ applicable policy, `server/review_plan_autosettle.go` can run the same pass
 after drafting. It checks the authority of the person who set involvement
 or, as a fallback, confirmed the coordinates. If nobody qualifies, the
 plan explains the hold. `server/review_loop.go` connects completion to
-the next checks and [the update loop](/developer/architecture/convergence).
+the next checks and the next [run](/developer/architecture/convergence).

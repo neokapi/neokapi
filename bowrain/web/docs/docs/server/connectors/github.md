@@ -7,7 +7,7 @@ keywords: [github, gitlab, forge, connector, pull request, merge request, webhoo
 
 # GitHub / GitLab connector
 
-The `forge` connector keeps a repository's content caught up without anyone
+The `forge` connector keeps a repository's content up to date without anyone
 running a command. It monitors a repository branch. When content changes, it
 catches the repository up on the server and delivers the results as **one open
 pull/merge request**, which every later delivery updates in place. The tracked
@@ -172,4 +172,4 @@ answered `408`.
 
 - [Connectors](/server/connectors): the full connector row
 - [kapi connector](/server/connectors/kapi): the same repository, driven by a developer
-- [Keeping content caught up](/the-loop): what a delivery contains
+- [How content stays up to date](/server/staying-up-to-date): what a delivery contains

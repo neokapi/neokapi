@@ -12,7 +12,7 @@ still working on it, and if not, why not. Most states resolve on their own.
 This page says which ones wait for you, and what you do about them.
 
 For how a run drafts and checks content, see
-[Keeping content caught up](/the-loop).
+[How content stays up to date](/server/staying-up-to-date).
 
 ## A stream's state {#a-streams-state}
 
@@ -144,7 +144,7 @@ stream main held (needs_credits) · 120 held · 2 need a person · 14 owed
 
 ## Related {#related}
 
-- [Keeping content caught up](/the-loop): what a run does
+- [How content stays up to date](/server/staying-up-to-date): what a run does
 - [Troubleshooting](/server/troubleshooting): credits, files that need a person, and rechecks
 - [Billing and credits](/server/billing-and-credits): credits and the monthly limit
 - [Pull request previews](/server/pull-request-previews): streams for a pull request

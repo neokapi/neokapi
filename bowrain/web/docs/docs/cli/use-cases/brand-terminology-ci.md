@@ -118,7 +118,7 @@ A failing gate exits non-zero and fails the job.
 
 Exit `3` means the content does not meet the gate yet: read the findings and
 fix them. Pass `--no-fail` to exit `0` for a failed gate (report mode). That
-suits an assistant fix-loop that reads the findings and re-runs. Leave it out
+suits an assistant that reads the findings, corrects them and runs the check again. Leave it out
 for CI gating, which uses the non-zero exit status to stop delivery. Exit `4`
 is never a pass, and `--no-fail` leaves it unchanged. The result's
 `did_not_run_cause` shows whether a checker is broken or the gate had nothing

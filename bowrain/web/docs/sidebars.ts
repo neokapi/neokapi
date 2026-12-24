@@ -13,10 +13,10 @@ const sidebars: SidebarsConfig = {
       className: "sidebar-section-heading",
       items: [
         "getting-started/introduction",
-        "getting-started/the-context-graph",
         "getting-started/the-loop",
-        "getting-started/reviewing-a-large-project",
         "getting-started/quickstart",
+        "getting-started/the-context-graph",
+        "getting-started/reviewing-a-large-project",
         "getting-started/installation",
         "getting-started/kapi-vs-bowrain",
       ],
@@ -56,6 +56,7 @@ const sidebars: SidebarsConfig = {
       items: [
         "server/review",
         "server/review-on-your-phone",
+        "server/staying-up-to-date",
         "server/runs",
         "server/pull-request-previews",
       ],

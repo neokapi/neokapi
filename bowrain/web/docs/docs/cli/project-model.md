@@ -159,7 +159,7 @@ Only the connection coordinates sit under `server:`:
 | ---------- | ---------------------------------------------------------------------------- |
 | `url`      | Compound URL: `<server>/<workspace>/<project-id>` or `<server>/projects/<id>` |
 | `stream`   | Server-side stream to sync against; `$auto` auto-detects from CI / git branch. `--stream` and the `KAPI_STREAM` environment variable take precedence |
-| `converge` | When the server runs the update loop: `on-push` (default) or `manual`         |
+| `converge` | When the server starts a run: `on-push` (default) or `manual`                  |
 
 ### Sharing the project's context on Bowrain {#sharing-the-projects-context-on-bowrain}
 

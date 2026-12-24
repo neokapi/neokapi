@@ -9,11 +9,11 @@ import { ThemedImage, ThemedVideo, PhaseFlow } from "@neokapi/docs-shared";
 
 # Review
 
-Review is the promote step of [catching content up](/the-loop). A run drafts
-and checks content, and **sets aside for review** the items that need a
-person's decision. A person approves them here. Bowrain records every decision against the
-workspace and adds it to the [context graph](/server/context), and the
-decisions set what each locale can ship as.
+A [run](/server/staying-up-to-date) drafts and checks content, and **sets aside
+for review** the items that need a person's decision. A person approves them
+here. Bowrain records every decision against the workspace and adds it to the
+[context graph](/server/context), and the decisions set what each locale can
+ship as.
 
 <ThemedVideo
   sources={{
@@ -196,7 +196,7 @@ delivers the approved content.
 ## Source review: the first worklist {#source-review-the-first-worklist}
 
 Target review is the second gate. A run settles the source **before** it
-translates ([source first](/the-loop)), so there is an earlier worklist:
+translates ([source first](/server/staying-up-to-date#source-first)), so there is an earlier worklist:
 **source review**. When a run finds source below the project's
 `translate_after` level, it stops translation for that content and sends it to
 a person for review. You pay to translate the source once it is settled.
@@ -264,7 +264,7 @@ state unchanged. A block under the voice profile's bar is held out of bulk
 approval.
 
 The state appears on the project dashboard, per collection, in the Runs view's
-per-locale summary, and in the workspace loop rollup. It is also published at
+per-locale summary, and in the workspace summary. It is also published at
 the delivery edge: `GET /api/v1/projects/:id/ship.json` serves a per-locale
 manifest a site's language picker can read to hide locales that are not
 shippable and to badge those that ship `translated`. The entry for a locale
@@ -321,7 +321,7 @@ rule's author.
 ## Related {#related}
 
 - [Review on your phone](/server/review-on-your-phone): the review deck in the mobile app
-- [Keeping content caught up](/the-loop): what a run sets aside for review, and why
+- [How content stays up to date](/server/staying-up-to-date): what a run sets aside for review, and why
 - [Voice and corrections](/server/context-voice): how a correction becomes a rule
 - [Members and roles](/server/members-and-roles): who may review which point
-- [The loop in CI](/cli/ci/overview): the ship gate, in a pipeline
+- [Continuous integration](/cli/ci/overview): the ship gate, in a pipeline

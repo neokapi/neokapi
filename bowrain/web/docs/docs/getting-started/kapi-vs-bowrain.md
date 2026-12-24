@@ -1,5 +1,5 @@
 ---
-sidebar_position: 6
+sidebar_position: 7
 title: How Bowrain and kapi fit together
 sidebar_label: Bowrain and kapi
 description: Choose where to work on files, where reviewers decide on terms, and how a connected checkout receives their decisions.

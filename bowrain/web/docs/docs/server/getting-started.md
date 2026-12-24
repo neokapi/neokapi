@@ -75,7 +75,7 @@ Set up the context before you add content. Open **Context** in the sidebar.
 
 A short profile is enough to start. Further rules come from the corrections
 people make to real output, through the
-[learning loop](/server/context-voice).
+[review of corrections](/server/context-voice).
 
 ## Creating a project {#creating-a-project}
 
@@ -106,7 +106,7 @@ the collection they sit in.
 
 ## Drafting and checking {#drafting-and-checking}
 
-A [run](/the-loop) catches up new content. Start one from the project's
+A [run](/server/staying-up-to-date) brings new content up to date. Start one from the project's
 **Runs** view with **Run now**, or let the project's push policy start one. A
 run checks the source against the context and drafts any target languages with
 AI, using the voice profile and terms that apply at each point. It checks what
