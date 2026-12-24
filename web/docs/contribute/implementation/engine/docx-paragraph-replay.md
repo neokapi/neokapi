@@ -182,9 +182,10 @@ bytes:
 | The text of the block is not in the bytes in exactly one place | `errEditNotPlaced` |
 | Another block of the region has a translation, so the region is rendered | `errEditBesideTranslation` |
 
-An edit whose range covers the end of a bold word is one of the first case,
-because `model.ApplyTextEdits` ends the bold in front of the range. The same edit
-over fewer words is written.
+An edit that names more words than it changes is written like one that names
+only those, because `model.ApplyTextEdits` leaves out the words both texts start
+and end with. An edit that writes a word into formatting it did not have is one
+of the first case.
 
 ### A translated paragraph {#a-translated-paragraph}
 

@@ -68,7 +68,7 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 // the baseline, which is re-applied and must not destroy what it preserves.
 //
 // Baseline is version 6, above every number issued. Retired numbers are never
-// reused; the next migration is version 16.
+// reused; the next migration is version 17.
 //
 //	7      the version chain: unit, point, and the governing context per origin
 //	8..12  tm_entries.revision, the token a person's edit names to say which
@@ -79,6 +79,9 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 //	14     tm_entry_origins.target_kind and item_path: how an approved
 //	       target was made and the file its block sat in
 //	15     memory_entry_decisions: the review history of each pair
+//	16     tm_entry_origins.locale, project_id, point and unit: what an origin
+//	       stands for on an entry that several languages, projects or texts
+//	       share, and the index that finds what a project decided on a text
 //
 // Version 7 is an ALTER rather than an edit to the baseline. A live database
 // has already recorded 6, so the runner skips it forever; folding a column into
@@ -134,6 +137,11 @@ var Migrations = []storage.Migration{
 		Version:     15,
 		Description: "the review history of each content memory pair",
 		SQL:         memoryPostgresDecisions,
+	},
+	{
+		Version:     16,
+		Description: "the language, the project, the point and the text an origin stands for",
+		SQL:         memoryPostgresOriginScope,
 	},
 }
 
@@ -304,10 +312,11 @@ func (tm *PostgresStore) writeEntitiesAndOrigins(ctx context.Context, r storage.
 			addedAt = now
 		}
 		if _, err := r.ExecContext(ctx, `INSERT INTO tm_entry_origins
-			(workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+			(workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path, locale, project_id, point, unit)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 			tm.workspaceID, entry.ID, i, o.Source, o.Key, o.Reference,
-			addedAt, o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath); err != nil {
+			addedAt, o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath,
+			string(o.Locale), o.ProjectID, o.Point, o.Unit); err != nil {
 			return fmt.Errorf("insert origin: %w", err)
 		}
 	}
@@ -354,15 +363,11 @@ func (tm *PostgresStore) Versions(ctx context.Context, q fw.VersionQuery, exclud
 		return nil, fw.ErrVersionQueryNeedsUnit
 	}
 
-	where := "workspace_id = $1 AND unit = $2"
-	args := []any{tm.workspaceID, q.Unit}
-	if q.Point != "" {
-		where += " AND point = $3"
-		args = append(args, q.Point)
-	}
-
-	rows, err := tm.db.QueryContext(ctx,
-		`SELECT id FROM tm_entries WHERE `+where+` ORDER BY updated_at DESC, id DESC`, args...)
+	// The point is VersionsFrom's to compare: on an entry that projects share it
+	// is the one of the project asked for.
+	rows, err := tm.db.QueryContext(ctx, `SELECT id FROM tm_entries WHERE workspace_id = $1 AND unit = $2
+		UNION SELECT entry_id FROM memory_entry_decisions WHERE $3 <> '' AND workspace_id = $1 AND project_id = $3 AND unit = $2`,
+		tm.workspaceID, q.Unit, q.Project)
 	if err != nil {
 		return nil, fmt.Errorf("select versions: %w", err)
 	}
@@ -721,7 +726,7 @@ func (tm *PostgresStore) loadEntriesByIDs(ctx context.Context, ids []string) ([]
 
 	// Origins.
 	originRows, err := tm.db.QueryContext(ctx, `
-		SELECT entry_id, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path
+		SELECT entry_id, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path, locale, project_id, point, unit
 		FROM tm_entry_origins WHERE workspace_id = $1 AND entry_id IN (`+inClause+`)
 		ORDER BY entry_id, ordinal
 	`, args...)
@@ -731,7 +736,8 @@ func (tm *PostgresStore) loadEntriesByIDs(ctx context.Context, ids []string) ([]
 	for originRows.Next() {
 		var eid string
 		var o fw.Origin
-		if err := originRows.Scan(&eid, &o.Source, &o.Key, &o.Reference, &o.AddedAt, &o.AddedBy, &o.SessionID, &o.ContextFingerprint, &o.TargetKind, &o.ItemPath); err != nil {
+		if err := originRows.Scan(&eid, &o.Source, &o.Key, &o.Reference, &o.AddedAt, &o.AddedBy, &o.SessionID, &o.ContextFingerprint, &o.TargetKind, &o.ItemPath,
+			&o.Locale, &o.ProjectID, &o.Point, &o.Unit); err != nil {
 			originRows.Close()
 			return nil, fmt.Errorf("scan origin: %w", err)
 		}

@@ -66,6 +66,14 @@ the target was made (the target's origin kind: `human`, `agent`, `memory`,
 `mt` or `ai`) and the path of the file the block sat in. An approval records
 both, so the memory keeps them after the block itself is deleted.
 
+An entry can hold several languages, and texts approved with the same pair share
+its entry, in several projects or in one. So an origin says what it stands for:
+the language, the project, the text and its point. Each language keeps the
+governing context it was approved under when another one is approved again. Each
+text keeps its own approval when the pair is rejected on another, and the entry
+goes with the last approval. An origin that names no language, no project or no
+text counts only where one alone can have written it.
+
 An entry also has a review history: every approval and rejection of the pair,
 with who decided, when, the note and the reason codes, the block and its file.
 The history is filed under the entry id and is never removed with the entry, so a
@@ -194,7 +202,8 @@ one point or across every point where the block has been. Where several
 projects share a memory, a chain is one project's: two projects that hold the
 same file give its blocks the same history key, and what the one approved is
 no history of the other. A match can come from any project. An earlier version
-comes from the block's own. A chain can also be asked for one language. Its
+comes from the block's own. A text approved with a pair another text brought in
+finds that pair in its own chain, at its own point. A chain can also be asked for one language. Its
 newest version is then the newest one in that language, whatever another
 language approved after it.
 
@@ -227,10 +236,11 @@ moves no wording into the memory. The memory follows the decisions record as
 it stands after the write, and an approval promotes only for the source it
 was given for: one re-sent after the source changed promotes nothing. Each
 edition's approval holds its own origin on the pair, so rejecting one edition
-of a language leaves another edition's approval of the same wording in place. The
-`.kmb` bundle contains `point`, `unit` and each origin's fingerprint, target
-kind and item path, and the entry's review history, so a seed keeps its chain
-and its provenance on a round trip. A server approval or rejection whose
+of a language leaves another edition's approval of the same wording in place, and
+rejecting a pair in one project leaves another project's approval of it. The
+`.kmb` bundle contains `point`, `unit`, everything each origin records, and the
+entry's review history, so a seed keeps its chain and its provenance on a round
+trip. A server approval or rejection whose
 revision matches the stored translation appends to the history. Entries approved
 before chains existed belong to no chain.
 

@@ -1251,7 +1251,7 @@ func carriesMergeOrigin(e memory.Entry, origin memory.Origin, properties map[str
 		}
 	}
 	for _, o := range e.Origins {
-		if o.Source != origin.Source || o.Key != origin.Key {
+		if !o.Records(origin) {
 			continue
 		}
 		o.AddedAt = origin.AddedAt

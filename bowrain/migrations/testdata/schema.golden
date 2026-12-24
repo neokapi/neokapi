@@ -1200,6 +1200,8 @@ ship_verdicts.terms text NOT NULL DEFAULT ''::text
 ship_verdicts.updated_at timestamp with time zone NOT NULL DEFAULT now()
 ship_verdicts.voice text NOT NULL DEFAULT ''::text
 ship_verdicts.voice_at timestamp with time zone NULL
+ship_verdicts.voice_lost jsonb NULL
+ship_verdicts.voice_score integer NULL
 ship_verdicts.voice_scoring integer NOT NULL DEFAULT 0
 sod_settings.mode text NOT NULL DEFAULT 'warn'::text
 sod_settings.updated_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1371,11 +1373,15 @@ tm_entry_origins.context_fp text NOT NULL DEFAULT ''::text
 tm_entry_origins.entry_id text NOT NULL
 tm_entry_origins.item_path text NOT NULL DEFAULT ''::text
 tm_entry_origins.key text NOT NULL DEFAULT ''::text
+tm_entry_origins.locale text NOT NULL DEFAULT ''::text
 tm_entry_origins.ordinal integer NOT NULL
+tm_entry_origins.point text NOT NULL DEFAULT ''::text
+tm_entry_origins.project_id text NOT NULL DEFAULT ''::text
 tm_entry_origins.reference text NOT NULL DEFAULT ''::text
 tm_entry_origins.session_id text NOT NULL DEFAULT ''::text
 tm_entry_origins.source text NOT NULL
 tm_entry_origins.target_kind text NOT NULL DEFAULT ''::text
+tm_entry_origins.unit text NOT NULL DEFAULT ''::text
 tm_entry_origins.workspace_id text NOT NULL
 tm_import_sessions.admin_lang text NOT NULL DEFAULT ''::text
 tm_import_sessions.data_type text NOT NULL DEFAULT ''::text
@@ -1606,6 +1612,16 @@ voice_corrections.id text NOT NULL
 voice_corrections.original_text text NOT NULL
 voice_corrections.profile_id text NOT NULL
 voice_corrections.workspace_id text NOT NULL
+voice_days.counted_at timestamp with time zone NOT NULL DEFAULT now()
+voice_days.day date NOT NULL
+voice_days.locale text NOT NULL
+voice_days.lost jsonb NOT NULL DEFAULT '{}'::jsonb
+voice_days.profile_id text NOT NULL
+voice_days.project_id text NOT NULL
+voice_days.score bigint NOT NULL
+voice_days.stream text NOT NULL
+voice_days.texts integer NOT NULL
+voice_days.waiting integer NOT NULL
 voice_profile_renames.new_id text NOT NULL
 voice_profile_renames.old_id text NOT NULL
 voice_profile_renames.renamed_at timestamp with time zone NOT NULL DEFAULT now()
@@ -2025,6 +2041,8 @@ version_blocks version_blocks_version_id_fkey FOREIGN KEY (version_id) REFERENCE
 versions versions_pkey PRIMARY KEY (id)
 versions versions_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 voice_corrections voice_corrections_pkey PRIMARY KEY (id)
+voice_days voice_days_pkey PRIMARY KEY (project_id, stream, day, locale, profile_id)
+voice_days voice_days_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 voice_profile_renames voice_profile_renames_pkey PRIMARY KEY (workspace_id, old_id)
 voice_profile_tags voice_profile_tags_pkey PRIMARY KEY (workspace_id, profile_id, name)
 voice_profile_versions voice_profile_versions_pkey PRIMARY KEY (workspace_id, profile_id, version)
@@ -2231,6 +2249,7 @@ CREATE INDEX idx_tm_var_trgm_general ON public.tm_variants USING gin (general_ke
 CREATE INDEX idx_tm_var_trgm_plain ON public.tm_variants USING gin (plain gin_trgm_ops)
 CREATE INDEX idx_tm_var_trgm_struct ON public.tm_variants USING gin (struct_key gin_trgm_ops)
 CREATE INDEX idx_tm_var_ws_locale ON public.tm_variants USING btree (workspace_id, locale)
+CREATE INDEX idx_tm_ws_decisions_unit ON public.memory_entry_decisions USING btree (workspace_id, project_id, unit)
 CREATE INDEX idx_tm_ws_project ON public.tm_entries USING btree (workspace_id, project_id)
 CREATE INDEX idx_tm_ws_stream ON public.tm_entries USING btree (workspace_id, stream)
 CREATE INDEX idx_tm_ws_unit ON public.tm_entries USING btree (workspace_id, unit, point)
@@ -2514,6 +2533,7 @@ CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
 CREATE UNIQUE INDEX version_blocks_pkey ON public.version_blocks USING btree (version_id, block_id)
 CREATE UNIQUE INDEX versions_pkey ON public.versions USING btree (id)
 CREATE UNIQUE INDEX voice_corrections_pkey ON public.voice_corrections USING btree (id)
+CREATE UNIQUE INDEX voice_days_pkey ON public.voice_days USING btree (project_id, stream, day, locale, profile_id)
 CREATE UNIQUE INDEX voice_profile_renames_pkey ON public.voice_profile_renames USING btree (workspace_id, old_id)
 CREATE UNIQUE INDEX voice_profile_tags_pkey ON public.voice_profile_tags USING btree (workspace_id, profile_id, name)
 CREATE UNIQUE INDEX voice_profile_versions_pkey ON public.voice_profile_versions USING btree (workspace_id, profile_id, version)

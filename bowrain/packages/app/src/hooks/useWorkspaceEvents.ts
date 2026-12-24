@@ -145,7 +145,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
       ["voice-candidates", ws],
       ["voice-profiles", ws],
       ["voice-drift", ws],
-      ["voice-scores", ws],
+      ["voice-summary", ws],
     );
     return plan;
   }

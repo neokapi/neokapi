@@ -436,7 +436,7 @@ func (s *PostgresStore) DeleteStream(ctx context.Context, projectID, name string
 
 	// What the ship gate recorded of the stream goes too. A merge leaves it to
 	// the parent, whose next pass judges what the merge moved.
-	tables := append(storeutil.StreamScopedTables(), "ship_verdicts", "ship_gate_failures", "ship_feed")
+	tables := append(storeutil.StreamScopedTables(), "ship_verdicts", "ship_gate_failures", "ship_feed", "voice_days")
 	for _, table := range tables {
 		//nolint:gosec // table is a fixed literal, never user input
 		if _, err := tx.ExecContext(ctx,

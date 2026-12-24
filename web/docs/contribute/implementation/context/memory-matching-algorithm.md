@@ -44,6 +44,22 @@ translation's origin; the local absorber takes it from the target's origin or,
 when the file carries none, from the flow's write in the block history. Both
 are empty when the writer did not know them.
 
+`Locale`, `ProjectID`, `Point` and `Unit` say what the origin stands for: the
+language, the project whose approval it records, where that project held the text,
+and the text's history key. A server approval writes one origin for each text, and
+has the unit in its `Key`. The absorber writes one for each file and language, with
+no `Unit`, because it stands for every text of the file that holds the pair.
+`Source`, `Key`, `Locale` and `ProjectID` identify an origin (`Origin.Records`), so
+a writer that comes back replaces its own.
+
+An origin written before these fields existed is read by the verdict it records,
+where the review history has its person and its time. Otherwise it speaks for a
+language only on an entry that holds no other, for a project only when the entry
+and its history name no other, and for any text. An entry then held one approval
+origin for a unit and a language, whoever approved after, so a rejection on that
+unit removes such an origin once no other project stands by the pair there
+(`Entry.ApprovedElsewhere`).
+
 **Review history.** Each `Decision` holds the locale, the action (`approved` or
 `rejected`), who decided and when, the note, the sorted reason codes, the unit,
 the item path and the project. Both stores keep the history in
@@ -281,7 +297,7 @@ type VersionQuery struct {
 
 type Version struct {
     Entry              Entry
-    ContextFingerprint string // from the entry's most recent origin; empty if ungoverned
+    ContextFingerprint string // what it was approved under, in the language and project asked for; empty if ungoverned
 }
 
 Versions(ctx, q VersionQuery, excludeID string) ([]Version, error)
@@ -292,12 +308,26 @@ pair, and kapi's absorber one for each source and point with every language it
 has there, so the newest entry of a unit can hold no text in the language asked
 for.
 
-An entry names the project that approved its pair first. Another project that
-approves the same pair shares the entry. `Project` answers for that project with
-the languages whose last verdict in the review history is its own approval of
-the same unit, dated by that approval, with the fingerprint its origin recorded
-and without the point, the note and the origins of the other project. An
-imported decision does not count.
+An entry names the project and the unit whose approval made it. Another approval
+of the same pair shares the entry, whether another project gave it or the same one
+on another unit. `Project` answers with the languages whose last verdict by that
+project in the review history approves the unit asked for, dated by that approval.
+So a chain holds an entry that names another unit when the history has an approval
+of this one: SQLite and PostgreSQL select by the unit on `tm_entries` and by the project
+and the unit on `memory_entry_decisions`. A language the history does not name is
+an answer for the entry's own project and unit only, approved before the history
+was kept. An imported decision does not count. The fingerprint and the point are
+those the unit's own origin recorded, so a draft that asks from where its project
+holds the text finds it, and what was written on the entry about another text is
+left out.
+
+Without `Project` the history is not read, and the chain holds the entries that
+name the unit. A checkout asks this way, so there a text that took over the pair of
+another has no chain entry for it.
+
+`review.PriorVersionOf` passes over an answer that is the block's current source
+and translation: once a text is approved, it is the newest answer of its own
+chain, and what a reviewer reads is the one before it.
 
 `Version.GovernedBy(fingerprint)` is true only when both fingerprints are
 non-empty and equal. `memory/leverage.PriorVersionFor` walks the chain with
@@ -311,8 +341,10 @@ implement `VersionReader` returns false from `PriorVersion`. The translate tool
 caches one result per unit for a run, because a run has one point and one
 governing fingerprint.
 
-The `.kmb` bundle contains `point`, `unit` and each origin's `contextFp`,
-`targetKind` and `itemPath`, and each entry's `decisions`.
+The `.kmb` bundle contains `point`, `unit`, each origin's `contextFp`,
+`targetKind`, `itemPath`, `locale`, `projectId`, `point` and `unit`, and each
+entry's `decisions`. The fields are additions within schema version 1.0: a reader that
+does not know one ignores it, and leaves it out of a bundle it writes.
 Compiling a bundle into the store also writes each entry's fingerprint onto the
 record row for the entry's unit, when that row has no fingerprint and is about
 that translation. The absorber that runs after the compile then finds the
@@ -421,6 +453,7 @@ are in the code. The store is the `memory/` package.
 | --- | --- |
 | The entry's point, unit and fingerprint | `Point`, `Entry.Unit` and each origin's `ContextFingerprint` |
 | How an approved target was made, and its file | each origin's `TargetKind` and `ItemPath`; columns `target_kind` and `item_path` on `tm_entry_origins` |
+| The language, project, point and text an origin stands for | each origin's `Locale`, `ProjectID`, `Point` and `Unit`; columns `locale`, `project_id`, `point` and `unit` on `tm_entry_origins` |
 | A pair's review history | `Entry.Decisions`, `memory.DecisionHistory`; table `memory_entry_decisions` |
 | The cosmetic key | `edit.WordsKey` in the edit classifier, `core/edit` |
 | A block's history key | `model.Block.ChainKey` |

@@ -53,27 +53,33 @@ func TestSearchReplaceSkipsAMatchAcrossAPlural(t *testing.T) {
 	assert.Equal(t, "have  left", findings[0].OriginalText)
 }
 
-// A standalone code inside a match is kept, before the replacement. A paired
-// code stays while any of its text is left, and goes with a match that
-// replaces all of its text.
+// A standalone code inside a match is kept, behind the replacement. A paired
+// code stays while any of its text is left or the match starts in it, and goes
+// with a match around it. The words the match and the replacement share stay
+// as they are.
 func TestSearchReplaceKeepsACodeInsideAMatch(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name   string
-		runs   []model.Run
-		search string
-		want   string
+		name    string
+		runs    []model.Run
+		search  string
+		replace string
+		want    string
 	}{
-		{"a placeholder", varRuns("You have ", " left"), "have  left", `You <x id="2/"/>X`},
-		{"a paired code partly inside", boldRuns("Click ", "Save now", " to go"), "now to", `Click <x id="1"/>Save <x id="/1"/>X go`},
-		{"a paired code wholly inside", boldRuns("Click ", "Save", " to go"), "Save to", `Click X go`},
+		{"a placeholder", varRuns("You have ", " left"), "have  left", "X", `You X<x id="2/"/>`},
+		{"a placeholder beside a word that stays", varRuns("You have ", " left"), "have  left", "own  left", `You own <x id="2/"/> left`},
+		{"a word added behind a paired code", boldRuns("Click ", "Save", ""), "Click Save", "Click Save now", `Click <x id="1"/>Save<x id="/1"/> now`},
+		{"a word added in a paired code", boldRuns("Click ", "Save", ""), "Save", "Save now", `Click <x id="1"/>Save now<x id="/1"/>`},
+		{"a paired code the match starts in", boldRuns("Click ", "Save now", " to go"), "now to", "X", `Click <x id="1"/>Save X<x id="/1"/> go`},
+		{"a paired code the match ends in", boldRuns("Click ", "Save now", " to go"), "Click Save", "X", `X<x id="1"/> now<x id="/1"/> to go`},
+		{"a paired code wholly inside", boldRuns("Click ", "Save", " to go"), "Click Save to", "X", `X go`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			b := &model.Block{ID: "p", Translatable: true}
 			b.SetSourceRuns(tc.runs)
-			tl := tools.NewSearchReplaceTool(searchReplace([]tools.ReplacePair{{Search: tc.search, Replace: "X"}}, true))
+			tl := tools.NewSearchReplaceTool(searchReplace([]tools.ReplacePair{{Search: tc.search, Replace: tc.replace}}, true))
 			assert.Equal(t, tc.want, model.RunsPlaceholderText(runTransform(t, tl, b).SourceRuns()))
 		})
 	}

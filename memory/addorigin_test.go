@@ -12,7 +12,7 @@ import (
 
 // AddOrigin records an origin on the entry as the store holds it: the
 // variants, the other origins and the other properties stay as they are, and
-// an origin with the same source and key is replaced rather than repeated.
+// the origin that is the same record is replaced rather than repeated.
 func TestSQLiteStore_AddOrigin(t *testing.T) {
 	tm, err := memory.NewSQLiteStore(":memory:")
 	require.NoError(t, err)

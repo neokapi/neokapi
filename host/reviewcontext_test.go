@@ -56,6 +56,7 @@ func TestAssembleReviewContextComposesTheSharedLayers(t *testing.T) {
 	blocks[2].SetEdition(model.Variant("nb"), three)
 	tm := memory.NewInMemoryStore()
 	at := time.Date(2026, 2, 1, 9, 0, 0, 0, time.UTC)
+	require.NoError(t, tm.Add(ctx, chainAnswer("v1", "doc.three", "Third part.", "Tredje del.", "fp-now", at.Add(-time.Hour))))
 	require.NoError(t, tm.Add(ctx, chainAnswer("v2", "doc.three", "Third paragraph.", "Tredje avsnitt.", "fp-now", at)))
 	unit := &state.UnitState{
 		Status:   model.TargetStatusEstablished,
@@ -75,6 +76,7 @@ func TestAssembleReviewContextComposesTheSharedLayers(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, wantPrior)
 	assert.Equal(t, wantPrior, got.History.Prior)
+	assert.Equal(t, "Tredje del.", got.History.Prior.Target, "not the approved text itself")
 	assert.True(t, got.History.Prior.Governed)
 	require.NotNil(t, got.History.Match)
 	assert.Equal(t, "Tredje avsnitt.", got.History.Match.Target)

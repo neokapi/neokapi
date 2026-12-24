@@ -24,9 +24,9 @@ export function VoicePreview({ tone, style }: VoicePreviewProps) {
 
       {/* Current settings summary */}
       <div className="space-y-2">
-        {tone.personality.length > 0 && (
+        {!!tone.personality?.length && (
           <div className="flex flex-wrap gap-1">
-            {tone.personality.map((tag) => (
+            {tone.personality?.map((tag) => (
               <Badge key={tag} variant="secondary" className="text-xs">
                 {tag}
               </Badge>
@@ -50,7 +50,9 @@ export function VoicePreview({ tone, style }: VoicePreviewProps) {
               ? "We"
               : style.person_pov === "second"
                 ? "You"
-                : "They"}
+                : style.person_pov === "third"
+                  ? "They"
+                  : null}
           </div>
 
           <div className="text-muted-foreground">Contractions</div>

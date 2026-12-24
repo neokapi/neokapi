@@ -537,8 +537,7 @@ func markedProject(t *testing.T, s *Server, wsID string) (string, *venue.StoredB
 		require.NoError(t, tb.AddConcept(ctx, c))
 	}
 
-	// The voice avoids the words the translation is given below. A score on
-	// record of its earlier words shows nowhere.
+	// The voice avoids the words the translation is given below.
 	voiceProfile := &coreprofile.VoiceProfile{Scope: wsID, Name: "House", MinScore: 100}
 	for _, word := range []string{"Lancez", "Exécutez"} {
 		voiceProfile.Style.ProhibitedPatterns = append(voiceProfile.Style.ProhibitedPatterns,
@@ -546,7 +545,6 @@ func markedProject(t *testing.T, s *Server, wsID string) (string, *venue.StoredB
 	}
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, voiceProfile))
 	bindVoiceProfile(t, s, projID, voiceProfile.ID)
-	recordVoiceScore(t, s, projID, bid, voiceProfile.ID, 60)
 
 	changeTargetText(t, cs, projID, bid, "fr", "Lancez l'installateur {maintenant}.")
 	sb, err := cs.GetBlock(ctx, projID, "main", bid)

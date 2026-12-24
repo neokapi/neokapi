@@ -5,7 +5,7 @@ import type { Anchor } from "@neokapi/contract-types";
 export type { Anchor };
 
 export interface ToneProfile {
-  personality: string[];
+  personality: string[] | null;
   formality: "casual" | "neutral" | "formal" | "technical";
   emotion: "warm" | "neutral" | "authoritative";
   humor: "none" | "light" | "frequent";
@@ -86,7 +86,7 @@ export interface VoiceProfile {
   description?: string;
   tone: ToneProfile;
   style: StyleRules;
-  examples: VoiceExample[];
+  examples: VoiceExample[] | null;
   locales?: Record<string, LocaleOverride>;
   channels?: Record<string, ChannelOverride>;
   personas?: Record<string, PersonaOverride>;
@@ -198,23 +198,36 @@ export interface VoiceComplianceScore {
   profile_id: string;
 }
 
-export interface StoredScore {
-  id: string;
-  project_id: string;
+/** What a stream's present translations score against the voice where each sits. */
+export interface VoiceSummary {
   stream: string;
-  block_id: string;
-  profile_id: string;
-  locale: string;
-  score: number;
-  dimensions: DimensionScore[];
-  findings: VoiceFinding[];
-  checked_at: string;
+  /** The mean score; null while no translation has one. */
+  overall: number | null;
+  /** The translations with a score, and the ones still waiting for theirs. */
+  texts: number;
+  waiting: number;
+  dimensions?: DimensionScore[];
+  languages: VoiceLanguageSummary[];
 }
 
+/** The part of a summary one voice has in one language. */
+export interface VoiceLanguageSummary {
+  locale: string;
+  profile_id: string;
+  overall: number | null;
+  texts: number;
+  waiting: number;
+  issues: number;
+}
+
+/** What the translations a project held at the end of one day scored on average. */
 export interface ScoreTrend {
+  /** YYYY-MM-DD, in UTC. */
   date: string;
   avg_score: number;
   count: number;
+  /** Translations the pass had not reached yet: the average leaves them out. */
+  waiting: number;
 }
 
 export interface CreateVoiceProfileRequest {
@@ -222,7 +235,7 @@ export interface CreateVoiceProfileRequest {
   description?: string;
   tone: ToneProfile;
   style: StyleRules;
-  examples: VoiceExample[];
+  examples: VoiceExample[] | null;
   personas?: Record<string, PersonaOverride>;
   /**
    * The profile's own compliance bar (0–100); omitted or 0 means the default
@@ -285,13 +298,13 @@ export interface VoiceRollupEntry {
   /** Effective bound profile (resolution ladder); absent when nothing is bound. */
   profile_id?: string;
   profile_name?: string;
-  /** Rounded mean of stored block scores; null when the project was never scored. */
+  /** What its translations scored on average when last recorded; null when none had a score. */
   overall: number | null;
   dimensions?: DimensionScore[];
   trend: VoiceTrend;
   drift?: DriftResult;
   scored_blocks: number;
-  /** ISO timestamp of the most recent check; null when never scored. */
+  /** When that was recorded; null when never. */
   last_scored_at: string | null;
 }
 

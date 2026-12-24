@@ -593,6 +593,11 @@
         "rejections by a reviewer, the draft mark of a rejected translation somebody has written since, and blocks by item and unit"
       ]
     },
+    "116": {
+      "description": "the voice's averages are counted from the ship verdicts, one state per day",
+      "identity": "6318dd799472bea2538aa973b1e3ccfb",
+      "names": ["the voice's averages are counted from the ship verdicts, one state per day"]
+    },
     "24": {
       "description": "content store baseline (folds 1-23) + the decision basis",
       "identity": "b078e42912d0dc4acb04f2f7b431d5eb",
@@ -1073,6 +1078,11 @@
       "description": "the review history of each content memory pair",
       "identity": "cbbca348c6e675663553dd93e82e274d",
       "names": ["the review history of each content memory pair"]
+    },
+    "16": {
+      "description": "the language, the project, the point and the text an origin stands for",
+      "identity": "531f8bce764619dff4adfc38805b58ee",
+      "names": ["the language, the project, the point and the text an origin stands for"]
     },
     "6": {
       "description": "content memory baseline (folds 4-5; 1-3 retired earlier)",

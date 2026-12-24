@@ -166,7 +166,11 @@ func (s *Server) HandleCreateVoiceProfile(c *echo.Context) error {
 	if res.Suggested {
 		return voiceSuggested(c, res)
 	}
-	return c.JSON(http.StatusCreated, res.Profile)
+	resp, err := s.withVoiceRevision(c.Request().Context(), res.Profile)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	return c.JSON(http.StatusCreated, resp)
 }
 
 // HandleUpsertVoiceProfile creates or updates the workspace voice profile
@@ -661,64 +665,9 @@ func (s *Server) HandleCreateFromStarter(c *echo.Context) error {
 	if res.Suggested {
 		return voiceSuggested(c, res)
 	}
-	return c.JSON(http.StatusCreated, res.Profile)
-}
-
-// HandleGetVoiceScores returns voice compliance scores for a project.
-func (s *Server) HandleGetVoiceScores(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	projectID := c.Param("id")
-	scores, err := s.VoiceStore.GetScores(c.Request().Context(), projectID, "")
+	resp, err := s.withVoiceRevision(c.Request().Context(), res.Profile)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusOK, scores)
-}
-
-// HandleGetVoiceScoresByLocale returns voice compliance scores filtered by locale.
-func (s *Server) HandleGetVoiceScoresByLocale(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	projectID := c.Param("id")
-	locale := model.LocaleID(c.Param("locale"))
-	scores, err := s.VoiceStore.GetScores(c.Request().Context(), projectID, locale)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	return c.JSON(http.StatusOK, scores)
-}
-
-// HandleGetVoiceTrends returns voice compliance score trends for a project.
-func (s *Server) HandleGetVoiceTrends(c *echo.Context) error {
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	projectID := c.Param("id")
-	days := 30
-	if d := c.QueryParam("days"); d != "" {
-		if parsed, err := strconv.Atoi(d); err == nil && parsed > 0 {
-			days = parsed
-		}
-	}
-
-	trends, err := s.VoiceStore.GetScoreTrends(c.Request().Context(), projectID, days)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	return c.JSON(http.StatusOK, trends)
+	return c.JSON(http.StatusCreated, resp)
 }

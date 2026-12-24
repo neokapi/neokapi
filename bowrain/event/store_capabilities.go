@@ -850,3 +850,32 @@ func (s *EventEmittingStore) AnswerConflict(ctx context.Context, projectID strin
 	}
 	return c.AnswerConflict(ctx, projectID, a)
 }
+
+var _ store.VoiceTallyStore = (*EventEmittingStore)(nil)
+
+// VoiceTallies forwards the optional VoiceTallyStore capability.
+func (s *EventEmittingStore) VoiceTallies(ctx context.Context, q store.ShipGateQuery) (map[string]map[string]store.VoiceTally, error) {
+	c, err := capability[store.VoiceTallyStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.VoiceTallies(ctx, q)
+}
+
+// PutVoiceDay forwards the optional VoiceTallyStore capability.
+func (s *EventEmittingStore) PutVoiceDay(ctx context.Context, projectID string, stream string, state []store.VoiceDay) error {
+	c, err := capability[store.VoiceTallyStore](s)
+	if err != nil {
+		return err
+	}
+	return c.PutVoiceDay(ctx, projectID, stream, state)
+}
+
+// VoiceDays forwards the optional VoiceTallyStore capability.
+func (s *EventEmittingStore) VoiceDays(ctx context.Context, streams map[string]string, days int) (map[string][]store.VoiceDay, error) {
+	c, err := capability[store.VoiceTallyStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.VoiceDays(ctx, streams, days)
+}

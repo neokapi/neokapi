@@ -90,16 +90,13 @@ func TestPendingReview_EntriesCarryTermAndVoiceEvidence(t *testing.T) {
 	seedTermUnificationConcepts(t, tb)
 
 	// A voice with a raised bar, bound to the project so it governs fr, and a
-	// word the terms retired. The scores on record say the opposite of what the
-	// present words say, and no entry reads them.
+	// word the terms retired.
 	retire(t, s, "Sauver")
 	profile := demanding("queue-voice", wsID)
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	bindVoiceProfile(t, s, projID, profile.ID)
 	lowID, okID := ids["Save the app"], ids["Close the app"]
 	badID, missID := ids["Use the app"], ids["Open the app"]
-	recordVoiceScore(t, s, projID, lowID, profile.ID, 97)
-	recordVoiceScore(t, s, projID, okID, profile.ID, 62)
 
 	page := listPendingReview(t, s, wsID, projID)
 	require.Len(t, page.Entries, 4)
@@ -175,20 +172,17 @@ func TestApprovePassing_SkipsAreNamedByTheBarTheyMissed(t *testing.T) {
 	bad := pendingFrBlock("bad", "Use the app", "Il faut utiliser l'application") // terms
 	low := pendingFrBlock("low", "Save the app", "Sauver l'application")          // voice
 	ok := pendingFrBlock("ok", "Close the app", "Fermer l'application")           // approved
-	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{bad, low, ok})
+	projID, _ := seedGovernedProject(t, s, wsID, []*model.Block{bad, low, ok})
 
 	tb, err := s.wsStores.getTerms(t.Context(), "rc")
 	require.NoError(t, err)
 	seedTermUnificationConcepts(t, tb)
 
-	// The scores on record are the wrong way round, so approving by them would
-	// approve the one block and skip the other.
+	// One translation is below the voice's bar and one is not.
 	retire(t, s, "Sauver")
 	profile := demanding("bulk-voice", wsID)
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	bindVoiceProfile(t, s, projID, profile.ID)
-	recordVoiceScore(t, s, projID, ids["Save the app"], profile.ID, 95)
-	recordVoiceScore(t, s, projID, ids["Close the app"], profile.ID, 62)
 
 	e := s.GetEcho()
 	r := httptest.NewRequest(http.MethodPost, "/", nil)
@@ -256,7 +250,6 @@ func TestApprovePassing_NeverApprovesWhatNoVoiceJudged(t *testing.T) {
 		pendingFrBlock("b2", "Goodbye", "Au revoir"),
 	})
 	bindVoiceProfile(t, s, projID, "gone")
-	recordVoiceScore(t, s, projID, ids["Hello"], "gone", 100)
 
 	page := listPendingReview(t, s, wsID, projID)
 	require.Len(t, page.Entries, 2)

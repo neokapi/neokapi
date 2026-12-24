@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,16 +71,6 @@ func retire(t *testing.T, s *Server, word string) {
 	tb, err := s.wsStores.getTerms(t.Context(), "rc")
 	require.NoError(t, err)
 	require.NoError(t, tb.AddConcept(t.Context(), retired("fr", word)))
-}
-
-// recordVoiceScore puts a score of a French translation on record, as a job does
-// for the text it drafted.
-func recordVoiceScore(t *testing.T, s *Server, projID, blockID, profileID string, score int) {
-	t.Helper()
-	require.NoError(t, s.VoiceStore.StoreScore(t.Context(), &coreprofile.StoredScore{
-		ProjectID: projID, Stream: "main", BlockID: blockID, ProfileID: profileID,
-		Locale: "fr", Score: score, CheckedAt: time.Now().UTC(),
-	}))
 }
 
 // assertVoiceShown checks the score and the bar a review surface shows, -1 for

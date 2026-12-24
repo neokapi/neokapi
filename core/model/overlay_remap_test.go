@@ -431,7 +431,7 @@ func TestRemapOverlays_ASpanFollowsAnEditToItsText(t *testing.T) {
 		{"an edit across its start", model.OverlayTerm, [2]int{10, 22},
 			[]model.RunEdit{{Start: 6, End: 16, NewLen: 5}}, "Grind a tea beans now", " beans"},
 		{"an edit across its end", model.OverlayTerm, [2]int{6, 16},
-			[]model.RunEdit{{Start: 10, End: 22, NewLen: 3}}, "Grind the tea now", "the "},
+			[]model.RunEdit{{Start: 10, End: 22, NewLen: 3}}, "Grind the tea now", "the tea"},
 		{"a case conversion across its end", model.OverlayTerm, [2]int{6, 13},
 			[]model.RunEdit{{Start: 10, End: 16, NewLen: 6}}, "Grind the COFFEE beans now", "the COF"},
 		{"an insertion at its start goes before it", model.OverlayTerm, [2]int{10, 16},

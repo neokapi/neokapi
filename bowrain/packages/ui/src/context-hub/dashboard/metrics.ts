@@ -1,54 +1,9 @@
 // Pure derivation helpers for the Voice dashboard (AD-021). Kept free of React
-// so they can be unit-tested directly: score aggregation over stored brand
-// checks, and the waiting order for the pending governance queue. Concept
-// status counts and locale coverage are server aggregates, not derivations.
+// so they can be unit-tested directly: the waiting order for the pending
+// governance queue. Voice averages, concept status counts and locale coverage
+// are server aggregates.
 import type { ChangeSet } from "../../types/brand-graph";
 import { TERMINAL_CHANGESET_STATUSES } from "../../types/brand-graph";
-import type { DimensionScore, StoredScore } from "../../voice/types";
-
-/** Canonical dimension order so breakdowns read the same everywhere. */
-const DIMENSION_ORDER = ["tone", "style", "vocabulary", "clarity", "compliance"];
-
-/** averageScore is the rounded mean of stored brand-check scores, or null when empty. */
-export function averageScore(scores: StoredScore[]): number | null {
-  if (scores.length === 0) return null;
-  const sum = scores.reduce((acc, s) => acc + s.score, 0);
-  return Math.round(sum / scores.length);
-}
-
-/**
- * aggregateDimensions averages each dimension across the stored scores, summing
- * issue counts, and returns them in canonical order. Dimensions absent from the
- * data are omitted.
- */
-export function aggregateDimensions(scores: StoredScore[]): DimensionScore[] {
-  const acc = new Map<string, { score: number; penalty: number; issues: number; n: number }>();
-  for (const stored of scores) {
-    for (const dim of stored.dimensions) {
-      const cur = acc.get(dim.dimension) ?? { score: 0, penalty: 0, issues: 0, n: 0 };
-      cur.score += dim.score;
-      cur.penalty += dim.penalty;
-      cur.issues += dim.issues;
-      cur.n += 1;
-      acc.set(dim.dimension, cur);
-    }
-  }
-  const out: DimensionScore[] = [];
-  for (const [dimension, v] of acc) {
-    out.push({
-      dimension: dimension as DimensionScore["dimension"],
-      score: Math.round(v.score / v.n),
-      penalty: Math.round(v.penalty / v.n),
-      issues: v.issues,
-    });
-  }
-  return out.sort((a, b) => dimRank(a.dimension) - dimRank(b.dimension));
-}
-
-function dimRank(dimension: string): number {
-  const i = DIMENSION_ORDER.indexOf(dimension);
-  return i === -1 ? DIMENSION_ORDER.length : i;
-}
 
 /** The instant a change-set started waiting on a steward. */
 export function waitingSince(cs: ChangeSet): string {

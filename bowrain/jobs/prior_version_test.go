@@ -1,7 +1,6 @@
 package jobs
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -33,12 +32,6 @@ const (
 	priorVoiceID    = "bp-prior"
 	priorCollection = "app"
 )
-
-// scoringVoiceStore is the fake voice store, also taking the voice scores a
-// completed job writes for its drafts.
-type scoringVoiceStore struct{ fakeVoiceStore }
-
-func (*scoringVoiceStore) StoreScore(context.Context, *coreprofile.StoredScore) error { return nil }
 
 type priorFixture struct {
 	cs        *bstore.PostgresStore
@@ -88,9 +81,9 @@ func newPriorFixture(t *testing.T) priorFixture {
 		Platform:       &PlatformProviderConfig{Provider: "demo"},
 		ProviderStore:  &fakeProviderResolver{cfg: bstore.ProviderConfig{Type: "demo"}},
 		MemoryResolver: MemoryResolverFunc(func(string) (memory.Store, error) { return tm, nil }),
-		VoiceStore: &scoringVoiceStore{fakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{
+		VoiceStore: &fakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{
 			priorVoiceID: {ID: priorVoiceID, Name: "Acme Voice", Version: 1, Tone: coreprofile.ToneProfile{Formality: "neutral"}},
-		}}},
+		}},
 		WorkspaceDefault: fakeWorkspaceDefault{id: priorVoiceID},
 	}
 	return priorFixture{cs: cs, tm: tm, deps: deps, projectID: projectID}

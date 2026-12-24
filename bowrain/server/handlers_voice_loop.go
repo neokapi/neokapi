@@ -259,13 +259,12 @@ func (s *Server) HandleGetVoiceDrift(c *echo.Context) error {
 	if s.VoiceStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "voice not configured"})
 	}
-	projectID := c.Param("id")
 	cfg, days := driftConfigFromQuery(c)
-	trends, err := s.VoiceStore.GetScoreTrends(c.Request().Context(), projectID, days)
+	trend, err := s.projectVoiceTrend(c, days)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusOK, coreprofile.AnalyzeDrift(trends, cfg))
+	return c.JSON(http.StatusOK, voiceDrift(trend, cfg))
 }
 
 // HandleRunVoiceDriftCheck runs the drift analysis and, when compliance has
@@ -281,11 +280,11 @@ func (s *Server) HandleRunVoiceDriftCheck(c *echo.Context) error {
 	}
 	projectID := c.Param("id")
 	cfg, days := driftConfigFromQuery(c)
-	trends, err := s.VoiceStore.GetScoreTrends(c.Request().Context(), projectID, days)
+	trend, err := s.projectVoiceTrend(c, days)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	result := coreprofile.AnalyzeDrift(trends, cfg)
+	result := voiceDrift(trend, cfg)
 	if result.Drifted && s.EventBus != nil {
 		userID, _ := c.Get("user_id").(string)
 		s.EventBus.Publish(platev.Event{

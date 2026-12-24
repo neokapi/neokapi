@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/memory"
 	"github.com/neokapi/neokapi/memory/kmb"
+	"github.com/neokapi/neokapi/memory/leverage"
 )
 
 // The governing-context fingerprint on the decision record.
@@ -226,6 +227,47 @@ func TestAbsorbCommittedRecord_ReadsTheGoverningContextFromTheRecord(t *testing.
 	}
 }
 
+// A pass that learns a source in several languages at once records each
+// language's own origin, with what governed it, and the same pass again writes
+// nothing.
+func TestAbsorbCommittedRecord_RecordsEachLanguageOfOnePass(t *testing.T) {
+	a, root, recipe := newRecordProjectLocales(t, "fr", "de")
+	ctx := t.Context()
+	writeDoc(t, root, "src/en.json", `{"save":"Save the file"}`)
+	writeDoc(t, root, "src/fr.json", `{"save":"Enregistrer le fichier"}`)
+	writeDoc(t, root, "src/de.json", `{"save":"Datei speichern"}`)
+	st, err := a.OpenProjectState(ctx, root)
+	require.NoError(t, err)
+	scope := a.DocumentScope(ctx, root, filepath.Join(root, "src", "en.json"))
+	for locale, target := range map[model.LocaleID]string{"fr": "Enregistrer le fichier", "de": "Datei speichern"} {
+		require.NoError(t, st.Put(ctx, state.UnitState{
+			Unit: "save", Variant: model.Variant(locale), Scope: scope,
+			Status: model.TargetStatusEstablished, Decision: state.Decision{ReviewState: "approved"},
+			TargetHash: state.TargetHash(target), ContentHash: state.SourceHash("Save the file"), GoverningFingerprint: "fp-" + string(locale),
+		}))
+	}
+	learned := func() memory.Entry {
+		t.Helper()
+		_, err := a.seedContext(ctx, recipe)
+		require.NoError(t, err)
+		entries := storeEntries(t, a, root)
+		require.Len(t, entries, 1)
+		return entries["Save the file"]
+	}
+	first := learned()
+	got := map[string]string{}
+	for _, o := range first.Origins {
+		got[string(o.Locale)+" "+o.Key] = o.ContextFingerprint
+	}
+	assert.Equal(t, map[string]string{"fr src/fr.json": "fp-fr", "de src/de.json": "fp-de"}, got)
+
+	// Every committed target is read again, as after a checkout.
+	db, err := a.ProjectDB(ctx, root)
+	require.NoError(t, err)
+	require.NoError(t, saveRecordDigests(ctx, db, map[string]string{}))
+	assert.Equal(t, first, learned())
+}
+
 // writeGoverningBundle writes the project's committed content-memory bundle with
 // one entry per pair, each answering the given unit and carrying the given
 // governing fingerprint, as the absorber writes them.
@@ -250,6 +292,12 @@ func writeGoverningBundle(t *testing.T, root string, fingerprint string, pairs m
 			UpdatedAt: stamp,
 		})
 	}
+	writeEntriesBundle(t, root, entries...)
+}
+
+// writeEntriesBundle writes the project's committed content-memory bundle.
+func writeEntriesBundle(t *testing.T, root string, entries ...memory.Entry) {
+	t.Helper()
 	data, err := kmb.Marshal(kmb.FromModel(entries, nil))
 	require.NoError(t, err)
 	dir := project.LayoutAt(root).Export().MemoryDir()
@@ -308,4 +356,87 @@ func TestSeedContext_CarriesTheBundlesGoverningContextOntoTheRecord(t *testing.T
 		}
 	}
 	assert.Equal(t, "fp-bundle", durable, "the restored fingerprint reaches the committed record")
+}
+
+// A bundle's entry holds every language of its source, and each row of the
+// record takes what governed its own.
+func TestSeedContext_CarriesEachLanguagesOwnGoverningContext(t *testing.T) {
+	a, root, recipe := newRecordProjectLocales(t, "fr", "de")
+	ctx := t.Context()
+	writeDoc(t, root, "src/en.json", `{"save":"Save the file"}`)
+	targets := map[model.LocaleID]string{"fr": "Enregistrer le fichier", "de": "Datei speichern"}
+	st, err := a.OpenProjectState(ctx, root)
+	require.NoError(t, err)
+	scope := a.DocumentScope(ctx, root, filepath.Join(root, "src", "en.json"))
+	stamp := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	entry := memory.Entry{
+		ID: "record:save", HintSrcLang: "en", Unit: "save", CreatedAt: stamp, UpdatedAt: stamp,
+		Variants: map[model.LocaleID][]model.Run{"en": {model.TextR("Save the file")}},
+	}
+	for locale, target := range targets {
+		require.NoError(t, st.Put(ctx, state.UnitState{
+			Unit: "save", Variant: model.Variant(locale), Scope: scope,
+			Status: model.TargetStatusEstablished, Decision: state.Decision{ReviewState: "approved"},
+			TargetHash: state.TargetHash(target), ContentHash: state.SourceHash("Save the file"),
+		}))
+		entry.Variants[locale] = []model.Run{model.TextR(target)}
+		entry.Origins = append(entry.Origins, memory.Origin{
+			Source: recordOriginSource, Key: "src/" + string(locale) + ".json", Reference: "src/en.json",
+			AddedAt: stamp, AddedBy: "kapi-up", Locale: locale, ContextFingerprint: "fp-" + string(locale),
+		})
+	}
+	writeEntriesBundle(t, root, entry)
+	_, err = a.seedContext(ctx, recipe)
+	require.NoError(t, err)
+	for locale := range targets {
+		row, ok := st.Get(ctx, state.Key{Scope: scope, Unit: "save", Variant: model.Variant(locale)})
+		require.True(t, ok)
+		assert.Equal(t, "fp-"+string(locale), row.GoverningFingerprint)
+	}
+}
+
+// kapi keeps one entry for a source, with every language of it, and each
+// language was approved under the rules of its own time. When the rules move
+// and only German follows, French stands under the old ones: a draft is not
+// steered by it, and its history says that the rules moved.
+func TestAbsorbCommittedRecord_EachLanguageKeepsItsOwnGoverningContext(t *testing.T) {
+	a, root, recipe := newRecordProjectLocales(t, "fr", "de")
+	ctx := context.Background()
+	writeDoc(t, root, "src/en.json", `{"save":"Save the file"}`)
+	writeDoc(t, root, "src/fr.json", `{"save":"Enregistrer le fichier"}`)
+	writeDoc(t, root, "src/de.json", `{"save":"Datei speichern"}`)
+	st, err := a.OpenProjectState(ctx, root)
+	require.NoError(t, err)
+	scope := a.DocumentScope(ctx, root, filepath.Join(root, "src", "en.json"))
+	approve := func(locale model.LocaleID, target, fingerprint string) {
+		t.Helper()
+		require.NoError(t, st.Put(ctx, state.UnitState{
+			Unit: "save", Variant: model.Variant(locale), Scope: scope,
+			Status: model.TargetStatusEstablished, Decision: state.Decision{ReviewState: "approved"},
+			TargetHash: state.TargetHash(target), ContentHash: state.SourceHash("Save the file"), GoverningFingerprint: fingerprint,
+		}))
+	}
+	approve("fr", "Enregistrer le fichier", "fp-old")
+	approve("de", "Datei speichern", "fp-old")
+	_, err = a.seedContext(ctx, recipe)
+	require.NoError(t, err)
+
+	writeDoc(t, root, "src/de.json", `{"save":"Datei sichern"}`)
+	approve("de", "Datei sichern", "fp-new")
+	_, err = a.seedContext(ctx, recipe)
+	require.NoError(t, err)
+
+	entries := storeEntries(t, a, root)
+	require.Len(t, entries, 1, "one entry for the source")
+	assert.Len(t, entries["Save the file"].Origins, 2, "one origin for each language")
+	corpus := memory.NewInMemoryStore()
+	require.NoError(t, corpus.Add(ctx, entries["Save the file"]))
+	prior := func(locale model.LocaleID, rules string) string {
+		_, target, _ := leverage.PriorVersionFor(ctx, corpus, "", "save", "", "en", locale, rules)
+		return target
+	}
+	assert.Equal(t, "Datei sichern", prior("de", "fp-new"))
+	assert.Empty(t, prior("fr", "fp-new"), "French was approved under the rules that moved")
+	assert.Equal(t, "Enregistrer le fichier", prior("fr", "fp-old"))
+	assert.Empty(t, prior("de", "fp-old"))
 }

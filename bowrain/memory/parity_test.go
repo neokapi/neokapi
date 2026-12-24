@@ -26,6 +26,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/memory"
+	"github.com/neokapi/neokapi/memory/memorytest"
 
 	pgmemory "github.com/neokapi/neokapi/bowrain/memory"
 	pgstorage "github.com/neokapi/neokapi/bowrain/storage"
@@ -603,7 +604,7 @@ func TestMemoryParity_SharedEntryIsWhatEachProjectApproved(t *testing.T) {
 	// The docs project gives its entry a third language, which nobody in the
 	// app approved.
 	entry.Variants["fr"] = text("Nos projets secrets")
-	approval := memory.Decision{Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "ana", DecidedAt: later, Unit: "u-1", ProjectID: "app",
+	approval := memory.Decision{Locale: "nb", Action: memory.DecisionApproved, DecidedBy: "ana", DecidedAt: memory.DecisionTime(later), Unit: "u-1", ProjectID: "app",
 		PairHash: memory.PairHash("en", "nb", text("Our plans"), text("Planene våre"))}
 	for name, tm := range map[string]versionStore{"sqlite": sq, "postgres": pg} {
 		if tm == nil {
@@ -624,7 +625,13 @@ func TestMemoryParity_SharedEntryIsWhatEachProjectApproved(t *testing.T) {
 				Variants: map[model.LocaleID][]model.Run{"en": text("Our plans"), "nb": text("Planene våre")},
 			}}
 			for _, loc := range []model.LocaleID{"", "nb"} {
-				assert.Equal(t, []memory.Version{want}, ask("app", loc), "language %q", loc)
+				got := ask("app", loc)
+				require.Len(t, got, 1)
+				require.Len(t, got[0].Entry.Origins, 1, "its own approval, and not where the other project holds the text")
+				assert.Equal(t, "ana", got[0].Entry.Origins[0].AddedBy)
+				require.Len(t, got[0].Entry.Decisions, 1)
+				got[0].Entry.Origins, got[0].Entry.Decisions = nil, nil
+				assert.Equal(t, want, got[0], "language %q", loc)
 			}
 			assert.Empty(t, ask("app", "fr"), "an approval of one language says nothing about another")
 			require.Len(t, ask("docs", "fr"), 1)
@@ -632,6 +639,80 @@ func TestMemoryParity_SharedEntryIsWhatEachProjectApproved(t *testing.T) {
 			assert.Len(t, ask("docs", "")[0].Entry.Variants, 3)
 			assert.Empty(t, ask("site", ""))
 		})
+	}
+}
+
+// Texts approved with the same pair share its entry, and each approval carries
+// the point, the rules and the text it was given for. A draft asks from where its
+// project holds the text, and gets the pair under the rules that approval stood
+// under. A text whose approval was taken back has no version of the pair, though
+// the other's keeps the entry.
+func TestMemoryParity_AnApprovalStandsAtItsOwnPoint(t *testing.T) {
+	t0 := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	source, target := []model.Run{model.TextR("Our plans")}, []model.Run{model.TextR("Planene våre")}
+	guides, app := memory.NewPoint("acme", "guides", ""), memory.NewPoint("acme", "app", "")
+	type text struct{ project, unit, point, rules string }
+	approval := func(x text, at time.Time) memory.Origin {
+		return memory.Origin{Source: "approval", Key: x.unit + "|nb", AddedAt: at, AddedBy: "ana", Reference: at.Format(time.RFC3339Nano),
+			ContextFingerprint: x.rules, Locale: "nb", ProjectID: x.project, Point: x.point, Unit: x.unit}
+	}
+	verdict := func(x text, action string, at time.Time) memory.Decision {
+		return memory.Decision{Locale: "nb", Action: action, DecidedBy: "ana", DecidedAt: at, Unit: x.unit, ProjectID: x.project,
+			PairHash: memory.PairHash("en", "nb", source, target)}
+	}
+	// The entry names the first text, and the second is approved an hour later.
+	first := text{"docs", "u-1", guides, "fp-first"}
+	for name, second := range map[string]text{
+		"two projects":                    {"app", "u-2", app, "fp-second"},
+		"two projects with the same file": {"app", "u-1", app, "fp-second"},
+		"one project that says it twice":  {"docs", "u-2", app, "fp-second"},
+	} {
+		sq, pg := openVersionParityStores(t)
+		for backend, tm := range map[string]versionStore{"sqlite": sq, "postgres": pg} {
+			if tm == nil {
+				continue
+			}
+			t.Run(name+"/"+backend, func(t *testing.T) {
+				entry := versionAnswer("shared", first.unit, first.point, "Our plans", "Planene våre", "", t0)
+				entry.ProjectID, entry.Origins = first.project, []memory.Origin{approval(first, t0)}
+				require.NoError(t, tm.Add(t.Context(), entry))
+				added, err := tm.(originAdder).AddOrigin(t.Context(), "shared", approval(second, t0.Add(time.Hour)), nil)
+				require.NoError(t, err)
+				require.True(t, added)
+				record := func(d memory.Decision) {
+					t.Helper()
+					_, err := tm.(memory.DecisionHistory).RecordDecision(t.Context(), "shared", d)
+					require.NoError(t, err)
+				}
+				record(verdict(first, memory.DecisionApproved, t0))
+				record(verdict(second, memory.DecisionApproved, t0.Add(time.Hour)))
+				// rules is what the pair stands under for x, asked for from point,
+				// and nothing when x has no version of it there.
+				rules := func(x text, point string) (out []string) {
+					vs, err := tm.Versions(t.Context(), memory.VersionQuery{Unit: x.unit, Project: x.project, Point: point, Locale: "nb"}, "")
+					require.NoError(t, err)
+					for _, v := range vs {
+						assert.Equal(t, x.unit, v.Entry.Unit)
+						assert.Equal(t, x.point, v.Entry.Point)
+						assert.Equal(t, "Planene våre", v.Entry.VariantText("nb"))
+						assert.Len(t, v.Entry.Origins, 1, "its own approval")
+						out = append(out, v.ContextFingerprint)
+					}
+					return out
+				}
+				assert.Equal(t, []string{"fp-first"}, rules(first, guides), "not the newer approval of the other text")
+				assert.Equal(t, []string{"fp-second"}, rules(second, app), "though the entry names the other text")
+				assert.Empty(t, rules(second, guides), "the point the entry names is the other text's")
+				assert.Empty(t, rules(first, app))
+				assert.Equal(t, []string{"fp-first"}, rules(first, ""))
+				assert.Equal(t, []string{"fp-second"}, rules(second, ""))
+				assert.Empty(t, rules(text{project: "site", unit: first.unit}, ""), "it approved nothing")
+
+				record(verdict(first, memory.DecisionRejected, t0.Add(2*time.Hour)))
+				assert.Empty(t, rules(first, guides), "rejected since, though the entry names the text")
+				assert.Equal(t, []string{"fp-second"}, rules(second, app))
+			})
+		}
 	}
 }
 
@@ -656,6 +737,8 @@ func TestOriginProvenanceParity(t *testing.T) {
 			entry.Origins[0].Key = "u-1"
 			entry.Origins[0].TargetKind = "ai"
 			entry.Origins[0].ItemPath = "locales/en.json"
+			full := memorytest.FullOrigin(t)
+			entry.Origins = append(entry.Origins, full)
 			require.NoError(t, tm.Add(ctx, entry))
 
 			added, err := tm.(originAdder).AddOrigin(ctx, "prov-1", memory.Origin{
@@ -671,11 +754,36 @@ func TestOriginProvenanceParity(t *testing.T) {
 			got, ok, err := tm.GetEntry(ctx, "prov-1")
 			require.NoError(t, err)
 			require.True(t, ok)
-			require.Len(t, got.Origins, 2)
+			require.Len(t, got.Origins, 3)
+			for i := range got.Origins {
+				got.Origins[i].AddedAt = got.Origins[i].AddedAt.UTC()
+			}
 			assert.Equal(t, "ai", got.Origins[0].TargetKind)
 			assert.Equal(t, "locales/en.json", got.Origins[0].ItemPath)
-			assert.Equal(t, "human", got.Origins[1].TargetKind)
-			assert.Equal(t, "docs/intro.md", got.Origins[1].ItemPath)
+			assert.Equal(t, full, got.Origins[1], "every field an entry write brings")
+			assert.Equal(t, "human", got.Origins[2].TargetKind)
+			assert.Equal(t, "docs/intro.md", got.Origins[2].ItemPath)
+
+			// An approval given again replaces its record. One for another
+			// language or by another project is a record of its own.
+			for range 2 {
+				_, err = tm.(originAdder).AddOrigin(ctx, "prov-1", full, nil)
+				require.NoError(t, err)
+			}
+			for _, change := range []func(*memory.Origin){
+				func(o *memory.Origin) { o.Locale = "fr" },
+				func(o *memory.Origin) { o.ProjectID = "another" },
+			} {
+				o := full
+				change(&o)
+				_, err = tm.(originAdder).AddOrigin(ctx, "prov-1", o, nil)
+				require.NoError(t, err)
+			}
+			got, _, err = tm.GetEntry(ctx, "prov-1")
+			require.NoError(t, err)
+			require.Len(t, got.Origins, 5)
+			got.Origins[2].AddedAt = got.Origins[2].AddedAt.UTC()
+			assert.Equal(t, full, got.Origins[2], "every field an approval brings")
 		})
 	}
 }

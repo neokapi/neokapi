@@ -86,7 +86,9 @@ func GoverningFingerprint(b *model.Block, loc model.LocaleID, recorded string) s
 
 // PriorVersionOf reads the answer immediately before this one from the version
 // chain, keyed on the block's chain identity (never its key: a chain links
-// successive answers across edits, and an edit moves the key).
+// successive answers across edits, and an edit moves the key). Once the block's
+// text is approved it is the newest answer of its own chain, and is passed over:
+// what came before it is the answer before that.
 //
 // Ungated, unlike the prompt's. A prompt withholds a prior version approved
 // under superseded rules because it would anchor the model to wording those
@@ -115,22 +117,26 @@ func PriorVersionOf(
 	if chain == "" {
 		return nil, nil
 	}
-	versions, err := vr.Versions(ctx, memory.VersionQuery{Unit: chain, Project: project, Locale: target, Limit: 1}, "")
+	versions, err := vr.Versions(ctx, memory.VersionQuery{Unit: chain, Project: project, Locale: target}, "")
 	if err != nil {
 		return nil, err
 	}
-	if len(versions) == 0 {
-		return nil, nil
+	current := model.RunsDisplayText(b.SourceRuns())
+	translation := model.RunsDisplayText(b.TargetRuns(target))
+	for _, v := range versions {
+		prior := &PriorVersion{
+			Source:             model.RunsDisplayText(v.Entry.Variant(source)),
+			Target:             model.RunsDisplayText(v.Entry.Variant(target)),
+			ContextFingerprint: v.ContextFingerprint,
+		}
+		if prior.Source == current && prior.Target == translation {
+			continue
+		}
+		if prior.Source == "" || prior.Target == "" {
+			return nil, nil
+		}
+		prior.Governed = v.GovernedBy(fingerprint)
+		return prior, nil
 	}
-	v := versions[0]
-	prior := &PriorVersion{
-		Source:             model.RunsDisplayText(v.Entry.Variant(source)),
-		Target:             model.RunsDisplayText(v.Entry.Variant(target)),
-		ContextFingerprint: v.ContextFingerprint,
-	}
-	if prior.Source == "" || prior.Target == "" {
-		return nil, nil
-	}
-	prior.Governed = v.GovernedBy(fingerprint)
-	return prior, nil
+	return nil, nil
 }

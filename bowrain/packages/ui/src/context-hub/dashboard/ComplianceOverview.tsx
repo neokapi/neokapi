@@ -1,9 +1,9 @@
-// Compliance overview for the Voice dashboard (AD-021): per-project brand-check
-// health. Brand scores are scoped to a project's content, so this offers a
-// project picker and reads the existing brand score / trend / drift hooks. It
-// reuses the brand score gauge, dimension breakdown, and drift banner.
+// Compliance overview for the Voice dashboard (AD-021): what one project's
+// translations score against the voice where each sits. It offers a project
+// picker, and reuses the score gauge, the dimension breakdown and the drift
+// banner.
 import { useEffect, useState } from "react";
-import { One, Other, Plural, t } from "@neokapi/i18n-react/runtime";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
   SectionHeading,
   Select,
@@ -15,7 +15,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { useProjects } from "../../hooks/useProjectApi";
 import {
-  useVoiceScores,
+  useVoiceSummary,
   useVoiceTrends,
   useVoiceDrift,
   useVoiceProfiles,
@@ -24,9 +24,9 @@ import { barForProfile } from "../../voice/complianceBar";
 import { VoiceScoreGauge } from "../../voice/VoiceScoreGauge";
 import { VoiceDimensionBreakdown } from "../../voice/VoiceDimensionBreakdown";
 import { DriftAlert } from "../../voice/DriftAlert";
+import type { VoiceLanguageSummary } from "../../voice/types";
 import { EmptyState } from "../shell/atoms";
-import { averageScore, aggregateDimensions } from "./metrics";
-import { ScoreTrendChart } from "./ScoreTrendChart";
+import { ScoreTrendChart, trendPoints } from "./ScoreTrendChart";
 
 export function ComplianceOverview() {
   const { data: projects, isLoading: projectsLoading } = useProjects();
@@ -36,19 +36,29 @@ export function ComplianceOverview() {
     if (!projectId && projects && projects.length > 0) setProjectId(projects[0].id);
   }, [projects, projectId]);
 
-  const { data: scores, isLoading: scoresLoading } = useVoiceScores(projectId);
-  const { data: trends } = useVoiceTrends(projectId);
-  const { data: drift } = useVoiceDrift(projectId);
+  // The stream the projects table above counts too.
+  const stream = projects?.find((p) => p.id === projectId)?.default_stream;
+  const {
+    data: summary,
+    isLoading: summaryLoading,
+    isError: summaryFailed,
+  } = useVoiceSummary(projectId, stream);
+  const { data: trends, isError: trendsFailed } = useVoiceTrends(projectId, stream);
+  const { data: drift } = useVoiceDrift(projectId, { stream });
   const { data: profiles } = useVoiceProfiles();
 
-  const recentScores = scores ?? [];
-  const trendSeries = trends ?? [];
-  const avg = averageScore(recentScores);
-  const dimensions = aggregateDimensions(recentScores);
-  const hasData = recentScores.length > 0 || trendSeries.length > 0;
-  // Scores name the profile that produced them, so the bar comes from that
-  // profile — the same pairing the server makes when aggregating compliance.
-  const bar = barForProfile(profiles, recentScores[0]?.profile_id);
+  const texts = summary?.texts ?? 0;
+  const waiting = summary?.waiting ?? 0;
+  const dimensions = summary?.dimensions ?? [];
+  const points = trendPoints(trends ?? []);
+  const hasData = texts > 0 || waiting > 0 || points.length > 0 || trendsFailed;
+  // One bar for the whole project: that of the voice most translations are
+  // held to.
+  const main = summary?.languages.reduce<VoiceLanguageSummary | undefined>(
+    (most, l) => (!most || l.texts > most.texts ? l : most),
+    undefined,
+  );
+  const bar = barForProfile(profiles, main?.profile_id);
 
   // With no project there is nothing to score, and the projects list above
   // already says so.
@@ -82,30 +92,45 @@ export function ComplianceOverview() {
 
       {projectsLoading ? (
         <Skeleton className="h-44 w-full" />
-      ) : scoresLoading && !hasData ? (
+      ) : summaryLoading ? (
         <Skeleton className="h-44 w-full" />
+      ) : summaryFailed ? (
+        <EmptyState
+          title="The scores could not be read"
+          description="Open this page again in a moment."
+          className="py-10"
+        />
       ) : !hasData ? (
         <EmptyState
-          title="No brand checks recorded"
-          description="Run a voice check on this project's content to populate its compliance trend."
+          title="No voice scores yet"
+          description="A translation gets a score once a voice profile applies to it. Bind one to this project or to a collection."
           className="py-10"
         />
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="flex flex-col items-center justify-center gap-3 lg:col-span-3">
-            {avg === null ? (
+            {summary?.overall == null ? (
               <p className="text-sm text-muted-foreground">No score yet</p>
             ) : (
               <div className="relative">
-                <VoiceScoreGauge score={avg} bar={bar} size={132} />
+                <VoiceScoreGauge score={summary.overall} bar={bar} size={132} />
               </div>
             )}
-            <p className="text-center text-xs text-muted-foreground">
-              <Plural count={recentScores.length}>
-                <One>{recentScores.length} block checked</One>
-                <Other>{recentScores.length} blocks checked</Other>
-              </Plural>
-            </p>
+            <div className="space-y-1 text-center text-xs text-muted-foreground">
+              <p>
+                {t("{count, plural, one {# translation scored} other {# translations scored}}", {
+                  count: texts,
+                })}
+              </p>
+              {waiting > 0 && (
+                <p data-slot="compliance-waiting">
+                  {t(
+                    "{count, plural, one {# still waits for a score} other {# still wait for a score}}",
+                    { count: waiting },
+                  )}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="lg:col-span-4">
@@ -117,12 +142,21 @@ export function ComplianceOverview() {
           </div>
 
           <div className="space-y-3 lg:col-span-5">
-            {trendSeries.length > 0 ? (
-              <ScoreTrendChart trends={trendSeries} />
+            {points.length > 0 ? (
+              <>
+                <ScoreTrendChart points={points} />
+                {drift && <DriftAlert drift={drift} showStable />}
+              </>
+            ) : trendsFailed ? (
+              <p className="text-xs text-muted-foreground" role="status">
+                The trend could not be read. Open this page again in a moment.
+              </p>
             ) : (
-              <p className="text-xs text-muted-foreground">Not enough history for a trend yet.</p>
+              <p className="text-xs text-muted-foreground">
+                No trend yet. It starts on the first day this project has a score for every
+                translation.
+              </p>
             )}
-            {drift && <DriftAlert drift={drift} showStable />}
           </div>
         </div>
       )}

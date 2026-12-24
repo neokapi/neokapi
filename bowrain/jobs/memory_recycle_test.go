@@ -1,10 +1,12 @@
 package jobs
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -224,23 +226,25 @@ func promotionMemory(t *testing.T) *bmemory.PostgresStore {
 }
 
 // Two projects that approve the same pair share its entry, and the entry names
-// the first. Each reads the pair as its own text's earlier version, under the
-// rules it approved it by, and a project that holds the same key and approved
-// nothing reads none. German is approved last, and French still finds its own.
+// the first and its text. Each reads the pair as its own text's earlier version,
+// under the rules it approved it by, and a project that holds the same key and
+// approved nothing reads none. German is approved last, and French still finds
+// its own.
 func TestPromotionGivesEachProjectItsEarlierVersion(t *testing.T) {
 	deps := newTestWorkerDeps(t)
 	ctx := t.Context()
 	tm := promotionMemory(t)
 	text := map[string]string{"fr": "Bonjour", "de": "Hallo"}
+	units := map[string]string{"docs": "greeting", "app": "welcome", "site": "greeting"}
 	for _, project := range []string{"docs", "app"} {
-		b := model.NewBlock("greeting", "Hello")
+		b := model.NewBlock(units[project], "Hello")
 		b.SetTargetText("fr", text["fr"])
 		b.SetTargetText("de", text["de"])
 		require.NoError(t, deps.ContentStore.CreateProject(ctx, &store.Project{ID: project, Name: project}))
 		require.NoError(t, deps.ContentStore.StoreBlocksForItem(ctx, project, "main", "en.json", []*model.Block{b}))
 		for _, language := range []string{"fr", "de"} {
 			promoted, _ := PromoteDecisionsToMemory(ctx, deps.ContentStore, tm, project, "main", "en", []venue.UnitDecision{{
-				ItemName: "en.json", Unit: "greeting", Variant: language,
+				ItemName: "en.json", Unit: units[project], Variant: language,
 				ReviewState: "approved", Status: "established",
 				Revision: store.VariantRevision(language, []model.Run{model.TextR(text[language])}), Basis: srcRevision("Hello"),
 				DecidedBy: "reviewer@example.com", GoverningFingerprint: "fp-" + project,
@@ -253,7 +257,7 @@ func TestPromotionGivesEachProjectItsEarlierVersion(t *testing.T) {
 	require.Equal(t, 2, count, "one entry for each pair")
 	for language, want := range text {
 		ask := func(project string) []memory.Version {
-			got, err := tm.Versions(ctx, memory.VersionQuery{Unit: "greeting", Project: project, Locale: model.LocaleID(language), Limit: 1}, "")
+			got, err := tm.Versions(ctx, memory.VersionQuery{Unit: units[project], Project: project, Locale: model.LocaleID(language), Limit: 1}, "")
 			require.NoError(t, err)
 			return got
 		}
@@ -261,8 +265,242 @@ func TestPromotionGivesEachProjectItsEarlierVersion(t *testing.T) {
 			require.Len(t, ask(project), 1, "%s %s", project, language)
 			assert.Equal(t, want, ask(project)[0].Entry.VariantText(model.LocaleID(language)))
 		}
+		assert.Equal(t, "fp-docs", ask("docs")[0].ContextFingerprint, "from its own approval")
 		assert.Equal(t, "fp-app", ask("app")[0].ContextFingerprint, "from its own approval")
 		assert.Empty(t, ask("site"))
+	}
+}
+
+// pairText is one text that says the pair: "Hello", translated "Bonjour".
+type pairText struct{ project, unit string }
+
+// The texts that say the same pair. Two projects each have a unit of their own
+// for it, as a rule. They share the unit where they hold the same file. And one
+// project can say it twice.
+var (
+	ownUnits = map[string]pairText{"docs": {"docs", "greeting"}, "app": {"app", "welcome"}}
+	oneUnit  = map[string]pairText{"docs": {"docs", "greeting"}, "app": {"app", "greeting"}}
+	twice    = map[string]pairText{"docs": {"docs", "greeting"}, "app": {"docs", "welcome"}}
+)
+
+// sharedPair is a memory in which several texts say one pair, and what is
+// decided about each. A text has a file and a collection of its own.
+type sharedPair struct {
+	t     *testing.T
+	deps  *WorkerDeps
+	tm    *bmemory.PostgresStore
+	texts map[string]pairText
+}
+
+func newSharedPair(t *testing.T, tm *bmemory.PostgresStore, texts map[string]pairText) *sharedPair {
+	t.Helper()
+	p := &sharedPair{t, newTestWorkerDeps(t), tm, texts}
+	cs := p.deps.ContentStore
+	for name, text := range texts {
+		if held, _ := cs.GetProject(t.Context(), text.project); held == nil {
+			require.NoError(t, cs.CreateProject(t.Context(), &store.Project{ID: text.project, Name: text.project}))
+		}
+		at := p.collection(name)
+		require.NoError(t, cs.CreateCollection(t.Context(), at))
+		require.NoError(t, cs.StoreItem(t.Context(), text.project, "main", &store.Item{
+			Name: name + ".json", Format: "json", ItemType: "file", CollectionID: at.ID,
+		}))
+		b := model.NewBlock(text.unit, "Hello")
+		b.SetTargetText("fr", "Bonjour")
+		require.NoError(t, cs.StoreBlocksForItem(t.Context(), text.project, "main", name+".json", []*model.Block{b}))
+	}
+	return p
+}
+
+// collection is where the text of that name stands.
+func (p *sharedPair) collection(name string) *store.Collection {
+	return &store.Collection{ProjectID: p.texts[name].project, Name: name + " texts", Kind: store.CollectionUploaded, ItemLabel: "file", Stream: "main"}
+}
+
+func (p *sharedPair) decide(name, verdict string) (promoted, evicted int) {
+	text := p.texts[name]
+	return PromoteDecisionsToMemory(p.t.Context(), p.deps.ContentStore, p.tm, text.project, "main", "en", []venue.UnitDecision{{
+		ItemName: name + ".json", Unit: text.unit, Variant: "fr", ReviewState: verdict,
+		Revision: frRevision("Bonjour"), Basis: srcRevision("Hello"),
+		DecidedBy: "reviewer@example.com", GoverningFingerprint: "fp-" + name,
+	}})
+}
+
+// held is the rules each text's own version of the pair stands under, for the
+// texts that have one. From where the text stands asks as a draft does.
+func (p *sharedPair) held(fromWhereItStands bool) map[string]string {
+	p.t.Helper()
+	out := map[string]string{}
+	for name, text := range p.texts {
+		q := memory.VersionQuery{Unit: text.unit, Project: text.project, Locale: "fr"}
+		if fromWhereItStands {
+			q.Point = CollectionPoint(p.collection(name))
+		}
+		got, err := p.tm.Versions(p.t.Context(), q, "")
+		require.NoError(p.t, err)
+		if len(got) > 0 {
+			assert.Equal(p.t, "Bonjour", got[0].Entry.VariantText("fr"))
+			out[name] = got[0].ContextFingerprint
+		}
+	}
+	return out
+}
+
+// Texts that say the same pair share its entry, and a rejection takes back the
+// approval of the text it is given on. The entry goes with the last one. An
+// approval given again, as every push sends it, is still one approval.
+func TestRejectionWithdrawsOnlyTheTextsOwnApproval(t *testing.T) {
+	type step struct {
+		text, verdict string
+		evicted       int
+		held          map[string]string
+	}
+	docs, app := map[string]string{"docs": "fp-docs"}, map[string]string{"app": "fp-app"}
+	both := map[string]string{"docs": "fp-docs", "app": "fp-app"}
+	for name, texts := range map[string]map[string]pairText{
+		"two projects": ownUnits, "two projects with the same file": oneUnit, "one project that says it twice": twice,
+	} {
+		for first, steps := range map[string][]step{
+			"the text that came second": {{"app", "rejected", 0, docs}, {"docs", "rejected", 1, map[string]string{}}},
+			"the text the entry names": {
+				{"docs", "rejected", 0, app}, {"docs", "approved", 0, both},
+				{"app", "rejected", 0, docs}, {"docs", "rejected", 1, map[string]string{}},
+			},
+		} {
+			t.Run(name+"/"+first, func(t *testing.T) {
+				pair := newSharedPair(t, promotionMemory(t), texts)
+				for _, text := range []string{"docs", "app", "docs", "app"} {
+					promoted, _ := pair.decide(text, "approved")
+					require.Equal(t, 1, promoted)
+				}
+				entries, err := pair.tm.Entries(t.Context())
+				require.NoError(t, err)
+				require.Len(t, entries, 1)
+				var approved []string
+				for _, o := range entries[0].Origins {
+					approved = append(approved, o.ProjectID+" "+o.Unit)
+				}
+				assert.Equal(t, []string{texts["docs"].project + " " + texts["docs"].unit, texts["app"].project + " " + texts["app"].unit},
+					approved, "one approval for each text, by name")
+				assert.Equal(t, both, pair.held(true))
+				for i, s := range steps {
+					_, evicted := pair.decide(s.text, s.verdict)
+					assert.Equal(t, s.evicted, evicted, "step %d: %s %s", i, s.text, s.verdict)
+					assert.Equal(t, s.held, pair.held(true), "step %d: %s %s", i, s.text, s.verdict)
+				}
+				count, err := pair.tm.Count(t.Context())
+				require.NoError(t, err)
+				assert.Zero(t, count, "nothing holds the pair any more")
+			})
+		}
+	}
+}
+
+// A database the version before wrote, with approvals that name neither the
+// project nor the text. It kept one approval for each unit, whoever gave it, so
+// projects that share the unit have one between them. The review history says
+// whose an approval is where its person and time are there. Where only one
+// project can have given it, it is that project's. Where either of two can have,
+// it is neither's and no draft is steered by it, and it holds the pair until
+// both have rejected it.
+func TestRejectionOfAnApprovalFromAnEarlierVersion(t *testing.T) {
+	type step struct {
+		text    string
+		evicted int
+		held    map[string]string
+	}
+	type approval struct{ text, person, at, rules string }
+	none, docs, app := map[string]string{}, map[string]string{"docs": ""}, map[string]string{"app": "fp-ben"}
+	const at, earlier = "2026-12-20T10:00:00.5Z", "2026-12-19T10:00:00Z"
+	ana, ben := approval{"docs", "ana", earlier, "fp-ana"}, approval{"app", "ben", at, "fp-ben"}
+	each := map[string]string{"docs": "fp-ana", "app": "fp-ben"}
+	for name, tc := range map[string]struct {
+		texts   map[string]pairText
+		given   []approval
+		history []approval
+		held    map[string]string
+		steps   []step
+	}{
+		"two projects, the second rejects": {
+			ownUnits, []approval{ana, ben}, []approval{ana, ben}, each,
+			[]step{{"app", 0, map[string]string{"docs": "fp-ana"}}, {"docs", 1, none}},
+		},
+		"two projects, the first rejects": {
+			ownUnits, []approval{ana, ben}, []approval{ana, ben}, each,
+			[]step{{"docs", 0, app}, {"app", 1, none}},
+		},
+		"two projects, before there was a history": {
+			ownUnits, []approval{ben, ana}, nil, map[string]string{"docs": "fp-ben"},
+			[]step{{"app", 0, docs}, {"docs", 1, none}},
+		},
+		"one project that says it twice": {
+			twice, []approval{ana, ben}, []approval{ana, ben}, each,
+			[]step{{"docs", 0, app}, {"app", 1, none}},
+		},
+		"one unit, the history names its project": {
+			oneUnit, []approval{ben}, []approval{ana, ben}, map[string]string{"docs": "", "app": "fp-ben"},
+			[]step{{"docs", 0, app}, {"app", 1, none}},
+		},
+		"one unit, the one it names rejects first": {
+			oneUnit, []approval{ben}, []approval{ana, ben}, map[string]string{"docs": "", "app": "fp-ben"},
+			[]step{{"app", 0, docs}, {"docs", 1, none}},
+		},
+		"one unit, only one project can have given it": {
+			oneUnit, []approval{ben}, nil, map[string]string{"docs": "fp-ben"}, []step{{"docs", 1, none}},
+		},
+		"one unit, either of two can have given it": {
+			oneUnit, []approval{ben}, []approval{{"app", "ben", earlier, ""}}, map[string]string{"docs": "", "app": ""},
+			[]step{{"app", 0, docs}, {"docs", 1, none}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, db := t.Context(), pgtest.NewTestDB(t)
+			// The test database holds the current schema. The memory's part of it
+			// is made again as the version before left it.
+			for _, table := range []string{"tm_schema_migrations", "tm_entries", "tm_variants", "tm_entry_entities",
+				"tm_entry_entity_values", "tm_entry_origins", "tm_import_sessions", "memory_entry_decisions"} {
+				_, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+table+" CASCADE")
+				require.NoError(t, err)
+			}
+			before := bmemory.Migrations[:len(bmemory.Migrations)-1]
+			require.Equal(t, 15, before[len(before)-1].Version, "the version before the columns")
+			require.NoError(t, storage.MigratePostgresNS(db, "tm_schema_migrations", before))
+			source, target := []model.Run{model.TextR("Hello")}, []model.Run{model.TextR("Bonjour")}
+			id, hash := memoryEntryID("en", "fr", source, target), memory.PairHash("en", "fr", source, target)
+			exec := func(query string, args ...any) {
+				t.Helper()
+				_, err := db.ExecContext(ctx, query, args...)
+				require.NoError(t, err)
+			}
+			exec(`INSERT INTO tm_entries (workspace_id, id, project_id, unit, hint_src_lang, revision, created_at, updated_at)
+				VALUES ('ws-promote', $1, 'docs', 'greeting', 'en', 'r1', $2, $2)`, id, earlier)
+			for locale, text := range map[string]string{"en": "Hello", "fr": "Bonjour"} {
+				exec(`INSERT INTO tm_variants (workspace_id, entry_id, locale, coded, plain, struct_key, general_key)
+					VALUES ('ws-promote', $1, $2, $3, $4, $4, $4)`, id, locale, `[{"text":"`+text+`"}]`, strings.ToLower(text))
+			}
+			for i, a := range tc.given {
+				exec(`INSERT INTO tm_entry_origins (workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, context_fp)
+					VALUES ('ws-promote', $1, $2, 'approval', $3, $4, $5, $6, $7)`, id, i, tc.texts[a.text].unit+"|fr", a.at, a.at, a.person, a.rules)
+			}
+			for _, a := range tc.history {
+				text := tc.texts[a.text]
+				exec(`INSERT INTO memory_entry_decisions (workspace_id, entry_id, locale, unit, action, decided_by, decided_at, project_id, pair_hash)
+					VALUES ('ws-promote', $1, 'fr', $2, 'approved', $3, $4, $5, $6)`, id, text.unit, a.person, a.at, text.project, hash)
+			}
+
+			tm, err := bmemory.NewPostgresStoreFromDB(db, "ws-promote")
+			require.NoError(t, err)
+			pair := newSharedPair(t, tm, tc.texts)
+			assert.Equal(t, tc.held, pair.held(false))
+			for i, s := range tc.steps {
+				_, evicted := pair.decide(s.text, "rejected")
+				assert.Equal(t, s.evicted, evicted, "step %d: %s", i, s.text)
+				assert.Equal(t, s.held, pair.held(false), "step %d: %s", i, s.text)
+			}
+			count, err := tm.Count(ctx)
+			require.NoError(t, err)
+			assert.Zero(t, count, "nothing holds the pair any more")
+		})
 	}
 }
 

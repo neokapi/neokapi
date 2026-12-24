@@ -181,7 +181,7 @@ import type {
 } from "../types/api";
 import type {
   VoiceProfile,
-  StoredScore,
+  VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
   UpdateVoiceProfileRequest,
@@ -2807,12 +2807,24 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
-  async getVoiceScores(workspaceSlug: string, projectId: string): Promise<StoredScore[]> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref()}/scores`);
+  async getVoiceSummary(
+    workspaceSlug: string,
+    projectId: string,
+    stream?: string,
+  ): Promise<VoiceSummary> {
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref(stream)}/summary`,
+    );
   }
 
-  async getVoiceTrends(workspaceSlug: string, projectId: string): Promise<ScoreTrend[]> {
-    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref()}/trends`);
+  async getVoiceTrends(
+    workspaceSlug: string,
+    projectId: string,
+    stream?: string,
+  ): Promise<ScoreTrend[]> {
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref(stream)}/trends`,
+    );
   }
 
   async getVoiceRollup(workspaceSlug: string, opts?: VoiceRollupOptions): Promise<VoiceRollup> {
@@ -2867,7 +2879,7 @@ export class RestApiAdapter implements ApiAdapter {
   async getVoiceDrift(
     workspaceSlug: string,
     projectId: string,
-    opts?: { recentDays?: number; minScore?: number; dropPoints?: number },
+    opts?: { stream?: string; recentDays?: number; minScore?: number; dropPoints?: number },
   ): Promise<DriftResult> {
     const q = new URLSearchParams();
     if (opts?.recentDays) q.set("recent_days", String(opts.recentDays));
@@ -2875,7 +2887,7 @@ export class RestApiAdapter implements ApiAdapter {
     if (opts?.dropPoints) q.set("drop_points", String(opts.dropPoints));
     const qs = q.toString();
     return this.fetchJSON(
-      `${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref()}/drift${qs ? `?${qs}` : ""}`,
+      `${this.projectEp(workspaceSlug, projectId)}/voice/${this.ref(opts?.stream)}/drift${qs ? `?${qs}` : ""}`,
     );
   }
 

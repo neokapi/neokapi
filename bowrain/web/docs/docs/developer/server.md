@@ -623,6 +623,15 @@ goes and gives the next stream a turn after 30 seconds. An advisory lock keeps
 one server on a stream at a time. When that server stops, the next read or push
 starts the pass again, and it judges what is left.
 
+A row also keeps the voice score and what the findings took from each dimension,
+as numbers. `GET /:id/voice/:ref/summary` adds the present ones up by language
+and voice, and says how many translations wait. Its answer holds no text.
+`voice_days` holds the sums of each UTC day. A pass that ends replaces the day's
+rows of its stream. An edit gets a pass five minutes later, and the edits made
+meanwhile are in it. The trend, the drift check, `/voice/rollup` and the context
+profiles read `voice_days`. A trend starts with the first day recorded, and the
+drift check leaves out a day with translations waiting.
+
 Terms or a voice that can't be read answer `503` on the routes that show a
 verdict, and store none.
 
