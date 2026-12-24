@@ -694,21 +694,22 @@ func syncBlockKey(sb *pb.SyncBlock) string {
 // checkStoredRows reads, once per item, the rows the push's blocks replace,
 // once every file has moved and returned. It refuses the push when a block's
 // expected hash is not the row's (checkExpectedHashes), and gives each block
-// the stored properties the push does not declare (keepUndeclaredProperties).
+// the stored properties the push does not declare (keepUndeclaredProperties)
+// and the marks the venue recorded on its row (store.KeepRecordedMarks).
 // A block of no item names its row by id alone.
 func checkStoredRows(ctx context.Context, tx store.PushApplier, projectID, stream string, staged []stagedGroup) error {
 	held := map[string][]*venue.StoredBlock{}
 	for _, g := range staged {
-		if g.ItemName == "" && len(g.expected) == 0 {
+		if g.ItemName == "" && len(g.Blocks) == 0 {
 			continue
 		}
 		rows, read := held[g.ItemName]
 		if !read || g.ItemName == "" {
 			q := store.BlockQuery{ProjectID: projectID, Stream: stream, ItemName: g.ItemName}
 			if g.ItemName == "" {
-				q.IDs = make([]string, len(g.expected))
-				for i, exp := range g.expected {
-					q.IDs[i] = exp.rowID
+				q.IDs = make([]string, len(g.Blocks))
+				for i, b := range g.Blocks {
+					q.IDs[i] = b.ID
 				}
 				q.Limit = len(q.IDs)
 			}
@@ -724,6 +725,7 @@ func checkStoredRows(ctx context.Context, tx store.PushApplier, projectID, strea
 		if g.ItemName != "" {
 			keepUndeclaredProperties(rows, g.Blocks, g.declared)
 		}
+		store.KeepRecordedMarks(rows, g.Blocks)
 	}
 	return nil
 }
