@@ -49,6 +49,8 @@ export type {
   MarkedEntity,
 } from "./content";
 
+export { codeEntries, runsEdition } from "./edition";
+
 export { savedRuns, savedTranslation, statusAfterEdit, withSavedTranslation } from "./saved";
 export type { SavedTranslation } from "./saved";
 

@@ -229,6 +229,7 @@ func TestPassageFix_NoneWhereTheSourceIsSynced(t *testing.T) {
 	projID, _ := plansProject(t, s, wsID)
 	fixes := fixesIn(t, s, wsID, projID, "")
 	require.NotEmpty(t, fixes)
+	require.Nil(t, readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf(plansDoc, "", ""), Extent: passage.ExtentDocument}).Document.Owner)
 
 	coll := &platstore.Collection{ProjectID: projID, Name: "site", Kind: platstore.CollectionConnected}
 	require.NoError(t, s.ContentStore.CreateCollection(t.Context(), coll))
@@ -239,6 +240,8 @@ func TestPassageFix_NoneWhereTheSourceIsSynced(t *testing.T) {
 
 	assert.Empty(t, fixesIn(t, s, wsID, projID, ""))
 	assert.Len(t, fixesIn(t, s, wsID, projID, "fr"), 1, "a translation is written here")
+	p := readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf(plansDoc, "", ""), Extent: passage.ExtentDocument})
+	assert.Equal(t, &passage.Owner{Kind: passage.OwnerConnector}, p.Document.Owner)
 	code, out := proposeChanges(t, s, wsID, projID, platauth.PermViewContent|platauth.PermReview, change.Set{Ops: fixes})
 	require.Equal(t, http.StatusOK, code)
 	require.Len(t, out.Refused, 1)

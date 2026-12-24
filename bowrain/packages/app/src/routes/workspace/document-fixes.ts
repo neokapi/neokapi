@@ -57,7 +57,8 @@ export function outcomeOf(result: ChangeResult): FixOutcome {
   }
 }
 
-function proposalOf({ proposals, refused }: ProposedChanges): FixOutcome {
+/** What became of the changes that were proposed. */
+export function proposalOf({ proposals, refused }: ProposedChanges): FixOutcome {
   if (proposals.length === 0) return { status: "refused", reason: reasonOf(refused[0]?.error) };
   return { status: "proposed", ...(refused.length > 0 && { left: refused.length }) };
 }

@@ -96,13 +96,20 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
 - **The canonical address.** The holder of the content may know the block by
   another key than the one sent. The answer names it as every later request
   should.
-- **The document**: its name, title, format, language and collection.
+- **The document**: its name, title, format, language and collection. When its
+  own edition is written elsewhere, the `owner` says where: a `repository` or a
+  `connector`, and its name where the holder knows one. The holder then takes no
+  edit of that edition, and a surface offers none. Translations stay open to
+  edits.
 - **The container**: its kind (component, section, window or document), its
   title, and whether it goes on past the units on either side.
 - **The units**, one per block, in reading order. A unit has its address, its
   role and heading level, the document's own edition, and the edition asked
   for. Each edition holds its runs, the revision an operation sends back, and
-  its status. Text that stays the same in every language, such as a code
+  its status. A translation is `waiting` until somebody approves it, and `stale`
+  once the text it was made from has changed. An approval says that the
+  translation holds for the text as it is now, so it ends both. A rejection ends
+  neither. Text that stays the same in every language, such as a code
   sample, is a unit too, because a reader sees it.
 - **The position in a table**, on a unit that sits in one: the table, the row,
   the column, and how many rows and columns a merged cell covers. Rows and
@@ -187,7 +194,7 @@ A mark whose rule names the words to write instead has a `fix`: the
 that puts the wording right. It names the revision the holder read, so it
 changes only the text the reader sees. A surface sends it as it is and never
 works out an edit of its own. A holder that takes no edit of the wording leaves
-the `fix` out, for example when a connector owns the text. Whether the reader
+the `fix` out, for example when the document has an `owner`. Whether the reader
 may send it is the reader's permission and no part of the passage.
 
 The engine records each position, and a surface draws the position it is given.

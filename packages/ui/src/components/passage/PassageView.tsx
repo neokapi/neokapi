@@ -1,4 +1,13 @@
-import type { Passage, PassageAddress, PassageMark, PassageStep } from "@neokapi/contract-types";
+import type {
+  ChangeRef,
+  Passage,
+  PassageAddress,
+  PassageDocument,
+  PassageMark,
+  PassageStep,
+  PassageText as PassageEdition,
+  PassageUnit,
+} from "@neokapi/contract-types";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import {
   ChevronDown,
@@ -71,12 +80,36 @@ const NOTHING_UNFOLDED: ReadonlySet<string> = new Set();
 /** How far from the edge of the screen the next page of a document is asked for. */
 const NEAR = "600px 0px";
 
+/** The text at the place, as a host needs it to act on it. */
+export interface PlaceText {
+  document: PassageDocument;
+  unit: PassageUnit;
+  /** The address of the edition being read, to copy into an operation. */
+  ref: ChangeRef;
+  /** That edition. Its revision is "absent" while nobody has written it. */
+  text: PassageEdition;
+  /** The language it is written in. */
+  locale?: string;
+  /** What is recorded about the text, in any of its editions. */
+  marks: readonly PassageMark[];
+}
+
+/** What a host adds to the place. */
+export interface PlaceParts {
+  /** Stands where the text is, while the reader writes it. */
+  editor?: React.ReactNode;
+  /** Beneath the text, before the link. */
+  actions?: React.ReactNode;
+  /** Enter, pressed on the place. */
+  onEnter?: () => void;
+}
+
 export interface PassageViewProps {
   /** The place in its document, as a checkout or a server answers it. */
   passage: Passage;
   /**
    * Which text to read. Left out, the view keeps its own choice and starts with
-   * the edition asked for.
+   * the edition asked for. With no `onReadingChange` the choice is the host's.
    */
   reading?: PassageReading;
   onReadingChange?: (reading: PassageReading) => void;
@@ -116,6 +149,8 @@ export interface PassageViewProps {
    * the fixes its marks carry, for the reader who may send them.
    */
   fixes?: PassageFixes;
+  /** What the reader can do with the text at the place, for a host that takes changes. */
+  renderPlace?: (at: PlaceText) => PlaceParts | undefined;
   /** Opens the thing a mark stands for, from its details. */
   onOpenMark?: (mark: PassageMark) => void;
   /** The display name of whoever made a mark, for a host that knows people. */
@@ -163,6 +198,7 @@ export function PassageView({
   onPlace,
   linkOf,
   fixes,
+  renderPlace,
   onOpenMark,
   nameOf,
   rev,
@@ -242,6 +278,20 @@ export function PassageView({
       />
     );
 
+  const focused = shown.find((u) => u.focus);
+  const parts = focused && renderPlace?.(placeText(passage, focused));
+  const writing = !!parts?.editor;
+  const wrote = React.useRef(false);
+  React.useEffect(() => {
+    // The field the reader wrote in is gone, and the keyboard goes on from the text.
+    if (wrote.current && !writing && document.activeElement === document.body) {
+      keeper.current?.root.current
+        ?.querySelector<HTMLElement>(PLACE_SELECTOR)
+        ?.focus({ preventScroll: true });
+    }
+    wrote.current = writing;
+  }, [writing]);
+
   const { words: _words, occurrence: _occurrence, ...here } = passage.ref;
   const goTo = whole ? onPlace : undefined;
   const choose = (u: PlacedUnit) => {
@@ -273,6 +323,11 @@ export function PassageView({
     return {
       tabIndex: 0,
       onKeyDown: (e) => {
+        if (e.key === "Enter" && e.target === e.currentTarget && !e.repeat && parts?.onEnter) {
+          e.preventDefault();
+          parts.onEnter();
+          return;
+        }
         const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
         if (!by || e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
         e.preventDefault();
@@ -338,9 +393,15 @@ export function PassageView({
         {...choosing(u)}
       >
         <div>
-          {block}
-          {u.focus && <Forms placed={main} />}
-          {fixesFor(u, main)}
+          {u.focus && parts?.editor ? (
+            parts.editor
+          ) : (
+            <>
+              {block}
+              {u.focus && <Forms placed={main} />}
+              {fixesFor(u, main)}
+            </>
+          )}
         </div>
         {other && (
           <div className={styles.other}>
@@ -362,14 +423,19 @@ export function PassageView({
             showStatus={showStatus}
           />
         )}
-        {u.focus && linkOf && (
-          <CopyLink
-            key={place}
-            side={main.side}
-            // The forms of a plural are texts of their own beneath this one.
-            {...(runForms(main.runs).length === 0 ? { text: main.text } : {})}
-            linkTo={(words) => linkTo(main.side, words)}
-          />
+        {u.focus && !parts?.editor && (parts?.actions || linkOf) && (
+          <div className={styles.actions}>
+            {parts?.actions}
+            {linkOf && (
+              <CopyLink
+                key={place}
+                side={main.side}
+                // The forms of a plural are texts of their own beneath this one.
+                {...(runForms(main.runs).length === 0 ? { text: main.text } : {})}
+                linkTo={(words) => linkTo(main.side, words)}
+              />
+            )}
+          </div>
         )}
         {gap && !gapInTable(gap) && <Unfold gap={gap} onUnfold={unfold} />}
       </div>
@@ -431,7 +497,7 @@ export function PassageView({
               <ToggleGroupItem value="text">{t("Text", "how a text is shown")}</ToggleGroupItem>
             </ToggleGroup>
           )}
-          {asked && someWritten && (
+          {asked && someWritten && (onReadingChange || !readingProp) && (
             <ToggleGroup
               type="single"
               variant="outline"
@@ -487,6 +553,23 @@ export function PassageView({
       </section>
     </MarkHostContext.Provider>
   );
+}
+
+/** The text at the place, in the edition asked for. */
+export function placeText(passage: Passage, { unit }: Pick<PlacedUnit, "unit">): PlaceText {
+  const { document, ref } = passage;
+  const { edition } = unit;
+  const locale = edition ? editionLocale(ref.edition) : document.language;
+  return {
+    document,
+    unit,
+    ref: { ...unit.ref, ...(edition && ref.edition && { edition: ref.edition }) },
+    text: edition ?? unit.source,
+    ...(locale && { locale }),
+    marks: passage.marks.filter(
+      (m) => m.ref.doc === unit.ref.doc && m.ref.block === unit.ref.block,
+    ),
+  };
 }
 
 /** The way the units themselves are drawn: laid out, where something records how. */

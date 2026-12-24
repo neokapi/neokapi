@@ -77,9 +77,14 @@ describe("ProposeSourceChangeDialog", () => {
     expect(document.body).not.toHaveTextContent("<x id");
   });
 
-  it("makes the wider blast radius legible (re-drafts all locales)", () => {
+  it("says who approves it and what an approval does", () => {
     propose(bold);
-    expect(screen.getByTestId("propose-source-impact").textContent).toContain("all 3 locales");
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      "Somebody who may edit the source text approves it.",
+    );
+    expect(
+      screen.getByText("Once approved, the text is translated again in 3 languages."),
+    ).toBeTruthy();
   });
 });
 

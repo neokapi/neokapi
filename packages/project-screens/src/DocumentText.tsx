@@ -1,0 +1,490 @@
+// What a reader does with the text at the place of a document, on the page that
+// shows the document: write it, suggest another wording of the original, and
+// decide a translation. The page asks `renderPlace` what to draw there.
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { ChangeResult, ChangeSet, CodeRead, PassageOwner } from "@neokapi/contract-types";
+import {
+  ABSENT_REVISION,
+  EditionEditor,
+  GatePrompt,
+  PlaceholderText,
+  StalePrompt,
+  contentChangeSet,
+  decideOp,
+  isSelfReviewed,
+  runsEdition,
+  setContentOps,
+  structuresOf,
+  toChangeRuns,
+  useChangeSender,
+  type ChangeSender,
+  type EditionEdit,
+} from "@neokapi/editor";
+import type { Run } from "@neokapi/kapi-format";
+import { Button, ErrorNotice, formatLocale } from "@neokapi/ui-primitives";
+import {
+  FixSaid,
+  type FixOutcome,
+  type PlaceParts,
+  type PlaceText,
+} from "@neokapi/ui-primitives/passage";
+import { t } from "@neokapi/i18n-react/runtime";
+import { Languages, Lock } from "lucide-react";
+import { DecisionActs, type DecisionAction } from "./DecisionBar";
+
+/** What the reader may do with a text. */
+export interface TextRights {
+  /** `write` saves the text. `suggest` sends it to somebody who may write it. */
+  edit?: "write" | "suggest";
+  approve?: boolean;
+  reject?: boolean;
+}
+
+/** What a host answers for the texts of its documents. */
+export interface DocumentTextPort {
+  /** What the reader may do with a text, by its permissions. */
+  rights: (at: PlaceText) => TextRights;
+  /** Writes a change set, and has the page read the text again. */
+  apply: (set: ChangeSet) => Promise<ChangeResult | null>;
+  /** Sends the changes of the original to somebody who may write them. */
+  suggest?: (set: ChangeSet) => Promise<FixOutcome>;
+  /** How many languages the document is translated into. */
+  languages?: number;
+}
+
+/** A text the reader writes. */
+interface Writing {
+  /** The text as it was when they opened it. */
+  at: PlaceText;
+  how: "write" | "suggest";
+  /** The wording that was saved, until the page has read it. */
+  saved?: { text: string; codes?: Readonly<Record<string, CodeRead>> };
+}
+
+/** What was turned down, and why. */
+interface Failure {
+  title: string;
+  error: unknown;
+}
+
+export interface DocumentText {
+  /** What stands at the place: the editor, or what the reader can do. */
+  renderPlace: (at: PlaceText) => PlaceParts;
+  /** The reader has written something that is not saved. */
+  unsaved: boolean;
+  /** Says beside the editor that its text is not saved, for a page that stays there. */
+  hold: () => void;
+  /** Saves a wording from elsewhere, such as a recycled translation. */
+  save: (at: PlaceText, runs: readonly Run[]) => Promise<void>;
+}
+
+const translated = ({ ref }: PlaceText) => ref.edition !== undefined;
+const sameText = (a: PlaceText, b: PlaceText) =>
+  a.ref.doc === b.ref.doc && a.ref.block === b.ref.block && a.ref.edition === b.ref.edition;
+
+/**
+ * Editing and deciding on the page of a document. `place` names the text the
+ * page is at: at another one the editor closes.
+ */
+export function useDocumentText(port: DocumentTextPort, place: string): DocumentText {
+  const sender = useChangeSender(port);
+  const [writing, setWriting] = useState<Writing>();
+  const [unsaved, setUnsaved] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [said, setSaid] = useState<ReactNode>();
+  const [failure, setFailure] = useState<Failure>();
+
+  const close = useCallback(() => {
+    setWriting(undefined);
+    setUnsaved(false);
+    setHeld(false);
+  }, []);
+  const { clear } = sender;
+  useEffect(
+    () => () => {
+      close();
+      clear();
+      setSaid(undefined);
+      setFailure(undefined);
+    },
+    [place, close, clear],
+  );
+
+  const send = async (at: PlaceText, edits: EditionEdit[]) => {
+    const content = editionOf(at);
+    const mine = edits.find((e) => e.text !== undefined && !e.path)?.text;
+    setFailure(undefined);
+    await sender.send(setContentOps(content, edits), {
+      ...(at.ref.edition && {
+        context: {
+          action: "save",
+          locale: at.locale ?? "",
+          codes: content.codes,
+          ...(mine !== undefined && { mine }),
+        },
+      }),
+      onApplied: (res) => {
+        setUnsaved(false);
+        setHeld(false);
+        const outdated = new Set(
+          res.ops.flatMap((op) => (op.invalidates ?? []).map((i) => i.edition)),
+        ).size;
+        if (outdated > 0) setSaid(<Outdated count={outdated} />);
+        const after = res.ops[0]?.after;
+        setWriting(
+          after === at.text.rev || mine === undefined
+            ? undefined
+            : { at, how: "write", saved: { text: mine, codes: content.codes } },
+        );
+      },
+      onKept: close,
+      onRefused: (error) => setFailure({ title: t("The change was not saved"), error }),
+    });
+  };
+
+  const suggest = async (at: PlaceText, edits: EditionEdit[]) => {
+    const refused = (error: unknown) =>
+      setFailure({ title: t("The suggestion was not sent"), error });
+    setFailure(undefined);
+    try {
+      const outcome = await port.suggest?.(contentChangeSet(setContentOps(editionOf(at), edits)));
+      if (outcome?.status === "refused") refused(new Error(outcome.reason));
+      else if (outcome) {
+        close();
+        setSaid(<FixSaid outcome={outcome} />);
+      }
+    } catch (error) {
+      refused(error);
+    }
+  };
+
+  const decide = async (at: PlaceText, outcome: "establish" | "reject") => {
+    setFailure(undefined);
+    await sender.send([decideOp(at.ref, at.text.rev, outcome)], {
+      context: { action: outcome, locale: at.locale ?? "", codes: editionOf(at).codes },
+      onRefused: (error) => {
+        if (isSelfReviewed(error)) {
+          setSaid(t("Recorded as your self-review. Another member approves it next."));
+        } else setFailure({ title: t("The decision was not recorded"), error });
+      },
+    });
+  };
+
+  return {
+    unsaved,
+    hold: () => setHeld(true),
+    save: (at, runs) => send(at, [{ runs: toChangeRuns(runs) }]),
+    renderPlace: (at) => {
+      if (at.unit.fixed) return {};
+      const open = writing && sameText(writing.at, at) ? writing : undefined;
+      // The page has read the text again, with the saved wording in it.
+      if (open?.saved && open.at.text.rev === at.text.rev) {
+        return { editor: <PlaceholderText {...open.saved} locale={at.locale} /> };
+      }
+      const rights = port.rights(at);
+      const edit =
+        rights.edit &&
+        (() => {
+          setSaid(undefined);
+          setFailure(undefined);
+          clear();
+          setWriting({ at, how: rights.edit! });
+        });
+      const answers = <Answers sender={sender} failure={failure} locale={at.locale} />;
+      if (open && !open.saved) {
+        return {
+          editor: (
+            <TextEditor
+              key={open.at.text.rev}
+              writing={open}
+              changedSince={open.at.text.rev !== at.text.rev}
+              languages={port.languages}
+              held={held}
+              busy={sender.busy}
+              onChanged={setUnsaved}
+              onSave={(edits) =>
+                open.how === "suggest" ? suggest(open.at, edits) : send(open.at, edits)
+              }
+              onCancel={() => {
+                clear();
+                close();
+                setFailure(undefined);
+              }}
+            >
+              {answers}
+            </TextEditor>
+          ),
+        };
+      }
+      return {
+        ...(edit && { onEnter: edit }),
+        actions: (
+          <>
+            <TextActs
+              at={at}
+              rights={rights}
+              busy={sender.busy}
+              onEdit={edit}
+              onDecide={(outcome) => void decide(at, outcome)}
+            />
+            {said && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground [&_svg]:size-3"
+              >
+                {said}
+              </span>
+            )}
+            {answers}
+          </>
+        ),
+      };
+    },
+  };
+}
+
+/** The edition at the place as the shared editor edits it. */
+function editionOf({ ref, text, unit }: PlaceText) {
+  const source = ref.edition
+    ? runsEdition(unit.ref, unit.source.rev, unit.source.runs as Run[])
+    : undefined;
+  return runsEdition(ref, text.rev, text.runs as Run[], source?.codes);
+}
+
+function Outdated({ count }: { count: number }) {
+  return (
+    <>
+      <Languages aria-hidden />
+      {t(
+        "{count, plural, one {# translation needs an update} other {# translations need an update}}",
+        { count },
+      )}
+    </>
+  );
+}
+
+/** Where the original is edited, for a text that is not edited here. */
+function ownerLine(owner: PassageOwner): string {
+  if (owner.name) return t("Edited in {name}", { name: owner.name });
+  return owner.kind === "repository"
+    ? t("Edited in the project's repository")
+    : t("Edited where a connector reads it");
+}
+
+/** What the reader can do with the text at the place. */
+function TextActs({
+  at,
+  rights,
+  busy,
+  onEdit,
+  onDecide,
+}: {
+  at: PlaceText;
+  rights: TextRights;
+  busy: boolean;
+  onEdit?: () => void;
+  onDecide: (outcome: "establish" | "reject") => void;
+}) {
+  const written = translated(at) && at.text.rev !== ABSENT_REVISION;
+  const owner = translated(at) ? undefined : at.document.owner;
+  const acts: DecisionAction[] = [];
+  if (onEdit) {
+    acts.push({
+      id: "text-edit",
+      label: !translated(at)
+        ? rights.edit === "suggest"
+          ? t("Suggest a change")
+          : t("Edit")
+        : written
+          ? t("Edit")
+          : t("Translate"),
+      role: "other",
+      shortcut: "e",
+      onAct: onEdit,
+    });
+  }
+  if (written && rights.reject) {
+    acts.push({
+      id: "text-reject",
+      label: t("Reject"),
+      role: "refuse",
+      shortcut: "r",
+      onAct: () => onDecide("reject"),
+    });
+  }
+  // Approving an outdated translation says that it holds for the original as it is now.
+  if (written && rights.approve && (at.text.waiting || at.text.stale)) {
+    acts.push({
+      id: "text-approve",
+      label: t("Approve"),
+      role: "confirm",
+      shortcut: "a",
+      onAct: () => onDecide("establish"),
+    });
+  }
+  return (
+    <>
+      <DecisionActs actions={acts} busy={busy} size="xs" data-slot="text-acts" />
+      {owner && !onEdit && (
+        <span
+          data-slot="text-owner"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+        >
+          <Lock aria-hidden className="size-3" />
+          {ownerLine(owner)}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** What the host said to a change, and what it asks. */
+function Answers({
+  sender,
+  failure,
+  locale = "",
+}: {
+  sender: ChangeSender;
+  failure?: Failure;
+  locale?: string;
+}) {
+  const { stale, gated, busy } = sender;
+  const root = useRef<HTMLDivElement>(null);
+  const asks = !!stale || !!gated || !!failure;
+  useEffect(() => {
+    if (asks) root.current?.scrollIntoView?.({ block: "nearest" });
+  }, [asks]);
+  if (!asks) return null;
+  const { context } = stale ?? gated ?? {};
+  const language = formatLocale(locale).name;
+  return (
+    <div ref={root} className="basis-full space-y-2">
+      {failure && <ErrorNotice {...failure} />}
+      {stale && (
+        <StalePrompt
+          current={stale.current}
+          codes={context?.codes}
+          locale={locale}
+          {...(context && {
+            translation: {
+              action: context.action,
+              language,
+              mine: context.mine,
+              mineStructures: context.mineStructures,
+            },
+          })}
+          busy={busy}
+          onReapply={() => void sender.reapply()}
+          onDiscard={() => void sender.discard()}
+        />
+      )}
+      {gated && (
+        <GatePrompt
+          findings={gated.findings}
+          locale={locale}
+          {...(context && { translation: { language, mine: context.mine } })}
+          busy={busy}
+          onOverride={() => void sender.override()}
+          onDismiss={sender.clear}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The text at the place while the reader writes it. */
+function TextEditor({
+  writing: { at, how },
+  changedSince,
+  languages,
+  held,
+  busy,
+  onChanged,
+  onSave,
+  onCancel,
+  children,
+}: {
+  writing: Writing;
+  /** Somebody has changed the text since the reader opened it. */
+  changedSince: boolean;
+  languages?: number;
+  held: boolean;
+  busy: boolean;
+  onChanged: (changed: boolean) => void;
+  onSave: (edits: EditionEdit[]) => Promise<void>;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  const [content] = useState(() => editionOf(at));
+  const [reference] = useState(() =>
+    translated(at)
+      ? runsEdition(at.unit.ref, at.unit.source.rev, at.unit.source.runs as Run[])
+      : undefined,
+  );
+  const [edits, setEdits] = useState<EditionEdit[]>([]);
+  const [sending, setSending] = useState(false);
+  const changed = edits.length > 0;
+  useEffect(() => onChanged(changed), [changed, onChanged]);
+  const save = async () => {
+    if (!changed || sending) return;
+    setSending(true);
+    try {
+      await onSave(edits);
+    } finally {
+      setSending(false);
+    }
+  };
+  const waits = busy || sending;
+  return (
+    <div data-slot="text-editor" className="flex flex-col gap-2">
+      <EditionEditor
+        content={content}
+        locale={at.locale}
+        reference={reference}
+        onChange={setEdits}
+        onSubmit={() => void save()}
+        onCancel={onCancel}
+        autoFocus
+        compact
+      />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <Button
+          size="xs"
+          data-slot="text-save"
+          disabled={!changed || waits}
+          onClick={() => void save()}
+        >
+          {how === "suggest" ? t("Send suggestion") : t("Save")}
+        </Button>
+        <Button
+          size="xs"
+          variant="ghost"
+          data-slot="text-cancel"
+          disabled={waits}
+          onClick={onCancel}
+        >
+          {t("Cancel")}
+        </Button>
+        <span role="status" className="text-xs text-muted-foreground">
+          {held && changed
+            ? t("Save or cancel first")
+            : changedSince
+              ? t("This text changed after you opened it. Save shows you the new text.")
+              : how === "write" && !translated(at) && languages && changed
+                ? t(
+                    "{count, plural, one {# language is translated from this text} other {# languages are translated from this text}}",
+                    { count: languages },
+                  )
+                : null}
+        </span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Whether a proposal, which is one text, can hold another wording of a text. */
+export function canSuggest({ unit }: PlaceText): boolean {
+  return structuresOf(unit.source.runs as Run[]).length === 0;
+}

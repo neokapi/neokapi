@@ -15,7 +15,7 @@ pages show what assistants suggested in the project and what people decided:
 | Page | Where it is | What it shows |
 | --- | --- | --- |
 | [Overview](#overview) | **Home** | How the project stands, and what to do next |
-| [A document](#document) | Select a file on the Overview, or open a link to it | The whole text with its findings and rules |
+| [A document](#document) | Select a file on the Overview, or open a link to it | The whole text in each of its languages, to read, edit and approve |
 | [Suggestions](#suggestions) | **Review** | The questions waiting for a decision |
 | [Rules](#rules) | **Context** | The rules you have, and who kept each one |
 
@@ -81,6 +81,43 @@ A document opens as one page, under **Content**, then **Documents**. You read th
 whole text with its headings, lists and tables. Words with a finding are
 underlined.
 
+The menu at the top switches the language. Each language shows how many of its
+translations wait for your approval. In a translation, **With original** puts the
+original beside each text. Select a text to see its original beneath it.
+
+### Edit and approve a text {#edit-and-approve-a-text}
+
+Select a text, or go to it with the arrow keys. Its buttons are what your role
+allows:
+
+| Button | Key | Needs | What happens |
+| --- | --- | --- | --- |
+| **Edit**, or **Translate** for a text without a translation | <kbd>E</kbd> or <kbd>Enter</kbd> | `translate`, or `edit_source` for the original | The text becomes a field. **Save** or <kbd>Enter</kbd> writes it, and <kbd>Esc</kbd> closes it. After a change to the original, the page says how many translations need an update. |
+| **Suggest a change** | <kbd>E</kbd> or <kbd>Enter</kbd> | `review`, on the original | Your wording waits for somebody who may edit the original. |
+| **Approve** | <kbd>A</kbd> | `review` | The translation is approved for the original as it is now. |
+| **Reject** | <kbd>R</kbd> | `translate`, or `review` once it is approved | The translation is written again. |
+
+**The original has changed since** marks a translation of an older original.
+**Approve** says that the translation still holds, and the mark goes.
+
+When the files of the project come from a repository or a connector, the
+original has no **Edit**. The page names the place to edit it. You edit and
+approve its translations here.
+
+A text you have not saved stays open: the page asks you to save or cancel before
+it goes to another text.
+
+### About the text {#about-the-text}
+
+Two tabs stand beside the document. On a narrow page, a button at the top opens
+them.
+
+- **This text** is about the text you selected: a translation that was approved
+  before for the same or a similar text, the terms and the voice that apply, how
+  the translation was written, and the notes. **Use this wording** takes the
+  recycled translation over. Anybody who can see the text can add a note.
+- **Document** lists the [findings and the rules](#findings-and-rules).
+
 ### Fix a finding {#fix-a-finding}
 
 Beneath the text you see the words as they are, the words they would become, and
@@ -89,11 +126,11 @@ a button. The button depends on what your role allows:
 | Your role allows | The button | What happens |
 | --- | --- | --- |
 | Editing the text: `edit_source`, or `translate` for a translation | **Fix** | The text changes at once. The page then says how many translations need an update. |
-| Reviewing, without editing: `review` | **Suggest this change** | The new words wait for somebody who may edit the source. |
+| Reviewing, without editing: `review` | **Suggest this change** | The new words wait for somebody who may edit the original. |
 | Reading | None | You see the finding. |
 
 A finding without a known fix has no button. When the files of the project come
-from a repository or a connector, no text has one. Correct the text there, and
+from a repository or a connector, no original has one. Correct the text there, and
 the next push or sync brings it to Bowrain.
 
 To answer the suggested changes, open [**Review**](/server/review) and choose
@@ -102,8 +139,7 @@ the translations again.
 
 ### Findings and rules {#findings-and-rules}
 
-**Findings** and **Rules here** stand beside the text. On a narrow page, the
-button **Findings and rules** opens them.
+**Findings** and **Rules here** are under **Document**, beside the text.
 
 - Select a finding to go to its text. One that occurs in several texts is one
   line with its number of places, and each press leads to the next.

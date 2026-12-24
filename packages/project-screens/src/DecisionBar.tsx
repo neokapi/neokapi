@@ -4,7 +4,12 @@
 // before it (page-patterns "Hierarchy"). The bar stays at the top of the pane
 // while the item scrolls beneath it.
 
-import { useEffect, useRef, type KeyboardEvent as FieldKeyEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent as FieldKeyEvent,
+  type ReactNode,
+} from "react";
 import { Button, ListDetailToolbar, cn } from "@neokapi/ui-primitives";
 
 /** One act of a decision. */
@@ -55,7 +60,8 @@ export function useDecisionKeys(actions: readonly DecisionAction[], enabled = tr
   // the item on screen now.
   const latest = useRef(actions);
   latest.current = actions;
-  useEffect(() => {
+  // A key works from the moment its button is drawn.
+  useLayoutEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || !isPageKey(e)) return;
@@ -85,18 +91,50 @@ export interface DecisionBarProps {
   className?: string;
 }
 
-/** The header of the item being decided, with its acts. */
-export function DecisionBar({
-  title,
-  meta,
+export interface DecisionActsProps extends Pick<
+  DecisionBarProps,
+  "actions" | "busy" | "keyboard" | "data-slot" | "className"
+> {
+  size?: "sm" | "xs";
+}
+
+/**
+ * The acts open on an item, each on its button and its key. The act that
+ * confirms comes last.
+ */
+export function DecisionActs({
   actions = [],
   busy = false,
   keyboard = true,
+  size = "sm",
   "data-slot": slot = "decision-actions",
   className,
-}: DecisionBarProps) {
+}: DecisionActsProps) {
   useDecisionKeys(actions, keyboard && !busy);
+  if (actions.length === 0) return null;
   const shown = [...actions].sort((a, b) => ORDER[a.role] - ORDER[b.role]);
+  return (
+    <div
+      data-slot={slot}
+      aria-busy={busy || undefined}
+      className={cn("flex flex-wrap items-center gap-1.5", className)}
+    >
+      {shown.map((a, i) => (
+        <DecisionButton
+          key={a.id}
+          {...a}
+          size={size}
+          disabled={busy || a.disabled}
+          // Clear space around the refusal, so it is not taken for the other.
+          className={cn(i > 0 && a.role !== "other" && "ml-2")}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** The header of the item being decided, with its acts. */
+export function DecisionBar({ title, meta, className, ...acts }: DecisionBarProps) {
   return (
     <ListDetailToolbar
       // The pane's own padding is above the bar, so the bar covers it too.
@@ -114,25 +152,7 @@ export function DecisionBar({
           )}
         </span>
       }
-      actions={
-        shown.length > 0 && (
-          <div
-            data-slot={slot}
-            aria-busy={busy || undefined}
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {shown.map((a, i) => (
-              <DecisionButton
-                key={a.id}
-                {...a}
-                disabled={busy || a.disabled}
-                // Clear space around the refusal, so it is not taken for the other.
-                className={cn(i > 0 && a.role !== "other" && "ml-2")}
-              />
-            ))}
-          </div>
-        )
-      }
+      actions={acts.actions?.length ? <DecisionActs {...acts} /> : undefined}
     />
   );
 }
@@ -146,11 +166,12 @@ function DecisionButton({
   title,
   describedBy,
   onAct,
+  size,
   className,
-}: DecisionAction & { className?: string }) {
+}: DecisionAction & { size: "sm" | "xs"; className?: string }) {
   return (
     <Button
-      size="sm"
+      size={size}
       variant={VARIANT[role]}
       data-slot={id}
       aria-keyshortcuts={shortcut}

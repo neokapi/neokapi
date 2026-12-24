@@ -120,7 +120,15 @@ server's other routes take.
 An answer costs a fixed number of queries, however many units it holds. The
 source reads the item, its collection, the block and the rows on either side of
 it, one row more than the answer can hold. It also reads the decisions on those
-rows. Each marker then sends one query for all the units:
+rows, and the project's source connector for the `owner`.
+
+A translation is `stale` when the revision it was derived from is not the one its
+source has now. An approval of the same wording at the source's present revision
+overrides that, and a translation with no derivation is judged by its decision
+alone. `sourceSyncedFrom` finds the `owner`. The policies that refuse an edit or a
+suggestion of a source ask it too.
+
+Each marker then sends one query for all the units:
 
 | Kind | What the server reads |
 | --- | --- |

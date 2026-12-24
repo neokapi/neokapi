@@ -241,6 +241,7 @@ export {
   pendingTranslationQueryOptions,
   type TranslationDetailProps,
 } from "./components/review/TranslationDetail";
+export { TextContext, type TextContextProps } from "./components/document/TextContext";
 export { ApprovePassing, type ApprovePassingProps } from "./components/review/ApprovePassing";
 export { MarkSourceTermDialog } from "./components/review/MarkSourceTermDialog";
 export type { MarkSourceTermDialogProps } from "./components/review/MarkSourceTermDialog";

@@ -264,10 +264,9 @@ func (p *streamPolicy) sourceSynced(item string) *change.Error {
 		return err
 	}
 	coll := p.s.collectionForItem(p.ctx, p.proj.ID, p.stream, item)
-	conn, projectSourced := p.s.projectSourceConnector(p.ctx, p.wsID, p.proj.ID)
 	var refusal *change.Error
-	if projectSourced || collectionConnected(coll) {
-		refusal = &change.Error{Code: change.CodeNotPermitted, Message: sourceSyncedMessage(conn, projectSourced, coll)}
+	if synced := p.s.sourceSyncedFrom(p.ctx, p.wsID, p.proj.ID, coll); synced != nil {
+		refusal = &change.Error{Code: change.CodeNotPermitted, Message: synced.message()}
 	}
 	if p.synced == nil {
 		p.synced = map[string]*change.Error{}

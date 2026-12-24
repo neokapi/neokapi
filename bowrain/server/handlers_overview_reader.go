@@ -312,7 +312,7 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string) (*scree
 	if err != nil {
 		return nil, err
 	}
-	synced := collectionConnected(coll) || s.projectHasSourceConnector(ctx, st.project.WorkspaceID, st.project.ID)
+	synced := s.sourceSyncedFrom(ctx, st.project.WorkspaceID, st.project.ID, coll) != nil
 	var blocks []*model.Block
 	var findings []screens.CheckedFinding
 	// The fixes name the item by its name, as a change set to the stream does.

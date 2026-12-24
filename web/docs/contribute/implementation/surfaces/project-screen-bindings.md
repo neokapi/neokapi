@@ -72,11 +72,20 @@ listens for Decide changes.
 the answer.
 
 The web application opens the target `reader` on its document page, which draws
-`DocumentView` with `DocumentChecks` as its panel. `DocumentChecks` lists each
-finding once with the number of its places, and leads to the next place after the
-one the page is at. The host's `useDocumentFixes` sends the `fix` of a mark, or
+`DocumentView`. Its panel has two tabs: `TextContext`, what is known about the
+text at the place, and `DocumentChecks`. `DocumentChecks` lists each finding once
+with the number of its places, and leads to the next place after the one the page
+is at. The host's `useDocumentFixes` sends the `fix` of a mark, or
 every `fix` of the file, to the [two routes](passages.md#a-stream) that write and
 propose a change set. Which one depends on the member's permissions.
+
+`useDocumentText` edits and decides the text at the place. `DocumentView` asks
+its `renderPlace` what to draw there: the shared editor in place of the text, or
+the acts beneath it. The hook sends change sets through a `DocumentTextPort`,
+whose `rights` answer for one text at a time. The page asks `unsaved` before it
+goes to another text or address, and `hold` has the editor say that its text is
+not saved. After a save the editor shows the saved wording until the page has
+read the passage at its new revision.
 
 A navigation host implements `navigate` and can restrict destinations
 through `canNavigate`. Without the restriction, `opens` accepts every

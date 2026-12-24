@@ -58,7 +58,9 @@ body is a request of the
 ```
 
 Each unit in the answer has its role, its text in both languages, and the
-revision to send back with a change. The marks are the terms, findings,
+revision to send back with a change. `document.owner` is there when the original
+is edited elsewhere: its `kind` is `repository` or `connector`, and the server
+refuses an edit of the original. The marks are the terms, findings,
 proposals, decisions, changes and notes recorded about those units. `link` opens
 the same place in the web app. Send `"extent": "document"` to read the whole
 document in pages: `before` and `after` are the cursors to the rest. You need
