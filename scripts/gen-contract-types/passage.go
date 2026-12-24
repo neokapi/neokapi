@@ -20,6 +20,8 @@ import (
 // declared.
 var passageTypes = []emitType{
 	{"PassageRequest", reflect.TypeFor[passage.Request](), ""},
+	{"PassageOnly", reflect.TypeFor[passage.Only](), ""},
+	{"PassageCounts", reflect.TypeFor[passage.Counts](), ""},
 	{"Passage", reflect.TypeFor[passage.Passage](), ""},
 	{"PassageDocument", reflect.TypeFor[passage.Document](), ""},
 	{"PassageOwner", reflect.TypeFor[passage.Owner](), ""},
@@ -38,6 +40,7 @@ var passageTypes = []emitType{
 // passageUnions are the string types a passage names.
 var passageUnions = []changeUnion{
 	{"PassageExtent", reflect.TypeFor[passage.Extent](), "PASSAGE_EXTENTS"},
+	{"PassageStanding", reflect.TypeFor[passage.Standing](), "PASSAGE_STANDINGS"},
 	{"PassageOwnerKind", reflect.TypeFor[passage.OwnerKind](), "PASSAGE_OWNER_KINDS"},
 	{"PassageContainerKind", reflect.TypeFor[passage.ContainerKind](), "PASSAGE_CONTAINER_KINDS"},
 	{"PassageRole", reflect.TypeFor[passage.Role](), "PASSAGE_ROLES"},

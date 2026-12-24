@@ -44,6 +44,19 @@ export type PassageExtent = "container" | "document";
 export const PASSAGE_EXTENTS: readonly PassageExtent[] = ["container", "document"];
 
 /**
+ * Standing is where a translation stands for the people who work on it.
+ *
+ * Mirrors core/passage.Standing.
+ *
+ * - `untranslated`: nobody has written the edition, or it is a copy of the
+ *   document's own with no status recorded.
+ * - `waiting`: the edition waits for a reviewer (Text.Waiting).
+ * - `rejected`: a reviewer rejected the wording (Text.Rejected).
+ */
+export type PassageStanding = "untranslated" | "waiting" | "rejected";
+export const PASSAGE_STANDINGS: readonly PassageStanding[] = ["untranslated", "waiting", "rejected"];
+
+/**
  * OwnerKind says what kind of place an owner is.
  *
  * Mirrors core/passage.OwnerKind.
@@ -219,6 +232,40 @@ export interface PassageRequest {
    * zero, and never more than MaxLimit.
    */
   limit?: number;
+  /**
+   * Only narrows the document to some of its units. The answer says which
+   * (Passage.Only), and a holder that narrows nothing refuses the request.
+   */
+  only?: PassageOnly;
+}
+
+/**
+ * Only narrows a document to some of its units.
+ *
+ * Mirrors core/passage.Only.
+ */
+export interface PassageOnly {
+  /**
+   * Text keeps the units that say these words, in the document's own edition or
+   * in the one asked for, in upper or lower case. Inline codes have no text, so
+   * words match across them.
+   */
+  text?: string;
+  /** Standing keeps the units whose edition asked for stands so. */
+  standing?: PassageStanding;
+}
+
+/**
+ * Counts are how many units of a document stand how. A unit can count for more
+ * than one, and an approved one counts for All alone.
+ *
+ * Mirrors core/passage.Counts.
+ */
+export interface PassageCounts {
+  all: number;
+  untranslated: number;
+  waiting: number;
+  rejected: number;
 }
 
 /**
@@ -241,6 +288,17 @@ export interface Passage {
   document: PassageDocument;
   /** Container is what the units are a stretch of. */
   container: PassageContainer;
+  /**
+   * Only is what the units were narrowed to, and nil for the document as it is.
+   * The block the address names is among the units all the same.
+   */
+  only?: PassageOnly;
+  /**
+   * Counts are how many units of the whole document stand how, of the ones that
+   * say Only.Text. A document read from a place carries them, and a page that
+   * continues it does not. Without them the holder narrows no document.
+   */
+  counts?: PassageCounts;
   /** Units are the blocks in reading order. */
   units: PassageUnit[];
   /**

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
-import type { PassageAddress } from "@neokapi/contract-types";
+import type { PassageAddress, PassageOnly } from "@neokapi/contract-types";
 import { addNote } from "@neokapi/editor";
 import { t } from "@neokapi/i18n-react/runtime";
 import { parseEditionKey, passageLink } from "@neokapi/kapi-format";
@@ -39,7 +39,7 @@ import {
   invalidateProjectQueries,
   projectQueryOptions,
 } from "../../queries";
-import { passagePage, usePassageAddress } from "../../passage-link";
+import { passagePage, usePassageAddress, usePassageOnly } from "../../passage-link";
 import { usePlatform } from "../../platform";
 import type { WorkspaceRouteContext } from "..";
 import { useDocumentFixes } from "./document-fixes";
@@ -51,6 +51,7 @@ import { bowrainOpens, useProjectScreensPort } from "./project-screens-port";
 /** The page of a document, at the place its address names. */
 export function DocumentRoute() {
   const at = usePassageAddress();
+  const only = usePassageOnly();
   const { projectId = "", stream = "main" } = useParams({ strict: false });
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const platform = usePlatform();
@@ -87,14 +88,15 @@ export function DocumentRoute() {
 
   // The page stays where it is while the reader goes on in it, and the way back
   // leads to where the document was opened from.
-  const goTo = useCallback(
-    (to: PassageAddress) => {
+  const show = useCallback(
+    (only: PassageOnly | undefined, to: PassageAddress) => {
       // The words the reader is writing stay on the page until they are saved.
       if (unsaved) hold();
-      else void navigate({ ...passagePage(scope, to), replace: true, resetScroll: false });
+      else void navigate({ ...passagePage(scope, to, only), replace: true, resetScroll: false });
     },
     [navigate, scope, unsaved, hold],
   );
+  const goTo = useCallback((to: PassageAddress) => show(only, to), [show, only]);
   const linkOf = useCallback(
     (to: PassageAddress) =>
       passageLink({
@@ -182,6 +184,8 @@ export function DocumentRoute() {
         at={at}
         read={read}
         onPlace={goTo}
+        only={only}
+        onOnly={show}
         linkOf={linkOf}
         nameOf={nameOf}
         fixes={fixes}

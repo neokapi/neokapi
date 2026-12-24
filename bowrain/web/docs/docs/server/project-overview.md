@@ -85,6 +85,15 @@ The menu at the top switches the language. Each language shows how many of its
 translations wait for your approval. In a translation, **With original** puts the
 original beside each text. Select a text to see its original beneath it.
 
+To see part of the document, use the row under its name:
+
+- **Find** shows the texts that contain your words, in the translation or in the
+  original.
+- **Not translated**, **Waiting for approval** and **Rejected** show the
+  translations that need you, each with how many there are.
+
+Both work together, and **All** shows every text again.
+
 ### Edit and approve a text {#edit-and-approve-a-text}
 
 Select a text, or go to it with the arrow keys. Its buttons are what your role

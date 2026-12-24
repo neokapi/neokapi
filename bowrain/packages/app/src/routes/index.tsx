@@ -44,7 +44,7 @@ import {
 } from "./intended-plan";
 import { stashAcquisitionSource } from "./acquisition";
 import { changeAddress, reviewSearch } from "./workspace/review-address";
-import { passagePage, passageSearch, signIn } from "../passage-link";
+import { passagePage, passageRouteOptions, passageSearch, signIn } from "../passage-link";
 import type { PlatformAdapter } from "../platform";
 import { RootLayout } from "./root-layout";
 import { AuthLayout } from "./auth-layout";
@@ -748,7 +748,7 @@ const passageRoute = createRoute({
   params: requireSplat,
   pendingComponent: DashboardSkeleton,
   component: lazyRouteComponent(() => import("./workspace/document"), "DocumentRoute"),
-  validateSearch: passageSearch,
+  ...passageRouteOptions,
 });
 
 const translateRoute = createRoute({

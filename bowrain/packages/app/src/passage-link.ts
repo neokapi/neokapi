@@ -11,11 +11,13 @@
 import { useMemo } from "react";
 import {
   createBrowserHistory,
-  useLocation,
   useParams,
+  useRouteContext,
   useSearch,
+  type ParsedLocation,
   type RouterHistory,
 } from "@tanstack/react-router";
+import { PASSAGE_STANDINGS, type PassageOnly, type PassageStanding } from "@neokapi/contract-types";
 import { isPassagePath, parsePassageLink, type PassageLinkAddress } from "@neokapi/kapi-format";
 
 type ExactWords = Required<Pick<PassageLinkAddress, "words">> &
@@ -25,6 +27,8 @@ declare module "@tanstack/react-router" {
   interface HistoryState {
     /** The words a passage link names in the block it opens. */
     exactWords?: ExactWords;
+    /** The words the document on the page is searched for. */
+    find?: string;
   }
 }
 
@@ -158,28 +162,60 @@ export function signIn(): void {
 export interface PassageSearch {
   block?: string | number | boolean;
   edition?: string;
+  /** Which of the translations to show. It is about this page and in no link to a place. */
+  show?: PassageStanding;
 }
 
 /** Reads the query of a passage link. It is left as written, so the address stays the link. */
 export function passageSearch(search: Record<string, unknown>): PassageSearch {
-  const { block, edition } = search;
+  const { block, edition, show } = search;
   return {
     ...((typeof block === "string" || typeof block === "number" || typeof block === "boolean") &&
       block !== "" && { block }),
     ...(typeof edition === "string" && edition !== "" && { edition }),
+    ...(PASSAGE_STANDINGS.includes(show as PassageStanding) && { show: show as PassageStanding }),
   };
 }
 
-/** Where the app opens a place, for the router. The words go in no address. */
+/** The words an address leaves out, which the page's history entry holds. */
+interface PassageWords {
+  exactWords?: ExactWords;
+  find?: string;
+}
+
+/**
+ * What makes a route the page of a place. The words reach the page with the
+ * rest of its address, so it never reads one place with the words of another.
+ */
+export const passageRouteOptions = {
+  validateSearch: passageSearch,
+  beforeLoad: ({ location: { state } }: { location: ParsedLocation }): PassageWords => ({
+    ...(state.exactWords && { exactWords: state.exactWords }),
+    ...(state.find && { find: state.find }),
+  }),
+};
+
+/**
+ * Where the app opens a place, for the router, with what the document is
+ * narrowed to. The words of either go in no address.
+ */
 export function passagePage(
   { ws, projectId, stream }: { ws: string; projectId: string; stream: string },
   { doc, block, edition, words, occurrence }: PassageLinkAddress,
+  { text, standing }: PassageOnly = {},
 ) {
   return {
     to: "/$workspace/p/$projectId/s/$stream/at/$",
     params: { workspace: ws, projectId, stream, _splat: doc },
-    search: { ...(block && { block }), ...(edition && { edition }) },
-    state: words ? { exactWords: { words, ...(occurrence && { occurrence }) } } : {},
+    search: {
+      ...(block && { block }),
+      ...(edition && { edition }),
+      ...(standing && { show: standing }),
+    },
+    state: {
+      ...(words && { exactWords: { words, ...(occurrence && { occurrence }) } }),
+      ...(text && { find: text }),
+    },
   } as const;
 }
 
@@ -190,7 +226,7 @@ export function passagePage(
 export function usePassageAddress(): PassageLinkAddress {
   const { _splat: doc = "" } = useParams({ strict: false });
   const { block, edition } = useSearch({ strict: false }) as PassageSearch;
-  const words = useLocation({ select: ({ state }) => state.exactWords });
+  const { exactWords: words } = useRouteContext({ strict: false }) as PassageWords;
   return useMemo(
     () => ({
       doc,
@@ -199,5 +235,15 @@ export function usePassageAddress(): PassageLinkAddress {
       ...words,
     }),
     [doc, block, edition, words],
+  );
+}
+
+/** What the document on the page is narrowed to, and nothing for the whole of it. */
+export function usePassageOnly(): PassageOnly | undefined {
+  const { show: standing } = useSearch({ strict: false }) as PassageSearch;
+  const { find: text } = useRouteContext({ strict: false }) as PassageWords;
+  return useMemo(
+    () => (text || standing ? { ...(text && { text }), ...(standing && { standing }) } : undefined),
+    [text, standing],
   );
 }

@@ -63,7 +63,7 @@ td .gap {
 /* A text the reader can choose shows its bar under the pointer. */
 .view[data-page] .unit {
   position: relative;
-  scroll-margin-block: 6rem;
+  scroll-margin-block: calc(var(--document-head, 4.5rem) + 1.5rem) 6rem;
 }
 
 @media (hover: hover) {
@@ -201,6 +201,11 @@ td .gap {
   font-weight: 600;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+
+/* The words a document was searched for, in every text (found.ts). */
+::highlight(passage-found) {
+  background-color: color-mix(in oklab, var(--primary) 26%, transparent);
 }
 
 .link {

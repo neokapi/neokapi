@@ -209,6 +209,25 @@ describe("the languages of a document", () => {
   });
 });
 
+describe("the texts of a document", () => {
+  it("narrows the document to the texts that stand in one way, and back", async () => {
+    const read = memoryPassages([billing]);
+    const asked: PassageRequest[] = [];
+    vi.mocked(api.passage).mockImplementation(async (_tab, body) => {
+      const { only, ...q } = JSON.parse(body) as PassageRequest;
+      asked.push({ ...q, ...(only && { only }) });
+      const passage = await read(q);
+      const counts = { all: 9, untranslated: 0, waiting: 4, rejected: 0 };
+      return JSON.stringify({ passage: { ...passage, marks: [], counts, ...(only && { only }) } });
+    });
+    open(documentView({ doc: DOC, block: "p2", edition: "fr" }));
+    await press(/^Waiting for approval ?4$/);
+    await waitFor(() => expect(asked[asked.length - 1].only).toEqual({ standing: "waiting" }));
+    await press(/^All ?9$/);
+    await waitFor(() => expect(asked[asked.length - 1].only).toBeUndefined());
+  });
+});
+
 describe("writing in a document", () => {
   it("saves the original, and reads the text and the findings again", async () => {
     open(documentView({ doc: DOC, block: "p3" }));

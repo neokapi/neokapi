@@ -86,8 +86,21 @@ A request (`passage.Request`) names an address and an **extent**:
 
 `marks` limits which kinds of mark are gathered. An empty list asks for none.
 
-The address can hold words from the content. Over HTTP, a request therefore
-travels in the body and never in the URL, which servers and proxies log.
+`only` narrows a document to some of its units (`passage.Only`), and a
+container is always read whole:
+
+- `text` keeps the units that say these words, in the document's own edition or
+  in the one asked for, in upper or lower case. An inline code has no text, so
+  words match across it. Each form of a plural or a select is searched.
+- `standing` keeps the units whose translation is `untranslated`, `waiting` or
+  `rejected`, as the answer's own editions say it.
+
+The block the address names stays in the answer, so a reader who approves a text
+keeps it on the page. The cursors go from one unit that was kept to the next.
+
+The address and `only` can hold words from the content. Over HTTP, a request
+therefore travels in the body and never in the URL, which servers and proxies
+log. A refusal never quotes them.
 
 ### The answer {#the-answer}
 
@@ -104,6 +117,13 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
   it can. Translations stay open to edits.
 - **The container**: its kind (component, section, window or document), its
   title, and whether it goes on past the units on either side.
+- **What the document was narrowed to**, as `only`, and `counts`: how many units
+  of the whole document are untranslated, waiting and rejected, of all those
+  that say the words. The holder counts them in one reading, when a document is
+  read from a place. A page that continues it has none. A holder that narrows
+  no document gives no `counts` and refuses `only` with `unsupported`, so a
+  surface offers the choice where it has the `counts`, and no answer passes for
+  part of a document when it is the whole.
 - **The units**, one per block, in reading order. A unit has its address, its
   role and heading level, the document's own edition, and the edition asked
   for. Each edition holds its runs, the revision an operation sends back, and
@@ -213,8 +233,8 @@ It never searches the text for the words again
 
 A passage never reads a whole project, and an answer never holds a whole
 document to show a part of one. A store reads only the blocks an answer can
-hold. A file can only be parsed from its start, so a checkout parses the one
-document.
+hold, and counts without reading them. A file can only be parsed from its start,
+so a checkout parses the one document.
 
 - A container has a fixed reach on either side of the block. When the
   container goes on past it, the answer says so.

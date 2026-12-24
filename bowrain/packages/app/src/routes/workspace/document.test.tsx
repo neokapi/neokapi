@@ -36,7 +36,7 @@ import {
   type Workspace,
 } from "@neokapi/ui";
 import userEvent from "@testing-library/user-event";
-import { passageHistory, passageSearch } from "../../passage-link";
+import { passageHistory, passageRouteOptions } from "../../passage-link";
 import { DocumentRoute } from "./document";
 
 const DOC = "docs/kunde/prices list.md";
@@ -150,9 +150,11 @@ const context = {
   provenance: {},
 };
 
-const answer = ({ ref }: PassageRequest): Passage => ({
+const answer = ({ ref, only }: PassageRequest): Passage => ({
   schema: "kapi.passage/v1",
   ref,
+  ...(only && { only }),
+  counts: { all: 3, untranslated: 0, waiting: 3, rejected: 0 },
   ...(ref.words ? { words: { found: false } } : {}),
   document: { doc: DOC, title: "Prices", language: "en" },
   container: { kind: "document", title: "Prices", more_before: false, more_after: false },
@@ -242,7 +244,7 @@ describe("the page of a document", () => {
       getParentRoute: () => workspace,
       path: "p/$projectId/s/$stream/at/$",
       component: DocumentRoute,
-      validateSearch: passageSearch,
+      ...passageRouteOptions,
     });
     const history = passageHistory(createMemoryHistory({ initialEntries: ["/"] }));
     history.push(link);
@@ -285,6 +287,32 @@ describe("the page of a document", () => {
     expect(asked).toHaveLength(1);
     act(() => history.back());
     expect(history.location.href).toBe("/");
+  });
+
+  it("narrows the document, and puts the words searched for in no address", async () => {
+    const { asked, history, urls } = open(path({ block: "p2", edition: "nb" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Waiting for approval ?3$/ }));
+    await waitFor(() => expect(asked[1]?.only).toEqual({ standing: "waiting" }));
+    const narrowed = `${path({ block: "p2", edition: "nb" })}&show=waiting`;
+    expect(history.location.href).toBe(narrowed);
+
+    const find = screen.getByRole("searchbox", { name: "Find in the document" });
+    await userEvent.type(find, "bestiller{Enter}");
+    await waitFor(() => expect(asked).toHaveLength(3));
+    expect(asked[2]).toEqual({
+      ref: { doc: DOC, edition: "nb" },
+      extent: "document",
+      only: { text: "bestiller", standing: "waiting" },
+    });
+    await waitFor(() => expect(place()).toContain("Priser"));
+    fireEvent.click(await screen.findByText(/før du bestiller mer/));
+    await waitFor(() => expect(place()).toContain("Spør"));
+    expect(history.location.href).toBe(narrowed);
+    expect(history.location.state.find).toBe("bestiller");
+    expect(asked).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    await waitFor(() => expect(copied).toEqual([link({ block: "p2", edition: "nb" })]));
+    for (const url of urls) expect(url).not.toContain("bestiller");
   });
 
   it("gives out the link that opens the place", async () => {

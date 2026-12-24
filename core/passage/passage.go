@@ -45,6 +45,9 @@ type Request struct {
 	// Limit is the most units a page of the document holds: DefaultLimit when
 	// zero, and never more than MaxLimit.
 	Limit int `json:"limit,omitempty"`
+	// Only narrows the document to some of its units. The answer says which
+	// (Passage.Only), and a holder that narrows nothing refuses the request.
+	Only *Only `json:"only,omitempty"`
 }
 
 // UnmarshalJSON reads a request strictly. A field nobody knows, in the request
@@ -79,6 +82,14 @@ type Passage struct {
 	Document Document `json:"document"`
 	// Container is what the units are a stretch of.
 	Container Container `json:"container"`
+	// Only is what the units were narrowed to, and nil for the document as it
+	// is. The block the address names is among the units all the same.
+	Only *Only `json:"only,omitempty"`
+	// Counts are how many units of the whole document stand how, of the ones
+	// that say Only.Text. A document read from a place carries them, and a
+	// page that continues it does not. Without them the holder narrows no
+	// document.
+	Counts *Counts `json:"counts,omitempty"`
 	// Units are the blocks in reading order.
 	Units []Unit `json:"units"`
 	// Before and After are cursors to the units on either side of these, and

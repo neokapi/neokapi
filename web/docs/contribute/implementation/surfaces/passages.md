@@ -23,6 +23,7 @@ Implements [Passages: a place in its document](../../architecture/surfaces/passa
 | `reader.go` | `Reader`, which answers a request over a source |
 | `container.go` | the choice of a container, and `RoleOf` |
 | `words.go` | `FindWords` and `WordsAt`: words to a run anchor, and back |
+| `only.go` | `Only`, `Standing` and `Counts`: which units a document is narrowed to, and how many stand how |
 | `markup.go` | `MarkupOf`, the markup a unit's text is written in |
 | `local.go` | `Documents`, the source of a checkout |
 | `marks.go` | `TermMarks`, from the overlays term-check draws |
@@ -81,6 +82,11 @@ the file home. When the name sent is that of an edition's own file, the first
 block says so. The key is then translated to the document's, and the document is
 read with that edition beside it.
 
+A document read from a place is also counted, so the file is read to its end
+(`Query.Count`). `Documents.Stand` completes each block with what the ledger
+holds before `Only.Keeps` decides on it. A page that continues a document stops
+at its last block.
+
 ### The marks of a checkout {#the-marks-of-a-checkout}
 
 `host.App.Passage` reads a passage of a project and gathers its marks. Three
@@ -99,7 +105,7 @@ on the words of the original, and one with none on the whole translation.
 A file the project does not check, or a check that did not run, leaves the three
 kinds `unread`. A finding on a comment in code sits on no unit, so it is no mark.
 
-A `decision` is read from the project's decision ledger (`decidedDocuments`), by
+A `decision` is read from the project's decision ledger (`decisions`), by
 the rule the review queue grades a unit by: it holds for as long as the
 translation and its source are the ones it was made on. The same read says
 whether the edition is approved or `rejected`. A rejected one is not `waiting`,
@@ -127,6 +133,16 @@ An answer costs a fixed number of queries, however many units it holds. The
 source reads the item, its collection, the block and the rows on either side of
 it, one row more than the answer can hold. It also reads the decisions on those
 rows, and the project's source connector for the `owner`.
+
+A document that is counted or narrowed takes one more statement
+(`PostgresStore.NarrowItem`). It returns the numbers and the ids of the nearest
+rows on either side of the place, so an answer reads no more rows than one of
+the whole document. The statement searches the text of the runs in the database.
+
+The framework's own functions judge two kinds of row first. `passage.Says` reads
+the forms of a text with a plural or a select. A rejection counts only for the
+wording it was made on, so the revision of each rejected translation is worked
+out again. A store without `ItemNarrower` gives no `counts`.
 
 A translation is `stale` when the revision it was derived from is not the one its
 source has now. An approval of the same wording at the source's present revision

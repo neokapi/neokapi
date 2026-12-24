@@ -40,12 +40,9 @@ func (a *App) Passage(ctx context.Context, recipe string, q passage.Request) (*p
 	if err != nil {
 		return nil, err
 	}
-	decided := &decidedDocuments{
-		Source: &passage.Documents{Service: svc, Describe: layout.describe},
-		ledger: a.changeHistory(layout.root),
-	}
+	decided := &decisions{ledger: a.changeHistory(layout.root)}
 	r := &passage.Reader{
-		Source:  decided,
+		Source:  &passage.Documents{Service: svc, Describe: layout.describe, Stand: decided.stand},
 		Markers: []passage.Marker{&checkMarks{app: a, recipe: recipe, layout: layout}, decided},
 		Keyed:   func(format string) bool { return a.FormatReg.NamesBlocksByKey(registry.FormatID(format)) },
 	}
@@ -72,62 +69,48 @@ func (l *projectChangeLayout) describe(_ context.Context, ref string) (passage.D
 	return doc, writes, nil
 }
 
-// decidedDocuments are the documents of a checkout with the decisions on the
-// translation a passage shows, which the project's ledger holds. The review
-// queue goes by the same decisions: once the translation or its source has
-// changed, the passage shows an undecided translation, and the queue has it
-// back.
-type decidedDocuments struct {
-	passage.Source
+// decisions are the decisions on the translations of one document of a
+// checkout, which the project's ledger holds. The review queue goes by the same
+// decisions: once the translation or its source has changed, the passage shows
+// an undecided translation, and the queue has it back.
+type decisions struct {
 	// ledger is nil outside a project, where nothing is decided.
 	ledger *blockHistory
-	// on is the decision on each block of the last stretch that has one.
+	// states read the decisions of the document.
+	states *documentStates
+	// on is the decision on each block that has one, by its key.
 	on map[string]state.UnitState
 }
 
-// Stretch reads the blocks q asks for and says which of their translations a
-// reviewer has decided on. A rejected one has left the review queue, so no
-// reviewer has anything to decide about it.
-func (d *decidedDocuments) Stretch(ctx context.Context, q passage.Query) (*passage.Stretch, error) {
-	st, err := d.Source.Stretch(ctx, q)
-	if err != nil {
-		return nil, err
+// stand says what a reviewer decided on the edition of b (passage.Documents).
+// A rejected one has left the review queue, so no reviewer has anything to
+// decide about it.
+func (d *decisions) stand(ctx context.Context, doc string, b *passage.Block, edition model.EditionKey) {
+	if d.ledger == nil || !b.Translatable {
+		return
 	}
-	d.on = map[string]state.UnitState{}
-	shown := q.Edition
-	if shown.IsZero() {
-		shown = st.Edition
+	if d.states == nil || d.states.doc.Doc != doc {
+		d.states, d.on = &documentStates{ctx: ctx, h: d.ledger, doc: change.DocInfo{Doc: doc}}, map[string]state.UnitState{}
 	}
-	if shown.IsZero() || d.ledger == nil {
-		return st, nil
+	u, ok := d.states.decision(b.Block, edition)
+	if !ok {
+		return
 	}
-	states := &documentStates{ctx: ctx, h: d.ledger, doc: change.DocInfo{Doc: st.Document.Doc}}
-	for i := range st.Blocks {
-		b := &st.Blocks[i]
-		if !b.Translatable {
-			continue
-		}
-		u, ok := states.decision(b.Block, shown)
-		if !ok {
-			continue
-		}
-		if u.Status == model.TargetStatusEstablished {
-			b.Status = string(u.Status)
-		} else {
-			b.Rejected, b.AwaitsDraft = true, true
-		}
-		d.on[change.BlockKey(b.Block)] = u
+	if u.Status == model.TargetStatusEstablished {
+		b.Status = string(u.Status)
+	} else {
+		b.Rejected, b.AwaitsDraft = true, true
 	}
-	return st, nil
+	d.on[change.BlockKey(b.Block)] = u
 }
 
 // Kinds is the one kind the ledger holds.
-func (*decidedDocuments) Kinds() []passage.MarkKind {
+func (*decisions) Kinds() []passage.MarkKind {
 	return []passage.MarkKind{passage.MarkDecision}
 }
 
-// Marks are the decisions on the translations of the last stretch.
-func (d *decidedDocuments) Marks(_ context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
+// Marks are the decisions on the translations of q's blocks.
+func (d *decisions) Marks(_ context.Context, q passage.MarkQuery) ([]passage.Mark, error) {
 	var out []passage.Mark
 	for _, b := range q.Blocks {
 		key := change.BlockKey(b.Block)
