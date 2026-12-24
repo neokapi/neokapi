@@ -112,11 +112,7 @@ export function useDocumentAccess(tabID: string, doc: string, languages: number)
         languages: languages || undefined,
         apply,
         rights: ({ ref }) =>
-          !written
-            ? {}
-            : ref.edition
-              ? { edit: "write", approve: true, reject: true }
-              : { edit: "write" },
+          !written ? {} : ref.edition ? { edit: "write", decide: true } : { edit: "write" },
       },
       ...(written && {
         fixes: {

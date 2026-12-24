@@ -75,12 +75,17 @@ export const useTypedText = () => useContext(TypedTextContext);
 
 /** Holds the words of a page while there are any, for as long as the page is there. */
 export function useHeldText(tabID: string, unsaved: boolean): void {
-  const { hold } = useTypedText();
+  const { heldBy, hold } = useTypedText();
   useEffect(() => {
     if (!unsaved) return;
     hold(tabID);
     return () => hold(null);
   }, [hold, tabID, unsaved]);
+  // The person chose to leave, and what they chose did not take the page away.
+  const released = unsaved && heldBy === null;
+  useEffect(() => {
+    if (released) hold(tabID);
+  }, [released, hold, tabID]);
 }
 
 function LeaveDialog({ onLeave, onStay }: { onLeave: () => void; onStay: () => void }) {

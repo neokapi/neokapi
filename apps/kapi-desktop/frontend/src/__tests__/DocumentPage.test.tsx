@@ -243,6 +243,27 @@ describe("writing in a document", () => {
     await waitFor(() => expect(api.readerFile).toHaveBeenCalledWith("t1", DOC, ""));
   });
 
+  it("rejects a translation with what the person says is wrong", async () => {
+    open(documentView({ doc: DOC, block: "p3", edition: "fr" }));
+    await press("Reject");
+    const why = await screen.findByRole("dialog", { name: "What is wrong?" });
+    await press("Tone", why);
+    await userEvent.type(within(why).getByRole("textbox"), "Too formal.");
+    await press("Reject", why);
+    await waitFor(() => expect(api.applyChanges).toHaveBeenCalled());
+    expect(sent()).toMatchObject({
+      ops: [
+        {
+          op: "decide",
+          at: { doc: DOC, block: "p3", edition: "fr" },
+          outcome: "reject",
+          reasons: ["tone"],
+        },
+      ],
+      note: "Too formal.",
+    });
+  });
+
   it("offers nothing to change where the format takes no edits", async () => {
     vi.mocked(api.describeFormat).mockResolvedValue(JSON.stringify({ doc: DOC, ops: {} }));
     open(documentView({ doc: DOC, block: "p2" }));
@@ -363,6 +384,36 @@ describe("beside the document", () => {
       await about();
       await userEvent.click(await screen.findByRole("tab", { name: "Document" }));
     }
+  });
+
+  // A finding about a translation as a whole names no text to go to.
+  it("counts and lists the findings that name no text of the file", async () => {
+    const missing = READER_WITHOUT_FIXES.blocks[2].findings[1];
+    const whole = { ...missing, id: "d0-1", block_id: "", label: "The file is not valid" };
+    const german = { ...whole, id: "d0-2", locale: "de" };
+    vi.mocked(api.readerFile).mockResolvedValue({
+      ...READER_CLEAN,
+      findings: 3,
+      document: [whole, german],
+      blocks: READER_CLEAN.blocks.map((b, i) => ({ ...b, findings: i === 2 ? [missing] : [] })),
+    });
+    const went = open(documentView({ doc: DOC }));
+    await about();
+    await waitFor(() => expect(slot("translation-findings")).not.toBeNull());
+    expect(slot("translation-findings")).toHaveTextContent(
+      /^Findings in the translations3French2German1$/,
+    );
+    await press(/German/, slot("translation-findings")!);
+    expect(went).toHaveBeenLastCalledWith(
+      documentView({ doc: DOC, edition: "de" }, "content:documents"),
+    );
+    await about();
+    await waitFor(() =>
+      expect(slot("translation-findings")).toHaveTextContent(
+        /^Findings in this translation1The file is not valid$/,
+      ),
+    );
+    expect(within(slot("translation-findings")!).queryByRole("button")).toBeNull();
   });
 
   it("shows what is known about a translation, and takes a wording from memory", async () => {

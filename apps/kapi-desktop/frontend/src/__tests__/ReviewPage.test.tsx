@@ -6,6 +6,7 @@ import type { CodeRead } from "@neokapi/contract-types";
 import { ReviewPage, forgetReviewPosition } from "../components/ReviewPage";
 import { api } from "../hooks/useApi";
 import { ErrorProvider } from "../components/ErrorBanner";
+import { TypedTextProvider } from "../context/TypedTextContext";
 import type { PreReviewResult, ReviewContext, ReviewItem, ReviewUnitDetail } from "../types/api";
 import { decisionsSent, queueChanges, type MemoryChanges } from "../stories/memoryChanges";
 
@@ -1078,6 +1079,89 @@ describe("ReviewPage review model", () => {
     renderPage();
     await targetEditor();
     expect(screen.queryByRole("button", { name: "Open in document" })).toBeNull();
+  });
+});
+
+describe("ReviewPage: words that are not saved", () => {
+  /** Types into the first unit, the German one, which has findings. */
+  async function typeInto(changes = queueChanges(ITEMS)) {
+    render(
+      <ErrorProvider>
+        <TypedTextProvider>
+          <ReviewPage
+            tabID="t1"
+            items={ITEMS}
+            loadUnit={async (item) => unitFor(item)}
+            changes={changes}
+          />
+        </TypedTextProvider>
+      </ErrorProvider>,
+    );
+    await userEvent.type(await targetEditor(), "Welt ");
+    (document.activeElement as HTMLElement).blur();
+    return changes;
+  }
+  const asked = () => screen.queryByRole("dialog", { name: "Leave without saving?" });
+  const press = async (name: string | RegExp) =>
+    userEvent.click(await screen.findByRole("button", { name }));
+  const filter = (name: RegExp) =>
+    userEvent.click(
+      within(screen.getByRole("group", { name: "Filter by findings" })).getByRole("button", {
+        name,
+      }),
+    );
+  const at = () =>
+    document
+      .querySelector("[data-slot='review-queue-item'][data-active]")
+      ?.getAttribute("data-key");
+  const words = () =>
+    document.querySelector("[data-slot='review-target-editor'] [contenteditable='true']")
+      ?.textContent;
+
+  it.each([
+    ["another text", () => press(/farewell/)],
+    ["a filter that leaves it out", () => filter(/^Clean/)],
+    ["the next text, with j", async () => void fireEvent.keyDown(document.body, { key: "j" })],
+    ["a decision on the text as it was", () => press(/^Approve$/)],
+  ])("ask before %s", async (_, go) => {
+    const changes = await typeInto();
+    const typed = words();
+    expect(typed).toContain("Welt");
+    await go();
+    await press("Stay");
+    expect(words()).toBe(typed);
+    expect(changes.sets).toHaveLength(0);
+
+    await go();
+    await press("Leave");
+    await waitFor(() => expect(words()).not.toBe(typed));
+    // The next text has none of them, and asks nothing.
+    fireEvent.keyDown(document.body, { key: "j" });
+    expect(asked()).toBeNull();
+  });
+
+  it("stay, with no question, under a filter that keeps their text", async () => {
+    const changes = await typeInto();
+    const typed = words();
+    await filter(/findings/);
+    await filter(/^All/);
+    expect(asked()).toBeNull();
+    // The batch approves the texts without findings, which this one is not.
+    await press(/^Approve (all|every|\d)/);
+    await waitFor(() => expect(changes.sets.length).toBeGreaterThan(0));
+    expect(asked()).toBeNull();
+    expect(at()).toBe("greeting");
+    expect(words()).toBe(typed);
+  });
+
+  it("are asked about again when leaving kept them on the page", async () => {
+    await typeInto();
+    await press(/^Reject$/);
+    await press("Leave");
+    await cancelAsk();
+    expect(words()).toContain("Welt");
+    await press(/farewell/);
+    expect(asked()).not.toBeNull();
   });
 });
 

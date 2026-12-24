@@ -67,7 +67,7 @@ import {
 } from "@neokapi/editor";
 import { usePageKeys } from "@neokapi/project-screens";
 import { useActiveFilter } from "../context/ActiveFilterContext";
-import { useHeldText } from "../context/TypedTextContext";
+import { useHeldText, useTypedText } from "../context/TypedTextContext";
 import { tabChanges } from "../lib/changes";
 import type { OpenDocument } from "../lib/screenTargets";
 import type {
@@ -135,15 +135,19 @@ export interface ReviewPageProps {
 
 type Chip = "all" | "findings" | "clean";
 
+/** What the queue is narrowed to. An empty language or collection is all of them. */
+interface Filter {
+  chip: Chip;
+  language: string;
+  collection: string;
+}
+
 /**
  * Where a person was in a project's queue when they went to another page: what
  * it was narrowed to, the text they were at, and its place in the list, for a
  * text that has left the queue meanwhile.
  */
-interface QueuePosition {
-  chip: Chip;
-  language: string;
-  collection: string;
+interface QueuePosition extends Filter {
   selected: string | null;
   index: number;
 }
@@ -161,6 +165,12 @@ const HINT = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-w
 
 /** The language this row belongs to: a target locale, or the source language. */
 const rowLanguage = (it: ReviewItem) => it.language || it.locale;
+
+/** Whether the queue narrowed to `f` lists `it`. */
+const lists = (f: Filter, it: ReviewItem) =>
+  (!f.language || rowLanguage(it) === f.language) &&
+  (!f.collection || (it.collection ?? "") === f.collection) &&
+  (f.chip === "all" || it.has_findings === (f.chip === "findings"));
 
 /**
  * Count the pending units per language, source language first.
@@ -366,6 +376,7 @@ export function ReviewPage({
   // document would lose.
   const [typed, setTyped] = useState(false);
   useHeldText(tabID, typed);
+  const { leave } = useTypedText();
 
   const refreshQueue = useCallback(async () => {
     if (propItems) {
@@ -415,11 +426,9 @@ export function ReviewPage({
   // translations only. A source row is therefore neither "with findings" nor
   // "clean", and lists under All alone.
   const visible = useMemo(() => {
-    let items = queue ?? [];
-    if (language) items = items.filter((it) => rowLanguage(it) === language);
-    if (collectionFilter) items = items.filter((it) => (it.collection ?? "") === collectionFilter);
-    if (chip === "findings") items = items.filter((it) => it.has_findings === true);
-    if (chip === "clean") items = items.filter((it) => it.has_findings === false);
+    const items = (queue ?? []).filter((it) =>
+      lists({ chip, language, collection: collectionFilter }, it),
+    );
     // Every language at once groups by language, in the selector's order
     // (source language first).
     if (!language) {
@@ -431,6 +440,20 @@ export function ReviewPage({
 
   const selectedIndex = visible.findIndex((it) => itemId(it) === selectedId);
   const selected = selectedIndex >= 0 ? visible[selectedIndex] : null;
+
+  // Changes what the queue lists, and asks first when that takes the selected
+  // unit away with words in it.
+  const narrow = (to: Partial<Filter>) => {
+    const next = { chip, language, collection: collectionFilter, ...to };
+    leave(
+      () => {
+        setChip(next.chip);
+        setLanguage(next.language);
+        setCollectionFilter(next.collection);
+      },
+      () => !selected || !lists(next, selected),
+    );
+  };
 
   // Keep a valid selection as the visible queue changes. A person who comes
   // back from a document where they decided the unit finds the next one in its
@@ -621,9 +644,9 @@ export function ReviewPage({
         visible.length - 1,
         Math.max(0, (selectedIndex < 0 ? 0 : selectedIndex) + delta),
       );
-      setSelectedId(itemId(visible[next]));
+      if (next !== selectedIndex) leave(() => setSelectedId(itemId(visible[next])));
     },
-    [visible, selectedIndex],
+    [visible, selectedIndex, leave],
   );
 
   // A decided unit leaves the queue, and the next one below it takes its
@@ -675,21 +698,23 @@ export function ReviewPage({
 
   const approve = useCallback(() => {
     if (!selected || deciding || !read) return;
-    void decide(selected, "approved");
-  }, [selected, deciding, read, decide]);
+    leave(() => void decide(selected, "approved"));
+  }, [selected, deciding, read, decide, leave]);
 
   const reject = useCallback(() => {
     if (!selected || selected.is_source || deciding || !read) return;
-    setAskValue("");
-    setAskText({
-      kind: "reject",
-      title: t("Send back to draft"),
-      label: t("Why? The note travels with the block."),
-      placeholder: t("e.g. the tone is too formal for this surface"),
-      confirm: t("Send back"),
-      allowEmpty: true,
+    leave(() => {
+      setAskValue("");
+      setAskText({
+        kind: "reject",
+        title: t("Send back to draft"),
+        label: t("Why? The note travels with the block."),
+        placeholder: t("e.g. the tone is too formal for this surface"),
+        confirm: t("Send back"),
+        allowEmpty: true,
+      });
     });
-  }, [selected, deciding, read]);
+  }, [selected, deciding, read, leave]);
 
   // Per-unit AI actions — the only review paths that call a provider, and only
   // on explicit click. Fix/retranslate yield a PROPOSAL (diff + Accept/Discard);
@@ -1011,7 +1036,7 @@ export function ReviewPage({
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <ReviewLanguageSelect
             value={language || ALL_LANGUAGES}
-            onChange={(next) => setLanguage(next === ALL_LANGUAGES ? "" : next)}
+            onChange={(next) => narrow({ language: next === ALL_LANGUAGES ? "" : next })}
             lanes={languages}
             allowAll
             allPending={(queue ?? []).length}
@@ -1034,7 +1059,7 @@ export function ReviewPage({
                     ? "h-6 bg-muted text-foreground hover:bg-muted"
                     : "h-6 text-muted-foreground"
                 }
-                onClick={() => setChip(c.id)}
+                onClick={() => narrow({ chip: c.id })}
                 aria-pressed={chip === c.id}
               >
                 {c.label}
@@ -1045,7 +1070,7 @@ export function ReviewPage({
             <Button
               variant="outline"
               size="xs"
-              onClick={() => setCollectionFilter("")}
+              onClick={() => narrow({ collection: "" })}
               aria-label={t("Show every collection")}
               data-slot="review-collection-chip"
             >
@@ -1092,7 +1117,7 @@ export function ReviewPage({
                   </DropdownMenuLabel>
                   <DropdownMenuRadioGroup
                     value={collectionFilter}
-                    onValueChange={setCollectionFilter}
+                    onValueChange={(collection) => narrow({ collection })}
                     data-slot="review-collection-filter"
                   >
                     <DropdownMenuRadioItem value="">{t("All collections")}</DropdownMenuRadioItem>
@@ -1286,7 +1311,12 @@ export function ReviewPage({
                   size="xs"
                   className="w-full"
                   disabled={batch !== null || deciding}
-                  onClick={() => void approveClean()}
+                  onClick={() =>
+                    leave(
+                      () => void approveClean(),
+                      () => selected?.has_findings === false,
+                    )
+                  }
                   data-slot="review-batch-approve"
                 >
                   {batch ? (
@@ -1338,7 +1368,7 @@ export function ReviewPage({
                           className={`flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
                             active ? "bg-primary/10" : "hover:bg-accent"
                           }`}
-                          onClick={() => setSelectedId(id)}
+                          onClick={() => id !== selectedId && leave(() => setSelectedId(id))}
                           data-slot="review-queue-item"
                           data-active={active || undefined}
                           data-key={it.key}

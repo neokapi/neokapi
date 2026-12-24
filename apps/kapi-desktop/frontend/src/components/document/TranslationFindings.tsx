@@ -14,6 +14,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { readerFileQuery } from "../../lib/document";
+import type { ReaderFinding } from "../../types/api";
 
 /** The rows listed before the person asks for all of them. */
 const SHOWN = 6;
@@ -30,9 +31,10 @@ export interface TranslationFindingsProps {
 
 interface Row {
   key: string;
+  locale: string;
   label: ReactNode;
   count: number;
-  /** The texts it is found in, in reading order. */
+  /** The texts it is found in, in reading order. None for one about the whole translation. */
   at: { index: number; to: PassageAddress }[];
 }
 
@@ -48,12 +50,13 @@ export function TranslationFindings({
   const [all, setAll] = useState(false);
 
   const rows = new Map<string, Row>();
-  data?.blocks.forEach((b, index) => {
-    for (const f of b.findings) {
+  const add = (findings: readonly ReaderFinding[], at?: { index: number; block: string }) => {
+    for (const f of findings) {
       if (!f.locale || (language && f.locale !== language)) continue;
       const key = language ? [f.kind, f.fails, f.suggested, f.label].join("\n") : f.locale;
       const row: Row = rows.get(key) ?? {
         key,
+        locale: f.locale,
         // A check's own wording is never a string to translate.
         label: language ? (
           <span translate="no" className={findingToneTextClass(findingOutcomeTone(f))}>
@@ -66,12 +69,14 @@ export function TranslationFindings({
         at: [],
       };
       row.count += 1;
-      if (row.at[row.at.length - 1]?.index !== index) {
-        row.at.push({ index, to: { doc, block: b.key ?? b.id, edition: f.locale } });
+      if (at && row.at[row.at.length - 1]?.index !== at.index) {
+        row.at.push({ index: at.index, to: { doc, block: at.block, edition: f.locale } });
       }
       rows.set(key, row);
     }
-  });
+  };
+  data?.blocks.forEach((b, index) => add(b.findings, { index, block: b.key ?? b.id }));
+  add(data?.document ?? []);
   const found = [...rows.values()];
   if (found.length === 0) return null;
   const shown = all ? found : found.slice(0, SHOWN);
@@ -82,13 +87,13 @@ export function TranslationFindings({
         {language ? t("Findings in this translation") : t("Findings in the translations")}
       </SectionHeading>
       <ul role="list">
-        {shown.map(({ key, label, count, at }) => (
-          <li key={key}>
-            <button
-              type="button"
-              className="-mx-2 flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent"
-              onClick={() => onPlace((at.find((a) => a.index > here) ?? at[0]!).to)}
-            >
+        {shown.map(({ key, locale, label, count, at }) => {
+          // A language leads to its translation, also where no text is named.
+          const to =
+            (at.find((a) => a.index > here) ?? at[0])?.to ??
+            (language ? undefined : { doc, edition: locale });
+          const line = (
+            <>
               <span className="min-w-0">{label}</span>
               {(at.length > 1 || !language) && (
                 <span className="ms-auto shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground">
@@ -99,9 +104,25 @@ export function TranslationFindings({
                     : count}
                 </span>
               )}
-            </button>
-          </li>
-        ))}
+            </>
+          );
+          const row = "flex w-full items-start gap-2 rounded-md py-1.5 text-left text-sm";
+          return (
+            <li key={key}>
+              {to ? (
+                <button
+                  type="button"
+                  className={`${row} -mx-2 px-2 hover:bg-accent focus-visible:bg-accent`}
+                  onClick={() => onPlace(to)}
+                >
+                  {line}
+                </button>
+              ) : (
+                <div className={row}>{line}</div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       {shown.length < found.length && (
         <Button size="xs" variant="ghost" onClick={() => setAll(true)}>
