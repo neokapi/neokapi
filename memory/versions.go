@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
+	"time"
+
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // Version history groups content-memory entries by Entry.Unit. Rewriting a
@@ -28,6 +32,10 @@ type VersionQuery struct {
 	// blocks the same key, so a memory several projects share holds both their
 	// histories under one unit. Empty includes every project's.
 	Project string
+	// Locale restricts history to the answers in one language. An entry holds
+	// one language or several, and the newest entry of a unit may hold none in
+	// the language a caller asks about. Empty includes every language.
+	Locale model.LocaleID
 	// Limit caps how many are returned, newest first. Zero means DefaultVersionLimit.
 	Limit int
 }
@@ -81,10 +89,9 @@ func VersionsFrom(entries []Entry, q VersionQuery, excludeID string) []Version {
 		if q.Point != "" && e.Point != q.Point {
 			continue
 		}
-		if !isVersionOf(&e, q) {
-			continue
+		if v, ok := versionIn(e, q); ok {
+			out = append(out, v)
 		}
-		out = append(out, Version{Entry: e, ContextFingerprint: LatestFingerprint(&e)})
 	}
 
 	// Newest first, and ties broken by ID so a chain written inside one second
@@ -113,22 +120,70 @@ func (q VersionQuery) ReadsHistory(entries []Entry) bool {
 	})
 }
 
-// isVersionOf reports whether an entry of q's unit is an answer of q's project.
-// An entry names the project that approved its pair first. Another project that
-// approves the same pair shares the entry, and only the review history says so:
-// its last verdict there decides. A decision that arrived with an import does
-// not count, because nothing vouches for the project it names.
-func isVersionOf(e *Entry, q VersionQuery) bool {
-	if q.Project == "" || e.ProjectID == "" || e.ProjectID == q.Project {
-		return true
-	}
-	approved := false
-	for _, d := range e.Decisions { // oldest first
-		if d.ProjectID == q.Project && d.Unit == q.Unit && !d.Imported {
-			approved = d.Action == DecisionApproved
+// versionIn is what an entry of q's unit answers q with, and false when it
+// answers nothing. An entry of q's project, or of none, is an answer as it
+// stands. One that names another project is an answer only in the languages q's
+// project approved it in (approvedBy), and says nothing of the other project.
+func versionIn(e Entry, q VersionQuery) (Version, bool) {
+	v := Version{Entry: e, ContextFingerprint: LatestFingerprint(&e)}
+	if q.Project != "" && e.ProjectID != "" && e.ProjectID != q.Project {
+		v = approvedBy(&e, q)
+		if len(v.Entry.Variants) == 0 {
+			return Version{}, false
 		}
 	}
-	return approved
+	if q.Locale != "" && model.RunsDisplayText(v.Entry.Variant(q.Locale)) == "" {
+		return Version{}, false
+	}
+	return v, true
+}
+
+// approvedBy is the part of an entry that q's project approved for q's unit. An
+// entry names the project that approved its pair first, and another project that
+// approves the same pair shares the entry. Only the review history says so: a
+// language is the project's when its last verdict there is an approval, and the
+// version is dated by it. A decision that arrived with an import does not
+// count, because nothing vouches for the project it names.
+//
+// The point, the notes and the origins of the entry are the other project's and
+// are left out. The fingerprint is the one of the project's own approval.
+func approvedBy(e *Entry, q VersionQuery) Version {
+	last := map[model.LocaleID]Decision{}
+	for _, d := range e.Decisions { // oldest first
+		if d.ProjectID == q.Project && d.Unit == q.Unit && !d.Imported {
+			last[model.NormalizeLocale(d.Locale)] = d
+		}
+	}
+	v := Version{Entry: Entry{ID: e.ID, ProjectID: q.Project, Unit: e.Unit, HintSrcLang: e.HintSrcLang, Variants: map[model.LocaleID][]model.Run{}}}
+	want := model.NormalizeLocale(q.Locale)
+	for _, loc := range slices.Sorted(maps.Keys(last)) {
+		d := last[loc]
+		if d.Action != DecisionApproved || (want != "" && loc != want) {
+			continue
+		}
+		v.Entry.Variants[loc] = e.Variant(loc)
+		if d.DecidedAt.After(v.Entry.UpdatedAt) {
+			v.Entry.CreatedAt, v.Entry.UpdatedAt = d.DecidedAt, d.DecidedAt
+			v.ContextFingerprint = fingerprintOfApproval(e, d)
+		}
+	}
+	if len(v.Entry.Variants) > 0 {
+		v.Entry.Variants[model.NormalizeLocale(e.HintSrcLang)] = e.Variant(e.HintSrcLang)
+	}
+	return v
+}
+
+// fingerprintOfApproval is the governing context d was given under, from the
+// origin the approval wrote with it: by the same person, at the same time. It
+// is empty when the entry holds no such origin.
+func fingerprintOfApproval(e *Entry, d Decision) string {
+	for _, o := range e.Origins {
+		at, err := time.Parse(time.RFC3339Nano, o.Reference)
+		if err == nil && o.AddedBy == d.DecidedBy && DecisionTime(at).Equal(d.DecidedAt) {
+			return o.ContextFingerprint
+		}
+	}
+	return ""
 }
 
 // LatestFingerprint returns the fingerprint of the most recent origin that

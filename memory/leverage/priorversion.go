@@ -48,6 +48,9 @@ func PriorVersionFor(
 		Unit:    unit,
 		Point:   point,
 		Project: project,
+		// The newest answer in the language drafted: one approved later in
+		// another language says nothing about it.
+		Locale: targetLocale,
 		// One. A chain is history for a surface to show; a prompt wants the
 		// answer immediately before this one, and paying tokens for the three
 		// before that buys progressively less.

@@ -138,3 +138,53 @@ func TestProvider_EarlierVersionIsOfItsProject(t *testing.T) {
 	assert.Equal(t, "Hemmelige planer", ask(p.ForProject("app")))
 	assert.Empty(t, ask(p.ForProject("site")))
 }
+
+// inLanguages is an approved answer for u-1 in the languages given, the text
+// of each naming the source it was approved for.
+func inLanguages(id, source, fingerprint string, at time.Time, langs ...model.LocaleID) memory.Entry {
+	e := approved(id, "u-1", source, "", fingerprint, at)
+	delete(e.Variants, "nb")
+	for _, l := range langs {
+		e.Variants[l] = []model.Run{model.TextR(string(l) + " for " + source)}
+	}
+	return e
+}
+
+// An approval in one language says nothing about another: the newest answer in
+// the language asked for is the earlier version, whatever another language
+// approved after it. The server keeps an entry for each language, and kapi one
+// for each source with every language it has.
+func TestPriorVersionFor_IsInItsOwnLanguage(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	for name, entries := range map[string][]memory.Entry{
+		"an entry for each language": {
+			inLanguages("fr-1", "Save the file", inForce, at, "fr"),
+			inLanguages("de-1", "Save the file", inForce, at.Add(time.Hour), "de"),
+			inLanguages("de-2", "Save the document", inForce, at.Add(2*time.Hour), "de"),
+		},
+		"an entry for each source": {
+			inLanguages("v1", "Save the file", inForce, at, "fr", "de"),
+			inLanguages("v2", "Save the document", inForce, at.Add(time.Hour), "de"),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tm := corpusWith(t, entries...)
+			ask := func(target model.LocaleID) string {
+				src, tgt, _ := leverage.PriorVersionFor(t.Context(), tm, "", "u-1", acmePoint, "en", target, inForce)
+				return src + " | " + tgt
+			}
+			assert.Equal(t, "Save the file | fr for Save the file", ask("fr"))
+			assert.Equal(t, "Save the document | de for Save the document", ask("de"))
+			assert.Equal(t, " | ", ask("nb"), "nobody approved one")
+		})
+	}
+	t.Run("the newest in the language decides, also when the rules moved after it", func(t *testing.T) {
+		tm := corpusWith(t,
+			inLanguages("fr-1", "Save the file", inForce, at, "fr"),
+			inLanguages("fr-2", "Save the document", superseded, at.Add(time.Hour), "fr"),
+			inLanguages("de-2", "Save the document", inForce, at.Add(2*time.Hour), "de"))
+		_, _, ok := leverage.PriorVersionFor(t.Context(), tm, "", "u-1", acmePoint, "en", "fr", inForce)
+		assert.False(t, ok, "an older governed one is not offered in its place")
+	})
+}
