@@ -105,6 +105,10 @@ A word that people correct often enough becomes a suggestion for review and no l
 
 A connector with an `ssh`, `git://` or `git@host:path` address fails. Change it to the `https` form. An address on a private or local network is refused. ([#4837](https://github.com/neokapi/neokapi/pull/4837))
 
+### A repository feeds one project through the GitHub App
+
+The GitHub setup refuses a repository that another project of the workspace has connected, and names that project when you may manage its connectors. Remove the connector there first. ([#5068](https://github.com/neokapi/neokapi/pull/5068))
+
 ### More translations fail a check
 
 A run fails a translation that breaks a term rule of the recipe, unless the rule is marked `advisory: true`, and one that drops or changes a code span. A project that was up to date can have failing translations after the upgrade. ([#4863](https://github.com/neokapi/neokapi/pull/4863), [#4786](https://github.com/neokapi/neokapi/pull/4786))
@@ -123,6 +127,8 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - The MCP voice tools, prompts and resources need the workspace. A term or voice change in a workspace with no project answers 409. ([#4104](https://github.com/neokapi/neokapi/pull/4104), [#4209](https://github.com/neokapi/neokapi/pull/4209))
 - Creating or removing a rule from corrections (`promote-rule`, `demote-rule`) needs permission to manage both terms and voice. ([#4126](https://github.com/neokapi/neokapi/pull/4126))
 - A provider configuration needs its API key again when its type or address changes, and answers 400 for an unknown type. ([#4955](https://github.com/neokapi/neokapi/pull/4955), [#4801](https://github.com/neokapi/neokapi/pull/4801))
+- `POST /api/v1/<workspace>/connectors` adds a connector and never replaces one. It answers 409 for an id in use, and when the project has connected the same repository, site, file or account. Change a connector with `PUT /api/v1/<workspace>/connectors/<id>`. ([#5068](https://github.com/neokapi/neokapi/pull/5068))
+- A connector needs its credentials again when its address moves to another scheme, host or port. ([#5062](https://github.com/neokapi/neokapi/pull/5062))
 - Asset uploads need the content's SHA-256. An older kapi or plugin gets 426 with the request to upgrade. ([#4753](https://github.com/neokapi/neokapi/pull/4753))
 - The voice correction response has `proposed` in place of `auto_promoted`. ([#4768](https://github.com/neokapi/neokapi/pull/4768))
 - `GET /api/v1/<workspace>/<project>/preview/<item>` with a `locale` returns that language, and 404 for a language the project doesn't write. ([#5025](https://github.com/neokapi/neokapi/pull/5025))
@@ -148,6 +154,11 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - A run reports what it drafted with AI, what it recycled and what was there already. ([#4813](https://github.com/neokapi/neokapi/pull/4813))
 - A pause that an AI provider asks for holds back that provider's key only. ([#4811](https://github.com/neokapi/neokapi/pull/4811))
 
+**Connectors**
+
+- Two projects can connect repositories of the same name. In 1.4.0 the second connector replaced the first. ([#5068](https://github.com/neokapi/neokapi/pull/5068))
+- Each workspace has its own checkout of a repository, and a connector's token goes only to the host of its address. ([#5049](https://github.com/neokapi/neokapi/pull/5049))
+
 **Bowrain Desktop and the phone**
 
 - Choose the server when you sign in, or set it for your organization with the managed preference `ServerURL` of `io.github.neokapi.bowrain`. `KAPI_SERVER_URL` replaces `BOWRAIN_SERVER_URL`. ([#4365](https://github.com/neokapi/neokapi/pull/4365), [#4367](https://github.com/neokapi/neokapi/pull/4367), [#4369](https://github.com/neokapi/neokapi/pull/4369))
@@ -157,6 +168,7 @@ A run fails a translation that breaks a term rule of the recipe, unless the rule
 - People can see a high count of unread notifications at first, because the server stored them before the web app showed any. **Mark all read** clears it. ([#5015](https://github.com/neokapi/neokapi/pull/5015))
 - The GitHub App needs `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET`. Without them nobody can connect it. ([#4327](https://github.com/neokapi/neokapi/pull/4327))
 - New settings for the worker: `BOWRAIN_TRANSLATION_CONCURRENCY` (16 by default) and `BOWRAIN_WORKSPACE_SHARE` (0.5). ([#4521](https://github.com/neokapi/neokapi/pull/4521), [#4536](https://github.com/neokapi/neokapi/pull/4536))
+- The server's log leaves out the values in an address, such as search words and one-time codes. `request.query` holds the names only. ([#5046](https://github.com/neokapi/neokapi/pull/5046))
 - A canceled request stops its query in PostgreSQL. ([#4552](https://github.com/neokapi/neokapi/pull/4552))
 - A panic in background work is logged and ends only that round. A run that panics three times in a row stops and says so. ([#4696](https://github.com/neokapi/neokapi/pull/4696), [#4793](https://github.com/neokapi/neokapi/pull/4793), [#4941](https://github.com/neokapi/neokapi/pull/4941))
 
