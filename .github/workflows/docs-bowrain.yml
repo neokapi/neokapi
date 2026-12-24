@@ -11,6 +11,7 @@ on:
     paths:
       - "bowrain/web/docs/**"
       - "packages/docs-shared/**"
+      - "packaging/product-lines.json"
       - ".github/actions/pseudo-locale/**"
       # qps generation depends on the docs, recipe, terms and the pinned kapi
       # release in the action. Include those inputs in the deployment triggers.

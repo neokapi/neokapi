@@ -51,7 +51,7 @@ export const EmailChangeVerifyEmail = ({
       <Container style={container}>
         <Section style={header}>
           <Text style={logoText}>Bowrain</Text>
-          <Text style={tagline}>The context graph for your content</Text>
+          <Text style={tagline}>Your content, in context.</Text>
         </Section>
 
         <Section style={card}>

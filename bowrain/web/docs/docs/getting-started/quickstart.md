@@ -28,24 +28,23 @@ in more languages too. There is nothing to install. Open
 [app.bowrain.cloud](https://app.bowrain.cloud) (or your own server) and sign
 in. Bowrain creates a personal workspace on your first login.
 
-1. **Establish the context.** Run a [context scan](/server/context-scan) over
-   content you already trust. It proposes the axes your content varies along, a
-   voice profile and term candidates for you to review and approve. The
-   workspace adds terms and content memory as you work.
+1. **Set up the context.** Run a [context scan](/server/context-scan) over
+   content you already trust. It drafts a voice and suggests terms, and you
+   approve what is right. The workspace learns more as you work.
 2. **Create a project** and bring content in. Upload files directly in the web
    app, or connect the systems that store your content (WordPress, HubSpot,
    Figma) to import source and publish results back. See
    [First login and first project](/server/getting-started) and
    [Connectors](/server/connectors).
 3. **Review the context.** In the project's [review plan](/reviewing-a-large-project),
-   confirm the product, channel and languages. Decide the source terms and
-   check which translations still need a decision.
+   confirm the product, channel and languages. Then decide on the terms, in the
+   source language first.
 4. **Check the article.** A [run](/server/staying-up-to-date) may already have drafted it.
    Read the findings against the terms you chose. Check a sentence in each
    language you review.
-5. **Review and publish.** Step through the [review session](/server/review),
-   approve what is right (a recurring correction can
-   [become a rule](/server/context-voice)), then export, or publish back
+5. **Review and publish.** In the project's [review](/server/review),
+   approve what is right. A correction that keeps coming back can
+   [become a rule](/server/context-voice). Then export, or publish back
    through the connector.
 
 The end-to-end path for this route is
@@ -72,7 +71,7 @@ See the [GitHub / GitLab connector](/server/connectors/github) for setup, and
 the writer needs the result back in a working tree. Connect the checkout
 to the intended workspace and check the languages and files in the recipe.
 Send the source to Bowrain. Use the same [review plan](/reviewing-a-large-project)
-to decide terms and review exceptions. The writer can then pull the
+to decide on terms and on what fails a check. The writer can then pull the
 results and inspect the changed files before committing them.
 
 ## Next steps {#next-steps}

@@ -19,12 +19,12 @@ You end with:
 - a workspace with voice guidance and terms;
 - a project connected to your content platform or design tool;
 - [server runs](/server/staying-up-to-date) that draft and check the content;
-- a review session for what a machine cannot decide;
+- a review of what a machine cannot decide;
 - a publish step that writes the result back where it came from.
 
 <PhaseFlow
   nodes={[
-    { label: "Establish the context", sub: "axes + voice profile + terms", role: "annotate" },
+    { label: "Set up the context", sub: "voice + terms", role: "annotate" },
     { label: "Connect", sub: "WordPress · HubSpot · Figma", role: "io", edge: "fetch" },
     { label: "Draft and check", sub: "a run on the server", role: "translate", edge: "run" },
     { label: "Review", sub: "work waiting for review, approvals", role: "qa", edge: "translations waiting for review" },
@@ -35,33 +35,31 @@ You end with:
 
 You need access to a Bowrain workspace; see
 [First login](/server/getting-started) for signing in and creating one. Adding
-connectors requires the **manage connectors** permission. Approving a scan's
-proposals and saving a voice profile require `manage_voice`, and promoting
-terms requires `manage_terms`.
+connectors requires the **manage connectors** permission. Approving a
+scan and saving a voice profile require `manage_voice`, and adding terms requires
+`manage_terms`.
 
 ## 1. Set up the context {#1-set-up-the-context}
 
 A run enforces what the workspace has written down. Every project in the
 workspace shares these:
 
-- **The axes** your content varies along: the brand, the kind of document, the
-  market. Content sits at a point on them, and the rules that apply to it are
-  bound there.
+- **Where your content differs**: the brand, the kind of document, the market. A
+  rule can then [apply to one part only](/getting-started/the-context-graph).
 - **A [voice profile](/server/context-voice)**: a machine-readable
-  description of how content at a point should read: tone, style rules,
-  preferred and forbidden vocabulary, before/after examples. Most workspaces
+  description of how content should read: tone, style rules, and before/after
+  examples. Most workspaces
   call their default profile *brand*. Once saved, it runs as checks over
-  everything a run produces. Your reviewers' corrections become candidate rules,
-  and a reviewer promotes the ones to keep into the profile.
+  everything a run produces. Corrections that keep coming back become
+  suggestions, and a reviewer decides which become rules.
 - **[Terms](/server/terminology)**: the concepts and terms your team has
   decided on, per language, with lifecycle statuses (preferred, deprecated,
   forbidden). Term suggestions appear in the editor, and term use is checked
   on everything a run produces.
 
 To start, run a [context scan](/server/context-scan) over material you already
-have: pasted copy, public web pages or uploaded documents. It proposes the
-axes, a voice profile and term candidates for you to edit and approve. A
-proposal takes effect only when you approve it. You can also add concepts
+have: pasted copy, public web pages or uploaded documents. It drafts a voice and
+suggests terms. You edit the draft, and nothing applies until you approve it. You can also add concepts
 directly in the terms explorer, or import an existing terms list from CSV or
 JSON.
 
@@ -104,8 +102,8 @@ Content fetched from a connector is ordinary project content, and
 
 1. checks the source against the context;
 2. reuses matches from the workspace content memory;
-3. drafts the rest with AI, using the voice profile and terms that apply at
-   each point;
+3. drafts the rest with AI, using the voice profile and terms that apply to
+   each text;
 4. checks everything it produced;
 5. **sets aside for review** the items that need a person's decision.
 
@@ -123,14 +121,14 @@ any connector.
 ## 4. Review {#4-review}
 
 Items that a run sets aside appear in the project's
-[review session](/server/review). It lists every pending block across items
+[review](/server/review). It lists every pending block across items
 and locales, with the source, the draft, the checks and the voice findings side
 by side. Approve, reject or edit each block, or approve everything that passes
 the checks and the voice bar in one action. Approving the last pending block
 starts the run that delivers the results.
 
-Recurring corrections become candidate voice rules with a measured blast
-radius. Promoting one makes it an enforced check on every later generation (see
+When you keep making the same correction, Bowrain suggests a rule and shows its
+effect. Once someone accepts it, every later draft is checked against it (see
 [Voice and corrections](/server/context-voice)). The per-locale
 [ship state](/server/review#ship-states) on the dashboard shows what can go
 out today.

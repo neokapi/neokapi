@@ -1,7 +1,7 @@
 {
   "name": "kapi",
   "version": "0.1.0",
-  "description": "Hold the terms, voice and rules your project goes by, and check every edit against them. The kapi skill discovers that context from the repository you already have, refreshes it as a reviewable change-set when the material moves, and drives the local CLI to read, edit and translate any format. Bowrain is one option for governing it across a team.",
+  "description": "neokapi on your machine, for your agent. It holds the terms, voice and rules your project goes by and checks every edit against them. The kapi skill finds that context in the repository you already have, refreshes it as a reviewable change-set when the material moves, and drives the local command line to read, edit and translate any format. Bowrain shares the same context with a team.",
   "author": {
     "name": "neokapi",
     "url": "https://github.com/neokapi/neokapi"

@@ -31,6 +31,7 @@ on:
     paths:
       - "web/**"
       - "packages/docs-shared/**"
+      - "packaging/product-lines.json"
       - "packages/reference-data/**"
       # The docs site bundles these packages (the Lab + KBF Lab/Tests + the
       # playground), so a change to them must rebuild and redeploy the site.
@@ -49,6 +50,7 @@ on:
     paths:
       - "web/**"
       - "packages/docs-shared/**"
+      - "packaging/product-lines.json"
       - "packages/reference-data/**"
       - "packages/kapi-lab/**"
       - "packages/kapi-format/**"

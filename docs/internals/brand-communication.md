@@ -197,12 +197,36 @@ the source of truth. Specifics that have bitten us:
 
 ## Product names
 
-- **neokapi**: the project and Go framework (lowercase).
-- **kapi**: the standalone CLI.
-- **kapi-desktop**: the desktop GUI companion.
-- **bowrain**: the full-stack platform. The standalone `bowrain` binary is
-  retired; bowrain commands run via `kapi <command>` once the plugin is
-  installed.
+- **neokapi**: the engine and the project (lowercase).
+- **kapi**: how you run neokapi on your own machine (lowercase). The desktop app
+  is Kapi Desktop.
+- **Bowrain**: the server, its web, desktop and mobile apps, and the hosted
+  service. Its commands run as `kapi <command>` once the plugin is installed.
+
+## Product lines
+
+Each product has one approved line, and `packaging/product-lines.json` holds
+them. Both documentation sites read their taglines from that file. A package or
+plugin manifest, a store entry, a page title, an email header or a README that
+says what a product is uses the line as it is written there, and may add one
+sentence about the package itself.
+
+| Product | Line | Description |
+| --- | --- | --- |
+| neokapi | The open content engine for people and AI agents | |
+| kapi | neokapi on your machine | A desktop app, a command line and tools for your AI agent. |
+| Bowrain | Your content, in context. | Every question, finding and translation, on the page it belongs to. Decide once, and your team and its agents work from it. |
+
+Leave out the closing full stop where the surface forbids one, such as a
+Homebrew `desc`. A package that holds one part of a product, such as a client
+library, describes that part and needs no line.
+
+Do not edit the `description` in `bowrain/mobile/package.json`. Expo hashes it
+into the app's runtime version, so installed apps would take no update until a
+new store build. No user sees that field.
+
+`make check-product-lines` compares each of those places with the file. To
+change a line, change the file, run the check, and change the places it names.
 
 ## Navigation & information architecture (docs sites)
 
@@ -235,8 +259,7 @@ the source of truth. Specifics that have bitten us:
 This guideline is encoded as the project's voice profile, held in the
 project's context on the Bowrain project and bound project-wide by
 `defaults.voice` in the root `kapi.yaml`; keep the two in step. `make check-docs-prose` runs `kapi check` over both documentation sites,
-the READMEs and the site taglines under that profile, and
-`make check-governed-prose` does the same for the package and installer
-descriptions; both run in the `reference-data-drift.yml` workflow.
+and the READMEs under that profile, and `make check-governed-prose` does the
+same for the package and installer descriptions and the product lines; both run in the `reference-data-drift.yml` workflow.
 `scripts/check-vocabulary.sh` sweeps the retired vocabulary in `make lint`,
 `make pre-push` and the *Repo guards* CI job.

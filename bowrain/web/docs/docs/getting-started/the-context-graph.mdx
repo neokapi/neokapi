@@ -1,27 +1,26 @@
 ---
 sidebar_position: 4
 title: The context graph
-description: Each project has a content context, the coordinates that set voice and tone for a specific time, place and audience. A profile groups coordinates, a collection declares them, and rules scoped by them are inherited along a path and can expire on a date.
-keywords: [context graph, profile, coordinates, axes, collections, context discovery, governance, validity, bowrain]
+description: The same word can be right in one place and wrong in another. The context graph keeps each rule with the place where it applies, the time it applies for, and the person who decided it.
+keywords: [context graph, rules, decisions, where a rule applies, profile, collections, voice, terms, validity, bowrain]
 ---
 
 import { AxisLadderDiagram } from "@neokapi/docs-shared";
 
 # The context graph
 
-A legal notice, a help article and a release note can describe the same product
-with different vocabulary and levels of detail. The appropriate wording depends
-on the audience, the surface and the date.
+A legal notice, a help article and a release note can describe the same product in
+different words. Which words are right depends on who reads them, where, and when.
 
-A **content context** records those conditions as coordinates and associates them
-with writing guidance. People, checks and AI assistants can retrieve the guidance
-that applies to the content they are working on.
+The **context graph** keeps each rule together with where it applies, how long it
+applies, and who decided it. A person, a check or an agent asks about one page, and
+gets the rules for that page.
 
 ## One decision, five rules {#one-decision-five-rules}
 
-A feature rename illustrates why a rule needs a scope:
+Suppose you rename a feature. The right rule depends on the page:
 
-| Where the words sit | What the rule is |
+| Where the name is | The rule |
 |---|---|
 | Help articles | Use the new name |
 | The API parameter | Must not change |
@@ -29,102 +28,80 @@ A feature rename illustrates why a rule needs a scope:
 | The migration guide | Needs both, side by side |
 | Support replies | Recognise the old name for a year, never use it |
 
-The rename requires different rules for different surfaces. A project-wide list
-of banned and preferred terms cannot express all of them. The graph associates
-each rule with the scope where it applies.
+One list of banned and preferred words cannot say all of this. A rule that knows
+where it applies can.
 
-## Profiles and coordinates {#profiles-and-coordinates}
+## Where a rule applies {#profiles-and-coordinates}
 
-A context is a set of **coordinates**:
-
-| Coordinate | The question it answers |
+| You can say | For example |
 |---|---|
-| Audience | **Who** is it for |
-| Surface | **Where** does it appear |
-| Register | In **what register** |
-| Market | For **which market** |
-| Validity | **From when until when** |
+| Who it is for | Developers, or people new to the product |
+| Where it appears | The app, the docs, an email |
+| Which product or brand it is about | One product of several |
+| What kind of page it is | A tutorial, a how-to, a reference, an explanation |
+| Which market or language it is in | Germany, or French |
+| From when until when | The three months around a launch |
 
-A **profile** groups coordinates under a name such as *developer reference*,
-*end-user help*, *regulated disclosure* or *launch campaign*. A rule's
-coordinates set where it applies.
+A combination you use often gets a name, such as *developer reference*, *help* or
+*launch campaign*. That is a **profile**, and
+[Context](/server/context#profiles) has a card for each part of your content.
 
-The same scope resolution supports guidance lookups, content checks and reuse of
-approved wording.
+A rule with none of these applies everywhere in its project or workspace.
 
-### The axes a recipe declares {#the-axes-a-recipe-declares}
+## Say where your content belongs {#where-to-declare-coordinates}
 
-A project defines the five coordinates with named **axes**. Two come from the
-recipe's structure: `product` is the profile a collection belongs to, and
-`channel` is the surface it ships on. Both are derived from a collection's
-`channel:` key.
-
-You declare the rest. Two have names: `brand` (a workspace has brands, a brand
-has products, a product ships channels) and `mode`, the kind of document at a
-point in the Diátaxis sense: tutorial, how-to, reference, explanation. Any
-other axis your content varies along goes under `defaults.coordinates`. A
-language is an axis too.
-
-Validity is a property of a rule. A rule can start and stop on a date. See
-[profile validity](https://neokapi.github.io/reference/project-file#profile-validity) in the kapi
-reference for the recipe keys.
-
-## Where to declare coordinates {#where-to-declare-coordinates}
-
-Declare shared coordinates at project level. Collections inherit them and can
-override individual axes.
+You say it once, as broadly as it is true. A project takes over what the workspace
+says, and a collection takes over what its project says. Each can replace part of
+it.
 
 <AxisLadderDiagram
   rungs={[
-    { grade: "WS", name: "workspace", gloss: "the organization's defaults" },
-    { grade: "PR", name: "project", gloss: "defaults.coordinates in the recipe" },
+    { grade: "WS", name: "workspace", gloss: "what holds for everyone" },
+    { grade: "PR", name: "project", gloss: "one product, for example" },
     { grade: "CO", name: "collection", gloss: "this folder is the help centre" },
   ]}
-  caption="Coordinates are declared at the broadest true scope and inherited down; each level may override the one above it."
+  caption="Say it at the broadest level where it is true. Each level can replace what it takes over."
 />
 
-For example, a help-centre collection and an API-reference collection can inherit
-the same brand coordinate while declaring different channels. Files and passages
-cannot declare coordinates individually. To apply different guidance to a file,
-place it in a separate collection.
+The help centre and the API reference can share a brand and be written for
+different readers. The smallest part you can describe is a collection. To give one
+file rules of its own, put it in a collection of its own.
 
-## Rules inherit and expire {#rules-inherit-and-expire}
+### In a repository {#the-axes-a-recipe-declares}
 
-Rules apply within their declared scope and may include start and end dates.
-More specific rules can override inherited guidance.
+In a connected repository, `kapi.yaml` says where the content belongs. A
+collection's `channel:` names its product and channel. Everything else, such as a
+`brand`, a `mode` for the kind of page, or a name of your own, goes under
+`defaults.coordinates`. The
+[project file reference](https://neokapi.github.io/reference/project-file) has
+every key, including
+[the dates a rule applies between](https://neokapi.github.io/reference/project-file#profile-validity).
 
-For example, support replies may recognise a retired name during a transition
-period. A validity window limits that exception without requiring a later edit
-to remove it.
+## The closest rule wins {#rules-inherit-and-expire}
 
-## Build a first context from existing content {#build-a-first-context-from-existing-content}
+A more specific rule replaces a general one. A rule can also start and stop on a
+date. If support may accept the old name for a year, give that rule an end date, and
+nobody has to remember to remove it.
 
-A **context scan** reads existing content, such as a repository, published site
-or style guide, and proposes axes, a voice profile and terms for review. You can
-edit the proposals before accepting them.
+## Start from what you already have {#build-a-first-context-from-existing-content}
 
-See [Context scan](/server/context-scan) for scan inputs and outputs, and
-[Voice and corrections](/server/context-voice) for maintaining guidance through
-reviewed corrections.
+You do not have to write any of this first. A [context scan](/server/context-scan)
+reads your site, your repository or your style guide, and suggests a voice, terms
+and the ways your content differs. You correct the draft and keep what is right.
 
-## Approving governed changes {#approving-governed-changes}
+After that, the rules grow from [the loop](/the-loop): a question, a decision, and
+its effect. [Voice and corrections](/server/context-voice) describes how a
+correction becomes a rule.
 
-Governed changes require a **change-set**, a named draft of proposed edits. You
-can preview its effect on stored content and pilot it on selected content streams
-before merging it. Ordinary edits, such as definition changes, apply directly.
+## Decisions that reach a lot of content {#approving-governed-changes}
 
-Corrections are evidence for new rules, and a reviewer decides which
-candidates to promote. See [the Context hub](/server/context) for the approval process and
-[Voice and corrections](/server/context-voice) for candidate rules.
+Some decisions change a lot of text at once, such as forbidding a term. Bowrain shows
+the effect on your content before anyone approves, and asks a second person to
+approve. A smaller edit, such as a better definition, applies directly.
+[Context](/server/context#tiered-governance) lists which is which.
 
-## One graph, two scopes {#one-graph-two-scopes}
+## On your machine, and for the team {#one-graph-two-scopes}
 
-**kapi resolves context for local projects.** **Bowrain shares context across a
-workspace** and adds collaborative review, access controls and cross-project
-analysis. Both use the same content engine. See
-[kapi and Bowrain](/getting-started/kapi-vs-bowrain).
-
-## Where a language fits {#where-a-language-fits}
-
-Language is another coordinate, and it selects the terms and guidance that apply.
-The same model supports source-language checks and translation.
+kapi reads the rules for a project on your machine. Bowrain shares them across the
+workspace, with review, permissions and a view of every project. Both use the same
+engine. See [kapi and Bowrain](/getting-started/kapi-vs-bowrain).
