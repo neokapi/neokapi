@@ -5,7 +5,7 @@ sidebar_position: 14
 
 # Server API
 
-Architecture: [System architecture](/developer/architecture), [Content and streams](/developer/architecture/content-and-streams) and [Connectors](/developer/architecture/connectors).
+Architecture: [System architecture](/developer/architecture), [Content and streams](/developer/architecture/content-and-streams), [Server runs](/developer/architecture/convergence) and [Connectors](/developer/architecture/connectors).
 
 Bowrain provides both REST and gRPC APIs for programmatic access to the platform.
 
@@ -277,7 +277,9 @@ The server checks each operation against what the sender may do on the project:
 
 Before a change set is committed, the server checks each edition it changes
 against the checks that apply where the item sits, resolved as the editor's
-check routes and the ship gate resolve them. A translation is checked against
+check routes and the ship gate resolve them. Terms or a voice that can't be
+read refuse the change set, since nothing can say whether it passes. A
+translation is checked against
 the rule checks, with placeholder integrity against its source, the protected
 terms and the term gate. The source is checked against the voice profile's
 rules and the workspace's retired, forbidden and competitor terms. A failing
@@ -579,6 +581,37 @@ re-draft or another tool job stores its output at `translated` at most, and
 it never replaces an approved translation except in a cleared re-draft. A
 draft that leaves out an approved translation keeps it too. Its history records no author:
 the member who started the job is recorded as its director (`directed_by`).
+
+### Ship verdicts and the public manifest {#ship-verdicts}
+
+`ship_verdicts` holds one row per translation: whether it fails the rule checks
+or the terms, the term verdict, and where its voice score stands against the
+voice's bar. A row names the revisions of the source and the translation it
+judged, and the gate's fingerprint. The fingerprint covers the source language,
+the terms snapshot, the recipe's term rules and the voice of each language. A
+collection with a voice of its own has a fingerprint of its own. The ship states
+and the compliance rate count the rows that match both. The review queue, the
+deck, the document page and `approve-passing` hold the text, so they judge it
+there with the same gate (`termGate`).
+
+A request judges up to a thousand translations itself. When more wait, it
+answers with their number (`check_pending_blocks` in the dashboard's language
+stats) and hands the stream to the server's background pass
+(`bowrain/server/shipjudge.go`). The pass stores each page of verdicts as it
+goes and gives the next stream a turn after 30 seconds. An advisory lock keeps
+one server on a stream at a time. When that server stops, the next read or push
+starts the pass again, and it judges what is left.
+
+Terms or a voice that can't be read answer `503` on the routes that show a
+verdict, and store none.
+
+`GET /projects/:id/ship.json` answers `404` for a stream the project doesn't
+have. `main` and the project's default stream always exist. While a language
+waits only for the pass, the manifest repeats its last finished entry, kept in
+`ship_feed`, for at most 24 hours from the first read that found it waiting.
+Then the language is `withheld`, and the server logs one error. A stream with no
+finished entry at all answers `503` with `Retry-After` until its first pass
+ends.
 
 ### Webhooks (inbound) {#webhooks-inbound}
 

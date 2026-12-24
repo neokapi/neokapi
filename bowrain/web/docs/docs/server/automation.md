@@ -251,9 +251,9 @@ nothing, and a language whose first result meets every gate publishes no pass.
 A fail event for a gate that is unmet because a check has no result states
 that reason.
 
-Bowrain derives ship states when a run finishes and when someone
-opens the project's languages or reads the ship feed, so an event follows the change it
-reports by at most one of these.
+Bowrain looks for changes after each push, edit and review decision, and when a
+run finishes. If many translations have to be checked again, the `checks` and
+`terms` events follow once that is done.
 
 The events report state and block nothing. A rule on `quality.gate.fail` can run
 a flow, and a failed gate notifies the project's members in the app and by

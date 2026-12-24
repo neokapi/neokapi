@@ -61,7 +61,7 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	// rides on the target, which the blocks payload never carried.
 	seeded := []*model.Block{
 		pendingFrBlock("a", "Open the app", "Ouvrir l'application"),
-		pendingFrBlock("b", "Use the app", "Il faut utiliser l'application"),
+		pendingFrBlock("b", "Use the app", "Employer l'application"),
 		pendingFrBlock("c", "Close the app", "Fermer l'application"),
 	}
 	for _, b := range seeded {
@@ -94,6 +94,9 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	profile := &coreprofile.VoiceProfile{
 		ID: "bowrain-voice", Scope: wsID, Name: "Bowrain Voice", MinScore: 90,
 		Tone: coreprofile.ToneProfile{Formality: "neutral", Guidelines: "Say what the product does"},
+		Style: coreprofile.StyleRules{ProhibitedPatterns: []coreprofile.Pattern{
+			{Regex: "l'application", Description: "Name the app", Fails: true},
+		}},
 	}
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	proj, err := s.ContentStore.GetProject(ctx, projID)
@@ -101,15 +104,8 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	proj.Properties = map[string]string{"translate_after": "none", "voice_profile_id": profile.ID}
 	require.NoError(t, s.ContentStore.UpdateProject(ctx, proj))
 
-	// The findings the scoring pass persists and no surface read.
-	require.NoError(t, s.VoiceStore.StoreScore(ctx, &coreprofile.StoredScore{
-		ProjectID: projID, Stream: "main", BlockID: middleID, ProfileID: profile.ID,
-		Locale: "fr", Score: 62, CheckedAt: time.Now().UTC(),
-		Findings: []coreprofile.VoiceFinding{{
-			Category: "compliance", Fails: true,
-			Message: "Uses a forbidden term", OriginalText: "utiliser", Suggestion: "employer",
-		}},
-	}))
+	// A score on record of words the translation no longer holds.
+	recordVoiceScore(t, s, projID, middleID, profile.ID, 100)
 
 	// A previous decision, and a note beside it.
 	sb := stored[1]
@@ -172,15 +168,11 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	require.Len(t, got.Notes, 1)
 	assert.Equal(t, "Check with legal", got.Notes[0].Text)
 
-	// Judgement: the findings behind the score, not only the number.
+	// Judgement: the present words against the voice, with the findings behind
+	// the score.
 	require.Len(t, got.Judgement.Findings, 1)
-	assert.Equal(t, "Uses a forbidden term", got.Judgement.Findings[0].Message)
-	assert.Equal(t, "employer", got.Judgement.Findings[0].Suggestion)
-	assert.Equal(t, "utiliser", got.Judgement.Findings[0].OriginalText)
-	require.NotNil(t, got.VoiceScore)
-	assert.Equal(t, 62, *got.VoiceScore)
-	require.NotNil(t, got.VoiceBar)
-	assert.Equal(t, 90, *got.VoiceBar)
+	assert.Equal(t, "l'application", got.Judgement.Findings[0].OriginalText)
+	assertVoiceShown(t, 75, 90, got.VoiceScore, got.VoiceBar, "the unit under review")
 
 	// Provenance: the decision in force, and how the target was produced.
 	assert.Equal(t, "rejected", got.Provenance.ReviewState)

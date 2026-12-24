@@ -290,6 +290,9 @@ export const defaultDashboardItemOpts: TranslationDashboardItemOpts = {
   itemDir: "asc",
 };
 
+/** How often the dashboard reads its counts again while checks are running. */
+const CHECKS_PENDING_REFETCH_MS = 10_000;
+
 export const translationDashboardQueryOptions = (
   api: ApiAdapter,
   workspaceSlug: string,
@@ -315,8 +318,13 @@ export const translationDashboardQueryOptions = (
     // Freshness is SSE-driven: useWorkspaceEvents invalidates the
     // ["translationDashboard", ws, id] prefix (debounced) on block/item/
     // stream/flow/connector change events. The long interval is only a
-    // safety net for missed frames (dropped SSE connection).
-    refetchInterval: 300_000,
+    // safety net for missed frames (dropped SSE connection). While the server
+    // is still checking translations the counts move without an event, so the
+    // page reads them again until none waits.
+    refetchInterval: (query) =>
+      query.state.data?.locale_stats.some((l) => (l.check_pending_blocks ?? 0) > 0)
+        ? CHECKS_PENDING_REFETCH_MS
+        : 300_000,
   });
 
 // Measured steerability: the project's per-locale model sweep measurements

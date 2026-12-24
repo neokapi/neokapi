@@ -57,7 +57,7 @@ func assertOneVerdict(ctx context.Context, t *testing.T, srv *Server, proj *plat
 	const loc = model.LocaleID("fr")
 	derive := srv.newPointChecks(ctx, proj, "main")
 	deck := srv.newPointChecks(ctx, proj, "main")
-	gate := srv.resolveTermGate(ctx, proj, "main", proj.WorkspaceID)
+	gate := testGate(t, srv, proj, proj.WorkspaceID, loc)
 	policy := reviewdeck.DeckPolicy{}.WithDefaults()
 
 	for item, wantFail := range want {
@@ -68,7 +68,7 @@ func assertOneVerdict(ctx context.Context, t *testing.T, srv *Server, proj *plat
 
 		derived := derive.fails(ctx, item, b, loc)
 		entry := platstore.ReviewDeckEntry{BlockID: b.ID, ItemName: item, Locale: string(loc)}
-		facts := deckFactsFor(ctx, stored[0], entry, loc, deck.checks(ctx, item, loc), gate, nil, nil, policy, deckPolicyKey(policy))
+		facts := deckFactsFor(ctx, stored[0], entry, loc, deck.checks(ctx, item, loc), gate, nil, policy, deckPolicyKey(policy))
 
 		assert.Equal(t, wantFail, derived, "the derive's verdict on %s", item)
 		assert.Equal(t, derived, facts.Failing > 0,

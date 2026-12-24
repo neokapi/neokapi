@@ -282,7 +282,7 @@ func TestDerive_StaleTargetIsPending(t *testing.T) {
 
 			stats, err := editorGetDashboardStats(ctx, cs, p, "main")
 			require.NoError(t, err)
-			require.NoError(t, applyShipStates(ctx, cs, nil, p.ID, "main", nil, stats))
+			require.NoError(t, deriveShipStates(ctx, cs, p.ID, "main", nil, stats))
 			require.Len(t, stats.LocaleStats, 1)
 			assert.Equal(t, 1, stats.LocaleStats[0].StaleBlocks, "the dashboard grades the same record stale")
 			assert.Equal(t, platstore.ShipStatePending, stats.LocaleStats[0].ShipState)
@@ -416,7 +416,7 @@ func TestOrchestrator_SourceChangeRedraftsOnce(t *testing.T) {
 			assert.Zero(t, counts.Owed, "drafted against the current source")
 			stats, err := editorGetDashboardStats(ctx, cs, p, "main")
 			require.NoError(t, err)
-			require.NoError(t, applyShipStates(ctx, cs, nil, p.ID, "main", nil, stats))
+			require.NoError(t, deriveShipStates(ctx, cs, p.ID, "main", nil, stats))
 			require.Len(t, stats.LocaleStats, 1)
 			assert.Equal(t, 2, stats.LocaleStats[0].TranslatedBlocks)
 			if tc.decided {

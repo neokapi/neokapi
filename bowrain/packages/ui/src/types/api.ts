@@ -979,10 +979,16 @@ export interface LocaleTranslationStats {
   /**
    * Translated blocks no bar failed that lack a result for a dimension governing
    * the locale: terms govern it and the target had nothing to check, or a voice
-   * profile governs it and nothing has scored the block. The rate leaves them
-   * out.
+   * profile governs it that could not score the block, or the block waits to be
+   * judged (check_pending_blocks). The rate leaves them out.
    */
   not_checked_blocks?: number;
+  /**
+   * The not_checked_blocks that wait to be judged: the words or the rules
+   * changed, and the server is checking them. Read the stats again until none
+   * waits.
+   */
+  check_pending_blocks?: number;
   /**
    * Translated blocks no bar failed in a locale neither terms nor a voice
    * profile govern. Only the checks apply to them, and the rate leaves them out.

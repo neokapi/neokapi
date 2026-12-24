@@ -148,7 +148,7 @@ func (f scopeFixture) governs(t *testing.T, pid, cid, sourceTerm string) map[str
 	out["translate"] = slices.ContainsFunc(rules, func(r coreprofile.TermRule) bool { return r.Term == sourceTerm })
 
 	var gate *termGate
-	f.byWorkspaceID(func() { gate = f.srv.resolveTermGate(ctx, proj, "main", "ws") })
+	f.byWorkspaceID(func() { gate = testGate(t, f.srv, proj, "ws", "fr") })
 	require.NotNil(t, gate)
 	_, held, err = gate.tb.GetConcept(ctx, cid)
 	require.NoError(t, err)

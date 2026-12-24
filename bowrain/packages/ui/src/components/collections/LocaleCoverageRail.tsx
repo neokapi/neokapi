@@ -66,14 +66,15 @@ export function LocaleCoverageRail({
       className={cn("flex items-center gap-2 text-xs", className)}
       data-testid={`locale-rail-${stats.locale}`}
     >
-      {/* Fixed width so the rails align into a ladder; the full name stays
+      {/* One width so the rails align into a ladder, given up only where a
+          longer chip would leave the rail no room; the full name stays
           reachable as a title where a long one is cut. */}
-      <span className="w-28 shrink-0 truncate text-muted-foreground" title={name}>
+      <span className="w-28 min-w-14 shrink-[9999] truncate text-muted-foreground" title={name}>
         {name}
       </span>
       <SimpleTooltip content={tooltip}>
         <div
-          className="flex h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
+          className="flex h-2 min-w-7 flex-1 overflow-hidden rounded-full bg-muted"
           role="img"
           aria-label={`${name}: ${coverage}% translated, ${approved} of ${total} blocks approved`}
         >
@@ -95,6 +96,7 @@ export function LocaleCoverageRail({
             compliantBlocks={stats.compliant_blocks}
             translatedBlocks={stats.translated_blocks}
             notCheckedBlocks={stats.not_checked_blocks}
+            checkPendingBlocks={stats.check_pending_blocks}
             notGovernedBlocks={stats.not_governed_blocks}
           />
         )}
@@ -109,6 +111,7 @@ export function LocaleCoverageRail({
           staleAwaitingReview={stats.stale_awaiting_review_blocks}
           rejectedAwaitingDraft={stats.rejected_awaiting_draft_blocks}
           termsNotCheckedBlocks={stats.terms_not_checked_blocks}
+          checkPendingBlocks={stats.check_pending_blocks}
           termsNotGoverned={termsNotGoverned(stats)}
         />
       )}

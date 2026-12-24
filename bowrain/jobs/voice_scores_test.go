@@ -85,3 +85,27 @@ func TestPersistDraftVoiceScores(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, scores, 2, "no-op paths persist nothing")
 }
+
+// A draft on a stream of its own is scored there. A copied stream keeps the
+// block ids of main, so a score filed under main would stand for main's
+// translation of the same block.
+func TestPersistDraftVoiceScores_OnTheJobsStream(t *testing.T) {
+	bs, err := voicepg.NewPostgresVoiceStore(pgtest.NewTestDB(t))
+	require.NoError(t, err)
+	ctx := t.Context()
+	profile := &coreprofile.VoiceProfile{Scope: "ws-1", Name: "Voice"}
+	require.NoError(t, bs.CreateProfile(ctx, profile))
+	deps := &WorkerDeps{VoiceStore: bs}
+
+	block := model.NewBlock("b1", "Hello")
+	block.SetTargetText("fr", "Bonjour")
+	job := &TranslationJob{ID: "job-pr", ProjectID: "proj-vs", Stream: "pr-7", TargetLocale: "fr"}
+	persistDraftVoiceScores(ctx, deps, job, profile, []*model.Block{block}, "fr")
+
+	onStream, err := bs.GetScoresByStream(ctx, "proj-vs", "pr-7")
+	require.NoError(t, err)
+	assert.Len(t, onStream, 1, "the job's stream holds the score")
+	onMain, err := bs.GetScoresByStream(ctx, "proj-vs", "main")
+	require.NoError(t, err)
+	assert.Empty(t, onMain, "main holds no score of another stream's draft")
+}

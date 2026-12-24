@@ -267,6 +267,9 @@ type Server struct {
 
 	// deckSorter sorts the review decks in the background. Nil without PostgreSQL.
 	deckSorter *deckSorter
+	// shipJudge judges translations against the ship gate in the background.
+	// Nil without PostgreSQL, and a read then judges everything itself.
+	shipJudge *shipJudge
 	// lockDB is the PostgreSQL database the server takes advisory locks on,
 	// such as the one that keeps two settle passes of a project apart. Nil
 	// without PostgreSQL.
@@ -403,7 +406,7 @@ type Server struct {
 	connectionCheckEvery time.Duration
 
 	// dashboardCache caches translation dashboard stats per project/stream.
-	dashboardCache sync.Map // map[string]*dashboardCacheEntry
+	dashboardCache sync.Map // map[dashboardKey]*dashboardCacheEntry
 
 	// settling holds the projects a settle pass runs for on this instance.
 	settling sync.Map // map[string]struct{}
@@ -731,6 +734,7 @@ func NewServer(cfg Config) *Server {
 			s.PreferenceStore = bstore.NewPreferenceStore(pgSQL)
 			s.DigestStore = bstore.NewDigestStore(pgSQL)
 			s.deckSorter = s.startDeckSorter(pgSQL)
+			s.shipJudge = s.startShipJudge(pgSQL)
 			s.lockDB = pgSQL
 			s.VoiceStore = pg.Brand
 			s.KnowledgeStore = pg.Knowledge
@@ -2395,6 +2399,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.deckSorter != nil {
 		s.deckSorter.Close()
+	}
+	if s.shipJudge != nil {
+		s.shipJudge.Close()
 	}
 	if s.SIEMExporter != nil {
 		s.SIEMExporter.Close()

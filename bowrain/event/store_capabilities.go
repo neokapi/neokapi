@@ -668,13 +668,49 @@ func (s *EventEmittingStore) ShipGateRollup(ctx context.Context, q store.ShipGat
 	return c.ShipGateRollup(ctx, q)
 }
 
+// StaleShipGate forwards the optional ShipVerdictStore capability.
+func (s *EventEmittingStore) StaleShipGate(ctx context.Context, q store.ShipGateQuery, after store.ShipGateRef, limit int) ([]store.ShipGateStale, error) {
+	c, err := capability[store.ShipVerdictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.StaleShipGate(ctx, q, after, limit)
+}
+
 // PutShipGateVerdicts forwards the optional ShipVerdictStore capability.
-func (s *EventEmittingStore) PutShipGateVerdicts(ctx context.Context, projectID string, stream string, gate string, verdicts []store.ShipGateVerdict) error {
+func (s *EventEmittingStore) PutShipGateVerdicts(ctx context.Context, projectID string, stream string, verdicts []store.ShipGateVerdict) (int, error) {
+	c, err := capability[store.ShipVerdictStore](s)
+	if err != nil {
+		return 0, err
+	}
+	return c.PutShipGateVerdicts(ctx, projectID, stream, verdicts)
+}
+
+// ItemCollections forwards the optional ShipVerdictStore capability.
+func (s *EventEmittingStore) ItemCollections(ctx context.Context, projectID string, stream string, collectionIDs []string) (map[string]string, error) {
+	c, err := capability[store.ShipVerdictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.ItemCollections(ctx, projectID, stream, collectionIDs)
+}
+
+// ShipFeed forwards the optional ShipVerdictStore capability.
+func (s *EventEmittingStore) ShipFeed(ctx context.Context, projectID string, stream string) (map[string]store.ShipFeedEntry, error) {
+	c, err := capability[store.ShipVerdictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.ShipFeed(ctx, projectID, stream)
+}
+
+// PutShipFeed forwards the optional ShipVerdictStore capability.
+func (s *EventEmittingStore) PutShipFeed(ctx context.Context, projectID string, stream string, entries map[string]store.ShipFeedEntry) error {
 	c, err := capability[store.ShipVerdictStore](s)
 	if err != nil {
 		return err
 	}
-	return c.PutShipGateVerdicts(ctx, projectID, stream, gate, verdicts)
+	return c.PutShipFeed(ctx, projectID, stream, entries)
 }
 
 var _ store.TouchedBlockReader = (*EventEmittingStore)(nil)
