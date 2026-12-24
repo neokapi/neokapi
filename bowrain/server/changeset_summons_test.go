@@ -169,7 +169,7 @@ func TestSubmitChangeSetOpensReviewTaskAndMails(t *testing.T) {
 	assert.Equal(t, "owner@acme.test", msg.to)
 	assert.Contains(t, msg.subject, "Waiting for your review")
 	assert.Contains(t, msg.subject, "kapi push — governed concepts")
-	assert.Contains(t, msg.body, "/acme/context/changes/"+id,
+	assert.Contains(t, msg.body, "/acme/review/changes/"+id,
 		"the mail links the change-set's real route, not a path the app does not serve")
 	assert.Contains(t, msg.body, "57 changes")
 	assert.Contains(t, msg.body, "Ada", "the mail names who proposed it")

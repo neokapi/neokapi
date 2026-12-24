@@ -70,7 +70,7 @@ func TestOverlayReport_PostsACheckOnThePullRequest(t *testing.T) {
 	assert.Equal(t, "head7777", c.HeadSHA)
 	assert.Equal(t, "completed", c.Status)
 	assert.Equal(t, "neutral", c.Conclusion)
-	assert.Equal(t, "https://app.example/test/p/proj1/s/pr%2F7", c.DetailsURL)
+	assert.Equal(t, "https://app.example/test/content?project=proj1&stream=pr%2F7", c.DetailsURL)
 	require.NotNil(t, c.Output)
 	assert.Equal(t, "2 blocks left for main", c.Output.Title, "one block, in French and German")
 	assert.Contains(t, c.Output.Summary, "| fr | 0 of 1 | 1 | 0 |")

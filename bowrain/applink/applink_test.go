@@ -12,15 +12,15 @@ import (
 
 func TestPages(t *testing.T) {
 	for want, got := range map[string]string{
-		"/acme":                                   Workspace("acme"),
-		"/acme/tasks":                             Tasks("acme"),
-		"/acme/context/changes/cs1":               ChangeSet("acme", "cs1"),
-		"/acme/context/dashboard":                 Voice("acme"),
-		"/acme/p/p1/s/main":                       Project("acme", "p1", ""),
-		"/acme/p/p1/s/spring/languages":           Languages("acme", "p1", "spring"),
-		"/acme/p/p1/s/main/review":                Review("acme", "p1", "main"),
-		"/acme/p/p1/s/main/review?proposals=true": SourceProposals("acme", "p1", "main"),
-		"/acme/p/p1/s/pr%2F12/runs":               Runs("acme", "p1", "pr/12"),
+		"/acme":                          Workspace("acme"),
+		"/acme/tasks":                    Tasks("acme"),
+		"/acme/review/changes/cs1":       ChangeSet("acme", "cs1"),
+		"/acme/context/voice/compliance": Voice("acme"),
+		"/acme/content?project=p1":       Project("acme", "p1", ""),
+		"/acme/content/languages?project=p1&stream=spring":       Languages("acme", "p1", "spring"),
+		"/acme/review?project=p1":                                Review("acme", "p1", "main"),
+		"/acme/review?project=p1&proposals=true":                 SourceProposals("acme", "p1", "main"),
+		"/acme/runs?project=p1&stream=pr%2F12":                   Runs("acme", "p1", "pr/12"),
 		"/acme/p/p1/s/main/translate/a%20b/c.json?block=u-1%2F2": Block("acme", "p1", "main", "a b/c.json", "u-1/2"),
 	} {
 		assert.Equal(t, want, got)
@@ -39,12 +39,12 @@ func TestPagesAreRoutes(t *testing.T) {
 	table := string(src)
 	for page, route := range map[string]string{
 		Tasks("$workspace"):                               "tasks",
-		ChangeSet("$workspace", "$id"):                    "changes/$id",
-		Voice("$workspace"):                               "dashboard",
-		Project("$workspace", "$projectId", "$s"):         "p/$projectId/s/$stream",
-		Languages("$workspace", "$projectId", "$s"):       "p/$projectId/s/$stream/languages",
-		Review("$workspace", "$projectId", "$s"):          "p/$projectId/s/$stream/review",
-		Runs("$workspace", "$projectId", "$s"):            "p/$projectId/s/$stream/runs",
+		ChangeSet("$workspace", "$id"):                    "review/changes/$id",
+		Voice("$workspace"):                               "compliance",
+		Project("$workspace", "$projectId", "$s"):         "content",
+		Languages("$workspace", "$projectId", "$s"):       "content/languages",
+		Review("$workspace", "$projectId", "$s"):          "review",
+		Runs("$workspace", "$projectId", "$s"):            "runs",
 		Block("$workspace", "$projectId", "$s", "a", "b"): "p/$projectId/s/$stream/translate/$",
 	} {
 		// A bool keeps the route table out of the failure message.
@@ -60,7 +60,8 @@ func TestPagesWithoutTheirParts(t *testing.T) {
 	assert.Empty(t, Tasks(""))
 	assert.Empty(t, Runs("", "p1", "main"))
 	assert.Equal(t, "/acme", Runs("acme", "", "main"))
-	assert.Equal(t, "/acme/p/p1/s/main", Block("acme", "p1", "main", "", "u-1"))
+	assert.Equal(t, "/acme", SourceProposals("acme", "", "main"))
+	assert.Equal(t, "/acme/content?project=p1", Block("acme", "p1", "main", "", "u-1"))
 }
 
 func TestAbsolute(t *testing.T) {
