@@ -30,12 +30,14 @@ func concurrencyStyles(extra string) string {
 // test also catches any per-Write state shared between Writers.
 func TestWriter_ConcurrentWritesKeepTheirOwnDocDefaults(t *testing.T) {
 	cleared := docxWithParts(t, map[string]string{
-		"word/document.xml": concurrencyDocument,
-		"word/styles.xml":   concurrencyStyles(`<w:bCs w:val="0"/><w:iCs w:val="0"/>`),
+		"word/document.xml":            concurrencyDocument,
+		"word/_rels/document.xml.rels": relsOf(relTypeStyles, "styles.xml"),
+		"word/styles.xml":              concurrencyStyles(`<w:bCs w:val="0"/><w:iCs w:val="0"/>`),
 	})
 	plain := docxWithParts(t, map[string]string{
-		"word/document.xml": concurrencyDocument,
-		"word/styles.xml":   concurrencyStyles(`<w:lang w:val="en-US"/>`),
+		"word/document.xml":            concurrencyDocument,
+		"word/_rels/document.xml.rels": relsOf(relTypeStyles, "styles.xml"),
+		"word/styles.xml":              concurrencyStyles(`<w:lang w:val="en-US"/>`),
 	})
 
 	// The answer each package gives alone.

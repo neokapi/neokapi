@@ -666,7 +666,7 @@ func (a *App) ContextSourcesAt(cmd Command, req ContextPointRequest) (ContextPoi
 		}
 		for _, op := range log.Operations {
 			switch {
-			case op.Status.Advisory() && !req.rulesOnly:
+			case op.Status.Advisory() && !req.rulesOnly && suggestsWords(op.Record):
 				src.Suggestions = append(src.Suggestions, op.Record)
 			// An established note is something somebody noticed and a
 			// person kept. An import or an edit also carries a note subject,

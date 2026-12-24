@@ -39,6 +39,7 @@ func checkoutRequest(t *testing.T, s *Server, body string) *httptest.ResponseRec
 	c := e.NewContext(req, rec)
 	c.Set("workspace_id", "ws-1")
 	c.Set("workspace_role", platauth.RoleOwner)
+	setCallerPermissions(c, platauth.PermAll)
 	require.NoError(t, s.HandleCreateCheckout(c))
 	return rec
 }

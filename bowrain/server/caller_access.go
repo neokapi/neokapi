@@ -41,35 +41,11 @@ func (s *Server) callerPrincipal(ctx context.Context, who caller, workspaceID, p
 // the workspace is principal.ErrNoMember. A token that no longer stands or
 // whose scopes cannot be read, and a store that cannot answer, are errors.
 func (s *Server) resolveCaller(ctx context.Context, who caller, workspaceID, projectID string) (principal.Principal, error) {
-	if s.AuthStore == nil || workspaceID == "" || who.userID == "" {
-		return principal.Principal{}, principal.ErrNoMember
-	}
-	m, err := s.AuthStore.GetMembership(ctx, workspaceID, who.userID)
-	switch {
-	case errors.Is(err, sql.ErrNoRows), err == nil && m == nil:
-		return principal.Principal{}, principal.ErrNoMember
-	case err != nil:
-		return principal.Principal{}, fmt.Errorf("the workspace membership could not be read; try again: %w", err)
-	}
-	// The plan decides whether a custodian's authority stands, so resolving
-	// without it would keep authority a lapsed plan suspends.
-	w, err := s.AuthStore.GetWorkspace(ctx, workspaceID)
+	req, err := s.callerRequest(ctx, who, workspaceID)
 	if err != nil {
-		return principal.Principal{}, fmt.Errorf("the project's workspace could not be read; try again: %w", err)
+		return principal.Principal{}, err
 	}
-	req := principal.Request{UserID: who.userID, ProjectID: projectID, WorkspaceID: workspaceID, Role: m.Role, Plan: w.Plan}
-	if who.tokenID != "" {
-		claims := &platauth.Claims{TokenID: who.tokenID}
-		claims.Subject = who.userID
-		t, err := exchangedToken(ctx, claims, s.AuthStore)
-		if err != nil {
-			return principal.Principal{}, err
-		}
-		req.TokenID, req.Scopes, req.ScopesRead, req.TokenWorkspace = t.ID, t.Scopes, true, t.WorkspaceID
-		if t.IsTool() {
-			req.Tool = t.ToolName
-		}
-	}
+	req.ProjectID = projectID
 	p, err := s.resolvePrincipal(ctx, req)
 	if err != nil {
 		return principal.Principal{}, err
@@ -77,13 +53,58 @@ func (s *Server) resolveCaller(ctx context.Context, who caller, workspaceID, pro
 	return p, nil
 }
 
+// callerRequest is what a caller's permissions in workspaceID are resolved
+// from. Its errors are resolveCaller's.
+func (s *Server) callerRequest(ctx context.Context, who caller, workspaceID string) (principal.Request, error) {
+	if s.AuthStore == nil || workspaceID == "" || who.userID == "" {
+		return principal.Request{}, principal.ErrNoMember
+	}
+	m, err := s.AuthStore.GetMembership(ctx, workspaceID, who.userID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows), err == nil && m == nil:
+		return principal.Request{}, principal.ErrNoMember
+	case err != nil:
+		return principal.Request{}, fmt.Errorf("the workspace membership could not be read; try again: %w", err)
+	}
+	// The plan decides whether a custodian's authority stands, so resolving
+	// without it would keep authority a lapsed plan suspends.
+	w, err := s.AuthStore.GetWorkspace(ctx, workspaceID)
+	if err != nil {
+		return principal.Request{}, fmt.Errorf("the project's workspace could not be read; try again: %w", err)
+	}
+	req := principal.Request{UserID: who.userID, WorkspaceID: workspaceID, Role: m.Role, Plan: w.Plan}
+	if who.tokenID != "" {
+		claims := &platauth.Claims{TokenID: who.tokenID}
+		claims.Subject = who.userID
+		t, err := exchangedToken(ctx, claims, s.AuthStore)
+		if err != nil {
+			return principal.Request{}, err
+		}
+		req.TokenID, req.Scopes, req.ScopesRead, req.TokenWorkspace = t.ID, t.Scopes, true, t.WorkspaceID
+		if t.IsTool() {
+			req.Tool = t.ToolName
+		}
+	}
+	return req, nil
+}
+
+// errOutOfView refuses a caller who may not view the content of the project a
+// call names. It is a principal.ErrNoMember: each surface answers it as a
+// project that does not exist.
+var errOutOfView = fmt.Errorf("%w: the project's content is out of view", principal.ErrNoMember)
+
 // authorizeCaller resolves the caller (callerPrincipal) and refuses one who
-// does not hold need (principal.ErrNotPermitted), recording the denial as
-// requirePermission records it.
+// may not view the project (errOutOfView) or does not hold need
+// (principal.ErrNotPermitted), recording the denial as requirePermission
+// records it.
 func (s *Server) authorizeCaller(ctx context.Context, who caller, workspaceID, projectID string, need principal.Need) (principal.Principal, error) {
 	p, err := s.callerPrincipal(ctx, who, workspaceID, projectID)
 	if err != nil {
 		return p, err
+	}
+	if projectID != "" && !p.Project.Has(platauth.PermViewContent) {
+		s.recordCallerDenied(ctx, who, workspaceID, projectID, platauth.PermViewContent)
+		return p, errOutOfView
 	}
 	if !p.Holds(need) {
 		s.recordCallerDenied(ctx, who, workspaceID, projectID, need.Permission)

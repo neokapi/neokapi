@@ -81,13 +81,13 @@ func NewVoiceEdit(before, after *profile.VoiceProfile) (*VoiceEdit, error) {
 	if err != nil {
 		return nil, err
 	}
-	var changes []VoiceChange
-	diffVoiceTree("", left, right, &changes)
-	if len(changes) > voiceChangeCap {
-		edit.Omitted = len(changes) - voiceChangeCap
-		changes = changes[:voiceChangeCap]
+	var d voiceDiff
+	d.walk("", left, right)
+	if len(d.changes) > voiceChangeCap {
+		edit.Omitted = len(d.changes) - voiceChangeCap
+		d.changes = d.changes[:voiceChangeCap]
 	}
-	edit.Changes = changes
+	edit.Changes = d.changes
 	if before != nil {
 		prev, err := yamledit.Marshal(nil, profile.Authored(before))
 		if err != nil {
@@ -96,6 +96,24 @@ func NewVoiceEdit(before, after *profile.VoiceProfile) (*VoiceEdit, error) {
 		edit.Previous = string(prev)
 	}
 	return edit, nil
+}
+
+// VoiceDiff lists every field in which two profiles differ, each value whole:
+// what a person reads before they accept a change. A VoiceEdit lists fewer and
+// shorter ones, which is enough for a record. before is nil for a profile the
+// change creates, and after for one it removes.
+func VoiceDiff(before, after *profile.VoiceProfile) ([]VoiceChange, error) {
+	left, err := voiceTree(before)
+	if err != nil {
+		return nil, err
+	}
+	right, err := voiceTree(after)
+	if err != nil {
+		return nil, err
+	}
+	d := voiceDiff{full: true}
+	d.walk("", left, right)
+	return d.changes, nil
 }
 
 // voiceContent is a profile as its content: what it authors, without the
@@ -137,29 +155,39 @@ func voiceTree(p *profile.VoiceProfile) (map[string]any, error) {
 	return out, nil
 }
 
-// diffVoiceTree appends a change for each leaf that differs between a and b.
-// Objects are compared key by key; a list whose every item carries an id (the
-// constraints) is compared item by item under that id; anything else is
-// compared whole.
-func diffVoiceTree(path string, a, b any, out *[]VoiceChange) {
+// voiceDiff collects the fields in which two profiles differ.
+type voiceDiff struct {
+	// full lists every field of an item one side lacks, and every value whole.
+	// Without it an item reads as its own words and a long value is shortened.
+	full    bool
+	changes []VoiceChange
+}
+
+// walk adds a change for each leaf that differs between a and b. Objects are
+// compared key by key; a list whose every item carries an id (the constraints)
+// is compared item by item under that id; anything else is compared whole.
+func (d *voiceDiff) walk(path string, a, b any) {
 	if reflect.DeepEqual(a, b) {
 		return
 	}
 	am, aok := a.(map[string]any)
 	bm, bok := b.(map[string]any)
-	// An object one side lacks is one change, shown whole, except at the top
-	// of a profile the write created, where each field is listed.
-	whole := path != "" && (a == nil || b == nil)
+	// In a record, an object one side lacks is one change, shown whole, except
+	// at the top of a profile the write created, where each field is listed.
+	whole := !d.full && path != "" && (a == nil || b == nil)
 	if !whole && (aok || a == nil) && (bok || b == nil) && (aok || bok) {
 		for _, k := range unionKeys(am, bm) {
-			diffVoiceTree(joinField(path, k), am[k], bm[k], out)
+			d.walk(joinField(path, k), am[k], bm[k])
 		}
 		return
 	}
-	if al, ok := voiceIDList(a); ok {
-		if bl, ok := voiceIDList(b); ok {
+	if al, aids, ok := voiceIDList(a); ok {
+		if bl, bids, ok := voiceIDList(b); ok {
 			for _, id := range unionKeys(al, bl) {
-				diffVoiceTree(path+"["+id+"]", al[id], bl[id], out)
+				d.walk(path+"["+id+"]", al[id], bl[id])
+			}
+			if d.full {
+				d.order(path, aids, bids)
 			}
 			return
 		}
@@ -176,39 +204,73 @@ func diffVoiceTree(path string, a, b any, out *[]VoiceChange) {
 				if i < len(bl) {
 					y = bl[i]
 				}
-				diffVoiceTree(fmt.Sprintf("%s[%d]", path, i+1), x, y, out)
+				d.walk(fmt.Sprintf("%s[%d]", path, i+1), x, y)
 			}
 			return
 		}
 	}
-	from, to := voiceValue(a), voiceValue(b)
+	from, to := d.value(a), d.value(b)
 	if from == to {
 		return
 	}
-	*out = append(*out, VoiceChange{Field: path, From: from, To: to})
+	d.changes = append(d.changes, VoiceChange{Field: path, From: from, To: to})
 }
 
-// voiceIDList indexes a list by the id each item carries. ok is false for
-// anything else. A nil list indexes as empty, so a list added whole is
-// compared item by item against nothing.
-func voiceIDList(v any) (map[string]any, bool) {
+// order adds a change for a list whose items stay and change places.
+func (d *voiceDiff) order(path string, a, b []string) {
+	in := func(ids, other []string) string {
+		return strings.Join(slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !slices.Contains(other, id) }), ", ")
+	}
+	if from, to := in(a, b), in(b, a); from != to {
+		d.changes = append(d.changes, VoiceChange{Field: path, From: from, To: to})
+	}
+}
+
+// value renders one value of a change.
+func (d *voiceDiff) value(v any) string {
+	if !d.full {
+		return voiceValue(v)
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return voiceText(v)
+	}
+	// Words are joined with commas, which reads as the list only when no word
+	// holds one.
+	for _, item := range list {
+		if w, ok := item.(string); !ok || w == "" || strings.ContainsAny(w, ",\n") {
+			data, _ := json.Marshal(v)
+			return string(data)
+		}
+	}
+	return voiceText(v)
+}
+
+// voiceIDList indexes a list by the id each item carries, and lists the ids in
+// order. ok is false for anything else, and for a list that uses one id twice.
+// A nil list indexes as empty, so a list added whole is compared item by item
+// against nothing.
+func voiceIDList(v any) (byID map[string]any, ids []string, ok bool) {
 	list, ok := v.([]any)
 	if !ok && v != nil {
-		return nil, false
+		return nil, nil, false
 	}
-	out := make(map[string]any, len(list))
+	byID = make(map[string]any, len(list))
 	for _, item := range list {
 		m, ok := item.(map[string]any)
 		if !ok {
-			return nil, false
+			return nil, nil, false
 		}
 		id, ok := m["id"].(string)
 		if !ok || id == "" {
-			return nil, false
+			return nil, nil, false
 		}
-		out[id] = item
+		if _, twice := byID[id]; twice {
+			return nil, nil, false
+		}
+		byID[id], ids = item, append(ids, id)
 	}
-	return out, true
+	return byID, ids, true
 }
 
 // objectList reports a list whose every item is an object. A nil list is an
@@ -247,18 +309,27 @@ func joinField(path, key string) string {
 	return path + "." + key
 }
 
-// voiceValue renders one value the way a change shows it: text as itself, a
-// list of words joined, anything larger as compact JSON. An empty value
-// renders empty, so an absent field and an empty one compare equal.
+// voiceValue renders one value the way a record's change shows it: voiceText,
+// shortened.
 func voiceValue(v any) string {
-	var s string
+	s := voiceText(v)
+	if r := []rune(s); len(r) > voiceValueCap {
+		s = string(r[:voiceValueCap-1]) + "…"
+	}
+	return s
+}
+
+// voiceText renders one value: text as itself, a list of words joined, an item
+// as its own words, anything larger as compact JSON. An empty value renders
+// empty, so an absent field and an empty one compare equal.
+func voiceText(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return ""
 	case string:
-		s = x
+		return x
 	case bool, float64:
-		s = fmt.Sprint(x)
+		return fmt.Sprint(x)
 	case []any:
 		words := make([]string, 0, len(x))
 		for _, item := range x {
@@ -270,11 +341,10 @@ func voiceValue(v any) string {
 			words = append(words, w)
 		}
 		if words != nil {
-			s = strings.Join(words, ", ")
-			break
+			return strings.Join(words, ", ")
 		}
 		data, _ := json.Marshal(x)
-		s = string(data)
+		return string(data)
 	case map[string]any:
 		if len(x) == 0 {
 			return ""
@@ -282,18 +352,12 @@ func voiceValue(v any) string {
 		// An item reads as its own words: a constraint's statement, a
 		// pattern's description, an example's corrected text.
 		if label := itemLabel(x); label != "" {
-			s = label
-			break
+			return label
 		}
 		data, _ := json.Marshal(x)
-		s = string(data)
-	default:
-		s = fmt.Sprint(x)
+		return string(data)
 	}
-	if r := []rune(s); len(r) > voiceValueCap {
-		s = string(r[:voiceValueCap-1]) + "…"
-	}
-	return s
+	return fmt.Sprint(v)
 }
 
 // itemLabel is the field an object in a profile list reads as, empty when it

@@ -201,7 +201,7 @@ func (s *MCPServer) handleEvaluateRule(ctx context.Context, req *mcp.CallToolReq
 	if input.Locale != "" {
 		loc = model.LocaleID(input.Locale)
 	}
-	rules, err := s.workspaceWordRules(ctx, project.WorkspaceID, loc)
+	rules, err := s.workspaceWordRules(ctx, project.WorkspaceID, projectID, loc)
 	if err != nil {
 		return nil, coreprofile.BlastRadius{}, err
 	}

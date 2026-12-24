@@ -11,6 +11,7 @@ export const DECIDE_IDS = {
   market: "0njy7pfhjp00000000000002",
   store: "0njy7pfhjp00000000000003",
   tone: "0njy7pfhjp00000000000004",
+  voice: "0njy7pfhjp00000000000005",
 } as const;
 
 const claude = { kind: "agent", name: "claude-code", session: "sess-1" };
@@ -138,6 +139,63 @@ export const NOTE_DECISION: RuleDecision = {
   },
   applies: "the whole project",
   recorded_by: { kind: "person" },
+};
+
+/** An edit of a voice an agent suggested twice. */
+export const VOICE_DECISION: RuleDecision = {
+  id: DECIDE_IDS.voice,
+  short: "0njy7pfhjv",
+  kind: "voice",
+  question: 'Accept this change to the voice "Shop pages"?',
+  sentence: 'Edit the voice "Shop pages": tone, style',
+  label: 'Edit the voice "Shop pages": tone, style',
+  avoided: 0,
+  options: [],
+  chosen: 0,
+  other: false,
+  voice: {
+    name: "Shop pages",
+    revision: "5f1c0a9be21d4c7788e03a6b",
+    changes: [
+      { field: "tone.formality", from: "neutral", to: "casual" },
+      { field: "style.sentence_length", to: "short" },
+      { field: "tone.guidelines", from: "Write for a business that buys." },
+    ],
+  },
+  consequence:
+    "If you accept it: the voice reads as shown here, and drafts and checks that use it follow.",
+  applies: "the whole project",
+  recorded_by: claude,
+  times: 2,
+  last_at: "2026-11-20T09:30:00Z",
+};
+
+/** One question: a change to a voice. */
+export const VOICE_VIEW: RulesDecideView = {
+  project: "kapimart",
+  project_name: "KapiMart",
+  decisions: [VOICE_DECISION],
+  rules: 14,
+  suggested: 1,
+  narrowed: 0,
+};
+
+/** A change to a voice that came without its full text, so nobody can accept it. */
+export const VOICE_REFUSED_VIEW: RulesDecideView = {
+  ...VOICE_VIEW,
+  decisions: [
+    {
+      ...VOICE_DECISION,
+      voice: {
+        ...VOICE_DECISION.voice!,
+        omitted: 3,
+        refused:
+          "This suggestion came without the full text of its change. The values shown are shortened, so it cannot be accepted. Make the change in the voice instead, and then set the suggestion aside.",
+      },
+      consequence:
+        "This suggestion came without the full text of its change. The values shown are shortened, so it cannot be accepted. Make the change in the voice instead, and then set the suggestion aside.",
+    },
+  ],
 };
 
 /** KapiMart with four questions waiting. */

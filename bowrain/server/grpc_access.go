@@ -18,8 +18,8 @@ import (
 // grpcAccess is what one method of NeokapiService asks of its caller.
 type grpcAccess struct {
 	// need is judged on the project the request names, or on the workspace
-	// CreateProject names. A zero need asks for membership, as the REST route
-	// it matches does.
+	// CreateProject names. A project whose content the caller may not view is
+	// not found, whatever a method needs (authorizeCaller).
 	need principal.Need
 	// listed marks a method that names no project and answers only for what
 	// the caller may see.
@@ -34,10 +34,10 @@ type grpcAccess struct {
 // TestEveryGRPCMethodDeclaresItsAccess.
 var grpcMethods = map[string]grpcAccess{
 	"CreateProject": {need: principal.Need{Permission: platauth.PermManageFiles}, route: "POST /:ws/projects"},
-	"GetProject":    {route: "GET /:ws/:id"},
+	"GetProject":    {need: principal.Need{Permission: platauth.PermViewContent}, route: "GET /:ws/:id"},
 	"ListProjects":  {listed: true, route: "GET /:ws/projects"},
 	"CreateVersion": {need: principal.Need{Permission: platauth.PermManageStreams}, route: "POST /:ws/:id/tags"},
-	"ListVersions":  {route: "GET /:ws/:id/tags"},
+	"ListVersions":  {need: principal.Need{Permission: platauth.PermViewContent}, route: "GET /:ws/:id/tags"},
 	"PullContent":   {need: principal.Need{Permission: platauth.PermManageConnectors, Workspace: true}, route: "POST /:ws/connectors/:id/fetch"},
 	"PushContent":   {need: principal.Need{Permission: platauth.PermManageConnectors, Workspace: true}, route: "POST /:ws/connectors/:id/publish"},
 	"ExecuteFlow":   {need: principal.Need{Permission: platauth.PermRunFlows}},
@@ -56,8 +56,9 @@ func grpcCaller(ctx context.Context, method string) (caller, error) {
 
 // authorize judges the caller of method on projectID in workspaceID, or on
 // the workspace for an empty projectID, and returns a context naming them as
-// who writes. Someone who is no member of the workspace is answered with
-// missing, the answer for something that does not exist. With no auth store
+// who writes. Someone who is no member of the workspace, or may not view the
+// project, is answered with missing, the answer for something that does not
+// exist. With no auth store
 // it enforces nothing.
 func (g *GRPCServer) authorize(ctx context.Context, method, workspaceID, projectID, missing string) (context.Context, error) {
 	if g.srv.AuthStore == nil {

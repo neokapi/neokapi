@@ -12,7 +12,7 @@ import {
 import type { ContextActor, DigestItem, ReaderFinding, RuleDecision } from "../types";
 
 const ACTOR_KINDS = ["person", "agent", "tool"];
-const DECISION_KINDS = ["name", "word", "note", "memory", "disagreement"];
+const DECISION_KINDS = ["name", "word", "note", "memory", "voice", "disagreement"];
 const VERDICTS = ["passed", "failed", "did_not_run"];
 
 function expectActor(a: ContextActor) {

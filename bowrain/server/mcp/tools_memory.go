@@ -59,6 +59,14 @@ func (s *MCPServer) handleMemorySearch(ctx context.Context, req *mcp.CallToolReq
 	if err != nil {
 		return nil, memorySearchOutput{}, fmt.Errorf("get content-memory store: %w", err)
 	}
+	view, err := s.inView(ctx, input.WorkspaceID)
+	if err != nil {
+		return nil, memorySearchOutput{}, err
+	}
+	var projects *memory.ProjectAllowList
+	if !view.All {
+		projects = &memory.ProjectAllowList{IDs: view.Projects}
+	}
 
 	limit := input.Limit
 	if limit <= 0 {
@@ -71,8 +79,9 @@ func (s *MCPServer) handleMemorySearch(ctx context.Context, req *mcp.CallToolReq
 		model.LocaleID(input.SourceLocale),
 		model.LocaleID(input.TargetLocale),
 		memory.LookupOptions{
-			MaxResults: limit,
-			MinScore:   0.5,
+			MaxResults:    limit,
+			MinScore:      0.5,
+			AllowProjects: projects,
 		},
 	)
 	if err != nil {

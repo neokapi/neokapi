@@ -16,15 +16,15 @@ import (
 // variants.
 type CandidateSource struct {
 	// Exact returns entries whose variant column (plain / struct_key /
-	// general_key) equals key in sourceLocale, honoring the option's project
-	// scope. The column argument is one of "plain", "struct_key",
+	// general_key) equals key in sourceLocale, of the projects the options
+	// admit. The column argument is one of "plain", "struct_key",
 	// "general_key".
 	Exact func(ctx context.Context, column, key string, sourceLocale model.LocaleID, opts LookupOptions) ([]Entry, error)
 	// FuzzyCandidates returns a candidate pool for Levenshtein scoring against
-	// the three keys in sourceLocale, honoring the option's project scope.
+	// the three keys in sourceLocale, of the projects the options admit.
 	FuzzyCandidates func(ctx context.Context, plainKey, structKey, generalKey string, sourceLocale model.LocaleID, opts LookupOptions) ([]Entry, error)
 	// Cosmetic returns the entries whose variant in sourceLocale has the
-	// cosmetic key (CosmeticKey) key, honoring the option's project scope. It
+	// cosmetic key (CosmeticKey) key, of the projects the options admit. It
 	// answers an ExactOrCosmetic lookup. A backend with no cosmetic index
 	// leaves it nil, and the lookup then narrows the fuzzy candidates to those
 	// with the same key, which finds fewer.

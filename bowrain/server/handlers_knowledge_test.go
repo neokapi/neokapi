@@ -1019,6 +1019,16 @@ func (f *fakeKnowledgeStore) ListOps(_ context.Context, ws, changesetID string) 
 	return f.ops[fakeKey(ws, changesetID)], nil
 }
 
+func (f *fakeKnowledgeStore) OpsOf(_ context.Context, ws string, changesetIDs []string) (map[string][]*knowledge.ChangeSetOp, error) {
+	out := map[string][]*knowledge.ChangeSetOp{}
+	for _, id := range changesetIDs {
+		if ops := f.ops[fakeKey(ws, id)]; len(ops) > 0 {
+			out[id] = ops
+		}
+	}
+	return out, nil
+}
+
 // --- Reviews ---------------------------------------------------------------
 
 func (f *fakeKnowledgeStore) AddReview(_ context.Context, r *knowledge.ChangeSetReview) error {

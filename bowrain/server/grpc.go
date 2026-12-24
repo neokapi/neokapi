@@ -144,12 +144,13 @@ func (g *GRPCServer) ListProjects(ctx context.Context, _ *pb.ListProjectsRequest
 		return resp, nil
 	}
 
-	// Multi-tenant: list the projects of each workspace the caller belongs to,
-	// so one tenant cannot enumerate another's projects.
+	// Multi-tenant: list the projects of each workspace the caller belongs to
+	// whose content they may view, as the workspace's project list does.
 	claims, ok := GRPCUserFromContext(ctx)
 	if !ok {
 		return nil, status.Error(codes.Unauthenticated, "authentication required")
 	}
+	who := caller{userID: claims.Subject, tokenID: claims.TokenID, path: "grpc/ListProjects"}
 	workspaces, err := g.srv.AuthStore.ListWorkspaces(ctx, claims.Subject)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "list workspaces: %v", err)
@@ -168,8 +169,14 @@ func (g *GRPCServer) ListProjects(ctx context.Context, _ *pb.ListProjectsRequest
 		if err != nil {
 			return nil, status.Errorf(codes.Internal, "list projects: %v", err)
 		}
+		viewed, err := g.srv.callerInView(ctx, who, ws.ID)
+		if err != nil {
+			return nil, status.Error(codes.Unavailable, "your permissions could not be read; try again")
+		}
 		for _, p := range projects {
-			resp.Projects = append(resp.Projects, projectToProto(p))
+			if viewed.has(p.ID) {
+				resp.Projects = append(resp.Projects, projectToProto(p))
+			}
 		}
 	}
 	return resp, nil

@@ -94,7 +94,8 @@ type ContextFeedEntry struct {
 	// "withdraw", "reset", "widen", "signal" or "establish".
 	Kind string `json:"kind"`
 	// Status is "suggested", "established", "contested", "withdrawn",
-	// "dropped" or "reset".
+	// "dropped" or "reset". It is empty for a record of terms that arrived,
+	// which states nothing to decide.
 	Status string `json:"status"`
 	// ContestedBy names the operations on the other side of a disagreement,
 	// for a contested entry.
@@ -138,20 +139,13 @@ type ContextFeedEntry struct {
 // ContextVoiceEditDTO is what a whole voice-profile write changed: the
 // fields, each as it stood and as it was written.
 type ContextVoiceEditDTO struct {
-	Profile string                  `json:"profile"`
-	Changes []ContextVoiceChangeDTO `json:"changes"`
+	Profile string                       `json:"profile"`
+	Changes []screentypes.VoiceChangeDTO `json:"changes"`
 	// Omitted counts the changes past the ones the record lists.
 	Omitted int `json:"omitted,omitempty"`
 	// Restorable reports that dropping the edit restores the profile as it
 	// stood. A write that created the profile has nothing to restore.
 	Restorable bool `json:"restorable"`
-}
-
-// ContextVoiceChangeDTO is one field a voice-profile write changed.
-type ContextVoiceChangeDTO struct {
-	Field string `json:"field"`
-	From  string `json:"from,omitempty"`
-	To    string `json:"to,omitempty"`
 }
 
 // ContextFeedGroup is one session's work: an agent run, or a person's
@@ -1114,6 +1108,10 @@ func contextFeedEntry(r contextop.Record, projectName, recipe string) ContextFee
 		WidenTo:     []string{},
 		Recipe:      recipe,
 	}
+	if r.Arrival() {
+		// A record of what arrived has no standing: nobody decides about it.
+		out.Status = ""
+	}
 	if r.Correction != nil {
 		out.Correction = &ContextCorrectionDTO{From: r.Correction.From, To: r.Correction.To}
 	}
@@ -1128,12 +1126,12 @@ func contextFeedEntry(r contextop.Record, projectName, recipe string) ContextFee
 	if r.Voice != nil {
 		v := &ContextVoiceEditDTO{
 			Profile:    r.Voice.Profile,
-			Changes:    make([]ContextVoiceChangeDTO, 0, len(r.Voice.Changes)),
+			Changes:    make([]screentypes.VoiceChangeDTO, 0, len(r.Voice.Changes)),
 			Omitted:    r.Voice.Omitted,
 			Restorable: r.Voice.Previous != "",
 		}
 		for _, c := range r.Voice.Changes {
-			v.Changes = append(v.Changes, ContextVoiceChangeDTO{Field: c.Field, From: c.From, To: c.To})
+			v.Changes = append(v.Changes, screentypes.VoiceChangeDTO(c))
 		}
 		out.Voice = v
 		out.WidenTo = []string{}

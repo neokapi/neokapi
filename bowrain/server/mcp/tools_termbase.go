@@ -56,9 +56,9 @@ func (s *MCPServer) handleTermSearch(ctx context.Context, req *mcp.CallToolReque
 		return nil, termSearchOutput{}, err
 	}
 
-	tb, err := s.tbResolver.GetTB(input.WorkspaceID)
+	tb, err := s.termsInView(ctx, input.WorkspaceID, "")
 	if err != nil {
-		return nil, termSearchOutput{}, fmt.Errorf("get terms: %w", err)
+		return nil, termSearchOutput{}, err
 	}
 
 	limit := input.Limit

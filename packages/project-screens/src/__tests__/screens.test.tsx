@@ -11,6 +11,8 @@ import {
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
+  VOICE_DECISION,
+  VOICE_VIEW,
   readKapiMart,
 } from "../stories/fixtures";
 
@@ -116,7 +118,25 @@ describe("the screens over a port that acts", () => {
     const pane = await screen.findByRole("radiogroup");
     await userEvent.click(within(pane).getAllByRole("radio")[1]);
     await userEvent.click(screen.getByRole("button", { name: /^Keep/ }));
-    expect(decide).toHaveBeenCalledWith(DECIDE_IDS.quickcast, "keep", "Quick cast");
+    expect(decide).toHaveBeenCalledWith(DECIDE_IDS.quickcast, "keep", "Quick cast", undefined);
+  });
+
+  it("accept a change to a voice with the revision it was shown at", async () => {
+    const decide = vi.fn(async () => ({ answer: "keep" as const, kept: 1, dropped: 0, later: 0 }));
+    render(
+      <DecideScreen
+        port={readOnly({ decide, decideView: async () => VOICE_VIEW })}
+        keyboard={false}
+        navigate={vi.fn()}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /^Accept/ }));
+    expect(decide).toHaveBeenCalledWith(
+      VOICE_DECISION.id,
+      "keep",
+      undefined,
+      VOICE_DECISION.voice!.revision,
+    );
   });
 
   it("read again when the port reports a change", async () => {

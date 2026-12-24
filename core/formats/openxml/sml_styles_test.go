@@ -104,7 +104,7 @@ func TestParseDate1904(t *testing.T) {
 		{``, false},
 	}
 	for _, c := range cases {
-		assert.Equal(t, c.want, parseDate1904(zipWithWorkbook(t, c.workbookPr)), "workbookPr %q", c.workbookPr)
+		assert.Equal(t, c.want, parseDate1904(zipWithWorkbook(t, c.workbookPr), "xl/workbook.xml"), "workbookPr %q", c.workbookPr)
 	}
 
 	var empty bytes.Buffer
@@ -112,7 +112,7 @@ func TestParseDate1904(t *testing.T) {
 	require.NoError(t, zw.Close())
 	zr, err := zip.NewReader(bytes.NewReader(empty.Bytes()), int64(empty.Len()))
 	require.NoError(t, err)
-	assert.False(t, parseDate1904(zr), "no workbook part means the 1900 system")
+	assert.False(t, parseDate1904(zr, "xl/workbook.xml"), "no workbook part means the 1900 system")
 }
 
 func TestParseCellStylesFollowsTheStylesRelationship(t *testing.T) {
@@ -132,14 +132,14 @@ func TestParseCellStylesFollowsTheStylesRelationship(t *testing.T) {
 	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
 	require.NoError(t, err)
 
-	rels := map[string][]relationship{
+	rels := withParts(map[string][]relationship{
 		"xl/_rels/workbook.xml.rels": {{
 			ID:     "rId9",
 			Type:   "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles",
 			Target: "theme/custom-styles.xml",
 		}},
-	}
-	s := parseCellStyles(zr, rels)
+	})
+	s := parseCellStyles(zr, &containerInfo{mainDocumentPart: "xl/workbook.xml", relationships: rels})
 	assert.True(t, s.epoch1904())
 	code, ok := s.formatCode("0")
 	assert.True(t, ok)

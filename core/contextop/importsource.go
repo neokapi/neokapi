@@ -118,6 +118,28 @@ func (r Record) ImportOf() (ImportSource, bool) {
 	return ImportSource{}, true
 }
 
+// arrivalText is the note a pull recorded when a workspace's terminology
+// arrived, before such notes carried an ImportSource (kapi 1.3.0-rc1 to
+// 1.5.0-rc9): "terminology from <workspace>: 67 concepts in the project's
+// terms store".
+var arrivalText = regexp.MustCompile(`^terminology from \S*: ([0-9]+) concepts? in the project's terms store$`)
+
+// arrivalOf is what a pull brought in, read from the note it recorded, for a
+// record that carries no ImportSource. It is nil for any other record. A tool
+// records an arrival, so the same words from a person or an agent stay a note
+// of theirs.
+func arrivalOf(kind Kind, actor optypes.Actor, subject optypes.Subject) *ImportSource {
+	if kind != KindObserve || actor.Kind != optypes.ActorTool || subject.Kind != optypes.SubjectNote {
+		return nil
+	}
+	m := arrivalText.FindStringSubmatch(subject.Text)
+	if m == nil {
+		return nil
+	}
+	n, _ := strconv.Atoi(m[1])
+	return &ImportSource{Source: ImportTerms, Count: n}
+}
+
 // VoiceWrite reports an edit operation that records a whole voice-profile
 // write: one carrying a VoiceEdit, or one recorded without it, whose note
 // names the profile.
@@ -135,6 +157,14 @@ func (r Record) VoiceWrite() bool {
 // rule of its own, so no reader offers it as a suggestion to keep.
 func (r Record) Provenance() bool {
 	return r.Kind == KindImport || r.Import != nil
+}
+
+// Arrival reports a record of where context came from that is no decision
+// either: the note a pull records when a workspace's terminology arrives. Its
+// status is suggested, as of any note a tool records, and there is nothing in
+// it to keep.
+func (r Record) Arrival() bool {
+	return r.Provenance() && !r.Established
 }
 
 // Bulk reports an operation that records a whole source at once: an import

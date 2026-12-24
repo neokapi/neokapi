@@ -2723,7 +2723,8 @@ export class ContextFeedEntry {
         if (!("status" in $$source)) {
             /**
              * Status is "suggested", "established", "contested", "withdrawn",
-             * "dropped" or "reset".
+             * "dropped" or "reset". It is empty for a record of terms that arrived,
+             * which states nothing to decide.
              * @member
              * @type {string}
              */
@@ -4056,51 +4057,6 @@ export class ContextSubjectDTO {
 }
 
 /**
- * ContextVoiceChangeDTO is one field a voice-profile write changed.
- */
-export class ContextVoiceChangeDTO {
-    /**
-     * Creates a new ContextVoiceChangeDTO instance.
-     * @param {Partial<ContextVoiceChangeDTO>} [$$source = {}] - The source object to create the ContextVoiceChangeDTO.
-     */
-    constructor($$source = {}) {
-        if (!("field" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["field"] = "";
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["from"] = undefined;
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["to"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ContextVoiceChangeDTO instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ContextVoiceChangeDTO}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ContextVoiceChangeDTO(/** @type {Partial<ContextVoiceChangeDTO>} */($$parsedSource));
-    }
-}
-
-/**
  * ContextVoiceDTO is the voice profile in force at a point.
  */
 export class ContextVoiceDTO {
@@ -4172,7 +4128,7 @@ export class ContextVoiceEditDTO {
         if (!("changes" in $$source)) {
             /**
              * @member
-             * @type {ContextVoiceChangeDTO[]}
+             * @type {screentypes$0.VoiceChangeDTO[]}
              */
             this["changes"] = [];
         }
@@ -12431,7 +12387,7 @@ const $$createType67 = ContextBlessingDTO.createFrom;
 const $$createType68 = $Create.Array($$createType67);
 const $$createType69 = host$0.ContextSearchResult.createFrom;
 const $$createType70 = $Create.Nullable($$createType69);
-const $$createType71 = ContextVoiceChangeDTO.createFrom;
+const $$createType71 = screentypes$0.VoiceChangeDTO.createFrom;
 const $$createType72 = $Create.Array($$createType71);
 const $$createType73 = ContextWidenExamined.createFrom;
 const $$createType74 = $Create.Array($$createType73);

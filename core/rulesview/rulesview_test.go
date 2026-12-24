@@ -113,7 +113,7 @@ func TestQuestions(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			digest := BuildDigest(tt.records, key, time.Time{}, now, nil)
+			digest := BuildDigest(tt.records, key, time.Time{}, now, nil, WaitingIn(tt.records, key, Voices{}))
 			got := Questions(digest, tt.records)
 			require.Len(t, got, len(tt.want))
 			for i, want := range tt.want {
@@ -134,7 +134,7 @@ func TestQuestionsOrderDisagreementsFirst(t *testing.T) {
 	b := suggested("b", term("sign on", "log in"), claude, -6)
 	b.Status, b.ContestedBy = optypes.StatusContested, []string{"a"}
 	records := []contextop.Record{suggested("w", term("studio", "business"), claude, -1), a, b}
-	got := Questions(BuildDigest(records, key, time.Time{}, now, nil), records)
+	got := Questions(BuildDigest(records, key, time.Time{}, now, nil, WaitingIn(records, key, Voices{})), records)
 	require.Len(t, got, 2)
 	assert.Equal(t, DecisionDisagreement, got[0].Kind)
 	assert.Equal(t, DecisionWord, got[1].Kind)
@@ -270,7 +270,7 @@ func TestBuildDigest(t *testing.T) {
 		keep, kept,
 	}
 
-	d := BuildDigest(records, key, marker, now, collectionFor)
+	d := BuildDigest(records, key, marker, now, collectionFor, WaitingIn(records, key, Voices{}))
 
 	require.Len(t, d.Conflicts, 1)
 	assert.True(t, d.Conflicts[0].ByEvidence)
@@ -306,7 +306,7 @@ func TestBuildDigestCapsEarlierEstablished(t *testing.T) {
 		r.Status, r.Established = optypes.StatusEstablished, true
 		records = append(records, r)
 	}
-	d := BuildDigest(records, key, at(-1), now, nil)
+	d := BuildDigest(records, key, at(-1), now, nil, WaitingIn(records, key, Voices{}))
 	assert.Len(t, d.Established, earlierEstablished)
 	assert.Equal(t, earlierEstablished+3, d.Numbers.Rules)
 }

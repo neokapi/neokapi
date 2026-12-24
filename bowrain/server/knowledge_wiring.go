@@ -66,16 +66,16 @@ func (s *Server) publishKnowledgeEventsIn(ctx context.Context, wsSlug, fallbackA
 	for _, ev := range events {
 		var summary *knowledge.ChangeSetDigest
 		if strings.HasPrefix(string(ev.Type), "changeset.") {
-			summary = s.changeSetDigest(ctx, ev.WorkspaceID, ev.ChangesetID)
+			summary = s.changeSetDigest(ctx, wsSlug, ev.WorkspaceID, ev.ChangesetID)
 		}
 		s.EventBus.Publish(knowledge.PlatformEvent(ev, "knowledge", wsSlug, fallbackActor, summary, now))
 	}
 }
 
-// changeSetDigest reads a change set's name and the number of its ops by op
-// type, so the feed can show what the set holds. The op types are a closed
-// list, which bounds the counts. A set that cannot be read gives nil.
-func (s *Server) changeSetDigest(ctx context.Context, workspaceID, changesetID string) *knowledge.ChangeSetDigest {
+// changeSetDigest reads a change set's name, the number of its ops by op type
+// and who may read it, so the feed can show what the set holds. The op types are
+// a closed list, which bounds the counts. A set that cannot be read gives nil.
+func (s *Server) changeSetDigest(ctx context.Context, wsSlug, workspaceID, changesetID string) *knowledge.ChangeSetDigest {
 	if s.KnowledgeStore == nil || workspaceID == "" || changesetID == "" {
 		return nil
 	}
@@ -87,9 +87,13 @@ func (s *Server) changeSetDigest(ctx context.Context, workspaceID, changesetID s
 	}
 	ops, err := s.KnowledgeStore.ListOps(ctx, workspaceID, changesetID)
 	if err != nil {
-		ops = nil
+		return nil
 	}
-	return knowledge.DigestChangeSet(cs.Name, ops)
+	audience, err := s.changeSetAudience(ctx, wsSlug, cs, ops)
+	if err != nil {
+		return nil
+	}
+	return knowledge.DigestChangeSet(cs.Name, ops, audience)
 }
 
 // conceptEvent is a small constructor for a concept-scoped knowledge event the

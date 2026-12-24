@@ -67,9 +67,11 @@ func (a *App) RulesDecideView(tabID string) (*screentypes.RulesDecideViewDTO, er
 // DecideRule records one answer: "keep" (with the form a kept name writes,
 // empty for the one the suggestion names), "drop" for not a rule, or "later",
 // which records nothing. id names the suggestion, or for a disagreement the
-// side a keep chooses. Keeping is the first act that gives a folder opened
-// without a recipe its kapi.yaml.
-func (a *App) DecideRule(tabID, id, answer, form string) (*screentypes.RuleDecideResultDTO, error) {
+// side a keep chooses. revision is the revision of a change to a voice that a
+// keep accepts, as the question carried it, and empty for anything else.
+// Keeping is the first act that gives a folder opened without a recipe its
+// kapi.yaml.
+func (a *App) DecideRule(tabID, id, answer, form, revision string) (*screentypes.RuleDecideResultDTO, error) {
 	op, err := a.decideTab(tabID)
 	if err != nil {
 		return nil, err
@@ -82,11 +84,12 @@ func (a *App) DecideRule(tabID, id, answer, form string) (*screentypes.RuleDecid
 	ctx, cancel := context.WithTimeout(context.Background(), contextFeedTimeout)
 	defer cancel()
 	res, err := a.hostEngine().DecideRule(ctx, host.RuleDecideRequest{
-		Actor:   deskPerson(),
-		Project: op.Path,
-		ID:      id,
-		Answer:  answer,
-		Form:    form,
+		Actor:    deskPerson(),
+		Project:  op.Path,
+		ID:       id,
+		Answer:   answer,
+		Form:     form,
+		Revision: revision,
 	})
 	if res.Review != nil {
 		a.emitEvent("workspace:changed", nil)

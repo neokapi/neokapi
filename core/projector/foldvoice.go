@@ -82,6 +82,84 @@ func FoldVoice(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 	return out, nil
 }
 
+// VoiceSuggestion is a voice write that waits for a person: the operation that
+// recorded it, when, and what it puts and removes.
+type VoiceSuggestion struct {
+	ID string
+	At time.Time
+	VoiceChange
+}
+
+// WaitingVoice returns the project's voice writes a hosted venue's review gate
+// refused (workspace.OpGateVerdict) and nobody has kept or dropped, in log
+// order.
+func WaitingVoice(ctx context.Context, log LogReader, key workspace.ProjectKey) ([]VoiceSuggestion, error) {
+	kept, demoted, err := projectOpsDemoted(ctx, log, key, KindVoice, time.Time{})
+	if err != nil || len(demoted) == 0 {
+		return nil, err
+	}
+	settled := map[string]bool{}
+	for _, op := range kept {
+		origin, err := OriginOf(op)
+		if err != nil {
+			return nil, err
+		}
+		if cause, ok := resolution(origin); ok {
+			settled[cause] = true
+		}
+	}
+	var out []VoiceSuggestion
+	for _, op := range demoted {
+		if settled[op.ID] {
+			continue
+		}
+		waiting, ok, err := VoiceSuggestionOf(ctx, log, op)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, waiting)
+		}
+	}
+	return out, nil
+}
+
+// VoiceSuggestionOf reads a voice.write operation that waits for a person. ok
+// is false for a keep or a drop of another write that waits itself: it
+// suggests an answer and no change to a voice.
+func VoiceSuggestionOf(ctx context.Context, log LogReader, op workspace.Op) (s VoiceSuggestion, ok bool, err error) {
+	origin, err := OriginOf(op)
+	if err != nil {
+		return VoiceSuggestion{}, false, err
+	}
+	if _, resolves := resolution(origin); resolves {
+		return VoiceSuggestion{}, false, nil
+	}
+	change, err := VoiceChangeOf(ctx, log, op)
+	if err != nil {
+		return VoiceSuggestion{}, false, err
+	}
+	return VoiceSuggestion{ID: op.ID, At: op.At, VoiceChange: change}, true, nil
+}
+
+// DropSuggestedVoice records that a person set a waiting voice write aside
+// (DropSuggestion). It writes nothing to the voice store.
+func (p *Projector) DropSuggestedVoice(ctx context.Context, id string) error {
+	if p.log == nil {
+		return nil
+	}
+	op, err := DropSuggestion(workspace.Op{ID: id, Project: p.key, Kind: KindVoice}, time.Now())
+	if err != nil {
+		return err
+	}
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	if _, err := p.log.Record(ctx, op); err != nil {
+		return err
+	}
+	return p.catchUpLocked(ctx, nil)
+}
+
 // VoiceChange is what one voice.write puts and removes.
 type VoiceChange struct {
 	Put    []*coreprofile.VoiceProfile `json:"put,omitempty"`

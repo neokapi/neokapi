@@ -1,6 +1,10 @@
 package projection
 
-import "github.com/neokapi/neokapi/core/model"
+import (
+	"strings"
+
+	"github.com/neokapi/neokapi/core/model"
+)
 
 // IsMetadata reports whether a block carries a value the format keeps about the
 // document rather than a line of it: a drawing's non-visual properties (its
@@ -19,5 +23,8 @@ func IsMetadata(b *model.Block) bool {
 	case "drawing-name", "drawing-descr", "drawing-title":
 		return true
 	}
-	return b.Properties["partPath"] == "docProps/core.xml"
+	// Office names the core properties part docProps/core.xml, and the .NET
+	// packaging library gives it a name of its own ending in .psmdcp.
+	part := b.Properties["partPath"]
+	return part == "docProps/core.xml" || strings.HasSuffix(part, ".psmdcp")
 }

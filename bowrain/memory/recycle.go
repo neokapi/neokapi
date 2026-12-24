@@ -436,18 +436,8 @@ func (m *RecycleMemory) lookup(ctx context.Context, q recycleQuery, sourceLocale
 		out := make([]fw.Entry, 0, len(ids))
 		for _, id := range ids {
 			e, ok := m.entries[id]
-			if !ok {
+			if !ok || !opts.Admits(e.ProjectID) {
 				continue
-			}
-			switch opts.ProjectScope {
-			case fw.ProjectScopeOnly:
-				if e.ProjectID != opts.ProjectID {
-					continue
-				}
-			case fw.ProjectScopeExclude:
-				if e.ProjectID == opts.ProjectID {
-					continue
-				}
 			}
 			if !slices.Equal(textPlaceholders(model.RunsText(e.Variant(target))), q.placeholders) {
 				// The answer drops, adds or renames a variable the source

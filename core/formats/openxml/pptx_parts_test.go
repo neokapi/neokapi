@@ -14,7 +14,7 @@ import (
 // that uses it. The part walk collects each once, plays the slides in the order
 // the presentation does, and treats layouts as the furniture masters are.
 func TestBuildPPTXParts_ShowOrderOnceEach(t *testing.T) {
-	rels := map[string][]relationship{
+	rels := withParts(map[string][]relationship{
 		"ppt/_rels/presentation.xml.rels": {
 			{ID: "rId1", Type: relTypeSlideMaster, Target: "slideMasters/slideMaster1.xml"},
 			{ID: "rId2", Type: relTypeSlide, Target: "slides/slide1.xml"},
@@ -44,10 +44,11 @@ func TestBuildPPTXParts_ShowOrderOnceEach(t *testing.T) {
 		"ppt/slideLayouts/_rels/slideLayout2.xml.rels": {
 			{ID: "rId1", Type: relTypeSlideMaster, Target: "../slideMasters/slideMaster1.xml"},
 		},
-	}
+	})
 	info := &containerInfo{
 		docType:          docTypePPTX,
 		mainDocumentPart: "ppt/presentation.xml",
+		corePropsPart:    "docProps/core.xml",
 		relationships:    rels,
 		// The deck plays slide 10 first: part names follow creation order.
 		slideOrder: []string{"ppt/slides/slide10.xml", "ppt/slides/slide1.xml", "ppt/slides/slide2.xml"},
@@ -93,8 +94,19 @@ func TestBuildPPTXParts_ShowOrderOnceEach(t *testing.T) {
 	info.relationships["ppt/notesSlides/_rels/notesSlide9.xml.rels"] = []relationship{
 		{ID: "rId1", Type: relTypeNotesSlide, Target: "notesSlide9.xml"},
 	}
+	withParts(info.relationships)
 	parts = buildPPTXParts(info, cfg)
 	assert.Equal(t, "ppt/notesSlides/notesSlide9.xml", parts[len(parts)-2])
+}
+
+// withParts names the part each relationship targets, as parseRelationships does.
+func withParts(rels map[string][]relationship) map[string][]relationship {
+	for relsPath, list := range rels {
+		for i := range list {
+			list[i].Part = resolveRelTarget(relsPath, list[i].Target)
+		}
+	}
+	return rels
 }
 
 func TestParseSlideOrder(t *testing.T) {
@@ -119,14 +131,14 @@ func TestParseSlideOrder(t *testing.T) {
 
 	info := &containerInfo{
 		mainDocumentPart: "ppt/presentation.xml",
-		relationships: map[string][]relationship{
+		relationships: withParts(map[string][]relationship{
 			"ppt/_rels/presentation.xml.rels": {
 				{ID: "rId1", Type: relTypeSlideMaster, Target: "slideMasters/slideMaster1.xml"},
 				{ID: "rId2", Type: relTypeSlide, Target: "slides/slide1.xml"},
 				{ID: "rId3", Type: relTypeSlide, Target: "slides/slide2.xml"},
 				{ID: "rId4", Type: relTypeSlide, Target: "slides/slide10.xml"},
 			},
-		},
+		}),
 	}
 	assert.Equal(t,
 		[]string{"ppt/slides/slide10.xml", "ppt/slides/slide1.xml", "ppt/slides/slide2.xml"},

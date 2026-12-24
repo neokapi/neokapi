@@ -78,9 +78,12 @@ export function DecidePage({
       answer: RuleAnswer;
       pick: DecidePick;
     }) => {
-      const { id, form } = answerArgs(d, answer, pick);
-      return api.decideRule(tabID, id, answer, form);
+      const { id, form, revision } = answerArgs(d, answer, pick);
+      return api.decideRule(tabID, id, answer, form, revision);
     },
+    // A refused answer records nothing, and the question it was given to can
+    // say something else by now.
+    onError: () => void qc.invalidateQueries({ queryKey: qk.rulesDecide(tabID) }),
     // Decide itself reads again on the workspace:changed the backend emits
     // for a recorded answer.
     onSettled: () => {

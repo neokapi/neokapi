@@ -87,9 +87,11 @@ A template is assembled from individual permissions grouped by area:
   scores. So does reading what the projects share, such as the voice profiles,
   the connectors and the plan. A deny rule on `view_content` hides all of it.
   Lists that cover the workspace hold the projects whose content you may view:
-  projects, tasks, activity, jobs, connectors and the number of terms. So do the
-  live updates of an open page, which follow a change to your access within 30
-  seconds.
+  projects, tasks, activity, jobs, connectors, matches from the content memory
+  and the number of terms. A change to the terms that waits for review is listed
+  for those who may view every project it concerns, and only they are asked to
+  review it. The live updates of an open page hold the same projects, and follow
+  a change to your access within 30 seconds.
 - **Knowledge**: manage terms (`manage_terms`), content memory
   (`manage_memory`), voice profiles (`manage_voice`), and assets.
 - **Operations**: run flows, manage files, manage streams, manage connectors,
@@ -155,6 +157,9 @@ API token stores its content and records no approval, of a source or of a transl
 whatever the token's scope. A person approves with their own sign-in, in the
 web app or by a push from their machine (see
 [Which decisions count](/connect/push-and-pull#which-decisions-count)).
+
+Buying credits, changing the plan and reading invoices take the owner's own
+sign-in, or a token of the owner's with full access.
 
 A token works only in the workspace it was created in. In any other
 workspace, including one you belong to, requests made with it are answered as
