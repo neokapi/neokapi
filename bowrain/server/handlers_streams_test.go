@@ -69,6 +69,22 @@ func TestMergeStreamRefusesAnUnparseableBody(t *testing.T) {
 	}
 }
 
+// A merge the stream cannot take is refused with its reason, not answered as a
+// failure of the server.
+func TestMergeStream_SaysWhyItCannotMerge(t *testing.T) {
+	srv, token := newTestServer(t)
+	e := srv.GetEcho()
+	projectID := createTestProject(t, e, token, "Merge Reason")
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/test/"+projectID+"/streams/main/merge", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "has no parent to merge into")
+}
+
 // createTestProject creates a project through the real router and returns its
 // id, so a test exercising another endpoint has something to address.
 func createTestProject(t *testing.T, e http.Handler, token, name string) string {

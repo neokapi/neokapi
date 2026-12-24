@@ -133,7 +133,7 @@ func (f scopeFixture) governs(t *testing.T, pid, cid, sourceTerm string) map[str
 	// is asked through the cards it deals for every concept.
 	proj, err := f.srv.ContentStore.GetProject(ctx, pid)
 	require.NoError(t, err)
-	cards, _, err := f.srv.conceptCards(ctx, deckSource{project: proj, wsID: "ws", wsSlug: "ws"}, map[string]string{})
+	cards, _, err := f.srv.conceptCards(ctx, deckSource{project: proj, wsID: "ws", wsSlug: "ws"}, nil, map[string]string{})
 	require.NoError(t, err)
 	out["deck"] = slices.ContainsFunc(cards, func(c contextDeckCard) bool { return c.Item.ID == cid })
 

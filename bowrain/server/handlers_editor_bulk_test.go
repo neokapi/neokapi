@@ -368,3 +368,50 @@ func TestHandleBulkReviewBlocks_Validation(t *testing.T) {
 		})
 	}
 }
+
+// The matches the editor lists for a text hold the links of that text. One that
+// has no link for a text with one is listed with its words alone.
+func TestMemoryMatchesKeepTheLinksOfTheText(t *testing.T) {
+	srv, cs := newEditorBulkServer(t)
+	pid, _ := seedEditorBulkProject(t, cs)
+	ctx := t.Context()
+	link := func(words, address string) []model.Run {
+		return []model.Run{
+			model.PcOpenR(model.PcOpenRun{ID: "1", Type: "link:hyperlink", Data: "[", Attrs: map[string]string{model.AttrHref: address}}),
+			model.TextR(words),
+			{PcClose: &model.PcCloseRun{ID: "1", Type: "link:hyperlink", Data: "](" + address + ")"}},
+		}
+	}
+	const own, other = "https://b.example/two", "https://a.example/one"
+	linked, plain := model.NewBlock("l1", ""), model.NewBlock("l2", "")
+	linked.SetSourceRuns(link("Read the guide", own))
+	plain.SetSourceRuns(link("Open the plan", own))
+	require.NoError(t, cs.StoreItem(ctx, pid, "main", &platstore.Item{Name: "links.md", Format: "markdown", ItemType: "file"}))
+	require.NoError(t, cs.StoreBlocksForItem(ctx, pid, "main", "links.md", []*model.Block{linked, plain}))
+	stored, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: "links.md"})
+	require.NoError(t, err)
+	ids := map[string]string{}
+	for _, sb := range stored {
+		ids[sb.Block.SourceText()] = sb.Block.ID
+	}
+
+	tm, err := srv.wsStores.getMemory(ctx, "acme")
+	require.NoError(t, err)
+	require.NoError(t, tm.Add(ctx, memory.Entry{ID: "linked", HintSrcLang: "en", Variants: map[model.LocaleID][]model.Run{
+		"en": link("Read the guide", other), "fr": link("Lire le guide", other),
+	}}))
+	require.NoError(t, tm.Add(ctx, memory.Entry{ID: "plain", HintSrcLang: "en", Variants: map[model.LocaleID][]model.Run{
+		"en": {model.TextR("Open the plan")}, "fr": {model.TextR("Ouvrir le plan")},
+	}}))
+
+	matches, err := editorLookupMemoryForBlock(ctx, cs, srv.wsStores, "acme", pid, "main", ids["Read the guide"], "fr", nil)
+	require.NoError(t, err)
+	require.NotEmpty(t, matches)
+	assert.Equal(t, link("Lire le guide", own), matches[0].TargetRuns)
+
+	matches, err = editorLookupMemoryForBlock(ctx, cs, srv.wsStores, "acme", pid, "main", ids["Open the plan"], "fr", nil)
+	require.NoError(t, err)
+	require.NotEmpty(t, matches)
+	assert.Equal(t, "Ouvrir le plan", matches[0].Target)
+	assert.Empty(t, matches[0].TargetRuns)
+}

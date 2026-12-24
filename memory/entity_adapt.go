@@ -311,7 +311,7 @@ func AdaptEntities(target []model.Run, adaptations []EntityAdaptation) []model.R
 	if len(byID) == 0 && len(words) == 0 {
 		return target
 	}
-	return mapRuns(target, func(r model.Run) model.Run {
+	return model.MapRuns(target, func(r model.Run) model.Run {
 		switch {
 		case r.Ph != nil:
 			a, ok := byID[r.Ph.ID]
@@ -420,31 +420,4 @@ func walkRuns(runs []model.Run, f func(model.Run)) {
 			}
 		}
 	}
-}
-
-// mapRuns returns runs with f applied to every run, branches included,
-// copying each sequence and structured run it rebuilds.
-func mapRuns(runs []model.Run, f func(model.Run) model.Run) []model.Run {
-	out := make([]model.Run, len(runs))
-	for i, r := range runs {
-		switch {
-		case r.Plural != nil:
-			p := *r.Plural
-			p.Forms = make(map[model.PluralForm][]model.Run, len(r.Plural.Forms))
-			for k, form := range r.Plural.Forms {
-				p.Forms[k] = mapRuns(form, f)
-			}
-			out[i] = model.Run{Plural: &p}
-		case r.Select != nil:
-			s := *r.Select
-			s.Cases = make(map[string][]model.Run, len(r.Select.Cases))
-			for k, c := range r.Select.Cases {
-				s.Cases[k] = mapRuns(c, f)
-			}
-			out[i] = model.Run{Select: &s}
-		default:
-			out[i] = f(r)
-		}
-	}
-	return out
 }

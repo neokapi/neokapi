@@ -688,15 +688,6 @@ Under block, agent work that no record links to a member has no keep basis.
 A person's own hand-written work is rejected under every policy, unless that
 person is the workspace's only member.
 
-An item brought in by an import is credited to the member whom the server
-stamped on the write that first added it. This applies when that write
-records the import as its cause and the same member pushed both. A write from
-before imports recorded their operation is credited to the member stamped on
-it. A later record of the same file by the same member may contain git
-history. An example is an import record that `Attributes` the file, written
-once by `kapi store import` for an unchanged file. The card shows that
-history: an agent listed in it co-authored the item, directed by that member.
-
 Any other operation with the mark has no effect and creates no suggestion.
 Every governed operation, including the settling, takes effect only through
 its judgement. No push may write under the server's writer name. A store
@@ -724,6 +715,48 @@ needed to bring in that project's content (`principal.ClaimPermissions`). It
 has no permission that governs terms, voice profiles, content memory, the
 project's settings or its governance. Any write of that kind stays a
 suggestion until a member decides it.
+
+### Who wrote an item {#who-wrote-an-item}
+
+A concept's author is the member or the tool the server stamped on the last
+admitted write that changed its words, whatever route the write came by. Its
+words are its definition, its terms with their forms, whether each is used or
+avoided, and the competitor and do-not-translate marks. Bringing a proposed
+term into use changes none of them, nor does a note, a relation, the advisory
+mark or the scope. A term a project pushes from its repository is therefore
+written by whoever pushed it. The stamp counts before anything the write or
+the concept says about its own origin.
+
+- A kept suggestion stays the work of whoever pushed the suggestion, as long
+  as the keep says the same.
+- Words that came with a merged change-set are the work of whoever wrote the
+  operation, not of the member who merged it. An agent's or a tool's
+  operation is directed by the member it ran for, or by the one who merged it
+  where the change-set names none.
+- The server's own writes take no concept from the member who wrote it. A
+  concept only the server wrote names the server's job that filed it. What the
+  concept says about its proposer names no member.
+- A concept that was removed and written again is the work of whoever wrote it
+  again, also with the same words.
+- A write that cannot be read may have changed any concept. A concept whose
+  words no later write changed then has no author. Admission refuses a terms
+  write whose content the project does not hold. A log that cannot be read at
+  all is an error, and no card is shown.
+- Each project's card reads that project's log. A concept that a member
+  widens into another project is credited there to that member.
+
+An item brought in by an import also names the import. This applies when the
+write records the import as its cause and the same member pushed both. A
+write from before imports recorded their operation is credited to the member
+stamped on it. A later record of the same file by the same member may contain
+git history. An example is an import record that `Attributes` the file,
+written once by `kapi store import` for an unchanged file. The card shows
+that history: an agent listed in it co-authored the item, directed by that
+member. A voice rule is credited to the import that first added it, or to the
+member the ledger names for the edit.
+
+An item no record names an author for has nobody who can be shown to be
+somebody else. Only the workspace's sole member can keep it.
 
 ### Effect reach {#effect-reach}
 

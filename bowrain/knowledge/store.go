@@ -70,6 +70,10 @@ type Store interface {
 	AddRevision(ctx context.Context, r *ConceptRevision) error
 	// ListRevisions returns a concept's revisions in ascending Rev order.
 	ListRevisions(ctx context.Context, workspaceID, conceptID string) ([]*ConceptRevision, error)
+	// RevisionsOf returns the revisions of the listed concepts by concept id,
+	// each in ascending Rev order, in one read. One without revisions is
+	// absent.
+	RevisionsOf(ctx context.Context, workspaceID string, conceptIDs []string) (map[string][]*ConceptRevision, error)
 	// LatestRev returns the highest revision number recorded for a concept, or
 	// 0 when the concept has no revisions yet.
 	LatestRev(ctx context.Context, workspaceID, conceptID string) (int64, error)

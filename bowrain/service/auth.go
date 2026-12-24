@@ -147,7 +147,7 @@ func (s *AuthService) FindAvailableSlug(ctx context.Context, base string) (strin
 		return "", err
 	}
 	for _, c := range candidates {
-		if !taken[c] {
+		if !taken[c] && platauth.ValidateWorkspaceSlug(c) == nil {
 			return c, nil
 		}
 	}
@@ -156,14 +156,20 @@ func (s *AuthService) FindAvailableSlug(ctx context.Context, base string) (strin
 
 // IsSlugAvailable reports whether the given slug is well-formed and not in
 // use (either as an active workspace slug or as a reserved-on-rename slug).
-// The returned reason is a short tag suitable for client display
-// ("invalid", "reserved", "taken") when available is false.
+// The returned reason is a short tag for the client when available is false:
+// "invalid" (the format), "not_allowed" (a word of Bowrain's own addresses),
+// "taken" (a workspace has it) or "reserved" (a renamed workspace had it).
 func (s *AuthService) IsSlugAvailable(ctx context.Context, slug string) (bool, string, error) {
-	if err := platauth.ValidateWorkspaceSlug(slug); err != nil {
+	if platauth.ValidateSlug(slug) != nil {
 		return false, "invalid", nil
+	}
+	if platauth.IsReservedWorkspaceSlug(slug) {
+		return false, "not_allowed", nil
 	}
 	if _, err := s.store.GetWorkspaceBySlug(ctx, slug); err == nil {
 		return false, "taken", nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return false, "", fmt.Errorf("look the slug up: %w", err)
 	}
 	if _, _, reserved, err := s.store.IsSlugReserved(ctx, slug); err != nil {
 		return false, "", fmt.Errorf("check reserved: %w", err)
@@ -206,15 +212,8 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, disp
 		_, _ = s.store.MarkUserOnboarded(ctx, userID, time.Now().UTC())
 		return existing, false, nil
 	}
-	if err := platauth.ValidateWorkspaceSlug(slug); err != nil {
-		return nil, false, refusal.From(err)
-	}
-	taken, err := s.isSlugTaken(ctx, slug)
-	if err != nil {
+	if err := s.checkNewSlug(ctx, slug); err != nil {
 		return nil, false, err
-	}
-	if taken {
-		return nil, false, refusal.Newf("slug %q is not available", slug)
 	}
 	// The display name the person typed is their own name, as well as the
 	// first name of their workspace.
@@ -235,7 +234,7 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, disp
 		Slug: slug,
 		Type: platauth.WorkspaceTypePersonal,
 	}
-	if err := s.CreateWorkspaceWithOwner(ctx, w, userID); err != nil {
+	if err := s.createWorkspaceWithOwner(ctx, w, userID); err != nil {
 		return nil, false, err
 	}
 	// Stamped after the workspace exists: a marker set ahead of a failed
@@ -245,6 +244,21 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, disp
 		return w, false, fmt.Errorf("mark onboarded: %w", err)
 	}
 	return w, first, nil
+}
+
+// checkNewSlug returns a refusal when no new workspace can have slug.
+func (s *AuthService) checkNewSlug(ctx context.Context, slug string) error {
+	if err := platauth.ValidateWorkspaceSlug(slug); err != nil {
+		return refusal.From(err)
+	}
+	taken, err := s.isSlugTaken(ctx, slug)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return refusal.Newf("%q is not available. Choose another name for the address of the workspace", slug)
+	}
+	return nil
 }
 
 // isSlugTaken reports whether `slug` is in use as an active workspace slug
@@ -288,11 +302,23 @@ func (s *AuthService) GenerateExchangedToken(user *platauth.User, t *platauth.AP
 	return platauth.GenerateExchangedToken(user, t, s.jwtSecret, expiry)
 }
 
-// CreateWorkspaceWithOwner creates a workspace and adds the user as owner.
+// CreateWorkspaceWithOwner creates a workspace and adds the user as owner. A
+// slug that no new workspace can have is a refusal.
 func (s *AuthService) CreateWorkspaceWithOwner(ctx context.Context, w *platauth.Workspace, ownerID string) error {
 	if w == nil {
 		return errors.New("workspace is required")
 	}
+	if w.Slug != "" {
+		if err := s.checkNewSlug(ctx, w.Slug); err != nil {
+			return err
+		}
+	}
+	return s.createWorkspaceWithOwner(ctx, w, ownerID)
+}
+
+// createWorkspaceWithOwner is CreateWorkspaceWithOwner for a slug that was
+// checked.
+func (s *AuthService) createWorkspaceWithOwner(ctx context.Context, w *platauth.Workspace, ownerID string) error {
 	if w.Name == "" {
 		return errors.New("workspace name is required")
 	}

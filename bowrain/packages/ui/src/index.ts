@@ -184,6 +184,7 @@ export { ListCapRow, type ListCapRowProps } from "./components/ListCapRow";
 // Components
 export { WorkspaceIcon } from "./components/WorkspaceIcon";
 export { AccountMenu } from "./components/AccountMenu";
+export { EmailSwitches } from "./components/EmailSwitches";
 export { NotificationSettings } from "./components/NotificationSettings";
 export type { DigestSettings } from "./components/NotificationSettings";
 export { TopBar } from "./components/TopBar";
@@ -222,8 +223,6 @@ export type {
   LoopStatusData,
   LoopStatusRowProps,
 } from "./components/LoopStatusRow";
-export { ProjectView } from "./components/ProjectView";
-export { FormattedFileName, formatIcon } from "./components/FormattedFileName";
 export { OpenInDesktop } from "./components/OpenInDesktop";
 export { serverOrigin, setServerOrigin } from "./serverOrigin";
 export { TranslationEditor } from "./components/TranslationEditor";
@@ -245,6 +244,10 @@ export {
 } from "./components/review/TranslationDetail";
 export { TextContext, type TextContextProps } from "./components/document/TextContext";
 export { ApprovePassing, type ApprovePassingProps } from "./components/review/ApprovePassing";
+export {
+  ReviewLanguagesDialog,
+  type ReviewLanguagesDialogProps,
+} from "./components/review/ReviewLanguagesDialog";
 export { MarkSourceTermDialog } from "./components/review/MarkSourceTermDialog";
 export type { MarkSourceTermDialogProps } from "./components/review/MarkSourceTermDialog";
 export { SuggestVoiceRuleDialog } from "./components/review/SuggestVoiceRuleDialog";
@@ -268,9 +271,8 @@ export type {
   ContentTreeOptions,
 } from "./preview/toContentTree";
 export { PreProcessSurface } from "./components/PreProcessSurface";
-export { TranslationDashboard } from "./components/TranslationDashboard";
+export { ShipReadiness, type ShipReadinessProps } from "./components/ShipReadiness";
 export { ShipStateBadge, type ShipStateBadgeProps } from "./components/ShipStateBadge";
-export { ProjectTypeBadge, type ProjectTypeBadgeProps } from "./components/ProjectTypeBadge";
 export { ComplianceRateChip, type ComplianceRateChipProps } from "./components/ComplianceRateChip";
 export {
   DeliveryPanel,
@@ -321,42 +323,9 @@ export type {
   FormattedLocale,
   LocaleNameVariant,
 } from "@neokapi/ui-primitives";
-export { LocaleCompletionChart } from "./components/LocaleCompletionChart";
-export { WordCountChart } from "./components/WordCountChart";
-export { FileProgressTable, type FileProgressPaging } from "./components/FileProgressTable";
 // The item-level read: a side sheet showing one file's document, from which the
 // editors are reached explicitly.
-export {
-  FilePreview,
-  type FilePreviewProps,
-  type ItemPreviewBinding,
-} from "./components/FilePreview";
-// Collection-first project overview: the grouped card grid (level one) and the
-// per-collection item list it drills into (level two).
-export {
-  CollectionOverview,
-  type CollectionOverviewProps,
-  type CollectionScope,
-} from "./components/collections/CollectionOverview";
-export {
-  CollectionItemsView,
-  type CollectionItemsViewProps,
-} from "./components/collections/CollectionItemsView";
-export {
-  LocaleCoverageRail,
-  LocaleCoverageRails,
-  type LocaleCoverageRailProps,
-} from "./components/collections/LocaleCoverageRail";
-export {
-  coordinateAxes,
-  defaultGroupingAxis,
-  groupCollectionsByAxis,
-  isUngroupedBucket,
-  partitionRollups,
-  remainingCoordinates,
-  type CollectionGroup,
-} from "./components/collections/collectionGrouping";
-// Chart components re-exported from @neokapi/ui-primitives above
+export { FilePreview, type FilePreviewProps } from "./components/FilePreview";
 export { InviteManager } from "./components/InviteManager";
 export { WorkspaceMembers } from "./components/WorkspaceMembers";
 export { SettingsSection, type SettingsSectionProps } from "./components/SettingsSection";
@@ -399,8 +368,8 @@ export type {
 } from "./components/ActivityTaskIndicators";
 export { StreamSelector } from "./components/StreamSelector";
 export type { StreamSelectorProps } from "./components/StreamSelector";
-export { CollectionRail } from "./components/CollectionRail";
-export type { CollectionRailProps } from "./components/CollectionRail";
+export { CollectionSelect, isEditableCollection } from "./components/CollectionSelect";
+export type { CollectionSelectProps } from "./components/CollectionSelect";
 export { CreateCollectionDialog } from "./components/CreateCollectionDialog";
 export type { CreateCollectionDialogProps } from "./components/CreateCollectionDialog";
 export { FilterBar } from "./components/FilterBar";
@@ -437,13 +406,11 @@ export type { StreamMergeDialogProps } from "./components/StreamMergeDialog";
 // Skeletons
 export {
   DashboardSkeleton,
-  ProjectDetailSkeleton,
   EditorSkeleton,
   TablePageSkeleton,
   VoiceProfilesSkeleton,
   SettingsSkeleton,
   ExplorerSkeleton,
-  TranslationDashboardSkeleton,
   ActivityFeedSkeleton,
   TaskBoardSkeleton,
 } from "./components/skeletons";
@@ -673,6 +640,9 @@ export type {
   StreamTagKind,
   CreateStreamTagRequest,
   CollectionInfo,
+  DocumentsPage,
+  DocumentsRequest,
+  ReviewLanguagesInfo,
   CollectionKind,
   CreateCollectionRequest,
   AuditEntry,
@@ -734,6 +704,7 @@ export type {
   RoleTemplate,
   ProjectMembership,
   NotificationPreference,
+  NotificationPreferenceChange,
   DigestSettingsDTO,
   BillingPlan,
   BillingStatus,

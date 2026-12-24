@@ -25,6 +25,7 @@ const (
 	codeOwnerOnly    = "owner_only"
 	codeLastOwner    = "last_owner"
 	ownerOnlyMessage = "only an owner can make someone an owner or change an owner's membership"
+	ownerRoleMessage = "only an owner can change what the owner's role holds"
 
 	memberHoldsMoreMessage = "this member holds more in the workspace than you do, so you cannot change or remove them"
 )
@@ -80,7 +81,7 @@ func (s *Server) requireRoleToChange(c *echo.Context, may []platauth.Role, role 
 	if slices.Contains(may, role) {
 		return nil
 	}
-	return s.refuseRole(c, role, "the role "+string(role)+" holds more in the workspace than you do, so you cannot change it")
+	return s.refuseRole(c, role, "the role "+string(role)+" holds more in the workspace than you do, so you cannot change it", ownerRoleMessage)
 }
 
 // requireRoleToGive refuses to give a workspace role that is not among may. A
@@ -90,7 +91,7 @@ func (s *Server) requireRoleToGive(c *echo.Context, may []platauth.Role, role pl
 	if !platauth.ValidRoles[role] || slices.Contains(may, role) {
 		return nil
 	}
-	return s.refuseRole(c, role, "the role "+string(role)+" holds more in the workspace than you do, so you cannot give it")
+	return s.refuseRole(c, role, "the role "+string(role)+" holds more in the workspace than you do, so you cannot give it", ownerOnlyMessage)
 }
 
 // requireMemberToChange refuses a change to the member userID when their role
@@ -108,16 +109,16 @@ func (s *Server) requireMemberToChange(c *echo.Context, may []platauth.Role, wor
 	if slices.Contains(may, m.Role) {
 		return nil
 	}
-	return s.refuseRole(c, m.Role, memberHoldsMoreMessage)
+	return s.refuseRole(c, m.Role, memberHoldsMoreMessage, ownerOnlyMessage)
 }
 
-// refuseRole refuses to give or take role, with sentence for every reason but
-// ownership.
-func (s *Server) refuseRole(c *echo.Context, role platauth.Role, sentence string) error {
+// refuseRole refuses to give, take or change role, with sentence for every
+// reason but ownership, and ownerOnly for that.
+func (s *Server) refuseRole(c *echo.Context, role platauth.Role, sentence, ownerOnly string) error {
 	if caller, _ := c.Get("workspace_role").(platauth.Role); role != platauth.RoleOwner || caller == platauth.RoleOwner {
 		return s.refuseChange(c, sentence)
 	}
-	return s.refuseOwnerOnly(c, ownerOnlyMessage)
+	return s.refuseOwnerOnly(c, ownerOnly)
 }
 
 // refuseOwnerOnly refuses what only an owner can do, in a sentence that says

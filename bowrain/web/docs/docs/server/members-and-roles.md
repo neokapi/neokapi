@@ -46,11 +46,11 @@ Pick **All projects**, open **People** in **Settings** and choose **Invite**.
 Enter the email address and pick the role to grant: Admin, Member, or Viewer. An
 invitation cannot make somebody an owner.
 
-An invitation is delivered by email and also includes a shareable join link. The
-recipient creates an account if they do not already have one, then joins the
-workspace with the role you chose. Each invitation has an expiry date, and a
-pending invitation can be revoked from the same page at any time before it is
-used.
+Bowrain emails the invitation, and you can also copy its link from the list. On
+a server that sends no emails, the link is the only way. The recipient creates
+an account if they do not already have one, then joins the workspace with the
+role you chose. Each invitation has an expiry date, and a pending invitation can
+be revoked from the same page at any time before it is used.
 
 ## Changing a role, or removing someone {#changing-a-role}
 
@@ -218,7 +218,8 @@ Select **Edit governance** under **People** in **Settings**:
   one a connector brought in, can be approved by anyone with review
   permission. In context review, a term or rule an agent or a tool wrote
   follows the same rule. A term or rule you wrote yourself needs another
-  person.
+  person, and a term from a repository counts as written by whoever pushed it.
+  See [who can keep a term](/server/terminology#who-can-keep-a-term).
 - **Teams**: group members so they can be granted project roles in bulk.
 - **Deny rules**: negative permissions that always override grants. A rule binds
   the people it names, and not the people they add to the workspace. A rule

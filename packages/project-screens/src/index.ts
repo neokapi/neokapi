@@ -40,6 +40,15 @@ export { RecordedBy, RecordedMark, memberName, toolName, unnamedMember } from ".
 
 export { OverviewView, decideRowKey, type OverviewViewProps } from "./OverviewView";
 export { FilesList, type FilesListProps } from "./FilesList";
+export {
+  DocumentsView,
+  type DocumentItem,
+  type DocumentLinkProps,
+  type DocumentStanding,
+  type DocumentTarget,
+  type DocumentsFilter,
+  type DocumentsViewProps,
+} from "./DocumentsView";
 export { DocumentChecks, type DocumentChecksProps, type FixAll } from "./DocumentChecks";
 export {
   canSuggest,

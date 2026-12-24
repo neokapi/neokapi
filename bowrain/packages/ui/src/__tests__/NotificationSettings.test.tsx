@@ -24,9 +24,12 @@ describe("NotificationSettings", () => {
     expect(screen.getByLabelText("Until")).toBeInTheDocument();
   });
 
-  it("hides time inputs when quiet hours are off", () => {
-    const noQuiet: DigestSettings = { ...defaults, quiet_start: "", quiet_end: "" };
-    render(<NotificationSettings settings={noQuiet} onChange={() => {}} />);
+  it.each([
+    ["are empty", { quiet_start: "", quiet_end: "" }],
+    ["are left out", { quiet_start: undefined, quiet_end: undefined }],
+  ])("shows quiet hours as off when the times %s", (_name, none) => {
+    render(<NotificationSettings settings={{ ...defaults, ...none }} onChange={() => {}} />);
+    expect(screen.getByRole("switch")).not.toBeChecked();
     expect(screen.queryByLabelText("From")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Until")).not.toBeInTheDocument();
   });

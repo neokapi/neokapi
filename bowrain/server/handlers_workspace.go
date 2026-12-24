@@ -89,7 +89,7 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 	ctx := c.Request().Context()
 	if s.Services != nil && s.Services.Auth != nil && userID != "" {
 		if err := s.Services.Auth.CreateWorkspaceWithOwner(ctx, w, userID); err != nil {
-			return serverErr(c, err)
+			return refusedOr(c, http.StatusBadRequest, err)
 		}
 		w.Role = platauth.RoleOwner
 	} else {
@@ -706,6 +706,9 @@ var projectCreators = []platauth.Role{platauth.RoleOwner, platauth.RoleAdmin, pl
 func (s *Server) createProjectAs(ctx context.Context, userID string, p *store.Project) error {
 	if s.AuthStore != nil {
 		m, err := s.AuthStore.GetMembership(ctx, p.WorkspaceID, userID)
+		if err != nil && !noSuch(err) {
+			return fmt.Errorf("read the membership: %w", err)
+		}
 		if err != nil || m == nil {
 			return principal.ErrNoMember
 		}

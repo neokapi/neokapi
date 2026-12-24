@@ -27,6 +27,12 @@ func (s *Server) mailOrigin(c *echo.Context) mailOrigin {
 	return s.ownOrigin()
 }
 
+// sendsEmail reports whether this server sends emails at all: it has a sender,
+// and it knows the address their links start with.
+func (s *Server) sendsEmail(c *echo.Context) bool {
+	return s.Mailer != nil && s.mailOrigin(c).link("/") != ""
+}
+
 // link is the full address of a page of the app, or "" when this server does
 // not know its own.
 func (o mailOrigin) link(page string) string { return applink.Absolute(o.address, page) }

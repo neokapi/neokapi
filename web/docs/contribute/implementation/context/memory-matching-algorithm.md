@@ -208,13 +208,28 @@ store has its own versioned column. Its recycle pass and run estimate
 read every pending block of a run in one query per exact key column, plus one
 query for the cosmetic key.
 
-`memory.FirstReusable` takes the best match whose target contains the source's
-text placeholders (`memory.SameTextPlaceholders`). `memory/leverage.Provider`
-uses both for every request, block or text, and reports the edit kind on the
-match: `None` for an exact tier, `Cosmetic` otherwise. The `recycle` tool fills
-based on the kind alone, on its block, flattened-text and segment paths. It
-fills nothing that its provider did not classify. Extract's pre-fill, the
-`kapi up` plan and the review history (`review.ApprovedFor`) use the same check. A block with no exact or cosmetic match goes
+`memory.ReuseFor` takes the best match whose target contains the source's text
+placeholders (`memory.SameTextPlaceholders`) and can take the source's inline
+codes. `edit.WithCodesOf` writes them: it pairs the codes of the source, of the
+entry's source and of its target by id and type, and puts the source's own code
+in each place of the target. When the source and the entry's source hold the
+same, an address the target changed is kept if the code's own data writes it
+once, as a Markdown link does. It must hold no character that some format
+escapes or ends an address with (a quote, a bracket, a space, an ampersand), and
+an edit must be allowed to write it (`change.RunsCodeURL`). An Office link names its address by a number of
+its own file, so it always takes the source's code. Of several exact matches,
+one approved with the codes of the source comes first. One that takes over other
+codes scores 0.99 at most.
+
+`memory/leverage.Provider` answers a block with `ReuseFor`, and reports a match
+whose codes do not pair up as `Unfit`, which is recorded and never filled. A
+text request carries no codes, and `memory.FirstReusable` answers it by its
+text placeholders. The provider reports the edit kind on the match: `None` for
+an exact tier, `Cosmetic` otherwise. The `recycle` tool fills based on the kind
+alone, on its block, flattened-text and segment paths. It fills nothing that its
+provider did not classify. Extract's pre-fill, the `kapi up` plan and the review
+history (`review.ApprovedFor`) use `ReuseFor` too. The matches the server's
+editor lists get their codes from `WithCodesOf`. A block with no exact or cosmetic match goes
 to the drafter, which requests its prior version.
 
 ## Entity Adaptation {#entity-adaptation}

@@ -677,8 +677,8 @@ const (
 
 // applyMemoryPrefill fills the block's target for the locale from the content
 // memory, on the rule every automatic fill follows: an exact match, or a
-// cosmetic edit of an approved source, whose target writes the source's text
-// placeholders (memory.ReuseOptions, memory.FirstReusable). A similar answer
+// cosmetic edit of an approved source, written with the inline codes of the
+// text it goes into (memory.ReuseOptions, memory.ReuseFor). A similar answer
 // for different words is never pre-filled. The source segment spans are the
 // unit of lookup, one lookup per span, and the pre-filled target is written as
 // a run sequence plus a target segmentation overlay index-aligned to the
@@ -707,17 +707,15 @@ func applyMemoryPrefill(ctx context.Context, tm memory.ContentMemory, block *mod
 		// arbitrary pick into published content. Left empty, they surface
 		// as untranslated for a human (or higher-context tool) to decide.
 		if matches, err := tm.LookupSegment(ctx, block, i, source, target, opts); err == nil {
-			if m, ok := memory.FirstReusable(matches, model.RunsText(block.SourceSegmentRuns(i)), target); ok && !m.Ambiguous {
-				if text := m.Entry.VariantText(target); text != "" {
-					targetRuns = append(targetRuns, model.Run{Text: &model.TextRun{Text: text}})
-					matched++
-					if !m.MatchType.IsExact() || m.Score < 1.0 {
-						allExact = false
-					}
+			if m, ok := memory.ReuseFor(matches, block.SourceSegmentRuns(i), source, target); ok && !m.Ambiguous {
+				targetRuns = append(targetRuns, m.Target...)
+				matched++
+				if !m.MatchType.IsExact() || m.Score < 1.0 {
+					allExact = false
 				}
 			}
 		}
-		// Span covers this segment's (0 or 1) target runs, preserving id and
+		// Span covers this segment's target runs, preserving id and
 		// index alignment with the source span even when unmatched (empty).
 		targetSpans = append(targetSpans, model.Span{ID: spanID, Range: model.SpanAnchor(model.RunPos{Run: start}, model.RunPos{Run: len(targetRuns)})})
 	}
@@ -1301,7 +1299,7 @@ func (a *App) extractOneKpz(ctx context.Context, task kpzInterchangeTask) error 
 		}
 		if task.tm != nil {
 			matches, merr := task.tm.Lookup(ctx, b, task.ctx.SourceLocale, task.targetLocale, memory.ReuseOptions(""))
-			if m, ok := memory.FirstReusable(matches, model.RunsText(b.SourceRuns()), task.targetLocale); merr == nil && ok && !m.Ambiguous {
+			if m, ok := memory.ReuseFor(matches, b.SourceRuns(), task.ctx.SourceLocale, task.targetLocale); merr == nil && ok && !m.Ambiguous {
 				// A match that holds anything the policy withholds, from any
 				// file, is left out whole: its translation and its entry would
 				// carry the value.
@@ -1312,21 +1310,23 @@ func (a *App) extractOneKpz(ctx context.Context, task kpzInterchangeTask) error 
 				if held {
 					continue
 				}
-				if text := m.Entry.VariantText(task.targetLocale); text != "" {
-					// A content memory-leveraged prefill is a draft; carry that status so the
-					// workspace → merge round-trip preserves it (the matching read
-					// is applyTargetOverlay).
-					// The source stamp names the source the prefill answers,
-					// which a merge compares with the source it reads.
-					payload, _ := json.Marshal(map[string]string{
-						"text":   text,
-						"status": string(model.TargetStatusDraft),
-						"source": blockstore.BlockSourceStamp(b),
-					})
-					overlays = append(overlays, kpz.OverlayDoc{
-						Kind: blockstore.TargetOverlayKind(task.targetLocale), BlockHash: b.ID, Payload: payload, Source: srcArchive,
-					})
+				// A content memory-leveraged prefill is a draft; carry that status so the
+				// workspace → merge round-trip preserves it (the matching read
+				// is applyTargetOverlay).
+				// The source stamp names the source the prefill answers,
+				// which a merge compares with the source it reads.
+				payload, perr := json.Marshal(blockstore.TargetOverlay{
+					Runs:   m.Target,
+					Text:   model.RunsText(m.Target),
+					Status: string(model.TargetStatusDraft),
+					Source: blockstore.BlockSourceStamp(b),
+				})
+				if perr != nil {
+					return fmt.Errorf("extract: record the prefill of %s: %w", b.ID, perr)
 				}
+				overlays = append(overlays, kpz.OverlayDoc{
+					Kind: blockstore.TargetOverlayKind(task.targetLocale), BlockHash: b.ID, Payload: payload, Source: srcArchive,
+				})
 				contextEntries[m.Entry.ID] = m.Entry
 			}
 		}

@@ -47,8 +47,8 @@ func (f *fakeMembership) InView(_ context.Context, ws, uid, _ string) (InView, e
 	return InView{All: f.members[ws+"/"+uid] && viewer}, nil
 }
 
-func (f *fakeMembership) IsMember(_ context.Context, ws, uid, _ string) bool {
-	return f.members[ws+"/"+uid]
+func (f *fakeMembership) IsMember(_ context.Context, ws, uid, _ string) (bool, error) {
+	return f.members[ws+"/"+uid], nil
 }
 
 func (f *fakeMembership) MemberWorkspaces(_ context.Context, uid, _ string) ([]string, error) {

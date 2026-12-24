@@ -284,6 +284,10 @@ func TestRevisionsMonotonic(t *testing.T) {
 	assert.Equal(t, int64(3), byConcept["c1"].Rev)
 	assert.Equal(t, "carol", byConcept["c1"].Actor)
 	assert.Equal(t, int64(1), byConcept["c2"].Rev)
+
+	listed, err := store.RevisionsOf(ctx, testWS, []string{"c1", "c9", "none"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]*ConceptRevision{"c1": revs}, listed, "a concept's revisions as ListRevisions has them")
 }
 
 // TestMarketsLocalesRoundtrip covers market CRUD and the JSONB locales array.

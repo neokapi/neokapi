@@ -127,8 +127,11 @@ requires a fresh proposal.
 A proposed concept, term or relation that the store meanwhile holds with other
 content is a conflict too, so a second proposal never replaces what a first one
 put in place. A proposal that changes a stored relation names the content it
-replaces, and is a conflict once the workspace holds anything else. Everyone who wrote an operation of a proposal is its author for
-the review.
+replaces, and is a conflict once the workspace holds anything else. Everyone
+who wrote an operation of a proposal is its author for the review. Once the
+proposal is applied, a concept's author is whoever wrote the operation that
+gave it its words
+([Context operations](context-operations.md#who-wrote-an-item)).
 
 The application records the review. A status alone gives no evidence of
 who approved it. An import can supply the status directly.

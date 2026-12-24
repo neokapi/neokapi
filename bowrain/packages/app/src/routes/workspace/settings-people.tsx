@@ -23,14 +23,14 @@ function useWorkspaceRoute() {
 /** The people of the workspace, and what they may do. */
 export function WorkspacePeopleRoute() {
   const navigate = useNavigate();
-  const { activeWorkspace } = useWorkspaceRoute();
+  const { activeWorkspace, sendsEmail } = useWorkspaceRoute();
   const params = { workspace: activeWorkspace.slug };
   const manages = activeWorkspace.role === "owner" || activeWorkspace.role === "admin";
 
   return (
     <SettingsPage page={t("People")}>
       <WorkspaceMembers workspace={activeWorkspace} />
-      <InviteManager workspace={activeWorkspace} />
+      <InviteManager workspace={activeWorkspace} sendsEmail={sendsEmail} />
       <Card className="gap-0 divide-y divide-border/50 px-4 py-1">
         {manages && (
           <SettingsLink

@@ -85,6 +85,9 @@ import type {
   StreamTagKind,
   CreateStreamTagRequest,
   CollectionInfo,
+  DocumentsPage,
+  DocumentsRequest,
+  ReviewLanguagesInfo,
   CreateCollectionRequest,
   ConnectorInfo,
   PullRequestCommentMode,
@@ -121,6 +124,7 @@ import type {
   TaskPage,
   CreateTaskRequest,
   NotificationPreference,
+  NotificationPreferenceChange,
   BillingOverview,
   BillingPlan,
   BillingPlansResponse,
@@ -2033,6 +2037,33 @@ export class RestApiAdapter implements ApiAdapter {
     );
   }
 
+  async readDocuments(
+    workspaceSlug: string,
+    projectId: string,
+    request: DocumentsRequest,
+    stream?: string,
+  ): Promise<DocumentsPage> {
+    return this.fetchJSON(
+      `/api/v1/${workspaceSlug}/projects/${encodeURIComponent(projectId)}/streams/${this.ref(stream)}/documents/read`,
+      { method: "POST", body: JSON.stringify(request) },
+    );
+  }
+
+  async getReviewLanguages(workspaceSlug: string, projectId: string): Promise<ReviewLanguagesInfo> {
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/review/languages`);
+  }
+
+  async setReviewLanguages(
+    workspaceSlug: string,
+    projectId: string,
+    followed: string[],
+  ): Promise<ReviewLanguagesInfo> {
+    return this.fetchJSON(`${this.projectEp(workspaceSlug, projectId)}/review/languages`, {
+      method: "PUT",
+      body: JSON.stringify({ followed }),
+    });
+  }
+
   async decideRule(
     workspaceSlug: string,
     projectId: string,
@@ -3304,9 +3335,9 @@ export class RestApiAdapter implements ApiAdapter {
 
   async updateNotificationPreferences(
     workspaceSlug: string,
-    preferences: NotificationPreference[],
-  ): Promise<void> {
-    await this.fetchJSON(`/api/v1/${workspaceSlug}/notification-preferences`, {
+    preferences: NotificationPreferenceChange[],
+  ): Promise<{ preferences: NotificationPreference[] }> {
+    return this.fetchJSON(`/api/v1/${workspaceSlug}/notification-preferences`, {
       method: "PUT",
       body: JSON.stringify({ preferences }),
     });

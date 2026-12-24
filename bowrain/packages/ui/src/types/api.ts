@@ -7,6 +7,8 @@ import type {
   PassageAddress,
   ReviewContext as ReviewModel,
   Run,
+  PassageCounts,
+  PassageStanding,
 } from "@neokapi/contract-types";
 import type { QueueKind } from "@neokapi/project-screens";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
@@ -53,7 +55,7 @@ export interface OnboardingStatus {
 /** Response from GET /api/v1/auth/check-slug. */
 export interface SlugCheckResponse {
   available: boolean;
-  /** "invalid" | "reserved" | "taken" when not available. */
+  /** "invalid" | "not_allowed" | "reserved" | "taken" when not available. */
   reason?: string;
 }
 
@@ -370,6 +372,49 @@ export interface CollectionInfo {
   updated_at: string;
 }
 
+/** Which documents of a project are asked for. */
+export interface DocumentsRequest {
+  /** A collection's id, "" for the documents in none, and absent for all of them. */
+  collection?: string;
+  /** Words of the path. */
+  text?: string;
+  /** The language counted first, and where a text of the document has to stand in it. */
+  locale?: string;
+  standing?: PassageStanding;
+  limit?: number;
+  offset?: number;
+}
+
+/** A page of a project's documents, by path. */
+export interface DocumentsPage {
+  documents: {
+    name: string;
+    path?: string;
+    format?: string;
+    collection_id?: string;
+    texts: number;
+    words: number;
+    /** By each of `columns`. Absent for a document that is not translated. */
+    languages?: Record<string, { untranslated: number; waiting: number; rejected: number }>;
+  }[];
+  total: number;
+  /** The folder all of them are in, with its slash. */
+  base?: string;
+  /** The project's languages in the order they are shown, with what waits in each. */
+  languages: { locale: string; waiting: number }[];
+  columns: string[];
+  /** How the texts of the documents stand in the language asked for. */
+  counts?: PassageCounts;
+}
+
+/** The languages a person reviews in a project, and may review. */
+export interface ReviewLanguagesInfo {
+  followed: string[];
+  /** The person has chosen them. */
+  saved: boolean;
+  allowed: string[];
+}
+
 /** A place a collection's strings can be seen in situ: the editor's `PreviewHost`. */
 export type CollectionPreview = PreviewHost;
 
@@ -642,9 +687,10 @@ export interface ConfigResponse {
   /**
    * Deployment-level capabilities the app gates UI on. `context_scan` is true
    * only when the server runs the brand-scan job system (PostgreSQL store +
-   * queue); without it the hosted-scan entry points are hidden.
+   * queue); without it the hosted-scan entry points are hidden. `email` is false
+   * when the server sends no emails, and an older server does not say.
    */
-  features?: { context_scan?: boolean };
+  features?: { context_scan?: boolean; email?: boolean };
   /**
    * AI providers a workspace admin can configure with credentials, sourced from
    * the framework provider registry (GET /api/v1/info) so the settings UI never
@@ -2140,7 +2186,7 @@ export interface CreateTaskRequest {
   due_at?: string;
 }
 
-/** Notification preference per category */
+/** Where a person hears of one kind of notification in a workspace. */
 export interface NotificationPreference {
   category: string;
   channels: {
@@ -2149,13 +2195,22 @@ export interface NotificationPreference {
     push: boolean;
     desktop: boolean;
   };
+  /** Whether this server sends emails of the category. Unset by an older server. */
+  sends_email?: boolean;
+}
+
+/** A change to a preference. The channels it does not name stay as they are. */
+export interface NotificationPreferenceChange {
+  category: string;
+  channels: Partial<NotificationPreference["channels"]>;
 }
 
 /** Digest email settings for a user in a workspace. */
 export interface DigestSettingsDTO {
   frequency: "daily" | "weekly" | "off";
-  quiet_start: string;
-  quiet_end: string;
+  /** HH:MM. The server leaves both out when there are no quiet hours. */
+  quiet_start?: string;
+  quiet_end?: string;
   timezone: string;
 }
 

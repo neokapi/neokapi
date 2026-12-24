@@ -256,6 +256,7 @@ func TestGRPCFlowExecutionReportsToolFailure(t *testing.T) {
 			assert.Equal(t, codes.Internal, status.Code(recvErr))
 			assert.Contains(t, status.Convert(recvErr).Message(), tc.want,
 				"the failing tool is named so the operator knows where to look")
+			assert.NotContains(t, status.Convert(recvErr).Message(), "refused the batch", "the cause is for the log")
 
 			if last != nil {
 				assert.False(t, last.Done, "a failed flow must never report Done")
@@ -317,4 +318,22 @@ func TestGRPCFlowExecutionInvalidConfig(t *testing.T) {
 	_, err = stream.Recv()
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "at least one tool")
+}
+
+// A tool the server does not have is the caller's to correct, so the answer
+// names it and says so.
+func TestGRPCFlowExecutionNamesAnUnknownTool(t *testing.T) {
+	client := setupGRPC(t)
+	ctx := t.Context()
+	proj, err := client.CreateProject(ctx, &pb.CreateProjectRequest{Name: "Unknown Tool", SourceLocale: "en", TargetLocales: []string{"fr"}})
+	require.NoError(t, err)
+
+	stream, err := client.ExecuteFlow(ctx, &pb.ExecuteFlowRequest{ProjectId: proj.Id, FlowConfig: "tools:\n  - no-such-tool"})
+	require.NoError(t, err)
+	setup, err := stream.Recv()
+	require.NoError(t, err)
+	assert.Equal(t, "setup", setup.Stage)
+	_, err = stream.Recv()
+	assert.Equal(t, codes.InvalidArgument, status.Code(err), "%v", err)
+	assert.Contains(t, status.Convert(err).Message(), "no-such-tool")
 }

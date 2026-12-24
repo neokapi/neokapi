@@ -12,6 +12,21 @@ import { projectsQueryOptions } from "../../queries";
 import type { WorkspaceRouteContext } from "..";
 import { inProject, useProjectScope } from "../project-scope";
 
+/** Stands in for the projects of a workspace that has none. */
+export function NoProjects({ workspace }: { workspace: string }) {
+  const navigate = useNavigate();
+  return (
+    <EmptyState
+      title={t("No projects yet")}
+      action={
+        <Button onClick={() => void navigate({ to: "/$workspace", params: { workspace } })}>
+          {t("Create a project")}
+        </Button>
+      }
+    />
+  );
+}
+
 /** The workspace's projects, each picking itself and staying on the page. */
 export function ProjectChoices() {
   const navigate = useNavigate();
@@ -19,22 +34,7 @@ export function ProjectChoices() {
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const { data: projects } = useSuspenseQuery(projectsQueryOptions(api, activeWorkspace.slug));
 
-  if (projects.length === 0) {
-    return (
-      <EmptyState
-        title={t("No projects yet")}
-        action={
-          <Button
-            onClick={() =>
-              void navigate({ to: "/$workspace", params: { workspace: activeWorkspace.slug } })
-            }
-          >
-            {t("Create a project")}
-          </Button>
-        }
-      />
-    );
-  }
+  if (projects.length === 0) return <NoProjects workspace={activeWorkspace.slug} />;
   return (
     <ul className="flex flex-col gap-2">
       {projects.map((p) => (

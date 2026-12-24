@@ -21,13 +21,11 @@ import { t } from "@neokapi/i18n-react/runtime";
 import type { ApiAdapter, User, Workspace } from "@neokapi/ui";
 import {
   DashboardSkeleton,
-  ProjectDetailSkeleton,
   EditorSkeleton,
   TablePageSkeleton,
   VoiceProfilesSkeleton,
   SettingsSkeleton,
   ExplorerSkeleton,
-  TranslationDashboardSkeleton,
   ActivityFeedSkeleton,
   TaskBoardSkeleton,
   ErrorNotice,
@@ -43,6 +41,7 @@ import {
   type IntendedPlan,
 } from "./intended-plan";
 import { stashAcquisitionSource } from "./acquisition";
+import { documentsSearch } from "./workspace/documents-address";
 import { changeAddress, reviewSearch } from "./workspace/review-address";
 import { passagePage, passageRouteOptions, passageSearch, signIn } from "../passage-link";
 import type { PlatformAdapter } from "../platform";
@@ -53,7 +52,6 @@ import { WorkspaceLayout } from "./workspace-layout";
 import { inProject, projectSearch, type ProjectSearch } from "./project-scope";
 import { byProject, chooseProject } from "./workspace/choose-project";
 import { ProjectDashboardRoute } from "./workspace/dashboard";
-import { ProjectDetailRoute } from "./workspace/project-detail";
 import { ProjectSettingsRoute } from "./workspace/project-settings";
 import { JoinRoute } from "./auth/join";
 import { ClaimRoute } from "./auth/claim";
@@ -68,8 +66,6 @@ import {
   workspacesQueryOptions,
   projectsQueryOptions,
   projectQueryOptions,
-  projectDetailQueryOptions,
-  translationDashboardQueryOptions,
 } from "../queries";
 
 // ---------------------------------------------------------------------------
@@ -103,6 +99,8 @@ export interface WorkspaceRouteContext {
    * would fail with "context scan system not configured".
    */
   contextScanAvailable: boolean;
+  /** Whether the server sends emails. An older server that does not say does. */
+  sendsEmail: boolean;
   user: User;
   workspaces: Workspace[];
   activeWorkspace: Workspace;
@@ -450,6 +448,7 @@ const workspaceRoute = createRoute({
     return {
       serverMode,
       contextScanAvailable: config.features?.context_scan === true,
+      sendsEmail: config.features?.email !== false,
       user,
       workspaces,
       activeWorkspace,
@@ -497,23 +496,6 @@ const loadProject = async ({
   const ws = activeWorkspace.slug;
   if (project) await queryClient.ensureQueryData(projectQueryOptions(api, ws, project, stream));
   else await queryClient.ensureQueryData(projectsQueryOptions(api, ws));
-};
-
-/** loadProject, with the project's language figures. */
-const loadLanguages = async (opts: { context: AppContext; deps: PickedProject }) => {
-  const { context, deps } = opts;
-  await Promise.all([
-    loadProject(opts),
-    deps.project &&
-      context.queryClient.ensureQueryData(
-        translationDashboardQueryOptions(
-          context.api,
-          context.activeWorkspace.slug,
-          deps.project,
-          deps.stream,
-        ),
-      ),
-  ]);
 };
 
 // ── Home ─────────────────────────────────────────────────────────────────────
@@ -632,75 +614,40 @@ const reviewRoute = createRoute({
 
 // ── Content ──────────────────────────────────────────────────────────────────
 
-/**
- * The item whose preview is open, by name. Held in the URL so the reading
- * deep-links and Back closes it rather than leaving the list behind.
- */
-const previewSearch = (search: Record<string, unknown>): string | undefined =>
-  typeof search.preview === "string" && search.preview !== "" ? search.preview : undefined;
-
-// The project's collections, the files inside them, its streams, and the
-// project-level actions (members, archive, settings).
+// The documents of the picked project, and the projects while none is picked.
 const documentsRoute = createRoute({
   getParentRoute: () => placesRoute,
   path: "content",
-  // `collection` names the one being read, spelled as the languages page spells
-  // it, so a reader can link to it, reload on it, and go Back out of it.
-  validateSearch: (search: Record<string, unknown>): { preview?: string; collection?: string } => ({
-    preview: previewSearch(search),
-    collection: typeof search.collection === "string" ? search.collection : undefined,
-  }),
+  validateSearch: documentsSearch,
   loaderDeps: projectDeps,
-  loader: async (opts) => {
-    const { context, deps } = opts as unknown as { context: AppContext; deps: PickedProject };
-    if (!deps.project) return loadProject({ context, deps });
-    await context.queryClient.ensureQueryData(
-      projectDetailQueryOptions(
-        context.api,
-        context.activeWorkspace.slug,
-        deps.project,
-        deps.stream,
-      ),
-    );
-  },
-  pendingComponent: ProjectDetailSkeleton,
+  loader: loadProject,
+  pendingComponent: TablePageSkeleton,
   component: byProject(
-    ProjectDetailRoute,
-    chooseProject(() => t("Documents")),
+    lazyRouteComponent(() => import("./workspace/documents"), "DocumentsRoute"),
+    lazyRouteComponent(() => import("./workspace/documents-projects"), "DocumentsOfProjects"),
   ),
 });
 
-// The languages page keeps the collection the reader is inside in its search,
-// so the page and the item list it drills into are one route and a drill-down
-// is linkable.
-const languagesSearch = (
-  search: Record<string, unknown>,
-): {
-  collection?: string;
-  ungrouped?: boolean;
-  items?: "all";
-  axis?: string;
-  preview?: string;
-} => ({
-  collection: typeof search.collection === "string" ? search.collection : undefined,
-  ungrouped: search.ungrouped === true || search.ungrouped === "true" ? true : undefined,
-  items: search.items === "all" ? "all" : undefined,
-  axis: typeof search.axis === "string" ? search.axis : undefined,
-  preview: previewSearch(search),
-});
-
+// Whether each language can ship. What there is in one language is a filter of
+// the documents, so an address that names one opens them.
 const languagesRoute = createRoute({
   getParentRoute: () => placesRoute,
   path: "content/languages",
-  validateSearch: languagesSearch,
+  beforeLoad: ({ location, params }) => {
+    const search = location.search as Record<string, unknown>;
+    if (!documentsSearch(search).locale) return;
+    throw redirect({
+      to: "/$workspace/content",
+      params: { workspace: params.workspace },
+      search,
+      replace: true,
+    });
+  },
   loaderDeps: projectDeps,
-  loader: loadLanguages,
-  pendingComponent: TranslationDashboardSkeleton,
+  loader: loadProject,
+  pendingComponent: TablePageSkeleton,
   component: byProject(
-    lazyRouteComponent(
-      () => import("./workspace/translation-dashboard"),
-      "TranslationDashboardRoute",
-    ),
+    lazyRouteComponent(() => import("./workspace/languages"), "LanguagesRoute"),
     chooseProject(() => t("Languages")),
   ),
 });

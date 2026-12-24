@@ -2036,6 +2036,8 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/projects/:id/streams/:stream/changes/history", s.HandleChangeHistory)
 	// A place in its document, with what is recorded about it (core/passage).
 	g.POST("/projects/:id/streams/:stream/passages/read", s.HandleReadPassage)
+	// The documents of a stream, a page at a time.
+	g.POST("/projects/:id/streams/:stream/documents/read", s.HandleReadDocuments)
 
 	// Tags, Bowrain AD-011: /:ws/:id/tags (peer to streams)
 	g.GET("/:id/tags", s.HandleListProjectTags)

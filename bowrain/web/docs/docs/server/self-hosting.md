@@ -72,6 +72,11 @@ BOWRAIN_PLATFORM_API_KEY=...                   # provider API key
 Once up, the web UI is served through the proxy on port 80; new users self-register
 through your OIDC provider.
 
+Bowrain sends no emails until you name a mail server. Set `BOWRAIN_SMTP_HOST` and
+`BOWRAIN_SMTP_FROM`, with a username and password if your mail server asks for
+them. Until then an invitation is a link you copy from **People** in
+**Settings**. See [Email](/server/configuration#email).
+
 :::tip
 For a one-command local stack that also bundles Keycloak, an S3-compatible gateway and Mailpit,
 with no OIDC setup and an offline AI provider by default, see the

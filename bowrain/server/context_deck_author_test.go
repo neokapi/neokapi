@@ -338,10 +338,10 @@ func TestContextDeck_ImportWriteWithoutACauseIsTheStampedMembers(t *testing.T) {
 	assert.Equal(t, contextop.BasisPeer, buoy.Basis)
 }
 
-// An item no import provably created keeps an author no record names, and
-// no keep: neither an import pushed beside it nor one naming it as cause
-// from another member's segment credits anyone.
-func TestContextDeck_NoProvableImportLeavesTheAuthorUnnamed(t *testing.T) {
+// An item no import provably created is credited to the member the server
+// stamped on its write: neither an import pushed beside it nor one it names
+// as its cause from another member's segment changes the author.
+func TestContextDeck_AnImportNothingProvesIsThePushers(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
 	f := env.fixture(t)
 
@@ -358,10 +358,11 @@ func TestContextDeck_NoProvableImportLeavesTheAuthorUnnamed(t *testing.T) {
 	require.NoError(t, err)
 	pushConcept(t, env, f, "stream", "strøm", desktopOps(t, d, f.KeyA)...)
 
-	card := conceptCard(t, deckAs(t, env, f, pManager), "stream")
-	assert.True(t, card.Author.unnamed(), "an import near in time credits nobody")
+	card := conceptCard(t, mineAs(t, env, f, pManager), "stream")
+	assert.Equal(t, string(optypes.ActorPerson), card.Author.Kind, "an import near in time does not lend its history")
+	assert.Equal(t, matrixManager, card.Author.Name)
 	assert.NotContains(t, card.Actions, deckActionKeep)
-	assert.Equal(t, keepRefusedUnknownAuthor, card.KeepRefused)
+	assert.Equal(t, keepRefusedOwnWork, card.KeepRefused)
 
 	// The manager's import, and a write naming it as cause that the admin
 	// pushed: the two pushers differ, so the import is not credited.
@@ -370,8 +371,9 @@ func TestContextDeck_NoProvableImportLeavesTheAuthorUnnamed(t *testing.T) {
 	require.Less(t, env.commitOps(t, pAdmin, f, f.A, "mxadmin", op), 300)
 
 	pier := conceptCard(t, deckAs(t, env, f, pManager), "pier")
-	assert.True(t, pier.Author.unnamed(), "a cause another member pushed credits nobody")
-	assert.Equal(t, keepRefusedUnknownAuthor, pier.KeepRefused)
+	assert.Equal(t, string(optypes.ActorPerson), pier.Author.Kind)
+	assert.Equal(t, matrixAdmin, pier.Author.Name, "a cause another member pushed is not the writer's, and the stamp is")
+	assert.Equal(t, contextop.BasisPeer, pier.Basis)
 }
 
 // Under the block policy, a tool's work is directed by the member who issued
@@ -407,8 +409,8 @@ func TestContextDeck_ToolWorkUnderSoDBlockIsKeptByItsIssuer(t *testing.T) {
 }
 
 // The scan's identity is a concept property a client can write, so it
-// proves nothing. Under block, a concept a member wrote naming the scan as
-// its proposer has no keep basis, and neither has a candidate the scan filed
+// proves nothing. A concept a member wrote naming the scan as its proposer is
+// that member's. Under block, a candidate the scan filed has no keep basis
 // until a record proves a server job's work its own (#4205).
 func TestContextDeck_ScanIdentityIsNotTheScans(t *testing.T) {
 	env := newMatrixEnv(t, backendPostgres)
@@ -439,13 +441,13 @@ func TestContextDeck_ScanIdentityIsNotTheScans(t *testing.T) {
 		nil, termcandidate.ScanIdentity, time.Now().UTC(), termcandidate.Scan{})
 	require.NoError(t, err)
 
-	deck := deckAs(t, env, f, pManager)
-	fake := conceptCard(t, deck, "wharf")
-	assert.Equal(t, string(optypes.ActorTool), fake.Author.Kind)
-	assert.Empty(t, fake.Basis, "a member's write is not the scan's work")
-	assert.Equal(t, keepRefusedUnknownAuthor, fake.KeepRefused)
+	fake := conceptCard(t, mineAs(t, env, f, pManager), "wharf")
+	assert.Equal(t, string(optypes.ActorPerson), fake.Author.Kind, "a member's write is not the scan's work")
+	assert.Equal(t, matrixManager, fake.Author.Name)
+	assert.Empty(t, fake.Basis)
+	assert.Equal(t, keepRefusedOwnWork, fake.KeepRefused)
 
-	filed := conceptCard(t, deck, "jetty")
+	filed := conceptCard(t, deckAs(t, env, f, pManager), "jetty")
 	assert.Empty(t, filed.Basis, "a row no system write in the log put is not the scan's work")
 	assert.Equal(t, keepRefusedUnknownAuthor, filed.KeepRefused)
 

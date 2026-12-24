@@ -27,6 +27,7 @@ import ReviewRequestEmail from "../src/review-request.js";
 import JobFailedEmail from "../src/job-failed.js";
 import JobFailuresEmail from "../src/job-failures.js";
 import TaskAssignedEmail from "../src/task-assigned.js";
+import ProjectClaimEmail from "../src/project-claim.js";
 import WelcomeEmail from "../src/welcome.js";
 
 /** Renders every template; returns file name (sans .html) → HTML. */
@@ -92,6 +93,7 @@ export async function renderTemplates(): Promise<Record<string, string>> {
       priority: "{{.Priority}}",
       actionURL: "{{.ActionURL}}",
       actionLabel: "{{.ActionLabel}}",
+      settingsURL: "{{.SettingsURL}}",
     }),
     { pretty: false },
   );
@@ -103,6 +105,7 @@ export async function renderTemplates(): Promise<Record<string, string>> {
       body: "{{.Body}}",
       category: "{{.Category}}",
       priority: "{{.Priority}}",
+      settingsURL: "{{.SettingsURL}}",
     }),
     { pretty: false },
   );
@@ -134,6 +137,7 @@ export async function renderTemplates(): Promise<Record<string, string>> {
       authorName: "{{.AuthorName}}",
       changeCount: "{{.ChangeCount}}",
       reviewURL: "{{.ReviewURL}}",
+      settingsURL: "{{.SettingsURL}}",
     }),
     { pretty: false },
   );
@@ -145,6 +149,7 @@ export async function renderTemplates(): Promise<Record<string, string>> {
       subject: "{{.Subject}}",
       reason: "{{.Reason}}",
       jobURL: "{{.JobURL}}",
+      settingsURL: "{{.SettingsURL}}",
     }),
     { pretty: false },
   );
@@ -156,6 +161,7 @@ export async function renderTemplates(): Promise<Record<string, string>> {
       count: "{{.Count}}",
       reason: "{{.Reason}}",
       jobURL: "{{.JobURL}}",
+      settingsURL: "{{.SettingsURL}}",
     }),
     { pretty: false },
   );
@@ -168,9 +174,14 @@ export async function renderTemplates(): Promise<Record<string, string>> {
       priority: "{{.Priority}}",
       assignerName: "{{.AssignerName}}",
       taskURL: "{{.TaskURL}}",
+      settingsURL: "{{.SettingsURL}}",
     }),
     { pretty: false },
   );
+
+  out["project-claim"] = await render(ProjectClaimEmail({ claimURL: "{{.ClaimURL}}" }), {
+    pretty: false,
+  });
 
   out["welcome"] = await render(
     WelcomeEmail({

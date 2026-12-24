@@ -21,6 +21,7 @@ type Story = StoryObj<typeof ReviewRequestEmail>;
 
 export const Default: Story = {
   args: {
+    settingsURL: "https://bowrain.example/acme/user-settings?show=emails",
     workspaceName: "Acme Translations",
     changeSetName: "kapi push — governed concepts",
     authorName: "Asgeir",
@@ -31,6 +32,7 @@ export const Default: Story = {
 
 export const SingleChange: Story = {
   args: {
+    settingsURL: "https://bowrain.example/acme/user-settings?show=emails",
     workspaceName: "Globex Corp",
     changeSetName: "Ban “utilize” in product surfaces",
     authorName: "Dana",

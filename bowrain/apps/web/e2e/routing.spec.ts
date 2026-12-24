@@ -77,7 +77,7 @@ test.describe("Routing", () => {
       await expect(page).toHaveURL(new RegExp(`/${wsSlug}/content\\?project=${projectId}$`), {
         timeout: 10000,
       });
-      await expect(page.getByTestId("file-drop-zone")).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('[data-slot="documents"]')).toBeVisible({ timeout: 10000 });
       await expect(page.getByTestId("project-picker")).toHaveText("Routing Test Project");
     }
   });
@@ -134,7 +134,7 @@ test.describe("Routing", () => {
     await page.getByTestId("pick-all-projects").click();
     await expect(page).toHaveURL(new RegExp(`/${wsSlug}/content$`), { timeout: 10000 });
     await page.getByTestId(`choose-project-${projectId}`).click();
-    await expect(page.getByTestId("file-drop-zone")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('[data-slot="documents"]')).toBeVisible({ timeout: 10000 });
   });
 
   test("the Flows tab lists the built-in flows", async ({ page }) => {
@@ -158,7 +158,7 @@ test.describe("Routing", () => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}/content?project=${projectId}`);
 
-    await expect(page.getByTestId("file-drop-zone")).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('[data-slot="documents"]')).toBeVisible({ timeout: 10000 });
   });
 
   test("deep link to editor loads correctly", async ({ page }) => {
@@ -203,11 +203,11 @@ test.describe("Routing", () => {
   test("URL persists on page refresh", async ({ page }) => {
     await injectAuthCookie(page, token);
     await page.goto(`/${wsSlug}/content/languages?project=${projectId}`);
-    await expect(page.getByTestId("translation-dashboard")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId("ship-readiness")).toBeVisible({ timeout: 10000 });
 
     await page.reload();
 
-    await expect(page.getByTestId("translation-dashboard")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId("ship-readiness")).toBeVisible({ timeout: 10000 });
     await expect(page).toHaveURL(new RegExp(`/content/languages\\?project=${projectId}$`));
   });
 

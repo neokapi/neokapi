@@ -68,8 +68,12 @@ func grpcClaims(ctx context.Context, jwtSecret string, authStore auth.AuthStore)
 	if err != nil {
 		return nil, err
 	}
-	if err := verifyExchangedToken(ctx, claims, authStore); err != nil {
+	err = verifyExchangedToken(ctx, claims, authStore)
+	if errors.Is(err, errExchangedToken) || errors.Is(err, errUnreadableScopes) {
 		return nil, status.Error(codes.Unauthenticated, "invalid token")
+	}
+	if err != nil {
+		return nil, status.Error(codes.Unavailable, "the API token could not be read; try again")
 	}
 	return claims, nil
 }

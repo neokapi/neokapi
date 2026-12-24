@@ -23,8 +23,8 @@ export function canOpenFeedLink(link: FeedLink): boolean {
 
 /**
  * Opens the screen a feed entry's link names: a push to the stream's
- * languages, a run to Runs, a review summary to Review, a change to its page in
- * Review, a coverage milestone to the languages. Answers
+ * documents, a run to Runs, a review summary to Review, a change to its page in
+ * Review, a coverage milestone to the documents in its language. Answers
  * undefined for an entry whose link the app cannot open.
  */
 export function useOpenFeedLink(ws: string, projectId: string, stream: string) {
@@ -37,7 +37,11 @@ export function useOpenFeedLink(ws: string, projectId: string, stream: string) {
       switch (entry.link.screen) {
         case "stream":
         case "language":
-          void navigate({ to: "/$workspace/content/languages", params, search });
+          void navigate({
+            to: "/$workspace/content",
+            params,
+            search: { ...search, ...(entry.link.locale && { locale: entry.link.locale }) },
+          });
           return;
         case "run":
           void navigate({ to: "/$workspace/runs", params, search });

@@ -336,6 +336,8 @@ export { Tabs, TabsList, TabsTrigger, TabsContent } from "./components/ui/tabs";
 export { Textarea } from "./components/ui/textarea";
 export { CountToggle } from "./components/ui/count-toggle";
 export type { CountToggleProps } from "./components/ui/count-toggle";
+export { FindField } from "./components/ui/find-field";
+export type { FindFieldProps } from "./components/ui/find-field";
 export { Toggle, toggleVariants } from "./components/ui/toggle";
 export { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
 export { ViewTab, ViewTabGroup } from "./components/ui/view-tab";

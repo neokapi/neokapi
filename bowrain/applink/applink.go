@@ -50,12 +50,26 @@ func ChangeSet(ws, id string) string {
 	return in(Workspace(ws), "/review?item="+url.QueryEscape("change:"+id))
 }
 
+// EmailSettings is where a person turns off the emails the workspace sends
+// them.
+func EmailSettings(ws string) string { return in(Workspace(ws), "/user-settings?show=emails") }
+
 // Voice is the page that shows the workspace's voice scores over time.
 func Voice(ws string) string { return in(Workspace(ws), "/context/voice/compliance") }
 
 // Project is a project's documents on a stream. With no project it is the
 // workspace's own page.
 func Project(ws, project, stream string) string { return place(ws, "/content", project, stream) }
+
+// ToTranslate is a project's documents with a text that is not translated into
+// a language yet. With no language it is all of its documents.
+func ToTranslate(ws, project, stream, locale string) string {
+	link := Project(ws, project, stream)
+	if ws == "" || project == "" || locale == "" {
+		return link
+	}
+	return link + "&locale=" + url.QueryEscape(locale) + "&show=untranslated"
+}
 
 // Languages is the state of a project's languages on a stream.
 func Languages(ws, project, stream string) string {

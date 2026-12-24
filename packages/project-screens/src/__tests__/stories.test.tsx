@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { render, screen } from "@testing-library/react";
 import { composeStories } from "@storybook/react-vite";
 import * as checksStories from "../stories/DocumentChecks.stories";
+import * as documentsStories from "../stories/Documents.stories";
 import * as overviewStories from "../stories/Overview.stories";
 import * as readerStories from "../stories/Reader.stories";
 import * as reviewStories from "../stories/Review.stories";
@@ -12,6 +13,7 @@ import * as rulesStories from "../stories/Rules.stories";
 // Every story renders without throwing, and each read-only preview draws no
 // control for an action its port does not implement.
 describe.each([
+  ["Documents", documentsStories],
   ["Overview", overviewStories],
   ["Reader", readerStories],
   ["Review", reviewStories],

@@ -1,5 +1,10 @@
-import { queryOptions, type QueryClient } from "@tanstack/react-query";
-import type { ApiAdapter, TranslationDashboardItemOpts } from "@neokapi/ui";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+  type QueryClient,
+} from "@tanstack/react-query";
+import type { ApiAdapter, DocumentsRequest } from "@neokapi/ui";
 
 export const configQueryOptions = (api: ApiAdapter) =>
   queryOptions({
@@ -44,19 +49,8 @@ export const voiceProfilesQueryOptions = (api: ApiAdapter, workspaceSlug: string
   });
 
 /**
- * The project as every surface but the source view reads it: name, locales,
- * properties, collections, streams and aggregates, with no embedded item array.
- *
- * The server builds that array with a block read per item, so on a project of
- * any size it dominated the load of every project route — including the ones
- * that only wanted the project's name. The item list itself belongs to the
- * overview's drill-down, which reads it paged and sorted from the dashboard
- * endpoint.
- *
- * The key is the plain project key because this is the shape the app reads
- * everywhere: the workspace layout resolves the sidebar's project from it, and
- * {@link projectDetailQueryOptions} takes a key of its own so the two never
- * overwrite each other.
+ * A project: its name, languages, properties, collections, streams and sums.
+ * The documents in it are read a page at a time (documentsQueryOptions).
  */
 export const projectQueryOptions = (
   api: ApiAdapter,
@@ -70,20 +64,38 @@ export const projectQueryOptions = (
     staleTime: 30_000,
   });
 
+/** How many documents one read of the list answers. */
+const DOCUMENTS_PAGE = 50;
+
 /**
- * The project with its items embedded — what the source view renders. Only that
- * surface asks for it; a mutation invalidating the `["project", ws, id]` prefix
- * refreshes this and the summary above together.
+ * The documents of a project a page at a time, with where the translations of
+ * each stand. The key is outside the project's, as a run changes one block
+ * after another and the list waits for the pause between them
+ * (planInvalidations).
  */
-export const projectDetailQueryOptions = (
+export const documentsQueryOptions = (
   api: ApiAdapter,
   workspaceSlug: string,
   projectId: string,
-  stream?: string,
+  stream: string,
+  request: Omit<DocumentsRequest, "limit" | "offset">,
 ) =>
-  queryOptions({
-    queryKey: ["project", workspaceSlug, projectId, stream ?? "main", "full"],
-    queryFn: () => api.getProject(workspaceSlug, projectId, stream, { view: "full" }),
+  infiniteQueryOptions({
+    queryKey: ["documents", workspaceSlug, projectId, stream, request],
+    queryFn: ({ pageParam }) =>
+      api.readDocuments(
+        workspaceSlug,
+        projectId,
+        { ...request, limit: DOCUMENTS_PAGE, offset: pageParam },
+        stream,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const read = pages.reduce((n, p) => n + p.documents.length, 0);
+      return last.documents.length > 0 && read < last.total ? read : undefined;
+    },
+    // The list stays on the page while a filter changes.
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
 
@@ -95,8 +107,8 @@ export const TEXTS_KEY = "texts";
 
 /**
  * Refetches every cached read of one project after a mutation: the project's
- * own entries (summary and full detail, every stream) and the workspace's
- * project list. The list carries each project's `item_count` and `word_count`,
+ * own entry on every stream, the list of its documents, and the workspace's
+ * project list. That one carries each project's `item_count` and `word_count`,
  * which the workspace home cards and its Files stat render, so an upload or a
  * removed file that refreshed only the project's entry left the cards on their
  * previous counts until the list's stale time ran out.
@@ -107,7 +119,19 @@ export function invalidateProjectQueries(
   projectId: string,
 ): void {
   void queryClient.invalidateQueries({ queryKey: ["project", workspaceSlug, projectId] });
+  void queryClient.invalidateQueries({ queryKey: ["documents", workspaceSlug, projectId] });
   void queryClient.invalidateQueries({ queryKey: ["projects", workspaceSlug] });
+}
+
+/** Refetches what follows from the languages a person reviews, once they chose others. */
+export function invalidateReviewLanguages(
+  queryClient: QueryClient,
+  workspaceSlug: string,
+  projectId: string,
+): void {
+  void queryClient.invalidateQueries({ queryKey: ["documents", workspaceSlug, projectId] });
+  void queryClient.invalidateQueries({ queryKey: ["review-queue", workspaceSlug] });
+  void queryClient.invalidateQueries({ queryKey: ["review-counts", workspaceSlug] });
 }
 
 export const activitiesQueryOptions = (api: ApiAdapter, workspaceSlug: string) =>
@@ -282,44 +306,20 @@ export const documentWaitingQueryOptions = (
     staleTime: 30_000,
   });
 
-/** Page size for the dashboard's per-file table (server-sorted, lazy-loaded). */
-export const DASHBOARD_ITEM_PAGE_SIZE = 100;
-
-/**
- * Default item paging for the dashboard query: first page, name ascending.
- * The route loader primes the cache with exactly these options so the
- * component's initial render is a cache hit.
- */
-export const defaultDashboardItemOpts: TranslationDashboardItemOpts = {
-  itemLimit: DASHBOARD_ITEM_PAGE_SIZE,
-  itemSort: "name",
-  itemDir: "asc",
-};
-
 /** How often the dashboard reads its counts again while checks are running. */
 const CHECKS_PENDING_REFETCH_MS = 10_000;
 
+/** Where each language of a project stands: how much is there, approved and ready to ship. */
 export const translationDashboardQueryOptions = (
   api: ApiAdapter,
   workspaceSlug: string,
   projectId: string,
   stream?: string,
-  itemOpts: TranslationDashboardItemOpts = defaultDashboardItemOpts,
 ) =>
   queryOptions({
-    queryKey: [
-      "translationDashboard",
-      workspaceSlug,
-      projectId,
-      stream ?? "main",
-      itemOpts.itemCollection ?? "",
-      itemOpts.itemUngrouped ?? false,
-      itemOpts.itemLimit ?? 0,
-      itemOpts.itemOffset ?? 0,
-      itemOpts.itemSort ?? "name",
-      itemOpts.itemDir ?? "asc",
-    ],
-    queryFn: () => api.getTranslationDashboard(workspaceSlug, projectId, stream, itemOpts),
+    queryKey: ["translationDashboard", workspaceSlug, projectId, stream ?? "main"],
+    // The answer also lists documents, which no reader of this shows.
+    queryFn: () => api.getTranslationDashboard(workspaceSlug, projectId, stream, { itemLimit: 1 }),
     staleTime: 30_000,
     // Freshness is SSE-driven: useWorkspaceEvents invalidates the
     // ["translationDashboard", ws, id] prefix (debounced) on block/item/

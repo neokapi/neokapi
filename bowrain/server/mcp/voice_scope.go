@@ -2,12 +2,15 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
+	"github.com/neokapi/neokapi/bowrain/voice"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
 
@@ -19,15 +22,18 @@ import (
 // that workspace's profiles.
 func (s *MCPServer) workspaceProfile(ctx context.Context, c call, workspaceID, profileID string) (context.Context, *coreprofile.VoiceProfile, error) {
 	if workspaceID == "" {
-		return ctx, nil, fmt.Errorf("voice profile %q: name its workspace (workspace_id)", profileID)
+		return ctx, nil, refusal.Newf("voice profile %q: name its workspace (workspace_id)", profileID)
 	}
 	ctx, err := s.authorizeWorkspace(ctx, c, workspaceID)
 	if err != nil {
 		return ctx, nil, err
 	}
 	profile, err := voicescope.InWorkspace(s.voiceStore, workspaceID).GetProfile(ctx, profileID)
+	if err != nil && !errors.Is(err, voice.ErrProfileNotFound) {
+		return ctx, nil, fmt.Errorf("read voice profile %q: %w", profileID, err)
+	}
 	if err != nil || profile == nil {
-		return ctx, nil, fmt.Errorf("voice profile %q not found", profileID)
+		return ctx, nil, refusal.Newf("voice profile %q not found", profileID)
 	}
 	return ctx, profile, nil
 }
