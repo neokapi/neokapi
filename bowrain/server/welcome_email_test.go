@@ -254,6 +254,18 @@ func (s *onboardingAuthStore) GetWorkspaceBySlug(_ context.Context, slug string)
 	return nil, errNoSuchRow
 }
 
+func (s *onboardingAuthStore) GetWorkspace(_ context.Context, id string) (*platauth.Workspace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, w := range s.workspaces {
+		if w.ID == id {
+			clone := *w
+			return &clone, nil
+		}
+	}
+	return nil, errNoSuchRow
+}
+
 func (s *onboardingAuthStore) IsSlugReserved(context.Context, string) (string, time.Time, bool, error) {
 	return "", time.Time{}, false, nil
 }

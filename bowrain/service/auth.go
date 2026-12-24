@@ -188,10 +188,10 @@ func (s *AuthService) IsSlugAvailable(ctx context.Context, slug string) (bool, s
 	if platauth.IsReservedWorkspaceSlug(slug) {
 		return false, "not_allowed", nil
 	}
-	if _, err := s.store.GetWorkspaceBySlug(ctx, slug); err == nil {
+	if inUse, err := s.slugInUse(ctx, slug); err != nil {
+		return false, "", err
+	} else if inUse {
 		return false, "taken", nil
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return false, "", fmt.Errorf("look the slug up: %w", err)
 	}
 	if _, _, reserved, err := s.store.IsSlugReserved(ctx, slug); err != nil {
 		return false, "", fmt.Errorf("check reserved: %w", err)
@@ -285,20 +285,30 @@ func (s *AuthService) checkNewSlug(ctx context.Context, slug string) error {
 		return err
 	}
 	if taken {
-		return refusal.Newf("%q is not available. Choose another name for the address of the workspace", slug)
+		return auth.AddressTaken(slug)
 	}
 	return nil
 }
 
-// isSlugTaken reports whether `slug` is in use as an active workspace slug,
-// held by an active rename reservation, or named by stored rows.
-func (s *AuthService) isSlugTaken(ctx context.Context, slug string) (bool, error) {
-	_, err := s.store.GetWorkspaceBySlug(ctx, slug)
-	if err == nil {
-		return true, nil
+// slugInUse reports whether slug is the address or the id of a workspace.
+func (s *AuthService) slugInUse(ctx context.Context, slug string) (bool, error) {
+	for _, read := range []func(context.Context, string) (*platauth.Workspace, error){
+		s.store.GetWorkspaceBySlug, s.store.GetWorkspace,
+	} {
+		if _, err := read(ctx, slug); err == nil {
+			return true, nil
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return false, fmt.Errorf("look the slug up: %w", err)
+		}
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return false, fmt.Errorf("look the slug up: %w", err)
+	return false, nil
+}
+
+// isSlugTaken reports whether `slug` is in use as an active workspace slug or
+// as an id, held by an active rename reservation, or named by stored rows.
+func (s *AuthService) isSlugTaken(ctx context.Context, slug string) (bool, error) {
+	if inUse, err := s.slugInUse(ctx, slug); err != nil || inUse {
+		return inUse, err
 	}
 	_, _, reserved, err := s.store.IsSlugReserved(ctx, slug)
 	if err != nil {
