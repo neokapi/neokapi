@@ -1,8 +1,5 @@
 {
   "bowrain-app": {
-    "bowrain/packages/app/src/locale-demand/LocaleDemandView.tsx | dyn-label-splice | r.label": 1,
-    "bowrain/packages/app/src/locale-demand/PostHogConnectCard.tsx | ternary-attr-complex | placeholder": 1,
-    "bowrain/packages/app/src/locale-demand/WorldDemandMap.tsx | ternary-attr-complex | title": 1,
     "bowrain/packages/app/src/routes/workspace/automations.tsx | dyn-label-splice | t.label": 1,
     "bowrain/packages/app/src/routes/workspace/settings-providers.tsx | dyn-label-splice | p.label": 1,
     "bowrain/packages/app/src/routes/workspace/user-settings.tsx | dyn-label-splice | o.label": 1,

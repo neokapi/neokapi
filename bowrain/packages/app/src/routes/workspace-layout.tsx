@@ -39,7 +39,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUIStore } from "../stores/ui-store";
 import { projectSectionTargets, subNavTarget, type ProjectSectionId } from "./sub-nav-targets";
-import { projectViewFromPath, viewFromPath, type WorkspaceView } from "./view-from-path";
+import { projectViewFromPath, viewFromPath } from "./view-from-path";
 import {
   activitiesQueryOptions,
   projectQueryOptions,
@@ -323,11 +323,7 @@ export function WorkspaceLayout() {
   // Derive the insights sub-nav from the URL. Without this the section had no
   // highlight at all: activeSubNav fell through to settingsSubNav, which
   // returns undefined for any view that is not settings.
-  const insightsSubNav = useMemo(() => {
-    if (activeView !== "insights") return undefined;
-    if (pathname.startsWith(`/${workspaceSlug}/locale-demand`)) return "locale-demand";
-    return "dashboard";
-  }, [activeView, pathname, workspaceSlug]);
+  const insightsSubNav = activeView === "insights" ? "dashboard" : undefined;
 
   // Derive settings sub-nav from URL.
   const settingsSubNav = useMemo(() => {
@@ -410,9 +406,8 @@ export function WorkspaceLayout() {
   const sidebarContext = useMemo<SidebarContext | undefined>(() => {
     const projectParams = parseProjectParams(pathname, workspaceSlug ?? "");
     if (!projectParams) {
-      // Workspace-level: use default flat nav. The cast covers web-only views
-      // ("locale-demand") that the shared SidebarContext type doesn't know yet.
-      return { level: "workspace", activeView: effectiveView as View };
+      // Workspace-level: use default flat nav.
+      return { level: "workspace", activeView: effectiveView };
     }
 
     // Try to read project from React Query cache (populated by child route loaders)
@@ -638,17 +633,11 @@ export function WorkspaceLayout() {
   const { request: requestSignOut, dialog: signOutDialog } = useSignOutGuard(handleSignOut);
 
   const handleViewChange = useCallback(
-    (view: WorkspaceView) => {
+    (view: View) => {
       const wsSlug = workspaceSlug ?? "";
       switch (view) {
         case "translate":
           void navigate({ to: "/$workspace", params: { workspace: wsSlug } });
-          break;
-        case "locale-demand":
-          void navigate({
-            to: "/$workspace/locale-demand",
-            params: { workspace: wsSlug },
-          });
           break;
         case "context":
           void navigate({

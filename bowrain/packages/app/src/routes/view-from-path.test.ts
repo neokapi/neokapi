@@ -42,12 +42,6 @@ describe("viewFromPath", () => {
     expect(viewFromPath("/acme/context/dashboard", "acme")).toBe("insights");
   });
 
-  it("returns 'insights' for locale demand route", () => {
-    // Locale demand moved into Insights: demand by market is evidence for a
-    // coordinate decision, not a standalone report.
-    expect(viewFromPath("/acme/locale-demand", "acme")).toBe("insights");
-  });
-
   it("returns 'settings' for settings routes", () => {
     expect(viewFromPath("/acme/settings", "acme")).toBe("settings");
     expect(viewFromPath("/acme/settings/members", "acme")).toBe("settings");

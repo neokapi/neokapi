@@ -1938,21 +1938,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       branch: req.branch ?? "main",
     }),
 
-    // --- PostHog ------------------------------------------------------------
-    getPostHogConnector: async () => ({ configured: false }),
-    savePostHogConnector: async () => ({ configured: true }),
-    deletePostHogConnector: async () => {},
-    getPostHogDemand: async (_ws, _project, range) => ({
-      range,
-      generated_at: MOCK_NOW,
-      total_sessions: 0,
-      countries: null,
-      languages: null,
-      source: { kind: "posthog", host_label: "mock", posthog_project_id: "0" },
-      cached_at: MOCK_NOW,
-      cached: false,
-    }),
-
     // --- Context profiles ---------------------------------------------------
     listContextProfiles: async () => ({
       profiles: [],

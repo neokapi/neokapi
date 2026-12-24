@@ -22,7 +22,7 @@ const config = createMainConfig(
       // Bowrain apps
       "../../emails/src/**/*.stories.@(ts|tsx)",
       "../../apps/keycloak-theme/src/**/*.stories.@(ts|tsx)",
-      // Shared Bowrain app shell (auth + locale-demand stories moved here).
+      // Shared Bowrain app shell (auth, flow and route stories).
       "../../packages/app/src/**/*.stories.@(ts|tsx)",
       "../../apps/bowrain/frontend/src/**/*.stories.@(ts|tsx)",
       "../../apps/ctrl/src/**/*.stories.@(ts|tsx)",

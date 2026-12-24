@@ -83,7 +83,6 @@ export {
   FileCode2,
   Wand2,
   Network,
-  FlaskConical,
   ScrollText,
   Quote,
   GitFork,
