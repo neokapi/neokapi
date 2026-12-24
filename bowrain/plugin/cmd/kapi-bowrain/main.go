@@ -84,9 +84,9 @@ func init() {
 	rootCmd.AddCommand(buildVersionCmd())
 }
 
-// buildCommandSubtree returns the `command` cobra subcommand. Every
-// bowrain CLI command (push, pull, status, auth, …) is attached as a
-// child. kapi spawns this binary as
+// buildCommandSubtree returns the `command` cobra subcommand, which holds the
+// commands the plugin's packages register and nothing else: kapi has its own
+// run, extract, terms and tool commands. kapi spawns this binary as
 //
 //	kapi-bowrain command push --force my/path
 //
@@ -114,32 +114,6 @@ func buildCommandSubtree() *cobra.Command {
 
 	cli.AddPersistentFlags(app, cmd)
 	cli.AddCommandGroups(app, cmd)
-
-	// Built-in framework commands the bowrain CLI used to expose
-	// alongside its own commands. We expose the full set so a power user
-	// running `kapi-bowrain command run translate` has the same surface
-	// as the legacy `bowrain` binary.
-	runCmd := cli.NewRunCmd(app)
-	runCmd.GroupID = "advanced"
-	cmd.AddCommand(runCmd)
-	cmd.AddCommand(cli.NewExtractCmd(app, cli.ExtractCmdOptions{}))
-	cmd.AddCommand(cli.NewMergeCmd(app, cli.MergeCmdOptions{}))
-	cmd.AddCommand(cli.NewFlowsCmd(app))
-	cmd.AddCommand(cli.NewToolsCmd(app))
-	cmd.AddCommand(cli.NewFormatsCmd(app))
-	cmd.AddCommand(cli.NewRegistryCmd(app))
-	cmd.AddCommand(cli.NewPresetsCmd(app))
-	cmd.AddCommand(cli.NewTermsCmd(app))
-	cmd.AddCommand(cli.NewMemoryCmd(app))
-	cmd.AddCommand(cli.NewCredentialsCmd(app))
-	cmd.AddCommand(cli.NewCompletionCmd(app))
-
-	for _, tc := range cli.NewToolCommands(app) {
-		cmd.AddCommand(tc)
-	}
-
-	// Bowrain plugin subcommands (push, pull, status, ls, add, rm, sync,
-	// auth, config, diff, stream, ui, init).
 	cli.ApplyCommandFactories(cmd, app)
 	return cmd
 }

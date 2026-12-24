@@ -652,7 +652,6 @@ export type {
   ListNavigationKey,
   UseListNavigationOptions,
 } from "./hooks/useListNavigation";
-export * from "./components/ui/stepper";
 
 // ─── Guided tours and the Help panel ─────────────────────────
 export {

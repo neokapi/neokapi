@@ -53,7 +53,7 @@ new deploy never serves a stale binary.
 ```
 <bucket>/
   kapi/
-    wasm/<git-sha>/{kapi-cli.wasm, kapi-cli.wasm.gz, kapi.wasm, pdfium.wasm, wasm_exec.js}
+    wasm/<git-sha>/{kapi-cli.wasm, kapi-cli.wasm.gz, pdfium.wasm, wasm_exec.js}
     models/vision/<version>/{ppocrv5_det.onnx, ppocrv5_rec.onnx, ppocrv5_dict.txt, ppdoclayoutv3.onnx}
     icu/<icu-version>/icu_capi.wasm    # ICU4X (segmentation lab), served application/wasm
     img/...              # screenshots referenced by ThemedImage
