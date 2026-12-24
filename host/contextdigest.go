@@ -39,6 +39,7 @@ import (
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/screens"
 	"github.com/neokapi/neokapi/terms"
@@ -625,7 +626,7 @@ func writeNewThenEarlier(b *strings.Builder, items []screentypes.DigestItem, ind
 
 // writeDigestItem writes one item's lines.
 func writeDigestItem(b *strings.Builder, it screentypes.DigestItem, indent string) {
-	fmt.Fprintf(b, "%s%s  %s\n", indent, it.Short, it.Sentence)
+	fmt.Fprintf(b, "%s%s  %s\n", indent, it.Short, termtext.Shown(it.Sentence))
 	if it.Quote != nil && (it.Quote.Quote != "" || it.Quote.Path != "") {
 		line := it.Quote.Path
 		if it.Quote.Quote != "" {
