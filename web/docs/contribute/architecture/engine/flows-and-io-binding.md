@@ -262,6 +262,10 @@ it, and it is never flattened into a parent document.
   from the **original bytes**. It inserts only the processed entries and copies
   every other member byte for byte, including structure, entry order,
   metadata, compression and binaries.
+- **Failure.** An entry kapi cannot read is copied through unchanged with a
+  warning, as a file on disk is skipped; `--fail-on-unknown` fails the run
+  instead. A tool that fails on an entry, or an entry that cannot be written,
+  fails the run, and no archive is written.
 
 The fan-out and repack form a small substrate (`core/container`) that works
 with any provider. It does not depend on the format registry or the flow
