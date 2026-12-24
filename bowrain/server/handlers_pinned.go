@@ -104,7 +104,7 @@ func (s *Server) openPinned(c *echo.Context) (*pinnedRequest, error) {
 		key:    workspace.ProjectKey(key),
 		log: &contextLog{
 			objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
-			member: s.ledgerMemberOf(c), nameOf: s.displayName,
+			member: s.ledgerMemberOf(c), nameOf: s.ledgerName,
 		},
 		settings: map[string]string{},
 	}

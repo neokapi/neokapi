@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/neokapi/neokapi/bowrain/forge"
+	"github.com/neokapi/neokapi/bowrain/safehttp"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -16,10 +17,10 @@ import (
 // settle the job row.
 //
 // Failure policy: a missing connector config (removed between enqueue and
-// execution) is terminal — retrying cannot help. Every fetch failure is
+// execution) is terminal, because retrying cannot help. Every fetch failure is
 // retried through the shared attempt budget (RetryOrFail): mid-deploy network
-// blips, forge hiccups, and rate limits — exactly the failures the durable
-// queue exists to absorb — are indistinguishable from permanent config errors
+// blips, forge hiccups and rate limits are the failures the durable queue
+// exists to absorb. They are indistinguishable from permanent config errors
 // in git's stringly output, and the bounded budget keeps a genuinely broken
 // clone from looping forever. The last failure is recorded on the connector
 // row (ForgeIngest does that), so the status path surfaces it while retries
@@ -54,7 +55,7 @@ func processForgeIngestJob(ctx context.Context, deps *WorkerDeps, job *Translati
 				"job_id", job.ID, "connector", connectorID)
 			_, _ = deps.JobStore.FailJob(ctx, job.ID, epoch, "connector no longer exists")
 			// Announce here rather than by returning an error. The row says
-			// failed, so somebody has to hear about it — but this is a race,
+			// failed, so somebody has to hear about it. But this is a race,
 			// not an outage, and routing it through the loop's failure branch
 			// would file a normal removal in Sentry.
 			job.Status = StatusFailed
@@ -114,11 +115,11 @@ func ingestBranch(cfg bstore.ConnectorConfig) string {
 }
 
 // ingestRepoPath derives the owner/name repo path for the push event from the
-// connector's configured repo URL; the raw config value is the fallback for
-// an unparseable remote.
+// connector's configured repo URL. An address that names no such path is given
+// up to its path.
 func ingestRepoPath(cfg bstore.ConnectorConfig) string {
 	if repo, err := forge.ParseRepo(cfg.Config["repo"]); err == nil {
 		return repo.Path
 	}
-	return cfg.Config["repo"]
+	return safehttp.LogAddress(cfg.Config["repo"])
 }

@@ -270,7 +270,7 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	objects, _ := s.contextObjects()
 	log := &contextLog{
 		objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
-		member: s.ledgerMemberOf(c), nameOf: s.displayName,
+		member: s.ledgerMemberOf(c), nameOf: s.ledgerName,
 	}
 	var judged contextop.Judged
 	log.onJudged = func(j contextop.Judged) { judged = j }

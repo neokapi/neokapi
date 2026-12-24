@@ -24,7 +24,7 @@ import (
 // These tests exercise the connector-sourced read-only gate end-to-end against a
 // real SQLite content store + connector-config store (no mock backend):
 //   - a Managed project (no source connector) accepts uploads and deletes;
-//   - a Connected project (a forge connector bound by project_id — the kapi
+//   - a Connected project (a forge connector bound by project_id, the kapi
 //     push / GitHub-App case, signal #1) refuses every SOURCE mutation with 409;
 //   - a connector-backed collection (signal #2) refuses uploads even when the
 //     project itself has no source connector, and the project rolls up to Hybrid.
@@ -67,7 +67,7 @@ func seedOriginProject(t *testing.T, cs *sqlitestore.SQLiteStore, name string) *
 }
 
 // bindForgeSource persists a forge source connector bound to the project by
-// project_id — exactly what the forge/GitHub-App setup writes and what the gate
+// project_id, exactly what the forge/GitHub-App setup writes and what the gate
 // treats as signal #1.
 func bindForgeSource(t *testing.T, ccs *bstore.ConnectorConfigStore, projectID string) {
 	t.Helper()
@@ -77,7 +77,7 @@ func bindForgeSource(t *testing.T, ccs *bstore.ConnectorConfigStore, projectID s
 		Name:        "site repo",
 		Config: map[string]string{
 			"project_id": projectID,
-			"repo":       "https://github.com/acme/site.git",
+			"repo":       "https://user:hidden@github.com/acme/site.git?token=hidden",
 			"branch":     "main",
 		},
 	})
@@ -165,7 +165,8 @@ func TestSourceMutationGate_ConnectedProjectBlocksSourceMutations(t *testing.T) 
 	c := originCtx(e, r, rec, proj.ID, [2]string{"ref", "main"})
 	require.NoError(t, srv.HandleUploadFiles(c))
 	assert.Equal(t, http.StatusConflict, rec.Code)
-	assert.Contains(t, rec.Body.String(), "github.com/acme/site.git")
+	assert.Contains(t, rec.Body.String(), "https://github.com/acme/site.git")
+	assert.NotContains(t, rec.Body.String(), "hidden", "a member reads no credential of the repository")
 
 	// Upload to a specific collection → 409.
 	body2, ct2 := multipartFiles(t, map[string]string{"extra.json": `{"a":"b"}`})
@@ -183,7 +184,7 @@ func TestSourceMutationGate_ConnectedProjectBlocksSourceMutations(t *testing.T) 
 	require.NoError(t, srv.HandleRemoveFile(c4))
 	assert.Equal(t, http.StatusConflict, rec4.Code, rec4.Body.String())
 
-	// The item is still present — the delete was refused, not silently applied.
+	// The item is still present: the delete was refused.
 	items, err := cs.ListItems(t.Context(), proj.ID, "main")
 	require.NoError(t, err)
 	require.Len(t, items, 1)

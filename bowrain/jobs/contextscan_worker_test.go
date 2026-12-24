@@ -198,7 +198,7 @@ type deduction struct {
 }
 
 // fakeBillingLedger records DeductCredits calls. The embedded interface
-// panics on any other method — the worker (with Stripe and Notifier unset)
+// panics on any other method: the worker (with Stripe and Notifier unset)
 // must only ever hit DeductCredits.
 type fakeBillingLedger struct {
 	billing.BillingStore
@@ -317,7 +317,7 @@ func (f *fakeQuotaStore) all() []AIUsageRecord {
 
 // TestContextScanWorker_RecordsAbuseUsage: every scan phase lands in the
 // internal abuse cap (ai_usage) via QuotaStore.RecordUsage with operation
-// "context_scan" — brand scans must never be invisible to abuse detection.
+// "context_scan": brand scans must never be invisible to abuse detection.
 func TestContextScanWorker_RecordsAbuseUsage(t *testing.T) {
 	f := newContextScanFixture(t)
 	quota := &fakeQuotaStore{remaining: 1_000_000}
@@ -343,7 +343,7 @@ func TestContextScanWorker_RecordsAbuseUsage(t *testing.T) {
 }
 
 // TestContextScanWorker_QuotaExceededFailsUpfront: a workspace over its monthly
-// abuse ceiling cannot run a scan — the job fails before any provider call or
+// abuse ceiling cannot run a scan: the job fails before any provider call or
 // usage recording.
 func TestContextScanWorker_QuotaExceededFailsUpfront(t *testing.T) {
 	f := newContextScanFixture(t)
@@ -365,7 +365,7 @@ func TestContextScanWorker_QuotaExceededFailsUpfront(t *testing.T) {
 
 // TestContextScanWorker_UploadSourceAndUnsupportedSkip: an uploaded markdown file
 // feeds the corpus while a pdf upload (no registered format) is skipped with a
-// per-source reason — surfaced as a zero-rune source, never a job failure.
+// per-source reason, surfaced as a zero-rune source, never a job failure.
 func TestContextScanWorker_UploadSourceAndUnsupportedSkip(t *testing.T) {
 	f := newContextScanFixture(t)
 	ctx := t.Context()
@@ -434,7 +434,7 @@ func TestContextScanWorker_EmptyCorpusFails(t *testing.T) {
 }
 
 // TestFetchContextScanRepo_URLPolicy: the repository source accepts only public
-// https URLs — non-https transports (including the scp-like SSH form) and
+// https URLs: non-https transports (including the scp-like SSH form) and
 // hosts in forbidden address ranges are rejected before any git subprocess
 // runs (no network, no DNS: all cases are literals).
 func TestFetchContextScanRepo_URLPolicy(t *testing.T) {
@@ -575,5 +575,63 @@ func TestContextScanWorker_RunLoopProcessesQueuedJob(t *testing.T) {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("worker loop did not stop on context cancellation")
+	}
+}
+
+// A scan names the page and the repository it could not read, and nothing else
+// their addresses hold: a password, or a token in a query. Every member reads
+// the step log, the result and the error of a job, and all three are searched
+// here with the written log.
+func TestContextScanWorker_NamesNoCredentialOfAnAddress(t *testing.T) {
+	addresses := ContextScanRequest{
+		URLs: []string{
+			"https://user:secret@10.0.0.5/guide?token=secret#secret",
+			"https://user:sec/ret-secret@10.0.0.5/guide?token=secret",
+		},
+		RepoURL: "https://user:secret@169.254.169.254/acme/repo.git?token=secret",
+	}
+	withText := addresses
+	withText.PasteText = demoPasteText
+
+	for name, tc := range map[string]struct {
+		req    ContextScanRequest
+		status ContextScanJobStatus
+	}{
+		"nothing could be read": {addresses, ContextScanStatusFailed},
+		"the pasted text could": {withText, ContextScanStatusCompleted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newContextScanFixture(t)
+			logs := captureLogs(t)
+			job := f.seedJob(t, "ws-address", tc.req)
+			require.NoError(t, f.deps.Queue.Enqueue(t.Context(), job.ID))
+
+			// The loop that takes jobs off the queue writes a failed job's
+			// error to the log.
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_ = RunContextScanWorker(ctx, f.deps)
+			}()
+			var got *ContextScanJob
+			require.Eventually(t, func() bool {
+				var err error
+				got, err = f.deps.Store.GetContextScanJob(t.Context(), job.ID)
+				return err == nil && got.Status == tc.status
+			}, 30*time.Second, 50*time.Millisecond)
+			cancel()
+			<-done
+
+			steps := strings.Join(f.logs.entries, "\n")
+			told := got.Error + string(got.Result)
+			for _, text := range []string{logs.String(), steps, told} {
+				assert.Contains(t, text, "https://10.0.0.5/guide")
+				assert.Contains(t, text, "https://169.254.169.254/acme/repo.git")
+				assert.Contains(t, text, "invalid address")
+				assert.NotContains(t, text, "sec")
+				assert.NotContains(t, text, "token=")
+			}
+		})
 	}
 }

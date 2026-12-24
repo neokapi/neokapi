@@ -82,9 +82,18 @@ with the workspace in memory.
   Worker handles `kapiIntlSentenceBreaks` itself, because `Intl.Segmenter`
   exists in a Worker. It also mirrors the presence of the platform `Translator`
   API.
+- **A shared engine, or one of the page's own.** `bootKapiRuntime()` gives
+  every caller on a page the same engine. `startKapiRuntime()` starts another
+  in its own Worker. That one runs in memory, writes nothing to the browser's
+  storage, and stops when the signal its caller gave it aborts.
 - **Loading `wasm_exec.js`.** The Worker imports it as a module, falling back
   to `importScripts` in a classic Worker. A host on another origin serves it
   with CORS, as it already does for the engine binary.
+- **Stack.** Go calls nest on the browser's own stack, and a Worker has far less
+  of it than a page. What goes deep when a package loads can end the engine
+  before it is ready: a regular expression with a repeat such as `{1,256}` takes
+  a call for each repeat to compile. `command-surface-smoke.ts` starts the engine
+  on 70 KB of stack to catch that.
 
 ## Storage {#storage}
 
@@ -247,7 +256,9 @@ official SQLite WebAssembly build, `@sqlite.org/sqlite-wasm`.
   project on first use, and opens it again if a reset closed it. Its terms are
   the bundle in `kapi/cmd/kapi-wasm-cli/fixtures/terms.json`, imported through
   the projector. They are therefore operations in the workspace log, as they
-  would be natively. A command typed in a lab resolves stores as it does
+  would be natively. A page can pass word rules of its own (`words`) and the
+  name of a starter pack (`pack`). The findings then follow those rules in
+  place of the lab's demo voice. A command typed in a lab resolves stores as it does
   natively: inside a project, to the project's stores, and outside one, to the
   standalone store that a flag or the working directory points to.
 - **Resetting a directory.** `kapiReset(dir)` forgets every project checked

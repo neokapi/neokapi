@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
@@ -34,7 +35,7 @@ func TestVoiceOverlayReadsCharacterReferences(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			source := model.RunsText(tc.runs)
 			hits := profile.MatchTermRulesInRuns(profile.CarriedRuleSets(voiceProfile), source, tc.runs)
-			ov := voiceOverlay(tc.runs, source)
+			ov := voiceOverlay(voiceProfile, tc.runs, source)
 			if !assert.NotNil(t, ov) || !assert.Len(t, ov.Spans, len(hits)) || !assert.Len(t, hits, 1) {
 				return
 			}
@@ -43,4 +44,43 @@ func TestVoiceOverlayReadsCharacterReferences(t *testing.T) {
 			assert.Equal(t, tc.spelled, ov.Spans[0].Props["spelled"])
 		})
 	}
+}
+
+// A page's own words mark their uses as terms and their avoided forms as
+// findings, beside the rules of the starter pack it names.
+func TestAnnotatePageWords(t *testing.T) {
+	opts := annotateOptions{
+		Voice: true,
+		Pack:  "technical-docs",
+		Words: []annotateWord{{Use: []string{"partner", "partners"}, Avoid: []string{"seller", "sellers"}}},
+	}
+	voice, err := opts.voice()
+	require.NoError(t, err)
+
+	block := model.NewBlock("b1", "Two partners invite a seller, who can simply sign up.")
+	parts := []*model.Part{{Type: model.PartBlock, Resource: block}}
+	annotateParts(t.Context(), parts, opts, voice)
+
+	require.Len(t, block.Overlays, 2)
+	assert.Equal(t, model.OverlayTerm, block.Overlays[0].Type)
+	require.Len(t, block.Overlays[0].Spans, 1)
+	assert.Equal(t, "partner", block.Overlays[0].Spans[0].Props["term"])
+
+	findings := block.Overlays[1].Spans
+	require.Len(t, findings, 2)
+	assert.Equal(t, "seller", findings[0].Props["term"])
+	assert.Equal(t, "partner", findings[0].Props["replacement"])
+	assert.Equal(t, "true", findings[0].Props["fails"])
+	assert.Equal(t, "voice-pattern", findings[1].Props["category"])
+
+	assert.NotContains(t, voiceProfile.CarriedTerms().Rules, profile.TermRule{Term: "seller"})
+}
+
+func TestAnnotateVoice(t *testing.T) {
+	voice, err := annotateOptions{}.voice()
+	require.NoError(t, err)
+	assert.Same(t, voiceProfile, voice, "a page that names no rules keeps the demo voice")
+
+	_, err = annotateOptions{Pack: "no-such-pack"}.voice()
+	assert.Error(t, err)
 }

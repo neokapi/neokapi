@@ -14,7 +14,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useApi } from "../context/ApiContext";
-import { useWorkspaceMembers } from "../hooks/useMembersApi";
+import { memberLabel, useWorkspaceMembers } from "../hooks/useMembersApi";
 import type { Membership, Workspace } from "../types/api";
 import { ErrorNotice } from "../errors";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -43,7 +43,6 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
   const labels = roleLabels();
   const isOwner = workspace.role === "owner";
   const manages = isOwner || workspace.role === "admin";
-  const nameOf = (m: Membership) => m.user?.name || m.user_id;
 
   const settled = () => queryClient.invalidateQueries({ queryKey: ["members", workspace.slug] });
   const changeRole = useMutation({
@@ -91,9 +90,9 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
                   className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2"
                 >
                   <span className="flex min-w-0 flex-1 basis-48 items-center gap-3">
-                    <ActorMark actor="person" name={nameOf(m)} size="sm" decorative />
+                    <ActorMark actor="person" name={m.user?.name} size="sm" decorative />
                     <span className="truncate text-sm" translate="no">
-                      {nameOf(m)}
+                      {memberLabel(m)}
                     </span>
                   </span>
                   {canChange(m) ? (
@@ -107,7 +106,7 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
                         <SelectTrigger
                           size="sm"
                           className="w-28"
-                          aria-label={t("Role of {name}", { name: nameOf(m) })}
+                          aria-label={t("Role of {name}", { name: memberLabel(m) })}
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -125,7 +124,7 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
                         variant="ghost"
                         size="sm"
                         onClick={() => setRemoving(m)}
-                        aria-label={t("Remove {name}", { name: nameOf(m) })}
+                        aria-label={t("Remove {name}", { name: memberLabel(m) })}
                       >
                         {t("Remove")}
                       </Button>
@@ -144,7 +143,7 @@ export function WorkspaceMembers({ workspace }: { workspace: Workspace }) {
         onOpenChange={(open) => {
           if (!open) setRemoving(null);
         }}
-        title={t("Remove {name}", { name: removing ? nameOf(removing) : "" })}
+        title={t("Remove {name}", { name: removing ? memberLabel(removing) : "" })}
         description={t(
           "They lose access to every project of {workspace}. What they wrote and decided stays.",
           { workspace: workspace.name },

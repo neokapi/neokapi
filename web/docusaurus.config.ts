@@ -1081,6 +1081,9 @@ const config: Config = {
     // /commands and /models pages read packages/reference-data/data/<locale>/
     // where a variant exists, English otherwise. See the plugin.
     "./plugins/reference-locale.mjs",
+    // The front page's list of formats and the size of the engine, read when
+    // the site is built. See the plugin.
+    "./plugins/front-page.mjs",
 
     // One page per learning lab and engine explorer, from the curriculum in
     // @neokapi/kapi-learn. See the plugin.

@@ -220,7 +220,7 @@ func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string,
 	if ws, err := s.AuthStore.GetWorkspace(ctx, cs.WorkspaceID); err == nil && ws != nil && ws.Name != "" {
 		wsName = ws.Name
 	}
-	authorName := s.displayName(ctx, cs.CreatedBy)
+	authorName := s.personInProse(ctx, cs.CreatedBy)
 
 	for _, userID := range reviewers {
 		if !s.wantsTaskEmail(ctx, userID, wsSlug) {
@@ -256,20 +256,6 @@ func (s *Server) wantsTaskEmail(ctx context.Context, userID, wsSlug string) bool
 		return true
 	}
 	return pref.Email
-}
-
-// displayName resolves a user's display name for prose, falling back to the id
-// so an unresolvable actor still reads as somebody rather than as nothing.
-func (s *Server) displayName(ctx context.Context, userID string) string {
-	if userID == "" {
-		return "someone"
-	}
-	if s.AuthStore != nil {
-		if u, err := s.AuthStore.GetUser(ctx, userID); err == nil && u != nil && u.Name != "" {
-			return u.Name
-		}
-	}
-	return userID
 }
 
 // closeChangeSetReviewTasks completes the open review task(s) for a change-set

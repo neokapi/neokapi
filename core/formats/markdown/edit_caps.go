@@ -12,10 +12,10 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/markdown/internal/gfm"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -451,7 +451,7 @@ func parseMarkdownChecked(src []byte) (doc ast.Node, err error) {
 			doc, err = nil, fmt.Errorf("the markdown parser failed: %v", r)
 		}
 	}()
-	return goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(src)), nil
+	return goldmark.New(goldmark.WithExtensions(gfm.Parsers)).Parser().Parse(text.NewReader(src)), nil
 }
 
 // mdNodeCounts counts the nodes of a parsed document by kind, emphasis by its

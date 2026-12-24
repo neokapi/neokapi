@@ -151,10 +151,10 @@ func (s *Server) HandleSetOverlayDrafting(c *echo.Context) error {
 const memberDrafterPrefix = "member:"
 
 // drafterForMembers names who turned drafting on for the workspace's own
-// members: a member by their display name, a forge account by its login.
+// members: a member by name (personName), a forge account by its login.
 func (s *Server) drafterForMembers(ctx context.Context, by string) string {
 	if id, ok := strings.CutPrefix(by, memberDrafterPrefix); ok {
-		return s.displayName(ctx, id)
+		return s.personName(ctx, id)
 	}
 	return by
 }

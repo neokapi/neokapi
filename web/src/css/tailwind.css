@@ -36,9 +36,6 @@
 @source "../../../packages/kapi-learn/src";
 @source "../components/Learn";
 @source "../pages/learn";
-/* The Overview on the landing page is drawn by @neokapi/project-screens inside a
- * .kapi-reference scope, so scan its source too. */
-@source "../../../packages/project-screens/src";
 
 /* Map the ui-primitives `dark:` variant onto Docusaurus's data-theme switch. */
 @custom-variant dark (&:is([data-theme="dark"] *));

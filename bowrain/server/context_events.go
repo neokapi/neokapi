@@ -74,7 +74,7 @@ func (s *Server) emitDecidedContext(c *echo.Context, st *decideState, answered s
 		r, ok := st.byID[id]
 		return r.Subject, ok
 	})
-	change.ActorName, change.ItemID = st.reader.Name, answered
+	change.ItemID = answered
 	if recorded.tookEffect() {
 		change.ProposedBy = othersThan(c, recorded.proposers)
 	}

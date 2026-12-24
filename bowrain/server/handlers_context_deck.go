@@ -156,6 +156,11 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 		src.pushers[e.Op.ID] = e.PushedBy
 	}
 	src.waiting = admission.WaitingIn(src.log)
+	_, ops, _, verdicts, err := s.contextLogs.project(project.ID).readVerdicts(ctx, cos, project.ID)
+	if err != nil {
+		return src, err
+	}
+	src.decided = deciders(ops, verdicts)
 	return src, nil
 }
 
@@ -167,7 +172,7 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 	languages := callerLanguages(c)
 	return deckReviewer{
 		userID:    member.UserID,
-		name:      s.displayName(ctx, member.UserID),
+		name:      s.ledgerName(ctx, member.UserID),
 		perms:     member.Permissions,
 		reach:     member.Reach,
 		solo:      s.soleReviewer(ctx, wsID, member.UserID),
@@ -305,7 +310,7 @@ func (s *Server) HandleContextDeckOrigin(c *echo.Context) error {
 	if len(cards) > 0 {
 		out.Origin = cards[0].Origin
 	} else {
-		for _, o := range s.deckOrigins(c.Request().Context(), bulkRecords(src), src.pushers, map[string]string{}) {
+		for _, o := range s.deckOrigins(c.Request().Context(), bulkRecords(src), src, map[string]string{}) {
 			if o.ID == op {
 				out.Origin = o
 			}
@@ -1080,7 +1085,7 @@ func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *pl
 		return contextInboxEntry{}, false, err
 	}
 	rv := deckReviewer{
-		userID: userID, name: s.displayName(ctx, userID), perms: perms, reach: reach,
+		userID: userID, name: s.ledgerName(ctx, userID), perms: perms, reach: reach,
 		solo: s.soleReviewer(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID),
 	}
 	cards, err := s.pendingContext(ctx, src, rv)

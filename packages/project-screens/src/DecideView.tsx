@@ -48,7 +48,7 @@ import {
   useListNavigation,
   type DigestKind,
 } from "@neokapi/ui-primitives";
-import { RecordedBy } from "./RecordedBy";
+import { RecordedBy, unnamedMember } from "./RecordedBy";
 import { opens, type ScreenNavigation } from "./port";
 import type {
   ContextActor,
@@ -137,7 +137,7 @@ function heldBy(
   if (local !== undefined) {
     if (local === null) return { id: null, mine: false };
     const m = members.find((x) => x.id === local);
-    return { id: local, name: m?.name ?? local, mine: !!m?.me };
+    return { id: local, name: m?.name || unnamedMember(), mine: !!m?.me };
   }
   const who = d.assignee;
   if (!who) return { id: null, mine: false };
@@ -147,7 +147,7 @@ function heldBy(
   const name =
     nameOf?.(who) ||
     who.name ||
-    (mine ? t("You", "the reader, as a question's assignee") : undefined);
+    (mine ? t("You", "the reader, as a question's assignee") : unnamedMember());
   return { id, name, mine };
 }
 
@@ -848,8 +848,13 @@ function ProposedBy({ who, nameOf }: { who?: ContextActor[]; nameOf?: NameOf }) 
       className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground"
     >
       <>Proposed by</>
-      {who.map((a) => (
-        <RecordedBy key={a.name} who={a} nameOf={nameOf} />
+      {who.map((a, i) => (
+        // A proposer is always a member, and two of them can have no name.
+        <RecordedBy
+          key={i}
+          who={a.name ? a : { ...a, name: unnamedMember() }}
+          nameOf={a.name ? nameOf : undefined}
+        />
       ))}
     </span>
   );
@@ -956,10 +961,10 @@ function AssigneePicker({
               <span translate="no">{held.name}</span>
             </SelectItem>
           )}
-          {!listed && held.id && <SelectItem value={held.id}>{held.name ?? held.id}</SelectItem>}
+          {!listed && held.id && <SelectItem value={held.id}>{held.name}</SelectItem>}
           {members.map((m) => (
             <SelectItem key={m.id} value={m.id}>
-              <span translate="no">{m.name}</span>
+              <span translate="no">{m.name || unnamedMember()}</span>
             </SelectItem>
           ))}
         </SelectContent>

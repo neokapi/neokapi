@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/profile/packs"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/terms"
 )
@@ -43,7 +44,8 @@ import (
 // since os.ReadFile and the reader are async under js/wasm), but with the
 // blocks' `overlays` populated. An optional second argument is a JSON options
 // object: {term:bool, brand:bool, qa:bool} to toggle individual annotators (all
-// default to true).
+// default to true). With `pack` or `words` the voice findings follow the rules
+// the page names rather than the lab's demo voice.
 func labInspectAnnotated(_ js.Value, args []js.Value) any {
 	if len(args) < 1 {
 		return errorResult("labInspectAnnotated expects a path")
@@ -80,6 +82,47 @@ type annotateOptions struct {
 	Segment       bool   `json:"segment"`
 	SegmentEngine string `json:"segmentEngine"`
 	SegmentLocale string `json:"segmentLocale"`
+	// Pack names a built-in starter pack whose voice and terms the text is held
+	// to, as `kapi check --pack` holds a file to it. Words are the page's own
+	// word rules. With either, both take the place of the lab's demo voice.
+	Pack  string         `json:"pack"`
+	Words []annotateWord `json:"words"`
+}
+
+// annotateWord is one word rule a page gives: the forms to use, which are
+// marked as terms, and the forms to avoid, which are findings. The first form
+// of each names the rule.
+type annotateWord struct {
+	Use   []string `json:"use"`
+	Avoid []string `json:"avoid"`
+}
+
+// voice is the voice the options hold the text to: the lab's demo voice, or the
+// named pack and the page's words.
+func (o annotateOptions) voice() (*profile.VoiceProfile, error) {
+	if o.Pack == "" && len(o.Words) == 0 {
+		return voiceProfile, nil
+	}
+	voice := &profile.VoiceProfile{ID: "page", Name: "Page"}
+	var rules []profile.TermRule
+	if o.Pack != "" {
+		pack, err := packs.Load(o.Pack)
+		if err != nil {
+			return nil, err
+		}
+		voice, rules = pack, pack.CarriedTerms().Rules
+	}
+	for _, w := range o.Words {
+		if len(w.Avoid) == 0 {
+			continue
+		}
+		rule := profile.TermRule{Term: w.Avoid[0], Forms: w.Avoid[1:]}
+		if len(w.Use) > 0 {
+			rule.Replacement, rule.ReplacementForms = w.Use[0], w.Use[1:]
+		}
+		rules = append(rules, rule)
+	}
+	return voice.Clone().Carry("page", rules), nil
 }
 
 func doInspectAnnotated(path string, opts annotateOptions) (result any) {
@@ -130,7 +173,11 @@ func doInspectAnnotated(path string, opts annotateOptions) (result any) {
 	}
 	reader.Close()
 
-	annotateParts(ctx, parts, opts)
+	voice, err := opts.voice()
+	if err != nil {
+		return errorResult(err.Error())
+	}
+	annotateParts(ctx, parts, opts, voice)
 
 	tree := editor.BuildContentTree(parts, string(fmtName))
 	treeJSON, err := json.Marshal(tree)
@@ -151,7 +198,7 @@ func doInspectAnnotated(path string, opts annotateOptions) (result any) {
 // Annotate tools would produce, but emits the overlays directly so the content
 // tree's `overlays` view is populated (the streaming check tools today write
 // findings as annotations/properties rather than overlays).
-func annotateParts(ctx context.Context, parts []*model.Part, opts annotateOptions) {
+func annotateParts(ctx context.Context, parts []*model.Part, opts annotateOptions, voice *profile.VoiceProfile) {
 	for _, p := range parts {
 		if p == nil || p.Type != model.PartBlock {
 			continue
@@ -171,8 +218,11 @@ func annotateParts(ctx context.Context, parts []*model.Part, opts annotateOption
 				b.Overlays = append(b.Overlays, *ov)
 			}
 		}
+		if ov := wordsOverlay(opts.Words, runs, source); ov != nil {
+			b.Overlays = append(b.Overlays, *ov)
+		}
 		if opts.Voice {
-			if ov := voiceOverlay(runs, source); ov != nil {
+			if ov := voiceOverlay(voice, runs, source); ov != nil {
 				b.Overlays = append(b.Overlays, *ov)
 			}
 		}
@@ -232,7 +282,31 @@ func termOverlay(ctx context.Context, runs []model.Run, _ string) *model.Overlay
 	return ov
 }
 
-// voiceOverlay builds an OverlayCheck over the source runs from the seeded voice
+// wordsOverlay marks each use of a page's own words as a term, found by the
+// search a word rule uses. Returns nil when no word is used.
+func wordsOverlay(words []annotateWord, runs []model.Run, source string) *model.Overlay {
+	rules := make([]profile.TermRule, 0, len(words))
+	for _, w := range words {
+		if len(w.Use) > 0 {
+			rules = append(rules, profile.TermRule{Term: w.Use[0], Forms: w.Use[1:]})
+		}
+	}
+	hits := profile.MatchTermRulesInRuns([]profile.TermRuleSet{{Rules: rules}}, source, runs)
+	if len(hits) == 0 {
+		return nil
+	}
+	spans := make([]model.Span, 0, len(hits))
+	for _, h := range hits {
+		props := map[string]string{"term": h.Term}
+		if h.Spelled != "" {
+			props["spelled"] = h.Spelled
+		}
+		spans = append(spans, model.Span{Range: model.RangeAnchorForBytes(runs, h.Start, h.End), Props: props})
+	}
+	return &model.Overlay{Type: model.OverlayTerm, Spans: spans}
+}
+
+// voiceOverlay builds an OverlayCheck over the source runs from a voice
 // profile: both halves of its deterministic gate, word rules
 // (profile.MatchTermRulesInRuns, the search `kapi check` runs) and prohibited
 // style patterns (profile.MatchPatternsInRuns). Findings ride on the
@@ -242,9 +316,9 @@ func termOverlay(ctx context.Context, runs []model.Run, _ string) *model.Overlay
 // or rule, severity and any preferred replacement. A hit a character reference
 // spells an edge of carries the words as the page shows them in "spelled".
 // Returns nil when nothing matches.
-func voiceOverlay(runs []model.Run, source string) *model.Overlay {
-	hits := profile.MatchTermRulesInRuns(profile.CarriedRuleSets(voiceProfile), source, runs)
-	patterns := profile.MatchPatternsInRuns(voiceProfile, runs)
+func voiceOverlay(voice *profile.VoiceProfile, runs []model.Run, source string) *model.Overlay {
+	hits := profile.MatchTermRulesInRuns(profile.CarriedRuleSets(voice), source, runs)
+	patterns := profile.MatchPatternsInRuns(voice, runs)
 	if len(hits) == 0 && len(patterns) == 0 {
 		return nil
 	}
