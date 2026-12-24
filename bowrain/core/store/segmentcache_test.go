@@ -3,6 +3,8 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"runtime"
 	"strings"
@@ -23,6 +25,7 @@ import (
 type segmentObjects struct {
 	mu    sync.Mutex
 	data  map[string][]byte
+	at    map[string]time.Time
 	reads map[string]int
 	gate  chan struct{}
 }
@@ -48,14 +51,39 @@ func (o *segmentObjects) GetContextObject(_ context.Context, _, name string) (*C
 		return nil, fmt.Errorf("%w: %s", ErrNoContextObject, name)
 	}
 	// A store reads the bytes afresh on every call.
-	return &ContextObject{Name: name, Data: bytes.Clone(data), PushedAt: time.Unix(0, 1)}, nil
+	return &ContextObject{Name: name, Data: bytes.Clone(data), SHA256: digestOf(data), PushedAt: o.pushedAt(name)}, nil
+}
+
+// pushedAt is when the store took a segment: the same instant for each,
+// unless the test says otherwise.
+func (o *segmentObjects) pushedAt(name string) time.Time {
+	if at, ok := o.at[name]; ok {
+		return at
+	}
+	return time.Unix(0, 1)
+}
+
+// versions lists the named segments as a store does (ContextObjectVersions).
+// A name it does not hold is listed all the same, as of a segment deleted
+// since.
+func (o *segmentObjects) versions(names ...string) map[string]ObjectVersion {
+	out := map[string]ObjectVersion{}
+	for _, name := range names {
+		out[name] = ObjectVersion{SHA256: digestOf(o.data[name]), PushedAt: o.pushedAt(name).UnixNano()}
+	}
+	return out
+}
+
+func digestOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // testSegments writes n segments of the project key, each holding ops
 // operations with a payload of payload bytes.
 func testSegments(t testing.TB, key workspace.ProjectKey, n, ops, payload int) (*segmentObjects, []string) {
 	t.Helper()
-	o := &segmentObjects{data: map[string][]byte{}, reads: map[string]int{}}
+	o := &segmentObjects{data: map[string][]byte{}, at: map[string]time.Time{}, reads: map[string]int{}}
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	body := `{"note":"` + strings.Repeat("x", payload) + `"}`
 	var names []string
@@ -74,15 +102,62 @@ func testSegments(t testing.TB, key workspace.ProjectKey, n, ops, payload int) (
 	return o, names
 }
 
+// oneSegment reads the one segment versions names.
+func oneSegment(t testing.TB, c *SegmentCache, r SegmentReader, versions map[string]ObjectVersion) (*LogSegment, error) {
+	t.Helper()
+	segs, err := c.Segments(t.Context(), r, "p1", "site", versions)
+	if err != nil {
+		return nil, err
+	}
+	return segs[0], nil
+}
+
+// A name can hold another copy than the one read first: a transaction read it
+// and was rolled back, and another push stored its own under the name. The
+// next reader gets the copy its store lists, by its bytes and by when it was
+// stored, since the same bytes can come from another pusher.
+func TestSegmentCache_ANameStoredAgainIsReadAgain(t *testing.T) {
+	c := NewSegmentCache(1 << 30)
+	objects, names := testSegments(t, "site", 1, 1, 10)
+	name := names[0]
+	rolledBack, err := oneSegment(t, c, objects, objects.versions(name))
+	require.NoError(t, err)
+
+	more, moreNames := testSegments(t, "site", 1, 3, 10)
+	objects.data[name] = more.data[moreNames[0]]
+	landed, err := oneSegment(t, c, objects, objects.versions(name))
+	require.NoError(t, err)
+	assert.Len(t, rolledBack.Ops, 1)
+	assert.Len(t, landed.Ops, 3, "other bytes")
+
+	objects.at[name] = time.Unix(0, 2)
+	again, err := oneSegment(t, c, objects, objects.versions(name))
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), again.PushedAt, "the same bytes, stored later")
+
+	held, err := oneSegment(t, c, objects, objects.versions(name))
+	require.NoError(t, err)
+	assert.Same(t, again, held)
+	assert.Equal(t, 3, objects.reads[name])
+
+	// A copy that changes between the listing and the reading is answered and
+	// not kept as the version that was listed.
+	listed := objects.versions(name)
+	objects.at[name] = time.Unix(0, 3)
+	late, err := oneSegment(t, NewSegmentCache(1<<30), objects, listed)
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), late.PushedAt)
+}
+
 // Two readers of one log share each decoded segment: the second reads
 // nothing and gets the operations the first decoded.
 func TestSegmentCache_ReadersShareOneDecodedSegment(t *testing.T) {
 	c := NewSegmentCache(1 << 30)
 	objects, names := testSegments(t, "site", 3, 4, 10)
 
-	first, err := c.Segments(t.Context(), objects, "p1", "site", names)
+	first, err := c.Segments(t.Context(), objects, "p1", "site", objects.versions(names...))
 	require.NoError(t, err)
-	second, err := c.Segments(t.Context(), objects, "p1", "site", names)
+	second, err := c.Segments(t.Context(), objects, "p1", "site", objects.versions(names...))
 	require.NoError(t, err)
 	require.Len(t, second, 3)
 	for i := range first {
@@ -93,7 +168,7 @@ func TestSegmentCache_ReadersShareOneDecodedSegment(t *testing.T) {
 	assert.Equal(t, objects.size(), c.Used())
 
 	// Another key names another reading of the same bytes.
-	_, err = c.Segments(t.Context(), objects, "p1", "other", names[:1])
+	_, err = c.Segments(t.Context(), objects, "p1", "other", objects.versions(names[:1]...))
 	require.Error(t, err, "the segment holds operations of site, not other")
 }
 
@@ -108,7 +183,7 @@ func TestSegmentCache_ConcurrentReadersDecodeOnce(t *testing.T) {
 	for i := range got {
 		wg.Go(func() {
 			started.Add(1)
-			seg, err := c.Segment(t.Context(), objects, "p1", "site", names[0])
+			seg, err := oneSegment(t, c, objects, objects.versions(names[0]))
 			assert.NoError(t, err)
 			got[i] = seg
 		})
@@ -144,13 +219,13 @@ func TestSegmentCache_StaysWithinItsBudget(t *testing.T) {
 		return false
 	})
 
-	_, err := c.Segments(t.Context(), objects, "p1", "site", names)
+	_, err := c.Segments(t.Context(), objects, "p1", "site", objects.versions(names...))
 	require.NoError(t, err)
 	assert.LessOrEqual(t, c.Used(), 3*size+size/2)
 	assert.Equal(t, []string{"p1", "p1", "p1"}, evicted)
 	assert.Equal(t, 1, calls, "the hook that answered false was unregistered")
 
-	seg, err := c.Segment(t.Context(), objects, "p1", "site", names[0])
+	seg, err := oneSegment(t, c, objects, objects.versions(names[0]))
 	require.NoError(t, err)
 	assert.Len(t, seg.Ops, 2)
 	assert.Equal(t, 2, objects.reads[names[0]], "the dropped segment is read again")
@@ -162,7 +237,7 @@ func TestSegmentCache_StaysWithinItsBudget(t *testing.T) {
 func TestSegmentCache_KeepsNothingLargerThanItsBudget(t *testing.T) {
 	objects, names := testSegments(t, "site", 1, 2, 1000)
 	c := NewSegmentCache(100)
-	seg, err := c.Segment(t.Context(), objects, "p1", "site", names[0])
+	seg, err := oneSegment(t, c, objects, objects.versions(names[0]))
 	require.NoError(t, err)
 	assert.Len(t, seg.Ops, 2)
 	assert.Zero(t, c.Used())
@@ -186,7 +261,7 @@ func TestSegmentCache_HeapIsOneCopyOfTheLog(t *testing.T) {
 	before := retainedHeap()
 	var held [][]*LogSegment
 	for range 3 {
-		segs, err := c.Segments(t.Context(), objects, "p1", "site", names)
+		segs, err := c.Segments(t.Context(), objects, "p1", "site", objects.versions(names...))
 		require.NoError(t, err)
 		held = append(held, segs)
 	}
@@ -204,7 +279,7 @@ func TestSegmentCache_HeapStaysNearItsBudget(t *testing.T) {
 	raw := objects.size()
 	c := NewSegmentCache(raw / 4)
 	before := retainedHeap()
-	_, err := c.Segments(t.Context(), objects, "p1", "site", names)
+	_, err := c.Segments(t.Context(), objects, "p1", "site", objects.versions(names...))
 	require.NoError(t, err)
 	grown := retainedHeap() - before
 	t.Logf("log %.1f MB, budget %.1f MB, retained %.1f MB", float64(raw)/1e6, float64(raw/4)/1e6, float64(grown)/1e6)
@@ -243,20 +318,20 @@ func TestSegmentCache_ReadsWhatItLacksInOneQuery(t *testing.T) {
 	s := &streamingObjects{segmentObjects: objects}
 	c := NewSegmentCache(1 << 30)
 
-	_, err := c.Segments(t.Context(), s, "p1", "site", names[:2])
+	_, err := c.Segments(t.Context(), s, "p1", "site", objects.versions(names[:2]...))
 	require.NoError(t, err)
-	segs, err := c.Segments(t.Context(), s, "p1", "site", names)
+	segs, err := c.Segments(t.Context(), s, "p1", "site", objects.versions(names...))
 	require.NoError(t, err)
 	require.Len(t, segs, 5)
 	for i, seg := range segs {
-		assert.Equal(t, names[i], seg.Name, "the segments come in the order named")
+		assert.Equal(t, names[i], seg.Name, "the segments come in the order of their names")
 		assert.Equal(t, 1, objects.reads[names[i]], "segment %s is read once", names[i])
 	}
 	assert.Equal(t, 2, s.streams, "one query for the first two, one for the other three")
 
-	_, err = c.Segments(t.Context(), s, "p1", "site", []string{names[0], "log/w9/missing.jsonl", "log/w9/gone.jsonl"})
+	_, err = c.Segments(t.Context(), s, "p1", "site", objects.versions(names[0], "log/w9/missing.jsonl", "log/w9/gone.jsonl"))
 	require.ErrorIs(t, err, ErrNoContextObject, "a name the store does not hold reads as it does alone")
-	seg, err := c.Segment(t.Context(), s, "p1", "site", names[4])
+	seg, err := oneSegment(t, c, s, objects.versions(names[4]))
 	require.NoError(t, err)
 	assert.Same(t, segs[4], seg, "a failed read leaves the segments held")
 }
@@ -283,16 +358,16 @@ func TestSegmentCache_TracesWhatItRead(t *testing.T) {
 	tr := &attrTracer{}
 	ctx := coreobserve.WithTracer(t.Context(), tr)
 
-	_, err := c.Segments(ctx, objects, "p1", "site", names[:1])
+	_, err := c.Segments(ctx, objects, "p1", "site", objects.versions(names[:1]...))
 	require.NoError(t, err)
-	_, err = c.Segments(ctx, objects, "p1", "site", names)
+	_, err = c.Segments(ctx, objects, "p1", "site", objects.versions(names...))
 	require.NoError(t, err)
 	require.Len(t, tr.spans, 2)
 	assert.Equal(t, map[string]string{"segments": "3", "cached": "1", "read": "2",
 		"bytes": tr.spans[1]["bytes"], "decode_ms": tr.spans[1]["decode_ms"]}, tr.spans[1])
 	assert.NotEqual(t, "0", tr.spans[1]["bytes"])
 
-	_, err = c.Segments(ctx, objects, "p1", "site", names)
+	_, err = c.Segments(ctx, objects, "p1", "site", objects.versions(names...))
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"segments": "3", "cached": "3", "read": "0"}, tr.spans[2],
 		"a read the cache answers reads nothing")

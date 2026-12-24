@@ -887,6 +887,10 @@ func (b batchBlobs) ListContextObjects(ctx context.Context, projectID, dir strin
 	return b.l.tx.ListContextObjects(ctx, projectID, dir)
 }
 
+func (b batchBlobs) ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
+	return b.l.tx.ContextObjectVersions(ctx, projectID, dir)
+}
+
 func (b batchBlobs) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {
 	for _, obj := range b.l.batch.Objects {
 		if obj.Name == name {

@@ -4,6 +4,7 @@ import (
 	"container/list"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -28,11 +29,9 @@ var LogSegments = NewSegmentCache(DefaultSegmentBudget)
 type LogSegment struct {
 	Name     string
 	Ops      []workspace.Op
-	SHA256   string
 	PushedBy Pusher
-	// PushedAt is when the server stored the segment, in nanoseconds.
-	PushedAt int64
-	size     int64
+	ObjectVersion
+	size int64
 }
 
 // SegmentReader reads one context object of a project.
@@ -48,9 +47,10 @@ type ContextObjectStreamer interface {
 	StreamContextObjects(ctx context.Context, projectID string, names []string, fn func(*ContextObject) error) error
 }
 
-// SegmentCache holds decoded log segments by project, key and name, up to a
-// budget of segment bytes. A context object is never replaced, so a segment
-// read once is the same on every later reading. Past the budget the segments
+// SegmentCache holds decoded log segments by project, key, name and version,
+// up to a budget of segment bytes. A reader asks for the versions its store
+// lists, so a segment read on a transaction that was rolled back is never
+// taken for the one stored under its name since. Past the budget the segments
 // read least recently are dropped, and the functions registered with OnEvict
 // are told which project lost one. A segment larger than the whole budget is
 // decoded for its reader and not kept.
@@ -76,6 +76,7 @@ type cachedLogSegment struct {
 // segmentRead is a read in progress, which concurrent readers of the same
 // segment wait for rather than decoding it again.
 type segmentRead struct {
+	key  string
 	done chan struct{}
 	seg  *LogSegment
 	err  error
@@ -102,26 +103,26 @@ func (c *SegmentCache) Used() int64 {
 	return c.used
 }
 
-// Segments returns the named segments of a project, decoded under key, in the
-// order of names. The segments the cache does not hold are read through r: in
+// Segments returns the segments of a project that versions names, as r lists
+// them (ContextObjectVersions), decoded under key and in byte order of their
+// names. The segments the cache does not hold are read through r: in
 // one query when r streams objects (ContextObjectStreamer), each decoded as it
 // arrives, and one at a time otherwise.
 //
 // The read is traced as one span: how many segments were asked for, how many
 // the cache held, and of those it read, their bytes and the time spent
 // decoding them.
-func (c *SegmentCache) Segments(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, names []string) (_ []*LogSegment, err error) {
+func (c *SegmentCache) Segments(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, versions map[string]ObjectVersion) (_ []*LogSegment, err error) {
 	ctx, span := coreobserve.Start(ctx, "db.query", "context log: fetch segments")
 	defer func() { span.End(err) }()
+	names := slices.Sorted(maps.Keys(versions))
 	out := make([]*LogSegment, len(names))
-	keys := make([]string, len(names))
 	waits := map[int]*segmentRead{}
 	claimed := map[string]*segmentRead{}
 	var missing []string
 	c.mu.Lock()
 	for i, name := range names {
-		ck := partjoin.NUL(projectID, string(key), name)
-		keys[i] = ck
+		ck := segmentKey(projectID, key, name, versions[name])
 		if el, ok := c.entries[ck]; ok {
 			c.lru.MoveToFront(el)
 			out[i] = el.Value.(*cachedLogSegment).seg
@@ -131,7 +132,7 @@ func (c *SegmentCache) Segments(ctx context.Context, r SegmentReader, projectID 
 			waits[i] = read
 			continue
 		}
-		read := &segmentRead{done: make(chan struct{})}
+		read := &segmentRead{key: ck, done: make(chan struct{})}
 		c.inflight[ck] = read
 		claimed[name] = read
 		waits[i] = read
@@ -161,13 +162,9 @@ func (c *SegmentCache) Segments(ctx context.Context, r SegmentReader, projectID 
 	return out, nil
 }
 
-// Segment returns one segment of a project, decoded under key.
-func (c *SegmentCache) Segment(ctx context.Context, r SegmentReader, projectID string, key workspace.ProjectKey, name string) (*LogSegment, error) {
-	segs, err := c.Segments(ctx, r, projectID, key, []string{name})
-	if err != nil {
-		return nil, err
-	}
-	return segs[0], nil
+// segmentKey is where the cache holds one version of a segment.
+func segmentKey(projectID string, key workspace.ProjectKey, name string, v ObjectVersion) string {
+	return partjoin.NUL(projectID, string(key), name, v.SHA256, strconv.FormatInt(v.PushedAt, 10))
 }
 
 // readStats is what one read of segments cost: the bytes read and the time
@@ -196,12 +193,12 @@ func (c *SegmentCache) read(ctx context.Context, r SegmentReader, projectID stri
 		}
 		delete(claimed, name)
 		read.seg, read.err = seg, err
-		ck := partjoin.NUL(projectID, string(key), name)
 		c.mu.Lock()
-		delete(c.inflight, ck)
+		delete(c.inflight, read.key)
 		var evicted []string
-		if err == nil {
-			evicted = c.keep(ck, projectID, seg)
+		// Only the version that was asked for is kept under its key.
+		if err == nil && segmentKey(projectID, key, name, seg.ObjectVersion) == read.key {
+			evicted = c.keep(read.key, projectID, seg)
 		}
 		hooks := slices.Clone(c.onEvict)
 		c.mu.Unlock()
@@ -295,7 +292,7 @@ func decodeObject(obj *ContextObject, key workspace.ProjectKey) (*LogSegment, er
 		return nil, fmt.Errorf("context log: segment %s: %w", obj.Name, err)
 	}
 	return &LogSegment{
-		Name: obj.Name, Ops: ops, SHA256: obj.SHA256, PushedBy: obj.PushedBy,
-		PushedAt: obj.PushedAt.UnixNano(), size: int64(len(obj.Data)),
+		Name: obj.Name, Ops: ops, PushedBy: obj.PushedBy,
+		ObjectVersion: obj.Version(), size: int64(len(obj.Data)),
 	}, nil
 }
