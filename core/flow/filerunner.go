@@ -133,6 +133,11 @@ type FileRunnerConfig struct {
 	// the writer's format id.
 	ConfigureWriter func(writer format.DataFormatWriter, formatName registry.FormatID) error
 
+	// Edits says a RunStream caller puts what the run writes back where it was
+	// read, as a run over an archive that rewrites the archive does. A run over
+	// a file answers for itself (Document.Edits).
+	Edits bool
+
 	// SeedBlockState is an optional callback applied to each block as it leaves
 	// the reader and before any tool sees it. Use it to stamp workflow state a
 	// file does not carry.
@@ -1292,6 +1297,11 @@ func (r *FileRunner) runExecuteWrite(ctx context.Context, flowName string, tools
 		sps.SetSourcePath(sourcePath)
 	} else if ocs, ok := writer.(format.OriginalContentSetter); ok && len(inputContent) > 0 {
 		ocs.SetOriginalContent(inputContent)
+	}
+	if r.cfg.Edits || (doc != nil && doc.edits) {
+		if err := format.CheckEdit(writer); err != nil {
+			return fmt.Errorf("edit %s: %w", label, err)
+		}
 	}
 
 	writer.SetLocale(model.LocaleID(targetLang))
