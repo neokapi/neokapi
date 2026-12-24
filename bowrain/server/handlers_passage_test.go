@@ -314,6 +314,30 @@ func TestReadPassage_TheFormatsRenderingIsARung(t *testing.T) {
 	}
 }
 
+// The strings of a catalog are texts under their keys. The container the phone
+// reads keeps its answer.
+func TestReadPassage_ACatalogsStringsAreTexts(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID := newContainerProject(t, s, wsID)
+	formats.RegisterAll(s.FormatRegistry)
+	ids := storeContainerDoc(t, s, projID, "en.json", []*model.Block{
+		pendingFrBlock("nav.home", "Home", "Accueil"), pendingFrBlock("bye", "Goodbye", "Au revoir"),
+	})
+	require.NoError(t, s.ContentStore.StoreItem(t.Context(), projID, "main", &platstore.Item{Name: "en.json", Format: "json", ItemType: "file"}))
+
+	got := readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf("en.json", ids["Home"], "fr"), Marks: []passage.MarkKind{}})
+	require.Len(t, got.Units, 2)
+	for _, u := range got.Units {
+		assert.Equal(t, passage.RoleText, u.Role)
+	}
+	assert.Equal(t, passage.ContainerWindow, got.Container.Kind)
+	assert.Equal(t, passage.RungNeighbours, got.Rung, "a list of strings is no layout")
+
+	for _, u := range readContainer(t, s, wsID, projID, ids["Home"]).Units {
+		assert.Equal(t, "paragraph", u.Role)
+	}
+}
+
 // A stored rendering that draws a table as a list of its cells shows less than
 // the units, so the answer names the units as the best view.
 func TestReadPassage_ARenderingWithoutItsTableIsNotTheBestView(t *testing.T) {

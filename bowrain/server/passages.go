@@ -318,6 +318,12 @@ func (s *Server) rendersDocuments(name string) bool {
 	return ok
 }
 
+// namesBlocksByKey reports whether a format names its blocks by a key of the
+// file.
+func (s *Server) namesBlocksByKey(name string) bool {
+	return s.FormatRegistry != nil && s.FormatRegistry.NamesBlocksByKey(registry.FormatID(name))
+}
+
 // drawsTables reports whether a stored preview draws the cells among blocks as
 // cells of a table. A renderer treats every cell alike, so the first answers
 // for them all.
@@ -352,7 +358,7 @@ func (s *Server) passageReader(ctx context.Context, proj *store.Project, stream,
 		markers = append(markers, &changeMarker{src: src, names: names})
 	}
 	return &passage.Reader{
-		Source: src, Markers: markers, Host: src.host, Rendering: src.rendering,
+		Source: src, Markers: markers, Host: src.host, Rendering: src.rendering, Keyed: s.namesBlocksByKey,
 		Site: passage.Site{Server: s.Config.AppPublicURL, Workspace: slug, Project: proj.ID, Stream: stream},
 		Failed: func(ctx context.Context, kinds []passage.MarkKind, err error) {
 			slog.WarnContext(ctx, "passage: marks not read", "project", proj.ID, "stream", stream, "kinds", kinds, "error", err)
