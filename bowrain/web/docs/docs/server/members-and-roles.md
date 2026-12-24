@@ -42,15 +42,21 @@ you can invite everyone who reads the content.
   }}
 />
 
-Open **Members** in **Settings** and choose **Invite**. Enter the email
-address and pick the role to grant: Admin, Member, or Viewer. (Ownership is
-held by the workspace creator and is not granted through an invitation.)
+Pick **All projects**, open **People** in **Settings** and choose **Invite**.
+Enter the email address and pick the role to grant: Admin, Member, or Viewer. An
+invitation cannot make somebody an owner.
 
 An invitation is delivered by email and also includes a shareable join link. The
 recipient creates an account if they do not already have one, then joins the
 workspace with the role you chose. Each invitation has an expiry date, and a
 pending invitation can be revoked from the same page at any time before it is
 used.
+
+## Changing a role, or removing someone {#changing-a-role}
+
+**People** lists the members with a role beside each name. An owner or admin
+picks another role there, or selects **Remove**. Only an owner can change an owner
+or make one, and a workspace always keeps at least one.
 
 ## Project role templates {#project-role-templates}
 
@@ -67,7 +73,7 @@ Each new workspace is seeded with built-in templates:
 | **Reviewer** | Translate, review, and approve translations, scoped to specific languages or parts of the content. |
 | **Observer** | Read-only access to project content. |
 
-Manage templates in **Settings**, under **Roles**. You can adjust the
+Select **Edit roles** under **People** in **Settings**. You can adjust the
 permissions of a built-in template, and create custom templates of your own;
 built-in templates cannot be deleted, but custom ones can.
 
@@ -90,7 +96,7 @@ A template is assembled from individual permissions grouped by area:
 ## Project-level members {#project-level-members}
 
 Adding someone to a project uses both of the above. Pick the project, open
-**Content**, and choose **Members** in the project's menu. There you assign a
+**People** in **Settings** and choose **Add member**. There you assign a
 workspace member a **role template** and can limit it:
 
 - **By language.** For the language-scoped templates such as Translator and
@@ -130,8 +136,8 @@ allowances.
 ## API tokens {#api-tokens}
 
 For programmatic access, such as CI pipelines, scripts, and integrations, a
-workspace owner or admin can issue API tokens in **Settings**, under **API
-Tokens**. API access is available on every plan; tokens are not metered.
+workspace owner or admin can issue API tokens in **Settings**, under
+**Connections**. API access is available on every plan; tokens are not metered.
 
 When creating a token you set:
 
@@ -159,8 +165,8 @@ revokes access at once for anything using it. From the command line,
 
 ## Governance controls {#governance-controls}
 
-For stricter access separation, owners and admins set the governance controls
-in **Settings**, under **Governance**:
+For stricter access separation, owners and admins set the governance controls.
+Select **Edit governance** under **People** in **Settings**:
 
 - **Separation of duties**: whether a person may approve their own work. Set
   it to off, warn (record a warning but allow it), or block (reject an approval
