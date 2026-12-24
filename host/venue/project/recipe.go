@@ -45,16 +45,13 @@ const (
 	HookPostPush = schema.HookPostPush
 	HookPrePull  = schema.HookPrePull
 	HookPostPull = schema.HookPostPull
-	HookPreFlow  = schema.HookPreFlow
-	HookPostFlow = schema.HookPostFlow
 )
 
 // Automation action types.
 const (
-	ActionRunFlow       = schema.ActionRunFlow
-	ActionWaitTranslate = schema.ActionWaitTranslate
-	ActionPull          = schema.ActionPull
-	ActionPush          = schema.ActionPush
+	ActionRunFlow = schema.ActionRunFlow
+	ActionPull    = schema.ActionPull
+	ActionPush    = schema.ActionPush
 )
 
 // Stream constants.
