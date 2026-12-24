@@ -747,7 +747,7 @@ func (s *Server) correctionSection(c *echo.Context, proposed proposedTerms) (que
 			}
 			// The words stay out of the id and the key, which travel in
 			// addresses.
-			sum := sha256.Sum256([]byte(strings.Join([]string{r.ProfileID, r.Term, r.Replacement, string(r.Dimension)}, "\x00")))
+			sum := sha256.Sum256([]byte(partjoin.NUL(r.ProfileID, r.Term, r.Replacement, string(r.Dimension))))
 			id, since := hex.EncodeToString(sum[:8]), r.Since.UTC()
 			rows = append(rows, queueRow{key: []string{sortTime(r.Since), id}, entry: queueEntry{
 				ID: id, Kind: queueSuggestion, Line: queueLine(wordRuleLine(r.Term, r.Replacement)), At: &since,
