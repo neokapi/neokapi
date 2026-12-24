@@ -78,7 +78,9 @@ surface can copy it into an operation.
 A request (`passage.Request`) names an address and an **extent**:
 
 - `container`, the default, is the component, the section or the stretch of
-  the document a reader meets the block in. It needs a block.
+  the document a reader meets the block in. It needs a block. A section that
+  holds nothing but the block comes with the block after it, or with the one
+  before it at the end of the document.
 - `document` is the whole document, a page at a time. With a block, the first
   page is the one around it. Without a block, it is the start of the document.
 
