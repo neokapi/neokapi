@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   ChangeDetail,
+  ConflictDetail,
   CorrectionDetail,
   ErrorNotice,
   SourceDetail,
@@ -130,7 +131,7 @@ function Question({ entry, scope, onAnswered, gone }: InProjectProps) {
   );
 }
 
-/** An item that is read with its project: a term, a source proposal, a translation. */
+/** An item that is read with its project: a term, a source text, a translation. */
 function InProject({ entry, scope, waits: _waits, picked: _picked, ws, ...pane }: InProjectProps) {
   const { projectId, stream } = scope;
   const api = useApi();
@@ -142,12 +143,16 @@ function InProject({ entry, scope, waits: _waits, picked: _picked, ws, ...pane }
   } = useQuery(projectQueryOptions(api, ws, projectId, stream));
   const shared = { ...pane, ...documents, entry };
 
-  const body = (of: ProjectInfo) =>
-    entry.kind === "source" ? (
-      <SourceDetail {...shared} project={of} />
-    ) : (
-      <TranslationDetail {...shared} project={of} stream={stream} />
-    );
+  const body = (of: ProjectInfo) => {
+    switch (entry.kind) {
+      case "conflict":
+        return <ConflictDetail {...shared} project={of} />;
+      case "source":
+        return <SourceDetail {...shared} project={of} />;
+      default:
+        return <TranslationDetail {...shared} project={of} stream={stream} />;
+    }
+  };
   if (entry.term) {
     return <TermDetail {...shared} projectId={projectId} stream={stream} item={entry.term.item} />;
   }

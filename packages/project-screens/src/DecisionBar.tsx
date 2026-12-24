@@ -5,6 +5,7 @@
 // while the item scrolls beneath it.
 
 import {
+  useId,
   useLayoutEffect,
   useRef,
   type KeyboardEvent as FieldKeyEvent,
@@ -20,8 +21,13 @@ export interface DecisionAction {
   label: ReactNode;
   /** The key that takes it, one character. */
   shortcut?: string;
-  /** confirm accepts the item, refuse turns it down, and other does neither. */
-  role: "confirm" | "refuse" | "other";
+  /**
+   * confirm accepts the item and refuse turns it down. choice is one of several
+   * answers that are as good as each other. other decides nothing.
+   */
+  role: "confirm" | "refuse" | "choice" | "other";
+  /** What the act does, under its button, where a person has to know it first. */
+  effect?: string;
   disabled?: boolean;
   /** Why the act is disabled, or what it does where the label cannot say it. */
   title?: string;
@@ -30,8 +36,13 @@ export interface DecisionAction {
   onAct: () => void;
 }
 
-const VARIANT = { confirm: "success", refuse: "destructive", other: "ghost" } as const;
-const ORDER = { other: 0, refuse: 1, confirm: 2 } as const;
+const VARIANT = {
+  confirm: "success",
+  refuse: "destructive",
+  choice: "outline",
+  other: "ghost",
+} as const;
+const ORDER = { other: 0, refuse: 1, choice: 2, confirm: 3 } as const;
 
 /** The elements that keep the keys pressed in them. */
 const KEEPS_KEYS =
@@ -117,7 +128,7 @@ export function DecisionActs({
     <div
       data-slot={slot}
       aria-busy={busy || undefined}
-      className={cn("flex flex-wrap items-center gap-1.5", className)}
+      className={cn("flex flex-wrap items-start gap-1.5", className)}
     >
       {shown.map((a, i) => (
         <DecisionButton
@@ -161,6 +172,7 @@ function DecisionButton({
   id,
   label,
   role,
+  effect,
   shortcut,
   disabled,
   title,
@@ -169,7 +181,8 @@ function DecisionButton({
   size,
   className,
 }: DecisionAction & { size: "sm" | "xs"; className?: string }) {
-  return (
+  const says = useId();
+  const button = (
     <Button
       size={size}
       variant={VARIANT[role]}
@@ -177,15 +190,25 @@ function DecisionButton({
       aria-keyshortcuts={shortcut}
       disabled={disabled}
       title={title}
-      aria-describedby={describedBy}
+      aria-describedby={[describedBy, effect && says].filter(Boolean).join(" ") || undefined}
       onClick={onAct}
       // A held Enter presses a button again, which can be the next item's.
       onKeyDown={(e) => e.repeat && e.key === "Enter" && e.preventDefault()}
-      className={className}
+      className={effect ? undefined : className}
     >
       {label}
       {shortcut && <Shortcut k={shortcut} />}
     </Button>
+  );
+  if (!effect) return button;
+  return (
+    // The space is behind it, so that one on a line of its own starts at the edge.
+    <span className="mr-2 flex max-w-56 flex-col items-start gap-1">
+      {button}
+      <span id={says} className="text-xs font-normal text-muted-foreground">
+        {effect}
+      </span>
+    </span>
   );
 }
 

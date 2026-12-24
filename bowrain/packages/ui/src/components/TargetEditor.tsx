@@ -10,18 +10,13 @@
  */
 
 import type { ReactElement, Ref } from "react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 
-import { Button } from "@neokapi/ui-primitives";
 import type { Run } from "@neokapi/kapi-format";
-import {
-  EditionEditor,
-  sameEdits,
-  type EditionEdit,
-  type EditionEditorHandle,
-} from "@neokapi/editor";
+import type { EditionEdit, EditionEditorHandle } from "@neokapi/editor";
 
 import { blockEdition, editedRuns } from "./blockAdapter";
+import { EditionForm } from "./EditionForm";
 import type { BlockInfo } from "../types/api";
 
 /**
@@ -65,48 +60,23 @@ export function TargetEditor({
   handleRef,
 }: TargetEditorProps): ReactElement {
   const { content, reference } = useMemo(() => blockEdition(block, locale), [block, locale]);
-  const edits = useRef<EditionEdit[]>([]);
-  const [saving, setSaving] = useState(false);
-
-  const result = (made: EditionEdit[]): TargetSaveResult => ({
-    runs: editedRuns(block, locale, made),
-    ...(made.length > 0 && { edits: made }),
+  const result = (edits: EditionEdit[]): TargetSaveResult => ({
+    runs: editedRuns(block, locale, edits),
+    ...(edits.length > 0 && { edits }),
   });
-  const save = async () => {
-    setSaving(true);
-    try {
-      await onSave(result(edits.current));
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
-    <div className="space-y-3" data-testid="unified-target-editor">
-      <EditionEditor
+    <div data-testid="unified-target-editor">
+      <EditionForm
         key={`${block.id}:${locale}:${content.rev}:${content.text}`}
         content={content}
         locale={locale}
         reference={reference}
-        onChange={(next) => {
-          if (sameEdits(next, edits.current)) return;
-          edits.current = next;
-          onChange?.(result(next));
-        }}
-        onSubmit={() => void save()}
+        onSave={(edits) => onSave(result(edits))}
+        onChange={onChange && ((edits) => onChange(result(edits)))}
         onCancel={onCancel}
-        autoFocus
         compact={compact}
         handleRef={handleRef}
       />
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={onCancel} disabled={saving}>
-          Cancel
-        </Button>
-        <Button onClick={() => void save()} disabled={saving} data-testid="unified-save">
-          {saving ? "Saving…" : "Save"}
-        </Button>
-      </div>
     </div>
   );
 }

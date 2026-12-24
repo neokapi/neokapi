@@ -289,6 +289,49 @@ describe("EditionEditor: a translation of a flat message", () => {
     render(<EditionEditor content={flat()} locale="en" onChange={vi.fn()} />);
     expect(screen.queryByTestId("upgrade-to-plural")).toBeNull();
   });
+
+  // Where two versions of a source text are settled, each can have codes that
+  // the other has not.
+  it("offers the source each code it lists, and holds it to none it does not have", async () => {
+    const onChange = vi.fn();
+    const ref = createRef<EditionEditorHandle>();
+    render(
+      <EditionEditor
+        content={edition({ text: 'Open <x id="2"/>your plan<x id="/2"/>' })}
+        locale="en"
+        onChange={onChange}
+        handleRef={ref}
+      />,
+    );
+    // A code goes in where the person last wrote.
+    act(() => ref.current!.insertText(" for "));
+    const offered = [0, 1, 2].map((n) => screen.getByTestId(`tag-palette-${n}`));
+    expect(screen.queryByTestId("tag-palette-3")).toBeNull();
+    expect(screen.queryByText(/missing/i)).toBeNull();
+    fireEvent.click(offered[2]);
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith([
+        { text: 'Open <x id="2"/>your plan<x id="/2"/> for <x id="1/"/>' },
+      ]),
+    );
+  });
+
+  it("saves once for an Enter that is held", () => {
+    const onSubmit = vi.fn();
+    render(
+      <EditionEditor
+        content={edition({ text: "Hei" })}
+        locale="nb"
+        onChange={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+    const field = document.querySelector('[contenteditable="true"]')!;
+    fireEvent.keyDown(field, { key: "Enter", repeat: true });
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("EditionEditor: the handle", () => {

@@ -219,9 +219,14 @@ type AnsweredConflict struct {
 // leaves on each block it names. Each verb is one statement, whatever the
 // number of blocks.
 type PushMergeStore interface {
-	// HeldSources reads what the stream holds of the blocks of the named
-	// items, with the version each block's file held in the last push.
-	HeldSources(ctx context.Context, projectID, stream string, items []string) ([]HeldSource, error)
+	// HeldSources reads what the stream holds of the blocks of the named items
+	// that a push may have to settle, with the version each block's file held
+	// in the last push: the rows sent names by id, the ones with no such
+	// version, the ones whose source differs from it, the ones the file no
+	// longer holds, and the ones with an open conflict. Any other row holds
+	// what its file last pushed and is left out, so a push that changes
+	// nothing reads nothing.
+	HeldSources(ctx context.Context, projectID, stream string, items, sent []string) ([]HeldSource, error)
 	// EditedOnServer reports which of the blocks hold a source a person or a
 	// tool wrote on the server: the last source change of the block is one
 	// the change service recorded, and no push came after it. It is asked

@@ -1,6 +1,8 @@
 package store
 
 import (
+	"maps"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -73,6 +75,73 @@ func TestStreams_BasesFollowTheFiles(t *testing.T) {
 	assert.Equal(t, onMain["b2"].Pushed, merged["b2"].Pushed, "main's own files still hold what they pushed")
 	assert.NotEqual(t, merged["b2"].SourceRevision, merged["b2"].Pushed.SourceRevision)
 	assert.Zero(t, countRows(t, s, "pushed_blocks", `project_id=$1 AND stream=$2 AND block_id=$3`, p.ID, "main", hello))
+}
+
+// A push reads the blocks it may have to settle, each for a reason of its own,
+// and leaves out the ones that hold what their file last pushed.
+func TestPushMerge_ReadsTheBlocksThatNeedADecision(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := createTestProject(t, s)
+	keys := []string{"up-to-date", "sent", "no-base", "corrected", "gone", "conflict"}
+	blocks := make([]*model.Block, len(keys))
+	for i, k := range keys {
+		blocks[i] = model.NewBlock(k, "The text of "+k)
+	}
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "guide.md", blocks))
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "other.md", []*model.Block{model.NewBlock("elsewhere", "Another file")}))
+	rows := bases(t, s, p.ID, "main")
+	require.Len(t, rows, len(keys)+1)
+	require.NoError(t, s.ApplyPush(ctx, func(tx platstore.PushApplier) error {
+		var pushed []platstore.PushedVersion
+		for _, k := range keys {
+			if k != "no-base" {
+				pushed = append(pushed, platstore.PushedVersion{BlockID: rows[k].ID, Stored: true, Gone: k == "gone"})
+			}
+		}
+		if err := tx.RecordPushedVersions(ctx, p.ID, "main", pushed); err != nil {
+			return err
+		}
+		_, err := tx.OpenConflicts(ctx, p.ID, "main", "maria", "push", []platstore.PushConflict{{
+			BlockID: rows["conflict"].ID, Field: platstore.ConflictSource, ServerRevision: "r:s", PushedRevision: "r:f",
+		}})
+		return err
+	}))
+	correctSource(t, s, p.ID, "main", rows["corrected"].ID, "A corrected text")
+
+	held := func(stream string, sent ...string) map[string]platstore.HeldSource {
+		t.Helper()
+		out := map[string]platstore.HeldSource{}
+		require.NoError(t, s.ApplyPush(ctx, func(tx platstore.PushApplier) error {
+			list, err := tx.HeldSources(ctx, p.ID, stream, []string{"guide.md"}, sent)
+			for _, h := range list {
+				out[h.Key()] = h
+			}
+			return err
+		}))
+		return out
+	}
+	got := held("main", rows["sent"].ID, rows["elsewhere"].ID)
+	assert.ElementsMatch(t, []string{"sent", "no-base", "corrected", "gone", "conflict"}, slices.Collect(maps.Keys(got)))
+	assert.Nil(t, got["no-base"].Pushed)
+	assert.True(t, got["gone"].Gone)
+	assert.NotEmpty(t, got["conflict"].Conflict)
+	require.NotNil(t, got["corrected"].Pushed)
+	assert.Equal(t, rows["corrected"].SourceRevision, got["corrected"].Pushed.SourceRevision)
+	assert.NotContains(t, held("main"), "sent", "a push that sends nothing")
+
+	// The blocks of an overlay are copied from main with their bases. One that
+	// was corrected on main comes with the revision main holds, which is how a
+	// push to the overlay tells main's correction from one made here.
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{
+		ProjectID: p.ID, Name: "pr/7", Parent: "main", Kind: platstore.StreamKindOverlay,
+	}))
+	require.NoError(t, s.CopyItemsFromParent(ctx, p.ID, "pr/7", []string{"guide.md"}))
+	over := held("pr/7")
+	assert.NotContains(t, over, "up-to-date")
+	require.Contains(t, over, "corrected")
+	assert.Equal(t, got["corrected"].Pushed, over["corrected"].Pushed)
+	assert.Equal(t, got["corrected"].SourceRevision, over["corrected"].ParentRevision)
 }
 
 // A clash is one question, asked once: the open conflict of a block follows

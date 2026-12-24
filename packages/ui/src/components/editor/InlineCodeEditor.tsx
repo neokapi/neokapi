@@ -53,6 +53,11 @@ export interface InlineCodeEditorProps {
   initialCodedText: string;
   initialSpans: SpanInfo[];
   sourceSpans: SpanInfo[];
+  /**
+   * The codes to offer, where a person may write more than the content is held
+   * to. `sourceSpans` when left out.
+   */
+  offeredSpans?: SpanInfo[];
   onSave: (codedText: string, spans: SpanInfo[]) => void;
   onCancel: () => void;
   /**
@@ -129,7 +134,9 @@ function KeyHandlerPlugin({
       (event: KeyboardEvent | null) => {
         if (event && !event.shiftKey) {
           event.preventDefault();
-          onSave();
+          // A held Enter saves once. What a save changed on the page has to be
+          // read before the next.
+          if (!event.repeat) onSave();
           return true;
         }
         return false;
@@ -301,6 +308,7 @@ export function InlineCodeEditor({
   initialCodedText,
   initialSpans,
   sourceSpans,
+  offeredSpans = sourceSpans,
   onSave,
   onCancel,
   onChange,
@@ -412,13 +420,17 @@ export function InlineCodeEditor({
         <HistoryPlugin />
         <KeyHandlerPlugin onSave={handleSave} onCancel={onCancel} autoFocus={autoFocus} />
         <TagConstraintPlugin />
-        <TagShortcutPlugin sourceSpans={sourceSpans} usedSpans={currentSpans} />
-        <SelectionToolbarPlugin sourceSpans={sourceSpans} usedSpans={currentSpans} />
-        <IntellisensePlugin sourceSpans={sourceSpans} usedSpans={currentSpans} />
+        <TagShortcutPlugin sourceSpans={offeredSpans} usedSpans={currentSpans} />
+        <SelectionToolbarPlugin sourceSpans={offeredSpans} usedSpans={currentSpans} />
+        <IntellisensePlugin sourceSpans={offeredSpans} usedSpans={currentSpans} />
         <EditorObserverPlugin sourceSpans={sourceSpans} onUpdate={handleEditorUpdate} />
       </LexicalComposer>
       {!compact && (
-        <TagPalette sourceSpans={sourceSpans} onInsert={handleInsertTag} usedSpans={currentSpans} />
+        <TagPalette
+          sourceSpans={offeredSpans}
+          onInsert={handleInsertTag}
+          usedSpans={currentSpans}
+        />
       )}
       <TagValidationBar validation={validation} />
       {!compact && (

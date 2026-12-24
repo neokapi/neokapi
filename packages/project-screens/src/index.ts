@@ -86,6 +86,7 @@ export {
   knownKinds,
   queueKey,
   queueTotal,
+  type QueueConflict,
   type QueueCorrection,
   type QueueCounts,
   type QueueEntry,

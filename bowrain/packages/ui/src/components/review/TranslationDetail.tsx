@@ -13,7 +13,7 @@ import {
   cn,
   directionAttrs,
 } from "@neokapi/ui-primitives";
-import { PassageAt, type PassageRead } from "@neokapi/ui-primitives/passage";
+import { PassageAt } from "@neokapi/ui-primitives/passage";
 import { DecisionBar, type DecisionAction } from "@neokapi/project-screens";
 import {
   CollapsedTargetCell,
@@ -58,6 +58,7 @@ import {
   termHitViews,
 } from "./reviewContext";
 import { SuggestVoiceRuleDialog } from "./SuggestVoiceRuleDialog";
+import { usePlace } from "./usePlace";
 import {
   uncheckedReasons,
   verdictDetail,
@@ -184,29 +185,6 @@ function Title({ entry }: { entry: TranslationDetailProps["entry"] }) {
       )}
     </span>
   );
-}
-
-/**
- * Reads the place of one wording: another wording is another function, which
- * reads it again. `placeRead` says whether the document showed the text.
- */
-function usePlace(read: PassageRead, revision: string) {
-  const [placeRead, setPlaceRead] = useState<"read" | "failed">();
-  const readPlace = useCallback<PassageRead>(
-    async (request) => {
-      try {
-        return await read(request);
-      } catch (error) {
-        // A page of more text can fail with the place still on screen.
-        setPlaceRead((was) => was ?? "failed");
-        throw error;
-      }
-    },
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [read, revision],
-  );
-  const onPlaceRead = useCallback(() => setPlaceRead("read"), []);
-  return { readPlace, placeRead, onPlaceRead };
 }
 
 type WaitingTranslation = PendingReviewEntry & { block: BlockInfo };
