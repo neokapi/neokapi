@@ -455,7 +455,7 @@ func (c *ForgeConnector) Publish(ctx context.Context, items []*platconn.ContentI
 	// Force-push: the branch was recreated from the tracked tip, so its
 	// history is deliberately rewritten on every delivery.
 	if out, err := pushCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git push %s: %s: %w", c.deliveryBranch, string(out), err)
+		return fmt.Errorf("git push %s: %s: %w", c.deliveryBranch, gitOutput(out, c.git.repoURL), err)
 	}
 
 	title := c.prTitle

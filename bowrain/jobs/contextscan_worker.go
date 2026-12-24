@@ -572,8 +572,9 @@ func gatherContextScanSources(ctx context.Context, deps *ContextScanWorkerDeps, 
 		if u == "" {
 			continue
 		}
+		label := contextScanAddressLabel(u)
 		if overBudget() {
-			skip(string(contextscan.SourceURL), u, contextScanBudgetSkipReason)
+			skip(string(contextscan.SourceURL), label, contextScanBudgetSkipReason)
 			continue
 		}
 		text, err := contextscan.FetchURL(ctx, u)
@@ -583,12 +584,12 @@ func gatherContextScanSources(ctx context.Context, deps *ContextScanWorkerDeps, 
 			// logs only, the skip reason lands in job.Error and the step
 			// logs, both user-visible.
 			slog.WarnContext(ctx, "brand-scan url source failed",
-				"job_id", jobID, "url", safehttp.LogAddress(u), "error", err)
-			skip(string(contextscan.SourceURL), u,
+				"job_id", jobID, "url", label, "error", err)
+			skip(string(contextscan.SourceURL), label,
 				"the page could not be fetched (only public https pages are readable)")
 			continue
 		}
-		add(contextscan.SourceURL, u, text)
+		add(contextscan.SourceURL, label, text)
 	}
 
 	for _, key := range req.UploadKeys {
@@ -612,8 +613,9 @@ func gatherContextScanSources(ctx context.Context, deps *ContextScanWorkerDeps, 
 	}
 
 	if repoURL := strings.TrimSpace(req.RepoURL); repoURL != "" {
+		label := contextScanAddressLabel(repoURL)
 		if overBudget() {
-			skip(string(contextscan.SourceRepo), repoURL, contextScanBudgetSkipReason)
+			skip(string(contextscan.SourceRepo), label, contextScanBudgetSkipReason)
 			return sources, skipped
 		}
 		text, err := fetchContextScanRepo(ctx, deps.formats(), repoURL)
@@ -622,17 +624,27 @@ func gatherContextScanSources(ctx context.Context, deps *ContextScanWorkerDeps, 
 			// an internal-network oracle, so they never reach the user-facing
 			// skip reason.
 			slog.WarnContext(ctx, "brand-scan repository source failed",
-				"job_id", jobID, "repo", safehttp.LogAddress(repoURL), "error", err)
-			skip(string(contextscan.SourceRepo), repoURL,
+				"job_id", jobID, "repo", label, "error", err)
+			skip(string(contextscan.SourceRepo), label,
 				"the repository could not be read (only public https repositories are readable)")
 		} else if strings.TrimSpace(text) == "" {
-			skip(string(contextscan.SourceRepo), repoURL, "no markdown documentation found in the repository")
+			skip(string(contextscan.SourceRepo), label, "no markdown documentation found in the repository")
 		} else {
-			add(contextscan.SourceRepo, repoURL, text)
+			add(contextscan.SourceRepo, label, text)
 		}
 	}
 
 	return sources, skipped
+}
+
+// contextScanAddressLabel names a page or a repository by its address up to
+// its path. The label goes to the step log, the result and the job's error,
+// which every member of the workspace can read.
+func contextScanAddressLabel(address string) string {
+	if label := safehttp.LogAddress(address); label != "" {
+		return label
+	}
+	return "invalid address"
 }
 
 // readContextScanUpload downloads a brand-scan upload envelope and extracts its
@@ -718,7 +730,7 @@ func contextScanRepoPaths(dir string, all []*platconn.ContentItem) []string {
 func fetchContextScanRepo(ctx context.Context, formatReg *registry.FormatRegistry, repoURL string) (string, error) {
 	u, err := url.Parse(repoURL)
 	if err != nil {
-		return "", fmt.Errorf("invalid repository URL: %w", safehttp.WithoutAddress(err))
+		return "", errors.New("the repository URL is not a valid address")
 	}
 	if !strings.EqualFold(u.Scheme, "https") || u.Hostname() == "" {
 		return "", errors.New("brand scans accept only public https:// repository URLs")

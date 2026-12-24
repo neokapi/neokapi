@@ -578,21 +578,60 @@ func TestContextScanWorker_RunLoopProcessesQueuedJob(t *testing.T) {
 	}
 }
 
-// The worker's log names the page and the repository a scan could not read, and
-// nothing else their addresses hold: a token in a query, or a password.
-func TestGatherContextScanSources_LogsNoCredentialOfAnAddress(t *testing.T) {
-	logs := captureLogs(t)
-	deps := &ContextScanWorkerDeps{LogFunc: (&contextScanLogCapture{}).log}
-	_, skipped := gatherContextScanSources(t.Context(), deps, "job-address", &ContextScanRequest{
+// A scan names the page and the repository it could not read, and nothing else
+// their addresses hold: a password, or a token in a query. Every member reads
+// the step log, the result and the error of a job, and all three are searched
+// here with the written log.
+func TestContextScanWorker_NamesNoCredentialOfAnAddress(t *testing.T) {
+	addresses := ContextScanRequest{
 		URLs: []string{
-			"https://10.0.0.5/guide?token=secret#secret",
-			"https://user:secret@10.0.0.5/%zz?token=secret",
+			"https://user:secret@10.0.0.5/guide?token=secret#secret",
+			"https://user:sec/ret-secret@10.0.0.5/guide?token=secret",
 		},
-		RepoURL: "https://user:secret@169.254.169.254/repo.git?token=secret",
-	})
+		RepoURL: "https://user:secret@169.254.169.254/acme/repo.git?token=secret",
+	}
+	withText := addresses
+	withText.PasteText = demoPasteText
 
-	require.Len(t, skipped, 3)
-	assert.Contains(t, logs.String(), "https://10.0.0.5/guide")
-	assert.Contains(t, logs.String(), "https://169.254.169.254/repo.git")
-	assert.NotContains(t, logs.String(), "secret")
+	for name, tc := range map[string]struct {
+		req    ContextScanRequest
+		status ContextScanJobStatus
+	}{
+		"nothing could be read": {addresses, ContextScanStatusFailed},
+		"the pasted text could": {withText, ContextScanStatusCompleted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newContextScanFixture(t)
+			logs := captureLogs(t)
+			job := f.seedJob(t, "ws-address", tc.req)
+			require.NoError(t, f.deps.Queue.Enqueue(t.Context(), job.ID))
+
+			// The loop that takes jobs off the queue writes a failed job's
+			// error to the log.
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_ = RunContextScanWorker(ctx, f.deps)
+			}()
+			var got *ContextScanJob
+			require.Eventually(t, func() bool {
+				var err error
+				got, err = f.deps.Store.GetContextScanJob(t.Context(), job.ID)
+				return err == nil && got.Status == tc.status
+			}, 30*time.Second, 50*time.Millisecond)
+			cancel()
+			<-done
+
+			steps := strings.Join(f.logs.entries, "\n")
+			told := got.Error + string(got.Result)
+			for _, text := range []string{logs.String(), steps, told} {
+				assert.Contains(t, text, "https://10.0.0.5/guide")
+				assert.Contains(t, text, "https://169.254.169.254/acme/repo.git")
+				assert.Contains(t, text, "invalid address")
+				assert.NotContains(t, text, "sec")
+				assert.NotContains(t, text, "token=")
+			}
+		})
+	}
 }

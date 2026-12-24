@@ -15,6 +15,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -65,11 +66,11 @@ func ParseRepo(repoURL string) (Repo, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
 		// Covers ssh:// and scp-like (git@host:path) remotes alike: the forge
 		// API and token auth only exist over https.
-		return Repo{}, fmt.Errorf("forge delivery needs an https repo url (got %q): the API and token auth run over https", repoURL)
+		return Repo{}, errors.New("forge delivery needs an https repo url: the API and token auth run over https")
 	}
 	path := strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
 	if path == "" || !strings.Contains(path, "/") {
-		return Repo{}, fmt.Errorf("repo url %q has no owner/name path", repoURL)
+		return Repo{}, fmt.Errorf("repo url %q has no owner/name path", safehttp.LogAddress(repoURL))
 	}
 	return Repo{Host: repoHost(u), Path: path}, nil
 }

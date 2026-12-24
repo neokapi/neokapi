@@ -180,7 +180,7 @@ func (p *Policy) CheckURL(ctx context.Context, u *url.URL) error {
 func (p *Policy) CheckStaticURL(rawURL string) (*url.URL, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("safehttp: invalid URL: %w", WithoutAddress(err))
+		return nil, errors.New("safehttp: URL is not a valid address")
 	}
 	if !p.allowsScheme(u.Scheme) {
 		return nil, fmt.Errorf("safehttp: URL scheme %q not allowed (%s only)", u.Scheme, joinSchemes(p.schemes))
