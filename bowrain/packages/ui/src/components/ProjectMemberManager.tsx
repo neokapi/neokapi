@@ -21,6 +21,7 @@ import type { Membership, ProjectMembership, RoleTemplate, Workspace } from "../
 import { useApi } from "../context/ApiContext";
 import { ErrorNotice } from "../errors";
 import { CoordinateLine } from "../context-hub/profiles/Coordinates";
+import { memberLabel } from "../hooks/useMembersApi";
 import { SettingsSection } from "./SettingsSection";
 import { Users, UserPlus, Trash2, Pencil } from "./icons";
 import { t } from "@neokapi/i18n-react/runtime";
@@ -152,7 +153,6 @@ export function ProjectMemberManager({
   };
   // The workspace's members who are not on the project yet.
   const addable = people.filter((p) => !members.some((m) => m.user_id === p.user_id));
-  const nameOf = (m: Membership | ProjectMembership) => m.user?.name || m.user_id;
 
   const resetDialog = () => {
     setEditingMember(null);
@@ -238,7 +238,9 @@ export function ProjectMemberManager({
                       key={member.user_id}
                       className="border-b border-border/50 transition-colors hover:bg-accent/50"
                     >
-                      <td className="px-4 py-2.5 text-sm font-medium">{nameOf(member)}</td>
+                      <td className="min-w-40 px-4 py-2.5 text-sm font-medium">
+                        {memberLabel(member)}
+                      </td>
                       <td className="px-4 py-2.5">
                         <Badge variant="secondary" className="text-xs">
                           {getRoleName(member.role_id)}
@@ -312,7 +314,7 @@ export function ProjectMemberManager({
               <Label className="text-muted-foreground">Person</Label>
               {editingMember ? (
                 <p className="mt-1 text-sm" translate="no">
-                  {nameOf(editingMember)}
+                  {memberLabel(editingMember)}
                 </p>
               ) : (
                 <Select value={userId} onValueChange={setUserId}>
@@ -326,7 +328,7 @@ export function ProjectMemberManager({
                   <SelectContent>
                     {addable.map((m) => (
                       <SelectItem key={m.user_id} value={m.user_id}>
-                        {nameOf(m)}
+                        {memberLabel(m)}
                       </SelectItem>
                     ))}
                   </SelectContent>

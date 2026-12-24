@@ -8,6 +8,7 @@ const member = (id: string, name: string, role: Membership["role"]): Membership 
   user_id: id,
   workspace_id: "ws-1",
   role,
+  joined_at: "2026-11-14T09:00:00Z",
   user: { id, name },
 });
 
@@ -58,13 +59,13 @@ export const Many: Story = {
   ],
 };
 
-/** A name longer than the row, and a person who never set one. */
+/** A name longer than the row, and an account without a name. */
 export const LongContent: Story = {
   decorators: [
     holding([
       ada,
       member("u-5", "Wolfeschlegelsteinhausenbergerdorff ".repeat(4).trim(), "member"),
-      member("u-0f3a77c1", "u-0f3a77c1", "member"),
+      member("u-0f3a77c1", "", "member"),
     ]),
   ],
 };

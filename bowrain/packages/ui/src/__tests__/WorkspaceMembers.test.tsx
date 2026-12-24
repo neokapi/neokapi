@@ -67,6 +67,21 @@ describe("WorkspaceMembers", () => {
     expect(screen.queryByRole("combobox", { name: "Role of Ada Lovelace" })).toBeNull();
   });
 
+  it("calls an account without a name an unnamed member, and never shows its id", async () => {
+    const nameless: Membership = {
+      user_id: "x7Qp2LmA",
+      workspace_id: "w",
+      role: "member",
+      joined_at: "2026-11-14T09:00:00Z",
+      user: { id: "x7Qp2LmA", name: "" },
+    };
+    renderMembers("owner", { listMembers: vi.fn(async () => [...members, nameless]) });
+    expect(await screen.findByText(/^Unnamed member, joined .*2026$/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Remove Unnamed member, joined/ }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(/Unnamed member, joined .*2026/);
+    expect(document.body).not.toHaveTextContent("x7Qp2LmA");
+  });
+
   it("asks before it removes a person", async () => {
     const api = renderMembers("owner");
     await row("Sam Okafor");

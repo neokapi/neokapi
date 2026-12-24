@@ -161,7 +161,7 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 	languages := callerLanguages(c)
 	return deckReviewer{
 		userID:    member.UserID,
-		name:      s.displayName(ctx, member.UserID),
+		name:      s.ledgerName(ctx, member.UserID),
 		perms:     member.Permissions,
 		reach:     member.Reach,
 		solo:      s.soleReviewer(ctx, wsID, member.UserID),
@@ -1065,7 +1065,7 @@ func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *pl
 		return contextInboxEntry{}, false, err
 	}
 	rv := deckReviewer{
-		userID: userID, name: s.displayName(ctx, userID), perms: perms, reach: reach,
+		userID: userID, name: s.ledgerName(ctx, userID), perms: perms, reach: reach,
 		solo: s.soleReviewer(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID),
 	}
 	cards, err := s.pendingContext(ctx, src, rv)

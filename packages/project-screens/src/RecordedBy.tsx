@@ -27,15 +27,20 @@ export function toolName(name?: string): string {
   return name && name !== "kapi" ? `kapi ${name}` : "kapi";
 }
 
+/** What a person is called whose account has no name to show. */
+export function unnamedMember(): string {
+  return t("Unnamed member", "a person whose account has no name");
+}
+
 /**
  * The name a person is shown by on a host where many members work: the name
  * the host's member list holds for the id or handle the actor carries. A
- * person with no name is "A member", never the reader. An assistant or a
+ * person with no name is an unnamed member, never the reader. An assistant or a
  * tool is left to RecordedBy.
  */
 export function memberName(actor: Actor, nameOf: (id: string) => string): string | undefined {
   if (actor.kind !== "person") return undefined;
-  if (!actor.name) return t("A member", "a person the host holds no name for");
+  if (!actor.name) return unnamedMember();
   return nameOf(actor.name);
 }
 

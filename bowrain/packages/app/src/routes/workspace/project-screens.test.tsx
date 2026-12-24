@@ -248,8 +248,8 @@ describe("a person's name on the screens", () => {
     expect(memberName({ kind: "person", name: "Ada Lind" }, nameOf)).toBe("Ada Lind");
   });
 
-  it("shows a person with no name as a member, never as the reader", () => {
-    expect(memberName({ kind: "person" }, nameOf)).toBe("A member");
+  it("shows a person with no name as an unnamed member, never as the reader", () => {
+    expect(memberName({ kind: "person" }, nameOf)).toBe("Unnamed member");
   });
 
   it("leaves an assistant or a tool to the screens", () => {

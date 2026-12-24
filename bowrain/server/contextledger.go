@@ -33,7 +33,7 @@ var ErrNoContextKey = errors.New("the project's context has no project key yet: 
 
 // ContextLedger returns the context ledger of a project, read from its
 // context objects and written as member. Every operation the ledger records
-// carries the member as its actor, a person under the member's display name,
+// carries the member as its actor, a person under the member's name (ledgerName),
 // whatever actor the caller filled in; a member acting through a tool token
 // is the tool, on behalf of the member, and the policy then refuses it every
 // governing operation. A governing operation (a keep, a drop, an edit) is
@@ -44,7 +44,7 @@ func (s *Server) ContextLedger(ctx context.Context, projectID string, member Led
 	if !ok {
 		return nil, errors.New("context objects not configured")
 	}
-	actor := optypes.Actor{Kind: optypes.ActorPerson, Name: s.displayName(ctx, member.UserID)}
+	actor := optypes.Actor{Kind: optypes.ActorPerson, Name: s.ledgerName(ctx, member.UserID)}
 	if member.Tool != "" {
 		actor = optypes.Actor{Kind: optypes.ActorTool, Name: member.Tool, OnBehalfOf: actor.Name}
 	}
@@ -54,7 +54,7 @@ func (s *Server) ContextLedger(ctx context.Context, projectID string, member Led
 		project: projectID,
 		actor:   actor,
 		member:  member,
-		nameOf:  s.displayName,
+		nameOf:  s.ledgerName,
 	}
 	return contextop.NewLedger(log, contextop.AdmissionDecides), nil
 }
@@ -79,7 +79,7 @@ func (s *Server) ContextSettler(projectID string) (*contextop.Ledger, error) {
 		project: projectID,
 		actor:   contextop.SettleActor,
 		member:  LedgerMember{Principal: &system},
-		nameOf:  s.displayName,
+		nameOf:  s.ledgerName,
 	}
 	return contextop.NewLedger(log, contextop.AdmissionDecides), nil
 }
