@@ -24,20 +24,10 @@ function doNotTrack(): boolean {
   return value === "1" || value === "yes";
 }
 
-// Default posthog-js properties that carry the webview URL — dropped from
+// A property posthog-js fills in from the webview's address: the page, the one
+// before it, the first of the visit and the first ever. They are dropped from
 // every event; pageviews carry a static view id in `route` instead.
-const URL_PROPERTIES = [
-  "$current_url",
-  "$pathname",
-  "$host",
-  "$referrer",
-  "$referring_domain",
-  "$initial_current_url",
-  "$initial_pathname",
-  "$initial_host",
-  "$initial_referrer",
-  "$initial_referring_domain",
-];
+const HOLDS_AN_ADDRESS = /(url|pathname|host|referrer|referring_domain)$/;
 
 let initialized = false;
 
@@ -70,8 +60,8 @@ function initClient(machineID?: string): void {
     capture_heatmaps: false,
     capture_exceptions: false,
     sanitize_properties: (properties) => {
-      for (const key of URL_PROPERTIES) {
-        if (key in properties) delete properties[key];
+      for (const key of Object.keys(properties)) {
+        if (HOLDS_AN_ADDRESS.test(key)) delete properties[key];
       }
       return properties;
     },
