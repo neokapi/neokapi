@@ -72,6 +72,7 @@ const sidebars: SidebarsConfig = {
         { type: "doc", id: "kapi/context", label: "Context" },
         { type: "doc", id: "kapi/context-decisions", label: "Growing context" },
         { type: "doc", id: "kapi/context-portability", label: "Sharing context" },
+        { type: "doc", id: "kapi/working-as-a-team", label: "Working as a team" },
         { type: "doc", id: "kapi/recipes/verify-content", label: "Check content like tests" },
         { type: "doc", id: "kapi/recipes/terminology-checks", label: "Keep terms consistent" },
         { type: "doc", id: "kapi/recipes/keep-source-on-brand", label: "Keep source on brand" },
