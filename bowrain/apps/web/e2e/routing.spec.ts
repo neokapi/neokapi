@@ -82,6 +82,32 @@ test.describe("Routing", () => {
     }
   });
 
+  // A document's address ends in a file name, which the CDN and the server that
+  // stands in for it here could take for a file of the app.
+  test("a link to a document opens in a new page", async ({ context, page }) => {
+    await injectAuthCookie(page, token);
+    const fresh = await context.newPage();
+    const answer = await fresh.goto(`/${wsSlug}/p/${projectId}/s/main/at/about-us.html`);
+    expect(answer?.status()).toBe(200);
+    await expect(fresh.locator("[data-passage-unit]").first()).toBeVisible({ timeout: 10000 });
+  });
+
+  test("reloading a document keeps the text the reader was at", async ({ page }) => {
+    await injectAuthCookie(page, token);
+    await page.goto(`/${wsSlug}/p/${projectId}/s/main/at/about-us.html`);
+    const text = page.locator("[data-passage-unit]").nth(1);
+    await text.click({ position: { x: 4, y: 4 } });
+    await expect(page).toHaveURL(/at\/about-us\.html\?block=/);
+    const chosen = await page.locator("[data-passage-place]").getAttribute("data-passage-unit");
+    const answer = await page.reload();
+    expect(answer?.status()).toBe(200);
+    await expect(page.locator("[data-passage-place]")).toHaveAttribute(
+      "data-passage-unit",
+      chosen!,
+      { timeout: 10000 },
+    );
+  });
+
   test("the account address without a workspace opens the account page", async ({ page }) => {
     await injectAuthCookie(page, token);
     await page.goto("/settings");
