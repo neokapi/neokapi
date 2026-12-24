@@ -14,7 +14,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 )
 
-const workspaceRefused = `{"error":"insufficient workspace permissions"}`
+const workspaceRefused = `{"error":"insufficient workspace permissions","message":"Your role does not include this. Ask a workspace admin for access."}`
 
 // workspaceTables are the tables the workspace routes write.
 var workspaceTables = []string{

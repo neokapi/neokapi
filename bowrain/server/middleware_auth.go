@@ -41,10 +41,14 @@ var errAccessDenied = errors.New("access denied")
 // reason as errAccessDenied: nil would let the caller carry on past it.
 var errAnswered = errors.New("the response is written")
 
-// deny writes a 403 with the given message and returns errAccessDenied so the
-// calling handler aborts.
+// deny writes a 403 with the given error, and the sentence for people when
+// apierror has one, and returns errAccessDenied so the calling handler aborts.
 func deny(c *echo.Context, msg string) error {
-	_ = c.JSON(http.StatusForbidden, ErrorResponse{Error: msg})
+	body := ErrorResponse{Error: msg}
+	if sentence := apierror.MessageFor(msg, nil); sentence != msg {
+		body.Message = sentence
+	}
+	_ = c.JSON(http.StatusForbidden, body)
 	return errAccessDenied
 }
 

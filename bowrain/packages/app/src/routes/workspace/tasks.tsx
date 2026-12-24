@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
+  ErrorNotice,
   TaskBoard,
   useWorkspace,
   useApi,
@@ -36,7 +38,7 @@ export function TasksRoute() {
     }
   }, [activeWorkspace]);
 
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, error, refetch } = useQuery({
     queryKey: ["tasks", ws, projectId ?? "", cursor],
     queryFn: () =>
       api.listTasks(ws, { project_id: projectId, limit: LIMIT, cursor: cursor || undefined }),
@@ -109,20 +111,28 @@ export function TasksRoute() {
   return (
     <PageContainer width="wide">
       <PageHeader title="Tasks" />
-      <TaskBoard
-        tasks={allTasks}
-        loading={isFetching}
-        statusCounts={counts?.by_status}
-        hasMore={hasMore}
-        onLoadMore={handleLoadMore}
-        currentUserId={user?.id}
-        onCompleteTask={(id) => completeMutation.mutate(id)}
-        onCancelTask={(id) => cancelMutation.mutate(id)}
-        onTaskClick={(task: TaskInfo) => {
-          const target = taskTarget(workspace ?? ws, task);
-          if (target) void navigate(target);
-        }}
-      />
+      {error && !data ? (
+        <ErrorNotice
+          error={error}
+          title={t("The tasks could not be read")}
+          onRetry={() => void refetch()}
+        />
+      ) : (
+        <TaskBoard
+          tasks={allTasks}
+          loading={isFetching}
+          statusCounts={counts?.by_status}
+          hasMore={hasMore}
+          onLoadMore={handleLoadMore}
+          currentUserId={user?.id}
+          onCompleteTask={(id) => completeMutation.mutate(id)}
+          onCancelTask={(id) => cancelMutation.mutate(id)}
+          onTaskClick={(task: TaskInfo) => {
+            const target = taskTarget(workspace ?? ws, task);
+            if (target) void navigate(target);
+          }}
+        />
+      )}
     </PageContainer>
   );
 }
