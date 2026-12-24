@@ -189,8 +189,8 @@ file, before or instead of per-block editing.
 
 Each operation reports how many blocks it filled.
 
-## File export {#file-export}
+## Getting the translated file {#file-export}
 
-Click **Export** in the header to download the file in its original format
-with all translations applied. The browser and the desktop app both download
-the file.
+Bowrain keeps the text of a file, not the file itself, so the translated file is
+written where the original is. In a [connected folder](/connect) that holds the
+original, run [`kapi pull`](/connect/push-and-pull#what-a-pull-writes).
