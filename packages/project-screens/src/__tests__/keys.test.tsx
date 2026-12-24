@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useLayoutEffect, useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { DecideView, QuestionPane } from "../DecideView";
@@ -89,6 +89,18 @@ describe("a key pressed as soon as its page is drawn", () => {
   });
 });
 
+/**
+ * Starts a press now, and returns what brings it to the window. A browser can
+ * draw a page between a row's listener and the window's, in the middle of one
+ * press. A test cannot, so the press starts first and arrives after. jsdom
+ * stamps an event with another clock than a browser.
+ */
+function startPress(key: string): () => void {
+  const press = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  Object.defineProperty(press, "timeStamp", { value: performance.now() });
+  return () => void document.body.dispatchEvent(press);
+}
+
 describe("the key that draws the next thing", () => {
   const acts = (over: Partial<Record<"a" | "r", () => void>>): DecisionAction[] => [
     { id: "approve", label: "Approve", role: "confirm", shortcut: "a", onAct: over.a ?? vi.fn() },
@@ -136,18 +148,33 @@ describe("the key that draws the next thing", () => {
     expect(onApprove).toHaveBeenCalledTimes(1);
   });
 
-  // A browser can draw the item between a row's listener and the window's, in
-  // the middle of one press. A test cannot, so the press here starts first and
-  // arrives after. jsdom stamps an event with another clock than a browser.
   it("does not decide what the same press drew", () => {
     const onApprove = vi.fn();
-    const press = new KeyboardEvent("keydown", { key: "a", bubbles: true });
-    Object.defineProperty(press, "timeStamp", { value: performance.now() });
+    const arrive = startPress("a");
     render(<DecisionBar title="A text" actions={acts({ a: onApprove })} />);
-    document.body.dispatchEvent(press);
+    act(arrive);
     expect(onApprove).not.toHaveBeenCalled();
     fireEvent.keyDown(document.body, { key: "a" });
     expect(onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not answer the question it drew on Decide, and answers one while it is held", () => {
+    const onAnswer = vi.fn().mockResolvedValue(undefined);
+    const arrive = startPress("k");
+    render(
+      <DecideView
+        view={DECIDE_VIEW}
+        passage={readKapiMart}
+        onAnswer={onAnswer}
+        navigate={vi.fn()}
+      />,
+    );
+    act(arrive);
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "k" });
+    fireEvent.keyDown(document.body, { key: "k", repeat: true });
+    fireEvent.keyDown(document.body, { key: "k", repeat: true });
+    expect(onAnswer).toHaveBeenCalledTimes(1);
   });
 
   it("decides nothing while it is held", () => {

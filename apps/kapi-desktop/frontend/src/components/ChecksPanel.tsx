@@ -47,6 +47,7 @@ import { FindingDetail, outcomeWord } from "./FindingDetail";
 import { useActiveFilter } from "../context/ActiveFilterContext";
 import { findingHighlights, findingSide } from "../lib/findingHighlights";
 import { type ChangePort, wordsInPlainText, StalePrompt, useChangeSender } from "@neokapi/editor";
+import { usePageKeys } from "@neokapi/project-screens";
 import { tabChanges } from "../lib/changes";
 import { filterLanguages } from "../lib/filter";
 import { resolvedTargetLanguages } from "../lib/languages";
@@ -560,9 +561,7 @@ export function ChecksPanel({
     [documentAt],
   );
 
-  // The page's keys, read through a ref so the listener is bound once and acts
-  // on the finding selected now. The list moves the selection itself when it
-  // has the focus.
+  // The page's keys. The list moves the selection itself when it has the focus.
   const ids = [
     ...warnings.map((_, i) => `${WARNING_ID}${i}`),
     ...byFile.flatMap((f, i) => [
@@ -571,22 +570,21 @@ export function ChecksPanel({
     ]),
   ];
   const nav = useListNavigation({ ids, selectedId, onSelect: select });
-  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
-  onKey.current = (e) => {
+  const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     const el = e.target instanceof Element ? e.target : null;
     if (el?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+    if (e.key === "j" || e.key === "k") {
+      if (nav.handleKey(e)) e.preventDefault();
+      return;
+    }
+    if (e.repeat) return;
     if (e.key === "f" && row && fixable(row) && !fixer.busy && !loading) applyFix(row.finding);
     else if (e.key === "o" && row) openDocument(row);
-    else if (e.key !== "j" && e.key !== "k") return;
-    else if (!nav.handleKey(e)) return;
+    else return;
     e.preventDefault();
   };
-  useEffect(() => {
-    const listener = (e: KeyboardEvent) => onKey.current(e);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
+  usePageKeys(onKey);
 
   const fixOutcome =
     row && fixFinding.current === row.finding ? (

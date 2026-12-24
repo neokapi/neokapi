@@ -72,6 +72,7 @@ import {
   formatList,
   useListNavigation,
 } from "@neokapi/ui-primitives";
+import { usePageKeys } from "@neokapi/project-screens";
 import type {
   ContextActor,
   ContextCheckRun,
@@ -249,11 +250,9 @@ export function ContextFeedList({
     [closeEdit, editing, markDecided, onDrop],
   );
 
-  // The page's keys, read through a ref so the listener is bound once and
-  // always acts on the session and the proposal selected now.
+  // The page's keys.
   const container = useRef<HTMLDivElement>(null);
-  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
-  onKey.current = (e) => {
+  const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     const el = e.target instanceof Element ? e.target : null;
     if (el?.closest('input, textarea, select, [contenteditable="true"]')) {
@@ -280,7 +279,7 @@ export function ContextFeedList({
       closeEdit();
       return;
     }
-    if (!active) return;
+    if (!active || e.repeat) return;
     switch (e.key) {
       case "a":
         e.preventDefault();
@@ -296,12 +295,7 @@ export function ContextFeedList({
         break;
     }
   };
-  useEffect(() => {
-    if (!keyboard) return;
-    const listener = (e: KeyboardEvent) => onKey.current(e);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, [keyboard]);
+  usePageKeys(onKey, keyboard);
 
   if (error) {
     return (

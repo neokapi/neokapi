@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import userEvent from "@testing-library/user-event";
-import { render, screen } from "./testUtils";
+import { holdKey, render, screen, startPress } from "./testUtils";
 
 import {
   WhatsNew,
@@ -203,6 +203,17 @@ describe("what is new across the workspace", () => {
     expect(onOpen).toHaveBeenCalledWith(KAPIMART.project);
     await userEvent.keyboard("{ArrowDown}{Enter}");
     expect(onOpen).toHaveBeenLastCalledWith(HANDBOOK.project);
+  });
+
+  it("opens nothing with the press that opened the page, or while Enter is held", async () => {
+    const arrive = startPress("Enter");
+    const onOpen = vi.fn();
+    render(<WhatsNew standings={SEVERAL} onOpen={onOpen} />);
+    await arrive();
+    await holdKey("Enter");
+    expect(onOpen).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it("leaves the keys to an input that has focus", async () => {

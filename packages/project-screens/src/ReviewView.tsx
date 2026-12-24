@@ -9,7 +9,7 @@
 // j and k (and the arrows) move the selection from anywhere on the page. The
 // keys of a decision belong to the item's own bar.
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { FileDiff, FileText, Languages, Lightbulb, Pencil, X, type LucideIcon } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
@@ -32,7 +32,7 @@ import {
   cn,
   useListNavigation,
 } from "@neokapi/ui-primitives";
-import { isPageKey } from "./DecisionBar";
+import { isPageKey, usePageKeys } from "./DecisionBar";
 import {
   entryLine,
   queueKey,
@@ -152,20 +152,14 @@ export function ReviewView({
 
   const root = useRef<HTMLDivElement>(null);
   const nav = useListNavigation({ ids: keys, selectedId: selected, onSelect });
-  // A key works from the moment the list is drawn.
-  useLayoutEffect(() => {
-    if (!keyboard) return;
-    const onKey = (e: KeyboardEvent) => {
-      // The arrows scroll a pane or move inside a control that has the focus.
-      const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
-      if (e.key !== "j" && e.key !== "k" && !(arrow && e.target === document.body)) return;
-      // Another item would take the text that is being written.
-      if (root.current?.querySelector("[data-editing]")) return;
-      if (isPageKey(e) && nav.handleKey(e)) e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [keyboard, nav]);
+  usePageKeys((e) => {
+    // The arrows scroll a pane or move inside a control that has the focus.
+    const arrow = e.key === "ArrowDown" || e.key === "ArrowUp";
+    if (e.key !== "j" && e.key !== "k" && !(arrow && e.target === document.body)) return;
+    // Another item would take the text that is being written.
+    if (root.current?.querySelector("[data-editing]")) return;
+    if (isPageKey(e) && nav.handleKey(e)) e.preventDefault();
+  }, keyboard);
 
   // A list that opens on an item shows its row. The list itself follows the
   // selection from there.

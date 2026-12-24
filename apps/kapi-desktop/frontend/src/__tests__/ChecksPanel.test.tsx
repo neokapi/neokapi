@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "./testUtils";
+import { fireEvent, holdKey, render, screen, startPress, waitFor, within } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect } from "vite-plus/test";
 import { ErrorProvider } from "../components/ErrorBanner";
@@ -205,6 +205,19 @@ describe("ChecksPanel", () => {
     await waitFor(() => expect(changes.sets).toHaveLength(1));
     await userEvent.keyboard("k");
     expect(rows()[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("fixes nothing with the press that opened the page, or while f is held", async () => {
+    const [file] = FAILING.files;
+    const result = { ...FAILING, files: [{ ...file, findings: [file.findings[1]] }] };
+    const changes = sourceBlocks();
+    const arrive = startPress("f");
+    renderPanel({ result, changes });
+    await arrive();
+    await holdKey("f");
+    expect(changes.sets).toHaveLength(0);
+    await userEvent.keyboard("f");
+    await waitFor(() => expect(changes.sets).toHaveLength(1));
   });
 
   it("goes on to the next finding when the one being read is resolved", () => {

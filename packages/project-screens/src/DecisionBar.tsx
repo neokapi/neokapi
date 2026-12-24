@@ -63,29 +63,40 @@ export function isSubmitKey(e: FieldKeyEvent): boolean {
 }
 
 /**
- * Takes an act when its key is pressed on the page. A key that is held takes
- * one: the item after it is drawn at once, and nobody has read it.
+ * Gives a page the keys pressed on the window, from the moment it is drawn.
+ * The press that drew the page can still be on its way to the window then, and
+ * the page does not get it. A page that decides something on a key leaves the
+ * repeats of a held one alone: the item after it is drawn at once, and nobody
+ * has read it.
  */
-export function useDecisionKeys(actions: readonly DecisionAction[], enabled = true) {
-  // Read through a ref, so the listener is bound once and takes the act of
-  // the item on screen now.
-  const latest = useRef(actions);
-  latest.current = actions;
-  // A key works from the moment its button is drawn.
+export function usePageKeys(onKey: (e: KeyboardEvent) => void, enabled = true, capture = false) {
+  // Read through a ref, so the listener is bound once and acts on what is on
+  // screen now.
+  const latest = useRef(onKey);
+  latest.current = onKey;
   useLayoutEffect(() => {
     if (!enabled) return;
     const since = performance.now();
-    const onKey = (e: KeyboardEvent) => {
-      // The press that drew this item can still be on its way to the window.
-      if (e.timeStamp < since || e.repeat || !isPageKey(e)) return;
-      const act = latest.current.find((a) => a.shortcut === e.key);
-      if (!act || act.disabled) return;
-      e.preventDefault();
-      act.onAct();
+    const listener = (e: KeyboardEvent) => {
+      if (e.timeStamp >= since) latest.current(e);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [enabled]);
+    window.addEventListener("keydown", listener, capture);
+    return () => window.removeEventListener("keydown", listener, capture);
+  }, [enabled, capture]);
+}
+
+/**
+ * Takes an act when its key is pressed on the page. A key that is held takes
+ * one.
+ */
+export function useDecisionKeys(actions: readonly DecisionAction[], enabled = true) {
+  usePageKeys((e) => {
+    if (e.repeat || !isPageKey(e)) return;
+    const act = actions.find((a) => a.shortcut === e.key);
+    if (!act || act.disabled) return;
+    e.preventDefault();
+    act.onAct();
+  }, enabled);
 }
 
 export interface DecisionBarProps {
