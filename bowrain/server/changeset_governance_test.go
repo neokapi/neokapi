@@ -264,7 +264,7 @@ func TestSoloReviewerOverrideEndsWithASecondReviewer(t *testing.T) {
 			withActor(c, owner)
 			require.NoError(t, verdict.handle(c))
 			assert.Equal(t, http.StatusForbidden, rec.Code)
-			assert.Contains(t, rec.Body.String(), "separation of duties")
+			assert.Contains(t, rec.Body.String(), "you wrote this change, so another member reviews it")
 		})
 	}
 
@@ -293,7 +293,7 @@ func TestHumanAuthorStillBlockedInMultiReviewerWorkspace(t *testing.T) {
 	withActor(c, author)
 	require.NoError(t, h.srv.HandleApproveChangeSet(c))
 	assert.Equal(t, http.StatusForbidden, rec.Code)
-	assert.Contains(t, rec.Body.String(), "separation of duties")
+	assert.Contains(t, rec.Body.String(), "you wrote this change, so another member reviews it")
 }
 
 // ---------------------------------------------------------------------------

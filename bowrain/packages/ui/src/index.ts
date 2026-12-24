@@ -227,54 +227,27 @@ export { FormattedFileName, formatIcon } from "./components/FormattedFileName";
 export { OpenInDesktop } from "./components/OpenInDesktop";
 export { TranslationEditor } from "./components/TranslationEditor";
 export type { TranslateView } from "./components/TranslationEditor";
-export { ReviewSurface } from "./components/ReviewSurface";
 
-// Governed review session (the dedicated project-level review surface).
-export { ReviewSession } from "./components/review/ReviewSession";
-export type { ReviewSessionProps } from "./components/review/ReviewSession";
-export { ReviewQueueList } from "./components/review/ReviewQueueList";
-export type { ReviewQueueListProps } from "./components/review/ReviewQueueList";
-export { FocusedReviewer } from "./components/review/FocusedReviewer";
-export type { FocusedReviewerProps, ReviewerCompliance } from "./components/review/FocusedReviewer";
-export { ReviewInbox } from "./components/review/ReviewInbox";
-export type {
-  ReviewInboxProps,
-  ReviewInboxProject,
-  ReviewInboxRules,
-  ReviewInboxSourceApprovals,
-  ReviewInboxTask,
-} from "./components/review/ReviewInbox";
+/** A place in a document, as a passage link names it. */
+export type { PassageAddress } from "@neokapi/contract-types";
+// The panes that decide an item of the review queue, one for each kind.
+export type { Answered, EntryDetailProps } from "./components/review/entryDetail";
+export { ChangeDetail, type ChangeDetailProps } from "./components/review/ChangeDetail";
+export { CorrectionDetail, type CorrectionDetailProps } from "./components/review/CorrectionDetail";
+export { SourceDetail, type SourceDetailProps } from "./components/review/SourceDetail";
+export { TermDetail } from "./components/review/TermDetail";
+export {
+  TranslationDetail,
+  pendingTranslationQueryOptions,
+  type TranslationDetailProps,
+} from "./components/review/TranslationDetail";
+export { ApprovePassing, type ApprovePassingProps } from "./components/review/ApprovePassing";
 export { MarkSourceTermDialog } from "./components/review/MarkSourceTermDialog";
 export type { MarkSourceTermDialogProps } from "./components/review/MarkSourceTermDialog";
 export { SuggestVoiceRuleDialog } from "./components/review/SuggestVoiceRuleDialog";
 export type { SuggestVoiceRuleDialogProps } from "./components/review/SuggestVoiceRuleDialog";
 export { ProposeSourceChangeDialog } from "./components/review/ProposeSourceChangeDialog";
 export type { ProposeSourceChangeDialogProps } from "./components/review/ProposeSourceChangeDialog";
-export { SourceProposalsDialog } from "./components/review/SourceProposalsDialog";
-export type { SourceProposalsDialogProps } from "./components/review/SourceProposalsDialog";
-export {
-  entryKey,
-  entryVerdict,
-  entryBlockers,
-  isPendingReview,
-  isEntryPassing,
-  isBelowVoiceBar,
-  filterEntries,
-  groupEntries,
-  queueCounts,
-  passingCount,
-  VERDICT_LABELS,
-  BLOCKER_LABELS,
-} from "./components/review/reviewQueue";
-export type {
-  ReviewEntry,
-  ReviewGroup,
-  ReviewGroupBy,
-  ReviewQueueVerdict,
-  ReviewBlocker,
-  ReviewQueueFilter,
-  ReviewQueueCounts,
-} from "./components/review/reviewQueue";
 export {
   blockHasInlineCodes,
   hasInlineCodes,
@@ -654,6 +627,7 @@ export type {
   BlockTermMatch,
   TermEnforceResult,
   ReviewContext,
+  ReviewQueueQuery,
   BlockNote,
   BlockHistoryEntry,
   CheckIssue,
@@ -747,8 +721,6 @@ export type {
   TaskInfo,
   TaskPage,
   PendingReviewEntry,
-  PendingReviewOptions,
-  PendingReviewPage,
   PreReviewInfo,
   TaskType,
   TaskStatus,
@@ -799,13 +771,6 @@ export type {
   BlockStatusCounts,
   BlockCounts,
   ItemInfo,
-  BulkReviewBlocksRequest,
-  BulkBlockResult,
-  BulkReviewBlocksResult,
-  BulkApplyMemoryRequest,
-  AppliedMemory,
-  SkippedMemory,
-  BulkApplyMemoryResult,
   BulkDeleteEntryResult,
   BulkDeleteResult,
   GovernedRefusal,
@@ -834,8 +799,6 @@ export {
   VoicePreview,
   PatternListEditor,
   ExamplesEditor,
-  CandidateReview,
-  BlastRadiusSummary,
   DriftAlert,
   starterPacks,
   DEFAULT_MIN_SCORE,
@@ -849,13 +812,7 @@ export {
   minScoreFieldValue,
   parseMinScore,
 } from "./voice";
-export type {
-  ScoreBand,
-  HasMinScore,
-  ProfileBarSource,
-  ParsedMinScore,
-  CandidateReviewProps,
-} from "./voice";
+export type { ScoreBand, HasMinScore, ProfileBarSource, ParsedMinScore } from "./voice";
 // The voice bound at a point: the property key and the shared picker's options.
 export { VOICE_PROFILE_KEY, voiceProfileOptions } from "./voice/binding";
 export type {
@@ -881,8 +838,6 @@ export type {
   SuggestedRule,
   RuleDecisionStatus,
   CandidateRule,
-  CollectionBlastRadius,
-  BlastRadius,
   DriftResult,
   VoiceTrend,
   VoiceRollupEntry,
@@ -903,7 +858,6 @@ export {
   useVoiceCandidates,
   usePromoteVoiceRule,
   useRejectVoiceRule,
-  useEvaluateVoiceRule,
   useRecordVoiceCorrection,
   useVoiceDrift,
   useCreateFromStarter,
@@ -955,8 +909,6 @@ export type {
   ProposedChanges,
   DecideRuleRequest,
   SuggestionAssignment,
-  ContextQueue,
-  ContextQueueProject,
 } from "./types/api";
 
 // What the signed-in user may do on a project, and the catalog of permission
@@ -1002,9 +954,7 @@ export {
   useRejectChangeset,
   useMergeChangeset,
   useAbandonChangeset,
-  useChangesetBlastRadius,
   useMeasureChangesetBlastRadius,
-  useTrialFindings,
 } from "./hooks/useChangesetsApi";
 // Context hub (AD-021) — the governance profiles a workspace's content sits
 // under, and the Concepts/Voice/Changes/Activity/Dashboard sections beneath
@@ -1047,12 +997,6 @@ export {
   GovernedEditError,
   isGovernedEditError,
   asGovernedEditError,
-  ChangesView,
-  ChangeDetailView,
-  BlastRadiusPanel,
-  ReachPanel,
-  FindingsDiff,
-  OpsDiff,
   ActivityView,
   MemorySection,
   VoiceDashboardView,
@@ -1070,12 +1014,6 @@ export type {
   GovernedEditDialogProps,
   ConceptEditDialogProps,
   RestConceptSourceOptions,
-  ChangesViewProps,
-  ChangeDetailViewProps,
-  BlastRadiusPanelProps,
-  ReachPanelProps,
-  FindingsDiffProps,
-  OpsDiffProps,
   ActivityViewProps,
   MemorySectionProps,
   VoiceDashboardViewProps,
@@ -1147,8 +1085,6 @@ export type {
   ReachClass,
   Reach,
   ReachSummary,
-  TrialFinding,
-  TrialReport,
   LocaleUsage,
   CollectionUsage,
   ProjectUsage,

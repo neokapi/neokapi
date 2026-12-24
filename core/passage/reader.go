@@ -28,6 +28,11 @@ type Reader struct {
 	// address it says why: WhyNoRendering, WhyNoCopy or WhyNoTable. Nil is a
 	// source whose formats render nothing.
 	Rendering func(ctx context.Context, d Document, edition model.EditionKey, blocks []Block) (string, Why)
+	// Keyed reports whether a format names its blocks by a key of the file, as
+	// JSON and gettext catalogs do. A block of such a document whose reader
+	// recorded no role is a string under its key (RoleText). Nil is a source
+	// that knows no such format.
+	Keyed func(format string) bool
 	// Site is the server the project is connected to. The zero Site gives
 	// answers with no link.
 	Site Site
@@ -78,8 +83,12 @@ func (r *Reader) Read(ctx context.Context, q Request) (*Passage, error) {
 			Words: q.Ref.Words, Occurrence: q.Ref.Occurrence,
 		},
 	}
+	fallback := RoleParagraph
+	if r.Keyed != nil && r.Keyed(doc.Format) {
+		fallback = RoleText
+	}
 	for _, b := range st.Blocks {
-		p.Units = append(p.Units, unitOf(doc, b, edition))
+		p.Units = append(p.Units, unitOf(doc, b, edition, fallback))
 	}
 	boundSpans(p.Units)
 	if st.At >= 0 {
@@ -229,9 +238,11 @@ func answersTo(b Block, key string) bool {
 	return key != "" && (key == b.Key || key == b.Name || key == b.Block.ID || key == b.ID)
 }
 
-// unitOf is b as an answer shows it.
-func unitOf(doc Document, b Block, edition model.EditionKey) Unit {
-	role, level := RoleOf(b.Block)
+// unitOf is b as an answer shows it. fallback is the role of a block whose
+// reader recorded none.
+func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit {
+	role, level := recordedRole(b.Block)
+	role = cmp.Or(role, fallback)
 	src, _ := b.Edition(model.EditionKey{})
 	u := Unit{
 		Ref:    change.Ref{Doc: doc.Doc, Block: change.BlockKey(b.Block)},

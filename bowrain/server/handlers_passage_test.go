@@ -314,6 +314,30 @@ func TestReadPassage_TheFormatsRenderingIsARung(t *testing.T) {
 	}
 }
 
+// The strings of a catalog are texts under their keys. The container the phone
+// reads keeps its answer.
+func TestReadPassage_ACatalogsStringsAreTexts(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID := newContainerProject(t, s, wsID)
+	formats.RegisterAll(s.FormatRegistry)
+	ids := storeContainerDoc(t, s, projID, "en.json", []*model.Block{
+		pendingFrBlock("nav.home", "Home", "Accueil"), pendingFrBlock("bye", "Goodbye", "Au revoir"),
+	})
+	require.NoError(t, s.ContentStore.StoreItem(t.Context(), projID, "main", &platstore.Item{Name: "en.json", Format: "json", ItemType: "file"}))
+
+	got := readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf("en.json", ids["Home"], "fr"), Marks: []passage.MarkKind{}})
+	require.Len(t, got.Units, 2)
+	for _, u := range got.Units {
+		assert.Equal(t, passage.RoleText, u.Role)
+	}
+	assert.Equal(t, passage.ContainerWindow, got.Container.Kind)
+	assert.Equal(t, passage.RungNeighbours, got.Rung, "a list of strings is no layout")
+
+	for _, u := range readContainer(t, s, wsID, projID, ids["Home"]).Units {
+		assert.Equal(t, "paragraph", u.Role)
+	}
+}
+
 // A stored rendering that draws a table as a list of its cells shows less than
 // the units, so the answer names the units as the best view.
 func TestReadPassage_ARenderingWithoutItsTableIsNotTheBestView(t *testing.T) {
@@ -532,7 +556,7 @@ func markedProject(t *testing.T, s *Server, wsID string) (string, *venue.StoredB
 	require.NoError(t, err)
 	require.NoError(t, s.SourceProposalStore.Create(ctx, &bstore.ProposedSourceChange{
 		WorkspaceID: wsID, ProjectID: projID, Stream: "main", ItemName: "guide.md", BlockID: bid, Kind: bstore.SourceProposalTextFix,
-		OriginalSource: "Run the installer.", ProposedSource: "Start the installer.", Rationale: "We say start.", FinderUser: "ai/reader",
+		OriginalSource: "Run the installer.", ProposedSource: `Start <x id="1"/>the installer<x id="/1"/>.`, Rationale: "We say start.", FinderUser: "ai/reader",
 	}))
 	return projID, sb
 }
@@ -599,7 +623,7 @@ func TestReadPassage_MarksWhatIsRecorded(t *testing.T) {
 		m := marksOf(got, passage.MarkProposal)
 		require.Len(t, m, 1)
 		assert.Equal(t, source, m[0].Ref)
-		assert.Equal(t, "Start the installer.", m[0].Suggestion)
+		assert.Equal(t, "Start the installer.", m[0].Suggestion, "the words, without the codes between them")
 		assert.Equal(t, "Change this wording: We say start.", m[0].Title)
 		assert.Equal(t, "ai/reader", m[0].By)
 	})

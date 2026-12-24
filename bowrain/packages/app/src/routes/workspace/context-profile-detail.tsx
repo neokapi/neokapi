@@ -33,7 +33,13 @@ export function ContextProfileDetailRoute() {
       onBack={() => go("/$workspace/context/voice/applies")}
       onOpenVoice={(profileId) => go("/$workspace/context/voice/$profileId", { profileId })}
       onOpenTerms={() => go("/$workspace/context/terms")}
-      onOpenChanges={() => go("/$workspace/review/changes")}
+      onOpenChanges={() =>
+        void navigate({
+          to: "/$workspace/review",
+          params: { workspace: ws },
+          search: { kind: "change" },
+        })
+      }
       onScanVoice={contextScanAvailable ? () => go("/$workspace/context/scan") : undefined}
     />
   );

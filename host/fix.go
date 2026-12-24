@@ -141,7 +141,7 @@ func (a *App) FixFiles(cmd Command, opts FixOptions) (*FixResult, error) {
 		return nil, err
 	}
 	if report.Verdict == check.VerdictDidNotRun {
-		return nil, fmt.Errorf("%w: %s (%s): %s", ErrCheckNotRun, check.CauseSummary(report.DidNotRunCause), report.DidNotRunCause, strings.Join(report.DidNotRun, "; "))
+		return nil, fmt.Errorf("%w: %s (%s): %s", ErrCheckNotRun, report.DidNotRunSummary(), report.DidNotRunCause, strings.Join(report.DidNotRun, "; "))
 	}
 	return a.fixReport(cmd, opts, report)
 }

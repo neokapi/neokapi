@@ -5,6 +5,7 @@ import { PageContainer, ProjectFeedView, useApi, useWorkspace } from "@neokapi/u
 import type { FeedEntry, FeedLink } from "@neokapi/ui";
 import { projectQueryOptions } from "../../queries";
 import { inProject, useProjectScope } from "../project-scope";
+import { changeAddress } from "./review-address";
 
 /** The screens of the feed's links this app opens. */
 const OPENS: ReadonlySet<FeedLink["screen"]> = new Set([
@@ -47,8 +48,9 @@ export function useOpenFeedLink(ws: string, projectId: string, stream: string) {
         case "change_set":
           if (entry.link.id) {
             void navigate({
-              to: "/$workspace/review/changes/$id",
-              params: { ...params, id: entry.link.id },
+              to: "/$workspace/review",
+              params,
+              search: { ...search, item: changeAddress(entry.link.id) },
             });
           }
           return;

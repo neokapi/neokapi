@@ -405,6 +405,16 @@ export interface CheckWarning {
   key?: string;
 }
 
+/** A file a checks run read and found no content in (core/check.NoContentFile). */
+export interface CheckNoContentFile {
+  /** The file, relative to the project. */
+  path: string;
+  /** The file holds nothing at all. */
+  empty?: boolean;
+  /** It holds document properties, such as a title, which were checked. */
+  properties?: boolean;
+}
+
 /** Result of a RunChecks pass: the verdict, roll-up score, per-file findings. */
 export interface CheckRunResult {
   /** True exactly when verdict is "passed". */
@@ -416,6 +426,8 @@ export interface CheckRunResult {
   verdict: "passed" | "failed" | "did_not_run";
   did_not_run?: string[];
   did_not_run_cause?: CheckNotRunCause;
+  /** The files that hold no text kapi can read. */
+  no_content?: CheckNoContentFile[];
   score: number;
   files: CheckFileResult[];
   /** Configuration to fix, reported apart from the findings. */

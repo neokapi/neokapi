@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -114,10 +115,39 @@ type Target struct {
 	Kind   string `json:"kind"`             // "file" | "text" | "diff"
 	File   string `json:"file,omitempty"`   // path, for kind=="file"
 	Format string `json:"format,omitempty"` // detected/declared format
-	Blocks int    `json:"blocks"`           // content blocks checked
+	// Blocks counts the content blocks checked. A document property, such as a
+	// title or an author, is checked like any other block and is not counted.
+	Blocks int `json:"blocks"`
+	// NoContent are the files the check read and found no content in. They
+	// leave the verdict to the other files; a check of such files alone did
+	// not run.
+	NoContent []NoContentFile `json:"no_content,omitempty"`
 	// ContextPath selects the project-relative guidance for a text draft. It
 	// does not identify an extracted file or assert that the file exists.
 	ContextPath string `json:"context_path,omitempty"`
+}
+
+// NoContentFile is a file a check read and found no content block in: a file
+// with nothing in it, or one whose text kapi does not read, such as a
+// presentation made of pictures.
+type NoContentFile struct {
+	Path string `json:"path"`
+	// Empty reports a file of no bytes.
+	Empty bool `json:"empty,omitempty"`
+	// Properties reports a file that holds document properties, such as a
+	// title. They were checked, and their findings count.
+	Properties bool `json:"properties,omitempty"`
+}
+
+// String says what the check found in the file.
+func (f NoContentFile) String() string {
+	switch {
+	case f.Empty:
+		return f.Path + " is empty"
+	case f.Properties:
+		return f.Path + " holds no text kapi can read, only properties such as its title"
+	}
+	return f.Path + " holds no text kapi can read"
 }
 
 // Summary is the count + score roll-up over a Report's findings. A check
@@ -354,6 +384,16 @@ func CauseSummary(cause string) string {
 	return ""
 }
 
+// DidNotRunSummary is the sentence a person reads for a report that did not
+// run: CauseSummary of its cause, or, when the check found no text in a file
+// that is not empty, one that does not read as a clean result.
+func (r *Report) DidNotRunSummary() string {
+	if r.DidNotRunCause == CauseNothingToCheck && slices.ContainsFunc(r.Target.NoContent, func(f NoContentFile) bool { return !f.Empty }) {
+		return "kapi found no text it can read"
+	}
+	return CauseSummary(r.DidNotRunCause)
+}
+
 // Verdict is the outcome of a check.
 type Verdict string
 
@@ -373,7 +413,8 @@ const (
 //     is did_not_run, even when a finding failed: an analyzer that passed a
 //     known-bad input cannot be trusted about the rest either.
 //  2. A run with at least one failing finding is failed.
-//  3. A run that checked no blocks did not run.
+//  3. A run that checked no content did not run, whatever it found in a
+//     document's properties.
 //  4. A run did not run when a file its diff changed could not be checked,
 //     and, with execution reported, when no analyzer completed with its canary
 //     caught, when an analyzer completed without a canary, or when a required
@@ -416,7 +457,14 @@ func (r *Report) Decide() {
 	case r.Target.Blocks == 0 && r.Scope != nil && len(unproven) == 0:
 		r.setVerdict(VerdictDidNotRun, CauseNothingToCheck, []string{"the diff touches no content block"})
 	case r.Target.Blocks == 0 && r.Scope == nil:
-		r.setVerdict(VerdictDidNotRun, CauseNothingToCheck, []string{"no content blocks were checked"})
+		reasons := []string{"no content blocks were checked"}
+		if len(r.Target.NoContent) > 0 {
+			reasons = nil
+			for _, f := range r.Target.NoContent {
+				reasons = append(reasons, f.String())
+			}
+		}
+		r.setVerdict(VerdictDidNotRun, CauseNothingToCheck, reasons)
 	case len(unproven) > 0:
 		r.setVerdict(VerdictDidNotRun, CauseContentNotChecked, unproven)
 	case r.Execution != nil && !proven:

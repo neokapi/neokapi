@@ -523,6 +523,16 @@ func (r *FormatRegistry) FormatInfo(name FormatID) *FormatInfo {
 	return &cp
 }
 
+// NamesBlocksByKey reports whether a format names each block by a key of its
+// file, as a catalog of strings does (FamilyCatalogKeyValue).
+func (r *FormatRegistry) NamesBlocksByKey(name FormatID) bool {
+	name = r.resolveAlias(name)
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	info, ok := r.infos[name]
+	return ok && info.Family == FamilyCatalogKeyValue
+}
+
 // getOrCreateInfo returns the FormatInfo for the given name, creating it if needed.
 // Caller must hold the write lock.
 func (r *FormatRegistry) getOrCreateInfo(name FormatID) *FormatInfo {

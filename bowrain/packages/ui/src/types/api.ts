@@ -4,11 +4,12 @@ import type {
   ChangeError,
   ChangeRef,
   IOPort,
+  PassageAddress,
   ReviewContext as ReviewModel,
   Run,
 } from "@neokapi/contract-types";
+import type { QueueKind } from "@neokapi/project-screens";
 import type { CreateVoiceProfileRequest, VoiceFinding, VoiceProfile } from "../voice/types";
-import type { PinnedReviewScope } from "@neokapi/context-explorer";
 import {
   PREVIEW_KIND_STORYBOOK,
   type BlockStatusBucket,
@@ -736,6 +737,8 @@ export interface ApprovePassingRequest {
    * only what it selects, so the pass never reaches past what they saw.
    */
   coauthored?: "agent" | "mine";
+  /** Answer what the pass would do, and change nothing. */
+  dry_run?: boolean;
 }
 
 /**
@@ -830,21 +833,6 @@ export interface CreateSourceProposalRequest {
   rationale?: string;
   found_in_locale?: string;
   stream?: string;
-}
-
-/**
- * One project's proposed source approvals waiting for the caller, from the
- * review inbox (`GET /auth/me/review`, `sources`).
- */
-export interface SourceApprovalsWaiting {
-  workspace: string;
-  workspace_name: string;
-  project: string;
-  project_name: string;
-  stream: string;
-  /** The source language. */
-  locale: string;
-  proposals: number;
 }
 
 /** Result of approving/rejecting a source proposal. */
@@ -1932,6 +1920,40 @@ export interface PendingReviewEntry {
   self_review?: SelfReviewInfo;
 }
 
+/**
+ * What the review queue is narrowed to (GET /:ws/review/queue). The document,
+ * the collection, the pinned collection and who wrote it narrow the
+ * translations of one project, and list nothing else.
+ */
+export interface ReviewQueueQuery {
+  /** One project; without it, every project the caller may view. */
+  project?: string;
+  stream?: string;
+  kind?: QueueKind;
+  locale?: string;
+  /** The suggestions assigned to the caller. */
+  assigned?: "me";
+  document?: string;
+  /** A collection's id; `""` is the documents in none. */
+  collection?: string;
+  /** A pinned collection's id. */
+  pinned?: string;
+  /** What an agent or a model wrote, or the part of it the caller directed. */
+  written?: "agent" | "mine";
+  /** `0` answers the counts alone. */
+  limit?: number;
+  cursor?: string;
+}
+
+/** Where a project's source writes a wording (POST /:ws/:id/context/uses). */
+export interface ContextUses {
+  blocks: number;
+  /** The first of them, by document. */
+  places?: PassageAddress[];
+  /** The walk read the whole project. Without it, `blocks` is the least there are. */
+  complete: boolean;
+}
+
 /** Who self-reviewed a translation they directed, and when. */
 export interface SelfReviewInfo {
   by: string;
@@ -1951,48 +1973,6 @@ export interface PreReviewInfo {
  * nothing to check, and a checked target are different answers.
  */
 export type TermCompliance = "" | "not_governed" | "compliant" | "violation";
-
-/** One page of the translation review queue plus the queue's total size. */
-export interface PendingReviewPage {
-  entries: PendingReviewEntry[];
-  total: number;
-  /**
-   * The queue by co-authorship, as the context deck counts it, over the
-   * page's other filters and whatever its `coauthored` filter is. Sent with
-   * the first page only.
-   */
-  counts?: { total: number; agent: number; person: number; mine: number };
-  limit: number;
-  offset: number;
-  /** The pinned collection's block set, when the page was asked for one. */
-  pinned?: PinnedReviewScope;
-}
-
-/**
- * How one page of the review queue is scoped. Every field narrows the queue
- * server-side, so `total` describes the scope asked for — a caller paging one
- * collection is never told the project's size.
- */
-export interface PendingReviewOptions {
-  stream?: string;
-  locales?: string[];
-  limit?: number;
-  offset?: number;
-  /**
-   * Narrow the queue to one collection's items. Undefined imposes no
-   * constraint; `""` selects the items in no collection — the ungrouped bucket
-   * the dashboard rollups also name — which is why the field is matched on
-   * presence rather than truthiness.
-   */
-  collectionId?: string;
-  /** Narrow the queue to a pinned collection's blocks, by the collection's id. */
-  pinned?: string;
-  /**
-   * Narrow the queue to the translations an agent or an AI model co-authored
-   * (`agent`), or to those of them the caller directed (`mine`).
-   */
-  coauthored?: "agent" | "mine";
-}
 
 // ---------------------------------------------------------------------------
 // Editor block queries, counts and batches (server handlers_editor.go,
@@ -2046,80 +2026,6 @@ export interface ItemInfo {
   collection_id?: string;
   block_count: number;
   translatable: number;
-}
-
-/**
- * One review decision applied to a selection of blocks (POST
- * …/blocks/:ref/bulk-review). `status` picks the demotion rung when `approve`
- * is false — "translated" (the default) or "draft", a rejection that re-opens
- * the work — and is rejected alongside an approval.
- */
-export interface BulkReviewBlocksRequest {
-  project_id: string;
-  stream?: string;
-  block_ids: string[];
-  target_locale: string;
-  approve: boolean;
-  status?: "translated" | "draft";
-  comment?: string;
-  item_name?: string;
-}
-
-/** One block's outcome inside a batch: `error` is empty exactly when `ok`. */
-export interface BulkBlockResult {
-  block_id: string;
-  ok: boolean;
-  status?: string;
-  error?: string;
-}
-
-/**
- * The outcome of a bulk review. `review_completed` is true when the approvals
- * emptied the project's whole review queue.
- */
-export interface BulkReviewBlocksResult {
-  results: BulkBlockResult[];
-  succeeded: number;
-  failed: number;
-  review_completed: boolean;
-}
-
-/**
- * The best content-memory match written into a selection of blocks (POST
- * …/blocks/:ref/bulk-apply-memory). An absent `threshold` takes the server
- * default of 1 — an exact match.
- */
-export interface BulkApplyMemoryRequest {
-  project_id: string;
-  stream?: string;
-  block_ids: string[];
-  target_locale: string;
-  threshold?: number;
-  /**
-   * Ask what the pass would write and write nothing. The response is the pass's
-   * own answer, so a surface can list every match and every skip before a
-   * reviewer commits to them.
-   */
-  preview?: boolean;
-}
-
-/** A block that took a match, and what it took. */
-export interface AppliedMemory {
-  block_id: string;
-  text: string;
-  score: number;
-}
-
-/** A block that took nothing, and why. */
-export interface SkippedMemory {
-  block_id: string;
-  reason: string;
-}
-
-/** The outcome of a bulk content-memory apply. */
-export interface BulkApplyMemoryResult {
-  applied: AppliedMemory[];
-  skipped: SkippedMemory[];
 }
 
 export interface TaskInfo {
@@ -2982,19 +2888,4 @@ export interface DecideRuleRequest {
 export interface SuggestionAssignment {
   id: string;
   assignee: { kind: string; name?: string } | null;
-}
-
-/** One project of the workspace's Decide queue. */
-export interface ContextQueueProject {
-  project_id: string;
-  project_name: string;
-  /** The questions waiting for a decision. */
-  waiting: number;
-  /** The waiting questions assigned to the caller. */
-  assigned: number;
-}
-
-/** GET /:ws/context/queue: every project the caller can view, with its questions waiting. */
-export interface ContextQueue {
-  projects: ContextQueueProject[];
 }

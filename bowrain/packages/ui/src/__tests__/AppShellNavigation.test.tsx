@@ -48,11 +48,18 @@ describe("the places", () => {
   });
 
   it("mark the one the page belongs to, and open the one clicked", async () => {
-    const { onOpen } = renderShell({ place: "review", tab: "changes" });
+    const { onOpen } = renderShell({ place: "review", tab: "queue" });
     expect(screen.getByTestId("nav-review")).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("nav-home")).not.toHaveAttribute("aria-current");
     await userEvent.click(screen.getByTestId("nav-context"));
     expect(onOpen).toHaveBeenCalledWith("context");
+  });
+
+  it("count what waits behind them, and nothing at zero", () => {
+    renderShell({ counts: { review: 3, home: 0 } });
+    expect(screen.getByTestId("nav-review")).toHaveAccessibleName(/^Review\W*3 waiting$/);
+    expect(screen.getByTestId("nav-home")).toHaveAccessibleName("Home");
+    expect(screen.queryByTestId("count-home")).toBeNull();
   });
 
   it("mark none on a page outside them, and draw no tabs", () => {
@@ -74,14 +81,10 @@ describe("the tabs of a place", () => {
     expect(onOpen).toHaveBeenCalledWith("context", "rules");
   });
 
-  it("count what waits behind them, and nothing at zero", () => {
-    renderShell({
-      place: "review",
-      tab: "translations",
-      counts: { "review/changes": 3, "review/suggestions": 0, "home/tasks": 9 },
-    });
-    expect(screen.getByTestId("tab-changes")).toHaveTextContent("Changes3");
-    expect(screen.getByTestId("tab-suggestions")).toHaveTextContent(/^Suggestions$/);
+  it("are not drawn for a place with one page", () => {
+    renderShell({ place: "review", tab: "queue" });
+    expect(screen.queryByTestId(/^tab-/)).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Review" })).toBeNull();
   });
 
   // The picker names a project; a page that shows every project's rows says so.

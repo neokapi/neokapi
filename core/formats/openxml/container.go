@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -80,8 +81,9 @@ type relationship struct {
 	// part the relationship is from, a path from the root of the package, or,
 	// for a target outside it, a URL.
 	Target string
-	// Part is the package part Target names, "" for a target outside the
-	// package. A part is always looked up by this name.
+	// Part is the package part Target names, spelled as the package's entry
+	// is, or "" for a target outside the package. A part is always looked up by
+	// this name.
 	Part string
 }
 
@@ -155,13 +157,14 @@ func parseContainer(zr *zip.Reader, cfg *Config) (*containerInfo, error) {
 	}
 
 	// Parse all .rels files
+	names := entryNames(zr)
 	for _, f := range zr.File {
 		if strings.HasSuffix(f.Name, ".rels") {
-			rels, err := parseRelationships(f)
+			rels, err := parseRelationships(f, names)
 			if err != nil {
 				return nil, fmt.Errorf("openxml: parsing %s: %w", f.Name, err)
 			}
-			info.relationships[f.Name] = rels
+			info.relationships[partRelsPath(names.entry(relsSourcePart(f.Name)))] = rels
 			for _, rel := range rels {
 				info.partTypes[rel.Part] = rel.Type
 			}
@@ -261,8 +264,46 @@ func detectDocType(ctypes []contentType) docType {
 	return docTypeUnknown
 }
 
+// partNames finds the entry of the package that holds a part. The packaging
+// standard compares part names without regard to case (ECMA-376 Part 2, part
+// name equivalence), and a part name is a URI, so a package can name
+// slide%201.xml and hold "Slide 1.xml". Each name is resolved once, to the
+// entry's own spelling, where the relationships are read.
+type partNames map[string]string
+
+func entryNames(zr *zip.Reader) partNames {
+	names := make(partNames, 2*len(zr.File))
+	for _, f := range zr.File {
+		names[partNameKey(f.Name)] = f.Name
+	}
+	// An entry of exactly the name asked for is always the one.
+	for _, f := range zr.File {
+		names[f.Name] = f.Name
+	}
+	return names
+}
+
+// entry returns the name of the entry that holds part, or part itself when the
+// package holds none.
+func (names partNames) entry(part string) string {
+	if name, ok := names[part]; ok {
+		return name
+	}
+	if name, ok := names[partNameKey(part)]; ok {
+		return name
+	}
+	return part
+}
+
+func partNameKey(name string) string {
+	if decoded, err := url.PathUnescape(name); err == nil {
+		name = decoded
+	}
+	return strings.ToLower(name)
+}
+
 // parseRelationships parses a .rels XML file.
-func parseRelationships(f *zip.File) ([]relationship, error) {
+func parseRelationships(f *zip.File, names partNames) ([]relationship, error) {
 	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
 	if err != nil {
 		return nil, err
@@ -298,7 +339,7 @@ func parseRelationships(f *zip.File) ([]relationship, error) {
 				rel.Type = transitionalRelTypes + name
 			}
 			if !external {
-				rel.Part = resolveRelTarget(f.Name, rel.Target)
+				rel.Part = names.entry(resolveRelTarget(f.Name, rel.Target))
 			}
 			rels = append(rels, rel)
 		}
@@ -346,7 +387,7 @@ func buildDOCXParts(info *containerInfo, cfg *Config) []string {
 	parts := docxTextParts(info, cfg)
 
 	// Chart and diagram parts. These contain DrawingML <a:p> paragraphs
-	// with translatable text (chart titles, axis labels, SmartArt node
+	// with text (chart titles, axis labels, SmartArt node
 	// labels). Mirrors okapi WordDocument.java line 202-203 / 369:
 	//
 	//	type.equals(Drawing.DIAGRAM_DATA_TYPE) ||

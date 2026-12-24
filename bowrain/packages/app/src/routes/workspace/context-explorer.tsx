@@ -137,13 +137,18 @@ export function ExplorerRoute() {
     [navigate],
   );
 
-  // Sending a decision back happens in the project's review session.
+  // An approved translation is sent back where it is edited.
   const onSendBack = useCallback(
-    (_decision: NavItem, projectId: string) => {
+    (decision: NavItem, projectId: string) => {
       void navigate({
-        to: "/$workspace/review",
-        params: { workspace: activeWorkspace?.slug ?? "" },
-        search: inProject(projectId, search.stream),
+        to: "/$workspace/p/$projectId/s/$stream/translate/$",
+        params: {
+          workspace: activeWorkspace?.slug ?? "",
+          projectId,
+          stream: search.stream || "main",
+          _splat: decision.document ?? "",
+        },
+        search: { locale: decision.locale },
       });
     },
     [navigate, activeWorkspace?.slug, search.stream],

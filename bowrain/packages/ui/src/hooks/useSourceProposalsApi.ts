@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEditorApi } from "./useEditorApi";
 import { useWorkspace } from "../context/WorkspaceContext";
-import type { CreateSourceProposalRequest } from "../types/api";
+import type { CreateSourceProposalRequest, SourceProposal } from "../types/api";
 
 // react-query hooks for back-to-source review (RV-F). The list drives the source
 // owner's review surface; the mutations create and decide proposals, invalidating
-// the surface (and the review session, whose blocks change when a source is
+// the surface (and the translation under review, which changes when a source is
 // approved and every locale re-drafts).
 
 const proposalsKey = (ws: string, projectId: string) => ["source-proposals", ws, projectId];
@@ -20,6 +20,19 @@ export function useSourceProposals(projectId: string, enabled = true) {
     queryFn: () => api.listSourceProposals(projectId),
     enabled: enabled && !!ws && !!projectId,
     staleTime: 5_000,
+  });
+}
+
+/** The block a proposal is about, whose codes its wordings hold. */
+export function useProposalBlock(projectId: string, proposal?: SourceProposal) {
+  const api = useEditorApi();
+  const { activeWorkspace } = useWorkspace();
+  const ws = activeWorkspace?.slug ?? "";
+  return useQuery({
+    queryKey: [...proposalsKey(ws, projectId), "block", proposal?.id],
+    queryFn: () => api.getBlock(projectId, proposal!.block_id),
+    enabled: !!ws && !!proposal,
+    retry: false,
   });
 }
 
@@ -53,14 +66,10 @@ export function useDecideSourceProposal(projectId: string) {
       sourceRevision?: string;
     }) => api.decideSourceProposal(projectId, v.proposalId, v.decision, v.reason, v.sourceRevision),
     onSuccess: () => {
-      // Approving a source change rewrites the source and demotes every
-      // locale's translation, so the review session's blocks change. Refresh it.
-      void qc.invalidateQueries({ queryKey: ["review-session"] });
-    },
-    // A refused decision refreshes the list too: somebody else may have closed
-    // the proposal, or the text may already have its wording.
-    onSettled: () => {
       void qc.invalidateQueries({ queryKey: proposalsKey(ws, projectId) });
+      // Approving a source change rewrites the source and demotes every
+      // locale's translation, so a translation on screen is read again.
+      void qc.invalidateQueries({ queryKey: ["review-translation"] });
     },
   });
 }

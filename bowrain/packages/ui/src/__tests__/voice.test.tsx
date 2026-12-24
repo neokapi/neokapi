@@ -118,7 +118,7 @@ describe("VoiceDimensionBreakdown", () => {
     expect(screen.getByText("Style")).toBeInTheDocument();
     expect(screen.getByText("Vocabulary")).toBeInTheDocument();
     expect(screen.getByText("Clarity")).toBeInTheDocument();
-    expect(screen.getByText("Brand")).toBeInTheDocument();
+    expect(screen.getByText("Compliance")).toBeInTheDocument();
   });
 
   it("renders scores", () => {

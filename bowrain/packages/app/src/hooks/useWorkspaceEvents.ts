@@ -66,6 +66,10 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   // notification after the event, so the read is debounced.
   debounced(["notifications", ws]);
 
+  // What waits for a decision follows from the content, the context and the
+  // decisions themselves.
+  debounced(["review-queue", ws], ["review-counts", ws]);
+
   // An event the project feed is filed from → that project's feed. The
   // recorder files the entry just after the event, so the read is debounced.
   if (isFeedSourceEvent(t)) {

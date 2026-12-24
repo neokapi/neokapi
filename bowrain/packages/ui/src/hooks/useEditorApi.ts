@@ -7,10 +7,6 @@ import type {
   BlockInfo,
   BlockCounts,
   BlockQueryOptions,
-  BulkApplyMemoryRequest,
-  BulkApplyMemoryResult,
-  BulkReviewBlocksRequest,
-  BulkReviewBlocksResult,
   AITranslateFileRequest,
   TranslationStats,
   WordCountResult,
@@ -22,8 +18,6 @@ import type {
   CheckIssue,
   FileCheckResult,
   CreateSourceProposalRequest,
-  PendingReviewOptions,
-  PendingReviewPage,
 } from "../types/api";
 import type { ChangeResult, ContentChangeSet } from "@neokapi/editor";
 
@@ -64,29 +58,6 @@ export function useEditorApi() {
       locale?: string,
       opts?: { q?: string; translatable?: boolean },
     ): Promise<BlockCounts> => api.getBlockCounts(ws, projectId, item, locale, activeStream, opts),
-    [api, ws, activeStream],
-  );
-
-  /** One review decision across a selection of blocks, in one request. */
-  const bulkReviewBlocks = useCallback(
-    async (req: Omit<BulkReviewBlocksRequest, "stream">): Promise<BulkReviewBlocksResult> =>
-      api.bulkReviewBlocks(ws, { ...req, stream: activeStream }),
-    [api, ws, activeStream],
-  );
-
-  /** The best content-memory match written into a selection, in one request. */
-  const bulkApplyMemory = useCallback(
-    async (req: Omit<BulkApplyMemoryRequest, "stream">): Promise<BulkApplyMemoryResult> =>
-      api.bulkApplyMemory(ws, { ...req, stream: activeStream }),
-    [api, ws, activeStream],
-  );
-
-  const getPendingReview = useCallback(
-    async (
-      projectId: string,
-      opts?: Omit<PendingReviewOptions, "stream">,
-    ): Promise<PendingReviewPage> =>
-      api.getPendingReview(ws, projectId, { ...opts, stream: activeStream }),
     [api, ws, activeStream],
   );
 
@@ -179,7 +150,7 @@ export function useEditorApi() {
       projectId: string,
       scope: Pick<
         ApprovePassingRequest,
-        "locales" | "item" | "collection" | "pinned" | "coauthored"
+        "locales" | "item" | "collection" | "pinned" | "coauthored" | "dry_run"
       > = {},
     ) => api.approvePassingReview(ws, projectId, { ...scope, stream: activeStream }),
     [api, ws, activeStream],
@@ -250,9 +221,6 @@ export function useEditorApi() {
       getFileBlocks,
       getBlockCounts,
       getBlock,
-      bulkReviewBlocks,
-      bulkApplyMemory,
-      getPendingReview,
       applyChanges,
       aiTranslateFile,
       memoryTranslateFile,
@@ -278,9 +246,6 @@ export function useEditorApi() {
       getFileBlocks,
       getBlockCounts,
       getBlock,
-      bulkReviewBlocks,
-      bulkApplyMemory,
-      getPendingReview,
       applyChanges,
       aiTranslateFile,
       memoryTranslateFile,

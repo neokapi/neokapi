@@ -404,6 +404,9 @@ export function passageDoc(
   first: TextSide,
 ): RenderDoc {
   const keyed = readsAsKeys(units);
+  // A gettext catalog names each message by its source text, and a column of
+  // the same words beside it says nothing.
+  const named = keyed && units.some((u) => u.unit.name !== u.source.text);
   const lines = units.map((u): RenderLine => {
     const { unit } = u;
     const main = mainText(u, first);
@@ -417,7 +420,7 @@ export function passageDoc(
       // the level a heading with none is read out at.
       ...(unit.role === "heading" ? { level: unit.level || 2 } : {}),
       ...(unit.role === "code" || BLANK_LINE.test(main.text) ? { preserveWhitespace: true } : {}),
-      ...(keyed && unit.name ? { key: unit.name } : {}),
+      ...(named ? { key: unit.name } : {}),
       ...(cell
         ? {
             cell: {

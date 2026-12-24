@@ -212,7 +212,7 @@ function openLabel(row: NewsRow): React.ReactNode {
     case "in_review":
       return <>Review</>;
     case "approved":
-      return <>Merge</>;
+      return <>Apply</>;
     default:
       return <>Open</>;
   }
@@ -261,7 +261,7 @@ function ProfileChips({ row }: { row: ProfileNews }) {
         </Chip>
       )}
       {row.approved > 0 && (
-        <Chip hint={t("Accepted by a reviewer, not yet promoted")}>
+        <Chip hint={t("Accepted by a reviewer, not a rule yet")}>
           {t("{count} approved", { count: row.approved })}
         </Chip>
       )}
@@ -291,11 +291,7 @@ function ChangeSetChips({ row }: { row: ChangeSetNews }) {
  */
 function ImpactChips({ impact }: { impact?: ImpactSummary }) {
   if (!impact) {
-    return (
-      <Chip hint={t("Blast radius is measured when a proposal is submitted.")}>
-        {t("not measured")}
-      </Chip>
-    );
+    return <Chip hint={t("Counted when the change is sent for review.")}>{t("not measured")}</Chip>;
   }
   if (impact.affected_blocks === 0) {
     return <Chip>{t("no content affected")}</Chip>;
@@ -319,14 +315,14 @@ function ImpactChips({ impact }: { impact?: ImpactSummary }) {
       </Chip>
       {impact.new_violations > 0 && (
         <Chip warning>
-          {t("+{count} new", "violations a change-set would add", {
+          {t("+{count} new", "findings a change would add", {
             count: impact.new_violations.toLocaleString(),
           })}
         </Chip>
       )}
       {impact.resolved > 0 && (
         <Chip>
-          {t("−{count} resolved", "violations a change-set would resolve", {
+          {t("−{count} resolved", "findings a change would resolve", {
             count: impact.resolved.toLocaleString(),
           })}
         </Chip>

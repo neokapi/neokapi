@@ -53,8 +53,9 @@ func (r checkReport) FormatText(w io.Writer) error {
 		writeScope(w, r.Scope)
 	}
 	for _, reason := range r.DidNotRun {
-		fmt.Fprintf(w, "  did not run: %s\n", reason)
+		fmt.Fprintf(w, "  did not run: %s\n", termtext.Plain(reason, 0))
 	}
+	r.writeNoContent(w, len(r.Target.NoContent))
 	if r.Execution != nil {
 		for _, scope := range r.Execution.Contexts {
 			writeCheckContext(w, scope)
@@ -78,7 +79,27 @@ func (r checkReport) writeVerdict(w io.Writer) {
 	fmt.Fprintf(w, "%s configured checks: ", verdict)
 	writeFindingsCounts(w, r.Summary)
 	if r.Verdict == check.VerdictDidNotRun {
-		writeDidNotRun(w, r.DidNotRunCause)
+		writeDidNotRun(w, r.DidNotRunCause, r.DidNotRunSummary())
+	}
+}
+
+// writeNoContent names up to limit files the check read and found no text in.
+// A check of such files alone names them as the reason it did not run.
+func (r checkReport) writeNoContent(w io.Writer, limit int) {
+	if r.Verdict == check.VerdictDidNotRun && r.DidNotRunCause == check.CauseNothingToCheck {
+		return
+	}
+	writeNoContent(w, r.Target.NoContent, limit)
+}
+
+// writeNoContent names up to limit files a check found no text in, one a line.
+func writeNoContent(w io.Writer, files []check.NoContentFile, limit int) {
+	shown := files[:min(len(files), limit)]
+	for _, f := range shown {
+		fmt.Fprintf(w, "  no content: %s\n", termtext.Plain(f.String(), 0))
+	}
+	if rest := len(files) - len(shown); rest > 0 {
+		fmt.Fprintf(w, "  and %s with no content\n", pluralUnit(rest, "more file", "more files"))
 	}
 }
 
@@ -136,50 +157,52 @@ func writeScope(w io.Writer, s *check.Scope) {
 		}
 		blocks += len(f.Blocks)
 	}
-	fmt.Fprintf(w, "  Diff scope (%s): %d file(s) changed, %d checked, %d block(s)\n", DisplayName(s.Diff), len(s.Files), checked, blocks)
+	fmt.Fprintf(w, "  Diff scope (%s): %d file(s) changed, %d checked, %d block(s)\n", termtext.Path(DisplayName(s.Diff)), len(s.Files), checked, blocks)
 	for _, f := range s.Files {
 		status := strings.ReplaceAll(string(f.Status), "_", " ")
+		name, reason := termtext.Path(f.Path), termtext.Plain(f.Reason, 0)
 		switch {
 		case f.Status == check.ScopeChecked:
-			fmt.Fprintf(w, "    %s: %s, %d block(s)\n", f.Path, status, len(f.Blocks))
-		case f.Reason != "" && len(f.Blocks) > 0:
-			fmt.Fprintf(w, "    %s: %s, %d block(s) checked (%s)\n", f.Path, status, len(f.Blocks), f.Reason)
-		case f.Reason != "":
-			fmt.Fprintf(w, "    %s: %s (%s)\n", f.Path, status, f.Reason)
+			fmt.Fprintf(w, "    %s: %s, %d block(s)\n", name, status, len(f.Blocks))
+		case reason != "" && len(f.Blocks) > 0:
+			fmt.Fprintf(w, "    %s: %s, %d block(s) checked (%s)\n", name, status, len(f.Blocks), reason)
+		case reason != "":
+			fmt.Fprintf(w, "    %s: %s (%s)\n", name, status, reason)
 		default:
-			fmt.Fprintf(w, "    %s: %s\n", f.Path, status)
+			fmt.Fprintf(w, "    %s: %s\n", name, status)
 		}
 	}
 }
 
 // writeCheckContext displays effective selection independently of the verdict.
 func writeCheckContext(w io.Writer, scope check.CheckContext) {
-	input := scope.File
+	input := termtext.Path(scope.File)
 	if input == "" {
 		input = "draft"
 	}
 	if scope.ContextPath != "" {
-		input += " for " + scope.ContextPath
+		input += " for " + termtext.Path(scope.ContextPath)
 	}
 	voice := "none"
 	if scope.Voice.Applied {
 		voice = scope.Voice.Name
 	}
-	fmt.Fprintf(w, "  Context: %s; voice %s (%s)", input, voice, scope.Voice.Selection)
+	line := fmt.Sprintf("Context: %s; voice %s (%s)", input, voice, scope.Voice.Selection)
 	if scope.Voice.Profile != "" {
-		fmt.Fprintf(w, "; profile %s", scope.Voice.Profile)
+		line += "; profile " + scope.Voice.Profile
 	}
 	if scope.Voice.Channel != "" {
-		fmt.Fprintf(w, "; channel %s", scope.Voice.Channel)
+		line += "; channel " + scope.Voice.Channel
 	}
 	if scope.Voice.Source != "" {
-		fmt.Fprintf(w, "; source %s", scope.Voice.Source)
+		line += "; source " + scope.Voice.Source
 	}
 	terms := "none loaded"
 	if scope.TermsApplied {
 		terms = "loaded"
 	}
-	fmt.Fprintf(w, "; terms %s\n", terms)
+	// The names come from outside, so none of them starts a line of its own.
+	fmt.Fprintf(w, "  %s\n", termtext.Plain(line+"; terms "+terms, 0))
 }
 
 // writeFindingsCounts writes the roll-up line shared by `kapi check` (after
@@ -192,11 +215,11 @@ func writeFindingsCounts(w io.Writer, s check.Summary) {
 // writeDidNotRun writes the sentence that names why a check did not run. The
 // causes share an exit code, so the sentence is what tells a broken checker
 // from an empty scope.
-func writeDidNotRun(w io.Writer, cause string) {
+func writeDidNotRun(w io.Writer, cause, summary string) {
 	s := output.NewTable(w).Styles()
-	sentence := s.Warn.Render("Did not run: " + check.CauseSummary(cause) + ".")
+	sentence := s.Warn.Render("Did not run: " + summary + ".")
 	if cause == check.CauseCheckerInvalid {
-		sentence = s.Error.Render("Did not run: " + check.CauseSummary(cause) + ".")
+		sentence = s.Error.Render("Did not run: " + summary + ".")
 	}
 	fmt.Fprintf(w, "  %s (%s)\n", sentence, cause)
 }
@@ -251,7 +274,7 @@ func (a *App) RunCheck(cmd Command, args []string) error {
 	case check.VerdictDidNotRun:
 		// --no-fail governs what the findings do to the exit code. A check that
 		// did not run has no findings to read, so it does not apply.
-		return fmt.Errorf("%w: %s (%s): %s", ErrCheckNotRun, check.CauseSummary(report.DidNotRunCause), report.DidNotRunCause, strings.Join(report.DidNotRun, "; "))
+		return fmt.Errorf("%w: %s (%s): %s", ErrCheckNotRun, report.DidNotRunSummary(), report.DidNotRunCause, strings.Join(report.DidNotRun, "; "))
 	case check.VerdictFailed:
 		if noFail, _ := cmd.Flags().GetBool("no-fail"); noFail {
 			return nil
@@ -549,7 +572,10 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 		if missing {
 			return check.Report{}, fmt.Errorf("target file %q does not exist", targetFile)
 		}
-		totalBlocks = len(blocks)
+		totalBlocks = contentBlockCount(blocks)
+		if totalBlocks == 0 {
+			target.NoContent = append(target.NoContent, noContentFile(ctx, sourcePath, DisplayName(sourcePath), len(blocks) > 0))
+		}
 		target.File = sourcePath
 		fileDiags, ferr := a.collectFileDiagnostics(ctx, blocks, sourcePath, opts)
 		if ferr != nil {
@@ -686,6 +712,15 @@ func (a *App) computeCheck(cmd Command, args []string, req checkRequest) (check.
 			execution.recordContextsFor(file, "", r.opts, hasContent, hasComments)
 			checked = append(checked, file)
 			totalBlocks += blockCount
+			format, _ := r.opts.formats.forFile(a, file)
+			commentsAlone := r.opts.formats.commentsOnly(file) && !r.opts.named
+			if blockCount == 0 && !a.readsCommentsAlone(ctx, file, format, commentsAlone) {
+				name := DisplayName(file)
+				if req.project != nil {
+					name = req.project.unreadName(file)
+				}
+				target.NoContent = append(target.NoContent, noContentFile(ctx, file, name, hasContent))
+			}
 			diags = append(diags, r.diags...)
 			for _, t := range r.carried {
 				diags = append(diags, t.Findings...)
@@ -791,14 +826,15 @@ type checkedFile struct {
 	carried []ProjectCheckTarget
 }
 
-// shape is how many blocks the file held, and whether any of them is content
-// and any a comment its comment layer built.
+// shape is how many content blocks the file held (contentBlockCount), and
+// whether any block is the reader's own and any a comment its comment layer
+// built.
 func (r checkedFile) shape() (blocks int, content, comments bool) {
 	if r.counted {
 		return r.blockCount, r.hasContent, r.hasComments
 	}
 	c, m := splitCommentBlocks(r.blocks)
-	return len(r.blocks), len(c) > 0, len(m) > 0
+	return contentBlockCount(r.blocks), len(c) > 0, len(m) > 0
 }
 
 // checkResolution is what a check resolves once and holds every file or block

@@ -1,4 +1,5 @@
 import {
+  NavCount,
   Sidebar,
   SidebarContent,
   SidebarGroup,
@@ -9,6 +10,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import type { Workspace } from "../types/api";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { MobileWorkspaceSwitcher } from "./MobileWorkspaceSwitcher";
@@ -23,6 +25,8 @@ export interface AppSidebarProps {
   place?: Place;
   /** Open a place on its first page, or on the page named. */
   onOpen: (place: Place, tab?: string) => void;
+  /** What waits in a place. A place with nothing waiting draws no number. */
+  counts?: Partial<Record<Place, number>>;
 }
 
 function PlaceButton({
@@ -30,10 +34,12 @@ function PlaceButton({
   active,
   onOpen,
   labelled,
+  count = 0,
 }: {
   item: PlaceItem;
   active: boolean;
   onOpen: () => void;
+  count?: number;
   /** The rail draws the name under the icon, the drawer beside it. */
   labelled: "under" | "beside";
 }) {
@@ -46,7 +52,7 @@ function PlaceButton({
         data-testid={`nav-${item.id}`}
         className={
           labelled === "under"
-            ? "h-auto flex-col justify-center gap-1 px-1 py-2 [&_svg]:size-5"
+            ? "relative h-auto flex-col justify-center gap-1 px-1 py-2 [&_svg]:size-5"
             : undefined
         }
       >
@@ -57,6 +63,26 @@ function PlaceButton({
         >
           {item.label}
         </span>
+        {count > 0 && (
+          <span
+            data-testid={`count-${item.id}`}
+            className={
+              labelled === "under" ? "absolute top-0.5 left-1/2 ml-1.5 leading-none" : "ml-auto"
+            }
+          >
+            <span className="sr-only">{t("{count} waiting", { count })}</span>
+            <span aria-hidden>
+              <NavCount
+                count={count}
+                className={
+                  labelled === "under"
+                    ? "inline-block bg-primary px-1 text-[10px] text-primary-foreground"
+                    : undefined
+                }
+              />
+            </span>
+          </span>
+        )}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -66,8 +92,9 @@ function PlaceButton({
 function PlaceNav({
   place,
   onOpen,
+  counts,
   labelled,
-}: Pick<AppSidebarProps, "place" | "onOpen"> & { labelled: "under" | "beside" }) {
+}: Pick<AppSidebarProps, "place" | "onOpen" | "counts"> & { labelled: "under" | "beside" }) {
   const items = places();
   const group = (of: PlaceItem[], className?: string) => (
     <SidebarGroup className={className}>
@@ -80,6 +107,7 @@ function PlaceNav({
               active={place === item.id}
               onOpen={() => onOpen(item.id)}
               labelled={labelled}
+              count={counts?.[item.id]}
             />
           ))}
         </SidebarMenu>
@@ -105,6 +133,7 @@ export function AppSidebar({
   onCreateWorkspace,
   place,
   onOpen,
+  counts,
 }: AppSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar();
 
@@ -124,7 +153,7 @@ export function AppSidebar({
           />
         </SidebarHeader>
         <SidebarContent>
-          <PlaceNav place={place} onOpen={open} labelled="beside" />
+          <PlaceNav place={place} onOpen={open} counts={counts} labelled="beside" />
         </SidebarContent>
       </Sidebar>
     );
@@ -143,7 +172,7 @@ export function AppSidebar({
         />
       </SidebarHeader>
       <SidebarContent className="[&_svg]:stroke-[1.5]">
-        <PlaceNav place={place} onOpen={onOpen} labelled="under" />
+        <PlaceNav place={place} onOpen={onOpen} counts={counts} labelled="under" />
       </SidebarContent>
     </Sidebar>
   );

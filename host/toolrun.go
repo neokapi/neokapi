@@ -175,6 +175,7 @@ func (a *App) newToolChain(cfg ToolRunConfig) (toolChain, error) {
 // RunToolOnFiles processes each file through a single-tool flow and
 // aggregates results via the collector. Files are processed in parallel.
 func (a *App) RunToolOnFiles(ctx context.Context, cfg ToolRunConfig) error {
+	ctx = observeEmptyReads(ctx)
 	var proj *project.KapiProject
 	if cfg.Project != "" {
 		var perr error
@@ -611,6 +612,7 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 	if err != nil {
 		return fmt.Errorf("read %s: %w", filePath, err)
 	}
+	emptyReadsFrom(ctx).read(filePath, content)
 
 	// Prefer passing the file path over loading content bytes when the writer
 	// supports it. This avoids duplicating the file in memory for gRPC transfer.

@@ -214,7 +214,7 @@ ignores it. The clients are:
 | Kapi Desktop ([Kapi Desktop](kapi-desktop.md)) | the queue's detail pane: the five shared cards over the model, and the document view opening at the block with review state drawn as marks |
 | `kapi status --review` ([the kapi CLI](kapi-cli.md)) | the queue as a table, `--lang` narrowing it to one or more languages, and as JSON with `--json` |
 | MCP `review_block` ([Agent surfaces: MCP and skills](agent-surfaces.md)) | the whole model, with the reference and revision of the edition under review, as the read step before a pre-review sent through `apply_edits`; `review_queue` lists the queue with its per-language counts and each row's reference |
-| A review surface over the REST editor | the queue as a list with the focused block beside it: the same five cards over the same model, the findings anchored on the target, with the three verdicts under them; a card deck opens a block's container (`GET …/blocks/:ref/:bid/container`) laid out by role, where the reviewer decides its waiting units in place |
+| A review surface over the REST editor | the queue as a list with the focused block beside it, drawn in its document with the findings anchored on the target and the verdicts above it, then the cards whose layers hold something; a card deck opens a block's container (`GET …/blocks/:ref/:bid/container`) laid out by role, where the reviewer decides its waiting units in place |
 
 Any host that records a review decision with an identity is a client of this
 model by its shape. The layers are the contract, whatever renders them.

@@ -70,6 +70,21 @@ func TestEveryFormOfARelationshipReadsTheSame(t *testing.T) {
 	strict := func(name string, data []byte) (string, []byte) {
 		return name, []byte(strictNamespaces.Replace(string(data)))
 	}
+	// Part names are compared without regard to case, and as URIs.
+	otherCase := func(name string, data []byte) (string, []byte) {
+		if dir, base := path.Split(name); strings.HasSuffix(name, ".rels") && base != ".rels" {
+			return dir + strings.ToUpper(base[:1]) + base[1:], data
+		} else if dir != "" && base != ".rels" {
+			return dir + strings.ToUpper(base), data
+		}
+		return name, data
+	}
+	encoded := func(name string, data []byte) (string, []byte) {
+		if strings.HasSuffix(name, ".rels") {
+			return name, regexp.MustCompile(`(Target="[^":]*)\.xml"`).ReplaceAll(data, []byte(`$1%2Exml"`))
+		}
+		return name, data
+	}
 
 	workbook, err := os.ReadFile("testdata/EksempelFiltrering.xlsx")
 	require.NoError(t, err)
@@ -90,12 +105,12 @@ func TestEveryFormOfARelationshipReadsTheSame(t *testing.T) {
 		for _, form := range []struct {
 			name string
 			part func(string, []byte) (string, []byte)
-		}{{"targets from the root", fromRoot}, {"strict", strict}} {
+		}{{"targets from the root", fromRoot}, {"strict", strict}, {"entries in another case", otherCase}, {"targets as URIs", encoded}} {
 			t.Run(file.name+" "+form.name, func(t *testing.T) {
 				pkg := rebuild(t, file.data, form.part)
 				require.NotEqual(t, rebuild(t, file.data, func(n string, d []byte) (string, []byte) { return n, d }), pkg)
 				got := readBlocksWith(t, pkg, file.name, nil)
-				assert.Equal(t, described(want), described(got))
+				assert.Equal(t, lower(described(want)), lower(described(got)), "a name is the entry's own spelling")
 				back := zipEntries(t, skeletonRoundtripBytes(t, pkg, file.name))
 				for name, data := range zipEntries(t, pkg) {
 					assert.Equal(t, string(data), string(back[name]), name)
@@ -104,6 +119,8 @@ func TestEveryFormOfARelationshipReadsTheSame(t *testing.T) {
 		}
 	}
 }
+
+func lower(lines []string) string { return strings.ToLower(strings.Join(lines, "\n")) }
 
 // described lists what a reader of the blocks sees: the name, the text and the
 // role of each.

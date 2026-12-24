@@ -10,10 +10,6 @@ describe("featureFromRoutePattern", () => {
     expect(page("runs")).toBe("runs");
     expect(page("activity/$entry")).toBe("feed");
     expect(page("activity/context")).toBe("context_activity");
-    expect(page("review/suggestions")).toBe("rules");
-    expect(page("review/changes")).toBe("context_changes");
-    expect(page("review/changes/$id")).toBe("context_changes");
-    expect(page("review/voice-rules")).toBe("context_voice_review");
     expect(page("content")).toBe("project_source");
     expect(page("content/languages")).toBe("project_overview");
     expect(page("context/explorer")).toBe("context_explorer");
@@ -53,7 +49,6 @@ describe("featureFromRoutePattern", () => {
   it("names a document's surface without its params", () => {
     const base = "p/$projectId/s/$stream";
     expect(page(`${base}/translate/$`)).toBe("translate");
-    expect(page(`${base}/review/$`)).toBe("review");
     expect(page(`${base}/pre-process/$`)).toBe("pre_process");
     expect(page(`${base}/at/$`)).toBe("passage");
   });

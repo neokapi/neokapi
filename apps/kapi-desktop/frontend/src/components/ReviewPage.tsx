@@ -1680,12 +1680,8 @@ export function ReviewPage({
                     content memory already holds for it. */}
                     <HistoryCard
                       history={model?.history}
-                      emptyText={t(
-                        "Nothing has been approved for this block yet, and the content memory holds no close match.",
-                      )}
                       sourceLocale={unit?.source_locale ?? selected?.source_locale}
                       locale={unit?.locale ?? selected?.locale}
-                      loading={unitLoading}
                       fallbackMemoryScore={unit?.memory_score}
                     />
 

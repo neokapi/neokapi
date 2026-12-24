@@ -226,7 +226,7 @@ func (s *Server) HandleListChangeSets(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	status := knowledge.ChangeSetStatus(c.QueryParam("status"))
 	if status != "" && !status.IsValid() {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("unknown change-set status %q", status)})
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("unknown status of a change: %q", status)})
 	}
 	sets, err := s.KnowledgeStore.ListChangeSetSummaries(c.Request().Context(), wsID, status)
 	if err != nil {
@@ -443,7 +443,7 @@ func (s *Server) HandleUpdateChangeSet(c *echo.Context) error {
 		return resp
 	}
 	if cs.Status != knowledge.ChangeSetDraft {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: fmt.Sprintf("a change-set can only be edited while a draft (status %q)", cs.Status)})
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: fmt.Sprintf("a change can be edited while it is a draft only (it is %q)", cs.Status)})
 	}
 
 	var req UpdateChangeSetRequest
@@ -489,7 +489,7 @@ func (s *Server) HandleAddChangeSetOp(c *echo.Context) error {
 		return resp
 	}
 	if cs.Status != knowledge.ChangeSetDraft {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: fmt.Sprintf("ops can only be added while the change-set is a draft (status %q)", cs.Status)})
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: fmt.Sprintf("edits can be added to a change while it is a draft only (it is %q)", cs.Status)})
 	}
 
 	var req AddChangeSetOpRequest
@@ -534,7 +534,7 @@ func (s *Server) HandleRemoveChangeSetOp(c *echo.Context) error {
 		return resp
 	}
 	if cs.Status != knowledge.ChangeSetDraft {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: fmt.Sprintf("ops can only be removed while the change-set is a draft (status %q)", cs.Status)})
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: fmt.Sprintf("edits can be removed from a change while it is a draft only (it is %q)", cs.Status)})
 	}
 	seq, err := strconv.ParseInt(c.Param("seq"), 10, 64)
 	if err != nil {
@@ -568,14 +568,14 @@ func (s *Server) HandleSubmitChangeSet(c *echo.Context) error {
 		return resp
 	}
 	if cs.Status != knowledge.ChangeSetDraft {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: fmt.Sprintf("only a draft change-set can be submitted for review (status %q)", cs.Status)})
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: fmt.Sprintf("only a draft can be sent for review (this change is %q)", cs.Status)})
 	}
 	ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	if len(ops) == 0 {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "cannot submit an empty change-set"})
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "a change with no edits cannot be sent for review"})
 	}
 
 	// Reject a proposal if workspace terms have changed since the client last
@@ -688,13 +688,13 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	basis := knowledge.BasisPeer
 	if knowledge.AuthoredBy(*cs, ops, actor, also...) {
 		if !s.soloReviewOverride(ctx, wsID, actor, cs, ops, also...) {
-			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "separation of duties: a change-set's author cannot review their own change-set"})
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "you wrote this change, so another member reviews it"})
 		}
 		basis = knowledge.BasisSoloOwner
 	}
 	if cs.Status != knowledge.ChangeSetInReview {
 		return c.JSON(http.StatusConflict, ErrorResponse{
-			Error: fmt.Sprintf("only an in-review change-set can be %s (status %q)", reviewPastTense(verdict), cs.Status),
+			Error: fmt.Sprintf("only a change that waits for approval can be %s (this one is %q)", reviewPastTense(verdict), cs.Status),
 		})
 	}
 
@@ -819,7 +819,7 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 	res, released, mergeErr := s.mergeInOne(ctx, c.Param("ws"), wsID, actor, *cs, releases)
 	if mergeErr != nil && (isOvertaken(mergeErr) || admission.IsNotWaiting(mergeErr)) {
 		return c.JSON(http.StatusConflict, ErrorResponse{
-			Error: "the terms this change-set puts in force changed after it was proposed; the author pushes again to propose what it changes now",
+			Error: "the terms this change puts in force were edited after it was proposed; its author pushes again to propose what it changes now",
 			Code:  deckCodeStale,
 		})
 	}
@@ -827,7 +827,7 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 		switch {
 		case errors.Is(mergeErr, knowledge.ErrMergeConflict):
 			return c.JSON(http.StatusConflict, map[string]any{
-				"error":     "change-set has stale-draft conflicts; re-base the listed ops and resubmit",
+				"error":     "terms this change edits were edited after it was written; bring it up to date and send it again",
 				"conflicts": res.Conflicts,
 			})
 		case res != nil && len(res.AppliedOps) > 0:
@@ -847,7 +847,7 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 				"applied_ops", len(res.AppliedOps),
 				"reference", requestID(c), "error", mergeErr)
 			return c.JSON(http.StatusInternalServerError, map[string]any{
-				"error":   "change-set was partially applied; re-base the remaining ops and resubmit",
+				"error":   "only a part of this change was applied; bring the rest up to date and send it again",
 				"applied": res.AppliedOps,
 			})
 		case errors.Is(mergeErr, knowledge.ErrNotMergeable):

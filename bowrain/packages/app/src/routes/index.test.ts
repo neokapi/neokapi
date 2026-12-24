@@ -72,10 +72,14 @@ describe("the places' pages", () => {
     expect(opens(href).search).toMatchObject({ project: "proj-1", collection: "docs" });
   });
 
-  it("opens Suggestions on the question ?row= names, or on the member's own", () => {
-    expect(opens("/acme/review/suggestions?row=suggested:s-1").search.row).toBe("suggested:s-1");
-    expect(opens("/acme/review/suggestions?assigned=me").search.assigned).toBe("me");
-    expect(opens("/acme/review/suggestions?assigned=all").search.assigned).toBeUndefined();
+  it("opens Review on an item, and on a part of the queue", () => {
+    expect(opens("/acme/review?item=question:s-1&assigned=me").search).toMatchObject({
+      item: "question:s-1",
+      assigned: "me",
+    });
+    expect(opens("/acme/review?project=p&kind=translation&locale=fr&collection=").search).toEqual(
+      expect.objectContaining({ kind: "translation", locale: "fr", collection: "" }),
+    );
   });
 
   // Terms is a list beside a detail pane, and the selected term is the child
@@ -103,7 +107,12 @@ describe("addresses linked from outside", () => {
     [
       "kapi-bowrain and the review-request email: a change",
       "/acme/context/changes/ch-1",
+      "/acme/review?item=change%3Ach-1",
+    ],
+    [
+      "a notification and the review-request email of an earlier server: a change",
       "/acme/review/changes/ch-1",
+      "/acme/review?item=change%3Ach-1",
     ],
     [
       "kapi push and the pull request preview report: a project's stream",
@@ -128,7 +137,12 @@ describe("addresses linked from outside", () => {
     [
       "a notification and the phone app: a project's source proposals",
       "/acme/p/proj-1/s/main/review?proposals=true",
-      "/acme/review?proposals=true&project=proj-1",
+      "/acme/review?project=proj-1&kind=source",
+    ],
+    [
+      "a notification of an earlier server: a project's source proposals",
+      "/acme/review?project=proj-1&proposals=true",
+      "/acme/review?project=proj-1&kind=source",
     ],
     [
       "a notification about a language's progress",
@@ -147,21 +161,34 @@ describe("addresses linked from outside", () => {
     ],
   ];
 
-  /** Where the redirect at an address leads. */
-  function follow(from: string) {
+  /** Where the redirects from an address lead. */
+  function follow(from: string): { to: string; href: string } {
     const router = newRouter();
-    const leaf = opens(from);
-    const route = router.routesById[leaf.routeId as keyof typeof router.routesById] as AnyRoute;
-    let thrown: AnyRoute;
-    try {
-      route.options.beforeLoad({ params: leaf.params, search: leaf.search });
-    } catch (err) {
-      thrown = (err as AnyRoute).options;
+    const hop = (address: string) => {
+      const leaf = opens(address);
+      const route = router.routesById[leaf.routeId as keyof typeof router.routesById] as AnyRoute;
+      const { searchParams } = new URL(address, "https://bowrain.example");
+      try {
+        route.options.beforeLoad?.({
+          params: leaf.params,
+          search: leaf.search,
+          location: { search: Object.fromEntries(searchParams) },
+        });
+      } catch (err) {
+        return (err as AnyRoute).options as AnyRoute;
+      }
+      return undefined;
+    };
+    let last: AnyRoute;
+    for (let at: string | undefined = from; at;) {
+      const thrown: AnyRoute = hop(at);
+      // Back from the page returns to where the link was, not to the redirect.
+      if (thrown) expect(thrown.replace).toBe(true);
+      last = thrown ?? last;
+      at = thrown && router.buildLocation(thrown).href;
     }
-    expect(thrown, "the address must redirect").toBeDefined();
-    // Back from the page returns to where the link was, not to the redirect.
-    expect(thrown.replace).toBe(true);
-    return { to: thrown.to as string, href: router.buildLocation(thrown).href };
+    expect(last, "the address must redirect").toBeDefined();
+    return { to: last.to as string, href: router.buildLocation(last).href };
   }
 
   it.each(redirects)("%s", (_sender, from, to) => {
@@ -238,7 +265,7 @@ describe("a document's address", () => {
 
   it("matches a flat item name on each editor surface", () => {
     const router = createBowrainRouter({ queryClient: undefined!, api: undefined! });
-    for (const surface of ["translate", "review", "pre-process"]) {
+    for (const surface of ["translate", "pre-process"]) {
       const matches = router.matchRoutes(
         `/acme/p/proj-1/s/main/${surface}/about-us.html`,
         undefined,
@@ -277,15 +304,6 @@ describe("a document's address", () => {
     expect(to.options.replace).toBe(true);
     expect(router.buildLocation(to.options).href).toBe(
       "/acme/p/proj-1/s/pr%2F12/at/docs/a%20b.md?block=%22404%22",
-    );
-  });
-
-  // `review` is a linked address at the bare path and a document's surface when
-  // a name trails it.
-  it("tells a document's review from the project's review link", () => {
-    expect(opens("/acme/p/proj-1/s/main/review/docs/a.md").params._splat).toBe("docs/a.md");
-    expect(opens("/acme/p/proj-1/s/main/review").fullPath).toBe(
-      "/$workspace/p/$projectId/s/$stream/review",
     );
   });
 });
