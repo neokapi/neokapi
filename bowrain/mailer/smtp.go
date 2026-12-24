@@ -29,7 +29,7 @@ type SMTPConfig struct {
 	// UseTLS enables implicit TLS (SMTPS, typically port 465).
 	// When false, STARTTLS is attempted if available (TLSOpportunistic).
 	// For completely plaintext connections (local dev) set both UseTLS=false
-	// and no Username/Password — the sender will use NoTLS automatically.
+	// and no Username/Password. The sender will use NoTLS automatically.
 	UseTLS bool
 }
 
@@ -58,8 +58,12 @@ func NewSMTPSender(cfg SMTPConfig) *SMTPSender {
 	return &SMTPSender{cfg: cfg}
 }
 
-// Send sends an HTML email via SMTP.
+// Send sends an HTML email via SMTP. Its error names no email address.
 func (s *SMTPSender) Send(_ context.Context, to, subject, htmlBody string) error {
+	return withoutRecipient(s.send(to, subject, htmlBody), to)
+}
+
+func (s *SMTPSender) send(to, subject, htmlBody string) error {
 	m := mail.NewMsg()
 	if err := m.From(s.cfg.From); err != nil {
 		return fmt.Errorf("set From: %w", err)
@@ -77,7 +81,7 @@ func (s *SMTPSender) Send(_ context.Context, to, subject, htmlBody string) error
 	}
 
 	if err := c.DialAndSend(m); err != nil {
-		return fmt.Errorf("send email to %s via %s:%d: %w", to, s.cfg.Host, s.cfg.Port, err)
+		return fmt.Errorf("send email via %s:%d: %w", s.cfg.Host, s.cfg.Port, err)
 	}
 	return nil
 }
@@ -89,7 +93,7 @@ func (s *SMTPSender) buildClientOptions() []mail.Option {
 
 	switch {
 	case s.cfg.UseTLS:
-		// Implicit TLS — wrap the connection from the start (port 465).
+		// Implicit TLS: wrap the connection from the start (port 465).
 		opts = append(opts, mail.WithSSL())
 		if s.cfg.Username != "" {
 			opts = append(opts,

@@ -231,6 +231,6 @@ func (s *Server) sendClaimEmail(ctx context.Context, email, projectID, claimToke
 </html>`, projectID, link, link, link)
 
 	if err := s.EmailSender.Send(ctx, email, subject, body); err != nil {
-		slog.Info("failed to send claim email to", "id", email, "error", err)
+		slog.Info("failed to send claim email", "project", projectID, "error", err)
 	}
 }

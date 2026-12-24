@@ -200,27 +200,15 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 	if err := s.requireConnectorProjects(c, wsID, "", req.Config["project_id"]); err != nil {
 		return err
 	}
+	if err := bstore.CheckAddressLogin(req.Type, req.Config); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	if err := s.requireAppRepoOwner(c, wsID, req.Type, req.Config); err != nil {
 		return err
 	}
-	conn, err := s.Services.Connector.AddConnector(wsID, req.Type, req.Config)
+	conn, err := s.createConnector(c, wsID, req.Type, req.Config)
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
-	}
-
-	// Persist so the connector (and its sealed credentials) survives a restart.
-	// If persistence fails, undo the live registration so the two never diverge.
-	if s.ConnectorConfigStore != nil {
-		if _, err := s.ConnectorConfigStore.Upsert(c.Request().Context(), &bstore.ConnectorConfig{
-			ID:          conn.ID(),
-			WorkspaceID: wsID,
-			Type:        req.Type,
-			Name:        conn.Name(),
-			Config:      req.Config,
-		}); err != nil {
-			_ = s.Services.Connector.RemoveConnector(wsID, conn.ID())
-			return serverErr(c, err)
-		}
+		return err
 	}
 
 	return c.JSON(http.StatusCreated, map[string]string{
@@ -230,10 +218,54 @@ func (s *Server) HandleAddConnector(c *echo.Context) error {
 	})
 }
 
-// HandleUpdateConnector reconfigures a connector in place: it re-instantiates
-// the live instance with the new config and re-persists it. Secret fields follow
+// createConnector builds a connector, saves its config so that it survives a
+// restart, and makes it active, in that order: a refusal changes nothing. An id
+// that is in use names the connector this one replaces, so the caller needs the
+// right to remove that one. It has answered the request when it returns an
+// error.
+func (s *Server) createConnector(c *echo.Context, wsID, connType string, config map[string]string) (connector.IntegrationConnector, error) {
+	conn, err := s.Services.Connector.NewConnector(wsID, connType, config)
+	if err != nil {
+		_ = apiErr(c, http.StatusBadRequest, err.Error())
+		return nil, errAccessDenied
+	}
+	ctx := c.Request().Context()
+	if err := s.connectorRemoval(ctx, wsID, conn.ID()); err != nil {
+		if refused := s.connectorRefusal(c, err); refused != nil {
+			return nil, refused
+		}
+		return nil, serverErr(c, err)
+	}
+	if s.ConnectorConfigStore != nil {
+		if _, err := s.ConnectorConfigStore.Upsert(ctx, &bstore.ConnectorConfig{
+			ID:          conn.ID(),
+			WorkspaceID: wsID,
+			Type:        connType,
+			Name:        conn.Name(),
+			Config:      config,
+		}); err != nil {
+			return nil, connectorConfigErr(c, err)
+		}
+	}
+	s.Services.Connector.Activate(wsID, conn, config["project_id"])
+	return conn, nil
+}
+
+// connectorConfigErr answers a config the store did not take: a 400 that names
+// the secrets to give again, or a server error.
+func connectorConfigErr(c *echo.Context, err error) error {
+	if needed, ok := errors.AsType[*bstore.SecretNeededError](err); ok {
+		_ = apiErr(c, http.StatusBadRequest, needed.Error())
+		return errAccessDenied
+	}
+	return serverErr(c, err)
+}
+
+// HandleUpdateConnector reconfigures a connector in place: it builds the
+// connector from the new config, saves the config and replaces the live
+// instance, in that order, so a refusal changes nothing. Secret fields follow
 // preserve-on-blank semantics: an empty secret in the request keeps the stored
-// credential (so an endpoint or name edit does not wipe the password/token).
+// credential, as long as the connector goes to the same server.
 func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
 		return err
@@ -281,49 +313,35 @@ func (s *Server) HandleUpdateConnector(c *echo.Context) error {
 	if err := s.requireConnectorProjects(c, wsID, existing.Config["project_id"], req.Config["project_id"]); err != nil {
 		return err
 	}
+	if err := bstore.CheckAddressLogin(connType, req.Config); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 	if err := s.requireAppRepoOwner(c, wsID, connType, req.Config); err != nil {
 		return err
 	}
 
-	// Persist first: the store seals new secrets and preserves blank ones.
-	saved, err := s.ConnectorConfigStore.Upsert(c.Request().Context(), &bstore.ConnectorConfig{
+	update := &bstore.ConnectorConfig{
 		ID:          id,
 		WorkspaceID: wsID,
 		Type:        connType,
 		Name:        req.Config["name"],
 		Config:      req.Config,
-	})
-	if err != nil {
-		return serverErr(c, err)
 	}
-
-	// Re-read the effective (decrypted) config, which is the persisted config
-	// with blank secrets resolved to their stored values, and re-instantiate
-	// the live instance from it so the running connector matches what is stored.
-	effective, err := s.ConnectorConfigStore.Get(c.Request().Context(), wsID, id)
+	config, err := s.ConnectorConfigStore.Resolve(c.Request().Context(), update)
 	if err != nil {
-		return serverErr(c, err)
-	}
-	config := effective.Config
-	if config == nil {
-		config = map[string]string{}
+		return connectorConfigErr(c, err)
 	}
 	config["id"] = id // keep the live instance addressable by the same id
-	_ = s.Services.Connector.RemoveConnector(wsID, id)
-	if _, err := s.Services.Connector.AddConnector(wsID, connType, config); err != nil {
-		// The new config doesn't instantiate: restore the previous persisted
-		// config and its live instance so a bad update can't strand a broken
-		// row (and a dead connector) behind a 400.
-		if _, rbErr := s.ConnectorConfigStore.Upsert(c.Request().Context(), &existing); rbErr == nil {
-			prev := existing.Config
-			if prev == nil {
-				prev = map[string]string{}
-			}
-			prev["id"] = id
-			_, _ = s.Services.Connector.AddConnector(wsID, existing.Type, prev)
-		}
+	conn, err := s.Services.Connector.NewConnector(wsID, connType, config)
+	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	saved, err := s.ConnectorConfigStore.Upsert(c.Request().Context(), update)
+	if err != nil {
+		return connectorConfigErr(c, err)
+	}
+	_ = s.Services.Connector.RemoveConnector(wsID, id)
+	s.Services.Connector.Activate(wsID, conn, config["project_id"])
 
 	return c.JSON(http.StatusOK, connectorInfo{
 		ID:       saved.ID,

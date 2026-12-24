@@ -107,6 +107,14 @@ Both need the **manage connectors** permission on the project. A connector can
 belong to one project, as a GitHub repository does. You then need the permission
 on that project to browse, fetch, publish, deliver files or remove the connector.
 
+Write the address of a site or a repository without a user name or a password.
+They have fields of their own, which Bowrain encrypts. To change a connector,
+send its whole configuration to `PUT /api/v1/{workspace}/connectors/{id}`. A
+credential you leave blank keeps its saved value, as long as the scheme, the
+host and the port of the address stay the same. A connector that moves to
+another server needs its credentials again, because Bowrain never sends a saved
+one there.
+
 Sync is explicit: content moves when you select **Fetch now** or **Publish**, or
 call the corresponding endpoints. A fetch emits no event, so automation rules do
 not react to it; a run starts when a push completes. Catch fetched content up
