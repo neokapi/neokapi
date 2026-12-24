@@ -375,8 +375,10 @@ type Mark struct {
 	// Suggested marks one a rule raised that nobody has established. It never
 	// fails.
 	Suggested bool `json:"suggested,omitempty"`
-	// State is where the thing stands: a TermState, whether a proposal is
-	// open, or the status a decision or a change left the edition with.
+	// State is where the thing stands: a TermState; whether a proposal is
+	// open; whether a decision approved or rejected the edition, or else the
+	// status it gave it; or whether a change added, modified or removed the
+	// edition's wording.
 	State string `json:"state,omitempty"`
 	// Title is the mark in one line.
 	Title string `json:"title"`

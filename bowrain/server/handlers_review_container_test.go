@@ -141,6 +141,28 @@ func TestReviewContainer_ADocumentsSection(t *testing.T) {
 	assert.Equal(t, []string{"Use", "Open the app."}, unitTexts(head))
 }
 
+// A block the store holds in no item has nothing around it.
+func TestReviewContainer_ABlockInNoItem(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, _ := containerProject(t, s, wsID)
+	require.NoError(t, s.ContentStore.StoreBlocks(t.Context(), projID, "main", []*model.Block{pendingFrBlock("lone", "Alone", "Seul")}))
+	stored, err := s.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: projID, Stream: "main"})
+	require.NoError(t, err)
+	for _, sb := range stored {
+		if sb.Block.SourceText() != "Alone" {
+			continue
+		}
+		got := readContainer(t, s, wsID, projID, sb.Block.ID)
+		assert.Equal(t, "window", got.Kind)
+		assert.Empty(t, got.Title)
+		assert.Empty(t, got.ItemName)
+		assert.Equal(t, []string{"Alone"}, unitTexts(got))
+		assert.Equal(t, sb.Block.ID, got.Focus)
+		return
+	}
+	t.Fatal("the block was not stored")
+}
+
 func TestReviewContainer_NeedsATargetLocale(t *testing.T) {
 	s, wsID, _ := newRecheckHarness(t)
 	projID, ids := containerProject(t, s, wsID)

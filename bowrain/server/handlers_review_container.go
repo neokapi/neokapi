@@ -1,6 +1,8 @@
 package server
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -124,8 +126,12 @@ func (s *Server) HandleGetReviewContainer(c *echo.Context) error {
 	targetLoc := model.LocaleID(loc)
 
 	src := &streamPassages{s: s, proj: proj, stream: stream, slug: c.Param("ws"), translatable: true, anyEdition: true}
-	p, err := (&passage.Reader{Source: src, Host: src.host}).Read(ctx, passage.Request{
-		Ref:   passage.Address{Ref: change.Ref{Doc: sb.ItemName, Block: sb.Block.ID, Edition: model.Variant(targetLoc)}},
+	reader := &passage.Reader{Source: src, Host: src.host}
+	if sb.ItemName == "" {
+		reader = &passage.Reader{Source: loneBlock{sb: sb, src: src}}
+	}
+	p, err := reader.Read(ctx, passage.Request{
+		Ref:   passage.Address{Ref: change.Ref{Doc: cmp.Or(sb.ItemName, sb.Block.ID), Block: sb.Block.ID, Edition: model.Variant(targetLoc)}},
 		Marks: []passage.MarkKind{},
 	})
 	if err != nil {
@@ -155,13 +161,28 @@ func (s *Server) HandleGetReviewContainer(c *echo.Context) error {
 		}
 		out.Units = append(out.Units, u)
 	}
-	if decks, ok := store.ReviewDeckStores(s.ContentStore); ok && len(out.Units) > 0 {
+	if decks, ok := store.ReviewDeckStores(s.ContentStore); ok && sb.ItemName != "" && len(out.Units) > 0 {
 		q := store.ReviewDeckQuery{ProjectID: pid, Stream: stream, Locale: loc, Policy: deckPolicyKey(s.deckPolicy())}
 		if next, err := decks.NextReviewInItem(ctx, q, sb.ItemName, out.Units[len(out.Units)-1].BlockID); err == nil {
 			out.NextWaiting = next
 		}
 	}
 	return c.JSON(http.StatusOK, out)
+}
+
+// loneBlock is a block the store holds in no item. No document is around it,
+// so its container is the block.
+type loneBlock struct {
+	sb  *venue.StoredBlock
+	src *streamPassages
+}
+
+func (l loneBlock) Stretch(_ context.Context, q passage.Query) (*passage.Stretch, error) {
+	l.src.rows = map[string]*venue.StoredBlock{l.sb.Block.ID: l.sb}
+	return &passage.Stretch{
+		Document: passage.Document{Doc: q.Doc, Language: string(l.src.proj.DefaultSourceLanguage)},
+		Blocks:   []passage.Block{{Block: l.sb.Block, ID: l.sb.Block.ID}},
+	}, nil
 }
 
 // containerUnitOf is a unit of a passage in the shape of this route.

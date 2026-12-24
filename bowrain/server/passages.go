@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -269,20 +270,21 @@ func (p *streamPassages) rendering(_ context.Context, d passage.Document, k mode
 func (s *Server) passageReader(ctx context.Context, proj *store.Project, stream, slug string, q passage.Request) *passage.Reader {
 	src := &streamPassages{s: s, proj: proj, stream: stream, slug: slug}
 	wording := &wordingChecks{src: src, points: s.newPointChecks(ctx, proj, stream)}
+	names := &actorNames{s: s, workspaceID: proj.WorkspaceID}
 	markers := []passage.Marker{
 		&termMarker{wording: wording},
 		&findingMarker{wording: wording},
 		&voiceMarker{wording: wording},
-		&decisionMarker{src: src, names: &nameCache{s: s}},
+		&decisionMarker{src: src, names: names},
 		noteMarker{},
 	}
 	if s.SourceProposalStore != nil {
-		markers = append(markers, &proposalMarker{src: src, names: &nameCache{s: s}})
+		markers = append(markers, &proposalMarker{src: src, names: names})
 	}
 	// The stream records the changes of a translation and none of the source,
 	// so an answer with no translation says it keeps none.
 	if k := q.Ref.Edition; !k.IsZero() && k.Canonical() != model.Variant(proj.DefaultSourceLanguage).Canonical() {
-		markers = append(markers, &changeMarker{src: src, names: &nameCache{s: s}})
+		markers = append(markers, &changeMarker{src: src, names: names})
 	}
 	return &passage.Reader{
 		Source: src, Markers: markers, Host: src.host, Rendering: src.rendering,
@@ -313,7 +315,7 @@ type wordingFinding struct {
 	finding check.Finding
 }
 
-// each calls fn with each edition of b the answer shows and somebody has
+// eachShown calls fn with each edition of b the answer shows and somebody has
 // written, and the language it is in.
 func eachShown(q passage.MarkQuery, b passage.Block, fn func(at change.Ref, runs []model.Run, locale model.LocaleID)) {
 	key := change.BlockKey(b.Block)
@@ -430,13 +432,17 @@ func (m *termMarker) used(ctx context.Context, q passage.MarkQuery) ([]passage.M
 		}
 		for _, o := range found {
 			usable := o.Status == model.TermPreferred || o.Status == model.TermApproved || o.Status == model.TermAdmitted
-			if o.Competitor || o.Spelled || !usable {
+			if o.Competitor || !usable {
 				continue
 			}
-			out = append(out, passage.Mark{
+			mk := passage.Mark{
 				Kind: passage.MarkTerm, ID: cmp.Or(o.ConceptID, o.Term), State: string(passage.TermUsed), Title: o.Term,
-				Ref: passage.Address{Ref: change.Ref{Block: change.BlockKey(b.Block)}}, Span: &o.Anchor,
-			})
+				Ref: passage.Address{Ref: change.Ref{Block: change.BlockKey(b.Block)}},
+			}
+			if !o.Spelled {
+				mk.Span = &o.Anchor
+			}
+			out = append(out, mk)
 		}
 	}
 	return out, nil
@@ -584,7 +590,7 @@ func sameSpan(a, b *model.Anchor) bool {
 // decisionMarker marks the decisions on record for the editions shown.
 type decisionMarker struct {
 	src   *streamPassages
-	names *nameCache
+	names *actorNames
 }
 
 func (*decisionMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkDecision} }
@@ -637,7 +643,7 @@ func decisionTitle(d venue.UnitDecision) string {
 // changeMarker marks the latest recorded change of each block's shown edition.
 type changeMarker struct {
 	src   *streamPassages
-	names *nameCache
+	names *actorNames
 }
 
 func (*changeMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkChange} }
@@ -664,11 +670,13 @@ func (m *changeMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passag
 		title := map[string]string{
 			bstore.HistoryTargetAdded: "Written", bstore.HistoryTargetModified: "Rewritten", bstore.HistoryTargetRemoved: "Removed",
 		}[e.ChangeType]
+		// target_modified leaves the state modified.
+		_, state, _ := strings.Cut(e.ChangeType, "_")
 		if reason := firstLine(e.EditReason); reason != "" {
 			title += ": " + reason
 		}
 		out = append(out, passage.Mark{
-			Kind: passage.MarkChange, ID: strconv.FormatInt(e.Seq, 10), Title: title,
+			Kind: passage.MarkChange, ID: strconv.FormatInt(e.Seq, 10), State: state, Title: title,
 			Ref: passage.Address{Ref: change.Ref{Block: change.BlockKey(b.Block), Edition: q.Edition}},
 			By:  m.names.of(ctx, e.Author), At: e.Timestamp.UTC().Format(timeLayout),
 		})
@@ -680,7 +688,7 @@ func (m *changeMarker) Marks(ctx context.Context, q passage.MarkQuery) ([]passag
 // has decided.
 type proposalMarker struct {
 	src   *streamPassages
-	names *nameCache
+	names *actorNames
 }
 
 func (*proposalMarker) Kinds() []passage.MarkKind { return []passage.MarkKind{passage.MarkProposal} }
@@ -752,25 +760,29 @@ func firstLine(s string) string {
 	return ""
 }
 
-// nameCache resolves the people an answer names, each once.
-type nameCache struct {
-	s     *Server
-	names map[string]string
+// actorNames names who acted, as the records of an answer say it: a user id, an
+// email address or the identity of a tool. Each is resolved once.
+type actorNames struct {
+	s           *Server
+	workspaceID string
+
+	member func(userID string) string
+	names  map[string]string
 }
 
-// of is the name of the person or the tool a record says acted, and empty when
-// the record does not say.
-func (n *nameCache) of(ctx context.Context, actor string) string {
-	if actor == "" || strings.Contains(actor, "/") {
-		// "agent/<client>" and "ai/<model>" name themselves.
+// of is the name to show for actor. A tool names itself. A person goes by the
+// name of their account when they are a member of the workspace, and is left
+// out when not: a recorded email address reaches nobody.
+func (n *actorNames) of(ctx context.Context, actor string) string {
+	if actor == "" || strings.HasPrefix(actor, "ai/") || platauth.IsMachineIdentity(actor) {
 		return actor
 	}
 	name, ok := n.names[actor]
 	if !ok {
-		name = n.s.displayName(ctx, actor)
 		if n.names == nil {
-			n.names = map[string]string{}
+			n.names, n.member = map[string]string{}, n.s.feedMemberNames(ctx, n.workspaceID)
 		}
+		name = n.member(n.s.userIDForDecider(ctx, actor))
 		n.names[actor] = name
 	}
 	return name

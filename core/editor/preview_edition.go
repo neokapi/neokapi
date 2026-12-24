@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"errors"
 	"io"
 	"strings"
 
@@ -28,7 +29,7 @@ func PreviewInEdition(preview string, content map[string]string) string {
 	for {
 		t := z.Next()
 		if t == html.ErrorToken {
-			if z.Err() != io.EOF {
+			if !errors.Is(z.Err(), io.EOF) {
 				return preview
 			}
 			// A tag cut short at the end of the text is reported with the end.

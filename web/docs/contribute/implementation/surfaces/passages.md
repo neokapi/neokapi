@@ -76,6 +76,54 @@ the file home. When the name sent is that of an edition's own file, the first
 block says so. The key is then translated to the document's, and the document is
 read with that edition beside it.
 
+## A stream of a server {#a-stream}
+
+```text
+POST /:ws/projects/:id/streams/:stream/passages/read
+```
+
+The body is a request and the response an answer. The caller needs permission to
+view the project's content. The document names an item by its path. A refusal has
+the status its code maps to in the change contract, and its body has the whole
+`change.Error` under `refusal`. A body of more than 64 KiB is refused.
+
+The block key is matched against the durable key, then the store's row id, then
+the name the format gives the block. A unit's `id` is the row id, which the
+server's other routes take.
+
+An answer costs a fixed number of queries, however many units it holds. The
+source reads the item, its collection, the block and the rows on either side of
+it, one row more than the answer can hold. It also reads the decisions on those
+rows. Each marker then sends one query for all the units:
+
+| Kind | What the server reads |
+| --- | --- |
+| `term` | the terms store at the item's point: the spans term-check draws, and the words a rule says to avoid |
+| `finding` | the standard checks and the length limits at the item's point |
+| `voice` | the patterns of the voice bound at the point, and the latest score of each block |
+| `proposal` | the open proposals about the source of the blocks |
+| `decision` | the decision on each edition shown. The `id` is its reference in text form |
+| `change` | the latest recorded change of the translation. The `id` is its number in the block's history |
+| `note` | the notes on the block |
+
+The terms, the voice patterns and the checks run on the wording as it is read.
+A voice score is recorded. When a finding of the score quotes words that the
+translation no longer holds, it is left out. When the voice bound at the point
+cannot be found, `voice` is `unread`. A stream records no changes of the source,
+so a request with no edition has `change` as `not_kept`.
+
+The `rendered` rung names the preview route:
+
+```text
+GET /:ws/:id/preview/:stream?item=…&locale=…
+```
+
+It answers with the document as its format renders it. With `locale`, the
+content of each marked block is that edition's
+(`editor.PreviewInEdition`), and a block with no translation keeps the
+document's own wording. A stored listing of the blocks is no rendering, so the
+rung is not reached for it.
+
 ## Words {#words}
 
 `FindWords` searches each form of a plural or a select, the default form first.

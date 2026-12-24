@@ -152,8 +152,8 @@ them in its address and gives their run anchor.
 | `finding` | what a check found | `fails`, `suggested` | the rule |
 | `voice` | what a voice rule or a voice score found | `fails`, `suggested` | the rule or the dimension |
 | `proposal` | a wording somebody proposed and nobody has decided | `state` | the proposal |
-| `decision` | a recorded decision on an edition | `state`, the status it gave | the decision |
-| `change` | a recorded change of an edition's wording | `state`, the status it left | the change |
+| `decision` | a recorded decision on an edition | `state`: `approved` or `rejected`, or the status it gave | the decision |
+| `change` | the latest recorded change of an edition's wording | `state`: `added`, `modified` or `removed` | the change |
 | `note` | what a person or an agent wrote about the block | `by`, `at` | the note |
 
 The state of a term is one of four:

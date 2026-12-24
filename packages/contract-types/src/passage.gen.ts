@@ -467,8 +467,10 @@ export interface PassageMark {
    */
   suggested?: boolean;
   /**
-   * State is where the thing stands: a TermState, whether a proposal is open,
-   * or the status a decision or a change left the edition with.
+   * State is where the thing stands: a TermState; whether a proposal is open;
+   * whether a decision approved or rejected the edition, or else the status it
+   * gave it; or whether a change added, modified or removed the edition's
+   * wording.
    */
   state?: string;
   /** Title is the mark in one line. */

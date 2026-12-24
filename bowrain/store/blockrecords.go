@@ -39,10 +39,10 @@ func (s *PostgresStore) LatestContentChanges(ctx context.Context, projectID, str
 		 CROSS JOIN LATERAL (
 		   SELECT id, change_type, origin, author, actor_role, edit_reason, correlation_id, basis, basis_from, created_at
 		   FROM block_history
-		   WHERE project_id = $2 AND stream = $3 AND block_id = b.id AND locale = $4
+		   WHERE project_id = $2 AND stream = ANY($3) AND block_id = b.id AND locale = $4
 		     AND change_type IN `+contentHistoryTypes+`
 		   ORDER BY id DESC LIMIT 1) h`,
-		blockIDs, projectID, storeutil.DefaultStream(stream), variant)
+		blockIDs, projectID, historyStreams(stream), variant)
 	if err != nil {
 		return nil, fmt.Errorf("query latest content changes: %w", err)
 	}

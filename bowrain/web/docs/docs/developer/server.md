@@ -41,6 +41,33 @@ GET    /api/v1/:ws/:id/blocks/:ref       # Blocks on a stream (?item=&locale=&st
 GET    /api/v1/:ws/:id/blocks/:ref/:bid  # One block
 ```
 
+### A place in its document {#passages}
+
+```
+POST /api/v1/:ws/projects/:id/streams/:stream/passages/read  # A block inside its document, with what is recorded about it
+GET  /api/v1/:ws/:id/preview/:ref                            # A document as its format renders it (?item=&locale=)
+```
+
+`passages/read` answers with a block and what a reader sees around it: the
+component it belongs to, the section it is in, or a page of the document. The
+body is a request of the
+[passage contract](https://neokapi.github.io/next/contribute/architecture/surfaces/passages):
+
+```json
+{"ref": {"doc": "docs/guide.md", "block": "u-b2", "edition": "nb"}}
+```
+
+Each unit in the answer has its role, its text in both languages, and the
+revision to send back with a change. The marks are the terms, findings,
+proposals, decisions, changes and notes recorded about those units. `link` opens
+the same place in the web app. Send `"extent": "document"` to read the whole
+document in pages: `before` and `after` are the cursors to the rest. You need
+permission to view the project's content.
+
+`preview` shows the document in its own language, or in the language `locale`
+names. A block with no translation shows the original. A language the project
+does not write answers `404`.
+
 ### Content changes {#content-changes}
 
 ```
