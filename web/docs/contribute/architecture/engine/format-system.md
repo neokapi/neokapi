@@ -487,6 +487,12 @@ as in a commit, and a tool or flow run with no target language. The document
 then keeps its bytes. A run that writes a translation or a different file does
 not call it.
 
+An edit changes the text it names and nothing beside it. When a writer cannot
+write the edit of one block that way, it returns a `*format.BlockRefusedError`
+with a reason for the person, and the file home refuses the operation on that
+block. The writer never writes the edit with less formatting than the document
+has.
+
 **Skeletons are typed per format.** A `SkeletonStore` has an `OriginFormat`
 stamp. `format.WireSkeleton(store, reader, writer)` connects a reader's skeleton
 output to a writer **only when they are the same format**. A skeleton from

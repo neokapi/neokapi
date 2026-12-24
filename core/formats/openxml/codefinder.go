@@ -7,6 +7,9 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
+// subTypeFoundCode is the subtype of a code the finder made of matching text.
+const subTypeFoundCode = "openxml:codeFinder"
+
 // codeFinder wraps text matching regex patterns as placeholder spans.
 // This provides parity with Okapi's GenericContent.codeFinder mechanism.
 type codeFinder struct {
@@ -84,7 +87,7 @@ func (cf *codeFinder) applyToRuns(runs []model.Run, ids *spanIDs) []model.Run {
 		}
 
 		b.AddPh(ids.placeholder(),
-			"fmt:code", "openxml:codeFinder",
+			"fmt:code", subTypeFoundCode,
 			m.text, m.text, "",
 			false, false, false)
 

@@ -40,6 +40,20 @@ func TestSourceFingerprint_TellsAnEditedSourceFromTheOneRead(t *testing.T) {
 // source runs rewritten by edit, and no target locale on the writer.
 func editSourceInPlace(t *testing.T, original []byte, uri string, edit func(*model.Block)) []byte {
 	t.Helper()
+	out, err := tryEditSourceInPlace(t, original, uri, edit)
+	require.NoError(t, err)
+	return out
+}
+
+// tryEditSourceInPlace is editSourceInPlace for an edit the writer can refuse.
+func tryEditSourceInPlace(t *testing.T, original []byte, uri string, edit func(*model.Block)) ([]byte, error) {
+	t.Helper()
+	return tryWriteEdited(t, original, uri, "", edit)
+}
+
+// tryWriteEdited is tryEditSourceInPlace for a write in the locale given.
+func tryWriteEdited(t *testing.T, original []byte, uri string, locale model.LocaleID, edit func(*model.Block)) ([]byte, error) {
+	t.Helper()
 	skelStore, err := format.NewSkeletonStore()
 	require.NoError(t, err)
 	defer skelStore.Close()
@@ -65,10 +79,13 @@ func editSourceInPlace(t *testing.T, original []byte, uri string, edit func(*mod
 	writer := NewWriter()
 	writer.SetOriginalContent(original)
 	writer.SetSkeletonStore(skelStore)
+	writer.SetLocale(locale)
 	require.NoError(t, writer.SetOutputWriter(&buf))
-	require.NoError(t, writer.Write(t.Context(), testutil.PartsToChannel(parts)))
+	if err := writer.Write(t.Context(), testutil.PartsToChannel(parts)); err != nil {
+		return nil, err
+	}
 	require.NoError(t, writer.Close())
-	return buf.Bytes()
+	return buf.Bytes(), nil
 }
 
 // replaceInSource rewrites every text run of a block's source in place.

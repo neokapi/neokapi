@@ -445,7 +445,7 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 					return err
 				}
 				raw = protectFieldPayloadFromStripping(raw)
-				runs = append(runs, textRun{text: ":fldSimple", data: raw})
+				runs = append(runs, textRun{text: "\u0018:fldSimple", data: raw})
 			case "smartTag":
 				// See parseParagraph for the smartTag rationale —
 				// transparent run-container unwrap per ECMA-376

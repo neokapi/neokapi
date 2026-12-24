@@ -1041,10 +1041,12 @@ type Writer struct {
 
 	// fromSource makes preferredRuns answer with a block's source runs, so a
 	// block can be rendered as it would be with nothing translated and
-	// compared with its rendering for the target. asRead makes it answer with
-	// the source runs the reader read, before any edit.
+	// compared with its rendering for the target.
 	fromSource bool
-	asRead     bool
+
+	// readAgain holds the blocks of a second read of the original package,
+	// for the edited blocks that lack the source as read (sourceAsRead).
+	readAgain map[string]*model.Block
 	// changed names the blocks whose rendering can differ from the
 	// rendering of the runs the reader emitted: a block with target runs for
 	// the locale, a block whose source runs were edited in place, and a block
@@ -1214,6 +1216,12 @@ func (w *Writer) Write(ctx context.Context, parts <-chan *model.Part) error {
 	}
 	w.setBlocks(blocks)
 	defer w.setBlocks(nil)
+	w.readAgain = nil
+	if w.skeletonStore != nil {
+		if err := w.loadReadSource(ctx); err != nil {
+			return err
+		}
+	}
 
 	// Resolve the source archive: prefer re-opening from the path (no second
 	// in-memory copy) and fall back to held bytes.
@@ -1276,6 +1284,8 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 	// each part, held back until the part's post-passes have run.
 	var replay wmlReplayState
 	replays := map[string][][]byte{}
+	// The parts that hold a translation of one of their blocks.
+	translated := map[string]bool{}
 
 	for {
 		entry, err := w.skeletonStore.Next()
@@ -1333,11 +1343,15 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 				continue
 			}
 			if refID == skelWMLRegionEnd {
-				replay.end(&currentBuf, nil)
+				if err := w.endRegion(&replay, &currentBuf, nil); err != nil {
+					return err
+				}
 				continue
 			}
 			if span, ok := strings.CutPrefix(refID, skelWMLRegionEndSpanPrefix); ok {
-				replay.end(&currentBuf, []byte(span))
+				if err := w.endRegion(&replay, &currentBuf, []byte(span)); err != nil {
+					return err
+				}
 				continue
 			}
 			if refID == skelWMLRegionSkip {
@@ -1355,8 +1369,12 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 					w.partStrict = bytes.Contains(currentBuf.Bytes(), []byte(wmlStrictNamespace))
 					partStrictKnown = true
 				}
+				if w.changed[refID] && !w.writesSource(block) {
+					translated[currentPart] = true
+				}
 				rendered := w.renderBlock(block, info.docType)
 				if replay.open {
+					replay.refs = append(replay.refs, refID)
 					rendered = w.replayInRegion(&replay, block, info.docType, rendered)
 				}
 				currentBuf.WriteString(rendered)
@@ -1461,7 +1479,10 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 		// and scope rationale (list-style/table-style defaults are
 		// preserved). Fixture: DrawingML_Test.docx <a:endParaRPr
 		// lang="en-US" dirty="0">.
-		if bytes.Contains(data, []byte("<a:p")) {
+		// A chart or diagram part is DrawingML throughout and has no replay
+		// regions, so there the strip runs only when the part holds a
+		// translation. An edit of the source keeps the properties of every run.
+		if (isWMLPart(name) || translated[name]) && bytes.Contains(data, []byte("<a:p")) {
 			data = []byte(stripDMLRunPropertyAttrs(string(data)))
 		}
 		// Pull a leading `<w:fldChar w:fldCharType="end"/>` run out of
@@ -1737,6 +1758,7 @@ func (w *Writer) reparseSkeleton(ctx context.Context, blocks map[string]*model.B
 		store.Close()
 		return nil, nil, fmt.Errorf("openxml: reparsing the original package: %w", err)
 	}
+	w.readAgain = maps.Clone(merged)
 	maps.Copy(merged, blocks)
 	return store, merged, nil
 }
@@ -1805,6 +1827,19 @@ func (w *Writer) renderBlock(block *model.Block, dt docType) string {
 	perRunSrcStart := blockPerRunSrcRunStartFlags(block)
 	perRunInFieldDisplay := blockPerRunInFieldDisplayFlags(block)
 	perRunSourceHadRPr := blockPerRunSourceHadRPrFlags(block)
+
+	// An edit joins and splits text runs, so each text run takes the
+	// properties of the source run its characters were read in.
+	if m, ok := w.matchBlockEdit(block); ok {
+		read, _ := w.sourceAsRead(block)
+		n := countTextRuns(read)
+		var source []int
+		runs, source = m.splitRuns(runs)
+		perRunRPr = pickRuns(perRunRPr, source, n)
+		perRunSrcStart = pickRuns(perRunSrcStart, source, n)
+		perRunInFieldDisplay = pickRuns(perRunInFieldDisplay, source, n)
+		perRunSourceHadRPr = pickRuns(perRunSourceHadRPr, source, n)
+	}
 	// Cross-paragraph field straddle marker set by wml.go's
 	// flushPendingFieldBlock (see the "openxml:field-straddle" property
 	// comment there). When true the writer mirrors upstream Okapi
@@ -5271,12 +5306,6 @@ const xmlWhitespace = " \t\r\n"
 // runs of the authoritative edition. Returns nil if neither is available,
 // matching the earlier getFragment contract.
 func (w *Writer) preferredRuns(block *model.Block) []model.Run {
-	if w.asRead {
-		if runs, _ := block.SourceAsRead(); len(runs) > 0 {
-			return runs
-		}
-		return nil
-	}
 	if !w.fromSource && !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
 		if runs := block.TargetRuns(w.Locale); len(runs) > 0 {
 			return runs
@@ -5286,6 +5315,39 @@ func (w *Writer) preferredRuns(block *model.Block) []model.Run {
 		return source
 	}
 	return nil
+}
+
+// loadReadSource reads the original package again when an edited block does
+// not hold the source its reader produced: one a caller changed with
+// SetSourceRuns, or one that crossed a wire. sourceAsRead then answers from
+// that read.
+func (w *Writer) loadReadSource(ctx context.Context) error {
+	for id, b := range w.blocks {
+		if !w.edited[id] || sourceRunsAsRead(b) || !w.writesSource(b) {
+			continue
+		}
+		if _, ok := w.sourceAsRead(b); ok {
+			continue
+		}
+		store, _, err := w.reparseSkeleton(ctx, nil)
+		if err != nil {
+			return err
+		}
+		return store.Close()
+	}
+	return nil
+}
+
+// sourceAsRead returns the source runs the reader produced for a block, and
+// false when neither the block nor a second read of the package holds them.
+func (w *Writer) sourceAsRead(b *model.Block) ([]model.Run, bool) {
+	if read, _ := b.SourceAsRead(); isSourceAsStamped(b, read) {
+		return read, true
+	}
+	if again := w.readAgain[b.ID]; again != nil {
+		return again.SourceRuns(), true
+	}
+	return nil, false
 }
 
 // setBlocks installs the block index a Write renders from, and the sets of
@@ -5351,22 +5413,13 @@ func (w *Writer) renderBlockFromSource(block *model.Block, dt docType) string {
 	return w.renderBlock(block, dt)
 }
 
-// renderBlockAsRead renders a block from the source runs the reader read,
-// before any edit in place.
-func (w *Writer) renderBlockAsRead(block *model.Block, dt docType) string {
-	w.asRead = true
-	defer func() { w.asRead = false }()
-	return w.renderBlock(block, dt)
-}
-
 // replayInRegion compares a block's rendering for the target with its
 // rendering from the source runs while a replay region is open. A block that
 // renders the same leaves the region eligible. One that differs closes the
-// door on replaying the region whole, and keeps what it can: every direct
-// child of the paragraph that rendered the same goes back as the source wrote
-// it. A block whose source runs were edited in place is compared with the
-// runs the reader read, when the block kept them, so the runs an edit leaves
-// alone keep their bytes and their split (replayUnchangedChildren).
+// door on replaying the region whole, and a translated one keeps what it can:
+// every direct child of the paragraph that rendered the same goes back as the
+// source wrote it. The end of the region writes an edit of the source
+// (endRegion).
 func (w *Writer) replayInRegion(s *wmlReplayState, block *model.Block, dt docType, rendered string) string {
 	blockSpan := s.blockSpan
 	s.blockSpan = nil
@@ -5375,10 +5428,7 @@ func (w *Writer) replayInRegion(s *wmlReplayState, block *model.Block, dt docTyp
 	}
 	if w.edited[block.ID] {
 		s.mismatch = true
-		if _, edited := block.SourceAsRead(); !edited || blockSpan == nil || !w.Locale.IsEmpty() && block.HasTarget(w.Locale) {
-			return rendered
-		}
-		return replayUnchangedChildren(rendered, w.renderBlockAsRead(block, dt), blockSpan)
+		return rendered
 	}
 	src := w.renderBlockFromSource(block, dt)
 	if src == rendered {
@@ -5389,4 +5439,41 @@ func (w *Writer) replayInRegion(s *wmlReplayState, block *model.Block, dt docTyp
 		return rendered
 	}
 	return replayUnchangedChildren(rendered, src, blockSpan)
+}
+
+// endRegion closes a replay region. A region whose blocks were edited goes back
+// as its own bytes with the edits written into them (patchRegion). An edit
+// that cannot be written that way would change the formatting of text it leaves
+// alone, so endRegion returns the refusal of its block. So does an edit beside a
+// translation in the region, since the region is rendered then.
+func (w *Writer) endRegion(s *wmlReplayState, buf *bytes.Buffer, span []byte) error {
+	if span == nil {
+		span = s.span
+	}
+	switch {
+	case !s.open || !s.mismatch:
+	case w.translatesAny(s.refs):
+		for _, b := range w.regionBlocks(s.refs) {
+			if w.changed[b.ID] && w.writesSource(b) && !sourceRunsAsRead(b) {
+				return format.RefuseBlock(w.FormatName, "", b, errEditBesideTranslation)
+			}
+		}
+	default:
+		patched, refused, err := w.patchRegion(span, s.refs)
+		if err != nil {
+			return format.RefuseBlock(w.FormatName, "", refused, err)
+		}
+		s.mismatch = false
+		span = []byte(patched)
+	}
+	s.end(buf, span)
+	return nil
+}
+
+// translatesAny reports whether the writer writes a translation of one of the
+// blocks the refs name, or of a block a drawing in one holds.
+func (w *Writer) translatesAny(refs []string) bool {
+	return slices.ContainsFunc(w.regionBlocks(refs), func(b *model.Block) bool {
+		return w.changed[b.ID] && !w.writesSource(b)
+	})
 }
