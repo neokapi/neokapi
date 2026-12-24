@@ -74,7 +74,7 @@ func TestReuseConfig_NamesTheTextSentForARewrittenSource(t *testing.T) {
 	assert.Equal(t, BlockSourceStamp(one), BlockSourceStamp(other))
 
 	stored := TargetOverlay{Text: "BONJOUR", Source: BlockSourceStamp(one), Config: ReuseConfig("fp", one)}
-	assert.True(t, stored.ReusableFor(AsReadSourceText(one), ReuseConfig("fp", one), ""))
-	assert.False(t, stored.ReusableFor(AsReadSourceText(other), ReuseConfig("fp", other), ""))
-	assert.False(t, stored.ReusableFor(AsReadSourceText(plain), ReuseConfig("fp", plain), ""))
+	assert.True(t, stored.ReusableFor(one, "fr", ReuseConfig("fp", one), ""))
+	assert.False(t, stored.ReusableFor(other, "fr", ReuseConfig("fp", other), ""))
+	assert.False(t, stored.ReusableFor(plain, "fr", ReuseConfig("fp", plain), ""))
 }

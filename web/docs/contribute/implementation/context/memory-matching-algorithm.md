@@ -232,6 +232,19 @@ history (`review.ApprovedFor`) use `ReuseFor` too. The matches the server's
 editor lists get their codes from `WithCodesOf`. A block with no exact or cosmetic match goes
 to the drafter, which requests its prior version.
 
+### Codes of a stored translation {#codes-of-a-stored-translation}
+
+A draft in the block store is an overlay on its block, and it is found by the
+words of the block. `TargetOverlay.SourceCodes` holds the codes of the source
+the draft was made from. `TargetOverlay.For(block)` returns the draft for the
+block as it was read now. It writes the block's own codes (`edit.WithCodesOf`),
+and turns an approved draft whose codes changed into a draft for review. A
+draft stored without the codes of its source is used only when its codes hold
+what the block's do (`edit.OwnCodes`). `kapi merge`, the pre-fill of
+`kapi extract` and a run's lookup of stored drafts read through `For`.
+`kapi pull` writes no code the server sent ([push and
+pull](../../architecture/server/push-and-pull.md)).
+
 ### Entries for texts with other links {#entries-for-texts-with-other-links}
 
 `edit.CodesKey` gives what the codes of a text hold: where its links lead, its

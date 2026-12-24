@@ -67,7 +67,7 @@ const gateCatalog = `{
 
 // gateProject is a project of a JSON catalog and a React catalog translated
 // into Norwegian and Japanese, connected to a server that answers a pull with
-// served.
+// served. A test adds collections of its own.
 type gateProject struct {
 	root   string
 	conn   *Connector
@@ -85,7 +85,7 @@ type gateProject struct {
 	ignoresAt atomic.Bool
 }
 
-func newGateProject(t *testing.T) *gateProject {
+func newGateProject(t *testing.T, more ...coreproj.Collection) *gateProject {
 	t.Helper()
 	p := &gateProject{root: t.TempDir(), tagged: map[string][]apiclient.SyncBlock{}}
 	for name, body := range map[string]string{
@@ -137,10 +137,10 @@ func newGateProject(t *testing.T) *gateProject {
 
 	proj, err := bproject.InitProject(t.Context(), p.root, &bproject.Recipe{
 		Defaults: coreproj.Defaults{SourceLanguage: "en", TargetLanguages: []model.LocaleID{"nb", "ja"}},
-		Collections: []coreproj.Collection{
+		Collections: append([]coreproj.Collection{
 			{Path: "msgs/en.json", Target: "msgs/{lang}.json", Format: &coreproj.FormatSpec{Name: "json"}},
 			{Path: "app/i18n/*.kbf.json", Target: "app/i18n-{lang}/{filename}"},
-		},
+		}, more...),
 		Server: &bproject.ServerSpec{URL: srv.URL + "/projects/proj123", Stream: "main"},
 	})
 	require.NoError(t, err)

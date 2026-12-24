@@ -144,6 +144,9 @@ source first.
 | Not written | The file has no place for it, or the recipe keeps that text out of translation | Every other translation is written |
 | Skipped | Its source file is not in this checkout | It is left out until the file is here |
 
+A pull writes only the links your source has. A translation whose link somebody
+changed for the language in Bowrain, for example to a translated page, is held.
+
 Each report names the file, the text and the reason. The next pull tries a held
 or unwritten translation again, and fixing it in Bowrain replaces it. None of
 these fail a pull. In a pipeline that should stop when a translation is not

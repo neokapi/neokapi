@@ -3,6 +3,7 @@ package host
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,10 +13,12 @@ import (
 
 	"github.com/neokapi/neokapi/core/blockstore"
 	"github.com/neokapi/neokapi/core/change"
+	coreedit "github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/formats/xliff2"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/redaction"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/workhome"
 )
@@ -570,14 +573,15 @@ func (m *materializeServices) of(locale model.LocaleID) (*change.Service, error)
 // block it keeps none of, the target the block store holds, as one change set
 // the service writes from the source's skeleton. A kept edition is written
 // with the basis it was made from, so one made from a source that has changed
-// since reads as stale in its file as it did where it was kept. It returns
+// since reads as stale in its file as it did where it was kept, unless only
+// the source's links or images changed (keptOriginals). It returns
 // how many blocks have a translation to write, and whether the translation's
 // file was written: a file that already holds every one of them and every
 // block of the source is left as it is. A stale stored target
 // (blockstore.TargetOverlay.StaleFor) is not written. stale counts it, and
 // counts one an earlier kapi wrote apart as well. ctx addresses the stored
 // overlays by doc's key (blockstore.WithSourceRel).
-func materializeEdition(ctx context.Context, svc *change.Service, store blockstore.Store, kept *workhome.Held, doc string, locale model.LocaleID) (n int, stale editionStale, wrote bool, err error) {
+func materializeEdition(ctx context.Context, svc *change.Service, store blockstore.Store, kept *workhome.Held, doc string, source, locale model.LocaleID) (n int, stale editionStale, wrote bool, err error) {
 	sess, err := store.Begin(ctx)
 	if err != nil {
 		return 0, stale, false, err
@@ -585,6 +589,7 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 	defer sess.Close()
 	key := model.EditionKey{Locale: locale}
 	kind := blockstore.TargetOverlayKind(locale)
+	originals := &keptOriginals{prior: newPriorSourceIndex(ctx, store, source), source: source}
 	var ops []change.Op
 	_, err = svc.ReadEach(ctx, change.ReadRequest{Doc: doc, Editions: []model.EditionKey{key}}, func(b *model.Block, r change.BlockRead) error {
 		if !b.Translatable || b.ID == "" {
@@ -596,9 +601,13 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 				// The workspace home is the edition's home until this
 				// delivery: what it keeps is the translation, whatever the
 				// cache holds.
+				runs, basis := ed.Runs, kept.Rows[change.BlockKey(b)].Basis
+				if own, ok := originals.follow(b, ed.Runs, kept.Rows[change.BlockKey(b)], locale); ok {
+					runs, basis = own, r.Rev
+				}
 				ops = append(ops, change.Op{Kind: change.KindSetContent, At: at,
-					IfMatch: model.EditionRevision(b, key), Basis: kept.Rows[change.BlockKey(b)].Basis,
-					Body: &change.SetContent{Runs: ed.Runs}})
+					IfMatch: model.EditionRevision(b, key), Basis: basis,
+					Body: &change.SetContent{Runs: runs}})
 				return nil
 			}
 		}
@@ -656,6 +665,37 @@ func materializeEdition(ctx context.Context, svc *change.Service, store blocksto
 		wrote = wrote || (d.Written && d.Edition != "")
 	}
 	return len(ops), stale, wrote, nil
+}
+
+// keptOriginals finds the source a kept edition was made from, for one whose
+// source has changed since.
+type keptOriginals struct {
+	prior  *priorSourceIndex
+	source model.LocaleID
+}
+
+// follow returns the kept runs of a block's edition with the codes b's source
+// has now, where only those changed since the edition was made: a corrected
+// link, or the number a Word file gives one (blockstore.TargetOverlay.For).
+// The original is the one the draft's producer recorded, or for a person's
+// edition the one the block store still holds. It returns false for an edition
+// of the source as it stands, for one of other words, and where the original
+// is not found.
+func (k *keptOriginals) follow(b *model.Block, runs []model.Run, row workhome.Row, locale model.LocaleID) ([]model.Run, bool) {
+	if row.Basis == "" || state.ReadSource(b, k.source).HoldsBasis(row.Basis) {
+		return nil, false
+	}
+	o := blockstore.TargetOverlay{Runs: runs}
+	var st draftStamp
+	if json.Unmarshal(row.Stamp, &st) == nil && st.Source != "" {
+		o.Source, o.SourceCodes = st.Source, st.SourceCodes
+	} else if original, ok := k.prior.runsFor(row.Basis, "", b); ok {
+		o.Source, o.SourceCodes = blockstore.SourceStamp(model.RunsText(original)), coreedit.CodesOnly(original)
+	} else {
+		return nil, false
+	}
+	o, current := o.For(b, locale)
+	return o.Runs, current
 }
 
 // editionStale counts the stored targets of one translation a materialize
