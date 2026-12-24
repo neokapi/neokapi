@@ -446,7 +446,9 @@ function fromClientEnvelope(obj: Record<string, unknown>, status?: number, depth
   const phrase = messagePhrase(message);
   return {
     title: phrase ? phrase.title : truncate(sentenceCase(message)),
-    detail: causeText ?? (phrase && kind === undefined ? truncate(sentenceCase(message)) : kind),
+    detail:
+      causeText ??
+      (phrase && !phrase.complete && kind === undefined ? truncate(sentenceCase(message)) : kind),
     hint: phrase?.hint,
     raw: obj,
     status,
@@ -515,7 +517,7 @@ function fromString(text: string, fallbackTitle: string): AppError {
     const readable = truncate(sentenceCase(body));
     return {
       title: msgPhrase.title,
-      detail: msgPhrase.title === readable ? undefined : readable,
+      detail: msgPhrase.complete || msgPhrase.title === readable ? undefined : readable,
       hint: msgPhrase.hint,
     };
   }

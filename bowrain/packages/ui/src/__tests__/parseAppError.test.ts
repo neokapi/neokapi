@@ -2,6 +2,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { apiErrorFromResponse } from "../errors/ApiError";
 import { parseAppError, hasStructuredRaw, PERMISSION_REFUSALS } from "../errors/parseAppError";
 
 describe("parseAppError", () => {
@@ -270,8 +271,14 @@ describe("parseAppError", () => {
         "insufficient workspace permissions",
       ]) {
         const message = "Your role does not include this. Ask a workspace admin for access.";
-        for (const body of [{ error }, { error, message }]) {
-          const parsed = parseAppError(new Error(`403: ${JSON.stringify(body)}`));
+        for (const thrown of [
+          new Error(`403: ${JSON.stringify({ error })}`),
+          new Error(`403: ${JSON.stringify({ error, message })}`),
+          apiErrorFromResponse(403, JSON.stringify({ error, message })),
+          new Error(error),
+          { message: error },
+        ]) {
+          const parsed = parseAppError(thrown);
           expect(parsed.title).toBe("You don't have permission to do that");
           expect(parsed.hint).toBe("Ask a workspace admin to grant you access.");
           expect(parsed.detail).toBeUndefined();
