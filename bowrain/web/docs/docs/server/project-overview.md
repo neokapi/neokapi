@@ -2,7 +2,7 @@
 sidebar_position: 3
 title: A project's Overview
 sidebar_label: A project's Overview
-description: Pick a project to see its Overview. The Reader shows one file with its findings, Suggestions holds the open questions, and Rules shows who kept each rule.
+description: Pick a project to see its Overview. A document opens as a page with its findings, Suggestions holds the open questions, and Rules shows who kept each rule.
 ---
 
 import { SwimlaneDiagram, ThemedImage } from "@neokapi/docs-shared";
@@ -15,7 +15,7 @@ pages show what assistants suggested in the project and what people decided:
 | Page | Where it is | What it shows |
 | --- | --- | --- |
 | [Overview](#overview) | **Home** | How the project stands, and what to do next |
-| [Reader](#reader) | Select a file on the Overview | One file with its findings |
+| [A document](#document) | Select a file on the Overview, or open a link to it | The whole text with its findings and rules |
 | [Suggestions](#suggestions) | **Review** | The questions waiting for a decision |
 | [Rules](#rules) | **Context** | The rules you have, and who kept each one |
 
@@ -73,40 +73,61 @@ To connect a checkout:
 | **Decide** | The number of suggestions waiting for a person. Opens Suggestions. |
 | **Run on everything** | Checks every file on the server as one job, and the counts update when it finishes. Needs the `review` permission. |
 | **Suggestions** | One row per suggestion nobody has decided: its kind, the rule, a quote from your files, and how many blocks and files it was seen in. **Decide** on a row opens Suggestions at that question. |
-| **Files** | One row per file with its findings. A row opens the file in the Reader. |
+| **Files** | One row per file with its findings. A row opens [the document](#document). |
 
-## Reader {#reader}
+## A document {#document}
 
-The Reader shows one file: its blocks, each finding under the block it is in,
-and in the margin the rules that hold at that file.
+A document opens as one page, under **Content**, then **Documents**. You read the
+whole text with its headings, lists and tables. Words with a finding are
+underlined.
 
-- **Fix** on a finding suggests a correction to the source. The text stays as it
-  is until someone approves it. Approving it changes the text Bowrain holds.
-  When the file is stored in a repository, correct it there too.
-- **Fix N in this file** suggests every correction it can make in the file. It
-  shows only while no fix on the page has been suggested.
-- **Proposed** replaces **Fix** afterwards. It opens **Source change proposals**.
-- **Approve & re-draft** in that list applies the correction and keeps every
-  inline code. Approving needs the `edit_source` permission. Suggesting needs
-  `review`.
-- **Edit by hand** marks a finding that no automatic fix resolves.
-- **Documents** goes to the project's documents, in **Content**.
+### Fix a finding {#fix-a-finding}
+
+Beneath the text you see the words as they are, the words they would become, and
+a button. The button depends on what your role allows:
+
+| Your role allows | The button | What happens |
+| --- | --- | --- |
+| Editing the text: `edit_source`, or `translate` for a translation | **Fix** | The text changes at once. The page then says how many translations need an update. |
+| Reviewing, without editing: `review` | **Suggest this change** | The new words wait for somebody who may edit the source. |
+| Reading | None | You see the finding. |
+
+A finding without a known fix has no button. When the files of the project come
+from a repository or a connector, no text has one. Correct the text there, and
+the next push or sync brings it to Bowrain.
+
+To answer the suggested changes, open the translations of the project under
+**Review** and choose the source language in the list of languages. **Source
+change proposals** lists them. **Approve & re-draft** writes the new words
+and starts a run that drafts the translations again.
+
+### Findings and rules {#findings-and-rules}
+
+**Findings** and **Rules here** stand beside the text. On a narrow page, the
+button **Findings and rules** opens them.
+
+- Select a finding to go to its text. One that occurs in several texts is one
+  line with its number of places, and each press leads to the next.
+- **Fix all** writes every fix of the document, and **Suggest all** suggests them.
+- **Rules here** lists the rules that apply to the document.
 
 ### Send a teammate to a file {#send-a-teammate-to-a-file}
 
-The Reader's address names the project, the stream and the file. Copy it from
-the browser to send a teammate to the same file. The address gives nobody
-access. Each person sees what their own role allows:
+Select a text in the document, then **Copy link**. The link opens the document at
+that text. Mark some words first, and the button says **Copy link to these
+words**. The link then opens with those words marked.
+
+The link gives nobody access. Each person sees what their own role allows:
 
 | Who opens it | What they see |
 | --- | --- |
-| A member who can view the project's content (`view_content`) | The file as it is now, with every change made since you copied the address. |
-| A member who can't | **The file could not be read** |
-| Somebody who isn't signed in | The sign-in page, and the file after it. |
+| A member who can view the project's content (`view_content`) | The document as it is now, with every change made since you copied the link. |
+| A member who can't | **The text could not be read** |
+| Somebody who isn't signed in | The sign-in page, and the document after it. |
 | Somebody who isn't a member of the workspace | A workspace of their own. [Invite them](/server/members-and-roles) first. |
 
-When the file is no longer in the project, everyone sees **The file could not be
-read**.
+When the document or the text has gone, the page says so: *billing.md is no
+longer in the project*, or *billing.md no longer holds this text*.
 
 ## Suggestions {#suggestions}
 
@@ -123,7 +144,7 @@ Open **Review**, then **Suggestions**, to see the questions about one project.
 | Part | What it shows |
 | --- | --- |
 | Open questions | One row per suggestion waiting for a decision, beside the question about the selected one. |
-| **What becomes a finding** | The sentences a check would report once you keep the selected option, one at a time, each in its place on the page. **Open the document** opens the page in the Reader. |
+| **What becomes a finding** | The sentences a check would report once you keep the selected option, one at a time, each in its place on the page. **Open the document** opens the page at those words. |
 | **Where it was seen** | The sentence the suggestion came from, where keeping it turns nothing into a finding. |
 | **Assigned to** | The member a question is assigned to, or a dash. The picker in the question lists the workspace's members and **Nobody**. |
 | **Assigned to me** | Shows only the questions assigned to you. |
