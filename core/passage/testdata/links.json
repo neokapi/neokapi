@@ -1,0 +1,74 @@
+[
+  {
+    "name": "a document",
+    "server": "https://content.example.com",
+    "workspace": "acme",
+    "project": "p1",
+    "stream": "main",
+    "at": { "doc": "docs/guide.md" },
+    "link": "https://content.example.com/acme/p/p1/s/main/at/docs/guide.md"
+  },
+  {
+    "name": "a document in one edition",
+    "server": "https://content.example.com",
+    "workspace": "acme",
+    "project": "p1",
+    "stream": "main",
+    "at": { "doc": "docs/guide.md", "edition": "nb" },
+    "link": "https://content.example.com/acme/p/p1/s/main/at/docs/guide.md?edition=nb"
+  },
+  {
+    "name": "a block's own edition",
+    "server": "https://content.example.com",
+    "workspace": "acme",
+    "project": "p1",
+    "stream": "main",
+    "at": { "doc": "docs/guide.md", "block": "u-1a" },
+    "link": "https://content.example.com/acme/p/p1/s/main/at/docs/guide.md?block=u-1a"
+  },
+  {
+    "name": "exact words of a translation",
+    "server": "https://content.example.com",
+    "workspace": "acme",
+    "project": "p1",
+    "stream": "main",
+    "at": { "doc": "docs/guide.md", "block": "u-1a", "edition": "nb", "words": "vær & vind", "occurrence": 2 },
+    "link": "https://content.example.com/acme/p/p1/s/main/at/docs/guide.md?block=u-1a&edition=nb#words=v%C3%A6r%20%26%20vind&occurrence=2"
+  },
+  {
+    "name": "names that need encoding",
+    "server": "http://localhost:8080",
+    "workspace": "acme",
+    "project": "p1",
+    "stream": "feature/x",
+    "at": { "doc": "a b/50% off?.docx!word/document.xml", "block": "a#b@c", "edition": "en;channel=short" },
+    "link": "http://localhost:8080/acme/p/p1/s/feature%2Fx/at/a%20b/50%25%20off%3F.docx%21word/document.xml?block=a%23b%40c&edition=en%3Bchannel%3Dshort"
+  },
+  {
+    "name": "marks a path keeps and a query does not",
+    "server": "https://example.com",
+    "workspace": "acme",
+    "project": "p1",
+    "stream": "main",
+    "at": { "doc": "@scope/a$b&c+d:e=f/g'(h)*,i;j~k.json", "block": "$&+:=@'()*,;~", "words": "it's (1+1)*2, ~2; 100% #1!" },
+    "link": "https://example.com/acme/p/p1/s/main/at/@scope/a$b&c+d:e=f/g%27%28h%29%2A%2Ci%3Bj~k.json?block=%24%26%2B%3A%3D%40%27%28%29%2A%2C%3B~#words=it%27s%20%281%2B1%29%2A2%2C%20~2%3B%20100%25%20%231%21"
+  },
+  {
+    "name": "a name that reads as a number",
+    "server": "https://example.com",
+    "workspace": "acme",
+    "project": "p1",
+    "stream": "1.10",
+    "at": { "doc": "errors.json", "block": "404" },
+    "link": "https://example.com/acme/p/p1/s/1.10/at/errors.json?block=404"
+  },
+  {
+    "name": "names the link's own words use",
+    "server": "https://example.com",
+    "workspace": "p",
+    "project": "s",
+    "stream": "at",
+    "at": { "doc": "p/s/at/at.md", "block": "u-1" },
+    "link": "https://example.com/p/p/s/s/at/at/p/s/at/at.md?block=u-1"
+  }
+]

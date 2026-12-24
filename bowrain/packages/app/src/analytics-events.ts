@@ -53,6 +53,7 @@ const PAGE_FEATURES: Record<string, string | readonly [picked: string, all: stri
   "settings/connections": ["connectors", "settings_providers"],
   "settings/connections/assistant": "context_voice_mcp_guide",
   "settings/automations": "automations",
+  "p/$projectId/s/$stream/at/$": "passage",
 };
 
 /**
