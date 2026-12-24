@@ -31,10 +31,10 @@ describe("memberName", () => {
     expect(memberName({ kind: "person", name: "u-mira" }, nameOf)).toBe("Mira Holt");
   });
 
-  it("names a person with no name as an unnamed member, never as the reader", () => {
-    expect(memberName({ kind: "person" }, nameOf)).toBe("Unnamed member");
+  it("names a person with no name as a member, never as the reader", () => {
+    expect(memberName({ kind: "person" }, nameOf)).toBe("A member");
     render(<RecordedBy who={{ kind: "person" }} nameOf={(who) => memberName(who, nameOf)} />);
-    expect(screen.getByText("Unnamed member")).toBeInTheDocument();
+    expect(screen.getByText("A member")).toBeInTheDocument();
   });
 
   it("leaves an assistant and a tool to RecordedBy", () => {

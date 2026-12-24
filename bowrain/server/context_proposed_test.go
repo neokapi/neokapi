@@ -102,7 +102,7 @@ func TestFeed_AKeepThatWaitsIsProposedAndThenKept(t *testing.T) {
 
 	question, asked := questionOn(t, env, f, pAdmin, rules[0])
 	require.True(t, asked, "the rule is asked about until someone approves it")
-	assert.Equal(t, []screentypes.ContextActorDTO{{Kind: "person", Name: env.s.displayName(t.Context(), matrixManager)}}, question.ProposedBy)
+	assert.Equal(t, []screentypes.ContextActorDTO{{Kind: "person", Name: manager}}, question.ProposedBy)
 
 	card := deckCardWhere(t, deckAs(t, env, f, pAdmin), func(c contextDeckCard) bool { return c.Item.ID == rules[0] })
 	require.NotNil(t, card.Approval)

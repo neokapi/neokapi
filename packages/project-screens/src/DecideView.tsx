@@ -816,8 +816,13 @@ function ProposedBy({ who, nameOf }: { who?: ContextActor[]; nameOf?: NameOf }) 
       className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground"
     >
       <>Proposed by</>
-      {who.map((a) => (
-        <RecordedBy key={a.name} who={a} nameOf={nameOf} />
+      {who.map((a, i) => (
+        // A proposer is always a member, and two of them can have no name.
+        <RecordedBy
+          key={i}
+          who={a.name ? a : { ...a, name: unnamedMember() }}
+          nameOf={a.name ? nameOf : undefined}
+        />
       ))}
     </span>
   );

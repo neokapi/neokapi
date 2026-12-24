@@ -513,7 +513,7 @@ func (s *Server) proposers(ctx context.Context, st *decideState, questions []rul
 	for id, users := range senders {
 		for _, userID := range users {
 			out[id] = append(out[id], screentypes.ContextActorDTO{
-				Kind: string(optypes.ActorPerson), Name: s.displayName(ctx, userID),
+				Kind: string(optypes.ActorPerson), Name: s.personName(ctx, userID),
 			})
 		}
 	}

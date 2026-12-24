@@ -150,6 +150,11 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 		src.pushers[e.Op.ID] = e.PushedBy
 	}
 	src.waiting = admission.WaitingIn(src.log)
+	_, ops, _, verdicts, err := s.contextLogs.project(project.ID).readVerdicts(ctx, cos, project.ID)
+	if err != nil {
+		return src, err
+	}
+	src.decided = deciders(ops, verdicts)
 	return src, nil
 }
 
@@ -299,7 +304,7 @@ func (s *Server) HandleContextDeckOrigin(c *echo.Context) error {
 	if len(cards) > 0 {
 		out.Origin = cards[0].Origin
 	} else {
-		for _, o := range s.deckOrigins(c.Request().Context(), bulkRecords(src), src.pushers, map[string]string{}) {
+		for _, o := range s.deckOrigins(c.Request().Context(), bulkRecords(src), src, map[string]string{}) {
 			if o.ID == op {
 				out.Origin = o
 			}

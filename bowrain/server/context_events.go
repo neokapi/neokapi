@@ -74,7 +74,7 @@ func (s *Server) emitDecidedContext(c *echo.Context, st *decideState, answered s
 		r, ok := st.byID[id]
 		return r.Subject, ok
 	})
-	change.ActorName, change.ItemID = st.reader.Name, answered
+	change.ItemID = answered
 	// An answer that waits itself settles nothing a teammate proposed.
 	if slices.ContainsFunc(recorded.judged.Ops, func(j contextop.Judgement) bool { return j.Outcome == contextop.Admitted }) {
 		change.ProposedBy = othersThan(c, recorded.proposers)

@@ -309,6 +309,17 @@ describe("where Decide leads", () => {
     expect(slot("decide-keep")).not.toBeNull();
   });
 
+  it("says a proposer has no name, and names each of two", () => {
+    const view: RulesDecideView = {
+      ...WORD_VIEW,
+      decisions: [{ ...WORD_DECISION, proposed_by: [{ kind: "person" }, { kind: "person" }] }],
+    };
+    renderDecide(view, { nameOf: () => "Ada Lovelace" });
+    const text = slot("decide-proposed")!.textContent;
+    expect(text!.match(/Unnamed member/g)).toHaveLength(2);
+    expect(text).not.toContain("Ada Lovelace");
+  });
+
   it("names nobody when no one decided yet", () => {
     renderDecide(WORD_VIEW);
     expect(slot("decide-proposed")).toBeNull();
