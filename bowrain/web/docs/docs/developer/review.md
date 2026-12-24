@@ -37,8 +37,12 @@ there, and reads the sections in order until the page is full.
 - Proposals about the source are counted and paged the same way. So are the
   conflicts that pushes leave (`ConflictStore`), which come with both texts.
   `server/handlers_conflicts.go` lists and answers them.
-- Changes, questions about the context log, proposed terms and the rules that
+- Changes, questions about the context log, terms and the rules that
   corrections suggest are read whole, filtered, and then paged in memory.
+- A term comes from two places. The terms store holds the ones a scan proposed.
+  One that a member without `manage_terms` or a tool wrote stands in the
+  project's log and in no row of the store
+  (`server/suggested_terms.go`).
 
 A rule that corrections suggest and that is already proposed for the terms
 store appears once, as the proposed term. A suggestion that a member kept, and
@@ -77,7 +81,22 @@ Follow them in `server/handlers_context_deck.go`.
 4. The server checks the reviewer, language scope and separation of duties.
    Keeping the proposal or the reviewer's edit writes a term. Rejecting it
    records that wording as rejected for this language.
-5. A card for a pushed change that waits for review carries `approval`: who
+5. The card of a term that somebody suggested names the operation in the log
+   (`kind=op`). The server works out what a keep would change by folding the
+   workspace's logs with the keep accepted last (`admission.EffectOf`). The
+   card lists each concept the operation writes beside the concept as it is now
+   (`writes`), the concepts it removes (`removed`) and how many links it
+   changes (`links`). `more_details` says that it changes something else of a
+   concept. A concept of another project is marked `other_project`, nothing of
+   it as it is now is sent, and the card offers no keep.
+6. A keep of such a term sends back the card's `base_revision`, which covers
+   every concept and link the operation writes. Without it the server answers
+   428. The server compares it again on the transaction that records the keep,
+   under the lock that every write of the workspace's terms takes. When
+   something changed in the meantime it answers 409 `stale` with the card as it
+   reads now. A keep records the same change under the member who keeps it. A
+   reject needs the operation alone, and records that it is dropped.
+7. A card for a pushed change that waits for review carries `approval`: who
    proposed it (`proposed_by`, by name), the waiting operations, each
    governed rule they change and a digest of those changes.
    `GET /terms/suggestions` lists the same object for a waiting suggestion,
@@ -88,7 +107,7 @@ Follow them in `server/handlers_context_deck.go`.
    from what the client sent, it answers 409 and changes nothing. Only a
    person approves; the sender approves only as the workspace's sole
    reviewer. Follow it in `server/review_release.go`.
-6. A keep or drop of the rule itself settles what waited on it. The waiting
+8. A keep or drop of the rule itself settles what waited on it. The waiting
    operations are withdrawn, and the open change-set is closed, or replaced
    by one that holds what still waits (`server/changeset_waiting.go`). Only
    a reviewer, or the member who sent all of the waiting operations, may

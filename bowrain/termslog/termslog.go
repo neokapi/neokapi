@@ -44,7 +44,6 @@ import (
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/termproposal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
-	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/partjoin"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -292,11 +291,8 @@ func (l *Log) Fold(ctx context.Context, tx storage.Runner) (*Folded, error) {
 	}
 	merged := admission.MergeTerms(folds)
 	for _, c := range merged.Concepts {
-		concept, scope := c.Concept, "workspace"
-		if c.Widened {
-			termscope.Limit(&concept)
-		} else {
-			termscope.Limit(&concept, c.Projects...)
+		concept, scope := c.Placed(), "workspace"
+		if !c.Widened {
 			scope = strings.Join(c.Projects, ",")
 		}
 		out.Concepts = append(out.Concepts, sqlterms.ProjectedConcept{

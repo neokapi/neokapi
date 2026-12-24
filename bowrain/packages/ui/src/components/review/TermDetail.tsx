@@ -37,6 +37,7 @@ import {
   type Answered,
   type ProjectEntryProps,
 } from "./entryDetail";
+import { SuggestedWrites, writeInWords } from "./SuggestedWrite";
 import { TermForms } from "./TermForms";
 import { TermSuggestions } from "./TermSuggestions";
 import { Uses } from "./Uses";
@@ -77,6 +78,10 @@ function keepRefused(reason: ContextCard["keep_refused"]): string | undefined {
       return t("You suggested this. Another member decides it.");
     case "contested":
       return t("Members disagree about this. Settle that first.");
+    case "other_project":
+      return t("This changes a term of another project, so it can’t be kept here.");
+    case "no_change":
+      return t("The terms say this already.");
     default:
       return undefined;
   }
@@ -103,16 +108,25 @@ function outcomeMessage(result: ContextDecisionResult): string | undefined {
 }
 
 /** The entry's words. One opened by its address, outside the queue, has none. */
-function queued(entry: ProjectEntryProps["entry"]) {
-  return entry.term?.text || entry.term?.avoid ? entry.term : undefined;
+function queued({ term }: ProjectEntryProps["entry"]) {
+  return term && (term.text || term.avoid || term.removes || term.links) ? term : undefined;
 }
 
-/** The proposal in one line, from the queue's entry or the card. */
+/** What a suggested write does, in the words of the queue's line. */
+function written(card?: ContextCard) {
+  return card?.links || card?.writes || card?.removed ? writeInWords(card) : undefined;
+}
+
+/**
+ * The proposal in one line, from the queue's entry or the card. The card of a
+ * suggested write is read later than the entry, and says what it does now.
+ */
 function titleOf(entry: ProjectEntryProps["entry"], card?: ContextCard): string {
   const rule = card?.term;
+  const words = queued(entry);
   return (
     proposalLine(
-      queued(entry) ?? {
+      (words?.translation ? words : (written(card) ?? words)) ?? {
         text: card?.translation?.term ?? (rule ? rule.replacement : card?.terms?.[0]?.text),
         avoid: rule?.term,
         translation: card?.translation?.proposed,
@@ -123,8 +137,8 @@ function titleOf(entry: ProjectEntryProps["entry"], card?: ContextCard): string 
 
 /** The wordings to look for in the source: the one to avoid, else the term. */
 function wordings(entry: ProjectEntryProps["entry"], card: ContextCard): string[] {
-  const words = queued(entry);
-  if (words) return [words.avoid ?? words.text];
+  const words = queued(entry) ?? written(card);
+  if (words) return [words.avoid || words.text || (words.removes ?? "")];
   if (card.term) return [card.term.term, ...(card.term.forms ?? [])];
   if (card.translation) return [card.translation.term];
   return card.terms?.[0] ? [card.terms[0].text] : [];
@@ -224,6 +238,14 @@ export function TermDetail({
   const why = keepRefused(card.keep_refused);
   const definition = entry.term?.definition ?? (card.term ? undefined : card.text);
   const { author } = card;
+  // "Not a term" answers a proposal that does nothing but add one.
+  const {
+    edit: edits,
+    other_project: elsewhere,
+    removes,
+    links,
+  } = queued(entry) ?? written(card) ?? {};
+  const adds = !(card.translation || edits || elsewhere || removes || links);
   return (
     <ListDetailPane
       data-slot="review-term"
@@ -248,7 +270,7 @@ export function TermDetail({
               ? [
                   {
                     id: "review-reject",
-                    label: card.translation ? t("Reject") : t("Not a term"),
+                    label: adds ? t("Not a term") : t("Reject"),
                     role: "refuse",
                     shortcut: "r",
                     onAct: () => send("reject"),
@@ -289,6 +311,7 @@ export function TermDetail({
           <HiddenIn text={forms.join(", ")} />
         </div>
       )}
+      <SuggestedWrites card={card} />
       <Facts>
         {translation?.suggested?.length ? (
           <Fact name="Suggested">
@@ -304,7 +327,7 @@ export function TermDetail({
             <span translate="no">{forms.map(shown).join(", ")}</span>
           </Fact>
         )}
-        {definition && <Fact name="Definition">{shown(definition)}</Fact>}
+        {!card.writes && definition && <Fact name="Definition">{shown(definition)}</Fact>}
         {translation && (
           <Fact name="Language">
             <LanguageName locale={translation.locale} />

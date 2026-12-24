@@ -3,6 +3,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { DocumentChecks, type DocumentChecksProps } from "../DocumentChecks";
+import type { ProjectScreensPort } from "../port";
 import type { ReaderFile } from "../types";
 import {
   DECIDE_VIEW,
@@ -76,6 +77,16 @@ describe("what stands beside a document", () => {
     expect(findings().getAllByRole("listitem")).toHaveLength(8);
   });
 
+  it("names the language of a finding about a translation, and counts it apart", async () => {
+    const [heading, login] = READER_WITH_FIXES.blocks;
+    const said = { ...login.findings[0], fixable: false, fix: undefined };
+    const both = [said, { ...said, id: "de-1", locale: "de" }];
+    await open({ ...READER_CLEAN, blocks: [heading, { ...login, findings: both }], findings: 2 });
+    const [original, german] = findings().getAllByRole("listitem");
+    expect(original).toHaveTextContent(/^Sign in, not Login$/);
+    expect(german).toHaveTextContent(/^Sign in, not LoginGerman$/);
+  });
+
   it("tells a document with nothing to report from one that nothing checks", async () => {
     await open(READER_CLEAN);
     expect(findings().getByText("The checks found nothing.")).toBeInTheDocument();
@@ -120,6 +131,84 @@ describe("what stands beside a document", () => {
     expect(findings().getByRole("button", { name: /Sign in, not Login/ })).toBeInTheDocument();
     await act(async () => answers.get("de")!(rule("Say Sie.")));
     expect(screen.getByText("Say Sie.")).toBeInTheDocument();
+  });
+
+  it("drops an answer that a newer read or another port has overtaken", async () => {
+    const pending: ((file: ReaderFile) => void)[] = [];
+    let changed!: (what: "reader") => void;
+    const reading = (over: Partial<ProjectScreensPort> = {}): ProjectScreensPort => ({
+      overviewSummary: async () => MAP_PENDING,
+      readerFile: () => new Promise((resolve) => void pending.push(resolve)),
+      decideView: async () => DECIDE_VIEW,
+      passage: readKapiMart,
+      ...over,
+    });
+    const port = reading({
+      subscribe: (listener) => {
+        changed = listener;
+        return () => {};
+      },
+    });
+    const saying = (rule: string): ReaderFile => ({
+      ...READER_CLEAN,
+      rules: [{ kind: "note", rule, status: "established" }],
+      rules_total: 1,
+    });
+    const checks = (current: ProjectScreensPort) => (
+      <DocumentChecks port={current} path="a.md" onPlace={vi.fn()} navigate={vi.fn()} />
+    );
+    const { rerender } = render(checks(port));
+    act(() => changed("reader"));
+    await act(async () => pending[1](saying("Fresh.")));
+    await act(async () => pending[0](saying("Stale.")));
+    expect(screen.getByText("Fresh.")).toBeInTheDocument();
+    act(() => changed("reader"));
+    rerender(checks(reading({ readerFile: () => new Promise(() => {}) })));
+    expect(screen.queryByText("Fresh.")).toBeNull();
+    await act(async () => pending[2](saying("From the port before.")));
+    expect(screen.queryByText("From the port before.")).toBeNull();
+  });
+
+  it("lists the voice as its name and one line, and opens the rest of it", async () => {
+    await open(READER_WITH_FIXES);
+    const [row] = document.querySelectorAll<HTMLElement>('[data-slot="reader-rule"]');
+    const head = within(row).getByRole("button", { name: /^Fernwell/ });
+    expect(head).toHaveAttribute("aria-expanded", "false");
+    expect(row).toHaveTextContent("FernwellPlain and direct, for people who run a studio.");
+    expect(row).not.toHaveTextContent("accountants");
+    expect(within(row).queryByRole("list")).toBeNull();
+    await userEvent.click(head);
+    expect(head).toHaveAttribute("aria-expanded", "true");
+    expect(within(row).getByText(/They are not accountants/)).toBeInTheDocument();
+    expect(within(row).getByText("Never write")).toBeInTheDocument();
+    expect(within(row).getByText("Implementation vocabulary").tagName).toBe("LI");
+    expect(within(row).getByText("Utilize the export")).toBeInTheDocument();
+    expect(within(row).queryByText("Always write")).toBeNull();
+  });
+
+  it("offers nothing to open for a voice that says one line", async () => {
+    const line = "Plain and direct.";
+    const rules = [
+      { kind: "tone", rule: line, status: "established", voice: { name: "House", about: line } },
+    ];
+    await open({ ...READER_CLEAN, rules, rules_total: 1 });
+    const [row] = document.querySelectorAll<HTMLElement>('[data-slot="reader-rule"]');
+    expect(row).toHaveTextContent("HousePlain and direct.");
+    expect(within(row).queryByRole("button")).toBeNull();
+  });
+
+  it("leads a document with no rules to the rules, where the host opens them", async () => {
+    const empty: ReaderFile = { ...READER_CLEAN, rules: [], rules_total: 0 };
+    const navigate = vi.fn();
+    await open(empty, { navigate });
+    await userEvent.click(screen.getByRole("button", { name: "Open Context" }));
+    expect(navigate).toHaveBeenCalledWith({ kind: "rules" });
+  });
+
+  it("offers no way to the rules where the host opens none", async () => {
+    await open({ ...READER_CLEAN, rules: [], rules_total: 0 }, { canNavigate: () => false });
+    expect(screen.getByText("No rules hold here yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Context" })).toBeNull();
   });
 
   it("sends every fix together, and says what became of them", async () => {

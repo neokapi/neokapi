@@ -12,6 +12,12 @@ import {
   correctionEntry,
   sampleCorrection,
   shopPlace,
+  otherProjectTermCard,
+  otherProjectTermEntry,
+  removedTermsCard,
+  removedTermsEntry,
+  suggestedTermCard,
+  suggestedTermEntry,
   termCard,
   termEntry,
   termItem,
@@ -232,6 +238,156 @@ describe("a proposed term", () => {
   it("says that it no longer waits once it was decided", async () => {
     open({ item: { kind: "term_proposal", id: "another" } });
     expect(await screen.findByText("It no longer waits.")).toBeInTheDocument();
+  });
+});
+
+describe("a term somebody suggested", () => {
+  it("shows what it would change, and is kept or rejected as a whole", async () => {
+    const adapter = createMockAdapter([]);
+    adapter.contextCards = [suggestedTermCard];
+    adapter.contextUses = { blocks: 0, places: [], complete: true };
+    const props = paneProps(suggestedTermEntry);
+    const { container } = renderPane(
+      adapter,
+      <TermDetail {...props} item={suggestedTermCard.item} projectId="p1" stream="main" />,
+    );
+    expect(screen.getByText("Change the term “tracking page”")).toBeInTheDocument();
+    await waitFor(() => expect(act("keep")).toBeEnabled());
+    const crossedOut = [...container.querySelectorAll("del")].map((e) => e.textContent);
+    expect(crossedOut).toEqual(["Where an order is.", "sporing", "Fails"]);
+    const line = (text: string) => screen.getByText(text).parentElement;
+    expect(line("sporingsside")).toHaveTextContent("sporingssideApprovedNew");
+    expect(line("suivi")).toHaveTextContent("suiviAdmittedForbidden");
+    expect(line("tracking page")).toHaveTextContent(
+      /^tracking pageApprovedalso tracking pages ?Newuntil Jun 30, 2027 ?New$/,
+    );
+    expect(screen.getByText("In a check").nextSibling).toHaveTextContent("Fails Reports");
+    expect(screen.getByText("Applies in").nextSibling).toHaveTextContent(
+      /^This project and others$/,
+    );
+    expect(screen.getByText("It also changes details that aren’t shown here.")).toBeInTheDocument();
+    expect(act("reject")).toHaveTextContent("Reject");
+
+    await userEvent.click(act("keep"));
+    await waitFor(() =>
+      expect(props.onAnswered).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "decided" }),
+      ),
+    );
+    expect(adapter.decideContextCardCalls).toMatchObject([
+      {
+        item: { kind: "op", id: "op-1" },
+        action: "keep",
+        revision: "op-1",
+        base_revision: "base-1",
+      },
+    ]);
+  });
+
+  it.each([
+    ["from the queue", removedTermsEntry],
+    [
+      "by its address",
+      { ...removedTermsEntry, line: "", term: { item: removedTermsCard.item, text: "" } },
+    ],
+  ])("names what it removes, and counts the links it changes, opened %s", async (_, entry) => {
+    const adapter = createMockAdapter([]);
+    adapter.contextCards = [removedTermsCard];
+    adapter.contextUses = { blocks: 0, places: [], complete: true };
+    renderPane(
+      adapter,
+      <TermDetail
+        {...paneProps(entry)}
+        item={removedTermsCard.item}
+        projectId="p1"
+        stream="main"
+      />,
+    );
+    await waitFor(() => expect(act("keep")).toBeEnabled());
+    expect(
+      screen.getByText("Remove “parcel page” and 1 more term · Change 3 links between terms"),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "parcel page",
+      "waybillOther projects keep it",
+    ]);
+    expect(screen.getByText("Links between terms").nextSibling).toHaveTextContent(
+      "1 added · 2 removed",
+    );
+    expect(act("reject")).toHaveTextContent("Reject");
+  });
+
+  it("offers no Keep for a term of another project", async () => {
+    const adapter = createMockAdapter([]);
+    adapter.contextCards = [otherProjectTermCard];
+    adapter.contextUses = { blocks: 0, places: [], complete: true };
+    renderPane(
+      adapter,
+      <TermDetail
+        {...paneProps(otherProjectTermEntry)}
+        item={otherProjectTermCard.item}
+        projectId="p1"
+        stream="main"
+      />,
+    );
+    expect(
+      await screen.findByText("This changes a term of another project, so it can’t be kept here."),
+    ).toBeInTheDocument();
+    expect(act("keep")).toBeDisabled();
+    expect(act("reject")).toBeEnabled();
+    expect(act("reject")).toHaveTextContent("Reject");
+  });
+
+  it("shows the term as it is now when somebody changed it in the meantime", async () => {
+    const adapter = createMockAdapter([]);
+    adapter.contextCards = [suggestedTermCard];
+    adapter.contextUses = { blocks: 0, places: [], complete: true };
+    const props = paneProps(suggestedTermEntry);
+    renderPane(
+      adapter,
+      <TermDetail {...props} item={suggestedTermCard.item} projectId="p1" stream="main" />,
+    );
+    await waitFor(() => expect(act("keep")).toBeEnabled());
+    const [write] = suggestedTermCard.writes!;
+    adapter.decideContextCard = async () => {
+      adapter.contextCards = [
+        {
+          ...suggestedTermCard,
+          base_revision: "base-2",
+          writes: [{ ...write, was: { ...write.was!, definition: "Where a parcel is." } }],
+        },
+      ];
+      throw apiErrorFromResponse(409, JSON.stringify({ error: "it changed", code: "stale" }));
+    };
+    await userEvent.click(act("keep"));
+    expect(
+      await screen.findByText("This changed. Read it again before you decide."),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Where a parcel is.")).toBeInTheDocument();
+    expect(props.onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("is a term or not a term when the project does not have it yet", async () => {
+    const adapter = createMockAdapter([]);
+    adapter.contextCards = [
+      { ...suggestedTermCard, writes: [{ ...suggestedTermCard.writes![0], was: undefined }] },
+    ];
+    adapter.contextUses = { blocks: 0, places: [], complete: true };
+    const { container } = renderPane(
+      adapter,
+      <TermDetail
+        {...paneProps({
+          ...suggestedTermEntry,
+          term: { ...suggestedTermEntry.term!, edit: false },
+        })}
+        item={suggestedTermCard.item}
+        projectId="p1"
+        stream="main"
+      />,
+    );
+    await waitFor(() => expect(act("keep")).toBeEnabled());
+    expect(act("reject")).toHaveTextContent("Not a term");
+    expect(container.querySelector("del")).toBeNull();
   });
 });
 

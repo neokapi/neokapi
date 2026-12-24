@@ -129,6 +129,18 @@ type queueTerm struct {
 	// takes the place of, for a proposed word rule.
 	Text  string `json:"text"`
 	Avoid string `json:"avoid,omitempty"`
+	// Edit marks a proposed change to a term the project holds, OtherProject
+	// one to a term of another project, and More is how many other terms the
+	// same proposal writes.
+	Edit         bool `json:"edit,omitempty"`
+	OtherProject bool `json:"other_project,omitempty"`
+	More         int  `json:"more,omitempty"`
+	// Removes is a term the proposal takes out of the project, RemovesMore how
+	// many others, and Links how many links between terms it writes. Text is
+	// empty for a proposal that writes no term.
+	Removes     string `json:"removes,omitempty"`
+	RemovesMore int    `json:"removes_more,omitempty"`
+	Links       int    `json:"links,omitempty"`
 	// Translation is the term proposed in the entry's language.
 	Translation string `json:"translation,omitempty"`
 	Definition  string `json:"definition,omitempty"`
@@ -543,9 +555,13 @@ func (s *Server) queueSections(c *echo.Context, f queueFilter, projects []*queue
 			out = append(out, sec)
 		}
 	}
+	reviewer := sync.OnceValue(func() deckReviewer {
+		wsID, _ := c.Get("workspace_id").(string)
+		return s.requestReviewer(c, wsID)
+	})
 	for _, p := range projects {
 		if p.governs() {
-			out = append(out, s.suggestionSection(c, f, p, proposed, changes))
+			out = append(out, s.suggestionSection(c, f, p, proposed, changes, reviewer))
 		}
 	}
 	if f.assignedTo != "" {
@@ -860,11 +876,12 @@ func (s *Server) correctionSection(c *echo.Context, proposed proposedTerms) (que
 }
 
 // suggestionSection is the project's suggestions the caller may decide: the
-// questions about its context log, disagreements first, and then the terms
-// proposed for the terms store. A question takes the permission of its
+// questions about its context log and the terms somebody suggested,
+// disagreements first, and then the terms proposed for the terms store. A
+// question takes the permission of its
 // subject, where the suggestion applies. One a member already answered, whose
 // answer waits in an open change, is decided there and not listed again.
-func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProject, proposed proposedTerms, changes openChanges) queueSection {
+func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProject, proposed proposedTerms, changes openChanges, reviewer func() deckReviewer) queueSection {
 	userID, _ := c.Get("user_id").(string)
 	sec := heldRows(queueSuggestion, p, func(ctx context.Context) ([]queueRow, error) {
 		asked, err := s.projectQuestions(ctx, p.Project, p.may, userID)
@@ -919,10 +936,12 @@ func (s *Server) suggestionSection(c *echo.Context, f queueFilter, p *queueProje
 		for _, w := range held.in[p.ID] {
 			rows = append(rows, p.termRows(w, f.locales)...)
 		}
-		return rows, nil
+		suggested, err := s.suggestedTermRows(ctx, c.Param("ws"), p, reviewer, f.locales, slices.Collect(maps.Values(asked.records)))
+		return append(rows, suggested...), err
 	})
-	// A question's key is its rank and its id, and a term's its rank, how many
-	// blocks use it, the concept and the language.
+	// The key of a question, and of a term somebody suggested, is its rank and
+	// its id, and that of a proposed term its rank, how many blocks use it, the
+	// concept and the language.
 	sec.follows = func(key []string) bool {
 		switch key[0] {
 		case "0", "1":

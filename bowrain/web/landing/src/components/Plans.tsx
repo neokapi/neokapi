@@ -170,11 +170,11 @@ export function Plans() {
   const ref = useReveal();
 
   return (
-    <section id="pricing" ref={sectionRef} className="mx-auto max-w-6xl px-6 py-24">
-      <div ref={ref} className="reveal">
-        <div className="mx-auto max-w-3xl text-center">
-          <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">Plans</h2>
-          <p className="mt-3 text-muted-foreground">
+    <section id="pricing" ref={sectionRef} className="border-t border-border/60 bg-secondary/40">
+      <div ref={ref} className="reveal mx-auto max-w-6xl px-6 py-24">
+        <div className="max-w-3xl">
+          <h2 className="font-display text-4xl font-semibold tracking-tight">Plans</h2>
+          <p className="mt-4 leading-relaxed text-muted-foreground">
             Paid plans include a monthly allowance of AI credits, refreshed automatically; every new
             workspace starts with a one-time grant of trial credits. Top-up packs are $5 for 200K
             credits and never expire, and if you bring your own AI key, those runs use no credits at
@@ -192,13 +192,13 @@ export function Plans() {
                 key={tier.id}
                 className={`relative flex flex-col rounded-xl border p-6 ${
                   tier.featured
-                    ? "border-primary/50 bg-primary/5 shadow-lg shadow-primary/5"
+                    ? "border-primary/50 bg-card shadow-lg shadow-primary/5"
                     : "border-border bg-card"
                 }`}
               >
                 {tier.featured && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-0.5 text-xs font-medium text-primary-foreground">
-                    Most popular
+                    For teams
                   </div>
                 )}
 

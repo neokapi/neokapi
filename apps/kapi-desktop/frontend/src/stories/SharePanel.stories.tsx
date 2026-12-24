@@ -1,13 +1,6 @@
 import type { Decorator, Meta, StoryObj } from "@storybook/react-vite";
 import { SharePanel } from "../components/SharePanel";
 import {
-  DECIDE_VIEW,
-  KEPT_RULES,
-  MAP_PENDING,
-  READER_WITH_FIXES,
-  readKapiMart,
-} from "@neokapi/project-screens/fixtures";
-import {
   VENUE_NEVER_SYNCED_VIEW,
   VENUE_PUSHES_WAITING_VIEW,
   VENUE_UNREACHABLE_VIEW,
@@ -16,6 +9,7 @@ import {
   LOCAL_VIEW,
   LOCAL_VIEW_WITH_PLUGIN,
 } from "./fixtures/sharing";
+import { FERNWELL_PORT } from "./fixtures/fernwellPort";
 
 /** The panel at its reading width, once in each theme. */
 const BothThemes: Decorator = (Story) => (
@@ -39,13 +33,7 @@ const meta: Meta<typeof SharePanel> = {
     projectName: "Fernwell",
     view: LOCAL_VIEW,
     // Preview reads the Fernwell fixtures, as the tab's own bindings would.
-    previewPort: {
-      overviewSummary: async () => MAP_PENDING,
-      readerFile: async () => READER_WITH_FIXES,
-      decideView: async () => DECIDE_VIEW,
-      keptRules: async () => KEPT_RULES,
-      passage: readKapiMart,
-    },
+    previewPort: FERNWELL_PORT,
   },
   decorators: [BothThemes],
 };

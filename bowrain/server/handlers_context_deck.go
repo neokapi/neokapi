@@ -277,8 +277,9 @@ func (s *Server) HandleContextDeck(c *echo.Context) error {
 }
 
 // HandleContextDeckCard answers GET /:ws/:id/context/deck/card?kind=&item=:
-// the card of one item, as the deck deals it to the caller. An item that waits
-// for no decision of theirs is not found.
+// the card of one item, as the deck deals it to the caller, or of a term
+// somebody suggested (suggested_terms.go). An item that waits for no decision
+// of theirs is not found.
 func (s *Server) HandleContextDeckCard(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -296,6 +297,11 @@ func (s *Server) HandleContextDeckCard(c *echo.Context) error {
 	}
 	item := contextop.ItemRef{Kind: contextop.ItemKind(c.QueryParam("kind")), ID: c.QueryParam("item")}
 	card, ok := findCard(cards, item)
+	if !ok && item.Kind == contextop.ItemOp {
+		if card, _, ok, err = s.suggestedTermCard(c.Request().Context(), src, rv, item.ID); err != nil {
+			return serverErr(c, err)
+		}
+	}
 	if !ok {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "the item is not waiting for review", Code: deckCodeNotPending})
 	}
@@ -447,6 +453,9 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		return serverErr(c, err)
 	}
 	card, ok := findCard(cards, req.Item)
+	if !ok && req.Item.Kind == contextop.ItemOp {
+		return s.decideSuggestedTerm(c, src, rv, req)
+	}
 	if !ok {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: "the item is not waiting for review", Code: deckCodeNotPending})
 	}
