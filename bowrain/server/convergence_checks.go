@@ -33,7 +33,7 @@ type derivePointChecks struct {
 	slug      string
 
 	mu     sync.Mutex
-	at     map[[2]string]jobs.PointChecks
+	at     map[[2]string]resolvedChecks
 	warned bool
 	// terms is the project's terms as an in-memory snapshot, read once per
 	// derive, so no block's check reads the database.
@@ -54,7 +54,7 @@ func (s *Server) newPointChecks(ctx context.Context, proj *platstore.Project, st
 	return &derivePointChecks{
 		s: s, projectID: proj.ID, stream: runStream(stream),
 		workspace: proj.WorkspaceID, slug: s.workspaceSlugOf(ctx, proj.WorkspaceID),
-		at: map[[2]string]jobs.PointChecks{},
+		at: map[[2]string]resolvedChecks{},
 	}
 }
 
@@ -68,23 +68,39 @@ func (c *derivePointChecks) fails(ctx context.Context, item string, block *model
 	return jobs.FailsChecks(ctx, block, c.checks(ctx, item, loc))
 }
 
+// resolvedChecks are the checks at one point, or why they could not be
+// resolved.
+type resolvedChecks struct {
+	checks jobs.PointChecks
+	err    error
+}
+
+// checks are the checks at the item's point, and the standard set where they
+// cannot be resolved.
 func (c *derivePointChecks) checks(ctx context.Context, item string, loc model.LocaleID) jobs.PointChecks {
+	pc, err := c.resolve(ctx, item, loc)
+	if err != nil {
+		return jobs.PointChecks{TargetLocale: loc}
+	}
+	return pc
+}
+
+// resolve is checks for a caller that reports a point it could not resolve
+// rather than checking with less.
+func (c *derivePointChecks) resolve(ctx context.Context, item string, loc model.LocaleID) (jobs.PointChecks, error) {
 	key := [2]string{item, string(loc)}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if pc, ok := c.at[key]; ok {
-		return pc
+	if r, ok := c.at[key]; ok {
+		return r.checks, r.err
 	}
 	pc, err := jobs.ResolvePointChecks(ctx, c.s.checkBinding(c.slug), c.projectID, c.stream, item, c.workspace, loc)
-	if err != nil {
-		if !c.warned {
-			slog.WarnContext(ctx, "convergence: resolving the checks at an item's point failed; checking with the standard set",
-				"project", c.projectID, "stream", c.stream, "item", item, "error", err)
-			c.warned = true
-		}
-		pc = jobs.PointChecks{TargetLocale: loc}
+	if err != nil && !c.warned {
+		slog.WarnContext(ctx, "convergence: resolving the checks at an item's point failed",
+			"project", c.projectID, "stream", c.stream, "item", item, "error", err)
+		c.warned = true
 	}
-	if pc.Terms != nil {
+	if err == nil && pc.Terms != nil {
 		if !c.termsRead {
 			c.termsRead = true
 			if tb, err := c.s.projectTermsByID(ctx, c.workspace, c.projectID); err == nil && tb != nil {
@@ -95,8 +111,8 @@ func (c *derivePointChecks) checks(ctx context.Context, item string, loc model.L
 			pc.Terms = c.terms
 		}
 	}
-	c.at[key] = pc
-	return pc
+	c.at[key] = resolvedChecks{checks: pc, err: err}
+	return pc, err
 }
 
 // recheckFailures returns the items and languages a derive found failing the

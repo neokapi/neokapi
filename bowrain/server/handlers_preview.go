@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,15 +10,22 @@ import (
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/editor"
+	htmlformat "github.com/neokapi/neokapi/core/formats/html"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
-// HandleRenderDocumentPreview returns a full HTML preview for a file in a project.
-// It uses stored PreviewHTML if available, falling back to generating a preview
-// from the stored BlockIndex, and finally to a block-list preview built from the
-// stored blocks themselves.
-// GET /editor/projects/:pid/file-preview/*?locale=xx
+// HandleRenderDocumentPreview returns a full HTML preview of one item, in the
+// edition the locale parameter names: the document's own when it names none.
+// A block nobody has translated shows the document's own wording. An edition
+// in a language the project does not write answers 404.
+// GET /:ws/:id/preview/:ref?item=…&locale=nb
+//
+// The markup is the reader's own rendering where the format has one, else one
+// built from the stored BlockIndex, else a list of the stored blocks.
 //
 // The response is document-derived HTML and is served sandboxed. See sandboxCSP:
 // this route sits on the authenticated /:ws group, so it shares an origin with
@@ -44,6 +52,10 @@ func (s *Server) HandleRenderDocumentPreview(c *echo.Context) error {
 	if err != nil {
 		return notFoundOr(c, err, "project")
 	}
+	edition, err := model.ParseEditionKey(strings.TrimSpace(c.QueryParam("locale")))
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
 
 	stream := streamParamWithProject(c, proj)
 
@@ -51,34 +63,74 @@ func (s *Server) HandleRenderDocumentPreview(c *echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("item %q not found in project", fname)})
 	}
-
-	// 1. Best: reader-generated preview HTML (format-aware).
-	if item.PreviewHTML != "" {
-		return c.HTML(http.StatusOK, item.PreviewHTML)
+	if !(&streamPassages{proj: proj}).writes(edition) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: passage.NoEdition(fname, edition, nil).Message})
 	}
 
-	// 2. Fallback: generate default preview from stored BlockIndex.
-	// Skip the empty default "{}" that StoreItem sets: it produces
-	// valid HTML boilerplate with no blocks, hiding the block-list fallback.
+	preview := s.sourcePreview(ctx, pid, stream, item)
+	if preview != "" && !edition.IsZero() {
+		content, err := s.editionHTML(ctx, pid, stream, item.Name, edition)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		preview = editor.PreviewInEdition(preview, content)
+	}
+	return c.HTML(http.StatusOK, preview)
+}
+
+// sourcePreview is an item's preview in the document's own edition, and empty
+// when the item has nothing to show.
+func (s *Server) sourcePreview(ctx context.Context, pid, stream string, item *store.Item) string {
+	// Best: the reader's own rendering.
+	if item.PreviewHTML != "" {
+		return item.PreviewHTML
+	}
+
+	// Then one from the stored BlockIndex. StoreItem's empty default, "{}",
+	// gives a page with no blocks, which would hide the block list.
 	if item.BlockIndex != "" && item.BlockIndex != "{}" {
-		preview := editor.BuildPreviewFromBlockIndex(item.BlockIndex)
-		if strings.Contains(preview, "<kat-block") {
-			return c.HTML(http.StatusOK, preview)
+		if preview := editor.BuildPreviewFromBlockIndex(item.BlockIndex); strings.Contains(preview, "<kat-block") {
+			return preview
 		}
 	}
 
-	// 3. Last resort: build a block-list preview from stored blocks.
-	storedBlocks, err := s.ContentStore.GetBlocks(ctx, store.BlockQuery{
-		ProjectID: pid,
-		Stream:    stream,
-		ItemName:  fname,
-		Order:     store.BlockOrderDocument,
+	// Last, a list of the stored blocks.
+	blocks, err := s.ContentStore.GetBlocks(ctx, store.BlockQuery{
+		ProjectID: pid, Stream: stream, ItemName: item.Name, Order: store.BlockOrderDocument,
 	})
-	if err == nil && len(storedBlocks) > 0 {
-		return c.HTML(http.StatusOK, store.BlockListPreview(storedBlocks))
+	if err != nil || len(blocks) == 0 {
+		return ""
 	}
+	return store.BlockListPreview(blocks)
+}
 
-	return c.HTML(http.StatusOK, "")
+// previewBatch is how many blocks a preview reads at a time for an edition.
+const previewBatch = 200
+
+// editionHTML is the content of one edition of an item as inline HTML, by the
+// key the preview marks each block with. A block with no such edition is left
+// out. The blocks are read in batches, and only their rendered text is kept.
+func (s *Server) editionHTML(ctx context.Context, pid, stream, item string, k model.EditionKey) (map[string]string, error) {
+	out := map[string]string{}
+	err := store.EachBlockBatch(ctx, s.ContentStore, store.BlockQuery{ProjectID: pid, Stream: stream, ItemName: item}, previewBatch,
+		func(blocks []*venue.StoredBlock) error {
+			for _, sb := range blocks {
+				if sb == nil || sb.Block == nil {
+					continue
+				}
+				if e, ok := sb.Block.Edition(k); ok && len(e.Runs) > 0 {
+					out[change.BlockKey(sb.Block)] = htmlformat.InlineHTML(e.Runs)
+				}
+			}
+			return nil
+		})
+	return out, err
+}
+
+// renderedByFormat reports whether a stored preview is the format's own
+// rendering of the document and not a listing of its blocks.
+func renderedByFormat(preview string) bool {
+	return preview != "" && !strings.Contains(preview, editor.GenericPreviewMark)
 }
 
 // HandleRenderBlockHTML returns the rendered HTML for a single block.

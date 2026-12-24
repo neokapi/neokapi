@@ -6,6 +6,7 @@ import (
 	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -143,6 +144,30 @@ func (s *SourceProposalStore) ListOpen(ctx context.Context, projectID string) ([
 	}
 	defer rows.Close()
 
+	var out []ProposedSourceChange
+	for rows.Next() {
+		p, err := scanSourceProposal(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *p)
+	}
+	return out, rows.Err()
+}
+
+// ListOpenOn returns the open proposals about some blocks of one stream, newest
+// first.
+func (s *SourceProposalStore) ListOpenOn(ctx context.Context, projectID, stream string, blockIDs []string) ([]ProposedSourceChange, error) {
+	if len(blockIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx,
+		sourceProposalSelect+` WHERE project_id = $1 AND status = 'open' AND stream = $2 AND block_id = ANY($3) ORDER BY created_at DESC, id`,
+		projectID, storeutil.DefaultStream(stream), blockIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	var out []ProposedSourceChange
 	for rows.Next() {
 		p, err := scanSourceProposal(rows)
