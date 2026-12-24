@@ -257,7 +257,8 @@ run finishes. If many translations have to be checked again, the `checks` and
 
 The events report state and block nothing. A rule on `quality.gate.fail` can run
 a flow, and a failed gate notifies the project's members in the app and by
-email, with a link to the project's languages. To stop content that does not
+email, with a link to the project's languages. Each person can
+[turn the email off](/server/workspaces#emails). To stop content that does not
 meet a bar, gate where it is produced: `kapi check --ship` exits non-zero when a
 ship gate is unmet, and a local `run_flow` action with `fail_on_error: true`
 aborts the command on the flow's findings.
@@ -282,8 +283,8 @@ file and language it was processing.
 
 Each person receives at most three job-failure emails per workspace in any
 hour, whatever the causes. Failures beyond that still appear in the app. To
-keep the notifications and stop the email, turn off email for the
-**Automation** category in notification preferences.
+keep the notifications and stop the emails, turn off **Work that stopped** in
+[your settings](/server/workspaces#emails).
 
 When the workspace reaches its monthly AI usage limit or runs out of credits,
 Bowrain keeps completed translations and holds the remaining work. When the

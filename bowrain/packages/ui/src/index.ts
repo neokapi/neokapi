@@ -184,6 +184,7 @@ export { ListCapRow, type ListCapRowProps } from "./components/ListCapRow";
 // Components
 export { WorkspaceIcon } from "./components/WorkspaceIcon";
 export { AccountMenu } from "./components/AccountMenu";
+export { EmailSwitches } from "./components/EmailSwitches";
 export { NotificationSettings } from "./components/NotificationSettings";
 export type { DigestSettings } from "./components/NotificationSettings";
 export { TopBar } from "./components/TopBar";
@@ -733,6 +734,7 @@ export type {
   RoleTemplate,
   ProjectMembership,
   NotificationPreference,
+  NotificationPreferenceChange,
   DigestSettingsDTO,
   BillingPlan,
   BillingStatus,

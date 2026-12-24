@@ -119,6 +119,7 @@ import type {
   TaskPage,
   CreateTaskRequest,
   NotificationPreference,
+  NotificationPreferenceChange,
   BillingOverview,
   BillingPlan,
   BillingPlansResponse,
@@ -3279,9 +3280,9 @@ export class RestApiAdapter implements ApiAdapter {
 
   async updateNotificationPreferences(
     workspaceSlug: string,
-    preferences: NotificationPreference[],
-  ): Promise<void> {
-    await this.fetchJSON(`/api/v1/${workspaceSlug}/notification-preferences`, {
+    preferences: NotificationPreferenceChange[],
+  ): Promise<{ preferences: NotificationPreference[] }> {
+    return this.fetchJSON(`/api/v1/${workspaceSlug}/notification-preferences`, {
       method: "PUT",
       body: JSON.stringify({ preferences }),
     });

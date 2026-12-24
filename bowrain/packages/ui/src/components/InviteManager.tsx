@@ -28,9 +28,11 @@ import { t } from "@neokapi/i18n-react/runtime";
 
 interface InviteManagerProps {
   workspace: Workspace;
+  /** Whether the server sends the invitation. Without that, it is a link to copy. */
+  sendsEmail?: boolean;
 }
 
-export function InviteManager({ workspace }: InviteManagerProps) {
+export function InviteManager({ workspace, sendsEmail = true }: InviteManagerProps) {
   const api = useApi();
   const { capture } = useAnalytics();
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -259,6 +261,11 @@ export function InviteManager({ workspace }: InviteManagerProps) {
                 </SelectContent>
               </Select>
             </div>
+            {!sendsEmail && (
+              <p className="text-sm text-muted-foreground">
+                This server sends no emails. Copy the link from the list and send it yourself.
+              </p>
+            )}
             {error && <ErrorNotice title={error.title} error={error.cause} variant="inline" />}
           </div>
 
@@ -271,7 +278,13 @@ export function InviteManager({ workspace }: InviteManagerProps) {
               disabled={creating || !email.trim()}
               data-testid="invite-submit-btn"
             >
-              {creating ? "Sending..." : "Send invitation"}
+              {sendsEmail
+                ? creating
+                  ? "Sending..."
+                  : "Send invitation"
+                : creating
+                  ? "Creating..."
+                  : "Create link"}
             </Button>
           </DialogFooter>
         </DialogContent>

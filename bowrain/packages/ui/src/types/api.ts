@@ -629,9 +629,10 @@ export interface ConfigResponse {
   /**
    * Deployment-level capabilities the app gates UI on. `context_scan` is true
    * only when the server runs the brand-scan job system (PostgreSQL store +
-   * queue); without it the hosted-scan entry points are hidden.
+   * queue); without it the hosted-scan entry points are hidden. `email` is false
+   * when the server sends no emails, and an older server does not say.
    */
-  features?: { context_scan?: boolean };
+  features?: { context_scan?: boolean; email?: boolean };
   /**
    * AI providers a workspace admin can configure with credentials, sourced from
    * the framework provider registry (GET /api/v1/info) so the settings UI never
@@ -2127,7 +2128,7 @@ export interface CreateTaskRequest {
   due_at?: string;
 }
 
-/** Notification preference per category */
+/** Where a person hears of one kind of notification in a workspace. */
 export interface NotificationPreference {
   category: string;
   channels: {
@@ -2136,13 +2137,22 @@ export interface NotificationPreference {
     push: boolean;
     desktop: boolean;
   };
+  /** Whether this server sends emails of the category. Unset by an older server. */
+  sends_email?: boolean;
+}
+
+/** A change to a preference. The channels it does not name stay as they are. */
+export interface NotificationPreferenceChange {
+  category: string;
+  channels: Partial<NotificationPreference["channels"]>;
 }
 
 /** Digest email settings for a user in a workspace. */
 export interface DigestSettingsDTO {
   frequency: "daily" | "weekly" | "off";
-  quiet_start: string;
-  quiet_end: string;
+  /** HH:MM. The server leaves both out when there are no quiet hours. */
+  quiet_start?: string;
+  quiet_end?: string;
   timezone: string;
 }
 

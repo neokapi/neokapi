@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -168,16 +169,6 @@ func TestAddressChangeWithNoAddressSetIsRefused(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "BOWRAIN_APP_PUBLIC_URL")
 }
 
-func TestClaimEmailShowsFieldsAsWritten(t *testing.T) {
-	sends := &recordingSender{}
-	s := &Server{EmailSender: sends}
-
-	s.sendClaimEmail(t.Context(), "ada@fernwell.test", `<b>"Help" & more</b>`, "t0ken", mailOrigin{"https://bowrain.test"})
-
-	require.Len(t, sends.messages(), 1)
-	assert.Contains(t, sends.messages()[0].body, `<strong>&lt;b&gt;&#34;Help&#34; &amp; more&lt;/b&gt;</strong>`)
-}
-
 // answersFromTheRequest are the functions that build an address from the
 // request's host, with what each is for. All of them answer the client that
 // made the request, or send it through a sign-in whose provider holds a list of
@@ -221,4 +212,28 @@ func TestOnlyAnswersUseTheRequestsAddress(t *testing.T) {
 	}
 	assert.Equal(t, slices.Sorted(maps.Keys(answersFromTheRequest)), slices.Sorted(maps.Keys(callers)),
 		"an email takes the start of its links from Server.mailOrigin; list a function here only when it answers the client itself")
+}
+
+// The app reads here whether an invitation goes out by email or is a link to
+// copy. Emails need a sender and the server's own address.
+func TestInfoSaysWhetherTheServerSendsEmails(t *testing.T) {
+	m, err := mailer.New(&recordingSender{})
+	require.NoError(t, err)
+	for name, tt := range map[string]struct {
+		mailer  *mailer.Mailer
+		address string
+		want    bool
+	}{
+		"a sender and an address": {m, "https://bowrain.test", true},
+		"no sender":               {nil, "https://bowrain.test", false},
+		"no address":              {m, "", false},
+	} {
+		srv := shutdownOnCleanup(t, NewServer(DefaultConfig()))
+		srv.Mailer, srv.Config.AppPublicURL = tt.mailer, tt.address
+		rec := httptest.NewRecorder()
+		srv.GetEcho().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/info", nil))
+		var info InfoResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &info), name)
+		assert.Equal(t, tt.want, info.Features["email"], name)
+	}
 }

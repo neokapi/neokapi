@@ -218,8 +218,13 @@ export interface Notification {
   [key: string]: unknown;
 }
 
+/** The channels of each category of notification. A write takes the same shape. */
 export interface NotificationPreferences {
-  [key: string]: unknown;
+  preferences: Array<{
+    category: string;
+    channels: Partial<Record<"web" | "email" | "push" | "desktop", boolean>>;
+    sends_email?: boolean;
+  }>;
 }
 
 export interface Activity {
@@ -1140,27 +1145,7 @@ export class BowrainAPI {
     wsSlug: string,
     prefs: NotificationPreferences,
   ): Promise<NotificationPreferences> {
-    // The server expects { preferences: [{category, channels: {web, email, push, desktop}}] }.
-    // If prefs already has a preferences key (from getNotificationPreferences), reshape it
-    // into the format the server expects.
-    let body: unknown = prefs;
-    if (Array.isArray((prefs as Record<string, unknown>).preferences)) {
-      const prefsArray = (prefs as Record<string, unknown>).preferences as Array<
-        Record<string, unknown>
-      >;
-      body = {
-        preferences: prefsArray.map((p) => ({
-          category: p.category,
-          channels: {
-            web: p.channel_web ?? false,
-            email: p.channel_email ?? false,
-            push: p.channel_push ?? false,
-            desktop: p.channel_desktop ?? false,
-          },
-        })),
-      };
-    }
-    return this.put(`/${wsSlug}/notification-preferences`, body);
+    return this.put(`/${wsSlug}/notification-preferences`, prefs);
   }
 
   // -----------------------------------------------------------------------

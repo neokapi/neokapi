@@ -5,13 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"html"
 	"log/slog"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/mailer"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -115,13 +115,13 @@ func (s *Server) HandleCreateAnonymousProject(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	// Send claim email if email is provided and SMTP is configured. The send is
+	// Send claim email if email is provided and the server sends emails. The send is
 	// additionally capped per client IP per hour: the route's IP throttle bounds
 	// project-creation rate, but a single burst still under that limit could fan
 	// claim emails to many recipients (spam relay). When the hourly cap is hit we
 	// still create the project (returning the claim token in the response) but
 	// skip the outbound email.
-	if req.Email != "" && s.EmailSender != nil {
+	if req.Email != "" && s.Mailer != nil {
 		if s.claimEmailLimiter == nil || s.claimEmailLimiter.Allow(c.RealIP()) {
 			origin := s.mailOrigin(c)
 			s.goContained(context.WithoutCancel(ctx), "claim email", func(ctx context.Context) {
@@ -236,33 +236,14 @@ func (s *Server) HandleClaimProject(c *echo.Context) error {
 	})
 }
 
-// sendClaimEmail sends an HTML email with the claim token so the user can claim their project.
+// sendClaimEmail sends the link that gives a project made without an account to
+// whoever opens it.
 func (s *Server) sendClaimEmail(ctx context.Context, email, projectID, claimToken string, origin mailOrigin) {
 	link := origin.linkFor(ctx, "claim email", applink.Claim(claimToken), "project", projectID)
 	if link == "" {
 		return
 	}
-	link = html.EscapeString(link)
-
-	subject := "Your Bowrain Project Claim Token"
-	body := fmt.Sprintf(`<!DOCTYPE html>
-<html>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px;">
-<h2 style="margin-bottom: 8px;">Your Project is Ready</h2>
-<p>Your project <strong>%s</strong> has been created on Bowrain.</p>
-<p>To claim this project and link it to your account, click the button below:</p>
-<p style="margin: 24px 0;">
-  <a href="%s" style="display: inline-block; padding: 12px 24px; background-color: #2563eb; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 500;">
-    Claim Project
-  </a>
-</p>
-<p style="color: #6b7280; font-size: 13px;">
-  Or copy this link: <a href="%s">%s</a>
-</p>
-</body>
-</html>`, html.EscapeString(projectID), link, link, link)
-
-	if err := s.EmailSender.Send(ctx, email, subject, body); err != nil {
+	if err := s.Mailer.SendProjectClaim(ctx, email, "", mailer.ProjectClaimData{ClaimURL: link}); err != nil {
 		slog.Info("failed to send claim email", "project", projectID, "error", err)
 	}
 }

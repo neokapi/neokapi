@@ -38,7 +38,9 @@ type InfoResponse struct {
 	// (distinct from the per-workspace plan entitlements in the workspace
 	// response): "context_scan" is true only when the brand-scan job system
 	// (PostgreSQL store + queue) is configured, so SQLite/standalone servers
-	// hide the hosted-scan entry points instead of surfacing a 503.
+	// hide the hosted-scan entry points instead of surfacing a 503. "email" is
+	// true when the server sends emails, so an invitation can say whether it
+	// goes out by email or as a link to copy.
 	Features       map[string]bool     `json:"features"`
 	Formats        []FormatInfo        `json:"formats"`
 	Tools          []registry.ToolInfo `json:"tools"`
@@ -373,6 +375,7 @@ func (s *Server) HandleInfo(c *echo.Context) error {
 		BuildDate: version.BuildDate,
 		Features: map[string]bool{
 			"context_scan": s.ContextScanStore != nil && s.ContextScanQueue != nil,
+			"email":        s.sendsEmail(c),
 		},
 		Formats:        formats,
 		Tools:          tools,

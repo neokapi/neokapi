@@ -692,3 +692,47 @@ func TestNotificationWithoutAWebAddressHasNoButton(t *testing.T) {
 	assert.Contains(t, html, "Quality gate failed")
 	assert.NotContains(t, html, "Review Issues")
 }
+
+// Every email a person can turn off holds the link to the page that does it.
+func TestSwitchLink(t *testing.T) {
+	m, err := mailer.New(&recordingSender{})
+	require.NoError(t, err)
+	const page = "https://bowrain.test/acme/user-settings?show=emails"
+	for name, render := range map[string]func(locale string) (string, error){
+		"review request": func(l string) (string, error) {
+			return m.RenderReviewRequest(l, mailer.ReviewRequestData{SettingsURL: page})
+		},
+		"task": func(l string) (string, error) {
+			return m.RenderTaskAssigned(l, mailer.TaskAssignedData{SettingsURL: page})
+		},
+		"one failed job": func(l string) (string, error) {
+			return m.RenderJobFailed(l, mailer.JobFailedData{SettingsURL: page})
+		},
+		"failed jobs": func(l string) (string, error) {
+			return m.RenderJobFailures(l, mailer.JobFailuresData{SettingsURL: page})
+		},
+		"notification": func(l string) (string, error) {
+			return m.RenderNotification(l, mailer.NotificationData{SettingsURL: page, ActionURL: "https://bowrain.test/acme"})
+		},
+		"notification with no button": func(l string) (string, error) {
+			return m.RenderNotification(l, mailer.NotificationData{SettingsURL: page})
+		},
+	} {
+		html, err := render("en")
+		require.NoError(t, err, name)
+		assert.Contains(t, html, `href="`+page+`"`, name)
+	}
+}
+
+func TestSendProjectClaim(t *testing.T) {
+	sender := &recordingSender{}
+	m, err := mailer.New(sender)
+	require.NoError(t, err)
+
+	require.NoError(t, m.SendProjectClaim(t.Context(), "ada@fernwell.test", "", mailer.ProjectClaimData{ClaimURL: "https://bowrain.test/claim/clm_1"}))
+
+	msg := sender.last()
+	assert.Equal(t, "Your project on Bowrain is ready", msg.Subject)
+	assert.Contains(t, msg.Body, `href="https://bowrain.test/claim/clm_1"`)
+	assert.Contains(t, msg.Body, "Open the project")
+}

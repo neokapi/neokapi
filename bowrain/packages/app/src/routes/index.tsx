@@ -103,6 +103,8 @@ export interface WorkspaceRouteContext {
    * would fail with "context scan system not configured".
    */
   contextScanAvailable: boolean;
+  /** Whether the server sends emails. An older server that does not say does. */
+  sendsEmail: boolean;
   user: User;
   workspaces: Workspace[];
   activeWorkspace: Workspace;
@@ -450,6 +452,7 @@ const workspaceRoute = createRoute({
     return {
       serverMode,
       contextScanAvailable: config.features?.context_scan === true,
+      sendsEmail: config.features?.email !== false,
       user,
       workspaces,
       activeWorkspace,

@@ -27,6 +27,7 @@ import {
   link,
   footer,
   footerText,
+  turnOff,
 } from "./theme";
 
 interface TaskAssignedEmailProps {
@@ -42,6 +43,8 @@ interface TaskAssignedEmailProps {
   assignerName: string;
   /** Deep link to the workspace task queue. */
   taskURL: string;
+  /** Page where the reader turns this email off, for the workspace it is about. */
+  settingsURL: string;
 }
 
 /**
@@ -63,6 +66,7 @@ export const TaskAssignedEmail = ({
   priority,
   assignerName,
   taskURL,
+  settingsURL,
 }: TaskAssignedEmailProps) => (
   <Html lang="en" dir="ltr">
     <Head />
@@ -117,8 +121,8 @@ export const TaskAssignedEmail = ({
         <Section style={footer}>
           <Text style={footerText}>© Bowrain. All rights reserved.</Text>
           <Text style={footerText}>
-            You received this because an urgent task was assigned to you. Turn it off in
-            notification preferences.
+            You received this because an urgent task was assigned to you.{" "}
+            <Link {...turnOff(settingsURL)}>Turn off emails like this one</Link>
           </Text>
         </Section>
       </Container>

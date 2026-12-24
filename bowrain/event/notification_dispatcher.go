@@ -19,7 +19,7 @@ type NotificationTarget func(ctx context.Context, projectID string, excludeActor
 
 // DigestEmailer sends email notifications.
 type DigestEmailer interface {
-	SendImmediate(ctx context.Context, userID string, notification *bstore.Notification) error
+	SendImmediate(ctx context.Context, userID, workspaceSlug string, notification *bstore.Notification) error
 }
 
 // TaskAssignmentEmailer sends the dedicated task-assignment email.
@@ -137,16 +137,26 @@ func (d *NotificationDispatcher) projectOf(ctx context.Context, projectID, slug 
 	return p
 }
 
-// taskLink is where the task's work is done, or "" when its workspace cannot
-// be read.
-func (d *NotificationDispatcher) taskLink(ctx context.Context, task *bstore.Task) string {
+// taskWorkspace is the slug of the task's workspace, or "" when it cannot be
+// read.
+func (d *NotificationDispatcher) taskWorkspace(ctx context.Context, task *bstore.Task) string {
 	if d.slugFn == nil {
 		return ""
 	}
 	slug, err := d.slugFn(ctx, task.WorkspaceID)
 	if err != nil {
-		slog.WarnContext(ctx, "notification dispatcher cannot read the task's workspace; the notification has no link",
+		slog.WarnContext(ctx, "notification dispatcher cannot read the task's workspace",
 			"task", task.ID, "workspace_id", task.WorkspaceID, "error", err)
+		return ""
+	}
+	return slug
+}
+
+// taskLink is where the task's work is done, or "" when its workspace cannot
+// be read.
+func (d *NotificationDispatcher) taskLink(ctx context.Context, task *bstore.Task) string {
+	slug := d.taskWorkspace(ctx, task)
+	if slug == "" {
 		return ""
 	}
 	return TaskLink(slug, task)
@@ -232,10 +242,8 @@ func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 		}
 
 		// Send immediate email for high-priority notifications.
-		if d.mailer != nil && notification.Priority == "high" {
-			if err := d.mailer.SendImmediate(ctx, userID, &notification); err != nil {
-				slog.Warn("failed to send immediate email for user", "id", userID, "error", err)
-			}
+		if notification.Priority == "high" {
+			d.mailImmediate(ctx, project.WorkspaceSlug, &notification)
 		}
 	}
 	return failed
@@ -427,10 +435,17 @@ func (d *NotificationDispatcher) DispatchDeadlineApproaching(ctx context.Context
 	}
 
 	// Deadline notifications are always high-priority, send immediate email.
-	if d.mailer != nil {
-		if err := d.mailer.SendImmediate(ctx, task.AssigneeID, n); err != nil {
-			slog.Warn("failed to send deadline email for user", "id", task.AssigneeID, "error", err)
-		}
+	d.mailImmediate(ctx, d.taskWorkspace(ctx, task), n)
+}
+
+// mailImmediate emails a notification to the person it is for, unless they
+// turned the emails of its category off in the workspace.
+func (d *NotificationDispatcher) mailImmediate(ctx context.Context, slug string, n *bstore.Notification) {
+	if d.mailer == nil || !d.prefStore.WantsEmail(ctx, n.UserID, slug, bstore.NotificationCategory(n.Category)) {
+		return
+	}
+	if err := d.mailer.SendImmediate(ctx, n.UserID, slug, n); err != nil {
+		slog.WarnContext(ctx, "notification email failed", "category", n.Category, "user_id", n.UserID, "error", err)
 	}
 }
 
@@ -498,20 +513,12 @@ func (d *NotificationDispatcher) mailTaskAssignment(ctx context.Context, task *b
 	if !taskWarrantsEmail(task) {
 		return
 	}
-	if d.slugFn == nil {
+	slug := d.taskWorkspace(ctx, task)
+	if slug == "" {
 		return
 	}
-	slug, err := d.slugFn(ctx, task.WorkspaceID)
-	if err != nil || slug == "" {
-		slog.Warn("task assignment email skipped: cannot resolve the workspace slug",
-			"task", task.ID, "workspace_id", task.WorkspaceID, "error", err)
+	if !d.prefStore.WantsEmail(ctx, task.AssigneeID, slug, bstore.CategoryTask) {
 		return
-	}
-	if d.prefStore != nil {
-		pref, err := d.prefStore.Get(ctx, task.AssigneeID, slug, bstore.CategoryTask)
-		if err == nil && pref != nil && !pref.Email {
-			return
-		}
 	}
 	if err := d.taskMailer.SendTaskAssigned(ctx, task.AssigneeID, task, slug); err != nil {
 		slog.Warn("task assignment email failed", "task", task.ID, "user_id", task.AssigneeID, "error", err)

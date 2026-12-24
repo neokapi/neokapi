@@ -27,6 +27,7 @@ import {
   link,
   footer,
   footerText,
+  turnOff,
 } from "./theme";
 
 interface JobFailedEmailProps {
@@ -40,6 +41,8 @@ interface JobFailedEmailProps {
   reason: string;
   /** Deep link to where the failure can be inspected and re-run. */
   jobURL: string;
+  /** Page where the reader turns this email off, for the workspace it is about. */
+  settingsURL: string;
 }
 
 /**
@@ -61,6 +64,7 @@ export const JobFailedEmail = ({
   subject,
   reason,
   jobURL,
+  settingsURL,
 }: JobFailedEmailProps) => (
   <Html lang="en" dir="ltr">
     <Head />
@@ -115,8 +119,8 @@ export const JobFailedEmail = ({
         <Section style={footer}>
           <Text style={footerText}>© Bowrain. All rights reserved.</Text>
           <Text style={footerText}>
-            You received this because work you are responsible for did not finish. Turn it off in
-            notification preferences.
+            You received this because work you are responsible for did not finish.{" "}
+            <Link {...turnOff(settingsURL)}>Turn off emails like this one</Link>
           </Text>
         </Section>
       </Container>

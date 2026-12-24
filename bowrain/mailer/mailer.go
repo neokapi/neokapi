@@ -421,6 +421,9 @@ type ReviewRequestData struct {
 	ChangeCount string
 	// ReviewURL is the full URL of the change-set's review page.
 	ReviewURL string
+	// SettingsURL is the full URL of the page where the reader turns this email
+	// off.
+	SettingsURL string
 }
 
 // SendReviewRequest renders and sends a review-request email for a submitted
@@ -451,6 +454,7 @@ func (m *Mailer) renderReviewRequest(locale string, data ReviewRequestData) (str
 		"AuthorName":    html.EscapeString(data.AuthorName),
 		"ChangeCount":   html.EscapeString(data.ChangeCount),
 		"ReviewURL":     escapeURL(data.ReviewURL),
+		"SettingsURL":   escapeURL(data.SettingsURL),
 	}
 	return m.execute(locale, "review-request.html", td)
 }
@@ -469,6 +473,9 @@ type JobFailedData struct {
 	Reason string
 	// JobURL is the full URL of the surface where the failure can be inspected.
 	JobURL string
+	// SettingsURL is the full URL of the page where the reader turns this email
+	// off.
+	SettingsURL string
 }
 
 // SendJobFailed renders and sends the job-failure email. Recipients are the
@@ -499,8 +506,9 @@ func (m *Mailer) renderJobFailed(locale string, data JobFailedData) (string, err
 		"Subject":       html.EscapeString(data.Subject),
 		// The reason is upstream text: a provider's error body reaches this
 		// field verbatim, so it must be escaped.
-		"Reason": html.EscapeString(data.Reason),
-		"JobURL": escapeURL(data.JobURL),
+		"Reason":      html.EscapeString(data.Reason),
+		"JobURL":      escapeURL(data.JobURL),
+		"SettingsURL": escapeURL(data.SettingsURL),
 	}
 	return m.execute(locale, "job-failed.html", td)
 }
@@ -519,6 +527,9 @@ type JobFailuresData struct {
 	Reason string
 	// JobURL is the full URL of the surface where the failures can be inspected.
 	JobURL string
+	// SettingsURL is the full URL of the page where the reader turns this email
+	// off.
+	SettingsURL string
 }
 
 // SendJobFailures renders and sends the grouped job-failure email.
@@ -547,6 +558,7 @@ func (m *Mailer) renderJobFailures(locale string, data JobFailuresData) (string,
 		"Count":         html.EscapeString(data.Count),
 		"Reason":        html.EscapeString(data.Reason),
 		"JobURL":        escapeURL(data.JobURL),
+		"SettingsURL":   escapeURL(data.SettingsURL),
 	}
 	return m.execute(locale, "job-failures.html", td)
 }
@@ -566,6 +578,9 @@ type TaskAssignedData struct {
 	AssignerName string
 	// TaskURL is the full URL of the workspace task queue.
 	TaskURL string
+	// SettingsURL is the full URL of the page where the reader turns this email
+	// off.
+	SettingsURL string
 }
 
 // SendTaskAssigned renders and sends the task-assignment email. Routine tasks
@@ -597,6 +612,7 @@ func (m *Mailer) renderTaskAssigned(locale string, data TaskAssignedData) (strin
 		"Priority":        html.EscapeString(data.Priority),
 		"AssignerName":    html.EscapeString(data.AssignerName),
 		"TaskURL":         escapeURL(data.TaskURL),
+		"SettingsURL":     escapeURL(data.SettingsURL),
 	}
 	return m.execute(locale, "task-assigned.html", td)
 }
@@ -615,6 +631,9 @@ type NotificationData struct {
 	ActionURL string
 	// ActionLabel is the text for the CTA button.
 	ActionLabel string
+	// SettingsURL is the full URL of the page where the reader turns this email
+	// off.
+	SettingsURL string
 }
 
 // SendNotification renders and sends an immediate notification email.
@@ -644,6 +663,7 @@ func (m *Mailer) renderNotification(locale string, data NotificationData) (strin
 		"Priority":    html.EscapeString(data.Priority),
 		"ActionURL":   escapeURL(data.ActionURL),
 		"ActionLabel": html.EscapeString(data.ActionLabel),
+		"SettingsURL": escapeURL(data.SettingsURL),
 	}
 	if td["ActionURL"] == "" {
 		return m.execute(locale, "notification-plain.html", td)
@@ -694,6 +714,37 @@ func (m *Mailer) renderWelcome(locale string, data WelcomeData) (string, error) 
 // so it has no localized template variant yet; it ships in English.
 func (m *Mailer) SendDigest(ctx context.Context, to, subject, htmlBody string) error {
 	return m.Sender.Send(ctx, to, subject, htmlBody)
+}
+
+// ProjectClaimData holds the dynamic values for the email that gives a project
+// made without an account to the person who opens its link. The address was
+// typed by whoever made the project, so the email holds no text of theirs.
+type ProjectClaimData struct {
+	// ClaimURL is the full URL that makes the reader the project's owner.
+	ClaimURL string
+}
+
+// SendProjectClaim renders and sends the project-claim email.
+func (m *Mailer) SendProjectClaim(ctx context.Context, to, locale string, data ProjectClaimData) error {
+	body, err := m.renderProjectClaim(locale, data)
+	if err != nil {
+		return err
+	}
+	subject, err := m.subject(locale, "project-claim", data)
+	if err != nil {
+		return err
+	}
+	return m.Sender.Send(ctx, to, subject, body)
+}
+
+// RenderProjectClaim renders the project-claim template to an HTML string
+// (exposed for tests).
+func (m *Mailer) RenderProjectClaim(locale string, data ProjectClaimData) (string, error) {
+	return m.renderProjectClaim(locale, data)
+}
+
+func (m *Mailer) renderProjectClaim(locale string, data ProjectClaimData) (string, error) {
+	return m.execute(locale, "project-claim.html", map[string]string{"ClaimURL": escapeURL(data.ClaimURL)})
 }
 
 // EmailChangeVerifyData holds the dynamic values for the email-change verify mail.

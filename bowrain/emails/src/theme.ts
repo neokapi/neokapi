@@ -95,3 +95,11 @@ export const footerText: React.CSSProperties = {
   lineHeight: "1.5",
   margin: "0 0 4px",
 };
+
+const footerLink: React.CSSProperties = {
+  color: "#64748b",
+  textDecoration: "underline",
+};
+
+/** The attributes of the footer link to the settings that turn an email off. */
+export const turnOff = (settingsURL: string) => ({ href: settingsURL, style: footerLink });
