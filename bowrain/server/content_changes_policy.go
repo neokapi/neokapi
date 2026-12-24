@@ -58,16 +58,6 @@ type streamPolicy struct {
 
 var _ change.Policy = (*streamPolicy)(nil)
 
-// permitSource judges a decision about a block's source as Permit judges an
-// edit of it: one that keeps the text, or removes the block, comes in no change
-// set (changes.Describe).
-func (p *streamPolicy) permitSource(item, block string) *change.Error {
-	if err := p.mayEditSource(item); err != nil {
-		return err
-	}
-	return p.access(change.Op{At: change.Ref{Doc: item, Block: block}}, p.proj.DefaultSourceLanguage)
-}
-
 func (p *streamPolicy) Permit(actor change.Actor, set *change.Set, op change.Op) *change.Error {
 	switch actor.Kind {
 	case change.ActorPerson, change.ActorAgent, change.ActorTool:
@@ -147,21 +137,16 @@ func (p *streamPolicy) Permit(actor change.Actor, set *change.Set, op change.Op)
 	}
 	locale, source := p.editionLocale(op.At.Edition)
 	if source {
-		if err := p.mayEditSource(op.At.Doc); err != nil {
+		if err := p.need(platauth.PermEditSource, "", "edit the source"); err != nil {
+			return err
+		}
+		if err := p.sourceSynced(op.At.Doc); err != nil && !p.settlesPush {
 			return err
 		}
 	} else if err := p.need(platauth.PermTranslate, locale, "translate into "+string(locale)); err != nil {
 		return err
 	}
 	return p.access(op, locale)
-}
-
-// mayEditSource refuses a write to the source of item the sender may not make.
-func (p *streamPolicy) mayEditSource(item string) *change.Error {
-	if err := p.need(platauth.PermEditSource, "", "edit the source"); err != nil || p.settlesPush {
-		return err
-	}
-	return p.sourceSynced(item)
 }
 
 // editionLocale is the language of edition k, and whether k is the source.

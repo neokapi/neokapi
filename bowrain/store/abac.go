@@ -28,11 +28,11 @@ var ValidBlockAccess = map[string]bool{
 	BlockAccessPublished:  true,
 }
 
-// sourceEditableWhere selects the blocks b whose source a member who may edit
-// the project's source may edit, given sourceEditorArgs as $3, $4 and $5. It is
-// the rule of an edit (server.streamPolicy.access) for a list that leaves out
-// what its reader may not decide.
-const sourceEditableWhere = ` AND CASE b.access
+// sourceEditable is whether a member who may edit the project's source may edit
+// the source of block b, given sourceEditorArgs as $3, $4 and $5. It is the rule
+// of an edit (server.streamPolicy.access) for a statement that lists blocks, or
+// that holds one.
+const sourceEditable = `CASE b.access
 	 WHEN 'published' THEN $3::boolean
 	 WHEN 'restricted' THEN $4::boolean OR (b.owner_id <> '' AND b.owner_id = $5)
 	 ELSE TRUE END`

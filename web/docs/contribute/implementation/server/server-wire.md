@@ -287,12 +287,14 @@ answers `404` with the code `conflict_ended`, the second of two equal answers
 too. A push that is being applied makes the answer wait, up to the limit of a
 request's write, and then `503` with `Retry-After`.
 
-The stream policy judges every answer as an edit of the source, before anything
-is written (`streamPolicy.permitSource`). `settlesPush` lifts the rule for a
-synced source, for an answer only. The queue's count and its pages apply the
-rules of a restricted and of a published block in the query
-(`sourceEditableWhere`), so they hold only what the member can answer. Both the
-queue and the route ask for permission to view the project's content too.
+One expression, `sourceEditable`, holds the rules of a restricted and of a
+published block. The queue's count and its pages apply it, so they hold only
+what the member can answer. The route applies it to the conflict's own block
+twice: when it reads the conflict, and in `answerConflictTx`, which holds the
+row until the answer commits. An answer that writes a source also passes the
+stream policy, as every edit does. There, `streamPolicy.settlesPush` lifts the
+rule for a synced source. Both the queue and the route ask for permission to
+view the project's content too.
 
 `store.WithConflictAnswer` puts the answer on the block write that carries it
 out. `BeginBlockWrite` takes the stream's shared write lock, checks both

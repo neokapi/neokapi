@@ -798,12 +798,12 @@ func (s *EventEmittingStore) ListOpenConflicts(ctx context.Context, projectID st
 }
 
 // GetOpenConflict forwards the optional ConflictStore capability.
-func (s *EventEmittingStore) GetOpenConflict(ctx context.Context, projectID string, conflictID string) (*store.OpenConflict, error) {
+func (s *EventEmittingStore) GetOpenConflict(ctx context.Context, projectID string, conflictID string, by store.SourceEditor) (*store.OpenConflict, error) {
 	c, err := capability[store.ConflictStore](s)
 	if err != nil {
 		return nil, err
 	}
-	return c.GetOpenConflict(ctx, projectID, conflictID)
+	return c.GetOpenConflict(ctx, projectID, conflictID, by)
 }
 
 // AnswerConflict forwards the optional ConflictStore capability.

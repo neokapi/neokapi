@@ -121,6 +121,17 @@ type SourceEditor struct {
 	Manages bool
 }
 
+// BlockAccessError refuses a write to a block whose access state leaves it to
+// other members.
+type BlockAccessError struct {
+	// Access is the block's access state.
+	Access string
+}
+
+func (e *BlockAccessError) Error() string {
+	return "a " + e.Access + " block takes an edit from other members"
+}
+
 // The answers to a conflict.
 const (
 	// AnswerServer keeps what the stream holds: its source, or the block its
@@ -140,8 +151,9 @@ type ConflictAnswer struct {
 	// block's source goes with the block write that changes it
 	// (WithConflictAnswer).
 	Answer string
-	// By is the member who answered.
-	By string
+	// By is the member who answered. The answer is refused with a
+	// BlockAccessError when they may not edit the block's source.
+	By SourceEditor
 	// ServerRevision and PushedRevision are the versions the member was
 	// shown. The answer is refused with ErrConflictMoved when either is
 	// another one now.
@@ -152,8 +164,8 @@ type conflictAnswerKey struct{}
 
 // WithConflictAnswer returns ctx for the block write that carries out a. The
 // write settles the conflict in its own transaction: BeginBlockWrite returns
-// ErrConflictEnded or ErrConflictMoved when the answer does not hold, and a
-// write that is discarded leaves the conflict open.
+// the errors of AnswerConflict when the answer does not hold, and a write that
+// is discarded leaves the conflict open.
 func WithConflictAnswer(ctx context.Context, a ConflictAnswer) context.Context {
 	return context.WithValue(ctx, conflictAnswerKey{}, a)
 }
@@ -184,13 +196,16 @@ type ConflictStore interface {
 	// CountOpenConflicts counts, oldest first, after the key when there is one.
 	ListOpenConflicts(ctx context.Context, projectID, stream string, by SourceEditor, after *OpenConflictKey, limit int) ([]OpenConflict, error)
 	// GetOpenConflict reads one open conflict of a project. It returns
-	// ErrConflictEnded for one that is settled or not there.
-	GetOpenConflict(ctx context.Context, projectID, conflictID string) (*OpenConflict, error)
+	// ErrConflictEnded for one that is settled or not there, and a
+	// BlockAccessError for one that by may not answer.
+	GetOpenConflict(ctx context.Context, projectID, conflictID string, by SourceEditor) (*OpenConflict, error)
 	// AnswerConflict settles a conflict in one transaction: it records the
 	// answer and who gave it, and takes the file's version as the base, so a
 	// push that repeats the version does not ask again. AnswerPushed to a
 	// ConflictRemoved removes the block. It writes no source: an answer that
-	// changes one goes with the block write (WithConflictAnswer).
+	// changes one goes with the block write (WithConflictAnswer). It returns
+	// ErrConflictEnded, ErrConflictMoved or a BlockAccessError when the answer
+	// does not hold.
 	AnswerConflict(ctx context.Context, projectID string, a ConflictAnswer) error
 }
 

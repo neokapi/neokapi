@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
@@ -188,26 +190,28 @@ func (s *Server) HandleDecideConflict(c *echo.Context) error {
 	if err != nil || proj == nil {
 		return apiErr(c, http.StatusNotFound, "project not found")
 	}
-	conflict, err := store.GetOpenConflict(ctx, proj.ID, c.Param("conflict"))
-	if errors.Is(err, platstore.ErrConflictEnded) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "this conflict is settled already", Code: codeConflictEnded})
+	// The store judges the member, whichever answer they give, by the access of
+	// the conflict's own block: here, and again in the transaction that settles
+	// the conflict.
+	userID, _ := c.Get("user_id").(string)
+	by := platstore.SourceEditor{
+		UserID:  userID,
+		Reviews: allowsLanguage(c, platauth.PermReview, string(proj.DefaultSourceLanguage)),
+		Manages: hasPermission(c, platauth.PermManageProject),
 	}
+	conflict, err := store.GetOpenConflict(ctx, proj.ID, c.Param("conflict"), by)
 	if err != nil {
-		return serverErr(c, err)
-	}
-	if refused := s.mayAnswerConflict(c, proj, conflict); refused != nil {
-		return c.JSON(refused.Code.HTTPStatus(), ErrorResponse{Error: refused.Message})
+		return answerConflictRefused(c, err)
 	}
 	if req.Shown != conflictShown(conflict) {
-		return s.answerConflictMoved(c, store, proj, conflict.ID)
+		return s.answerConflictMoved(c, store, proj, conflict.ID, by)
 	}
 	if conflict.Field == platstore.ConflictRemoved && req.Answer == platstore.AnswerText {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "a block its file no longer has is kept (server) or removed (pushed)"})
 	}
 
-	userID, _ := c.Get("user_id").(string)
 	answer := platstore.ConflictAnswer{
-		ID: conflict.ID, Answer: req.Answer, By: userID,
+		ID: conflict.ID, Answer: req.Answer, By: by,
 		ServerRevision: conflict.ServerRevision, PushedRevision: conflict.PushedRevision,
 	}
 	source, gate := conflict.PushedSource, change.GateReport
@@ -227,7 +231,10 @@ func (s *Server) HandleDecideConflict(c *echo.Context) error {
 		err = store.AnswerConflict(s.boundStreamWait(ctx), proj.ID, answer)
 	}
 	if _, changed := asBlockChanged(err); changed || errors.Is(err, platstore.ErrConflictEnded) || errors.Is(err, platstore.ErrConflictMoved) {
-		return s.answerConflictMoved(c, store, proj, conflict.ID)
+		return s.answerConflictMoved(c, store, proj, conflict.ID, by)
+	}
+	if refused, ok := errors.AsType[*platstore.BlockAccessError](err); ok {
+		return answerConflictRefused(c, refused)
 	}
 	if err != nil {
 		return answerSourceRefused(c, err)
@@ -262,29 +269,35 @@ func (s *Server) writeConflictAnswer(c *echo.Context, proj *platstore.Project, c
 	})
 }
 
-// mayAnswerConflict judges an answer, whichever it is, as an edit of the
-// block's source: each one decides what the source reads.
-func (s *Server) mayAnswerConflict(c *echo.Context, proj *platstore.Project, conflict *platstore.OpenConflict) *change.Error {
-	sc := s.newStreamChange(c.Request().Context(), c, proj, conflict.Stream, proj.WorkspaceID, c.Param("ws"), requestSender(c))
-	sc.policy.settlesPush = true
-	return sc.policy.permitSource(conflict.ItemName, conflict.BlockID)
+// answerConflictRefused answers a request for a conflict the store did not
+// give: it is settled, its block is left to other members, or the read failed.
+func answerConflictRefused(c *echo.Context, err error) error {
+	if errors.Is(err, platstore.ErrConflictEnded) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "this conflict is settled already", Code: codeConflictEnded})
+	}
+	refused, ok := errors.AsType[*platstore.BlockAccessError](err)
+	if !ok {
+		return serverErr(c, err)
+	}
+	needs := platauth.PermManageProject
+	if refused.Access == bstore.BlockAccessRestricted {
+		needs = platauth.PermReview
+	}
+	return c.JSON(http.StatusForbidden, ErrorResponse{Error: fmt.Sprintf(
+		"you may not edit a %s block: it takes the %s permission", refused.Access, needs)})
 }
 
 // answerConflictMoved answers with the conflict as it reads now, or says it is
 // settled when it is.
-func (s *Server) answerConflictMoved(c *echo.Context, store platstore.ConflictStore, proj *platstore.Project, id string) error {
+func (s *Server) answerConflictMoved(c *echo.Context, store platstore.ConflictStore, proj *platstore.Project, id string, by platstore.SourceEditor) error {
 	ctx := c.Request().Context()
-	now, err := store.GetOpenConflict(ctx, proj.ID, id)
-	if errors.Is(err, platstore.ErrConflictEnded) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "this conflict is settled already", Code: codeConflictEnded})
-	}
+	now, err := store.GetOpenConflict(ctx, proj.ID, id, by)
 	if err != nil {
-		return serverErr(c, err)
+		return answerConflictRefused(c, err)
 	}
-	userID, _ := c.Get("user_id").(string)
 	return c.JSON(http.StatusConflict, ConflictMovedResponse{
 		Code: codeConflictMoved, Error: "one of the two texts changed since you read them; the conflict as it reads now is attached",
-		Entry: conflictEntry(proj, now, userID, s.feedMemberNames(ctx, proj.WorkspaceID)),
+		Entry: conflictEntry(proj, now, by.UserID, s.feedMemberNames(ctx, proj.WorkspaceID)),
 	})
 }
 

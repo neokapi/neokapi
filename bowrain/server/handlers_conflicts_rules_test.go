@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -128,6 +129,58 @@ func TestDecideConflict_HoldsAnAnswerToTheBlocksAccess(t *testing.T) {
 				assert.Empty(t, p.queue())
 			})
 		}
+	}
+}
+
+// An answer is judged by the access of the conflict's own block, whatever the
+// other blocks of the document are named. A refusal holds neither text, for a
+// request that read older ones too.
+func TestDecideConflict_JudgesTheConflictsOwnBlock(t *testing.T) {
+	for name, tt := range answers {
+		t.Run(name, func(t *testing.T) {
+			p := newConflictProject(t)
+			id := leaveConflict(t, p.srv.ContentStore, p.pid, "zz-last", textRuns("Hello there"), textRuns("Hi"), "user-owner")
+			block := p.held()[0].ID
+			namesake := model.NewRunsBlock("aa-first", textRuns("Hello there"))
+			namesake.Name, namesake.Translatable = block, true
+			require.NoError(t, p.srv.ContentStore.StoreBlocksForItem(t.Context(), p.pid, "main", conflictDoc, []*model.Block{namesake}))
+			p.access(block, bstore.BlockAccessPublished, "")
+			editor := p.sourceEditor()
+
+			for _, shown := range []string{p.queueRevision(id), "older"} {
+				tt.req.Shown = shown
+				code, body := p.decide(editor, id, tt.req)
+				require.Equal(t, http.StatusForbidden, code, string(body))
+				assert.Contains(t, string(body), "manage_project")
+				assert.NotContains(t, string(body), "Hello there")
+			}
+			for _, h := range p.held() {
+				assert.Equal(t, textRuns("Hello there"), p.source(h.ID), h.Key())
+			}
+			assert.Len(t, p.queue(), 1)
+		})
+	}
+}
+
+// The transaction that settles a conflict judges the answer again, so a block
+// published in the middle of it takes no answer from a source editor.
+func TestDecideConflict_ABlockPublishedInTheMiddle(t *testing.T) {
+	for name, tt := range answers {
+		t.Run(name, func(t *testing.T) {
+			p := newConflictProject(t)
+			id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("Hello there"), textRuns("Hi"), "user-owner")
+			block := p.held()[0].ID
+			tt.req.Shown = p.queueRevision(id)
+			editor := p.sourceEditor()
+
+			p.between(func() { p.access(block, bstore.BlockAccessPublished, "") })
+			code, body := p.decide(editor, id, tt.req)
+			require.Equal(t, http.StatusForbidden, code, string(body))
+			assert.Contains(t, string(body), "manage_project")
+			assert.Equal(t, textRuns("Hello there"), p.source(block))
+			assert.Zero(t, p.edits(block))
+			assert.Len(t, p.queue(), 1)
+		})
 	}
 }
 
@@ -298,8 +351,8 @@ type afterRead struct {
 	then func()
 }
 
-func (s *afterRead) GetOpenConflict(ctx context.Context, projectID, conflictID string) (*platstore.OpenConflict, error) {
-	c, err := s.PostgresStore.GetOpenConflict(ctx, projectID, conflictID)
+func (s *afterRead) GetOpenConflict(ctx context.Context, projectID, conflictID string, by platstore.SourceEditor) (*platstore.OpenConflict, error) {
+	c, err := s.PostgresStore.GetOpenConflict(ctx, projectID, conflictID, by)
 	if then := s.then; then != nil {
 		s.then = nil
 		then()
@@ -430,6 +483,79 @@ func TestDecideConflict_TheSameAnswerTwice(t *testing.T) {
 				want = 0
 			}
 			assert.Equal(t, want, p.edits(block))
+		})
+	}
+}
+
+// An answer that gives the block the wording somebody suggested settles the
+// suggestion as the member's who answered, in the write that settles the
+// conflict. When that write fails as it commits, the text, the conflict and the
+// suggestion are what they were, and the same answer holds later. A suggestion
+// of another wording stays open.
+func TestDecideConflict_SettlesTheSuggestionItCarriesOut(t *testing.T) {
+	for name, tt := range answers {
+		t.Run(name, func(t *testing.T) {
+			p := newConflictProject(t)
+			db := p.srv.ContentStore.(*bstore.PostgresStore).SQLDB()
+			p.srv.SourceProposalStore = bstore.NewSourceProposalStore(db)
+			settled := &eventLog{}
+			p.srv.EventBus.Subscribe(platev.EventSourceProposalSettled, settled.add)
+			id := leaveConflict(t, p.srv.ContentStore, p.pid, "intro", textRuns("Hello there"), textRuns("Hi"), "user-member")
+			block := p.held()[0].ID
+			tt.req.Shown = p.queue()[0].Conflict.Revision
+			suggested := map[string]string{}
+			for _, wording := range []string{"Hi", "Hey there"} {
+				s := &bstore.ProposedSourceChange{
+					WorkspaceID: p.wsID, ProjectID: p.pid, Stream: "main", ItemName: conflictDoc, BlockID: block,
+					Kind: bstore.SourceProposalTextFix, OriginalSource: "Hello there", ProposedSource: wording, FinderUser: "user-member",
+				}
+				require.NoError(t, p.srv.SourceProposalStore.Create(t.Context(), s))
+				suggested[wording] = s.ID
+			}
+			open := func() (out []string) {
+				for wording, id := range suggested {
+					got, err := p.srv.SourceProposalStore.Get(t.Context(), id)
+					require.NoError(t, err)
+					if got.Status == bstore.SourceProposalOpen {
+						out = append(out, wording)
+						continue
+					}
+					assert.Equal(t, bstore.SourceProposalSettled, got.Status, wording)
+					assert.Equal(t, p.ownerID, got.DecidedBy, wording)
+				}
+				return out
+			}
+
+			if tt.req.Answer != platstore.AnswerServer {
+				// Deferred, so the write fails after all of it was made.
+				_, err := db.ExecContext(t.Context(), `
+					CREATE FUNCTION server_stopped() RETURNS trigger LANGUAGE plpgsql AS $$
+					BEGIN RAISE EXCEPTION 'the server stopped here'; END $$;
+					CREATE CONSTRAINT TRIGGER server_stopped AFTER UPDATE ON blocks
+					DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION server_stopped()`)
+				require.NoError(t, err)
+				code, body := p.decide(p.byRole[platauth.RoleOwner], id, tt.req)
+				require.Equal(t, http.StatusInternalServerError, code, string(body))
+				assert.Equal(t, textRuns("Hello there"), p.source(block))
+				assert.Equal(t, id, p.held()[0].Conflict)
+				assert.Len(t, open(), 2)
+				assert.Empty(t, settled.of(platev.EventSourceProposalSettled))
+				_, err = db.ExecContext(t.Context(), `DROP TRIGGER server_stopped ON blocks`)
+				require.NoError(t, err)
+			}
+
+			code, body := p.decide(p.byRole[platauth.RoleOwner], id, tt.req)
+			require.Equal(t, http.StatusOK, code, string(body))
+			assert.Equal(t, textRuns(tt.want), p.source(block))
+			if tt.req.Answer == platstore.AnswerServer {
+				assert.Len(t, open(), 2, "nobody wrote either wording")
+				return
+			}
+			assert.Len(t, open(), 1)
+			assert.NotContains(t, open(), tt.want)
+			event := settled.wait(t, platev.EventSourceProposalSettled, 1)[0]
+			assert.Equal(t, p.ownerID, event.Actor)
+			assert.Equal(t, suggested[tt.want], event.Data["proposal_id"])
 		})
 	}
 }

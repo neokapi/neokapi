@@ -27,14 +27,20 @@ const openConflictWhere = ` FROM block_conflicts c
 
 const openConflictSelect = `SELECT c.id, c.stream, c.block_id, c.field, b.source_revision, c.pushed_revision,
 	c.pushed_content_hash, c.pushed_source, c.pushed_by, c.created_at,
-	b.item_name, COALESCE(NULLIF(b.source_id, ''), b.id), b.source_json` + openConflictWhere
+	b.item_name, COALESCE(NULLIF(b.source_id, ''), b.id), b.source_json, b.access, ` + sourceEditable + openConflictWhere
 
+// scanOpenConflict reads a row of openConflictSelect. The error is a
+// BlockAccessError when the member it was asked for may not answer.
 func scanOpenConflict(row scanner) (*platstore.OpenConflict, error) {
 	var c platstore.OpenConflict
-	var pushed, server string
+	var pushed, server, access string
+	var editable bool
 	if err := row.Scan(&c.ID, &c.Stream, &c.BlockID, &c.Field, &c.ServerRevision, &c.PushedRevision,
-		&c.PushedContentHash, &pushed, &c.PushedBy, &c.Since, &c.ItemName, &c.Unit, &server); err != nil {
+		&c.PushedContentHash, &pushed, &c.PushedBy, &c.Since, &c.ItemName, &c.Unit, &server, &access, &editable); err != nil {
 		return nil, err
+	}
+	if !editable {
+		return nil, &platstore.BlockAccessError{Access: access}
 	}
 	var runs []model.Run
 	if err := json.Unmarshal([]byte(pushed), &runs); err != nil {
@@ -47,7 +53,7 @@ func scanOpenConflict(row scanner) (*platstore.OpenConflict, error) {
 // CountOpenConflicts counts the open conflicts of one stream that by may answer.
 func (s *PostgresStore) CountOpenConflicts(ctx context.Context, projectID, stream string, by platstore.SourceEditor) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*)`+openConflictWhere+` AND c.stream = $2`+sourceEditableWhere,
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*)`+openConflictWhere+` AND c.stream = $2 AND `+sourceEditable,
 		append([]any{projectID, storeutil.DefaultStream(stream)}, sourceEditorArgs(by)...)...).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count the open conflicts: %w", err)
@@ -58,7 +64,7 @@ func (s *PostgresStore) CountOpenConflicts(ctx context.Context, projectID, strea
 // ListOpenConflicts pages the open conflicts of one stream that by may answer,
 // oldest first.
 func (s *PostgresStore) ListOpenConflicts(ctx context.Context, projectID, stream string, by platstore.SourceEditor, after *platstore.OpenConflictKey, limit int) ([]platstore.OpenConflict, error) {
-	query := openConflictSelect + ` AND c.stream = $2` + sourceEditableWhere
+	query := openConflictSelect + ` AND c.stream = $2 AND ` + sourceEditable
 	args := append([]any{projectID, storeutil.DefaultStream(stream)}, sourceEditorArgs(by)...)
 	args = append(args, limit)
 	if after != nil {
@@ -81,9 +87,10 @@ func (s *PostgresStore) ListOpenConflicts(ctx context.Context, projectID, stream
 	return out, rows.Err()
 }
 
-// GetOpenConflict reads one open conflict.
-func (s *PostgresStore) GetOpenConflict(ctx context.Context, projectID, conflictID string) (*platstore.OpenConflict, error) {
-	c, err := scanOpenConflict(s.db.QueryRowContext(ctx, openConflictSelect+` AND c.id = $2`, projectID, conflictID))
+// GetOpenConflict reads one open conflict that by may answer.
+func (s *PostgresStore) GetOpenConflict(ctx context.Context, projectID, conflictID string, by platstore.SourceEditor) (*platstore.OpenConflict, error) {
+	c, err := scanOpenConflict(s.db.QueryRowContext(ctx, openConflictSelect+` AND c.id = $2`,
+		append([]any{projectID, conflictID}, sourceEditorArgs(by)...)...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, platstore.ErrConflictEnded
 	}
@@ -120,20 +127,26 @@ func (s *PostgresStore) AnswerConflict(ctx context.Context, projectID string, a 
 }
 
 // answerConflictTx settles a conflict of the stream on a transaction that
-// holds the stream's write lock and has not written the block yet.
+// holds the stream's write lock and has not written the block yet. It holds the
+// conflict's own block, so what it judges stands until the answer commits.
 func answerConflictTx(ctx context.Context, tx Runner, projectID, stream string, a platstore.ConflictAnswer) error {
-	var block, field, status, pushed, content, stored string
+	var block, field, status, pushed, content, stored, access string
+	var editable bool
+	args := append([]any{projectID, a.ID}, sourceEditorArgs(a.By)...)
 	err := tx.QueryRowContext(ctx,
-		`SELECT c.block_id, c.field, c.status, c.pushed_revision, c.pushed_content_hash, b.source_revision
+		`SELECT c.block_id, c.field, c.status, c.pushed_revision, c.pushed_content_hash, b.source_revision, b.access, `+sourceEditable+`
 		 FROM block_conflicts c
 		 JOIN blocks b ON b.project_id = c.project_id AND b.stream = c.stream AND b.id = c.block_id
-		 WHERE c.project_id = $1 AND c.id = $2 AND c.stream = $3 FOR UPDATE`, projectID, a.ID, stream).
-		Scan(&block, &field, &status, &pushed, &content, &stored)
+		 WHERE c.project_id = $1 AND c.id = $2 AND c.stream = $6 FOR UPDATE`, append(args, stream)...).
+		Scan(&block, &field, &status, &pushed, &content, &stored, &access, &editable)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && status != "open" {
 		return platstore.ErrConflictEnded
 	}
 	if err != nil {
 		return fmt.Errorf("read conflict %s: %w", a.ID, err)
+	}
+	if !editable {
+		return &platstore.BlockAccessError{Access: access}
 	}
 	if pushed != a.PushedRevision || stored != a.ServerRevision {
 		return platstore.ErrConflictMoved
@@ -144,7 +157,7 @@ func answerConflictTx(ctx context.Context, tx Runner, projectID, stream string, 
 		`UPDATE block_conflicts SET status = 'resolved', resolution = $3, resolved_by = $4,
 			server_revision = $5, resolved_at = $6, updated_at = $6
 		 WHERE project_id = $1 AND id = $2`,
-		projectID, a.ID, a.Answer, a.By, stored, now); err != nil {
+		projectID, a.ID, a.Answer, a.By.UserID, stored, now); err != nil {
 		return fmt.Errorf("record the answer to conflict %s: %w", a.ID, err)
 	}
 	switch {

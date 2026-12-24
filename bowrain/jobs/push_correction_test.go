@@ -498,7 +498,7 @@ func (c *checkout) answer(answer, text string) {
 	require.NoError(c.t, err)
 	require.Len(c.t, open, 1)
 	settled := store.ConflictAnswer{
-		ID: open[0].ID, Answer: answer, By: "maria",
+		ID: open[0].ID, Answer: answer, By: store.SourceEditor{UserID: "maria"},
 		ServerRevision: open[0].ServerRevision, PushedRevision: open[0].PushedRevision,
 	}
 	if answer == store.AnswerServer {
