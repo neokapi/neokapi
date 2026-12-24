@@ -74,6 +74,8 @@ function SelectContent({
         position={position}
         align={align}
         {...props}
+        // Drawn outside the page, which marks its own content for a session recording.
+        data-sensitive=""
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport

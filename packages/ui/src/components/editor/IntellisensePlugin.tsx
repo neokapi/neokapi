@@ -133,6 +133,8 @@ export function IntellisensePlugin({ sourceSpans, usedSpans }: IntellisensePlugi
 
   return createPortal(
     <div
+      // Drawn outside the page, which marks its own content for a session recording.
+      data-sensitive=""
       ref={dropdownRef}
       className="fixed z-50 animate-in fade-in-0 slide-in-from-top-1 duration-100"
       style={{ top: position.top, left: position.left }}

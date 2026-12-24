@@ -69,11 +69,58 @@ const TOLD_OF_A_REQUEST = [
   "duration",
 ];
 
+/** The attributes that are shown or read to a person, or hold what they chose. */
+const SAID = new Set([
+  "title",
+  "alt",
+  "placeholder",
+  "label",
+  "value",
+  "aria-label",
+  "aria-description",
+  "aria-placeholder",
+  "aria-roledescription",
+  "aria-valuetext",
+  "aria-braillelabel",
+  "aria-brailleroledescription",
+]);
+
+/**
+ * The data attributes that our styles read. Their values are words of the code.
+ * Any other one can name a document or hold a term (`data-document`), so one
+ * that is missing here makes a recording look plainer and says nothing more.
+ */
+const DRAWN = new Set(
+  (
+    "slot state side size variant orientation align align-trigger position spacing inset " +
+    "active checked selected highlighted disabled pressed open closed empty placeholder " +
+    "collapsible sidebar icon chips kind tone emphasis level role lane both pane page theme " +
+    "inline-code passage-place passage-side not-typeset stays writing editing characters scroll-box"
+  )
+    .split(" ")
+    .map((name) => `data-${name}`),
+);
+
+/**
+ * What a recording holds of an attribute. The library masks the text of a part
+ * marked `data-sensitive` and leaves its attributes as they are, so the words
+ * in those are masked here, the way the library masks text.
+ */
+function attributeInRecording(name: string, value: string, element?: Element): string {
+  if (name === "href" && element?.tagName === "A") return pagesOnly(value);
+  // A document's own page, whole, in a frame that the library cannot look into.
+  if (name === "srcdoc") return "";
+  const words = SAID.has(name) || (name.startsWith("data-") && !DRAWN.has(name));
+  if (!words || !element?.closest("[data-sensitive]")) return value;
+  return value.replace(/\S/g, "*");
+}
+
 /**
  * Cuts every address the library sends to its page (`pagesOnly`): in an event
  * and in the properties of a person it sets, and in a session's recording. An
  * event leaves out the title of the page, which names a file or a project. The
- * page itself is recorded as it is, except for the addresses of its links.
+ * page itself is recorded as it is, except for the addresses of its links and
+ * the words in the attributes of a part marked `data-sensitive`.
  */
 function pagesOnlyConfig(recording: unknown): Record<string, unknown> {
   return {
@@ -98,8 +145,7 @@ function pagesOnlyConfig(recording: unknown): Record<string, unknown> {
           TOLD_OF_A_REQUEST.filter((what) => what in request).map((what) => [what, request[what]]),
         ),
       }),
-      maskAttributeFn: (name: string, value: string, element?: Element) =>
-        name === "href" && element?.tagName === "A" ? pagesOnly(value) : value,
+      maskAttributeFn: attributeInRecording,
     },
   };
 }
