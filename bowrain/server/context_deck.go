@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
+	"github.com/neokapi/neokapi/core/graph"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -93,7 +95,9 @@ type contextDeckCard struct {
 	Item       contextop.ItemRef `json:"item"`
 	Kind       string            `json:"kind"`
 	Revision   string            `json:"revision"`
-	// BaseRevision is a concept card's terms-store revision, which a
+	// BaseRevision is a concept card's terms-store revision, or on the card of
+	// a suggested write of terms the revision of what a keep would change
+	// (admission.Effect.Revision), which a
 	// decision that writes the concept sends back and acts at.
 	BaseRevision string `json:"base_revision,omitempty"`
 	// Status is the ledger status of a term rule or a note: suggested,
@@ -106,6 +110,17 @@ type contextDeckCard struct {
 	Terms []contextDeckConceptTerm `json:"terms,omitempty"`
 	// Pattern is a voice rule.
 	Pattern *contextDeckPattern `json:"pattern,omitempty"`
+	// Writes is what keeping a suggested write of terms (suggested_terms.go)
+	// would leave of each concept it adds or changes, and Removed the concepts
+	// that would no longer apply in the project. Each lists at most
+	// suggestedTermsShown, and its count says how many there are. Links is the
+	// relations between concepts it would add, change and remove. Terms and
+	// Text are the first write's.
+	Writes       []contextDeckWrite   `json:"writes,omitempty"`
+	WriteCount   int                  `json:"write_count,omitempty"`
+	Removed      []contextDeckRemoval `json:"removed,omitempty"`
+	RemovedCount int                  `json:"removed_count,omitempty"`
+	Links        *contextDeckLinks    `json:"links,omitempty"`
 	// Text is a note's prose or a concept's definition.
 	Text string `json:"text,omitempty"`
 	// Language is the language the item governs, when it names one.
@@ -124,8 +139,9 @@ type contextDeckCard struct {
 	Basis   contextop.ReviewBasis `json:"basis,omitempty"`
 	Actions []string              `json:"actions"`
 	// KeepRefused says why the card offers no keep to this reader, when it
-	// offers none: own_work, unknown_author, no_permission or contested
-	// (keepRefused*). A client shows the reason; it decides nothing from it.
+	// offers none: own_work, unknown_author, no_permission, contested,
+	// other_project or no_change (keepRefused*). A client shows the reason; it
+	// decides nothing from it.
 	KeepRefused string `json:"keep_refused,omitempty"`
 	// Origin is the bulk operation that brought the item in or last changed
 	// it: an import of a context file, or a whole voice-profile write.
@@ -233,6 +249,10 @@ type contextDeckConceptTerm struct {
 	Text   string `json:"text"`
 	Locale string `json:"locale"`
 	Status string `json:"status,omitempty"`
+	// Competitor marks a rival's name.
+	Competitor bool            `json:"competitor,omitempty"`
+	Forms      []string        `json:"forms,omitempty"`
+	Validity   *graph.Validity `json:"validity,omitempty"`
 }
 
 type contextDeckPattern struct {
@@ -724,6 +744,11 @@ const (
 	// keepRefusedContested: people disagree about the item, and the
 	// disagreement is settled before anyone keeps it.
 	keepRefusedContested = "contested"
+	// keepRefusedOtherProject: the item would write over a term of a project
+	// other than the card's.
+	keepRefusedOtherProject = "other_project"
+	// keepRefusedNoChange: the terms already read as the item would leave them.
+	keepRefusedNoChange = "no_change"
 )
 
 // editable reports whether a keep of the card may carry the reviewer's own
@@ -1174,7 +1199,10 @@ func conceptTerms(cp termtypes.Concept, source model.LocaleID) []contextDeckConc
 	})
 	out := make([]contextDeckConceptTerm, len(ts))
 	for i, t := range ts {
-		out[i] = contextDeckConceptTerm{Text: t.Text, Locale: string(t.Locale), Status: string(t.Status)}
+		out[i] = contextDeckConceptTerm{
+			Text: t.Text, Locale: string(t.Locale), Status: string(t.Status),
+			Competitor: t.CompetitorTerm, Forms: t.Forms, Validity: sqlterms.StoredValidity(t.Validity),
+		}
 	}
 	return out
 }

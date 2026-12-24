@@ -29,6 +29,12 @@ import {
   sampleProposal,
   shopPlace,
   sourceEntry,
+  otherProjectTermCard,
+  otherProjectTermEntry,
+  removedTermsCard,
+  removedTermsEntry,
+  suggestedTermCard,
+  suggestedTermEntry,
   termCard,
   termEntry,
   termItem,
@@ -226,6 +232,54 @@ export const TermOwn: StoryObj = story(term, {
   contextCards: [{ ...termCard, actions: ["reject"], keep_refused: "own_work" }],
   contextUses: { blocks: 0, places: [], complete: true },
 });
+
+/** A change to a term, from a member who may not write the terms. */
+export const TermSuggested: StoryObj = story(
+  <TermDetail
+    {...acts}
+    {...read}
+    entry={suggestedTermEntry}
+    item={suggestedTermCard.item}
+    projectId="p1"
+    stream="main"
+  />,
+  {
+    contextCards: [suggestedTermCard],
+    contextUses: { blocks: 2, places: [shopPlace], complete: true },
+  },
+);
+
+/** A suggestion that removes terms and changes links between others. */
+export const TermsRemoved: StoryObj = story(
+  <TermDetail
+    {...acts}
+    {...read}
+    entry={removedTermsEntry}
+    item={removedTermsCard.item}
+    projectId="p1"
+    stream="main"
+  />,
+  {
+    contextCards: [removedTermsCard],
+    contextUses: { blocks: 2, places: [shopPlace], complete: true },
+  },
+);
+
+/** A suggestion that would replace a term of another project offers no Keep. */
+export const TermOfAnotherProject: StoryObj = story(
+  <TermDetail
+    {...acts}
+    {...read}
+    entry={otherProjectTermEntry}
+    item={otherProjectTermCard.item}
+    projectId="p1"
+    stream="main"
+  />,
+  {
+    contextCards: [otherProjectTermCard],
+    contextUses: { blocks: 2, places: [shopPlace], complete: true },
+  },
+);
 
 const correction = (scope?: { projectId: string; stream: string }) => (
   <CorrectionDetail

@@ -170,9 +170,17 @@ export interface ContextAuthor {
 /**
  * Why a card offers no keep to this reader (contextDeckCard.KeepRefused):
  * they wrote it, nobody is recorded as writing it, they may not decide it,
- * or people disagree about it. The server decides; a client shows it.
+ * people disagree about it, it would replace a term of another project, or
+ * the terms say already what it would write. The server decides; a client
+ * shows it.
  */
-export type ContextKeepRefused = "own_work" | "unknown_author" | "no_permission" | "contested";
+export type ContextKeepRefused =
+  | "own_work"
+  | "unknown_author"
+  | "no_permission"
+  | "contested"
+  | "other_project"
+  | "no_change";
 
 /** An earlier attestation of an older revision of the item. */
 export interface ContextReview {
@@ -248,9 +256,12 @@ export interface ContextCard {
   kind: ContextCardKind;
   revision: string;
   /**
-   * A concept card's revision in the terms store. A decision that writes the
-   * concept (keeping or dropping a candidate, retiring a concept) sends it
-   * back as `base_revision`, and the server refuses one without it.
+   * A concept card's revision in the terms store, and on the card of a term
+   * that somebody suggested the revision of every concept and link the
+   * suggestion writes. A decision that writes them (keeping a suggestion,
+   * keeping or dropping a candidate, retiring a concept) sends it back as
+   * `base_revision`. The server refuses one without it, and refuses it as
+   * stale once they changed.
    */
   base_revision?: string;
   /**
@@ -263,7 +274,19 @@ export interface ContextCard {
   approval?: ContextApproval;
   status?: "suggested" | "established" | "contested";
   term?: { term: string; replacement?: string; forms?: string[] };
-  terms?: { text: string; locale: string; status?: string }[];
+  terms?: ContextTerm[];
+  /**
+   * What a term that somebody suggested would leave of each concept it
+   * writes, and how many concepts it writes when it lists no more of them.
+   * `terms` and `text` are the first one's.
+   */
+  writes?: ContextWrite[];
+  write_count?: number;
+  /** The concepts it would remove, listed and counted the same way. */
+  removed?: ContextRemoval[];
+  removed_count?: number;
+  /** How many links between concepts it would add, change and remove. */
+  links?: { added?: number; changed?: number; removed?: number };
   pattern?: {
     list: "prohibited" | "required";
     regex: string;
@@ -313,6 +336,53 @@ export interface ContextCard {
    * concept's preferred term in `locale`; reject turns it down for good.
    */
   translation?: ContextTranslation;
+}
+
+/** One term of a concept. */
+export interface ContextTerm {
+  text: string;
+  locale: string;
+  status?: string;
+  /** A rival's name. */
+  competitor?: boolean;
+  /** Other forms that count as the term. */
+  forms?: string[];
+  /** When the term holds, and the coordinates it holds at. */
+  validity?: { valid_from?: string; valid_to?: string; tags?: Record<string, string> };
+}
+
+/**
+ * Where a concept applies: in the project, in it and others, or in every
+ * project of the workspace.
+ */
+export type ContextApplies = "project" | "projects" | "workspace";
+
+/** A concept as a suggested write would leave it, the source language first. */
+export interface ContextWrite {
+  definition?: string;
+  do_not_translate?: boolean;
+  /** Its rules report and fail no check. */
+  advisory?: boolean;
+  terms: ContextTerm[];
+  applies?: ContextApplies;
+  /** The concept as it is now. One that the write adds has none. */
+  was?: ContextWrite;
+  /** The write also changes something of the concept that is not listed here. */
+  more_details?: boolean;
+  /**
+   * The concept belongs to another project and the write would replace it. What
+   * it says now is not sent.
+   */
+  other_project?: boolean;
+}
+
+/** A concept that a suggested write would remove from the project. */
+export interface ContextRemoval {
+  text: string;
+  locale?: string;
+  applies?: ContextApplies;
+  /** It still applies in other projects. */
+  stays?: boolean;
 }
 
 /** A proposed target term: the source term, the term proposed and its language. */

@@ -195,6 +195,106 @@ export const termEntry: QueueEntry = {
   term: { item: termItem, text: "tracking page", translation: "sporingsside" },
 };
 
+/** A change to a term that a translator suggested. */
+export const suggestedTermEntry: QueueEntry = {
+  id: "op-1",
+  kind: "suggestion",
+  line: "Change the term “tracking page”",
+  term: { item: { kind: "op", id: "op-1" }, text: "tracking page", edit: true },
+};
+
+export const suggestedTermCard = {
+  item: { kind: "op", id: "op-1" },
+  kind: "concept",
+  revision: "op-1",
+  base_revision: "base-1",
+  status: "suggested",
+  writes: [
+    {
+      definition: "The page that shows where an order is.",
+      advisory: true,
+      applies: "projects",
+      more_details: true,
+      terms: [
+        {
+          text: "tracking page",
+          locale: "en",
+          status: "approved",
+          forms: ["tracking pages"],
+          validity: { valid_to: "2027-06-30T00:00:00Z" },
+        },
+        { text: "sporingsside", locale: "nb", status: "approved" },
+        { text: "suivi", locale: "fr", status: "forbidden" },
+      ],
+      was: {
+        definition: "Where an order is.",
+        applies: "projects",
+        terms: [
+          { text: "tracking page", locale: "en", status: "approved" },
+          { text: "sporing", locale: "nb", status: "approved" },
+          { text: "suivi", locale: "fr", status: "admitted" },
+        ],
+      },
+    },
+  ],
+  write_count: 1,
+  where: { level: "project" },
+  author: { name: "Maria Schmidt", kind: "person" },
+  own_work: false,
+  actions: ["keep", "reject"],
+} as ContextCard;
+
+/** A suggestion that takes terms out and changes the links between others. */
+export const removedTermsEntry: QueueEntry = {
+  id: "op-2",
+  kind: "suggestion",
+  line: "Remove “parcel page” from the terms, and 1 more · Change links between terms: 3",
+  term: {
+    item: { kind: "op", id: "op-2" },
+    text: "",
+    removes: "parcel page",
+    removes_more: 1,
+    links: 3,
+  },
+};
+
+export const removedTermsCard = {
+  ...suggestedTermCard,
+  item: { kind: "op", id: "op-2" },
+  revision: "op-2",
+  writes: undefined,
+  write_count: undefined,
+  removed: [
+    { text: "parcel page", locale: "en", applies: "project" },
+    { text: "waybill", locale: "en", applies: "projects", stays: true },
+  ],
+  removed_count: 2,
+  links: { added: 1, removed: 2 },
+} as ContextCard;
+
+/** A suggestion that names a term of a project the card does not belong to. */
+export const otherProjectTermEntry: QueueEntry = {
+  id: "op-3",
+  kind: "suggestion",
+  line: "Change a term of another project",
+  term: { item: { kind: "op", id: "op-3" }, text: "tracking page", other_project: true },
+};
+
+export const otherProjectTermCard = {
+  ...suggestedTermCard,
+  item: { kind: "op", id: "op-3" },
+  revision: "op-3",
+  writes: [
+    {
+      definition: "The page that shows where an order is.",
+      terms: [{ text: "tracking page", locale: "en", status: "approved" }],
+      other_project: true,
+    },
+  ],
+  actions: ["reject"],
+  keep_refused: "other_project",
+} as ContextCard;
+
 export const sampleCorrection = {
   profile_id: "vp-1",
   term: "utilize",

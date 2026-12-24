@@ -27,7 +27,7 @@ func (s *Server) admitContext(ctx context.Context, projectID string, key workspa
 	if !ok {
 		return contextop.Judged{}, errNoContextTx
 	}
-	return admitOn(ctx, txs, projectID, key, p, batch)
+	return admitOn(ctx, txs, projectID, key, p, batch, nil)
 }
 
 // errNoContextTx refuses a write to a log whose store offers no transaction
@@ -35,9 +35,17 @@ func (s *Server) admitContext(ctx context.Context, projectID string, key workspa
 var errNoContextTx = errors.New("the content store offers no context transaction to judge the write on")
 
 // admitOn is admitContext on a given store.
-func admitOn(ctx context.Context, txs platstore.ContextTxStore, projectID string, key workspace.ProjectKey, p principal.Principal, batch admission.Batch) (contextop.Judged, error) {
+func admitOn(ctx context.Context, txs platstore.ContextTxStore, projectID string, key workspace.ProjectKey, p principal.Principal, batch admission.Batch, check func(context.Context, platstore.ContextTx) error) (contextop.Judged, error) {
 	var judged contextop.Judged
 	err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
+		if check != nil {
+			if err := tx.LockWorkspace(ctx, projectID); err != nil {
+				return err
+			}
+			if err := check(ctx, tx); err != nil {
+				return err
+			}
+		}
 		var err error
 		judged, err = admission.Admit(ctx, tx, p, admission.Project{ID: projectID, Key: key}, batch)
 		return err

@@ -1268,6 +1268,11 @@ func (tb *PostgresStore) ConceptsWith(ctx context.Context, status model.TermStat
 	return tb.scanConcepts(ctx, ids)
 }
 
+// ConceptsByID returns the concepts of ids that exist, in the order of ids.
+func (tb *PostgresStore) ConceptsByID(ctx context.Context, ids []string) ([]termtypes.Concept, error) {
+	return tb.scanConcepts(ctx, ids)
+}
+
 // Close is a no-op for PostgresStore since the connection is shared.
 func (tb *PostgresStore) Close() error {
 	return nil

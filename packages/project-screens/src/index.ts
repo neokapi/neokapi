@@ -105,6 +105,7 @@ export {
   type QueueKind,
   type QueuePage,
   type QueueTerm,
+  type WordProposal,
 } from "./queue";
 export { shown } from "@neokapi/kapi-format";
 export { ReviewView, queueKindLabel, type QueueScope, type ReviewViewProps } from "./ReviewView";
