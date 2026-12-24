@@ -129,6 +129,8 @@ import type {
   ApprovePassingResult,
   SourceProposal,
   CreateSourceProposalRequest,
+  ConflictAnswer,
+  DecideConflictResult,
   DecideSourceProposalResult,
   ContextScanRequest,
   ContextScanUploadResult,
@@ -912,6 +914,19 @@ export interface ApiAdapter {
     /** For a proposed approval: the revision of the source the reviewer read. */
     sourceRevision?: string,
   ): Promise<DecideSourceProposalResult>;
+
+  /**
+   * Settles a source text that a push and the server disagree about
+   * (POST /:ws/:id/conflicts/:conflict/decide). When a text changed since the
+   * reader read it, the refusal carries the entry as it reads now, which
+   * `conflictRefusal` takes out of the error.
+   */
+  decideConflict(
+    workspaceSlug: string,
+    projectId: string,
+    conflictId: string,
+    answer: ConflictAnswer,
+  ): Promise<DecideConflictResult>;
 
   /**
    * Promote a marked source entity to a real terms concept (RV-F piece 3).

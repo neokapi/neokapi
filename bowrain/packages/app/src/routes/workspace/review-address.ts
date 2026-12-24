@@ -2,7 +2,7 @@
 // project it is in. Everything an address names can be read from the server, so
 // a link opens an item that the first page of the queue does not hold.
 
-import type { QueueEntry } from "@neokapi/project-screens";
+import { QUEUE_KINDS, type QueueEntry } from "@neokapi/project-screens";
 
 /** What the review page is opened on, beside the picked project and stream. */
 export interface ReviewSearch {
@@ -24,7 +24,7 @@ export interface ReviewSearch {
   of?: string;
 }
 
-const KINDS: readonly string[] = ["change", "suggestion", "source", "translation"];
+const KINDS: readonly string[] = QUEUE_KINDS;
 
 /** Reads the review page's search. A value it does not know is left out. */
 export function reviewSearch(search: Record<string, unknown>): ReviewSearch {
@@ -64,8 +64,8 @@ export const questionAddress = (row: string): string =>
 
 /**
  * The entry an address names, with what the address says of it. The pane that
- * draws it reads the rest. A rule from corrections has no read of its own, so
- * its address opens it only while the queue holds it.
+ * draws it reads the rest. A rule from corrections and a conflict have no read
+ * of their own, so their address opens them only while the queue holds them.
  */
 export function entryAt(
   item: string,
@@ -90,6 +90,7 @@ export function entryAt(
         // The translation of a term is named by the concept and its language.
         term: { item: { kind: id.includes("/") ? "term_proposal" : "concept", id }, text: "" },
       };
+    case "conflict":
     case "source":
       return { ...place, id, kind };
     case "translation": {

@@ -39,15 +39,16 @@ describe("the review queue", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Review");
     expect(screen.getAllByRole("option")).toHaveLength(QUEUE_ENTRIES.length);
     const groups = screen.getAllByRole("group").map((g) => g.getAttribute("aria-labelledby"));
-    expect(groups.filter(Boolean)).toHaveLength(4);
+    expect(groups.filter(Boolean)).toHaveLength(5);
     expect(
       within(slot("review-filters")!)
         .getAllByRole("button")
         .map((b) => b.textContent),
     ).toEqual([
-      "All9",
+      "All10",
       "Changes1",
       "Suggestions4",
+      "Conflicts1",
       "Source text1",
       "Translations3",
       "Assigned to me",

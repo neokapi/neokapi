@@ -846,6 +846,24 @@ export interface DecideSourceProposalResult {
 }
 
 /**
+ * The answer to a conflict: the server's text, the file's (`pushed`, which for
+ * a text the file no longer has removes it), or a text of the reader's own.
+ * `shown` is the conflict's `revision`, so the answer holds for the two texts
+ * that were read.
+ */
+export type ConflictAnswer = { shown: string } & (
+  | { answer: "server" | "pushed" }
+  | { answer: "text"; runs: Run[] }
+);
+
+/** Result of settling a conflict. */
+export interface DecideConflictResult {
+  ok: boolean;
+  /** True when the answer changed the source and started a run. */
+  run_started: boolean;
+}
+
+/**
  * Translation block info: the block the editor reads (`EditorBlock` in
  * @neokapi/editor, which documents each field), as the blocks payload serves it.
  */

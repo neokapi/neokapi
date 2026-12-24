@@ -16,6 +16,7 @@ describe("the address of an item of the queue", () => {
     ["change:cs-1", { id: "cs-1", kind: "change", line: "" }],
     ["question:q:1", { ...place, id: "q:1", kind: "suggestion" }],
     ["source:s-1", { ...place, id: "s-1", kind: "source" }],
+    ["conflict:cf-1", { ...place, id: "cf-1", kind: "conflict" }],
     [
       "term:c-1",
       {

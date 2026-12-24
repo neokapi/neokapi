@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ReactNode } from "react";
 import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -23,13 +24,16 @@ vi.mock("./review-entry", () => ({
     entry,
     waits,
     onAnswered,
+    gone,
   }: {
     entry: QueueEntry;
     waits: boolean;
     onAnswered: (a: Answered) => void;
+    gone: ReactNode;
   }) => (
     <section aria-label="Open item" data-waits={waits}>
       <h2>{`${entry.kind}:${entry.id}`}</h2>
+      {entry.kind === "conflict" && !entry.conflict && gone}
       {(["decided", "moved", "later"] as const).map((outcome) => (
         <button key={outcome} onClick={() => onAnswered({ outcome, message: `${outcome} it` })}>
           {outcome}
@@ -49,6 +53,14 @@ const translation = (n: number, project = "p1"): QueueEntry => ({
   locale: "de",
   line: `Text ${n}`,
 });
+const conflict: QueueEntry = {
+  id: "cf-1",
+  kind: "conflict",
+  project: "p1",
+  stream: "main",
+  line: "Pay by card.",
+  conflict: { field: "removed", server_runs: [{ text: "Pay by card." }], revision: "r1+" },
+};
 const counts: QueueCounts = {
   kinds: [
     { kind: "change", waiting: 1 },
@@ -137,6 +149,28 @@ describe("the review page", () => {
     expect(asked.map((q) => q.get("cursor"))).toEqual([null, "2", "3"]);
   });
 
+  // The queue holds all there is to read of a conflict, and lists it after the
+  // changes and the suggestions.
+  it("reads on for a conflict until the queue lists a later kind", async () => {
+    const { asked } = openAt("/acme/review?item=conflict:cf-1&of=p1", {
+      "": { entries: [change], next: "2" },
+      "2": { entries: [{ ...conflict, id: "cf-9" }], next: "3" },
+      "3": { entries: [conflict, translation(1)] },
+    });
+    await waitFor(async () => expect(await opened()).toHaveAttribute("data-waits", "true"));
+    expect(await opened()).toHaveTextContent("conflict:cf-1");
+    expect(asked.map((q) => q.get("cursor"))).toEqual([null, "2", "3"]);
+  });
+
+  it("says that a conflict is settled once the queue has listed them all", async () => {
+    openAt("/acme/review?item=conflict:cf-1&of=p1", {
+      "": { entries: [change], next: "2" },
+      "2": { entries: [translation(1)], next: "3" },
+    });
+    expect(await opened()).toHaveTextContent("conflict:cf-1");
+    await waitFor(async () => expect(await opened()).toHaveTextContent(/no longer waits/));
+  });
+
   it("asks for a page once, though the list and the address both want it", async () => {
     const { asked } = openAt("/acme/review?item=change:cs-2", {
       "": { entries: [change], next: "2" },
@@ -159,11 +193,14 @@ describe("the review page", () => {
     expect(asked).toHaveLength(1);
   });
 
-  it("reads the queue again after an answer that can settle other items", async () => {
-    const { asked } = openAt("/acme/review", { "": { entries: [change, translation(1)] } });
-    await press("decided");
-    await waitFor(() => expect(asked.length).toBeGreaterThan(1));
-  });
+  it.each([change, conflict])(
+    "reads the queue again after an answer that can settle other items: $kind",
+    async (entry) => {
+      const { asked } = openAt("/acme/review", { "": { entries: [entry, translation(1)] } });
+      await press("decided");
+      await waitFor(() => expect(asked.length).toBeGreaterThan(1));
+    },
+  );
 
   it("puts an item off and brings it back, and records nothing", async () => {
     const { asked } = openAt("/acme/review", { "": { entries: [translation(1), translation(2)] } });
