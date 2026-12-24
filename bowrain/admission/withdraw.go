@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -76,77 +77,112 @@ func sendersOf(waiting map[string]string, ids []string) []string {
 	return out
 }
 
-// WaitingOn lists what waits for review to settle the suggestion id: the
-// operation itself, a decision on it, and the terms written to carry out
-// either. It returns the operations, in the order the log holds them, and the
-// members who sent them, each once. waiting is WaitingIn of entries.
-func WaitingOn(entries []Entry, waiting map[string]string, id string) (ids, senders []string) {
-	if len(waiting) == 0 {
-		return nil, nil
+// links reads what an operation acts on, for contextop.Bearer: a context
+// operation the one it targets, and a store write that keeps or drops a
+// suggestion that suggestion, as the gate resolves it (resolves). Any other
+// operation acts on nothing.
+type links func(id string) (kind contextop.Kind, target string, held bool)
+
+// linksIn are the links over a project's log and the batch a push adds to it.
+func linksIn(entries []Entry, batch []workspace.Op) links {
+	ops := make(map[string]workspace.Op, len(entries)+len(batch))
+	for _, op := range batch {
+		ops[op.ID] = op
 	}
-	take := func(settles func(op workspace.Op) bool) {
-		for _, e := range entries {
-			sender, ok := waiting[e.Op.ID]
-			if !ok || slices.Contains(ids, e.Op.ID) || !settles(e.Op) {
-				continue
-			}
-			ids = append(ids, e.Op.ID)
-			if sender != "" && !slices.Contains(senders, sender) {
-				senders = append(senders, sender)
+	for _, e := range entries {
+		ops[e.Op.ID] = e.Op
+	}
+	return func(id string) (kind contextop.Kind, target string, held bool) {
+		op, held := ops[id]
+		if !held {
+			return "", "", false
+		}
+		if name, ledger := strings.CutPrefix(op.Kind, contextop.OpKindPrefix); ledger {
+			_, target = contextop.ScopeOf(op)
+			return contextop.Kind(name), target, true
+		}
+		if cause, ok := resolves(op); ok {
+			return contextop.KindKeep, cause, true
+		}
+		return contextop.KindEdit, "", true
+	}
+}
+
+// bearer is the suggestion the operation id acts on, through however many
+// operations: the id contextop.Bearer comes to, by the walk the ledger's fold
+// takes.
+func (l links) bearer(id string) string {
+	bearer, _ := contextop.Bearer(id, l)
+	return bearer
+}
+
+// anyOf reports whether ids holds the operation id or one it acts through to
+// reach its suggestion, the suggestion included.
+func (l links) anyOf(id string, ids map[string]bool) bool {
+	met := false
+	_, _ = contextop.Bearer(id, func(at string) (contextop.Kind, string, bool) {
+		met = met || ids[at]
+		return l(at)
+	})
+	return met
+}
+
+// WaitingOn returns a lookup of what waits for review to settle a
+// suggestion: the operation itself, the decisions that act on it, through
+// however many operations, and the terms written to carry out either. The
+// lookup answers for any operation id with what waits on the suggestion it
+// acts on: the operations, in the order the log holds them, and the members
+// who sent them, each once. waiting is WaitingIn of entries.
+func WaitingOn(entries []Entry, waiting map[string]string) func(id string) (ids, senders []string) {
+	if len(waiting) == 0 {
+		return func(string) (ids, senders []string) { return nil, nil }
+	}
+	return waitingOn(entries, waiting, linksIn(entries, nil))
+}
+
+func waitingOn(entries []Entry, waiting map[string]string, acts links) func(id string) (ids, senders []string) {
+	type settling struct{ ids, senders []string }
+	on := map[string]settling{}
+	for _, e := range entries {
+		sender, ok := waiting[e.Op.ID]
+		if !ok {
+			continue
+		}
+		at := []string{acts.bearer(e.Op.ID)}
+		if origin, err := projector.OriginOf(e.Op); err == nil && origin.Cause != "" {
+			if cause := acts.bearer(origin.Cause); cause != at[0] {
+				at = append(at, cause)
 			}
 		}
+		for _, id := range at {
+			s := on[id]
+			s.ids = append(s.ids, e.Op.ID)
+			if sender != "" && !slices.Contains(s.senders, sender) {
+				s.senders = append(s.senders, sender)
+			}
+			on[id] = s
+		}
 	}
-	take(func(op workspace.Op) bool {
-		_, target := contextop.ScopeOf(op)
-		return op.ID == id || target == id
-	})
-	take(func(op workspace.Op) bool {
-		origin, err := projector.OriginOf(op)
-		return err == nil && origin.Cause != "" && (origin.Cause == id || slices.Contains(ids, origin.Cause))
-	})
-	return ids, senders
+	return func(id string) (ids, senders []string) {
+		s := on[acts.bearer(id)]
+		return slices.Clone(s.ids), slices.Clone(s.senders)
+	}
 }
 
 // decides reports an operation that ends a suggestion: one that keeps, drops
-// or withdraws it in the ledger, keeps or drops it in the terms store, or
-// resets the project's context to before it.
+// or withdraws it in the ledger, keeps or drops it in a store, or resets the
+// project's context to before it.
 func decides(op workspace.Op) bool {
 	switch op.Kind {
 	case contextop.OpKindPrefix + string(contextop.KindKeep), contextop.OpKindPrefix + string(contextop.KindDrop),
 		contextop.OpKindPrefix + string(contextop.KindWithdraw), workspace.OpContextReset:
 		return true
-	case projector.KindTerms:
-		cause, _ := resolves(op)
-		return cause != ""
 	}
-	return false
-}
-
-// settledBy lists the waiting operations that op, in force, would leave
-// nothing to settle. waiting is WaitingIn of entries.
-func settledBy(op workspace.Op, entries []Entry, waiting map[string]string) []string {
-	if op.Kind == workspace.OpContextReset {
-		return setAsideBy(op, entries, waiting)
+	if !gated(op.Kind) {
+		return false
 	}
-	_, on := contextop.ScopeOf(op)
-	if op.Kind == projector.KindTerms {
-		on, _ = resolves(op)
-	}
-	// A decision may name an earlier decision on the suggestion, which acts
-	// on the suggestion too.
-	acts := map[string]string{}
-	for _, e := range entries {
-		if _, target := contextop.ScopeOf(e.Op); target != "" {
-			acts[e.Op.ID] = target
-		}
-	}
-	var out []string
-	for seen := map[string]bool{}; on != "" && !seen[on]; on = acts[on] {
-		seen[on] = true
-		ids, _ := WaitingOn(entries, waiting, on)
-		out = append(out, ids...)
-	}
-	return out
+	_, ok := resolves(op)
+	return ok
 }
 
 // HeldAnswers lists the operations of judged that stand as suggestions
@@ -164,23 +200,38 @@ func HeldAnswers(judged contextop.Judged) []workspace.Op {
 // LeftWaiting lists the operations of the log entries that wait for review
 // and that the held answer op leaves to a reviewer.
 func LeftWaiting(entries []Entry, op workspace.Op) []string {
-	return settledBy(op, entries, WaitingIn(entries))
+	waiting, acts := WaitingIn(entries), linksIn(entries, []workspace.Op{op})
+	if op.Kind == workspace.OpContextReset {
+		return setAsideBy(op, resettable(entries), waiting, acts)
+	}
+	ids, _ := waitingOn(entries, waiting, acts)(op.ID)
+	return ids
 }
 
-// setAsideBy lists the waiting operations that the reset op sets aside.
-func setAsideBy(op workspace.Op, entries []Entry, waiting map[string]string) []string {
-	var log []workspace.Op
+// resettable is the log a reset is read over: the operations of entries,
+// less the resets the server's verdicts demote, which set nothing aside.
+func resettable(entries []Entry) []workspace.Op {
+	log := make([]workspace.Op, 0, len(entries))
 	for _, e := range entries {
 		log = append(log, e.Op)
 	}
 	demoted := workspace.Demoted(log)
-	// A demoted reset sets nothing aside.
-	log = slices.DeleteFunc(log, func(held workspace.Op) bool { return held.Kind == workspace.OpContextReset && demoted[held.ID] })
-	before, after := workspace.SetAside(log), workspace.SetAside(append(log, op))
+	return slices.DeleteFunc(log, func(op workspace.Op) bool { return op.Kind == workspace.OpContextReset && demoted[op.ID] })
+}
+
+// setAsideBy lists the waiting operations of log (resettable) that the reset
+// op leaves without effect once it is added: it sets aside the operation, or
+// one it acts through. A reset covers no store write, so a waiting one keeps
+// its effect.
+func setAsideBy(op workspace.Op, log []workspace.Op, waiting map[string]string, acts links) []string {
+	before, aside := workspace.SetAside(log), workspace.SetAside(slices.Concat(log, []workspace.Op{op}))
+	for id := range before {
+		delete(aside, id)
+	}
 	var out []string
-	for _, e := range entries {
-		if _, ok := waiting[e.Op.ID]; ok && after[e.Op.ID] && !before[e.Op.ID] {
-			out = append(out, e.Op.ID)
+	for _, held := range log {
+		if _, ok := waiting[held.ID]; ok && workspace.ResetKind(held.Kind) && acts.anyOf(held.ID, aside) {
+			out = append(out, held.ID)
 		}
 	}
 	return out
@@ -190,6 +241,11 @@ func setAsideBy(op workspace.Op, entries []Entry, waiting map[string]string) []s
 // would settle, in force, what somebody else has waiting for review, when p
 // may not withdraw that change (MayWithdraw). The change would otherwise have
 // nothing left to do, and its approval would be refused as out of date.
+//
+// What an operation settles is read over the log with the whole append in it,
+// as the ledger will read it. Resets are added one at a time, each judged
+// with the ones before it that take effect, so the resets that take effect
+// together set aside nothing that is left to a reviewer.
 func (l *logTx) leaveToReview(ctx context.Context, p principal.Principal, j contextop.Judged, adm contextop.Admission) (contextop.Judged, contextop.Admission, error) {
 	if p.Kind == principal.System || p.At(l.project.ID).Has(ReviewPermission) || !slices.ContainsFunc(l.batch.Ops, decides) {
 		return j, adm, nil
@@ -202,14 +258,26 @@ func (l *logTx) leaveToReview(ctx context.Context, p principal.Principal, j cont
 	if len(waiting) == 0 {
 		return j, adm, nil
 	}
+	acts := linksIn(entries, l.batch.Ops)
+	settles := waitingOn(entries, waiting, acts)
+	log := resettable(entries)
 	held := map[string]bool{}
 	for _, op := range l.batch.Ops {
 		outcome, judged := j.Outcome(op.ID)
 		if !decides(op) || (!slices.Contains(j.Reinstated, op.ID) && !(judged && outcome == contextop.Admitted)) {
 			continue
 		}
-		ids := settledBy(op, entries, waiting)
+		reset := op.Kind == workspace.OpContextReset
+		var ids []string
+		if reset {
+			ids = setAsideBy(op, log, waiting, acts)
+		} else {
+			ids, _ = settles(op.ID)
+		}
 		held[op.ID] = len(ids) > 0 && !MayWithdraw(p, l.project, sendersOf(waiting, ids))
+		if reset && !held[op.ID] {
+			log = append(log, op)
+		}
 	}
 	free := func(ids []string) []string {
 		return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return held[id] })

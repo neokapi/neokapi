@@ -223,7 +223,9 @@ reviewer. The change-set decides the waiting changes as follows:
   suggestion, the member is told whose change still waits, and the change
   stays with its reviewer. Admission applies this to every operation that
   ends a suggestion, recorded on the server or pushed: a keep, a drop, a
-  withdrawal and a reset of the context.
+  withdrawal and a reset of the context. An operation is judged by the
+  suggestion it acts on, as the ledger resolves it over the log and the
+  push the operation arrives in.
 
 The locks are taken in one order: the stream, then the workspace context,
 then the projections. A merge is one transaction that holds the workspace

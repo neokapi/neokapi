@@ -417,6 +417,9 @@ type deckSource struct {
 	// waiting are the operations of the log that wait for review, each with
 	// the member whose push sent it.
 	waiting map[string]string
+	// waitsOn looks up what of waiting settles a suggestion
+	// (admission.WaitingOn). It is nil where no log was read.
+	waitsOn func(id string) (ids, senders []string)
 }
 
 // memberOf is the user id of the member who recorded or decided the
@@ -493,7 +496,20 @@ func (s *Server) namesOf(ctx context.Context, ids []string, names map[string]str
 // waitingFor is what waits for review to settle the ledger item id
 // (admission.WaitingOn).
 func (src deckSource) waitingFor(id string) (ids, senders []string) {
-	return admission.WaitingOn(src.log, src.waiting, id)
+	if src.waitsOn == nil {
+		return nil, nil
+	}
+	return src.waitsOn(id)
+}
+
+// readWaiting reads the log of a project into src, with what of it waits for
+// review.
+func (s *Server) readWaiting(ctx context.Context, projectID string, src *deckSource) (err error) {
+	if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, projectID); err != nil {
+		return err
+	}
+	src.waitsOn = admission.WaitingOn(src.log, src.waiting)
+	return nil
 }
 
 // opAuthor reads who wrote a ledger operation.

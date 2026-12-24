@@ -546,8 +546,7 @@ func (s *Server) waitingOn(ctx context.Context, st *decideState, ids ...string) 
 		return nil, nil
 	}
 	var src deckSource
-	var err error
-	if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, st.project.ID); err != nil || len(src.waiting) == 0 {
+	if err := s.readWaiting(ctx, st.project.ID, &src); err != nil || len(src.waiting) == 0 {
 		return nil, err
 	}
 	out := map[string]waitingDecision{}

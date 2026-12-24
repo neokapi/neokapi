@@ -156,6 +156,7 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 		src.pushers[e.Op.ID] = e.PushedBy
 	}
 	src.waiting = admission.WaitingIn(src.log)
+	src.waitsOn = admission.WaitingOn(src.log, src.waiting)
 	_, ops, _, verdicts, err := s.contextLogs.project(project.ID).readVerdicts(ctx, cos, project.ID)
 	if err != nil {
 		return src, err

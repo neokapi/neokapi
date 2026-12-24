@@ -1049,7 +1049,7 @@ func (s *Server) answeredInChange(ctx context.Context, projectID string, asked w
 		return none, err
 	}
 	var src deckSource
-	if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, projectID); err != nil {
+	if err := s.readWaiting(ctx, projectID, &src); err != nil {
 		return none, err
 	}
 	return func(d rulesview.Decision) bool {

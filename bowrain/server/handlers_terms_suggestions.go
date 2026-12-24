@@ -283,7 +283,7 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	// What waits for review to settle the suggestion: a drop settles it too.
 	var src deckSource
 	if by == projector.OriginDrop {
-		if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, projectID); err != nil {
+		if err := s.readWaiting(ctx, projectID, &src); err != nil {
 			return serverErr(c, err)
 		}
 	}
@@ -337,7 +337,7 @@ func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op works
 		return nil, err
 	}
 	src := deckSource{wsID: wsID, wsSlug: c.Param("ws"), project: project}
-	if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, projectID); err != nil {
+	if err := s.readWaiting(ctx, projectID, &src); err != nil {
 		return nil, err
 	}
 	rv := s.requestReviewer(c, wsID)
