@@ -240,7 +240,7 @@ func (w *Writer) writeFromSkeleton(origZR *zip.Reader, zw *zip.Writer,
 			}
 		} else {
 			// Copy unchanged
-			if err := zw.Copy(f); err != nil {
+			if err := safeio.CopyEntry(zw, f); err != nil {
 				return err
 			}
 		}
@@ -293,7 +293,7 @@ func (w *Writer) writeFromReparse(origZR *zip.Reader, zw *zip.Writer,
 			}
 		} else {
 			// Copy unchanged
-			if err := zw.Copy(f); err != nil {
+			if err := safeio.CopyEntry(zw, f); err != nil {
 				return err
 			}
 		}

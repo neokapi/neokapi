@@ -393,7 +393,7 @@ func (w *Writer) writeFromSkeleton(blocks map[string]*model.Block, childLayerVal
 			}
 		} else {
 			// Copy unchanged: use raw copy to preserve CRC/data descriptors
-			if err := zw.Copy(file); err != nil {
+			if err := safeio.CopyEntry(zw, file); err != nil {
 				return err
 			}
 		}

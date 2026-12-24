@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"io"
 	"math"
+	"strings"
 )
 
 // ZipLimits bounds a zip-container parse against the four classic archive
@@ -236,6 +237,17 @@ func RewriteHeader(src *zip.FileHeader) *zip.FileHeader {
 	fh.CRC32 = 0
 	fh.Extra = withoutExtraField(src.Extra, extTimeExtraID)
 	return &fh
+}
+
+// CopyEntry writes the entry f to w with its compressed bytes as they are. A
+// folder's entry is written without data: some programs store an empty
+// compressed stream in it, which [zip.Writer.Copy] refuses to write.
+func CopyEntry(w *zip.Writer, f *zip.File) error {
+	if !strings.HasSuffix(f.Name, "/") {
+		return w.Copy(f)
+	}
+	_, err := w.CreateHeader(RewriteHeader(&f.FileHeader))
+	return err
 }
 
 // withoutExtraField returns extra with every field carrying id removed. A
