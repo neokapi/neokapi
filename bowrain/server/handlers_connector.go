@@ -417,13 +417,8 @@ func (s *Server) HandleConnectorStatus(c *echo.Context) error {
 	if refused := s.connectorRefusal(c, err); refused != nil {
 		return refused
 	}
-	if errors.Is(err, service.ErrConnectorNotFound) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "connector not found"})
-	}
 	if err != nil {
-		// Unknown to both the live service and the config store: nothing to
-		// report a status for.
-		return apiErr(c, http.StatusNotFound, err.Error())
+		return notFoundOr(c, err, "connector", service.ErrConnectorNotFound)
 	}
 	return c.JSON(http.StatusOK, status)
 }

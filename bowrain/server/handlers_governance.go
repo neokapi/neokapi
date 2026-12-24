@@ -278,13 +278,16 @@ func (s *Server) HandleAddGroupBinding(c *echo.Context) error {
 	// group to a project in another workspace).
 	if s.ContentStore != nil {
 		proj, err := s.ContentStore.GetProject(c.Request().Context(), req.ProjectID)
-		if err != nil || proj == nil || proj.WorkspaceID != wsID {
+		if err != nil && !noSuch(err) {
+			return serverErr(c, err)
+		}
+		if err != nil || proj.WorkspaceID != wsID {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project not in this workspace"})
 		}
 	}
-	tmpl, err := s.AuthStore.GetRoleTemplate(c.Request().Context(), wsID, req.RoleID)
+	tmpl, err := s.grantedRole(c, req.RoleID)
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid role_id"})
+		return err
 	}
 	// Binding a role to a team grants it to every member of the team, so the
 	// caller must hold it on the project as a membership requires.

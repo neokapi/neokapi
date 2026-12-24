@@ -204,7 +204,10 @@ func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 			return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
 		}
 		p, err := s.ContentStore.GetProject(ctx, req.Project)
-		if err != nil || p == nil || wsID == "" || p.WorkspaceID != wsID {
+		if err != nil {
+			return notFoundOr(c, err, "project")
+		}
+		if wsID == "" || p.WorkspaceID != wsID {
 			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 		}
 	}
@@ -213,9 +216,6 @@ func (s *Server) HandleCreateContextScan(c *echo.Context) error {
 	if err != nil {
 		if status == http.StatusPaymentRequired {
 			return c.JSON(status, errInsufficientCredits)
-		}
-		if status == http.StatusBadRequest {
-			return c.JSON(status, ErrorResponse{Error: err.Error()})
 		}
 		return serverErr(c, err)
 	}
@@ -249,7 +249,7 @@ func (s *Server) HandleGetContextScan(c *echo.Context) error {
 
 	job, err := s.ContextScanStore.GetContextScanJob(c.Request().Context(), c.Param("id"))
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "context scan not found"})
+		return notFoundOr(c, err, "context scan")
 	}
 	if !contextScanInRequestWorkspace(c, job) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "context scan not found"})
@@ -346,7 +346,10 @@ func (s *Server) HandleApproveContextScan(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	job, err := s.ContextScanStore.GetContextScanJob(ctx, c.Param("id"))
-	if err != nil || !contextScanInRequestWorkspace(c, job) {
+	if err != nil {
+		return notFoundOr(c, err, "context scan")
+	}
+	if !contextScanInRequestWorkspace(c, job) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "context scan not found"})
 	}
 	if job.Status != jobs.ContextScanStatusCompleted {
@@ -668,7 +671,7 @@ func (s *Server) enqueueContextScan(ctx context.Context, wsID, wsSlug string, re
 	}
 	requestJSON, err := json.Marshal(req)
 	if err != nil {
-		return nil, http.StatusBadRequest, err
+		return nil, http.StatusInternalServerError, err
 	}
 	job := &jobs.ContextScanJob{
 		ID:            id.New(),

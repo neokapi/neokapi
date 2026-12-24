@@ -270,9 +270,9 @@ func (s *Server) HandleCheckProject(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	stream := streamParamWithProject(c, proj)
 	if active, ok := s.JobStore.(jobs.ActiveProjectChecks); ok {

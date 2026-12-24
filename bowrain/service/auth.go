@@ -15,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -186,30 +187,34 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, disp
 		return nil, false, errors.New("user ID is required")
 	}
 	if slug == "" {
-		return nil, false, errors.New("slug is required")
+		return nil, false, refusal.New("slug is required")
 	}
 	displayName, err := platauth.CleanPersonName(displayName)
 	if err != nil {
-		return nil, false, err
+		return nil, false, refusal.From(err)
 	}
 	u, err := s.store.GetUser(ctx, userID)
 	if err != nil {
 		return nil, false, fmt.Errorf("get user: %w", err)
 	}
 	// Idempotent: if user already has a personal workspace, return it.
-	if existing, err := s.findPersonalWorkspace(ctx, userID); err == nil && existing != nil {
+	existing, err := s.findPersonalWorkspace(ctx, userID)
+	if err != nil {
+		return nil, false, err
+	}
+	if existing != nil {
 		_, _ = s.store.MarkUserOnboarded(ctx, userID, time.Now().UTC())
 		return existing, false, nil
 	}
 	if err := platauth.ValidateWorkspaceSlug(slug); err != nil {
-		return nil, false, err
+		return nil, false, refusal.From(err)
 	}
 	taken, err := s.isSlugTaken(ctx, slug)
 	if err != nil {
 		return nil, false, err
 	}
 	if taken {
-		return nil, false, fmt.Errorf("slug %q is not available", slug)
+		return nil, false, refusal.Newf("slug %q is not available", slug)
 	}
 	// The display name the person typed is their own name, as well as the
 	// first name of their workspace.
@@ -245,8 +250,12 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, disp
 // isSlugTaken reports whether `slug` is in use as an active workspace slug
 // or held by an active rename reservation.
 func (s *AuthService) isSlugTaken(ctx context.Context, slug string) (bool, error) {
-	if _, err := s.store.GetWorkspaceBySlug(ctx, slug); err == nil {
+	_, err := s.store.GetWorkspaceBySlug(ctx, slug)
+	if err == nil {
 		return true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("look the slug up: %w", err)
 	}
 	_, _, reserved, err := s.store.IsSlugReserved(ctx, slug)
 	if err != nil {
@@ -558,37 +567,44 @@ func (s *AuthService) ValidateAPIToken(ctx context.Context, plaintext string) (*
 // so the caller can confirm the join without a second request.
 func (s *AuthService) AcceptInvite(ctx context.Context, code, userID string) (*AcceptedInvite, error) {
 	inv, err := s.store.GetInviteByCode(ctx, code)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, refusal.New("invalid invite code")
+	}
 	if err != nil {
-		return nil, errors.New("invalid invite code")
+		return nil, fmt.Errorf("read the invite: %w", err)
 	}
 
 	if time.Now().After(inv.ExpiresAt) {
-		return nil, errors.New("invite expired")
+		return nil, refusal.New("invite expired")
 	}
 
 	if inv.MaxUses > 0 && inv.UseCount >= inv.MaxUses {
-		return nil, errors.New("invite has been fully used")
+		return nil, refusal.New("invite has been fully used")
 	}
 
 	// Address-bound invite: the redeeming identity must be the invited one.
 	if invEmail := strings.TrimSpace(inv.Email); invEmail != "" {
 		u, err := s.store.GetUser(ctx, userID)
 		if err != nil {
-			return nil, errors.New("invite is for a different account")
+			return nil, fmt.Errorf("read the invited user: %w", err)
 		}
 		if !strings.EqualFold(strings.TrimSpace(u.Email), invEmail) {
 			// Deliberately does not echo the invited address: the caller has
 			// only proved they hold the code, which is not grounds to learn who
 			// it was sent to.
-			return nil, errors.New("invite is for a different account")
+			return nil, refusal.New("invite is for a different account")
 		}
 	}
 
 	// If the user is already a member, treat as success (idempotent). The role
 	// reported is the one they actually hold, which an earlier join or a later
 	// change may have moved away from the invite's.
-	if existing, err := s.store.GetMembership(ctx, inv.WorkspaceID, userID); err == nil {
+	existing, err := s.store.GetMembership(ctx, inv.WorkspaceID, userID)
+	if err == nil {
 		return s.acceptedInvite(ctx, inv, existing.Role)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read the membership: %w", err)
 	}
 
 	if err := s.store.AddMember(ctx, inv.WorkspaceID, userID, inv.Role); err != nil {

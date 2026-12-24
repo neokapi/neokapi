@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/auditoutbox"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	"github.com/neokapi/neokapi/bowrain/observe"
@@ -205,19 +206,34 @@ func (s *PostgresStore) EditProject(ctx context.Context, id string, edit platsto
 }
 
 func (s *PostgresStore) DeleteProject(ctx context.Context, id string) error {
+	deleted, err := s.deleteProject(ctx, id, `DELETE FROM projects WHERE id=$1`)
+	if err == nil && !deleted {
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
+	}
+	return err
+}
+
+// DeleteUnclaimedProject implements store.ProjectStore.
+func (s *PostgresStore) DeleteUnclaimedProject(ctx context.Context, id string) (bool, error) {
+	return s.deleteProject(ctx, id, `DELETE FROM projects WHERE id=$1 AND workspace_id=''`)
+}
+
+// deleteProject deletes project id with the statement del, and with it what the
+// project's foreign key does not reach. It reports false when del deletes
+// nothing.
+func (s *PostgresStore) deleteProject(ctx context.Context, id, del string) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return false, fmt.Errorf("begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=$1`, id)
+	res, err := tx.ExecContext(ctx, del, id)
 	if err != nil {
-		return fmt.Errorf("delete project: %w", err)
+		return false, fmt.Errorf("delete project: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
 	}
 
 	// Most of the project's content goes with it on the projects foreign key.
@@ -228,11 +244,14 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, id string) error {
 	for _, table := range tables {
 		//nolint:gosec // table is a fixed literal from storeutil, never user input
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE project_id=$1`, id); err != nil {
-			return fmt.Errorf("delete %s for project %s: %w", table, id, err)
+			return false, fmt.Errorf("delete %s for project %s: %w", table, id, err)
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("delete project: %w", err)
+	}
+	return true, nil
 }
 
 func (s *PostgresStore) ArchiveProject(ctx context.Context, id string) error {
@@ -449,7 +468,7 @@ func (s *PostgresStore) DeleteCollection(ctx context.Context, projectID, collect
 		return fmt.Errorf("get collection: %w", err)
 	}
 	if isDefault {
-		return errors.New("cannot delete the default collection")
+		return refusal.New("cannot delete the default collection")
 	}
 
 	var defaultID string
@@ -2699,7 +2718,7 @@ func (s *PostgresStore) DeleteAsset(ctx context.Context, projectID, stream, asse
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("asset %q not found", assetID)
+		return fmt.Errorf("asset %q not found: %w", assetID, sql.ErrNoRows)
 	}
 
 	if err := logChange(ctx, tx, projectID, stream, assetID, "asset_removed", "", ""); err != nil {

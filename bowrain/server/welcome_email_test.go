@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -171,7 +173,7 @@ type onboardingAuthStore struct {
 	owners map[string][]string
 }
 
-var errNoSuchRow = errors.New("not found")
+var errNoSuchRow = fmt.Errorf("not found: %w", sql.ErrNoRows)
 
 func (s *onboardingAuthStore) addWorkspace(w *platauth.Workspace, ownerID string) {
 	s.mu.Lock()

@@ -221,9 +221,9 @@ func (s *Server) HandlePinnedReview(c *echo.Context) error {
 		return err
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	perms := callerPermissions(c)
 	langs := callerLanguages(c)

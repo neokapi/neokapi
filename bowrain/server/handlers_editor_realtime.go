@@ -301,7 +301,7 @@ func (s *Server) applyBlockReview(ctx context.Context, c *echo.Context, in block
 	case nothingToWrite(err):
 		return out, nil
 	case errors.Is(err, sql.ErrNoRows):
-		return blockReviewOutcome{}, reviewFault{http.StatusNotFound, "block not found: " + err.Error()}
+		return blockReviewOutcome{}, reviewFault{http.StatusNotFound, "block not found"}
 	case err != nil:
 		return blockReviewOutcome{}, err
 	}

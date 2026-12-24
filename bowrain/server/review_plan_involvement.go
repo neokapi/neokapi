@@ -372,9 +372,9 @@ func (s *Server) HandleGetReviewInvolvement(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	out, err := s.reviewInvolvement(ctx, proj)
 	if err != nil {
@@ -438,9 +438,9 @@ func (s *Server) HandlePutReviewInvolvementOverrides(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	colls, err := s.ContentStore.ListCollections(ctx, proj.ID, reviewInboxStream)
 	if err != nil {
@@ -462,8 +462,8 @@ func (s *Server) HandlePutReviewInvolvementOverrides(c *echo.Context) error {
 	}); err != nil {
 		return serverErr(c, err)
 	}
-	if proj, err = s.ContentStore.GetProject(ctx, proj.ID); err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	if proj, err = s.requestProject(c); err != nil {
+		return err
 	}
 	out, err := s.reviewInvolvement(ctx, proj)
 	if err != nil {

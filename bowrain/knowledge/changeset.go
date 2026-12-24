@@ -9,6 +9,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termsinput"
 	"github.com/neokapi/neokapi/core/graph"
@@ -118,7 +119,7 @@ func PinDeleteRevision(ctx context.Context, concepts any, op *ChangeSetOp) error
 		return fmt.Errorf("read concept %q: %w", p.ConceptID, err)
 	}
 	if !held {
-		return fmt.Errorf("%s: concept %q is not in the workspace", op.Op, p.ConceptID)
+		return refusal.Newf("%s: concept %q is not in the workspace", op.Op, p.ConceptID)
 	}
 	p.Revision = rev
 	body, err := json.Marshal(p)
@@ -516,18 +517,18 @@ var allowedChangeSetTransitions = map[ChangeSetStatus]map[ChangeSetStatus]struct
 // recording a merge, callers must also check approval with CanMerge.
 func ValidateStatusTransition(from, to ChangeSetStatus) error {
 	if !from.IsValid() {
-		return fmt.Errorf("invalid change-set status %q", from)
+		return refusal.Newf("invalid change-set status %q", from)
 	}
 	if !to.IsValid() {
-		return fmt.Errorf("invalid change-set status %q", to)
+		return refusal.Newf("invalid change-set status %q", to)
 	}
 	if from == to {
-		return fmt.Errorf("change-set is already in status %q", from)
+		return refusal.Newf("change-set is already in status %q", from)
 	}
 	if _, ok := allowedChangeSetTransitions[from][to]; ok {
 		return nil
 	}
-	return fmt.Errorf("invalid change-set transition: %s → %s", from, to)
+	return refusal.Newf("invalid change-set transition: %s → %s", from, to)
 }
 
 // CanMerge permits an ordinary change-set to merge from draft or approved.

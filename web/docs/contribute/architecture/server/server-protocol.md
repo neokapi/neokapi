@@ -245,6 +245,12 @@ with `Retry-After` means a dependency such as the AI provider is temporarily
 unavailable. The codes kapi branches on are listed in the
 [wire note](../../implementation/server/server-wire.md#errors).
 
+A server that cannot read what a request depends on must return a 5xx. A 403,
+a 404 or a 409 would say something about the request that the server does not
+know, and kapi would stop, or treat the server as older. The cause stays in the
+server's log under the reference, and `message` holds no text of a database or
+of another service.
+
 ## Consequences {#consequences}
 
 - A team can run its own server. The contract is the Apache client code, and

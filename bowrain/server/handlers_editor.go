@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -1603,12 +1605,17 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 	if _, err := prov.Chat(c.Request().Context(), []aiprovider.Message{
 		aiprovider.TextMessage("user", "Hello, respond with OK."),
 	}); err != nil {
-		// A circuit-broken provider is not a bad credential: the test never ran.
-		// Reporting it as a 400 would tell the user their key is wrong.
+		// What the provider refuses is the result of the test, and the caller
+		// owns the account it is about. A provider that does not answer says
+		// nothing of the key.
+		if status := resilience.ProviderStatus(err); status >= 400 && status < 500 {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("connection test failed: %s", err)})
+		}
 		if resp, ok := unavailableErr(c, err); ok {
 			return resp
 		}
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("connection test failed: %s", err)})
+		slog.WarnContext(c.Request().Context(), "AI provider test: no answer", "provider", req.ProviderType, "error", err)
+		return apiErr(c, http.StatusBadGateway, "the provider did not answer the connection test; try again")
 	}
 
 	return c.NoContent(http.StatusNoContent)

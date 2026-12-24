@@ -161,9 +161,9 @@ func (s *Server) fillReviewPoint(
 	profile := voice.profile
 	switch {
 	case unread != nil:
-		p.Notes = append(p.Notes, "the voice and the terms bound here could not be read: "+unread.Error())
+		p.Notes = append(p.Notes, unreadNote(ctx, "the voice and the terms bound here", unread, "project", proj.ID))
 	case voice.unusable:
-		p.Notes = append(p.Notes, "the voice bound here could not be read: "+voice.why)
+		p.Notes = append(p.Notes, "the voice bound here cannot be used: "+voice.why)
 	case profile != nil:
 		p.Voice = &review.Voice{
 			Name:   profile.Name,
@@ -181,7 +181,7 @@ func (s *Server) fillReviewPoint(
 		rules = terms.SourceWordRules(gate.concepts, proj.DefaultSourceLanguage)
 		found, err := termMatchesIn(ctx, gate.tb, proj, sb.Block.SourceText(), loc)
 		if err != nil {
-			p.Notes = append(p.Notes, "the terms bound here could not be read: "+err.Error())
+			p.Notes = append(p.Notes, unreadNote(ctx, "the terms bound here", err, "project", proj.ID))
 		}
 		out.Terms = append(out.Terms, found...)
 	}
@@ -308,7 +308,7 @@ func (s *Server) reviewHistory(
 	var h review.History
 	tm, err := s.wsStores.getMemory(ctx, ws)
 	if err != nil {
-		point.Notes = append(point.Notes, "the content memory could not be read: "+err.Error())
+		point.Notes = append(point.Notes, unreadNote(ctx, "the content memory", err, "project", proj.ID))
 		return h
 	}
 	source := proj.DefaultSourceLanguage
@@ -325,7 +325,7 @@ func (s *Server) reviewHistory(
 
 	h.Match, err = review.ApprovedFor(ctx, tm, sb.Block, source, loc, proj.ID, allow)
 	if err = cmp.Or(priorErr, err); err != nil {
-		point.Notes = append(point.Notes, "the content memory could not be read: "+err.Error())
+		point.Notes = append(point.Notes, unreadNote(ctx, "the content memory", err, "project", proj.ID))
 	}
 	return h
 }

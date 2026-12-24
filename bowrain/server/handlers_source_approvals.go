@@ -36,8 +36,8 @@ import (
 func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceChange, req DecideSourceProposalRequest) error {
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, p.ProjectID)
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+	if err != nil {
+		return notFoundOr(c, err, "project")
 	}
 	source := string(proj.DefaultSourceLanguage)
 	if !allowsLanguage(c, platauth.PermReview, source) {
@@ -71,7 +71,10 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 	}
 
 	sb, err := s.ContentStore.GetBlock(ctx, p.ProjectID, stream, p.BlockID)
-	if err != nil || sb == nil {
+	if err != nil && !noSuch(err) {
+		return serverErr(c, err)
+	}
+	if err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "the block the proposal names is gone"})
 	}
 	sb.Block.SourceLocale = proj.DefaultSourceLanguage

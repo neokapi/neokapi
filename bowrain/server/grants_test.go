@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -262,6 +263,21 @@ func TestProjectMembers_StayWithinWhatTheCallerHolds(t *testing.T) {
 			assert.ElementsMatch(t, tc.give.languages, m.Languages)
 			assert.Equal(t, tc.give.region.String(), m.Coordinates.String())
 		})
+	}
+}
+
+// A membership is of a project that exists. The id of none is not found, and
+// nothing is stored under it.
+func TestProjectMembers_OfAProjectThatExists(t *testing.T) {
+	g := newGrantWorkspace(t)
+	body := fmt.Sprintf(`{"user_id":"u-sam","role_id":%q}`, g.roles["translator"])
+	for _, project := range []string{"no-such-project", ""} {
+		rec := g.do(t, http.MethodPost, "/api/v1/"+g.slug+"/"+project+"/members", g.bearer["owner"], body)
+		assert.Equal(t, http.StatusNotFound, rec.Code, "%q: %s", project, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "project not found")
+		members, err := g.srv.AuthStore.ListProjectMembers(t.Context(), project)
+		require.NoError(t, err)
+		assert.Empty(t, members, "%q", project)
 	}
 }
 

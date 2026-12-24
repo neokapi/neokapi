@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
 	"time"
 
@@ -294,4 +296,81 @@ func TestValidateAPITokenSurvivesPanickingLastUsedWrite(t *testing.T) {
 	// Let the deferred recover run. Without it the process is already gone and
 	// this test never reports a result at all.
 	time.Sleep(100 * time.Millisecond)
+}
+
+// TestPersonalWorkspaceOfACoOwner covers a person whom the owner of another
+// personal workspace made an owner beside them. That workspace is theirs to
+// govern, and their own stays the one they made, whatever the names are.
+func TestPersonalWorkspaceOfACoOwner(t *testing.T) {
+	ctx := t.Context()
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "secret")
+	kari, err := svc.GetOrCreateUser(ctx, "kari@example.com", "Kari", "", "sub-kari", "en")
+	require.NoError(t, err)
+	ola, err := svc.GetOrCreateUser(ctx, "ola@example.com", "Ola", "", "sub-ola", "en")
+	require.NoError(t, err)
+	first, _, err := svc.CompleteOnboarding(ctx, kari.ID, "kari", "A first name")
+	require.NoError(t, err)
+	own, _, err := svc.CompleteOnboarding(ctx, ola.ID, "ola", "Ola")
+	require.NoError(t, err)
+	require.NoError(t, store.AddMember(ctx, first.ID, ola.ID, platauth.RoleOwner))
+
+	again, _, err := svc.CompleteOnboarding(ctx, ola.ID, "ola", "Ola")
+	require.NoError(t, err)
+	assert.Equal(t, own.Slug, again.Slug)
+}
+
+// TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn covers a person whose only
+// personal workspace is one that somebody else made. They are offered their own,
+// and a project they claim waits for it. When the person who made the workspace
+// has left it, it is the remaining owner's.
+func TestPersonalWorkspaceOfACoOwnerWithNoneOfTheirOwn(t *testing.T) {
+	ctx := t.Context()
+	store := newTestAuthStore(t)
+	svc := NewAuthService(store, "secret")
+	person := func(id string) string {
+		u, err := svc.GetOrCreateUser(ctx, id+"@example.com", id, "", "sub-"+id, "en")
+		require.NoError(t, err)
+		return u.ID
+	}
+	kari, ola, per := person("kari"), person("ola"), person("per")
+	karis, _, err := svc.CompleteOnboarding(ctx, kari, "kari", "Kari")
+	require.NoError(t, err)
+	require.NoError(t, store.AddMember(ctx, karis.ID, ola, platauth.RoleOwner))
+	require.NoError(t, store.AddMember(ctx, karis.ID, per, platauth.RoleOwner))
+	hash := sha256.Sum256([]byte("claim"))
+	require.NoError(t, store.CreateUnclaimedProject(ctx, "p", hex.EncodeToString(hash[:]), "P", "en", "nb", time.Now().Add(time.Hour)))
+
+	needs, err := svc.NeedsOnboarding(ctx, ola)
+	require.NoError(t, err)
+	assert.True(t, needs)
+	_, err = svc.ReadClaim(ctx, ola, "claim")
+	require.ErrorIs(t, err, ErrNoPersonalWorkspace)
+
+	olas, first, err := svc.CompleteOnboarding(ctx, ola, "ola", "Ola")
+	require.NoError(t, err)
+	assert.True(t, first)
+	assert.Equal(t, "ola", olas.Slug)
+	claim, err := svc.ReadClaim(ctx, ola, "claim")
+	require.NoError(t, err)
+	assert.Equal(t, olas.ID, claim.Workspace.ID)
+
+	require.NoError(t, store.RemoveMember(ctx, karis.ID, kari, platauth.WorkspaceRoles))
+	claim, err = svc.ReadClaim(ctx, ola, "claim")
+	require.NoError(t, err)
+	assert.Equal(t, olas.ID, claim.Workspace.ID, "their own stays the one they made")
+	_, err = svc.ReadClaim(ctx, per, "claim")
+	require.ErrorIs(t, err, ErrNoPersonalWorkspace, "Ola owned it before Per")
+
+	require.NoError(t, store.RemoveMember(ctx, karis.ID, ola, platauth.WorkspaceRoles))
+	needs, err = svc.NeedsOnboarding(ctx, per)
+	require.NoError(t, err)
+	assert.False(t, needs)
+	again, first, err := svc.CompleteOnboarding(ctx, per, "per", "Per")
+	require.NoError(t, err)
+	assert.False(t, first)
+	assert.Equal(t, karis.ID, again.ID)
+	claim, err = svc.ReadClaim(ctx, per, "claim")
+	require.NoError(t, err)
+	assert.Equal(t, karis.ID, claim.Workspace.ID)
 }

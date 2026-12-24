@@ -129,8 +129,8 @@ func (s *Server) HandleSetOverlayDrafting(c *echo.Context) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return streamUnavailable(c, err)
 	}
-	if err != nil || st == nil {
-		return apiErr(c, http.StatusNotFound, fmt.Sprintf("stream %q not found", stream))
+	if err != nil {
+		return notFoundOr(c, err, fmt.Sprintf("stream %q", stream))
 	}
 	if !st.IsOverlay() {
 		return apiErr(c, http.StatusConflict, fmt.Sprintf("stream %q is not an overlay: drafting is opt-in in an overlay only", stream))

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/http"
 
 	"github.com/labstack/echo/v5"
 
@@ -175,7 +174,7 @@ func (s *Server) requireInView(c *echo.Context, projectID, missing string) error
 // that does not exist is answered, and records the denial.
 func (s *Server) notInView(c *echo.Context, perm platauth.Permission, missing string) error {
 	s.emitAuthzDenied(c, perm, "not_in_view")
-	_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: missing})
+	_ = notFound(c, missing)
 	return errAccessDenied
 }
 

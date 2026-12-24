@@ -108,9 +108,9 @@ func (s *Server) HandleBulkReviewBlocks(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, pid)
+	proj, err := s.requestProject(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return err
 	}
 	stored, err := s.ContentStore.GetBlocks(ctx, store.BlockQuery{
 		ProjectID: pid, Stream: stream, IDs: req.BlockIDs, Limit: len(req.BlockIDs),
@@ -287,9 +287,9 @@ func (s *Server) HandleBulkApplyMemory(c *echo.Context) error {
 	ctx := c.Request().Context()
 	resp := BulkApplyMemoryResponse{Applied: []AppliedMemory{}, Skipped: []SkippedMemory{}}
 
-	proj, err := s.ContentStore.GetProject(ctx, pid)
+	proj, err := s.requestProject(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return err
 	}
 	viewed, err := s.listInView(c)
 	if err != nil {

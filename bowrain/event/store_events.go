@@ -173,6 +173,17 @@ func (s *EventEmittingStore) DeleteProject(ctx context.Context, id string) error
 	return nil
 }
 
+// DeleteUnclaimedProject publishes the deletion with no workspace: the project
+// was in none.
+func (s *EventEmittingStore) DeleteUnclaimedProject(ctx context.Context, id string) (bool, error) {
+	deleted, err := s.inner.DeleteUnclaimedProject(ctx, id)
+	if err != nil || !deleted {
+		return deleted, err
+	}
+	s.publish(ctx, platev.Event{Type: platev.EventProjectDeleted, Source: "store", ProjectID: id})
+	return true, nil
+}
+
 func (s *EventEmittingStore) ArchiveProject(ctx context.Context, id string) error {
 	return s.inner.ArchiveProject(ctx, id)
 }

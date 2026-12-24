@@ -16,6 +16,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -155,11 +157,17 @@ type policyWorkspace struct {
 
 func newPolicyWorkspace(t *testing.T) *policyWorkspace {
 	t.Helper()
+	return newPolicyWorkspaceOn(t, pgtest.NewTestDB(t))
+}
+
+// newPolicyWorkspaceOn is newPolicyWorkspace over a caller-supplied database.
+func newPolicyWorkspaceOn(t *testing.T, db *storage.PgDB) *policyWorkspace {
+	t.Helper()
 
 	cfg := DefaultConfig()
 	cfg.JWTSecret = "test-secret"
 	srv := shutdownOnCleanup(t, NewServer(cfg))
-	initTestStores(t, srv)
+	initTestStoresOnDB(t, srv, db)
 	require.NotNil(t, srv.AuthStore)
 
 	ctx := t.Context()

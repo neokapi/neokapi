@@ -116,8 +116,8 @@ func (s *Server) HandleGetReviewContainer(c *echo.Context) error {
 	pid := projectParam(c)
 	stream := streamParam(c)
 	sb, err := s.ContentStore.GetBlock(ctx, pid, stream, c.Param("bid"))
-	if err != nil || sb == nil || sb.Block == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "block not found"})
+	if err != nil {
+		return notFoundOr(c, err, "block")
 	}
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {

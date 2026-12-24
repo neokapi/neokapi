@@ -411,7 +411,7 @@ func (s *Server) HandleDeleteAsset(c *echo.Context) error {
 	stream := streamParam(c)
 
 	if err := s.ContentStore.DeleteAsset(c.Request().Context(), pid, stream, aid); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return notFoundOr(c, err, "asset")
 	}
 
 	return c.NoContent(http.StatusNoContent)

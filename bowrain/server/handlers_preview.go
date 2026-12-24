@@ -61,7 +61,7 @@ func (s *Server) HandleRenderDocumentPreview(c *echo.Context) error {
 
 	item, err := s.ContentStore.GetItem(ctx, pid, stream, fname)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("item %q not found in project", fname)})
+		return notFoundOr(c, err, fmt.Sprintf("item %q", fname))
 	}
 	if !(&streamPassages{proj: proj}).writes(edition) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: passage.NoEdition(fname, edition, nil).Message})
@@ -160,7 +160,7 @@ func (s *Server) HandleRenderBlockHTML(c *echo.Context) error {
 
 	sb, err := s.ContentStore.GetBlock(ctx, pid, stream, bid)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("block %q not found", bid)})
+		return notFoundOr(c, err, fmt.Sprintf("block %q", bid))
 	}
 
 	// Return target translation if available.

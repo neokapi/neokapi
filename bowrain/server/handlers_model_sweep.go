@@ -132,9 +132,9 @@ func (s *Server) HandleRefreshModelRecommendations(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	projectID := c.Param("id")
-	proj, err := s.ContentStore.GetProject(ctx, projectID)
+	proj, err := s.requestProject(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+		return err
 	}
 	if len(proj.TargetLanguages) == 0 {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "project has no target languages to measure"})

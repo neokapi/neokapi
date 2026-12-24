@@ -613,7 +613,7 @@ func (s *PostgresKnowledgeStore) SetChangeSetStatus(ctx context.Context, workspa
 		`SELECT status FROM kg_changesets WHERE workspace_id = $1 AND id = $2 FOR UPDATE`,
 		workspaceID, changesetID).Scan(&fromStr)
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("change-set %s not found", changesetID)
+		return fmt.Errorf("change-set %s not found: %w", changesetID, err)
 	}
 	if err != nil {
 		return fmt.Errorf("load change-set status: %w", err)

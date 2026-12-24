@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -74,6 +76,45 @@ func TestReviewContext_ReadsTheTermsOnceForEachRevision(t *testing.T) {
 	assert.Equal(t, 2, tb.reads)
 }
 
+// unreadVersions is a memory whose version chain cannot be read.
+type unreadVersions struct{ *memory.InMemoryStore }
+
+func (unreadVersions) Versions(context.Context, memory.VersionQuery, string) ([]memory.Version, error) {
+	return nil, errors.New("dial tcp db.internal:5432: connection refused")
+}
+
+// unreadLookup is one whose lookups fail.
+type unreadLookup struct{ *memory.InMemoryStore }
+
+func (unreadLookup) Lookup(context.Context, *model.Block, model.LocaleID, model.LocaleID, memory.LookupOptions) ([]memory.Match, error) {
+	return nil, errors.New("dial tcp db.internal:5432: connection refused")
+}
+
+// A content memory that cannot be read is a note on the point in a sentence of
+// our own, once, and the empty history does not read as "nothing was approved".
+func TestReviewContext_SaysThatTheMemoryCouldNotBeRead(t *testing.T) {
+	for name, tm := range map[string]memory.Store{
+		"the versions": unreadVersions{memory.NewInMemoryStore()},
+		"the lookup":   unreadLookup{memory.NewInMemoryStore()},
+		"neither":      memory.NewInMemoryStore(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, wsID := memoryHarness(t)
+			s.wsStores.memoryFactory = func(string) memory.Store { return tm }
+			block := pendingFrBlock("a", "Open the app", "Ouvrir l'application")
+			projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{block})
+			_, got := getReviewContext(t, s, wsID, projID, ids["Open the app"], "fr")
+			if name == "neither" {
+				assert.Empty(t, got.Point.Notes)
+				return
+			}
+			assert.Equal(t, []string{"the content memory could not be read; try again"}, got.Point.Notes)
+			assert.Nil(t, got.History.Prior)
+			assert.Nil(t, got.History.Match)
+		})
+	}
+}
+
 // Terms that cannot be read are a note on the point. The rest of the context
 // is answered, and the next item reads them again.
 func TestReviewContext_SaysThatTheTermsCouldNotBeRead(t *testing.T) {
@@ -84,7 +125,7 @@ func TestReviewContext_SaysThatTheTermsCouldNotBeRead(t *testing.T) {
 	projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{pendingFrBlock("a", "Open the app", "Ouvrir l'application")})
 
 	_, got := getReviewContext(t, s, wsID, projID, ids["Open the app"], "fr")
-	assert.Equal(t, []string{"the voice and the terms bound here could not be read: the terms or the voice could not be read: the terms are unreadable"}, got.Point.Notes)
+	assert.Equal(t, []string{"the voice and the terms bound here could not be read; try again"}, got.Point.Notes)
 	assert.NotNil(t, got.Terms)
 	assert.Empty(t, got.Terms)
 	require.NotNil(t, got.Neighbourhood.Unit)

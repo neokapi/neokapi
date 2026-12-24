@@ -330,16 +330,18 @@ func (s *Server) HandleDeleteCollection(c *echo.Context) error {
 	cid := c.Param("cid")
 	ctx := c.Request().Context()
 
-	// A collection the store cannot find is left to DeleteCollection to report,
-	// so a missing id still answers the way it always has.
-	if coll, err := s.ContentStore.GetCollection(ctx, pid, cid); err == nil {
-		if refused, rerr := guardRecipeOwned(c, coll); refused {
-			return rerr
-		}
+	coll, err := s.ContentStore.GetCollection(ctx, pid, cid)
+	if err != nil {
+		return notFoundOr(c, err, "collection")
 	}
-
+	if refused, rerr := guardRecipeOwned(c, coll); refused {
+		return rerr
+	}
 	if err := s.ContentStore.DeleteCollection(ctx, pid, cid); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		if noSuch(err) {
+			return notFoundOr(c, err, "collection")
+		}
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 
 	return c.NoContent(http.StatusNoContent)

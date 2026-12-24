@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
@@ -119,8 +120,8 @@ func (s *PostgresStore) CursorTime(ctx context.Context, projectID, stream string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT logged_at FROM change_log WHERE project_id=$1 AND stream=$2 AND seq <= $3 ORDER BY seq DESC LIMIT 1`,
 		projectID, stream, cursor).Scan(&t)
-	if err == sql.ErrNoRows {
-		return time.Time{}, fmt.Errorf("cursor %d has no corresponding change", cursor)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, refusal.Newf("cursor %d has no corresponding change", cursor)
 	}
 	return t, err
 }
@@ -130,8 +131,8 @@ func (s *PostgresStore) VersionTime(ctx context.Context, projectID, versionID st
 	var t time.Time
 	err := s.db.QueryRowContext(ctx,
 		`SELECT created_at FROM versions WHERE id=$1 AND project_id=$2`, versionID, projectID).Scan(&t)
-	if err == sql.ErrNoRows {
-		return time.Time{}, fmt.Errorf("version %s not found", versionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, refusal.Newf("version %s not found", versionID)
 	}
 	return t, err
 }

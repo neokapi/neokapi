@@ -4,14 +4,15 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"github.com/neokapi/neokapi/core/comment"
-	"github.com/neokapi/neokapi/core/constraint"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/comment"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -367,7 +368,8 @@ func (a *App) reviewHistory(ctx context.Context, point *review.Point, req Review
 	h.Match = match
 	if err = cmp.Or(priorErr, err); err != nil {
 		slog.WarnContext(ctx, "review context: the content memory could not be read", "error", err)
-		point.Notes = append(point.Notes, "the content memory could not be read")
+		// The resolver keeps the notes of the point, so this one goes on a copy.
+		point.Notes = append(slices.Clip(point.Notes), "the content memory could not be read")
 	}
 	return h
 }

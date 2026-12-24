@@ -315,7 +315,8 @@ func (d *streamDecisions) recordSelfReview(ctx context.Context, blockID, locale 
 		return &change.Error{Code: change.CodeUnreachable, Message: "this store keeps no self-reviews"}
 	}
 	if err := ts.RecordSelfReview(ctx, d.proj.ID, d.stream, blockID, locale, actor, review.text); err != nil {
-		return &change.Error{Code: change.CodeUnreachable, Message: "the self-review could not be recorded: " + err.Error()}
+		return unreachable(ctx, err, "the self-review could not be recorded; try again",
+			"project", d.proj.ID, "stream", d.stream, "block", blockID)
 	}
 	d.s.emitTranslationSelfReview(d.c, d.proj, blockID, locale, review.mode, false)
 	return &change.Error{Code: change.CodeSelfReviewed, Message: selfReviewNotice}

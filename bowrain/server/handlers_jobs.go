@@ -240,7 +240,7 @@ func (s *Server) HandleGetJob(c *echo.Context) error {
 	id := c.Param("id")
 	job, err := s.JobStore.GetJob(c.Request().Context(), id)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})
+		return notFoundOr(c, err, "job")
 	}
 	// Cross-tenant guard: GetJob resolves by GLOBAL id (unlike ListJobs, which
 	// filters WHERE workspace_slug). Without this a caller could read another
@@ -334,7 +334,7 @@ func (s *Server) HandleDeleteJob(c *echo.Context) error {
 	// in-flight job via /api/v1/<their-ws>/jobs/<victim-job-id>.
 	job, err := s.JobStore.GetJob(ctx, id)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})
+		return notFoundOr(c, err, "job")
 	}
 	if !jobInRequestWorkspace(c, job) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "job not found"})

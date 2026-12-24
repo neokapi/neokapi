@@ -392,7 +392,10 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 	var proj *platstore.Project
 	if s.ContentStore != nil {
 		p, err := s.ContentStore.GetProject(c.Request().Context(), req.ProjectID)
-		if err != nil || p == nil || p.WorkspaceID != wsID {
+		if err != nil {
+			return notFoundOr(c, err, "project")
+		}
+		if p.WorkspaceID != wsID {
 			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 		}
 		proj = p

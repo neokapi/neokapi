@@ -325,8 +325,9 @@ func (s *Server) HandleApplyChanges(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, change.ErrorResult(&change.Error{Code: change.CodeNotFound, Message: "project not found"}))
+	if err != nil {
+		cerr := projectRefusal(ctx, projectParam(c), err)
+		return c.JSON(cerr.Code.HTTPStatus(), change.ErrorResult(cerr))
 	}
 	// A stream that holds no item named by an operation answers it not_found.
 	stream := unescapeParam(c.Param("stream"))

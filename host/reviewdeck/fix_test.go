@@ -155,6 +155,32 @@ func TestFixCandidates_AIUnavailableIsANote(t *testing.T) {
 	assert.Equal(t, []string{"no AI rewrite: no AI provider is configured"}, res.Notes)
 }
 
+// A caller whose reader is on another machine words the notes itself.
+func TestFixCandidates_TheCallerWordsTheNotes(t *testing.T) {
+	b := fixBlock(model.TextR("Lagre arbeidsrommet "), namePh())
+	var causes []string
+	res, err := FixCandidates(context.Background(), FixCandidatesRequest{
+		Block: b, Source: "en", Target: "nb", Memory: unreadMemory{},
+		AI: func(context.Context, string) ([]tool.Tool, func(), error) {
+			return nil, nil, errors.New("key sk-1 refused")
+		},
+		Note: func(kind FixKind, err error) string {
+			causes = append(causes, err.Error())
+			return "no " + string(kind)
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"no memory", "no ai"}, res.Notes)
+	assert.Equal(t, []string{"disk gone", "key sk-1 refused"}, causes)
+}
+
+// unreadMemory is a content memory whose lookups fail.
+type unreadMemory struct{ memory.ContentMemory }
+
+func (unreadMemory) Lookup(context.Context, *model.Block, model.LocaleID, model.LocaleID, memory.LookupOptions) ([]memory.Match, error) {
+	return nil, errors.New("disk gone")
+}
+
 func TestFixCandidates_ReasonOrdersTheKinds(t *testing.T) {
 	assert.Equal(t, []FixKind{FixTerm, FixMemory, FixAI}, fixOrder(FixReasonWrongTerm))
 	assert.Equal(t, []FixKind{FixMemory, FixAI, FixTerm}, fixOrder(FixReasonMeaning))

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 )
 
 var (
@@ -40,7 +41,7 @@ var (
 
 	// ErrRoleNotCustom is returned when a role to delete is built in or is not
 	// in the workspace.
-	ErrRoleNotCustom = errors.New("role template not found or is builtin")
+	ErrRoleNotCustom error = refusal.New("role template not found or is builtin")
 
 	// ErrRoleGone is returned when a membership or a binding names a role the
 	// workspace does not have.
@@ -112,7 +113,6 @@ type AuthStore interface {
 	CreateUnclaimedProject(ctx context.Context, projectID, claimTokenHash, name, sourceLoc, targetLocs string, expiresAt time.Time) error
 	GetUnclaimedByToken(ctx context.Context, claimTokenHash string) (*platauth.UnclaimedProject, error)
 	DeleteUnclaimed(ctx context.Context, projectID string) error
-	PurgeExpiredUnclaimed(ctx context.Context) (int, error)
 
 	// Invitations
 	CreateInvite(ctx context.Context, inv *platauth.Invite) error

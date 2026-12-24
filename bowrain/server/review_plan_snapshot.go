@@ -554,12 +554,12 @@ func (r *planSnapshotRefresher) now() time.Time {
 // computeClaimed reads the project a claim names and counts its plan.
 func (r *planSnapshotRefresher) computeClaimed(ctx context.Context, c platstore.ReviewPlanSnapshotClaim) (planSnapshot, error) {
 	proj, err := r.s.ContentStore.GetProject(ctx, c.ProjectID)
-	if err != nil || proj == nil {
-		return planSnapshot{}, errNoProject
+	if err != nil {
+		return planSnapshot{}, noSuchProject(err)
 	}
 	ws, err := r.s.AuthStore.GetWorkspace(ctx, proj.WorkspaceID)
-	if err != nil || ws == nil {
-		return planSnapshot{}, errNoProject
+	if err != nil {
+		return planSnapshot{}, noSuchProject(err)
 	}
 	colls, err := r.s.ContentStore.ListCollections(ctx, proj.ID, c.Stream)
 	if err != nil {

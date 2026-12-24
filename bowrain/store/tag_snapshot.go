@@ -47,7 +47,9 @@ func (s *PostgresStore) createReleaseTag(ctx context.Context, tag *platstore.Str
 		`INSERT INTO stream_tags (id, project_id, stream, name, kind, cursor, metadata, created_by, created_at, snapshot)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE)`,
 		tag.ID, tag.ProjectID, tag.Stream, tag.Name, string(tag.Kind),
-		tag.Cursor, metaJSON, tag.CreatedBy, tag.CreatedAt); err != nil {
+		tag.Cursor, metaJSON, tag.CreatedBy, tag.CreatedAt); isUniqueViolation(err) {
+		return platstore.ErrTagExists
+	} else if err != nil {
 		return fmt.Errorf("insert stream tag: %w", err)
 	}
 

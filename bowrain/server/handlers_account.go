@@ -44,7 +44,7 @@ func (s *Server) HandleGetOnboarding(c *echo.Context) error {
 	ctx := c.Request().Context()
 	u, err := s.AuthStore.GetUser(ctx, userID)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, "user not found")
+		return notFoundOr(c, err, "user")
 	}
 	needs, err := s.Services.Auth.NeedsOnboarding(ctx, userID)
 	if err != nil {
@@ -90,7 +90,11 @@ func (s *Server) HandleCompleteOnboarding(c *echo.Context) error {
 	// (CompleteOnboarding is idempotent) so a freeze never locks out existing
 	// accounts.
 	if !s.PlatformConfig.SignupsOpen() {
-		if needs, err := s.Services.Auth.NeedsOnboarding(c.Request().Context(), userID); err != nil || needs {
+		needs, err := s.Services.Auth.NeedsOnboarding(c.Request().Context(), userID)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if needs {
 			return apiErr(c, http.StatusForbidden, "signups are currently closed")
 		}
 	}
@@ -105,7 +109,7 @@ func (s *Server) HandleCompleteOnboarding(c *echo.Context) error {
 	}
 	w, firstWorkspace, err := s.Services.Auth.CompleteOnboarding(c.Request().Context(), userID, req.Slug, strings.TrimSpace(req.DisplayName))
 	if err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 	// The personal workspace receives its one-time trial credit grant here —
 	// the onboarding path does not go through HandleCreateWorkspace. Idempotent
@@ -185,7 +189,7 @@ func (s *Server) HandleRequestEmailChange(c *echo.Context) error {
 	// Same address? Nothing to do.
 	current, err := s.AuthStore.GetUser(ctx, userID)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, "user not found")
+		return notFoundOr(c, err, "user")
 	}
 	if strings.EqualFold(strings.TrimSpace(current.Email), newEmail) {
 		return apiErr(c, http.StatusBadRequest, "new email matches the current email")
@@ -263,8 +267,11 @@ func (s *Server) HandleConfirmEmailChange(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	pending, err := s.AuthStore.GetEmailChangeRequestByToken(ctx, tokenHash)
-	if err != nil {
+	if noSuch(err) {
 		return apiErr(c, http.StatusBadRequest, "invalid or expired token")
+	}
+	if err != nil {
+		return serverErr(c, err)
 	}
 	if time.Now().After(pending.ExpiresAt) {
 		_ = s.AuthStore.DeleteEmailChangeRequestsForUser(ctx, pending.UserID)
@@ -273,7 +280,7 @@ func (s *Server) HandleConfirmEmailChange(c *echo.Context) error {
 
 	user, err := s.AuthStore.GetUser(ctx, pending.UserID)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, "user not found")
+		return notFoundOr(c, err, "user")
 	}
 
 	// Recheck conflicts at confirmation time — a competing change may have

@@ -87,9 +87,9 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "job system not configured"})
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	if !slices.Contains(proj.TargetLanguages, model.LocaleID(locale)) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: locale + " is not one of the project's target languages"})
