@@ -32,8 +32,13 @@ var recordedOverlays = []model.OverlayType{noteOverlay, model.OverlayEntity, mod
 //   - One the venue extracted is kept while the text is the same and the
 //     producer sent none of its kind. The venue reads a changed text again.
 //
-// A recorded mark wins over an arriving one with its id: a note is replaced by
-// nobody's push, and an arriving name or term candidate takes the next free id.
+// The venue's record is the only source of what a person did. A note, and a
+// name or a term candidate that says a person marked it, is dropped when it
+// arrives with a push: the server knows who sent the push, and not who wrote
+// that. So a push cannot sign a note with another person's name, bring back a
+// note somebody deleted, or pass its own marks off as reviewed. Another
+// arriving mark gives way to a person's on the same words, and takes a free id
+// when a kept mark has its own.
 //
 // rows are the item's stored rows as the write's own transaction reads them.
 func KeepRecordedMarks(rows []*venue.StoredBlock, arriving []*model.Block) {
@@ -56,7 +61,11 @@ func KeepRecordedMarks(rows []*venue.StoredBlock, arriving []*model.Block) {
 		if !found {
 			row, found = byKey[convergence.BlockKey(b)]
 		}
-		if !found || row.Block == b {
+		if found && row.Block == b {
+			continue
+		}
+		dropPersonsMarks(b)
+		if !found {
 			continue
 		}
 		for _, kind := range recordedOverlays {
@@ -88,10 +97,29 @@ func keepRecorded(stored, arriving *model.Block, kind model.OverlayType) {
 	if len(kept) == 0 {
 		return
 	}
-	makeRoom(arriving, kind, kept)
-	for _, span := range kept {
-		arriving.AddOverlaySpan(kind, span)
+	spans := kept
+	if o := arriving.OverlayOf(kind); o != nil {
+		spans = append(spans, besideKept(kind, kept, o.Spans, newRuns)...)
 	}
+	arriving.RemoveOverlay(kind)
+	arriving.Overlays = append(arriving.Overlays, model.Overlay{Type: kind, Spans: spans})
+}
+
+// dropPersonsMarks takes off b every mark that says a person made it, on every
+// edition.
+func dropPersonsMarks(b *model.Block) {
+	var overlays []model.Overlay
+	for _, o := range b.Overlays {
+		if slices.Contains(recordedOverlays, o.Type) {
+			spans := slices.DeleteFunc(slices.Clone(o.Spans), func(s model.Span) bool { return madeByPerson(o.Type, s) })
+			if len(spans) == 0 {
+				continue
+			}
+			o.Spans = spans
+		}
+		overlays = append(overlays, o)
+	}
+	b.Overlays = overlays
 }
 
 // madeByPerson reports whether a person made the mark. Every note the venue
@@ -167,37 +195,29 @@ func inWord(r rune) bool {
 	return r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r))
 }
 
-// makeRoom frees the ids kept uses in the arriving block's overlay. An arriving
-// note with a kept note's id is that note, and is dropped for the recorded one.
-// Another arriving mark takes the next free id.
-func makeRoom(arriving *model.Block, kind model.OverlayType, kept []model.Span) {
-	o := arriving.OverlayOf(kind)
-	if o == nil {
-		return
+// besideKept is the arriving marks that stand beside the kept ones: those on
+// other words, each with an id no other mark has.
+func besideKept(kind model.OverlayType, kept, arriving []model.Span, runs []model.Run) []model.Span {
+	type words struct{ start, end int }
+	on := func(s model.Span) words {
+		start, end := s.Range.TextSpan(runs)
+		return words{start, end}
 	}
-	used := map[string]bool{}
+	covered, taken := map[words]bool{}, map[string]bool{}
 	for _, s := range kept {
-		used[s.ID] = true
-	}
-	clashes := func(s model.Span) bool { return s.ID != "" && used[s.ID] }
-	if kind == noteOverlay {
-		o.Spans = slices.DeleteFunc(slices.Clone(o.Spans), clashes)
-		return
-	}
-	taken := map[string]bool{}
-	for _, s := range slices.Concat(kept, o.Spans) {
+		covered[on(s)] = true
 		taken[s.ID] = true
 	}
-	o.Spans = slices.Clone(o.Spans)
-	next := 0
-	for i := range o.Spans {
-		if !clashes(o.Spans[i]) {
+	var out []model.Span
+	for _, s := range arriving {
+		if covered[on(s)] {
 			continue
 		}
-		for taken[fmt.Sprintf("%s:%d", kind, next)] {
-			next++
+		for next := 0; taken[s.ID]; next++ {
+			s.ID = fmt.Sprintf("%s:%d", kind, next)
 		}
-		o.Spans[i].ID = fmt.Sprintf("%s:%d", kind, next)
-		taken[o.Spans[i].ID] = true
+		taken[s.ID] = true
+		out = append(out, s)
 	}
+	return out
 }

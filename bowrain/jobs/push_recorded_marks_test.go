@@ -101,3 +101,20 @@ func TestPushOfABlockWithoutItsFileKeepsItsMarks(t *testing.T) {
 	assert.Equal(t, "Logg inn med Acme.", f.held(t).TargetText("nb"), "the translation the editor saved")
 	assert.NotNil(t, f.held(t).OverlaySpan(noteOverlay, "note-1"), "saving a translation deleted a note")
 }
+
+// A push cannot sign a note with somebody's name, or say that a person marked a
+// name so that nobody is asked to review it.
+func TestPushSpeaksForNobody(t *testing.T) {
+	f := newUnchangedFixture(t)
+	b := paragraph("p1", "Sign in with Acme.", "")
+	b.AddOverlaySpan(noteOverlay, anasNote())
+	b.AddOverlaySpan(model.OverlayEntity, model.Span{
+		ID:    "entity:0",
+		Range: model.RangeAnchor(b.SourceRuns(), 13, 17),
+		Value: &model.EntityAnnotation{Text: "Acme", Source: model.ExtractionSourceManual},
+	})
+
+	f.push(t, b)
+	assert.Nil(t, f.held(t).OverlayOf(noteOverlay))
+	assert.Nil(t, f.held(t).OverlayOf(model.OverlayEntity))
+}

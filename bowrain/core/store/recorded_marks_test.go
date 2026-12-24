@@ -66,6 +66,12 @@ func TestKeepRecordedMarks(t *testing.T) {
 		{"a sent name takes a free id beside a marked one", stored(was, model.OverlayEntity, acme(manual)), was,
 			[]model.Overlay{{Type: model.OverlayEntity, Spans: []model.Span{markedName("entity:0", "now", runsOf(was), 18, 21, llm)}}},
 			model.OverlayEntity, map[string]string{"entity:0": "Acme", "entity:1": "now"}},
+		{"a sent copy of a marked name is that mark", stored(was, model.OverlayEntity, acme(manual)), was,
+			[]model.Overlay{{Type: model.OverlayEntity, Spans: []model.Span{acme(manual), markedName("entity:1", "Acme", runsOf(was), 13, 17, llm)}}},
+			model.OverlayEntity, map[string]string{"entity:0": "Acme"}},
+		{"a name nobody here marked is not a person's", stored(was, model.OverlayEntity), was,
+			[]model.Overlay{{Type: model.OverlayEntity, Spans: []model.Span{acme(manual), markedName("entity:1", "now", runsOf(was), 18, 21, llm)}}},
+			model.OverlayEntity, map[string]string{"entity:1": "now"}},
 		{"the producer's own segments are its own", stored(was, model.OverlaySegmentation, model.Span{ID: "s1", Range: model.RangeAnchor(runsOf(was), 0, 22)}),
 			was, nil, model.OverlaySegmentation, nil},
 	}
@@ -93,20 +99,30 @@ func TestKeepRecordedMarks(t *testing.T) {
 	}
 }
 
-// A push cannot rewrite a note by sending one under its id.
-func TestKeepRecordedMarks_ANoteIsNotRewrittenByAPush(t *testing.T) {
-	note := func(text string) model.Overlay {
-		return model.Overlay{Type: noteOverlay, Spans: []model.Span{{ID: "n1", Range: model.BlockAnchor(),
-			Props: map[string]string{"author": "Ana"}, Value: &model.Notes{Items: []*model.NoteAnnotation{{Text: text, From: "Ana"}}}}}}
+// A push carries no note: not a new wording of one the server holds, not one
+// signed with somebody's name, and not one on a block the server has not seen.
+func TestKeepRecordedMarks_APushWritesNoNote(t *testing.T) {
+	note := func(id, text string) model.Span {
+		return model.Span{ID: id, Range: model.BlockAnchor(), Props: map[string]string{"author_id": "u-ana", "author": "Ana"},
+			Value: &model.Notes{Items: []*model.NoteAnnotation{{Text: text, From: "Ana"}}}}
+	}
+	overlay := func(spans ...model.Span) []model.Overlay {
+		return []model.Overlay{{Type: noteOverlay, Spans: spans}}
 	}
 	held := model.NewBlock("row-1", "Sign in")
-	held.Overlays = []model.Overlay{note("Legal asked for this.")}
-	arriving := model.NewBlock("row-1", "Sign in")
-	arriving.Overlays = []model.Overlay{note("Change it.")}
+	held.Overlays = overlay(note("n1", "Legal asked for this."))
+	bare := model.NewBlock("row-2", "Sign out")
+	rows := []*venue.StoredBlock{{Block: held, SourceID: "p1"}, {Block: bare, SourceID: "p2"}}
 
-	KeepRecordedMarks([]*venue.StoredBlock{{Block: held, SourceID: "p1"}}, []*model.Block{arriving})
-	o := arriving.OverlayOf(noteOverlay)
+	again, forged, unseen := model.NewBlock("row-1", "Sign in"), model.NewBlock("row-2", "Sign out"), model.NewBlock("new", "Help")
+	again.Overlays = overlay(note("n1", "Change it."), note("n2", "Approved by Ana."))
+	forged.Overlays = overlay(note("n3", "Approved by Ana."))
+	unseen.Overlays = overlay(note("n4", "Approved by Ana."))
+	KeepRecordedMarks(rows, []*model.Block{again, forged, unseen})
+
+	o := again.OverlayOf(noteOverlay)
 	require.NotNil(t, o)
-	require.Len(t, o.Spans, 1)
-	assert.Equal(t, "Legal asked for this.", o.Spans[0].Value.(*model.Notes).Items[0].Text)
+	assert.Equal(t, []model.Span{note("n1", "Legal asked for this.")}, o.Spans)
+	assert.Nil(t, forged.OverlayOf(noteOverlay))
+	assert.Nil(t, unseen.OverlayOf(noteOverlay))
 }

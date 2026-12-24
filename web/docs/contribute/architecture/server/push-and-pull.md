@@ -233,8 +233,10 @@ pages again, writes the new text and keeps:
 - **A name or a term the server marked,** while the text is unchanged. The
   server reads a changed text again.
 
-A note or a mark is deleted only where it was made. When a push carries a note
-the server already holds, the server's own copy wins.
+A note or a mark is deleted only where it was made. The server's own record is
+the only source of what a person wrote or marked. A push that carries a note, or
+a mark that says a person made it, has that part dropped, because the server
+knows who sent the push and not who wrote the note.
 
 ### Retired items {#retired-items}
 
