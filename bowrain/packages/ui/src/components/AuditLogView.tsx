@@ -20,7 +20,6 @@ import {
   Shield,
   KeyRound,
   UserPlus,
-  Users,
   LogIn,
   AlertTriangle,
 } from "./icons";
@@ -47,7 +46,6 @@ const EVENT_CATEGORIES: Record<string, { label: string; icon: typeof Package }> 
   invite: { label: "Invites", icon: UserPlus },
   token: { label: "API Tokens", icon: KeyRound },
   auth: { label: "Authentication", icon: LogIn },
-  session: { label: "Agent Sessions", icon: Users },
   authz: { label: "Access Denials", icon: AlertTriangle },
   rollback: { label: "Rollbacks", icon: ArrowRight },
   review: { label: "Review", icon: Shield },
@@ -103,7 +101,6 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "auth.login": "Signed in",
   "auth.logout": "Signed out",
   "auth.failed": "Failed sign-in",
-  "session.grant.created": "Granted agent session",
   "authz.denied": "Access denied",
   "review.decided": "Decided a review",
   "review.bulk_approved": "Approved everything passing",

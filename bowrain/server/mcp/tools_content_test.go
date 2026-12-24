@@ -1,14 +1,12 @@
 package mcp
 
 import (
-	"context"
 	"testing"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
-	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -75,59 +73,4 @@ func TestHandleUpdateProject(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Updated", out.Name)
 	assert.Equal(t, []string{"ja-JP"}, out.TargetLanguages)
-}
-
-func TestHandleSandboxExecuteScript(t *testing.T) {
-	bs := &memVoiceStore{}
-	_ = bs.CreateProfile(t.Context(), &coreprofile.VoiceProfile{ID: "p1"})
-
-	sandbox := &mockSandbox{}
-	ms, err := NewMCPServerWithStore(bs, nil, Config{}, WithSandbox(sandbox))
-	require.NoError(t, err)
-
-	_, out, err := ms.handleExecuteScript(t.Context(), nil, executeScriptInput{
-		Language: "python",
-		Code:     "print('hello')",
-	})
-	require.NoError(t, err)
-	assert.Equal(t, "mock stdout: print('hello')", out.Stdout)
-	assert.Equal(t, 0, out.ExitCode)
-}
-
-func TestHandleSandboxExecuteScript_InvalidLanguage(t *testing.T) {
-	bs := &memVoiceStore{}
-	sandbox := &mockSandbox{}
-	ms, err := NewMCPServerWithStore(bs, nil, Config{}, WithSandbox(sandbox))
-	require.NoError(t, err)
-
-	_, _, err = ms.handleExecuteScript(t.Context(), nil, executeScriptInput{
-		Language: "ruby",
-		Code:     "puts 'hi'",
-	})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "unsupported language")
-}
-
-func TestHandleSandboxNotConfigured(t *testing.T) {
-	bs := &memVoiceStore{}
-	ms, err := NewMCPServer(bs, Config{})
-	require.NoError(t, err)
-
-	_, _, err = ms.handleExecuteScript(t.Context(), nil, executeScriptInput{
-		Language: "python",
-		Code:     "print('hi')",
-	})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "sandbox executor not configured")
-}
-
-// mockSandbox implements SandboxExecutor for testing.
-type mockSandbox struct{}
-
-func (m *mockSandbox) Execute(ctx context.Context, req SandboxRequest) (*SandboxResult, error) {
-	return &SandboxResult{
-		Stdout:   "mock stdout: " + req.Code,
-		Stderr:   "",
-		ExitCode: 0,
-	}, nil
 }

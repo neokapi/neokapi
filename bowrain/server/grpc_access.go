@@ -154,13 +154,9 @@ func (f *eventFilter) judge(ctx context.Context, workspaceID, projectID string) 
 }
 
 // relayedMetadata is what a signed-in subscriber reads of an event's data:
-// the fields the workspace event stream sends (event.Relayed). ok is false
-// for an event that stream does not send.
-func relayedMetadata(ev platev.Event) (map[string]string, bool) {
-	ce, ok := event.Relayed(ev)
-	if !ok {
-		return nil, false
-	}
+// the fields the workspace event stream sends (event.Relayed).
+func relayedMetadata(ev platev.Event) map[string]string {
+	ce := event.Relayed(ev)
 	out := map[string]string{}
 	for k, v := range map[string]string{
 		"stream": ce.Stream, "item_name": ce.ItemName, "block_id": ce.BlockID,
@@ -171,5 +167,5 @@ func relayedMetadata(ev platev.Event) (map[string]string, bool) {
 			out[k] = v
 		}
 	}
-	return out, true
+	return out
 }

@@ -18,7 +18,6 @@ func TestMeteringDiscarded(t *testing.T) {
 		wantAdd  float64
 	}{
 		{"ai tokens", MeterAITokens, 1200, "tokens", 1200},
-		{"agent tokens", MeterAgentTokens, 40, "tokens", 40},
 		{"runner seconds", MeterRunnerSeconds, 12.5, "seconds", 12.5},
 		{"unknown meter still counted", "invented", 3, "unknown", 3},
 		// A meter write can fail with nothing to attribute (a zero-token
@@ -47,7 +46,7 @@ func TestMeteringDiscarded(t *testing.T) {
 // TestMeteringDiscardedUnitsAreDeclared guards the pairing the call sites rely
 // on: every meter constant has a unit, so no call site can mislabel one.
 func TestMeteringDiscardedUnitsAreDeclared(t *testing.T) {
-	for _, meter := range []string{MeterAITokens, MeterAgentTokens, MeterRunnerSeconds} {
+	for _, meter := range []string{MeterAITokens, MeterRunnerSeconds} {
 		unit, ok := meterUnits[meter]
 		require.True(t, ok, "meter %q has no declared unit", meter)
 		assert.NotEmpty(t, unit)

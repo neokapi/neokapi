@@ -100,26 +100,6 @@ type APITokenIdentity struct {
 // apiTokenPrefix starts every API token.
 const apiTokenPrefix = "bwt_"
 
-// SandboxExecutor runs code in an isolated environment.
-type SandboxExecutor interface {
-	Execute(ctx context.Context, req SandboxRequest) (*SandboxResult, error)
-}
-
-// SandboxRequest describes code to execute in a sandbox.
-type SandboxRequest struct {
-	Language string            // "python", "bash", "node"
-	Code     string            // script source
-	Files    map[string][]byte // input files
-	Env      map[string]string // environment variables
-}
-
-// SandboxResult holds the output of a sandbox execution.
-type SandboxResult struct {
-	Stdout   string // captured stdout
-	Stderr   string // captured stderr
-	ExitCode int
-}
-
 // MCPServer wraps the MCP protocol server with voice resources and tools.
 type MCPServer struct {
 	voiceStore     coreprofile.Store
@@ -130,7 +110,6 @@ type MCPServer struct {
 	proposer       ChangeSetProposer
 	connResolver   ConnectorResolver
 	membership     MembershipChecker
-	sandbox        SandboxExecutor
 	toolReg        *registry.ToolRegistry
 	flowCatalog    FlowCatalog
 	flowRunner     FlowRunner
@@ -217,11 +196,6 @@ func WithTargetLanguagesEditor(f TargetLanguagesEditor) Option {
 	return func(s *MCPServer) { s.setTargets = f }
 }
 
-// WithSandbox adds sandbox code execution.
-func WithSandbox(e SandboxExecutor) Option {
-	return func(s *MCPServer) { s.sandbox = e }
-}
-
 // WithWorkspaceDefault supplies the workspace-level default voice profile
 // lookup, forming the base rung of the scoring tools' resolution ladder. When
 // unset, the workspace default is skipped and resolution stops at the project.
@@ -263,7 +237,7 @@ func NewMCPServer(voiceStore coreprofile.Store, cfg Config) (*MCPServer, error) 
 }
 
 // NewMCPServerWithStore creates a new MCP server with voice and
-// content/flow/content memory/terms/connector tools for @bravo agent access.
+// content/flow/content memory/terms/connector tools.
 func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.ContentStore, cfg Config, opts ...Option) (*MCPServer, error) {
 	s := mcp.NewServer(
 		&mcp.Implementation{
@@ -290,7 +264,6 @@ func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.Cont
 	ms.registerLoopTools() // correction-learning loop: candidates, promote, blast-radius
 	ms.registerPrompts()
 
-	// Register expanded tools for @bravo agent (Bowrain AD-016).
 	if contentStore != nil {
 		ms.registerContentTools()
 		ms.registerEditTools()
@@ -298,9 +271,6 @@ func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.Cont
 		ms.registerMemoryTools()
 		ms.registerTermsTools()
 		ms.registerConnectorTools()
-	}
-	if ms.sandbox != nil {
-		ms.registerSandboxTools()
 	}
 
 	// Every MCP method gets a span inside the HTTP request's transaction, so a

@@ -247,8 +247,8 @@ vpx playwright test e2e/connection-flow.spec.ts  # single spec
 #### Web App (`bowrain/apps/web`)
 
 One `*.spec.ts` per user flow (editor happy path, routing, layout scroll,
-context onboarding and scan, translation dashboard, claim flow, open-in-desktop,
-the bravo panel), plus `helpers/api-client.ts` (authentication, workspace and
+context onboarding and scan, translation dashboard, claim flow, open-in-desktop),
+plus `helpers/api-client.ts` (authentication, workspace and
 project creation, seeding), `helpers/cursor-helper.ts` and `seed/`.
 
 **Running:**

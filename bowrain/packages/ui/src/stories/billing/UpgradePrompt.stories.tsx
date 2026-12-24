@@ -20,9 +20,9 @@ export const GitConnectors: Story = {
   },
 };
 
-export const CodeExecution: Story = {
+export const CustomConnectors: Story = {
   args: {
-    feature: "@bravo code execution",
+    feature: "Custom connectors",
     minimumPlan: "team",
     currentPlan: "pro",
   },
@@ -48,7 +48,7 @@ export const AllPrompts: Story = {
   render: () => (
     <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 400 }}>
       <UpgradePrompt feature="Git connectors" minimumPlan="pro" currentPlan="free" />
-      <UpgradePrompt feature="@bravo code execution" minimumPlan="team" currentPlan="pro" />
+      <UpgradePrompt feature="Custom connectors" minimumPlan="team" currentPlan="pro" />
       <UpgradePrompt feature="SSO/SAML" minimumPlan="enterprise" currentPlan="team" />
     </div>
   ),

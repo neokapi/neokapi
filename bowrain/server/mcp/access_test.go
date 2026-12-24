@@ -22,7 +22,7 @@ import (
 func TestEveryCallDeclaresItsAccess(t *testing.T) {
 	ctx := t.Context()
 	voice := &memVoiceStore{}
-	ms, err := NewMCPServerWithStore(voice, newTestContentStore(t), Config{}, WithSandbox(&mockSandbox{}),
+	ms, err := NewMCPServerWithStore(voice, newTestContentStore(t), Config{},
 		WithChangeService(func(context.Context, string, string, string, string) (*change.Service, func(context.Context, *change.Result), error) {
 			return nil, nil, errors.New("not called")
 		}))
@@ -82,24 +82,11 @@ func TestConnectorTools_RefuseAProjectOfAnotherWorkspace(t *testing.T) {
 	assert.Empty(t, f.connectors.projects)
 }
 
-// Running code on the server's host is refused wherever membership is
-// enforced, and stands without it.
-func TestExecuteScript_RefusedWhereMembershipIsEnforced(t *testing.T) {
-	in := executeScriptInput{Language: "python", Code: "print('x')"}
-	s := &MCPServer{sandbox: &mockSandbox{}, membership: &fakeMembership{}}
-	_, _, err := s.handleExecuteScript(t.Context(), callAs("user-a"), in)
-	require.ErrorIs(t, err, ErrNotPermitted)
-
-	open := &MCPServer{sandbox: &mockSandbox{}}
-	_, _, err = open.handleExecuteScript(context.Background(), nil, in)
-	require.NoError(t, err)
-}
-
 // Each call that declares a permission is refused to a member who holds every
 // permission but that one, as its REST route refuses them.
 func TestAuthorize_RefusesAMemberWithoutTheDeclaredPermission(t *testing.T) {
 	for name, a := range toolAccess {
-		if a.need.Permission == 0 || a.on == onHost {
+		if a.need.Permission == 0 {
 			continue
 		}
 		t.Run(name, func(t *testing.T) {

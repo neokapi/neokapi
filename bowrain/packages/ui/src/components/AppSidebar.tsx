@@ -150,11 +150,6 @@ export interface AppSidebarProps<V extends string = string> {
   activeSubNav?: string;
   onSubNavChange?: (id: string) => void;
   /**
-   * Sub-nav item ids to hide from the secondary menu (e.g. gate a feature-flagged
-   * item like the @bravo settings entry). Filtered out of the rendered sub-nav.
-   */
-  hiddenSubNavIds?: string[];
-  /**
    * Counts of work waiting behind a sub-nav entry, keyed by item id. A non-zero
    * count renders as a pill on that entry — the nav is where someone looks to
    * find out there is anything to do at all. Zero and absent both render nothing.
@@ -290,7 +285,6 @@ export const subNavConfig = (): Record<string, SubNavItem[]> => ({
     { id: "tokens", label: t("API Tokens"), icon: <KeyRound /> },
     { id: "auditlog", label: t("Audit Log"), icon: <Clock /> },
     { id: "bin", label: t("Recycle Bin"), icon: <Trash2 /> },
-    { id: "bravo", label: t("@bravo Agent"), icon: <Sparkles /> },
     { id: "billing", label: t("Billing"), icon: <CreditCard /> },
     { id: "system", label: t("System Info"), icon: <Info /> },
   ],
@@ -382,7 +376,6 @@ function MobileNav<V extends string>({
   sidebarContext,
   activeSubNav,
   onSubNavChange,
-  hiddenSubNavIds,
   subNavCounts,
 }: {
   activeView: V;
@@ -391,7 +384,6 @@ function MobileNav<V extends string>({
   sidebarContext: SidebarContext;
   activeSubNav?: string;
   onSubNavChange?: (id: string) => void;
-  hiddenSubNavIds?: string[];
   subNavCounts?: Record<string, number>;
 }) {
   const { setOpenMobile } = useSidebar();
@@ -424,9 +416,7 @@ function MobileNav<V extends string>({
   // The workspace's own sub-nav, shown when no project is open — a project
   // fills this slot with its own sections instead. Keep undefined (not []) when
   // a view has no sub-nav, so the secondary menu stays hidden for those views.
-  const subItems = isProject
-    ? undefined
-    : subNavConfig()[activeView as string]?.filter((item) => !hiddenSubNavIds?.includes(item.id));
+  const subItems = isProject ? undefined : subNavConfig()[activeView as string];
 
   return (
     <>
@@ -548,7 +538,6 @@ export function AppSidebar<V extends string = string>({
   sidebarContext,
   activeSubNav,
   onSubNavChange,
-  hiddenSubNavIds,
   subNavCounts,
   // Consumed but not passed to Sidebar DOM
   user: _user,
@@ -587,7 +576,6 @@ export function AppSidebar<V extends string = string>({
             sidebarContext={effectiveContext}
             activeSubNav={activeSubNav}
             onSubNavChange={onSubNavChange}
-            hiddenSubNavIds={hiddenSubNavIds}
             subNavCounts={subNavCounts}
           />
         </SidebarContent>

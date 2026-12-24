@@ -396,13 +396,13 @@ func (s *QuotaStoreDB) GetUsageByModel(ctx context.Context, workspaceID string, 
 	return result, rows.Err()
 }
 
-// RunnerUsageRecord represents a single runner/container duration record.
+// RunnerUsageRecord is the run time of one automation step.
 type RunnerUsageRecord struct {
 	WorkspaceID string
-	ProjectID   string  // empty for agent containers
-	Operation   string  // "bravo_container", "auto_translate", "auto_extract"
+	ProjectID   string
+	Operation   string  // "auto_translate", "auto_extract", "automation"
 	DurationSec float64 // wall-clock seconds
-	ReferenceID string  // step ID, conversation ID, etc.
+	ReferenceID string  // the step
 }
 
 // RunnerMigrations is the runner-usage schema as a single consolidated
@@ -441,7 +441,7 @@ func (s *QuotaStoreDB) initRunnerSchema() error {
 	return storage.MigratePostgresNS(s.db, "runner_schema_migrations", RunnerMigrations)
 }
 
-// RecordRunnerUsage records a runner/container duration.
+// RecordRunnerUsage records an automation step's run time.
 func (s *QuotaStoreDB) RecordRunnerUsage(ctx context.Context, usage RunnerUsageRecord) error {
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO runner_usage

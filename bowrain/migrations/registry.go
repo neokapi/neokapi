@@ -25,7 +25,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/neokapi/neokapi/bowrain/agent"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	"github.com/neokapi/neokapi/bowrain/jobs"
@@ -58,6 +57,11 @@ type Subsystem struct {
 	// workspace_id column, so applying them once up front is both correct
 	// and what makes a reset complete rather than half-built.
 	PerWorkspace bool
+
+	// Retired marks the schema of a feature that was removed while its tables
+	// stay. No store constructor migrates it, so the server applies it with
+	// ApplyRetired.
+	Retired bool
 }
 
 // All returns every subsystem in application order.
@@ -84,7 +88,7 @@ func All() []Subsystem {
 
 		{Name: "voice", Table: "voice_schema_migrations", Migrations: voice.Migrations},
 		{Name: "knowledge", Table: "knowledge_schema_migrations", Migrations: knowledge.Migrations},
-		{Name: "agent", Table: "agent_schema_migrations", Migrations: agent.Migrations},
+		{Name: "agent", Table: "agent_schema_migrations", Migrations: agentMigrations, Retired: true},
 		{Name: "billing", Table: "billing_schema_migrations", Migrations: billing.Migrations},
 		{Name: "platform_config", Table: "platform_config_schema_migrations", Migrations: platformconfig.Migrations},
 
@@ -106,6 +110,22 @@ func RefuseNewer(ctx context.Context, db *storage.PgDB) error {
 	for _, s := range All() {
 		if err := storage.CheckPostgresLedgerNS(ctx, db, s.Table, s.Migrations); errors.Is(err, corestorage.ErrNewerDatabase) {
 			return fmt.Errorf("check the %s ledger: %w", s.Name, err)
+		}
+	}
+	return nil
+}
+
+// ApplyRetired brings the retired subsystems up to their latest version. The
+// server runs it at boot, where every other ledger is migrated by the store
+// that owns it, so a database the server creates and one the migrate-only
+// entrypoint creates hold the same tables.
+func ApplyRetired(db *storage.PgDB) error {
+	for _, s := range All() {
+		if !s.Retired {
+			continue
+		}
+		if err := storage.MigratePostgresNS(db, s.Table, s.Migrations); err != nil {
+			return fmt.Errorf("migrate %s: %w", s.Name, err)
 		}
 	}
 	return nil

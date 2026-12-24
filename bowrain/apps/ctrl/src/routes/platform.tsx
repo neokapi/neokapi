@@ -38,8 +38,6 @@ const PLANS = ["free", "pro", "team", "enterprise"] as const;
 // Known gated features (mirrors billing.Feature). An instance-wide flag layers
 // OVER the plan matrix but UNDER per-workspace overrides.
 const KNOWN_FEATURES: { key: string; label: string; hint: string }[] = [
-  { key: "bravo", label: "@bravo agent", hint: "The @bravo chat agent surface (dark by default)." },
-  { key: "bravo-code-exec", label: "@bravo code execution", hint: "Lets @bravo run code." },
   { key: "connectors-git", label: "Git connector", hint: "Source content from a git repository." },
   { key: "connectors-custom", label: "Custom connectors", hint: "Customer-defined connectors." },
   { key: "api-access", label: "API access", hint: "Programmatic API tokens." },

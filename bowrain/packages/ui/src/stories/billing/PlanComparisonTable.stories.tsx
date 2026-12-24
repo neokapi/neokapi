@@ -17,14 +17,6 @@ const features: ComparisonFeature[] = [
     values: { free: "200K one-time", pro: "2M", team: "8M", enterprise: "Custom" },
   },
   {
-    label: "@bravo Messages",
-    values: { free: "5/day", pro: "Unlimited", team: "Unlimited", enterprise: "Unlimited" },
-  },
-  {
-    label: "@bravo Code Execution",
-    values: { free: false, pro: false, team: true, enterprise: true },
-  },
-  {
     label: "Projects",
     values: { free: "1", pro: "10", team: "Unlimited", enterprise: "Unlimited" },
   },

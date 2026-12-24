@@ -19,10 +19,9 @@ import (
 // callerWorkspace resolves the request's principal on the workspace as the
 // access middleware resolves it: the workspace role with the workspace's
 // override of it, minus the deny rules that reach the caller, narrowed by an
-// API token's scopes and an agent session's grant. A session whose grant
-// cannot be found holds nothing. When it cannot answer it writes the response
-// (403 for a token whose scopes do not parse, 503 for a failed read) and
-// returns errAnswered.
+// API token's scopes. When it cannot answer it writes the response (403 for a
+// token whose scopes do not parse, 503 for a failed read) and returns
+// errAnswered.
 func (s *Server) callerWorkspace(c *echo.Context) (principal.Principal, error) {
 	userID, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
@@ -43,19 +42,6 @@ func (s *Server) callerWorkspace(c *echo.Context) (principal.Principal, error) {
 	case err != nil:
 		// No standing in the workspace: the principal holds nothing.
 		p.Workspace, p.Project = 0, 0
-	}
-	if sessionID, _ := c.Get("bravo_session_id").(string); sessionID != "" {
-		var grant *platauth.SessionGrant
-		var gerr error
-		if s.SessionStore != nil {
-			grant, gerr = GetSessionGrant(ctx, s.SessionStore, sessionID)
-		}
-		if gerr != nil || grant == nil {
-			p.Workspace, p.Project = 0, 0
-			p.Session = sessionID
-		} else {
-			p = narrowBySession(p, sessionID, grant, "")
-		}
 	}
 	return p, nil
 }

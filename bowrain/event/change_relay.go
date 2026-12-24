@@ -151,10 +151,7 @@ func (r *ChangeRelay) Close() {
 // dispatch is the EventBus handler. It runs on the bus's subscriber goroutine,
 // so it must never block: it only does cheap matching + a non-blocking send.
 func (r *ChangeRelay) dispatch(ev platev.Event) {
-	ce, ok := Relayed(ev)
-	if !ok {
-		return
-	}
+	ce := Relayed(ev)
 
 	// Resolve the event's workspace once (cheap, cached): every client is
 	// matched on it.
@@ -223,16 +220,9 @@ func (r *ChangeRelay) eventWorkspaceID(ev platev.Event) string {
 	return ws
 }
 
-// Relayed maps a platform event to the relay wire shape. It returns
-// ok=false for events that are not interesting to view freshness (internal
-// agent chatter).
-func Relayed(ev platev.Event) (ChangeEvent, bool) {
+// Relayed maps a platform event to the relay wire shape.
+func Relayed(ev platev.Event) ChangeEvent {
 	t := string(ev.Type)
-
-	// Agent conversation chatter is delivered over the @bravo SSE stream.
-	if strings.HasPrefix(t, "agent.") {
-		return ChangeEvent{}, false
-	}
 
 	ce := ChangeEvent{
 		Type:       t,
@@ -255,5 +245,5 @@ func Relayed(ev platev.Event) (ChangeEvent, bool) {
 		ce.UserName = ev.Data["user_name"]
 		ce.AvatarURL = ev.Data["avatar_url"]
 	}
-	return ce, true
+	return ce
 }

@@ -144,13 +144,6 @@ export interface Workspace {
    */
   preferred_model?: string;
   role: string; // current user's role in the workspace
-  /**
-   * Resolved feature entitlements for the current caller, keyed by feature id
-   * (e.g. `bravo`). Populated by the server on the workspace GET response,
-   * honoring the plan matrix + per-workspace overrides. Used to gate UI on the
-   * same source of truth the server enforces. Absent in single-tenant/local mode.
-   */
-  features?: Record<string, boolean>;
 }
 
 /** Membership — ties a user to a workspace */
@@ -2244,161 +2237,6 @@ export interface FlowDefinitionInfo {
 }
 
 // ---------------------------------------------------------------------------
-// @bravo Agent (Bowrain AD-016)
-// ---------------------------------------------------------------------------
-
-/** Bravo conversation */
-export interface BravoConversation {
-  id: string;
-  workspace_id: string;
-  user_id: string;
-  project_id: string;
-  title: string;
-  status: "active" | "completed" | "failed";
-  created_at: string;
-  updated_at: string;
-}
-
-/** Bravo message */
-export interface BravoMessage {
-  id: string;
-  conversation_id: string;
-  role: "user" | "assistant" | "system" | "tool";
-  content: string;
-  tool_calls?: BravoToolCall[];
-  input_tokens?: number;
-  output_tokens?: number;
-  created_at: string;
-}
-
-/** Bravo tool call */
-export interface BravoToolCall {
-  id: string;
-  message_id: string;
-  tool_name: string;
-  input: Record<string, unknown>;
-  output?: Record<string, unknown>;
-  status: "pending" | "running" | "completed" | "failed" | "needs_approval" | "denied";
-  duration: number;
-  error?: string;
-}
-
-/** Bravo agent config (per-workspace) */
-export interface BravoConfig {
-  workspace_id: string;
-  enabled: boolean;
-  allowed_tools?: string[];
-  denied_tools?: string[];
-  require_approval?: string[];
-  code_exec_enabled: boolean;
-  max_concurrent: number;
-}
-
-/** Bravo tool info */
-export interface BravoToolInfo {
-  name: string;
-  require_approval: boolean;
-}
-
-/** Bravo usage summary */
-export interface BravoUsageSummary {
-  workspace_id: string;
-  total_input_tokens: number;
-  total_output_tokens: number;
-  total_container_sec: number;
-  message_count: number;
-}
-
-/** SSE event types for bravo streaming */
-export type BravoSSEEventType =
-  | "message_start"
-  | "content_delta"
-  | "tool_call_start"
-  | "tool_call_end"
-  | "needs_approval"
-  | "message_end"
-  | "error"
-  | "step_up";
-
-/** SSE event data: message_start */
-export interface BravoSSEMessageStart {
-  id: string;
-  role: string;
-}
-
-/** SSE event data: content_delta */
-export interface BravoSSEContentDelta {
-  delta: string;
-}
-
-/** SSE event data: tool_call_start */
-export interface BravoSSEToolCallStart {
-  id: string;
-  tool: string;
-  input: Record<string, unknown>;
-}
-
-/** SSE event data: tool_call_end */
-export interface BravoSSEToolCallEnd {
-  id: string;
-  status: string;
-  output?: Record<string, unknown>;
-  duration_ms: number;
-}
-
-/** SSE event data: needs_approval */
-export interface BravoSSENeedsApproval {
-  id: string;
-  tool: string;
-  input: Record<string, unknown>;
-}
-
-/** SSE event data: message_end */
-export interface BravoSSEMessageEnd {
-  id: string;
-  usage?: {
-    input_tokens: number;
-    output_tokens: number;
-  };
-}
-
-/** SSE event data: error */
-export interface BravoSSEError {
-  error: string;
-}
-
-/** SSE event data: step_up (mode restriction) */
-export interface BravoSSEStepUp {
-  current_mode: string;
-  required_mode: string;
-  action: string;
-  permissions: string[];
-}
-
-/** Union of all SSE event data types */
-export type BravoSSEEventData =
-  | BravoSSEMessageStart
-  | BravoSSEContentDelta
-  | BravoSSEToolCallStart
-  | BravoSSEToolCallEnd
-  | BravoSSENeedsApproval
-  | BravoSSEMessageEnd
-  | BravoSSEError
-  | BravoSSEStepUp;
-
-/** Callback handler for SSE events from @bravo. */
-export interface BravoSSEHandler {
-  onMessageStart?: (data: BravoSSEMessageStart) => void;
-  onContentDelta?: (data: BravoSSEContentDelta) => void;
-  onToolCallStart?: (data: BravoSSEToolCallStart) => void;
-  onToolCallEnd?: (data: BravoSSEToolCallEnd) => void;
-  onNeedsApproval?: (data: BravoSSENeedsApproval) => void;
-  onMessageEnd?: (data: BravoSSEMessageEnd) => void;
-  onError?: (data: BravoSSEError) => void;
-  onStepUp?: (data: BravoSSEStepUp) => void;
-}
-
-// ---------------------------------------------------------------------------
 // Billing types (Bowrain AD-018)
 // ---------------------------------------------------------------------------
 
@@ -2540,8 +2378,8 @@ export interface CreditLedgerPage {
 export interface BillingUsageBreakdown {
   aiTranslation: number;
   aiQualityCheck: number;
-  bravoMessages: number;
-  bravoContainer: number;
+  aiFlowRuns: number;
+  automationRuns: number;
   total: number;
 }
 

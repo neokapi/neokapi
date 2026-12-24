@@ -432,10 +432,10 @@ func (g *GRPCServer) Subscribe(req *pb.SubscribeRequest, stream pb.NeokapiServic
 	handler := func(e platev.Event) {
 		metadata := e.Data
 		if filter != nil {
-			var ok bool
-			if metadata, ok = relayedMetadata(e); !ok || !filter.allows(stream.Context(), e) {
+			if !filter.allows(stream.Context(), e) {
 				return
 			}
+			metadata = relayedMetadata(e)
 		}
 		resp := &pb.EventResponse{
 			Id:        e.ID,

@@ -534,14 +534,14 @@ const WritePermission = platauth.PermEditSource | platauth.PermTranslate | plata
 
 // Principal is the principal p as admission judges it in projectID: the
 // actor PersonDecides judges, and what it holds where an effect lands. A
-// person, a tool or an agent with no member behind it is unattributed. The
+// person or a tool with no member behind it is unattributed. The
 // system principal holds nothing here: AdmitAnswer gives it authority only
 // over a batch it checked against the closed set of system writes
 // (checkSystemBatch).
 func Principal(p principal.Principal, projectID string) contextop.AdmitPrincipal {
 	actor := p.Actor()
 	switch p.Kind {
-	case principal.Person, principal.Tool, principal.Agent:
+	case principal.Person, principal.Tool:
 		if p.UserID == "" {
 			actor = optypes.Actor{}
 		}

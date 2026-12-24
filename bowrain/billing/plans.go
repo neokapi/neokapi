@@ -24,14 +24,6 @@ var ValidPlans = map[Plan]bool{
 type Feature string
 
 const (
-	// FeatureBravo gates the entire @bravo agent surface (chat panel, settings,
-	// routes). It is dark by default — false on every plan — because @bravo's
-	// self-hostable runtime is not launch-safe (see epic 015 / AD-016). The only
-	// way to enable it is a per-workspace FeatureOverride via the control plane,
-	// which lets the founder dogfood it without shipping it to customers. Flip a
-	// plan's entry to true once the runtime + billing guardrails are hardened.
-	FeatureBravo            Feature = "bravo"
-	FeatureBravoCodeExec    Feature = "bravo-code-exec"
 	FeatureConnectorsGit    Feature = "connectors-git"
 	FeatureConnectorsCustom Feature = "connectors-custom"
 	FeatureAPIAccess        Feature = "api-access"
@@ -42,8 +34,6 @@ const (
 // This is the source of truth for feature gating.
 var PlanFeatures = map[Plan]map[Feature]bool{
 	PlanFree: {
-		FeatureBravo:         false,
-		FeatureBravoCodeExec: false,
 		FeatureConnectorsGit: false,
 		// API tokens are the front door to the kapi loop — push from CI,
 		// machine-authored proposals, review in the app. Every plan has them;
@@ -53,24 +43,18 @@ var PlanFeatures = map[Plan]map[Feature]bool{
 		FeatureSSOSAML:          false,
 	},
 	PlanPro: {
-		FeatureBravo:            false,
-		FeatureBravoCodeExec:    false,
 		FeatureConnectorsGit:    true,
 		FeatureConnectorsCustom: false,
 		FeatureAPIAccess:        true,
 		FeatureSSOSAML:          false,
 	},
 	PlanTeam: {
-		FeatureBravo:            false,
-		FeatureBravoCodeExec:    true,
 		FeatureConnectorsGit:    true,
 		FeatureConnectorsCustom: true,
 		FeatureAPIAccess:        true,
 		FeatureSSOSAML:          false,
 	},
 	PlanEnterprise: {
-		FeatureBravo:            false,
-		FeatureBravoCodeExec:    true,
 		FeatureConnectorsGit:    true,
 		FeatureConnectorsCustom: true,
 		FeatureAPIAccess:        true,

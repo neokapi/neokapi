@@ -192,12 +192,12 @@ describe("CreditLedger", () => {
     render(
       <CreditLedger
         entries={[makeEntry({ id: "e1", operation: "ai_translation" })]}
-        operations={["ai_translation", "bravo_message", "plan_reset"]}
+        operations={["ai_translation", "automation_run", "plan_reset"]}
         onOperationChange={() => {}}
       />,
     );
     // Chips come from the server's whole-window totals; the page holds one row.
-    expect(screen.getByRole("button", { name: "@bravo Message" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Automation Run" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Weekly Reset" })).toBeInTheDocument();
     expect(screen.getAllByText("AI Translation")).toHaveLength(2);
   });

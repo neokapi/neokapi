@@ -97,7 +97,7 @@ func (s *Server) HandleRejectSuggestedRule(c *echo.Context) error {
 	if err := s.requestVoice(c).RecordRuleDecision(c.Request().Context(), decision); err != nil {
 		return serverErr(c, err)
 	}
-	s.publishVoiceRuleEvent(c, EventVoiceRuleRejected, platev.ContextActorPerson, platev.ContextOpDrop, wsID, userID, profileID, req.Term, req.Replacement)
+	s.publishVoiceRuleEvent(c, EventVoiceRuleRejected, platev.ContextOpDrop, wsID, userID, profileID, req.Term, req.Replacement)
 	return c.JSON(http.StatusOK, decision)
 }
 
@@ -181,11 +181,11 @@ func (s *Server) HandleEvaluateRulePromotion(c *echo.Context) error {
 // configured. Shared by the reject/promote/auto-promote paths. The event
 // carries the context change it makes (platev.ContextChange), so the activity
 // recorder files it as one.
-func (s *Server) publishVoiceRuleEvent(c *echo.Context, t platev.EventType, actor platev.ContextActorKind, op platev.ContextOperation, wsID, userID, profileID, term, replacement string) {
+func (s *Server) publishVoiceRuleEvent(c *echo.Context, t platev.EventType, op platev.ContextOperation, wsID, userID, profileID, term, replacement string) {
 	if s.EventBus == nil {
 		return
 	}
-	change := voiceRuleChange(c, actor, op, term)
+	change := voiceRuleChange(c, op, term)
 	change.Extra = map[string]string{
 		"profile_id":  profileID,
 		"term":        term,

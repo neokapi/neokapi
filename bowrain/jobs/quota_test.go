@@ -10,13 +10,13 @@ func TestRunnerUsageRecord_Fields(t *testing.T) {
 	rec := RunnerUsageRecord{
 		WorkspaceID: "ws-123",
 		ProjectID:   "proj-456",
-		Operation:   "bravo_container",
+		Operation:   "automation",
 		DurationSec: 42.5,
 		ReferenceID: "conv-789",
 	}
 	assert.Equal(t, "ws-123", rec.WorkspaceID)
 	assert.Equal(t, "proj-456", rec.ProjectID)
-	assert.Equal(t, "bravo_container", rec.Operation)
+	assert.Equal(t, "automation", rec.Operation)
 	assert.InDelta(t, 42.5, rec.DurationSec, 0.001)
 	assert.Equal(t, "conv-789", rec.ReferenceID)
 }

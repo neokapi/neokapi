@@ -214,8 +214,7 @@ func (s *Server) managesAllTokens(c *echo.Context) (bool, error) {
 // credential minting it. A member signed in may mint any scope: a token acts
 // with no more than its issuer's membership allows when it is used. A token
 // may mint only scopes it carries itself, and "*" only when it carries "*".
-// An agent session may mint only scopes whose permissions its grant leaves
-// it, and never "*". It returns errAnswered once it has written a response.
+// It returns errAnswered once it has written a response.
 func (s *Server) requireMintableScopes(c *echo.Context, scopesJSON string) error {
 	var requested []string
 	if err := json.Unmarshal([]byte(scopesJSON), &requested); err != nil {
@@ -242,18 +241,6 @@ func (s *Server) requireMintableScopes(c *echo.Context, scopesJSON string) error
 				if !slices.Contains(ownList, r) {
 					return refuse()
 				}
-			}
-		}
-	}
-	if sessionID, _ := c.Get("bravo_session_id").(string); sessionID != "" {
-		p, err := s.callerWorkspace(c)
-		if err != nil {
-			return err
-		}
-		for _, r := range requested {
-			scope, err := platauth.ParseScope(r)
-			if err != nil || scope.Action == platauth.ScopeAll || !p.Workspace.Has(scope.Permissions) {
-				return refuse()
 			}
 		}
 	}

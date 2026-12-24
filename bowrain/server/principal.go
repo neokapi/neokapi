@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/labstack/echo/v5"
 
@@ -14,8 +13,7 @@ import (
 )
 
 // principalKey is the echo context key the request's principal is held
-// under. ProjectAccessMiddleware sets it and SessionGrantMiddleware narrows
-// it; nothing else writes it.
+// under. ProjectAccessMiddleware sets it; nothing else writes it.
 const principalKey = "principal"
 
 // codeTokenScopesUnreadable is the error code of a request whose API token's
@@ -40,25 +38,11 @@ func principalOf(c *echo.Context) (principal.Principal, bool) {
 	return p, ok
 }
 
-// narrowBySession narrows a principal by an agent session's grant, for a
-// request on projectID (empty for a workspace resource). A project outside the
-// grant's set holds nothing, so requirePermission denies.
-func narrowBySession(p principal.Principal, sessionID string, grant *platauth.SessionGrant, projectID string) principal.Principal {
-	p.Session = sessionID
-	if p.Kind == principal.Person {
-		p.Kind = principal.Agent
-	}
-	if len(grant.ProjectIDs) > 0 && projectID != "" && !slices.Contains(grant.ProjectIDs, projectID) {
-		return p.Narrow(0, nil, nil)
-	}
-	return p.Narrow(grant.Permissions, grant.Languages, nil)
-}
-
 // principalAt is the request's principal resolved on another project of the
 // request's workspace than the path names: the project a write's effect lands
 // in when the body names it, such as a concept limited to one project created
-// through a workspace route. Every narrowing the request's own principal
-// carries applies again: the token's scopes and the session's grant. An empty
+// through a workspace route. The token's scopes narrow it as they narrow the
+// request's own principal. An empty
 // projectID is the request's own principal. A project outside the workspace
 // is principal.ErrNoMember, as is a request with no principal. Other errors
 // are reads that failed (principal.Unresolved).
@@ -93,13 +77,6 @@ func (s *Server) principalAt(c *echo.Context, projectID string) (principal.Princ
 	}))
 	if err != nil {
 		return principal.Principal{}, err
-	}
-	if own.Session != "" && s.SessionStore != nil {
-		grant, err := GetSessionGrant(ctx, s.SessionStore, own.Session)
-		if err != nil || grant == nil {
-			return principal.Principal{}, principal.ErrNoMember
-		}
-		p = narrowBySession(p, own.Session, grant, projectID)
 	}
 	return p, nil
 }

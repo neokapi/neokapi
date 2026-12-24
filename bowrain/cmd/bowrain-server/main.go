@@ -314,18 +314,6 @@ func run() error {
 		}
 	}
 
-	// Agent (@bravo) configuration.
-	if v := os.Getenv("BOWRAIN_AGENT_RUNTIME"); v != "" {
-		cfg.AgentRuntime = v
-	}
-	if v := os.Getenv("BOWRAIN_AGENT_IMAGE"); v != "" {
-		cfg.AgentImage = v
-	}
-	if v := os.Getenv("BOWRAIN_AGENT_MAX_CONCURRENT"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.AgentMaxConcurrent = n
-		}
-	}
 	if v := os.Getenv("BOWRAIN_CONNECTOR_DELIVERY_MAX"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			cfg.ConnectorDeliveryMax = n
@@ -336,25 +324,6 @@ func run() error {
 			cfg.ConnectorDeliveryWorkspaceMax = n
 		}
 	}
-	if v := os.Getenv("BOWRAIN_AGENT_DOCKER_HOST"); v != "" {
-		cfg.AgentDockerHost = v
-	}
-	if v := os.Getenv("BOWRAIN_AGENT_DOCKER_NETWORK"); v != "" {
-		cfg.AgentDockerNetwork = v
-	}
-	if v := os.Getenv("BOWRAIN_AGENT_MODEL_PROVIDER"); v != "" {
-		cfg.AgentModelProvider = v
-	}
-	if v := os.Getenv("BOWRAIN_AGENT_MODEL_NAME"); v != "" {
-		cfg.AgentModelName = v
-	}
-	if v := os.Getenv("BOWRAIN_AGENT_MODEL_API_BASE"); v != "" {
-		cfg.AgentModelAPIBase = v
-	}
-	if v := os.Getenv("BOWRAIN_AGENT_MODEL_API_KEY"); v != "" {
-		cfg.AgentModelAPIKey = v
-	}
-
 	// Billing (Bowrain AD-018).
 	// Stripe settings are accepted only when they look like Stripe identifiers.
 	// Terraform seeds these SSM parameters as "CHANGEME" (epic 002), and a

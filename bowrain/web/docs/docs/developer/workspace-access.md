@@ -17,7 +17,6 @@ Paths on this page start in `bowrain/`.
 2. `principal/principal.go` combines membership, applicable denials,
    plan restrictions and token scopes. An unreadable scope produces an
    error. `server/principal.go` carries this result on the request.
-   A session grant can narrow it further.
 3. `auth/review_authority.go` resolves authority for a worker receiving
    a pushed approval outside a request. Check the project and language
    of the change along with the membership. The block's editing access

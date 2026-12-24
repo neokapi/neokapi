@@ -125,24 +125,6 @@ func TestChangeRelay_WorkspaceFromEventData(t *testing.T) {
 	assert.Equal(t, "voice.profile.updated", ce.Type)
 }
 
-func TestChangeRelay_SkipsAgent(t *testing.T) {
-	bus := NewChannelEventBus()
-	defer bus.Close()
-	relay := NewChangeRelay(bus, fakeResolver{"proj-1": "ws-1"})
-	defer relay.Close()
-
-	_, ch := relay.Subscribe("ws-1", "proj-1")
-
-	// Agent chatter is dropped (delivered over the @bravo SSE stream instead).
-	bus.Publish(platev.Event{Type: platev.EventAgentMessageSent, ProjectID: "proj-1", Data: map[string]string{}})
-	// A real content event should still come through.
-	bus.Publish(platev.Event{Type: platev.EventBlockUpdated, ProjectID: "proj-1", Data: map[string]string{"block_id": "x"}})
-
-	ce, ok := recvOne(t, ch)
-	require.True(t, ok)
-	assert.Equal(t, "block.updated", ce.Type, "agent events must be filtered out")
-}
-
 func TestChangeRelay_CarriesPresence(t *testing.T) {
 	bus := NewChannelEventBus()
 	defer bus.Close()

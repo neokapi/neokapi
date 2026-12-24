@@ -865,15 +865,14 @@ therefore demoted by the token's scopes, in the same way as the request was
 evaluated.
 
 The principal (`principal.Principal`) is the single source for who acts and
-which permissions apply. It contains a kind (person, tool, agent, claim or
-system), the member, the tool and API token, and the agent session. It also
-contains the effective permissions on the project in the request and in the
-workspace. Each permission is computed as follows:
+which permissions apply. It contains a kind (person, tool, claim or system),
+the member, and the tool and API token. It also contains the effective
+permissions on the project in the request and in the workspace. Each permission is computed as follows:
 
 - start from the member's role where the effect lands, from a project
   membership, or from the workspace role with the workspace's override;
 - remove the deny rules and any custody the plan suspends;
-- intersect with the token's scopes and the session's grant.
+- intersect with the token's scopes.
 
 A tool never has review permission. A token whose scopes do not parse is
 rejected and is never resolved to its role. A write that lands in a project

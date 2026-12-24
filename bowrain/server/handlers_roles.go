@@ -15,9 +15,9 @@ import (
 // grant a permission the caller does not hold on the workspace. What the
 // caller holds is resolved as the access middleware resolves it: the workspace
 // role with the workspace's override of it, minus the deny rules that reach
-// the caller, narrowed by an API token's scopes and an agent session's grant.
-// Permissions that cannot be read are a 503, and nothing is granted. It
-// returns errAnswered once it has written a response.
+// the caller, narrowed by an API token's scopes. Permissions that cannot be
+// read are a 503, and nothing is granted. It returns errAnswered once it has
+// written a response.
 func (s *Server) requireGrantWithinCaller(c *echo.Context, perms platauth.Permission) error {
 	userID, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
@@ -39,18 +39,6 @@ func (s *Server) requireGrantWithinCaller(c *echo.Context, perms platauth.Permis
 	held := p.Workspace
 	if err != nil {
 		held = 0 // no standing in the workspace
-	}
-	if sessionID, _ := c.Get("bravo_session_id").(string); sessionID != "" {
-		var grant *platauth.SessionGrant
-		var gerr error
-		if s.SessionStore != nil {
-			grant, gerr = GetSessionGrant(ctx, s.SessionStore, sessionID)
-		}
-		if gerr != nil || grant == nil {
-			held = 0 // a session whose grant cannot be found holds nothing
-		} else {
-			held = narrowBySession(p, sessionID, grant, "").Workspace
-		}
 	}
 	if !held.Has(perms) {
 		s.emitAuthzDenied(c, perms&^held, "grant_beyond_own")

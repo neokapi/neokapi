@@ -33,7 +33,7 @@ func TestMeterEventIdentifier_Distinct(t *testing.T) {
 		{"different chunk offset", "ws-1", "ai_token_usage", "ai_translation", "job-42:50"},
 		{"different job", "ws-1", "ai_token_usage", "ai_translation", "job-99:0"},
 		{"different workspace", "ws-2", "ai_token_usage", "ai_translation", "job-42:0"},
-		{"different operation", "ws-1", "ai_token_usage", "bravo_container", "job-42:0"},
+		{"different operation", "ws-1", "ai_token_usage", "automation_run", "job-42:0"},
 		{"different event name", "ws-1", "container_time_usage", "ai_translation", "job-42:0"},
 	}
 	for _, tt := range tests {
@@ -45,9 +45,9 @@ func TestMeterEventIdentifier_Distinct(t *testing.T) {
 }
 
 // TestMeterEventIdentifier_CallerRefIDs pins the contract for the three callers
-// whose reference id must be per-deduction unique rather than constant
-// (BLOCKER-3): the bravo message path, the editor AI-translate path, and the
-// container-time path. A unique id keeps successive deductions from collapsing
+// whose reference id must be per-deduction unique rather than constant:
+// the flow-run path, the editor AI-translate path, and the
+// automation-run path. A unique id keeps successive deductions from collapsing
 // into one Stripe meter event, while a retried report of the SAME deduction
 // reuses its key.
 func TestMeterEventIdentifier_CallerRefIDs(t *testing.T) {
@@ -55,12 +55,12 @@ func TestMeterEventIdentifier_CallerRefIDs(t *testing.T) {
 
 	const ws = "ws-1"
 
-	// Bravo message: two messages in the same conversation → distinct message ids
-	// → distinct meter keys, not one key per conversation.
-	msgA := meterEventIdentifier(ws, "ai_token_usage", "bravo_message", "msg-aaa")
-	msgB := meterEventIdentifier(ws, "ai_token_usage", "bravo_message", "msg-bbb")
-	assert.NotEqual(t, msgA, msgB, "two bravo messages must not collapse into one meter event")
-	assert.Equal(t, msgA, meterEventIdentifier(ws, "ai_token_usage", "bravo_message", "msg-aaa"),
+	// Flow run: two messages of one run → distinct message ids → distinct meter
+	// keys, not one key per run.
+	msgA := meterEventIdentifier(ws, "ai_token_usage", "ai_flow_run", "msg-aaa")
+	msgB := meterEventIdentifier(ws, "ai_token_usage", "ai_flow_run", "msg-bbb")
+	assert.NotEqual(t, msgA, msgB, "two messages must not collapse into one meter event")
+	assert.Equal(t, msgA, meterEventIdentifier(ws, "ai_token_usage", "ai_flow_run", "msg-aaa"),
 		"a retried report of the same message reuses its key")
 
 	// Editor AI-translate: same project, different item/locale → distinct keys,
@@ -71,9 +71,8 @@ func TestMeterEventIdentifier_CallerRefIDs(t *testing.T) {
 	assert.NotEqual(t, edA, edB, "different items in one project must not collapse")
 	assert.NotEqual(t, edA, edC, "re-translating the same item (new nonce) must not collapse")
 
-	// Container time: two container sessions → distinct keys, not one key per
-	// conversation.
-	ctA := meterEventIdentifier(ws, "container_time_usage", "bravo_container", "container-aaa")
-	ctB := meterEventIdentifier(ws, "container_time_usage", "bravo_container", "container-bbb")
-	assert.NotEqual(t, ctA, ctB, "two container sessions must not collapse into one meter event")
+	// Automation run time: two steps → distinct keys, not one key per run.
+	stepA := meterEventIdentifier(ws, "container_time_usage", "automation_run", "step-aaa")
+	stepB := meterEventIdentifier(ws, "container_time_usage", "automation_run", "step-bbb")
+	assert.NotEqual(t, stepA, stepB, "two steps must not collapse into one meter event")
 }
