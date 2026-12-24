@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The freshness reader exists because of a real failure: /pseudobench rendered
-// results measured on 2026-05-20 from a file committed on 2026-07-03, and
-// nothing on the page said so. Three other datasets carried no date at all.
+// The freshness reader exists because of a real failure: a results page showed
+// numbers measured on 2026-05-20 from a file committed on 2026-07-03, and
+// nothing on it said so. Three other datasets carried no date at all.
 //
 // A stale dataset reads exactly like a fresh one, so these tests hold the
 // reader to the two things that make it useful: it must find a date wherever a
@@ -47,15 +47,11 @@ func TestReadFreshnessFindsEverySpelling(t *testing.T) {
 func TestTheIndexDoesNotBakeInToday(t *testing.T) {
 	first, err := Build()
 	require.NoError(t, err)
-	a, err := Marshal(first)
-	require.NoError(t, err)
 
 	second, err := Build()
 	require.NoError(t, err)
-	b, err := Marshal(second)
-	require.NoError(t, err)
 
-	assert.Equal(t, string(a), string(b), "the index must be a pure function of the repository")
+	assert.Equal(t, string(Render(first)), string(Render(second)), "the index must be a pure function of the repository")
 }
 
 // TestReadFreshnessTakesTheNewest.

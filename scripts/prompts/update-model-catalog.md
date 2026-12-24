@@ -70,5 +70,5 @@ not in any provider API. Your job is to keep the curation honest.
   about neokapi's support; an unknown date is honest as a blank, misleading as a
   guess.
 - Do not price a model you have not catalogued: `TestEveryPriceIsForACataloguedModel`
-  fails, and rightly — the /batch-eval dashboard must not quote a cost for a model
+  fails, and rightly — the batch eval must not quote a cost for a model
   the catalog does not list.

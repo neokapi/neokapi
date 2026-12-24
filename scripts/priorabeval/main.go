@@ -42,8 +42,8 @@ import (
 	aiprovider "github.com/neokapi/neokapi/providers/ai"
 )
 
-// DefaultOut is the committed data the /coordinate page reads.
-const DefaultOut = "web/src/pages/coordinate/_abeval.json"
+// DefaultOut is the committed dataset.
+const DefaultOut = "bench/results/prior-ab-eval.json"
 
 func main() {
 	out := flag.String("out", DefaultOut, "where to write the report")

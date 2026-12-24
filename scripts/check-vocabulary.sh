@@ -347,10 +347,6 @@ readonly ALLOWED_FILES=(
 # Files the CASED rule alone excuses, on top of ALLOWED_FILES. Kept separate so
 # a file excused one word is still held to the other two rule sets.
 readonly CASED_ALLOWED_FILES=(
-  # A captured dataset: the transcripts an assistant produced against this
-  # repo, stored verbatim as the evidence a skill eval reports on. Editing the
-  # words in it would make the record say something that was never said.
-  web/src/pages/skill-eval/_skilleval.json
   # A target-locale catalog. Translations are written by the loop and land here
   # compiled; a source string that changes orphans its entry until the next
   # convergence, which is the normal drift and never a build failure.

@@ -52,11 +52,6 @@ var reproduceForms = []struct {
 		re:      regexp.MustCompile(`^/([a-z0-9-]+) [a-z0-9-]+$`),
 		resolve: func(m []string) string { return filepath.Join(".skills", m[1], "SKILL.md") },
 	},
-	{
-		name:    "open a page that runs it",
-		re:      regexp.MustCompile(`^open /(\S+)$`),
-		resolve: func(m []string) string { return filepath.Join("web", "src", "pages", m[1], "index.tsx") },
-	},
 }
 
 // makeTargets reads the Makefile once and returns every target it declares.
@@ -111,10 +106,8 @@ func TestReproduceCommandExists(t *testing.T) {
 	}
 }
 
-// TestPageExists: a card that links a dashboard must link one that is there.
-// Docusaurus renders a broken internal link as a build failure in production
-// and a soft 404 in development, so a stale link survives local work and breaks
-// a deploy.
+// TestPageExists: a card that names a page of the site must name one that is
+// there.
 func TestPageExists(t *testing.T) {
 	root := repoRoot(t)
 
@@ -184,10 +177,8 @@ func TestASpendingEvalDeclaresItsSettings(t *testing.T) {
 // TestLayerADExists.
 //
 // Each layer links the first architecture decision of its series, so a reader
-// can go from "this is what we measure here" to "this is what it is". The
-// series directories carry no _category_ link, so Docusaurus generates no index
-// page for them and a tidy-looking /contribute/architecture/foundations would
-// 404 in production and soft-404 in dev, where nobody would notice.
+// can go from "this is what we measure here" to "this is what it is". The index
+// writes the link as a .md path, so the file has to be one.
 func TestLayerADExists(t *testing.T) {
 	root := repoRoot(t)
 
@@ -195,12 +186,8 @@ func TestLayerADExists(t *testing.T) {
 		t.Run(l.ID, func(t *testing.T) {
 			require.NotEmpty(t, l.AD, "a layer without its architecture decision is a heading")
 			slug := strings.TrimPrefix(l.AD, "/")
-			for _, ext := range []string{".md", ".mdx"} {
-				if _, err := os.Stat(filepath.Join(root, "web", "docs", slug+ext)); err == nil {
-					return
-				}
-			}
-			t.Errorf("layer links %s, and no architecture decision is there", l.AD)
+			_, err := os.Stat(filepath.Join(root, "web", "docs", slug+".md"))
+			assert.NoError(t, err, "layer links %s, and no architecture decision is there", l.AD)
 		})
 	}
 }

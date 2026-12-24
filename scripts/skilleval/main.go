@@ -6,14 +6,14 @@
 // interactive agent through `claude -p`, which costs money and needs local
 // credentials, so the committed dataset is the only thing a build ever sees.
 // That makes the date on the dataset the real currency of the numbers, and the
-// dashboard says so rather than printing a score with no age.
+// eval index says so rather than printing a score with no age.
 //
 //	make skill-eval                  # triggering, all scenarios, 3 repeats
 //	make skill-eval-completion       # completion, positives only (slow, metered)
 //	go run ./scripts/skilleval -only p04-cross-format-sweep -keep
 //
 // Triggering is stochastic. A single pass tells you almost nothing, which is
-// why -repeat defaults above one and why the dashboard shows the spread rather
+// why -repeat defaults above one and why the report shows the spread rather
 // than a lone boolean.
 package main
 
@@ -49,8 +49,8 @@ const (
 	modeCompletion = "completion"
 )
 
-// DefaultOut is the committed dataset the dashboard reads.
-const DefaultOut = "web/src/pages/skill-eval/_skilleval.json"
+// DefaultOut is the committed dataset.
+const DefaultOut = "bench/results/skill-eval.json"
 
 // Options is everything the run needs that is not a scenario.
 type Options struct {
@@ -109,7 +109,7 @@ func main() {
 		turnCap           = flag.Int("trigger-turns", 4, "hard turn cap in trigger mode")
 		compTurns         = flag.Int("completion-turns", 40, "minimum turns a completion run gets")
 		keep              = flag.Bool("keep", false, "keep the scenario workspaces for inspection")
-		sessions          = flag.String("transcripts", "", "directory for the per-scenario session files (default: web/static/skill-eval/transcripts when publishing, none otherwise)")
+		sessions          = flag.String("transcripts", "", "directory for the per-scenario session files (default: bench/results/skill-eval/transcripts when publishing, none otherwise)")
 		control           = flag.Bool("control", false, "also run each scenario with no skill and no kapi on PATH, to measure what kapi adds")
 		timeout           = flag.Duration("timeout", 30*time.Minute, "whole-run deadline")
 	)
@@ -259,14 +259,13 @@ func main() {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		fail(err.Error())
 	}
-	// Sessions are published beside the dataset rather than inside it: the page
-	// imports _skilleval.json into its bundle, and a hundred file reads per
-	// scenario would be paid by every reader who wanted the four numbers at the
-	// top. A run written elsewhere with -out keeps them inline, so one file is
+	// Sessions are kept beside the dataset rather than inside it: the dataset is
+	// committed, and a hundred file reads per scenario would be paid by everyone
+	// who wanted the four numbers at the top. A run written elsewhere with -out keeps them inline, so one file is
 	// still one whole record.
 	sessionDir := *sessions
-	if sessionDir == "" && strings.Contains(target, filepath.Join("web", "src")) {
-		sessionDir = filepath.Join(root, "web", "static", "skill-eval", "transcripts")
+	if sessionDir == "" && target == filepath.Join(root, DefaultOut) {
+		sessionDir = filepath.Join(root, "bench", "results", "skill-eval", "transcripts")
 	}
 	for _, part := range partitionBySurface(report) {
 		if sessionDir != "" {
@@ -578,7 +577,7 @@ func sortStrings(xs []string) {
 	}
 }
 
-// Summary is the top of the dashboard.
+// Summary is the top of the report.
 type Summary struct {
 	Scenarios int `json:"scenarios"`
 	Pass      int `json:"pass"`
@@ -728,7 +727,7 @@ func readDataset(target string) map[string]*Report {
 // checkNotShrinking refuses a partial run that would replace a recorded sweep.
 //
 // `-only` is the everyday way to re-check one scenario, and writing its one
-// result over a full sweep leaves the dashboard showing a suite of one with
+// result over a full sweep leaves the dataset showing a suite of one with
 // nothing to say the rest was ever measured.
 //
 // Separate from the write because transcripts and artefacts are replaced on the

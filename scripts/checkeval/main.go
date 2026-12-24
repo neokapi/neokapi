@@ -2,10 +2,10 @@
 // precision/recall/F1 per check, so check quality is measured — not just
 // asserted on a handful of unit cases — and can be regression-gated and tracked
 // over time as the corpus grows from real corrections (issue #759). It mirrors
-// the parity harness: a fixture corpus → a metric report → a dashboard, with a
+// the parity harness: a fixture corpus in, a metric report out, and a
 // companion test (main_test.go) that fails on any new mistake.
 //
-//	go run ./scripts/checkeval            # regenerate the dashboard JSON
+//	go run ./scripts/checkeval            # regenerate the committed report
 //	go test ./scripts/checkeval           # regression gate
 package main
 
@@ -49,7 +49,7 @@ type Corpus struct {
 	Cases []Case `json:"cases"`
 }
 
-// CaseResult records the per-case outcome for the dashboard.
+// CaseResult records the per-case outcome for the report.
 type CaseResult struct {
 	ID          string   `json:"id"`
 	Check       string   `json:"check"`
@@ -76,7 +76,7 @@ type Metric struct {
 	F1        float64 `json:"f1"`
 }
 
-// Report is the full eval result consumed by the /check-eval dashboard.
+// Report is the full eval result.
 type Report struct {
 	GeneratedNote string `json:"generated_note"`
 	// Generated is when this ran. A deterministic eval regenerates on demand,
@@ -245,7 +245,7 @@ func LoadCorpus(path string) (Corpus, error) {
 func main() {
 	corpusPath := flag.String("corpus", "core/check/evaldata/corpus.json", "labeled corpus JSON")
 	correctionsPath := flag.String("corrections", "core/check/evaldata/corrections.json", "simulated correction-stream JSON")
-	out := flag.String("out", "web/src/pages/check-eval/_eval.json", "dashboard report JSON")
+	out := flag.String("out", "bench/results/check-eval.json", "report JSON")
 	flag.Parse()
 
 	corpus, err := LoadCorpus(*corpusPath)

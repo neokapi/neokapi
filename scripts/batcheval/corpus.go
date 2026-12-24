@@ -44,7 +44,7 @@ func (c TestCorpus) Words() int {
 
 // Digest identifies the exact corpus a run was measured on. A curve measured on
 // a different corpus is a different experiment, however similar it looks, so the
-// history records this and the dashboard refuses to plot mismatched runs on one
+// history records this, and runs with different digests do not belong on one
 // line.
 func (c TestCorpus) Digest() string {
 	h := sha256.New()

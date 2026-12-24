@@ -27,8 +27,8 @@ import (
 	"time"
 )
 
-// DefaultOut is the dataset the dashboard reads.
-const DefaultOut = "web/src/pages/conversion-eval/_conversioneval.json"
+// DefaultOut is the committed dataset.
+const DefaultOut = "bench/results/conversion-eval.json"
 
 // FileResult is one converter on one document.
 type FileResult struct {

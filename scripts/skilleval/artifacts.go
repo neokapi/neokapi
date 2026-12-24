@@ -23,13 +23,12 @@ import (
 // the comparison the whole eval is built on.
 //
 // They do not go in git: megabytes a sweep, rewritten every run. They go
-// where the walkthrough videos go, an S3 bucket behind CloudFront, staged under
-// web/static so a local run serves them same-origin exactly as videos do when
-// the CDN is off. See web/docs/contribute/implementation/repo/cdn-assets.md.
+// where the walkthrough videos go, an S3 bucket behind CloudFront. See
+// web/docs/contribute/implementation/repo/cdn-assets.md.
 
 // ArtifactDir is where a sweep stages what it will publish, relative to the
 // repo root. Gitignored, mirrored to the CDN by `make publish-cdn-eval-artifacts`.
-const ArtifactDir = "web/static/skill-eval/artifacts"
+const ArtifactDir = "bench/results/skill-eval/artifacts"
 
 // maxArtifactBytes is the largest single file a sweep will publish.
 //

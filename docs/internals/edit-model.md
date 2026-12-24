@@ -2232,7 +2232,7 @@ beside all of them in package-sized PRs.
     catalog back in schema 2.0.
   - The Go and TypeScript serializers write the same bytes for every edition shape and for a
     schema 1.0 file (`packages/kapi-format/tests/editions.test.ts` over the format fixtures,
-    `make kbf-smoke`, the `/kbf-tests` conformance page).
+    `make kbf-smoke`).
   - An edition key Go cannot hold (a dimension other than tone and channel, a dimension twice or
     empty, no language) is read by `kbf.ReadKey` as an error, never as the shorter key its text
     would leave. The KBF reader keeps such an edition on its annotation and the writer writes it

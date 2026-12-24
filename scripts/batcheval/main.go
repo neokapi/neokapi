@@ -35,7 +35,7 @@
 // Real numbers require a real model. Running this against the demo stub tells you
 // the harness works and nothing whatsoever about batching, and it says so.
 //
-// -append maintains the committed history behind the /batch-eval dashboard, so a
+// -append maintains the committed history, bench/results/batch-eval.json, so a
 // ceiling chosen today does not quietly become folklore as the models underneath
 // it change.
 package main
@@ -78,7 +78,7 @@ func run() error {
 		repeat      = flag.Int("repeat", 1, "runs per N (a single run of a stochastic model is an anecdote)")
 		concurrency = flag.Int("concurrency", 4, "concurrent calls (orthogonal to N: it changes wall-clock, not what is measured)")
 		date        = flag.String("date", time.Now().Format(dateLayout), "run date recorded in the history")
-		appendTo    = flag.String("append", "", "merge the runs into this history file (the /batch-eval dashboard's data)")
+		appendTo    = flag.String("append", "", "merge the runs into this history file (bench/results/batch-eval.json)")
 		dump        = flag.Bool("dump", false, "print every source→target pair that scored as a break, so a count can be inspected rather than trusted")
 		recost      = flag.String("recost", "", "re-price an existing history from prices.json and exit (no model calls)")
 		blocks      = flag.Int("blocks", 30, "corpus size. A sweep to N=32 over 30 blocks does not test a batch of 32: it tests the whole document in one call. To find where a model actually breaks, the corpus must be several times the largest N.")
@@ -249,7 +249,7 @@ func (r Run) price(res Result) Result {
 	// request in its own agent system prompt and bills it as cache creation, so it
 	// reported 240 input tokens across 60 calls. Any $/word built on that would be
 	// fiction, in whichever direction happened to flatter the conclusion. Better a
-	// blank the dashboard explains than a number someone budgets against.
+	// blank than a number someone budgets against.
 	if r.Price != nil && r.Price.Metered {
 		res.CostUSD = r.Price.cost(res.InputTokens, res.OutputTokens)
 	}

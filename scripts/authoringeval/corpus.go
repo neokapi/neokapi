@@ -14,7 +14,7 @@ package main
 // the model already thinks of as a violation. That makes these numbers a
 // measure of internal consistency — whether the checks find what the profile
 // says they should — and not a measure of how the checks behave on prose
-// written by someone who has never read the profile. The dashboard says this
+// written by someone who has never read the profile. The dataset says this
 // on the card rather than in a footnote.
 
 // Doc is one document in the corpus.

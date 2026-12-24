@@ -22,15 +22,15 @@
 // it costs to send on this model.
 //
 // Results are reported per dimension (terminology / voice / instruction), never
-// as one collapsed score, and appended to a committed history behind the
-// /context-eval dashboard — steerability is model- and time-specific, and an
-// alias like `sonnet` points at different weights over time.
+// as one collapsed score, and appended to a committed history,
+// bench/results/context-eval.json: steerability is model- and time-specific, and
+// an alias like `sonnet` points at different weights over time.
 //
 // The deterministic checks are the backbone. The genuinely subjective remainder
 // of voice (register, naturalness, restraint) is scored by an optional
 // cross-family LLM judge (-judge) under a fixed yes/no rubric, blind to which
-// model and which variant produced a text — and the dashboard publishes that
-// dimension only once judge–human agreement has been measured on a labeled
+// model and which variant produced a text — and that dimension is
+// for use only once judge–human agreement has been measured on a labeled
 // seed set (-judge-validate) and meets the bar. Reporting an unvalidated
 // judge's opinion as a model's behavior is how adherence evals rot.
 //
@@ -38,8 +38,8 @@
 //	go run ./scripts/contexteval -models claude-code:sonnet         # the real measurement
 //	go run ./scripts/contexteval -models gemini:gemini-3.5-flash -targets de,fr -append <path>
 //
-// Real numbers require a real model. A demo run is marked `simulated` and is
-// excluded from every chart on the dashboard.
+// Real numbers require a real model. A demo run is marked `simulated` and says
+// nothing about any model.
 package main
 
 import (
@@ -78,7 +78,7 @@ func run() error {
 		repeat      = flag.Int("repeat", 1, "passes per variant (a single run of a stochastic model is an anecdote)")
 		concurrency = flag.Int("concurrency", 4, "concurrent batch calls inside a pass")
 		date        = flag.String("date", time.Now().Format(dateLayout), "run date recorded in the history")
-		appendTo    = flag.String("append", "", "merge the runs into this history file (the /context-eval dashboard's data)")
+		appendTo    = flag.String("append", "", "merge the runs into this history file (bench/results/context-eval.json)")
 		dump        = flag.Bool("dump", false, "print every failed expectation with the offending output, so a rate can be inspected rather than trusted")
 		recost      = flag.String("recost", "", "re-price an existing history from prices.json and exit (no model calls)")
 		saveOutputs = flag.String("save-outputs", "", "also write every (fixture, variant, translation) to this JSON file: inspection, and the raw material for judge-validation labels")

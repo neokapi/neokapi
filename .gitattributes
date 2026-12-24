@@ -1,5 +1,6 @@
-# Collapse recorded lab evidence in code review.
-web/src/pages/content-lab/_evidence.json linguist-generated=true
+# Collapse recorded eval results in code review.
+bench/results/*.json linguist-generated=true
+bench/results/authoring-lab/** linguist-generated=true
 
 # Captured diff output: CRLF content lines are part of what the parser is tested on.
 core/diffscope/testdata/*.diff -text

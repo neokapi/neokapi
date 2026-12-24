@@ -52,7 +52,7 @@ func catalogModels() []checkable {
 
 // priceKeyProblems checks the batch-eval price table against the catalog: every
 // metered/subscription price must be for a model the catalog knows, or the
-// dashboard is quoting a cost for something kapi does not claim to support. It is
+// batch eval is quoting a cost for something kapi does not claim to support. It is
 // a static check with no network and no live list, so it runs every time.
 //
 // Bedrock keys are exempt: their ids are AWS inference-profile strings
@@ -84,7 +84,7 @@ func priceKeyProblems() []string {
 	return problems
 }
 
-// priceKeys reads the batch-eval price table: the same file the dashboard is
+// priceKeys reads the batch-eval price table: the same file the batch eval is
 // priced from, so a model we publish a cost for cannot silently be one that is
 // not in the catalog. The table is found from the repository root, the nearest
 // directory at or above the working directory that holds go.work. A table that

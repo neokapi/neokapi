@@ -234,10 +234,6 @@ const sidebars: SidebarsConfig = {
   // Reader-facing reference only: what a command takes, what a format supports,
   // what the wire contract is.
   //
-  // What kapi is measured against is not reference material, and keeping a list
-  // of it here meant maintaining a second index that drifted from the generated
-  // one. It lives under the Tests & Evals navbar item, over /evals.
-  //
   // The grids (/commands, /formats, /tools) are React pages under src/pages, so
   // they appear as `link` entries rather than doc ids.
   referenceSidebar: [

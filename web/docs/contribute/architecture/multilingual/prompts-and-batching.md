@@ -364,15 +364,15 @@ warning. The hand-written core of the corpus keeps a stable digest, so
 published runs stay comparable.
 
 A run against the demo stub tests the wiring and measures nothing about any
-model. Such runs are marked as simulated, and the dashboard leaves them out of
-every chart. Otherwise someone might quote a stub's perfect curve.
+model. Such runs are marked as simulated, so that nobody quotes a stub's
+perfect curve.
 
 ### The measurement record {#the-measurement-is-kept}
 
 The publishing target runs the sweep on the real models and appends the results
-to a committed history behind the **/batch-eval** dashboard. The history is
-keyed by the corpus digest, so runs on different corpora never appear as one
-line. The way the history is stored is described in
+to a committed history, `bench/results/batch-eval.json`. The history is
+keyed by the corpus digest, so runs on different corpora stay separate
+experiments. The way the history is stored is described in
 [the prompts and batching note](/contribute/implementation/multilingual/prompts-and-batching#batch-eval-record).
 
 ### Sweep results {#what-the-sweep-found}
@@ -415,17 +415,14 @@ the problem is hard to see: the integrity line stays at 100% while the cost
 doubles. An oversized batch is wasteful but not dangerous, and the waste is
 easy to miss.
 
-The dashboard's main chart therefore shows **cost per thousand source words
-against N** on a log axis, instead of integrity against N. Every integrity
-point is near the top, so on a 0–100% axis it appears as a flat line. That
-would present a null result as if it were the main finding, and hide the small
-real variation. Cost is the value that changes. It slopes down on the left as
-the per-call overhead is spread out, has a broad shallow minimum, and rises
-sharply on the right where the output limit forces a split and the same words
-are paid for twice. The chart still plots integrity, because a model can get
-worse behind a stable alias without any notice. It shows integrity as **errors
-per thousand blocks**, an axis on which a regression would be visible, and
-presents it as a safety check and not as the main result.
+Read the record as **cost per thousand source words against N**. Integrity is
+near 100% at every point, so a chart of integrity against N is a flat line and
+hides the small real variation. Cost is the value that changes. It falls on the
+left as the per-call overhead is spread out, has a broad shallow minimum, and
+rises sharply on the right where the output limit forces a split and the same
+words are paid for twice. Read integrity as **errors per thousand blocks**. A
+model can get worse behind a stable alias without any notice, and a regression
+shows on that scale.
 
 The record exists because model aliases are not stable: the same alias points
 to different weights over time. Run the sweep again when the models change.

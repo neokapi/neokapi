@@ -1,4 +1,8 @@
-import React, { useEffect, useState } from "react";
+// The KBF conformance cases: each one runs an operation on the canonical Go
+// engine (core/kbf, through the wasm `kbf` endpoint) and, where the TypeScript
+// mirror (@neokapi/kapi-format) implements the same operation, on the mirror.
+// kbf-smoke.ts runs them. A case with `expected` holds each engine to that
+// value; a case without it holds the two engines to each other.
 import {
   marshalFile,
   parseFile,
@@ -7,30 +11,44 @@ import {
   sourceEditions,
   validateAnchor,
   validateTargetAgainstSource,
-} from "@neokapi/kapi-format";
-import type { Annotation, AnnotationAnchor, Block, File, Run } from "@neokapi/kapi-format";
-import { useLabRuntime } from "./useLabRuntime";
-import GateOverlay from "./GateOverlay";
-import { useRunGate } from "./useRunGate";
-import type { LabRuntime, LabRuntimeAssets } from "./useLabRuntime";
+} from "../../packages/kapi-format/src/index.ts";
+import type {
+  Annotation,
+  AnnotationAnchor,
+  Block,
+  File,
+  Run,
+} from "../../packages/kapi-format/src/index.ts";
 import {
   SCHEMA1_KBF,
   emailBody,
   filesHeading,
-  kbfText,
   kbfSampleById,
+  kbfText,
   likeNotification,
   shoppingCart,
   tagChip,
-} from "./kbfFixtures";
-import styles from "./Kbf.module.css";
+} from "../../packages/kapi-lab/src/kbfFixtures.ts";
 
-export interface KbfConformanceProps {
-  /** WASM asset URLs from the host; null defers booting (e.g. during SSR). */
-  assets: LabRuntimeAssets | null;
+/** The wasm `kbf` endpoint: one request object in, one response object out. */
+export interface KbfEndpoint {
+  kbf(req: unknown): Promise<Record<string, unknown>>;
 }
 
 type Category = "serialization" | "preview" | "anchor" | "target" | "structure";
+
+export interface ConfCase {
+  id: string;
+  name: string;
+  description: string;
+  category: Category;
+  /** Expected normalized value; when set, each engine is checked against it. */
+  expected?: string;
+  /** Run against the canonical Go engine. */
+  runGo: (rt: KbfEndpoint) => Promise<string> | string;
+  /** Run against the TypeScript mirror; omit for canonical-engine-only cases. */
+  runTs?: () => Promise<string> | string;
+}
 
 // A well-formed record about a block that is not the one it is validated
 // against — the mismatch anchor resolution alone cannot see, because the anchor
@@ -43,179 +61,6 @@ const blockMismatchAnnotation: Annotation = {
   data: {},
 };
 
-interface ConfCase {
-  id: string;
-  name: string;
-  description: string;
-  category: Category;
-  /** Expected normalized value; when set, each engine is checked against it. */
-  expected?: string;
-  /** Run against the canonical Go engine (via the wasm `kbf` endpoint). */
-  runGo: (rt: LabRuntime) => Promise<string> | string;
-  /** Run against the TypeScript mirror; omit for canonical-engine-only cases. */
-  runTs?: () => Promise<string> | string;
-}
-
-interface CaseResult {
-  c: ConfCase;
-  goValue: string;
-  tsValue: string | null;
-  goPass: boolean;
-  tsPass: boolean | null;
-  agree: boolean | null;
-}
-
-// KbfConformance executes the KBF spec conformance suite in the browser against
-// BOTH implementations: the canonical Go engine (core/kbf, compiled to wasm)
-// and the TypeScript mirror (@neokapi/kapi-format). For the operations both
-// implement — deterministic serialization, Level-1 HTML preview, annotation
-// anchor resolution, and required-placeholder target validation — it asserts
-// the two engines agree. The structural/envelope cases run against the
-// canonical Go engine only (the TypeScript mirror does not expose an identical
-// API surface for those), and are labelled accordingly.
-export default function KbfConformance({ assets }: KbfConformanceProps): React.ReactElement {
-  const runtime = useLabRuntime(assets, { autoBoot: false });
-  const gate = useRunGate(runtime);
-  const [results, setResults] = useState<CaseResult[] | null>(null);
-  const [running, setRunning] = useState(false);
-
-  useEffect(() => {
-    if (!runtime.ready) return;
-    let cancelled = false;
-    setRunning(true);
-    void (async () => {
-      const out: CaseResult[] = [];
-      for (const c of CASES) {
-        const goValue = await c.runGo(runtime);
-        const tsValue = c.runTs ? await c.runTs() : null;
-        const goPass =
-          c.expected != null
-            ? goValue === c.expected
-            : tsValue != null
-              ? goValue === tsValue
-              : false;
-        const tsPass =
-          tsValue == null
-            ? null
-            : c.expected != null
-              ? tsValue === c.expected
-              : tsValue === goValue;
-        const agree = tsValue == null ? null : goValue === tsValue;
-        out.push({ c, goValue, tsValue, goPass, tsPass, agree });
-      }
-      if (!cancelled) {
-        setResults(out);
-        setRunning(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [runtime.ready, runtime]);
-
-  const total = results?.length ?? CASES.length;
-  const goPassed = results?.filter((r) => r.goPass).length ?? 0;
-  const dual = results?.filter((r) => r.agree != null) ?? [];
-  const agreed = dual.filter((r) => r.agree).length;
-
-  return (
-    <div className={`kapi-reference relative ${styles.lab}`}>
-      <div className={styles.summary}>
-        {runtime.status === "booting" && (
-          <span className={styles.status}>Booting the kapi engine…</span>
-        )}
-        {runtime.status === "error" && (
-          <span className={`${styles.status} ${styles.statusError}`}>
-            Failed to start: {runtime.error}
-          </span>
-        )}
-        {runtime.ready && (
-          <>
-            <span className={styles.summaryStat}>
-              <span
-                className={`${styles.summaryCount} ${goPassed === total ? styles.pass : styles.fail}`}
-              >
-                {goPassed}/{total}
-              </span>
-              cases pass
-            </span>
-            <span className={styles.summaryStat}>
-              <span
-                className={`${styles.summaryCount} ${agreed === dual.length ? styles.pass : styles.fail}`}
-              >
-                {agreed}/{dual.length}
-              </span>
-              dual-engine cases agree
-            </span>
-            {running && <span className={styles.status}>running…</span>}
-          </>
-        )}
-      </div>
-
-      <div className="min-h-[420px]">
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Case</th>
-              <th>Category</th>
-              <th>Go</th>
-              <th>TypeScript</th>
-              <th>Agree</th>
-              <th>Result</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(results ?? []).map((r) => (
-              <tr key={r.c.id}>
-                <td>
-                  <div className={styles.caseName}>{r.c.name}</div>
-                  <div className={styles.caseDesc}>{r.c.description}</div>
-                  <div className={styles.detail}>{r.goValue}</div>
-                </td>
-                <td>
-                  <span className={styles.catTag}>{r.c.category}</span>
-                </td>
-                <td>
-                  <span className={`${styles.verdict} ${r.goPass ? styles.pass : styles.fail}`}>
-                    {r.goPass ? "✓ pass" : "✗ fail"}
-                  </span>
-                </td>
-                <td>
-                  {r.tsPass == null ? (
-                    <span className={`${styles.verdict} ${styles.na}`}>n/a (canonical only)</span>
-                  ) : (
-                    <span className={`${styles.verdict} ${r.tsPass ? styles.pass : styles.fail}`}>
-                      {r.tsPass ? "✓ pass" : "✗ fail"}
-                    </span>
-                  )}
-                </td>
-                <td>
-                  {r.agree == null ? (
-                    <span className={`${styles.verdict} ${styles.na}`}>—</span>
-                  ) : (
-                    <span className={`${styles.verdict} ${r.agree ? styles.pass : styles.fail}`}>
-                      {r.agree ? "✓" : "✗"}
-                    </span>
-                  )}
-                </td>
-                <td className={styles.detail}>
-                  {r.c.expected != null ? `expected: ${r.c.expected}` : "parity"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <GateOverlay
-        gate={gate}
-        title="KBF conformance"
-        description="Run the KBF conformance suite in your browser."
-      />
-    </div>
-  );
-}
-
 // ─── normalization helpers ───────────────────────────────────────────────
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
@@ -223,7 +68,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function goAnchor(rt: LabRuntime, block: Block, anchor: AnnotationAnchor): Promise<string> {
+async function goAnchor(rt: KbfEndpoint, block: Block, anchor: AnnotationAnchor): Promise<string> {
   const res = await rt.kbf({ op: "resolveAnchor", block, anchor });
   const r = (res.resolution as Record<string, unknown>) ?? {};
   if (!r.ok) return `fail:${String(r.reason)}`;
@@ -240,7 +85,7 @@ async function goAnchor(rt: LabRuntime, block: Block, anchor: AnnotationAnchor):
 }
 
 async function goValidateAnnotation(
-  rt: LabRuntime,
+  rt: KbfEndpoint,
   block: Block,
   annotation: Annotation,
 ): Promise<string> {
@@ -259,10 +104,9 @@ function tsAnchor(block: Block, anchor: AnnotationAnchor): string {
   if (!r.ok) return `fail:${r.reason}`;
   switch (r.kind) {
     case "run": {
-      const run = r.run as Run;
-      const id =
-        "ph" in run ? run.ph.id : "pcOpen" in run ? run.pcOpen.id : "sub" in run ? run.sub.id : "";
-      return `ok:run:${id}`;
+      // A run is an object with one key, its kind. Only the id is compared.
+      const [payload] = Object.values(r.run) as { id?: string }[];
+      return `ok:run:${payload?.id ?? ""}`;
     }
     case "range":
       return `ok:range:${r.text}`;
@@ -273,7 +117,7 @@ function tsAnchor(block: Block, anchor: AnnotationAnchor): string {
   }
 }
 
-async function goValidateTarget(rt: LabRuntime, source: Block, target: Run[]): Promise<string> {
+async function goValidateTarget(rt: KbfEndpoint, source: Block, target: Run[]): Promise<string> {
   const res = await rt.kbf({ op: "validateTarget", source, target });
   const errs = (res.errors as Array<{ kind: string }>) ?? [];
   return normKinds(errs.map((e) => e.kind));
@@ -283,14 +127,14 @@ function tsValidateTarget(source: Block, target: Run[]): string {
   return normKinds(validateTargetAgainstSource(source, target).map((e) => e.kind));
 }
 
-async function goValidateBlock(rt: LabRuntime, block: unknown): Promise<string> {
+async function goValidateBlock(rt: KbfEndpoint, block: unknown): Promise<string> {
   const res = await rt.kbf({ op: "validateBlock", block });
   if (!res.ok) return "decode-rejected";
   const errs = (res.errors as Array<{ kind: string }>) ?? [];
   return normKinds(errs.map((e) => e.kind));
 }
 
-async function goAccepts(rt: LabRuntime, kbf: string): Promise<string> {
+async function goAccepts(rt: KbfEndpoint, kbf: string): Promise<string> {
   return (await rt.kbf({ op: "roundtrip", kbf })).ok ? "accepted" : "rejected";
 }
 
@@ -477,7 +321,7 @@ function badEnvelope(mutate: (f: File) => void): string {
   return kbfText(clone);
 }
 
-const CASES: ConfCase[] = [
+export const CASES: ConfCase[] = [
   // ── Serialization (deterministic byte parity) ──
   {
     id: "ser-full",

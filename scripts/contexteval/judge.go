@@ -31,7 +31,7 @@ import (
 //     been measured on a labeled seed set and meets the bar below. The gate is
 //     data in the history file, not a promise in prose.
 
-// Agreement bar a judge must clear before the dashboard publishes its scores.
+// Agreement bar a judge must clear before anyone uses its scores.
 // Cohen's kappa, because raw agreement flatters a judge that says "yes" to
 // everything; the item floor, because kappa over a handful of labels is noise.
 const (
@@ -286,7 +286,7 @@ type labelItem struct {
 
 // runJudgeValidation measures judge–human agreement over the labeled set and
 // records it in the history. Until a validation meeting the bar exists for the
-// current rubric digest, the dashboard keeps the judged dimension unpublished —
+// current rubric digest, the judged dimension is not to be used:
 // low agreement means a judged score would report the judge's opinion as the
 // model's behavior.
 func runJudgeValidation(ctx context.Context, judge *judgeTarget, labelsPath, historyPath, date string) error {

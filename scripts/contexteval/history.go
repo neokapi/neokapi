@@ -14,15 +14,15 @@ import (
 // weights behind that alias in six months. Every run is stamped with the date,
 // the provider, the resolved model, the target, and a digest of the exact
 // experiment (fixtures + expectations + injected context). Two runs are only
-// comparable when the digest matches; the dashboard refuses to plot mismatched
-// runs as one trend.
+// comparable when the digest matches; mismatched runs are not one
+// trend.
 
-// History is the committed record behind the /context-eval dashboard.
+// History is the committed record, bench/results/context-eval.json.
 type History struct {
 	Runs []Run `json:"runs"`
 	// JudgeValidations records measured judge–human agreement per (judge model,
-	// rubric). The dashboard publishes a judged dimension only when a validation
-	// meets the agreement bar — reporting an unvalidated judge's opinion as a
+	// rubric). Use a judged dimension only when a validation meets the
+	// agreement bar: reporting an unvalidated judge's opinion as a
 	// model's behavior is the failure mode adherence evals are known for.
 	JudgeValidations []JudgeValidation `json:"judge_validations,omitempty"`
 }
@@ -125,8 +125,7 @@ func (d DimensionRecord) Lift() (float64, bool) {
 	return s - b, true
 }
 
-// KindRecord is the per-trap-kind breakdown inside a dimension, for the
-// dashboard drill-down.
+// KindRecord is the per-trap-kind breakdown inside a dimension.
 type KindRecord struct {
 	Dimension string `json:"dimension"`
 	Kind      string `json:"kind"`
@@ -135,7 +134,7 @@ type KindRecord struct {
 }
 
 // JudgeRecord is the judged (subjective) voice slice of one run. It is stored
-// regardless of validation state; the dashboard decides what may be published.
+// regardless of validation state; JudgeValidations says whether it may be used.
 type JudgeRecord struct {
 	Provider     string `json:"provider"`
 	Model        string `json:"model"`
@@ -167,7 +166,7 @@ type JudgeValidation struct {
 	// Targets records which locales the human labels covered. The labeler can
 	// only audit languages they read (here: en, nb), so a validation's scope is
 	// part of the finding — a judge validated on en-GB and nb is being *trusted*
-	// on de and fr, and the dashboard says so rather than implying otherwise.
+	// on de and fr, and this field says so.
 	Targets []string `json:"targets,omitempty"`
 }
 
@@ -282,7 +281,7 @@ func recostHistory(path string) error {
 
 func (h History) Save(path string) error {
 	// A nil slice marshals as `"runs": null`, which a -judge-validate against a
-	// fresh file would write — and null is not an array to the dashboard.
+	// fresh file would write — and null is not a list to whoever reads it.
 	if h.Runs == nil {
 		h.Runs = []Run{}
 	}
