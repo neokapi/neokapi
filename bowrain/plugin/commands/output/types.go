@@ -796,10 +796,17 @@ func (o AuthLogoutOutput) FormatText(w io.Writer) error {
 type AuthClaimOutput struct {
 	ProjectID     string `json:"project_id"`
 	WorkspaceSlug string `json:"workspace_slug"`
+	// AlreadyClaimed is set when the project was claimed before, in a browser
+	// or by somebody else, and the command connected the checkout to it.
+	AlreadyClaimed bool `json:"already_claimed,omitempty"`
 }
 
 func (o AuthClaimOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Project claimed into workspace %s\n", o.WorkspaceSlug)
+	if o.AlreadyClaimed {
+		fmt.Fprintf(w, "The project was already claimed. This checkout is now connected to it in workspace %s\n", o.WorkspaceSlug)
+	} else {
+		fmt.Fprintf(w, "Project claimed into workspace %s\n", o.WorkspaceSlug)
+	}
 	fmt.Fprintf(w, "Project ID: %s\n", o.ProjectID)
 	return nil
 }

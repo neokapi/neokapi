@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -91,12 +92,64 @@ func (c *kapiCheckout) write(t *testing.T, name, content string) {
 // empty, and returns what it printed.
 func (c *kapiCheckout) kapi(t *testing.T, token string, args ...string) string {
 	t.Helper()
+	out, err := c.command(t, token, args...).CombinedOutput()
+	require.NoError(t, err, "kapi %s: %s", strings.Join(args, " "), out)
+	return string(out)
+}
+
+func (c *kapiCheckout) command(t *testing.T, token string, args ...string) *exec.Cmd {
+	t.Helper()
 	cmd := exec.CommandContext(t.Context(), c.bin, args...)
 	cmd.Dir = c.dir
 	cmd.Env = append(slices.Clone(c.env), "KAPI_SERVER_TOKEN="+token)
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, "kapi %s: %s", strings.Join(args, " "), out)
+	return cmd
+}
+
+// refusedKapi runs a command that must fail, and returns what it printed.
+func (c *kapiCheckout) refusedKapi(t *testing.T, token string, args ...string) string {
+	t.Helper()
+	out, err := c.command(t, token, args...).CombinedOutput()
+	require.Error(t, err, "kapi %s: %s", strings.Join(args, " "), out)
 	return string(out)
+}
+
+// newMember signs up a person with a workspace of their own.
+func newMember(t *testing.T, name string) (token string) {
+	t.Helper()
+	stamp := time.Now().UnixMilli()
+	token = tokenFor(t, fmt.Sprintf("%s-%d@example.com", name, stamp), name)
+	// Choosing a name on the first visit makes the workspace a claim goes to.
+	resp := apiRequest(t, http.MethodPost, "/api/v1/auth/me/onboarding", token, fmt.Sprintf(`{"slug":"%s-%d"}`, name, stamp))
+	defer resp.Body.Close()
+	require.Less(t, resp.StatusCode, 300)
+	return token
+}
+
+// TestProjectClaimedInTheBrowserE2E: the claim link spends the token the
+// checkout holds. The checkout's next push says what to do, and the command it
+// names connects the checkout to the claimed project.
+func TestProjectClaimedInTheBrowserE2E(t *testing.T) {
+	c := newKapiCheckout(t)
+	recipe := filepath.Join(c.dir, "kapi.yaml")
+	connected := c.kapi(t, "", "init", "--agents", "none", "--no-rules-files", "--server="+getServerURL(), "--anonymous")
+	link := regexp.MustCompile(`/claim/(\S+)`).FindStringSubmatch(connected)
+	require.NotNil(t, link, connected)
+	c.kapi(t, "", "push", "-p", recipe)
+
+	// The claim page sends the token of the link with the person's sign-in.
+	token := newMember(t, "quay")
+	resp := apiRequest(t, http.MethodPost, "/api/v1/projects/claim", token, fmt.Sprintf(`{"claim_token":%q}`, link[1]))
+	resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	c.write(t, "docs/guide.md", "# Harbour guide\n\nMoor the boat before you unload.\n\nTie two lines at the bow.\n")
+	for _, verb := range []string{"push", "pull"} {
+		said := c.refusedKapi(t, "", verb, "-p", recipe)
+		assert.Contains(t, said, "`kapi auth claim`", verb)
+		assert.NotContains(t, said, "WARN", verb)
+	}
+	assert.Contains(t, c.kapi(t, token, "auth", "claim", "-p", recipe), "already claimed")
+	assert.Contains(t, c.kapi(t, token, "push", "-p", recipe), "Pushed 1 blocks")
 }
 
 // TestUnclaimedProjectE2E: a person with no account connects a project and
@@ -117,12 +170,7 @@ func TestUnclaimedProjectE2E(t *testing.T) {
 	pulled := c.kapi(t, "", "pull", "-p", recipe)
 	assert.NotContains(t, pulled, "WARN")
 
-	stamp := time.Now().UnixMilli()
-	token := tokenFor(t, fmt.Sprintf("harbour-%d@example.com", stamp), "Harbour")
-	// Choosing a name on the first visit makes the workspace a claim goes to.
-	resp := apiRequest(t, http.MethodPost, "/api/v1/auth/me/onboarding", token, fmt.Sprintf(`{"slug":"harbour-e2e-%d"}`, stamp))
-	require.Less(t, resp.StatusCode, 300)
-	resp.Body.Close()
+	token := newMember(t, "harbour")
 	c.kapi(t, token, "auth", "claim", "-p", recipe)
 	c.write(t, "docs/guide.md", "# Harbour guide\n\nMoor the boat before you unload.\n\nTie two lines at the bow.\n")
 	pushed = c.kapi(t, token, "push", "-p", recipe)
