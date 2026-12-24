@@ -304,6 +304,18 @@ kapi up --recycle-only # fill exact content-memory matches only, with no provide
 provider. Near matches and the rest of the work wait for a full run. Kapi
 Desktop runs the same pass when it reads a project's files.
 
+A run never puts source text over a translation. A text that gets no new
+translation keeps the one in its file, and stays out of date or rejected.
+
+kapi records which text each translation was made from, so a translation stays
+with its text when you add a paragraph above it. It has no such record of a file
+somebody translated without kapi, and pairs that file with its source by key or
+by place. If such a file has more or fewer texts than its source, kapi may not
+know which text a translation belongs to. A run without a provider then leaves
+the file as it is, and `kapi status` and `kapi up` name it. Run `kapi up` with a
+provider to translate the file again, or approve the translations that are right
+in Review.
+
 <PhaseFlow
   nodes={[
     {

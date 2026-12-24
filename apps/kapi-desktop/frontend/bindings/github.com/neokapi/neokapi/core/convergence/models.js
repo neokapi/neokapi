@@ -527,6 +527,17 @@ export class LocaleCoverage {
         }
         if (/** @type {any} */(false)) {
             /**
+             * UnpairedFiles lists the translated files of the scope that hold more or
+             * fewer texts than their source, where nothing recorded says which text some
+             * of their translations belong to. A run that cannot draft leaves such a file
+             * as it is. It withholds nothing.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["unpaired_files"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * NotGoverned names the dimensions that govern nothing in the scope's
              * locale: "terms" when no concept in the project's terms answers for it.
              * It withholds nothing, and it is reported so a reader does not take the
@@ -562,6 +573,7 @@ export class LocaleCoverage {
         const $$createField4_0 = $$createType1;
         const $$createField7_0 = $$createType3;
         const $$createField19_0 = $$createType0;
+        const $$createField20_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
@@ -572,8 +584,11 @@ export class LocaleCoverage {
         if ("pending" in $$parsedSource) {
             $$parsedSource["pending"] = $$createField7_0($$parsedSource["pending"]);
         }
+        if ("unpaired_files" in $$parsedSource) {
+            $$parsedSource["unpaired_files"] = $$createField19_0($$parsedSource["unpaired_files"]);
+        }
         if ("not_governed" in $$parsedSource) {
-            $$parsedSource["not_governed"] = $$createField19_0($$parsedSource["not_governed"]);
+            $$parsedSource["not_governed"] = $$createField20_0($$parsedSource["not_governed"]);
         }
         return new LocaleCoverage(/** @type {Partial<LocaleCoverage>} */($$parsedSource));
     }

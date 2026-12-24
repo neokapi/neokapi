@@ -1703,6 +1703,10 @@ export interface LocaleCoverage {
   /** Translated files that still hold a text the source no longer has, or hold
    *  its texts in another order (a run writes them again). */
   outdated_files?: number;
+  /** Translated files with more or fewer texts than their source, where nothing
+   *  recorded says which text each translation belongs to. A run without a
+   *  provider leaves them as they are. */
+  unpaired_files?: string[];
 }
 
 /** Project-wide source readiness (written|established). */

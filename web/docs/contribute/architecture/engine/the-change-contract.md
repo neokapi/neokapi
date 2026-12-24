@@ -415,8 +415,19 @@ that second pass, the result is `doc_changed`. Two processes that edit
 different blocks of one file both land.
 
 An edition kept in a file of its own is written through that file's
-skeleton, so the home never rewrites the file from the document. If the
-format's writer cannot make a removal or a creation, or cannot read it back,
+skeleton, so everything else in the file stays. The layout can state which
+block of the document each block of the file translates, and which of these
+pairs are guesses. Three rules follow:
+
+- A change reaches the translation of its own text, wherever that text is in
+  the document now.
+- If the file has no place for a text, because the document gained it since,
+  the home writes the file from the document again. Every other translation
+  keeps its text. It does so only when it knows every pair.
+- The home rejects a change to a guessed pair as `unsupported`. The error names
+  the file and says what a person can do.
+
+If the format's writer cannot make a removal or a creation, or cannot read it back,
 the home rejects it as `unsupported`, and the other operations of the change
 set are `not_applied`. A home never deletes a file. The home reports what the
 document's writer declares. A home configured with a backup suffix copies

@@ -945,6 +945,15 @@ function heldBackReasons(l: LocaleCoverage): string[] {
       ),
     );
   }
+  for (const file of l.unpaired_files ?? []) {
+    out.push(
+      t(
+        "{file}: which text each translation belongs to is not known",
+        "why a language is held back: a translated file made without kapi that has more or fewer texts than its source",
+        { file },
+      ),
+    );
+  }
   return out;
 }
 

@@ -123,4 +123,35 @@ describe("ConvergenceHero ship states", () => {
       "1 file to write again: its source lost or moved a text",
     );
   });
+
+  it("names a translated file whose texts it cannot pair with the source", async () => {
+    const report: ConvergenceReport = {
+      locales: [
+        {
+          locale: "nb",
+          collection: "docs",
+          total: 40,
+          pct: { translated: 90 },
+          gated: true,
+          shippable: false,
+          ship_state: "withheld",
+          unpaired_files: ["docs/nb/harbor.md"],
+        },
+      ],
+      review: [],
+    };
+    render(
+      <ConvergenceHero
+        tabID="t1"
+        onBringUpToDate={vi.fn()}
+        convergence={report}
+        plan={convergedPlan}
+        lastRunError={null}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /language held back/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "docs/nb/harbor.md: which text each translation belongs to is not known",
+    );
+  });
 });

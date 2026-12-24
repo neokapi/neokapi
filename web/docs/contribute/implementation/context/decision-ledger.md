@@ -288,8 +288,30 @@ for `host.OverlayRecordedTargets`. The three cases are:
 is gone from the source, or two of its texts changed places. Coverage counts such
 files (`outdated_files`), and `localesNeedingPass` selects their language.
 
-The change service pairs a translated file by key or by position
-(`core/change/filehome`).
+The records come from the ledger and the block history (`state.Records`).
+`Latest` lists the decisions and the latest write under each name. `Earlier`
+lists every write of the document (`history.Store.Made`), and is read only when
+the latest ones do not settle the pairs. A text whose name changed is recorded
+under its old name, and the next write there is about another text.
+
+Coverage, `kapi check`, a run and the change service share this one pairing
+(`host/checkservice.go`, `pairRecorded`). So an edit reaches the translation that
+`kapi status` counts ([the file home](../engine/file-home.md#editions-in-files-of-their-own)).
+
+A run hands every block to the writer in one place (`flowDoc.Leave`), and two
+rules hold there for every pass:
+
+- A block the run made no translation of gets the one its file holds
+  (`keepHeld`). The run records nothing about it, so it stays out of date or
+  rejected.
+- If that pair is a guess, the document is not written (`leaveAlone`). Coverage
+  names the file (`unpaired_files`), and `kapi status` and the run print the same
+  sentence. The files count as neither stale nor withheld.
+
+The write that left a translation is found by the translation, under any name in
+the document (`loopWrites.wrote`, `documentStates.elsewhere`). If several texts
+have had the same translation, the one made from the block's current source
+answers. So an outdated translation stays outdated when its text moves.
 
 ## Server grading by revision {#a-venue-grades-by-revision}
 

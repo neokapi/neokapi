@@ -4545,6 +4545,16 @@ export class ConvergeLocaleResult {
         }
         if (/** @type {any} */(false)) {
             /**
+             * UnpairedFiles lists the translated files the run left as they are, because
+             * it had no translation for some of their texts and nothing says what the
+             * file's own translations belong to (LocaleCoverage.UnpairedFiles).
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["unpaired_files"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Rejected counts units a reviewer turned down whose translation is still
              * the one they turned down. Their basis names the source the project holds,
              * so Stale does not count them, and they hold the locale out of Shippable
@@ -4621,13 +4631,17 @@ export class ConvergeLocaleResult {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType21;
-        const $$createField14_0 = $$createType106;
+        const $$createField9_0 = $$createType0;
+        const $$createField15_0 = $$createType106;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
         }
+        if ("unpaired_files" in $$parsedSource) {
+            $$parsedSource["unpaired_files"] = $$createField9_0($$parsedSource["unpaired_files"]);
+        }
         if ("unstamped_drafts" in $$parsedSource) {
-            $$parsedSource["unstamped_drafts"] = $$createField14_0($$parsedSource["unstamped_drafts"]);
+            $$parsedSource["unstamped_drafts"] = $$createField15_0($$parsedSource["unstamped_drafts"]);
         }
         return new ConvergeLocaleResult(/** @type {Partial<ConvergeLocaleResult>} */($$parsedSource));
     }

@@ -349,3 +349,49 @@ func TestApprovalsSettleAGuessedFile(t *testing.T) {
 	p.converge(ConvergeOptions{MaxPasses: 1, noChecks: true, recycleOnly: true})
 	assert.Equal(t, []string{"Portez un gilet.", "Amarrez le bateau.", "Unload the crates."}, p.held())
 }
+
+// A file a translator returned with some of its entries filled in. The entries
+// left out keep the translation of their own text. Where kapi cannot tell which
+// that is, the merge writes nothing unless every entry is filled in.
+func TestAMergeKeepsTheEntriesLeftOut(t *testing.T) {
+	merge := func(p *followProject, fill map[string]string) (mergeStats, error) {
+		proj, err := project.Load(p.recipe)
+		require.NoError(t, err)
+		layout, err := project.LayoutFor(p.recipe)
+		require.NoError(t, err)
+		svc := changeService(t, p.a, p.recipe)
+		revs, err := interchangeRevisions(t.Context(), svc, p.source(), "fr")
+		require.NoError(t, err)
+		rf := &returnedFile{input: "return.xliff", doc: p.source(), locale: "fr"}
+		_, err = svc.ReadEach(t.Context(), change.ReadRequest{Doc: p.source()}, func(b *model.Block, r change.BlockRead) error {
+			if text, ok := fill[r.Text]; ok {
+				rf.blocks = append(rf.blocks, returnedUnit(b.ID, text, revs[b.ID]))
+			}
+			return nil
+		})
+		require.NoError(t, err)
+		stats, _, err := p.a.mergeReturned(t.Context(), mergeTask{layout: layout, ctx: project.NewProjectContext(proj, p.recipe),
+			project: proj, recipe: p.recipe, policy: project.ConflictPolicyTranslatorWins, input: rf.input}, rf)
+		return stats, err
+	}
+	vest := map[string]string{"Wear a vest.": "Portez un gilet."}
+	for _, f := range placeFormats {
+		t.Run(f.ext, func(t *testing.T) {
+			p := newTranslatedProject(t, f, harbor[:2], french(harbor[:2]))
+			p.writeSource("Wear a vest.", harbor[0], harbor[1])
+			stats, err := merge(p, vest)
+			require.NoError(t, err)
+			assert.Equal(t, 1, stats.Applied)
+			assert.Equal(t, append([]string{"Portez un gilet."}, french(harbor[:2])...), p.held())
+
+			p = newUnrecordedProject(t, f)
+			before := p.targetBytes()
+			_, err = merge(p, vest)
+			require.ErrorContains(t, err, p.target())
+			assert.Equal(t, before, p.targetBytes())
+			_, err = merge(p, map[string]string{"Wear a vest.": "Portez un gilet.", harbor[0]: "Amarrez le bateau.", harbor[1]: "Déchargez tout."})
+			require.NoError(t, err)
+			assert.Equal(t, []string{"Portez un gilet.", "Amarrez le bateau.", "Déchargez tout."}, p.held())
+		})
+	}
+}
