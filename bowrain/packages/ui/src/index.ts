@@ -243,13 +243,12 @@ export {
   type TranslationDetailProps,
 } from "./components/review/TranslationDetail";
 export { TextContext, type TextContextProps } from "./components/document/TextContext";
+export { AddTerm } from "./components/document/AddTerm";
 export { ApprovePassing, type ApprovePassingProps } from "./components/review/ApprovePassing";
 export {
   ReviewLanguagesDialog,
   type ReviewLanguagesDialogProps,
 } from "./components/review/ReviewLanguagesDialog";
-export { MarkSourceTermDialog } from "./components/review/MarkSourceTermDialog";
-export type { MarkSourceTermDialogProps } from "./components/review/MarkSourceTermDialog";
 export { SuggestVoiceRuleDialog } from "./components/review/SuggestVoiceRuleDialog";
 export type { SuggestVoiceRuleDialogProps } from "./components/review/SuggestVoiceRuleDialog";
 export { ProposeSourceChangeDialog } from "./components/review/ProposeSourceChangeDialog";

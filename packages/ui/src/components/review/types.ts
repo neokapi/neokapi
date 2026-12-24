@@ -14,8 +14,14 @@ import type { FindingTone } from "../../lib/finding-severity";
 
 /** One term the unit's source matches, with the renderings the store mandates. */
 export interface ReviewTermHitView {
+  /** Names the term in the store. */
+  id?: string;
   term: string;
   renderings?: string[];
+  /** The term is a name, which stays as it is in every language. */
+  keep?: boolean;
+  /** The term is one not to use. */
+  avoid?: boolean;
   domain?: string;
 }
 

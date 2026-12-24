@@ -376,10 +376,10 @@ describe("a translation in its document", () => {
     expect(source()).toHaveTextContent("Reset your password");
   });
 
-  it("marks the words selected in the source text as a term", async () => {
+  it("adds the words selected in the source text to the terms", async () => {
     await open({ read: readWaiting });
     await waitFor(() => expect(place()).not.toBeNull());
-    const mark = screen.getByRole("button", { name: "Mark as term" });
+    const mark = screen.getByRole("button", { name: "Add a term" });
     expect(mark).toBeDisabled();
     select(inPlace("edition"), "mot de passe");
     fireEvent.mouseUp(inPlace("edition"));
@@ -388,6 +388,9 @@ describe("a translation in its document", () => {
     fireEvent.mouseUp(inPlace("source"));
     await userEvent.click(mark);
     expect(await screen.findByDisplayValue("password")).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: /^Translation/ }), "mot de passe");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("Added to the terms.")).toBeInTheDocument();
   });
 
   it("proposes a change to the whole source text, whatever is selected", async () => {
@@ -407,7 +410,7 @@ describe("a translation in its document", () => {
         source_runs: [{ plural: { pivot: "n", forms: { other: [{ text: "passwords" }] } } }],
       },
     });
-    expect(await screen.findByRole("button", { name: "Mark as term" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Add a term" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Propose a source change" })).toBeNull();
   });
 });

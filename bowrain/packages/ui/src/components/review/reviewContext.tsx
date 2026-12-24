@@ -48,8 +48,11 @@ export function findingViews(issues: CheckIssue[], findings: CheckFinding[]): Re
 /** The terms the source matches, as the point card reads them. */
 export function termHitViews(hits: BlockTermMatch[]): ReviewTermHitView[] {
   return hits.map((hit) => ({
+    id: hit.concept_id,
     term: hit.source_term,
     renderings: hit.target_terms,
+    keep: hit.do_not_translate,
+    avoid: hit.status === "forbidden" || hit.status === "deprecated",
     domain: hit.domain,
   }));
 }

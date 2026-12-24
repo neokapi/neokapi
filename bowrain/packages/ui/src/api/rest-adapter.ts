@@ -2445,11 +2445,16 @@ export class RestApiAdapter implements ApiAdapter {
     });
   }
 
-  async updateConcept(workspaceSlug: string, req: UpdateConceptRequest): Promise<void> {
-    await this.fetchJSON(`${this.termsEp(workspaceSlug)}/${req.concept_id}`, {
-      method: "PUT",
-      body: JSON.stringify(req),
-    });
+  async updateConcept(
+    workspaceSlug: string,
+    req: UpdateConceptRequest,
+  ): Promise<{ suggested: boolean }> {
+    // An edit that holds is answered with nothing.
+    const answer = await this.fetchJSON<{ status?: string } | undefined>(
+      `${this.termsEp(workspaceSlug)}/${req.concept_id}`,
+      { method: "PUT", body: JSON.stringify(req) },
+    );
+    return { suggested: answer?.status === "suggested" };
   }
 
   async widenConcept(workspaceSlug: string, conceptId: string): Promise<void> {

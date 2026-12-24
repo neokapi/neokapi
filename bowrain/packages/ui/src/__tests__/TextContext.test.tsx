@@ -54,6 +54,31 @@ describe("what is known about a text", () => {
     expect(onUse).toHaveBeenCalledWith([{ text: "Ouvrir" }]);
   });
 
+  it("writes the translation of a term into the words the reader is typing", async () => {
+    const context: ReviewContext = {
+      ...emptyReviewContext("b1", ref.doc, "fr"),
+      point: { default: true, terms_total: 0 },
+      terms: [
+        {
+          source_term: "Open",
+          target_terms: ["Ouvrir", "Ouverture"],
+          domain: "",
+          status: "approved",
+          start: 0,
+          end: 4,
+        },
+      ],
+    };
+    show(french, {}, Promise.resolve(context));
+    expect(await screen.findByText("Ouvrir, Ouverture")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Insert/ })).toBeNull();
+    cleanup();
+    const onInsert = vi.fn();
+    show(french, { onInsert }, Promise.resolve(context));
+    await userEvent.click(await screen.findByRole("button", { name: "Insert “Ouverture”" }));
+    expect(onInsert).toHaveBeenCalledExactlyOnceWith("Ouverture");
+  });
+
   it("says of a formal translation nothing that is about the plain one", async () => {
     const about: ReviewContext = {
       ...emptyReviewContext("b1", ref.doc, "fr"),

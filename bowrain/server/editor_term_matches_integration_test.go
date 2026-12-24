@@ -33,7 +33,7 @@ func TestEditorLookupTermsForBlock_TargetTerms(t *testing.T) {
 	}))
 	require.NoError(t, cs.StoreItem(ctx, "p1", "main", &platstore.Item{Name: "about-us.html", Format: "html", ItemType: "file"}))
 	b := &model.Block{ID: "b1", Translatable: true}
-	b.SetSourceText("Turn on encryption from the dashboard")
+	b.SetSourceText("Turn on encryption from the Acme dashboard")
 	require.NoError(t, cs.StoreBlocksForItem(ctx, "p1", "main", "about-us.html", []*model.Block{b}))
 
 	tb, err := sqlterms.NewPostgresStoreFromDB(db, "acme")
@@ -49,6 +49,9 @@ func TestEditorLookupTermsForBlock_TargetTerms(t *testing.T) {
 		{ID: "c-dash", Domain: "ui", Terms: []termtypes.Term{
 			{Text: "dashboard", Locale: "en", Status: model.TermApproved},
 		}},
+		{ID: "c-acme", DoNotTranslate: true, Terms: []termtypes.Term{
+			{Text: "Acme", Locale: "en", Status: model.TermApproved},
+		}},
 	} {
 		require.NoError(t, tb.AddConcept(ctx, c))
 	}
@@ -62,7 +65,7 @@ func TestEditorLookupTermsForBlock_TargetTerms(t *testing.T) {
 
 	got, err := editorLookupTermsForBlock(ctx, cs, wsStores, "acme", "p1", "main", blocks[0].Block.ID, "fr")
 	require.NoError(t, err)
-	require.Len(t, got, 2)
+	require.Len(t, got, 3)
 
 	bySource := map[string]BlockTermMatchResponse{}
 	for _, m := range got {
@@ -71,4 +74,7 @@ func TestEditorLookupTermsForBlock_TargetTerms(t *testing.T) {
 	assert.Equal(t, []string{"chiffrage", "chiffrement"}, bySource["encryption"].TargetTerms,
 		"the preferred term first, and no forbidden or deprecated term")
 	assert.Nil(t, bySource["dashboard"].TargetTerms)
+	assert.Equal(t, "c-dash", bySource["dashboard"].ConceptID)
+	assert.False(t, bySource["dashboard"].DoNotTranslate)
+	assert.True(t, bySource["Acme"].DoNotTranslate)
 }
