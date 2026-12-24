@@ -352,7 +352,7 @@ async function main() {
         translate_url: `${BASE}/${wsSlug}/p/${projectId}/s/main/translate/${encodeURIComponent(FILE_NAME)}`,
         review_url: `${BASE}/${wsSlug}/review?project=${projectId}`,
         review_inbox_url: `${BASE}/${wsSlug}/review`,
-        members_url: `${BASE}/${wsSlug}/settings/members`,
+        members_url: `${BASE}/${wsSlug}/settings/people`,
         sod_mode: sodMode,
         // Queue rows are keyed `${itemId}::${blockId}::${locale}`.
         peer_block_id: bobBlockId,

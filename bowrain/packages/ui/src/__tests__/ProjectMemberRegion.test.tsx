@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { ProjectMemberManager } from "../components/ProjectMemberManager";
 import { ApiProvider } from "../context/ApiContext";
+import { apiErrorFromResponse } from "../errors/ApiError";
 import type { ApiAdapter } from "../api/adapter";
 import type { ProjectMembership, RoleTemplate, Workspace } from "../types/api";
 
@@ -40,6 +41,10 @@ function renderManager(members: ProjectMembership[]) {
     updateProjectMember: vi.fn(async (_ws: string, _p: string, userId: string, patch: object) =>
       member({ user_id: userId, ...patch }),
     ),
+    listMembers: vi.fn(async () => [
+      { user_id: "u1", workspace_id: "ws-1", role: "member", user: { id: "u1", name: "Ada" } },
+      { user_id: "u2", workspace_id: "ws-1", role: "member", user: { id: "u2", name: "Sam" } },
+    ]),
     addProjectMember: vi.fn(async (_ws: string, _p: string, input: object) => member(input)),
   } as unknown as ApiAdapter & Record<string, ReturnType<typeof vi.fn>>;
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -101,6 +106,43 @@ describe("ProjectMemberManager: the region a member governs", () => {
         "p1",
         "u1",
         expect.objectContaining({ coordinates: undefined }),
+      ),
+    );
+  });
+});
+
+describe("ProjectMemberManager: a change the server refuses", () => {
+  it("shows the server's sentence and keeps the dialog open", async () => {
+    const api = renderManager([member()]);
+    const refusal = "cannot grant languages beyond your own: choose from nb";
+    api.updateProjectMember.mockRejectedValueOnce(
+      apiErrorFromResponse(403, JSON.stringify({ error: refusal })),
+    );
+    await userEvent.click(await screen.findByTestId("project-member-edit-btn"));
+    await userEvent.click(screen.getByTestId("project-member-save-btn"));
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
+      "Cannot grant languages beyond your own: choose from nb",
+    );
+  });
+});
+
+describe("ProjectMemberManager: adding a person", () => {
+  it("offers the workspace's members who are not on the project, by name", async () => {
+    const api = renderManager([member({ user: { id: "u1", name: "Ada" } })]);
+    expect(await screen.findByText("Ada")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("project-member-add-btn"));
+    await waitFor(() => expect(api.listMembers).toHaveBeenCalledWith("northsea"));
+    await userEvent.click(screen.getByRole("combobox", { name: "Person" }));
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Sam"]);
+    await userEvent.click(screen.getByRole("option", { name: "Sam" }));
+    await userEvent.click(screen.getByTestId("project-member-role-select"));
+    await userEvent.click(screen.getByRole("option", { name: "Reviewer" }));
+    await userEvent.click(screen.getByTestId("project-member-save-btn"));
+    await waitFor(() =>
+      expect(api.addProjectMember).toHaveBeenCalledWith(
+        "northsea",
+        "p1",
+        expect.objectContaining({ user_id: "u2", role_id: "role-reviewer" }),
       ),
     );
   });

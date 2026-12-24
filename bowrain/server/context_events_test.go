@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
+	"github.com/neokapi/neokapi/bowrain/contextchange"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	bevent "github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -31,6 +32,19 @@ import (
 func contextEventsServer(t *testing.T) (*Server, string, string) {
 	t.Helper()
 	srv, token := newTestServer(t)
+	consumeContextEvents(t, srv)
+	vs, err := voicepg.NewPostgresVoiceStore(pgtest.NewTestDB(t))
+	require.NoError(t, err)
+	srv.VoiceStore = vs
+	hs := httptest.NewServer(srv.GetEcho())
+	t.Cleanup(hs.Close)
+	return srv, hs.URL, token
+}
+
+// consumeContextEvents wires srv's audit logger and activity recorder over
+// PostgreSQL, for drainContext to read after.
+func consumeContextEvents(t *testing.T, srv *Server) {
+	t.Helper()
 	db := auditTestDB(t, srv)
 	srv.ActivityStore = bstore.NewActivityStore(db)
 	c := &contextConsumers{srv: srv, db: db}
@@ -38,12 +52,6 @@ func contextEventsServer(t *testing.T) (*Server, string, string) {
 	t.Cleanup(c.stop)
 	contextFeeds.Store(srv, c)
 	t.Cleanup(func() { contextFeeds.Delete(srv) })
-	vs, err := voicepg.NewPostgresVoiceStore(pgtest.NewTestDB(t))
-	require.NoError(t, err)
-	srv.VoiceStore = vs
-	hs := httptest.NewServer(srv.GetEcho())
-	t.Cleanup(hs.Close)
-	return srv, hs.URL, token
 }
 
 // contextConsumers are the audit logger and the activity recorder a context
@@ -152,7 +160,7 @@ func TestContextEvents_PushIsRecorded_Postgres(t *testing.T) {
 	entry, data := contextAudit(t, srv, platev.EventContextRecorded, pid)
 	assert.Equal(t, "test-user", entry.Actor)
 	assert.Equal(t, pid, entry.ProjectID)
-	assert.Equal(t, contextResourceType, entry.ResourceType)
+	assert.Equal(t, contextchange.ResourceType, entry.ResourceType)
 	assert.Equal(t, "push", data["source"])
 	assert.Equal(t, "agent", data["actor_kind"], "a push holding an agent's operations is an agent's")
 	assert.Equal(t, "s-parity", data["session"])
@@ -160,7 +168,8 @@ func TestContextEvents_PushIsRecorded_Postgres(t *testing.T) {
 	assert.Equal(t, "7", data["count"])
 	counts := platev.ParseContextChange(data).Counts
 	assert.Equal(t, platev.ContextCounts{
-		platev.ContextItemTermRule: {platev.ContextOpAdd: 4, platev.ContextOpKeep: 1},
+		// The keep waits for review: the push proposed it.
+		platev.ContextItemTermRule: {platev.ContextOpAdd: 4, platev.ContextOpPropose: 1},
 		platev.ContextItemNote:     {platev.ContextOpAdd: 1},
 		platev.ContextItemBinding:  {platev.ContextOpAdd: 1},
 	}, counts)
@@ -169,7 +178,7 @@ func TestContextEvents_PushIsRecorded_Postgres(t *testing.T) {
 	assert.Equal(t, pid, a.ProjectID)
 	assert.Equal(t, "test-user", a.ActorID)
 	assert.Equal(t, "context", a.EntityType, "a change of several kinds names none")
-	assert.Equal(t, "added 1 binding · added 1 note · added 4 term rules · kept 1 term rule", a.Summary)
+	assert.Equal(t, "added 1 binding · added 1 note · added 4 term rules · proposed 1 term rule", a.Summary)
 
 	// The same segment again holds nothing new.
 	cos, ok := srv.contextObjects()
@@ -262,7 +271,13 @@ func TestContextEvents_VoiceDecisionsAreRecorded_Postgres(t *testing.T) {
 	srv, base, token := contextEventsServer(t)
 	profile := &coreprofile.VoiceProfile{ID: "docs", Scope: "test-ws", Name: "Docs"}
 	require.NoError(t, srv.VoiceStore.CreateProfile(t.Context(), profile))
-	route := base + "/api/v1/test/voice-profiles/" + profile.ID
+	profiles := base + "/api/v1/test/voice-profiles/"
+	route := profiles + profile.ID
+
+	status, _ := rawRequest(t, http.MethodPost, profiles+"gone/reject-rule", token, []byte(`{"term":"utilize","replacement":"use"}`))
+	assert.Equal(t, http.StatusNotFound, status, "a decision is about a voice of the workspace")
+	status, _ = rawRequest(t, http.MethodGet, profiles+"gone/candidates", token, nil)
+	assert.Equal(t, http.StatusNotFound, status)
 
 	status, body := rawRequest(t, http.MethodPost, route+"/reject-rule", token, []byte(`{"term":"utilize","replacement":"use"}`))
 	require.Equal(t, http.StatusOK, status, string(body))

@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/id"
 )
@@ -21,10 +24,10 @@ type PostgresAuthStore struct {
 	tx storage.Runner
 }
 
-// Bind returns this store with its permission reads (GetMembership,
-// ResolveProjectPermissions) directed at tx, for a caller that holds a lock on
-// tx and must not wait on the pool for a second connection. The receiver is
-// left alone.
+// Bind returns this store with its permission reads (memberships, workspaces,
+// project grants, deny rules, role overrides) directed at tx, for a caller that
+// holds a lock on tx and must not wait on the pool for a second connection. The
+// receiver is left alone.
 func (s *PostgresAuthStore) Bind(tx storage.Runner) *PostgresAuthStore {
 	bound := *s
 	bound.tx = tx
@@ -205,7 +208,9 @@ func (s *PostgresAuthStore) GetWorkspaceBySlug(ctx context.Context, slug string)
 
 func (s *PostgresAuthStore) ListWorkspaces(ctx context.Context, userID string) ([]*platauth.Workspace, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT w.id, w.name, w.slug, w.description, w.logo_url, w.type, w.plan, w.stripe_customer_id, w.preferred_model, w.voice_profile_id, w.created_at, w.updated_at, wm.role
+		`SELECT w.id, w.name, w.slug, w.description, w.logo_url, w.type, w.plan, w.stripe_customer_id, w.preferred_model, w.voice_profile_id, w.created_at, w.updated_at, wm.role, wm.joined_at,
+		        EXISTS (SELECT 1 FROM workspace_members o
+		                WHERE o.workspace_id = w.id AND o.role = 'owner' AND o.joined_at < wm.joined_at)
 		 FROM workspaces w
 		 JOIN workspace_members wm ON w.id = wm.workspace_id
 		 WHERE wm.user_id = $1
@@ -282,34 +287,42 @@ func (s *PostgresAuthStore) DeleteWorkspace(ctx context.Context, id string) erro
 
 func (s *PostgresAuthStore) AddMember(ctx context.Context, workspaceID, userID string, role platauth.Role) error {
 	if !platauth.ValidRoles[role] {
-		return fmt.Errorf("invalid role: %s", role)
+		return refusal.Newf("invalid role: %s", role)
 	}
 	_, err := s.audited(ctx).ExecContext(ctx,
 		`INSERT INTO workspace_members (workspace_id, user_id, role, joined_at) VALUES ($1, $2, $3, $4)`,
 		workspaceID, userID, string(role), time.Now().UTC())
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		switch pgErr.Code {
+		case "23505": // unique_violation
+			return refusal.New("already a member of the workspace")
+		case "23503": // foreign_key_violation
+			return refusal.New("no such workspace or user")
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("add member: %w", err)
 	}
 	return nil
 }
 
-// RemoveMember removes a membership. Only an owner (byOwner) removes an owner,
-// and the last owner is never removed. Both conditions are part of the
-// statement, so they hold against a concurrent change to the member's role.
-func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string, byOwner bool) error {
+// RemoveMember removes a membership whose role is one of may, and never the
+// last owner's. Both conditions are part of the statement, so they hold against
+// a concurrent change to the member's role.
+func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userID string, may []platauth.Role) error {
 	res, err := s.audited(ctx).ExecContext(ctx,
 		`WITH owners AS (`+lockOwners+`)
 		 DELETE FROM workspace_members
 		 WHERE workspace_id=$1 AND user_id=$2
-		   AND (role <> 'owner' OR $3)
+		   AND role = ANY($3)
 		   AND (role <> 'owner' OR (SELECT count(*) FROM owners) > 1)`,
-		workspaceID, userID, byOwner)
+		workspaceID, userID, may)
 	if err != nil {
 		return fmt.Errorf("remove member: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return s.unchangedMember(ctx, workspaceID, userID, "", byOwner)
+		return s.unchangedMember(ctx, workspaceID, userID, "", may)
 	}
 	return nil
 }
@@ -320,53 +333,59 @@ func (s *PostgresAuthStore) RemoveMember(ctx context.Context, workspaceID, userI
 const lockOwners = `SELECT user_id FROM workspace_members WHERE workspace_id = $1 AND role = 'owner' FOR UPDATE`
 
 // unchangedMember explains a membership change that changed no row. Either
-// the member is not one of the workspace's, or the change makes or changes an
-// owner and the caller is not one, or the change would leave the workspace
-// with no owner. newRole is the role a role change sets, empty for a removal.
-func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, userID string, newRole platauth.Role, byOwner bool) error {
+// the member is not one of the workspace's, or the role they have or the one
+// they would get is not among may, or the change would leave the workspace with
+// no owner. newRole is the role a role change sets, empty for a removal.
+func (s *PostgresAuthStore) unchangedMember(ctx context.Context, workspaceID, userID string, newRole platauth.Role, may []platauth.Role) error {
 	var role string
 	err := s.db.QueryRowContext(ctx,
 		`SELECT role FROM workspace_members WHERE workspace_id=$1 AND user_id=$2`,
 		workspaceID, userID).Scan(&role)
 	if errors.Is(err, sql.ErrNoRows) {
-		return errors.New("membership not found")
+		return fmt.Errorf("membership not found: %w", err)
 	}
 	if err != nil {
 		return fmt.Errorf("read membership: %w", err)
 	}
-	if !byOwner && (platauth.Role(role) == platauth.RoleOwner || newRole == platauth.RoleOwner) {
-		return ErrOwnerOnly
+	for _, r := range []platauth.Role{platauth.Role(role), newRole} {
+		switch {
+		case r == "" || slices.Contains(may, r):
+		case r == platauth.RoleOwner:
+			return ErrOwnerOnly
+		default:
+			return ErrRoleBeyond
+		}
 	}
 	return ErrLastOwner
 }
 
-// UpdateRole sets a member's workspace role. Only an owner (byOwner) makes an
-// owner or changes an owner's role, and the last owner keeps the role. The
+// UpdateRole sets a member's workspace role. The role they have and the one
+// they get are both among may, and the last owner keeps the role. The
 // conditions are part of the statement, so they hold against a concurrent
 // change to the member's role.
-func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, byOwner bool) error {
+func (s *PostgresAuthStore) UpdateRole(ctx context.Context, workspaceID, userID string, role platauth.Role, may []platauth.Role) error {
 	if !platauth.ValidRoles[role] {
-		return fmt.Errorf("invalid role: %s", role)
+		return refusal.Newf("invalid role: %s", role)
 	}
 	res, err := s.audited(ctx).ExecContext(ctx,
 		`WITH owners AS (`+lockOwners+`)
 		 UPDATE workspace_members SET role=$3
 		 WHERE workspace_id=$1 AND user_id=$2
-		   AND ((role <> 'owner' AND $3 <> 'owner') OR $4)
+		   AND role = ANY($4) AND $3 = ANY($4)
 		   AND (role <> 'owner' OR $3 = 'owner' OR (SELECT count(*) FROM owners) > 1)`,
-		workspaceID, userID, string(role), byOwner)
+		workspaceID, userID, string(role), may)
 	if err != nil {
 		return fmt.Errorf("update role: %w", err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return s.unchangedMember(ctx, workspaceID, userID, role, byOwner)
+		return s.unchangedMember(ctx, workspaceID, userID, role, may)
 	}
 	return nil
 }
 
 func (s *PostgresAuthStore) ListMembers(ctx context.Context, workspaceID string) ([]*platauth.Membership, error) {
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := s.reads().QueryContext(ctx,
 		`SELECT workspace_id, user_id, role, joined_at
 		 FROM workspace_members WHERE workspace_id = $1
 		 ORDER BY joined_at`, workspaceID)
@@ -427,16 +446,6 @@ func (s *PostgresAuthStore) DeleteUnclaimed(ctx context.Context, projectID strin
 		return fmt.Errorf("delete unclaimed project: %w", err)
 	}
 	return nil
-}
-
-func (s *PostgresAuthStore) PurgeExpiredUnclaimed(ctx context.Context) (int, error) {
-	res, err := s.db.ExecContext(ctx,
-		`DELETE FROM unclaimed_projects WHERE expires_at < NOW()`)
-	if err != nil {
-		return 0, fmt.Errorf("purge expired unclaimed: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	return int(n), nil
 }
 
 // ---------------------------------------------------------------------------
@@ -534,7 +543,8 @@ func (s *PostgresAuthStore) StoreRefreshToken(ctx context.Context, userID, token
 	tokenID := id.New()
 	now := time.Now().UTC()
 	// A freshly stored token opens a new rotation family (family_id = its own id).
-	// Successors minted by RotateRefreshToken inherit this family_id.
+	// Successors minted by RotateRefreshToken inherit this family_id, which names the
+	// sign-in.
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO refresh_tokens (id, user_id, token_hash, family_id, expires_at, created_at)
 		 VALUES ($1, $2, $3, $1, $4, $5)`,
@@ -543,6 +553,20 @@ func (s *PostgresAuthStore) StoreRefreshToken(ctx context.Context, userID, token
 		return "", fmt.Errorf("insert refresh token: %w", err)
 	}
 	return tokenID, nil
+}
+
+// SessionStands reports whether the sign-in sessionID holds a refresh token
+// that can still be redeemed. The rotated tokens of a sign-in keep its id as
+// their family.
+func (s *PostgresAuthStore) SessionStands(ctx context.Context, sessionID string) (bool, error) {
+	var stands bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM refresh_tokens
+		  WHERE family_id = $1 AND consumed_at IS NULL AND expires_at > $2)`, sessionID, time.Now()).Scan(&stands)
+	if err != nil {
+		return false, fmt.Errorf("read the sign-in: %w", err)
+	}
+	return stands, nil
 }
 
 // RefreshReuseGrace is how long after a refresh token's rotation a second
@@ -568,16 +592,15 @@ const RefreshReuseSiblingCap = 3
 // transaction with SELECT ... FOR UPDATE, so concurrent presentations of the
 // same token run one after the other, and each sees the rows the previous one
 // committed.
-func (s *PostgresAuthStore) RotateRefreshToken(ctx context.Context, presentedHash, newTokenHash string, newExpiresAt time.Time) (string, error) {
+func (s *PostgresAuthStore) RotateRefreshToken(ctx context.Context, presentedHash, newTokenHash string, newExpiresAt time.Time) (userID, sessionID string, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", fmt.Errorf("begin rotate refresh token: %w", err)
+		return "", "", fmt.Errorf("begin rotate refresh token: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	var (
 		rowID      string
-		userID     string
 		familyID   string
 		expiresAt  time.Time
 		consumedAt sql.NullTime
@@ -587,10 +610,10 @@ func (s *PostgresAuthStore) RotateRefreshToken(ctx context.Context, presentedHas
 		   FROM refresh_tokens WHERE token_hash = $1 FOR UPDATE`,
 		presentedHash).Scan(&rowID, &userID, &familyID, &expiresAt, &consumedAt)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrRefreshTokenInvalid
+		return "", "", ErrRefreshTokenInvalid
 	}
 	if err != nil {
-		return "", fmt.Errorf("lookup refresh token: %w", err)
+		return "", "", fmt.Errorf("lookup refresh token: %w", err)
 	}
 
 	// The database clock stamps consumed_at and created_at, so the grace
@@ -599,7 +622,7 @@ func (s *PostgresAuthStore) RotateRefreshToken(ctx context.Context, presentedHas
 	// presentation is earlier than the consumed_at it waited for.
 	var dbNow time.Time
 	if err := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&dbNow); err != nil {
-		return "", fmt.Errorf("read database clock: %w", err)
+		return "", "", fmt.Errorf("read database clock: %w", err)
 	}
 
 	if consumedAt.Valid {
@@ -615,26 +638,26 @@ func (s *PostgresAuthStore) RotateRefreshToken(ctx context.Context, presentedHas
 	// Expired: consume it and reject.
 	if time.Now().After(expiresAt) {
 		if _, derr := tx.ExecContext(ctx, `DELETE FROM refresh_tokens WHERE id = $1`, rowID); derr != nil {
-			return "", fmt.Errorf("delete expired refresh token: %w", derr)
+			return "", "", fmt.Errorf("delete expired refresh token: %w", derr)
 		}
 		if derr := tx.Commit(); derr != nil {
-			return "", fmt.Errorf("commit expired deletion: %w", derr)
+			return "", "", fmt.Errorf("commit expired deletion: %w", derr)
 		}
-		return "", ErrRefreshTokenInvalid
+		return "", "", ErrRefreshTokenInvalid
 	}
 
 	// Mark the presented token consumed and insert its successor in the family.
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE refresh_tokens SET consumed_at = $2 WHERE id = $1`, rowID, dbNow); err != nil {
-		return "", fmt.Errorf("mark refresh token consumed: %w", err)
+		return "", "", fmt.Errorf("mark refresh token consumed: %w", err)
 	}
 	if err := insertRefreshSuccessor(ctx, tx, userID, newTokenHash, familyID, newExpiresAt, dbNow); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if err := tx.Commit(); err != nil {
-		return "", fmt.Errorf("commit refresh token rotation: %w", err)
+		return "", "", fmt.Errorf("commit refresh token rotation: %w", err)
 	}
-	return userID, nil
+	return userID, familyID, nil
 }
 
 // consumedRefreshToken is the locked row of a refresh token that was already
@@ -653,10 +676,10 @@ type consumedRefreshToken struct {
 // An expired token within the window is invalid and changes nothing. Any other
 // presentation is reuse: it deletes the family and returns
 // ErrRefreshTokenReuse.
-func rotateConsumedRefreshToken(ctx context.Context, tx *sql.Tx, tok consumedRefreshToken, dbNow time.Time, newTokenHash string, newExpiresAt time.Time) (string, error) {
+func rotateConsumedRefreshToken(ctx context.Context, tx *sql.Tx, tok consumedRefreshToken, dbNow time.Time, newTokenHash string, newExpiresAt time.Time) (userID, sessionID string, err error) {
 	withinGrace := dbNow.Sub(tok.consumedAt) <= RefreshReuseGrace
 	if withinGrace && time.Now().After(tok.expiresAt) {
-		return "", ErrRefreshTokenInvalid
+		return "", "", ErrRefreshTokenInvalid
 	}
 
 	if withinGrace {
@@ -668,18 +691,18 @@ func rotateConsumedRefreshToken(ctx context.Context, tx *sql.Tx, tok consumedRef
 		if err := tx.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM refresh_tokens WHERE family_id = $1 AND created_at >= $2 AND id <> $3`,
 			tok.familyID, tok.consumedAt, tok.id).Scan(&successors); err != nil {
-			return "", fmt.Errorf("count refresh token successors: %w", err)
+			return "", "", fmt.Errorf("count refresh token successors: %w", err)
 		}
 		if successors < RefreshReuseSiblingCap {
 			if err := insertRefreshSuccessor(ctx, tx, tok.userID, newTokenHash, tok.familyID, newExpiresAt, dbNow); err != nil {
-				return "", err
+				return "", "", err
 			}
 			if err := tx.Commit(); err != nil {
-				return "", fmt.Errorf("commit refresh token grace rotation: %w", err)
+				return "", "", fmt.Errorf("commit refresh token grace rotation: %w", err)
 			}
 			slog.InfoContext(ctx, "refresh token presented again within the reuse grace window; sibling successor issued",
 				"family_id", tok.familyID, "successors", successors+1)
-			return tok.userID, nil
+			return tok.userID, tok.familyID, nil
 		}
 	}
 
@@ -687,12 +710,12 @@ func rotateConsumedRefreshToken(ctx context.Context, tx *sql.Tx, tok consumedRef
 	// presentation is a replay. Revoke the entire family so a stolen token, and
 	// any successor derived from it, is invalidated.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM refresh_tokens WHERE family_id = $1`, tok.familyID); err != nil {
-		return "", fmt.Errorf("revoke reused token family: %w", err)
+		return "", "", fmt.Errorf("revoke reused token family: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return "", fmt.Errorf("commit family revocation: %w", err)
+		return "", "", fmt.Errorf("commit family revocation: %w", err)
 	}
-	return "", ErrRefreshTokenReuse
+	return "", "", ErrRefreshTokenReuse
 }
 
 // insertRefreshSuccessor inserts a refresh token into an existing family.
@@ -909,33 +932,110 @@ func (s *PostgresAuthStore) ListRoleTemplates(ctx context.Context, workspaceID s
 	return result, rows.Err()
 }
 
-func (s *PostgresAuthStore) UpdateRoleTemplate(ctx context.Context, rt *platauth.RoleTemplate) error {
+func (s *PostgresAuthStore) UpdateRoleTemplate(ctx context.Context, workspaceID, roleID string, change func(rt *platauth.RoleTemplate, projects []string) error) (*platauth.RoleTemplate, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("update role template: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	rt, err := scanRoleTemplatePg(tx.QueryRowContext(ctx,
+		`SELECT id, workspace_id, name, display_name, description, permissions, is_builtin, position, created_at, updated_at
+		 FROM role_templates WHERE workspace_id = $1 AND id = $2 FOR UPDATE`, workspaceID, roleID))
+	if err != nil {
+		return nil, err
+	}
+	var projects []string
+	err = roleInUse(ctx, tx, workspaceID, roleID, nil)
+	if used, ok := errors.AsType[*RoleInUseError](err); ok {
+		projects = used.Projects()
+	} else if err != nil {
+		return nil, err
+	}
+	if err := change(rt, projects); err != nil {
+		return nil, err
+	}
 	rt.UpdatedAt = time.Now().UTC()
-	res, err := s.audited(ctx).ExecContext(ctx,
+	if _, err := tx.ExecContext(ctx,
 		`UPDATE role_templates SET name=$1, display_name=$2, description=$3, permissions=$4, position=$5, updated_at=$6
 		 WHERE workspace_id=$7 AND id=$8`,
 		rt.Name, rt.DisplayName, rt.Description, int64(rt.Permissions), rt.Position, rt.UpdatedAt,
-		rt.WorkspaceID, rt.ID)
-	if err != nil {
-		return fmt.Errorf("update role template: %w", err)
+		workspaceID, roleID); err != nil {
+		return nil, fmt.Errorf("update role template: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return errors.New("role template not found")
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
+		return nil, fmt.Errorf("update role template: %w", err)
+	}
+	return rt, nil
+}
+
+// DeleteRoleTemplate locks the role before it counts what names it. A statement
+// that gives somebody a role selects it FOR KEY SHARE, so whichever comes second
+// waits: a deletion then counts what was given, and a role that is gone is not
+// given (ErrRoleGone). Every path locks the role first and a membership after
+// it.
+func (s *PostgresAuthStore) DeleteRoleTemplate(ctx context.Context, workspaceID, roleID string, gone []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("delete role template: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var builtin bool
+	err = tx.QueryRowContext(ctx,
+		`SELECT is_builtin FROM role_templates WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, workspaceID, roleID).Scan(&builtin)
+	if errors.Is(err, sql.ErrNoRows) || builtin {
+		return ErrRoleNotCustom
+	}
+	if err != nil {
+		return fmt.Errorf("delete role template: %w", err)
+	}
+	if err := roleInUse(ctx, tx, workspaceID, roleID, gone); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM role_templates WHERE workspace_id=$1 AND id=$2`, workspaceID, roleID); err != nil {
+		return fmt.Errorf("delete role template: %w", err)
+	}
+	if err := auditoutbox.Commit(ctx, tx); err != nil {
+		return fmt.Errorf("delete role template: %w", err)
 	}
 	return nil
 }
 
-func (s *PostgresAuthStore) DeleteRoleTemplate(ctx context.Context, workspaceID, roleID string) error {
-	res, err := s.audited(ctx).ExecContext(ctx,
-		`DELETE FROM role_templates WHERE workspace_id=$1 AND id=$2 AND is_builtin = FALSE`,
-		workspaceID, roleID)
-	if err != nil {
-		return fmt.Errorf("delete role template: %w", err)
+// roleInUse is a *RoleInUseError when a membership or a binding on a project
+// other than those in gone names the role.
+func roleInUse(ctx context.Context, tx storage.Runner, workspaceID, roleID string, gone []string) error {
+	if gone == nil {
+		gone = []string{}
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return errors.New("role template not found or is builtin")
+	rows, err := tx.QueryContext(ctx,
+		`SELECT 'members', project_id, count(*) FROM project_members
+		 WHERE workspace_id=$1 AND role_id=$2 AND project_id <> ALL($3) GROUP BY project_id
+		 UNION ALL
+		 SELECT 'bindings', project_id, count(*) FROM group_role_bindings
+		 WHERE workspace_id=$1 AND role_id=$2 AND project_id <> ALL($3) GROUP BY project_id`,
+		workspaceID, roleID, gone)
+	if err != nil {
+		return fmt.Errorf("count the uses of a role: %w", err)
+	}
+	defer rows.Close()
+	uses := &RoleInUseError{Members: map[string]int{}, Bindings: map[string]int{}}
+	for rows.Next() {
+		var kind, project string
+		var n int
+		if err := rows.Scan(&kind, &project, &n); err != nil {
+			return fmt.Errorf("count the uses of a role: %w", err)
+		}
+		if kind == "members" {
+			uses.Members[project] = n
+		} else {
+			uses.Bindings[project] = n
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("count the uses of a role: %w", err)
+	}
+	if len(uses.Members)+len(uses.Bindings) > 0 {
+		return uses
 	}
 	return nil
 }
@@ -971,13 +1071,17 @@ func (s *PostgresAuthStore) AddProjectMember(ctx context.Context, pm *platauth.P
 	if billedTo == "" {
 		billedTo = pm.WorkspaceID
 	}
-	_, err := s.audited(ctx).ExecContext(ctx,
+	res, err := s.audited(ctx).ExecContext(ctx,
 		`INSERT INTO project_members (project_id, user_id, role_id, workspace_id, languages, coordinates, billed_to_workspace_id, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		 SELECT $1, $2, id, workspace_id, $5, $6, $7, $8::timestamptz
+		 FROM role_templates WHERE workspace_id = $4 AND id = $3 FOR KEY SHARE`,
 		pm.ProjectID, pm.UserID, pm.RoleID, pm.WorkspaceID, langs,
 		platauth.MarshalCoordinates(pm.Coordinates), billedTo, pm.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("add project member: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("add project member: %w", ErrRoleGone)
 	}
 	pm.BilledToWorkspaceID = billedTo
 	return nil
@@ -1011,116 +1115,247 @@ func (s *PostgresAuthStore) ListProjectMembers(ctx context.Context, projectID st
 	return result, rows.Err()
 }
 
-func (s *PostgresAuthStore) UpdateProjectMember(ctx context.Context, pm *platauth.ProjectMembership) error {
+func (s *PostgresAuthStore) UpdateProjectMember(ctx context.Context, pm *platauth.ProjectMembership, may platauth.GrantJudge) error {
 	langs := "[]"
 	if len(pm.Languages) > 0 {
 		langs = marshalLanguages(pm.Languages)
 	}
-	res, err := s.audited(ctx).ExecContext(ctx,
-		`UPDATE project_members SET role_id=$1, languages=$2, coordinates=$3 WHERE project_id=$4 AND user_id=$5`,
-		pm.RoleID, langs, platauth.MarshalCoordinates(pm.Coordinates), pm.ProjectID, pm.UserID)
+	err := s.changeProjectMember(ctx, pm, may, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			`UPDATE project_members SET role_id=$3, languages=$4, coordinates=$5 WHERE project_id=$1 AND user_id=$2`,
+			pm.ProjectID, pm.UserID, pm.RoleID, langs, platauth.MarshalCoordinates(pm.Coordinates))
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("update project member: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("project membership not found: %w", sql.ErrNoRows)
-	}
 	return nil
 }
 
-func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, userID string) error {
-	res, err := s.audited(ctx).ExecContext(ctx,
-		`DELETE FROM project_members WHERE project_id=$1 AND user_id=$2`,
-		projectID, userID)
+func (s *PostgresAuthStore) RemoveProjectMember(ctx context.Context, projectID, userID string, may platauth.GrantJudge, after StandingJudge) error {
+	member := &platauth.ProjectMembership{ProjectID: projectID, UserID: userID}
+	err := s.changeProjectMember(ctx, member, may, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM project_members WHERE project_id=$1 AND user_id=$2`, projectID, userID); err != nil {
+			return err
+		}
+		return s.judgeStanding(ctx, tx, after)
+	})
 	if err != nil {
 		return fmt.Errorf("remove project member: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("project membership not found: %w", sql.ErrNoRows)
-	}
 	return nil
 }
 
+// judgeStanding has after judge the permissions as they stand in tx.
+func (s *PostgresAuthStore) judgeStanding(ctx context.Context, tx *sql.Tx, after StandingJudge) error {
+	if after == nil {
+		return nil
+	}
+	return after(ctx, s.Bind(tx))
+}
+
+// changeProjectMember makes a change to one membership and writes the staged
+// audit events with it. pm names the membership and the role it gets, none for a
+// removal. It locks that role, then the membership, and has may judge what the
+// membership grants, so a change to it that commits in between is judged as
+// well.
+func (s *PostgresAuthStore) changeProjectMember(ctx context.Context, pm *platauth.ProjectMembership, may platauth.GrantJudge, change func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if pm.RoleID != "" {
+		var id string
+		err := tx.QueryRowContext(ctx,
+			`SELECT id FROM role_templates WHERE workspace_id = $1 AND id = $2 FOR KEY SHARE`, pm.WorkspaceID, pm.RoleID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrRoleGone
+		}
+		if err != nil {
+			return fmt.Errorf("read the role: %w", err)
+		}
+	}
+	var workspaceID, roleID, langs, coords string
+	err = tx.QueryRowContext(ctx,
+		`SELECT workspace_id, role_id, languages, coordinates FROM project_members
+		 WHERE project_id = $1 AND user_id = $2 FOR UPDATE`, pm.ProjectID, pm.UserID).
+		Scan(&workspaceID, &roleID, &langs, &coords)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("project membership not found: %w", err)
+	}
+	if err != nil {
+		return fmt.Errorf("read the membership: %w", err)
+	}
+	if may != nil {
+		// The role is read on its own once the row is locked: a join would
+		// answer for the role the row named before the lock was free.
+		var perms int64
+		err = tx.QueryRowContext(ctx,
+			`SELECT permissions FROM role_templates WHERE workspace_id = $1 AND id = $2`, workspaceID, roleID).Scan(&perms)
+		switch {
+		case err == nil:
+			if err := may(storedGrant(platauth.Permission(perms), langs, coords)); err != nil {
+				return err
+			}
+		case !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("read the member's role: %w", err)
+		}
+	}
+	if err := change(tx); err != nil {
+		return err
+	}
+	return auditoutbox.Commit(ctx, tx)
+}
+
+// storedGrant is what a stored membership grants. A scope that does not parse
+// is read as no scope, the widest there is: only someone who holds the whole
+// project may then change the row, which is what repairs it.
+func storedGrant(perms platauth.Permission, languages, coordinates string) platauth.ResolvedPermission {
+	g := platauth.ResolvedPermission{Permissions: perms}
+	if langs, err := parseLanguages(languages); err == nil {
+		g.Languages = langs
+	}
+	if region, err := platauth.ParseStoredCoordinates(coordinates); err == nil {
+		g.Coordinates = platauth.CoordinateReach{}.Add(region)
+	}
+	return g
+}
+
+// ResolveProjectPermissions unions a user's direct membership of a project with
+// any group-role bindings they have on it. A user with only a group binding
+// still resolves. No grant is sql.ErrNoRows.
 func (s *PostgresAuthStore) ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error) {
-	// Union direct project membership with any group-role bindings the user has
-	// on this project. A user with only a group binding still resolves here.
-	rows, err := s.reads().QueryContext(ctx,
-		`SELECT 'project_members', '', rt.permissions, pm.languages, pm.coordinates
-		 FROM project_members pm
-		 JOIN role_templates rt ON rt.workspace_id = pm.workspace_id AND rt.id = pm.role_id
-		 WHERE pm.project_id = $1 AND pm.user_id = $2
-		 UNION ALL
-		 SELECT 'group_role_bindings', grb.id, rt.permissions, grb.languages, grb.coordinates
-		 FROM group_role_bindings grb
-		 JOIN group_members gm ON gm.group_id = grb.group_id
-		 JOIN role_templates rt ON rt.workspace_id = grb.workspace_id AND rt.id = grb.role_id
-		 WHERE grb.project_id = $1 AND gm.user_id = $2`, projectID, userID)
+	grants, err := s.projectGrants(ctx, userID, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("resolve project permissions: %w", err)
 	}
+	g, ok := grants[projectID]
+	if !ok {
+		return nil, fmt.Errorf("resolve project permissions: %w", sql.ErrNoRows)
+	}
+	if g.Err != nil {
+		return nil, fmt.Errorf("resolve project permissions: %w", g.Err)
+	}
+	return g.Granted, nil
+}
+
+// ListProjectGrants returns what ResolveProjectPermissions resolves for a
+// user, for every project that grants them something, in one read.
+func (s *PostgresAuthStore) ListProjectGrants(ctx context.Context, userID string) (map[string]platauth.ProjectGrant, error) {
+	grants, err := s.projectGrants(ctx, userID, "")
+	if err != nil {
+		return nil, fmt.Errorf("list project grants: %w", err)
+	}
+	return grants, nil
+}
+
+// projectGrants reads a user's grants on one project, or on every project for
+// an empty projectID.
+func (s *PostgresAuthStore) projectGrants(ctx context.Context, userID, projectID string) (map[string]platauth.ProjectGrant, error) {
+	args, memberOf, boundTo := []any{userID}, "", ""
+	if projectID != "" {
+		args, memberOf, boundTo = append(args, projectID), " AND pm.project_id = $2", " AND grb.project_id = $2"
+	}
+	rows, err := s.reads().QueryContext(ctx,
+		`SELECT 'project_members', '', pm.workspace_id, pm.project_id, rt.permissions, pm.languages, pm.coordinates
+		 FROM project_members pm
+		 JOIN role_templates rt ON rt.workspace_id = pm.workspace_id AND rt.id = pm.role_id
+		 WHERE pm.user_id = $1`+memberOf+`
+		 UNION ALL
+		 SELECT 'group_role_bindings', grb.id, grb.workspace_id, grb.project_id, rt.permissions, grb.languages, grb.coordinates
+		 FROM group_role_bindings grb
+		 JOIN group_members gm ON gm.group_id = grb.group_id
+		 JOIN role_templates rt ON rt.workspace_id = grb.workspace_id AND rt.id = grb.role_id
+		 WHERE gm.user_id = $1`+boundTo+`
+		 ORDER BY 1 DESC, 2`, args...) // the membership first, then the bindings by id
+	if err != nil {
+		return nil, err
+	}
 	defer rows.Close()
 
-	var perms platauth.Permission
-	var languages []string
-	var reach platauth.CoordinateReach
-	seen := map[string]bool{}
-	allLanguages := false
-	any := false
+	unions := map[string]*grantUnion{}
 	for rows.Next() {
 		var p int64
-		var table, bindingID, langsStr, coordsStr string
-		if err := rows.Scan(&table, &bindingID, &p, &langsStr, &coordsStr); err != nil {
+		var table, bindingID, workspace, project, langsStr, coordsStr string
+		if err := rows.Scan(&table, &bindingID, &workspace, &project, &p, &langsStr, &coordsStr); err != nil {
 			return nil, fmt.Errorf("scan project permissions: %w", err)
 		}
-		any = true
-		perms |= platauth.Permission(p)
-		// Regions union across sources, the same way languages do below: two
-		// narrow memberships add up rather than cancelling out, and a source
-		// naming no region opens the whole space.
-		unreadable := func(column string, err error) error {
-			e := &platauth.ScopeUnreadableError{Table: table, Column: column, ProjectID: projectID, Err: err}
+		u := unions[project]
+		if u == nil {
+			u = &grantUnion{workspace: workspace}
+			unions[project] = u
+		}
+		if column, err := u.add(platauth.Permission(p), langsStr, coordsStr); err != nil && u.err == nil {
+			e := &platauth.ScopeUnreadableError{Table: table, Column: column, ProjectID: project, Err: err}
 			if table == "project_members" {
 				e.UserID = userID
 			} else {
 				e.BindingID = bindingID
 			}
-			return fmt.Errorf("resolve project permissions: %w", e)
-		}
-		coords, err := platauth.ParseStoredCoordinates(coordsStr)
-		if err != nil {
-			return nil, unreadable("coordinates", err)
-		}
-		reach = reach.Add(coords)
-		langs, err := parseLanguages(langsStr)
-		if err != nil {
-			return nil, unreadable("languages", err)
-		}
-		if len(langs) == 0 {
-			allLanguages = true // an unconstrained source grants all languages
-			continue
-		}
-		for _, l := range langs {
-			if !seen[l] {
-				seen[l] = true
-				languages = append(languages, l)
-			}
+			u.err = e
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate project permissions: %w", err)
 	}
-	if !any {
-		return nil, fmt.Errorf("resolve project permissions: %w", sql.ErrNoRows)
+	out := make(map[string]platauth.ProjectGrant, len(unions))
+	for project, u := range unions {
+		out[project] = u.grant()
 	}
-	if allLanguages {
-		languages = nil
+	return out, nil
+}
+
+// grantUnion adds up a user's grants on one project. Languages and regions
+// union across the sources: two narrow memberships add up, and a source that
+// names none opens every language, or the whole space.
+type grantUnion struct {
+	workspace    string
+	perms        platauth.Permission
+	languages    []string
+	allLanguages bool
+	reach        platauth.CoordinateReach
+	err          error
+}
+
+// add adds one source. For a scope that does not parse it returns the column
+// that holds it.
+func (u *grantUnion) add(perms platauth.Permission, languages, coordinates string) (string, error) {
+	u.perms |= perms
+	coords, err := platauth.ParseStoredCoordinates(coordinates)
+	if err != nil {
+		return "coordinates", err
 	}
-	if reach.Unconstrained() {
-		reach = nil
+	u.reach = u.reach.Add(coords)
+	langs, err := parseLanguages(languages)
+	if err != nil {
+		return "languages", err
 	}
-	return &platauth.ResolvedPermission{Permissions: perms, Languages: languages, Coordinates: reach}, nil
+	if len(langs) == 0 {
+		u.allLanguages = true
+	}
+	for _, l := range langs {
+		if !slices.Contains(u.languages, l) {
+			u.languages = append(u.languages, l)
+		}
+	}
+	return "", nil
+}
+
+func (u *grantUnion) grant() platauth.ProjectGrant {
+	if u.err != nil {
+		return platauth.ProjectGrant{WorkspaceID: u.workspace, Err: u.err}
+	}
+	g := &platauth.ResolvedPermission{Permissions: u.perms, Languages: u.languages, Coordinates: u.reach}
+	if u.allLanguages {
+		g.Languages = nil
+	}
+	if u.reach.Unconstrained() {
+		g.Coordinates = nil
+	}
+	return platauth.ProjectGrant{WorkspaceID: u.workspace, Granted: g}
 }
 
 // ---------------------------------------------------------------------------
@@ -1162,7 +1397,7 @@ func scanWorkspaceWithRolePg(row scanner) (*platauth.Workspace, error) {
 	var w platauth.Workspace
 	var wsType, role string
 	var stripeCustomerID *string
-	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Description, &w.LogoURL, &wsType, &w.Plan, &stripeCustomerID, &w.PreferredModel, &w.VoiceProfileID, &w.CreatedAt, &w.UpdatedAt, &role)
+	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Description, &w.LogoURL, &wsType, &w.Plan, &stripeCustomerID, &w.PreferredModel, &w.VoiceProfileID, &w.CreatedAt, &w.UpdatedAt, &role, &w.JoinedAt, &w.EarlierOwner)
 	if err != nil {
 		return nil, fmt.Errorf("scan workspace with role: %w", err)
 	}

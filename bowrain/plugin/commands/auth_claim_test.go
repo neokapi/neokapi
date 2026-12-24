@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"bytes"
+	"cmp"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -56,6 +58,87 @@ func TestAuthClaimSendsTheCachedTokenOnlyToItsServer(t *testing.T) {
 			err = cmd.Execute()
 			require.ErrorContains(t, err, tc.want)
 			assert.Zero(t, requests.Load(), "nothing reached the signed-in server")
+		})
+	}
+}
+
+// A project claimed in a browser has spent the token its checkout holds. The
+// command connects the checkout when the project is in one of the person's
+// workspaces, and says what to do when it is in none. The checkout keeps its
+// token whenever the command fails.
+func TestAuthClaimConnectsACheckoutWhoseProjectIsClaimed(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		status  int    // 400 when not given
+		refusal string // the server's error for the claim
+		holds   bool   // the person's workspace holds the project
+		want    string // the error, empty when the command connects the checkout
+	}{
+		{name: "by this person", refusal: "invalid claim token", holds: true},
+		{name: "by someone else, or deleted", refusal: "invalid claim token", want: "none of your workspaces on"},
+		{name: "by this person, and the claim expired before it finished", refusal: "claim token expired", holds: true},
+		{name: "expired and never claimed", refusal: "claim token expired", want: "or its claim has expired, and none of your workspaces on"},
+		{name: "by someone else, just now", status: http.StatusConflict, refusal: "project_claimed_by_another", want: "someone else has claimed this project. Ask them to add you to it"},
+		// The token is not spent, so the project is not looked for.
+		{name: "not claimed, and the person has no workspace", refusal: "no personal workspace found", holds: true, want: "no personal workspace found"},
+		{name: "not claimed, for the server failed", status: http.StatusServiceUnavailable, refusal: "project_claim_failed", holds: true, want: "claim failed (HTTP 503)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "Bearer signed-in-token", r.Header.Get("Authorization"))
+				switch r.URL.Path {
+				case "/api/v1/projects/claim":
+					w.WriteHeader(cmp.Or(tc.status, http.StatusBadRequest))
+					_, _ = w.Write([]byte(`{"error":"` + tc.refusal + `"}`))
+				case "/api/v1/workspaces":
+					_, _ = w.Write([]byte(`[{"slug":"harbour"}]`))
+				case "/api/v1/harbour/proj123":
+					if !tc.holds {
+						w.WriteHeader(http.StatusNotFound)
+						_, _ = w.Write([]byte(`{"error":"project not found"}`))
+						return
+					}
+					_, _ = w.Write([]byte(`{"context_key":"kapi-1"}`))
+				default:
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+			}))
+			defer srv.Close()
+			t.Setenv("KAPI_SERVER_CONFIG_DIR", t.TempDir())
+			t.Setenv("KAPI_SERVER_TOKEN", "signed-in-token")
+			t.Setenv("KAPI_SERVER_URL", srv.URL)
+			t.Setenv("KAPI_NO_PROJECT", "1")
+
+			root := t.TempDir()
+			proj, err := project.InitProject(t.Context(), root, &project.Recipe{
+				Defaults: coreproj.Defaults{SourceLanguage: "en"},
+				Server:   &project.ServerSpec{URL: srv.URL + "/projects/proj123"},
+			})
+			require.NoError(t, err)
+			cache := project.LoadSyncCache(proj.Layout)
+			cache.StoreClaimToken(srv.URL, "proj123", "clm_spent")
+			require.NoError(t, cache.Save(proj.Layout))
+
+			cmd := &cobra.Command{Use: "claim", RunE: authClaimCmd.RunE, SilenceUsage: true, SilenceErrors: true}
+			addProjectFlag(cmd)
+			cmd.SetArgs([]string{"-p", root})
+			var out bytes.Buffer
+			cmd.SetOut(&out)
+			err = cmd.Execute()
+
+			now, lerr := project.Load(root)
+			require.NoError(t, lerr)
+			if tc.want != "" {
+				require.ErrorContains(t, err, tc.want)
+				assert.Equal(t, srv.URL+"/projects/proj123", now.Recipe.Server.URL, "the recipe is as it was")
+				assert.Equal(t, "clm_spent", project.LoadSyncCache(proj.Layout).ClaimToken)
+				return
+			}
+			require.NoError(t, err)
+			assert.Contains(t, out.String(), "already claimed")
+			assert.Equal(t, "harbour", now.Recipe.Server.Workspace())
+			assert.Equal(t, "proj123", now.Recipe.Server.ProjectID())
+			assert.Empty(t, project.LoadSyncCache(proj.Layout).ClaimToken)
 		})
 	}
 }

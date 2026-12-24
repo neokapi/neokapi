@@ -102,7 +102,7 @@ func (s *memStore) AddObservation(_ context.Context, o *Observation) error {
 	return nil
 }
 
-func (s *memStore) DeleteObservation(_ context.Context, ws, id string) error {
+func (s *memStore) DeleteObservation(_ context.Context, ws, _, id string) error {
 	delete(s.observations, csKey(ws, id))
 	return nil
 }
@@ -124,12 +124,12 @@ func (s *memStore) AddComment(_ context.Context, c *Comment) error {
 	return nil
 }
 
-func (s *memStore) DeleteComment(_ context.Context, ws, id string) error {
+func (s *memStore) DeleteComment(_ context.Context, ws, _, id string) error {
 	delete(s.comments, csKey(ws, id))
 	return nil
 }
 
-func (s *memStore) ResolveComment(_ context.Context, ws, id string, resolved bool) error {
+func (s *memStore) ResolveComment(_ context.Context, ws, _, id string, resolved bool) error {
 	if c, ok := s.comments[csKey(ws, id)]; ok {
 		c.Resolved = resolved
 	}
@@ -191,6 +191,16 @@ func (s *memStore) LatestRev(_ context.Context, ws, conceptID string) (int64, er
 		}
 	}
 	return max, nil
+}
+
+func (s *memStore) RevisionsOf(ctx context.Context, ws string, conceptIDs []string) (map[string][]*ConceptRevision, error) {
+	out := map[string][]*ConceptRevision{}
+	for _, id := range conceptIDs {
+		if list, _ := s.ListRevisions(ctx, ws, id); len(list) > 0 {
+			out[id] = list
+		}
+	}
+	return out, nil
 }
 
 func (s *memStore) LatestRevisions(_ context.Context, ws string) (map[string]*ConceptRevision, error) {
@@ -258,6 +268,27 @@ func (s *memStore) ListChangeSetSummaries(ctx context.Context, ws string, status
 	out := make([]*ChangeSetSummary, 0, len(sets))
 	for _, cs := range sets {
 		out = append(out, &ChangeSetSummary{ChangeSet: cs, OpsCount: len(s.ops[csKey(ws, cs.ID)])})
+	}
+	return out, nil
+}
+
+func (s *memStore) ListOpenChanges(ctx context.Context, ws string) ([]OpenChange, error) {
+	sets, err := s.ListChangeSets(ctx, ws, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []OpenChange
+	for _, cs := range sets {
+		switch cs.Status {
+		case ChangeSetDraft, ChangeSetInReview, ChangeSetApproved:
+			ops := s.ops[csKey(ws, cs.ID)]
+			open := OpenChange{ChangeSet: cs, OpsCount: len(ops), Authors: []string{cs.CreatedBy}}
+			for _, op := range ops {
+				open.Authors = append(open.Authors, op.CreatedBy)
+				open.Releases = open.Releases || op.Op == OpLogRelease
+			}
+			out = append(out, open)
+		}
 	}
 	return out, nil
 }
@@ -392,6 +423,16 @@ func (s *memStore) ListOps(_ context.Context, ws, changesetID string) ([]*Change
 	list := append([]*ChangeSetOp(nil), s.ops[csKey(ws, changesetID)]...)
 	sort.Slice(list, func(i, j int) bool { return list[i].Seq < list[j].Seq })
 	return list, nil
+}
+
+func (s *memStore) OpsOf(ctx context.Context, ws string, changesetIDs []string) (map[string][]*ChangeSetOp, error) {
+	out := map[string][]*ChangeSetOp{}
+	for _, id := range changesetIDs {
+		if ops, _ := s.ListOps(ctx, ws, id); len(ops) > 0 {
+			out[id] = ops
+		}
+	}
+	return out, nil
 }
 
 // --- Reviews ---------------------------------------------------------------

@@ -5,6 +5,7 @@ import {
   type ReviewHome,
   type ReviewLanguages,
 } from "@neokapi/bowrain-client";
+import { startAt } from "./routerMock";
 import { withTestProviders } from "./testProviders";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
@@ -14,13 +15,7 @@ import ReviewInbox from "../app/(tabs)/review/index";
 import ReviewLanguagesScreen from "../app/[ws]/[project]/languages";
 import { followedChipLabel } from "../lib/languages";
 
-const mockParams: { current: Record<string, string> } = { current: {} };
-jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
-  Stack: { Screen: () => null },
-  useLocalSearchParams: () => mockParams.current,
-  useFocusEffect: () => undefined,
-}));
+jest.mock("expo-router", () => jest.requireActual("./routerMock").expoRouter);
 
 const mockHome = jest.fn<Promise<ReviewHome>, unknown[]>();
 const mockLanguages = jest.fn<Promise<ReviewLanguages>, unknown[]>();
@@ -90,7 +85,10 @@ const languages = (over: Partial<Parameters<typeof reviewLanguagesFromServer>[0]
   });
 
 describe("the Review tab plan card", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    startAt();
+  });
 
   it("shows one next step, the later steps and the held translations", async () => {
     mockHome.mockResolvedValue({
@@ -107,7 +105,7 @@ describe("the Review tab plan card", () => {
     expect(screen.queryByTestId("plan-card-p-coordinates")).toBeNull();
     expect(screen.getByLabelText("Exceptions, 3")).toBeTruthy();
     expect(screen.getByLabelText("Pages to read, 34")).toBeTruthy();
-    expect(screen.getByLabelText("Settle the rest, Waits")).toBeTruthy();
+    expect(screen.getByLabelText("Approve the rest, Waits")).toBeTruthy();
     expect(
       screen.getByText(
         "1,200 Norwegian Bokmål translations are held until the context is decided.",
@@ -174,7 +172,7 @@ describe("the Review tab plan card", () => {
 describe("the languages screen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockParams.current = { ws: "ws", project: "p" };
+    startAt({ ws: "ws", project: "p" });
   });
 
   it("lets a manager set how involved the reviewers are", async () => {
@@ -272,7 +270,7 @@ describe("the languages screen", () => {
   });
 
   it("goes on to the step asked for after the setup", async () => {
-    mockParams.current = { ws: "ws", project: "p", setup: "1", next: "exceptions" };
+    startAt({ ws: "ws", project: "p", setup: "1", next: "exceptions" });
     mockLanguages.mockResolvedValue(languages());
     mockSetFollowed.mockResolvedValue(languages({ saved: true }));
     await render(withTestProviders(<ReviewLanguagesScreen />));
@@ -284,7 +282,7 @@ describe("the languages screen", () => {
   });
 
   it("opens the coordinates map with the saved languages after setup", async () => {
-    mockParams.current = { ws: "ws", project: "p", setup: "1", next: "coordinates" };
+    startAt({ ws: "ws", project: "p", setup: "1", next: "coordinates" });
     mockLanguages.mockResolvedValue(languages());
     mockSetFollowed.mockResolvedValue(languages({ saved: true, followed: ["sv"] }));
     await render(withTestProviders(<ReviewLanguagesScreen />));

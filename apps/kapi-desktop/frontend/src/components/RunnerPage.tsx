@@ -77,7 +77,7 @@ export interface RunnerPageProps {
   jobID?: string;
   /** Open the Review page filtered to a (collection, locale) scope waiting for review. */
   onOpenReview?: (scope: { collection?: string; locale?: string }) => void;
-  /** Navigate to a view; used to open App Settings on Credentials. */
+  /** Navigate to a page; used to open AI Models in the app's settings. */
   onNavigate?: (view: string) => void;
 }
 
@@ -558,7 +558,7 @@ export function RunnerPage({
           onNavigate
             ? () => {
                 setMissingKey(null);
-                onNavigate("app-settings:credentials");
+                onNavigate("all:settings:credentials");
               }
             : undefined
         }

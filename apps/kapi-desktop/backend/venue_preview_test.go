@@ -14,8 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/keychain"
-
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/project"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	"github.com/neokapi/neokapi/host/venue/config"
@@ -60,6 +61,17 @@ func previewServer(t *testing.T) *httptest.Server {
 		if r.URL.Path == "/api/v1/acme/p1/reader/main" && r.URL.Query().Get("item") != "docs/billing.md" {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"error":"no such item"}`))
+			return
+		}
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v1/acme/projects/p1/streams/main/passages/read" {
+			var q passage.Request
+			_ = json.NewDecoder(r.Body).Decode(&q)
+			if q.Ref.Block != "b1" {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"error":"no such block","code":"not_found","refusal":{"code":"not_found","message":"no such block","field":"block"}}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(passage.Passage{Schema: passage.Schema, Ref: q.Ref})
 			return
 		}
 		body, ok := routes[r.URL.Path]
@@ -123,6 +135,21 @@ func TestBowrainPreviewReadsEachPart(t *testing.T) {
 	require.Nil(t, got.Refusal)
 	require.Len(t, got.Kept, 3)
 	assert.Equal(t, "ada", got.Kept[1].KeptBy.Name, "the server's member names come through")
+
+	// A passage answers as the Passage binding does: the text, or why it is gone.
+	got, err = a.VenuePreview("t", PreviewPassage, `{"ref":{"doc":"docs/billing.md","block":"b1"}}`)
+	require.NoError(t, err)
+	require.Nil(t, got.Refusal)
+	var answer passageAnswer
+	require.NoError(t, json.Unmarshal([]byte(got.Passage), &answer))
+	require.NotNil(t, answer.Passage)
+	assert.Equal(t, "b1", answer.Passage.Ref.Block)
+	got, err = a.VenuePreview("t", PreviewPassage, `{"ref":{"doc":"docs/billing.md","block":"gone"}}`)
+	require.NoError(t, err)
+	require.Nil(t, got.Refusal, "a place that is gone is no refusal of the project")
+	answer = passageAnswer{}
+	require.NoError(t, json.Unmarshal([]byte(got.Passage), &answer))
+	assert.Equal(t, &change.Error{Code: change.CodeNotFound, Message: "no such block", Field: "block"}, answer.Error)
 }
 
 func TestBowrainPreviewRefusals(t *testing.T) {
@@ -171,6 +198,8 @@ func TestBowrainPreviewRefusesWhatItCannotRead(t *testing.T) {
 	require.Error(t, err)
 	_, err = a.VenuePreview("t", PreviewReader, "")
 	require.Error(t, err, "the reader part names a file")
+	_, err = a.VenuePreview("t", PreviewPassage, "docs/billing.md")
+	require.Error(t, err, "the passage part takes a request")
 	_, err = a.VenuePreview("missing", PreviewOverview, "")
 	require.Error(t, err)
 

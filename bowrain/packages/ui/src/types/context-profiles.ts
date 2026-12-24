@@ -40,12 +40,11 @@ export interface ContextProfileCollection {
 }
 
 /**
- * A profile's standing: what the stored voice checks say about the content
- * governed here.
+ * A profile's standing: what the translations its voice governs score on
+ * average, as last recorded.
  *
- * Scoped by the VOICE, not by the point — a stored score records the voice it
- * resolved through, and that is the narrowest coordinate the check itself
- * carries. Two points sharing one voice therefore share this number.
+ * Counted by voice, not by point: two points that share a voice share this
+ * number. `scored_blocks` counts translations.
  */
 export interface ContextProfileChecks {
   score: number;

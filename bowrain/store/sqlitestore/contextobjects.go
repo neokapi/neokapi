@@ -251,30 +251,38 @@ func (s *SQLiteStore) RecordClaimRedeemer(ctx context.Context, projectID, userID
 	return nil
 }
 
-// DigestContextObjects implements platstore.ContextObjectStore.
-func (s *SQLiteStore) DigestContextObjects(ctx context.Context, projectID, dir string) (map[string]string, error) {
+// ContextObjectVersions implements platstore.ContextObjectStore.
+func (s *SQLiteStore) ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
+	return contextObjectVersions(ctx, s.db, projectID, dir)
+}
+
+func contextObjectVersions(ctx context.Context, q queryer, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
 	if err := storeutil.CheckContextDir(dir); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT name, sha256 FROM context_objects WHERE project_id = ? AND substr(name, 1, ?) = ?`,
+	rows, err := q.QueryContext(ctx,
+		`SELECT name, sha256, pushed_at FROM context_objects WHERE project_id = ? AND substr(name, 1, ?) = ?`,
 		projectID, len(dir), dir)
 	if err != nil {
-		return nil, fmt.Errorf("digest context objects under %s: %w", dir, err)
+		return nil, fmt.Errorf("list the versions of context objects under %s: %w", dir, err)
 	}
 	defer rows.Close()
-	out := map[string]string{}
+	out := map[string]platstore.ObjectVersion{}
 	for rows.Next() {
-		var name, digest string
-		if err := rows.Scan(&name, &digest); err != nil {
-			return nil, fmt.Errorf("digest context objects under %s: %w", dir, err)
+		var obj platstore.ContextObject
+		var at string
+		if err := rows.Scan(&obj.Name, &obj.SHA256, &at); err != nil {
+			return nil, fmt.Errorf("list the versions of context objects under %s: %w", dir, err)
 		}
-		if strings.HasPrefix(name, dir) {
-			out[name] = digest
+		if obj.PushedAt, err = storeutil.ParseStoredTime("pushed_at", at); err != nil {
+			return nil, fmt.Errorf("list the versions of context objects under %s: %w", dir, err)
+		}
+		if strings.HasPrefix(obj.Name, dir) {
+			out[obj.Name] = obj.Version()
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("digest context objects under %s: %w", dir, err)
+		return nil, fmt.Errorf("list the versions of context objects under %s: %w", dir, err)
 	}
 	return out, nil
 }
@@ -350,6 +358,10 @@ type contextTx struct{ q queryer }
 
 func (t contextTx) ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error) {
 	return listContextObjects(ctx, t.q, projectID, dir)
+}
+
+func (t contextTx) ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
+	return contextObjectVersions(ctx, t.q, projectID, dir)
 }
 
 func (t contextTx) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {

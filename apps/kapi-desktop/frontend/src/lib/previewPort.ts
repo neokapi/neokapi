@@ -1,5 +1,5 @@
 // The ports the Bowrain preview draws the project screens through. Each
-// reads and never acts: it carries the four reads and no decide, assign, fix
+// reads and never acts: it carries the reads and no decide, assign, fix
 // or check, so the screens draw no control that changes the project.
 //
 // The local port reads the tab's own project on this Mac. The remote port
@@ -11,6 +11,7 @@ import { useMemo } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { ContextActor, ProjectScreensPort, ScreenTarget } from "@neokapi/project-screens";
 import { api } from "../hooks/useApi";
+import { passageOf } from "./passages";
 import type { VenuePreviewAnswer, VenuePreviewPart, PreviewRefusal, ShareView } from "../types/api";
 
 /** A read that answers null, with no backend behind it, rejects instead. */
@@ -22,13 +23,14 @@ async function required<T>(read: Promise<T | null>): Promise<T> {
 
 /**
  * A read-only port over the tab's own project, read through the bindings the
- * tab's Overview, Reader and Decide read through.
+ * tab's own pages read through.
  */
 export function localPreviewPort(tabID: string): ProjectScreensPort {
   return {
     overviewSummary: () => required(api.overviewSummary(tabID)),
     readerFile: (path) => required(api.readerFile(tabID, path)),
     decideView: () => required(api.rulesDecideView(tabID)),
+    passage: async (request) => passageOf(await api.passage(tabID, JSON.stringify(request))),
     keptRules: () => required(api.keptRules(tabID)),
   };
 }
@@ -102,6 +104,8 @@ export function remotePreviewPort(tabID: string, signedInAs?: string): ProjectSc
       return fromVenue(tabID, "reader", "reader", itemOf.get(path) ?? path);
     },
     decideView: () => fromVenue(tabID, "decide", "decide"),
+    passage: async (request) =>
+      passageOf(await fromVenue(tabID, "passage", "passage", JSON.stringify(request))),
     keptRules: () => fromVenue(tabID, "kept", "kept"),
     actorName: (actor: ContextActor) =>
       actor.name || (actor.kind === "person" && signedInAs ? signedInAs : undefined),

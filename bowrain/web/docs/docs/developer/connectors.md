@@ -7,7 +7,7 @@ sidebar_position: 12
 
 Architecture: [Connectors](/developer/architecture/connectors).
 
-Connectors sync content in both directions between Bowrain and external content sources. They pull content into the Content Store and push results back. The sections below cover the Go interfaces. To configure connectors on a server, see [Connectors](/server/connectors).
+Connectors read content from external systems into the content store. A connector to a repository also takes the translated files. The sections below cover the Go interfaces. To configure connectors on a server, see [Connectors](/server/connectors).
 
 ## Connector Interfaces {#connector-interfaces}
 
@@ -17,11 +17,11 @@ Choose the interface by who initiates the exchange.
 | --- | --- | --- |
 | Framework | [`core/venue/connector/connector.go`](https://github.com/neokapi/neokapi/blob/main/core/venue/connector/connector.go) | `ConnectorBase` covers identity, configuration, status and lifetime. |
 | Checkout | [`core/venue/connector/source.go`](https://github.com/neokapi/neokapi/blob/main/core/venue/connector/source.go) | `SourceConnector` embeds the base and adds `Push` and `Pull`. The implementation lives in `host/venue/source`. |
-| Server | [`bowrain/core/connector/integration.go`](https://github.com/neokapi/neokapi/blob/main/bowrain/core/connector/integration.go) | `IntegrationConnector` embeds the same base and adds `List`, `Fetch` and `Publish` with Bowrain content items and options. |
+| Server | [`bowrain/core/connector/integration.go`](https://github.com/neokapi/neokapi/blob/main/bowrain/core/connector/integration.go) | `IntegrationConnector` embeds the same base and adds `List` and `Fetch` with Bowrain content items and options. A connector that takes files, such as the forge connector, also implements `Publisher`. |
 
 A repository can use either route. A developer running kapi initiates a
 push from the checkout. A forge webhook instead asks Bowrain to fetch
-from the repository and publish results back.
+from the repository, and Bowrain delivers the translations as a pull request.
 
 ## Categories {#categories}
 
@@ -65,6 +65,16 @@ The repository URL must use https, on any port. Before each clone, pull or push,
 ### ForgeConnector {#forgeconnector}
 
 Wraps the git connector for GitHub/GitLab repositories and adds branch-and-pull-request delivery: a push webhook triggers the server, and results come back as one pull/merge request that every delivery updates in place. See [GitHub / GitLab connector](/server/connectors/github) for configuration.
+
+`Publish` takes a `DocumentTranslation` for each document and language, and answers a `PublishReport`:
+
+1. The delivery branch is recreated from the tracked branch.
+2. The file connector reads each `Source` again with a skeleton (`format.NewWiredSkeleton`). `core/reconcile` matches the texts it reads to the durable keys, content hashes and context hashes in the request, so two equal texts keep their own translations. The format's writer puts the rest of the file back byte for byte.
+3. Where the branch holds `Path` and not `Source`, and `NamesBlocksByKey` is true for the format, the entries of `Path` are updated by name with the translations marked `Current`.
+4. Every other translation goes to `LeftOut` with a reason.
+5. Changed files are committed and pushed, and the pull request is opened or updated. Without a change, nothing is pushed.
+
+A format with no skeleton can't be delivered: its files are reported as `unreadable`. A `Path` that is a symbolic link, or lies below one, is not written and is reported as `link`.
 
 ### WordPressConnector {#wordpressconnector}
 

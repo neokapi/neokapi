@@ -1,6 +1,8 @@
 package jobs
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -8,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/neokapi/neokapi/bowrain/storage"
 )
 
 // A workspace's fair share of the translation workers.
@@ -48,9 +52,10 @@ import (
 // missing message is replaced within seconds and a waiting job's duplicate
 // costs one claim that finds it taken.
 
-// The share is soft. Two claims on different tasks can read the same counts,
-// so a workspace can run one or two jobs above its share until the next of
-// its jobs ends.
+// Claims that start a job take turns (shareLock), and each counts the jobs the
+// ones before it started. Without the turns, loops that come free together read
+// the same counts, and a backlog's messages, which are the most in the queue,
+// take them all.
 
 // The share is per workspace and not per provider key, because the loops are
 // what every workspace shares. A key's rate limits (AIRateLimiter) are drawn
@@ -149,6 +154,10 @@ func aiJobOf(alias string) string {
 		strings.Join([]string{SyncPushItemName, ForgeIngestItemName, ModelSweepItemName, ProjectCheckItemName}, "', '") + `'))`
 }
 
+// shareLock is the advisory lock a claim under the share holds from the count of
+// the running jobs until it has started its own.
+const shareLock = "translation-share"
+
 // runningOf is the SQL count of the AI jobs running for workspace.
 func runningOf(workspace string) string {
 	return `(SELECT count(*) FROM translation_jobs p
@@ -232,3 +241,71 @@ var resendWaiterSQL = shareCTE + `
 	)
 	  AND status = 'queued' AND NOT ` + seenWithin + `
 	RETURNING id`
+
+func (s *jobStore) ClaimJobWithinShare(ctx context.Context, id string, share float64) (ShareClaim, error) {
+	if share <= 0 || share >= 1 {
+		claimed, epoch, err := s.ClaimJob(ctx, id)
+		return ShareClaim{Claimed: claimed, Epoch: epoch}, err
+	}
+	// A held claim starts nothing, so it is answered without waiting its turn:
+	// most deliveries of a held backlog end here.
+	waiting, mark, err := heldByShare(ctx, s.db, id, share)
+	if err != nil {
+		return ShareClaim{}, err
+	}
+	if waiting == waitingNone {
+		var claimed bool
+		var epoch int64
+		claimed, epoch, waiting, mark, err = s.claimInTurn(ctx, id, share)
+		if err != nil || waiting == waitingNone {
+			return ShareClaim{Claimed: claimed, Epoch: epoch}, err
+		}
+	}
+	held := ShareClaim{Held: true}
+	if mark {
+		if _, err := s.db.ExecContext(ctx, markResentSQL, id); err != nil {
+			return ShareClaim{}, fmt.Errorf("claim job: mark the held job: %w", err)
+		}
+	}
+	if waiting == waitingUnseen {
+		err := s.db.QueryRowContext(ctx, resendWaiterSQL, id, share, waitingLiveWindow.Seconds()).Scan(&held.Resend)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return ShareClaim{}, fmt.Errorf("claim job: choose a waiting job to send again: %w", err)
+		}
+	}
+	return held, nil
+}
+
+// claimInTurn claims job id unless the share holds it, with no other claim
+// under the share between the count and the claim. waiting and mark are what
+// heldByShare answers.
+func (s *jobStore) claimInTurn(ctx context.Context, id string, share float64) (claimed bool, epoch int64, waiting int, mark bool, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, 0, waitingNone, false, fmt.Errorf("claim job: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, shareLock); err != nil {
+		return false, 0, waitingNone, false, fmt.Errorf("claim job: wait for its turn: %w", err)
+	}
+	if waiting, mark, err = heldByShare(ctx, tx, id, share); err != nil || waiting != waitingNone {
+		return false, 0, waiting, mark, err
+	}
+	if claimed, epoch, err = claimJob(ctx, tx, id); err != nil {
+		return false, 0, waitingNone, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, 0, waitingNone, false, fmt.Errorf("claim job: %w", err)
+	}
+	return claimed, epoch, waitingNone, false, nil
+}
+
+// heldByShare answers heldByShareSQL for job id. A job that is no queued AI job
+// is not held.
+func heldByShare(ctx context.Context, r storage.Runner, id string, share float64) (waiting int, mark bool, err error) {
+	err = r.QueryRowContext(ctx, heldByShareSQL, id, share, waitingLiveWindow.Seconds(), resentMarkInterval.Seconds()).Scan(&waiting, &mark)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return waitingNone, false, fmt.Errorf("claim job: read the workspace's share: %w", err)
+	}
+	return waiting, mark, nil
+}

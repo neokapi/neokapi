@@ -62,7 +62,7 @@ before it refreshes.
 | `/api/v1/join/<invite code>` | POST | joins a workspace |
 | `/api/v1/projects/anonymous` | POST, no auth | `{id?, context_key?, name, default_source_language, target_languages?, email?}` → `{project_id, context_key, claim_token}` |
 | `/api/v1/<ws>/projects` | POST | the same fields → `{id, workspace_slug, context_key}` |
-| `/api/v1/projects/claim` | POST | `{claim_token}` → `{project_id, workspace_slug}` |
+| `/api/v1/projects/claim` | POST | `{claim_token}` → `{project_id, workspace_slug}`; see [Claiming a project](#claim) |
 | `/api/v1/projects/<project>` | GET, DELETE | `{id, name, default_source_language, target_languages, workspace_id}` |
 | `<P>` | GET | `{id, name, default_source_language, target_languages, properties}` |
 | `/api/v1/<ws>/<project>?view=summary` | GET | contains `context_key`, the key the checkout adopts |
@@ -82,6 +82,36 @@ can pull the log on the next sync.
 
 `properties` contains settings a person sets on the server, such as
 `redraft_on_contract_change` (`venue.PropertyRedraftOnContractChange`).
+
+### Claiming a project {#claim}
+
+The project and its claim token are in two stores, so a claim runs in steps that
+can each be repeated:
+
+1. Read the token, and the person's own workspace.
+2. Move the project there. The edit holds the project's row, so of two people
+   with one token the first gets the project.
+3. Record who redeemed the claim. That person continues the writer ids the
+   checkout pushed under.
+4. Add what a project created in a workspace has: the default collection, and
+   the person as a member who can review.
+5. Delete the token.
+
+A step that fails gives `project_claim_failed`, and the next attempt goes
+through the steps again. `Server.openClaim` resolves the token for every other
+request. It refuses a token whose project is in a workspace, so a claim that
+stopped after step 2 leaves nothing open.
+
+`kapi auth claim` reads the answer:
+
+| Answer | Status | What kapi does |
+| --- | --- | --- |
+| `invalid claim token`, `claim token expired` | 400 | looks for the project in the person's workspaces and connects the checkout to it, or says how to start again |
+| `project_claimed_by_another` | 409 | says to ask the person who claimed it |
+| `no personal workspace found` | 400 | prints the sentence of the answer |
+| `project_claim_failed` | 503 | prints the sentence of the answer |
+
+The checkout keeps its token in every case except a claim that is done.
 
 ## The tree and the ref {#tree-and-ref}
 
@@ -157,7 +187,7 @@ SHA-256 of the bytes sent. Through the proxy a chunk stays under 2 MiB.
 | `terms` | `client.TermsEdits`: concept and relation edits, and a governed `proposal` with `expected_terms_ref`. A new concept or relation names its `id` |
 | `context_objects` | `[{name, data}]`, data base64 |
 | `expected_ref` | the compare-and-swap ref |
-| `content_model_epoch` | recorded on the stream once committed |
+| `content_model_epoch` | recorded on the stream, in the transaction that stores the content |
 | `preview`, `origin`, `head` | a preview push |
 
 The response is 202 with `{stored, new_cursor, push_id, governance}`.
@@ -186,90 +216,128 @@ a pattern that matched no file, and each missing file git still tracks, as an
 exclusion (`!<path>`). The server applies the same rule to the patterns of a
 client that does not (`venue.Scope.Enumerated`).
 
-## Bases and merges {#bases-and-merges}
+## Bases and conflicts {#bases-and-merges}
 
 This section implements
 [concurrent edits](../../architecture/server/push-and-pull.md#concurrent-edits).
 
-**What kapi keeps.** The checkout's work store (`core/state`) holds one row per
-block in a table `venue_block_base`, keyed by venue, item and unit like
-`venue_verdict_time`. A row holds digests, not text:
+**The bases.** `pushed_blocks` holds one row per block of a stream, keyed by
+`project_id`, `stream` and `block_id`. A row holds hashes, not text:
 
-| Column | Digest of |
+| Column | Meaning |
 | --- | --- |
-| `record_hash` | the block, as `venue.RecordHash` computes it |
-| `source` | the source runs with their codes (`venue.SourceRevision`) |
-| `name`, `type` | the block's name and type |
-| `properties` | JSON object, one SHA-256 per declared property key |
-| `targets` | JSON object, one revision per language, as the server stamps a translation |
+| `source_revision` | the source runs with their codes (`venue.SourceRevision`), under the project's source language |
+| `content_hash`, `context_hash`, `translatable` | the rest of what the block's record hash covers, so the server can compute the record a file that holds the base would send |
+| `gone` | the file no longer holds the block, and the server keeps it because of a change made there |
 
-An applied push writes the rows of the blocks it sent, from what it sent. A
-pull writes the `targets` entry of each translation it writes into a file, and
-fills the other columns from the block the page carries. A field with an open
-conflict keeps its old digest.
+Two source texts are the same text when their `source_revision` is. The digest
+leaves out the block's name, properties and overlays. A reader that starts to
+report an inline code differently gives a block another digest though nobody
+edited the file. For a corrected block that opens a conflict, and every other
+block takes the new reading.
 
-**Init.** A server that merges lists `block_bases` in `parts`. kapi refuses to
-commit a content push to a server that does not. The request gains
-`sends_bases: true`. The server answers a request without it with 426 and the
-code `client_too_old`.
+**The served tree.** `POST …/tree` lists a block with a correction twice under
+one key: as it is stored, then as its file last pushed it. A producer therefore
+recognises a file that holds either text and sends neither. It resolves the
+block's key against both texts, so a block whose key comes from its text, such
+as a Markdown paragraph, stays one block. A block marked `gone` is not listed.
 
-**The block.** `SyncBlock` (`core/proto/sync/v1/sync.proto`) replaces
-`expected_hash` (field 17, now reserved) with `base` (field 19), a `BlockBase`
-message that carries the columns above. A block with no base row is sent
-without `base`.
+**Apply.** The worker settles the sources (`jobs.mergeSources`) after it has read
+the stored rows and before the review gate. When the stored text stays, the
+worker puts it into the pushed block with its status, its origin and its source
+overlays, so the gate judges the source the stream will hold. A stored
+translation replaces the pushed one, with its decision and its edition write,
+when it was derived from that text, when it stands approved, or when both have
+the same words. Any other pushed translation gets the file's `source_revision`
+as its derivation, and a status above `translated` is lowered. The `basis` of a
+decision that has none becomes the file's `source_revision`, also for a declared
+block the push did not send. A decision on the source text itself is left out,
+because the stream does not hold the text it approves.
 
-**Apply.** The worker reads the stored rows on the push's transaction, under
-the stream lock. For each pushed block
-that has a stored row:
+The number of statements does not grow with the push: one read of the blocks to
+settle, one of the history for the blocks without a base, one of the answered
+conflicts, and one write each for bases, new conflicts and ended ones.
 
-1. If the block has no `base`, it is refused with a message to pull first,
-   and nothing of it is applied. A removal without a base is refused the same
-   way. The push's other blocks are applied.
-2. If the stored record hash equals `base.record_hash`, the pushed block lands.
-3. If it equals the pushed block's record hash, nothing changes.
-4. Otherwise each field is compared by digest: stored against base, and
-   pushed against base. The field takes the side that changed, or the shared
-   value when both sides hold the same one. When both changed to different
-   values, the stored value stays and a row in `block_conflicts` records the
-   clash.
+The read of the blocks to settle (`HeldSources`) compares each stored block of
+the declared files with its base in the database. It returns the blocks the push
+sent, those without a base, those whose text differs from the base, those marked
+`gone`, and those with an open conflict. Every other block holds what its file
+last pushed and never reaches the worker, so a push that changes nothing brings
+back no rows.
 
-Undeclared properties are copied from the stored row before the merge, as
-they are now, so they never clash. Translations merge per language; their
-status and decision stay with the [verdict rules](../../architecture/server/push-and-pull.md#verdicts).
-A removed block whose stored row differs from its base stays and records a
-clash on the field `removed`.
+- **A pushed block** is compared by `source_revision`. A block that names the
+  stored hash in `expected_hash` states that its text was written over the
+  stored one, so it lands.
+- **A declared block the push did not send** has only the content hash of its
+  text in the manifest. That hash does not cover inline codes. If the stored
+  text and the base differ in a code alone, the file counts as holding the base
+  until the next push that sends the block.
+- **A block the declared tree no longer lists** is kept when its stored text
+  differs from the base.
 
-**The answer.** `PushStatusResponse` gains `merges`, a `venue.PushMerges`:
+**A block without a base.** The worker reads the last source row of the block in
+`change_log`, and the `audit_log` record with the same `correlation_id`. A
+record of the type `content.changed` means an edit on the server. A rollback
+of a translation writes no source row, so it does not hide an earlier edit.
+Neither log may lose those rows before the first push after the upgrade.
+A server's audit retention cuts `audit_log`, so an edit older than the retention
+reads as a push and the file's text replaces it. Edits made before
+the change log recorded correlation ids read the same way.
+
+**The answer.** `PushStatusResponse` has `merges`, a `venue.PushMerges`, present
+when the push met a correction:
 
 | Field | Meaning |
 | --- | --- |
-| `merged` | `[{item, unit, fields}]`: blocks where at least one field took the server's value |
-| `conflicts` | `[{id, item, unit, field, locale, reason}]`, `reason` = `RefusedConcurrentEdit` |
-| `pull_first` | `[{item, unit}]`: blocks the server holds that came without a base, refused unapplied |
-| `truncated` | the lists stop at the same limit as `governance.units` |
+| `kept` | how many blocks keep the server's text while the file holds the base |
+| `kept_units` | `[{item, unit}]`, those blocks, up to `venue.MergedUnitLimit` |
+| `conflicts` | how many blocks have an open conflict |
+| `conflict_units` | `[{item, unit, id, field}]`, those blocks, up to the same limit |
 
-kapi prints the lists in the push summary, records nothing for a field in
-`conflicts` or a block in `pull_first`, and asks for a pull when `pull_first`
-is not empty. A pull page marks a block that has an open conflict with
-`conflicts: [{id, field, locale}]`, and the pull report and `kapi status` count
-them.
+**The conflicts.** `block_conflicts` holds `id`, `project_id`, `stream`,
+`block_id`, `field` (`source`, or `removed` for a block its file dropped),
+`server_revision`, `pushed_revision`, `pushed_content_hash`, `pushed_source`
+(the file's runs), `pushed_by`, `push_id`, `status` (`open`, `resolved`, `ended`),
+`resolution` (`server`, `pushed`, `text`), `resolved_by` and the times. The
+server's text is the stored block's, so the row holds only the pushed one. The
+text of the base is not kept anywhere. A unique index on the open rows keeps
+one open conflict per block. A push that repeats a pair of revisions a person
+answered with `server` does not open it again.
 
-**The store.** `block_conflicts` holds `id`, `project_id`, `stream`,
-`item_id`, `source_id`, `field`, `locale`, `base_value` (empty when the
-history lacks it), `server_value`, `pushed_value`, `pushed_by`, `push_id`,
-`created_at`, `status` (`open`, `resolved`), `resolved_by`, `resolution`
-(`server`, `pushed`, `edited`) and `resolved_at`. A unique index on the open
-rows of (`project_id`, `stream`, `source_id`, `field`, `locale`) keeps one
-open conflict per field; a later push updates `pushed_value` in place.
+**Reading and answering.** `platstore.ConflictStore` counts, pages and answers
+the open conflicts. `GET …/review/queue` lists them as entries of the kind
+`conflict` for a member who may edit the source, each with both texts as runs
+(`server_runs`, `pushed_runs`) and a `revision` that names the two together. A
+conflict whose block has the file's text by now is left out until the next push
+ends it. `POST /:ws/:id/conflicts/:conflict/decide` takes
+`{answer, runs, shown}`:
 
-**The review queue.** The server's review inbox
-counts open conflicts per project beside the proposed source changes, and the
-review queue lists them with the block in its container.
-`POST <P>/streams/<s>/conflicts/<id>/resolve` with
-`{"keep": "server" | "pushed" | "edited", "value": <runs, for edited>}` takes
-the stream's shared write lock, checks the permission of an edit to that
-field, writes the chosen value as an ordinary edit with its author in
-`block_history`, and closes the conflict.
+| `answer` | What is stored |
+| --- | --- |
+| `server` | no content. The resolved row is the record of the decision. |
+| `pushed` | the file's runs, as the member's edit through the change service, with `gate: report`. For a `removed` conflict, the block is deleted and `block.deleted` is announced. |
+| `text` | `runs`, as the member's edit, with `gate: enforce`. A code is named by its id in one of the two texts, and its native form is taken from there. A text that is the server's already is stored as the answer `server`. |
+
+`shown` is the `revision` the member read. If a text changed since, the answer
+is `409` with the code `stale` and the entry as it reads now. A settled conflict
+answers `404` with the code `conflict_ended`, the second of two equal answers
+too. A push that is being applied makes the answer wait, up to the limit of a
+request's write, and then `503` with `Retry-After`.
+
+One expression, `sourceEditable`, holds the rules of a restricted and of a
+published block. The queue's count and its pages apply it, so they hold only
+what the member can answer. The route applies it to the conflict's own block
+twice: when it reads the conflict, and in `answerConflictTx`, which holds the
+row until the answer commits. An answer that writes a source also passes the
+stream policy, as every edit does. There, `streamPolicy.settlesPush` lifts the
+rule for a synced source. Both the queue and the route ask for permission to
+view the project's content too.
+
+`store.WithConflictAnswer` puts the answer on the block write that carries it
+out. `BeginBlockWrite` takes the stream's shared write lock, checks both
+revisions, resolves the conflict and sets the base to `pushed_revision`. The
+edit follows on the same transaction, and a refused edit takes the answer back.
+`AnswerConflict` does the same for an answer that writes no source.
 
 ## Retired items in the store {#retired-items}
 
@@ -412,7 +480,9 @@ The event stream is server-sent events. Each frame is `id: <seq>` and
 `Last-Event-ID` with the last id it saw, and the server replays the events
 after it. Comment frames keep an idle connection open. The stream ends after
 the event whose `type` is `done`. A clean close before that event counts as a
-dropped connection, and the client reconnects.
+dropped connection, and the client reconnects. A stream may also end with a
+frame that contains only `event: closed`: the caller may no longer read the run,
+and a new request receives the refusal.
 
 A stream state (`client.ConvergenceStream`) contains `state` (`working`,
 `held`, `needs_person`, `behind`, `converged`), `hold_reason`, `work`
@@ -431,7 +501,7 @@ stores the context layout's objects at `/api/v1/<ws>/<project>/context/objects`:
 | `…/context/objects?dir=<dir>&since=<position>` | GET | `{names: [...], position, changes}` |
 | `…/context/objects/<name>` | GET | the object's bytes |
 | `…/context/objects/read?names=<a,b,…>` | GET | framed objects, `Content-Type: application/vnd.kapi.context-objects` |
-| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms: {changeset_id, waiting, …}}` when governed terms of the pusher's wait for review |
+| `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review}` when the batch left something to a reviewer |
 
 A list with `since`, empty or not, returns the `position` to send next time.
 With `changes: true`, `names` contains only the objects created since the
@@ -441,14 +511,21 @@ to the client. The PostgreSQL store uses a transaction id
 (`context_objects.written_xid`), as it does for the decision ledger, so a write
 that commits late is still listed. An object can be listed twice.
 
-A 200 answer to a write is the push's terms outcome (`venue.PushTermsOutcome`):
-`changeset_id` names the pusher's open change-set for the project and
+In a 200 answer to a write, `terms` is the push's terms outcome
+(`venue.PushTermsOutcome`), or null when nothing of the pusher's waits for
+review. Its `changeset_id` names the pusher's open change-set for the project and
 `waiting` names every governed term of theirs that waits in it, not only those
 of this batch. The client keeps the latest answer of a sync
 (`contextremote.Remote.WaitingForReview`), and the review page is
 `<server>/<ws>/context/changes/<changeset_id>`. The change-set holds the
 release as one `log.release` operation, `{project_id, ops, changes, digest}`,
 which only the server writes: a client operation of that type is refused.
+
+`left_to_review` names, by what they say, the rules that a decision in this
+batch was about when the server recorded that decision as a suggestion because
+[somebody else's change to the rule waits](../../architecture/context/terms.md#governed-writes-in-a-shared-log).
+The ledger outcome of a content push (`venue.PushLedgerOutcome`) carries the
+same list. `kapi context sync`, `kapi push` and `kapi up` print it.
 
 A read requests at most 200 names and about 6 KiB of query. The response is a
 sequence of frames in name order: a 4-byte big-endian name length, the name, an
@@ -464,14 +541,49 @@ Rejections contain a `code`: `object_exists` (409, the name exists with other by
 ## Read views {#read-views}
 
 Kapi Desktop shows a connected project as it is on the server, through four
-routes that return the screen types in `host/screens`:
+routes that return the screen types in `host/screens`, and one that returns a
+passage:
 
 | Route | Response |
 | --- | --- |
 | `<P>/map/<ref>` | the Overview (`OverviewSummaryDTO`) |
-| `<P>/reader/<ref>?item=<path>` | one item in the Reader (`ReaderFileDTO`) |
+| `<P>/reader/<ref>?item=<path>` | one item in the Reader (`ReaderFileDTO`), with the rules for text in the source language, or in the one `language=` names |
 | `<P>/rules/<ref>/decide` | questions waiting for a decision (`RulesDecideViewDTO`) |
 | `<P>/rules/<ref>/kept` | the rules in force and who kept each (`KeptRuleDTO` list) |
+| `POST` [the passage route](../surfaces/passages.md#a-stream) | a place in its document (`passage.Passage`) |
+
+The web application also counts what a form a person types would turn into a
+finding: `POST <P>/rules/<ref>/decide/consequence` with `{"id", "form"}` in the
+body.
+
+#### Count over a stream {#decide-counts}
+
+A count reads the source text of every block of the stream, one row at a time,
+and picks the texts that may write one of the wordings asked about. With
+`?counts=false` the `decide` route answers without it. It then reads the first
+50 files the suggestions were seen in, and marks each question with a count to
+come `uncounted`.
+
+Requests that ask about the same wordings of the same stream while the texts are
+being read share one read. A server process runs two such reads at a time, and
+the others wait. The read holds texts and no answer: what a member may see is
+decided for each request. It ends when the last request that waits for it does,
+and a request its client closed is logged with status 499. A request that joined
+a read under way asks for the mark below when the read ends, and reads again when
+a text was written in between.
+
+The picked texts stay in the process for the next count. Before each count the
+database answers a mark of the stream's source texts (`SourceTextMark`), and the
+kept texts are used only under the mark they were read with. The mark is a hash of the columns a text is
+read from and of its place in the order, over the same rows as the read. It is
+the same after a translation, an approval or a change of a block's access, so a
+drafting run reads no text again. The database goes through the rows for it and
+sends none. A question with a wording the kept texts were not read for is read
+for, whatever its spelling has in common with theirs.
+
+A process keeps 32 MB of texts in all and 8 MB for one stream. The stream longest
+without use makes room, a stream over its share is read for each count, and texts
+nobody counted over for ten minutes are dropped.
 
 The workspace's terms are read and curated under `/api/v1/<ws>/concepts`,
 `/api/v1/<ws>/changesets` and `/api/v1/<ws>/graph`. `client/knowledge.go` lists
@@ -486,11 +598,19 @@ A rejection has a JSON body `{"error": <code>, "message": <sentence>,
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `client_too_old` | 426 | the push sends no block bases; update kapi |
+| `client_too_old` | 426 | the route belongs to a retired protocol; the body names `minimum_version` and `install` |
 | `governance_moved` | 409 | a compare-and-swap failed; the body contains `component` |
+| `stream_lookup_failed` | 503 | the server could not read the stream the request turns on; the request can be sent again |
+| `source_owner_lookup_failed` | 503 | the server could not read who owns the project's source, so it takes no change of it; the request can be sent again |
+| `claim_lookup_failed` | 503 | the server could not check the claim token of the request, which may still work; the request can be sent again |
+| `project_claim_failed` | 503 | a claim did not finish; the same token still claims the project |
+| `project_claimed_by_another` | 409 | the project of the claim token is in somebody else's workspace |
 | `ai_unavailable` | 503 | the AI provider is down; `Retry-After` gives the time to retry |
 | `authorization_pending`, `slow_down`, `expired_token` | 4xx | device-grant polling, as defined in RFC 8628 |
 | the context object codes | as listed | see [Context objects](#context-objects) |
+
+A read or a write that fails on the server is a 500 with the request reference,
+or a 503 where the table names a code.
 
 A push can be rejected for an older content-model epoch, a source-language
 mismatch, or a preview into the wrong stream kind. These rejections are 400 or
@@ -503,7 +623,6 @@ mismatch, or a preview into the wrong stream kind. These rejections are 400 or
 | returns 404 or 405 to `POST …/tree` | sends the scope in the query |
 | fails the upload grant | uploads through the proxy route |
 | returns no `parts` at init | rejects a push that contains terms or context objects |
-| omits `block_bases` from `parts` | refuses to push content, and names the update the server needs |
 | omits `keeps_ids` for the terms it applied | sends the new concepts and relations again until a pull |
 | returns 404 or 405 to `…/context/objects/read` | reads objects one at a time |
 | returns no `position` for a list with `since` | compares the whole list on every pull |

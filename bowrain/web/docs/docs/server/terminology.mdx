@@ -30,10 +30,11 @@ word. An article can pass its checks and still use a term nobody has decided on.
 />
 
 1. **Read the example.** On your phone, open the project and choose
-   **Review context**. When Bowrain suggests a term in the source language,
-   choose **Keep as a term** if the meaning fits this project. Choose
-   **Not a term** to leave it out of later scans. A term you keep applies to
-   this project until someone [applies it everywhere](#where-a-concept-applies).
+   **Suggestions**. When Bowrain suggests a term in the source language,
+   tap the check mark (**Keep as a term**) if the meaning fits this project.
+   Tap the cross (**Not a term**) to leave it out of later scans. A term you
+   keep applies to this project until someone
+   [applies it everywhere](#where-a-concept-applies).
 2. **Decide the translation.** The suggested word in each language you review
    has a card of its own. Choose **Keep** to make it preferred.
    To use *tableau de bord* in place of the suggestion, choose **Edit**,
@@ -71,6 +72,22 @@ team decided on elsewhere, [import them](#adding-concepts).
   outdated="interface"
   outdatedNote="Terms and Content memory show a list beside a detail pane."
 />
+
+### Who can keep a term {#who-can-keep-a-term}
+
+Someone other than its author keeps a term. The card names who wrote it: the
+person or the tool that last changed its wording. A note or a relation that
+someone adds later does not change that, and neither does approving the term.
+
+| Who wrote it | Who can keep it |
+| --- | --- |
+| A member, in Bowrain or with their own API token | Another member |
+| A member, in a repository | Another member than the one who pushed it |
+| A member, in a [change](/server/context#changes) | Another member, such as the one who applied the change |
+| A tool, with its own token | The member who issued the token, or another member. Where the workspace [warns or blocks](/server/members-and-roles#governance-controls), the issuer reviews it first and another member decides |
+
+You need permission to manage terms. When you are the workspace's only member,
+you keep your own.
 
 ## Opening the terms {#opening-the-concepts-page}
 
@@ -202,7 +219,8 @@ looked at what it does to the others. Their checks and translations ignore it, a
 
 To use it everywhere, open it and select **Apply in every project** under **Where it
 came from**. You need permission to manage terms. The other projects follow it from
-then on, and their approved translations are checked against it again.
+then on, and their approved translations are checked against it again. In the review
+of those projects, the term counts as yours, because you brought it there.
 
 ## Deleting concepts {#deleting-concepts}
 

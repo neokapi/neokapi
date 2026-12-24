@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -59,9 +60,9 @@ func (g *reviewSoD) violations() int {
 // authorship of every (block, locale) pair the pass may touch in one query, so
 // a selection of a thousand blocks costs one round trip and not a thousand.
 //
-// It reports an error only when a store that keeps target authorship failed to
-// answer: a discarded error would disable the four-eyes check rather than
-// tighten it, so the caller refuses the request instead.
+// It reports an errGateUnread when the policy or the authorship could not be
+// read, so the caller refuses the request and asks for another try
+// (review.Open).
 func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, stream string, blockIDs, locales []string) (*reviewSoD, error) {
 	actor, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
@@ -89,9 +90,30 @@ func (s *Server) newReviewSoD(ctx context.Context, c *echo.Context, projectID, s
 	}
 	g, err := review.Open(ctx, cfg)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errGateUnread, err)
 	}
 	return &reviewSoD{gate: g}, nil
+}
+
+// errGateUnread marks a review gate that could not be opened, because the
+// policy or the authorship it judges by could not be read.
+var errGateUnread = errors.New("the review gate could not be opened")
+
+// errStreamUnread marks a gate that could not be opened because the row of the
+// stream it is for could not be read.
+var errStreamUnread = errors.New("the stream could not be read")
+
+// gateErr answers 503 for a gate that could not be opened, because what it
+// judges by could not be read, and serverErr for every other error.
+func gateErr(c *echo.Context, err error) error {
+	switch {
+	case errors.Is(err, errStreamUnread):
+		return streamUnavailable(c, err)
+	case errors.Is(err, errGateUnread), errors.Is(err, errRulesUnread):
+		return serverErrStatus(c, http.StatusServiceUnavailable, err)
+	default:
+		return serverErr(c, err)
+	}
 }
 
 // vet asks the gate about one block's target and renders a refusal the way the
@@ -438,15 +460,16 @@ func unitDecisionFor(sb *venue.StoredBlock, locale string, status model.TargetSt
 	}
 }
 
-// reviewGateFor names the permission a review call needs. Approving is the
-// review permission; withdrawing an approval or rejecting is the translate
-// permission that edits the target, so a translator can take back their own
-// work without holding review.
-func reviewGateFor(approving bool) platauth.Permission {
-	if approving {
-		return platauth.PermReview
+// reviewGateFor names the permission a review call needs before its blocks are
+// read. An approval and a rejection end the wait for a reviewer, so both take
+// the review permission. A withdrawal takes translate, and for each block
+// whose reviewer's decision it would take back, review as well
+// (streamPolicy.withdraw).
+func reviewGateFor(outcome change.Outcome) platauth.Permission {
+	if outcome == change.OutcomeWithdraw {
+		return platauth.PermTranslate
 	}
-	return platauth.PermTranslate
+	return platauth.PermReview
 }
 
 // emitReviewDecisionAudit records one review decision in the audit log: who

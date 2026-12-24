@@ -265,8 +265,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// Bound the whole-input read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
 	// across CLI/server/WASM, see core/safeio). The transcode below operates
-	// on these budget-bounded bytes, so it is bounded too.
-	raw, err := io.ReadAll(safeio.DefaultBudget().Reader(r.Doc.Reader))
+	// on these budget-bounded bytes, so it is bounded too. The nesting is counted
+	// after it, in the text the decoder reads.
+	budget := safeio.DefaultBudget()
+	raw, err := io.ReadAll(budget.Reader(r.Doc.Reader))
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("xliff: reading: %w", err)}
 		return
@@ -301,6 +303,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 	// sliced out of it, and the skeleton text is sliced from it too, so
 	// there is no separate `[]byte(rawText)` duplicate.
 	content := []byte(rawText)
+	if err := budget.CheckXMLDepth(content, r.Doc.URI); err != nil {
+		ch <- model.PartResult{Error: fmt.Errorf("xliff: reading: %w", err)}
+		return
+	}
 
 	decoder := xml.NewDecoder(bytes.NewReader(content))
 	decoder.Strict = false
@@ -752,6 +758,7 @@ type parsedAltTrans struct {
 	origin       string
 	source       string
 	target       string
+	lang         string       // xml:lang of the <target>, or else of the <alt-trans>; empty when neither says it
 	notes        []parsedNote // <note> children of <alt-trans>
 }
 
@@ -878,12 +885,7 @@ func (r *Reader) parseTransUnit(decoder *xml.Decoder, start xml.StartElement, fi
 				// inserted content lands outside the element.
 				targetTagStart := preOff
 				startOff := int(decoder.InputOffset())
-				for _, a := range t.Attr {
-					if a.Name.Local == "lang" && (a.Name.Space == "xml" || a.Name.Space == "http://www.w3.org/XML/1998/namespace") {
-						tu.targetLang = a.Value
-						break
-					}
-				}
+				tu.targetLang = xmlLang(t.Attr)
 				tu.targetAttrs = copyTargetAttrs(t.Attr)
 				_, closeOff := readInnerXML(decoder)
 				if content != nil && startOff >= 0 && closeOff >= startOff && closeOff <= len(content) {
@@ -1256,6 +1258,7 @@ func parseAltTrans(decoder *xml.Decoder, start xml.StartElement) parsedAltTrans 
 			at.origin = a.Value
 		}
 	}
+	at.lang = xmlLang(start.Attr)
 
 	depth := 1
 	for depth > 0 {
@@ -1271,6 +1274,9 @@ func parseAltTrans(decoder *xml.Decoder, start xml.StartElement) parsedAltTrans 
 				at.source = readInnerXMLCharData(decoder)
 				depth--
 			case "target":
+				if lang := xmlLang(t.Attr); lang != "" {
+					at.lang = lang
+				}
 				at.target = readInnerXMLCharData(decoder)
 				depth--
 			case "note":
@@ -1576,6 +1582,7 @@ func (r *Reader) buildBlock(tu *parsedTransUnit, sourceLang, targetLang model.Lo
 		}
 
 		alt := &model.AltTranslation{
+			Locale:        model.LocaleID(at.lang),
 			Origin:        at.origin,
 			CombinedScore: at.matchQuality,
 			MatchType:     matchType,
@@ -1947,6 +1954,16 @@ func readInlineCodeContent(decoder *xml.Decoder) (data string, subTexts []string
 		}
 	}
 	return dataBuf.String(), subTexts
+}
+
+// xmlLang returns the value of the xml:lang attribute, or "".
+func xmlLang(attrs []xml.Attr) string {
+	for _, a := range attrs {
+		if a.Name.Local == "lang" && (a.Name.Space == "xml" || a.Name.Space == "http://www.w3.org/XML/1998/namespace") {
+			return a.Value
+		}
+	}
+	return ""
 }
 
 // attrVal returns the value of named attribute, or "".

@@ -1,8 +1,8 @@
 // Package safehttp builds HTTP clients that will not reach private address
 // space.
 //
-// Every platform path that dials a host somebody else chose — a CMS base URL,
-// a self-hosted analytics endpoint, a brand-source page — has to go through
+// Every platform path that dials a host somebody else chose (a CMS base URL,
+// a self-hosted analytics endpoint, a brand-source page) has to go through
 // one of these clients. Without that, a saved integration config is a request
 // forgery primitive aimed at the server's own network: link-local metadata
 // endpoints, RFC 1918 neighbours, loopback services that trust whoever
@@ -82,7 +82,7 @@ func WithDialer(f DialFunc) Option {
 	return func(p *Policy) { p.dial = f }
 }
 
-// WithTLSConfig replaces the client TLS configuration — normally system roots
+// WithTLSConfig replaces the client TLS configuration, normally system roots
 // with a TLS 1.2 floor. For tests that trust an httptest root CA.
 func WithTLSConfig(c *tls.Config) Option {
 	return func(p *Policy) { p.tlsConfig = c }
@@ -168,8 +168,8 @@ func (p *Policy) CheckURL(ctx context.Context, u *url.URL) error {
 }
 
 // CheckStaticURL parses rawURL and enforces everything that can be decided
-// without a network round trip: a permitted scheme, a present host, and — when
-// the host is an IP literal — a permitted address. It is the check for
+// without a network round trip: a permitted scheme, a present host, and, when
+// the host is an IP literal, a permitted address. It is the check for
 // configuration time, so a plainly unusable integration URL fails when it is
 // saved rather than on first use.
 //
@@ -180,7 +180,7 @@ func (p *Policy) CheckURL(ctx context.Context, u *url.URL) error {
 func (p *Policy) CheckStaticURL(rawURL string) (*url.URL, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return nil, fmt.Errorf("safehttp: invalid URL: %w", err)
+		return nil, errors.New("safehttp: URL is not a valid address")
 	}
 	if !p.allowsScheme(u.Scheme) {
 		return nil, fmt.Errorf("safehttp: URL scheme %q not allowed (%s only)", u.Scheme, joinSchemes(p.schemes))
@@ -270,7 +270,7 @@ func joinSchemes(schemes []string) string {
 
 // VetPublicHost resolves host against the default policy and rejects it when
 // any resolved address falls in a forbidden range. It exists for paths that
-// hand a host to a network client this package does not own — a git
+// hand a host to a network client this package does not own, a git
 // subprocess, say. A client that re-resolves DNS itself must treat the vet as
 // a pre-check rather than a rebinding-proof pin, and should have redirect
 // following disabled.

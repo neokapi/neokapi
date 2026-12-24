@@ -12,6 +12,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/project"
 
 	bstore "github.com/neokapi/neokapi/bowrain/store"
@@ -93,7 +94,7 @@ func (s *Server) HandleApproveAxis(c *echo.Context) error {
 		}
 		ref, cerr := s.channelRefFor(c.Request().Context(), projectID, collection, axis, value)
 		if cerr != nil {
-			return c.JSON(http.StatusConflict, ErrorResponse{Error: cerr.Error()})
+			return refusedOr(c, http.StatusConflict, cerr)
 		}
 		path, value = "collections."+collection+".channel", ref
 	}
@@ -139,7 +140,7 @@ func (s *Server) channelRefFor(ctx context.Context, projectID, collection, axis,
 		channel = value
 	}
 	if product == "" {
-		return "", fmt.Errorf("collection %q sits at no product, and a channel is a surface OF a product: approve the product for it first", collection)
+		return "", refusal.Newf("collection %q sits at no product, and a channel is a surface OF a product: approve the product for it first", collection)
 	}
 	if channel == "" {
 		// A product with no channel is a coherent point — the collection sits
@@ -157,21 +158,23 @@ func (s *Server) channelRefFor(ctx context.Context, projectID, collection, axis,
 // days later is the failure this check exists to move forward.
 func (s *Server) collectionPoint(ctx context.Context, projectID, collection string) (map[string]string, error) {
 	if s.ContentStore == nil {
-		return nil, errors.New("collections are not readable here, so the point cannot be resolved")
+		return nil, refusal.New("collections are not readable here, so the point cannot be resolved")
 	}
 	streams := []string{"main"}
-	if list, err := s.ContentStore.ListStreams(ctx, projectID, false); err == nil {
-		for _, st := range list {
-			if st != nil && st.Name != "" && st.Name != "main" {
-				streams = append(streams, st.Name)
-			}
+	list, err := s.ContentStore.ListStreams(ctx, projectID, false)
+	if err != nil {
+		return nil, fmt.Errorf("list the project's streams: %w", err)
+	}
+	for _, st := range list {
+		if st != nil && st.Name != "" && st.Name != "main" {
+			streams = append(streams, st.Name)
 		}
 	}
 	var known []string
 	for _, stream := range streams {
 		cols, err := s.ContentStore.ListCollections(ctx, projectID, stream)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("list the collections of stream %s: %w", stream, err)
 		}
 		for _, col := range cols {
 			if col == nil || col.Name == "" {
@@ -185,9 +188,9 @@ func (s *Server) collectionPoint(ctx context.Context, projectID, collection stri
 	}
 	sort.Strings(known)
 	if len(known) == 0 {
-		return nil, errors.New("this project declares no collections yet: push one before placing it")
+		return nil, refusal.New("this project declares no collections yet: push one before placing it")
 	}
-	return nil, fmt.Errorf("no collection named %q (declared: %s)", collection, strings.Join(slices.Compact(known), ", "))
+	return nil, refusal.Newf("no collection named %q (declared: %s)", collection, strings.Join(slices.Compact(known), ", "))
 }
 
 // recipeChangeActor is the signed-in user recorded on a proposal, so a recipe

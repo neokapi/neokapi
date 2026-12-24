@@ -13,6 +13,7 @@
 // the toolbox proxies to their standalone binary names.
 //
 //   Run: node --experimental-strip-types scripts/verify-snippets/command-surface-smoke.ts
+import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve as pathResolve, join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -28,6 +29,17 @@ import { SAMPLES } from "../../packages/kapi-lab/src/samples.ts";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = pathResolve(__dirname, "../..");
 const wasmDir = join(REPO_ROOT, "web/static/wasm");
+
+// The engine has to start on little stack: Go's calls nest on the browser's
+// own, and a Web Worker has far less of it than a page. An engine that needs 80
+// to 95 KB here, depending on the machine, is too deep for a Worker in
+// Playwright's WebKit. Node itself needs 50 to 60.
+const SMALL_STACK_KB = 70;
+const small = spawnSync(
+  process.execPath,
+  [`--stack-size=${SMALL_STACK_KB}`, join(__dirname, "small-stack.cjs")],
+  { encoding: "utf8" },
+);
 
 const dec = new TextDecoder();
 const enc = new TextEncoder();
@@ -77,6 +89,12 @@ function ok(label: string, cond: boolean, detail = ""): void {
   if (!cond) failures++;
   console.log(`${cond ? "  ok" : "FAIL"}: ${label}${detail ? `  — ${detail}` : ""}`);
 }
+
+ok(
+  `the engine starts on a stack of ${SMALL_STACK_KB} KB`,
+  small.status === 0,
+  `${small.stdout}${small.status !== 0 ? small.stderr : ""}`.trim().slice(0, 300),
+);
 
 // ── 1. No reachable verb answers "unknown command" ─────────────────────────
 //

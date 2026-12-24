@@ -151,7 +151,7 @@ func TestPushedRejectionRedrafts(t *testing.T) {
 		require.Empty(t, r.mark(), "no decision names the unit, so the ledger holds no row to mark")
 		require.Zero(t, r.draft("job-draft-2"), "nothing is owed before the rejection")
 
-		r.verdictPush("job-reject", "u-translator", map[string]bool{}, drafted, drafted,
+		r.verdictPush("job-reject", "u-reviewer", map[string]bool{redraftLocale: true}, drafted, drafted,
 			model.TargetStatusDraft, venue.ReviewStateRejected, time.Hour)
 		d, ok := heldDecision(t, r.deps, r.pid, redraftUnit, redraftLocale)
 		require.True(t, ok)
@@ -165,7 +165,7 @@ func TestPushedRejectionRedrafts(t *testing.T) {
 
 		// A producer that has not pulled sends the same record again, with the
 		// translation it holds. It is not a new decision.
-		r.verdictPush("job-reject-again", "u-translator", map[string]bool{}, drafted, drafted,
+		r.verdictPush("job-reject-again", "u-reviewer", map[string]bool{redraftLocale: true}, drafted, drafted,
 			model.TargetStatusDraft, venue.ReviewStateRejected, time.Hour)
 		assert.Equal(t, sourceRev, r.mark(), "a rejection sent again clears nothing")
 		assert.Zero(t, r.draft("job-draft-5"), "and buys no second draft")

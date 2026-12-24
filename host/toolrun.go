@@ -175,6 +175,7 @@ func (a *App) newToolChain(cfg ToolRunConfig) (toolChain, error) {
 // RunToolOnFiles processes each file through a single-tool flow and
 // aggregates results via the collector. Files are processed in parallel.
 func (a *App) RunToolOnFiles(ctx context.Context, cfg ToolRunConfig) error {
+	ctx = observeEmptyReads(ctx)
 	var proj *project.KapiProject
 	if cfg.Project != "" {
 		var perr error
@@ -588,11 +589,13 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 	// The destination as the run found it, before anything is read: the
 	// document commits only while the destination still holds this.
 	var out *toolOutput
+	var document flow.Document
 	if producesOutput && writer != nil {
-		out, err = a.openToolOutput(ctx, cfg, flow.Document{
+		document = flow.Document{
 			Flow: cfg.ToolName, InputPath: filePath, OutputPath: outputPath,
 			TargetLocale: model.LocaleID(cfg.TargetLang), Format: registryName, OutputFormat: writer.Name(),
-		})
+		}
+		out, err = a.openToolOutput(ctx, cfg, document)
 		if err != nil {
 			return err
 		}
@@ -608,6 +611,28 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 	content, err := rootpath.ReadFile(projectRoot, filePath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", filePath, err)
+	}
+	emptyReadsFrom(ctx).read(filePath, content)
+
+	// Prefer passing the file path over loading content bytes when the writer
+	// supports it. This avoids duplicating the file in memory for gRPC transfer.
+	// As with the skeleton store below, only hand the source to the writer for a
+	// same-format round trip. For a cross-format conversion the source bytes
+	// are in the reader's format and would be echoed/re-parsed by a foreign
+	// writer, so the writer reconstructs from the content model instead.
+	if producesOutput && writer != nil && reader.Name() == writer.Name() {
+		if sps, ok := writer.(format.SourcePathSetter); ok && filepath.IsAbs(filePath) {
+			sps.SetSourcePath(filePath)
+		} else if ocs, ok := writer.(format.OriginalContentSetter); ok {
+			ocs.SetOriginalContent(content)
+		}
+		// Asked before a tool runs, so a refusal costs nothing.
+		if document.Edits() {
+			if err := format.CheckEdit(writer); err != nil {
+				reader.Close()
+				return fmt.Errorf("edit %s: %w", filePath, err)
+			}
+		}
 	}
 
 	// Wire skeleton store ONLY for a same-format round trip. The skeleton holds
@@ -828,20 +853,6 @@ func (a *App) processOneFile(ctx context.Context, cfg ToolRunConfig, filePath st
 	}
 
 	if producesOutput && writer != nil {
-		// Prefer passing the file path over loading content bytes when the writer
-		// supports it. This avoids duplicating the file in memory for gRPC transfer.
-		// As with the skeleton store, only hand the source to the writer for a
-		// same-format round trip. For a cross-format conversion the source bytes
-		// are in the reader's format and would be echoed/re-parsed by a foreign
-		// writer, so the writer reconstructs from the content model instead.
-		if reader.Name() == writer.Name() {
-			if sps, ok := writer.(format.SourcePathSetter); ok && filepath.IsAbs(filePath) {
-				sps.SetSourcePath(filePath)
-			} else if ocs, ok := writer.(format.OriginalContentSetter); ok {
-				ocs.SetOriginalContent(content)
-			}
-		}
-
 		locale := model.LocaleID(cfg.TargetLang)
 		writer.SetLocale(locale)
 		writer.SetEncoding(a.InputEncoding())

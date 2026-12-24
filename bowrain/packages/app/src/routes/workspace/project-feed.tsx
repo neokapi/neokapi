@@ -5,6 +5,7 @@ import { PageContainer, ProjectFeedView, useApi, useWorkspace } from "@neokapi/u
 import type { FeedEntry, FeedLink } from "@neokapi/ui";
 import { projectQueryOptions } from "../../queries";
 import { inProject, useProjectScope } from "../project-scope";
+import { changeAddress } from "./review-address";
 
 /** The screens of the feed's links this app opens. */
 const OPENS: ReadonlySet<FeedLink["screen"]> = new Set([
@@ -22,8 +23,8 @@ export function canOpenFeedLink(link: FeedLink): boolean {
 
 /**
  * Opens the screen a feed entry's link names: a push to the stream's
- * languages, a run to Runs, a review summary to Review, a change to its page in
- * Review, a coverage milestone to the languages. Answers
+ * documents, a run to Runs, a review summary to Review, a change to its page in
+ * Review, a coverage milestone to the documents in its language. Answers
  * undefined for an entry whose link the app cannot open.
  */
 export function useOpenFeedLink(ws: string, projectId: string, stream: string) {
@@ -36,7 +37,11 @@ export function useOpenFeedLink(ws: string, projectId: string, stream: string) {
       switch (entry.link.screen) {
         case "stream":
         case "language":
-          void navigate({ to: "/$workspace/content/languages", params, search });
+          void navigate({
+            to: "/$workspace/content",
+            params,
+            search: { ...search, ...(entry.link.locale && { locale: entry.link.locale }) },
+          });
           return;
         case "run":
           void navigate({ to: "/$workspace/runs", params, search });
@@ -47,8 +52,9 @@ export function useOpenFeedLink(ws: string, projectId: string, stream: string) {
         case "change_set":
           if (entry.link.id) {
             void navigate({
-              to: "/$workspace/review/changes/$id",
-              params: { ...params, id: entry.link.id },
+              to: "/$workspace/review",
+              params,
+              search: { ...search, item: changeAddress(entry.link.id) },
             });
           }
           return;

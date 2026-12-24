@@ -57,6 +57,22 @@ describe("toEditorText — runs into the editor's text and chips", () => {
     expect(spans[3]).toMatchObject({ type: "sub", sub_type: "blk-9", equiv_text: "note" });
   });
 
+  it("keeps a character reference through an edit of the words beside it", () => {
+    // The writer writes a code's data, so this is what the file gets back.
+    const reference = { ph: { id: "1", type: "code:entity", data: "&amp;" } };
+    const { codedText, spans } = toEditorText([
+      { text: "Terms " },
+      reference,
+      { text: " conditions" },
+    ]);
+    const edited = codedText.replace("conditions", "privacy");
+    expect(fromEditorText(edited, spans)).toMatchObject([
+      { text: "Terms " },
+      reference,
+      { text: " privacy" },
+    ]);
+  });
+
   it("spells a plural or select inside a flat sequence in ICU, as text", () => {
     const { codedText, spans } = toEditorText([{ text: "You have " }, SAMPLE.plural]);
     expect(codedText).toBe("You have {n, plural, one {one item} other {items}}");

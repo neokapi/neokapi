@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/pseudo"
 	"github.com/neokapi/neokapi/host/venue/bundle"
 )
@@ -60,17 +61,17 @@ func NewDeliveryBarStore(db *sql.DB) *DeliveryBarStore {
 // reason.
 func (s *DeliveryBarStore) Set(ctx context.Context, projectID, locale string, bar bundle.Bar, setBy, reason string) error {
 	if projectID == "" || locale == "" {
-		return errors.New("a delivery bar needs a project and a language")
+		return refusal.New("a delivery bar needs a project and a language")
 	}
 	if bar.MinReview != "" && !bundle.ValidReview(bar.MinReview) {
-		return fmt.Errorf("min_review %q is not a review state (new, draft, translated or established)", bar.MinReview)
+		return refusal.Newf("min_review %q is not a review state (new, draft, translated or established)", bar.MinReview)
 	}
 	origins := slices.Clone(bar.Origins)
 	for _, o := range origins {
 		switch o {
 		case bundle.OriginAI, bundle.OriginMemory, bundle.OriginHuman, bundle.OriginUnknown:
 		default:
-			return fmt.Errorf("origin %q is not one of ai, memory, human or unknown", o)
+			return refusal.Newf("origin %q is not one of ai, memory, human or unknown", o)
 		}
 	}
 	slices.Sort(origins)
@@ -136,7 +137,7 @@ type DeliveryOptIn struct {
 // and the newest is in force.
 func (s *DeliveryBarStore) SetOptIn(ctx context.Context, projectID string, enabled bool, setBy, reason string) error {
 	if projectID == "" {
-		return errors.New("a delivery opt-in needs a project")
+		return refusal.New("a delivery opt-in needs a project")
 	}
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO delivery_opt_ins (project_id, enabled, set_by, reason, set_at)

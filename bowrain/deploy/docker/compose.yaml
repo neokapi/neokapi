@@ -99,6 +99,14 @@ services:
       BOWRAIN_OIDC_ISSUER_URL: "${BOWRAIN_OIDC_ISSUER_URL:?REQUIRED: OIDC issuer URL}"
       BOWRAIN_OIDC_CLIENT_ID: ${BOWRAIN_OIDC_CLIENT_ID:-bowrain}
       BOWRAIN_OIDC_CLIENT_SECRET: "${BOWRAIN_OIDC_CLIENT_SECRET:?REQUIRED: OIDC client secret}"
+      # The links in emails start with it, and it sets which browser origins are allowed.
+      BOWRAIN_APP_PUBLIC_URL: "${BOWRAIN_APP_PUBLIC_URL:?REQUIRED: the URL browsers use to reach Bowrain}"
+      # The mail server. Without a host and a sender address, Bowrain sends no emails.
+      BOWRAIN_SMTP_HOST: ${BOWRAIN_SMTP_HOST:-}
+      BOWRAIN_SMTP_FROM: ${BOWRAIN_SMTP_FROM:-}
+      BOWRAIN_SMTP_USERNAME: ${BOWRAIN_SMTP_USERNAME:-}
+      BOWRAIN_SMTP_PASSWORD: ${BOWRAIN_SMTP_PASSWORD:-}
+      BOWRAIN_SMTP_USE_TLS: ${BOWRAIN_SMTP_USE_TLS:-}
       # Jobs on SQS (ElasticMQ), events on Redis Streams.
       BOWRAIN_QUEUE_BACKEND: sqs
       SQS_ENDPOINT: http://elasticmq:9324

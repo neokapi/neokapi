@@ -2,6 +2,7 @@ package memory
 
 import (
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -132,6 +133,28 @@ func TestVersions(t *testing.T) {
 				require.NoError(t, err)
 				require.Len(t, got, 1)
 				assert.Equal(t, "v3", got[0].Entry.ID)
+			})
+
+			// Two projects that hold the same file give its blocks the same key.
+			t.Run("a project narrows the chain to its own answers", func(t *testing.T) {
+				for i, project := range []string{"docs", "", "app", "app"} {
+					e := answer("p"+strconv.Itoa(i), "u-shared", acme, "Our plans", "Fra "+project, "fp", t0.Add(time.Duration(i)*time.Hour))
+					e.ProjectID = project
+					require.NoError(t, tm.Add(ctx, e))
+				}
+				for project, want := range map[string][]string{"docs": {"p1", "p0"}, "app": {"p3", "p2", "p1"}, "": {"p3", "p2", "p1", "p0"}} {
+					got, err := tm.Versions(ctx, VersionQuery{Unit: "u-shared", Point: acme, Project: project}, "")
+					require.NoError(t, err)
+					var ids []string
+					for _, v := range got {
+						ids = append(ids, v.Entry.ID)
+					}
+					assert.Equal(t, want, ids, "project %q", project)
+				}
+				newest, err := tm.Versions(ctx, VersionQuery{Unit: "u-shared", Project: "docs", Limit: 1}, "")
+				require.NoError(t, err)
+				require.Len(t, newest, 1, "the newer answers of the other project take no place")
+				assert.Equal(t, "p1", newest[0].Entry.ID)
 			})
 
 			t.Run("a chain needs a block", func(t *testing.T) {

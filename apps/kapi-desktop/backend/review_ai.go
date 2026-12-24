@@ -67,7 +67,7 @@ type ReviewAIActionResult struct {
 //
 // The provider is the SAME one the desktop flow runner resolves (shared
 // ai.provider/ai.model defaults + credential store); with none configured a
-// friendly error tells the user to configure one in Settings.
+// friendly error tells the user to choose one in App settings.
 func (a *App) ReviewAIAction(tabID, locale, file, key, action, instruction string) (*ReviewAIActionResult, error) {
 	canon, lerr := requireLocale(locale)
 	if lerr != nil {
@@ -344,7 +344,7 @@ func (a *App) reviewToolConfig(ctx context.Context, op *openProject, name string
 // message the review UI surfaces; other errors pass through.
 func friendlyAIProviderError(err error) error {
 	if amb, ok := errors.AsType[*credentials.AmbiguousCredentialError](err); ok {
-		return fmt.Errorf("multiple AI credentials are configured (%s). Set a default in Settings → AI Models",
+		return fmt.Errorf("multiple AI credentials are configured (%s). Set a default in App settings › AI Models",
 			strings.Join(amb.Candidates, ", "))
 	}
 	if m, ok := errors.AsType[*credentials.MissingCredentialError](err); ok {

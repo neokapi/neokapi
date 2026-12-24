@@ -4,7 +4,9 @@
 import { useCallback } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { ScreenTarget } from "@neokapi/project-screens";
+import { passagePage } from "../../passage-link";
 import { inProject } from "../project-scope";
+import { questionAddress } from "./review-address";
 import type { ScreensScope } from "./project-screens-port";
 
 /** Opens a target the web app opens (bowrainOpens), and ignores any other. */
@@ -20,17 +22,22 @@ export function useScreenNavigate(scope: ScreensScope): (target: ScreenTarget) =
           void navigate({ to: "/$workspace", params, search });
           return;
         case "reader":
-          void navigate({
-            to: "/$workspace/p/$projectId/s/$stream/read/$",
-            params: { ...params, projectId, stream, _splat: target.path },
-            search: target.block ? { block: target.block } : {},
-          });
+          void navigate(
+            passagePage(
+              { ws, projectId, stream },
+              target.at ?? { doc: target.path, block: target.block },
+            ),
+          );
           return;
         case "rules":
           void navigate({
-            to: "/$workspace/review/suggestions",
+            to: "/$workspace/review",
             params,
-            search: { ...search, row: target.row },
+            search: {
+              ...search,
+              kind: "suggestion",
+              item: target.row && questionAddress(target.row),
+            },
           });
           return;
         case "kept":

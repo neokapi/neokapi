@@ -146,6 +146,34 @@ func TestStageGovernanceWrite(t *testing.T) {
 	})
 }
 
+// A project in no workspace on its server pushes its content alone: the
+// server keeps no context for it, so neither the log nor the governance goes
+// along, and neither stops the push.
+func TestStagePush_AProjectInNoWorkspace(t *testing.T) {
+	for _, address := range []string{"https://bowrain.example/projects/p123", "https://bowrain.example/p123"} {
+		t.Run(address, func(t *testing.T) {
+			app, _ := contextOpsApp(t)
+			ctx := t.Context()
+			root := venueGovernedProject(t, "unclaimed")
+			recipe := filepath.Join(root, "kapi.yaml")
+			data, err := os.ReadFile(recipe)
+			require.NoError(t, err)
+			data = []byte(strings.Replace(string(data), "https://bowrain.example/acme/p123", address, 1))
+			require.NoError(t, os.WriteFile(recipe, data, 0o600))
+
+			staged, err := app.StageVenueContextPush(ctx, root)
+			require.NoError(t, err)
+			assert.Nil(t, staged)
+
+			gov := projector.Governance{Document: json.RawMessage(`{"version":1,"recipe":{"name":"unclaimed"}}`)}
+			st, err := app.StageGovernanceWrite(ctx, root, gov, GovernanceAgreement{}, nil)
+			require.NoError(t, err)
+			assert.Equal(t, GovernanceNone, st.State)
+			assert.Empty(t, st.Objects)
+		})
+	}
+}
+
 // The repository stands for the agreement a fresh clone lacks. A write names
 // the commit whose recipe holds what it writes, and a head that names a
 // commit in HEAD's history, whose recipe holds the head's governance, counts

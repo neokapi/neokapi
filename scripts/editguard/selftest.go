@@ -31,6 +31,40 @@ import (
 	"github.com/spf13/pflag"
 )
 func quiet(fs *pflag.FlagSet, l *log.Logger) { fs.SetOutput(io.Discard); l.SetOutput(io.Discard) }`},
+	{"a reader that opens a document itself", 2, `package f
+import (
+	"context"
+	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/model"
+)
+type own struct{ format.DataFormatReader }
+func read(ctx context.Context, r format.DataFormatReader, d *model.RawDocument) error {
+	if err := r.Open(ctx, d); err != nil {
+		return err
+	}
+	return own{r}.Open(ctx, d)
+}`},
+	{"a document opened with its charset", 0, `package f
+import (
+	"context"
+	"os"
+	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/model"
+)
+type home struct{}
+func (home) Open(ctx context.Context, d *model.RawDocument) (int, error) { return 0, nil }
+func read(ctx context.Context, r format.DataFormatReader, d *model.RawDocument) error {
+	if _, err := (home{}).Open(ctx, d); err != nil {
+		return err
+	}
+	if _, err := os.Open("x"); err != nil {
+		return err
+	}
+	return format.OpenDocument(ctx, r, d)
+}`},
+	{"a file replaced outside the file home, through no link", 1, `package f
+import "github.com/neokapi/neokapi/core/atomicfile"
+func write(data []byte) error { return atomicfile.ReplaceWithinNoLink(".", "out.html", data) }`},
 	{"a file replaced outside the file home", 3, `package f
 import (
 	"io"
@@ -57,7 +91,7 @@ func read(root, p string) error { f, err := rootpath.OpenRegular(root, p); if er
 // runSelfTest checks every fixture and fails when one reports other than it
 // expects.
 func runSelfTest() error {
-	pkgs, err := guardpackages.List("github.com/neokapi/neokapi/core/format", "github.com/neokapi/neokapi/core/atomicfile", "github.com/neokapi/neokapi/core/rootpath", "github.com/spf13/pflag", "log")
+	pkgs, err := guardpackages.List("context", "os", "github.com/neokapi/neokapi/core/model", "github.com/neokapi/neokapi/core/format", "github.com/neokapi/neokapi/core/atomicfile", "github.com/neokapi/neokapi/core/rootpath", "github.com/spf13/pflag", "log")
 	if err != nil {
 		return err
 	}

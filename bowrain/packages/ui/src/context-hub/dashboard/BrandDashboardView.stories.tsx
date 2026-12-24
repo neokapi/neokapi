@@ -5,7 +5,7 @@ import { VoiceDashboardView } from "./VoiceDashboardView";
 import { voiceHubOverrides } from "../../stories/voiceHubFixtures";
 import { createProvidersDecorator } from "../../stories/decorators";
 import type { ApiAdapter } from "../../api/adapter";
-import type { CandidateRule } from "../../voice/types";
+import type { CandidateRule, ScoreTrend, VoiceSummary } from "../../voice/types";
 
 // Compliance is project-scoped and not part of the shared brand fixtures, so the
 // stories layer a couple of projects with brand-check history on top.
@@ -14,7 +14,7 @@ const projects = [
   { id: "p-app", name: "Mobile App" },
 ];
 
-const dimensions = [
+const dimensions: VoiceSummary["dimensions"] = [
   { dimension: "tone", score: 88, penalty: 4, issues: 1 },
   { dimension: "style", score: 79, penalty: 9, issues: 3 },
   { dimension: "vocabulary", score: 72, penalty: 14, issues: 5 },
@@ -22,23 +22,24 @@ const dimensions = [
   { dimension: "compliance", score: 81, penalty: 8, issues: 2 },
 ];
 
-const storedScores = Array.from({ length: 14 }).map((_, i) => ({
-  id: `s-${i}`,
-  project_id: "p-web",
+const summary: VoiceSummary = {
   stream: "main",
-  block_id: `block-${i}`,
-  profile_id: "vp-1",
-  locale: i % 2 === 0 ? "en-US" : "de-DE",
-  score: 70 + ((i * 7) % 28),
+  overall: 82,
+  texts: 1240,
+  waiting: 0,
   dimensions,
-  findings: [],
-  checked_at: `2026-06-${String(13 - (i % 12)).padStart(2, "0")}T10:00:00Z`,
-}));
+  languages: [
+    { locale: "de", profile_id: "vp-1", overall: 84, texts: 700, waiting: 0, issues: 41 },
+    { locale: "nb", profile_id: "vp-1", overall: 80, texts: 540, waiting: 0, issues: 58 },
+  ],
+};
 
-const trends = Array.from({ length: 8 }).map((_, i) => ({
-  date: `2026-06-${String(6 + i).padStart(2, "0")}`,
+// Days nothing changed on have no point.
+const trends: ScoreTrend[] = [1, 2, 3, 6, 7, 8, 9, 13].map((day, i) => ({
+  date: `2026-06-${String(day).padStart(2, "0")}`,
   avg_score: 74 + Math.round(Math.sin(i / 1.6) * 6) + i,
-  count: 8 + i,
+  count: 1100 + 20 * i,
+  waiting: 0,
 }));
 
 const profiles = [
@@ -147,8 +148,8 @@ const candidatesByProfile: Record<string, CandidateRule[]> = {
 const complianceOverrides: Partial<ApiAdapter> = {
   listVoiceCandidates: async (_ws, profileId) => candidatesByProfile[profileId] ?? [],
   listProjects: async () => projects as never,
-  getVoiceScores: async () => storedScores as never,
-  getVoiceTrends: async () => trends as never,
+  getVoiceSummary: async () => summary,
+  getVoiceTrends: async () => trends,
   getVoiceDrift: async () => ({
     drifted: true,
     recent_avg: 76.4,
@@ -257,6 +258,62 @@ export const LongContent: Story = {
           ...p,
           name: `${p.name} for every customer-facing channel`,
         })) as never,
+    }),
+  ],
+  globals: { theme: "light" },
+};
+
+/** A pass is under way: part of the translations wait for a score, and the day it runs on has no point. */
+export const ScoresUnderWay: Story = {
+  decorators: [
+    createProvidersDecorator(undefined, {
+      ...voiceHubOverrides,
+      ...complianceOverrides,
+      getVoiceSummary: async () => ({ ...summary, overall: 79, texts: 310, waiting: 930 }),
+      getVoiceTrends: async () => [
+        ...trends,
+        { date: "2026-06-14", avg_score: 41, count: 310, waiting: 930 },
+      ],
+    }),
+  ],
+  globals: { theme: "light" },
+};
+
+/** The first day of a trend is one dot. */
+export const FirstDay: Story = {
+  decorators: [
+    createProvidersDecorator(undefined, {
+      ...voiceHubOverrides,
+      ...complianceOverrides,
+      getVoiceSummary: async () => summary,
+      getVoiceTrends: async () => trends.slice(-1),
+      getVoiceDrift: async () => ({
+        drifted: false,
+        recent_avg: 82,
+        baseline_avg: 82,
+        drop: 0,
+        recent_days: 7,
+        recent_count: 1240,
+      }),
+    }),
+  ],
+  globals: { theme: "light" },
+};
+
+/** No voice applies to the project: no score, and nothing drawn as 0. */
+export const NoScores: Story = {
+  decorators: [
+    createProvidersDecorator(undefined, {
+      ...voiceHubOverrides,
+      ...complianceOverrides,
+      getVoiceSummary: async () => ({
+        stream: "main",
+        overall: null,
+        texts: 0,
+        waiting: 0,
+        languages: [],
+      }),
+      getVoiceTrends: async () => [],
     }),
   ],
   globals: { theme: "light" },

@@ -129,8 +129,30 @@ type Workspace struct {
 	VoiceProfileID   string        `json:"voice_profile_id,omitempty"` // default voice profile for workspace
 	PreferredModel   string        `json:"preferred_model,omitempty"`  // per-workspace platform AI model (customer model choice; empty = platform default)
 	Role             Role          `json:"role,omitempty"`             // current user's role (populated by list/get with user context)
+	JoinedAt         time.Time     `json:"-"`                          // when the current user became a member (populated by list with user context)
+	EarlierOwner     bool          `json:"-"`                          // whether one of its owners joined before the current user (populated by list with user context)
 	CreatedAt        time.Time     `json:"created_at"`
 	UpdatedAt        time.Time     `json:"updated_at"`
+}
+
+// PersonalWorkspace is the personal workspace of the person whose workspaces
+// these are, nil when they have none. A person may be a member of somebody
+// else's personal workspace, and an owner there may make them an owner beside
+// them. A workspace is a person's own when none of its owners joined it before
+// them, so it stays with whoever made it, and goes to the next owner when that
+// person has left. Of several, their own is the one they joined when it was
+// made.
+func PersonalWorkspace(workspaces []*Workspace) *Workspace {
+	var own *Workspace
+	for _, w := range workspaces {
+		if w.Type != WorkspaceTypePersonal || w.Role != RoleOwner || w.EarlierOwner {
+			continue
+		}
+		if own == nil || w.JoinedAt.Sub(w.CreatedAt) < own.JoinedAt.Sub(own.CreatedAt) {
+			own = w
+		}
+	}
+	return own
 }
 
 // Role defines a member's permission level within a workspace.
@@ -142,6 +164,9 @@ const (
 	RoleMember Role = "member"
 	RoleViewer Role = "viewer"
 )
+
+// WorkspaceRoles are the roles of a workspace, the strongest first.
+var WorkspaceRoles = []Role{RoleOwner, RoleAdmin, RoleMember, RoleViewer}
 
 // ValidRoles is the set of valid Role values.
 var ValidRoles = map[Role]bool{
@@ -332,6 +357,16 @@ type ResolvedPermission struct {
 	// project, empty meaning the whole space. Two narrow memberships add up
 	// rather than cancelling out.
 	Coordinates CoordinateReach `json:"coordinates,omitempty"`
+}
+
+// ProjectGrant is one project's entry of a read over all of a user's
+// projects: what they are granted there, or, in Err, the
+// ScopeUnreadableError of a stored grant that does not parse.
+type ProjectGrant struct {
+	// WorkspaceID is the workspace the project is in.
+	WorkspaceID string
+	Granted     *ResolvedPermission
+	Err         error
 }
 
 // Group is a named set of users within a workspace that can be bound to project

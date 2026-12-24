@@ -110,7 +110,7 @@ export class ProjectErrorBoundary extends Component<
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => this.props.onNavigate?.("app-settings")}
+                        onClick={() => this.props.onNavigate?.("all:settings:plugins")}
                       >
                         <Plug size={12} />
                         {t("Manage plugins")}

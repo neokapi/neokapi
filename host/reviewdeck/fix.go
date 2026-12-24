@@ -137,6 +137,9 @@ type FixCandidatesRequest struct {
 	Memory memory.ContentMemory
 	// MemoryProjectID boosts matches from the unit's own project.
 	MemoryProjectID string
+	// MemoryProjects are the projects whose entries offer an alternative. Nil
+	// takes every entry.
+	MemoryProjects *memory.ProjectAllowList
 	// AI, when set, asks for an AI rewrite through the chain it builds.
 	AI FixAIChain
 	// Findings are the unit's current findings, as lines, which the AI
@@ -144,7 +147,24 @@ type FixCandidatesRequest struct {
 	Findings []string
 	// Instruction is extra guidance for the AI rewrite.
 	Instruction string
+	// Note words the note for a kind of candidate that err keeps away. Nil
+	// shows err as it is, which suits a reader on the machine it happened on.
+	Note func(kind FixKind, err error) string
 }
+
+// note is the line that says why a kind of candidate is missing.
+func (r FixCandidatesRequest) note(kind FixKind, err error) string {
+	switch {
+	case r.Note != nil:
+		return r.Note(kind, err)
+	case kind == FixMemory:
+		return "the content memory could not be read: " + err.Error()
+	}
+	return "no AI rewrite: " + err.Error()
+}
+
+// ErrEmptyRewrite is a model's answer that holds no translation.
+var ErrEmptyRewrite = errors.New("the model returned an empty translation. Try a more specific instruction")
 
 // FixCandidatesResult is what FixCandidates offers.
 type FixCandidatesResult struct {
@@ -203,20 +223,23 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 		// One more than offered, since a match identical to the draft is left out.
 		opts.MaxResults = memoryAlternatives + 1
 		opts.ProjectID = req.MemoryProjectID
+		opts.AllowProjects = req.MemoryProjects
 		matches, err := req.Memory.Lookup(ctx, lookup, req.Source, req.Target, opts)
 		if err != nil {
-			out.Notes = append(out.Notes, "the content memory could not be read: "+err.Error())
+			out.Notes = append(out.Notes, req.note(FixMemory, err))
 		}
 		offered := 0
 		for _, m := range matches {
-			runs := model.CloneRuns(m.Entry.Variant(req.Target))
-			if len(runs) == 0 || offered == memoryAlternatives {
+			answer := m.Entry.Variant(req.Target)
+			if len(answer) == 0 || offered == memoryAlternatives {
 				continue
 			}
 			score := int(m.Score*100 + 0.5)
 			label := fmt.Sprintf("Content memory, %d%% match", score)
-			if !model.DiffRunCodes(req.Block.SourceRuns(), runs).Balanced() {
-				out.Dropped = append(out.Dropped, DroppedFix{Kind: FixMemory, Label: label, Why: "it drops or adds a placeholder the source holds"})
+			// The draft gets the text's own links and images.
+			runs, _, ok := editdiff.WithCodesOf(req.Block.SourceRuns(), m.Entry.Variant(req.Source), answer, req.Target)
+			if !ok {
+				out.Dropped = append(out.Dropped, DroppedFix{Kind: FixMemory, Label: label, Why: "its links, formatting or placeholders are not those of this text"})
 				continue
 			}
 			before := len(out.Candidates)
@@ -232,13 +255,13 @@ func FixCandidates(ctx context.Context, req FixCandidatesRequest) (*FixCandidate
 		instruction := FixInstruction(model.RenderRunsWithData(draft), req.Reason, req.Findings, req.Instruction)
 		chain, release, err := req.AI(ctx, instruction)
 		if err != nil {
-			out.Notes = append(out.Notes, "no AI rewrite: "+err.Error())
+			out.Notes = append(out.Notes, req.note(FixAI, err))
 		} else {
 			runs, perr := ProposeRewrite(ctx, chain, req.Block, req.Target)
 			release()
 			switch {
 			case perr != nil:
-				out.Notes = append(out.Notes, "no AI rewrite: "+perr.Error())
+				out.Notes = append(out.Notes, req.note(FixAI, perr))
 			default:
 				reasons := []FixReason{}
 				label := "AI rewrite"
@@ -410,7 +433,7 @@ func ProposeRewrite(ctx context.Context, chain []tool.Tool, b *model.Block, targ
 	}
 	runs := work.TargetRuns(target)
 	if strings.TrimSpace(model.RunsText(runs)) == "" && !model.RunsHaveInlineCodes(runs) {
-		return nil, errors.New("the model returned an empty translation. Try a more specific instruction")
+		return nil, ErrEmptyRewrite
 	}
 	return runs, nil
 }

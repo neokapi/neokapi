@@ -5,6 +5,7 @@
 // returned.
 import {
   nextPlanStep,
+  type BowrainClient,
   type ContextInboxEntry,
   type PlanStep,
   type PlanWait,
@@ -21,13 +22,34 @@ import type { RecentProject } from "./recentProject";
 /** The query key the Review tab and the Home tab share. */
 export const inboxKey = ["review-inbox"] as const;
 
+function inboxQuery(client: BowrainClient) {
+  return {
+    queryKey: inboxKey,
+    queryFn: ({ signal }: { signal: AbortSignal }) => client.with({ signal }).reviewHome(),
+  };
+}
+
 /** The review inbox, in the cache the Review tab reads too. */
 export function useReviewHome() {
   const { client } = useAuth();
-  return useQuery({
-    queryKey: inboxKey,
-    queryFn: ({ signal }) => client.with({ signal }).reviewHome(),
-  });
+  return useQuery(inboxQuery(client));
+}
+
+/**
+ * What waits for the person everywhere, the number Home's workspaces add up
+ * to, or 0 while the count is not known. It reads the inbox the screens asked
+ * for and makes no request.
+ */
+export function useWaitingCount(): number {
+  const { client } = useAuth();
+  const inbox = useQuery({ ...inboxQuery(client), enabled: false });
+  return inboxCounts(inbox) === "known" ? waitingTotal(summarize(inbox.data).total) : 0;
+}
+
+/** The number on the Review tab: none when nothing waits, and "99+" past 99. */
+export function badgeOf(waiting: number): string | undefined {
+  if (waiting <= 0) return undefined;
+  return waiting > 99 ? "99+" : String(waiting);
 }
 
 /**
@@ -100,9 +122,14 @@ export interface HomeSummary {
 
 const none = (): Waiting => ({ translations: 0, context: 0, sources: 0, languages: 0 });
 
-/** Whether anything waits: translations, context or source approvals. */
+/** Everything that waits: translations, context and source approvals. */
+export function waitingTotal(w: Waiting | undefined): number {
+  return (w?.translations ?? 0) + (w?.context ?? 0) + (w?.sources ?? 0);
+}
+
+/** Whether anything waits. */
 export function anyWaiting(w: Waiting | undefined): boolean {
-  return (w?.translations ?? 0) + (w?.context ?? 0) + (w?.sources ?? 0) > 0;
+  return waitingTotal(w) > 0;
 }
 
 export const projectKey = (ws: string, project: string) => `${ws}/${project}`;

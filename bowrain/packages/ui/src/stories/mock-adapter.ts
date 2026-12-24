@@ -14,8 +14,12 @@ import {
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
+  readKapiMart,
 } from "@neokapi/project-screens/fixtures";
+import type { ContextCard, ContextDecision } from "@neokapi/bowrain-client";
+import type { QueueEntry } from "@neokapi/project-screens";
 import type { ApiAdapter } from "../api/adapter";
+import { ApiError } from "../errors";
 import {
   type ContentChangeSet,
   blockHasInlineCodes,
@@ -28,7 +32,6 @@ import type {
   ApprovePassingRequest,
   ApprovePassingResult,
   SourceProposal,
-  SourceApprovalsWaiting,
   CreateSourceProposalRequest,
   BlockInfo,
   ReviewRung,
@@ -56,7 +59,9 @@ import type {
   ApproveAxisRequest,
   PendingRecipeChange,
   CollectionInfo,
-  PendingReviewOptions,
+  ContextUses,
+  PendingReviewEntry,
+  ReviewQueueQuery,
   PreReviewInfo,
   TermCompliance,
 } from "../types/api";
@@ -80,6 +85,7 @@ import {
   sampleProject,
   sampleBlockNotes,
   sampleBlockHistory,
+  sampleText,
   sampleCheckIssues,
   sampleFileCheckResults,
   sampleAutomationRules,
@@ -279,8 +285,6 @@ export interface MockAdapter extends ApiAdapter {
     reason?: string;
     sourceRevision?: string;
   }[];
-  /** What `getSourceApprovalsWaiting` answers (seed to preload the inbox). */
-  sourceApprovalsWaiting: SourceApprovalsWaiting[];
   /** `promoteEntityToConcept` invocations in call order. */
   promoteEntityToConceptCalls: { itemName: string; blockId: string; entityKey: string }[];
   /** Backing store for source proposals (seed to preload the review surface). */
@@ -312,14 +316,16 @@ export interface MockAdapter extends ApiAdapter {
    * in no collection, the "" scope.
    */
   itemCollections: Record<string, string>;
-  /** `getPendingReview` option objects in call order. */
-  pendingReviewCalls: (PendingReviewOptions | undefined)[];
-  /**
-   * The co-authorship scopes each block's translations fall in (block id →
-   * scopes), as the server reads them from the translation's origin and
-   * writer. A block absent from the map is in neither.
-   */
-  coAuthoredBlocks: Record<string, ("agent" | "mine")[]>;
+  /** The queries `getReviewQueue` was asked, in call order. */
+  reviewQueueCalls: (ReviewQueueQuery | undefined)[];
+  /** What the review queue holds beside the waiting translations. */
+  queueEntries: QueueEntry[];
+  /** The context items waiting for review, as `getContextCard` reads them. */
+  contextCards: ContextCard[];
+  /** What `getContextUses` answers. */
+  contextUses: ContextUses;
+  /** `decideContextCard` invocations in call order. */
+  decideContextCardCalls: ContextDecision[];
   /**
    * Per-block terminology and voice evidence the review queue carries (block id
    * → the fields the server stamps). A `term_compliance` left out stands for a
@@ -641,7 +647,42 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
   const uploadContextScanSourcesCalls: string[][] = [];
   const checkVoiceDraftCalls: { profileName: string; text: string }[] = [];
   const approveAxisCalls: ApproveAxisRequest[] = [];
-  const pendingReviewCalls: (PendingReviewOptions | undefined)[] = [];
+  const reviewQueueCalls: (ReviewQueueQuery | undefined)[] = [];
+  const decideContextCardCalls: ContextDecision[] = [];
+
+  /** The (block, language) pairs with a translation below approved, as the server picks them. */
+  const waitingTranslations = (): PendingReviewEntry[] =>
+    _blocks.flatMap((b) =>
+      Object.entries(b.targets ?? {})
+        .filter(([, target]) => {
+          // A target entry is either bare text or {text, status}.
+          const { text = "", status = "" } =
+            typeof target === "string"
+              ? { text: target }
+              : (target as { text?: string; status?: string });
+          return (
+            b.translatable !== false &&
+            text.trim() !== "" &&
+            ["draft", "translated", ""].includes(status)
+          );
+        })
+        .map(([locale]) => {
+          const itemName = adapter.itemNames[b.id] ?? "messages.json";
+          const evidence = adapter.blockEvidence[b.id];
+          return {
+            block_id: b.id,
+            item_name: itemName,
+            locale,
+            block: servedBlock(b),
+            collection_id: adapter.itemCollections[itemName] ?? "",
+            // Terms the seed leaves out govern nothing, as the server names it.
+            term_compliance: evidence?.term_compliance ?? "not_governed",
+            voice_score: evidence?.voice_score,
+            voice_bar: evidence?.voice_bar,
+            pre_review: evidence?.pre_review,
+          };
+        }),
+    );
   let contextScanPollIndex = 0;
 
   const adapter: MockAdapter = {
@@ -661,7 +702,10 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     approvePassingReviewCalls,
     createSourceProposalCalls,
     decideSourceProposalCalls,
-    sourceApprovalsWaiting: [],
+    queueEntries: [],
+    contextCards: [],
+    contextUses: { blocks: 0, places: [], complete: true },
+    decideContextCardCalls,
     promoteEntityToConceptCalls,
     sourceProposals: [],
     recordVoiceCorrectionCalls,
@@ -673,8 +717,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     itemNames: {},
     itemCollections: {},
     blockEvidence: {},
-    coAuthoredBlocks: {},
-    pendingReviewCalls,
+    reviewQueueCalls,
 
     // --- Config ---------------------------------------------------------
     getConfig: async () => ({
@@ -683,7 +726,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       commit: "storybook",
       build_date: "unknown",
       // The mock backend answers every brand-scan call, so the capability is on.
-      features: { context_scan: true },
+      features: { context_scan: true, email: true },
     }),
     getPublicPlatformConfig: async () => ({
       signups_open: true,
@@ -811,7 +854,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     },
     removeFile: notImpl,
 
-    // --- Archive / Recycle Bin ----------------------------------------------------
+    // --- Archived projects --------------------------------------------------------
     restoreProject: noop,
     permanentlyDeleteProject: noop,
     listArchivedProjects: async () => [],
@@ -872,101 +915,68 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       translatable: _blocks.filter((b) => b.translatable !== false).length,
     }),
 
-    bulkReviewBlocks: async (_ws, req) => {
-      const results = req.block_ids.map((id) => {
-        const blk = _blocks.find((b) => b.id === id);
-        if (!blk) return { block_id: id, ok: false, error: "block not found" };
-        const status = req.approve ? "established" : (req.status ?? "translated");
-        const entry = blk.targets[req.target_locale];
-        blk.targets[req.target_locale] = {
-          text: typeof entry === "string" ? entry : (entry?.text ?? ""),
-          status,
-        };
-        return { block_id: id, ok: true, status };
-      });
-      const succeeded = results.filter((r) => r.ok).length;
+    // One queue: what the test seeds, then every translation the server would
+    // still ask about.
+    getReviewQueue: async (_ws, query) => {
+      reviewQueueCalls.push(query);
+      const translations = waitingTranslations().map((e): QueueEntry => ({
+        id: `${e.block_id}::${e.locale}`,
+        kind: "translation",
+        line: e.block?.source ?? "",
+        project: query?.project ?? "proj-1",
+        project_name: "Marketing Website",
+        stream: "main",
+        block_id: e.block_id,
+        locale: e.locale,
+        place: { doc: e.item_name, block: e.block_id, edition: e.locale },
+      }));
+      const all = [...adapter.queueEntries, ...translations].filter(
+        (e) => !query?.document || e.place?.doc === query.document,
+      );
+      const waiting = (of: (e: QueueEntry) => string | undefined) => {
+        const n = new Map<string, number>();
+        for (const e of all) {
+          const key = of(e);
+          if (key) n.set(key, (n.get(key) ?? 0) + 1);
+        }
+        return [...n];
+      };
+      const entries = all.filter(
+        (e) =>
+          (!query?.kind || e.kind === query.kind) && (!query?.locale || e.locale === query.locale),
+      );
+      const from = Number(query?.cursor ?? 0);
+      const to = from + (query?.limit ?? 50);
       return {
-        results,
-        succeeded,
-        failed: results.length - succeeded,
-        review_completed: _blocks.every(
-          (b) => getBlockStatus(b, req.target_locale) === "established" || b.translatable === false,
-        ),
+        entries: entries.slice(from, to),
+        ...(from === 0 && {
+          counts: {
+            kinds: waiting((e) => e.kind).map(([kind, n]) => ({
+              kind: kind as QueueEntry["kind"],
+              waiting: n,
+            })),
+            languages: waiting((e) => (e.kind === "translation" ? e.locale : undefined)).map(
+              ([locale, n]) => ({ locale, waiting: n }),
+            ),
+          },
+        }),
+        ...(to < entries.length && { next: String(to) }),
       };
     },
+    getPendingTranslation: async (_ws, _projectId, blockId, locale) =>
+      waitingTranslations().find((e) => e.block_id === blockId && e.locale === locale) ?? null,
 
-    // The mock carries no content memory, so every selected block is skipped
-    // for the reason the server gives when nothing clears the threshold.
-    bulkApplyMemory: async (_ws, req) => ({
-      applied: [],
-      skipped: req.block_ids.map((id) => ({ block_id: id, reason: "no match above threshold" })),
-    }),
-
-    // The server-side review queue: every (block, locale) pair with target
-    // text still below reviewed — the same predicate the server runs. The
-    // collection scope is applied here, as the server applies it, so a caller
-    // that passes one is answered its queue and its total.
-    getPendingReview: async (_ws, _projectId, opts) => {
-      pendingReviewCalls.push(opts);
-      const inScope = _blocks
-        .flatMap((b) =>
-          Object.entries(b.targets ?? {})
-            .filter(([, t]) => {
-              // A target entry is either bare text or {text, status}.
-              const tt =
-                typeof t === "string"
-                  ? { text: t, status: "" }
-                  : (t as { text?: string; status?: string });
-              return (
-                b.translatable !== false &&
-                (tt.text ?? "").trim() !== "" &&
-                ["draft", "translated", ""].includes(tt.status ?? "")
-              );
-            })
-            .map(([loc]) => {
-              const itemName = adapter.itemNames[b.id] ?? "messages.json";
-              const evidence = adapter.blockEvidence[b.id];
-              return {
-                block_id: b.id,
-                item_name: itemName,
-                locale: loc,
-                block: servedBlock(b),
-                collection_id: adapter.itemCollections[itemName] ?? "",
-                // The two bars beyond the checks the server judges on, in the shape
-                // the real payload carries: terminology the seed leaves out is not
-                // governed, as the server names it.
-                term_compliance: evidence?.term_compliance ?? "not_governed",
-                voice_score: evidence?.voice_score,
-                voice_bar: evidence?.voice_bar,
-                pre_review: evidence?.pre_review,
-              };
-            }),
-        )
-        .filter((e) => opts?.collectionId === undefined || e.collection_id === opts.collectionId);
-      const scopes = (id: string) => adapter.coAuthoredBlocks[id] ?? [];
-      const counts = {
-        total: inScope.length,
-        agent: inScope.filter((e) => scopes(e.block_id).includes("agent")).length,
-        person: inScope.filter((e) => !scopes(e.block_id).includes("agent")).length,
-        mine: inScope.filter((e) => scopes(e.block_id).includes("mine")).length,
-      };
-      const entries = inScope
-        // A co-authorship scope holds the blocks seeded as matching it.
-        .filter(
-          (e) =>
-            !opts?.coauthored ||
-            (adapter.coAuthoredBlocks[e.block_id] ?? []).includes(opts.coauthored),
-        );
-      const offset = opts?.offset ?? 0;
-      const limit = opts?.limit ?? 200;
-      return {
-        entries: entries.slice(offset, offset + limit),
-        total: entries.length,
-        ...(offset === 0 ? { counts } : {}),
-        limit,
-        offset,
-      };
+    getContextCard: async (_ws, _projectId, item) => {
+      const card = adapter.contextCards.find((c) => c.item.id === item.id);
+      if (!card) throw new ApiError({ message: "no such item", status: 404, bodyText: "" });
+      return card;
     },
+    decideContextCard: async (_ws, _projectId, decision) => {
+      decideContextCardCalls.push(decision);
+      adapter.contextCards = adapter.contextCards.filter((c) => c.item.id !== decision.item.id);
+      return { outcome: decision.action === "keep" ? "kept" : "dropped" };
+    },
+    getContextUses: async () => adapter.contextUses,
 
     applyChanges: async (workspaceSlug, projectId, set, stream) => {
       changeSetCalls.push({ workspaceSlug, projectId, stream, set });
@@ -1184,7 +1194,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
           else if (belowVoiceBar(evidence)) skippedBy.voice++;
           else if (voiceNotChecked(evidence)) skippedBy.voiceNotChecked++;
           else {
-            blk.targets[loc] = { text, status: "established" };
+            if (!req.dry_run) blk.targets[loc] = { text, status: "established" };
             approved++;
           }
         }
@@ -1233,7 +1243,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       return proposal;
     },
     listSourceProposals: async () => adapter.sourceProposals.filter((p) => p.status === "open"),
-    getSourceApprovalsWaiting: async () => adapter.sourceApprovalsWaiting,
     decideSourceProposal: async (_ws, _projectId, proposalId, decision, reason, sourceRevision) => {
       decideSourceProposalCalls.push({ proposalId, decision, reason, sourceRevision });
       const p = adapter.sourceProposals.find((x) => x.id === proposalId);
@@ -1245,6 +1254,10 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
         run_started: decision === "approve",
       };
     },
+    decideConflict: async (_ws, _projectId, _conflictId, { answer }) => ({
+      ok: true,
+      run_started: answer !== "server",
+    }),
     promoteEntityToConcept: async (_ws, _projectId, itemName, blockId, entityKey) => {
       promoteEntityToConceptCalls.push({ itemName, blockId, entityKey });
       const now = new Date(0).toISOString();
@@ -1558,23 +1571,19 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     createVoiceProfile: notImpl,
     updateVoiceProfile: notImpl,
     deleteVoiceProfile: noop,
-    getVoiceScores: async () => [],
+    getVoiceSummary: async () => ({
+      stream: "main",
+      overall: null,
+      texts: 0,
+      waiting: 0,
+      languages: [],
+    }),
     getVoiceTrends: async () => [],
     getVoiceRollup: async () => ({ projects: [], total: 0, limit: 50, offset: 0 }),
     getLoopRollup: async () => ({}),
     listVoiceCandidates: async () => [],
     promoteVoiceRule: async () => ({ promoted: true }),
     rejectVoiceRule: noop,
-    evaluateVoiceRule: async () => ({
-      total_blocks: 0,
-      affected_blocks: 0,
-      improved_blocks: 0,
-      degraded_blocks: 0,
-      new_violations: 0,
-      resolved_violations: 0,
-      failing_count: 0,
-      collections: [],
-    }),
     getVoiceDrift: async () => ({
       drifted: false,
       recent_avg: 0,
@@ -1762,7 +1771,7 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
 
     // --- Notification Preferences (Bowrain AD-014) ----------------------------------
     getNotificationPreferences: async () => ({ preferences: [] }),
-    updateNotificationPreferences: noop,
+    updateNotificationPreferences: async () => ({ preferences: [] }),
 
     // --- Billing (Bowrain AD-018) ---------------------------------------------------
     billingGetOverview: async () => ({
@@ -1911,7 +1920,6 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       errors: [],
     }),
     fetchConnector: async () => ({ items_fetched: 0 }),
-    publishConnector: async () => ({ status: "ok" }),
     listConnectorContent: async () => [],
 
     // --- GitHub App ---------------------------------------------------------
@@ -2082,51 +2090,34 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
       pilots_stopped: 0,
     }),
     abandonChangeset: async (_ws, changesetId) => mockChangeset(changesetId, "abandoned"),
-    getChangesetBlastRadius: async () => mockImpact(),
     refreshChangesetBlastRadius: async () => mockImpact(),
-    trialFindings: async (_ws, changesetId, projectId, stream) => ({
-      changeset_id: changesetId,
-      project_id: projectId,
-      stream,
-      total_blocks: 42,
-      changed_blocks: 2,
-      raised: [
-        {
-          kind: "term",
-          rule: "utilise",
-          replacement: "use",
-          concept_id: "c-utilise",
-          block_id: "b-1",
-          item_name: "pricing.md",
-          collection_name: "Docs",
-          locale: "en-US",
-          text: "You can utilise the API to fetch a quote.",
-        },
-      ],
-      cleared: [
-        {
-          kind: "term",
-          rule: "synergy",
-          concept_id: "c-synergy",
-          block_id: "b-2",
-          item_name: "home.json",
-          collection_name: "Pages",
-          locale: "en-US",
-          text: "Embrace synergy across teams.",
-        },
-      ],
-      raised_total: 1,
-      cleared_total: 1,
-      terms_computed: true,
-      computed_at: MOCK_NOW,
-    }),
     // The project screens, over the Fernwell fixtures the screens' own
     // stories draw. A fix files a proposal and leaves the item as it is.
     getOverviewSummary: async () => MAP_PENDING,
     getReaderFile: async () => READER_WITH_FIXES,
     getDecideView: async () => DECIDE_VIEW,
-    getDecideConsequence: async (_ws, _projectId, _id, form) =>
-      `${form} becomes the name in 3 blocks.`,
+    getDecideConsequence: async (_ws, _projectId, _id, form) => ({
+      consequence: `${form} becomes the name in 3 blocks.`,
+    }),
+    readPassage: async (_ws, _projectId, request) => readKapiMart(request),
+    readTexts: async (_ws, _projectId, { doc }) => ({
+      doc,
+      home: "stream:main",
+      format: "json",
+      head: "",
+      blocks: [sampleText],
+    }),
+    readDocuments: async () => ({ documents: [], total: 0, languages: [], columns: [] }),
+    getReviewLanguages: async () => ({
+      followed: ["fr-FR", "de-DE"],
+      saved: false,
+      allowed: ["fr-FR", "de-DE", "ja-JP", "qpa"],
+    }),
+    setReviewLanguages: async (_ws, _projectId, followed) => ({
+      followed,
+      saved: true,
+      allowed: ["fr-FR", "de-DE", "ja-JP", "qpa"],
+    }),
     decideRule: async (_ws, _projectId, req) => ({
       answer: req.answer,
       kept: req.answer === "keep" ? 1 : 0,
@@ -2141,10 +2132,12 @@ export function createMockAdapter(blocks?: BlockInfo[]): MockAdapter {
     getRuleAssignees: async () => DECIDE_MEMBERS,
     runProjectChecks: async () => ({ job_id: "job-check-1" }),
     getJob: async (_ws, jobId) => ({ id: jobId, status: "completed", progress: 100 }),
-    fixFinding: async () => ({ proposals: ["sp-fernwell-0001"], refused: [] }),
-    fixFile: async () => ({ proposals: ["sp-fernwell-0002"], refused: [] }),
-    getContextQueue: async () => ({
-      projects: [{ project_id: "p1", project_name: "Fernwell", waiting: 3, assigned: 1 }],
+    redraft: async () => ({ job_id: "job-draft-1" }),
+    proposeChanges: async (_ws, _projectId, set) => ({
+      proposals: set.ops.flatMap((op, i) =>
+        "at" in op ? [{ id: `sp-fernwell-${i + 1}`, at: op.at }] : [],
+      ),
+      refused: [],
     }),
   };
   return adapter;

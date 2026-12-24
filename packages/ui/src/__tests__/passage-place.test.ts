@@ -3,7 +3,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Passage } from "@neokapi/contract-types";
 import { addTableHeads, growPassage, tablesWithoutHeads } from "../components/passage";
-import { nearPlace, placePassage, runForms, textPieces } from "../components/passage/place";
+import {
+  nearPlace,
+  passageDoc,
+  placePassage,
+  runForms,
+  textPieces,
+} from "../components/passage/place";
 import { headRows, headsApart } from "../components/passage/tables";
 import { asksForSomething, missingViews, wordingToShow } from "../components/passage/words";
 import { groupCells, tableGrid } from "../components/preview/FormatPreview";
@@ -388,6 +394,27 @@ describe("the table a passage's cells describe", () => {
   it("lists cells whose place is not known, in order", () => {
     const loose = ["a", "b"].map((id) => ({ id, text: id, role: "cell" }) as RenderLine);
     expect(groupCells(loose)).toMatchObject([{ kind: "cells", cells: [{ id: "a" }, { id: "b" }] }]);
+  });
+});
+
+describe("a catalog of strings", () => {
+  const keysOf = (p: Passage) => {
+    const doc = passageDoc(p, placePassage(p), "source");
+    return doc.kind === "list" ? doc.lines.map((l) => l.key) : doc.kind;
+  };
+  const strings = (...named: [string, string][]) =>
+    passage({ units: named.map(([name, text], i) => unit(`s${i}`, "text", text, { name })) });
+
+  it("shows each string under its key", () => {
+    expect(keysOf(catalog)).toEqual(catalog.units.map((u) => u.name));
+  });
+
+  it("leaves out keys that all repeat the text", () => {
+    expect(keysOf(strings(["Save", "Save"], ["Undo", "Undo"]))).toEqual([undefined, undefined]);
+  });
+
+  it("keeps every key when one says something else", () => {
+    expect(keysOf(strings(["Save", "Save"], ["undo.last", "Undo"]))).toEqual(["Save", "undo.last"]);
   });
 });
 

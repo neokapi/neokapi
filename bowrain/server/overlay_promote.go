@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -90,7 +92,8 @@ type standingDecisions func(ctx context.Context) (map[platstore.DecisionKey]bool
 // carryOutcome is what main made of a set of held decisions.
 type carryOutcome struct {
 	carried, dropped int
-	// waiting are the decisions on content main does not hold yet.
+	// waiting are the decisions on content main does not hold yet, and those
+	// whose decider main's gate could not be opened for.
 	waiting []heldDecision
 	// settled are the decisions main took or refused.
 	settled []platstore.DecisionKey
@@ -197,8 +200,9 @@ func mainStands(onMain map[platstore.DecisionKey]platstore.DecisionProvenance, h
 }
 
 // carryOntoMain judges held decisions against main and writes those main
-// takes onto its ledger. A decision on content main does not hold yet is
-// returned as waiting; every other decision is settled, carried or dropped.
+// takes onto its ledger. A decision on content main does not hold yet, or that
+// could not be judged because a read failed, is returned as waiting; every
+// other decision is settled, carried or dropped.
 func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, list []heldDecision, standing standingDecisions) (carryOutcome, error) {
 	var out carryOutcome
 	if len(list) == 0 {
@@ -290,7 +294,15 @@ func (s *Server) carryOntoMain(ctx context.Context, proj *platstore.Project, lis
 				locales = append(locales, c.h.d.Variant)
 			}
 		}
-		g := s.openPromotionGate(ctx, proj, by, blockIDs, locales)
+		g, err := s.openPromotionGate(ctx, proj, by, blockIDs, locales)
+		if err != nil {
+			slog.WarnContext(ctx, "overlay: main's gate could not be opened; the decisions wait",
+				"project", proj.ID, "decisions", len(cands), "error", err)
+			for _, c := range cands {
+				out.waiting = append(out.waiting, c.h)
+			}
+			continue
+		}
 		for _, c := range cands {
 			if why := g.refuses(c.blockID, c.h.d); why != "" {
 				drop(c.h, why)
@@ -397,21 +409,29 @@ type promotionGate struct {
 
 // openPromotionGate opens main's gate for the member whose review action the
 // server recorded, who must still be a member of the project's workspace,
-// and judges separation of duties against main's targets.
-func (s *Server) openPromotionGate(ctx context.Context, proj *platstore.Project, userID string, blockIDs, locales []string) *promotionGate {
+// and judges separation of duties against main's targets. An error says that
+// a read the gate needs failed, so no decision of theirs can be judged yet.
+func (s *Server) openPromotionGate(ctx context.Context, proj *platstore.Project, userID string, blockIDs, locales []string) (*promotionGate, error) {
 	if s.AuthStore == nil {
-		return &promotionGate{refused: "this server keeps no members to check the decider against"}
+		return &promotionGate{refused: "this server keeps no members to check the decider against"}, nil
 	}
 	user, err := s.AuthStore.GetUser(ctx, userID)
-	if err != nil || user == nil {
-		return &promotionGate{refused: "the decider is not a known account"}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read the decider's account: %w", err)
 	}
-	if m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, user.ID); err != nil || m == nil {
-		return &promotionGate{refused: "the decider is not a member of the workspace"}
+	if err != nil || user == nil {
+		return &promotionGate{refused: "the decider is not a known account"}, nil
+	}
+	m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, user.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read the decider's membership: %w", err)
+	}
+	if err != nil || m == nil {
+		return &promotionGate{refused: "the decider is not a member of the workspace"}, nil
 	}
 	sender, err := s.userSender(ctx, user.ID, "", proj)
 	if err != nil {
-		return &promotionGate{refused: "the decider's permissions could not be read"}
+		return nil, fmt.Errorf("read the decider's permissions: %w", err)
 	}
 	cfg := review.Config{
 		Actor:       user.ID,
@@ -429,13 +449,13 @@ func (s *Server) openPromotionGate(ctx context.Context, proj *platstore.Project,
 	}
 	gate, err := review.Open(ctx, cfg)
 	if err != nil {
-		return &promotionGate{refused: "the separation-of-duties policy could not be read"}
+		return nil, err
 	}
 	attribution := user.ID
 	if user.Email != "" {
 		attribution = user.Email
 	}
-	return &promotionGate{allows: sender.allows, sod: gate, attribution: attribution}
+	return &promotionGate{allows: sender.allows, sod: gate, attribution: attribution}, nil
 }
 
 // refuses says why main would not take one decision from the gate's
@@ -444,10 +464,9 @@ func (g *promotionGate) refuses(blockID string, d venue.UnitDecision) string {
 	if g.refused != "" {
 		return g.refused
 	}
-	// An approval and a rejection pass the same gate: the review
-	// permission for the language, which is stricter for a rejection than
-	// the translate permission a rejection on main asks, and separation of
-	// duties on main's target.
+	// An approval and a rejection pass the same gate: the review permission
+	// for the language, as on main, and separation of duties on main's
+	// target, which main asks of an approval only.
 	if !g.allows(platauth.PermReview, d.Variant) {
 		return "the decider may no longer review this language"
 	}

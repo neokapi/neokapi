@@ -232,6 +232,34 @@ func CloneRuns(runs []Run) []Run {
 	return out
 }
 
+// MapRuns returns runs with f applied to every run that is no plural and no
+// select, the ones inside plural and select forms included. runs is not
+// changed.
+func MapRuns(runs []Run, f func(Run) Run) []Run {
+	out := make([]Run, len(runs))
+	for i, r := range runs {
+		switch {
+		case r.Plural != nil:
+			p := *r.Plural
+			p.Forms = make(map[PluralForm][]Run, len(r.Plural.Forms))
+			for k, form := range r.Plural.Forms {
+				p.Forms[k] = MapRuns(form, f)
+			}
+			out[i] = Run{Plural: &p}
+		case r.Select != nil:
+			s := *r.Select
+			s.Cases = make(map[string][]Run, len(r.Select.Cases))
+			for k, c := range r.Select.Cases {
+				s.Cases[k] = MapRuns(c, f)
+			}
+			out[i] = Run{Select: &s}
+		default:
+			out[i] = f(r)
+		}
+	}
+	return out
+}
+
 func clonePointer[T any](p *T) *T {
 	if p == nil {
 		return nil
@@ -633,9 +661,10 @@ func flattenRunsTo(buf *strings.Builder, runs []Run) {
 }
 
 // RunsDisplayText returns a Run sequence as a reader sees it in one line of
-// text: TextRun content verbatim, each placeholder as its human name or the
-// word for its kind (PlaceholderWord), each subblock reference by its name,
-// and plural / select by their 'other' branch (or the first form present).
+// text. TextRun content is verbatim, and a placeholder reads as PlaceholderWord:
+// the character it stands for, its human name or the word for its kind. A
+// subblock reference reads by its name, and a plural or select by its 'other'
+// branch (or the first form present).
 // Paired codes contribute nothing; the text between them is kept. A code's
 // native form and a synthesized identifier never appear.
 //

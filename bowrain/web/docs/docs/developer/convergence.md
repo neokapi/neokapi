@@ -19,8 +19,13 @@ Runs are driven by marks. The needs-work set
 language that needs machine work:
 
 - A change marks rows (`MarkWork`). A push marks each item it changed in every
-  language; an added language marks every item of every stream in it; a
-  terms, voice or decision change marks the items it reaches.
+  language, and an upload or a fetch marks each item whose texts it changed
+  (`contentArrived`, on what `ReplaceItem` reports); an added language marks
+  every item of every stream in it; a terms, voice or decision change marks the
+  items it reaches.
+- A mark for a changed source starts an item's draft attempts again and frees it
+  when it waits for a person. An item that arrives unchanged is therefore never
+  marked.
 - A mark is a **draft** mark (the source changed, a language was added, a
   target was turned down) or a **check** mark (the context changed, a review
   decided). A draft mark wins over a check mark on the same row. A recheck
@@ -145,4 +150,4 @@ start-up and hourly, and deletes overlays whose last preview push is older
 than 14 days. Closing a pull request deletes its overlay; a merge into the
 tracked branch through the workspace's own installation first promotes
 eligible review decisions onto main (`overlay_promote.go`), holding those main
-cannot place yet as pending carries for up to 14 days.
+cannot place or judge yet as pending carries for up to 14 days.

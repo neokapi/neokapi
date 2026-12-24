@@ -331,7 +331,8 @@ span follows the text it covers:
 
 - an edit inside the span grows or shrinks it;
 - an edit that replaces all of its text leaves it over the replacement;
-- an edit across one of its boundaries leaves it over the text the edit kept;
+- an edit across its start leaves it over the text the edit kept, and an edit
+  across its end leaves it over that text and the new text;
 - it is dropped only when the edits delete everything it covered.
 
 A finding is a statement about the exact text under it, so an edit in that text

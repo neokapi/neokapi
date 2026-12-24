@@ -1081,6 +1081,9 @@ const config: Config = {
     // /commands and /models pages read packages/reference-data/data/<locale>/
     // where a variant exists, English otherwise. See the plugin.
     "./plugins/reference-locale.mjs",
+    // The front page's list of formats and the size of the engine, read when
+    // the site is built. See the plugin.
+    "./plugins/front-page.mjs",
 
     // One page per learning lab and engine explorer, from the curriculum in
     // @neokapi/kapi-learn. See the plugin.
@@ -1444,9 +1447,10 @@ const config: Config = {
           ],
         },
         {
-          // Neokapi WebAssembly Lab status widget — engine + plugin state for
-          // this browser tab, with explicit per-plugin Download (custom type
-          // registered in src/theme/NavbarItem/ComponentTypes.tsx).
+          // What kapi has running in this browser tab: its state, where files
+          // are kept, and the plugins. Renders nothing until something has
+          // started (custom type registered in
+          // src/theme/NavbarItem/ComponentTypes.tsx).
           type: "custom-kapiStatus",
           position: "right",
         },

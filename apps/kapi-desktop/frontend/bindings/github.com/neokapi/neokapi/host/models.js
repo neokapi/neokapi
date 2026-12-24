@@ -2647,7 +2647,9 @@ export class ContextOperation {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Because names the operations an establish operation rested on.
+             * Because names the operations an establish operation rested on. On a
+             * drop it names the suggestion a person answered, for one that said the
+             * same thing again and is settled by that answer.
              * @member
              * @type {string[] | undefined}
              */
@@ -3364,6 +3366,14 @@ export class ContextPush {
              */
             this["review"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * LeftToReview is connector.ContextExchange's, for this push.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["left_to_review"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -3376,12 +3386,16 @@ export class ContextPush {
     static createFrom($$source = {}) {
         const $$createField0_0 = $$createType88;
         const $$createField12_0 = $$createType90;
+        const $$createField13_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("remote" in $$parsedSource) {
             $$parsedSource["remote"] = $$createField0_0($$parsedSource["remote"]);
         }
         if ("review" in $$parsedSource) {
             $$parsedSource["review"] = $$createField12_0($$parsedSource["review"]);
+        }
+        if ("left_to_review" in $$parsedSource) {
+            $$parsedSource["left_to_review"] = $$createField13_0($$parsedSource["left_to_review"]);
         }
         return new ContextPush(/** @type {Partial<ContextPush>} */($$parsedSource));
     }
@@ -5357,15 +5371,14 @@ export class ExecTrustRequest {
 
 /**
  * FindingsReport is what a run that is not the gate reports: the findings and
- * their roll-up, field-for-field as the kapi.check/v2 Report carries them, so
+ * their roll-up, field for field as the kapi.check/v2 Report carries them.
  * `.findings[]` and `.summary` read the same whichever command produced them.
  * `kapi exec <check>` emits it on its own; `kapi run <flow>` nests it under the
  * run's own output so one run stays one document.
  * 
- * Deliberately without `pass` and `gate`. Neither verb holds the content to a
- * bar, and a `"pass": true` next to a failing finding is precisely the
- * reassurance this whole class of defect hands out. The verdict belongs to
- * `kapi check`, which owns the gate and the exit code.
+ * It has no `pass` and no `gate`. Neither verb holds the content to a bar, and
+ * `"pass": true` beside a failing finding would misinform. The verdict belongs
+ * to `kapi check`, which owns the gate and the exit code.
  * 
  * It carries did_not_run, which is coverage rather than a bar: a check that
  * read no content block reached no result, and an empty findings table in its

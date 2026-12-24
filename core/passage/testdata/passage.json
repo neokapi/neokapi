@@ -26,7 +26,11 @@
     "title": "guide.md",
     "format": "markdown",
     "language": "en",
-    "collection": "docs"
+    "collection": "docs",
+    "owner": {
+      "kind": "repository",
+      "name": "acme/site"
+    }
   },
   "container": {
     "kind": "section",

@@ -44,8 +44,8 @@ Remove a demo when its last page goes. **shell** marks a scripted shell demo and
 | `bowrain-web-review`             | **desktop.** Two people, one queue, and the server refusing an approval of its author's own work |
 | `bowrain-web-governance`         | **desktop.** One concept's record, the memory that answers for its wording, and that wording reaching the editor |
 | `bowrain-web-collaboration`      | **desktop.** A teammate's avatar arriving live in the file you are already in |
-| `bowrain-web-correction-loop`    | **desktop.** Corrections that recur become a candidate rule, its blast radius is priced, and it is promoted into a versioned check |
-| `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Overview, kept, changed and settled in Decide, then the brief for a file, a note arriving live, and Share |
+| `bowrain-web-correction-loop`    | **desktop.** Corrections that recur become a suggested rule, shown where the project writes the word, and it is kept in the workspace's terms |
+| `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Home and settled in Review, then the brief for a file |
 
 `vpx tsx src/cli/stills.ts <id>` renders the frame each scene settles on, in both
 themes, for a look before the whole video is rendered.
@@ -459,7 +459,7 @@ node scripts/seed-collaboration.mjs > /tmp/collab.json   # prints both tokens + 
 BOWRAIN_BACKEND_URL=http://localhost:8080 \
 BOWRAIN_SESSION_TOKEN=<alice.token> BOWRAIN_PEER_TOKEN=<bob.token> \
 BOWRAIN_PEER_NAME="<bob.name>" BOWRAIN_WORKSPACE_SLUG=<workspace> \
-BOWRAIN_PROJECT_ID=<project_id> BOWRAIN_ITEM_ID=<item_id> BOWRAIN_ITEM_NAME=<file_name> \
+BOWRAIN_PROJECT_ID=<project_id> BOWRAIN_ITEM_NAME=<file_name> \
 BOWRAIN_COLLAB_LOCALE=<locale> \
   pnpm run demo bowrain-web-collaboration -- --only=capture --force --theme=both
 # then narrate + render + publish (no tokens needed):
@@ -476,10 +476,10 @@ The review walk uses the same two users and the same seed. On top of the
 collaboration state, `seed-collaboration.mjs` sets the workspace
 separation-of-duties policy to `block`, grants Bob the reviewer role scoped to
 the target locale, and has Bob write one target of his own. That gives the walk
-a queue where the recorded user can approve what Bob wrote, is refused by the
+a list where the recorded user can approve what Bob wrote, is refused by the
 server on what she wrote herself, and Bob can decide that one instead. The
-refusal is a real 403 from `reviewSoD.vet`, rendered by the session's own error
-banner; nothing about it is staged in the frontend.
+refusal is a real 403 from `reviewSoD.vet`, shown in the item it refuses;
+nothing about it is staged in the frontend.
 
 Two more values from the seed's JSON drive those beats:
 
@@ -488,5 +488,5 @@ BOWRAIN_PEER_BLOCK_ID=<peer_block_id> BOWRAIN_SELF_BLOCK_ID=<self_block_id> \
   pnpm run demo bowrain-web-review -- --only=capture --force --theme=both
 ```
 
-Without them the walk still records the inbox, the session, the context rail and
-one approval, and the two governance beats act on whichever unit is in focus.
+Without them the walk still records the list, one translation in its document and
+one approval, and the two governance beats act on whichever item is selected.

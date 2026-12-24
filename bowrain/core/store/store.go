@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -31,6 +32,11 @@ type ProjectStore interface {
 	UpdateProject(ctx context.Context, p *Project) error
 	EditProject(ctx context.Context, id string, edit ProjectEdit) (project *Project, changed bool, err error)
 	DeleteProject(ctx context.Context, id string) error
+	// DeleteUnclaimedProject deletes a project that is in no workspace. The
+	// workspace is judged by the deletion itself, so a claim that lands beside
+	// it either keeps the project or finds it gone. deleted is false when there
+	// is no such project, or a workspace holds it.
+	DeleteUnclaimedProject(ctx context.Context, id string) (deleted bool, err error)
 	ArchiveProject(ctx context.Context, id string) error
 	RestoreProject(ctx context.Context, id string) error
 	ListArchivedProjects(ctx context.Context, workspaceID string) ([]*Project, error)
@@ -108,6 +114,9 @@ type TagSnapshotPage struct {
 
 // ErrTagNotFound reports a tag the stream does not have.
 var ErrTagNotFound = errors.New("tag not found")
+
+// ErrTagExists refuses a tag whose name the stream already has.
+var ErrTagExists = refusal.New("the stream has a tag of that name already")
 
 // ErrNoTagSnapshot reports a tag that holds no copy of its stream's
 // translations: a tag of a kind other than release, or one made before release
@@ -199,6 +208,17 @@ type BlockStore interface {
 	// TextAny set to words[i]. The query's own TextAny is ignored. An empty
 	// list counts zero.
 	CountBlocksEach(ctx context.Context, query BlockQuery, words [][]string) ([]int, error)
+	// EachSourceText calls fn with the source text of the translatable blocks
+	// query selects, by item name and then in document order. It reads only the
+	// source and keeps none of it, so a caller that looks for wordings in a
+	// whole project holds the texts it picks and no others. fn makes no call on
+	// the store: the query is open while it runs. It answers the mark of the
+	// texts it handed over, whatever is written while it reads.
+	EachSourceText(ctx context.Context, query SourceTextQuery, fn func(SourceText) error) (SourceMark, error)
+	// SourceTextMark answers the mark EachSourceText would answer now. A caller
+	// that kept texts asks it whether they are still the stream's. A write that
+	// leaves the source as it is, a translation above all, leaves the mark.
+	SourceTextMark(ctx context.Context, query SourceTextQuery) (SourceMark, error)
 	GetBlockStats(ctx context.Context, projectID, stream string) ([]BlockStatRow, error)
 	// CountItemBlocks answers each item's block count and the source words
 	// of its translatable blocks, keyed by item name, in one aggregate. It
@@ -289,6 +309,11 @@ type ContentStore interface {
 	Close() error
 }
 
+// UnitVariant names one translation of a unit of an item.
+type UnitVariant struct {
+	ItemName, Unit, Variant string
+}
+
 // PushApplier is the write surface one push performs, every call landing in
 // the same transaction. It holds the verbs a push uses and no others, so what a
 // push can do inside a transition is a readable list rather than the whole
@@ -300,12 +325,10 @@ type ContentStore interface {
 // against the rows this same transition is about to replace. A lookup made on
 // the pool would answer from the state the push started in, and the answer
 // would be wrong in exactly the cases that matter.
-// UnitVariant names one translation of a unit of an item.
-type UnitVariant struct {
-	ItemName, Unit, Variant string
-}
-
 type PushApplier interface {
+	// Which source a push leaves on a block that changed on the server too.
+	PushMergeStore
+
 	StoreItem(ctx context.Context, projectID, stream string, item *Item) error
 	StoreBlocks(ctx context.Context, projectID, stream string, blocks []*model.Block) error
 	StoreBlocksForItem(ctx context.Context, projectID, stream, itemName string, blocks []*model.Block) error
@@ -344,11 +367,11 @@ type PushApplier interface {
 	// CreditMovedWriters sees the writers of wording the push removes.
 	WritersOf(ctx context.Context, projectID, stream string, items []string) ([]RecordedWriter, error)
 	// CreditMovedWriters credits the people who wrote a translation's wording
-	// by hand at another path of the project, once the push has stored its
-	// blocks and before it records its edition writes (translation_credits).
-	// touched names every translation the push stored or wrote, and before is
-	// WritersOf over every item the push stores, prunes or retires, read
-	// before it wrote any. The credits follow from what the store holds,
+	// by hand at another path of the project (translation_credits). A push
+	// calls it once it has stored its blocks and before it records its
+	// edition writes. touched names every translation the push stored or
+	// wrote. before is WritersOf over every item the push stores, prunes or
+	// retires, read before it wrote any. The credits follow from what the store holds,
 	// never from what the push declared.
 	CreditMovedWriters(ctx context.Context, projectID, stream, pusher string, touched []TranslationRef, before []RecordedWriter) error
 	// RecordDirector names member as answering for every translation this
@@ -417,6 +440,10 @@ type PushApplier interface {
 	// lock included, so two pushes to one stream never wait on each other in
 	// opposite orders.
 	HoldStream(ctx context.Context, projectID, stream string) error
+	// RaiseContentModel records that the stream holds content of the content
+	// model epoch (core/venue.ContentModelEpoch). A stream that holds content
+	// of a higher one keeps its mark: the push left what it did not name.
+	RaiseContentModel(ctx context.Context, projectID, stream string, epoch int) error
 	RecordPushApply(ctx context.Context, jobID string, record []byte) error
 
 	// The identity verbs. A push declares a tree, and the document each entry

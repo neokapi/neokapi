@@ -167,7 +167,7 @@ export function MemoriesPage({
       const h = await api.openMemoryDialog();
       if (h) {
         setHandle(h);
-        setTmName("Content Memory");
+        setTmName("Content memory");
         setTmPath("");
       }
     } catch (err) {
@@ -315,7 +315,7 @@ export function MemoriesPage({
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
         <DialogContent showCloseButton={false}>
           <DialogHeader>
-            <DialogTitle>New Content Memory</DialogTitle>
+            <DialogTitle>New content memory</DialogTitle>
           </DialogHeader>
           <div>
             <Label className="mb-1 block text-xs text-muted-foreground">Name</Label>
@@ -356,7 +356,7 @@ export function MemoriesPage({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle size={18} className="text-destructive" />
-              Corrupt Content Memory
+              Corrupt content memory
             </DialogTitle>
           </DialogHeader>
           <div>

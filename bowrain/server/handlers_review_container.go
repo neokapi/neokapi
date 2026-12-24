@@ -116,8 +116,8 @@ func (s *Server) HandleGetReviewContainer(c *echo.Context) error {
 	pid := projectParam(c)
 	stream := streamParam(c)
 	sb, err := s.ContentStore.GetBlock(ctx, pid, stream, c.Param("bid"))
-	if err != nil || sb == nil || sb.Block == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "block not found"})
+	if err != nil {
+		return notFoundOr(c, err, "block")
 	}
 	proj, err := s.ContentStore.GetProject(ctx, pid)
 	if err != nil {
@@ -152,7 +152,11 @@ func (s *Server) HandleGetReviewContainer(c *echo.Context) error {
 	if live := p.Ladder[0]; live.Reached && p.Container.Kind == passage.ContainerComponent {
 		out.Preview = &containerPreview{Kind: live.Host, URL: live.URL, SourceFile: live.File}
 	}
-	termCheck := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID).termCheckConfig(ctx, targetLoc)
+	gate, err := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID, []model.LocaleID{targetLoc})
+	if err != nil {
+		return gateErr(c, err)
+	}
+	termCheck := gate.termCheckConfig(targetLoc)
 	for _, pu := range p.Units {
 		row := src.rows[pu.ID]
 		u := containerUnitOf(row, pu, targetLoc)
@@ -203,7 +207,7 @@ func containerUnitOf(sb *venue.StoredBlock, pu passage.Unit, loc model.LocaleID)
 	if has && len(target.Runs) > 0 {
 		u.TargetRuns = target.Runs
 		u.TargetStatus = string(target.Status)
-		u.Waiting = target.Status != model.Status(model.TargetStatusEstablished)
+		u.Waiting = pu.Edition != nil && pu.Edition.Waiting
 	}
 	if pu.Live != nil {
 		u.MessageKey, u.MessageText = pu.Live.Key, pu.Live.Text

@@ -7,7 +7,10 @@ import {
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
+  readKapiMart,
+  reportedIn,
 } from "@neokapi/project-screens/fixtures";
+import { PassageRefused } from "@neokapi/ui-primitives/passage";
 
 import { SharePanel } from "../components/SharePanel";
 import {
@@ -21,13 +24,14 @@ import { api } from "../hooks/useApi";
 import type { VenuePreviewAnswer, VenuePreviewPart } from "../types/api";
 import { VENUE_SIGNED_IN_VIEW, VENUE_VIEW, LOCAL_VIEW } from "../stories/fixtures/sharing";
 
-/** The Fernwell fixtures through the preview's four reads. */
+/** The Fernwell fixtures through the preview's reads. */
 function fernwellPort(): ProjectScreensPort {
   return {
     overviewSummary: vi.fn(async () => MAP_PENDING),
     readerFile: vi.fn(async () => READER_WITH_FIXES),
     decideView: vi.fn(async () => DECIDE_VIEW),
     keptRules: vi.fn(async () => KEPT_RULES),
+    passage: vi.fn(readKapiMart),
   };
 }
 
@@ -53,7 +57,7 @@ describe("Bowrain preview", () => {
   it("opens on the Overview, titled with the project, with no action", async () => {
     const { sheet } = await openPreview();
     expect(within(sheet).getByText("As this Mac shows it")).toBeInTheDocument();
-    expect(within(sheet).getByRole("tab", { name: "Overview" })).toHaveAttribute(
+    expect(within(sheet).getByRole("tab", { name: "Home" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -123,6 +127,7 @@ describe("the local preview port", () => {
       "decideView",
       "keptRules",
       "overviewSummary",
+      "passage",
       "readerFile",
     ]);
     vi.restoreAllMocks();
@@ -154,7 +159,9 @@ describe("the local preview port", () => {
   });
 });
 
-/** The server's answers to the four reads, the Fernwell fixtures. */
+const ANY_PASSAGE = await readKapiMart({ ref: reportedIn("shop").places[0] });
+
+/** The server's answers to each read, the Fernwell fixtures. */
 function serverAnswers(part: VenuePreviewPart): VenuePreviewAnswer {
   switch (part) {
     case "overview":
@@ -165,6 +172,8 @@ function serverAnswers(part: VenuePreviewPart): VenuePreviewAnswer {
       return { decide: DECIDE_VIEW };
     case "kept":
       return { kept: KEPT_RULES };
+    case "passage":
+      return { passage: JSON.stringify({ passage: ANY_PASSAGE }) };
   }
 }
 
@@ -186,8 +195,28 @@ describe("the remote preview port", () => {
       "decideView",
       "keptRules",
       "overviewSummary",
+      "passage",
       "readerFile",
     ]);
+    vi.restoreAllMocks();
+  });
+
+  it("reads a passage from the server, and says when its place is gone", async () => {
+    const request = { ref: reportedIn("shop").places[0] };
+    const shop = await readKapiMart(request);
+    const gone = { code: "not_found", field: "block", message: "no such block" };
+    const preview = vi
+      .spyOn(api, "venuePreview")
+      .mockResolvedValueOnce({ passage: JSON.stringify({ passage: shop }) })
+      .mockResolvedValueOnce({ passage: JSON.stringify({ error: gone }) })
+      .mockResolvedValueOnce({ passage: "{}" });
+    const port = remotePreviewPort("t9");
+    await expect(port.passage(request)).resolves.toEqual(shop);
+    expect(preview).toHaveBeenCalledWith("t9", "passage", JSON.stringify(request));
+    const refused = port.passage(request);
+    await expect(refused).rejects.toBeInstanceOf(PassageRefused);
+    await expect(refused).rejects.toMatchObject({ refusal: gone });
+    await expect(port.passage(request)).rejects.toThrow("no passage was returned");
     vi.restoreAllMocks();
   });
 
@@ -278,7 +307,7 @@ describe("the connected preview", () => {
       "href",
       "https://app.bowrain.cloud/acme/help",
     );
-    expect(within(sheet).queryByRole("tab", { name: "Overview" })).toBeNull();
+    expect(within(sheet).queryByRole("tab", { name: "Home" })).toBeNull();
     vi.restoreAllMocks();
   });
 
@@ -321,7 +350,7 @@ describe("the connected preview", () => {
     );
     const body = await within(sheet).findByRole("alert");
     expect(body).toHaveTextContent("no such item");
-    expect(within(sheet).getByRole("tab", { name: "Overview" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("tab", { name: "Home" })).toBeInTheDocument();
     await userEvent.click(within(body).getByRole("button", { name: /Back/ }));
     await within(sheet).findByRole("heading", { name: "Fernwell" });
     expect(within(sheet).queryByRole("alert")).toBeNull();

@@ -9,6 +9,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/mailer"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -43,6 +44,7 @@ func TestHandleListActivities_Empty(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
 
+	setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 	err := srv.HandleListActivities(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -73,6 +75,7 @@ func TestHandleListActivities_WithData(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
 
+	setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 	err := srv.HandleListActivities(c)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -103,6 +106,7 @@ func TestHandleListActivities_NoStoreMatchesLiveShape(t *testing.T) {
 	c := srv.GetEcho().NewContext(httptest.NewRequest(http.MethodGet, "/api/v1/demo/activities", nil), rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
 
+	setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 	require.NoError(t, srv.HandleListActivities(c))
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.JSONEq(t, `{"activities":[]}`, rec.Body.String())
@@ -255,39 +259,67 @@ func TestHandleCancelTask(t *testing.T) {
 	assert.Equal(t, bstore.TaskStatusCancelled, got.Status)
 }
 
+// A read of the preferences and a write have one shape, and a write changes
+// only the channels it names, in one workspace.
 func TestHandleNotificationPreferences_RoundTrip(t *testing.T) {
 	srv := setupTestServerWithStores(t)
-	e := srv.GetEcho()
-
-	// Get defaults.
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/demo/notification-preferences", nil)
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
-	c.Set("user_id", "user-1")
-
-	err := srv.HandleGetNotificationPreferences(c)
+	m, err := mailer.New(&recordingSender{})
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, rec.Code)
+	srv.Mailer = m
+	srv.Config.AppPublicURL = "https://bowrain.test"
 
-	var getResp struct {
-		Preferences []bstore.NotificationPreference `json:"preferences"`
+	type preference struct {
+		Category   string          `json:"category"`
+		Channels   map[string]bool `json:"channels"`
+		SendsEmail bool            `json:"sends_email"`
 	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &getResp))
-	assert.Len(t, getResp.Preferences, 7)
+	call := func(handle func(*echo.Context) error, method, ws, body string) (int, map[string]preference) {
+		req := httptest.NewRequest(method, "/api/v1/"+ws+"/notification-preferences", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		c := srv.GetEcho().NewContext(req, rec)
+		c.SetPathValues(echo.PathValues{{Name: "ws", Value: ws}})
+		c.Set("user_id", "user-1")
+		require.NoError(t, handle(c))
+		var resp struct {
+			Preferences []preference `json:"preferences"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		out := map[string]preference{}
+		for _, p := range resp.Preferences {
+			out[p.Category] = p
+		}
+		return rec.Code, out
+	}
 
-	// Update preferences.
-	updateBody := `{"preferences":[{"category":"task","channels":{"web":true,"email":true,"push":false,"desktop":false}}]}`
-	req2 := httptest.NewRequest(http.MethodPut, "/api/v1/demo/notification-preferences", strings.NewReader(updateBody))
-	req2.Header.Set("Content-Type", "application/json")
-	rec2 := httptest.NewRecorder()
-	c2 := e.NewContext(req2, rec2)
-	c2.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
-	c2.Set("user_id", "user-1")
+	status, prefs := call(srv.HandleGetNotificationPreferences, http.MethodGet, "demo", "")
+	assert.Equal(t, http.StatusOK, status)
+	assert.Len(t, prefs, 7)
+	assert.Equal(t, preference{"task", map[string]bool{"web": true, "email": true, "push": true, "desktop": true}, true}, prefs["task"])
+	var switches []string
+	for name, p := range prefs {
+		if p.SendsEmail {
+			switches = append(switches, name)
+			assert.True(t, p.Channels["email"], "%s emails until the person turns it off", name)
+		}
+	}
+	assert.ElementsMatch(t, []string{"task", "quality", "automation"}, switches)
 
-	err = srv.HandleUpdateNotificationPreferences(c2)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, rec2.Code)
+	status, prefs = call(srv.HandleUpdateNotificationPreferences, http.MethodPut, "demo", `{"preferences":[{"category":"task","channels":{"email":false}}]}`)
+	assert.Equal(t, http.StatusOK, status)
+	want := map[string]bool{"web": true, "email": false, "push": true, "desktop": true}
+	assert.Equal(t, want, prefs["task"].Channels, "the answer holds the change")
+	_, prefs = call(srv.HandleGetNotificationPreferences, http.MethodGet, "demo", "")
+	assert.Equal(t, want, prefs["task"].Channels, "and so does the next read")
+	_, prefs = call(srv.HandleGetNotificationPreferences, http.MethodGet, "other", "")
+	assert.True(t, prefs["task"].Channels["email"], "another workspace keeps its own")
+
+	status, _ = call(srv.HandleUpdateNotificationPreferences, http.MethodPut, "demo", `{"preferences":[{"category":"news","channels":{"email":false}}]}`)
+	assert.Equal(t, http.StatusBadRequest, status)
+
+	srv.Config.AppPublicURL = ""
+	_, prefs = call(srv.HandleGetNotificationPreferences, http.MethodGet, "demo", "")
+	assert.False(t, prefs["quality"].SendsEmail, "a server that sends no email has no switch to offer")
 }
 
 // TestHandleListTasks_AssigneeMe pins the "my tasks" surface: /:ws/tasks?
@@ -298,6 +330,7 @@ func TestHandleNotificationPreferences_RoundTrip(t *testing.T) {
 // workspaces (production drill follow-up).
 func TestHandleListTasks_AssigneeMe(t *testing.T) {
 	srv := setupTestServerWithStores(t)
+	srv.AuthStore = nil // these projects are not stored, so nobody is judged on them
 	ctx := t.Context()
 
 	mine := &bstore.Task{
@@ -320,6 +353,7 @@ func TestHandleListTasks_AssigneeMe(t *testing.T) {
 		if userID != "" {
 			c.Set("user_id", userID)
 		}
+		setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 		require.NoError(t, srv.HandleListTasks(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 		var resp bstore.TaskResult
@@ -366,6 +400,7 @@ func seedReviewTasks(t *testing.T, srv *Server) {
 // client already downloaded.
 func TestHandleListTasks_TypesFilter(t *testing.T) {
 	srv := setupTestServerWithStores(t)
+	srv.AuthStore = nil // these projects are not stored, so nobody is judged on them
 	seedReviewTasks(t, srv)
 
 	e := srv.GetEcho()
@@ -374,6 +409,7 @@ func TestHandleListTasks_TypesFilter(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
+		setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 		require.NoError(t, srv.HandleListTasks(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 		var resp bstore.TaskResult
@@ -400,6 +436,7 @@ func TestHandleListTasks_TypesFilter(t *testing.T) {
 // The kanban column headers count the whole column, not the page loaded.
 func TestHandleGetTaskCounts(t *testing.T) {
 	srv := setupTestServerWithStores(t)
+	srv.AuthStore = nil // these projects are not stored, so nobody is judged on them
 	seedReviewTasks(t, srv)
 
 	e := srv.GetEcho()
@@ -411,6 +448,7 @@ func TestHandleGetTaskCounts(t *testing.T) {
 		if userID != "" {
 			c.Set("user_id", userID)
 		}
+		setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 		require.NoError(t, srv.HandleGetTaskCounts(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 		var resp bstore.TaskCounts
@@ -465,6 +503,7 @@ func TestHandleListActivities_TypesFilter(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "demo"}})
+		setCallerOnProject(c, c.QueryParam("project_id"), platauth.PermViewContent)
 		require.NoError(t, srv.HandleListActivities(c))
 		require.Equal(t, http.StatusOK, rec.Code)
 		var resp bstore.ActivityResult

@@ -28,11 +28,6 @@ import (
 // ext::, fd::, ssh, git:// and local file paths.
 const gitAllowProtocol = "https"
 
-// allowedGitProtocols is what gitCommand actually pins. It exists as a var
-// only so connector tests can widen it to reach a local (file-transport)
-// fixture remote; production code never changes it.
-var allowedGitProtocols = gitAllowProtocol
-
 // refNameRe is a conservative allowlist for git branch / ref names. It permits
 // alphanumerics plus a handful of separators commonly seen in branch names
 // (slash, dot, dash, underscore). It deliberately excludes whitespace, control
@@ -52,16 +47,16 @@ func validateRepoURL(repoURL string) error {
 		return errors.New("git connector requires a non-empty 'repo' URL")
 	}
 	if strings.HasPrefix(repoURL, "-") {
-		return fmt.Errorf("git repo URL %q may not begin with '-'", repoURL)
+		return errors.New("git repo URL may not begin with '-'")
 	}
 	for _, r := range repoURL {
 		if r < 0x20 || r == 0x7f {
-			return fmt.Errorf("git repo URL %q contains a control character", repoURL)
+			return errors.New("git repo URL contains a control character")
 		}
 	}
 	u, err := url.Parse(repoURL)
 	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Hostname() == "" {
-		return fmt.Errorf("git repo URL %q is not an https URL; the git connector reaches repositories over https only", repoURL)
+		return errors.New("git repo URL is not an https URL; the git connector reaches repositories over https only")
 	}
 	return nil
 }
@@ -96,8 +91,15 @@ func (c *GitConnector) validate() error {
 // other than the URL vetted. Proxy variables are left out
 // of its environment for the same reason: a proxy does the connecting, so the
 // address a remote command is pinned to would not be the address dialed.
+//
+// Every git command of a connector is built here. The checkout is somebody
+// else's, so git runs no hook and no file monitor in it, whatever its own
+// configuration says.
 func gitCommand(ctx context.Context, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{
+		"-c", "core.hooksPath=" + os.DevNull,
+		"-c", "core.fsmonitor=false",
+	}, args...)...)
 	env := make([]string, 0, len(os.Environ())+1)
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
@@ -106,7 +108,7 @@ func gitCommand(ctx context.Context, args ...string) *exec.Cmd {
 		}
 	}
 	env = append(env,
-		"GIT_ALLOW_PROTOCOL="+allowedGitProtocols,
+		"GIT_ALLOW_PROTOCOL="+gitAllowProtocol,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 	)
@@ -138,15 +140,12 @@ func isProxyVar(name string) bool {
 // The policy is safehttp's: loopback, private, link-local, CGNAT, multicast
 // and unspecified addresses are refused, on any port.
 func remoteArgs(ctx context.Context, remoteURL string) ([]string, error) {
-	if localRemoteAllowed(remoteURL) {
-		return nil, nil
-	}
 	if err := validateRepoURL(remoteURL); err != nil {
 		return nil, err
 	}
 	u, err := url.Parse(remoteURL)
 	if err != nil {
-		return nil, fmt.Errorf("git repo URL %q: %w", remoteURL, err)
+		return nil, fmt.Errorf("git repo URL: %w", safehttp.WithoutAddress(err))
 	}
 	host := u.Hostname()
 	addrs, err := safehttp.NewPolicy().VetHost(ctx, host)
@@ -176,16 +175,49 @@ func remoteArgs(ctx context.Context, remoteURL string) ([]string, error) {
 	return append(args, "-c", "http.curloptResolve="+host+":"+port+":"+strings.Join(pinned, ",")), nil
 }
 
-// localRemoteAllowed reports whether remote is a local path a test fixture
-// may use. Only a test that widens allowedGitProtocols to the file transport
-// reaches it; production pins https.
-func localRemoteAllowed(remote string) bool {
-	return strings.Contains(":"+allowedGitProtocols+":", ":file:") && filepath.IsAbs(remote)
+// addressRe finds an address in what git prints.
+var addressRe = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s'"]+`)
+
+// gitOutput is what a git command printed, with every address cut to its path.
+// git names the remote in its errors, and a remote can carry a password, a
+// token or a query. remote is the address the command was given. It is looked
+// for as it is written, because it can hold a space or a quote.
+func gitOutput(out []byte, remote string) string {
+	text := string(out)
+	if u, err := url.Parse(remote); err == nil && u.Host != "" {
+		label := safehttp.LogAddress(remote)
+		text = strings.ReplaceAll(text, remote, label)
+		if userinfo := writtenUserinfo(remote); userinfo != "" {
+			// git leaves the user information out of most messages, and only
+			// the password out of the others.
+			text = strings.ReplaceAll(text, strings.Replace(remote, userinfo+"@", "", 1), label)
+			user, _, _ := strings.Cut(userinfo, ":")
+			for _, name := range []string{user, u.User.Username()} {
+				text = strings.ReplaceAll(text, "://"+name+"@", "://")
+			}
+		}
+	}
+	return addressRe.ReplaceAllStringFunc(text, func(address string) string {
+		if label := safehttp.LogAddress(address); label != "" {
+			return label
+		}
+		return "[address]"
+	})
 }
 
-// GitConnector fetches and publishes localization content from Git repositories.
-// It clones/pulls repos, discovers resource files via glob patterns,
-// and uses a FileConnector internally for reading/writing.
+// writtenUserinfo is the user information of address as it is written there,
+// before any decoding.
+func writtenUserinfo(address string) string {
+	_, rest, _ := strings.Cut(address, "://")
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	return rest[:max(strings.LastIndex(rest, "@"), 0)]
+}
+
+// GitConnector fetches content from Git repositories. It clones and pulls a
+// repository, finds the content files by glob patterns and reads them through a
+// FileConnector. A ForgeConnector delivers through the same checkout.
 type GitConnector struct {
 	id             string
 	name           string
@@ -221,13 +253,17 @@ func NewGitConnector(formatReg *registry.FormatRegistry, config map[string]strin
 	if err := validateBranch(branch); err != nil {
 		return nil, err
 	}
-	localPath := config["local_path"]
-	if localPath == "" {
-		localPath = filepath.Join(os.TempDir(), "neokapi-git-"+filepath.Base(repoURL))
-	}
+	// The directory and the id are named in messages, so neither takes the
+	// query or the user information of the address.
+	address := safehttp.LogAddress(repoURL)
+	base := filepath.Base(address)
 	id := config["id"]
 	if id == "" {
-		id = "git-" + filepath.Base(repoURL)
+		id = "git-" + base
+	}
+	localPath := config["local_path"]
+	if localPath == "" {
+		localPath = filepath.Join(os.TempDir(), "neokapi-git-"+base+"-"+checkoutDigest(config[WorkspaceConfigKey], id, address, branch))
 	}
 	patterns := strings.Split(config["patterns"], ",")
 	if len(patterns) == 1 && patterns[0] == "" {
@@ -262,7 +298,7 @@ func (c *GitConnector) Configure(config map[string]string) error {
 func (c *GitConnector) Close() error { return nil }
 
 // SetAuthEnv sets extra environment variables injected into remote git
-// commands (clone/pull/push). The forge connector uses it to carry a
+// commands (clone/pull). The forge connector uses it to carry a
 // per-fetch credential as an http.extraHeader, keeping the token out of the
 // repo URL and argv.
 func (c *GitConnector) SetAuthEnv(env []string) { c.authEnv = env }
@@ -289,41 +325,71 @@ func vettedGitCommand(ctx context.Context, remoteURL string, args ...string) (*e
 	return gitCommand(ctx, append(global, args...)...), nil
 }
 
-// originURL returns the URL a pull (push false) or a push (push true) to
-// origin contacts, as git resolves it, so that is the URL vetted.
-func (c *GitConnector) originURL(ctx context.Context, push bool) (string, error) {
-	args := []string{"-C", c.localPath, "remote", "get-url"}
-	if push {
-		args = append(args, "--push")
+// errForeignCheckout refuses a checkout of another repository.
+var errForeignCheckout = errors.New("git: the checkout does not belong to this connector's repository")
+
+// ownOrigin reports whether a pull from origin and a push to it both contact
+// the connector's own address and no other, as git resolves them. A checkout
+// git cannot answer for is not the connector's.
+func (c *GitConnector) ownOrigin(ctx context.Context) (bool, error) {
+	for _, direction := range [][]string{nil, {"--push"}} {
+		args := append([]string{"-C", c.localPath, "remote", "get-url", "--all"}, direction...)
+		out, err := gitCommand(ctx, append(args, "origin")...).Output()
+		if _, answered := errors.AsType[*exec.ExitError](err); answered && ctx.Err() == nil {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("git remote get-url origin: %w", err)
+		}
+		if strings.TrimSuffix(string(out), "\n") != c.repoURL {
+			return false, nil
+		}
 	}
-	out, err := gitCommand(ctx, append(args, "origin")...).Output()
-	if err != nil {
-		return "", fmt.Errorf("git remote get-url origin: %w", err)
-	}
-	return strings.TrimSpace(string(out)), nil
+	return true, nil
 }
 
-// ensureRepo clones or pulls the repository.
+// requireOwnOrigin fails unless origin is the connector's own address.
+func (c *GitConnector) requireOwnOrigin(ctx context.Context) error {
+	own, err := c.ownOrigin(ctx)
+	if err == nil && !own {
+		err = errForeignCheckout
+	}
+	return err
+}
+
+// discardCheckout removes a checkout that is not the connector's own. It
+// removes only what lies in the server's checkout directory, and refuses any
+// other checkout.
+func (c *GitConnector) discardCheckout() error {
+	if filepath.Dir(c.localPath) != forgeCheckoutRoot {
+		return errForeignCheckout
+	}
+	root, err := os.OpenRoot(forgeCheckoutRoot)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return root.RemoveAll(filepath.Base(c.localPath))
+}
+
+// ensureRepo clones or pulls the repository. It pulls only into a checkout of
+// the connector's own repository.
 func (c *GitConnector) ensureRepo(ctx context.Context) error {
 	if err := c.validate(); err != nil {
 		return err
 	}
 
 	if _, err := os.Stat(filepath.Join(c.localPath, ".git")); err == nil {
-		// Repo exists, pull latest. The "--" separator ensures the remote and
-		// branch are treated as positional arguments, never options.
-		remote, err := c.originURL(ctx, false)
+		own, err := c.ownOrigin(ctx)
 		if err != nil {
 			return err
 		}
-		cmd, err := c.remoteGitCommand(ctx, remote, "-C", c.localPath, "pull", "origin", "--", c.branch)
-		if err != nil {
+		if own {
+			return c.pull(ctx)
+		}
+		if err := c.discardCheckout(); err != nil {
 			return err
 		}
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("git pull: %s: %w", string(out), err)
-		}
-		return nil
 	}
 
 	// Clone. The "--" separator ensures the repo URL and local path are treated
@@ -338,7 +404,20 @@ func (c *GitConnector) ensureRepo(ctx context.Context) error {
 		return err
 	}
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git clone: %s: %w", string(out), err)
+		return fmt.Errorf("git clone: %s: %w", gitOutput(out, c.repoURL), err)
+	}
+	return nil
+}
+
+// pull brings the checkout up to date. The "--" separator ensures the remote
+// and branch are treated as positional arguments, never options.
+func (c *GitConnector) pull(ctx context.Context) error {
+	cmd, err := c.remoteGitCommand(ctx, c.repoURL, "-C", c.localPath, "pull", "origin", "--", c.branch)
+	if err != nil {
+		return err
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git pull: %s: %w", gitOutput(out, c.repoURL), err)
 	}
 	return nil
 }
@@ -379,65 +458,6 @@ func (c *GitConnector) Fetch(ctx context.Context, opts platconn.FetchOptions) ([
 	}
 
 	return c.fileConnector.Fetch(ctx, opts)
-}
-
-func (c *GitConnector) Publish(ctx context.Context, items []*platconn.ContentItem, opts platconn.PublishOptions) error {
-	if err := c.validate(); err != nil {
-		return err
-	}
-	if err := c.ensureFileConnector(); err != nil {
-		return err
-	}
-	// Vet the push target before anything is committed, so a refused remote
-	// leaves the checkout untouched.
-	remote, err := c.originURL(ctx, true)
-	if err != nil {
-		return err
-	}
-	pushCmd, err := c.remoteGitCommand(ctx, remote, "-C", c.localPath, "push", "origin", "--", c.branch)
-	if err != nil {
-		return err
-	}
-
-	if err := c.fileConnector.Publish(ctx, items, opts); err != nil {
-		return err
-	}
-
-	// Commit and push.
-	message := opts.Message
-	if message == "" {
-		message = "Update translations"
-	}
-
-	// Stage all changes.
-	addCmd := gitCommand(ctx, "-C", c.localPath, "add", "-A")
-	if out, err := addCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git add: %s: %w", string(out), err)
-	}
-
-	// Commit. The "--" separator keeps the message bound to -m and prevents any
-	// trailing positional argument from being parsed as an option. The
-	// committer identity is explicit: the server has no global gitconfig, and
-	// a commit without one fails outright.
-	commitCmd := gitCommand(ctx, "-C", c.localPath,
-		"-c", "user.name=Bowrain Bot", "-c", "user.email=bot@bowrain.cloud",
-		"commit", "-m", message)
-	if out, err := commitCmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git commit: %s: %w", string(out), err)
-	}
-
-	// Push. If this fails, roll back the commit to avoid leaving the repo
-	// in a dirty state with unpushed changes. The "--" separator ensures the
-	// branch is treated as a positional refspec, never an option.
-	if out, err := pushCmd.CombinedOutput(); err != nil {
-		// Attempt to undo the commit while keeping the working tree intact.
-		resetCmd := gitCommand(ctx, "-C", c.localPath, "reset", "--soft", "HEAD~1")
-		if resetOut, resetErr := resetCmd.CombinedOutput(); resetErr != nil {
-			return fmt.Errorf("git push: %s: %w (rollback also failed: %s: %w)", string(out), err, string(resetOut), resetErr)
-		}
-		return fmt.Errorf("git push (rolled back commit): %s: %w", string(out), err)
-	}
-	return nil
 }
 
 func (c *GitConnector) List(ctx context.Context) ([]*platconn.ContentItem, error) {

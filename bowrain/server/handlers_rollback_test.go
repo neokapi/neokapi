@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -88,6 +89,17 @@ func TestPhase4T1_HistoryAttribution(t *testing.T) {
 	assert.Equal(t, "test-user", hist[0].Author, "history should attribute the editing user")
 	assert.Equal(t, "owner", hist[0].ActorRole, "history should record the actor's workspace role")
 	assert.Equal(t, *res.Record, hist[0].CorrelationID, "history carries the correlation id the record is named by")
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/test/p-attr/blocks/main/"+bid+"/history?locale=fr", nil)
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
+	rec := httptest.NewRecorder()
+	s.GetEcho().ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var shown []namedHistoryEntry
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &shown))
+	require.NotEmpty(t, shown)
+	assert.Equal(t, "bonjour", shown[0].Text)
+	assert.Equal(t, "Test", shown[0].AuthorName, "a reader sees the member's name beside the id")
 }
 
 // TestPhase4_RollbackRequiresPermission proves the rollback endpoint is gated by

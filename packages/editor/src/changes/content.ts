@@ -24,6 +24,7 @@ import {
   type DecideOp,
   type DecideOutcome,
   type OpResult,
+  type PersonReason,
   type RunPos,
   type UnannotateOp,
 } from "@neokapi/contract-types";
@@ -103,8 +104,16 @@ export function decideTranslation(
   locale: string,
   outcome: DecideOutcome,
   ifMatch: string = renderedRevision(block, locale),
+  /** What a person says is wrong with a translation they reject. */
+  reasons?: readonly PersonReason[],
 ): DecideOp {
-  return { op: "decide", at: translationRef(item, block.id, locale), if_match: ifMatch, outcome };
+  return {
+    op: "decide",
+    at: translationRef(item, block.id, locale),
+    if_match: ifMatch,
+    outcome,
+    ...(reasons?.length && { reasons: [...reasons] }),
+  };
 }
 
 /**

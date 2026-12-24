@@ -3,26 +3,36 @@
 // the actions the port implements. A host with a data layer of its own can
 // draw the views directly instead.
 
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ErrorNotice, LoadingSpinner } from "@neokapi/ui-primitives";
+import type { PassageRead } from "@neokapi/ui-primitives/passage";
 import { t } from "@neokapi/i18n-react/runtime";
-import { DecideView, answerArgs } from "./DecideView";
+import type { PassageAddress } from "@neokapi/contract-types";
+import {
+  DecideView,
+  QuestionPane,
+  answerArgs,
+  decisionForRow,
+  type DecidePick,
+} from "./DecideView";
+import { decisionKey, type DecideCounts } from "./counts";
 import { OverviewView, type OverviewViewProps } from "./OverviewView";
 import { KeptRulesView } from "./KeptRulesView";
 import { ReaderView } from "./ReaderView";
 import type { ProjectScreensPort, ScreenNavigation } from "./port";
 import type {
-  ReaderFile,
-  ReaderFixFiled,
-  ReaderProposal,
-  ReaderRefusal,
+  RuleAnswer,
+  RuleConsequence,
+  RuleDecision,
+  RulesDecideView,
   ScreenMember,
 } from "./types";
 
 /** How long a typed form rests before what keeping it does is read. */
 const OTHER_DEBOUNCE_MS = 250;
 
-function PortScope({ port, children }: { port: ProjectScreensPort; children: ReactNode }) {
+/** Starts its children anew for another port. */
+export function PortScope({ port, children }: { port: ProjectScreensPort; children: ReactNode }) {
   const [scope, setScope] = useState({ port, version: 0 });
   if (scope.port !== port) {
     setScope({ port, version: scope.version + 1 });
@@ -35,34 +45,30 @@ function PortScope({ port, children }: { port: ProjectScreensPort; children: Rea
  * It reads again when the port reports a change to what it reads, and when
  * `of` (what it reads, such as a path) changes.
  */
-function usePortRead<T>(
+export function usePortRead<T>(
   port: ProjectScreensPort,
   what: "overview" | "reader" | "decide",
   read: () => Promise<T>,
   of = "",
 ) {
-  const [data, storeData] = useState<T | null>(null);
+  const [answer, setAnswer] = useState<{ data: T; of: string } | null>(null);
   const sequence = useRef(0);
   const mounted = useRef(false);
-  const setData = (next: T) => {
-    sequence.current++;
-    storeData(next);
-    setError(null);
-  };
-  const [error, setError] = useState<unknown>(null);
-  const readRef = useRef(read);
-  readRef.current = read;
+  const [failed, setFailed] = useState<{ error: unknown; of: string } | null>(null);
+  const readRef = useRef({ read, of });
+  readRef.current = { read, of };
   const reload = useCallback(() => {
     if (!mounted.current) return;
     const request = ++sequence.current;
-    readRef.current().then(
-      (next) => {
+    const { read, of } = readRef.current;
+    read().then(
+      (data) => {
         if (request !== sequence.current) return;
-        storeData(next);
-        setError(null);
+        setAnswer({ data, of });
+        setFailed(null);
       },
-      (err: unknown) => {
-        if (request === sequence.current) setError(err);
+      (error: unknown) => {
+        if (request === sequence.current) setFailed({ error, of });
       },
     );
   }, []);
@@ -78,7 +84,13 @@ function usePortRead<T>(
       unsubscribe?.();
     };
   }, [port, what, reload, of]);
-  return { data, setData, error, reload };
+  return {
+    data: answer?.data ?? null,
+    /** Whether `data` is an earlier answer, to another `of`. */
+    earlier: !!answer && answer.of !== of,
+    error: failed?.of === of ? failed.error : null,
+    reload,
+  };
 }
 
 /** What a screen draws while its first read is in flight, or when it fails. */
@@ -147,16 +159,9 @@ export interface ReaderScreenProps extends ScreenNavigation {
   focusBlockID?: string;
   onBack?: () => void;
   backLabel?: string;
-  /** Open a proposal a fix filed. Absent, its id is drawn with no link. */
-  onOpenProposal?: (id: string) => void;
 }
 
-/** Whether a fix answered with what it filed rather than the file read again. */
-function filed(answer: ReaderFile | ReaderFixFiled): answer is ReaderFixFiled {
-  return "proposed" in answer;
-}
-
-/** The Reader on one file, read through the port. */
+/** The Reader on one file, read through the port. It draws no Fix. */
 export function ReaderScreen(props: ReaderScreenProps) {
   return (
     <PortScope port={props.port}>
@@ -166,54 +171,9 @@ export function ReaderScreen(props: ReaderScreenProps) {
 }
 
 function ReaderContent({ port, path, ...rest }: ReaderScreenProps) {
-  const { data, setData, error } = usePortRead(port, "reader", () => port.readerFile(path), path);
-  // A fix answers with the file read again, or with the proposals it filed.
-  // Its refusals are kept apart from the read: a later read carries no
-  // refusal of its own. The proposals filed on this page stay drawn, since
-  // the file does not change until a person approves one.
-  const [refused, setRefused] = useState<ReaderRefusal[] | null>(null);
-  const [proposed, setProposed] = useState<ReaderProposal[]>([]);
-  const [fixing, setFixing] = useState<{ id?: string; all?: boolean } | null>(null);
-  const [fixError, setFixError] = useState<unknown>(null);
+  const { data, error } = usePortRead(port, "reader", () => port.readerFile(path), path);
   if (!data) return <Pending error={error} title={t("The file could not be read")} />;
-  const fix = (
-    run: () => Promise<ReaderFile | ReaderFixFiled>,
-    at: { id?: string; all?: boolean },
-  ) => {
-    setFixing(at);
-    setFixError(null);
-    run()
-      .then((next) => {
-        if (filed(next)) {
-          setRefused(next.refused);
-          setProposed((before) => {
-            const ids = new Set(next.proposed.map((p) => p.finding_id));
-            return [...before.filter((p) => !ids.has(p.finding_id)), ...next.proposed];
-          });
-          return;
-        }
-        setData(next);
-        setRefused(next.refused);
-      })
-      .catch((err: unknown) => setFixError(err))
-      .finally(() => setFixing(null));
-  };
-  const fixFinding = port.fixFinding?.bind(port);
-  const fixFile = port.fixFile?.bind(port);
-  return (
-    <ReaderView
-      {...rest}
-      reader={data}
-      refused={refused ?? data.refused}
-      proposed={proposed}
-      busy={fixing !== null}
-      fixingID={fixing?.id}
-      fixingAll={!!fixing?.all}
-      fixError={fixError}
-      onFix={fixFinding && ((id) => fix(() => fixFinding(path, id), { id }))}
-      onFixAll={fixFile && (() => fix(() => fixFile(path), { all: true }))}
-    />
-  );
+  return <ReaderView {...rest} reader={data} />;
 }
 
 export interface DecideScreenProps extends ScreenNavigation {
@@ -234,8 +194,48 @@ export function DecideScreen(props: DecideScreenProps) {
   );
 }
 
-function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
+/**
+ * The counts of the questions in `view`, read once the questions are on screen,
+ * where the port reads them apart. The read ends with the screen that waits for
+ * it, and when the questions are read again.
+ */
+function useDecideCounts(
+  port: ProjectScreensPort,
+  view: RulesDecideView | null,
+  again: () => void,
+): DecideCounts | undefined {
+  const [read, setRead] = useState<{ of: unknown; counts: RulesDecideView | null }>({
+    of: null,
+    counts: null,
+  });
+  const wanted = !!port.decideCounts && !!view?.decisions.some((d) => d.uncounted);
+  useEffect(() => {
+    if (!wanted) return;
+    const ended = new AbortController();
+    const settle = (counts: RulesDecideView | null) => {
+      if (!ended.signal.aborted) setRead({ of: view, counts });
+    };
+    port.decideCounts?.(ended.signal).then(settle, () => settle(null));
+    return () => ended.abort();
+  }, [port, view, wanted]);
+  if (!wanted) return undefined;
+  let status: DecideCounts["status"] = "reading";
+  if (read.of === view) status = read.counts ? "read" : "failed";
+  return { view: read.counts, status, again };
+}
+
+/**
+ * What Decide reads and records through the port: the questions, the places
+ * in their documents, the members a question can be assigned to, and what
+ * keeping a typed form does.
+ */
+function useDecidePort(port: ProjectScreensPort) {
   const { data, error, reload } = usePortRead(port, "decide", () => port.decideView());
+  const counts = useDecideCounts(port, data, reload);
+  // A change to the project reads the questions again, and with them the place
+  // on screen: PassageAt reads again when it is given another function. The
+  // counts say nothing about the document, so they leave it where it is.
+  const passage = useMemo<PassageRead>(() => (request) => port.passage(request), [port, data]);
   const decide = port.decide?.bind(port);
   const assign = port.assign?.bind(port);
 
@@ -263,7 +263,7 @@ function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
   const [consequence, setConsequence] = useState<{
     id: string;
     form: string;
-    text: string;
+    kept: RuleConsequence | "failed";
   } | null>(null);
   useEffect(() => {
     if (!port.decideConsequence || !typed?.id || !typed.form) return;
@@ -271,11 +271,11 @@ function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
     let current = true;
     const handle = window.setTimeout(() => {
       void readConsequence(typed.id, typed.form).then(
-        (text) => {
-          if (current) setConsequence({ ...typed, text });
+        (kept) => {
+          if (current) setConsequence({ ...typed, kept });
         },
         () => {
-          if (current) setConsequence(null);
+          if (current) setConsequence({ ...typed, kept: "failed" });
         },
       );
     }, OTHER_DEBOUNCE_MS);
@@ -285,38 +285,120 @@ function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
     };
   }, [typed, port]);
 
+  return {
+    data,
+    error,
+    counts,
+    passage,
+    nameOf: port.actorName?.bind(port),
+    members,
+    onAnswer:
+      decide &&
+      ((d: RuleDecision, answer: RuleAnswer, pick: DecidePick) => {
+        const { id, form, revision } = answerArgs(d, answer, pick);
+        // Read again once the answer is recorded, so the counts follow it on
+        // a port that reports no change, and once it is refused, because the
+        // question can say something else by then.
+        return decide(id, answer, form || undefined, revision).finally(reload);
+      }),
+    onOtherForm: (d: RuleDecision, form: string) => setTyped({ id: d.id ?? "", form: form.trim() }),
+    onAssign:
+      assign &&
+      ((d: RuleDecision, userId: string | null) => {
+        const id = d.id ?? d.options[0]?.id ?? "";
+        return assign(id, userId).finally(reload);
+      }),
+    otherConsequence: port.decideConsequence
+      ? (d: RuleDecision, form: string) =>
+          consequence && consequence.id === d.id && consequence.form === form
+            ? consequence.kept
+            : undefined
+      : undefined,
+  };
+}
+
+function DecideContent({ port, assignedToMe, ...rest }: DecideScreenProps) {
+  const { data, error, members, ...decide } = useDecidePort(port);
   return (
     <DecideView
       {...rest}
+      {...decide}
       view={data}
       loading={!data && !error}
       error={error}
-      nameOf={port.actorName?.bind(port)}
-      onAnswer={
-        decide &&
-        ((d, answer, pick) => {
-          const { id, form } = answerArgs(d, answer, pick);
-          // Read again once the answer is recorded, so the counts follow it on
-          // a port that reports no change.
-          return decide(id, answer, form || undefined).finally(reload);
-        })
-      }
-      onOtherForm={(d, form) => setTyped({ id: d.id ?? "", form: form.trim() })}
       members={Array.isArray(members) ? members : []}
       membersLoading={members === null}
       membersFailed={members === "failed"}
       defaultAssignedToMe={assignedToMe}
-      onAssign={
-        assign &&
-        ((d, userId) => {
-          const id = d.id ?? d.options[0]?.id ?? "";
-          return assign(id, userId).finally(reload);
+    />
+  );
+}
+
+export interface QuestionScreenProps {
+  port: ProjectScreensPort;
+  /** The question: a suggestion's id, or one side's of a disagreement. */
+  id: string;
+  /** The answer was recorded, or the question was left for later. */
+  onAnswered: (answer: RuleAnswer) => void;
+  onOpenDocument?: (at: PassageAddress) => void;
+  /** What is drawn when no such question waits. */
+  gone: ReactNode;
+  keyboard?: boolean;
+}
+
+/**
+ * One question of a project, read through the port. The project's questions
+ * are read once, so moving from one to the next draws it at once: keep the
+ * screen mounted and change `id`.
+ */
+export function QuestionScreen(props: QuestionScreenProps) {
+  return (
+    <PortScope port={props.port}>
+      <QuestionContent {...props} />
+    </PortScope>
+  );
+}
+
+function QuestionContent({
+  port,
+  id,
+  onAnswered,
+  onOpenDocument,
+  gone,
+  keyboard,
+}: QuestionScreenProps) {
+  const { data, error, members, onAnswer, ...decide } = useDecidePort(port);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<{ id: string; error: unknown } | null>(null);
+  // The question whose answer stands beside a teammate's change that waits.
+  const [suggested, setSuggested] = useState<string | null>(null);
+  if (!data) return <Pending error={error} title={t("The question could not be read")} />;
+  const d = decisionForRow(data.decisions, `suggested:${id}`);
+  if (!d) return gone;
+  return (
+    <QuestionPane
+      {...decide}
+      key={decisionKey(d)}
+      decision={d}
+      members={Array.isArray(members) ? members : []}
+      onOpenDocument={onOpenDocument}
+      keyboard={keyboard}
+      busy={busy}
+      failure={failure?.id === id ? failure.error : undefined}
+      suggested={suggested === id}
+      onAnswer={
+        onAnswer &&
+        ((answer, pick) => {
+          // Later records nothing.
+          if (answer === "later") return onAnswered(answer);
+          setBusy(true);
+          setFailure(null);
+          setSuggested(null);
+          onAnswer(d, answer, pick)
+            .then((result) => (result?.proposed_by?.length ? setSuggested(id) : onAnswered(answer)))
+            .catch((err: unknown) => setFailure({ id, error: err }))
+            .finally(() => setBusy(false));
         })
-      }
-      otherConsequence={(d, form) =>
-        consequence && consequence.id === d.id && consequence.form === form
-          ? consequence.text
-          : undefined
       }
     />
   );

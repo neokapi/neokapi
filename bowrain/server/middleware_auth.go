@@ -41,10 +41,14 @@ var errAccessDenied = errors.New("access denied")
 // reason as errAccessDenied: nil would let the caller carry on past it.
 var errAnswered = errors.New("the response is written")
 
-// deny writes a 403 with the given message and returns errAccessDenied so the
-// calling handler aborts.
+// deny writes a 403 with the given error, and the sentence for people when
+// apierror has one, and returns errAccessDenied so the calling handler aborts.
 func deny(c *echo.Context, msg string) error {
-	_ = c.JSON(http.StatusForbidden, ErrorResponse{Error: msg})
+	body := ErrorResponse{Error: msg}
+	if sentence := apierror.MessageFor(msg, nil); sentence != msg {
+		body.Message = sentence
+	}
+	_ = c.JSON(http.StatusForbidden, body)
 	return errAccessDenied
 }
 
@@ -70,6 +74,10 @@ func setClaimsOnContext(c *echo.Context, claims *platauth.Claims, authStore auth
 	var apiToken *platauth.APIToken
 	if claims.TokenID != "" {
 		t, err := exchangedToken(c.Request().Context(), claims, authStore)
+		if err != nil && !errors.Is(err, errExchangedToken) {
+			_ = permissionsUnavailable(c, err)
+			return false, nil
+		}
 		if err != nil {
 			slog.WarnContext(c.Request().Context(), "exchanged token refused",
 				"path", c.Path(), "reference", requestID(c), "token_id", claims.TokenID, "error", err)
@@ -83,6 +91,10 @@ func setClaimsOnContext(c *echo.Context, claims *platauth.Claims, authStore auth
 	c.Set("user_id", claims.Subject)
 	c.Set("email", claims.Email)
 	c.Set("name", claims.Name)
+	c.Set(sessionIDKey, claims.SessionID)
+	if claims.ExpiresAt != nil {
+		c.Set(sessionUntilKey, claims.ExpiresAt.Time)
+	}
 	// Propagate actor + request metadata into the request context so the
 	// EventEmittingStore (and handler-emitted audit events) can attribute
 	// events to the authenticated user and record where they came from.
@@ -103,14 +115,18 @@ func setClaimsOnContext(c *echo.Context, claims *platauth.Claims, authStore auth
 var errExchangedToken = errors.New("the api token the jwt was exchanged for no longer stands")
 
 // exchangedToken loads the API token claims was exchanged for. With no store
-// it cannot be checked, and is refused.
+// it cannot be checked, and is refused. An error that is not
+// errExchangedToken is a read that failed, which says nothing of the token.
 func exchangedToken(ctx context.Context, claims *platauth.Claims, authStore auth.AuthStore) (*platauth.APIToken, error) {
 	if authStore == nil {
 		return nil, fmt.Errorf("%w: no auth store", errExchangedToken)
 	}
 	t, err := authStore.GetAPITokenByID(ctx, claims.TokenID)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: %w", errExchangedToken, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the api token: %w", err)
 	}
 	if t.UserID != claims.Subject {
 		return nil, fmt.Errorf("%w: held by another member", errExchangedToken)
@@ -169,6 +185,13 @@ func setAPITokenOnContext(c *echo.Context, ctx context.Context, t *platauth.APIT
 	}
 	return ctx
 }
+
+// sessionIDKey and sessionUntilKey are the echo context keys of the sign-in a
+// session JWT belongs to and of the time the JWT expires.
+const (
+	sessionIDKey    = "session_id"
+	sessionUntilKey = "session_until"
+)
 
 // apiTokenKey is the echo context key holding the *platauth.APIToken that
 // authenticated the request, directly or through an exchanged JWT.
@@ -274,8 +297,10 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 		return unreadableScopes(c)
 	case errors.Is(err, errAPITokenUser):
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "token user not found"})
-	case err != nil:
+	case errors.Is(err, errAPITokenUnknown):
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid api token"})
+	case err != nil:
+		return permissionsUnavailable(c, err)
 	}
 
 	c.Set("user_id", user.ID)
@@ -303,20 +328,25 @@ func handleAPIToken(c *echo.Context, next echo.HandlerFunc, token string, authSt
 }
 
 var (
+	errAPITokenUnknown = errors.New("the api token is not one of ours")
 	errAPITokenExpired = errors.New("the api token has expired")
 	errAPITokenUser    = errors.New("the api token's user is not found")
 )
 
 // lookupAPIToken finds the API token a bearer token names and the user it
-// acts for. It refuses a token it does not hold, a lapsed token, a token
-// carrying a reserved tool name, a token whose scopes do not parse
+// acts for. It refuses a token it does not hold or one carrying a reserved tool
+// name (errAPITokenUnknown), a lapsed token, a token whose scopes do not parse
 // (errUnreadableScopes, with the token returned so the caller can log it)
-// and a token whose user is gone.
+// and a token whose user is gone. Any other error is a read that failed, which
+// says nothing of the token.
 func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string) (*platauth.APIToken, *platauth.User, error) {
 	hash := sha256.Sum256([]byte(token))
 	t, err := authStore.GetAPITokenByHash(ctx, hex.EncodeToString(hash[:]))
+	if noSuch(err) {
+		return nil, nil, fmt.Errorf("%w: %w", errAPITokenUnknown, err)
+	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("read the api token: %w", err)
 	}
 	if t.ExpiresAt != nil && time.Now().After(*t.ExpiresAt) {
 		return t, nil, errAPITokenExpired
@@ -324,7 +354,7 @@ func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string)
 	// A token minted before a tool name was reserved would pose as the
 	// server's own job.
 	if err := platauth.ValidateToolName(t.ToolName); err != nil {
-		return t, nil, err
+		return t, nil, fmt.Errorf("%w: %w", errAPITokenUnknown, err)
 	}
 	// An empty scope list is a token issued before scopes were recorded and
 	// is unrestricted; anything else must parse.
@@ -334,15 +364,21 @@ func lookupAPIToken(ctx context.Context, authStore auth.AuthStore, token string)
 		}
 	}
 	user, err := authStore.GetUser(ctx, t.UserID)
-	if err != nil {
+	if noSuch(err) {
 		return t, nil, fmt.Errorf("%w: %w", errAPITokenUser, err)
+	}
+	if err != nil {
+		return t, nil, fmt.Errorf("read the api token's user: %w", err)
 	}
 	return t, user, nil
 }
 
 // ClaimOrAuthMiddleware accepts either a JWT (Bearer), a ClaimToken for sync routes,
 // or a session cookie. With a ClaimToken, access is restricted to only the matching project.
-func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.MiddlewareFunc {
+// openClaim resolves the token's hash (Server.openClaim).
+func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore,
+	openClaim func(ctx context.Context, tokenHash string) (*platauth.UnclaimedProject, error),
+) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			header := c.Request().Header.Get("Authorization")
@@ -353,17 +389,16 @@ func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.Midd
 				hash := sha256.Sum256([]byte(token))
 				tokenHash := hex.EncodeToString(hash[:])
 
-				unclaimed, err := authStore.GetUnclaimedByToken(c.Request().Context(), tokenHash)
-				if err != nil {
+				// Every token that opens nothing gets one answer, as for a
+				// bearer token, and the log says why.
+				unclaimed, err := openClaim(c.Request().Context(), tokenHash)
+				if errors.Is(err, errClaimRefused) {
+					slog.WarnContext(c.Request().Context(), "claim token rejected",
+						"path", c.Path(), "reference", requestID(c), "error", err)
 					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid claim token"})
 				}
-				// An expired token is refused with the same answer as an
-				// unknown one, as for a bearer token; the purge job deletes
-				// it later, and the log says which it was.
-				if !time.Now().Before(unclaimed.ExpiresAt) {
-					slog.WarnContext(c.Request().Context(), "claim token rejected",
-						"path", c.Path(), "reference", requestID(c), "project_id", unclaimed.ProjectID, "error", "expired")
-					return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "invalid claim token"})
+				if err != nil {
+					return lookupFailed(c, codeClaimLookupFailed, err)
 				}
 
 				// Restrict to matching project.
@@ -373,6 +408,7 @@ func ClaimOrAuthMiddleware(jwtSecret string, authStore auth.AuthStore) echo.Midd
 				}
 
 				c.Set("claim_project_id", unclaimed.ProjectID)
+				c.Set(claimTokenKey, tokenHash)
 				return next(c)
 			}
 
@@ -440,8 +476,10 @@ func WorkspaceAccessMiddleware(authStore auth.AuthStore) echo.MiddlewareFunc {
 			// Reject malformed or reserved slugs up front. This catches stale
 			// client calls to removed top-level routes (e.g. /api/v1/config)
 			// that would otherwise be swallowed by the /:ws catch-all and
-			// surface as a confusing "workspace not found".
-			if err := ValidateWorkspaceSlug(wsSlug); err != nil {
+			// surface as a confusing "workspace not found". The words that only
+			// the web app reserves are not refused: a workspace that already
+			// has one of them keeps its API.
+			if ValidateSlug(wsSlug) != nil || platauth.IsAPIRouteSlug(wsSlug) {
 				return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no such endpoint"})
 			}
 
@@ -657,10 +695,7 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 
 			ctx := c.Request().Context()
 
-			projectID := projectParam(c)
-			if projectID == "" {
-				projectID = c.Param("id")
-			}
+			projectID := projectInPath(c)
 
 			// Cross-tenant guard (fail-closed). When the path names a workspace
 			// (WorkspaceAccessMiddleware set workspace_id from :ws), the
@@ -671,13 +706,9 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 			// from the project (workspaceRoleFallback). The answer is 404, so
 			// it does not reveal that the project exists.
 
-			// :id names a project only on some routes: the /:ws group also
-			// holds /:ws/jobs/:id, /:ws/voice-profiles/:id, /:ws/providers/:id
-			// and /:ws/connectors/:id/.... For those GetProject returns
-			// sql.ErrNoRows, and the request falls through to normal
-			// resolution. Only a project that exists in another workspace is
-			// refused. Any other store error also refuses, so a transient
-			// error cannot reopen the hole.
+			// An id that is no project's falls through to the workspace role,
+			// and its handler answers not found. Any other store error refuses,
+			// so a transient error cannot reopen the hole.
 			if projectID != "" && s.ContentStore != nil {
 				if wsID, _ := c.Get("workspace_id").(string); wsID != "" {
 					proj, err := s.ContentStore.GetProject(ctx, projectID)
@@ -698,16 +729,11 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 						}
 						return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 					case err != nil && !errors.Is(err, sql.ErrNoRows):
-						// A genuine store error (not "no such project"). Fail closed
-						// rather than fall through: a transient DB error must never
-						// silently reopen the cross-tenant hole.
-						slog.WarnContext(ctx, "cross-tenant guard: project lookup failed; denying",
-							"project_id", projectID, "path", c.Path(), "error", err)
-						return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+						// The project could not be read, so its workspace is unknown.
+						// The request stops here and asks for another try.
+						_ = permissionsUnavailable(c, err)
+						return nil
 					}
-					// sql.ErrNoRows: :id is not a project (it is a sibling resource
-					// id: job, voice profile, provider, connector). Fall through to
-					// normal workspace-role resolution below.
 				}
 			}
 
@@ -754,6 +780,19 @@ func (s *Server) ProjectAccessMiddleware() echo.MiddlewareFunc {
 	}
 }
 
+// projectInPath is the project a request's path names, empty on a route that
+// names none. The project is the segment after the workspace (/:ws/:id) or
+// after /projects. The :id of /jobs/:id, /voice-profiles/:id and their like is
+// that resource's own: read as a project it would let a caller name a project
+// of theirs there and be judged by what they hold on it.
+func projectInPath(c *echo.Context) string {
+	before, _, named := strings.Cut(c.Path(), "/:id")
+	if !named || !(strings.HasSuffix(before, "/:ws") || strings.HasSuffix(before, "/projects")) {
+		return ""
+	}
+	return c.Param("id")
+}
+
 // requirePermission verifies that the user has the required permission in the
 // current project (or workspace-resource) context. Returns an echo error
 // response on failure, nil on success.
@@ -783,13 +822,9 @@ func (s *Server) emitAuthzDenied(c *echo.Context, perm platauth.Permission, reas
 	if actor, _ := c.Get("user_id").(string); actor == "" {
 		return
 	}
-	projectID := projectParam(c)
-	if projectID == "" {
-		projectID = c.Param("id")
-	}
 	s.emitAudit(c, auditEvent{
 		Type:      platev.EventAuthzDenied,
-		ProjectID: projectID,
+		ProjectID: projectInPath(c),
 		Effect:    "deny",
 		Data: map[string]string{
 			"required_permission": perm.String(),

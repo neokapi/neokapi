@@ -220,7 +220,7 @@ export function CoordinatesTreemap({
         const outline = outlineOf(cell, colors);
         const coverage = cell.sourceOnly
           ? t("Source only")
-          : t("{percent}% established", { percent: Math.round(share * 100) });
+          : t("{percent}% approved", { percent: Math.round(share * 100) });
         const label = [
           t("{name}, {blocks}, {coverage}", {
             name: zoomed === null && cell.product ? `${cell.product} ${name}` : name,

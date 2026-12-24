@@ -61,6 +61,8 @@ const MAX_TITLE_LENGTH = 160;
 interface Phrase {
   title: string;
   hint?: string;
+  /** The phrase says all the server's message does, so the message is no detail. */
+  complete?: boolean;
 }
 
 /** Friendly phrasing for machine `code` values used by API envelopes. */
@@ -247,9 +249,14 @@ const STATUS_PHRASES: Record<number, () => Phrase> = {
  * contract test holds each entry against the Go source.
  */
 export const PERMISSION_REFUSALS: readonly string[] = [
+  "drafting a published text again takes ",
+  "drafting a restricted text again takes the review permission for ",
   "insufficient permissions",
   "insufficient project permissions",
-  "moving an approved translation takes the review permission for ",
+  "insufficient workspace permissions",
+  "re-drafting an approved translation takes the review permission for ",
+  "taking back a rejection takes the review permission for ",
+  "taking back an approval takes the review permission for ",
   "you may not ",
   "no access to language: ",
   "no review permission for ",
@@ -261,12 +268,22 @@ function isPermissionRefusal(message: string): boolean {
   );
 }
 
+/** Whether a refusal goes on to say what was refused, such as a language. */
+function namesWhatWasRefused(message: string): boolean {
+  return !PERMISSION_REFUSALS.includes(message);
+}
+
 /**
  * Friendly phrasing for well-known server message strings (the bowrain server
  * returns lowercase message text in the `error` field rather than codes).
  * Matched case-insensitively; prefix matches where noted.
  */
 const MESSAGE_PHRASES: Array<{ match: (msg: string) => boolean; phrase: () => Phrase }> = [
+  {
+    // The whole message is the refusal, so the phrase says all of it.
+    match: (m) => isPermissionRefusal(m) && !namesWhatWasRefused(m),
+    phrase: () => ({ ...CODE_PHRASES.forbidden(), complete: true }),
+  },
   {
     match: (m) => m.startsWith("rate limit exceeded"),
     phrase: CODE_PHRASES.rate_limited,
@@ -387,10 +404,12 @@ function fromRestEnvelope(obj: Record<string, unknown>, status?: number, depth =
   if (phrase) {
     return {
       title: phrase.title,
-      // Keep the original server message visible when we replaced it — except
-      // for envelope-code copy, which already restates the server's sentence
-      // with the same structured details.
-      detail: details ?? (envPhrase || phrase.title === readable ? undefined : readable),
+      // Keep the original server message visible when we replaced it, except
+      // for copy that already says all of it: an envelope code's, and a
+      // refusal that names nothing more.
+      detail:
+        details ??
+        (envPhrase || phrase.complete || phrase.title === readable ? undefined : readable),
       hint: phrase.hint,
       raw: obj,
       code,
@@ -431,7 +450,9 @@ function fromClientEnvelope(obj: Record<string, unknown>, status?: number, depth
   const phrase = messagePhrase(message);
   return {
     title: phrase ? phrase.title : truncate(sentenceCase(message)),
-    detail: causeText ?? (phrase && kind === undefined ? truncate(sentenceCase(message)) : kind),
+    detail:
+      causeText ??
+      (phrase && !phrase.complete && kind === undefined ? truncate(sentenceCase(message)) : kind),
     hint: phrase?.hint,
     raw: obj,
     status,
@@ -500,7 +521,7 @@ function fromString(text: string, fallbackTitle: string): AppError {
     const readable = truncate(sentenceCase(body));
     return {
       title: msgPhrase.title,
-      detail: msgPhrase.title === readable ? undefined : readable,
+      detail: msgPhrase.complete || msgPhrase.title === readable ? undefined : readable,
       hint: msgPhrase.hint,
     };
   }

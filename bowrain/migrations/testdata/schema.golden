@@ -297,6 +297,23 @@ block_asset_refs.block_id text NOT NULL
 block_asset_refs.project_id text NOT NULL
 block_asset_refs.ref_type text NOT NULL DEFAULT 'embedded'::text
 block_asset_refs.stream text NOT NULL DEFAULT 'main'::text
+block_conflicts.block_id text NOT NULL
+block_conflicts.created_at timestamp with time zone NOT NULL DEFAULT now()
+block_conflicts.field text NOT NULL
+block_conflicts.id text NOT NULL
+block_conflicts.project_id text NOT NULL
+block_conflicts.push_id text NOT NULL DEFAULT ''::text
+block_conflicts.pushed_by text NOT NULL DEFAULT ''::text
+block_conflicts.pushed_content_hash text NOT NULL DEFAULT ''::text
+block_conflicts.pushed_revision text NOT NULL DEFAULT ''::text
+block_conflicts.pushed_source text NOT NULL DEFAULT '[]'::text
+block_conflicts.resolution text NOT NULL DEFAULT ''::text
+block_conflicts.resolved_at timestamp with time zone NULL
+block_conflicts.resolved_by text NOT NULL DEFAULT ''::text
+block_conflicts.server_revision text NOT NULL
+block_conflicts.status text NOT NULL DEFAULT 'open'::text
+block_conflicts.stream text NOT NULL DEFAULT 'main'::text
+block_conflicts.updated_at timestamp with time zone NOT NULL DEFAULT now()
 block_history.actor_role text NOT NULL DEFAULT ''::text
 block_history.author text NOT NULL DEFAULT ''::text
 block_history.basis text NOT NULL DEFAULT ''::text
@@ -403,6 +420,7 @@ collections.updated_at timestamp with time zone NOT NULL DEFAULT now()
 connector_configs.config text NOT NULL DEFAULT '{}'::text
 connector_configs.created_at text NOT NULL DEFAULT ''::text
 connector_configs.id text NOT NULL
+connector_configs.last_delivery text NOT NULL DEFAULT ''::text
 connector_configs.last_error text NOT NULL DEFAULT ''::text
 connector_configs.last_sync_at text NOT NULL DEFAULT ''::text
 connector_configs.name text NOT NULL DEFAULT ''::text
@@ -1066,6 +1084,15 @@ provider_configs.workspace_slug text NOT NULL DEFAULT ''::text
 push_applies.applied_at timestamp with time zone NOT NULL DEFAULT now()
 push_applies.job_id text NOT NULL
 push_applies.record jsonb NOT NULL DEFAULT '{}'::jsonb
+pushed_blocks.block_id text NOT NULL
+pushed_blocks.content_hash text NOT NULL
+pushed_blocks.context_hash text NOT NULL
+pushed_blocks.gone boolean NOT NULL DEFAULT false
+pushed_blocks.project_id text NOT NULL
+pushed_blocks.source_revision text NOT NULL
+pushed_blocks.stream text NOT NULL DEFAULT 'main'::text
+pushed_blocks.translatable boolean NOT NULL DEFAULT true
+pushed_blocks.updated_at timestamp with time zone NOT NULL DEFAULT now()
 quota_schema_migrations.applied_at timestamp with time zone NOT NULL DEFAULT now()
 quota_schema_migrations.description text NOT NULL
 quota_schema_migrations.identity text NOT NULL DEFAULT ''::text
@@ -1149,6 +1176,12 @@ runner_usage.operation text NOT NULL
 runner_usage.project_id text NOT NULL DEFAULT ''::text
 runner_usage.reference_id text NOT NULL DEFAULT ''::text
 runner_usage.workspace_id text NOT NULL
+ship_feed.locale text NOT NULL
+ship_feed.project_id text NOT NULL
+ship_feed.state text NOT NULL
+ship_feed.stream text NOT NULL
+ship_feed.terms_not_governed boolean NOT NULL DEFAULT false
+ship_feed.waiting_since timestamp with time zone NULL
 ship_gate_failures.actual integer NOT NULL DEFAULT 0
 ship_gate_failures.gate text NOT NULL
 ship_gate_failures.locale text NOT NULL
@@ -1166,6 +1199,11 @@ ship_verdicts.project_id text NOT NULL
 ship_verdicts.stream text NOT NULL DEFAULT 'main'::text
 ship_verdicts.terms text NOT NULL DEFAULT ''::text
 ship_verdicts.updated_at timestamp with time zone NOT NULL DEFAULT now()
+ship_verdicts.voice text NOT NULL DEFAULT ''::text
+ship_verdicts.voice_at timestamp with time zone NULL
+ship_verdicts.voice_lost jsonb NULL
+ship_verdicts.voice_score integer NULL
+ship_verdicts.voice_scoring integer NOT NULL DEFAULT 0
 sod_settings.mode text NOT NULL DEFAULT 'warn'::text
 sod_settings.updated_at timestamp with time zone NOT NULL DEFAULT now()
 sod_settings.workspace_id text NOT NULL
@@ -1336,11 +1374,15 @@ tm_entry_origins.context_fp text NOT NULL DEFAULT ''::text
 tm_entry_origins.entry_id text NOT NULL
 tm_entry_origins.item_path text NOT NULL DEFAULT ''::text
 tm_entry_origins.key text NOT NULL DEFAULT ''::text
+tm_entry_origins.locale text NOT NULL DEFAULT ''::text
 tm_entry_origins.ordinal integer NOT NULL
+tm_entry_origins.point text NOT NULL DEFAULT ''::text
+tm_entry_origins.project_id text NOT NULL DEFAULT ''::text
 tm_entry_origins.reference text NOT NULL DEFAULT ''::text
 tm_entry_origins.session_id text NOT NULL DEFAULT ''::text
 tm_entry_origins.source text NOT NULL
 tm_entry_origins.target_kind text NOT NULL DEFAULT ''::text
+tm_entry_origins.unit text NOT NULL DEFAULT ''::text
 tm_entry_origins.workspace_id text NOT NULL
 tm_import_sessions.admin_lang text NOT NULL DEFAULT ''::text
 tm_import_sessions.data_type text NOT NULL DEFAULT ''::text
@@ -1398,6 +1440,7 @@ translation_jobs.project_id text NOT NULL
 translation_jobs.provider_config_id text NOT NULL DEFAULT ''::text
 translation_jobs.push_id text NOT NULL DEFAULT ''::text
 translation_jobs.recycle_only boolean NOT NULL DEFAULT false
+translation_jobs.redraft_access text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_block text NOT NULL DEFAULT ''::text
 translation_jobs.redraft_cleared boolean NOT NULL DEFAULT false
 translation_jobs.redraft_edition text NOT NULL DEFAULT ''::text
@@ -1513,6 +1556,7 @@ unclaimed_projects.target_languages text NOT NULL
 unit_decisions.agent_host text NOT NULL DEFAULT ''::text
 unit_decisions.assignee text NOT NULL DEFAULT ''::text
 unit_decisions.basis text NOT NULL DEFAULT ''::text
+unit_decisions.by_reviewer boolean NOT NULL DEFAULT false
 unit_decisions.decided_at text NOT NULL DEFAULT ''::text
 unit_decisions.decided_by text NOT NULL DEFAULT ''::text
 unit_decisions.draft_basis text NOT NULL DEFAULT ''::text
@@ -1569,6 +1613,16 @@ voice_corrections.id text NOT NULL
 voice_corrections.original_text text NOT NULL
 voice_corrections.profile_id text NOT NULL
 voice_corrections.workspace_id text NOT NULL
+voice_days.counted_at timestamp with time zone NOT NULL DEFAULT now()
+voice_days.day date NOT NULL
+voice_days.locale text NOT NULL
+voice_days.lost jsonb NOT NULL DEFAULT '{}'::jsonb
+voice_days.profile_id text NOT NULL
+voice_days.project_id text NOT NULL
+voice_days.score bigint NOT NULL
+voice_days.stream text NOT NULL
+voice_days.texts integer NOT NULL
+voice_days.waiting integer NOT NULL
 voice_profile_renames.new_id text NOT NULL
 voice_profile_renames.old_id text NOT NULL
 voice_profile_renames.renamed_at timestamp with time zone NOT NULL DEFAULT now()
@@ -1752,6 +1806,7 @@ automation_steps automation_steps_run_id_fkey FOREIGN KEY (run_id) REFERENCES au
 billing_events billing_events_pkey PRIMARY KEY (id)
 billing_schema_migrations billing_schema_migrations_pkey PRIMARY KEY (version)
 block_asset_refs block_asset_refs_pkey PRIMARY KEY (project_id, block_id, asset_id)
+block_conflicts block_conflicts_pkey PRIMARY KEY (id)
 block_history block_history_pkey PRIMARY KEY (id)
 block_texts block_texts_pkey PRIMARY KEY (project_id, stream, block_id, locale)
 block_texts block_texts_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
@@ -1891,6 +1946,7 @@ projects projects_pkey PRIMARY KEY (id)
 proposed_source_changes proposed_source_changes_pkey PRIMARY KEY (id)
 provider_configs provider_configs_pkey PRIMARY KEY (id)
 push_applies push_applies_pkey PRIMARY KEY (job_id)
+pushed_blocks pushed_blocks_pkey PRIMARY KEY (project_id, stream, block_id)
 quota_schema_migrations quota_schema_migrations_pkey PRIMARY KEY (version)
 refresh_tokens refresh_tokens_pkey PRIMARY KEY (id)
 refresh_tokens refresh_tokens_token_hash_key UNIQUE (token_hash)
@@ -1908,6 +1964,8 @@ role_templates role_templates_workspace_id_fkey FOREIGN KEY (workspace_id) REFER
 role_templates role_templates_workspace_id_name_key UNIQUE (workspace_id, name)
 runner_schema_migrations runner_schema_migrations_pkey PRIMARY KEY (version)
 runner_usage runner_usage_pkey PRIMARY KEY (id)
+ship_feed ship_feed_pkey PRIMARY KEY (project_id, stream, locale)
+ship_feed ship_feed_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 ship_gate_failures ship_gate_failures_pkey PRIMARY KEY (project_id, stream, locale, gate)
 ship_gate_failures ship_gate_failures_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 ship_verdicts ship_verdicts_pkey PRIMARY KEY (project_id, stream, block_id, locale)
@@ -1984,6 +2042,8 @@ version_blocks version_blocks_version_id_fkey FOREIGN KEY (version_id) REFERENCE
 versions versions_pkey PRIMARY KEY (id)
 versions versions_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 voice_corrections voice_corrections_pkey PRIMARY KEY (id)
+voice_days voice_days_pkey PRIMARY KEY (project_id, stream, day, locale, profile_id)
+voice_days voice_days_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 voice_profile_renames voice_profile_renames_pkey PRIMARY KEY (workspace_id, old_id)
 voice_profile_tags voice_profile_tags_pkey PRIMARY KEY (workspace_id, profile_id, name)
 voice_profile_versions voice_profile_versions_pkey PRIMARY KEY (workspace_id, profile_id, version)
@@ -2064,6 +2124,7 @@ CREATE INDEX idx_automation_runs_project ON public.automation_runs USING btree (
 CREATE INDEX idx_automation_steps_run ON public.automation_steps USING btree (run_id)
 CREATE INDEX idx_billing_events_type ON public.billing_events USING btree (event_type, created_at)
 CREATE INDEX idx_block_asset_refs_asset ON public.block_asset_refs USING btree (project_id, asset_id)
+CREATE INDEX idx_block_conflicts_block ON public.block_conflicts USING btree (project_id, stream, block_id)
 CREATE INDEX idx_block_history_correlation ON public.block_history USING btree (project_id, correlation_id)
 CREATE INDEX idx_block_history_lookup ON public.block_history USING btree (project_id, block_id, locale)
 CREATE INDEX idx_block_history_stream ON public.block_history USING btree (project_id, stream, block_id, locale)
@@ -2071,8 +2132,8 @@ CREATE INDEX idx_block_texts_nested ON public.block_texts USING btree (project_i
 CREATE INDEX idx_block_texts_trgm ON public.block_texts USING gin (text gin_trgm_ops)
 CREATE INDEX idx_blocks_content_hash ON public.blocks USING btree (content_hash)
 CREATE INDEX idx_blocks_item ON public.blocks USING btree (project_id, stream, item_name)
-CREATE INDEX idx_blocks_item_id ON public.blocks USING btree (project_id, stream, item_id)
 CREATE INDEX idx_blocks_item_position ON public.blocks USING btree (project_id, stream, item_name, "position")
+CREATE INDEX idx_blocks_item_unit ON public.blocks USING btree (project_id, stream, item_id, source_id)
 CREATE INDEX idx_blocks_project ON public.blocks USING btree (project_id)
 CREATE INDEX idx_blocks_written ON public.blocks USING btree (project_id, stream, written_xid)
 CREATE INDEX idx_bvc_profile_dim ON public.voice_corrections USING btree (profile_id, dimension)
@@ -2189,6 +2250,7 @@ CREATE INDEX idx_tm_var_trgm_general ON public.tm_variants USING gin (general_ke
 CREATE INDEX idx_tm_var_trgm_plain ON public.tm_variants USING gin (plain gin_trgm_ops)
 CREATE INDEX idx_tm_var_trgm_struct ON public.tm_variants USING gin (struct_key gin_trgm_ops)
 CREATE INDEX idx_tm_var_ws_locale ON public.tm_variants USING btree (workspace_id, locale)
+CREATE INDEX idx_tm_ws_decisions_unit ON public.memory_entry_decisions USING btree (workspace_id, project_id, unit)
 CREATE INDEX idx_tm_ws_project ON public.tm_entries USING btree (workspace_id, project_id)
 CREATE INDEX idx_tm_ws_stream ON public.tm_entries USING btree (workspace_id, stream)
 CREATE INDEX idx_tm_ws_unit ON public.tm_entries USING btree (workspace_id, unit, point)
@@ -2300,6 +2362,7 @@ CREATE UNIQUE INDEX automation_steps_pkey ON public.automation_steps USING btree
 CREATE UNIQUE INDEX billing_events_pkey ON public.billing_events USING btree (id)
 CREATE UNIQUE INDEX billing_schema_migrations_pkey ON public.billing_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX block_asset_refs_pkey ON public.block_asset_refs USING btree (project_id, block_id, asset_id)
+CREATE UNIQUE INDEX block_conflicts_pkey ON public.block_conflicts USING btree (id)
 CREATE UNIQUE INDEX block_history_pkey ON public.block_history USING btree (id)
 CREATE UNIQUE INDEX block_texts_pkey ON public.block_texts USING btree (project_id, stream, block_id, locale)
 CREATE UNIQUE INDEX blocks_pkey ON public.blocks USING btree (project_id, stream, id)
@@ -2352,6 +2415,7 @@ CREATE UNIQUE INDEX group_role_bindings_pkey ON public.group_role_bindings USING
 CREATE UNIQUE INDEX groups_pkey ON public.groups USING btree (id)
 CREATE UNIQUE INDEX groups_workspace_id_name_key ON public.groups USING btree (workspace_id, name)
 CREATE UNIQUE INDEX idx_assets_blob ON public.assets USING btree (project_id, blob_key) WHERE (stream = 'main'::text)
+CREATE UNIQUE INDEX idx_block_conflicts_open ON public.block_conflicts USING btree (project_id, stream, block_id) WHERE (status = 'open'::text)
 CREATE UNIQUE INDEX idx_blocks_source_id ON public.blocks USING btree (project_id, stream, item_name, source_id) WHERE (source_id <> ''::text)
 CREATE UNIQUE INDEX idx_collections_default ON public.collections USING btree (project_id) WHERE (is_default = true)
 CREATE UNIQUE INDEX idx_connector_deliveries_running ON public.connector_deliveries USING btree (workspace_id, connector_id) WHERE (state = 'running'::text)
@@ -2409,6 +2473,7 @@ CREATE UNIQUE INDEX projects_pkey ON public.projects USING btree (id)
 CREATE UNIQUE INDEX proposed_source_changes_pkey ON public.proposed_source_changes USING btree (id)
 CREATE UNIQUE INDEX provider_configs_pkey ON public.provider_configs USING btree (id)
 CREATE UNIQUE INDEX push_applies_pkey ON public.push_applies USING btree (job_id)
+CREATE UNIQUE INDEX pushed_blocks_pkey ON public.pushed_blocks USING btree (project_id, stream, block_id)
 CREATE UNIQUE INDEX quota_schema_migrations_pkey ON public.quota_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX refresh_tokens_pkey ON public.refresh_tokens USING btree (id)
 CREATE UNIQUE INDEX refresh_tokens_token_hash_key ON public.refresh_tokens USING btree (token_hash)
@@ -2420,6 +2485,7 @@ CREATE UNIQUE INDEX role_templates_pkey ON public.role_templates USING btree (wo
 CREATE UNIQUE INDEX role_templates_workspace_id_name_key ON public.role_templates USING btree (workspace_id, name)
 CREATE UNIQUE INDEX runner_schema_migrations_pkey ON public.runner_schema_migrations USING btree (version)
 CREATE UNIQUE INDEX runner_usage_pkey ON public.runner_usage USING btree (id)
+CREATE UNIQUE INDEX ship_feed_pkey ON public.ship_feed USING btree (project_id, stream, locale)
 CREATE UNIQUE INDEX ship_gate_failures_pkey ON public.ship_gate_failures USING btree (project_id, stream, locale, gate)
 CREATE UNIQUE INDEX ship_verdicts_pkey ON public.ship_verdicts USING btree (project_id, stream, block_id, locale)
 CREATE UNIQUE INDEX sod_settings_pkey ON public.sod_settings USING btree (workspace_id)
@@ -2468,6 +2534,7 @@ CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
 CREATE UNIQUE INDEX version_blocks_pkey ON public.version_blocks USING btree (version_id, block_id)
 CREATE UNIQUE INDEX versions_pkey ON public.versions USING btree (id)
 CREATE UNIQUE INDEX voice_corrections_pkey ON public.voice_corrections USING btree (id)
+CREATE UNIQUE INDEX voice_days_pkey ON public.voice_days USING btree (project_id, stream, day, locale, profile_id)
 CREATE UNIQUE INDEX voice_profile_renames_pkey ON public.voice_profile_renames USING btree (workspace_id, old_id)
 CREATE UNIQUE INDEX voice_profile_tags_pkey ON public.voice_profile_tags USING btree (workspace_id, profile_id, name)
 CREATE UNIQUE INDEX voice_profile_versions_pkey ON public.voice_profile_versions USING btree (workspace_id, profile_id, version)

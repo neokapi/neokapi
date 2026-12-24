@@ -71,6 +71,13 @@ type RejectionLedger interface {
 	// ListRejectionTallies returns every tally on the stream with a count
 	// above zero.
 	ListRejectionTallies(ctx context.Context, projectID, stream string) ([]RejectionTally, error)
+	// RejectedAwaitingDraft returns the rejected translations of the stream
+	// that wait for a new draft, of the named blocks, or of every block for a
+	// nil blockIDs. A reviewer has decided on these, so they do not wait for
+	// review. One stays in the answer until somebody writes the translation
+	// again, a person or a run; a unit at the stop (RejectionTally.Holds)
+	// waits for a person and is not in it.
+	RejectedAwaitingDraft(ctx context.Context, projectID, stream string, blockIDs []string) (map[TargetRef]bool, error)
 }
 
 // RejectionReader reads the decisions of one variant that a reviewer rejected,

@@ -9,6 +9,7 @@ import (
 	"github.com/neokapi/neokapi/core/history"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/state"
 )
 
 // The hooks the change service calls, each built here and plugged in at this
@@ -114,9 +115,10 @@ type blockHistory struct {
 	app  *App
 	root string
 
-	mu   sync.Mutex
-	hist *history.Store
-	docs DocumentIndex
+	mu     sync.Mutex
+	hist   *history.Store
+	ledger *state.WorkStore
+	docs   DocumentIndex
 }
 
 var (
@@ -135,7 +137,7 @@ func (h *blockHistory) open(ctx context.Context) *history.Store {
 		if db == nil {
 			return nil
 		}
-		h.hist = db.History()
+		h.hist, h.ledger = db.History(), db.Work()
 		h.docs = h.app.documentIndexOrEmpty(ctx, h.root)
 	}
 	return h.hist
@@ -225,6 +227,37 @@ func (d *documentStates) EditionState(b *model.Block, k model.EditionKey) (chang
 		return change.EditionState{}, false
 	}
 	return change.EditionState{Basis: row.Basis}, true
+}
+
+// Approves looks the edition up in the decision ledger, by the content of both
+// halves: the record that answers is one of this translation for this source.
+func (d *documentStates) Approves(b *model.Block, k model.EditionKey) bool {
+	if k.Canonical() != model.Variant(k.Locale).Canonical() || d.h.open(d.ctx) == nil {
+		return false
+	}
+	key := state.Key{Scope: d.h.docKey(d.doc), Unit: change.BlockKey(b), Variant: model.Variant(k.Locale)}
+	u, found := d.h.ledger.Lookup(d.ctx, key, state.ReadTarget(b, k.Locale, model.LocaleID(d.h.app.SourceLocale())))
+	return found && u.Status == model.TargetStatusEstablished
+}
+
+// decision is the decision this checkout holds on edition k of b, where it
+// still holds: the one the review queue and the coverage grade the unit by
+// (reviewedIndex.grade).
+func (d *documentStates) decision(b *model.Block, k model.EditionKey) (state.UnitState, bool) {
+	if k.Canonical() != model.Variant(k.Locale).Canonical() || d.h.open(d.ctx) == nil {
+		return state.UnitState{}, false
+	}
+	key := state.Key{Scope: d.h.docKey(d.doc), Unit: change.BlockKey(b), Variant: model.Variant(k.Locale)}
+	u, found := d.h.ledger.Get(d.ctx, key)
+	if !found {
+		return state.UnitState{}, false
+	}
+	e, decided := decisionEntry(u)
+	if !decided {
+		return state.UnitState{}, false
+	}
+	holds := e.blessesTarget(b, k.Locale) && e.gradeBasis(b, model.LocaleID(d.h.app.SourceLocale())) != basisStale
+	return u, holds
 }
 
 // last returns the most recent recorded change to edition of b.

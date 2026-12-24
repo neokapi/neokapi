@@ -23,6 +23,7 @@ Implements [Passages: a place in its document](../../architecture/surfaces/passa
 | `reader.go` | `Reader`, which answers a request over a source |
 | `container.go` | the choice of a container, and `RoleOf` |
 | `words.go` | `FindWords` and `WordsAt`: words to a run anchor, and back |
+| `only.go` | `Only`, `Standing` and `Counts`: which units a document is narrowed to, and how many stand how |
 | `markup.go` | `MarkupOf`, the markup a unit's text is written in |
 | `local.go` | `Documents`, the source of a checkout |
 | `marks.go` | `TermMarks`, from the overlays term-check draws |
@@ -81,11 +82,16 @@ the file home. When the name sent is that of an edition's own file, the first
 block says so. The key is then translated to the document's, and the document is
 read with that edition beside it.
 
+A document read from a place is also counted, so the file is read to its end
+(`Query.Count`). `Documents.Stand` completes each block with what the ledger
+holds before `Only.Keeps` decides on it. A page that continues a document stops
+at its last block.
+
 ### The marks of a checkout {#the-marks-of-a-checkout}
 
-`host.App.Passage` reads a passage of a project and gathers its marks with the
-check that `kapi check` runs (`ComputeProjectCheck`), on the one file and, for an
-edition, its translation. Three kinds come from there:
+`host.App.Passage` reads a passage of a project and gathers its marks. Three
+kinds come from the check that `kapi check` runs (`ComputeProjectCheck`), on the
+one file and, for an edition, its translation:
 
 | Kind | Read from |
 | --- | --- |
@@ -97,8 +103,14 @@ on a translation. `check.TranslationMarks` therefore puts a finding with an anch
 on the words of the original, and one with none on the whole translation.
 
 A file the project does not check, or a check that did not run, leaves the three
-kinds `unread`. The other kinds have no source here yet and are `unread` too.
-A finding on a comment in code sits on no unit, so it is no mark.
+kinds `unread`. A finding on a comment in code sits on no unit, so it is no mark.
+
+A `decision` is read from the project's decision ledger (`decisions`), by
+the rule the review queue grades a unit by: it holds for as long as the
+translation and its source are the ones it was made on. The same read says
+whether the edition is approved or `rejected`. A rejected one is not `waiting`,
+because the queue does not list it until it has a new draft. The other kinds have
+no source here yet and are `unread`.
 
 ## A stream of a server {#a-stream}
 
@@ -107,7 +119,9 @@ POST /:ws/projects/:id/streams/:stream/passages/read
 ```
 
 The body is a request and the response an answer. The caller needs permission to
-view the project's content. The document names an item by its path. A refusal has
+view the project's content. The document names an item by its path, or by the
+source file the item was made from (`platstore.ItemPropSourcePath`). The second
+lookup costs one more query, and only when no item has the path. A refusal has
 the status its code maps to in the change contract, and its body has the whole
 `change.Error` under `refusal`. A body of more than 64 KiB is refused.
 
@@ -118,7 +132,34 @@ server's other routes take.
 An answer costs a fixed number of queries, however many units it holds. The
 source reads the item, its collection, the block and the rows on either side of
 it, one row more than the answer can hold. It also reads the decisions on those
-rows. Each marker then sends one query for all the units:
+rows, and the project's source connector for the `owner`.
+
+A document that is counted or narrowed takes one more statement
+(`PostgresStore.NarrowItem`). It returns the numbers and the ids of the nearest
+rows on either side of the place, so an answer reads no more rows than one of
+the whole document. The statement searches the text of the runs in the database.
+
+The framework's own functions judge two kinds of row first, one row at a time.
+`passage.Says` reads a text with a plural or a select, which has several forms,
+and one with a character reference, whose characters the database does not know.
+A rejection counts only for the wording it was made on, so the revision of each
+rejected translation is worked out again. A store without `ItemNarrower` gives no
+`counts`.
+
+A translation is `stale` when the revision it was derived from is not the one its
+source has now. An approval of the same wording at the source's present revision
+overrides that, and a translation with no derivation is judged by its decision
+alone. In a checkout the change service reads the same from the block history and
+the decision ledger (`change.DocumentStates`).
+
+One more query reads which of the rows are restricted or published
+(`LimitedBlocks`). `accessPermits` then says for each edition whether the caller
+may change it. An edit and a re-draft are judged by the same function.
+
+`sourceSyncedFrom` finds the `owner`. The policies that refuse an edit or a
+suggestion of a source ask it too.
+
+Each marker then sends one query for all the units:
 
 | Kind | What the server reads |
 | --- | --- |
@@ -131,10 +172,28 @@ rows. Each marker then sends one query for all the units:
 | `note` | the notes on the block |
 
 The terms, the voice patterns and the checks run on the wording as it is read.
+The terms are matched in memory. The server keeps a copy of them for each
+project and reads them again when their revision has changed.
 A voice score is recorded. When a finding of the score quotes words that the
 translation no longer holds, it is left out. When the voice bound at the point
 cannot be found, `voice` is `unread`. A stream records no changes of the source,
 so a request with no edition has `change` as `not_kept`.
+
+A `term`, `finding` or `voice` mark has a `fix` where `check.Fix` finds one. The
+server leaves it out of the source of an item that a connector or a push owns,
+as the changes route refuses that edit. In a translation the words are found by
+their text, so words that stand there twice have no fix. A client sends the fixes
+to one of two routes, which take the same change set:
+
+```text
+POST /:ws/projects/:id/streams/:stream/changes
+POST /:ws/projects/:id/streams/:stream/changes/propose
+```
+
+The first writes them and needs permission to edit the source, or to translate.
+The second needs permission to review, and files one source proposal for each
+block. `PassageView` takes both as its `fixes`, and shows what became of each fix
+at the text.
 
 The `rendered` rung names the preview route:
 
@@ -172,6 +231,29 @@ The server part of a link is an origin. Each segment of the document name is
 one path segment, so a link reads like the path it names. A space is written
 as `%20` everywhere in a link. The fragment is encoded as a query is, so one
 parser reads both.
+
+A web page or a phone writes and reads the same link with `passageLink` and
+`parsePassageLink` from `@neokapi/kapi-format`. The Go and the TypeScript tests
+run on the same cases, `core/passage/testdata/links.json`, so a change to the
+link in one language fails in the other.
+
+`isPassagePath` tells a client that an address is a passage link before the link
+is read. A client takes the fragment out of every such address, so the words of
+a link with a mistake in it are not reported either.
+
+A web page has to do more than take the fragment out of its address bar. The
+browser keeps the address a page was opened with in the page's timing entries,
+and error reporting and session replay send those entries. So a page that a link
+with words opens puts the words in the tab's storage and loads itself again at
+the address without them, before it starts either library. The words then live
+in the state of the history entry, which survives a reload.
+
+Inside the web app a place is opened with `passagePage`. It gives the router the
+words as history state, so no address the app goes to holds them.
+
+A link pasted over the address of an open page loads nothing. The page then
+calls the browser's own `replaceState` first. A reporting library wraps the
+function on `window.history`, and reads the address before it calls through.
 
 ## The TypeScript contract {#the-typescript-contract}
 

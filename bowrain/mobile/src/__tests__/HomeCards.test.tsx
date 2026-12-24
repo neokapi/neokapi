@@ -245,7 +245,7 @@ describe("WorkspaceCard", () => {
         onPress={onPress}
       />,
     );
-    expect(screen.getByText("12 translations · 4 context items")).toBeTruthy();
+    expect(screen.getByText("12 translations · 4 suggestions")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("workspace-acme"));
     expect(onPress).toHaveBeenCalledWith(ws);
   });

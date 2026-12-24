@@ -1,6 +1,10 @@
 package projection
 
-import "github.com/neokapi/neokapi/core/model"
+import (
+	"strings"
+
+	"github.com/neokapi/neokapi/core/model"
+)
 
 // IsMetadata reports whether a block carries a value the format keeps about the
 // document rather than a line of it: a drawing's non-visual properties (its
@@ -19,5 +23,30 @@ func IsMetadata(b *model.Block) bool {
 	case "drawing-name", "drawing-descr", "drawing-title":
 		return true
 	}
-	return b.Properties["partPath"] == "docProps/core.xml"
+	return isPropertiesPart(b.Properties["partPath"])
+}
+
+// isPropertiesPart reports whether a package keeps its document properties in
+// the part. Office names it docProps/core.xml, the .NET packaging library gives
+// it a name of its own ending in .psmdcp, and OpenDocument names it meta.xml.
+func isPropertiesPart(part string) bool {
+	return strings.EqualFold(part, "docProps/core.xml") || strings.HasSuffix(part, ".psmdcp") || part == "meta.xml"
+}
+
+// IsDocumentProperty reports whether a block holds something recorded about a
+// document and not text in it: the title, author and keywords an Office or
+// OpenDocument file or an EPUB book carries, or the name an application gave a
+// drawing ("Picture 1"). The text a person wrote for a drawing, its alt text,
+// is content.
+//
+// A document of such blocks alone holds no content: a check of it checked
+// nothing a reader of the document sees.
+func IsDocumentProperty(b *model.Block) bool {
+	if strings.HasPrefix(b.Properties["epub.context"], "dc:") {
+		return true
+	}
+	if b.Properties["element"] == "drawing-name" {
+		return b.Type == "property"
+	}
+	return isPropertiesPart(b.Properties["partPath"])
 }

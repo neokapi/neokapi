@@ -54,7 +54,7 @@ import { useApi } from "../../context/ApiContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useChangesets } from "../../hooks/useChangesetsApi";
 import { useConcepts } from "../../hooks/useConceptsApi";
-import { useUserDisplayNames, type NameResolver } from "../../hooks/useMembersApi";
+import { actorLabel } from "../../hooks/useMembersApi";
 import {
   ACTIVITY_CATEGORIES,
   categoryCounts,
@@ -120,7 +120,6 @@ export function ActivityView({
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
-  const { nameOf } = useUserDisplayNames();
 
   const [enabled, setEnabled] = useState<ActivityCategory[]>([...ACTIVITY_CATEGORIES]);
   const types = useMemo(() => typePrefixesFor(enabled), [enabled]);
@@ -220,7 +219,7 @@ export function ActivityView({
       <EmptyState
         className="mx-auto w-full max-w-md"
         icon={<Activity className="mx-auto size-5" />}
-        title={t("No activity yet")}
+        title={t("No activity in the projects you can view")}
         description={t(
           "When someone changes a concept, records evidence or reviews a change, it appears here.",
         )}
@@ -243,7 +242,7 @@ export function ActivityView({
               count={day.sessions.length}
             >
               {day.sessions.map((session) => (
-                <SessionRow key={session.id} session={session} nameOf={nameOf} />
+                <SessionRow key={session.id} session={session} />
               ))}
             </ListDetailGroup>
           ))}
@@ -274,7 +273,6 @@ export function ActivityView({
               <SessionDetail
                 key={selected.id}
                 session={selected}
-                nameOf={nameOf}
                 names={names}
                 onOpenConcept={onOpenConcept}
                 onOpenChangeset={onOpenChangeset}
@@ -315,13 +313,6 @@ function DayLabel({ iso }: { iso: string }) {
   return <>{formatWhen(iso, { uiLocale: locale, timeStyle: "none" }).text}</>;
 }
 
-/** The name a session's actor goes by: the member's name, else the name the server recorded. */
-function actorName(session: ActivitySession, nameOf: NameResolver): string {
-  const resolved = nameOf(session.actor);
-  if (resolved && resolved !== session.actor) return resolved;
-  return session.actorName || session.actor || t("Someone");
-}
-
 /** The mark for who worked: an assistant by its host when it is one, else a person. */
 function SessionMark({
   session,
@@ -344,8 +335,8 @@ function SessionMark({
 // ── The list ─────────────────────────────────────────────────────────────────
 
 /** One session in the list: who worked, when, and how many operations it holds. */
-function SessionRow({ session, nameOf }: { session: ActivitySession; nameOf: NameResolver }) {
-  const name = actorName(session, nameOf);
+function SessionRow({ session }: { session: ActivitySession }) {
+  const name = actorLabel(session.actor, session.actorName);
   const decided = decisionsOf(session).length;
   return (
     <ListDetailItem
@@ -390,7 +381,6 @@ function SessionRow({ session, nameOf }: { session: ActivitySession; nameOf: Nam
 
 interface SessionDetailProps {
   session: ActivitySession;
-  nameOf: NameResolver;
   names: EntityNames;
   onOpenConcept?: (conceptId: string) => void;
   onOpenChangeset?: (changesetId: string) => void;
@@ -400,14 +390,8 @@ const FACTS_CLASS =
   "grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-sm";
 
 /** The selected session: who worked in the toolbar, the facts, and the operations below. */
-function SessionDetail({
-  session,
-  nameOf,
-  names,
-  onOpenConcept,
-  onOpenChangeset,
-}: SessionDetailProps) {
-  const name = actorName(session, nameOf);
+function SessionDetail({ session, names, onOpenConcept, onOpenChangeset }: SessionDetailProps) {
+  const name = actorLabel(session.actor, session.actorName);
   const decisions = decisionsOf(session);
   const counts = categoryCounts(session);
   const span = session.first !== session.last;

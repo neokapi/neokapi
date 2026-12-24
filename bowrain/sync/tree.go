@@ -5,7 +5,6 @@ import (
 	"sort"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -13,16 +12,18 @@ import (
 // durable block keys, the content hash of each block, and the transfer hash of
 // each block, in document order.
 //
-// It exists so a producer can stop asking. The block-level negotiation it
-// replaces ran once per item, sequentially, before any content moved. A few
-// hundred files were a few hundred round trips, and a first push, having no
-// cache, paid that for every item it held. One read answers the same question
-// for the whole stream, and the answer is cacheable because it is exactly what
-// the stream's ref names.
+// One read tells a producer what to send for the whole stream, and it can cache
+// the answer, because the answer is exactly what the stream's ref names.
 //
 // The item's stored id rides along as the key: identity is the venue's to
 // assign, and a producer's declaration is compared against these units to
 // decide what was renamed.
+//
+// A block whose source somebody changed on the server is listed twice under
+// one key: as the stream stores it, then as its file last pushed it. A file
+// that holds either text is recognised as that block and sends nothing for it.
+// A block kept after its file dropped it is not listed, because no file is
+// expected to hold it.
 func (d *DiffEngine) LoadTree(ctx context.Context, projectID, stream string, scope venue.Scope) (venue.Tree, error) {
 	items, err := d.contentStore.ListItems(ctx, projectID, stream)
 	if err != nil {
@@ -44,16 +45,18 @@ func (d *DiffEngine) LoadTree(ctx context.Context, projectID, stream string, sco
 		if len(scope) > 0 && !scope.Covers(item.Name) {
 			continue
 		}
-		ti := treeItem(item.Name, byItem[item.Name])
 		// An item holding no blocks is not content. Two things mint one: a
 		// decision naming a file the venue holds no content for, and a removal
 		// that leaves the item row standing to anchor the decisions it holds.
 		// Serving either reads to a producer, and to the identity plan, as a
 		// file the declaration dropped, and the plan would remove it and the
-		// decisions with it.
-		if len(ti.Keys) == 0 {
+		// decisions with it. An item whose blocks are all kept after its file
+		// dropped them does hold content, so the plan still removes it with
+		// its file.
+		if len(byItem[item.Name]) == 0 {
 			continue
 		}
+		ti := treeItem(item.Name, byItem[item.Name])
 		ti.ID = item.ID
 		tree[item.Name] = ti
 	}
@@ -76,29 +79,40 @@ func (d *DiffEngine) blockHashesByItem(ctx context.Context, projectID, stream st
 	return byItem, nil
 }
 
-// treeItem reduces one item's hash rows to its tree entry.
+// treeItem reduces one item's hash rows to its tree entry: each block as it is
+// stored and, where that differs, as its file last pushed it (LoadTree).
 func treeItem(itemName string, rows []platstore.BlockHashRow) venue.TreeItem {
 	ti := venue.TreeItem{Path: itemName}
 	for _, r := range rows {
-		// The durable key, matching what a producer computes and what a prune
-		// is expressed in.
-		ti.Keys = append(ti.Keys, r.Key())
-		ti.Content = append(ti.Content, r.ContentHash)
-		ti.Context = append(ti.Context, r.ContextHash)
-		ti.Record = append(ti.Record, model.ComputeRecordHash(r.ContentHash, r.ContextHash, r.SourceRevision, r.Translatable))
+		if r.Gone {
+			continue
+		}
+		versions := []platstore.BlockVersion{r.Stored()}
+		if r.Pushed != nil && r.Pushed.SourceRevision != r.SourceRevision {
+			versions = append(versions, *r.Pushed)
+		}
+		for _, v := range versions {
+			// The durable key, matching what a producer computes and what a
+			// prune is expressed in.
+			ti.Keys = append(ti.Keys, r.Key())
+			ti.Content = append(ti.Content, v.ContentHash)
+			ti.Context = append(ti.Context, v.ContextHash)
+			ti.Record = append(ti.Record, v.RecordHash())
+		}
 	}
 	return ti
 }
 
 // TreeRootHash folds a tree to one value, so a producer holding a warm mirror
-// can ask whether anything moved without reading the whole thing back.
+// can ask whether anything moved without reading the whole thing back. A key
+// listed twice folds both of its records, in the order listed.
 func TreeRootHash(tree venue.Tree) string {
 	itemHashes := make(map[string]string, len(tree))
 	for path, ti := range tree {
 		byKey := make(map[string]string, len(ti.Keys))
 		for i, k := range ti.Keys {
 			if i < len(ti.Record) {
-				byKey[k] = ti.Record[i]
+				byKey[k] += ti.Record[i]
 			}
 		}
 		itemHashes[path] = venue.ComputeItemHash(byKey)

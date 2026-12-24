@@ -36,7 +36,7 @@ func TestPilots_NeedManageTermsOnTheProject(t *testing.T) {
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "admin-pilot",
 		ProjectID: "p-closed", DeniedPerms: platauth.PermManageTerms,
-	}))
+	}, nil))
 
 	cs := &knowledge.ChangeSet{WorkspaceID: "test-ws", Name: "pilot", CreatedBy: "test-user"}
 	require.NoError(t, ks.CreateChangeSet(ctx, cs))
@@ -57,7 +57,7 @@ func TestPilots_NeedManageTermsOnTheProject(t *testing.T) {
 		return out
 	}
 
-	assert.Equal(t, http.StatusForbidden, start(owner, "p-foreign"))
+	assert.Equal(t, http.StatusNotFound, start(owner, "p-foreign"))
 	assert.Equal(t, http.StatusForbidden, start(admin, "p-closed"))
 	assert.Empty(t, pilots())
 
@@ -68,6 +68,6 @@ func TestPilots_NeedManageTermsOnTheProject(t *testing.T) {
 	require.Equal(t, http.StatusCreated, start(admin, "p-mine"))
 	assert.Equal(t, http.StatusNoContent, stop(admin, "p-mine"))
 	assert.Equal(t, http.StatusNoContent, stop(owner, "p-closed"))
-	assert.Equal(t, http.StatusForbidden, stop(owner, "p-foreign"))
+	assert.Equal(t, http.StatusNotFound, stop(owner, "p-foreign"))
 	assert.Empty(t, pilots())
 }

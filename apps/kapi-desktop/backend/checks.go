@@ -40,9 +40,9 @@ type DesktopFinding struct {
 	// Field is which side of the block the offending text lives on:
 	// "source" or "target".
 	Field string `json:"field,omitempty"`
-	// Locale is the language OriginalText is written in — the source locale for
-	// a source-side finding, the target locale for a target-side one — so the
-	// panel can render it with the right direction and lang attribute.
+	// Locale is the language OriginalText is written in, so the panel can
+	// render it with the right direction and lang attribute. It is the source locale
+	// for a source-side finding and the target locale for a target-side one.
 	Locale string `json:"locale,omitempty"`
 	// Replacement is the wording the rule asks for (a term's replacement).
 	// Empty when the rule names none.
@@ -96,7 +96,10 @@ type DesktopFinding struct {
 
 // CheckFileResult groups the findings for a single content file.
 type CheckFileResult struct {
-	Path     string           `json:"path"`
+	Path string `json:"path"`
+	// Doc is the document the file is, project-relative and slash-separated: the
+	// name a passage address gives it.
+	Doc      string           `json:"doc"`
 	Findings []DesktopFinding `json:"findings"`
 }
 
@@ -112,10 +115,14 @@ type CheckRunResult struct {
 	Verdict string `json:"verdict"`
 	// DidNotRun lists why the verdict is did_not_run, and DidNotRunCause names
 	// the kind: "checker_invalid", "nothing_to_check" or "content_not_checked".
-	DidNotRun      []string          `json:"did_not_run,omitempty"`
-	DidNotRunCause string            `json:"did_not_run_cause,omitempty"`
-	Score          int               `json:"score"`
-	Files          []CheckFileResult `json:"files"`
+	DidNotRun      []string `json:"did_not_run,omitempty"`
+	DidNotRunCause string   `json:"did_not_run_cause,omitempty"`
+	// NoContent are the files the run read and found no content in, named
+	// relative to the project: a file with nothing in it, or one whose text
+	// kapi does not read.
+	NoContent []check.NoContentFile `json:"no_content,omitempty"`
+	Score     int                   `json:"score"`
+	Files     []CheckFileResult     `json:"files"`
 	// Warnings name configuration to fix, such as a key a voice profile carries
 	// that the profile model does not define. They are the warnings a
 	// kapi.check/v2 report carries, and never change the verdict or the score.
@@ -135,7 +142,7 @@ func (a *App) RunChecks(tabID string, filter ProjectFilter) (*CheckRunResult, er
 	return a.runChecks(tabID, filter, checkScope{})
 }
 
-// checkScope narrows a checks run to one file, for the Reader, and keeps the
+// checkScope narrows a checks run to one file, for ReaderFile, and keeps the
 // source blocks the run read from it.
 type checkScope struct {
 	// file is the project-relative, slash-separated file the run checks; empty
@@ -233,7 +240,7 @@ func (a *App) runChecks(tabID string, filter ProjectFilter, scope checkScope) (*
 			}
 		}
 		sortDesktopFindings(findings)
-		files = append(files, CheckFileResult{Path: f.Path, Findings: findings})
+		files = append(files, CheckFileResult{Path: f.Path, Doc: doc, Findings: findings})
 	}
 
 	report := run.Report
@@ -242,6 +249,7 @@ func (a *App) runChecks(tabID string, filter ProjectFilter, scope checkScope) (*
 		Verdict:        string(report.Verdict),
 		DidNotRun:      report.DidNotRun,
 		DidNotRunCause: report.DidNotRunCause,
+		NoContent:      report.Target.NoContent,
 		Score:          report.Summary.Score,
 		Files:          files,
 		Warnings:       report.Warnings,
@@ -254,7 +262,7 @@ func (a *App) runChecks(tabID string, filter ProjectFilter, scope checkScope) (*
 	return result, nil
 }
 
-// readerBlocks are the blocks of a checked file the Reader draws: the
+// readerBlocks are the blocks of a checked file a document shows: the
 // reader's own, without the comment layer the check adds when the recipe
 // declares the file's comments.
 func readerBlocks(blocks []*model.Block) []*model.Block {
@@ -268,10 +276,10 @@ func readerBlocks(blocks []*model.Block) []*model.Block {
 }
 
 // desktopFinding flattens one finding of the host's project check for the
-// panel. blocks are the blocks the finding was raised over, which locate its
-// block by key; field is the side of the block the finding is on ("source" or
-// "target") and locale that side's language. doc is the checked file
-// project-relative, which a fix addresses.
+// panel. The finding was raised over blocks, which locate its block by key. It
+// is on the field side of the block ("source" or "target"), whose language is
+// locale. The checked file is doc, relative to the project, which a fix
+// addresses.
 //
 // A finding raised over the whole document (a voice's required pattern) names
 // no block. A finding on a comment carries the comment's lines.
@@ -293,7 +301,7 @@ func desktopFinding(d check.Diagnostic, blocks []*model.Block, field, locale, co
 		Term:         d.Metadata["term"],
 	}
 	// A finding on a block names the rule as every surface that places findings
-	// in blocks names it (screens.FindingRule), so the Reader keys it the same
+	// in blocks names it (screens.FindingRule), so a document keys it the same
 	// way on the desktop and on the platform. A finding on a comment keeps the
 	// rule `kapi check` reports.
 	if d.Location.CommentSHA256 == "" {
@@ -372,8 +380,8 @@ func (a *App) checksCLI() *host.App {
 }
 
 // readBlocksForChecks reads a file's translatable blocks through the shared
-// CLI check pipeline (host.App.ReadBlocksForCheck) — the adapter the review and
-// inspect paths use for one-shot reads outside a checks run. fmtName may be
+// CLI check pipeline (host.App.ReadBlocksForCheck). The review and inspect paths use it for
+// one-shot reads outside a checks run. fmtName may be
 // empty to auto-detect by extension; fmtCfg carries the recipe's reader config
 // for the item, nil for reader defaults.
 func (a *App) readBlocksForChecks(ctx context.Context, path, fmtName string, fmtCfg map[string]any, sourceLang string) ([]*model.Block, error) {
@@ -438,8 +446,8 @@ func (v *pointResolver) key(pt project.GovernancePoint) string {
 	return rc.Ref().String()
 }
 
-// termsAt returns the vocabulary decided for this file's point —
-// what `kapi check` runs its gate against.
+// termsAt returns the vocabulary decided for this file's point, which
+// is what `kapi check` runs its gate against.
 //
 // A surface passing no terminology reports only what a voice profile forbids
 // and stays silent about every term the project itself retired, which is a
@@ -490,7 +498,7 @@ func (v *pointResolver) loadTerms(ctx context.Context, relPath string) terms.Ter
 // is the point a run resolves for that file.
 //
 // Best-effort: nil when nothing is bound or resolution fails, and the voice
-// vocabulary check is then skipped — the CLI's flag-free behaviour.
+// vocabulary check is then skipped, as the CLI does without flags.
 func (v *pointResolver) at(ctx context.Context, collection, relPath string) *coreprofile.VoiceProfile {
 	if v == nil {
 		return nil

@@ -59,7 +59,7 @@ func TestHandleDeliverFiles_Routing(t *testing.T) {
 		c := echo.New().NewContext(r, rec)
 		c.Set("workspace_id", "ws1")
 		c.Set("workspace_role", platauth.RoleOwner)
-		setCallerPermissions(c, platauth.PermManageConnectors)
+		setCallerPermissions(c, platauth.PermViewContent|platauth.PermManageConnectors)
 		c.SetPathValues(echo.PathValues{{Name: "id", Value: id}})
 		require.NoError(t, s.HandleDeliverFiles(c))
 		return rec.Code

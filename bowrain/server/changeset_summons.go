@@ -46,9 +46,8 @@ func changeSetGroupKey(changesetID string) string { return "changeset:" + change
 // resolves them: a per-workspace role override when one is set, and the role
 // default otherwise. So the members summoned are the members the gate admits.
 //
-// A change-set governs the terms of every project in the workspace, so the
-// list is not narrowed by region, unlike the review queue. A change-set with a
-// declared region would be narrowed here.
+// The list is not narrowed by region, unlike the review queue. reviewersInView
+// narrows it to the members who may read the change-set.
 func (s *Server) changeSetReviewers(ctx context.Context, wsID string, authors []string) []string {
 	if s.AuthStore == nil || wsID == "" {
 		return nil
@@ -100,28 +99,35 @@ func (s *Server) workspaceRolePermissions(ctx context.Context, wsID string, role
 // configured must not turn a successful submit into a failed request. Every
 // failure is logged against the change-set so a missing summons is diagnosable.
 func (s *Server) summonChangeSetReviewers(c *echo.Context, cs *knowledge.ChangeSet, opCount int, governed bool) {
-	s.summonChangeSetReviewersIn(context.WithoutCancel(c.Request().Context()), c.Param("ws"), requestBaseURL(c), cs, opCount, governed)
+	s.summonChangeSetReviewersIn(context.WithoutCancel(c.Request().Context()), c.Param("ws"), s.mailOrigin(c), cs, opCount, governed)
 }
 
 // summonChangeSetReviewersIn is summonChangeSetReviewers for a caller outside a
-// request: the workspace slug, and the base URL the review link in the mail is
-// resolved against.
-func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL string, cs *knowledge.ChangeSet, opCount int, governed bool) {
+// request: the workspace slug, and what the review link in the mail starts with.
+func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug string, origin mailOrigin, cs *knowledge.ChangeSet, opCount int, governed bool) {
 	if cs == nil {
 		return
 	}
 	authors := []string{cs.CreatedBy}
-	if ops, err := s.KnowledgeStore.ListOps(ctx, cs.WorkspaceID, cs.ID); err != nil {
-		slog.WarnContext(ctx, "change-set summons: cannot read the operations, so only the person who opened it is left out",
-			"workspace_id", cs.WorkspaceID, "change_set_id", cs.ID, "error", err)
-	} else {
+	// Who may read a change-set whose operations cannot be read is not known.
+	audience := knowledge.Audience{Unknown: true}
+	ops, err := s.KnowledgeStore.ListOps(ctx, cs.WorkspaceID, cs.ID)
+	if err == nil {
 		for _, op := range ops {
 			authors = append(authors, op.CreatedBy)
 		}
+		var known knowledge.Audience
+		if known, err = s.changeSetAudience(ctx, wsSlug, cs, ops); err == nil {
+			audience = known
+		}
 	}
-	reviewers := s.changeSetReviewers(ctx, cs.WorkspaceID, authors)
+	if err != nil {
+		slog.WarnContext(ctx, "change-set summons: cannot read what the change-set names, so only members who may view every project are told",
+			"workspace_id", cs.WorkspaceID, "change_set_id", cs.ID, "error", err)
+	}
+	reviewers := s.reviewersInView(ctx, cs.WorkspaceID, audience, s.changeSetReviewers(ctx, cs.WorkspaceID, authors))
 
-	task := s.openChangeSetReviewTask(ctx, cs, opCount, governed, reviewers)
+	task := s.openChangeSetReviewTask(ctx, cs, audience, opCount, governed, reviewers)
 	link := applink.ChangeSet(wsSlug, cs.ID)
 	title := changeSetReviewTitle(cs, opCount)
 	body := changeSetReviewBody(cs, opCount, governed)
@@ -138,14 +144,16 @@ func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug, baseURL
 			"workspace_id", cs.WorkspaceID, "change_set_id", cs.ID, "author", cs.CreatedBy)
 		return
 	}
-	s.mailChangeSetReviewers(ctx, reviewers, cs, wsSlug, opCount, baseURL+link)
+	s.mailChangeSetReviewers(ctx, reviewers, cs, wsSlug, opCount, origin)
 }
 
 // openChangeSetReviewTask creates the workspace review task for a submitted
 // change-set, assigned to the first eligible reviewer (or left unassigned when
-// there is none, so the work is still visible in the queue). Data carries the
-// change-set id so the decision path can find and close it.
-func (s *Server) openChangeSetReviewTask(ctx context.Context, cs *knowledge.ChangeSet, opCount int, governed bool, reviewers []string) *bstore.Task {
+// there is none, so the work is still visible in the queue). A change-set about
+// one project files it there, and one about several is not named
+// (knowledge.Audience.File). Data carries the change-set id so the decision path
+// can find and close it.
+func (s *Server) openChangeSetReviewTask(ctx context.Context, cs *knowledge.ChangeSet, audience knowledge.Audience, opCount int, governed bool, reviewers []string) *bstore.Task {
 	if s.TaskStore == nil {
 		return nil
 	}
@@ -157,16 +165,19 @@ func (s *Server) openChangeSetReviewTask(ctx context.Context, cs *knowledge.Chan
 	if governed {
 		priority = bstore.TaskPriorityHigh
 	}
+	projectID, named := audience.File("")
+	shown := *cs
+	if !named {
+		shown.Name, shown.Description = "", ""
+	}
 	task := &bstore.Task{
 		WorkspaceID: cs.WorkspaceID,
-		// A change-set is workspace-scoped: it governs the terms every project
-		// resolves against, so it belongs to no single project.
-		ProjectID:   "",
+		ProjectID:   projectID,
 		Type:        bstore.TaskReviewTerms,
 		Status:      bstore.TaskStatusOpen,
 		Priority:    priority,
-		Title:       changeSetReviewTitle(cs, opCount),
-		Description: changeSetReviewBody(cs, opCount, governed),
+		Title:       changeSetReviewTitle(&shown, opCount),
+		Description: changeSetReviewBody(&shown, opCount, governed),
 		AssigneeID:  assignee,
 		CreatedBy:   cs.CreatedBy,
 		Data: map[string]string{
@@ -212,18 +223,22 @@ func (s *Server) notifyChangeSetReviewer(ctx context.Context, userID string, cs 
 // (store.DefaultPreferences), and a reviewer who wants no mail turns it off in
 // notification preferences. Preferences key on the workspace slug, matching what
 // the preferences API writes.
-func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string, cs *knowledge.ChangeSet, wsSlug string, opCount int, reviewURL string) {
+func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string, cs *knowledge.ChangeSet, wsSlug string, opCount int, origin mailOrigin) {
 	if s.Mailer == nil || s.AuthStore == nil {
+		return
+	}
+	reviewURL := origin.linkFor(ctx, "review-request email", applink.ChangeSet(wsSlug, cs.ID), "change_set_id", cs.ID)
+	if reviewURL == "" {
 		return
 	}
 	wsName := wsSlug
 	if ws, err := s.AuthStore.GetWorkspace(ctx, cs.WorkspaceID); err == nil && ws != nil && ws.Name != "" {
 		wsName = ws.Name
 	}
-	authorName := s.displayName(ctx, cs.CreatedBy)
+	authorName := s.personInProse(ctx, cs.CreatedBy)
 
 	for _, userID := range reviewers {
-		if !s.wantsTaskEmail(ctx, userID, wsSlug) {
+		if !s.PreferenceStore.WantsEmail(ctx, userID, wsSlug, bstore.CategoryTask) {
 			continue
 		}
 		u, err := s.AuthStore.GetUser(ctx, userID)
@@ -236,40 +251,13 @@ func (s *Server) mailChangeSetReviewers(ctx context.Context, reviewers []string,
 			AuthorName:    authorName,
 			ChangeCount:   pluralChanges(opCount),
 			ReviewURL:     reviewURL,
+			SettingsURL:   origin.link(applink.EmailSettings(wsSlug)),
 		}
 		if err := s.Mailer.SendReviewRequest(ctx, u.Email, u.Locale, data); err != nil {
 			slog.WarnContext(ctx, "change-set summons: review-request email failed",
 				"change_set_id", cs.ID, "user_id", userID, "error", err)
 		}
 	}
-}
-
-// wantsTaskEmail reports whether a user still has email on for task
-// notifications in this workspace. With no preference store wired, the default
-// (on) applies.
-func (s *Server) wantsTaskEmail(ctx context.Context, userID, wsSlug string) bool {
-	if s.PreferenceStore == nil {
-		return true
-	}
-	pref, err := s.PreferenceStore.Get(ctx, userID, wsSlug, bstore.CategoryTask)
-	if err != nil || pref == nil {
-		return true
-	}
-	return pref.Email
-}
-
-// displayName resolves a user's display name for prose, falling back to the id
-// so an unresolvable actor still reads as somebody rather than as nothing.
-func (s *Server) displayName(ctx context.Context, userID string) string {
-	if userID == "" {
-		return "someone"
-	}
-	if s.AuthStore != nil {
-		if u, err := s.AuthStore.GetUser(ctx, userID); err == nil && u != nil && u.Name != "" {
-			return u.Name
-		}
-	}
-	return userID
 }
 
 // closeChangeSetReviewTasks completes the open review task(s) for a change-set
@@ -342,11 +330,11 @@ func pluralChanges(n int) string {
 	return fmt.Sprintf("%d changes", n)
 }
 
-// quoteName wraps a change-set name in quotes, or names it generically when the
-// change-set has no name to quote.
+// quoteName wraps a change-set name in quotes, or says what it is when there is
+// no name to quote.
 func quoteName(name string) string {
 	if name == "" {
-		return "an unnamed change-set"
+		return "a change-set"
 	}
 	return "“" + name + "”"
 }

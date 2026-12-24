@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures/test";
 import type { BowrainAPI, EditorBlock } from "../helpers/api-client";
 
@@ -26,6 +27,14 @@ async function projectWithStrings(
   const blocks = await api.getBlocks(wsSlug, project.id, ITEM);
   expect(blocks.length).toBeGreaterThan(0);
   return { projectId: project.id, blocks };
+}
+
+/** The editor of the project's document, from the preview in the list's menu. */
+async function openEditor(page: Page) {
+  const row = page.locator(`[data-document="${ITEM}"]`);
+  await row.locator('[data-slot="document-actions"]').click();
+  await page.getByRole("menuitem", { name: "Preview" }).click();
+  await page.getByTestId("file-preview-translate").click();
 }
 
 const setFrench = (blockId: string, ifMatch: string, text: string) => ({
@@ -235,8 +244,7 @@ test.describe("Content changes", () => {
 
     // In the editor the person sees the findings and saves anyway.
     await page.goto(`/${wsSlug}/content?project=${projectId}`);
-    await page.getByTestId(`open-file-${ITEM}`).click();
-    await page.getByTestId("file-preview-translate").click();
+    await openEditor(page);
     await expect(page.getByTestId("visual-editor-card")).toBeVisible({ timeout: 30_000 });
 
     await page.getByTestId("edit-btn").click();
@@ -273,8 +281,7 @@ test.describe("Content changes", () => {
     const block = blocks[0];
 
     await page.goto(`/${wsSlug}/content?project=${projectId}`);
-    await page.getByTestId(`open-file-${ITEM}`).click();
-    await page.getByTestId("file-preview-translate").click();
+    await openEditor(page);
     await expect(page.getByTestId("visual-editor-card")).toBeVisible({ timeout: 30_000 });
 
     await page.getByTestId("edit-btn").click();

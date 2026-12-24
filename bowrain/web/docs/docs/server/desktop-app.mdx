@@ -10,7 +10,7 @@ keywords: [desktop, native app, sign-in, server, bowrain]
 Bowrain Desktop opens your workspace in a window of its own. Inside the window
 is the same application you open in the browser, connected to the same server.
 Every page works the same way in both, and every change goes to the server
-through the same API. Uploads and exports behave as they do in the browser.
+through the same API. Uploads behave as they do in the browser.
 
 The pages on workspaces, the hub, review, the editor, memory, terms and
 connectors apply to both. This page covers what the window around the app
@@ -23,8 +23,8 @@ adds: installation, sign-in, the connection to the server, and updates.
   operating system's keychain.
 - A choice of server: Bowrain Cloud, or a server your organisation runs. The
   app signs in to the server you last chose.
-- `bowrain:` links, such as the **Open in Bowrain Desktop** banner on a project
-  in the web app, open the project in the desktop app.
+- `bowrain:` links, which open the same page in the desktop app. The **Open in
+  Bowrain Desktop** banner on a project or a document in the web app is one.
 - Updates that install from inside the app.
 
 The desktop app needs a connection to the server. It keeps no copy of your
@@ -50,7 +50,9 @@ one, open **Server** under **Sign in** and pick **Use Bowrain Cloud** or
 **Specify a different server**, then enter its address, for example
 `https://bowrain.example.com`. The choice applies to the next sign-in and the
 app remembers it. A session you are signed in to stays on its own server until
-you sign out. Opening a Bowrain link from a server selects that server.
+you sign out. Opening a Bowrain link on the sign-in screen selects the link's
+server, and its page opens once you are signed in. While you are signed in, a
+link to another server asks whether to open it in your browser.
 
 ### Preset the server for your organisation {#preset-the-server-for-your-organisation}
 
@@ -104,8 +106,8 @@ saved, it asks whether to close anyway.
 ## Live updates and presence {#live-updates-and-presence}
 
 The desktop app shows the same presence and live updates as the browser. A
-reviewer in the browser and a contributor in the desktop app see each other on
-the project, and a change one of them saves appears in the other's view without
+reviewer in the browser and a contributor in the desktop app see each other in a
+document, and a change one of them saves appears in the other's view without
 a refresh. See [Real-time collaboration](/server/collaboration).
 
 ## Updates {#updates}

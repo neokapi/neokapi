@@ -18,12 +18,13 @@ import (
 	"github.com/neokapi/neokapi/core/contextnav"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // redraftRequest names the block to draft again and the language: a decision
-// (`document|unit|variant`, which names all three), or a block by its content
-// key with the language, and the file when the content key alone is
-// ambiguous.
+// (`document|unit|variant`, which names all three), or a block by its id in the
+// project or its content key with the language, and the file when the content
+// key alone is ambiguous.
 type redraftRequest struct {
 	Decision string `json:"decision,omitempty"`
 	Block    string `json:"block,omitempty"`
@@ -45,8 +46,10 @@ type RedraftResponse struct {
 // any translation job (jobs.TranslationJob.RedraftBlock): the draft is made
 // with the block's prior version and the governance in force now, and lands
 // in review like any draft. It needs the permission a translation run needs,
-// for that language, and the review permission besides when the translation
-// is approved. The request is audited.
+// for that language, the review permission besides when the translation is
+// approved, and what the block's access state asks of an edit (accessPermits).
+// The job records the state it was judged at, and the worker writes nothing
+// to a block that has another one by then. The request is audited.
 func (s *Server) HandleRedraft(c *echo.Context) error {
 	var req redraftRequest
 	if err := c.Bind(&req); err != nil {
@@ -84,15 +87,31 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "job system not configured"})
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	if !slices.Contains(proj.TargetLanguages, model.LocaleID(locale)) {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: locale + " is not one of the project's target languages"})
 	}
 	stream := streamParamWithProject(c, proj)
+	// The worker makes no draft on a stream whose drafting is off.
+	if off, err := jobs.DraftsNothing(ctx, s.ContentStore, proj.ID, stream); err != nil {
+		return serverErr(c, err)
+	} else if off {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: "drafting is off for stream " + stream})
+	}
 
+	var stored []*venue.StoredBlock
+	if unit == "" {
+		stored, err = s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: proj.ID, Stream: stream, IDs: []string{req.Block}})
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if len(stored) == 1 {
+			document, unit = stored[0].ItemName, stored[0].SourceID
+		}
+	}
 	if unit == "" {
 		key := req.Block
 		if ref, perr := contextnav.ParseRef(key); perr == nil && ref.Kind == contextnav.KindBlock {
@@ -120,21 +139,37 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 	}
 
 	// The block's platform id, read from its file: one item's rows.
-	stored, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: proj.ID, Stream: stream, ItemName: document})
-	if err != nil {
-		return serverErr(c, err)
+	if len(stored) == 0 {
+		stored, err = s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: proj.ID, Stream: stream, ItemName: document})
+		if err != nil {
+			return serverErr(c, err)
+		}
 	}
-	var block *model.Block
+	var row *venue.StoredBlock
 	for _, sb := range stored {
 		if sb != nil && sb.Block != nil && sb.SourceID == unit {
-			block = sb.Block
+			row = sb
 			break
 		}
 	}
-	if block == nil {
+	if row == nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "no block " + unit + " in " + document})
 	}
+	if jobs.SourceHeld(proj, row) {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: "the original is not ready to be translated"})
+	}
+	block := row.Block
 	blockID := block.ID
+	permitted, access, err := s.blockEditAllowed(c, proj.ID, stream, blockID, locale)
+	if err != nil {
+		return permissionsUnavailable(c, err)
+	}
+	if !permitted {
+		if access == bstore.BlockAccessPublished {
+			return deny(c, "drafting a published text again takes the manage project permission")
+		}
+		return deny(c, "drafting a restricted text again takes the review permission for "+locale)
+	}
 	// A re-draft's draft replaces the translation, so re-drafting an
 	// approved one withdraws the approval: that takes the review permission
 	// for the language, as a push withdrawing one does. The job records
@@ -166,6 +201,7 @@ func (s *Server) HandleRedraft(c *echo.Context) error {
 		RedraftBlock:     blockID,
 		RedraftEdition:   string(editionText),
 		RedraftCleared:   cleared,
+		RedraftAccess:    access,
 	}
 	if err := s.JobStore.CreateJob(ctx, job); err != nil {
 		return serverErr(c, err)

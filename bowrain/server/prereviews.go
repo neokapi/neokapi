@@ -56,7 +56,8 @@ func (d *streamDecisions) recordAdvice(ctx context.Context, actor change.Actor, 
 		At:       time.Now().UTC(),
 	}
 	if err := d.s.ContentStore.RecordPreReview(ctx, d.proj.ID, d.stream, r); err != nil {
-		return "", &change.Error{Code: change.CodeUnreachable, Message: "the pre-review could not be recorded: " + err.Error()}
+		return "", unreachable(ctx, err, "the pre-review could not be recorded; try again",
+			"project", d.proj.ID, "stream", d.stream, "block", row.Block.ID)
 	}
 	return change.OpApplied, nil
 }

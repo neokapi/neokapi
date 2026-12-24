@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
@@ -56,7 +55,7 @@ func (s *Server) proposeGovernedChange(ctx context.Context, wsSlug, wsID, actor,
 		changesetEvent(knowledge.EventChangeSetCreated, wsID, cs.ID, actor),
 		changesetEvent(knowledge.EventChangeSetSubmitted, wsID, cs.ID, actor),
 	})
-	s.summonChangeSetReviewersIn(context.WithoutCancel(ctx), wsSlug, strings.TrimSuffix(s.Config.AppPublicURL, "/"), cs, len(ops), governed)
+	s.summonChangeSetReviewersIn(context.WithoutCancel(ctx), wsSlug, s.ownOrigin(), cs, len(ops), governed)
 	return cs, nil
 }
 

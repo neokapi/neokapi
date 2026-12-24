@@ -38,6 +38,34 @@ describe("the Reader", () => {
     expect(document.querySelectorAll('[data-slot="reader-rule"]')).toHaveLength(6);
   });
 
+  it("lists the voice as its name and one line, and opens the rest of it", async () => {
+    renderView(READER_WITH_FIXES);
+    const [row] = document.querySelectorAll<HTMLElement>('[data-slot="reader-rule"]');
+    const head = within(row).getByRole("button", { name: /^Fernwell/ });
+    expect(head).toHaveAttribute("aria-expanded", "false");
+    expect(row).toHaveTextContent("FernwellPlain and direct, for people who run a studio.");
+    expect(row).not.toHaveTextContent("accountants");
+    expect(within(row).queryByRole("list")).toBeNull();
+    await userEvent.click(head);
+    expect(head).toHaveAttribute("aria-expanded", "true");
+    expect(within(row).getByText(/They are not accountants/)).toBeInTheDocument();
+    expect(within(row).getByText("Never write")).toBeInTheDocument();
+    expect(within(row).getByText("Implementation vocabulary").tagName).toBe("LI");
+    expect(within(row).getByText("Utilize the export")).toBeInTheDocument();
+    expect(within(row).queryByText("Always write")).toBeNull();
+  });
+
+  it("offers nothing to open for a voice that says one line", () => {
+    const line = "Plain and direct.";
+    const rules = [
+      { kind: "tone", rule: line, status: "established", voice: { name: "House", about: line } },
+    ];
+    renderView({ ...READER_CLEAN, rules, rules_total: 1 });
+    const [row] = document.querySelectorAll<HTMLElement>('[data-slot="reader-rule"]');
+    expect(row).toHaveTextContent("HousePlain and direct.");
+    expect(within(row).queryByRole("button")).toBeNull();
+  });
+
   it("applies one fix and every fix through the host", async () => {
     const { onFix, onFixAll } = renderView(READER_WITH_FIXES);
     await userEvent.click(within(block("p2")).getAllByRole("button", { name: "Fix" })[0]);
@@ -59,6 +87,26 @@ describe("the Reader", () => {
       '[data-slot="reader-finding"][data-id="b2c3-1"]',
     )!;
     expect(within(row).getByRole("alert").textContent).toMatch(/^Not fixed: the edit introduces/);
+  });
+
+  it("opens at the block an address names, by its id or by the key a checkout knows it by", () => {
+    const [first, second, ...rest] = READER_WITH_FIXES.blocks;
+    const reader = {
+      ...READER_WITH_FIXES,
+      blocks: [first, { ...second, key: "billing/p#2" }, ...rest],
+    };
+    const focused = () =>
+      [...document.querySelectorAll("[data-focused]")].map((el) =>
+        el.getAttribute("data-block-id"),
+      );
+    const { rerender } = render(
+      <ReaderView reader={reader} navigate={vi.fn()} focusBlockID="billing/p#2" />,
+    );
+    expect(focused()).toEqual([second.id]);
+    rerender(<ReaderView reader={reader} navigate={vi.fn()} focusBlockID={first.id} />);
+    expect(focused()).toEqual([first.id]);
+    rerender(<ReaderView reader={reader} navigate={vi.fn()} focusBlockID="billing/p#9" />);
+    expect(focused()).toEqual([]);
   });
 
   it("leads a file with no rules to the rules, when the host opens them", async () => {

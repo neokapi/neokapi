@@ -13,9 +13,10 @@ import { SwimlaneDiagram } from "@neokapi/docs-shared";
 ## Summary {#summary}
 
 A reviewer opens a file and sees a finding about a product name. On a
-checkout the reviewer can apply a fix. On a server the same action can
-submit a proposal. In a read-only preview the reviewer can inspect the
-finding. All three use the same Reader.
+checkout the reviewer can apply a fix. On a server the same fix is written, or
+proposed to somebody who may write it. In a read-only preview the reviewer can
+inspect the finding. The finding and the rules behind it are the same in all
+three.
 
 The shared screens define what people see and which actions they can
 request. The application that embeds a screen supplies the data, connects
@@ -36,9 +37,10 @@ a file itself.
 | Screen | Question | What a client receives |
 | --- | --- | --- |
 | Overview | What needs attention in this project? | Counts, files, suggestions and next steps |
-| Reader | Why did this file get this verdict? | Ordered blocks, findings, applicable rules and refused fixes |
-| Decide | What should become a rule? | Questions, evidence and the available answers |
+| Reader | Why did this file get this verdict? | Ordered blocks, findings with their fixes, applicable rules and refused fixes |
+| Decide | What should become a rule, and which change to a voice should take effect? | Questions, the places each answer would affect, evidence and the available answers |
 | Kept rules | Which decisions are in force? | Rules and the actors who kept them |
+| Review | What waits for my decision? | One list of entries of every kind, each an address and one line, with the count per kind and language |
 
 The Go types in `host/screens/screentypes` describe the answers. The
 views in `@neokapi/project-screens` consume corresponding TypeScript
@@ -46,20 +48,61 @@ types. These are read models for particular tasks. A client that wants
 to reconstruct a document still needs its [content model](../foundations/content-model.md)
 and format writer.
 
+Review shows one list for every kind of decision, and beside it the entry that
+is open. An entry names its item and holds no copy of it, so the host reads
+the item when it opens and draws the pane that decides it. The question of
+Decide is one of those panes. The screen shares the filters, the order of the
+buttons and the keys, so each kind is decided in the same place.
+
+The result of an answer on Decide counts what it recorded. On a host that
+holds changes for review, it also names the members whose change to the
+rule still waits. The answer is then a suggestion, and the screen keeps the
+question open and says so.
+
 ### Separate rendering from access {#access}
 
 A host that loads its own data passes it to a view together with the
-actions it can carry out. For example, the desktop's local Reader passes
-the current file and a callback for a fix.
+actions it can carry out. For example, the desktop's own Overview passes
+its summary and a callback that runs the checks.
 
 A host can also implement `ProjectScreensPort`. The screen then reads the
 data and passes it to the view. A port supplies the Overview, Reader
-and Decide reads. The kept rules read and the actions are optional.
-A host can offer a read-only preview by supplying only reads.
+and Decide reads. It also reads a [passage](passages.md), so that a screen
+can show an item in its document. The kept rules read and the actions are
+optional. A host can offer a read-only preview by supplying only reads.
+
+A host that has a page for a whole document leads there instead of to the
+Reader. The web application and the desktop do. They draw the document as a
+passage, with each fix at the text it changes, and put what the Reader's read
+answers beside it:
+the findings of the whole document, and the rules at its place for text in the
+language on the page.
+
+A Decide answer carries addresses and no text around them: the first blocks
+a check would report for each option, beside the number of all of them, and
+the place the suggestion was seen in. The screen reads the passage of one
+address at a time. A place that cannot be given has a reason instead: the
+project has no such file, the file no longer says it, or the file says it
+more than once.
+
+Counting those blocks reads every text of the project. A host for which that
+takes a while answers the questions first, marked as uncounted, and the counts
+apart. The screen shows such a question at once, at the place the suggestion was
+seen in, and says that it is counting, or that the number is unknown when the
+count failed. That place comes first among the blocks counted, so the text a
+person is reading stays where it is. A question can be answered without its
+count, with one exception: the count is what picks a side of a disagreement, so
+until it is there the person picks one.
+
+A question stands for every time its author suggested the same thing, and says
+how often and when last. A question about a voice carries every field the change
+would alter, before and after, the `revision` an answer that accepts it states,
+and why the change cannot be accepted when that is so. [What a person is asked](../context/context-operations.md#what-a-person-is-asked)
+says which suggestions become questions.
 
 <SwimlaneDiagram
   actors={[
-    { label: "Reader", sub: "shared screen", role: "io" },
+    { label: "Document", sub: "shared view", role: "io" },
     { label: "Host", sub: "project port", role: "tool" },
     { label: "Server", sub: "project stream", role: "translate" },
   ]}
@@ -69,11 +112,11 @@ A host can offer a read-only preview by supplying only reads.
     { from: 2, to: 1, label: "File and findings" },
     { from: 1, to: 0, label: "Show the file" },
     { from: 0, to: 1, label: "Request a fix", detail: "Only when offered" },
-    { from: 1, to: 2, label: "File a proposal" },
-    { from: 2, to: 1, label: "Proposal or refusal" },
-    { from: 1, to: 0, label: "Show the outcome" },
+    { from: 1, to: 2, label: "Write it, or propose it" },
+    { from: 2, to: 1, label: "Written, proposed or refused" },
+    { from: 1, to: 0, label: "Show the outcome at the text" },
   ]}
-  caption="A web host can offer a fix as a proposal. The Reader keeps showing the file that was read until the change takes effect."
+  caption="A web host writes a fix for a member who may edit the text, and proposes it for one who may review. A proposed fix leaves the text as it is until somebody approves it. On the desktop the person at the keyboard writes it."
 />
 
 ### Keep the host responsible for actions {#actions}
@@ -81,11 +124,12 @@ A host can offer a read-only preview by supplying only reads.
 - The host chooses the project, stream and credentials. It must check
   permissions at the point where it performs an operation. Hiding a
   control only describes what the client offers.
-- A fix returns the file after an edit or a record of proposals filed.
-  Both can include refused fixes. A failed request is an error. The view
-  must not report a successful edit in any of these other cases.
+- A fix has one of three outcomes: it is written, it is proposed, or it is
+  refused with a reason. Several fixes sent together can be written or
+  proposed in part. A failed request is a refusal. The view must not report a
+  written fix in any of the other cases.
 - `ScreenTarget` names a destination such as the Reader at a particular
-  block. `ScreenNavigation` maps that destination to a route or tab.
+  block. A block is named by its id or by the key an address gives it. `ScreenNavigation` maps that destination to a route or tab.
   A host with limited navigation declares which targets it can open.
 - When the host changes the project behind a screen, a late answer for
   the previous project must not replace the new project's data.

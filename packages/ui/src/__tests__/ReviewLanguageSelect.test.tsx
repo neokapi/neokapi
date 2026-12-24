@@ -48,9 +48,9 @@ describe("ReviewLanguageSelect", () => {
       "fr-FR",
       "de-DE",
     ]);
-    // The source lane is marked as the source rather than named a lane of its own.
+    // The source lane is marked as the original rather than named a lane of its own.
     expect(listed[0].textContent).toContain("English");
-    expect(listed[0].textContent?.toLowerCase()).toContain("source");
+    expect(listed[0].textContent?.toLowerCase()).toContain("original");
     expect(listed.map((el) => el.textContent)).toEqual([
       expect.stringContaining("3"),
       expect.stringContaining("24"),

@@ -24,8 +24,8 @@ func GRPCTracingUnaryInterceptor() grpc.UnaryServerInterceptor {
 		if !sentryEnabled || isHealthProbe(info.FullMethod) {
 			return handler(ctx, req)
 		}
-		// info.FullMethod is already the shape — /neokapi.v1.NeokapiService/PushContent
-		// — with no ids in it, so it aggregates as it stands.
+		// info.FullMethod (/neokapi.v1.NeokapiService/PullContent) holds no
+		// ids, so it aggregates as it stands.
 		ctx, end := grpcTransaction(ctx, info.FullMethod)
 		resp, err := handler(ctx, req)
 		end(err)

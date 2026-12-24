@@ -12,6 +12,8 @@ export interface UnsavedTab {
 export interface CloseRow extends UnsavedTab {
   unsaved: boolean;
   running: boolean;
+  /** Its page holds words of a text that are not saved, which only that page can save. */
+  typed: boolean;
 }
 
 /** The event the backend emits when it holds a window close or a quit. */
@@ -48,19 +50,25 @@ export async function saveTabs(
 }
 
 /**
- * closeRows merges the unsaved tabs and the tabs running a flow into one row
- * per tab, in tab order.
+ * closeRows merges the unsaved tabs, the tabs running a flow and the tab whose
+ * page holds typed words into one row per tab, in tab order.
  */
 export function closeRows(
   tabs: UnsavedTab[],
   unsaved: UnsavedTab[],
   runningIDs: string[],
+  typedID?: string | null,
 ): CloseRow[] {
   const unsavedIDs = new Set(unsaved.map((tab) => tab.id));
   const running = new Set(runningIDs);
   return tabs
-    .filter((tab) => unsavedIDs.has(tab.id) || running.has(tab.id))
-    .map((tab) => ({ ...tab, unsaved: unsavedIDs.has(tab.id), running: running.has(tab.id) }));
+    .map((tab) => ({
+      ...tab,
+      unsaved: unsavedIDs.has(tab.id),
+      running: running.has(tab.id),
+      typed: tab.id === typedID,
+    }))
+    .filter((row) => row.unsaved || row.running || row.typed);
 }
 
 /** mergeTabs is first followed by the tabs of second it does not list. */
@@ -74,6 +82,8 @@ interface WindowCloseGuardOptions {
   tabs: UnsavedTab[];
   /** Whether a tab has unsaved changes; the same test tab close uses. */
   hasChanges: (tabID: string) => boolean;
+  /** The tab whose page holds words of a text that are not saved. */
+  typedID?: string | null;
   /** Saves one tab; resolves false when the save failed or was refused. */
   saveTab: (tabID: string) => Promise<boolean>;
   /**
@@ -93,8 +103,8 @@ interface OpenRequest {
 }
 
 /**
- * useWindowCloseGuard holds the window open while a tab has unsaved changes
- * or a running flow.
+ * useWindowCloseGuard holds the window open while a tab has unsaved changes, a
+ * running flow, or a page with typed words that are not saved.
  *
  * It reports the tabs with changes to the backend. The backend holds a window
  * close or a quit while that list is not empty or a flow runs, and emits
@@ -106,27 +116,34 @@ interface OpenRequest {
  * page that is gone never holds the window.
  *
  * Save all saves the unsaved tabs and lets the close finish only when each
- * save succeeded. Discard all lets it finish without saving. Both cancel the
- * running flows first, as tab close's Cancel Flow & Close does. Cancel keeps
- * everything, as Keep running does. A flow that finishes while the dialog is
- * open drops its row; when no row is left, the close goes ahead.
+ * save succeeded and no page holds typed words, which it cannot save. Discard
+ * all lets it finish without saving. Both cancel the running flows first, as
+ * tab close's Cancel Flow & Close does. Cancel keeps everything, as Keep
+ * running does. A flow that finishes while the dialog is open drops its row;
+ * when no row is left, the close goes ahead.
  */
 export function useWindowCloseGuard({
   tabs,
   hasChanges,
+  typedID,
   saveTab,
   finishedTabIDs,
   cancelRun,
 }: WindowCloseGuardOptions) {
   const unsaved = tabs.filter((tab) => hasChanges(tab.id));
-  const unsavedKey = unsaved.map((tab) => tab.id).join("\n");
-  const unsavedRef = useRef(unsaved);
-  unsavedRef.current = unsaved;
+  const holding = tabs.filter((tab) => hasChanges(tab.id) || tab.id === typedID);
+  const holdingKey = holding.map((tab) => tab.id).join("\n");
+  const holdingRef = useRef(holding);
+  holdingRef.current = holding;
+  // The words of a text are not the tab's to save.
+  const typedOnly = typedID && !hasChanges(typedID) ? typedID : undefined;
+  const typedRef = useRef({ typedID, typedOnly });
+  typedRef.current = { typedID, typedOnly };
 
   useEffect(() => {
-    const ids = unsavedKey ? unsavedKey.split("\n") : [];
+    const ids = holdingKey ? holdingKey.split("\n") : [];
     void api.setUnsavedTabs(ids).catch(() => undefined);
-  }, [unsavedKey]);
+  }, [holdingKey]);
 
   // A page that unmounts or unloads (a reload, a crash recovery) can no
   // longer answer for its tabs, so it stops holding the window.
@@ -163,14 +180,14 @@ export function useWindowCloseGuard({
   const toSave = request ? mergeTabs(request.unsaved, unsaved) : [];
   const toSaveRef = useRef(toSave);
   toSaveRef.current = toSave;
-  const rows = request ? closeRows(rowTabs, toSave, stillRunning) : [];
+  const rows = request ? closeRows(rowTabs, toSave, stillRunning, typedID) : [];
 
   const onCloseRequested = useCallback(async (data: unknown) => {
     const show = await api.acknowledgeClose().catch(() => true);
     // The backend's native dialog already asks; one question on screen.
     if (show === false) return;
     const blockers = (data as CloseRequest | undefined)?.blockers ?? [];
-    if (blockers.length === 0 && unsavedRef.current.length === 0) {
+    if (blockers.length === 0 && holdingRef.current.length === 0) {
       void api.confirmClose();
       return;
     }
@@ -178,7 +195,7 @@ export function useWindowCloseGuard({
     setFailed([]);
     setRequest({
       unsaved: blockers
-        .filter((b) => b.reasons.includes("unsaved"))
+        .filter((b) => b.reasons.includes("unsaved") && b.id !== typedRef.current.typedOnly)
         .map((b) => ({ id: b.id, name: b.name })),
       running: blockers.filter((b) => b.reasons.includes("running")).map((b) => b.id),
       names,
@@ -208,6 +225,11 @@ export function useWindowCloseGuard({
       if (notSaved.length > 0) {
         setFailed(notSaved);
         setRequest({ ...request, unsaved: notSaved });
+        return;
+      }
+      if (typedRef.current.typedID) {
+        setFailed([]);
+        setRequest({ ...request, unsaved: [] });
         return;
       }
       await finish();

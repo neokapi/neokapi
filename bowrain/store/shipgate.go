@@ -6,16 +6,14 @@ import (
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
-	"github.com/neokapi/neokapi/core/panics"
-	"golang.org/x/sync/errgroup"
 )
 
 // The ship gate's verdicts, counted in SQL.
 //
 // See core/store/shipgate.go for why they are stored at all. What lives here is
-// the half that keeps a dashboard load's cost proportional to what changed: two
-// grouped queries that never leave the database, and an upsert that records the
-// pairs the caller had to compute.
+// the half that keeps a dashboard load's cost proportional to what changed: one
+// grouped query that never leaves the database, a listing of the pairs left to
+// judge that is read a page at a time, and an upsert that records them.
 //
 // pgShipBasis is the token that decides whether a stored verdict still holds.
 // It names the two things a verdict was computed from and neither the caller
@@ -28,171 +26,205 @@ import (
 // another would silently recompute the whole corpus on every load.
 const pgShipBasis = `(b.source_revision || '|' || ((extract(epoch from t.updated_at) * 1000000)::bigint)::text)`
 
-// ShipGateRollup implements platstore.ShipVerdictStore. It answers two
-// questions in two queries: what do the verdicts that still hold add up to, and
-// which pairs no longer have one.
-//
-// Both are scoped to translatable blocks whose target is a locale the pass
-// rates, which is exactly the set the in-process derivation visits — a variant
-// carrying a tone or channel is neither counted nor reported, matching the
-// dashboard, whose locale scopes are locale-only.
+// pgShipVoiceHeld decides whether a verdict's voice standing was judged with
+// the rest of the verdict, by the present scoring. A server of the release
+// before the standing existed renews updated_at alone, so a verdict it writes
+// over a newer one drops the standing with it.
+const pgShipVoiceHeld = `COALESCE(v.voice_scoring = $5 AND v.voice_at = v.updated_at, false)`
+
+// shipGatePairs are the pairs the ship gate judges, each with its verdict where
+// it holds one under the gate of the block's collection ($6 and $7 pair the
+// collections that have one of their own) or $4: the translatable blocks whose
+// target is a locale the pass rates, which is exactly the set the in-process
+// derivation visits. A variant carrying a tone or channel is neither counted nor
+// reported, matching the dashboard, whose locale scopes are locale-only.
+const shipGatePairs = `
+	FROM translations t
+	JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
+	LEFT JOIN items i ON i.project_id = b.project_id AND i.stream = t.stream AND i.name = b.item_name
+	LEFT JOIN unnest($6::text[], $7::text[]) AS g(collection_id, gate) ON g.collection_id = i.collection_id
+	LEFT JOIN ship_verdicts v ON v.project_id = t.project_id AND v.stream = t.stream
+		AND v.block_id = t.block_id AND v.locale = t.locale
+		AND v.gate = COALESCE(g.gate, $4) AND v.basis = ` + pgShipBasis
+
+const shipGateScope = `
+	WHERE t.project_id = $1 AND t.stream = $2 AND b.translatable AND t.locale = ANY($3)`
+
+// shipGateArgs are the arguments shipGatePairs and shipGateScope read, $1 to $7.
+func shipGateArgs(q platstore.ShipGateQuery) []any {
+	collections := make([]string, 0, len(q.CollectionGates))
+	gates := make([]string, 0, len(q.CollectionGates))
+	for id, gate := range q.CollectionGates {
+		collections, gates = append(collections, id), append(gates, gate)
+	}
+	return []any{q.ProjectID, storeutil.DefaultStream(q.Stream), q.Locales, q.Gate, platstore.ShipVoiceScoring, collections, gates}
+}
+
+// ShipGateRollup implements platstore.ShipVerdictStore: what the verdicts that
+// hold add up to in each collection and locale, and how many pairs have none.
+// Everything it touches is a flag or an id: no source runs, no target payloads,
+// nothing that grows with how much a block says.
 func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGateQuery) (platstore.ShipGateRollup, error) {
 	out := platstore.ShipGateRollup{Scopes: map[string]map[string]platstore.ShipGateCounts{}}
-	stream := storeutil.DefaultStream(q.Stream)
 	if len(q.Locales) == 0 {
 		return out, nil
 	}
-
-	scoredBlocks := make([]string, 0, len(q.Scores))
-	scoredLocales := make([]string, 0, len(q.Scores))
-	scoredBelow := make([]bool, 0, len(q.Scores))
-	for _, sc := range q.Scores {
-		scoredBlocks = append(scoredBlocks, sc.BlockID)
-		scoredLocales = append(scoredLocales, sc.Locale)
-		scoredBelow = append(scoredBelow, sc.BelowBar)
-	}
-	// An empty list rather than NULL, so ANY($8) reads as no locale.
-	voiceGoverned := append([]string{}, q.VoiceGoverned...)
-
-	// The counting query. Everything it touches is a boolean or an id: no
-	// source runs, no target payloads, nothing that grows with how much a block
-	// says. The scored pairs arrive as three parallel arrays and are unnested
-	// into a joinable relation, so the voice adjustment is grouped by the
-	// database alongside the rest rather than folded in afterwards.
 	const rollupSQL = `
-		WITH scored AS (
-			SELECT * FROM unnest($4::text[], $5::text[], $6::bool[]) AS s(block_id, locale, below_bar)
-		), held AS (
-			SELECT t.block_id, t.locale, v.fails, v.terms, COALESCE(i.collection_id, '') AS collection_id
-			FROM translations t
-			JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
-			JOIN ship_verdicts v ON v.project_id = t.project_id AND v.stream = t.stream
-				AND v.block_id = t.block_id AND v.locale = t.locale
-			LEFT JOIN items i ON i.project_id = b.project_id AND i.stream = t.stream AND i.name = b.item_name
-			WHERE t.project_id = $1 AND t.stream = $2 AND b.translatable
-				AND t.locale = ANY($3) AND v.gate = $7 AND v.basis = ` + pgShipBasis + `
+		WITH held AS (
+			SELECT t.locale, COALESCE(i.collection_id, '') AS collection_id,
+				v.block_id IS NOT NULL AS judged,
+				NOT v.fails AS clean,
+				v.terms = $8 AS terms_unchecked,
+				` + pgShipVoiceHeld + ` AS voice_held,
+				v.voice` + shipGatePairs + shipGateScope + `
 		)
-		SELECT h.collection_id, h.locale,
-			count(*) FILTER (WHERE h.fails),
-			count(*) FILTER (WHERE NOT h.fails),
-			count(*) FILTER (WHERE s.block_id IS NOT NULL),
-			count(*) FILTER (WHERE NOT h.fails AND s.below_bar),
-			count(*) FILTER (WHERE NOT h.fails AND h.terms = $9),
-			count(*) FILTER (WHERE NOT h.fails AND NOT COALESCE(s.below_bar, false)
-				AND (h.terms = $9 OR (h.locale = ANY($8) AND s.block_id IS NULL)))
-		FROM held h
-		LEFT JOIN scored s ON s.block_id = h.block_id AND s.locale = h.locale
-		GROUP BY h.collection_id, h.locale`
-
-	// The pairs with no verdict that still holds. Ordered by block so the
-	// caller's read of them groups a block's locales into one hydration.
-	const staleSQL = `
-		SELECT t.block_id, t.locale, ` + pgShipBasis + `
-		FROM translations t
-		JOIN blocks b ON b.project_id = t.project_id AND b.stream = t.stream AND b.id = t.block_id
-		LEFT JOIN ship_verdicts v ON v.project_id = t.project_id AND v.stream = t.stream
-			AND v.block_id = t.block_id AND v.locale = t.locale AND v.gate = $4
-		WHERE t.project_id = $1 AND t.stream = $2 AND b.translatable AND t.locale = ANY($3)
-			AND (v.block_id IS NULL OR v.basis <> ` + pgShipBasis + `)
-		ORDER BY t.block_id, t.locale`
-
-	// The two queries read the same rows for different answers and neither
-	// depends on the other, so they run side by side on two connections.
-	var relay panics.Relay
-	g, gctx := errgroup.WithContext(ctx)
-	readRollup := func() error {
-		rows, err := s.db.QueryContext(gctx, rollupSQL,
-			q.ProjectID, stream, q.Locales, scoredBlocks, scoredLocales, scoredBelow, q.Gate,
-			voiceGoverned, string(platstore.TermComplianceUnchecked))
-		if err != nil {
-			return fmt.Errorf("roll up ship verdicts: %w", err)
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var cid, loc string
-			var c platstore.ShipGateCounts
-			if err := rows.Scan(&cid, &loc, &c.Failing, &c.Clean, &c.Scored, &c.CleanBelowBar, &c.TermsNotChecked, &c.NotChecked); err != nil {
-				return fmt.Errorf("scan ship verdict rollup: %w", err)
-			}
-			if out.Scopes[cid] == nil {
-				out.Scopes[cid] = map[string]platstore.ShipGateCounts{}
-			}
-			out.Scopes[cid][loc] = c
-		}
-		return rows.Err()
-	}
-	var stale []platstore.ShipGateStale
-	readStale := func() error {
-		staleRows, err := s.db.QueryContext(gctx, staleSQL, q.ProjectID, stream, q.Locales, q.Gate)
-		if err != nil {
-			return fmt.Errorf("list stale ship verdicts: %w", err)
-		}
-		defer staleRows.Close()
-		for staleRows.Next() {
-			var st platstore.ShipGateStale
-			if err := staleRows.Scan(&st.BlockID, &st.Locale, &st.Basis); err != nil {
-				return fmt.Errorf("scan stale ship verdict: %w", err)
-			}
-			stale = append(stale, st)
-		}
-		return staleRows.Err()
-	}
-	for _, read := range []func() error{readRollup, readStale} {
-		g.Go(func() (err error) {
-			relay.Run(func() { err = read() })
-			return err
-		})
-	}
-	err := g.Wait()
-	relay.Raise()
+		SELECT collection_id, locale,
+			count(*) FILTER (WHERE judged AND NOT clean),
+			count(*) FILTER (WHERE clean),
+			count(*) FILTER (WHERE clean AND voice_held AND voice = $9),
+			count(*) FILTER (WHERE clean AND terms_unchecked),
+			count(*) FILTER (WHERE clean AND NOT (voice_held AND voice = $9)
+				AND (terms_unchecked OR (voice_held AND voice = $10))),
+			count(*) FILTER (WHERE clean AND NOT terms_unchecked AND NOT voice_held),
+			count(*) FILTER (WHERE judged AND NOT clean AND NOT voice_held),
+			count(*) FILTER (WHERE NOT judged)
+		FROM held
+		GROUP BY collection_id, locale`
+	rows, err := s.db.QueryContext(ctx, rollupSQL, append(shipGateArgs(q),
+		string(platstore.TermComplianceUnchecked),
+		string(platstore.VoiceComplianceBelowBar), string(platstore.VoiceComplianceUnchecked))...)
 	if err != nil {
-		return out, err
+		return out, fmt.Errorf("roll up ship verdicts: %w", err)
 	}
-	out.Stale = stale
-	return out, nil
+	defer rows.Close()
+	for rows.Next() {
+		var cid, loc string
+		var c platstore.ShipGateCounts
+		if err := rows.Scan(&cid, &loc, &c.Failing, &c.Clean, &c.CleanBelowBar, &c.TermsNotChecked, &c.NotChecked, &c.VoicePending, &c.FailingUnscored, &c.NotJudged); err != nil {
+			return out, fmt.Errorf("scan ship verdict rollup: %w", err)
+		}
+		out.Put(cid, loc, c)
+	}
+	return out, rows.Err()
+}
+
+// StaleShipGate implements platstore.ShipVerdictStore: the pairs with no
+// verdict that holds, or whose verdict has no voice standing yet.
+func (s *PostgresStore) StaleShipGate(ctx context.Context, q platstore.ShipGateQuery, after platstore.ShipGateRef, limit int) ([]platstore.ShipGateStale, error) {
+	if len(q.Locales) == 0 || limit <= 0 {
+		return nil, nil
+	}
+	const staleSQL = `
+		SELECT t.block_id, t.locale, ` + pgShipBasis + shipGatePairs + shipGateScope + `
+			AND (v.block_id IS NULL OR NOT ` + pgShipVoiceHeld + `)
+			AND (t.block_id, t.locale) > ($8, $9)
+		ORDER BY t.block_id, t.locale
+		LIMIT $10`
+	rows, err := s.db.QueryContext(ctx, staleSQL, append(shipGateArgs(q), after.BlockID, after.Locale, limit)...)
+	if err != nil {
+		return nil, fmt.Errorf("list stale ship verdicts: %w", err)
+	}
+	defer rows.Close()
+	var stale []platstore.ShipGateStale
+	for rows.Next() {
+		var st platstore.ShipGateStale
+		if err := rows.Scan(&st.BlockID, &st.Locale, &st.Basis); err != nil {
+			return nil, fmt.Errorf("scan stale ship verdict: %w", err)
+		}
+		stale = append(stale, st)
+	}
+	return stale, rows.Err()
 }
 
 // PutShipGateVerdicts implements platstore.ShipVerdictStore. A verdict is
 // recorded only where the basis it was computed against is still the basis the
 // project holds: the join re-reads the block and the target row and requires the
 // same token the caller was handed. A pair whose content moved while the pass
-// was computing is therefore not recorded at all, and the next load recomputes
+// was computing is therefore not recorded at all, and the next pass recomputes
 // it — the one outcome that cannot leave a verdict claiming to have judged
 // content it never saw.
-func (s *PostgresStore) PutShipGateVerdicts(ctx context.Context, projectID, stream, gate string, verdicts []platstore.ShipGateVerdict) error {
+//
+// The rows are locked in one order, so two passes over the same pairs never
+// wait for each other.
+func (s *PostgresStore) PutShipGateVerdicts(ctx context.Context, projectID, stream string, verdicts []platstore.ShipGateVerdict) (int, error) {
 	if len(verdicts) == 0 {
-		return nil
+		return 0, nil
 	}
 	stream = storeutil.DefaultStream(stream)
 
 	blockIDs := make([]string, 0, len(verdicts))
 	locales := make([]string, 0, len(verdicts))
+	gates := make([]string, 0, len(verdicts))
 	bases := make([]string, 0, len(verdicts))
 	fails := make([]bool, 0, len(verdicts))
 	termVerdicts := make([]string, 0, len(verdicts))
+	voices := make([]string, 0, len(verdicts))
+	scores := make([]*int, 0, len(verdicts))
+	lost := make([]*string, 0, len(verdicts))
 	for _, v := range verdicts {
 		blockIDs = append(blockIDs, v.BlockID)
 		locales = append(locales, v.Locale)
+		gates = append(gates, v.Gate)
 		bases = append(bases, v.Basis)
 		fails = append(fails, v.Fails)
 		termVerdicts = append(termVerdicts, string(v.Terms))
+		voices = append(voices, string(v.Voice))
+		score, l, err := voiceScoreColumns(v.VoiceScore)
+		if err != nil {
+			return 0, fmt.Errorf("store ship verdicts: %w", err)
+		}
+		scores, lost = append(scores, score), append(lost, l)
 	}
 
 	const upsertSQL = `
-		INSERT INTO ship_verdicts (project_id, stream, block_id, locale, gate, basis, fails, terms, updated_at)
-		SELECT $1, $2, p.block_id, p.locale, $3, p.basis, p.fails, p.terms, NOW()
-		FROM unnest($4::text[], $5::text[], $6::text[], $7::bool[], $8::text[]) AS p(block_id, locale, basis, fails, terms)
+		INSERT INTO ship_verdicts (project_id, stream, block_id, locale, gate, basis, fails, terms,
+			voice, voice_score, voice_lost, voice_scoring, updated_at, voice_at)
+		SELECT $1, $2, p.block_id, p.locale, p.gate, p.basis, p.fails, p.terms, p.voice, p.voice_score, p.voice_lost::jsonb, $12, NOW(), NOW()
+		FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::bool[], $8::text[], $9::text[], $10::int[], $11::text[])
+			AS p(block_id, locale, gate, basis, fails, terms, voice, voice_score, voice_lost)
 		JOIN blocks b ON b.project_id = $1 AND b.stream = $2 AND b.id = p.block_id
 		JOIN translations t ON t.project_id = $1 AND t.stream = $2
 			AND t.block_id = p.block_id AND t.locale = p.locale
 		WHERE ` + pgShipBasis + ` = p.basis
+		ORDER BY p.block_id, p.locale
 		ON CONFLICT (project_id, stream, block_id, locale) DO UPDATE
 		SET gate = EXCLUDED.gate, basis = EXCLUDED.basis,
-			fails = EXCLUDED.fails, terms = EXCLUDED.terms, updated_at = EXCLUDED.updated_at`
+			fails = EXCLUDED.fails, terms = EXCLUDED.terms,
+			voice = EXCLUDED.voice, voice_scoring = EXCLUDED.voice_scoring,
+			voice_score = EXCLUDED.voice_score, voice_lost = EXCLUDED.voice_lost,
+			updated_at = EXCLUDED.updated_at, voice_at = EXCLUDED.voice_at`
 
-	if _, err := s.db.ExecContext(ctx, upsertSQL,
-		projectID, stream, gate, blockIDs, locales, bases, fails, termVerdicts); err != nil {
-		return fmt.Errorf("store ship verdicts: %w", err)
+	res, err := s.db.ExecContext(ctx, upsertSQL,
+		projectID, stream, blockIDs, locales, gates, bases, fails, termVerdicts, voices, scores, lost, platstore.ShipVoiceScoring)
+	if err != nil {
+		return 0, fmt.Errorf("store ship verdicts: %w", err)
 	}
-	return nil
+	stored, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store ship verdicts: %w", err)
+	}
+	return int(stored), nil
+}
+
+// ItemCollections implements platstore.ShipVerdictStore.
+func (s *PostgresStore) ItemCollections(ctx context.Context, projectID, stream string, collectionIDs []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(collectionIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT name, collection_id FROM items WHERE project_id=$1 AND stream=$2 AND collection_id = ANY($3)`,
+		projectID, storeutil.DefaultStream(stream), collectionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list the items of collections: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, collectionID string
+		if err := rows.Scan(&name, &collectionID); err != nil {
+			return nil, fmt.Errorf("scan an item of a collection: %w", err)
+		}
+		out[name] = collectionID
+	}
+	return out, rows.Err()
 }

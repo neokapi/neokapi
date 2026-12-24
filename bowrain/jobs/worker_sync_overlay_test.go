@@ -38,7 +38,6 @@ func TestOverlayDifferences_StoresOnlyWhatDiffersFromMain(t *testing.T) {
 		ID: projectID, Name: "Overlay diff", DefaultSourceLanguage: "en",
 		TargetLanguages: []model.LocaleID{"fr"},
 	}))
-	require.NoError(t, cs.CreateStream(ctx, &store.Stream{ProjectID: projectID, Name: "main"}))
 	hello := model.NewBlock("b1", "Hello")
 	hello.SetTargetText("fr", "Bonjour")
 	require.NoError(t, cs.StoreBlocksForItem(ctx, projectID, "main", "a.json", []*model.Block{hello, model.NewBlock("b2", "World")}))
@@ -59,7 +58,6 @@ func TestOverlayDifferences_StoresOnlyWhatDiffersFromMain(t *testing.T) {
 		t.Helper()
 		pid := projectID + "-" + name
 		require.NoError(t, cs.CreateProject(ctx, &store.Project{ID: pid, Name: pid, DefaultSourceLanguage: "en"}))
-		require.NoError(t, cs.CreateStream(ctx, &store.Stream{ProjectID: pid, Name: "main"}))
 		for path, blocks := range files {
 			require.NoError(t, cs.StoreBlocksForItem(ctx, pid, "main", path, blocks))
 		}
@@ -131,7 +129,6 @@ func TestRecordOverlay_BindsDraftingToTheContentHead(t *testing.T) {
 	require.NoError(t, err)
 	const projectID = "proj-content-head"
 	require.NoError(t, cs.CreateProject(ctx, &store.Project{ID: projectID, Name: "Content head", DefaultSourceLanguage: "en"}))
-	require.NoError(t, cs.CreateStream(ctx, &store.Stream{ProjectID: projectID, Name: "main"}))
 	const overlay = "pr/5"
 	st := &store.Stream{ProjectID: projectID, Name: overlay, Parent: "main", Kind: store.StreamKindOverlay}
 	st.SetOrigin(venue.OverlayOrigin{Kind: venue.OriginGitHubPullRequest, Ref: "acme/site#5"})

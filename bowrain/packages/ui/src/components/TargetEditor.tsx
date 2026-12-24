@@ -10,13 +10,13 @@
  */
 
 import type { ReactElement, Ref } from "react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 
-import { Button } from "@neokapi/ui-primitives";
 import type { Run } from "@neokapi/kapi-format";
-import { EditionEditor, type EditionEdit, type EditionEditorHandle } from "@neokapi/editor";
+import type { EditionEdit, EditionEditorHandle } from "@neokapi/editor";
 
 import { blockEdition, editedRuns } from "./blockAdapter";
+import { EditionForm } from "./EditionForm";
 import type { BlockInfo } from "../types/api";
 
 /**
@@ -37,6 +37,8 @@ export interface TargetEditorProps {
   locale: string;
   /** Save handler: the parent sends the edits as a change. */
   onSave: (result: TargetSaveResult) => void | Promise<void>;
+  /** Called with the translation as it stands in the editor, each time it changes. */
+  onChange?: (result: TargetSaveResult) => void;
   /** Cancel handler: Escape or the Cancel button. */
   onCancel: () => void;
   /** Hide the tag palette and the preview, for in-cell editing. */
@@ -52,52 +54,29 @@ export function TargetEditor({
   block,
   locale,
   onSave,
+  onChange,
   onCancel,
   compact,
   handleRef,
 }: TargetEditorProps): ReactElement {
   const { content, reference } = useMemo(() => blockEdition(block, locale), [block, locale]);
-  const edits = useRef<EditionEdit[]>([]);
-  const [saving, setSaving] = useState(false);
-
-  const save = async () => {
-    setSaving(true);
-    try {
-      const made = edits.current;
-      await onSave(
-        made.length > 0
-          ? { runs: editedRuns(block, locale, made), edits: made }
-          : { runs: editedRuns(block, locale, []) },
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
+  const result = (edits: EditionEdit[]): TargetSaveResult => ({
+    runs: editedRuns(block, locale, edits),
+    ...(edits.length > 0 && { edits }),
+  });
   return (
-    <div className="space-y-3" data-testid="unified-target-editor">
-      <EditionEditor
+    <div data-testid="unified-target-editor">
+      <EditionForm
         key={`${block.id}:${locale}:${content.rev}:${content.text}`}
         content={content}
         locale={locale}
         reference={reference}
-        onChange={(next) => {
-          edits.current = next;
-        }}
-        onSubmit={() => void save()}
+        onSave={(edits) => onSave(result(edits))}
+        onChange={onChange && ((edits) => onChange(result(edits)))}
         onCancel={onCancel}
-        autoFocus
         compact={compact}
         handleRef={handleRef}
       />
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={onCancel} disabled={saving}>
-          Cancel
-        </Button>
-        <Button onClick={() => void save()} disabled={saving} data-testid="unified-save">
-          {saving ? "Saving…" : "Save"}
-        </Button>
-      </div>
     </div>
   );
 }

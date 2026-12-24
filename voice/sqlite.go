@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/storage"
@@ -423,93 +422,6 @@ func (s *SQLiteStore) ListProfiles(ctx context.Context, scope string) ([]*corepr
 	return profiles, nil
 }
 
-func (s *SQLiteStore) StoreScore(ctx context.Context, score *coreprofile.StoredScore) error {
-	dims, _ := json.Marshal(score.Dimensions)
-	findings, _ := json.Marshal(score.Findings)
-
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO voice_scores (id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		score.ID, score.ProjectID, score.Stream, score.BlockID,
-		score.ProfileID, score.ProfileVersion, string(locale.Normalize(score.Locale)), score.Score,
-		string(dims), string(findings),
-		score.CheckedAt.Format(time.RFC3339))
-	if err != nil {
-		return fmt.Errorf("insert score: %w", err)
-	}
-	return nil
-}
-
-// GetScores returns the persisted scores for a project, newest first. An empty
-// locale means ALL locales — the project-wide read the score endpoints and the
-// voice rollup use — not "rows stored with an empty locale".
-func (s *SQLiteStore) GetScores(ctx context.Context, projectID string, loc model.LocaleID) ([]*coreprofile.StoredScore, error) {
-	query := `SELECT id, project_id, stream, block_id, profile_id, locale, score, dimensions, findings, checked_at
-		 FROM voice_scores WHERE project_id = ? AND locale = ? ORDER BY checked_at DESC`
-	args := []any{projectID, string(locale.Normalize(loc))}
-	if loc == "" {
-		query = `SELECT id, project_id, stream, block_id, profile_id, locale, score, dimensions, findings, checked_at
-		 FROM voice_scores WHERE project_id = ? ORDER BY checked_at DESC`
-		args = []any{projectID}
-	}
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("query scores: %w", err)
-	}
-	defer rows.Close()
-
-	var scores []*coreprofile.StoredScore
-	for rows.Next() {
-		var sc coreprofile.StoredScore
-		var dimsJSON, findingsJSON, checkedStr string
-		if err := rows.Scan(&sc.ID, &sc.ProjectID, &sc.Stream, &sc.BlockID,
-			&sc.ProfileID, &sc.Locale, &sc.Score,
-			&dimsJSON, &findingsJSON, &checkedStr); err != nil {
-			continue
-		}
-		if err := json.Unmarshal([]byte(dimsJSON), &sc.Dimensions); err != nil {
-			return nil, fmt.Errorf("score %s: unmarshal dimensions: %w", sc.ID, err)
-		}
-		if err := json.Unmarshal([]byte(findingsJSON), &sc.Findings); err != nil {
-			return nil, fmt.Errorf("score %s: unmarshal findings: %w", sc.ID, err)
-		}
-		var perr error
-		if sc.CheckedAt, perr = parseStoredTime(checkedStr); perr != nil {
-			return nil, fmt.Errorf("score %s: parse checked_at: %w", sc.ID, perr)
-		}
-		scores = append(scores, &sc)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate scores: %w", err)
-	}
-	return scores, nil
-}
-
-func (s *SQLiteStore) GetScoreTrends(ctx context.Context, projectID string, days int) ([]*coreprofile.ScoreTrend, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT DATE(checked_at) as date, AVG(score) as avg_score, COUNT(*) as count
-		 FROM voice_scores
-		 WHERE project_id = ? AND checked_at >= DATE('now', '-' || ? || ' days')
-		 GROUP BY DATE(checked_at) ORDER BY date`, projectID, days)
-	if err != nil {
-		return nil, fmt.Errorf("query score trends: %w", err)
-	}
-	defer rows.Close()
-
-	var trends []*coreprofile.ScoreTrend
-	for rows.Next() {
-		var t coreprofile.ScoreTrend
-		if err := rows.Scan(&t.Date, &t.AvgScore, &t.Count); err != nil {
-			continue
-		}
-		trends = append(trends, &t)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate trends: %w", err)
-	}
-	return trends, nil
-}
-
 func (s *SQLiteStore) StoreCorrection(ctx context.Context, correction *coreprofile.Correction) error {
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO voice_corrections (id, profile_id, block_id, dimension, original_text, corrected_text, finding_id, corrected_by, corrected_at)
@@ -766,76 +678,6 @@ func (s *SQLiteStore) DeleteProfileTag(ctx context.Context, profileID, tagName s
 		return fmt.Errorf("profile tag not found: %s/%s", profileID, tagName)
 	}
 	return nil
-}
-
-// GetBlockScore implements coreprofile.BlockScoreReader. The locale is
-// normalized to match how StoreScore writes it.
-func (s *SQLiteStore) GetBlockScore(ctx context.Context, projectID, stream, blockID string, loc model.LocaleID) (*coreprofile.StoredScore, error) {
-	if stream == "" {
-		stream = "main"
-	}
-	var sc coreprofile.StoredScore
-	var dimsJSON, findingsJSON, checkedStr string
-	err := s.db.QueryRowContext(ctx,
-		`SELECT id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at
-		 FROM voice_scores
-		 WHERE project_id = ? AND stream = ? AND block_id = ? AND locale = ?
-		 ORDER BY checked_at DESC LIMIT 1`,
-		projectID, stream, blockID, string(locale.Normalize(loc))).
-		Scan(&sc.ID, &sc.ProjectID, &sc.Stream, &sc.BlockID, &sc.ProfileID,
-			&sc.ProfileVersion, &sc.Locale, &sc.Score, &dimsJSON, &findingsJSON, &checkedStr)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get block score: %w", err)
-	}
-	if err := json.Unmarshal([]byte(dimsJSON), &sc.Dimensions); err != nil {
-		return nil, fmt.Errorf("score %s: unmarshal dimensions: %w", sc.ID, err)
-	}
-	if err := json.Unmarshal([]byte(findingsJSON), &sc.Findings); err != nil {
-		return nil, fmt.Errorf("score %s: unmarshal findings: %w", sc.ID, err)
-	}
-	if sc.CheckedAt, err = parseStoredTime(checkedStr); err != nil {
-		return nil, fmt.Errorf("score %s: parse checked_at: %w", sc.ID, err)
-	}
-	return &sc, nil
-}
-
-func (s *SQLiteStore) GetScoresByStream(ctx context.Context, projectID, stream string) ([]*coreprofile.StoredScore, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at
-		 FROM voice_scores WHERE project_id = ? AND stream = ? ORDER BY checked_at DESC`, projectID, stream)
-	if err != nil {
-		return nil, fmt.Errorf("query scores by stream: %w", err)
-	}
-	defer rows.Close()
-
-	var scores []*coreprofile.StoredScore
-	for rows.Next() {
-		var sc coreprofile.StoredScore
-		var dimsJSON, findingsJSON, checkedStr string
-		if err := rows.Scan(&sc.ID, &sc.ProjectID, &sc.Stream, &sc.BlockID,
-			&sc.ProfileID, &sc.ProfileVersion, &sc.Locale, &sc.Score,
-			&dimsJSON, &findingsJSON, &checkedStr); err != nil {
-			continue
-		}
-		if err := json.Unmarshal([]byte(dimsJSON), &sc.Dimensions); err != nil {
-			return nil, fmt.Errorf("score %s: unmarshal dimensions: %w", sc.ID, err)
-		}
-		if err := json.Unmarshal([]byte(findingsJSON), &sc.Findings); err != nil {
-			return nil, fmt.Errorf("score %s: unmarshal findings: %w", sc.ID, err)
-		}
-		var perr error
-		if sc.CheckedAt, perr = parseStoredTime(checkedStr); perr != nil {
-			return nil, fmt.Errorf("score %s: parse checked_at: %w", sc.ID, perr)
-		}
-		scores = append(scores, &sc)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate scores: %w", err)
-	}
-	return scores, nil
 }
 
 func (s *SQLiteStore) Close() error {

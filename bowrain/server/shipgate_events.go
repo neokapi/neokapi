@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
@@ -20,9 +21,14 @@ const shipGatesOnPushGroup = "ship-gates-on-push"
 // landed push. It drops the project's cached dashboard and announces the gates
 // whose result the write changed. Reads derive ship states and never announce,
 // so a gate event follows the change that moved the gate, whoever reads next.
+//
+// A pass some minutes later records what the voice scores add up to by then.
 func (s *Server) shipInputsChanged(ctx context.Context, workspaceID, projectID, stream string) {
 	s.invalidateDashboardCache(workspaceID, projectID)
 	s.announceShipGatesForProject(context.WithoutCancel(ctx), projectID, stream)
+	if s.shipJudge != nil {
+		s.shipJudge.later(projectID, runStream(stream), shipJudgeAfterEdit)
+	}
 }
 
 // subscribeShipGatesOnPush announces the gates a landed push changed. The worker
@@ -61,10 +67,15 @@ func (s *Server) subscribeShipGatesOnPush() {
 // nothing, so this runs after every write that changes a ship state's inputs
 // (shipInputsChanged) and when a convergence run ends. No read calls it.
 //
+// A language with translations no pass has judged yet announces nothing of its
+// checks and terms, and an overlay with one is not reported: the pass announces
+// them when it ends (shipJudge).
+//
 // Only project-wide language scopes are announced. A store that keeps no failure
 // record cannot tell a change from a repeat, and announces nothing. A result that
 // cannot be recorded is logged and its event is skipped, so a write never fails
-// over an announcement.
+// over an announcement. Neither does it when the stream cannot be read: nothing is
+// announced or recorded, and the next derivation announces what is still news.
 func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, stream string, stats *store.TranslationDashboardStats) {
 	if proj == nil || stats == nil {
 		return
@@ -73,8 +84,16 @@ func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, str
 	// An overlay shows its ship states where it came from, such as a pull
 	// request's check (#4487): no quality.gate event, so no notification,
 	// automation or feed entry, and no failure record to clear later.
-	if st := s.overlayRow(ctx, proj.ID, stream); st != nil {
-		s.reportOverlay(ctx, proj, st, stats)
+	st, err := s.overlayRow(ctx, proj.ID, stream)
+	if err != nil {
+		slog.WarnContext(ctx, "ship gate: the stream could not be read, so its gates are not announced",
+			"project", proj.ID, "stream", stream, "error", err)
+		return
+	}
+	if st != nil {
+		if !slices.ContainsFunc(stats.LocaleStats, shipUndecided) {
+			s.reportOverlay(ctx, proj, st, stats)
+		}
 		return
 	}
 	if s.EventBus == nil {
@@ -87,7 +106,11 @@ func (s *Server) announceShipGates(ctx context.Context, proj *store.Project, str
 	slug := s.workspaceSlug(ctx, "", proj.WorkspaceID)
 
 	for _, ls := range stats.LocaleStats {
+		undecided := shipUndecided(ls)
 		for _, g := range ls.ShipGates {
+			if undecided && (g.Gate == store.ShipGateNameChecks || g.Gate == store.ShipGateNameTerms) {
+				continue
+			}
 			var news bool
 			var err error
 			if g.Met {
@@ -141,8 +164,15 @@ func (s *Server) announceShipGatesForProject(ctx context.Context, projectID, str
 	}
 	// Gates are announced only with a bus and a failure record; an overlay's
 	// state is reported to its origin without either.
-	if _, ok := store.ShipGateFailures(s.ContentStore); (!ok || s.EventBus == nil) && s.overlayRow(ctx, projectID, runStream(stream)) == nil {
-		return
+	if _, ok := store.ShipGateFailures(s.ContentStore); !ok || s.EventBus == nil {
+		st, err := s.overlayRow(ctx, projectID, runStream(stream))
+		if err != nil {
+			slog.WarnContext(ctx, "ship gate: the stream could not be read, so its state is not reported",
+				"project", projectID, "stream", stream, "error", err)
+		}
+		if st == nil {
+			return
+		}
 	}
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil || proj == nil {
@@ -150,13 +180,8 @@ func (s *Server) announceShipGatesForProject(ctx context.Context, projectID, str
 		return
 	}
 	stream = runStream(stream)
-	stats, err := editorGetDashboardStats(ctx, s.ContentStore, proj, stream)
+	stats, err := s.shipStats(ctx, proj, stream, proj.WorkspaceID)
 	if err != nil {
-		slog.WarnContext(ctx, "ship gate: could not derive the project's coverage", "project", projectID, "error", err)
-		return
-	}
-	gate := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID)
-	if err := applyShipStates(ctx, s.ContentStore, s.voiceIn(proj.WorkspaceID), proj.ID, stream, gate, stats); err != nil {
 		slog.WarnContext(ctx, "ship gate: could not derive the project's ship states", "project", projectID, "error", err)
 		return
 	}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"strings"
@@ -9,7 +10,6 @@ import (
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/bowrain/core/voicescope"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/comment"
 	"github.com/neokapi/neokapi/core/constraint"
@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/core/review"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/memory"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // The context a reviewer decides in, for ONE unit, gathered once.
@@ -48,10 +49,10 @@ type reviewContextResponse struct {
 	Terms []BlockTermMatchResponse `json:"terms"`
 	// Notes are the block's notes, oldest first.
 	Notes []BlockNoteResponse `json:"notes"`
-	// VoiceScore is the block's latest voice score, absent for a block nothing
-	// has scored, and VoiceBar the bar the profile in force sets, present
-	// whenever a profile is bound. The findings behind the score are the
-	// judgement's findings.
+	// VoiceScore is the score of the translation's present words against the
+	// voice in force where it sits, absent for a unit with no translation, and
+	// VoiceBar the bar that voice sets, present whenever one is bound. The
+	// findings behind the score are the judgement's findings.
 	VoiceScore *int `json:"voice_score,omitempty"`
 	VoiceBar   *int `json:"voice_bar,omitempty"`
 }
@@ -61,8 +62,7 @@ type reviewContextResponse struct {
 // what the checks found in it.
 //
 // Every read here is bounded to the unit: the block, its neighbours by position
-// cursor, its term and memory lookups, its notes, its latest score, its ledger
-// row.
+// cursor, its term and memory lookups, its notes, its score, its ledger row.
 func (s *Server) HandleGetReviewContext(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -102,7 +102,8 @@ func (s *Server) HandleGetReviewContext(c *echo.Context) error {
 	}
 
 	// Point: where the content sits, and what governs it there.
-	profile := s.fillReviewPoint(ctx, &out, proj, sb, stream, ws, loc)
+	gate, unread := s.resolveTermGate(ctx, proj, stream, proj.WorkspaceID, []model.LocaleID{loc})
+	s.fillReviewPoint(ctx, &out, proj, sb, stream, loc, gate, unread)
 
 	// Neighbourhood: the units either side, in the order the document reads.
 	out.Neighbourhood = s.reviewNeighbourhood(ctx, pid, stream, sb, loc)
@@ -113,94 +114,91 @@ func (s *Server) HandleGetReviewContext(c *echo.Context) error {
 	decision := s.unitDecisionFor(ctx, pid, stream, sb, targetLocale)
 
 	// History: the wording the corpus already blessed.
-	out.History = s.reviewHistory(ctx, &out.Point, proj, ws, sb, loc, recordedGoverning(decision))
-	out.Notes = blockNotes(sb.Block)
+	viewed, err := s.listInView(c)
+	if err != nil {
+		return err
+	}
+	out.History = s.reviewHistory(ctx, &out.Point, proj, ws, sb, loc, recordedGoverning(decision), viewed.memory())
+	names := &actorNames{s: s, workspaceID: proj.WorkspaceID}
+	out.Notes = names.notes(ctx, sb.Block)
 
 	// Judgement: the findings behind the score, not only the number, and the
 	// pre-review an agent recorded on the translation as it stands.
-	s.fillReviewJudgement(ctx, &out, profile, pid, stream, bid, loc)
+	_, score := gate.voice(sb.Block, sb.ItemName, loc)
+	out.Judgement.Findings = append(out.Judgement.Findings, score.Findings...)
+	out.VoiceScore, out.VoiceBar = gate.voiceShown(sb.Block, sb.ItemName, loc)
 	s.fillPreReview(ctx, &out, pid, stream, sb, loc)
 
 	// Provenance: how this target was produced, and the decision in force.
 	out.Provenance = reviewProvenanceOf(decision, sb, loc)
+	out.Provenance.By = names.of(ctx, out.Provenance.By)
 
 	return c.JSON(http.StatusOK, out)
 }
 
 // fillReviewPoint resolves the governance bound at this block's point: the
-// voice profile through the same ladder the worker translates under, the terms
-// the block's source actually matches, and the collection it sits in with the
-// coordinates that collection declares. Each material degrades to a note rather
-// than an error, as the host's point does: a reviewer mid-decision is better
-// served by four layers than by a refusal.
-//
-// The resolved profile is returned so the judgement can read its bar without a
-// second resolution.
+// voice the ship gate holds its translation to, the terms the block's source
+// actually matches, and the collection it sits in with the coordinates that
+// collection declares. Each material degrades to a note rather than an error,
+// as the host's point does: a reviewer mid-decision is better served by four
+// layers than by a refusal. unread is why there is no gate.
 func (s *Server) fillReviewPoint(
 	ctx context.Context,
 	out *reviewContextResponse,
 	proj *store.Project,
 	sb *venue.StoredBlock,
-	stream, ws string,
+	stream string,
 	loc model.LocaleID,
-) *coreprofile.VoiceProfile {
+	gate *termGate,
+	unread error,
+) {
 	p := review.Point{
 		Path:     sb.ItemName,
 		Language: string(loc),
 		IsSource: loc != "" && loc == proj.DefaultSourceLanguage,
 	}
-	var profile *coreprofile.VoiceProfile
-	if s.VoiceStore != nil {
-		var wd voicescope.WorkspaceDefault
-		if s.AuthStore != nil {
-			wd = &mcpWorkspaceDefaultAdapter{auth: s.AuthStore}
-		}
-		resolved, perr := voicescope.Resolve(ctx, s.ContentStore, wd, s.VoiceStore, voicescope.Scope{
-			WorkspaceID: proj.WorkspaceID,
-			ProjectID:   proj.ID,
-			Stream:      stream,
-			Locale:      loc,
-		})
-		switch {
-		case perr != nil:
-			p.Notes = append(p.Notes, "the voice bound here could not be read: "+perr.Error())
-		case resolved != nil:
-			profile = resolved
-			p.Voice = &review.Voice{
-				Name:   resolved.Name,
-				Source: "store:" + resolved.ID,
-				Guide:  coreprofile.RenderVoiceGuideCompact(resolved),
-			}
-			// The bar the profile sets is known as soon as the profile is, so
-			// an unscored unit still reads what it will be held to.
-			bar := resolved.ComplianceBar()
-			out.VoiceBar = &bar
+	voice := gate.voiceFor(sb.ItemName, loc)
+	profile := voice.profile
+	switch {
+	case unread != nil:
+		p.Notes = append(p.Notes, unreadNote(ctx, "the voice and the terms bound here", unread, "project", proj.ID))
+	case voice.unusable:
+		p.Notes = append(p.Notes, "the voice bound here cannot be used: "+voice.why)
+	case profile != nil:
+		p.Voice = &review.Voice{
+			Name:   profile.Name,
+			Source: "store:" + profile.ID,
+			Guide:  coreprofile.RenderVoiceGuideCompact(profile),
 		}
 	}
 
 	// The word rules are terms: those of the workspace terms store that apply
 	// in the project, in the source language, and any the bound voice's file
 	// carries.
-	if rules, rerr := s.workspaceWordRules(ctx, ws, proj.ID, proj.DefaultSourceLanguage); rerr != nil {
-		p.Notes = append(p.Notes, "the word rules here could not be read: "+rerr.Error())
-	} else {
-		rules = rulesWithTerm(append(rules, profile.CarriedTerms().Rules...))
-		p.TermRules = review.LeadTermRules(rules, sb.Block.SourceText())
-		p.TermsTotal = len(rules)
+	// The gate read the terms, once for as long as nobody changes them.
+	var rules []coreprofile.TermRule
+	if gate != nil && gate.tb != nil {
+		rules = terms.SourceWordRules(gate.concepts, proj.DefaultSourceLanguage)
+		found, err := termMatchesIn(ctx, gate.tb, proj, sb.Block.SourceText(), loc)
+		if err != nil {
+			p.Notes = append(p.Notes, unreadNote(ctx, "the terms bound here", err, "project", proj.ID))
+		}
+		out.Terms = append(out.Terms, found...)
 	}
-
-	if terms, terr := editorLookupTermsForBlock(ctx, s.ContentStore, s.wsStores, ws, proj.ID, stream, sb.Block.ID, string(loc)); terr != nil {
-		p.Notes = append(p.Notes, "the terms bound here could not be read: "+terr.Error())
-	} else {
-		out.Terms = append(out.Terms, terms...)
-	}
+	rules = rulesWithTerm(append(rules, profile.CarriedTerms().Rules...))
+	p.TermRules = review.LeadTermRules(rules, sb.Block.SourceText())
+	p.TermsTotal = len(rules)
 
 	if sb.ItemName != "" {
 		item, ierr := s.ContentStore.GetItem(ctx, proj.ID, stream, sb.ItemName)
 		if ierr == nil && item != nil && item.CollectionID != "" {
 			out.CollectionID = item.CollectionID
 			if coll, cerr := s.ContentStore.GetCollection(ctx, proj.ID, item.CollectionID); cerr == nil && coll != nil {
-				p.Collection = coll.Name
+				// The collection every project starts with says nothing about
+				// where the content sits.
+				if !coll.IsDefault {
+					p.Collection = coll.Name
+				}
 				p.Channel = coll.ConnectorConfig[coreprofile.PropertyChannel]
 				if len(coll.Context) > 0 {
 					p.Coordinates = coll.Context
@@ -215,7 +213,6 @@ func (s *Server) fillReviewPoint(
 		}
 	}
 	out.Point = p
-	return profile
 }
 
 // rulesWithTerm keeps the rules that name a term. A rule naming only a
@@ -293,11 +290,11 @@ func neighbourOf(b *model.Block, loc model.LocaleID) (review.Neighbour, bool) {
 
 // reviewHistory reads what the corpus already blessed for this unit: the prior
 // version from the memory's version chain, judged against the context the
-// current target was produced under, and the best match with its wording. Both are
-// rendered through core/review, so this assembler and the host's cannot
-// disagree on a score or a chain. A memory that cannot be opened is a note on
-// the point rather than an empty history a reviewer would read as "nothing
-// close exists".
+// current target was produced under, and what the projects allow lists approved
+// for the same words. Both are read through core/review, so this assembler and
+// the host's cannot disagree on an answer or a chain. A memory that cannot be
+// read is a note on the point rather than an empty history a reviewer would
+// read as "nothing was approved".
 func (s *Server) reviewHistory(
 	ctx context.Context,
 	point *review.Point,
@@ -306,65 +303,31 @@ func (s *Server) reviewHistory(
 	sb *venue.StoredBlock,
 	loc model.LocaleID,
 	recorded string,
+	allow *memory.ProjectAllowList,
 ) review.History {
 	var h review.History
 	tm, err := s.wsStores.getMemory(ctx, ws)
 	if err != nil {
-		point.Notes = append(point.Notes, "the content memory could not be read: "+err.Error())
+		point.Notes = append(point.Notes, unreadNote(ctx, "the content memory", err, "project", proj.ID))
 		return h
 	}
 	source := proj.DefaultSourceLanguage
 
+	var priorErr error
 	if vr, versioned := tm.(memory.VersionReader); versioned {
 		// The target's own stamp first, then what the decision record says
 		// governed the answer. The host's assembler reads them in the same
 		// order, so a unit reviewed on the platform and one reviewed in a
 		// project are judged governed by the same rule.
 		fingerprint := review.GoverningFingerprint(sb.Block, loc, recorded)
-		h.Prior = review.PriorVersionOf(ctx, vr, sb.Block, source, loc, fingerprint)
+		h.Prior, priorErr = review.PriorVersionOf(ctx, vr, proj.ID, sb.Block, source, loc, fingerprint)
 	}
 
-	opts := memory.DefaultLookupOptions()
-	opts.MaxResults = 1
-	opts.ProjectID = proj.ID // for scoring boost
-	matches, lerr := tm.Lookup(ctx, sb.Block, source, loc, opts)
-	if lerr == nil && len(matches) > 0 {
-		h.Match = review.MatchOf(matches[0], source, loc)
+	h.Match, err = review.ApprovedFor(ctx, tm, sb.Block, source, loc, proj.ID, allow)
+	if err = cmp.Or(priorErr, err); err != nil {
+		point.Notes = append(point.Notes, unreadNote(ctx, "the content memory", err, "project", proj.ID))
 	}
 	return h
-}
-
-// fillReviewJudgement reads the block's latest voice score and the findings
-// the scoring pass persisted with it. Best-effort: an unscored block, a store
-// without the per-block read, or a failed read all leave the surface with the
-// check findings alone and the bar the point already named.
-func (s *Server) fillReviewJudgement(
-	ctx context.Context,
-	out *reviewContextResponse,
-	profile *coreprofile.VoiceProfile,
-	pid, stream, bid string,
-	loc model.LocaleID,
-) {
-	reader, ok := s.VoiceStore.(coreprofile.BlockScoreReader)
-	if !ok {
-		return
-	}
-	score, err := reader.GetBlockScore(ctx, pid, stream, bid, loc)
-	if err != nil || score == nil {
-		return
-	}
-	out.Judgement.Findings = append(out.Judgement.Findings, score.Findings...)
-	value := score.Score
-	out.VoiceScore = &value
-	bar := coreprofile.DefaultMinScore
-	if profile != nil && profile.ID == score.ProfileID {
-		bar = profile.ComplianceBar()
-	} else if s.VoiceStore != nil {
-		if p, perr := s.projectVoice(ctx, pid).GetProfile(ctx, score.ProfileID); perr == nil {
-			bar = p.ComplianceBar()
-		}
-	}
-	out.VoiceBar = &bar
 }
 
 // recordedGoverning is the context a decision record says its answer stands
@@ -378,10 +341,11 @@ func recordedGoverning(d *venue.UnitDecision) string {
 
 // reviewProvenanceOf renders how the target under review was produced and the
 // decision in force, grading the record's basis against the source the block
-// carries now.
+// carries now. A decision on another wording is not in force, nor is one that
+// was taken back.
 func reviewProvenanceOf(d *venue.UnitDecision, sb *venue.StoredBlock, loc model.LocaleID) review.Provenance {
 	var p review.Provenance
-	if d != nil {
+	if d != nil && (d.ReviewState != "" || d.CarriesVerdict()) && !onAnotherWording(*d, sb.Block, model.Variant(loc)) {
 		p.ReviewState = d.ReviewState
 		p.Status = d.Status
 		p.By = d.DecidedBy

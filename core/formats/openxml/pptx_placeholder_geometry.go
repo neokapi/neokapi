@@ -46,7 +46,7 @@ func parsePlaceholderGeometry(zr *zip.Reader, info *containerInfo) *placeholderG
 			if rel.Type != relTypeSlideLayout && rel.Type != relTypeSlideMaster {
 				continue
 			}
-			target := resolveRelTarget(relsPath, rel.Target)
+			target := rel.Part
 			// A slide names its layout and a layout its master. A master also
 			// lists its layouts, and presentation.xml its masters; those point
 			// downwards and are not inheritance.
@@ -136,7 +136,7 @@ func readPlaceholderSet(zr *zip.Reader, part string) *placeholderSet {
 	if f == nil {
 		return nil
 	}
-	rc, err := safeio.DefaultZipLimits.OpenEntry(f)
+	rc, err := safeio.DefaultZipLimits.OpenXML(f)
 	if err != nil {
 		return nil
 	}

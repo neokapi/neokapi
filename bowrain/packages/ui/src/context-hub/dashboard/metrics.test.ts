@@ -1,9 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { ChangeSet } from "../../types/brand-graph";
-import type { StoredScore } from "../../voice/types";
 import {
-  averageScore,
-  aggregateDimensions,
   waitingSince,
   sortByWaiting,
   sortByRecent,
@@ -23,65 +20,6 @@ function changeset(id: string, partial: Partial<ChangeSet>): ChangeSet {
     ...partial,
   };
 }
-
-describe("averageScore", () => {
-  const score = (s: number): StoredScore => ({
-    id: `s-${s}`,
-    project_id: "p",
-    stream: "main",
-    block_id: "b",
-    profile_id: "pr",
-    locale: "en-US",
-    score: s,
-    dimensions: [],
-    findings: [],
-    checked_at: "2026-06-01T00:00:00Z",
-  });
-
-  it("returns null when empty", () => {
-    expect(averageScore([])).toBeNull();
-  });
-
-  it("rounds the mean", () => {
-    expect(averageScore([score(80), score(90), score(85)])).toBe(85);
-    expect(averageScore([score(81), score(82)])).toBe(82); // 81.5 → 82
-  });
-});
-
-describe("aggregateDimensions", () => {
-  it("averages dimensions, sums issues, and orders canonically", () => {
-    const mk = (overrides: Partial<StoredScore>): StoredScore => ({
-      id: "s",
-      project_id: "p",
-      stream: "main",
-      block_id: "b",
-      profile_id: "pr",
-      locale: "en-US",
-      score: 0,
-      findings: [],
-      checked_at: "2026-06-01T00:00:00Z",
-      dimensions: [],
-      ...overrides,
-    });
-    const dims = aggregateDimensions([
-      mk({
-        dimensions: [
-          { dimension: "vocabulary", score: 70, penalty: 10, issues: 2 },
-          { dimension: "tone", score: 90, penalty: 0, issues: 0 },
-        ],
-      }),
-      mk({
-        dimensions: [
-          { dimension: "vocabulary", score: 90, penalty: 4, issues: 1 },
-          { dimension: "tone", score: 80, penalty: 2, issues: 1 },
-        ],
-      }),
-    ]);
-    expect(dims.map((d) => d.dimension)).toEqual(["tone", "vocabulary"]);
-    const vocab = dims.find((d) => d.dimension === "vocabulary");
-    expect(vocab).toMatchObject({ score: 80, issues: 3 });
-  });
-});
 
 describe("change-set ordering", () => {
   const a = changeset("a", { status: "in_review", submitted_at: "2026-06-05T00:00:00Z" });

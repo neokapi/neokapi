@@ -4,7 +4,7 @@ import * as React from "react";
 export const PLACE_SELECTOR = "[data-passage-place]";
 
 /** The box that scrolls `el` up and down, which is the page when no other does. */
-function scrollBox(el: Element): Element | null {
+export function scrollBox(el: Element): Element | null {
   for (let at = el.parentElement; at; at = at.parentElement) {
     const { overflowY } = getComputedStyle(at);
     if ((overflowY === "auto" || overflowY === "scroll") && at.scrollHeight > at.clientHeight) {
@@ -37,25 +37,41 @@ function alongTheRow(box: HTMLElement, place: HTMLElement): number {
   return rtl ? -by : by;
 }
 
+/** Whether all of `place` is on screen, clear of what stays at its top. */
+function onScreen(place: HTMLElement): boolean {
+  const { top, bottom } = place.getBoundingClientRect();
+  const covered = Number.parseFloat(getComputedStyle(place).scrollMarginTop) || 0;
+  return top >= covered && bottom <= window.innerHeight;
+}
+
+/**
+ * Where on the page a place goes: the middle, no further than it takes, or the
+ * middle unless the reader sees it already.
+ */
+export type RevealTo = "center" | "nearest" | "seen";
+
 /**
  * Brings the place into view: along the line inside a box of its own, such as a
- * wide table, and up or down the page when `page` is set.
+ * wide table, and up or down the page when `page` says where to.
  */
-export function revealPlace(root: HTMLElement | null, page: boolean): void {
+export function revealPlace(root: HTMLElement | null, page: RevealTo | false): void {
   const place = root?.querySelector<HTMLElement>(PLACE_SELECTOR);
   if (!place) return;
   const box = place.closest<HTMLElement>("[data-scroll-box]");
   if (box && box.scrollWidth > box.clientWidth) {
     if (!place.closest("[data-stays]")) box.scrollLeft += alongTheRow(box, place);
   }
-  if (page && typeof place.scrollIntoView === "function") {
-    place.scrollIntoView({ block: "center", inline: "nearest" });
+  if (!page || (page === "seen" && onScreen(place))) return;
+  if (typeof place.scrollIntoView === "function") {
+    place.scrollIntoView({ block: page === "seen" ? "center" : page, inline: "nearest" });
   }
 }
 
 interface KeepPlaceProps {
-  /** Names the place. A new name is a new place, and nothing is held. */
-  place: string;
+  /** Names the text that is drawn, and how. Nothing is held into another one. */
+  within: string;
+  /** The unit that is the place, by its `data-passage-unit`. */
+  place: string | undefined;
   className?: string;
   children: React.ReactNode;
 }
@@ -64,7 +80,8 @@ interface KeepPlaceProps {
  * Holds the place where it is on the screen while the text around it changes.
  *
  * Text added above the place would push it down and out of sight. The box
- * scrolls by the same distance, before the reader sees either.
+ * scrolls by the same distance, before the reader sees either. A text the reader
+ * chooses as the place stays where it was, too.
  *
  * A class, because only `getSnapshotBeforeUpdate` can measure the page after
  * React knows what changes and before it changes it.
@@ -73,12 +90,16 @@ export class KeepPlace extends React.Component<KeepPlaceProps> {
   readonly root = React.createRef<HTMLDivElement>();
 
   private top(): number | null {
-    const place = this.root.current?.querySelector(PLACE_SELECTOR);
-    return place ? place.getBoundingClientRect().top : null;
+    const { place } = this.props;
+    if (place === undefined) return null;
+    for (const unit of this.root.current?.querySelectorAll("[data-passage-unit]") ?? []) {
+      if (unit.getAttribute("data-passage-unit") === place) return unit.getBoundingClientRect().top;
+    }
+    return null;
   }
 
   getSnapshotBeforeUpdate(previous: KeepPlaceProps): number | null {
-    return previous.place === this.props.place ? this.top() : null;
+    return previous.within === this.props.within ? this.top() : null;
   }
 
   componentDidUpdate(_props: KeepPlaceProps, _state: unknown, before: number | null): void {

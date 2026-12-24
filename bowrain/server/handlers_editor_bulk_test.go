@@ -369,71 +369,49 @@ func TestHandleBulkReviewBlocks_Validation(t *testing.T) {
 	}
 }
 
-// One request replaces the surface's lookup-then-update loop, and the write
-// follows the same rule an ordinary edit does.
-func TestHandleBulkApplyMemory(t *testing.T) {
+// The matches the editor lists for a text hold the links of that text. One that
+// has no link for a text with one is listed with its words alone.
+func TestMemoryMatchesKeepTheLinksOfTheText(t *testing.T) {
 	srv, cs := newEditorBulkServer(t)
-	pid, ids := seedEditorBulkProject(t, cs)
+	pid, _ := seedEditorBulkProject(t, cs)
 	ctx := t.Context()
-
-	tm, err := srv.wsStores.getMemory(t.Context(), "acme")
-	require.NoError(t, err)
-	require.NoError(t, tm.Add(ctx, memory.Entry{
-		ID: "seed-untranslated",
-		Variants: map[model.LocaleID][]model.Run{
-			"en": {{Text: &model.TextRun{Text: "Untranslated"}}},
-			"fr": {{Text: &model.TextRun{Text: "Non traduit"}}},
-		},
-		HintSrcLang: "en",
-	}))
-
-	body, err := json.Marshal(BulkApplyMemoryRequest{
-		BlockIDs:     []string{ids["Untranslated"], ids["Hello"], ids["Frozen"], "no-such-block"},
-		TargetLocale: "fr",
-	})
-	require.NoError(t, err)
-
-	rec, err := editorCall(t, srv, http.MethodPost, pid,
-		"/api/v1/acme/"+pid+"/blocks/main/bulk-apply-memory", string(body), srv.HandleBulkApplyMemory)
-	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	resp := decodeJSON[BulkApplyMemoryResponse](t, rec)
-	require.Len(t, resp.Applied, 1)
-	assert.Equal(t, ids["Untranslated"], resp.Applied[0].BlockID)
-	assert.Equal(t, "Non traduit", resp.Applied[0].Text)
-	assert.GreaterOrEqual(t, resp.Applied[0].Score, 1.0)
-
-	reasons := map[string]string{}
-	for _, s := range resp.Skipped {
-		reasons[s.BlockID] = s.Reason
+	link := func(words, address string) []model.Run {
+		return []model.Run{
+			model.PcOpenR(model.PcOpenRun{ID: "1", Type: "link:hyperlink", Data: "[", Attrs: map[string]string{model.AttrHref: address}}),
+			model.TextR(words),
+			{PcClose: &model.PcCloseRun{ID: "1", Type: "link:hyperlink", Data: "](" + address + ")"}},
+		}
 	}
-	assert.Equal(t, "no match at or above the threshold", reasons[ids["Hello"]])
-	assert.Equal(t, "block is not translatable", reasons[ids["Frozen"]])
-	assert.Equal(t, "block not found", reasons["no-such-block"])
-
-	sb, err := cs.GetBlock(ctx, pid, "main", ids["Untranslated"])
+	const own, other = "https://b.example/two", "https://a.example/one"
+	linked, plain := model.NewBlock("l1", ""), model.NewBlock("l2", "")
+	linked.SetSourceRuns(link("Read the guide", own))
+	plain.SetSourceRuns(link("Open the plan", own))
+	require.NoError(t, cs.StoreItem(ctx, pid, "main", &platstore.Item{Name: "links.md", Format: "markdown", ItemType: "file"}))
+	require.NoError(t, cs.StoreBlocksForItem(ctx, pid, "main", "links.md", []*model.Block{linked, plain}))
+	stored, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: "links.md"})
 	require.NoError(t, err)
-	assert.Equal(t, "Non traduit", sb.Block.TargetText("fr"))
-}
+	ids := map[string]string{}
+	for _, sb := range stored {
+		ids[sb.Block.SourceText()] = sb.Block.ID
+	}
 
-// An empty content memory skips every block by name rather than failing.
-func TestHandleBulkApplyMemory_EmptyMemory(t *testing.T) {
-	srv, cs := newEditorBulkServer(t)
-	pid, ids := seedEditorBulkProject(t, cs)
-
-	body, err := json.Marshal(BulkApplyMemoryRequest{
-		BlockIDs: []string{ids["Untranslated"]}, TargetLocale: "fr",
-	})
+	tm, err := srv.wsStores.getMemory(ctx, "acme")
 	require.NoError(t, err)
+	require.NoError(t, tm.Add(ctx, memory.Entry{ID: "linked", HintSrcLang: "en", Variants: map[model.LocaleID][]model.Run{
+		"en": link("Read the guide", other), "fr": link("Lire le guide", other),
+	}}))
+	require.NoError(t, tm.Add(ctx, memory.Entry{ID: "plain", HintSrcLang: "en", Variants: map[model.LocaleID][]model.Run{
+		"en": {model.TextR("Open the plan")}, "fr": {model.TextR("Ouvrir le plan")},
+	}}))
 
-	rec, err := editorCall(t, srv, http.MethodPost, pid,
-		"/api/v1/acme/"+pid+"/blocks/main/bulk-apply-memory", string(body), srv.HandleBulkApplyMemory)
+	matches, err := editorLookupMemoryForBlock(ctx, cs, srv.wsStores, "acme", pid, "main", ids["Read the guide"], "fr", nil)
 	require.NoError(t, err)
-	require.Equal(t, http.StatusOK, rec.Code)
+	require.NotEmpty(t, matches)
+	assert.Equal(t, link("Lire le guide", own), matches[0].TargetRuns)
 
-	resp := decodeJSON[BulkApplyMemoryResponse](t, rec)
-	assert.Empty(t, resp.Applied)
-	require.Len(t, resp.Skipped, 1)
-	assert.Equal(t, "content memory is empty", resp.Skipped[0].Reason)
+	matches, err = editorLookupMemoryForBlock(ctx, cs, srv.wsStores, "acme", pid, "main", ids["Open the plan"], "fr", nil)
+	require.NoError(t, err)
+	require.NotEmpty(t, matches)
+	assert.Equal(t, "Ouvrir le plan", matches[0].Target)
+	assert.Empty(t, matches[0].TargetRuns)
 }

@@ -135,7 +135,7 @@ func (r *Reader) readStreaming(ctx context.Context, ch chan<- model.PartResult) 
 		return
 	}
 
-	tz := newStreamTokenizer(bufio.NewReader(safeio.DefaultBudget().Reader(r.Doc.Reader)))
+	tz := newStreamTokenizer(bufio.NewReader(safeio.DefaultBudget().XMLReader(r.Doc.Reader, r.Doc.URI)))
 	blockCounter := 0
 	for {
 		tok, err := tz.next()
@@ -217,7 +217,7 @@ func (r *Reader) readBuffered(ctx context.Context, ch chan<- model.PartResult) {
 	// Bound the whole-input read with the shared safeio byte budget so an
 	// unbounded/oversized stream fails with a typed error (identical limit
 	// across CLI/server/WASM — see core/safeio).
-	content, err := io.ReadAll(safeio.DefaultBudget().Reader(r.Doc.Reader))
+	content, err := io.ReadAll(safeio.DefaultBudget().XMLReader(r.Doc.Reader, r.Doc.URI))
 	if err != nil {
 		ch <- model.PartResult{Error: fmt.Errorf("resx: reading: %w", err)}
 		return

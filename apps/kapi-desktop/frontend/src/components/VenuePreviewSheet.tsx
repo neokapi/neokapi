@@ -1,18 +1,17 @@
-// The Bowrain preview: the project's Overview and Rules as a Bowrain project page
-// draws them, read-only (page-patterns "Reader"). The Overview names the project,
-// and a label beside the title names where the screens read it: the Bowrain
-// server, or this Mac. The Overview and Rules are tabs. A file on the Overview
-// opens the Reader in the sheet, and Back returns to the Map. The Rules tab
-// holds the questions waiting for a person and Kept by, the rules in force
-// with who kept each.
+// The Bowrain preview: the project's Home and its rules as a Bowrain project page
+// draws them, read-only (page-patterns "Reader"). Home names the project, and a
+// label beside the title names where the screens read it: the Bowrain server, or
+// this Mac. Home and Rules are tabs. A file on Home opens the Reader in the
+// sheet, and Back returns to Home. The Rules tab holds the questions waiting for
+// a person and Kept by, the rules in force with who kept each.
 //
 // The sheet draws the screens through the port it is given. A port with the
-// reads alone draws no Keep, no Fix and no check action. A Overview, Decide or
-// Kept by read the server refuses replaces the body with the server's words
-// and the one action that answers them; a Reader read it refuses shows the
-// same in place of the file, with Back to the Map. A connected project that
-// this Mac holds no sign-in for is previewed from this Mac, with a second
-// label naming the server and the command that signs in.
+// reads alone draws no Keep, no Fix and no check action. A read of Home, the
+// questions or Kept by that the server refuses replaces the body with the
+// server's words and the one action that answers them; a Reader read it refuses
+// shows the same in place of the file, with the way back to Home. A connected
+// project that this Mac holds no sign-in for is previewed from this Mac, with a
+// second label naming the server and the command that signs in.
 
 import { useMemo, useState } from "react";
 import { ArrowLeft, ExternalLink, ShieldAlert } from "lucide-react";
@@ -137,11 +136,13 @@ function watchRefusals(
     readerFile: (path) => watchReader(port.readerFile(path)),
     decideView: () => watch(port.decideView()),
     keptRules: port.keptRules ? () => watch(port.keptRules!()) : undefined,
+    // A place that cannot be read says so itself, in its question.
+    passage: port.passage.bind(port),
     actorName: port.actorName?.bind(port),
   };
 }
 
-/** The tabs and what each draws; mounted while the sheet is open, so it opens on the Map. */
+/** The tabs and what each draws; mounted while the sheet is open, so it opens on Home. */
 function PreviewBody({
   projectName,
   port,
@@ -196,7 +197,7 @@ function PreviewBody({
     >
       <TabsList variant="line" className="shrink-0 px-4">
         <TabsTrigger value="overview" data-slot="venue-preview-tab-overview">
-          Overview
+          Home
         </TabsTrigger>
         <TabsTrigger value="rules" data-slot="venue-preview-tab-rules">
           Rules
@@ -268,7 +269,7 @@ function SignInCommand({ serverURL }: { serverURL?: string }) {
  * What the server said, word for word, with the one action that answers it:
  * Sign in for a sign-in the server does not take or this Mac does not hold,
  * Open Bowrain for a permission or a project the person settles there. In
- * the Reader, Back returns to the Map.
+ * the Reader, Back returns to Home.
  */
 function RefusalBody({
   refusal,

@@ -109,7 +109,7 @@ const PASSING: CheckRunResult = {
   pass: true,
   verdict: "passed",
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 const PASSING_WITH_WARNINGS: CheckRunResult = {
@@ -131,7 +131,29 @@ const NOTHING_TO_CHECK: CheckRunResult = {
   did_not_run_cause: "nothing_to_check",
   did_not_run: ["no content blocks were checked"],
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
+};
+
+/** A deck of charts: kapi reads its title and none of its text. */
+const NO_TEXT: CheckRunResult = {
+  pass: false,
+  verdict: "did_not_run",
+  did_not_run_cause: "nothing_to_check",
+  did_not_run: [
+    "decks/revenue.pptx holds no text kapi can read, only properties such as its title",
+  ],
+  no_content: [{ path: "decks/revenue.pptx", properties: true }],
+  score: 100,
+  files: [{ path: "decks/revenue.pptx", doc: "decks/revenue.pptx", findings: [] }],
+};
+
+const PASSING_WITH_NO_CONTENT: CheckRunResult = {
+  ...PASSING,
+  no_content: [
+    { path: "decks/revenue.pptx", properties: true },
+    { path: "docs/draft.md", empty: true },
+    { path: "src/locales/limits.json" },
+  ],
 };
 
 const CHECKER_INVALID: CheckRunResult = {
@@ -140,7 +162,7 @@ const CHECKER_INVALID: CheckRunResult = {
   did_not_run_cause: "checker_invalid",
   did_not_run: ["placeholder reported no finding on its canary on src/locales/en.json (de)"],
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 const FAILING: CheckRunResult = {
@@ -150,6 +172,7 @@ const FAILING: CheckRunResult = {
   files: [
     {
       path: GUIDE,
+      doc: GUIDE,
       findings: [
         {
           category: "vocabulary",
@@ -185,6 +208,7 @@ const FAILING: CheckRunResult = {
     },
     {
       path: STRINGS,
+      doc: STRINGS,
       findings: [
         {
           category: "do-not-translate",
@@ -256,6 +280,7 @@ const FAILING: CheckRunResult = {
     },
     {
       path: "src/billing/reset.go",
+      doc: "src/billing/reset.go",
       findings: [
         {
           category: "hygiene",
@@ -376,6 +401,27 @@ export const Gone: Story = {
 /** A run with nothing in scope: it did not run, and never reads as passing. */
 export const DidNotRun: Story = {
   args: { tabID: "story", result: NOTHING_TO_CHECK },
+};
+
+/** The only file is a deck of charts: kapi reads its title, and says that it read no text. */
+export const NoTextKapiCanRead: Story = {
+  args: { tabID: "story", result: NO_TEXT },
+};
+
+/** A passing run that names the files it found no text in. */
+export const PassingWithNoContent: Story = {
+  args: { tabID: "story", result: PASSING_WITH_NO_CONTENT },
+  play: ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLElement>('[data-testid="check-no-content"] button')?.click();
+  },
+};
+
+/** The same files above a list of findings. */
+export const FailingWithNoContent: Story = {
+  args: {
+    ...Failing.args,
+    result: { ...FAILING, no_content: PASSING_WITH_NO_CONTENT.no_content },
+  },
 };
 
 /** A run whose checker missed its canary: nothing it reported can be trusted. */

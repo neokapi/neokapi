@@ -2,12 +2,15 @@ package backend
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"math/rand/v2"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/editorclient"
+	apiclient "github.com/neokapi/neokapi/host/venue/client"
 )
 
 // ProjectWatcher subscribes to a project's change-event stream over the server's
@@ -191,8 +194,27 @@ func (a *App) checkStillReachable(ctx context.Context) {
 	a.goOffline() //nolint:contextcheck // starts a reconnect loop with its own root context, by design
 }
 
+// refusedStream returns the status of an answer that refuses the stream, or 0
+// for a lost connection and a failure of the server, which are worth another
+// attempt.
+func refusedStream(err error) int {
+	var status *apiclient.StatusError
+	if !errors.As(err, &status) {
+		return 0
+	}
+	switch status.StatusCode {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		return status.StatusCode
+	default:
+		return 0
+	}
+}
+
+// run follows the project's change events until ctx ends or the server refuses
+// the stream: a project the person may no longer view is not asked for again.
 func (w *ProjectWatcher) run(ctx context.Context, client *editorclient.EditorClient, wsSlug, projectID string) {
 	backoff := streamInitialBackoff
+	refused := 0
 
 	for {
 		select {
@@ -219,6 +241,13 @@ func (w *ProjectWatcher) run(ctx context.Context, client *editorclient.EditorCli
 		// A failed probe cancels this context, so the loop ends here and
 		// resubscribe opens a fresh stream on the new client.
 		w.app.checkStillReachable(ctx)
+
+		// The probe renews an expired session, so a first 401 is tried again.
+		before := refused
+		if refused = refusedStream(err); refused != 0 && (refused != http.StatusUnauthorized || before == refused) {
+			slog.Info("bowrain: the server refused the change-event stream; not trying again", "status", refused)
+			return
+		}
 
 		select {
 		case <-ctx.Done():

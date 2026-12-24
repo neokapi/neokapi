@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "./testUtils";
+import { fireEvent, holdKey, render, screen, startPress, waitFor, within } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect } from "vite-plus/test";
 import { ErrorProvider } from "../components/ErrorBanner";
@@ -19,6 +19,7 @@ const FAILING: CheckRunResult = {
   files: [
     {
       path: "src/locales/en.json",
+      doc: "src/locales/en.json",
       findings: [
         {
           category: "do-not-translate",
@@ -56,7 +57,7 @@ const PASSING: CheckRunResult = {
   pass: true,
   verdict: "passed",
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 const NOTHING_TO_CHECK: CheckRunResult = {
@@ -65,7 +66,7 @@ const NOTHING_TO_CHECK: CheckRunResult = {
   did_not_run_cause: "nothing_to_check",
   did_not_run: ["no content blocks were checked"],
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 const CHECKER_INVALID: CheckRunResult = {
@@ -74,7 +75,7 @@ const CHECKER_INVALID: CheckRunResult = {
   did_not_run_cause: "checker_invalid",
   did_not_run: ["placeholder reported no finding on its canary on src/locales/en.json (de)"],
   score: 100,
-  files: [{ path: "src/locales/en.json", findings: [] }],
+  files: [{ path: "src/locales/en.json", doc: "src/locales/en.json", findings: [] }],
 };
 
 const PASSING_WITH_WARNINGS: CheckRunResult = {
@@ -142,7 +143,10 @@ describe("ChecksPanel", () => {
       source_runs: [{ text: "Thanks for your order!" }],
     };
     renderPanel({
-      result: { ...FAILING, files: [{ path: "mail/order.html", findings: [pattern] }] },
+      result: {
+        ...FAILING,
+        files: [{ path: "mail/order.html", doc: "mail/order.html", findings: [pattern] }],
+      },
     });
     expect(rows()[0]).toHaveTextContent("Thanks for your order!");
     // The expression is no name for a reader; the kind of the rule is.
@@ -159,8 +163,12 @@ describe("ChecksPanel", () => {
       result: {
         ...FAILING,
         files: [
-          { path: "a.json", findings: many },
-          { path: "b.json", findings: [{ category: "voice", fails: false, message: "Last" }] },
+          { path: "a.json", doc: "a.json", findings: many },
+          {
+            path: "b.json",
+            doc: "b.json",
+            findings: [{ category: "voice", fails: false, message: "Last" }],
+          },
         ],
       },
     });
@@ -207,12 +215,26 @@ describe("ChecksPanel", () => {
     expect(rows()[0]).toHaveAttribute("aria-selected", "true");
   });
 
+  it("fixes nothing with the press that opened the page, or while f is held", async () => {
+    const [file] = FAILING.files;
+    const result = { ...FAILING, files: [{ ...file, findings: [file.findings[1]] }] };
+    const changes = sourceBlocks();
+    const arrive = startPress("f");
+    renderPanel({ result, changes });
+    await arrive();
+    await holdKey("f");
+    expect(changes.sets).toHaveLength(0);
+    await userEvent.keyboard("f");
+    await waitFor(() => expect(changes.sets).toHaveLength(1));
+  });
+
   it("goes on to the next finding when the one being read is resolved", () => {
     const three: CheckRunResult = {
       ...FAILING,
       files: [
         {
           path: "src/locales/en.json",
+          doc: "src/locales/en.json",
           findings: ["one", "two", "three"].map((message) => ({
             category: "vocabulary",
             fails: true,
@@ -248,6 +270,7 @@ describe("ChecksPanel", () => {
       files: [
         {
           path: "code/parse.go",
+          doc: "code/parse.go",
           findings: [
             {
               category: "hygiene",
@@ -287,6 +310,7 @@ describe("ChecksPanel", () => {
       files: [
         {
           path: "src/locales/ar.json",
+          doc: "src/locales/ar.json",
           findings: [
             {
               category: "do-not-translate",
@@ -387,6 +411,44 @@ describe("ChecksPanel", () => {
     expect(screen.queryByText("Passing")).not.toBeInTheDocument();
     expect(screen.queryByText(/Your content passes all checks/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId("check-score")).not.toBeInTheDocument();
+  });
+
+  it("says that a file holds no text kapi can read", () => {
+    renderPanel({
+      result: {
+        ...NOTHING_TO_CHECK,
+        did_not_run: ["deck.pptx holds no text kapi can read, only properties such as its title"],
+        no_content: [{ path: "deck.pptx", properties: true }],
+      },
+    });
+    expect(screen.getByText("kapi found no text it can read.")).toBeInTheDocument();
+    expect(screen.queryByText("There was nothing in scope to check.")).not.toBeInTheDocument();
+    expect(screen.getByText(/deck\.pptx holds no text kapi can read/)).toBeInTheDocument();
+  });
+
+  it("keeps the plain sentence for an empty file", () => {
+    renderPanel({
+      result: {
+        ...NOTHING_TO_CHECK,
+        did_not_run: ["a.md is empty"],
+        no_content: [{ path: "a.md", empty: true }],
+      },
+    });
+    expect(screen.getByText("There was nothing in scope to check.")).toBeInTheDocument();
+  });
+
+  it("names the files with no text beside a passing run", async () => {
+    renderPanel({
+      result: {
+        ...PASSING,
+        no_content: [{ path: "deck.pptx", properties: true }, { path: "b.json" }],
+      },
+    });
+    expect(screen.getByText("Passing")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("2 files have no text kapi can read"));
+    expect(screen.getByText("deck.pptx")).toBeInTheDocument();
+    expect(screen.getByText("only its title and other properties")).toBeInTheDocument();
+    expect(screen.getByText("b.json")).toBeInTheDocument();
   });
 
   it("tells a broken checker apart from nothing to check", () => {

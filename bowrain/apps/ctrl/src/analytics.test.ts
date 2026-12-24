@@ -63,6 +63,10 @@ describe("ctrl analytics", () => {
       disable_external_dependency_loading: true,
       capture_heatmaps: false,
       capture_exceptions: false,
+      // Every address is cut to its path, by the start the web app shares.
+      before_send: expect.any(Function) as unknown,
+      advanced_disable_feature_flags: true,
+      session_recording: expect.any(Object) as unknown,
     });
     expect(vi.mocked(posthog.register)).toHaveBeenCalledWith({
       surface: "ctrl",

@@ -2,7 +2,7 @@
 sidebar_position: 3
 title: A project's Overview
 sidebar_label: A project's Overview
-description: Pick a project to see its Overview. The Reader shows one file with its findings, Suggestions holds the open questions, and Rules shows who kept each rule.
+description: Pick a project to see its Overview. A document opens as a page with its findings, Suggestions holds the open questions, and Rules shows who kept each rule.
 ---
 
 import { SwimlaneDiagram, ThemedImage } from "@neokapi/docs-shared";
@@ -15,7 +15,7 @@ pages show what assistants suggested in the project and what people decided:
 | Page | Where it is | What it shows |
 | --- | --- | --- |
 | [Overview](#overview) | **Home** | How the project stands, and what to do next |
-| [Reader](#reader) | Select a file on the Overview | One file with its findings |
+| [A document](#document) | Select a file on the Overview, or open a link to it | The whole text in each of its languages, to read, edit and approve |
 | [Suggestions](#suggestions) | **Review** | The questions waiting for a decision |
 | [Rules](#rules) | **Context** | The rules you have, and who kept each one |
 
@@ -73,28 +73,128 @@ To connect a checkout:
 | **Decide** | The number of suggestions waiting for a person. Opens Suggestions. |
 | **Run on everything** | Checks every file on the server as one job, and the counts update when it finishes. Needs the `review` permission. |
 | **Suggestions** | One row per suggestion nobody has decided: its kind, the rule, a quote from your files, and how many blocks and files it was seen in. **Decide** on a row opens Suggestions at that question. |
-| **Files** | One row per file with its findings. A row opens the file in the Reader. |
+| **Files** | One row per file with its findings. A row opens [the document](#document). |
 
-## Reader {#reader}
+## A document {#document}
 
-The Reader shows one file: its blocks, each finding under the block it is in,
-and in the margin the rules that hold at that file.
+A document opens as one page, under **Content**, then **Documents**. You read the
+whole text with its headings, lists and tables. Words with a finding are
+underlined.
 
-- **Fix** on a finding suggests a correction to the source. The text stays as it
-  is until someone approves it. Approving it changes the text Bowrain holds.
-  When the file is stored in a repository, correct it there too.
-- **Fix N in this file** suggests every correction it can make in the file. It
-  shows only while no fix on the page has been suggested.
-- **Proposed** replaces **Fix** afterwards. It opens **Source change proposals**.
-- **Approve & re-draft** in that list applies the correction and keeps every
-  inline code. Approving needs the `edit_source` permission. Suggesting needs
-  `review`.
-- **Edit by hand** marks a finding that no automatic fix resolves.
-- **Documents** goes to the project's documents, in **Content**.
+The menu at the top switches the language. Each language shows how many of its
+translations wait for your approval. In a translation, select a text to see its
+original beneath it. **With original** shows the original of every text, beside
+it on a wide page.
+
+To see part of the document, use the row under its name:
+
+- **Find** shows the texts that contain your words, in the translation or in the
+  original.
+- **Not translated**, **Waiting for approval** and **Rejected** show the
+  translations that need you, each with how many there are.
+
+Both work together, and **All** shows every text again.
+
+### Edit and approve a text {#edit-and-approve-a-text}
+
+Select a text, or go to it with the arrow keys. Its buttons are what your role
+allows:
+
+| Button | Key | Needs | What happens |
+| --- | --- | --- | --- |
+| **Edit**, or **Translate** for a text without a translation | <kbd>E</kbd> or <kbd>Enter</kbd> | `translate`, or `edit_source` for the original | The text becomes a field. **Save** or <kbd>Enter</kbd> writes it. **Save and next**, or <kbd>Enter</kbd> with <kbd>Ctrl</kbd> or <kbd>⌘</kbd>, writes it and opens the next text you may edit. <kbd>Esc</kbd> closes the field. |
+| **Suggest a change** | <kbd>E</kbd> or <kbd>Enter</kbd> | `review`, on the original | Your wording waits for somebody who may edit the original. |
+| **Approve** | <kbd>A</kbd> | `review` | The translation is approved for the original as it is now. |
+| **Reject** | <kbd>R</kbd> | `review` | You say what is wrong, if you like, and the translation leaves **Review** until a new draft is written with your answer. |
+| **Draft again** | <kbd>D</kbd> | `translate` | On a rejected translation, and on one whose original has changed: a new draft is written now, and it waits for approval. |
+| **Draft with AI** | <kbd>D</kbd> | `translate` | On a text without a translation: the first draft is written now, and it waits for approval. |
+
+**Missing**, under the field, shows the formatting, links and variables of the
+original that your translation does not have yet. Select one to put it where the
+cursor is, or around the words you selected.
+
+After a change to the original, the page says how many translations need an
+update. **The original has changed since** marks a translation of an older
+original. **Approve** says that the translation still holds, and the mark goes.
+
+**Restricted** or **Published** beside the buttons means that not everybody may
+change the text. A restricted text takes an edit or a new draft from its owner
+and from the reviewers of its language, and a published one from a project
+manager.
+
+When the files of the project come from a repository or a connector, the
+original has no **Edit**. The page names the place to edit it. You edit and
+approve its translations here.
+
+A text you have not saved stays open: the page asks you to save or cancel before
+it goes to another text.
+
+### About the text {#about-the-text}
+
+Two tabs stand beside the document. On a narrow page, a button at the top opens
+them.
+
+- **This text** is about the text you selected: what was approved before for
+  this text and for the same words elsewhere, the terms and the voice that
+  apply, how the translation was written, and the notes. **Use this wording**
+  takes the recycled translation over. Anybody who can see the text can add a
+  note.
+- **Document** lists the [findings and the rules](#findings-and-rules).
+
+### Fix a finding {#fix-a-finding}
+
+Beneath the text you see the words as they are, the words they would become, and
+a button. The button depends on what your role allows:
+
+| Your role allows | The button | What happens |
+| --- | --- | --- |
+| Editing the text: `edit_source`, or `translate` for a translation | **Fix** | The text changes at once. The page then says how many translations need an update. |
+| Reviewing, without editing: `review` | **Suggest this change** | The new words wait for somebody who may edit the original. |
+| Reading | None | You see the finding. |
+
+A finding without a known fix has no button. When the files of the project come
+from a repository or a connector, no original has one. Correct the text there, and
+the next push or sync brings it to Bowrain.
+
+To answer the suggested changes, open [**Review**](/server/review) and choose
+**Source text**. **Approve** writes the new words and starts a run that drafts
+the translations again.
+
+When somebody writes exactly the words you suggested, the suggestion closes by
+itself. You get a notification when your suggestion is approved, rejected or
+written, with a link to the text.
+
+### Findings and rules {#findings-and-rules}
+
+**Findings** and **Rules here** are under **Document**, beside the text.
+
+- Select a finding to go to its text. One that occurs in several texts is one
+  line with its number of places, and each press leads to the next.
+- **Fix all** writes every fix of the document, and **Suggest all** suggests them.
+- **Rules here** lists the rules that apply to the document.
+
+### Send a teammate to a file {#send-a-teammate-to-a-file}
+
+Select a text in the document, then **Copy link**. The link opens the document at
+that text. Mark some words first, and the button says **Copy link to these
+words**. The link then opens with those words marked.
+
+The link gives nobody access. Each person sees what their own role allows:
+
+| Who opens it | What they see |
+| --- | --- |
+| A member who can view the project's content (`view_content`) | The document as it is now, with every change made since you copied the link. |
+| A member who can't | **The text could not be read** |
+| Somebody who isn't signed in | The sign-in page, and the document after it. |
+| Somebody who isn't a member of the workspace | A workspace of their own. [Invite them](/server/members-and-roles) first. |
+
+When the document or the text has gone, the page says so: *billing.md is no
+longer in the project*, or *billing.md no longer holds this text*.
 
 ## Suggestions {#suggestions}
 
-Open **Review**, then **Suggestions**, to see the questions about one project.
+Pick a project, open [**Review**](/server/review), then choose **Suggestions**, to
+see the questions about that project.
 
 <ThemedImage
   alt="The open questions about a project's suggestions"
@@ -106,19 +206,25 @@ Open **Review**, then **Suggestions**, to see the questions about one project.
 
 | Part | What it shows |
 | --- | --- |
-| Open questions | One row per suggestion waiting for a decision, beside the question about the selected one. |
+| The list | One row per suggestion waiting for a decision, beside the question about the selected one. |
+| **What becomes a finding** | The sentences a check would report once you keep the selected option, one at a time, each in its place on the page. **Open the document** opens the page at those words. |
+| **Where it was seen** | The sentence the suggestion came from, where keeping it turns nothing into a finding. |
 | **Assigned to** | The member a question is assigned to, or a dash. The picker in the question lists the workspace's members and **Nobody**. |
 | **Assigned to me** | Shows only the questions assigned to you. |
-| **Keep**, **Not a rule**, **Later** | The answers. **Keep** and **Not a rule** record the decision as you, in the project's context. **Later** records nothing and keeps the assignee. |
+| **Keep**, **Not a rule**, **Later** | The answers. **Keep** and **Not a rule** record the decision as you, in the project's context. While a teammate's change to the rule waits for review, only a reviewer's answer settles it, and yours is saved as a suggestion. **Later** records nothing and keeps the assignee. |
+| **Accept**, **Leave it as it is** | The answers to a suggested change of a [voice](/server/context-voice). The question lists each field as the voice reads now and with the change. **Accept** changes the voice for every project in the workspace. |
+
+An assistant can suggest the same thing in several sessions. That is one
+question, and one answer settles it.
+
+**Accept** takes the change as the question shows it. If the voice changes while
+you read, you are asked to read the question again. A question shows a voice's
+present values to members who may read the voice.
 
 Answering a question needs the permission for its kind: `manage_terms` for
-a name or a word, `manage_voice` for a note, and `manage_memory` for a
-memory pair. Without one of them, you can read the questions and not answer them.
-
-With **All projects** picked, [Review](/server/review#the-review-inbox) counts
-**Rules waiting** per project, with how many are assigned to you. A project's row
-opens its Suggestions, filtered to **Assigned to me** when you hold assignments
-there.
+a name or a word, `manage_voice` for a note, and `manage_memory` for a memory
+pair. A change to a voice needs `manage_voice` in the workspace. The list holds
+the questions you may answer.
 
 ## Rules {#rules}
 

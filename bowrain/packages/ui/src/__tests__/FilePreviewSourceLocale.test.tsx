@@ -1,28 +1,18 @@
 /**
- * `sourceLocale` threading from ProjectView/CollectionItemsView through
- * FilePreview to DocumentPreview. Scoped to its own file (rather than
- * extending FilePreview.test.tsx) because it stubs out DocumentPreview
- * entirely to capture the prop it receives — FilePreview.test.tsx's other
- * tests rely on DocumentPreview's real iframe rendering, and a shared mock
- * would break them.
+ * `sourceLocale` from FilePreview to DocumentPreview. In a file of its own
+ * because it stubs out DocumentPreview to capture the prop, and the other tests
+ * of FilePreview draw it.
  */
 import { describe, it, expect, vi } from "vite-plus/test";
 import { render, screen } from "@testing-library/react";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 
-import { ProjectView } from "../components/ProjectView";
-import { CollectionItemsView } from "../components/collections/CollectionItemsView";
+import { FilePreview } from "../components/FilePreview";
 import { ApiProvider } from "../context/ApiContext";
 import { WorkspaceProvider } from "../context/WorkspaceContext";
 import { BreadcrumbProvider } from "../context/BreadcrumbContext";
 import { createMockAdapter } from "../stories/mock-adapter";
-import { sampleProject } from "../stories/fixtures";
-import type {
-  ItemTranslationStats,
-  LocaleTranslationStats,
-  ProjectInfo,
-  Workspace,
-} from "../types/api";
+import type { Workspace } from "../types/api";
 
 const capturedProps: { sourceLocale?: string }[] = [];
 
@@ -57,94 +47,21 @@ function wrap(ui: React.ReactNode) {
   );
 }
 
-describe("ProjectView → FilePreview → DocumentPreview — sourceLocale", () => {
-  it("falls back to the project's default source language", async () => {
+describe("FilePreview → DocumentPreview — sourceLocale", () => {
+  it.each(["ar-EG", undefined])("passes %s on, and guesses none", async (sourceLocale) => {
     capturedProps.length = 0;
-    const project: ProjectInfo = {
-      ...sampleProject,
-      items: [{ name: "docs/releasing.md", format: "markdown", block_count: 7, word_count: 120 }],
-      collections: [],
-    };
     render(
       wrap(
-        <ProjectView
-          project={project}
-          onOpenFile={vi.fn()}
-          onUploadFiles={vi.fn()}
-          onRemoveFile={vi.fn()}
-          preview={{ itemName: "docs/releasing.md", onOpen: vi.fn(), onClose: vi.fn() }}
+        <FilePreview
+          projectId="proj-1"
+          itemName="docs/releasing.md"
+          targetLocales={["fr-FR"]}
+          sourceLocale={sourceLocale}
+          onClose={vi.fn()}
         />,
       ),
     );
     await screen.findByTestId("file-preview");
-    expect(capturedProps.at(-1)?.sourceLocale).toBe(sampleProject.default_source_language);
-  });
-});
-
-describe("CollectionItemsView → FilePreview → DocumentPreview — sourceLocale", () => {
-  const itemStats: ItemTranslationStats[] = [
-    {
-      item_id: "i-1",
-      item_name: "docs/releasing.md",
-      format: "markdown",
-      word_count: 120,
-      locales: [{ locale: "fr-FR", percentage: 40, translated_blocks: 2, total_blocks: 5 }],
-    },
-  ];
-  const localeStats: LocaleTranslationStats[] = [
-    {
-      locale: "fr-FR",
-      display_name: "French",
-      total_words: 120,
-      translated_words: 48,
-      total_blocks: 5,
-      translated_blocks: 2,
-      percentage: 40,
-    },
-  ];
-
-  it("carries the binding's sourceLocale through — two hops from where it's known", async () => {
-    capturedProps.length = 0;
-    render(
-      wrap(
-        <CollectionItemsView
-          title="All items"
-          itemStats={itemStats}
-          localeStats={localeStats}
-          preview={{
-            projectId: "proj-1",
-            itemName: "docs/releasing.md",
-            onOpen: vi.fn(),
-            onClose: vi.fn(),
-            targetLocales: ["fr-FR"],
-            sourceLocale: "ar-EG",
-          }}
-        />,
-      ),
-    );
-    await screen.findByTestId("file-preview");
-    expect(capturedProps.at(-1)?.sourceLocale).toBe("ar-EG");
-  });
-
-  it("is undefined, not a wrong guess, when the binding carries no sourceLocale", async () => {
-    capturedProps.length = 0;
-    render(
-      wrap(
-        <CollectionItemsView
-          title="All items"
-          itemStats={itemStats}
-          localeStats={localeStats}
-          preview={{
-            projectId: "proj-1",
-            itemName: "docs/releasing.md",
-            onOpen: vi.fn(),
-            onClose: vi.fn(),
-            targetLocales: ["fr-FR"],
-          }}
-        />,
-      ),
-    );
-    await screen.findByTestId("file-preview");
-    expect(capturedProps.at(-1)?.sourceLocale).toBeUndefined();
+    expect(capturedProps.at(-1)?.sourceLocale).toBe(sourceLocale);
   });
 });

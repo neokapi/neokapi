@@ -39,4 +39,8 @@ func TestContextPush_NamesWhatWaitsForReview(t *testing.T) {
 	text.Reset()
 	require.NoError(t, push.FormatText(&text))
 	assert.NotContains(t, text.String(), "wait for review")
+
+	push.LeftToReview = []string{`"use", not "boat"`}
+	require.NoError(t, push.FormatText(&text))
+	assert.Contains(t, text.String(), `Your decision on 1 rule is saved as a suggestion: "use", not "boat". Somebody else's change to it already waits for review, and a reviewer decides.`)
 }

@@ -54,13 +54,14 @@ func TestDisplayRuns_CharacterReferencesAreText(t *testing.T) {
 		{Text: &model.TextRun{Text: "Fish "}}, ref("1", "&amp;"), {Text: &model.TextRun{Text: " chips "}},
 		ref("2", "&lt;"), {Text: &model.TextRun{Text: "3"}}, br,
 		{Plural: &model.PluralRun{Forms: map[model.PluralForm][]model.Run{model.PluralOther: {ref("4", "&rsquo;")}}}},
+		{Text: &model.TextRun{Text: " "}}, ref("5", "&foo;"),
 	}
 	b := &model.Block{ID: "p"}
 	b.SetSourceRuns(src)
 
 	got := DisplayRuns(b, b.SourceRuns())
 
-	assert.Equal(t, "Fish & chips <3’", model.RunsText(got))
+	assert.Equal(t, "Fish & chips <3’ &foo;", model.RunsText(got))
 	assert.Equal(t, br, got[5], "other codes stay codes")
 	assert.Equal(t, "&amp;", src[1].Ph.Data, "the block keeps its runs")
 }

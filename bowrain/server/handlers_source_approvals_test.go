@@ -32,6 +32,8 @@ type approvalHarness struct {
 	projID  string
 	blockID string
 	events  *eventLog
+	// finder is a member who may read the project and proposes changes to it.
+	finder string
 }
 
 func newApprovalHarness(t *testing.T) *approvalHarness {
@@ -40,10 +42,12 @@ func newApprovalHarness(t *testing.T) *approvalHarness {
 	b := &model.Block{ID: "b1", Translatable: true}
 	b.SetSourceText("Hello")
 	projID, ids := seedMultiLocaleProject(t, s, wsID, []*model.Block{b})
-	h := &approvalHarness{s: s, wsID: wsID, ownerID: ownerID, projID: projID, blockID: ids["Hello"], events: &eventLog{}}
+	h := &approvalHarness{s: s, wsID: wsID, ownerID: ownerID, projID: projID, blockID: ids["Hello"], events: &eventLog{}, finder: "reviewer-1"}
+	require.NoError(t, s.AuthStore.CreateUser(t.Context(), &platauth.User{ID: h.finder, Email: h.finder + "@example.com", Name: "Rita"}))
+	require.NoError(t, s.AuthStore.AddMember(t.Context(), wsID, h.finder, platauth.RoleMember))
 	for _, typ := range []platev.EventType{
 		platev.EventSourceApprovalAccepted, platev.EventSourceApprovalDeclined,
-		platev.EventSourceApprovalLapsed, platev.EventReviewDecided,
+		platev.EventSourceApprovalLapsed, platev.EventSourceProposalSettled, platev.EventReviewDecided,
 	} {
 		s.EventBus.Subscribe(typ, h.events.add)
 	}
@@ -281,7 +285,7 @@ func TestSummonForSourceApproval_NotifiesTheSourceOwners(t *testing.T) {
 	require.Len(t, res.Tasks, 1, "one task, however often the event arrives")
 	assert.Equal(t, "prop-a", res.Tasks[0].Data["proposal_id"])
 	assert.Equal(t, string(bstore.SourceProposalApprove), res.Tasks[0].Data["kind"])
-	assert.ElementsMatch(t, []string{"owner", "admin", "editor", "guest"}, h.notes.recipients())
+	assert.ElementsMatch(t, []string{"owner", "admin", "editor", "guest"}, h.notes.Recipients())
 
 	refreshed := ev
 	refreshed.Data = map[string]string{"proposal_id": "prop-b", "stream": "main", "new": "false"}
@@ -326,7 +330,7 @@ func TestSummonForSourceApproval_ABatchOpensATaskPerProposal(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{"prop-a": "b1", "prop-b": "b2", "prop-d": "b4"}, blockOf,
 		"one task per new proposal, however often the event arrives")
-	assert.Len(t, h.notes.recipients(), 3*4, "each new proposal notifies the four source owners")
+	assert.Len(t, h.notes.Recipients(), 3*4, "each new proposal notifies the four source owners")
 }
 
 // A write that lapses many proposals names them in one event, and the task of
@@ -374,7 +378,7 @@ func TestSummonForSourceApproval_FallsBackToTheSourceLanguageReviewers(t *testin
 	h.srv.summonForSourceApproval(ctx, platev.Event{Type: platev.EventSourceApprovalProposed, ProjectID: srcProject,
 		Data: map[string]string{"proposal_id": "prop-c", "stream": "main", "new": "true"}})
 
-	assert.Equal(t, []string{"reviewer"}, h.notes.recipients())
+	assert.Equal(t, []string{"reviewer"}, h.notes.Recipients())
 }
 
 // The review authority's questions, for the fallback reach.

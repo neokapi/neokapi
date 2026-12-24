@@ -1,6 +1,7 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,12 +11,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // Deciding about suggestions, as `kapi rules` asks a person.
@@ -32,6 +37,7 @@ const (
 	RuleDecisionWord         = rulesview.DecisionWord
 	RuleDecisionNote         = rulesview.DecisionNote
 	RuleDecisionMemory       = rulesview.DecisionMemory
+	RuleDecisionVoice        = rulesview.DecisionVoice
 	RuleDecisionDisagreement = rulesview.DecisionDisagreement
 )
 
@@ -71,15 +77,30 @@ type RuleDecision struct {
 	// form the suggestion names, or the side the files use most.
 	Options []RuleOption `json:"options,omitempty"`
 	Chosen  int          `json:"chosen"`
-	// Consequence says what keeping it does, for a decision with no options.
-	Consequence string `json:"consequence,omitempty"`
-	// Seen is where the suggestion was seen.
-	Seen *optypes.Evidence `json:"seen,omitempty"`
+	// Uncounted marks a question whose project's source was not read for the
+	// counts. A project on this machine is always counted.
+	Uncounted bool `json:"uncounted,omitempty"`
+	// Consequence says what keeping it does, for a decision with no options,
+	// and Reported where a check then reports it.
+	Consequence string             `json:"consequence,omitempty"`
+	Reported    rulesview.Reported `json:"reported"`
+	// Seen is where the suggestion was seen. SeenAt is its place in the
+	// project's source as it is now, and SeenLost why there is none.
+	Seen     *optypes.Evidence `json:"seen,omitempty"`
+	SeenAt   *passage.Address  `json:"seen_at,omitempty"`
+	SeenLost rulesview.Lost    `json:"seen_lost,omitempty"`
 	// Applies is where a kept rule holds.
 	Applies string `json:"applies"`
 	// SuggestedBy names who suggested it.
 	SuggestedBy string `json:"suggested_by,omitempty"`
+	// Times is how often they suggested it and LastAt when last, for a
+	// suggestion said more than once. One answer settles all of them.
+	Times  int       `json:"times,omitempty"`
+	LastAt time.Time `json:"last_at,omitzero"`
+	// Voice is what accepting a suggested edit of a voice changes.
+	Voice *rulesview.VoiceQuestion `json:"voice,omitempty"`
 
+	others     []string
 	subject    optypes.Subject
 	scope      contextop.Scope
 	recordedBy optypes.Actor
@@ -97,9 +118,12 @@ type RuleOption struct {
 	// the wording the side says to use.
 	Blocks int `json:"blocks"`
 	Files  int `json:"files"`
-	// Consequence says what keeping this option does.
-	Consequence string `json:"consequence"`
+	// Consequence says what keeping this option does, and Reported where a
+	// check then reports it.
+	Consequence string             `json:"consequence"`
+	Reported    rulesview.Reported `json:"reported"`
 
+	others     []string
 	subject    optypes.Subject
 	scope      contextop.Scope
 	recordedBy optypes.Actor
@@ -127,10 +151,10 @@ func (a *App) decideView(ctx context.Context, st *rulesState, withCounts, counte
 	v := &RulesDecideView{Project: string(st.key), Decisions: []RuleDecision{}, st: st}
 
 	questions := rulesview.Questions(digest, st.records)
-	if counted && rulesview.NeedsBlocks(questions) {
-		v.blocks, v.stamp = a.ruleBlocks(ctx, st, reuse)
+	if wanted := rulesview.BlocksWanted(questions); counted && wanted != nil {
+		v.blocks, v.stamp = a.ruleBlocks(ctx, st, wanted, reuse)
 	}
-	counter := v.counter()
+	counter := v.counter(questions...)
 	for i := range questions {
 		if counted {
 			counter.Fill(&questions[i])
@@ -151,31 +175,37 @@ func (a *App) decideView(ctx context.Context, st *rulesState, withCounts, counte
 	return v, nil
 }
 
-// Consequence states what keeping a name with form as the one to write does.
-// The form may be one the person typed rather than one of the options.
-func (v *RulesDecideView) Consequence(d RuleDecision, form string) string {
-	return v.counter().Consequence(d.Model(), form)
+// Consequence states what keeping a name with form as the one to write does,
+// and where a check then reports it. The form may be one the person typed
+// rather than one of the options.
+func (v *RulesDecideView) Consequence(d RuleDecision, form string) (string, rulesview.Reported) {
+	question := d.Model()
+	return v.counter(question).Consequence(question, form)
 }
 
-// counter counts over the blocks the view read, where its project's scopes
-// apply.
-func (v *RulesDecideView) counter() rulesview.Counter {
-	return rulesview.Counter{Space: v.st.space, Applies: v.st.applies, Blocks: slices.Values(v.blocks)}
+// counter counts for some questions over the blocks the view read, where its
+// project's scopes apply.
+func (v *RulesDecideView) counter(questions ...rulesview.Decision) rulesview.Counter {
+	source := rulesview.SourceOf(rulesview.WantedBy(questions), v.blocks)
+	return rulesview.Counter{Space: v.st.space, Applies: v.st.applies, Source: source}
 }
 
 // ruleDecisionFrom converts a question from the model's shape.
 func ruleDecisionFrom(d rulesview.Decision) RuleDecision {
 	out := RuleDecision{
 		ID: d.ID, Short: d.Short, Kind: d.Kind, Question: d.Question, Reason: d.Reason,
-		Sentence: d.Sentence, Chosen: d.Chosen, Consequence: d.Consequence, Seen: d.Seen,
+		Sentence: d.Sentence, Chosen: d.Chosen,
+		Uncounted: d.Uncounted, Consequence: d.Consequence, Reported: d.Reported,
+		Seen: d.Seen, SeenAt: d.SeenAt, SeenLost: d.SeenLost,
 		Applies: d.Applies, SuggestedBy: d.SuggestedBy,
-		subject: d.Subject, scope: d.Scope, recordedBy: d.RecordedBy,
+		Times: d.Times, LastAt: d.LastAt, Voice: d.Voice,
+		others: d.Others, subject: d.Subject, scope: d.Scope, recordedBy: d.RecordedBy,
 	}
 	for _, o := range d.Options {
 		out.Options = append(out.Options, RuleOption{
 			Form: o.Form, ID: o.ID, Short: o.Short, Sentence: o.Sentence,
-			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence,
-			subject: o.Subject, scope: o.Scope, recordedBy: o.RecordedBy,
+			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence, Reported: o.Reported,
+			others: o.Others, subject: o.Subject, scope: o.Scope, recordedBy: o.RecordedBy,
 		})
 	}
 	return out
@@ -186,33 +216,37 @@ func ruleDecisionFrom(d rulesview.Decision) RuleDecision {
 func (d RuleDecision) Model() rulesview.Decision {
 	out := rulesview.Decision{
 		ID: d.ID, Short: d.Short, Kind: d.Kind, Question: d.Question, Reason: d.Reason,
-		Sentence: d.Sentence, Chosen: d.Chosen, Consequence: d.Consequence, Seen: d.Seen,
+		Sentence: d.Sentence, Chosen: d.Chosen,
+		Uncounted: d.Uncounted, Consequence: d.Consequence, Reported: d.Reported,
+		Seen: d.Seen, SeenAt: d.SeenAt, SeenLost: d.SeenLost,
 		Applies: d.Applies, SuggestedBy: d.SuggestedBy,
-		Subject: d.subject, Scope: d.scope, RecordedBy: d.recordedBy,
+		Times: d.Times, LastAt: d.LastAt, Voice: d.Voice,
+		Others: d.others, Subject: d.subject, Scope: d.scope, RecordedBy: d.recordedBy,
 	}
 	for _, o := range d.Options {
 		out.Options = append(out.Options, rulesview.Option{
 			Form: o.Form, ID: o.ID, Short: o.Short, Sentence: o.Sentence,
-			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence,
-			Subject: o.subject, Scope: o.scope, RecordedBy: o.recordedBy,
+			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence, Reported: o.Reported,
+			Others: o.others, Subject: o.subject, Scope: o.scope, RecordedBy: o.recordedBy,
 		})
 	}
 	return out
 }
 
-// ruleBlocks reads every block of the project's source once, with the
-// coordinates of the point each file sits at, and the stamp of what it read.
-// When reuse read the same project's source and no file or the recipe has
-// changed since, its blocks are returned without reading a file. A file that
+// ruleBlocks reads the blocks of the project's source files that wanted names,
+// once, with the coordinates of the point each file sits at, and the stamp of
+// what it read. When reuse read the same files and neither they nor the recipe
+// have changed since, its blocks are returned without reading a file. A file that
 // will not read is left out: a count is advice, and not worth failing the
 // question over.
-func (a *App) ruleBlocks(ctx context.Context, st *rulesState, reuse *RulesDecideView) ([]rulesview.Block, string) {
+func (a *App) ruleBlocks(ctx context.Context, st *rulesState, wanted func(string) bool, reuse *RulesDecideView) ([]rulesview.Block, string) {
 	a.InitRegistries()
 	pctx := project.NewProjectContext(st.proj, st.recipe)
 	resolved, err := pctx.ResolveContent(a.FormatReg)
 	if err != nil {
 		return nil, ""
 	}
+	resolved = slices.DeleteFunc(resolved, func(rf project.ResolvedFile) bool { return !wanted(filepath.ToSlash(rf.Relative)) })
 	stamp := sourceStamp(st.root, st.recipe, resolved)
 	if reuse != nil && reuse.st != nil && reuse.st.key == st.key && reuse.stamp == stamp {
 		return reuse.blocks, stamp
@@ -239,7 +273,7 @@ func (a *App) ruleBlocks(ctx context.Context, st *rulesState, reuse *RulesDecide
 			continue
 		}
 		for _, b := range blocks {
-			out = append(out, rulesview.Block{Path: rel, Coordinates: coordinates, Text: b.SourceText()})
+			out = append(out, rulesview.Block{Path: rel, Coordinates: coordinates, Text: b.SourceText(), Doc: rel, Key: change.BlockKey(b), Name: b.Name})
 		}
 	}
 	return out, stamp
@@ -274,6 +308,9 @@ func (d RuleDecision) KeepRequest(option int, form string) ContextReviewRequest 
 		return ContextReviewRequest{Choose: d.Options[option].ID}
 	}
 	req := ContextReviewRequest{Keep: []string{d.ID}}
+	if d.Voice != nil {
+		req.Revision = d.Voice.Revision
+	}
 	if form == "" && option >= 0 && option < len(d.Options) {
 		form = d.Options[option].Form
 	}
@@ -316,9 +353,10 @@ func (d RuleDecision) Label() string { return d.Model().Label() }
 func (d RuleDecision) Avoided() int { return d.Model().Avoided() }
 
 // Find returns the question id belongs to, and the option it names: id is a
-// suggestion's own, or one side's of a disagreement. The option is -1 for a
-// suggestion's own id.
+// suggestion's own, one side's of a disagreement, or that of a record that says
+// the same as either. The option is -1 for a suggestion's own id.
 func (v *RulesDecideView) Find(id string) (RuleDecision, int, bool) {
+	id = v.st.waiting.ID(id)
 	for _, d := range v.Decisions {
 		if id != "" && d.ID == id {
 			return d, -1, true
@@ -355,7 +393,10 @@ type RuleDecideRequest struct {
 	// Form is the form a kept name says to write: one of the options, or one
 	// the person typed. Empty keeps the form the suggestion names.
 	Form string
-	Note string
+	// Revision is the revision of a change to a voice that a keep accepts, as
+	// the question carried it (rulesview.VoiceQuestion).
+	Revision string
+	Note     string
 }
 
 // RuleDecideResult is what one answer recorded: the review round a keep or a
@@ -388,6 +429,11 @@ func (a *App) DecideRule(ctx context.Context, req RuleDecideRequest) (RuleDecide
 	var review ContextReviewRequest
 	switch req.Answer {
 	case RuleAnswerKeep:
+		if d.Voice != nil {
+			if err := d.Voice.Shown(req.Revision); err != nil {
+				return out, err
+			}
+		}
 		review = d.KeepRequest(option, req.Form)
 	case RuleAnswerDrop:
 		review = d.DropRequest()
@@ -437,19 +483,22 @@ func (v *RulesDecideView) FormatText(w io.Writer) error {
 
 // Write prints one question with option chosen marked: the question, the
 // options with their counts, what keeping the chosen one does, and where the
-// suggestion was seen.
+// suggestion was seen. What somebody suggested goes through termtext.Shown, so
+// a person reads what they accept.
 func (d RuleDecision) Write(w io.Writer, chosen int) error {
 	var b strings.Builder
-	b.WriteString(d.Question)
+	b.WriteString(termtext.Shown(d.Question))
 	if d.Short != "" {
 		b.WriteString("  #" + d.Short)
 	}
 	b.WriteString("\n")
 	if d.Reason != "" {
-		b.WriteString("  " + capitalSentence(d.Reason) + "\n")
+		b.WriteString("  " + capitalSentence(termtext.Shown(d.Reason)) + "\n")
 	}
-	if d.Sentence != "" && (len(d.Options) == 0 || d.Kind != RuleDecisionName) {
-		b.WriteString("  " + d.Sentence + "\n")
+	if d.Voice != nil {
+		writeVoiceChanges(&b, d.Voice)
+	} else if d.Sentence != "" && (len(d.Options) == 0 || d.Kind != RuleDecisionName) {
+		b.WriteString("  " + termtext.Shown(d.Sentence) + "\n")
 	}
 	for i, o := range d.Options {
 		mark := " "
@@ -460,22 +509,48 @@ func (d RuleDecision) Write(w io.Writer, chosen int) error {
 		if d.Kind == RuleDecisionDisagreement {
 			label = o.Sentence + "  #" + o.Short
 		}
-		fmt.Fprintf(&b, "  %s %d) %s  %s in %s\n", mark, i+1, label, rulesview.BlockCount(o.Blocks), fileCount(o.Files))
+		fmt.Fprintf(&b, "  %s %d) %s  %s in %s\n", mark, i+1, termtext.Shown(label), rulesview.BlockCount(o.Blocks), fileCount(o.Files))
 	}
 	if d.Kind == RuleDecisionName {
 		fmt.Fprintf(&b, "    %d) Other…\n", len(d.Options)+1)
 	}
 	switch {
 	case chosen >= 0 && chosen < len(d.Options):
-		b.WriteString("  " + d.Options[chosen].Consequence + "\n")
+		b.WriteString("  " + termtext.Shown(d.Options[chosen].Consequence) + "\n")
 	case d.Consequence != "":
-		b.WriteString("  " + d.Consequence + "\n")
+		b.WriteString("  " + termtext.Shown(d.Consequence) + "\n")
 	}
 	if line := seenLine(d.Seen); line != "" {
 		b.WriteString("  Seen " + line + "\n")
 	}
+	if again := saidAgain(d.Times, d.LastAt); again != "" {
+		b.WriteString("  Suggested by " + termtext.Shown(d.SuggestedBy) + again + "\n")
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// writeVoiceChanges prints what accepting a suggested edit changes in a voice:
+// each field as it reads now and as it then does.
+func writeVoiceChanges(b *strings.Builder, q *rulesview.VoiceQuestion) {
+	for _, c := range q.Changes {
+		b.WriteString("  " + termtext.Shown(c.Field) + "\n")
+		if c.From != "" {
+			writeVoiceValue(b, "now", c.From)
+		}
+		writeVoiceValue(b, "after", cmp.Or(c.To, "(removed)"))
+	}
+	if q.Omitted > 0 {
+		fmt.Fprintf(b, "  and %d more\n", q.Omitted)
+	}
+}
+
+// writeVoiceValue prints one value whole, each of its lines under the first.
+func writeVoiceValue(b *strings.Builder, label, value string) {
+	for line := range strings.SplitSeq(value, "\n") {
+		fmt.Fprintf(b, "    %-5s %s\n", label, termtext.Shown(line))
+		label = ""
+	}
 }
 
 // fileCount renders a count of files.
@@ -493,13 +568,13 @@ func seenLine(e *optypes.Evidence) string {
 	}
 	switch {
 	case e.Quote != "" && e.Path != "":
-		return strconv.Quote(e.Quote) + " in " + e.Path
+		return strconv.Quote(e.Quote) + " in " + termtext.Path(e.Path)
 	case e.Quote != "":
 		return strconv.Quote(e.Quote)
 	case e.Path != "":
-		return "in " + e.Path
+		return "in " + termtext.Path(e.Path)
 	case e.URL != "":
-		return "at " + e.URL
+		return "at " + termtext.Shown(e.URL)
 	}
 	return ""
 }

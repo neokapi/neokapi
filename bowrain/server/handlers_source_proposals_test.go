@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,7 +14,10 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/notified"
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
@@ -271,4 +275,420 @@ func TestSourceProposal_ApprovalIsTheApproversChangeSet(t *testing.T) {
 	sb, err := s.ContentStore.GetBlock(t.Context(), projID, "main", ids["Colour wheel"])
 	require.NoError(t, err)
 	assert.Equal(t, "Colour wheel, rewritten", sb.Block.SourceText(), "nothing lands over the newer wording")
+	refused, err := s.SourceProposalStore.Get(t.Context(), second)
+	require.NoError(t, err)
+	assert.Equal(t, bstore.SourceProposalOpen, refused.Status, "a refused approval leaves the proposal to decide")
+	assert.Empty(t, refused.DecidedBy)
+}
+
+// reword files a proposal of a new wording for the harness's block.
+func (h *approvalHarness) reword(t *testing.T, kind bstore.SourceProposalKind, text string) *bstore.ProposedSourceChange {
+	t.Helper()
+	p := &bstore.ProposedSourceChange{
+		WorkspaceID: h.wsID, ProjectID: h.projID, Stream: "main", ItemName: "ui.json", BlockID: h.blockID,
+		Kind: kind, OriginalSource: h.stored(t).Block.SourceText(), ProposedSource: text, FinderUser: h.finder,
+	}
+	require.NoError(t, h.s.SourceProposalStore.Create(t.Context(), p))
+	return p
+}
+
+// A write that gives the text the wording somebody proposed settles that
+// proposal as the writer's, closes its task and tells who proposed it.
+// Proposals that ask for anything else stay open.
+func TestSourceProposal_SettledByAWriteOfItsWording(t *testing.T) {
+	h := newApprovalHarness(t)
+	h.s.recordSourceApprovalLapses()
+	same := h.reword(t, bstore.SourceProposalTextFix, "Hello there")
+	other := h.reword(t, bstore.SourceProposalTextFix, "Hi there")
+	dnt := h.reword(t, bstore.SourceProposalMarkDNT, "Hello there")
+	elsewhere := []*bstore.ProposedSourceChange{
+		{Stream: "spring", BlockID: h.blockID}, {Stream: "main", BlockID: "another-block"},
+	}
+	for _, p := range elsewhere {
+		p.WorkspaceID, p.ProjectID, p.ItemName, p.ProposedSource, p.FinderUser = h.wsID, h.projID, "ui.json", "Hello there", h.finder
+		require.NoError(t, h.s.SourceProposalStore.Create(t.Context(), p))
+	}
+	taskOpen, otherOpen := h.openTask(t, same), h.openTask(t, other)
+	notes := h.notifies(t)
+
+	owner := changeCaller{user: h.ownerID, perms: platauth.PermViewContent | platauth.PermEditSource, ws: h.wsID}
+	text := "Hello there"
+	rec, _ := sendChanges(t, h.s, h.projID, owner, change.Set{Ops: []change.Op{{
+		Kind: change.KindSetContent, At: at("ui.json", h.blockID, ""), IfMatch: h.revision(t), Body: &change.SetContent{Text: &text},
+	}}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	got, err := h.s.SourceProposalStore.Get(t.Context(), same.ID)
+	require.NoError(t, err)
+	assert.Equal(t, bstore.SourceProposalSettled, got.Status)
+	assert.Equal(t, h.ownerID, got.DecidedBy, "the proposal names who wrote the wording")
+	assert.NotNil(t, got.DecidedAt)
+	assert.Equal(t, bstore.SourceProposalOpen, h.status(t, other), "another wording is still to decide")
+	assert.Equal(t, bstore.SourceProposalOpen, h.status(t, dnt), "the wording alone does not keep the text from translation")
+
+	for _, p := range elsewhere {
+		assert.Equal(t, bstore.SourceProposalOpen, h.status(t, p), "the wording was written in another place")
+	}
+
+	settled := h.events.wait(t, platev.EventSourceProposalSettled, 1)
+	require.Len(t, settled, 1)
+	assert.Equal(t, h.ownerID, settled[0].Actor)
+	assert.Equal(t, same.ID, settled[0].Data["proposal_id"])
+	assert.Equal(t, h.finder, settled[0].Data["proposer"])
+	assert.Empty(t, h.events.of(platev.EventSourceApprovalLapsed))
+	require.Eventually(t, func() bool { return !taskOpen() }, 5*time.Second, 20*time.Millisecond, "the settled proposal's task closes")
+	assert.True(t, otherOpen())
+
+	name, ok := h.s.memberName(t.Context(), h.ownerID, map[string]string{})
+	require.True(t, ok)
+	require.Eventually(t, func() bool { return len(notes.Recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
+	assert.Equal(t, []string{h.finder}, notes.Recipients())
+	assert.Equal(t, name+" wrote the wording you suggested", notes.All()[0].Title)
+	assert.Equal(t, "It is in ui.json now.", notes.All()[0].Body)
+	assert.Contains(t, notes.All()[0].LinkURL, "/p/"+h.projID+"/s/main/at/ui.json?block="+h.blockID)
+	h.s.tellProposers(h.ownerID, settled[0].ID, got)
+	assert.Len(t, notes.Recipients(), 1, "an event delivered again tells nobody twice")
+
+	// Somebody who still has it on their screen reads who wrote it.
+	c, answer := spCtx(h.wsID, h.projID, same.ID, platauth.PermEditSource|platauth.PermViewContent, h.ownerID, `{"decision":"approve"}`)
+	require.NoError(t, h.s.HandleDecideSourceProposal(c))
+	assert.Equal(t, http.StatusConflict, answer.Code)
+	assert.Contains(t, answer.Body.String(), name+" has already written this wording")
+}
+
+// notifies gives the harness a notification store, and reads who was told.
+func (h *approvalHarness) notifies(t *testing.T) *notified.Reader {
+	t.Helper()
+	pg, ok := h.s.ContentStore.(*bstore.PostgresStore)
+	require.True(t, ok)
+	h.s.NotificationDispatcher = event.NewNotificationDispatcher(h.s.EventBus, bstore.NewNotificationStore(pg.SQLDB()), nil, h.s.resolveNotificationTargets)
+	t.Cleanup(h.s.NotificationDispatcher.Close)
+	return notified.In(t, pg.SQLDB())
+}
+
+// Another wording leaves a proposal to a person, who reads the text as it is
+// now. The proposal is settled once the text has its wording, whatever the text
+// said in between.
+func TestSourceProposal_WaitsWhileTheTextSaysSomethingElse(t *testing.T) {
+	h := newApprovalHarness(t)
+	p := h.reword(t, bstore.SourceProposalTextFix, "Hello there")
+	editAsPerson(t, h.s, h.projID, h.blockID, "", textContent("Hi"))
+	assert.Equal(t, bstore.SourceProposalOpen, h.status(t, p))
+	editAsPerson(t, h.s, h.projID, h.blockID, "", textContent("Hello there"))
+	assert.Equal(t, bstore.SourceProposalSettled, h.status(t, p))
+}
+
+// Approving a suggestion whose wording the text already has, written before a
+// write settled anything, settles it: the approver reads that the text has it,
+// its task closes, and who proposed it is told. A wording the text does not
+// have is still refused over a changed text.
+func TestSourceProposal_ApprovingAWordingTheTextHasSettlesIt(t *testing.T) {
+	h := newApprovalHarness(t)
+	h.s.recordSourceApprovalLapses()
+	editAsPerson(t, h.s, h.projID, h.blockID, "", textContent("Hello there"))
+	decide := func(p *bstore.ProposedSourceChange) *httptest.ResponseRecorder {
+		c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermEditSource|platauth.PermViewContent, h.ownerID, `{"decision":"approve"}`)
+		require.NoError(t, h.s.HandleDecideSourceProposal(c))
+		return rec
+	}
+	old := func(kind bstore.SourceProposalKind, text string) *bstore.ProposedSourceChange {
+		p := &bstore.ProposedSourceChange{
+			WorkspaceID: h.wsID, ProjectID: h.projID, Stream: "main", ItemName: "ui.json", BlockID: h.blockID,
+			Kind: kind, OriginalSource: "Hello", ProposedSource: text, FinderUser: h.finder,
+		}
+		require.NoError(t, h.s.SourceProposalStore.Create(t.Context(), p))
+		return p
+	}
+	written, other := old(bstore.SourceProposalTextFix, "Hello there"), old(bstore.SourceProposalTextFix, "Hi there")
+	dnt := old(bstore.SourceProposalMarkDNT, "Hello there")
+	taskOpen := h.openTask(t, written)
+	notes := h.notifies(t)
+	revision := h.revision(t)
+
+	for range 2 { // the second is somebody who still has it on their screen
+		rec := decide(written)
+		assert.Equal(t, http.StatusConflict, rec.Code)
+		assert.JSONEq(t, `{"error":"the text already has this wording"}`, rec.Body.String())
+	}
+	got, err := h.s.SourceProposalStore.Get(t.Context(), written.ID)
+	require.NoError(t, err)
+	assert.Equal(t, bstore.SourceProposalSettled, got.Status)
+	assert.Equal(t, "system", got.DecidedBy, "the approver did not write the wording")
+	assert.Equal(t, revision, h.revision(t), "the text stays as it is")
+
+	settled := h.events.wait(t, platev.EventSourceProposalSettled, 1)
+	require.Len(t, settled, 1)
+	assert.Equal(t, written.ID, settled[0].Data["proposal_id"])
+	assert.Equal(t, revision, settled[0].Data["current"])
+	require.Eventually(t, func() bool { return !taskOpen() }, 5*time.Second, 20*time.Millisecond, "the settled proposal's task closes")
+	require.Eventually(t, func() bool { return len(notes.Recipients()) > 0 }, 5*time.Second, 20*time.Millisecond, "the proposer is told")
+	assert.Equal(t, []string{h.finder}, notes.Recipients())
+	assert.Equal(t, "Somebody wrote the wording you suggested", notes.All()[0].Title)
+
+	for _, p := range []*bstore.ProposedSourceChange{other, dnt} {
+		assert.Equal(t, http.StatusConflict, decide(p).Code)
+		assert.Equal(t, bstore.SourceProposalOpen, h.status(t, p), "what it asks for is still to decide")
+	}
+}
+
+// The member who proposed a change is told of an approval and of a rejection,
+// with the reason somebody gave. Nobody is told of their own answer, and a tool
+// or a member who may no longer open the text is not told either.
+func TestSourceProposal_TheProposerIsToldTheAnswer(t *testing.T) {
+	h := newApprovalHarness(t)
+	notes := h.notifies(t)
+	name, ok := h.s.memberName(t.Context(), h.ownerID, map[string]string{})
+	require.True(t, ok)
+	decide := func(p *bstore.ProposedSourceChange, body string) {
+		c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermEditSource|platauth.PermViewContent, h.ownerID, body)
+		require.NoError(t, h.s.HandleDecideSourceProposal(c))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+	decide(h.reword(t, bstore.SourceProposalTextFix, "Hey"), `{"decision":"reject","reason":"We say hello."}`)
+	decide(h.reword(t, bstore.SourceProposalTextFix, "Hello there"), `{"decision":"approve"}`)
+	for _, nobody := range []string{h.ownerID, "tool/claude-code", "somebody-who-left"} {
+		p := h.reword(t, bstore.SourceProposalTextFix, "Hello you")
+		p.FinderUser, p.Status = nobody, bstore.SourceProposalApproved
+		h.s.tellProposers(h.ownerID, "", p)
+	}
+
+	require.Equal(t, []string{h.finder, h.finder}, notes.Recipients())
+	assert.Equal(t, "Your suggested change was rejected", notes.All()[0].Title)
+	assert.Equal(t, name+" rejected your change to ui.json. We say hello.", notes.All()[0].Body)
+	assert.Equal(t, "Your suggested change was approved", notes.All()[1].Title)
+	assert.Equal(t, h.ownerID, notes.All()[1].ActorID)
+}
+
+// Approving a proposal settles the others that ask for the same wording. The
+// one approved keeps the decision and its reason, and no write settles it.
+func TestSourceProposal_ApprovalSettlesTheSameWording(t *testing.T) {
+	h := newApprovalHarness(t)
+	first := h.reword(t, bstore.SourceProposalTextFix, "Hello there")
+	second := h.reword(t, bstore.SourceProposalTextFix, "Hello there")
+
+	c, rec := spCtx(h.wsID, h.projID, first.ID, platauth.PermEditSource|platauth.PermViewContent, h.ownerID, `{"decision":"approve","reason":"Friendlier"}`)
+	require.NoError(t, h.s.HandleDecideSourceProposal(c))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	got, err := h.s.SourceProposalStore.Get(t.Context(), first.ID)
+	require.NoError(t, err)
+	assert.Equal(t, bstore.SourceProposalApproved, got.Status)
+	assert.Equal(t, "Friendlier", got.DecisionReason)
+	assert.Equal(t, bstore.SourceProposalSettled, h.status(t, second))
+	settled := h.events.wait(t, platev.EventSourceProposalSettled, 1)
+	require.Len(t, settled, 1)
+	assert.Equal(t, second.ID, settled[0].Data["proposal_id"])
+}
+
+// An approval and what it asks for are written together. When the write fails
+// after both were changed, the text, the approval of the source and the
+// do-not-translate list stay as they were, the proposal is still open, nobody
+// is told, and the same approval succeeds later.
+func TestSourceProposal_AnApprovalThatIsNotWrittenLeavesItOpen(t *testing.T) {
+	for _, kind := range []bstore.SourceProposalKind{bstore.SourceProposalTextFix, bstore.SourceProposalMarkDNT, bstore.SourceProposalApprove} {
+		t.Run(string(kind), func(t *testing.T) {
+			h := newApprovalHarness(t)
+			db := h.s.ContentStore.(*bstore.PostgresStore).SQLDB()
+			lists := bstore.NewReviewQueueStore(db)
+			p := h.propose(t, h.finder, h.revision(t), false)
+			wording := "Hello"
+			if kind != bstore.SourceProposalApprove {
+				wording = "Hello there"
+				p = h.reword(t, kind, wording)
+			}
+			approve := func() (*httptest.ResponseRecorder, error) {
+				c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermEditSource|platauth.PermReview|platauth.PermViewContent, h.ownerID,
+					`{"decision":"approve","reason":"Clearer"}`)
+				return rec, h.s.HandleDecideSourceProposal(c)
+			}
+			kept := func() []string {
+				entries, err := lists.ListDNTEntries(t.Context(), h.projID)
+				require.NoError(t, err)
+				var out []string
+				for _, e := range entries {
+					out = append(out, e.Text)
+				}
+				return out
+			}
+			notes := h.notifies(t)
+
+			// The first trigger is deferred, so the write fails as it commits,
+			// after the block and the proposal were changed. The second takes
+			// back no approval, as a server that stopped takes none back.
+			_, err := db.ExecContext(t.Context(), `
+				CREATE FUNCTION server_stopped() RETURNS trigger LANGUAGE plpgsql AS $$
+				BEGIN RAISE EXCEPTION 'the server stopped here'; END $$;
+				CREATE CONSTRAINT TRIGGER server_stopped AFTER UPDATE ON blocks
+				DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION server_stopped();
+				CREATE TRIGGER server_stopped BEFORE UPDATE ON proposed_source_changes
+				FOR EACH ROW WHEN (OLD.status = 'approved') EXECUTE FUNCTION server_stopped()`)
+			require.NoError(t, err)
+
+			// An error the handler returns is answered as a server error.
+			if rec, err := approve(); err == nil {
+				assert.GreaterOrEqual(t, rec.Code, http.StatusInternalServerError, rec.Body.String())
+			}
+			got, err := h.s.SourceProposalStore.Get(t.Context(), p.ID)
+			require.NoError(t, err)
+			assert.Equal(t, bstore.SourceProposalOpen, got.Status)
+			assert.Empty(t, got.DecidedBy)
+			assert.Equal(t, "Hello", h.stored(t).Block.SourceText())
+			assert.NotEqual(t, model.SourceStatusEstablished, sourceStatusOf(h.stored(t).Block))
+			assert.Empty(t, kept())
+			assert.Empty(t, notes.Recipients())
+
+			_, err = db.ExecContext(t.Context(), `DROP TRIGGER server_stopped ON blocks`)
+			require.NoError(t, err)
+			rec, err := approve()
+			require.NoError(t, err)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			got, err = h.s.SourceProposalStore.Get(t.Context(), p.ID)
+			require.NoError(t, err)
+			assert.Equal(t, bstore.SourceProposalApproved, got.Status)
+			assert.Equal(t, h.ownerID, got.DecidedBy)
+			assert.Equal(t, "Clearer", got.DecisionReason)
+			assert.NotNil(t, got.DecidedAt)
+			assert.Equal(t, wording, h.stored(t).Block.SourceText())
+			if kind == bstore.SourceProposalMarkDNT {
+				assert.Equal(t, []string{wording}, kept())
+			}
+		})
+	}
+}
+
+// A proposal that marks the text as it reads writes no new wording, and its
+// approval is recorded all the same.
+func TestSourceProposal_AMarkOfTheTextAsItReadsIsApproved(t *testing.T) {
+	h := newApprovalHarness(t)
+	p := h.reword(t, bstore.SourceProposalMarkDNT, "Hello")
+	c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermEditSource|platauth.PermViewContent, h.ownerID, `{"decision":"approve"}`)
+	require.NoError(t, h.s.HandleDecideSourceProposal(c))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, bstore.SourceProposalApproved, h.status(t, p))
+	entries, err := bstore.NewReviewQueueStore(h.s.ContentStore.(*bstore.PostgresStore).SQLDB()).ListDNTEntries(t.Context(), h.projID)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "Hello", entries[0].Text)
+}
+
+// A proposal carries the codes of the text it rewords. One that lost a code is
+// refused when it is made, for its approval would take the code out of the
+// document.
+func TestSourceProposal_KeepsTheCodesOfTheText(t *testing.T) {
+	s, wsID, ownerID := newRecheckHarness(t)
+	bold := func(text string) []model.Run {
+		return []model.Run{
+			{Text: &model.TextRun{Text: "Pick a "}},
+			{PcOpen: &model.PcOpenRun{ID: "1", Type: "fmt:bold", Data: "<b>"}},
+			{Text: &model.TextRun{Text: text}},
+			{PcClose: &model.PcCloseRun{ID: "1", Type: "fmt:bold", Data: "</b>"}},
+		}
+	}
+	text := &model.Block{ID: "b1", Translatable: true}
+	text.SetSourceRuns(bold("colour"))
+	accent := &model.Block{ID: "b2", Translatable: true}
+	accent.SetSourceRuns([]model.Run{
+		{Text: &model.TextRun{Text: "Caf"}},
+		{Ph: &model.PlaceholderRun{ID: "1", Type: "code:entity", Data: "&eacute;", Equiv: "é"}},
+	})
+	counted := &model.Block{ID: "b3", Translatable: true}
+	counted.SetSourceRuns([]model.Run{{Plural: &model.PluralRun{Pivot: "n", Forms: map[model.PluralForm][]model.Run{
+		model.PluralOther: {{Text: &model.TextRun{Text: "colours"}}},
+	}}}})
+	projID, ids := seedMultiLocaleProject(t, s, wsID, []*model.Block{text, accent, counted})
+
+	propose := func(t *testing.T, block, kind, proposed string) (*httptest.ResponseRecorder, bstore.ProposedSourceChange) {
+		body, err := json.Marshal(CreateSourceProposalRequest{BlockID: ids[block], ItemName: "ui.json", ProposedSource: proposed, Kind: kind})
+		require.NoError(t, err)
+		c, rec := spCtx(wsID, projID, "", platauth.PermReview|platauth.PermViewContent, "reviewer-1", string(body))
+		require.NoError(t, s.HandleCreateSourceProposal(c))
+		var p bstore.ProposedSourceChange
+		if rec.Code == http.StatusCreated {
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &p))
+		}
+		return rec, p
+	}
+
+	for name, tc := range map[string]struct{ block, proposed, want string }{
+		"the plain words":          {"Pick a colour", "Pick a color", "formatting or a variable of this text would be lost"},
+		"one half of a pair":       {"Pick a colour", `Pick a <x id="1"/>color`, "formatting or a variable of this text would be lost"},
+		"the text as it reads":     {"Pick a colour", `Pick a <x id="1"/>colour<x id="/1"/>`, "identical"},
+		"the same words, no codes": {"Pick a colour", "Pick a colour", "identical"},
+		"a text with forms":        {"colours", "colors", "a form for each number or case"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec, _ := propose(t, tc.block, "text-fix", tc.proposed)
+			assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+			assert.Contains(t, rec.Body.String(), tc.want)
+		})
+	}
+
+	t.Run("a form of a text with forms", func(t *testing.T) {
+		word := "colors"
+		code, out := proposeChanges(t, s, wsID, projID, platauth.PermReview|platauth.PermViewContent, change.Set{Ops: []change.Op{{
+			Kind: change.KindSetContent, At: at("ui.json", ids["colours"], ""), IfMatch: change.AnyRevision,
+			Body: &change.SetContent{Path: model.RunPath{{Kind: model.StepIndex}, {Kind: model.StepPlural, PluralForm: model.PluralOther}}, Text: &word},
+		}}})
+		require.Equal(t, http.StatusOK, code)
+		assert.Empty(t, out.Proposals)
+		require.Len(t, out.Refused, 1)
+		assert.Contains(t, out.Refused[0].Error.Message, "a form for each number or case")
+	})
+
+	t.Run("a character may go", func(t *testing.T) {
+		rec, _ := propose(t, accent.SourceText(), "text-fix", "Coffee")
+		assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	})
+
+	t.Run("a mark of the text as it reads keeps the codes and lists the words", func(t *testing.T) {
+		rec, p := propose(t, "Pick a colour", "mark-dnt", "Pick a colour")
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		c, decided := spCtx(wsID, projID, p.ID, platauth.PermEditSource|platauth.PermViewContent, ownerID, `{"decision":"approve"}`)
+		require.NoError(t, s.HandleDecideSourceProposal(c))
+		require.Equal(t, http.StatusOK, decided.Code, decided.Body.String())
+		sb, err := s.ContentStore.GetBlock(t.Context(), projID, "main", ids["Pick a colour"])
+		require.NoError(t, err)
+		assert.Equal(t, `Pick a <x id="1"/>colour<x id="/1"/>`, model.RunsEditText(sb.Block.SourceRuns()))
+		entries, err := bstore.NewReviewQueueStore(s.ContentStore.(*bstore.PostgresStore).SQLDB()).ListDNTEntries(t.Context(), projID)
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		assert.Equal(t, "Pick a colour", entries[0].Text)
+	})
+
+	t.Run("an approved wording keeps the codes", func(t *testing.T) {
+		rec, p := propose(t, "Pick a colour", "text-fix", `Pick a <x id="1"/>color<x id="/1"/>`)
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		c, decided := spCtx(wsID, projID, p.ID, platauth.PermEditSource|platauth.PermViewContent, ownerID, `{"decision":"approve"}`)
+		require.NoError(t, s.HandleDecideSourceProposal(c))
+		require.Equal(t, http.StatusOK, decided.Code, decided.Body.String())
+		sb, err := s.ContentStore.GetBlock(t.Context(), projID, "main", ids["Pick a colour"])
+		require.NoError(t, err)
+		assert.Equal(t, bold("color"), sb.Block.SourceRuns())
+	})
+}
+
+// An approval and a rejection race. Exactly one wins, and a rejected wording
+// is never written.
+func TestSourceProposal_ApproveAndRejectRaceToOneOutcome(t *testing.T) {
+	h := newApprovalHarness(t)
+	p := h.reword(t, bstore.SourceProposalTextFix, "Hello there")
+	codes := make([]int, 2)
+	var wg sync.WaitGroup
+	for i, body := range []string{`{"decision":"approve"}`, `{"decision":"reject"}`} {
+		wg.Go(func() {
+			c, rec := spCtx(h.wsID, h.projID, p.ID, platauth.PermEditSource|platauth.PermViewContent, h.ownerID, body)
+			_ = h.s.HandleDecideSourceProposal(c)
+			codes[i] = rec.Code
+		})
+	}
+	wg.Wait()
+	if codes[0] == http.StatusOK {
+		assert.Equal(t, http.StatusConflict, codes[1])
+		assert.Equal(t, bstore.SourceProposalApproved, h.status(t, p))
+		assert.Equal(t, "Hello there", h.stored(t).Block.SourceText())
+		return
+	}
+	assert.Equal(t, []int{http.StatusConflict, http.StatusOK}, codes)
+	assert.Equal(t, bstore.SourceProposalRejected, h.status(t, p))
+	assert.Equal(t, "Hello", h.stored(t).Block.SourceText())
 }

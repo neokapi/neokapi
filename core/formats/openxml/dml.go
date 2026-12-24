@@ -17,6 +17,9 @@ import (
 // dmlNamespace is the DrawingML namespace.
 const dmlNamespace = "http://schemas.openxmlformats.org/drawingml/2006/main"
 
+// dmlStrictNamespace is the DrawingML namespace of a Strict document.
+const dmlStrictNamespace = strictNamespaceBase + "drawingml/main"
+
 // dmlParser parses DrawingML XML parts (PPTX slides, notes, masters).
 type dmlParser struct {
 	cfg *Config

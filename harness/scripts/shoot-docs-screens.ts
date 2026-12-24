@@ -370,7 +370,7 @@ const WEB_SHOTS: WebShot[] = [
     open: (c) => go(c, `?project=${c.pid}`, '[data-slot="overview-suggestions"] [data-slot="overview-suggestion"]'),
   },
   {
-    name: "project-reader",
+    name: "project-document",
     open: async (c) => {
       await go(c, `?project=${c.pid}`, '[data-slot="overview-file"]');
       const withFindings = c.page
@@ -389,33 +389,35 @@ const WEB_SHOTS: WebShot[] = [
         await withFindings.waitFor({ timeout: 30_000 });
       }
       await withFindings.locator('[data-slot="overview-file-open"]').click();
-      await c.page.waitForSelector('[data-slot="reader-blocks"]', { timeout: 30_000 });
-      await c.page.locator('[data-slot="reader-finding"]').first().waitFor({ timeout: 20_000 });
+      await c.page.waitForSelector("[data-passage-mark]", { timeout: 30_000 });
+      await c.page.locator('[data-slot="document-findings"] li').first().waitFor({ timeout: 20_000 });
       await c.page.waitForSelector('[data-slot="reader-rules"]', { timeout: 20_000 });
     },
   },
   {
     name: "project-rules",
     open: async (c) => {
-      await go(c, `/review/suggestions?project=${c.pid}`, '[data-slot="decide-item"]');
-      await c.page.locator('[data-slot="decide-item"]').first().click();
+      const question = '[data-slot="review-item"][data-kind="suggestion"]';
+      await go(c, `/review?project=${c.pid}&kind=suggestion`, question);
+      await c.page.locator(question).first().click();
       await c.page.waitForSelector('[data-slot="decide-question"]', { timeout: 20_000 });
     },
   },
   {
     name: "review-inbox",
-    open: (c) => go(c, "/review", '[data-testid="review-inbox"]'),
+    open: (c) => go(c, "/review", '[data-slot="review-item"]'),
   },
   {
     name: "review-session",
     open: async (c) => {
       const pid = process.env.BOWRAIN_PROJECT_ID;
       if (!pid) throw new Error("BOWRAIN_PROJECT_ID is not set: run make -C harness seed");
-      await go(c, `/review?project=${pid}`, '[data-testid="review-session"]');
-      const row = c.page.locator('[data-testid^="queue-row-"]').first();
-      await row.waitFor({ timeout: 20_000 });
-      await row.click();
-      await c.page.waitForSelector('[data-testid="focused-reviewer"]', { timeout: 20_000 });
+      const translation = '[data-slot="review-item"][data-kind="translation"]';
+      await go(c, `/review?project=${pid}&kind=translation`, translation);
+      await c.page.locator(translation).first().click();
+      await c.page.waitForSelector('[data-slot="review-translation"] [data-passage-place]', {
+        timeout: 20_000,
+      });
     },
   },
   {
@@ -425,7 +427,8 @@ const WEB_SHOTS: WebShot[] = [
       await c.page.locator('[data-testid^="project-card"]', { hasText: "Company Website" }).first().click();
       await dismissDesktopPrompt(c.page);
       await c.page.getByTestId("nav-content").click();
-      await c.page.locator('[data-testid^="open-file"]').first().click();
+      await c.page.locator('[data-slot="document-actions"]').first().click();
+      await c.page.getByRole("menuitem", { name: "Preview" }).click();
       await c.page.waitForSelector('[data-testid="file-preview"]', { timeout: 20_000 });
       await c.page.getByTestId("file-preview-translate").click();
       await c.page.waitForSelector('[data-testid="view-switcher"]', { timeout: 30_000 });
@@ -467,8 +470,8 @@ const WEB_SHOTS: WebShot[] = [
   },
   {
     name: "members",
-    open: (c) => go(c, "/settings/members", '[data-testid="invite-manager"]'),
-    title: /^Members · /,
+    open: (c) => go(c, "/settings/people", '[data-testid="invite-manager"]'),
+    title: / · People · /,
   },
   {
     name: "automations",
@@ -484,7 +487,7 @@ const WEB_SHOTS: WebShot[] = [
   {
     name: "settings",
     open: (c) => go(c, "/settings", '[data-testid="settings-heading"]'),
-    title: /^Settings · /,
+    title: / · General · /,
   },
 ];
 

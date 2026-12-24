@@ -18,8 +18,8 @@ import (
 // grpcAccess is what one method of NeokapiService asks of its caller.
 type grpcAccess struct {
 	// need is judged on the project the request names, or on the workspace
-	// CreateProject names. A zero need asks for membership, as the REST route
-	// it matches does.
+	// CreateProject names. A project whose content the caller may not view is
+	// not found, whatever a method needs (authorizeCaller).
 	need principal.Need
 	// listed marks a method that names no project and answers only for what
 	// the caller may see.
@@ -34,12 +34,11 @@ type grpcAccess struct {
 // TestEveryGRPCMethodDeclaresItsAccess.
 var grpcMethods = map[string]grpcAccess{
 	"CreateProject": {need: principal.Need{Permission: platauth.PermManageFiles}, route: "POST /:ws/projects"},
-	"GetProject":    {route: "GET /:ws/:id"},
+	"GetProject":    {need: principal.Need{Permission: platauth.PermViewContent}, route: "GET /:ws/:id"},
 	"ListProjects":  {listed: true, route: "GET /:ws/projects"},
 	"CreateVersion": {need: principal.Need{Permission: platauth.PermManageStreams}, route: "POST /:ws/:id/tags"},
-	"ListVersions":  {route: "GET /:ws/:id/tags"},
+	"ListVersions":  {need: principal.Need{Permission: platauth.PermViewContent}, route: "GET /:ws/:id/tags"},
 	"PullContent":   {need: principal.Need{Permission: platauth.PermManageConnectors, Workspace: true}, route: "POST /:ws/connectors/:id/fetch"},
-	"PushContent":   {need: principal.Need{Permission: platauth.PermManageConnectors, Workspace: true}, route: "POST /:ws/connectors/:id/publish"},
 	"ExecuteFlow":   {need: principal.Need{Permission: platauth.PermRunFlows}},
 	// Each event is judged on the project it is about, for this permission.
 	"Subscribe": {listed: true, need: principal.Need{Permission: platauth.PermViewContent}, route: "GET /:ws/events"},
@@ -51,13 +50,18 @@ func grpcCaller(ctx context.Context, method string) (caller, error) {
 	if !ok || claims.Subject == "" {
 		return caller{}, status.Error(codes.Unauthenticated, "authentication required")
 	}
-	return caller{userID: claims.Subject, tokenID: claims.TokenID, path: "grpc/" + method}, nil
+	who := caller{userID: claims.Subject, tokenID: claims.TokenID, sessionID: claims.SessionID, path: "grpc/" + method}
+	if claims.ExpiresAt != nil {
+		who.until = claims.ExpiresAt.Time
+	}
+	return who, nil
 }
 
 // authorize judges the caller of method on projectID in workspaceID, or on
 // the workspace for an empty projectID, and returns a context naming them as
-// who writes. Someone who is no member of the workspace is answered with
-// missing, the answer for something that does not exist. With no auth store
+// who writes. Someone who is no member of the workspace, or may not view the
+// project, is answered with missing, the answer for something that does not
+// exist. With no auth store
 // it enforces nothing.
 func (g *GRPCServer) authorize(ctx context.Context, method, workspaceID, projectID, missing string) (context.Context, error) {
 	if g.srv.AuthStore == nil {
@@ -97,6 +101,7 @@ const eventAccessTTL = 30 * time.Second
 type eventFilter struct {
 	srv *Server
 	who caller
+	now func() time.Time
 
 	mu    sync.Mutex
 	known map[string]eventVerdict
@@ -108,7 +113,7 @@ type eventVerdict struct {
 }
 
 func newEventFilter(srv *Server, who caller) *eventFilter {
-	return &eventFilter{srv: srv, who: who, known: map[string]eventVerdict{}}
+	return &eventFilter{srv: srv, who: who, now: time.Now, known: map[string]eventVerdict{}}
 }
 
 // allows reports whether the caller may receive ev. An event whose workspace
@@ -128,11 +133,11 @@ func (f *eventFilter) allows(ctx context.Context, ev platev.Event) bool {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if v, ok := f.known[key]; ok && time.Now().Before(v.until) {
+	if v, ok := f.known[key]; ok && f.now().Before(v.until) {
 		return v.allowed
 	}
 	allowed := f.judge(ctx, workspaceID, ev.ProjectID)
-	f.known[key] = eventVerdict{allowed: allowed, until: time.Now().Add(eventAccessTTL)}
+	f.known[key] = eventVerdict{allowed: allowed, until: f.now().Add(eventAccessTTL)}
 	return allowed
 }
 

@@ -17,9 +17,10 @@ export interface BowrainAppProps {
   /** Optional shared QueryClient; one is created with app defaults otherwise. */
   queryClient?: QueryClient;
   /**
-   * Optional router history override. The desktop passes a hash history so the
-   * Wails webview never 404s on refresh/deep navigation; the web omits it and
-   * gets browser history.
+   * The router's history, made with `passageHistory` so no address holds the
+   * words of a passage link. The web makes it before analytics start, and the
+   * desktop makes it from a hash history, so the Wails webview never 404s on a
+   * refresh or a deep page. Absent, the router makes a browser history.
    */
   history?: RouterHistory;
 }
@@ -78,18 +79,6 @@ export function BowrainApp({ api, platform, queryClient, history }: BowrainAppPr
     // The initial navigation may resolve before this effect subscribes.
     fire();
     return router.subscribe("onResolved", fire);
-  }, [plat, router]);
-
-  // Deep links (bowrain://…) are normalized by the desktop shell to an in-app
-  // path; navigate the router to it. No-op on the web (webPlatform has no
-  // onDeepLink), so this leaves web behavior untouched.
-  useEffect(() => {
-    if (!plat.onDeepLink) return;
-    return plat.onDeepLink((path) => {
-      // A resolved absolute path; push it through the router's history so it
-      // works identically under browser and hash history.
-      router.history.push(path);
-    });
   }, [plat, router]);
 
   // SPA navigation analytics (epic 018, workstream B): posthog-js only fires

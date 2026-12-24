@@ -142,11 +142,16 @@ default ingestion host is PostHog's EU host (`eu.i.posthog.com`), and analytics
 are only active when an analytics key is configured; a deployment with no key
 configured sends no events. Server-side events cover product usage and
 conversion: workspace, project, and membership lifecycle; flow runs; content
-sync and connector publishes; review decisions; and the subscription funnel.
+sync; review decisions; and the subscription funnel.
 Events contain identifiers, outcomes, and bucketed counts, never your content,
 file paths, or source text, and billing and access decisions themselves run
 entirely on the server, outside analytics. A self-hosted deployment that does
 not configure a key collects no product analytics.
+
+The web app also reports the pages a person opens and the kind of element they
+click. A page is named by its path in the app, without the file name of a
+document, the words of a search, or the code of an invitation. A click carries no
+text from the page.
 
 The documentation sites and the landing page use the same service in a
 cookieless mode: analytics state is held in memory only, nothing is written to

@@ -194,7 +194,7 @@ func writeWarningsSummary(w io.Writer, warnings []check.Warning, limit int) {
 		if g.key != "" {
 			location += ": " + g.key
 		}
-		t.Row(s.Warn.Render(g.code), s.Dim(location), message)
+		t.Row(s.Warn.Render(g.code), s.Dim(termtext.Plain(location, 0)), termtext.Plain(message, 0))
 	}
 	t.Render()
 	if rest := len(groups) - len(shown); rest > 0 {
@@ -252,7 +252,7 @@ func (r checkReport) checkSummarized() bool {
 	if r.Scope != nil {
 		scope = len(r.Scope.Files)
 	}
-	for _, n := range []int{len(r.Findings), len(r.Warnings), contexts, scope, len(r.DidNotRun)} {
+	for _, n := range []int{len(r.Findings), len(r.Warnings), contexts, scope, len(r.DidNotRun), len(r.Target.NoContent)} {
 		if output.Summarized(r.limit, n) {
 			return true
 		}
@@ -270,11 +270,12 @@ func (r checkReport) formatSummary(w io.Writer) error {
 		writeScopeSummary(w, r.Scope, r.limit)
 	}
 	for _, reason := range r.DidNotRun[:min(len(r.DidNotRun), r.limit)] {
-		fmt.Fprintf(w, "  did not run: %s\n", reason)
+		fmt.Fprintf(w, "  did not run: %s\n", termtext.Plain(reason, 0))
 	}
 	if rest := len(r.DidNotRun) - r.limit; rest > 0 {
 		fmt.Fprintf(w, "  and %d more that did not run\n", rest)
 	}
+	r.writeNoContent(w, r.limit)
 	if r.Execution != nil {
 		writeCheckContexts(w, r.Execution.Contexts, r.limit)
 	}

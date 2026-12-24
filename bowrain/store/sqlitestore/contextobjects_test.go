@@ -132,11 +132,14 @@ func TestContextObjects_KeyAndDigests(t *testing.T) {
 		{Name: seg, Data: []byte("one\n")},
 		{Name: workspace.BlobObjectName(workspace.BlobAddress(blob)), Data: blob},
 	}))
-	digests, err := s.DigestContextObjects(ctx, p.ID, workspace.RemoteLogDir)
+	versions, err := s.ContextObjectVersions(ctx, p.ID, workspace.RemoteLogDir)
 	require.NoError(t, err)
 	sum := sha256.Sum256([]byte("one\n"))
-	assert.Equal(t, map[string]string{seg: hex.EncodeToString(sum[:])}, digests)
-	_, err = s.DigestContextObjects(ctx, p.ID, "log")
+	stored, err := s.GetContextObject(ctx, p.ID, seg)
+	require.NoError(t, err)
+	assert.Equal(t, hex.EncodeToString(sum[:]), stored.SHA256)
+	assert.Equal(t, map[string]platstore.ObjectVersion{seg: stored.Version()}, versions, "a version is the one the object reads as")
+	_, err = s.ContextObjectVersions(ctx, p.ID, "log")
 	require.Error(t, err)
 }
 

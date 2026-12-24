@@ -788,12 +788,18 @@ importers:
       '@neokapi/i18n-react':
         specifier: '*'
         version: link:../../../packages/i18n-react
+      '@neokapi/kapi-format':
+        specifier: '*'
+        version: link:../../../packages/kapi-format
       '@neokapi/project-screens':
         specifier: '*'
         version: link:../../../packages/project-screens
       '@neokapi/ui':
         specifier: '*'
         version: link:../ui
+      '@neokapi/ui-primitives':
+        specifier: '*'
+        version: link:../../../packages/ui
       '@tanstack/react-query':
         specifier: 5.108.8
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
@@ -1514,6 +1520,10 @@ importers:
         version: 7.1.2
 
   packages/kapi-format:
+    dependencies:
+      entities:
+        specifier: ^9.0.0
+        version: 9.0.0
     devDependencies:
       esbuild:
         specifier: ^0.28.2
@@ -1692,9 +1702,15 @@ importers:
       '@neokapi/contract-types':
         specifier: '*'
         version: link:../contract-types
+      '@neokapi/editor':
+        specifier: '*'
+        version: link:../editor
       '@neokapi/i18n-react':
         specifier: '*'
         version: link:../i18n-react
+      '@neokapi/kapi-format':
+        specifier: '*'
+        version: link:../kapi-format
       '@neokapi/ui-primitives':
         specifier: '*'
         version: link:../ui
@@ -2005,9 +2021,6 @@ importers:
       '@neokapi/kapi-playground':
         specifier: '*'
         version: link:../packages/kapi-playground
-      '@neokapi/project-screens':
-        specifier: '*'
-        version: link:../packages/project-screens
       '@neokapi/reference-data':
         specifier: '*'
         version: link:../packages/reference-data

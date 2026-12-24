@@ -19,7 +19,7 @@ import { Collapsible, CollapsibleContent } from "../ui/collapsible";
  * draw this one card, so a reviewer moving between them reads one layout.
  */
 export interface LayerCardProps {
-  /** The layer's name, e.g. "Provenance". */
+  /** The layer's name, e.g. "How it was written". */
   title: string;
   /** The line a reviewer reads at a glance. Drawn whether open or closed. */
   summary?: ReactNode;
@@ -33,7 +33,7 @@ export interface LayerCardProps {
   dataSlot?: string;
   /** Query hook on the card, with `-summary` on the summary line. */
   testId?: string;
-  /** Accessible name for the fold control, e.g. "Provenance details". */
+  /** Accessible name for the fold control, e.g. "Where this translation came from". */
   toggleLabel?: string;
   className?: string;
   children: ReactNode;
@@ -67,13 +67,15 @@ export function LayerCard({
       <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
         {title}
       </span>
-      <span
-        className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
-        data-slot={dataSlot ? `${dataSlot}-summary` : undefined}
-        data-testid={testId ? `${testId}-summary` : undefined}
-      >
-        {summary}
-      </span>
+      {summary != null && (
+        <span
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+          data-slot={dataSlot ? `${dataSlot}-summary` : undefined}
+          data-testid={testId ? `${testId}-summary` : undefined}
+        >
+          {summary}
+        </span>
+      )}
     </>
   );
 
@@ -82,7 +84,7 @@ export function LayerCard({
       data-slot={dataSlot}
       data-testid={testId}
       data-open={expanded || undefined}
-      className={className}
+      className={cn("gap-0 py-0", className)}
     >
       <CardContent className="p-0">
         {collapsible ? (
@@ -101,7 +103,7 @@ export function LayerCard({
         )}
         <Collapsible open={expanded}>
           <CollapsibleContent>
-            <div className={cn("border-t px-3 pb-3 pt-2 text-xs")}>{children}</div>
+            <div className="border-t px-3 pt-2 pb-3 text-xs">{children}</div>
           </CollapsibleContent>
         </Collapsible>
       </CardContent>

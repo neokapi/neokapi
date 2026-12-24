@@ -45,6 +45,9 @@ type Request struct {
 	// Limit is the most units a page of the document holds: DefaultLimit when
 	// zero, and never more than MaxLimit.
 	Limit int `json:"limit,omitempty"`
+	// Only narrows the document to some of its units. The answer says which
+	// (Passage.Only), and a holder that narrows nothing refuses the request.
+	Only *Only `json:"only,omitempty"`
 }
 
 // UnmarshalJSON reads a request strictly. A field nobody knows, in the request
@@ -79,6 +82,14 @@ type Passage struct {
 	Document Document `json:"document"`
 	// Container is what the units are a stretch of.
 	Container Container `json:"container"`
+	// Only is what the units were narrowed to, and nil for the document as it
+	// is. The block the address names is among the units all the same.
+	Only *Only `json:"only,omitempty"`
+	// Counts are how many units of the whole document stand how, of the ones
+	// that say Only.Text. A document read from a place carries them, and a
+	// page that continues it does not. Without them the holder narrows no
+	// document.
+	Counts *Counts `json:"counts,omitempty"`
 	// Units are the blocks in reading order.
 	Units []Unit `json:"units"`
 	// Before and After are cursors to the units on either side of these, and
@@ -113,7 +124,31 @@ type Document struct {
 	// id a server gives it.
 	Collection   string `json:"collection,omitempty"`
 	CollectionID string `json:"collection_id,omitempty"`
+	// Owner is where the document's own text is edited, when that is outside
+	// the holder of the content. The holder takes no edit of that text then.
+	Owner *Owner `json:"owner,omitempty"`
 }
+
+// Owner is what a document's own text belongs to outside the holder.
+type Owner struct {
+	Kind OwnerKind `json:"kind"`
+	// Name is what a person calls it, such as a repository's path. Empty where
+	// nothing records one.
+	Name string `json:"name,omitempty"`
+}
+
+// OwnerKind says what kind of place an owner is.
+type OwnerKind string
+
+const (
+	// OwnerRepository: the text is a file, and a push or a sync brings it.
+	OwnerRepository OwnerKind = "repository"
+	// OwnerConnector: the text is in another system that a connector reads.
+	OwnerConnector OwnerKind = "connector"
+	// OwnerUnread: the holder could not read who owns the text. It takes no edit
+	// of it until it can.
+	OwnerUnread OwnerKind = "unread"
+)
 
 // ContainerKind says what a passage's units are a stretch of.
 type ContainerKind string
@@ -148,7 +183,8 @@ type Container struct {
 // a paragraph from the middle of the document.
 type Role string
 
-// The roles. A block whose role nothing records is a paragraph.
+// The roles. A block whose role nothing records is a paragraph, and a text in a
+// format that names its blocks by key (Reader.Keyed).
 const (
 	RoleHeading   Role = "heading"
 	RoleParagraph Role = "paragraph"
@@ -223,11 +259,39 @@ type Text struct {
 	// Status is where the edition stands on its ladder, and empty where none
 	// is recorded.
 	Status string `json:"status,omitempty"`
-	// Waiting marks a translation nobody has approved.
+	// Waiting marks a translation that waits for a reviewer: nobody has
+	// approved it, and it is not one that waits for a new draft.
 	Waiting bool `json:"waiting,omitempty"`
+	// Rejected marks a translation whose wording a reviewer rejected. It
+	// waits for a new draft. Where it is Waiting too, the draft that came back
+	// says the same again, or the source is drafted no more, and a person
+	// writes it.
+	Rejected bool `json:"rejected,omitempty"`
 	// Stale marks an edition made from a source that has changed since.
 	Stale bool `json:"stale,omitempty"`
+	// Access is who may change the edition, where that is not everybody who
+	// may write in its language.
+	Access *Access `json:"access,omitempty"`
 }
+
+// Access limits who may change a text.
+type Access struct {
+	State AccessState `json:"state"`
+	// Yours reports that the reader may change it all the same.
+	Yours bool `json:"yours,omitempty"`
+}
+
+// AccessState is how far a text is held back from change.
+type AccessState string
+
+const (
+	// AccessRestricted is a text its owner and the reviewers of its language
+	// change.
+	AccessRestricted AccessState = "restricted"
+	// AccessPublished is a text only somebody who manages the project
+	// changes.
+	AccessPublished AccessState = "published"
+)
 
 // Live is how a running component finds a string, and what to put there.
 type Live struct {
@@ -388,8 +452,16 @@ type Mark struct {
 	State string `json:"state,omitempty"`
 	// Title is the mark in one line.
 	Title string `json:"title"`
+	// Reasons are the reason codes recorded with a decision, such as
+	// wrong_term or tone.
+	Reasons []string `json:"reasons,omitempty"`
 	// Suggestion is the wording it proposes, for a mark that proposes one.
 	Suggestion string `json:"suggestion,omitempty"`
+	// Fix is the replace_text that puts right what a term, finding or voice
+	// mark reports, where its rule names the words to write instead. A change
+	// set carries it as it is. A holder that takes no edit of this wording
+	// leaves it out.
+	Fix *change.Op `json:"fix,omitempty"`
 	// By is who made it and At when (RFC 3339), where they are recorded.
 	By string `json:"by,omitempty"`
 	At string `json:"at,omitempty"`

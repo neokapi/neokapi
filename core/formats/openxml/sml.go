@@ -80,15 +80,15 @@ func (p *smlParser) closeGroup(id string) {
 	p.emitPart(&model.Part{Type: model.PartGroupEnd, Resource: &model.GroupEnd{ID: id}})
 }
 
-// parsePart routes to the appropriate sub-parser based on the part path.
-func (p *smlParser) parsePart(data []byte, partPath string, emitBlock func(*model.Block)) error {
-	if strings.Contains(partPath, "sharedStrings") {
+// parsePart reads a part with the parser for the relationship type that names
+// it. The bodies of comments are read by emitXLSXCommentData.
+func (p *smlParser) parsePart(data []byte, partPath, relType string, emitBlock func(*model.Block)) error {
+	switch relType {
+	case relTypeSharedStrings:
 		return p.parseSharedStringsPart(data, partPath, emitBlock)
-	}
-	if strings.Contains(partPath, "worksheet") || strings.Contains(partPath, "sheet") {
+	case relTypeWorksheet:
 		return p.parseWorksheet(data, partPath, emitBlock)
-	}
-	if strings.Contains(partPath, "table") {
+	case relTypeTable:
 		return p.parseTable(data, partPath, emitBlock)
 	}
 	return nil

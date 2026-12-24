@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -14,10 +13,9 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
 
-// Workspace voice compliance rollup — the all-surfaces board that answers "how
-// compliant is every project right now?" in one matrix. It is a pure aggregation
-// over already-stored per-project scores and trends (the same numbers the
-// per-project ComplianceOverview shows): nothing is re-scored here.
+// The workspace voice compliance rollup lists how compliant every project is. It
+// reads the last state recorded of each project's default stream and the days
+// before it (voiceStates), so it judges and adds up nothing itself.
 
 const (
 	defaultRollupLimit = 50
@@ -28,7 +26,8 @@ const (
 // rollup. Overall and LastScoredAt are nil when the project has never been
 // scored; the effective ProfileID/Name come from the voice resolution
 // ladder (#1268), so a project inherits the workspace default when it carries no
-// binding of its own.
+// binding of its own. ScoredBlocks counts translations: a block with two of them
+// counts twice.
 type VoiceRollupEntry struct {
 	ProjectID    string                       `json:"project_id"`
 	ProjectName  string                       `json:"project_name"`
@@ -53,13 +52,11 @@ type VoiceRollupResponse struct {
 }
 
 // HandleGetVoiceRollup returns the workspace-wide voice compliance rollup:
-// for every project in the workspace, its effective bound profile, latest
+// for every project of the workspace in view, its effective bound profile, latest
 // overall score, per-dimension scores, score-trend direction, drift flag, and
-// last-scored timestamp — aggregated from stored scores, never recomputed. The
-// projects are ordered by name and paginated (?limit,?offset). Drift-window
+// when that was recorded. The projects are ordered by name and paginated (?limit,?offset). Drift-window
 // settings come from the shared drift query params (?recent_days,?min_score,
-// ?drop_points,?days). Gated only by workspace membership, matching the existing
-// per-project brand reads.
+// ?drop_points,?days). It answers for the projects the caller may view.
 func (s *Server) HandleGetVoiceRollup(c *echo.Context) error {
 	if s.VoiceStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "voice not configured"})
@@ -80,12 +77,9 @@ func (s *Server) HandleGetVoiceRollup(c *echo.Context) error {
 
 	// Order by name so the page is stable across requests (ID breaks ties for
 	// duplicate names).
-	wsProjects := make([]*store.Project, 0, len(listed))
-	for _, p := range listed {
-		if p == nil {
-			continue
-		}
-		wsProjects = append(wsProjects, p)
+	wsProjects, err := s.projectsInView(c, listed)
+	if err != nil {
+		return err
 	}
 	sort.SliceStable(wsProjects, func(i, j int) bool {
 		if wsProjects[i].Name != wsProjects[j].Name {
@@ -107,9 +101,13 @@ func (s *Server) HandleGetVoiceRollup(c *echo.Context) error {
 		cs = s.ContentStore
 	}
 
+	states, err := s.voiceStates(ctx, page, min(days, maxVoiceTrendDays))
+	if err != nil {
+		return serverErr(c, err)
+	}
 	entries := make([]VoiceRollupEntry, 0, len(page))
 	for _, p := range page {
-		entries = append(entries, s.voiceRollupEntry(ctx, p, wsID, cs, wd, cfg, days))
+		entries = append(entries, s.voiceRollupEntry(ctx, p, wsID, cs, wd, states[p.ID], cfg))
 	}
 
 	return c.JSON(http.StatusOK, VoiceRollupResponse{
@@ -120,18 +118,18 @@ func (s *Server) HandleGetVoiceRollup(c *echo.Context) error {
 	})
 }
 
-// voiceRollupEntry builds one project's rollup row from stored data: the
-// effective profile (resolution ladder), the score/dimension aggregate (stored
-// per-block scores), and the trend/drift (daily score trend). Every store read
-// is best-effort — a failure on one project degrades that row, never the board.
+// voiceRollupEntry builds one project's rollup row: the effective profile
+// (resolution ladder), the averages of the last recorded state, and the trend
+// and drift of the recorded days. A profile that cannot be read leaves its
+// column blank and the row on the board.
 func (s *Server) voiceRollupEntry(
 	ctx context.Context,
 	p *store.Project,
 	wsID string,
 	cs voicescope.ScopeStore,
 	wd voicescope.WorkspaceDefault,
+	states []store.VoiceDay,
 	cfg coreprofile.DriftConfig,
-	days int,
 ) VoiceRollupEntry {
 	entry := VoiceRollupEntry{ProjectID: p.ID, ProjectName: p.Name}
 
@@ -146,19 +144,15 @@ func (s *Server) voiceRollupEntry(
 		entry.ProfileName = profile.Name
 	}
 
-	// Overall score + per-dimension breakdown from the stored per-block checks —
-	// the same rounded-mean aggregation the per-project ComplianceOverview shows.
-	if scores, err := s.VoiceStore.GetScores(ctx, p.ID, ""); err == nil && len(scores) > 0 {
-		overall := rollupAverageScore(scores)
-		entry.Overall = &overall
-		entry.Dimensions = rollupAggregateDimensions(scores)
-		entry.ScoredBlocks = len(scores)
-		entry.LastScoredAt = latestCheckedAt(scores)
+	last := lastVoiceState(states)
+	if sum := voiceTotal(last); sum.Texts > 0 {
+		entry.Overall = sum.Overall()
+		entry.Dimensions = sum.Dimensions()
+		entry.ScoredBlocks = sum.Texts
+		entry.LastScoredAt = countedAt(last)
 	}
-
-	// Trend direction + drift from the daily score trend.
-	if trends, err := s.VoiceStore.GetScoreTrends(ctx, p.ID, days); err == nil && len(trends) > 0 {
-		drift := coreprofile.AnalyzeDrift(trends, cfg)
+	if trend := voiceTrend(states); len(trend) > 0 {
+		drift := voiceDrift(trend, cfg)
 		entry.Drift = &drift
 		entry.Trend = rollupTrend(drift)
 	}
@@ -193,92 +187,6 @@ func paginateProjects(projects []*store.Project, offset, limit int) []*store.Pro
 	}
 	end := min(offset+limit, len(projects))
 	return projects[offset:end]
-}
-
-// rollupAverageScore is the rounded mean of the stored block scores — the
-// project's headline compliance number, matching the web dashboard's
-// averageScore().
-func rollupAverageScore(scores []*coreprofile.StoredScore) int {
-	if len(scores) == 0 {
-		return 0
-	}
-	sum := 0
-	for _, sc := range scores {
-		sum += sc.Score
-	}
-	return int(math.Round(float64(sum) / float64(len(scores))))
-}
-
-// rollupDimensionOrder is the canonical dimension order so a rollup row reads
-// the same as every other brand breakdown.
-var rollupDimensionOrder = []coreprofile.Dimension{
-	coreprofile.DimensionTone,
-	coreprofile.DimensionStyle,
-	coreprofile.DimensionVocabulary,
-	coreprofile.DimensionClarity,
-	coreprofile.DimensionCompliance,
-}
-
-// rollupAggregateDimensions averages each dimension's score and penalty across
-// the stored scores, sums issue counts, and returns them in canonical order —
-// mirroring the web dashboard's aggregateDimensions().
-func rollupAggregateDimensions(scores []*coreprofile.StoredScore) []coreprofile.DimensionScore {
-	type acc struct {
-		score, penalty, issues, n int
-	}
-	byDim := make(map[coreprofile.Dimension]*acc)
-	for _, sc := range scores {
-		for _, dim := range sc.Dimensions {
-			a := byDim[dim.Dimension]
-			if a == nil {
-				a = &acc{}
-				byDim[dim.Dimension] = a
-			}
-			a.score += dim.Score
-			a.penalty += dim.Penalty
-			a.issues += dim.Issues
-			a.n++
-		}
-	}
-	if len(byDim) == 0 {
-		return nil
-	}
-	out := make([]coreprofile.DimensionScore, 0, len(byDim))
-	for dim, a := range byDim {
-		out = append(out, coreprofile.DimensionScore{
-			Dimension: dim,
-			Score:     int(math.Round(float64(a.score) / float64(a.n))),
-			Penalty:   int(math.Round(float64(a.penalty) / float64(a.n))),
-			Issues:    a.issues,
-		})
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return dimRank(out[i].Dimension) < dimRank(out[j].Dimension)
-	})
-	return out
-}
-
-func dimRank(d coreprofile.Dimension) int {
-	for i, known := range rollupDimensionOrder {
-		if known == d {
-			return i
-		}
-	}
-	return len(rollupDimensionOrder)
-}
-
-// latestCheckedAt returns the most recent CheckedAt across the stored scores.
-func latestCheckedAt(scores []*coreprofile.StoredScore) *time.Time {
-	var latest time.Time
-	for _, sc := range scores {
-		if sc.CheckedAt.After(latest) {
-			latest = sc.CheckedAt
-		}
-	}
-	if latest.IsZero() {
-		return nil
-	}
-	return &latest
 }
 
 // rollupTrend maps a drift analysis to a coarse trend direction for the matrix:

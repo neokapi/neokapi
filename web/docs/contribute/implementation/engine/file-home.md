@@ -56,6 +56,8 @@ When the reader and the writer both stream (`format.StreamingReader` and `format
 
 The service compares each changed edition with its staged file. If the stage leaves an edition's file byte for byte unchanged, the format has no place for that edition there. The service rejects the operation as `unsupported` and does not report it as applied.
 
+After a pass that changed the document's own file, or the existing file of an edition, the home asks the writer whether the file can be edited in place (`format.CheckEdit`). If the writer returns a `*format.EditRefusedError`, as the OpenXML writer does for a Word file with tracked changes, the service rejects the document's operations as `unsupported` with the writer's capability and reason. A file written from the document's skeleton (`Options.Materialize`) is not checked.
+
 An archive member is read from its bytes and written to a buffer. The result is spliced into a copy of the archive (`container.Transform`) staged beside it, with every other member copied unchanged. Two members of one archive in one change set are rejected as `invalid`, because each would stage a copy of the archive from what it read.
 
 ## Bilingual files {#a-bilingual-file}

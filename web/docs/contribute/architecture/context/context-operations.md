@@ -128,6 +128,12 @@ appearing in the content. Three kinds count **against** the rule: a
 correction away from it, a withdrawal, and content changing to a rejected form
 ([Settling](../../implementation/context/context-operations.md#settling)).
 
+Evidence that quotes a file names the block that holds the quote, so a surface
+can show the sentence in its document. The block is recorded when the operation
+is, as `Evidence.Unit`, and a push shares it with the rest of the log. A quote
+that several blocks of the file hold names none. Nothing then says which one was
+meant, and a surface says that the place is not known.
+
 A suggestion with a person signal and no evidence against it is established.
 With evidence against it, or a rival rule, it is contested. Without a person
 signal it stays a suggestion. Time alone settles nothing. Evidence counts only
@@ -175,6 +181,41 @@ flags, and adds widening and lifetime windows
 
 A single decision has no undo. To change a decision about a rule, a person
 records a new decision beside the one it replaces.
+
+### What a person is asked {#what-a-person-is-asked}
+
+The log contains every suggestion as it was recorded, and a person is asked
+about fewer. `rulesview.WaitingIn` reads the questions from the folded log.
+Every surface that lists, counts or answers suggestions uses it, so their
+numbers agree.
+
+- Records in which one author states the same thing for the same place are one
+  question. It takes the id of the first record, and the id of any of them finds
+  it. One decision settles all of them: it targets the first, and a `drop` of
+  each of the others names the first in `because`.
+- A suggestion of a rule that is already established for the same place is no
+  question.
+- A suggested `edit` of a voice profile asks whether to accept the change. The
+  question names the profile and lists every field the change alters, whole, as
+  the profile states it now and as the change leaves it. Accepting it writes the
+  profile. An edit with no field left to change is no question: the profile
+  states it already, or a later write replaced it.
+- A record of where context came from, such as an `import`, is no question. A
+  pull by a release before 1.5 recorded the arrival of terms as a plain note.
+  The fold reads such a note as the `import` record it stands for.
+
+Accepting a change to a voice profile takes the revision that was shown. The
+question carries a `revision` over the profile as it is now, the profile as the
+change leaves it, and the records the decision settles. A decision that accepts
+the change states that revision, and one that states another is refused with
+"the question changed, read it again". A decision that sets the change aside
+takes no revision.
+
+A voice profile on a hosted venue belongs to every project of the workspace. A
+decision about an edit of it is therefore recorded in the log of each project,
+in one transaction with the write of the profile. The logs of two projects hold
+the same suggestion when its operation has the same id and the same content.
+A question shows a voice's present values to members who may read the voice.
 
 ### Writing kept rules through the existing appliers {#keeping-writes-through-the-existing-appliers}
 
@@ -647,15 +688,6 @@ Under block, agent work that no record links to a member has no keep basis.
 A person's own hand-written work is rejected under every policy, unless that
 person is the workspace's only member.
 
-An item brought in by an import is credited to the member whom the server
-stamped on the write that first added it. This applies when that write
-records the import as its cause and the same member pushed both. A write from
-before imports recorded their operation is credited to the member stamped on
-it. A later record of the same file by the same member may contain git
-history. An example is an import record that `Attributes` the file, written
-once by `kapi store import` for an unchanged file. The card shows that
-history: an agent listed in it co-authored the item, directed by that member.
-
 Any other operation with the mark has no effect and creates no suggestion.
 Every governed operation, including the settling, takes effect only through
 its judgement. No push may write under the server's writer name. A store
@@ -683,6 +715,48 @@ needed to bring in that project's content (`principal.ClaimPermissions`). It
 has no permission that governs terms, voice profiles, content memory, the
 project's settings or its governance. Any write of that kind stays a
 suggestion until a member decides it.
+
+### Who wrote an item {#who-wrote-an-item}
+
+A concept's author is the member or the tool the server stamped on the last
+admitted write that changed its words, whatever route the write came by. Its
+words are its definition, its terms with their forms, whether each is used or
+avoided, and the competitor and do-not-translate marks. Bringing a proposed
+term into use changes none of them, nor does a note, a relation, the advisory
+mark or the scope. A term a project pushes from its repository is therefore
+written by whoever pushed it. The stamp counts before anything the write or
+the concept says about its own origin.
+
+- A kept suggestion stays the work of whoever pushed the suggestion, as long
+  as the keep says the same.
+- Words that came with a merged change-set are the work of whoever wrote the
+  operation, not of the member who merged it. An agent's or a tool's
+  operation is directed by the member it ran for, or by the one who merged it
+  where the change-set names none.
+- The server's own writes take no concept from the member who wrote it. A
+  concept only the server wrote names the server's job that filed it. What the
+  concept says about its proposer names no member.
+- A concept that was removed and written again is the work of whoever wrote it
+  again, also with the same words.
+- A write that cannot be read may have changed any concept. A concept whose
+  words no later write changed then has no author. Admission refuses a terms
+  write whose content the project does not hold. A log that cannot be read at
+  all is an error, and no card is shown.
+- Each project's card reads that project's log. A concept that a member
+  widens into another project is credited there to that member.
+
+An item brought in by an import also names the import. This applies when the
+write records the import as its cause and the same member pushed both. A
+write from before imports recorded their operation is credited to the member
+stamped on it. A later record of the same file by the same member may contain
+git history. An example is an import record that `Attributes` the file,
+written once by `kapi store import` for an unchanged file. The card shows
+that history: an agent listed in it co-authored the item, directed by that
+member. A voice rule is credited to the import that first added it, or to the
+member the ledger names for the edit.
+
+An item no record names an author for has nobody who can be shown to be
+somebody else. Only the workspace's sole member can keep it.
 
 ### Effect reach {#effect-reach}
 

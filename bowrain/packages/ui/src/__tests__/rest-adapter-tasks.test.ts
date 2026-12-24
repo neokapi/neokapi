@@ -87,4 +87,27 @@ describe("refreshSession", () => {
 
     await expect(adapter.refreshSession()).resolves.toBe(false);
   });
+
+  it("keeps the session when the server fails or is not reached", async () => {
+    const adapter = new RestApiAdapter("http://server");
+    const expired = vi.fn();
+    adapter.onSessionExpired = expired;
+    const answer = (status: number) => ({
+      ok: false,
+      status,
+      json: async () => ({}),
+      text: async () => "",
+      headers: { get: () => null },
+    });
+
+    const fetchMock = vi.fn().mockResolvedValue(answer(503));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(adapter.refreshSession()).rejects.toThrow();
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(adapter.refreshSession()).rejects.toThrow();
+
+    fetchMock.mockResolvedValueOnce(answer(401)).mockResolvedValueOnce(answer(503));
+    await expect(adapter.listWorkspaces()).rejects.toThrow();
+    expect(expired).not.toHaveBeenCalled();
+  });
 });

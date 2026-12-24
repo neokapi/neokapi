@@ -1016,8 +1016,8 @@ func targetDelivered(root, targetPath string) bool {
 
 // planMemoryExactHit reports whether the content memory answers the block's
 // source the way recycle fills it: an unambiguous exact match or a cosmetic
-// edit of an approved source, whose target is non-empty and writes the
-// source's text placeholders (memory.ReuseOptions, memory.FirstReusable).
+// edit of an approved source, whose target can take the inline codes of the
+// block (memory.ReuseOptions, memory.ReuseFor).
 func planMemoryExactHit(ctx context.Context, tm memory.ContentMemory, b *model.Block, source, target model.LocaleID) bool {
 	if tm == nil {
 		return false
@@ -1026,11 +1026,8 @@ func planMemoryExactHit(ctx context.Context, tm memory.ContentMemory, b *model.B
 	if err != nil {
 		return false
 	}
-	m, ok := memory.FirstReusable(matches, model.RunsText(b.SourceRuns()), target)
-	if !ok || m.Ambiguous {
-		return false
-	}
-	return m.Entry.VariantText(target) != ""
+	m, ok := memory.ReuseFor(matches, b.SourceRuns(), source, target)
+	return ok && !m.Ambiguous
 }
 
 // EstimateTokens approximates the token count of a text as chars/4, rounded

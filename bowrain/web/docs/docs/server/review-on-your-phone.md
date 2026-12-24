@@ -24,18 +24,23 @@ If your workspace runs on its own server, first tap the cog on the sign-in scree
 
 | Tab | What it shows |
 | --- | --- |
-| **Home** | Your next step, then your workspaces and projects. Your picture opens your account |
-| **Review** | Everything that waits for you, in two lists |
-| **Explore** | A map of a project's content, its terms and its rules |
-| **Activity** | What happened in a project |
-| **Pinned** | What your team keeps at hand |
+| **Home** | **Overview** has your next step, then your workspaces and projects. **Activity** has what happened in a project |
+| **Review** | Everything that waits for you, in two lists. The number on the tab counts it |
+| **Content** | A project's **Documents**, and the **Languages** you review in it |
+| **Context** | **Explore** is a map of a project's content, its terms and its voice. **Pinned** has what your team keeps at hand |
+| **Settings** | Your account, the languages you review, the server and the appearance |
+
+**Content**, **Context** and **Activity** show the project you opened last. Tap its name
+at the top to choose another.
 
 **Review** has two lists. Start with the first, because one answer there can change many
 sentences:
 
-- **Context changes**: questions about words, terms and the voice, for each project.
-- **Content**: the languages you review, with the translations that wait in each. The
+- **Suggestions**: questions about words, terms and the voice, for each project.
+- **Translations**: the languages you review, with the translations that wait in each. The
   language with the most comes first.
+
+When no suggestion waits, **Review** opens on **Translations**.
 
 ## Answer a question {#answer-a-question}
 
@@ -52,6 +57,9 @@ Some answers [need a second person](/server/context#tiered-governance). The card
 that it was sent for review. Answering needs the permission to manage terms or the voice.
 [Review a term in each language](/server/terminology#review-a-term) shows an example from
 start to finish.
+
+The app shows the rules that apply to one text, under **Why this?** on its card. The list
+of all rules is on the web: open **Context**, then **Rules**.
 
 ## Decide on translations {#the-deck}
 
@@ -110,16 +118,22 @@ when the connection returns. The app needs a connection to offer corrections.
 If you sign out with decisions still waiting, the app asks first, because signing out
 deletes them.
 
+## Read a document {#documents}
+
+Open **Content**, then **Documents**, for the files of a project. If the project has
+collections, choose one to see its files alone. Tap a file to read it from top to bottom,
+in the source language or in a translation.
+
 ## See what happened {#activity}
 
-**Activity** shows pushes, runs, reviews and decisions in the project you opened last. Tap
-the project's name to choose another. A review that waits has a button that starts it.
+Open **Home**, then **Activity**, for the pushes, runs, reviews and decisions in a
+project. A review that waits has a button that starts it.
 
 ## Your account {#account}
 
-Your picture on **Home** opens your account: the languages you review, the server, the
-appearance and the app's version. **Manage account** opens your settings in the browser.
-**Sign out** is at the bottom.
+**Settings** has your account, the languages you review, the server, the appearance and
+the app's version. **Manage account** opens your settings in the browser. **Sign out** is
+at the bottom.
 
 The app follows your phone's language when it has a translation for it, and is in
 English otherwise.

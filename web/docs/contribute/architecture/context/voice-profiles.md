@@ -282,7 +282,9 @@ unchanged.
 
 Inside a project the voice store is a table of the project's store
 ([the context store and graph](context-store-and-graph.md)). Outside a
-project it is a standalone `voice.db`. Starter packs are embedded profile
+project it is a standalone `voice.db`. It holds profiles, corrections and rule
+decisions, and no scores: a score is worked out from the present words, and a
+server that shows an average keeps its own. Starter packs are embedded profile
 YAML. They load through the same path as any other profile and are a way to
 get started. They are not a special case.
 

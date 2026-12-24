@@ -121,9 +121,9 @@ describe("the rungs a project has reached", () => {
 });
 
 describe("the Share page", () => {
-  it("is titled Share and lists two rungs", () => {
+  it("is titled Sharing and lists two rungs", () => {
     render(<SharePanel tabID="t1" projectName="Fernwell" view={LOCAL_VIEW} />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Share");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sharing");
     const ladder = screen.getByRole("list", { name: "How far your rules reach" });
     expect(ladder.dataset.slot).toBe("share-ladder");
     expect(within(ladder).getAllByRole("listitem")).toHaveLength(2);
@@ -283,6 +283,20 @@ describe("Sync now", () => {
     render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
     await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
     await waitFor(() => expect(slot("share-sync-result")?.textContent).toBe("Pulled 3, pushed 2"));
+  });
+
+  it("names the rules whose answer a reviewer has to look at", async () => {
+    vi.spyOn(api, "syncProjectContext").mockResolvedValue({
+      ...SYNC_RESULT,
+      push: { ...SYNC_RESULT.push!, left_to_review: ['"use", not "boat"', "ship"] },
+    });
+    render(<SharePanel tabID="t1" view={VENUE_VIEW} />);
+    await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    await waitFor(() =>
+      expect(slot("share-sync-left-to-review")?.textContent).toBe(
+        'Saved as a suggestion. A reviewer decides the change already proposed to: "use", not "boat"; ship',
+      ),
+    );
   });
 
   it("names what the pull passed over", async () => {

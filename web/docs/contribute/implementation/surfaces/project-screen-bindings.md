@@ -19,15 +19,16 @@ data and callbacks. The `*Screen` components in `screens.tsx` read through
 
 | Host | Entry point | Data source |
 | --- | --- | --- |
-| Local desktop tab | `OverviewPage`, `ReaderPage`, `DecidePage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the view. |
+| Local desktop tab | `OverviewPage`, `DocumentPage`, `DecidePage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the view. |
 | Desktop preview | `VenuePreviewSheet` | `frontend/src/lib/previewPort.ts` supplies a read-only port for the tab or server. |
-| Web application | `OverviewScreen`, `ReaderScreen`, `DecideScreen` | The application's port resolves the current project and stream, calls its API and converts replies to screen data. |
+| Web application | `OverviewScreen`, `DocumentChecks`, `DecideScreen` | The application's port resolves the current project and stream, calls its API and converts replies to screen data. |
 | Documentation example | `web/src/components/home/OverviewPreviewInner.tsx` | A prepared summary goes directly to `OverviewView`. |
 
 The desktop paths above start in `apps/kapi-desktop/`. The API module
 loads the generated Wails bindings. For example, a local file read reaches
-`App.ReaderFile` in `backend/reader.go`. The Reader gets ordered blocks,
-findings on blocks, findings about the whole file, and the rules in scope.
+`App.ReaderFile` in `backend/reader.go`. It answers with ordered blocks,
+findings on blocks, findings about the whole file, and the rules for its
+original. `App.ReaderRules` reads the rules for a translation.
 `host/screens/readerbuild.go` places findings and computes their keys.
 The verdict can be `passed`, `failed` or `did_not_run`.
 
@@ -41,9 +42,33 @@ The remote port calls `App.VenuePreview` in `backend/venue_preview.go`.
 `host/venue/client/screens.go` reads the [server routes](../server/server-wire.md#read-views).
 The Overview file rows pair a relative path with the server's item name.
 When a Reader opens first, the port requests the Overview to learn the
-mapping. It falls back to the path for an unknown item. A refused server
+mapping. It falls back to the path for an unknown item. A passage is the
+fifth part of `VenuePreview`: its item is the request as JSON, and its answer
+is what the `Passage` binding returns. A refused server
 read becomes a `PreviewRefusalError`. The port does not replace that
 answer with a local file.
+
+### Show the queue of decisions {#queue}
+
+`ReviewView` draws the list, the filters and the keys of
+[Review](../../architecture/surfaces/shared-project-screens.md#answers). It reads
+nothing: the host passes the entries and the counts, and draws the open entry in
+`detail`. `queue.ts` holds the shapes, the key of an entry and the order of the
+kinds. `DecisionBar` lays out the buttons of a pane, and `QuestionScreen` answers
+one question through the port. The web application's route is
+`routes/workspace/review.tsx`, and `review-address.ts` beside it writes and reads
+the address of an entry.
+
+### Count apart from the questions {#counts}
+
+A port with `decideCounts` answers `decideView` with questions marked
+`uncounted`. The screen asks for the counts once the questions are there, and
+`withCounts` in `counts.ts` adds them to the questions by key and position. The
+signal ends the read when the screen closes or reads its questions again. The
+counts of an earlier read stay on screen until the next ones are there. The
+web application's port has this second read, since its server
+[counts over a stream](../server/server-wire.md#decide-counts). A local project
+is counted before its questions are shown.
 
 ## Keep reads and actions in scope {#scope}
 
@@ -54,16 +79,46 @@ answers and unsubscribes on cleanup. An optional `subscribe` callback
 signals a new Overview, Reader or Decide read. The kept rules view
 listens for Decide changes.
 
-A host can supply `fixFinding` or `fixFile`. After a local edit the screen
-replaces its `ReaderFile` with the new answer. A `ReaderFixFiled` reply
-instead carries proposals and refusals. The screen keeps the original
-file and replaces proposals for the affected finding IDs. A rejected
-request sets an error on the action.
+`ReaderScreen` reads and applies no change. The desktop's preview of a shared
+project draws it. The desktop's own page of a document is described in
+[Kapi Desktop](kapi-desktop.md#document-page).
+
+The web application opens the target `reader` on its document page, which draws
+`DocumentView`. Its panel has two tabs: `TextContext`, what is known about the
+text at the place, and `DocumentChecks`. `DocumentChecks` lists each finding once
+with the number of its places, and leads to the next place after the one the page
+is at. The host's `useDocumentFixes` sends the `fix` of a mark, or
+every `fix` of the file, to the [two routes](passages.md#a-stream) that write and
+propose a change set. Which one depends on the member's permissions.
+
+`useDocumentText` edits and decides the text at the place. `DocumentView` asks
+its `renderPlace` what to draw there: the shared editor in place of the text, or
+the acts beneath it. The hook sends change sets through a `DocumentTextPort`,
+whose `rights` answer for one text at a time. The page asks `unsaved` before it
+goes to another text or address, and `hold` has the editor say that its text is
+not saved. After a save the editor shows the saved wording until the page has
+read the passage at its new revision.
 
 A navigation host implements `navigate` and can restrict destinations
 through `canNavigate`. Without the restriction, `opens` accepts every
 target. The desktop preview accepts only `overview`, `reader`, `rules`
 and `kept`.
+
+## Show an item in its document {#passages}
+
+`DecideView` draws the addresses of an answer with `PassagePlaces`
+(`@neokapi/ui-primitives/passage`), which reads one place at a time through the
+port's `passage`. A port rejects with `PassageRefused` when the place is gone, and
+the view then says so. `PassageAt` reads again when it is given another function,
+so a host changes the function when the content does: `useTabPassages` on the
+desktop, `useStreamPassages` in the web application. Decide asks for no marks. A
+checkout gathers marks by checking the whole file, and the question is about the
+words alone.
+
+The words of an address are content. The web application sends them in the body
+of a request and never in an address, because servers, analytics and error reports
+record addresses. `data-sensitive` on the view marks the text that a session
+recording masks.
 
 ## Change an answer {#change-an-answer}
 

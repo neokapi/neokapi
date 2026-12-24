@@ -190,6 +190,13 @@ reports it as moved (`filehome.ErrMoved`). If the destination already has the
 bytes the run produced, the runner leaves it alone. A tool or writer error
 discards the staged file, so a failed run leaves no partial destination.
 
+A run with no target language can write the file it reads (`Document.Edits`).
+Before its first tool starts, the runner asks the writer whether that file can
+be edited in place (`format.CheckEdit`,
+[the format system](format-system.md#edits-a-writer-can-write)). If the writer
+refuses, the run fails for that file with the writer's reason, and the file
+keeps its bytes.
+
 A caller that records what a run changed follows each document through
 `FileRunnerConfig.Documents`. It receives every block as the block leaves the
 reader and as it goes to the writer, and it commits the staged document itself.

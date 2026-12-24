@@ -195,6 +195,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		return
 	}
 	bom, content := format.SplitBOM(content)
+	if err := checkDepth(content, r.Doc.URI); err != nil {
+		ch <- model.PartResult{Error: fmt.Errorf("html: parsing: %w", err)}
+		return
+	}
 
 	if r.skeletonStore != nil {
 		// Tokenizer path: streaming, no DOM.

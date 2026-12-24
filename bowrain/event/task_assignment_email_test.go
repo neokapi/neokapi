@@ -23,7 +23,7 @@ type recordingTaskMailer struct {
 	slugs []string
 }
 
-func (r *recordingTaskMailer) SendImmediate(context.Context, string, *bstore.Notification) error {
+func (r *recordingTaskMailer) SendImmediate(context.Context, string, string, *bstore.Notification) error {
 	return nil
 }
 
@@ -158,7 +158,9 @@ func TestBareDigestEmailerSendsNoAssignmentEmail(t *testing.T) {
 
 type bareEmailer struct{}
 
-func (bareEmailer) SendImmediate(context.Context, string, *bstore.Notification) error { return nil }
+func (bareEmailer) SendImmediate(context.Context, string, string, *bstore.Notification) error {
+	return nil
+}
 
 // MailerAdapter resolves the people and the link; the dispatcher only decides
 // whether to send.

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
@@ -21,7 +22,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/credentials"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	bmemory "github.com/neokapi/neokapi/bowrain/memory"
-	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/resilience"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -42,6 +43,9 @@ import (
 // view because that is the shape existing clients (the Wails desktop, the Go
 // editor client) already read.
 func (s *Server) HandleGetEditorProject(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -64,7 +68,14 @@ func (s *Server) HandleGetEditorProject(c *echo.Context) error {
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
-	s.annotateProjectOrigin(ctx, wsID, info)
+	projectSourced, err := s.projectHasSourceConnector(ctx, wsID, pid)
+	if err != nil {
+		return ownerUnavailable(c, err)
+	}
+	annotateProjectOrigin(info, projectSourced)
+	if info.SettingsOwner, err = s.projectSettingsOwner(ctx, pid); err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -87,8 +98,9 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		DefaultStream       *string           `json:"default_stream,omitempty"`
 		DashboardVisibility string            `json:"dashboard_visibility,omitempty"`
 		Properties          map[string]string `json:"properties,omitempty"`
-		// ConvergePolicy is what a push starts: "on-push" imports and runs,
-		// "manual" imports only. The same setting the GitHub setup page offers.
+		// ConvergePolicy is what new content starts, whether a push, an
+		// upload or a fetch brings it: "on-push" stores it and starts a run,
+		// "manual" stores it. The same setting the GitHub setup page offers.
 		ConvergePolicy *string `json:"converge_policy,omitempty"`
 	}
 	if err := c.Bind(&req); err != nil {
@@ -116,6 +128,15 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		if !allowed {
 			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "personal workspaces cannot expose projects publicly"})
 		}
+	}
+	// Read before anything is written, so that a failed read changes nothing.
+	projectSourced, err := s.projectHasSourceConnector(ctx, wsID, pid)
+	if err != nil {
+		return ownerUnavailable(c, err)
+	}
+	settingsOwner, err := s.projectSettingsOwner(ctx, pid)
+	if err != nil {
+		return serverErr(c, err)
 	}
 	if err := s.refuseRecipeOwnedProperties(ctx, pid, wsID, req.Properties); err != nil {
 		return s.recipeOwnedError(c, err)
@@ -201,7 +222,8 @@ func (s *Server) HandleUpdateEditorProject(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, projectSourced)
+	info.SettingsOwner = settingsOwner
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -262,7 +284,7 @@ func (s *Server) HandleDeleteEditorProject(c *echo.Context) error {
 	}
 
 	// Archiving is the delete a person performs; permanent deletion empties the
-	// recycle bin afterwards. The funnel counts the first, so a project is
+	// archive afterwards. The funnel counts the first, so a project is
 	// counted deleted once whether or not its bytes are later dropped.
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
@@ -316,16 +338,21 @@ func (s *Server) HandleRestoreStream(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// HandleListArchivedProjects lists archived projects in a workspace (the "recycle bin").
+// HandleListArchivedProjects lists the archived projects of a workspace whose
+// content the caller may view.
 func (s *Server) HandleListArchivedProjects(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
 
 	wsID, _ := c.Get("workspace_id").(string)
-	projects, err := s.ContentStore.ListArchivedProjects(c.Request().Context(), wsID)
+	archived, err := s.ContentStore.ListArchivedProjects(c.Request().Context(), wsID)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	projects, err := s.projectsInView(c, archived)
+	if err != nil {
+		return err
 	}
 
 	return c.JSON(http.StatusOK, projects)
@@ -356,6 +383,7 @@ func (s *Server) HandlePermanentlyDeleteProject(c *echo.Context) error {
 	if err := s.ContentStore.DeleteProject(ctx, pid); err != nil {
 		return serverErr(c, err)
 	}
+	s.invalidateDashboardCache(proj.WorkspaceID, pid)
 	// Archiving requested a revocation already; this one finds the project
 	// gone, and covers one archived before revocation existed.
 	s.requestContentRevoke(c, proj.WorkspaceID, pid, "deleted")
@@ -381,7 +409,10 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 	// upload would be overwritten on the next sync. A source connector makes the
 	// whole project read-only; otherwise a project-level upload lands in the
 	// default collection, so gate on that collection's origin.
-	defColl, _ := s.ContentStore.GetDefaultCollection(ctx, pid)
+	defColl, err := s.ContentStore.GetDefaultCollection(ctx, pid)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return ownerUnavailable(c, err)
+	}
 	if refused, rerr := s.guardSourceMutation(c, pid, defColl); refused {
 		return rerr
 	}
@@ -397,15 +428,14 @@ func (s *Server) HandleUploadFiles(c *echo.Context) error {
 	}
 
 	gate := uploadGate(c)
-	info, err := editorAddFiles(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
+	info, changed, err := editorAddFiles(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), files)
+	wsID, _ := c.Get("workspace_id").(string)
+	s.contentArrived(ctx, triggerUpload, wsID, pid, streamParam(c), changed)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	info.NotTaken = gate.Kept()
-
-	wsID, _ := c.Get("workspace_id").(string)
-	s.shipInputsChanged(c.Request().Context(), wsID, pid, streamParam(c))
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -428,7 +458,10 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 	// synced file here only reappears on the next sync. Gate on the item's own
 	// collection (covers a connector-backed collection) plus the project-level
 	// source-connector signal.
-	itemColl := s.collectionForItem(ctx, pid, stream, fname)
+	itemColl, err := s.collectionForItem(ctx, pid, stream, fname)
+	if err != nil {
+		return ownerUnavailable(c, err)
+	}
 	if refused, rerr := s.guardSourceMutation(c, pid, itemColl); refused {
 		return rerr
 	}
@@ -443,7 +476,7 @@ func (s *Server) HandleRemoveFile(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	s.shipInputsChanged(c.Request().Context(), wsID, pid, streamParam(c))
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -589,6 +622,9 @@ type BlockCountsResponse struct {
 //
 // GET /:ws/:id/blocks/:ref/counts?item=file.json&locale=fr
 func (s *Server) HandleGetBlockCounts(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -635,6 +671,9 @@ type ItemInfoResponse struct {
 //
 // GET /:ws/:id/items/:ref/one?item=path/to/file.json
 func (s *Server) HandleGetItem(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -850,6 +889,9 @@ func (s *Server) HandleTermEnforce(c *echo.Context) error {
 
 // HandleGetWordCount returns word and character counts for a file.
 func (s *Server) HandleGetWordCount(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -910,7 +952,11 @@ func (s *Server) HandleLookupMemoryForBlock(c *echo.Context) error {
 	bid := c.Param("bid")
 	targetLocale := c.QueryParam("target_locale")
 
-	matches, err := editorLookupMemoryForBlock(c.Request().Context(), s.ContentStore, s.wsStores, ws, pid, streamParam(c), bid, targetLocale)
+	viewed, err := s.listInView(c)
+	if err != nil {
+		return err
+	}
+	matches, err := editorLookupMemoryForBlock(c.Request().Context(), s.ContentStore, s.wsStores, ws, pid, streamParam(c), bid, targetLocale, viewed.memory())
 	if err != nil {
 		return notFoundOr(c, err, "block")
 	}
@@ -989,7 +1035,10 @@ func (s *Server) HandleGetMemoryEntries(c *echo.Context) error {
 	var total int
 	if stream != "" && stream != "main" && s.ContentStore != nil {
 		pid := c.QueryParam("project_id")
-		chain := buildStreamChain(ctx, s.ContentStore, pid, stream)
+		chain, cerr := buildStreamChain(ctx, s.ContentStore, pid, stream)
+		if cerr != nil {
+			return streamUnavailable(c, cerr)
+		}
 		entries, total, err = tm.SearchEntriesForStream(ctx, memory.SearchParams{
 			Query:         query,
 			AnyLocale:     sourceLocale,
@@ -1057,11 +1106,7 @@ func (s *Server) requireViewableProject(c *echo.Context, projectID string) error
 		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 		return errAnswered
 	}
-	if _, err := s.principalAt(c, projectID); errors.Is(err, principal.ErrNoMember) {
-		_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
-		return errAnswered
-	}
-	return s.requireLandingPermission(c, projectID, platauth.PermViewContent)
+	return s.requireNamedProject(c, projectID, platauth.PermViewContent)
 }
 
 // requireViewForProjectRead checks view_content for a workspace read that
@@ -1131,14 +1176,12 @@ func (s *Server) memoryVisibleProjects(c *echo.Context) (*memory.ProjectAllowLis
 	if err != nil {
 		return nil, serverErr(c, err)
 	}
-	for _, p := range projects {
-		at, err := s.principalAt(c, p.ID)
-		if principal.Unresolved(err) {
-			return nil, permissionsUnavailable(c, err)
-		}
-		if err == nil && at.Project.Has(platauth.PermViewContent) {
-			allowed.IDs = append(allowed.IDs, p.ID)
-		}
+	viewed, err := s.projectsInView(c, projects)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range viewed {
+		allowed.IDs = append(allowed.IDs, p.ID)
 	}
 	return allowed, nil
 }
@@ -1157,6 +1200,11 @@ func (s *Server) HandleAddMemoryEntry(c *echo.Context) error {
 	var req MemoryAddRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+	}
+	if req.ProjectID != "" {
+		if err := s.requireNamedProject(c, req.ProjectID, platauth.PermManageMemory); err != nil {
+			return err
+		}
 	}
 
 	tm, err := s.wsStores.getMemory(c.Request().Context(), ws)
@@ -1205,6 +1253,29 @@ func (s *Server) HandleAddMemoryEntry(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, info[0])
 }
 
+// changeableMemoryEntry reads the entry a write names and judges the write on
+// the project the entry belongs to: the caller needs manage_memory there. An
+// entry of a project the caller may not view is answered as one that does not
+// exist. An entry of no project is the workspace's, which the route has judged
+// already. A non-nil error means the refusal has been written.
+func (s *Server) changeableMemoryEntry(c *echo.Context, tm memory.Store, eid string) (memory.Entry, error) {
+	entry, ok, err := tm.GetEntry(c.Request().Context(), eid)
+	if err != nil {
+		return memory.Entry{}, serverErr(c, err)
+	}
+	if !ok {
+		_ = refuseGone(c, "content-memory entry")
+		return memory.Entry{}, errAnswered
+	}
+	if entry.ProjectID == "" {
+		return entry, nil
+	}
+	if err := s.requireInView(c, entry.ProjectID, goneMessage("content-memory entry")); err != nil {
+		return memory.Entry{}, err
+	}
+	return entry, s.requireLandingPermission(c, entry.ProjectID, platauth.PermManageMemory)
+}
+
 // HandleUpdateMemoryEntry updates an existing content-memory entry.
 func (s *Server) HandleUpdateMemoryEntry(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageMemory); err != nil {
@@ -1236,13 +1307,11 @@ func (s *Server) HandleUpdateMemoryEntry(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "this content memory cannot take an edit"})
 	}
 
-	existing, ok, err := tm.GetEntry(ctx, eid)
+	existing, err := s.changeableMemoryEntry(c, tm, eid)
 	if err != nil {
-		return serverErr(c, err)
+		return err
 	}
-	if !ok {
-		return refuseGone(c, "content-memory entry")
-	}
+	ctx = c.Request().Context()
 
 	srcLoc := model.LocaleID(req.SourceLocale)
 	tgtLoc := model.LocaleID(req.TargetLocale)
@@ -1333,7 +1402,6 @@ func (s *Server) HandleDeleteMemoryEntry(c *echo.Context) error {
 		return serverErr(c, err)
 	}
 
-	ctx := c.Request().Context()
 	base := c.QueryParam("base_revision")
 	if base == "" {
 		return refuseUnversioned(c, "content-memory entries")
@@ -1342,6 +1410,10 @@ func (s *Server) HandleDeleteMemoryEntry(c *echo.Context) error {
 	if !ok {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "this content memory cannot take a delete"})
 	}
+	if _, err := s.changeableMemoryEntry(c, tm, eid); err != nil {
+		return err
+	}
+	ctx := c.Request().Context()
 	switch err := editable.DeleteAt(ctx, eid, base); {
 	case errors.Is(err, bmemory.ErrEntryNotFound):
 		return refuseGone(c, "content-memory entry")
@@ -1541,15 +1613,31 @@ func (s *Server) HandleTestProviderConfig(c *echo.Context) error {
 	if _, err := prov.Chat(c.Request().Context(), []aiprovider.Message{
 		aiprovider.TextMessage("user", "Hello, respond with OK."),
 	}); err != nil {
-		// A circuit-broken provider is not a bad credential: the test never ran.
-		// Reporting it as a 400 would tell the user their key is wrong.
+		// What the provider refuses is the result of the test, and the caller
+		// owns the account it is about. A provider that does not answer says
+		// nothing of the key.
+		if status := resilience.ProviderStatus(err); status >= 400 && status < 500 {
+			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("connection test failed: %s", err)})
+		}
 		if resp, ok := unavailableErr(c, err); ok {
 			return resp
 		}
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("connection test failed: %s", err)})
+		slog.WarnContext(c.Request().Context(), "AI provider test: no answer", "provider", req.ProviderType, "error", err)
+		return apiErr(c, http.StatusBadGateway, "the provider did not answer the connection test; try again")
 	}
 
 	return c.NoContent(http.StatusNoContent)
+}
+
+// namedHistoryEntry is a history entry as a reader gets it. Author is the user
+// id of who made the change or the name of a tool, and AuthorName the member's
+// name, empty when no member of the workspace made it. A decision that arrived
+// with a push can name its author by address, which reaches nobody: Author is
+// empty then.
+type namedHistoryEntry struct {
+	store.BlockHistoryEntry
+
+	AuthorName string `json:"authorName,omitempty"`
 }
 
 // HandleGetBlockHistory returns the history of changes for a block.
@@ -1570,12 +1658,26 @@ func (s *Server) HandleGetBlockHistory(c *echo.Context) error {
 
 	limit, _ := pageParams(c, 20, maxListPageSize)
 
-	entries, err := s.ContentStore.GetBlockHistory(c.Request().Context(), pid, streamParam(c), bid, locale, limit)
+	ctx := c.Request().Context()
+	entries, err := s.ContentStore.GetBlockHistory(ctx, pid, streamParam(c), bid, locale, limit)
 	if err != nil {
 		return serverErr(c, err)
 	}
 
-	return c.JSON(http.StatusOK, entries)
+	wsID, _ := c.Get("workspace_id").(string)
+	names := &actorNames{s: s, workspaceID: wsID}
+	named := make([]namedHistoryEntry, 0, len(entries))
+	for _, e := range entries {
+		name := names.of(ctx, e.Author)
+		switch {
+		case name == e.Author: // a tool, which goes by its own name
+			name = ""
+		case strings.Contains(e.Author, "@"):
+			e.Author = ""
+		}
+		named = append(named, namedHistoryEntry{BlockHistoryEntry: e, AuthorName: name})
+	}
+	return c.JSON(http.StatusOK, named)
 }
 
 // HandleGetTranslationDashboard returns aggregated translation stats for a project.
@@ -1594,6 +1696,9 @@ func (s *Server) HandleGetBlockHistory(c *echo.Context) error {
 // `ungrouped: true`, and the consumer names it. Rollups arrive ordered by
 // collection name, the ungrouped bucket last.
 func (s *Server) HandleGetTranslationDashboard(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -1637,27 +1742,12 @@ func (s *Server) HandleGetTranslationDashboard(c *echo.Context) error {
 		return notFoundOr(c, err, "project")
 	}
 
-	stats, err := editorGetDashboardStats(ctx, s.ContentStore, proj, stream)
+	// The cached result carries the ship states and compliance rates of every
+	// scope, and each request slices its own page from it.
+	stats, err := s.shipDashboardStats(ctx, proj, stream, wsID)
 	if err != nil {
-		return serverErr(c, err)
+		return gateErr(c, err)
 	}
-
-	// Derive per-locale + per-collection ship states and compliance rates
-	// (bounded check pass + deterministic term compliance + persisted voice scores)
-	// so the cached result carries them for every paged slice. The term gate
-	// resolves the workspace terms snapshot + per-locale voice profile once
-	// (never per block), a nil gate (no terms, no voice store) is a no-op.
-	gate := s.resolveTermGate(ctx, proj, stream, wsID)
-	if err := applyShipStates(ctx, s.ContentStore, s.voiceIn(proj.WorkspaceID), proj.ID, stream, gate, stats); err != nil {
-		return serverErr(c, err)
-	}
-
-	// Cache the full result; each request slices its own page from it.
-	s.dashboardCache.Store(cacheKey, &dashboardCacheEntry{
-		stats:     stats,
-		expiresAt: time.Now().Add(dashboardCacheTTL),
-	})
-
 	return c.JSON(http.StatusOK, pageDashboardStats(stats, window))
 }
 
@@ -1704,6 +1794,11 @@ func (s *Server) addNamedMemoryEntry(c *echo.Context, tm memory.Store, entry mem
 	}
 	if created {
 		return c.JSON(http.StatusCreated, info[0])
+	}
+	if stored.ProjectID != "" && !s.viewableProjects(c)(stored.ProjectID) {
+		return c.JSON(http.StatusConflict, ErrorResponse{
+			Code: "memory_entry_id_taken", Error: "this id is taken; add the entry under another id",
+		})
 	}
 	if info[0].Source == req.Source && info[0].Target == req.Target {
 		return c.JSON(http.StatusOK, info[0])

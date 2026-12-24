@@ -17,14 +17,9 @@ import (
 // This is provided by the server, typically using workspace membership data.
 type NotificationTarget func(ctx context.Context, projectID string, excludeActorID string) ([]string, error)
 
-// NotificationSender sends real-time notifications to connected clients.
-type NotificationSender interface {
-	NotifyUser(userID string, notification *bstore.Notification)
-}
-
 // DigestEmailer sends email notifications.
 type DigestEmailer interface {
-	SendImmediate(ctx context.Context, userID string, notification *bstore.Notification) error
+	SendImmediate(ctx context.Context, userID, workspaceSlug string, notification *bstore.Notification) error
 }
 
 // TaskAssignmentEmailer sends the dedicated task-assignment email.
@@ -61,17 +56,15 @@ type ProjectResolver func(ctx context.Context, projectID string) (ProjectRef, er
 // NotificationDispatcher bridges events to user-targeted notifications
 // with preference-aware routing.
 type NotificationDispatcher struct {
-	bus         platev.EventBus
-	store       *bstore.NotificationStore
-	prefStore   *bstore.PreferenceStore
-	digestStore *bstore.DigestStore
-	sender      NotificationSender
-	targetFn    NotificationTarget
-	mailer      DigestEmailer
-	taskMailer  TaskAssignmentEmailer
-	slugFn      WorkspaceSlugResolver
-	projectFn   ProjectResolver
-	sub         *platev.Subscription
+	bus        platev.EventBus
+	store      *bstore.NotificationStore
+	prefStore  *bstore.PreferenceStore
+	targetFn   NotificationTarget
+	mailer     DigestEmailer
+	taskMailer TaskAssignmentEmailer
+	slugFn     WorkspaceSlugResolver
+	projectFn  ProjectResolver
+	sub        *platev.Subscription
 }
 
 // NewNotificationDispatcher creates a dispatcher that listens to events and creates notifications.
@@ -79,14 +72,12 @@ func NewNotificationDispatcher(
 	bus platev.EventBus,
 	store *bstore.NotificationStore,
 	prefStore *bstore.PreferenceStore,
-	sender NotificationSender,
 	targetFn NotificationTarget,
 ) *NotificationDispatcher {
 	d := &NotificationDispatcher{
 		bus:       bus,
 		store:     store,
 		prefStore: prefStore,
-		sender:    sender,
 		targetFn:  targetFn,
 	}
 	d.sub = bus.SubscribeGroup("notifications", d.handleEvent)
@@ -146,16 +137,26 @@ func (d *NotificationDispatcher) projectOf(ctx context.Context, projectID, slug 
 	return p
 }
 
-// taskLink is where the task's work is done, or "" when its workspace cannot
-// be read.
-func (d *NotificationDispatcher) taskLink(ctx context.Context, task *bstore.Task) string {
+// taskWorkspace is the slug of the task's workspace, or "" when it cannot be
+// read.
+func (d *NotificationDispatcher) taskWorkspace(ctx context.Context, task *bstore.Task) string {
 	if d.slugFn == nil {
 		return ""
 	}
 	slug, err := d.slugFn(ctx, task.WorkspaceID)
 	if err != nil {
-		slog.WarnContext(ctx, "notification dispatcher cannot read the task's workspace; the notification has no link",
+		slog.WarnContext(ctx, "notification dispatcher cannot read the task's workspace",
 			"task", task.ID, "workspace_id", task.WorkspaceID, "error", err)
+		return ""
+	}
+	return slug
+}
+
+// taskLink is where the task's work is done, or "" when its workspace cannot
+// be read.
+func (d *NotificationDispatcher) taskLink(ctx context.Context, task *bstore.Task) string {
+	slug := d.taskWorkspace(ctx, task)
+	if slug == "" {
 		return ""
 	}
 	return TaskLink(slug, task)
@@ -174,25 +175,8 @@ func TaskLink(slug string, task *bstore.Task) string {
 	case task.Type == bstore.TaskReview, task.Type == bstore.TaskReviewTerms, task.Type == bstore.TaskSourceReview:
 		return applink.Review(slug, task.ProjectID, task.Stream)
 	default:
-		return applink.Languages(slug, task.ProjectID, task.Stream)
+		return applink.ToTranslate(slug, task.ProjectID, task.Stream, task.Data["locale"])
 	}
-}
-
-// SetDigestStore sets the digest store for quiet hours lookups.
-func (d *NotificationDispatcher) SetDigestStore(ds *bstore.DigestStore) {
-	d.digestStore = ds
-}
-
-// isQuietHours checks whether the given user is currently in their quiet hours.
-func (d *NotificationDispatcher) isQuietHours(ctx context.Context, userID, workspaceSlug string) bool {
-	if d.digestStore == nil || workspaceSlug == "" {
-		return false
-	}
-	ds, err := d.digestStore.GetSettings(ctx, userID, workspaceSlug)
-	if err != nil {
-		return false
-	}
-	return d.digestStore.IsInQuietHours(ds, time.Now().UTC())
 }
 
 // handleEvent turns one event into a notification per target user, and reports
@@ -200,9 +184,9 @@ func (d *NotificationDispatcher) isQuietHours(ctx context.Context, userID, works
 //
 // Every delivery is keyed on the event, so the redelivery this error return
 // enables, and the ones a deploy rollover produces anyway, writes one inbox
-// row per user and sends one email. A row that was already there suppresses
-// both the push and the mail: the person has been told, and being told twice
-// about one thing is how an inbox stops being read.
+// row per user and sends one email. A row that was already there suppresses the
+// mail: the person has been told, and being told twice about one thing is how
+// an inbox stops being read.
 func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 	// Auto-mute resolved issues.
 	d.handleAutoMute(ev)
@@ -257,20 +241,9 @@ func (d *NotificationDispatcher) handleEvent(ev platev.Event) error {
 			continue // This user has already been told about this event.
 		}
 
-		// During quiet hours, suppress push and email for non-urgent notifications.
-		// High-priority notifications always deliver immediately.
-		quiet := notification.Priority != "high" && d.isQuietHours(ctx, userID, project.WorkspaceSlug)
-
-		// Send real-time via WebSocket.
-		if d.sender != nil && !quiet {
-			d.sender.NotifyUser(userID, &notification)
-		}
-
 		// Send immediate email for high-priority notifications.
-		if d.mailer != nil && notification.Priority == "high" {
-			if err := d.mailer.SendImmediate(ctx, userID, &notification); err != nil {
-				slog.Warn("failed to send immediate email for user", "id", userID, "error", err)
-			}
+		if notification.Priority == "high" {
+			d.mailImmediate(ctx, project.WorkspaceSlug, &notification)
 		}
 	}
 	return failed
@@ -427,10 +400,6 @@ func (d *NotificationDispatcher) DispatchMention(ctx context.Context, mentionedU
 		slog.Warn("failed to create mention notification for user", "id", mentionedUserID, "error", err)
 		return
 	}
-
-	if d.sender != nil {
-		d.sender.NotifyUser(mentionedUserID, n)
-	}
 }
 
 // DispatchDeadlineApproaching creates notifications for tasks approaching their deadline.
@@ -465,15 +434,18 @@ func (d *NotificationDispatcher) DispatchDeadlineApproaching(ctx context.Context
 		return
 	}
 
-	if d.sender != nil {
-		d.sender.NotifyUser(task.AssigneeID, n)
-	}
-
 	// Deadline notifications are always high-priority, send immediate email.
-	if d.mailer != nil {
-		if err := d.mailer.SendImmediate(ctx, task.AssigneeID, n); err != nil {
-			slog.Warn("failed to send deadline email for user", "id", task.AssigneeID, "error", err)
-		}
+	d.mailImmediate(ctx, d.taskWorkspace(ctx, task), n)
+}
+
+// mailImmediate emails a notification to the person it is for, unless they
+// turned the emails of its category off in the workspace.
+func (d *NotificationDispatcher) mailImmediate(ctx context.Context, slug string, n *bstore.Notification) {
+	if d.mailer == nil || !d.prefStore.WantsEmail(ctx, n.UserID, slug, bstore.NotificationCategory(n.Category)) {
+		return
+	}
+	if err := d.mailer.SendImmediate(ctx, n.UserID, slug, n); err != nil {
+		slog.WarnContext(ctx, "notification email failed", "category", n.Category, "user_id", n.UserID, "error", err)
 	}
 }
 
@@ -524,10 +496,6 @@ func (d *NotificationDispatcher) DispatchTaskNotification(ctx context.Context, t
 		return
 	}
 
-	if d.sender != nil {
-		d.sender.NotifyUser(task.AssigneeID, n)
-	}
-
 	d.mailTaskAssignment(ctx, task)
 }
 
@@ -545,20 +513,12 @@ func (d *NotificationDispatcher) mailTaskAssignment(ctx context.Context, task *b
 	if !taskWarrantsEmail(task) {
 		return
 	}
-	if d.slugFn == nil {
+	slug := d.taskWorkspace(ctx, task)
+	if slug == "" {
 		return
 	}
-	slug, err := d.slugFn(ctx, task.WorkspaceID)
-	if err != nil || slug == "" {
-		slog.Warn("task assignment email skipped: cannot resolve the workspace slug",
-			"task", task.ID, "workspace_id", task.WorkspaceID, "error", err)
+	if !d.prefStore.WantsEmail(ctx, task.AssigneeID, slug, bstore.CategoryTask) {
 		return
-	}
-	if d.prefStore != nil {
-		pref, err := d.prefStore.Get(ctx, task.AssigneeID, slug, bstore.CategoryTask)
-		if err == nil && pref != nil && !pref.Email {
-			return
-		}
 	}
 	if err := d.taskMailer.SendTaskAssigned(ctx, task.AssigneeID, task, slug); err != nil {
 		slog.Warn("task assignment email failed", "task", task.ID, "user_id", task.AssigneeID, "error", err)
@@ -610,12 +570,13 @@ func (d *NotificationDispatcher) DispatchToProject(ctx context.Context, projectI
 	d.DispatchToUsers(ctx, userIDs, prototype)
 }
 
-// DispatchToUsers creates and pushes one copy of a prototype notification per
-// named user. A prototype with SourceEventID set reaches each user once: a user
-// who already holds it is neither written to nor pushed. It is the project-free half of DispatchToProject: a workspace-scoped
-// summons (a governed change-set waiting on its reviewers) has an explicit
-// recipient list and no project to resolve members from, so it names the users
-// directly rather than going through the project target function.
+// DispatchToUsers creates one copy of a prototype notification per named user.
+// A prototype with SourceEventID set reaches each user once: a user who already
+// holds it is not written to. It is the project-free half of DispatchToProject:
+// a workspace-scoped summons (a governed change-set waiting on its reviewers)
+// has an explicit recipient list and no project to resolve members from, so it
+// names the users directly rather than going through the project target
+// function.
 func (d *NotificationDispatcher) DispatchToUsers(ctx context.Context, userIDs []string, prototype bstore.Notification) {
 	if d.store == nil {
 		return
@@ -626,36 +587,21 @@ func (d *NotificationDispatcher) DispatchToUsers(ctx context.Context, userIDs []
 		}
 		n := prototype
 		n.UserID = userID
-		created, err := d.store.Create(ctx, &n)
-		if err != nil {
+		if _, err := d.store.Create(ctx, &n); err != nil {
 			slog.Warn("failed to create notification for user", "id", userID, "error", err)
-			continue
-		}
-		if !created {
-			continue // a prototype with SourceEventID that this user already holds
-		}
-		if d.sender != nil {
-			d.sender.NotifyUser(userID, &n)
 		}
 	}
 }
 
-// DispatchOnce stores one notification and pushes it live, and reports whether
-// the store took it as new. With SourceEventID set, the store refuses a second
-// copy for the same user, so a caller that pushes, mails or counts only on
-// created=true does each of those once across redeliveries and instances.
+// DispatchOnce stores one notification and reports whether the store took it as
+// new. With SourceEventID set, the store refuses a second copy for the same
+// user, so a caller that mails or counts only on created=true does each of those
+// once across redeliveries and instances.
 func (d *NotificationDispatcher) DispatchOnce(ctx context.Context, n bstore.Notification) (created bool, err error) {
 	if d.store == nil || n.UserID == "" {
 		return false, nil
 	}
-	created, err = d.store.Create(ctx, &n)
-	if err != nil || !created {
-		return false, err
-	}
-	if d.sender != nil {
-		d.sender.NotifyUser(n.UserID, &n)
-	}
-	return true, nil
+	return d.store.Create(ctx, &n)
 }
 
 // qualityGateFailText is the title and body of a quality gate failure
@@ -695,6 +641,11 @@ func qualityGateFailText(data map[string]string) (title, body string) {
 	return title, body
 }
 
-// LanguageName is the name a notification calls a locale by, such as "French"
-// for fr.
-func LanguageName(id string) string { return locale.DisplayName(model.LocaleID(id)) }
+// LanguageName is the name a notification or a feed line calls a locale by, such
+// as "French" for fr. A test language has no name, and its code says nothing.
+func LanguageName(id string) string {
+	if locale.IsTest(model.LocaleID(id)) {
+		return "Test language"
+	}
+	return locale.DisplayName(model.LocaleID(id))
+}

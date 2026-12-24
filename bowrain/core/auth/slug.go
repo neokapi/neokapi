@@ -11,11 +11,10 @@ import (
 // no leading/trailing hyphens, no consecutive hyphens.
 var slugPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$`)
 
-// ReservedWorkspaceSlugs are top-level API route segments that cannot be used
-// as workspace slugs. Includes historical routes consolidated into /info
-// (AD-040) so that stale clients get a clearer "no such endpoint" response
-// instead of "workspace not found".
-var ReservedWorkspaceSlugs = map[string]bool{
+// apiRouteSlugs are the words an address under /api/v1/ has in the place of a
+// workspace. Routes that moved into /info stay in the list, so an older client
+// learns that the endpoint is gone and not that a workspace is missing.
+var apiRouteSlugs = map[string]bool{
 	"auth":       true,
 	"admin":      true,
 	"health":     true,
@@ -35,6 +34,27 @@ var ReservedWorkspaceSlugs = map[string]bool{
 	"fetch":      true,
 	"publish":    true,
 	"_":          true,
+}
+
+// webAddressSlugs are the words an address of the web app has in the place of a
+// workspace: its own pages, and the files and services on the same host. A
+// workspace of that name could not be opened in the web app.
+// TestNoWorkspaceTakesAnAddressOfOurs holds both lists to the routes.
+var webAddressSlugs = map[string]bool{
+	"account":      true,
+	"api":          true,
+	"assets":       true,
+	"claim":        true,
+	"device":       true,
+	"github":       true,
+	"join":         true,
+	"mcp":          true,
+	"metrics":      true,
+	"ph":           true,
+	"pricing":      true,
+	"settings":     true,
+	"translations": true,
+	"welcome":      true,
 }
 
 // ReservedProjectSlugs are workspace-level route segments that cannot be used
@@ -103,16 +123,27 @@ func ValidateSlug(slug string) error {
 	return nil
 }
 
-// ValidateWorkspaceSlug validates a workspace slug (format + reserved name check).
+// ValidateWorkspaceSlug validates the slug of a new workspace, or the new slug
+// of one that exists (format + reserved name check).
 func ValidateWorkspaceSlug(slug string) error {
 	if err := ValidateSlug(slug); err != nil {
 		return err
 	}
-	if ReservedWorkspaceSlugs[slug] {
-		return fmt.Errorf("slug %q is reserved and cannot be used as a workspace name", slug)
+	if IsReservedWorkspaceSlug(slug) {
+		return fmt.Errorf("%q is reserved. Choose another name for the address of the workspace", slug)
 	}
 	return nil
 }
+
+// IsReservedWorkspaceSlug reports whether slug is a word that an address of
+// Bowrain has in the place of a workspace.
+func IsReservedWorkspaceSlug(slug string) bool {
+	return apiRouteSlugs[slug] || webAddressSlugs[slug]
+}
+
+// IsAPIRouteSlug reports whether slug is a word that an API address has in the
+// place of a workspace.
+func IsAPIRouteSlug(slug string) bool { return apiRouteSlugs[slug] }
 
 // ValidateProjectSlug validates a project slug (format + reserved name check).
 func ValidateProjectSlug(slug string) error {

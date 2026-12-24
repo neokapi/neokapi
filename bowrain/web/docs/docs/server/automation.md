@@ -48,9 +48,9 @@ A rule fires on one of these events:
 | `push.automations.completed` | Every automation for a push has completed |
 | `source.review.completed` | A source review task is completed |
 
-A connector fetch emits no event, so a rule cannot react to content fetched
-from a content platform. Start a run to catch that content up. No event fires
-when a flow finishes, so a rule cannot chain on a flow's completion.
+No trigger covers an upload or a fetch, so a rule cannot react to them. They
+[start a run](/server/staying-up-to-date#who-starts-a-run) without a rule. No
+event fires when a flow finishes, so a rule cannot chain on a flow's completion.
 
 ### Creating rules {#creating-rules}
 
@@ -223,7 +223,9 @@ The policy is sent with every push to the project's default stream. Setting
 who may push the project, a CI token included. Returning to `on-push` starts
 server runs again automatically, so it takes a push from a workspace owner or
 admin. See
-[Settings a push carries](/connect#settings-a-push-carries).
+[Settings a push carries](/connect#settings-a-push-carries). You can also change
+the policy [in the web app](/server/staying-up-to-date#draft-at-once-or-wait),
+and the next `kapi pull` writes it into `kapi.yaml`.
 
 Every run, started by a push, by `kapi up`, or manually, appears on the
 project's **Runs** page, with its state (*Running*,
@@ -251,13 +253,14 @@ nothing, and a language whose first result meets every gate publishes no pass.
 A fail event for a gate that is unmet because a check has no result states
 that reason.
 
-Bowrain derives ship states when a run finishes and when someone
-opens the project's languages or reads the ship feed, so an event follows the change it
-reports by at most one of these.
+Bowrain looks for changes after each push, edit and review decision, and when a
+run finishes. If many translations have to be checked again, the `checks` and
+`terms` events follow once that is done.
 
 The events report state and block nothing. A rule on `quality.gate.fail` can run
 a flow, and a failed gate notifies the project's members in the app and by
-email, with a link to the project's languages. To stop content that does not
+email, with a link to the project's languages. Each person can
+[turn the email off](/server/workspaces#emails). To stop content that does not
 meet a bar, gate where it is produced: `kapi check --ship` exits non-zero when a
 ship gate is unmet, and a local `run_flow` action with `fail_on_error: true`
 aborts the command on the flow's findings.
@@ -282,8 +285,8 @@ file and language it was processing.
 
 Each person receives at most three job-failure emails per workspace in any
 hour, whatever the causes. Failures beyond that still appear in the app. To
-keep the notifications and stop the email, turn off email for the
-**Automation** category in notification preferences.
+keep the notifications and stop the emails, turn off **Work that stopped** in
+[your settings](/server/workspaces#emails).
 
 When the workspace reaches its monthly AI usage limit or runs out of credits,
 Bowrain keeps completed translations and holds the remaining work. When the

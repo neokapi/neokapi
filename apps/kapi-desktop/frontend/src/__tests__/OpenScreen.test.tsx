@@ -143,7 +143,7 @@ describe("firstScreen", () => {
     project("prj_docs", "/fakehome/src/docs", "2026-10-01T10:00:00Z"),
     project("prj_site", "/fakehome/src/site", "2026-10-02T10:00:00Z"),
   );
-  const base = { workspace: one, tabCount: 0, restoring: false, view: "home" };
+  const base = { workspace: one, tabCount: 0, restoring: false, view: "home:overview" };
 
   it("holds the title bar alone while a remembered session is reopened", () => {
     expect(firstScreen({ ...base, restoring: true })).toBe("blank");
@@ -162,6 +162,8 @@ describe("firstScreen", () => {
   it("shows the app once a folder is open, two projects exist, or settings are asked for", () => {
     expect(firstScreen({ ...base, tabCount: 1, restoring: true })).toBe("app");
     expect(firstScreen({ ...base, workspace: two })).toBe("app");
-    expect(firstScreen({ ...base, view: "app-settings" })).toBe("app");
+    expect(firstScreen({ ...base, view: "settings" })).toBe("app");
+    // A place that asks for a project first is no Open screen either.
+    expect(firstScreen({ ...base, view: "review" })).toBe("app");
   });
 });

@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"time"
@@ -21,17 +24,23 @@ import (
 // request gets a check run on its latest head. A named preview is shown on
 // its page only, and an origin with no adapter gets nothing more.
 
-// overlayRow returns a project's stream when it is an overlay, or nil. A
-// stream that cannot be read counts as none.
-func (s *Server) overlayRow(ctx context.Context, projectID, stream string) *platstore.Stream {
+// overlayRow returns a project's stream when it is an overlay, or nil. An error
+// says that the stream could not be read, so neither is known.
+func (s *Server) overlayRow(ctx context.Context, projectID, stream string) (*platstore.Stream, error) {
 	if s.ContentStore == nil || stream == mainStream {
-		return nil
+		return nil, nil
 	}
 	st, err := s.ContentStore.GetStream(ctx, projectID, stream)
-	if err != nil || st == nil || !st.IsOverlay() {
-		return nil
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	return st
+	if err != nil {
+		return nil, fmt.Errorf("read stream %s: %w", stream, err)
+	}
+	if st == nil || !st.IsOverlay() {
+		return nil, nil
+	}
+	return st, nil
 }
 
 // overlayReport projects an overlay's derived stats into the report its
@@ -152,6 +161,9 @@ func (s *Server) closeOverlay(ctx context.Context, projectID, stream, why string
 			"project", projectID, "stream", stream, "origin", why, "error", err)
 		return
 	}
+	s.dropDashboards(func(k dashboardKey, _ *dashboardCacheEntry) bool {
+		return k.project == projectID && k.stream == stream
+	})
 	s.overlayReported.Range(func(k, _ any) bool {
 		if key, ok := k.([3]string); ok && key[0] == projectID && key[1] == stream {
 			s.overlayReported.Delete(k)

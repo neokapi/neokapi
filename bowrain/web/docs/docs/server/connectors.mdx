@@ -1,17 +1,18 @@
 ---
 sidebar_position: 5
 title: Connectors
-description: How content is imported into a Bowrain workspace, from content platforms, design tools, code repositories, and a developer's checkout via kapi, and how approved results are published back.
-keywords: [connectors, wordpress, figma, hubspot, github, gitlab, git, kapi, sync, publish]
+description: How content is imported into a Bowrain workspace, from content platforms, design tools, code repositories, and a developer's checkout via kapi, and where the translations go.
+keywords: [connectors, wordpress, figma, hubspot, github, gitlab, git, kapi, sync, fetch]
 ---
 
-import { LanesDiagram, RoundTripDiagram } from "@neokapi/docs-shared";
+import { LanesDiagram } from "@neokapi/docs-shared";
 
 # Connectors
 
 A **connector** links a workspace to a system that stores source content. It
 imports the content into a project, where the voice profile, terms and content
-memory that apply at its point are used, and publishes approved results back.
+memory that apply at its point are used. A repository also gets its
+translations back.
 
 A workspace can run several connectors at once. A marketing site, a design file
 and a product repository can share one set of terms.
@@ -20,8 +21,8 @@ and a product repository can share one set of terms.
 
 | Connector | What it syncs | Where it runs | Direction |
 | --- | --- | --- | --- |
-| [WordPress](/server/connectors/wordpress) | Site posts: title, body, excerpt | Server-side | In and back out |
-| [HubSpot](/server/connectors/hubspot) | CMS page title and meta description | Server-side | In and back out |
+| [WordPress](/server/connectors/wordpress) | Site posts: title, body, excerpt | Server-side | In only |
+| [HubSpot](/server/connectors/hubspot) | CMS page title and meta description | Server-side | In only |
 | [Figma](/server/connectors/figma) | Design text layers | Server-side | In only |
 | [GitHub / GitLab](/server/connectors/github) | Repository content files | Server-side | In, back out as a pull/merge request |
 | [kapi](/connect) | A developer's working checkout | On the developer's machine, or in CI | In and back out |
@@ -41,13 +42,13 @@ rely on an operation the page marks as failed or unverified.
       title: "Content platforms",
       sub: "wordpress · hubspot",
       role: "io",
-      steps: ["fetch over the API", "draft and check", "publish back"],
+      steps: ["fetch over the API", "draft and check", "read over the API or from a bundle"],
     },
     {
       title: "Design tools",
       sub: "figma",
       role: "io",
-      steps: ["fetch text layers", "draft and check", "export from the editor"],
+      steps: ["fetch text layers", "draft and check", "read over the API or from a bundle"],
     },
     {
       title: "Code repositories",
@@ -74,47 +75,54 @@ rely on an operation the page marks as failed or unverified.
    against the voice profile and the terms that apply, and sets aside for review
    the items that need a person. See
    [How content stays up to date](/server/staying-up-to-date).
-3. **Publish.** Approved results go back to the system they came from.
+3. **Deliver.** A repository gets the translations as one pull or merge request.
+   In a checkout, `kapi pull` writes them into the files.
 
-<RoundTripDiagram
-  forward={[
-    { label: "Source system", sub: "content platform · design · repository · checkout" },
-    { label: "Bowrain workspace", sub: "your content and its context", role: "io" },
-    { label: "People & agents", sub: "web · desktop · MCP", role: "translate" },
-  ]}
-  back={[
-    { label: "Source system", sub: "content platform · design · repository · checkout" },
-    { label: "Bowrain workspace", sub: "your content and its context", role: "io" },
-    { label: "People & agents", sub: "web · desktop · MCP", role: "translate" },
-  ]}
-  hub={{ label: "Connector" }}
-  forwardIndex={0}
-  backIndex={0}
-  forwardLabel="fetch"
-  backLabel="publish"
-  ariaLabel="Round trip: a connector fetches source into the workspace, people and agents work on it, and approved results publish back."
-  caption="Every connector is the same round trip: source in, the work in the middle, approved results back out."
-/>
+## Taking translations to a website or a design {#taking-translations-out}
+
+Bowrain reads from WordPress, HubSpot and Figma and writes nothing to them. A
+script of your own can take the translations from Bowrain in two ways:
+
+- **Over the API.** `GET /api/v1/{workspace}/{project}/blocks/main?item={item}`
+  answers with the texts of one post, page or design file. Each has its
+  translations under `targets`. The caller needs the **view content** permission.
+- **From a published bundle.** A public project can
+  [publish its translations](/server/content-delivery). A script then reads them
+  without signing in.
 
 ## Managing connectors {#managing-connectors}
 
 Server-side connectors belong to a workspace. In the web app, pick a project and
-open **Connectors** in **Settings**. There you add a connector, browse the
-content it can see, fetch it into the project and publish results back. Saved
-credentials are write-only: Bowrain uses them for sync and never displays them
-again. The workspace connectors API offers the same operations for scripting.
-Both need the **manage connectors** permission on the project. A connector can
-belong to one project, as a GitHub repository does. You then need the permission
-on that project to browse, fetch, publish, deliver files or remove the connector.
+open **Connections** in **Settings**. There you add a connector, browse the
+content it can see and fetch it into the project. Saved credentials are
+write-only: Bowrain uses them for sync and never displays them again. The
+workspace connectors API offers the same operations for scripting. Both need the
+**manage connectors** permission on the project. A connector can belong to one
+project, as a GitHub repository does. You then need the permission on that
+project to browse, fetch, deliver files or remove the connector.
 
-Sync is explicit: content moves when you select **Fetch now** or **Publish**, or
-call the corresponding endpoints. A fetch emits no event, so automation rules do
-not react to it; a run starts when a push completes. Catch fetched content up
-by starting a run or a flow, or let the project's `server.converge` policy
-produce and review targets.
+Adding a connector never replaces one. A project, or the workspace for a
+connector without a project, connects each site, Figma file, HubSpot account or
+repository once. To give one other settings, change it as described below, or
+remove it and add it again.
+
+Write the address of a site or a repository without a user name or a password.
+They have fields of their own, which Bowrain encrypts. To change a connector,
+send its whole configuration to `PUT /api/v1/{workspace}/connectors/{id}`. A
+credential you leave blank keeps its saved value, as long as the scheme, the
+host and the port of the address stay the same. A connector that moves to
+another server needs its credentials again, because Bowrain never sends a saved
+one there.
+
+For a website or a design file, content moves only when you select **Fetch now**
+or call the fetch endpoint. When a fetch brings new or changed text, it
+[starts a run](/server/staying-up-to-date#who-starts-a-run) that drafts it. To
+decide yourself when drafting starts,
+[set the project to wait](/server/staying-up-to-date#draft-at-once-or-wait).
+Automation rules do not react to a fetch.
 
 The GitHub/GitLab connector is configured through the workspace connectors API,
-or under **Connectors** once the server has a GitHub App. The plain
+or under **Connections** once the server has a GitHub App. The plain
 `git` and local `file` connectors are server-side building blocks with no
 web-app page: they back the repository connector and server-hosted
 directories, and only a single-tenant host registers them. The kapi connector
@@ -139,8 +147,8 @@ also runs kapi locally against the same project.
 
 ## Next steps {#next-steps}
 
-- [How content stays up to date](/server/staying-up-to-date): what happens between fetch and publish
-- [Publish on brand](/server/publish-on-brand): the content-platform route, end to end
+- [How content stays up to date](/server/staying-up-to-date): what a run does and who starts it
+- [Content delivery](/server/content-delivery): publish a public project's translations for a build to read
 - [Automation](/server/automation): rules that run when new content is imported
 - [Connector system](/developer/connectors): the Go interfaces behind a connector
 - [Connector maturity](/connector-maturity): which operations each connector has passed

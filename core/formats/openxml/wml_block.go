@@ -6,6 +6,7 @@ package openxml
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -14,20 +15,16 @@ import (
 
 // TypeHiddenRun tags an isolated RunCode-style placeholder carrying the
 // FULL `<w:r>...</w:r>` envelope of a hidden-text run (vanish on the
-// run's own rPr or via the rStyle character-style chain). The Ph.Data
+// run's own rPr). The Ph.Data
 // field holds the raw `<w:r>...</w:r>` XML; the writer's renderWMLBlock
 // `default` case in the Ph dispatch emits Ph.Data verbatim, which
 // preserves the source text untranslated. Mirrors upstream Okapi
 // StyledTextMapping.addRun (StyledTextMapping.java:203-211) which
 // promotes runs with `!containsVisibleText()` to isolated RunCodes.
 //
-// SubTypeHiddenRunVanish is the only refinement currently emitted: it
-// covers both direct `<w:vanish/>` on the run AND vanish inherited via
-// rStyle. ECMA-376-1 §17.3.2.45 (<w:vanish>) defines the toggle; per
-// §17.3.2.29 (<w:rStyle>) the resolved style chain contributes to the
-// run's effective formatting, so a chain that authors `<w:vanish/>`
-// (e.g. HiddenExcluded.docx's Haydn / FranzJosef styles) produces an
-// effectively hidden run even when the run's own rPr lacks vanish.
+// SubTypeHiddenRunVanish is the only refinement currently emitted, for a
+// `<w:vanish/>` on the run itself (ECMA-376-1 §17.3.2.45). A run that only its
+// character style hides is read like a visible one.
 //
 // These two constants live here (in wml.go) rather than in
 // vocabulary.go so the change stays scoped to the reader-side
@@ -39,70 +36,6 @@ const (
 	SubTypeHiddenRunVanish = "openxml:vanish"
 )
 
-// isHiddenRun reports whether a textRun should be promoted to an
-// isolated RunCode-style Ph (TypeHiddenRun) so the pseudo-translator
-// and downstream tooling skip its body.
-//
-// A run is hidden when:
-//
-//  1. Its own rPr carries `<w:vanish/>` (parsed into runProps.vanish).
-//  2. Its rStyle chain resolves to a style whose effective rPr has
-//     vanish (e.g. HiddenExcluded.docx's Haydn / FranzJosef styles
-//     which carry `<w:vanish/>` directly in the style's rPr).
-//
-// Whole-paragraph hidden cases (paragraph-level `<w:vanish/>` via
-// pStyle, all runs hidden) are filtered upstream by allHidden in
-// parseParagraph — those paragraphs never reach buildBlock. This
-// helper covers the per-paragraph mixed case where some runs are
-// hidden and some are visible.
-//
-// Mirrors upstream Okapi RunParser.clarifyVisibility
-// (RunParser.java:298-316): the vanish lookup walks
-// `combinedRunProperties = styleDefinitions.combinedRunProperties(
-// paragraphStyle, runStyle, runProperties)` so the rStyle's resolved
-// chain participates in the visibility decision.
-//
-// We deliberately skip the highlight / color / excluded-style branches
-// of upstream's clarifyVisibility — those paths only fire when
-// `tsExcludeWordStyles`, `tsWordHighlightColors`, or
-// `tsWordExcludedColors` are non-empty (defaults are empty, see
-// ConditionalParameters.reset() at line 829-832). Native's Config has
-// no equivalent toggles wired through yet; if one is added, extend
-// this helper symmetrically.
-//
-// Vanish-clear semantics: when the run carries an explicit
-// `<w:vanish w:val="0"/>` (or "false"/"off"), runProps.vanishExplicit
-// is true AND runProps.vanish is false — the run's direct rPr CLEARS
-// any vanish inherited via the rStyle chain. ECMA-376-1 §17.3.2.45
-// (CT_OnOff) toggle semantics: a clearing override at the closer
-// (more specific) level wins over the inherited setting. Mirrors
-// upstream Okapi RunParser.clarifyVisibility (RunParser.java:310-316)
-// which iterates `combinedRunProperties.properties()` and the FIRST
-// vanish encountered (the run's direct one — combine merges the
-// run's properties last, so they sit on top of the chain) is the
-// deciding value. HiddenExcluded.docx's 17th paragraph is the
-// canonical case: rStyle=Haydn (Haydn carries `<w:vanish/>`) with a
-// direct `<w:vanish w:val="0"/>` override → the run is VISIBLE and
-// must be translated.
-func (p *wmlParser) isHiddenRun(run textRun) bool {
-	if run.props.vanishExplicit {
-		// Direct rPr authored a vanish toggle (on or off). The run's
-		// own value overrides any rStyle-chain inheritance.
-		return run.props.vanish
-	}
-	if run.props.vanish {
-		return true
-	}
-	if p.styles == nil {
-		return false
-	}
-	rStyleID := extractRStyleID(run.props.rPrChildren)
-	if rStyleID == "" {
-		return false
-	}
-	return p.styles.resolveProps(rStyleID).vanish
-}
-
 // buildBlock builds a model.Block from a list of merged text runs.
 //
 // commonRPrXML is the children-only serialisation of the rPr elements
@@ -112,14 +45,7 @@ func (p *wmlParser) isHiddenRun(run textRun) bool {
 // the openxmlSourceRPrAnnotation on the block so the writer can
 // reapply it on every emitted <w:r>. This is the per-run rPr
 // preservation path required by Bowrain Issue #592.
-//
-// perRunRPrXML is the per-text-run rPr fragments sidecar (Phase 1 of
-// the per-run rPr work — see PARITY_NOTES.md "1083-*" cluster).
-// When non-empty it is stashed as the openxmlPerRunRPrAnnotation on
-// the block; the writer wire-up that consumes it lands in Phase 2.
-// Until then this annotation is read-only sidecar data and does not
-// change writer behaviour.
-func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML string, perRunRPrXML []string, perRunSrcRunStart []bool) *model.Block {
+func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML string) *model.Block {
 	// The paragraph's address: the part it lives in, the table/row/cell
 	// enclosing it, and its position among the paragraphs of that cell — or of
 	// the part body when it is not in a table. See structural_name.go.
@@ -134,27 +60,10 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	for _, run := range runs {
 		// Handle sentinel markers for special content.
 		//
-		// The single-char sentinels (U+E100 tab, U+E101 image) are
-		// dispatched only on EXACT match, not HasPrefix, so source text
-		// that legitimately contains private-use characters in this
-		// range (e.g. fixture OkapiMarkers.docx whose first <w:t> body
-		// is U+E101 U+E102 U+E103) does not trip the sentinel branches
-		// and get rewritten as a phantom <w:tab/> / <w:drawing/>. The
-		// reader populates these sentinel runs with the codepoint as
-		// the WHOLE text (textRun{text:"\uE100"...} at the tab read
-		// site, {text:"\uE101"...} at the drawing/AlternateContent
-		// read sites); mergeRuns refuses to fuse sentinel runs with
-		// regular text (see isSentinel guard) so a true sentinel never
-		// grows past one rune. Per Unicode U+E000..U+F8FF (Private Use
-		// Area) these codepoints carry no inherent semantics — Okapi's
-		// reservation of them as internal markers must not collide
-		// with documents that author them as text. Mirrors upstream
-		// Okapi which never substitutes a synthetic element for source
-		// text containing PUA chars: RunParser.parseText
-		// (RunParser.java lines 820-836) emits the source text
-		// verbatim into the RunText body chunk regardless of code
-		// point.
-		if run.text == "\uE100" {
+		// A sentinel is a character XML 1.0 has no way to hold
+		// (\u00A72.2), so the text of a file never is one. A symbol
+		// font's private-use character stays text.
+		if run.text == "\u0010" {
 			// Tab placeholder. Upstream Okapi RunMerger fuses
 			// adjacent same-rPr runs even when one begins with
 			// <w:tab/> (Document-with-tabs.docx reference output:
@@ -218,7 +127,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				false, false, false)
 			continue
 		}
-		if run.text == "\uE105" {
+		if run.text == "\u0015" {
 			// Paragraph-level opaque sentinel \u2014 captures
 			// `<m:oMath>` / `<m:oMathPara>` (ECMA-376 Part 1 \u00A722.1)
 			// or paragraph-level `<mc:AlternateContent>` (ECMA-376
@@ -226,11 +135,11 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			// child rather than wrapped in a `<w:r>` (parseParagraph
 			// dispatch at the `case "oMathPara", "oMath":` and
 			// `case "AlternateContent":` arms emits the run with
-			// `text: "\uE105", data: <captured raw XML>`).
+			// `text: "\u0015", data: <captured raw XML>`).
 			//
 			// Without an explicit case here the run falls through to
 			// the formatting/AddText branches below, where
-			// `b.AddText("\uE105")` swallows the sentinel as plain
+			// `b.AddText("\u0015")` swallows the sentinel as plain
 			// text and the captured paragraph-level payload would be
 			// lost on round-trip. Mirrors upstream Okapi BlockParser
 			// (BlockParser.java:240-260) which routes `<m:oMath>`
@@ -250,7 +159,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			// The captured payload begins with the source element's
 			// start tag \u2014 `<m:oMath`, `<m:oMathPara`, or
 			// `<mc:AlternateContent`. Most paragraph-level AC sits
-			// inside `<w:r>` and reaches the `\uE101` image sentinel
+			// inside `<w:r>` and reaches the `\u0011` image sentinel
 			// path; the rare `<w:p>`-direct-child AC variant lands
 			// here. Tag the subtype so downstream consumers can
 			// distinguish the two without reparsing Ph.Data.
@@ -272,7 +181,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				false, false, false)
 			continue
 		}
-		if run.text == "\uE101" {
+		if run.text == "\u0011" {
 			// Image/drawing/pict/object/oMath/AlternateContent
 			// placeholder. The original element's full XML is in
 			// run.data so the writer can restore it byte-for-byte.
@@ -314,7 +223,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				p.drawingAttrs(data))
 			continue
 		}
-		if after, ok := strings.CutPrefix(run.text, "\uE10D:"); ok {
+		if after, ok := strings.CutPrefix(run.text, "\u001D:"); ok {
 			// Raw run-child markup (TypeRawRunMarkup) for empty
 			// CT_Empty elements that round-trip verbatim:
 			// <w:noBreakHyphen/> (ECMA-376-1 \u00A717.3.3.18) and
@@ -328,12 +237,20 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			// the source rPr context.
 			rawXML := after
 			subType := SubTypeNoBreakHyphen
-			switch {
-			case strings.Contains(rawXML, "softHyphen"):
+			switch rawElementName(rawXML) {
+			case "sym":
+				// The run's formatting goes with the symbol, which is drawn in
+				// its own font, size and colour.
+				b.AddPh(ids.placeholder(),
+					TypeRawRunMarkup, SubTypeSymbol,
+					serializeFullRPrXML(run.props)+rawXML, "symbol", "",
+					false, false, false)
+				continue
+			case "softHyphen":
 				subType = SubTypeSoftHyphen
-			case strings.Contains(rawXML, "cr"):
+			case "cr":
 				subType = SubTypeCR
-			case strings.Contains(rawXML, "bidi"):
+			case "bidi":
 				// `<w:bidi>` as direct `<w:r>` child (899.docx). See
 				// SubTypeBidi doc + the reader's `case "bidi":` in
 				// parseRunWithFieldState for the upstream-Okapi
@@ -363,22 +280,8 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			// `<w:rPr>` block) doesn't get a duplicate `<w:rPr>`
 			// element.
 			//
-			// Strip `<w:szCs/>` from the embedded rPr \u2014 sentinels were
-			// skipped by the per-run szCs strip in parseParagraph
-			// (isSentinel guard at line 2285) because they previously
-			// did not surface their rPr. With the embedding the cr's
-			// rPr does reach the wire, so the same chain-absent strip
-			// must apply per upstream Okapi RunParser.canBeSkipped
-			// (RunParser.java:226-228) \u2014 szCs is the complex-script
-			// mirror of `<w:sz>` (ECMA-376-1 \u00A717.3.2.39) and the cr
-			// element carries no character data, so the no-CS-text
-			// gate trivially passes. Without this strip MissingPara's
-			// cr-bearing runs would emit `<w:szCs val="48"/>` that
-			// upstream Okapi strips at parse time. The chain-absent
-			// gate `!chainNames["szCs"]` is checked because some
-			// fixtures (947-non-cs.docx) intentionally inherit
-			// `<w:szCs val="\u2026"/>` via docDefaults \u2014 there the strip
-			// is correctly gated off.
+			// A `<w:cr/>` has no complex-script text, so its <w:szCs> is left
+			// out (withoutSzCs).
 			//
 			// Fixture: MissingPara.docx \u2014 the `<w:r>` carrying
 			// `<w:rPr><w:rStyle w:val="DONOTTRANSLATE"/></w:rPr>
@@ -386,23 +289,8 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			// with the rStyle dropped.
 			if commonRPrXML == "" {
 				crProps := run.props
-				// Mirror the body-text loop's szCs strip at
-				// parseParagraph line ~2365 — sentinels were skipped
-				// there by the isSentinel guard because their rPr did
-				// not previously reach the wire. Now that we embed the
-				// rPr the same chain-absent strip applies; subType ==
-				// SubTypeCR guarantees the run carries no character
-				// data so the containsComplexScriptText gate from
-				// upstream RunParser.canBeSkipped trivially passes.
-				// The chain-authored-szCs case is rare for cr-bearing
-				// runs (cr appears inside a body-text paragraph whose
-				// chain already passed the strip on its text runs);
-				// when present the cr's szCs will match the chain via
-				// the chain-XML-match strip applied by later optim
-				// passes. Per ECMA-376-1 §17.3.2.39 (szCs) the strip
-				// is semantically safe for the no-CS-content case.
 				if subType == SubTypeCR {
-					crProps.rPrChildren = stripChainAbsentSzCs(append([]rPrChild(nil), run.props.rPrChildren...))
+					crProps.rPrChildren = withoutSzCs(append([]rPrChild(nil), run.props.rPrChildren...))
 				}
 				if rPr := serializeFullRPrXML(crProps); rPr != "" {
 					rawXML = rPr + rawXML
@@ -414,7 +302,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				false, false, false)
 			continue
 		}
-		if after, ok := strings.CutPrefix(run.text, "\uE102:"); ok {
+		if after, ok := strings.CutPrefix(run.text, "\u0012:"); ok {
 			// Footnote/endnote reference. The per-run rPr children
 			// (e.g. <w:rStyle w:val="FootnoteReference"/>) travel
 			// alongside the marker so the writer can emit the marker
@@ -424,7 +312,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			// rPr to precede children).
 			// The sentinel may tag the element kind ("f" for
 			// footnoteReference, "e" for endnoteReference). Older
-			// callers emit the untagged form ("\uE102:<id>"); treat
+			// callers emit the untagged form ("\u0012:<id>"); treat
 			// those as footnote references for back-compat.
 			rest := after
 			markerElem := "footnoteReference"
@@ -447,8 +335,14 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				false, false, false)
 			continue
 		}
-		if after, ok := strings.CutPrefix(run.text, "\uE103:"); ok {
-			// Hyperlink open
+		if after, ok := strings.CutPrefix(run.text, "\u0013:"); ok {
+			// Hyperlink open. A run stands on one side of the link's start
+			// tag, so its formatting closes before the link opens and opens
+			// again inside it.
+			if activeProps != nil && !activeProps.isEmpty() {
+				activeProps.appendClosingRuns(b, ids)
+				activeProps = nil
+			}
 			data := after
 			b.AddPcOpenAttrs(ids.openSpan(),
 				TypeHyperlink, SubTypeHyperlink,
@@ -457,7 +351,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				run.attrs)
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE104:") {
+		if strings.HasPrefix(run.text, "\u0014:") {
 			// Hyperlink close
 			if activeProps != nil && !activeProps.isEmpty() {
 				// Close formatting before hyperlink close
@@ -469,7 +363,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				"</w:hyperlink>", "")
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE109:") {
+		if strings.HasPrefix(run.text, "\u0019:") {
 			// SmartTag open \u2014 paired-code open emitted as opaque
 			// markup. Per ECMA-376 Part 1 \u00A717.5.1.9 and upstream
 			// Okapi RunContainer (RunContainer.java lines 29-43)
@@ -481,14 +375,14 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				activeProps.appendClosingRuns(b, ids)
 				activeProps = nil
 			}
-			data := strings.TrimPrefix(run.text, "\uE109:")
+			data := strings.TrimPrefix(run.text, "\u0019:")
 			b.AddPcOpen(ids.openSpan(),
 				TypeSmartTag, SubTypeSmartTag,
 				data, "", "",
 				true, true, true)
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE10A:") {
+		if strings.HasPrefix(run.text, "\u001A:") {
 			// SmartTag close \u2014 paired-code close emitted as opaque
 			// markup. Same close-active-rPr discipline as the open
 			// half so the end tag isn't trapped inside an open
@@ -497,13 +391,13 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				activeProps.appendClosingRuns(b, ids)
 				activeProps = nil
 			}
-			data := strings.TrimPrefix(run.text, "\uE10A:")
+			data := strings.TrimPrefix(run.text, "\u001A:")
 			b.AddPcClose(ids.closeSpan(),
 				TypeSmartTag, SubTypeSmartTag,
 				data, "")
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE10E:") {
+		if strings.HasPrefix(run.text, "\u001E:") {
 			// Generic opaque paired-code OPEN. Currently dispatches:
 			//   - "ins" / "moveTo": Strict-OOXML revision-insertion
 			//     wrapper. Per ECMA-376-1 \u00A717.13.5.16 the wrapper
@@ -518,12 +412,12 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			//     verbatim (upstream Okapi RunContainer.java:97-176).
 			// Close any active rPr toggle so the wrapper start tag
 			// doesn't sit inside an open <w:r>. Sentinel payload format:
-			// "\uE10E:<localName>:<rawStartTagOrPrefix>".
+			// "\u001E:<localName>:<rawStartTagOrPrefix>".
 			if activeProps != nil && !activeProps.isEmpty() {
 				activeProps.appendClosingRuns(b, ids)
 				activeProps = nil
 			}
-			rest := strings.TrimPrefix(run.text, "\uE10E:")
+			rest := strings.TrimPrefix(run.text, "\u001E:")
 			localName, data, _ := strings.Cut(rest, ":")
 			pcType := TypeRevisionIns
 			subType := SubTypeRevisionIns
@@ -543,15 +437,15 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				true, true, true)
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE10F:") {
+		if strings.HasPrefix(run.text, "\u001F:") {
 			// Generic opaque paired-code CLOSE. See the OPEN dispatch
 			// above for the full localName \u2192 Type/SubType mapping.
-			// Sentinel payload format: "\uE10F:<localName>:<rawEndTag>".
+			// Sentinel payload format: "\u001F:<localName>:<rawEndTag>".
 			if activeProps != nil && !activeProps.isEmpty() {
 				activeProps.appendClosingRuns(b, ids)
 				activeProps = nil
 			}
-			rest := strings.TrimPrefix(run.text, "\uE10F:")
+			rest := strings.TrimPrefix(run.text, "\u001F:")
 			localName, data, _ := strings.Cut(rest, ":")
 			pcType := TypeRevisionIns
 			subType := SubTypeRevisionIns
@@ -570,7 +464,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				data, "")
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE106:") || strings.HasPrefix(run.text, "\uE107:") {
+		if strings.HasPrefix(run.text, "\u0016:") || strings.HasPrefix(run.text, "\u0017:") {
 			// Bookmark start/end placeholder. Per ECMA-376 Part 1
 			// \u00A717.13.6 these are direct children of <w:p> rather
 			// than <w:r>. The writer's `default` Ph branch emits
@@ -587,7 +481,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				activeProps = nil
 			}
 			subType := SubTypeBookmarkStart
-			if strings.HasPrefix(run.text, "\uE107:") {
+			if strings.HasPrefix(run.text, "\u0017:") {
 				subType = SubTypeBookmarkEnd
 			}
 			b.AddPh(ids.placeholder(),
@@ -596,7 +490,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				false, false, false)
 			continue
 		}
-		if strings.HasPrefix(run.text, "\uE10B:") || strings.HasPrefix(run.text, "\uE10C:") {
+		if strings.HasPrefix(run.text, "\u001B:") || strings.HasPrefix(run.text, "\u001C:") {
 			// Comment-range start/end placeholder. Per ECMA-376
 			// Part 1 \u00A717.13.4.3 / \u00A717.13.4.4 (CT_MarkupRangeStart
 			// / CT_MarkupRange) these are direct children of <w:p>
@@ -615,7 +509,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				activeProps = nil
 			}
 			subType := SubTypeCommentRangeStart
-			if strings.HasPrefix(run.text, "\uE10C:") {
+			if strings.HasPrefix(run.text, "\u001C:") {
 				subType = SubTypeCommentRangeEnd
 			}
 			b.AddPh(ids.placeholder(),
@@ -645,7 +539,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 				activeProps = nil
 			}
 			subType := SubTypeFieldChar
-			if strings.HasPrefix(run.text, "\uE108:fldSimple") {
+			if strings.HasPrefix(run.text, "\u0018:fldSimple") {
 				subType = SubTypeFieldSimple
 			}
 			b.AddPh(ids.placeholder(),
@@ -723,9 +617,8 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 			continue
 		}
 
-		// Promote a hidden-text run (vanish on the run's own rPr OR via
-		// the rStyle character-style chain) to an opaque RunCode-style
-		// Ph carrying the FULL `<w:r>...</w:r>` envelope verbatim. The
+		// Promote a hidden-text run (vanish on the run's own rPr) to an
+		// opaque RunCode-style Ph carrying the FULL `<w:r>...</w:r>` envelope verbatim. The
 		// pseudo-translator and the writer never look inside the Ph's
 		// raw payload — the source text round-trips untranslated, the
 		// hidden run's source-rPr (vanish toggle, rStyle reference, …)
@@ -737,39 +630,21 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 		// `!run.containsVisibleText()` the run is converted into an
 		// isolated RunCode (PLACEHOLDER) so it does not contribute
 		// translatable text to the TextFragment. Run.containsVisibleText
-		// returns false when the RunBuilder's `isHidden` flag is set —
-		// computed by RunParser.clarifyVisibility (RunParser.java:298-364)
-		// from `combinedRunProperties` which folds the rStyle chain in
-		// alongside the run's direct rPr (line 305-309).
-		// `clarifyVisibility` reads the merged vanish toggle at line 311-314
-		// and short-circuits on `getTranslateWordHidden`.
+		// returns false when the RunBuilder's `isHidden` flag is set
+		// (RunParser.clarifyVisibility, RunParser.java:298-364).
 		//
 		// Per ECMA-376-1 §17.3.2.45 (<w:vanish>) hidden text is
 		// suppressed from display; treating it as translatable would
 		// expose it to the translator and pseudo-pass would mutate
-		// content that is never shown. Per ECMA-376-1 §17.3.2.29
-		// (<w:rStyle>) the referenced character style's rPr is part of
-		// the run's effective formatting, so a style chain that
-		// authors `<w:vanish/>` (e.g. the Haydn / FranzJosef styles in
-		// HiddenExcluded.docx) marks every run that uses it as hidden
-		// even when the run's own rPr lacks vanish.
-		//
-		// HiddenExcluded.docx is the canonical fixture: a paragraph
-		// mixes visible runs with a `<w:rPr><w:vanish/></w:rPr>` run
-		// AND a `<w:rPr><w:rStyle w:val="Haydn"/></w:rPr>` run (Haydn
-		// rStyle has `<w:vanish/>` in its rPr). The reference
-		// pseudo-translates the visible runs only; the two hidden runs
-		// keep their source text verbatim. Whole-paragraph hidden
-		// cases (paras whose pStyle inherits vanish, runs whose own
-		// vanish covers the whole para) are filtered earlier by
-		// `allHidden` in parseParagraph (no Block emitted at all);
-		// this branch handles the per-paragraph mixed case where some
-		// runs are hidden and some are not.
+		// content that is never shown. HiddenExcluded.docx is the canonical
+		// fixture: a paragraph mixes visible runs with a
+		// `<w:rPr><w:vanish/></w:rPr>` run. A paragraph hidden as a whole is
+		// filtered earlier by `allHidden` in parseParagraph (no Block at all).
 		//
 		// `cfg.TranslateHiddenText` mirrors upstream's
 		// `getTranslateWordHidden`: when true the hidden runs flow as
 		// regular translatable text (no Ph promotion).
-		if !p.cfg.TranslateHiddenText && p.isHiddenRun(run) {
+		if !p.cfg.TranslateHiddenText && run.props.vanish {
 			if activeProps != nil && !activeProps.isEmpty() {
 				activeProps.appendClosingRuns(b, ids)
 				activeProps = nil
@@ -952,14 +827,27 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 		})
 	}
 
-	// Stash the per-text-run rPr fragments sidecar (Phase 1 of the
-	// per-run rPr work — see PARITY_NOTES.md "1083-*" cluster). The
-	// writer wire-up (Phase 2) consumes this annotation; until then it
-	// is read-only sidecar data and does not change writer behaviour.
-	if len(perRunRPrXML) > 0 {
+	// The lists below have one entry for each text of the block. A hidden run
+	// is a code in it, and a run without characters is no part of it, so
+	// neither has one.
+	texts := slices.DeleteFunc(slices.Clone(runs), func(r textRun) bool {
+		return r.text == "" || !p.cfg.TranslateHiddenText && r.props.vanish
+	})
+
+	// Stash the per-text-run rPr fragments, one for each source run
+	// mergeRuns kept, for the writer to emit on the <w:r> of that text. See
+	// PARITY_NOTES.md "1083-*" per-run rPr.
+	if perRunRPrXML := perRunRPrFragments(texts); len(perRunRPrXML) > 0 {
 		block.SetAnno(openxmlPerRunRPrAnnotationKey, &model.GenericAnnotation{
 			Kind:   openxmlPerRunRPrAnnotationKey,
 			Fields: map[string]any{"fragments": perRunRPrXML},
+		})
+	}
+
+	if off := offRPrOf(texts); off.perRun != nil {
+		block.SetAnno(openxmlOffRPrAnnotationKey, &model.GenericAnnotation{
+			Kind:   openxmlOffRPrAnnotationKey,
+			Fields: map[string]any{"fragments": off.perRun, "common": off.common},
 		})
 	}
 
@@ -967,7 +855,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	// so the writer can decide whether a text run reuses the still-open
 	// <w:r> from a preceding standalone <w:br/> / <w:tab/> Ph or opens
 	// a fresh <w:r>. See openxmlPerRunSrcRunStartAnnotationKey.
-	if len(perRunSrcRunStart) > 0 {
+	if perRunSrcRunStart := perRunSrcRunStartFlags(texts); len(perRunSrcRunStart) > 0 {
 		block.SetAnno(openxmlPerRunSrcRunStartAnnotationKey, &model.GenericAnnotation{
 			Kind:   openxmlPerRunSrcRunStartAnnotationKey,
 			Fields: map[string]any{"flags": perRunSrcRunStart},
@@ -979,7 +867,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	// each source run inside an extractable field's display text. See
 	// openxmlPerRunInFieldDisplayAnnotationKey for the upstream-Okapi
 	// rationale (parseComplexField at RunParser.java:461-542).
-	perRunInFieldDisplay := perRunInFieldDisplayFlags(runs)
+	perRunInFieldDisplay := perRunInFieldDisplayFlags(texts)
 	if len(perRunInFieldDisplay) > 0 {
 		anyTrue := false
 		for _, f := range perRunInFieldDisplay {
@@ -1001,7 +889,7 @@ func (p *wmlParser) buildBlock(id string, runs []textRun, partPath, commonRPrXML
 	// for in-field-display runs whose source declared an rPr even when
 	// nothing survived the strip pass. See
 	// openxmlPerRunSourceHadRPrAnnotationKey.
-	perRunSourceHadRPr := perRunSourceHadRPrFlags(runs)
+	perRunSourceHadRPr := perRunSourceHadRPrFlags(texts)
 	if len(perRunSourceHadRPr) > 0 {
 		anyTrue := false
 		for _, f := range perRunSourceHadRPr {

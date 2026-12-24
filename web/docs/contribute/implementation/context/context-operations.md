@@ -91,6 +91,24 @@ the edit restores the previous profile, but only if nothing has written the
 profile since. A server records the same operation in the transaction
 that writes the profile.
 
+A suggested edit has a `voice.write` beside it that contains the whole profile
+and is not in force. `projector.WaitingVoice` reads the writes that wait, and
+`rulesview` matches each to its edit by the fingerprint. The match ignores the
+profile id, because a store may have named the profile by an id of its own.
+`contextop.MergeVoice` applies the fields the edit changed to the profile as it
+is now. Accepting the edit records a `keep` of it and a `voice.write` of the
+merged profile, which settles the one that waited. An edit that arrived without
+its `voice.write` shows its changes and cannot be accepted, because a record
+shortens long values.
+
+A question lists its fields with `contextop.VoiceDiff`, which has no cap on
+their number or length. `VoiceQuestion.Revision` is a hash over the fingerprints
+of the two profiles and the ids of the settled records. `POST …/decide` and the
+desktop's `DecideRule` take it as `revision` and compare it with
+`VoiceQuestion.Shown`. On the server, `voicesReadBy` picks the profiles a
+question is read against: all of the workspace's for a member who may view
+content in the workspace, and otherwise the ones the project follows.
+
 An `import` has an `ImportSource` and one evidence entry. The `ImportSource`
 contains the kind (terms, memory, voice or decisions), the project-relative
 path and the number of items. The evidence entry contains the path and the
@@ -425,6 +443,12 @@ There are two agent tools:
   the `kapi context review --session <id>` command.
 
 `context_note` rejects a term rule or a change without a `path` or a `quote`.
+
+`RecordContextObservation` and `RecordContextCorrection` find the block of each
+quote (`withBlocks`) and set `Evidence.Unit` to its key. `kapi context suggest`
+sets it from the block it counted in. An operation recorded without a block is
+read by its quote: `rulesview` looks for the one block of the file that holds it.
+The block recorded comes first while it still holds the quote.
 
 The MCP server sets the actor: kind `agent`, the name from the client's
 `initialize`, and one session per server process. It rejects an actor

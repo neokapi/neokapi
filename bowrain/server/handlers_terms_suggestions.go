@@ -135,8 +135,10 @@ func (s *Server) listApprovals(ctx context.Context, projectID string, list []Ter
 	if err != nil {
 		return err
 	}
+	names := map[string]string{}
 	for g, i := range at {
 		list[i].Approval = approvals[g]
+		list[i].Approval.ProposedBy = s.namesOf(ctx, []string{waiting[list[i].ID]}, names)
 	}
 	return nil
 }
@@ -268,7 +270,7 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 	objects, _ := s.contextObjects()
 	log := &contextLog{
 		objects: objects, cache: s.contextLogs.project(projectID), project: projectID,
-		member: s.ledgerMemberOf(c), nameOf: s.displayName,
+		member: s.ledgerMemberOf(c), nameOf: s.ledgerName,
 	}
 	var judged contextop.Judged
 	log.onJudged = func(j contextop.Judged) { judged = j }
@@ -278,16 +280,37 @@ func (s *Server) resolveTermsSuggestion(c *echo.Context, by string) error {
 		}
 		return serverErr(c, err)
 	}
+	// What waits for review to settle the suggestion: a drop settles it too.
+	var src deckSource
+	if by == projector.OriginDrop {
+		if err := s.readWaiting(ctx, projectID, &src); err != nil {
+			return serverErr(c, err)
+		}
+	}
+	waiting, senders := src.waitingFor(target.ID)
 	if len(judged.IDs(contextop.Suggested)) > 0 {
-		return c.JSON(http.StatusAccepted, map[string]string{"status": "suggested", "op": op.ID})
+		return c.JSON(http.StatusAccepted, suggestedAnswer{
+			Status: string(optypes.StatusSuggested), Op: op.ID, ProposedBy: s.namesOf(ctx, othersThan(c, senders), map[string]string{}),
+		})
 	}
 	if err := s.materializeProjectTerms(ctx, projectID); err != nil {
 		return serverErr(c, err)
 	}
+	wsID, _ := c.Get("workspace_id").(string)
+	s.settleAnswered(ctx, wsID, admission.Project{ID: projectID, Key: src.key}, s.ledgerMemberOf(c).admissionPrincipal(projectID), waiting)
 	if card != nil {
 		s.recordSelfReview(c, card.src, card.rv, card.card)
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// suggestedAnswer is the body of a keep or a drop that stands as a
+// suggestion itself. ProposedBy names the members whose change to the same
+// terms still waits for review.
+type suggestedAnswer struct {
+	Status     string   `json:"status"`
+	Op         string   `json:"op"`
+	ProposedBy []string `json:"proposed_by,omitempty"`
 }
 
 // suggestionCard is a terms suggestion as the deck judges a keep of it.
@@ -298,9 +321,9 @@ type suggestionCard struct {
 }
 
 // judgeSuggestionKeep judges a keep of the suggestion op by the request's
-// member with the deck's rule (contextDeckCard.judge): a change that waits
+// member with the deck's rule (contextDeckCard.judge). A change that waits
 // for review is approved by a member other than its sender who holds the
-// review permission, or by the workspace's sole reviewer; a tool's
+// review permission, or by the workspace's sole reviewer. A tool's
 // suggestion is kept by the member who issued its token as their self-review.
 func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op workspace.Op, view *projectLogView, pusher platstore.Pusher) (*suggestionCard, error) {
 	ctx := c.Request().Context()
@@ -314,7 +337,7 @@ func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op works
 		return nil, err
 	}
 	src := deckSource{wsID: wsID, wsSlug: c.Param("ws"), project: project}
-	if src.key, src.log, src.waiting, err = s.projectWaiting(ctx, projectID); err != nil {
+	if err := s.readWaiting(ctx, projectID, &src); err != nil {
 		return nil, err
 	}
 	rv := s.requestReviewer(c, wsID)

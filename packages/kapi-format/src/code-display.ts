@@ -14,9 +14,11 @@
  * one (a variable such as `serverURL`). It is branded, so a renderer typed to
  * take one cannot be handed a raw string, and `codeDisplays` is the only way
  * to make one. No field ever holds markup: a name is letters, digits and a
- * few separators, and a code without such a name shows its kind.
+ * few separators, and a code without such a name shows its kind. A character
+ * reference such as `&mdash;` is named by the characters it stands for.
  */
 import type { Run } from "./block.ts";
+import { referenceWord } from "./character-reference.ts";
 import { projectRuns, type ModelRunSpec } from "./run-projection.ts";
 
 /** What part a code plays in the sequence. */
@@ -34,8 +36,10 @@ export type CodeRole =
 
 /**
  * What a code is, for a surface to word: `link`, `bold`, `italic`, `code`,
- * `break`, `image`, `variable`, `content` (an optional piece of UI), `element`
- * (any other markup) or `unknown` (a run kind the surface does not know).
+ * `break`, `image`, `variable`, `content` (an optional piece of UI),
+ * `character` (a character reference, which text a person reads draws as text),
+ * `element` (any other markup) or `unknown` (a run kind the surface does not
+ * know).
  */
 export type CodeKind =
   | "link"
@@ -46,6 +50,7 @@ export type CodeKind =
   | "image"
   | "variable"
   | "content"
+  | "character"
   | "element"
   | "unknown";
 
@@ -56,7 +61,8 @@ export interface CodeDisplay {
   readonly role: CodeRole;
   readonly kind: CodeKind;
   /**
-   * The code's human name, such as a variable name, when it has one. Absent
+   * The code's human name, such as a variable name, when it has one, and the
+   * characters of a character reference. Absent
    * for a code whose only names are internal or markup: the surface then
    * words `kind`.
    */
@@ -190,20 +196,38 @@ const OPENINGS: ModelRunSpec<readonly [string, CodeDisplay] | null> = {
   fallback: () => null,
 };
 
+/** The parts of a placeholder its display reads. */
+type Placeholder = {
+  type?: string;
+  subType?: string;
+  equiv?: string;
+  disp?: string;
+  data?: string;
+};
+
+function placeholderDisplay(ph: Placeholder): CodeDisplay {
+  const characters = referenceWord(ph.data);
+  if (characters !== undefined) return make("placeholder", "character", characters);
+  // A placeholder with no type stands for a value.
+  const kind = ph.type || ph.subType ? codeKind(ph.type ?? "", ph.subType) : "variable";
+  // A code finder's placeholder carries its name only in its native form
+  // (i18next's `{{name}}`); humanCodeName takes the name from inside it
+  // and rejects anything else.
+  return make("placeholder", kind, codeName(kind, ph.disp, ph.equiv, ph.data));
+}
+
+/** What a reader sees for a placeholder, for a surface that writes one string. */
+export function placeholderWord(ph: Placeholder): string {
+  return codeWord(placeholderDisplay(ph));
+}
+
 /** The displays of the codes in one run sequence. */
 export function codeDisplays(runs: readonly Run[]): CodeDisplays {
   const closings = new Map(
     projectRuns(runs, OPENINGS).filter((e): e is readonly [string, CodeDisplay] => e !== null),
   );
   return {
-    ph: (ph) => {
-      // A placeholder with no type stands for a value.
-      const kind = ph.type || ph.subType ? codeKind(ph.type, ph.subType) : "variable";
-      // A code finder's placeholder carries its name only in its native form
-      // (i18next's `{{name}}`); humanCodeName takes the name from inside it
-      // and rejects anything else.
-      return make("placeholder", kind, codeName(kind, ph.disp, ph.equiv, ph.data));
-    },
+    ph: placeholderDisplay,
     pcOpen: (pc) => {
       const kind = codeKind(pc.type, pc.subType);
       return make("open", kind, codeName(kind, pc.disp, pc.equiv));
@@ -234,6 +258,7 @@ export const CODE_KIND_WORDS: Readonly<Record<CodeKind, string>> = {
   image: "image",
   variable: "value",
   content: "content",
+  character: "character",
   element: "styled text",
   unknown: "code",
 };

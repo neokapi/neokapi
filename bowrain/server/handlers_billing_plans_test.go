@@ -39,6 +39,7 @@ func checkoutRequest(t *testing.T, s *Server, body string) *httptest.ResponseRec
 	c := e.NewContext(req, rec)
 	c.Set("workspace_id", "ws-1")
 	c.Set("workspace_role", platauth.RoleOwner)
+	setCallerPermissions(c, platauth.PermAll)
 	require.NoError(t, s.HandleCreateCheckout(c))
 	return rec
 }
@@ -157,6 +158,7 @@ func listPlans(t *testing.T, s *Server) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 	c.Set("workspace_id", "ws-1")
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, s.HandleListPlans(c))
 	assert.Equal(t, http.StatusOK, rec.Code)
 	return rec

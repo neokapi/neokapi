@@ -42,17 +42,7 @@ func (m *mockVoiceStore) CreateProfileTag(context.Context, *ProfileTag) error { 
 func (m *mockVoiceStore) ListProfileTags(context.Context, string) ([]*ProfileTag, error) {
 	return nil, nil
 }
-func (m *mockVoiceStore) DeleteProfileTag(context.Context, string, string) error { return nil }
-func (m *mockVoiceStore) StoreScore(context.Context, *StoredScore) error         { return nil }
-func (m *mockVoiceStore) GetScores(context.Context, string, model.LocaleID) ([]*StoredScore, error) {
-	return nil, nil
-}
-func (m *mockVoiceStore) GetScoreTrends(context.Context, string, int) ([]*ScoreTrend, error) {
-	return nil, nil
-}
-func (m *mockVoiceStore) GetScoresByStream(context.Context, string, string) ([]*StoredScore, error) {
-	return nil, nil
-}
+func (m *mockVoiceStore) DeleteProfileTag(context.Context, string, string) error  { return nil }
 func (m *mockVoiceStore) StoreCorrection(context.Context, *Correction) error      { return nil }
 func (m *mockVoiceStore) RecordRuleDecision(context.Context, *RuleDecision) error { return nil }
 func (m *mockVoiceStore) GetRuleDecision(context.Context, string, string) (*RuleDecision, error) {

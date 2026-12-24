@@ -33,7 +33,7 @@ var ErrNoContextKey = errors.New("the project's context has no project key yet: 
 
 // ContextLedger returns the context ledger of a project, read from its
 // context objects and written as member. Every operation the ledger records
-// carries the member as its actor, a person under the member's display name,
+// carries the member as its actor, a person under the member's name (ledgerName),
 // whatever actor the caller filled in; a member acting through a tool token
 // is the tool, on behalf of the member, and the policy then refuses it every
 // governing operation. A governing operation (a keep, a drop, an edit) is
@@ -44,7 +44,7 @@ func (s *Server) ContextLedger(ctx context.Context, projectID string, member Led
 	if !ok {
 		return nil, errors.New("context objects not configured")
 	}
-	actor := optypes.Actor{Kind: optypes.ActorPerson, Name: s.displayName(ctx, member.UserID)}
+	actor := optypes.Actor{Kind: optypes.ActorPerson, Name: s.ledgerName(ctx, member.UserID)}
 	if member.Tool != "" {
 		actor = optypes.Actor{Kind: optypes.ActorTool, Name: member.Tool, OnBehalfOf: actor.Name}
 	}
@@ -54,7 +54,7 @@ func (s *Server) ContextLedger(ctx context.Context, projectID string, member Led
 		project: projectID,
 		actor:   actor,
 		member:  member,
-		nameOf:  s.displayName,
+		nameOf:  s.ledgerName,
 	}
 	return contextop.NewLedger(log, contextop.AdmissionDecides), nil
 }
@@ -79,7 +79,7 @@ func (s *Server) ContextSettler(projectID string) (*contextop.Ledger, error) {
 		project: projectID,
 		actor:   contextop.SettleActor,
 		member:  LedgerMember{Principal: &system},
-		nameOf:  s.displayName,
+		nameOf:  s.ledgerName,
 	}
 	return contextop.NewLedger(log, contextop.AdmissionDecides), nil
 }
@@ -135,36 +135,7 @@ func (l *contextLog) Select(ctx context.Context, q workspace.OpQuery) ([]workspa
 		}
 		return name
 	}
-	// A suggestion a member who may make it pushed again was reinstated
-	// (admission): the member is who decided it, and the first pusher only
-	// recorded it.
-	// An operation that waited for review is decided by the member whose push
-	// sent it for review, once another member approves it.
-	decidedBy, sentBy := map[string]string{}, map[string]string{}
-	for _, op := range ops {
-		if op.Kind != workspace.OpGateVerdict || !verdicts[op.ID] {
-			continue
-		}
-		for _, id := range workspace.VerdictDemotes(op) {
-			delete(decidedBy, id)
-			delete(sentBy, id)
-		}
-		review, reviewBy := workspace.VerdictReview(op)
-		for _, id := range review {
-			if reviewBy != "" {
-				sentBy[id] = reviewBy
-			}
-		}
-		by := workspace.VerdictReinstatedBy(op)
-		for _, id := range workspace.VerdictReinstates(op) {
-			switch {
-			case by != "":
-				decidedBy[id] = by
-			case sentBy[id] != "":
-				decidedBy[id] = sentBy[id]
-			}
-		}
-	}
+	decidedBy := deciders(ops, verdicts)
 	out := []workspace.Op{}
 	for _, op := range ops {
 		if op.Seq <= q.After ||
@@ -384,6 +355,43 @@ func personAsPusher(payload []byte, name func() string) []byte {
 	return out
 }
 
+// deciders names the member who decided an operation, by operation id, where
+// that is not who pushed it. verdicts are the ids of the verdicts the server
+// wrote (serverVerdicts); no other verdict counts.
+//
+// A suggestion a member who may make it pushed again was reinstated
+// (admission): the member is who decided it, and the first pusher only
+// recorded it. An operation that waited for review is decided by the member
+// whose push sent it for review, once another member approves it.
+func deciders(ops []workspace.Op, verdicts map[string]bool) map[string]string {
+	decidedBy, sentBy := map[string]string{}, map[string]string{}
+	for _, op := range ops {
+		if op.Kind != workspace.OpGateVerdict || !verdicts[op.ID] {
+			continue
+		}
+		for _, id := range workspace.VerdictDemotes(op) {
+			delete(decidedBy, id)
+			delete(sentBy, id)
+		}
+		review, reviewBy := workspace.VerdictReview(op)
+		for _, id := range review {
+			if reviewBy != "" {
+				sentBy[id] = reviewBy
+			}
+		}
+		by := workspace.VerdictReinstatedBy(op)
+		for _, id := range workspace.VerdictReinstates(op) {
+			switch {
+			case by != "":
+				decidedBy[id] = by
+			case sentBy[id] != "":
+				decidedBy[id] = sentBy[id]
+			}
+		}
+	}
+	return decidedBy
+}
+
 // decidedAs returns a context operation's payload with the member who
 // decided it as its actor, and the actor it carried as who recorded it. A
 // payload that does not read as a JSON object is returned as it is.
@@ -477,7 +485,7 @@ func (c *contextLogCache) forget(projectID string) {
 }
 
 // projectContextLog is one project's log as last read, keyed by the project
-// key and by the names and digests of the segments it was read from. The
+// key and by the names and versions of the segments it was read from. The
 // segments themselves are decoded once, in platstore.LogSegments, which every
 // reader of the log shares; this entry keeps only their merge. When the
 // shared cache drops one of the project's segments, the merge is dropped too
@@ -528,7 +536,6 @@ func serverVerdicts(segments map[string]readSegment) map[string]bool {
 
 // readSegment is one segment as it was decoded, and the member who pushed it.
 type readSegment struct {
-	digest   string
 	ops      []workspace.Op
 	pushedBy platstore.Pusher
 }
@@ -548,30 +555,25 @@ func (p *projectContextLog) readPushers(ctx context.Context, objects platstore.C
 		return "", nil, nil, err
 	}
 	key := workspace.ProjectKey(raw)
-	digests, err := objects.DigestContextObjects(ctx, projectID, workspace.RemoteLogDir)
+	versions, err := objects.ContextObjectVersions(ctx, projectID, workspace.RemoteLogDir)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	list := listDigest(key, digests)
+	list := platstore.LogListDigest(key, versions)
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.ops != nil && p.list == list {
 		return key, slices.Clone(p.ops), p.pushers, nil
 	}
-	segments := make(map[string]readSegment, len(digests))
+	segments := make(map[string]readSegment, len(versions))
 	if key != "" {
-		names := make([]string, 0, len(digests))
-		for name := range digests {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		read, err := platstore.LogSegments.Segments(ctx, objects, projectID, key, names)
+		read, err := platstore.LogSegments.Segments(ctx, objects, projectID, key, versions)
 		if err != nil {
 			return "", nil, nil, err
 		}
 		for _, seg := range read {
-			segments[seg.Name] = readSegment{digest: seg.SHA256, ops: seg.Ops, pushedBy: seg.PushedBy}
+			segments[seg.Name] = readSegment{ops: seg.Ops, pushedBy: seg.PushedBy}
 		}
 	}
 	_, span := coreobserve.Start(ctx, "context.log", "context log: merge segments")
@@ -618,12 +620,6 @@ func mergeSegments(segments map[string]readSegment) []workspace.Op {
 		ops[name] = seg.ops
 	}
 	return platstore.MergeLogSegments(ops)
-}
-
-// listDigest names a project key and a list of segments with their digests
-// (platstore.LogListDigest).
-func listDigest(key workspace.ProjectKey, digests map[string]string) string {
-	return platstore.LogListDigest(key, digests)
 }
 
 // segmentKeys returns the project keys a segment's operations name, in the

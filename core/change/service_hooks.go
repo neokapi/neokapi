@@ -73,6 +73,11 @@ type EditionStates interface {
 // stand.
 type DocumentStates interface {
 	EditionState(b *model.Block, k model.EditionKey) (EditionState, bool)
+	// Approves reports whether somebody has approved edition k of b, as it
+	// reads, for the authoritative edition as it reads. Such an edition is
+	// not stale, whatever it was made from. A read asks only about an edition
+	// made from an authoritative edition that has moved.
+	Approves(b *model.Block, k model.EditionKey) bool
 }
 
 // EditionState is where a derived edition stands.

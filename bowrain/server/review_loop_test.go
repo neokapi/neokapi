@@ -217,7 +217,7 @@ func TestReviewLoop_LastApprovalAutoContinuesToDelivery(t *testing.T) {
 	published := stub.Published()
 	require.Len(t, published, 1)
 	assert.Equal(t, model.LocaleID("fr"), published[0].Locale)
-	require.Len(t, published[0].Blocks, 2, "both approved blocks ship")
+	assert.Len(t, shippedTexts(published[0]), 2, "both approved blocks ship")
 
 	run := reviewRun(t, s, projID)
 	require.NotNil(t, run, "review completion must start a completing run")
@@ -283,8 +283,7 @@ func TestApprovePassing_ExcludesFailingBlocks(t *testing.T) {
 	items, err := s.materializeDelivery(ctx, proj, "main")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
-	require.Len(t, items[0].Blocks, 1, "only the approved block is deliverable")
-	assert.Equal(t, "Bonjour", items[0].Blocks[0].SourceText())
+	assert.Equal(t, []string{"Bonjour"}, shippedTexts(items[0]), "only the approved block is deliverable")
 
 	// No auto-delivery yet: the review queue is not empty.
 	time.Sleep(300 * time.Millisecond)
@@ -321,7 +320,7 @@ func TestApprovePassing_AllPassingAutoContinues(t *testing.T) {
 	}, 30*time.Second, 50*time.Millisecond, "bulk-approving the whole queue must auto-continue to delivery")
 	published := stub.Published()
 	require.Len(t, published, 1)
-	require.Len(t, published[0].Blocks, 2)
+	assert.Len(t, shippedTexts(published[0]), 2)
 }
 
 // TestAddProjectCreatorMembership (founder fix) proves a project creator is made
@@ -341,7 +340,7 @@ func TestAddProjectCreatorMembership(t *testing.T) {
 	_, err := s.AuthStore.GetProjectMembership(ctx, proj.ID, ownerID)
 	require.Error(t, err)
 
-	s.addProjectCreatorMembership(ctx, wsID, proj.ID, ownerID)
+	require.NoError(t, s.addProjectCreatorMembership(ctx, wsID, proj.ID, ownerID))
 
 	pm, err := s.AuthStore.GetProjectMembership(ctx, proj.ID, ownerID)
 	require.NoError(t, err, "creator must become a project member")
@@ -350,7 +349,7 @@ func TestAddProjectCreatorMembership(t *testing.T) {
 	assert.True(t, rt.Permissions.Has(platauth.PermReview), "creator's role must be review-capable")
 
 	// Idempotent: a second call does not error or duplicate.
-	s.addProjectCreatorMembership(ctx, wsID, proj.ID, ownerID)
+	require.NoError(t, s.addProjectCreatorMembership(ctx, wsID, proj.ID, ownerID))
 	members, err := s.AuthStore.ListProjectMembers(ctx, proj.ID)
 	require.NoError(t, err)
 	assert.Len(t, members, 1)

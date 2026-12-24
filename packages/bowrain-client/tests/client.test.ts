@@ -1213,6 +1213,101 @@ describe("a read that waits for a model", () => {
   });
 });
 
+describe("documents", () => {
+  const body = {
+    item_stats: [
+      {
+        item_id: "i1",
+        item_name: "docs/guide/billing.md",
+        collection_id: "c1",
+        block_count: 12,
+        locales: [
+          { locale: "nb", translated_blocks: 12 },
+          { locale: "de", translated_blocks: 0 },
+        ],
+      },
+      {
+        item_id: "i2",
+        item_name: "docs/App.kbf.json",
+        source_path: "docs/App.tsx",
+        block_count: 3,
+        locales: null,
+      },
+    ],
+    item_total: 5,
+    item_base: "docs/",
+    collection_stats: [
+      { collection_id: "c1", collection_name: "Help Center", item_count: 4 },
+      { collection_id: "c2", collection_name: "Empty", item_count: 0 },
+      { collection_id: "", item_count: 1 },
+    ],
+  };
+  const reading = (answer: unknown, urls: string[]) =>
+    createBowrainClient({
+      baseUrl: "http://server",
+      getAccessToken: () => "t",
+      fetch: (async (url: string) => {
+        urls.push(url);
+        return new Response(JSON.stringify(answer), { status: 200 });
+      }) as typeof fetch,
+    });
+  const scope = { workspace: "acme", project: "p1" };
+
+  it("reads a page of the project's files, with where the next one starts", async () => {
+    const urls: string[] = [];
+    const page = await reading(body, urls).documents(scope, { limit: 2 });
+    expect(urls).toEqual([
+      "http://server/api/v1/acme/p1/dashboard/main?sort=name&limit=2&offset=0",
+    ]);
+    expect(page).toEqual({
+      documents: [
+        {
+          id: "i1",
+          item: "docs/guide/billing.md",
+          path: "docs/guide/billing.md",
+          collection: "c1",
+          locales: ["nb"],
+        },
+        {
+          id: "i2",
+          item: "docs/App.kbf.json",
+          path: "docs/App.tsx",
+          collection: undefined,
+          locales: [],
+        },
+      ],
+      total: 5,
+      base: "docs/",
+      collections: [
+        { id: "c1", name: "Help Center", documents: 4 },
+        { id: "", name: "", documents: 1 },
+      ],
+      nextOffset: 2,
+    });
+  });
+
+  it("ends at the last file, and at a page that came back empty", async () => {
+    const last = await reading(body, []).documents(scope, { limit: 2, offset: 3 });
+    expect(last.nextOffset).toBeUndefined();
+    const none = await reading({ item_stats: null, item_total: 5 }, []).documents(scope, {
+      offset: 2,
+    });
+    expect(none.documents).toEqual([]);
+    expect(none.nextOffset, "an empty page never asks for itself again").toBeUndefined();
+  });
+
+  it("narrows to one collection, and to the files in none", async () => {
+    const urls: string[] = [];
+    const client = reading(body, urls);
+    await client.documents(scope, { collection: "c1", limit: 2 });
+    await client.documents(scope, { collection: "", limit: 2 });
+    expect(urls.map((u) => new URL(u).search)).toEqual([
+      "?collection=c1&sort=name&limit=2&offset=0",
+      "?ungrouped=1&sort=name&limit=2&offset=0",
+    ]);
+  });
+});
+
 describe("documentBlocks", () => {
   it("reads a page of a document's blocks in order, with role, markup and the asked translation", async () => {
     const urls: string[] = [];

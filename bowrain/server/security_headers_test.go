@@ -166,6 +166,43 @@ func TestSPAResponsesCarryNoContentPolicy(t *testing.T) {
 	}
 }
 
+// A path that names no file gets the application or an error, by the rule the
+// CDN's router follows in production.
+func TestSPAFallbackFollowsTheCDN(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "assets"), 0o700))
+	for name, body := range map[string]string{"index.html": "the app", "version.json": "a file", "assets/index-abc.js": "a file"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600))
+	}
+	e := echo.New()
+	e.GET("/*", func(c *echo.Context) error { return serveSPAFile(c, dir) })
+
+	for path, want := range map[string]string{
+		"/":                               "the app",
+		"/acme/review":                    "the app",
+		"/acme/p/k3Xw/s/main/at/guide":    "the app",
+		"/acme/p/k3Xw/s/main/at/guide.md": "the app",
+		"/acme/p/k3Xw/s/release-1.4/at/a.b/strings.en.json": "the app",
+		"/acme/p/k3Xw/s/main/at/docs/guide%20one.md":        "the app",
+		"/version.json":        "a file",
+		"/assets/index-abc.js": "a file",
+		"/assets/gone-abc.js":  "",
+		"/acme/guide.md":       "",
+		"/p/guide.md":          "",
+	} {
+		t.Run(path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			if want == "" {
+				assert.Equal(t, http.StatusNotFound, rec.Code)
+				return
+			}
+			assert.Equal(t, http.StatusOK, rec.Code)
+			assert.Equal(t, want, rec.Body.String())
+		})
+	}
+}
+
 // TestSecurityHeadersOnRealRoutes runs the assembled server so the middleware
 // is proven to be wired into SetupRoutes rather than merely to exist.
 func TestSecurityHeadersOnRealRoutes(t *testing.T) {

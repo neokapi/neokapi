@@ -122,7 +122,7 @@ func TestPassageMarksATranslation(t *testing.T) {
 	require.NotNil(t, placeholder, "%+v", p.Marks)
 	assert.True(t, placeholder.Fails)
 	assert.ElementsMatch(t, []passage.Unread{
-		{Kind: passage.MarkProposal, Why: passage.UnreadNotKept}, {Kind: passage.MarkDecision, Why: passage.UnreadNotKept},
+		{Kind: passage.MarkProposal, Why: passage.UnreadNotKept},
 		{Kind: passage.MarkChange, Why: passage.UnreadNotKept}, {Kind: passage.MarkNote, Why: passage.UnreadNotKept},
 	}, p.Unread, "every kind nothing here gathers is named")
 }
@@ -177,4 +177,166 @@ func TestPassageOfAPlaceThatChanged(t *testing.T) {
 	require.ErrorAs(t, err, &refused)
 	assert.Equal(t, change.CodeNotFound, refused.Code)
 	assert.Equal(t, "block", refused.Field)
+}
+
+// The strings of a catalog are texts under their keys, and the paragraphs of a
+// page that nothing heads stay paragraphs.
+func TestPassageOfACatalog(t *testing.T) {
+	root := writePassageProject(t, map[string]string{
+		"en/app.json": `{"nav": {"home": "Home"}, "bye": "Goodbye"}`, "en/note.md": "Close the lid.\n\nRestart it.\n",
+	})
+	units := func(doc string) []string {
+		p := readPassage(t, root, passage.Request{Ref: passage.Address{Doc: doc}, Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}})
+		var out []string
+		for _, u := range p.Units {
+			out = append(out, string(u.Role)+" "+u.Name+": "+model.RunsDisplayText(u.Source.Runs))
+		}
+		return out
+	}
+	assert.Equal(t, []string{"text nav.home: Home", "text bye: Goodbye"}, units("en/app.json"))
+	for _, u := range units("en/note.md") {
+		assert.True(t, strings.HasPrefix(u, "paragraph "), u)
+	}
+}
+
+// A translation is outdated once its source has changed. Whoever approves it
+// says that it holds for the source as it is now, so it is outdated no longer.
+func TestPassageOfAnApprovedTranslation(t *testing.T) {
+	a, recipe := changeProject(t, project.ContentItem{Path: "en/*.json", Target: "{lang}/{path}.json"}, map[string]string{
+		"en/app.json": `{"bye": "Goodbye", "hello": "Hello"}`,
+	})
+	t.Cleanup(a.Shutdown)
+	fr := model.Variant("fr")
+	at := passage.At("en/app.json", "bye", fr)
+	text := func(of string) passage.Text {
+		t.Helper()
+		p, err := a.Passage(t.Context(), recipe, passage.Request{Ref: at, Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}})
+		require.NoError(t, err)
+		for _, u := range p.Units {
+			switch {
+			case u.Ref.Block != "bye":
+			case of == "":
+				return u.Source
+			default:
+				return *u.Edition
+			}
+		}
+		require.Fail(t, "the document has no text bye")
+		return passage.Text{}
+	}
+	stale := func() bool { t.Helper(); return text("fr").Stale }
+	send := func(op change.Op) {
+		t.Helper()
+		svc, err := a.ChangeService(t.Context(), ChangeServiceOptions{Project: recipe, Unchecked: true})
+		require.NoError(t, err)
+		res, err := svc.Apply(t.Context(), change.Set{Ops: []change.Op{op}}, changePerson)
+		require.NoError(t, err)
+		require.Equal(t, change.SetApplied, res.Status, "%+v", res)
+	}
+	decide := func(outcome change.Outcome) {
+		t.Helper()
+		send(change.Op{Kind: change.KindDecide, At: at.Ref, IfMatch: text("fr").Rev, Body: &change.Decide{Outcome: outcome}})
+	}
+	en := change.Ref{Doc: "en/app.json", Block: "bye"}
+
+	send(setTo(at.Ref, model.AbsentRevision, "Au revoir"))
+	decide(change.OutcomeEstablish)
+	assert.False(t, stale())
+	send(setTo(en, text("").Rev, "See you"))
+	assert.True(t, stale(), "the approval was of the old source")
+	decide(change.OutcomeEstablish)
+	assert.False(t, stale(), "approved again, for the new source")
+
+	send(setTo(en, text("").Rev, "See you soon"))
+	decide(change.OutcomeReject)
+	assert.True(t, stale(), "a rejection says nothing about the new source")
+	send(setTo(at.Ref, text("fr").Rev, "À bientôt"))
+	assert.False(t, stale(), "a translation of the new source")
+}
+
+// A decision ends the wait for a reviewer for as long as the wording and its
+// source are the ones it was made on. A passage shows it on the page of the
+// original and on the translation's own file, with what the reviewer said.
+func TestPassageOfADecidedTranslation(t *testing.T) {
+	a, recipe := changeProject(t, project.ContentItem{Path: "en/*.json", Target: "{lang}/{path}.json"}, map[string]string{
+		"en/app.json": `{"bye": "Goodbye", "hello": "Hello"}`,
+		"fr/app.json": `{"bye": "Au revoir", "hello": "Bonjour"}`,
+	})
+	t.Cleanup(a.Shutdown)
+	fr := model.Variant("fr")
+	read := func(ref passage.Address) (passage.Text, []passage.Mark) {
+		t.Helper()
+		p, err := a.Passage(t.Context(), recipe, passage.Request{
+			Ref: ref, Extent: passage.ExtentDocument, Marks: []passage.MarkKind{passage.MarkDecision}})
+		require.NoError(t, err)
+		assert.Empty(t, p.Unread)
+		require.Len(t, p.Units, 2)
+		require.NotNil(t, p.Units[0].Edition)
+		assert.Equal(t, passage.Text{
+			Rev: p.Units[1].Edition.Rev, Runs: p.Units[1].Edition.Runs, Status: change.StatusNew, Waiting: true,
+		}, *p.Units[1].Edition, "nobody has decided on the other text")
+		return *p.Units[0].Edition, p.Marks
+	}
+	at := passage.At("en/app.json", "bye", fr)
+	unit := ReviewUnitRef{File: "fr/app.json", Locale: "fr", Key: "bye"}
+
+	// narrowed reads the document narrowed to one standing, and its counts.
+	narrowed := func(standing passage.Standing) ([]string, passage.Counts) {
+		t.Helper()
+		p, err := a.Passage(t.Context(), recipe, passage.Request{Ref: passage.At("en/app.json", "", fr),
+			Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}, Only: &passage.Only{Standing: standing}})
+		require.NoError(t, err)
+		require.NotNil(t, p.Counts)
+		keys := []string{}
+		for _, u := range p.Units {
+			keys = append(keys, u.Ref.Block)
+		}
+		return keys, *p.Counts
+	}
+
+	text, marks := read(at)
+	assert.True(t, text.Waiting)
+	assert.Empty(t, marks)
+	keys, counts := narrowed(passage.StandingWaiting)
+	assert.Equal(t, []string{"bye", "hello"}, keys)
+	assert.Equal(t, passage.Counts{All: 2, Waiting: 2}, counts)
+
+	_, err := rejectUnitWithReasons(t.Context(), a, recipe, unit, "Too short.\nSay more.", "tone", "meaning")
+	require.NoError(t, err)
+	for _, ref := range []passage.Address{at, passage.At("fr/app.json", "bye", model.EditionKey{})} {
+		text, marks = read(ref)
+		assert.True(t, text.Rejected, ref.Doc)
+		assert.False(t, text.Waiting, "a new draft is due, and no reviewer has anything to decide")
+		require.Len(t, marks, 1)
+		assert.Equal(t, ReviewDecisionRejected, marks[0].State)
+		assert.Equal(t, "Rejected: Too short.", marks[0].Title)
+		assert.Equal(t, []string{"meaning", "tone"}, marks[0].Reasons)
+		assert.Equal(t, "bye", marks[0].Ref.Block)
+		assert.Equal(t, fr, marks[0].Ref.Edition)
+		assert.NotEmpty(t, marks[0].At)
+	}
+	keys, counts = narrowed(passage.StandingRejected)
+	assert.Equal(t, []string{"bye"}, keys)
+	assert.Equal(t, passage.Counts{All: 2, Waiting: 1, Rejected: 1}, counts)
+
+	_, err = decideUnit(t.Context(), a, recipe, unit, ReviewDecisionApproved, "")
+	require.NoError(t, err)
+	text, marks = read(at)
+	assert.Equal(t, string(model.TargetStatusEstablished), text.Status)
+	assert.False(t, text.Waiting)
+	assert.False(t, text.Rejected)
+	require.Len(t, marks, 1)
+	assert.Equal(t, "Approved", marks[0].Title)
+	keys, counts = narrowed(passage.StandingWaiting)
+	assert.Equal(t, []string{"hello"}, keys)
+	assert.Equal(t, passage.Counts{All: 2, Waiting: 1}, counts)
+
+	svc, err := a.ChangeService(t.Context(), ChangeServiceOptions{Project: recipe, Unchecked: true})
+	require.NoError(t, err)
+	res, err := svc.Apply(t.Context(), change.Set{Ops: []change.Op{setTo(at.Ref, text.Rev, "Adieu")}}, changePerson)
+	require.NoError(t, err)
+	require.Equal(t, change.SetApplied, res.Status, "%+v", res)
+	text, marks = read(at)
+	assert.True(t, text.Waiting, "another wording, which nobody has decided on")
+	assert.Empty(t, marks)
 }

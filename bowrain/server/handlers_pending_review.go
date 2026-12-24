@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/labstack/echo/v5"
 
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -37,12 +38,10 @@ type pendingReviewEntry struct {
 	// refuses.
 	TermCompliance store.TermCompliance `json:"term_compliance,omitempty"`
 	// VoiceBar is the voice bar this block is held to, present wherever a voice
-	// profile governs the locale: the bar of the profile that produced the
-	// block's score, or of the governing profile for a block nothing has scored.
-	// VoiceScore is the latest persisted score, present only for a scored block.
-	// A bar with no score is a governed block with no result, which
-	// approve-passing does not take; neither field means no voice profile
-	// governs the locale, and no voice bar applies.
+	// governs the place its item sits at, and VoiceScore the score of the words
+	// the entry shows against that voice. A bar with no score is a governed
+	// block the voice could not judge, which approve-passing does not take;
+	// neither field means no voice governs it, and no voice bar applies.
 	VoiceScore *int `json:"voice_score,omitempty"`
 	VoiceBar   *int `json:"voice_bar,omitempty"`
 	// PreReview is the pre-review an agent recorded on this translation, while
@@ -79,8 +78,12 @@ type pendingReviewResponse struct {
 // page shows every entry its card counts.
 //
 // The optional `coauthored` parameter narrows it to co-authored translations
-// (agent) or to those the caller directed (mine).
+// (agent) or to those the caller directed (mine), and `block` to one block: a
+// surface that opens one entry of the queue reads its evidence with it.
 func (s *Server) HandleListPendingReview(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
@@ -136,6 +139,7 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		ProjectID:          pid,
 		Stream:             streamParam(c),
 		Locales:            locales,
+		BlockID:            c.QueryParam("block"),
 		CollectionID:       collectionID,
 		ExcludeCollections: exclude,
 		ContentKeys:        contentKeys,
@@ -201,13 +205,6 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 		}
 	}
 
-	// The two bars beyond the rule-based checks that approve-passing applies are
-	// resolved ONCE for the page. One is the terminology gate: one terms snapshot
-	// and a voice profile per locale, then offline per block. The other is the
-	// project's persisted voice scores: one read, latest per block and locale,
-	// each paired with the bar of the profile that produced it. Both are the
-	// helpers shipstate.go uses, so the queue's verdict is the predicate the bulk
-	// pass applies.
 	// Who self-reviewed what the page holds, which a peer reads before
 	// deciding it. A failed read leaves the page without it.
 	var selfReviews map[store.TargetRef]store.SelfReview
@@ -227,9 +224,15 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 	}
 	names := map[string]string{}
 
+	// The two bars beyond the rule-based checks that approve-passing applies,
+	// terminology and the voice, come from the gate that pass uses, resolved
+	// once for the page and applied to the words the page shows. So the queue's
+	// verdict is the predicate the bulk pass applies.
 	wsID, _ := c.Get("workspace_id").(string)
-	gate := s.resolveTermGate(ctx, proj, streamParam(c), wsID)
-	scores := latestVoiceScores(ctx, s.projectVoice(ctx, pid), pid, streamParam(c))
+	gate, err := s.resolveTermGate(ctx, proj, streamParam(c), wsID, refLocales(refs))
+	if err != nil {
+		return gateErr(c, err)
+	}
 
 	entries := make([]pendingReviewEntry, 0, len(refs))
 	for _, r := range refs {
@@ -249,21 +252,23 @@ func (s *Server) HandleListPendingReview(c *echo.Context) error {
 			// Not governed, not checked and compliant are different answers, and a
 			// queue reporting compliance for either of the first two would claim
 			// evidence nobody gathered.
-			entry.TermCompliance = gate.compliance(ctx, block, loc)
-			scored := scores[string(locale.Normalize(loc))]
-			switch gate.voiceCompliance(ctx, block.ID, loc, scored) {
-			case store.VoiceCompliancePassing, store.VoiceComplianceBelowBar:
-				vs := scored[block.ID]
-				score, bar := vs.score, vs.bar
-				entry.VoiceScore, entry.VoiceBar = &score, &bar
-			case store.VoiceComplianceUnchecked:
-				bar := gate.profileFor(ctx, loc).ComplianceBar()
-				entry.VoiceBar = &bar
-			}
+			entry.TermCompliance = gate.compliance(ctx, block, r.ItemName, loc)
+			entry.VoiceScore, entry.VoiceBar = gate.voiceShown(block, r.ItemName, loc)
 		}
 		entries = append(entries, entry)
 	}
 	return c.JSON(http.StatusOK, pendingReviewResponse{Entries: entries, Total: total, Counts: counts, Limit: limit, Offset: offset, Pinned: pin})
+}
+
+// refLocales are the languages of a page of the queue, each once.
+func refLocales(refs []store.PendingReviewRef) []model.LocaleID {
+	var out []model.LocaleID
+	for _, r := range refs {
+		if l := model.LocaleID(r.Locale); !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // pendingCoAuthoredCounts counts the queue q selects by co-authorship, with

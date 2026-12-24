@@ -54,8 +54,8 @@ func (s *Server) HandlePreviewIndex(c *echo.Context) error {
 
 	projectID := c.Param("id")
 	col, err := s.ContentStore.GetCollection(c.Request().Context(), projectID, c.Param("cid"))
-	if err != nil || col == nil {
-		return apiErr(c, http.StatusNotFound, "collection not found")
+	if err != nil {
+		return notFoundOr(c, err, "collection")
 	}
 	if col.PreviewKind == "" || col.PreviewURL == "" {
 		// Not an error: a collection with no components behind it declares no

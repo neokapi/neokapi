@@ -28,7 +28,6 @@ import path from "node:path";
 import { run } from "../src/lib/exec.ts";
 import { KAPI_BIN, REPO_ROOT, kapiIsolationEnv } from "../src/lib/paths.ts";
 import {
-  keptBySeed,
   observationOf,
   queueShortfall,
   resetPoint,
@@ -694,7 +693,7 @@ async function ensureRunnableProject(ws: string, pid: string, token: string): Pr
 // ── the project behind the project-screens screenshots ───────────────────────────────
 
 /**
- * The project the Overview, Reader and Rules screenshots open
+ * The project the Overview, document and Rules screenshots open
  * (shoot-docs-screens.ts). A checkout connects it with
  * `kapi init --server`, sends its files with `kapi push`, and keeps its
  * context on the server the `server:` block names, so the Overview and Rules
@@ -790,10 +789,11 @@ const SCREENS_KEPT: SeedNote = {
 };
 
 /**
- * The workspace term behind the Reader's fixable finding. The checks at the
+ * The workspace term behind a document's finding. The checks at the
  * source language read the workspace's terms store with the voice bound at the
  * file's point, and a deprecated term whose note names a replacement is a
- * finding Fix files a source proposal for.
+ * finding with a fix. The project's files come from a checkout, so the document
+ * shows the finding and leaves the fix to the checkout.
  */
 const SCREENS_CONCEPT = {
   domain: "account",
@@ -804,8 +804,8 @@ const SCREENS_CONCEPT = {
   ],
 };
 
-/** Who a checkout command runs as: an assistant, or a person with their own sign-in. */
-type CheckoutActor = "agent" | "alice" | "bob";
+/** Who a checkout command runs as: an assistant, or Alice herself. */
+type CheckoutActor = "agent" | "alice";
 
 /** A scratch checkout of the screens project, outside the repository, and the kapi it runs. */
 interface Checkout {
@@ -821,13 +821,12 @@ interface Checkout {
  * checkout's own plugin root, as the bowrain CLI demos install it.
  *
  * The coding-agent markers of the shell the seed runs in are removed, so the
- * notes carry the seed's own session and a decision is a person's. A person
- * is named through the version-control identity kapi names a person by
- * (host/contextactor.go PersonName) and sends with their own sign-in. An
- * assistant's command runs with Alice's sign-in, as an assistant in her
- * checkout would.
+ * notes carry the seed's own session and a decision is a person's. Alice is
+ * named through the version-control identity kapi names a person by
+ * (host/contextactor.go PersonName). An assistant's command runs with her
+ * sign-in, as an assistant in her checkout would.
  */
-function openCheckout(tokens: { alice: string; bob: string }): Checkout {
+function openCheckout(aliceToken: string): Checkout {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "harness-screens-"));
   const dir = path.join(root, "help-center");
   fs.mkdirSync(dir, { recursive: true });
@@ -877,13 +876,7 @@ function openCheckout(tokens: { alice: string; bob: string }): Checkout {
     GIT_CONFIG_KEY_0: "user.name",
   };
   const kapi = async (args: string[], actor: CheckoutActor = "alice"): Promise<string> => {
-    // Bob works from a data root of his own: the server ties a workspace's
-    // writer id to the account that first pushes under it.
-    const signedIn = {
-      KAPI_SERVER_TOKEN: actor === "bob" ? tokens.bob : tokens.alice,
-      GIT_CONFIG_VALUE_0: actor === "bob" ? BOB.name : ALICE.name,
-      ...(actor === "bob" ? { KAPI_DATA_DIR: path.join(root, "data-bob") } : {}),
-    };
+    const signedIn = { KAPI_SERVER_TOKEN: aliceToken, GIT_CONFIG_VALUE_0: ALICE.name };
     const env: NodeJS.ProcessEnv =
       actor === "agent"
         ? {
@@ -941,7 +934,7 @@ async function contextLog(co: Checkout): Promise<LoggedOp[]> {
  * the decisions an earlier take made on the server set aside, every seed
  * suggestion recorded once, and the kept rule kept once.
  */
-async function settleScreensContext(co: Checkout): Promise<void> {
+async function settleScreensContext(co: Checkout, ws: string, pid: string, bobToken: string): Promise<void> {
   await co.kapi(["context", "sync"]);
   let ops = await contextLog(co);
 
@@ -964,22 +957,22 @@ async function settleScreensContext(co: Checkout): Promise<void> {
 
   const keep = observationOf(ops, SCREENS_IDENTITY, SCREENS_KEPT);
   if (!keep) throw new Error("screens project: the kept suggestion was not recorded");
-  if (keptBySeed(ops, SCREENS_IDENTITY, keep.id)) {
-    console.log(`  · "${SCREENS_KEPT.term}" already kept by ${SCREENS_IDENTITY.person}`);
-  } else {
-    // Alice's sync sends the notes; Bob's reads them, and his next sends his
-    // keep.
-    await co.kapi(["context", "sync"]);
-    await co.kapi(["context", "sync"], "bob");
-    await co.kapi(["context", "review", "--keep", keep.id], "bob");
+  await co.kapi(["context", "sync"]);
+  // Bob answers on the server, where his keep is in force at once. A keep he
+  // pushed from a checkout would wait for another member's approval.
+  const decide = `/${ws}/${pid}/rules/main/decide`;
+  const { decisions } = await jget<{ decisions?: DecideQuestion[] }>(decide, bobToken);
+  if (decisions?.some((q) => q.id === keep.id)) {
+    await jpost(decide, { id: keep.id, answer: "keep" }, bobToken);
     console.log(`  · kept "${SCREENS_KEPT.term}" as ${SCREENS_IDENTITY.person}`);
+  } else {
+    console.log(`  · "${SCREENS_KEPT.term}" already decided`);
   }
-  await co.kapi(["context", "sync"], "bob");
 }
 
 /**
  * Build the project the screenshots show: connected and pushed
- * from a checkout, with the voice and the workspace term that give its Reader
+ * from a checkout, with the voice and the workspace term that give a document
  * a fixable finding, Bob as a member who governs rules there, and a context on
  * the server whose queue holds undecided suggestions beside one kept rule.
  *
@@ -1003,7 +996,7 @@ async function ensureScreensProject(
   profileId: string,
 ): Promise<string> {
   const pid = SCREENS_PROJECT.id;
-  const co = openCheckout({ alice: aliceToken, bob: bobToken });
+  const co = openCheckout(aliceToken);
   try {
     for (const [rel, body] of Object.entries(SCREENS_FILES)) {
       fs.mkdirSync(path.dirname(path.join(co.dir, rel)), { recursive: true });
@@ -1021,7 +1014,7 @@ async function ensureScreensProject(
     console.log(`  · pushed ${Object.keys(SCREENS_FILES).length} files`);
 
     // The voice bound at the project's point: without one, the checks at the
-    // source language run nothing and the Reader has no finding.
+    // source language run nothing and the document has no finding.
     const proj = await jget<{ properties?: Record<string, string> }>(`/${ws}/${pid}`, aliceToken);
     if (proj.properties?.voice_profile_id !== profileId) {
       await jpatch(`/${ws}/${pid}`, { properties: { voice_profile_id: profileId } }, aliceToken);
@@ -1048,7 +1041,7 @@ async function ensureScreensProject(
       console.log(`  · granted ${BOB.email} the ${governs.name} role on ${SCREENS_PROJECT.name}`);
     }
 
-    await settleScreensContext(co);
+    await settleScreensContext(co, ws, pid, bobToken);
   } finally {
     co.dispose();
   }
@@ -1075,7 +1068,7 @@ async function ensureScreensProject(
     `/${ws}/${pid}/reader/main?item=${encodeURIComponent("docs/account.md")}`,
     aliceToken,
   );
-  if (!reader.fixable) throw new Error("screens project: docs/account.md has no fixable finding in the Reader");
+  if (!reader.fixable) throw new Error("screens project: docs/account.md has no fixable finding in its checks");
   const map = await jget<{ findings?: number | null }>(`/${ws}/${pid}/map/main`, aliceToken);
   console.log(
     `  · screens: ${questions.length} waiting (${questions.map((q) => q.kind).join(", ")}), ${kept.length} kept, ` +
@@ -1326,7 +1319,7 @@ async function main(): Promise<void> {
     console.log(`  · posted ${posted} corrections`);
   }
 
-  // Project 3: the Overview, Reader and Rules screenshots.
+  // Project 3: the Overview, document and Rules screenshots.
   const screensId = await ensureScreensProject(ws, aliceToken, bobToken, profileId);
 
   const envPath = writeEnv({

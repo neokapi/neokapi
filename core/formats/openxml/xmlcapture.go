@@ -66,7 +66,7 @@ func readCharData(d *rawDecoder) (string, error) {
 		case xml.EndElement:
 			return text.String(), nil
 		case xml.StartElement:
-			// Unexpected nested element — skip it
+			// Skip an unexpected nested element.
 			if err := skipElement(d); err != nil {
 				return "", err
 			}
@@ -97,6 +97,21 @@ func captureRawElement(d *rawDecoder, start xml.StartElement) (string, error) {
 		}
 	}
 	return d.FromString(off), nil
+}
+
+// rawElementName returns the local name of the element raw starts with, or "".
+func rawElementName(raw string) string {
+	name, ok := strings.CutPrefix(raw, "<")
+	if !ok {
+		return ""
+	}
+	if i := strings.IndexAny(name, " \t\r\n/>"); i >= 0 {
+		name = name[:i]
+	}
+	if _, local, ok := strings.Cut(name, ":"); ok {
+		return local
+	}
+	return name
 }
 
 // captureAlternateContent serializes an <mc:AlternateContent> element,
@@ -130,10 +145,9 @@ func captureAlternateContent(d *rawDecoder, start xml.StartElement) (string, err
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "Fallback":
-				// Drop the Fallback subtree entirely. Skip without
-				// emitting anything — matches Okapi's
-				// SkippableElement.GeneralInline.ALTERNATE_CONTENT_FALLBACK
-				// behaviour described above.
+				// Drop the Fallback subtree without emitting anything, as
+				// Okapi's SkippableElement.GeneralInline
+				// .ALTERNATE_CONTENT_FALLBACK does.
 				if err := skipElement(d); err != nil {
 					return "", err
 				}
@@ -141,8 +155,8 @@ func captureAlternateContent(d *rawDecoder, start xml.StartElement) (string, err
 				// Keep every other child verbatim, including a
 				// Choice's Requires attribute and full subtree. Per
 				// the MCE spec a Choice consumer MAY select the first
-				// supported Choice — Okapi simply preserves every
-				// Choice and leaves the selection to the rendering pipeline,
+				// supported Choice. Okapi preserves every Choice and
+				// leaves the selection to the rendering pipeline,
 				// which is byte-faithful to the source for any
 				// document that already had its wrapper survive a
 				// Word save/load round-trip. The schema allows only

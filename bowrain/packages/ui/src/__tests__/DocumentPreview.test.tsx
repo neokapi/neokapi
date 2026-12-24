@@ -219,6 +219,25 @@ describe.each(KEYED)("DocumentPreview — $shape", ({ rowId, key }) => {
     });
   });
 
+  it("reads a character reference as its character", async () => {
+    const dashed: BlockInfo = {
+      ...storedBlock(rowId, key),
+      targets_runs: {
+        "fr-FR": [
+          { text: "Rapide " },
+          { ph: { id: "1", type: "code:entity", subType: "html:entity", data: "&mdash;" } },
+          { text: " et sûr" },
+        ],
+      },
+    };
+    renderPreview(() => {}, { blocks: [dashed] });
+    const frame = (await screen.findByTestId("preview-iframe")) as HTMLIFrameElement;
+    const updates = postedOfType(frame, "kat-update-block");
+    loaded(frame);
+
+    await waitFor(() => expect(updates().at(-1)?.html).toBe("Rapide \u2014 et sûr"));
+  });
+
   it("sends its content updates to the key the document marks", async () => {
     renderPreview(() => {}, { blocks: [storedBlock(rowId, key)] });
     const frame = (await screen.findByTestId("preview-iframe")) as HTMLIFrameElement;

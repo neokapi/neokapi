@@ -35,6 +35,9 @@ bytes anyway. Redirected and piped output is never inspected, so `ksed … >
 out.docx` and `ksed … | kcat -` write the document as usual. `gzip` and `xz`
 follow the same convention for the same reason.
 
+ksed does not edit a Word file that holds tracked changes, because writing the
+file would accept every one of them. Accept or reject them in Word first.
+
 ## Examples {#examples}
 
 ```bash
@@ -87,15 +90,18 @@ substitution command is supported; compose multiple with `-e`.
 Inline formatting *within* a block is preserved as well. The pattern matches the
 block's text with its inline codes removed, so a substitution can span a bold or
 linked span: `s/Hello world/Hi/` matches even when *world* is bold. Editing a
-word inside a `<b>` span keeps the span around the new word.
+word inside a `<b>` span keeps the span around the new word. Words that a
+substitution only adds go into a span when the whole match lies in it, and beside
+the span otherwise: `s/Press Save/Press Save now/` leaves *now* outside a bold
+*Save*.
 
 When an edit removes the text a code applied to, what happens depends on whether
 the code is *deletable*, the same vocabulary constraint the checks use (see
 [Inline Formatting](/framework/inline-formatting#editing-text-that-carries-inline-codes)).
 A deletable formatting span (bold, italic, a link) that is emptied collapses, so
 ksed leaves no empty `<b></b>` behind. A non-deletable code (a line break, a
-variable, a placeholder, a subblock reference) is always kept, even when the text
-around it is replaced.
+variable, a placeholder, a subblock reference) is always kept. When it stands
+among the words that change, it follows the new text.
 
 ## Character references {#character-references}
 

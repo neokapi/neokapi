@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -19,7 +20,7 @@ import (
 )
 
 // forgeUnreachable answers a failed call to the forge with the part the setup
-// wizard can act on — that GitHub, not this server, is what did not answer —
+// wizard can act on, that GitHub, not this server, is what did not answer,
 // and keeps GitHub's own reply out of the response.
 //
 // That reply is worth keeping out. RepoTreePaths returns up to four kilobytes
@@ -35,12 +36,12 @@ func (s *Server) forgeUnreachable(c *echo.Context, op string, err error) error {
 		"the forge did not answer; check the App installation still has access to that repository")
 }
 
-// The GitHub App post-install setup surface: after someone installs the app,
-// GitHub redirects them to the web app's setup page with the installation id;
-// these endpoints let that page list the repositories the installation covers
-// (annotated with existing bindings) and bind a repository to a project —
-// which is creating an `auth: app` forge connector through the same
-// persistence path as the generic connectors API.
+// The GitHub App post-install setup surface. After someone installs the app,
+// GitHub redirects them to the web app's setup page with the installation id.
+// These endpoints let that page list the repositories the installation covers,
+// annotated with existing bindings, and bind a repository to a project. A
+// binding is an `auth: app` forge connector, created as the connectors API
+// creates one.
 
 // InstallationRepoInfo is one repository of an installation, annotated with
 // its existing binding when a forge connector already tracks it.
@@ -68,7 +69,7 @@ type BindInstallationRepoRequest struct {
 
 // setupStateTTL bounds the signed state carried through the GitHub App install
 // redirect. It has to outlast a person reading GitHub's permission screen and
-// choosing repositories, so it is generous by the standards of an auth state —
+// choosing repositories, so it is generous by the standards of an auth state
 // and still nothing like a session.
 const setupStateTTL = 30 * time.Minute
 
@@ -77,15 +78,13 @@ const setupStateTTL = 30 * time.Minute
 //
 // The id proves nothing on its own: GitHub assigns installations sequential
 // integers and shows them in its own URLs, and the app JWT behind s.GitHubApp
-// can mint an access token for ANY installation of the app — on a shared
-// instance, every customer's. So the ownership record is consulted first, and
-// it is the only thing that grants: an installation this workspace has not
-// claimed is answered 404, the same answer an unknown id gets, so the endpoints
-// never confirm which installation ids exist (anti-enumeration, matching the
-// cross-tenant guard in ProjectAccessMiddleware).
+// can mint an access token for ANY installation of the app, every customer's on
+// a shared instance. So only the ownership record grants. An installation this
+// workspace has not claimed is answered 404, as an unknown id is, so the
+// endpoints never confirm which installation ids exist.
 //
 // Fails closed when the store or the workspace context is missing, and on a
-// store error — a transient database fault must never reopen the gate.
+// store error.
 //
 // Like the permission gates, this WRITES the response and returns
 // errAccessDenied: apiErr returns nil on success, so a caller checking
@@ -135,7 +134,7 @@ func (s *Server) requireOnProject(c *echo.Context, proj *platstore.Project, perm
 	if err := s.requirePermission(c, perm); err != nil {
 		return err
 	}
-	return s.requireLandingPermission(c, proj.ID, perm)
+	return s.requireNamedProject(c, proj.ID, perm)
 }
 
 // githubSignInRedirect is where GitHub returns a person after the app's
@@ -314,7 +313,7 @@ func (s *Server) HandleListInstallationRepos(c *echo.Context) error {
 // value for the bind request, and the files that proposal matches. Optional
 // query parameters: `scope` confines detection to a subdirectory (monorepo
 // workspace), `patterns` (comma-separated) overrides the proposal for match
-// counting — live feedback while the user edits the patterns input — and
+// counting, live feedback while the user edits the patterns input, and
 // `branch` picks the ref (default: the repository's HEAD).
 func (s *Server) HandleDetectInstallationRepo(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
@@ -348,8 +347,12 @@ func (s *Server) HandleDetectInstallationRepo(c *echo.Context) error {
 // HandleBindInstallationRepo binds one installed repository to a project:
 // POST /:ws/github/installations/:installationID/repositories. It creates a
 // persisted `auth: app` forge connector and kicks off the initial ingest in
-// the background, so the project fills immediately — the delivery loop takes
+// the background, so the project fills immediately. The delivery loop takes
 // over from the next push.
+//
+// Run again for the same project, it keeps the connector and changes the
+// settings the request names. A repository that feeds another project is
+// refused, see requirePlaceFree.
 func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageConnectors); err != nil {
 		return err
@@ -379,8 +382,8 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 
 	wsID, _ := c.Get("workspace_id").(string)
 	// The project must belong to this workspace too. It arrives in the request
-	// BODY, where ProjectAccessMiddleware's cross-tenant guard — which reads
-	// path parameters — never sees it; otherwise a caller could pour their own
+	// BODY, where ProjectAccessMiddleware's cross-tenant guard, which reads
+	// path parameters, never sees it. Otherwise a caller could pour their own
 	// repository's content into another workspace's project. 404 on mismatch,
 	// matching that guard.
 	if req.Converge != "" && req.Converge != platstore.ConvergePolicyOnPush && req.Converge != platstore.ConvergePolicyManual {
@@ -389,13 +392,16 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 	var proj *platstore.Project
 	if s.ContentStore != nil {
 		p, err := s.ContentStore.GetProject(c.Request().Context(), req.ProjectID)
-		if err != nil || p == nil || p.WorkspaceID != wsID {
-			return apiErr(c, http.StatusNotFound, "project not found")
+		if err != nil {
+			return notFoundOr(c, err, "project")
+		}
+		if p.WorkspaceID != wsID {
+			return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 		}
 		proj = p
 	}
 
-	// The repository must actually belong to this installation — the binding
+	// The repository must actually belong to this installation. The binding
 	// inherits the app's authority, so the claim is verified against GitHub,
 	// never taken from the request.
 	repos, err := s.GitHubApp.ListInstallationRepos(c.Request().Context(), instID)
@@ -413,23 +419,23 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 		return apiErr(c, http.StatusNotFound, "the installation does not cover that repository")
 	}
 
-	branch := req.Branch
-	if branch == "" {
-		branch = match.DefaultBranch
-	}
-	name := req.Name
-	if name == "" {
-		name = match.FullName[strings.LastIndex(match.FullName, "/")+1:]
-	}
 	config := map[string]string{
-		"auth":       "app",
-		"repo":       s.GitHubApp.CloneURL(forge.Repo{Path: match.FullName}),
-		"branch":     branch,
-		"project_id": req.ProjectID,
-		"name":       name,
+		"branch": match.DefaultBranch,
+		"name":   match.FullName[strings.LastIndex(match.FullName, "/")+1:],
 	}
-	if req.Patterns != "" {
-		config["patterns"] = req.Patterns
+	repoURL := s.GitHubApp.CloneURL(forge.Repo{Path: match.FullName})
+	bound, err := s.repoConnector(c.Request().Context(), wsID, repoURL, req.ProjectID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if bound != nil {
+		maps.Copy(config, bound.Config)
+	}
+	config["auth"], config["repo"], config["project_id"] = "app", repoURL, req.ProjectID
+	for key, asked := range map[string]string{"branch": req.Branch, "name": req.Name, "patterns": req.Patterns} {
+		if asked != "" {
+			config[key] = asked
+		}
 	}
 
 	// The project arrives in the body, so the route's permission context is
@@ -448,20 +454,18 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 		}
 	}
 
-	conn, err := s.Services.Connector.AddConnector(wsID, "forge", config)
-	if err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
-	}
-	if s.ConnectorConfigStore != nil {
-		if _, err := s.ConnectorConfigStore.Upsert(c.Request().Context(), &bstore.ConnectorConfig{
-			ID:          conn.ID(),
-			WorkspaceID: wsID,
-			Type:        "forge",
-			Name:        conn.Name(),
-			Config:      config,
-		}); err != nil {
-			_ = s.Services.Connector.RemoveConnector(wsID, conn.ID())
-			return serverErr(c, err)
+	connected := bstore.ConnectorConfig{WorkspaceID: wsID, Type: "forge", Name: config["name"], Config: config}
+	status := http.StatusCreated
+	if bound == nil {
+		conn, err := s.createConnector(c, wsID, "forge", config)
+		if err != nil {
+			return err
+		}
+		connected.ID = conn.ID()
+	} else {
+		connected.ID, status = bound.ID, http.StatusOK
+		if _, err := s.updateConnector(c, &connected); err != nil {
+			return err
 		}
 	}
 
@@ -483,25 +487,20 @@ func (s *Server) HandleBindInstallationRepo(c *echo.Context) error {
 	}
 
 	// The freshly bound repository ingests immediately, so the project fills
-	// without waiting for the next push. A fetch clones the repository — far
-	// too slow to block the bind response — so it runs exactly like a webhook
+	// without waiting for the next push. A fetch clones the repository, far
+	// too slow to block the bind response, so it runs exactly like a webhook
 	// ingest: as a durable job (or the in-process fallback), ending in
 	// EventPushCompleted, which starts the first convergence run. A fetch
 	// failure never rolls the bind back; it lands on the connector's status
 	// (last error) for the setup page and the connectors panel to surface.
-	s.forgeIngest(c.Request().Context(), bstore.ConnectorConfig{
-		ID:          conn.ID(),
-		WorkspaceID: wsID,
-		Type:        "forge",
-		Name:        conn.Name(),
-		Config:      config,
-	}, forge.PushEvent{Branch: branch, RepoPath: match.FullName}, "github-setup")
+	s.forgeIngest(c.Request().Context(), connected,
+		forge.PushEvent{Branch: config["branch"], RepoPath: match.FullName}, "github-setup")
 
-	return c.JSON(http.StatusCreated, map[string]string{
-		"connector_id":  conn.ID(),
+	return c.JSON(status, map[string]string{
+		"connector_id":  connected.ID,
 		"repository":    match.FullName,
 		"project_id":    req.ProjectID,
-		"branch":        branch,
+		"branch":        config["branch"],
 		"initial_fetch": "started",
 	})
 }

@@ -29,7 +29,7 @@ export default function WhySheet() {
   const rows = whyRows(explain.data, node.data, activeLocale());
   const loading = explain.isPending || (Boolean(block) && node.isPending);
 
-  // The sheet closes first, so the page opens in the Explore tab rather
+  // The sheet closes first, so the page opens in the Context tab rather
   // than under the sheet.
   const open = (ref: RelationSubject) => {
     router.dismiss();

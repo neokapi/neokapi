@@ -182,19 +182,34 @@ func (s *SQLiteStore) EditProject(ctx context.Context, id string, edit platstore
 }
 
 func (s *SQLiteStore) DeleteProject(ctx context.Context, id string) error {
+	deleted, err := s.deleteProject(ctx, id, `DELETE FROM projects WHERE id=?`)
+	if err == nil && !deleted {
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
+	}
+	return err
+}
+
+// DeleteUnclaimedProject implements store.ProjectStore.
+func (s *SQLiteStore) DeleteUnclaimedProject(ctx context.Context, id string) (bool, error) {
+	return s.deleteProject(ctx, id, `DELETE FROM projects WHERE id=? AND workspace_id=''`)
+}
+
+// deleteProject deletes project id with the statement del, and with it what the
+// project's foreign key does not reach. It reports false when del deletes
+// nothing.
+func (s *SQLiteStore) deleteProject(ctx context.Context, id, del string) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return false, fmt.Errorf("begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=?`, id)
+	res, err := tx.ExecContext(ctx, del, id)
 	if err != nil {
-		return fmt.Errorf("delete project: %w", err)
+		return false, fmt.Errorf("delete project: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
 	}
 
 	// Most of the project's content goes with it on the projects foreign key.
@@ -204,11 +219,14 @@ func (s *SQLiteStore) DeleteProject(ctx context.Context, id string) error {
 	for _, table := range storeutil.ProjectScopedTablesWithoutCascade() {
 		//nolint:gosec // table is a fixed literal from storeutil, never user input
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE project_id=?`, id); err != nil {
-			return fmt.Errorf("delete %s for project %s: %w", table, id, err)
+			return false, fmt.Errorf("delete %s for project %s: %w", table, id, err)
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("delete project: %w", err)
+	}
+	return true, nil
 }
 
 func (s *SQLiteStore) ArchiveProject(ctx context.Context, id string) error {
@@ -1097,6 +1115,11 @@ func (s *SQLiteStore) storeBlocksTx(ctx context.Context, tx *sql.Tx, projectID, 
 		if err := bstore.SyncBlockOverlays(ctx, tx, "sqlite", projectID, stream, internalID, b, nowTime); err != nil {
 			return err
 		}
+		if !isNew {
+			if err := markWritten(ctx, tx, projectID, stream, internalID, oldTargets, b); err != nil {
+				return err
+			}
+		}
 
 		// Append to change log.
 		if isNew {
@@ -1473,17 +1496,19 @@ func (s *SQLiteStore) ListPendingReview(ctx context.Context, q platstore.Pending
 		limit = 200
 	}
 	// The SQLite twin of the Postgres predicate: below-established status is
-	// pending, empty status included, and the LEFT JOIN on items carries each
-	// block's collection without dropping a block whose item has no row for the
-	// stream. Positional placeholders bind in string order: the two JOINs'
-	// streams come before the WHERE's project.
-	const skeleton = `SELECT %s FROM blocks b JOIN translations t
+	// pending, empty status included and a rejected translation left out, and
+	// the LEFT JOIN on items carries each block's collection without dropping a
+	// block whose item has no row for the stream. Positional placeholders bind
+	// in string order: the two JOINs' streams come before the WHERE's project,
+	// and the rejected set's project and stream after it.
+	skeleton := `SELECT %s FROM blocks b JOIN translations t
 		ON t.project_id = b.project_id AND t.block_id = b.id AND t.stream = ?
 		LEFT JOIN items i
 		ON i.project_id = b.project_id AND i.stream = ? AND i.name = b.item_name
 		WHERE b.project_id = ? AND b.stream = ? AND b.translatable AND t.text <> ''
-		AND COALESCE(json_extract(t.target_json, '$.status'), '') <> 'established'%s`
-	args := []any{stream, stream, q.ProjectID, stream}
+		AND COALESCE(json_extract(t.target_json, '$.status'), '') <> 'established'
+		AND (b.id, t.locale) NOT IN (` + rejectedRefs + `)%s`
+	args := []any{stream, stream, q.ProjectID, stream, q.ProjectID, stream}
 	scope := ""
 	if len(q.Locales) > 0 {
 		scope = fmt.Sprintf(` AND t.locale IN (?%s)`, strings.Repeat(",?", len(q.Locales)-1))

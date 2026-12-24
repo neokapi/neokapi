@@ -18,42 +18,96 @@ export type {
   ReaderBlock,
   ReaderFile,
   ReaderFinding,
-  ReaderFixFiled,
-  ReaderProposal,
   ReaderRefusal,
   ReaderRule,
   RuleAnswer,
+  RuleConsequence,
   RuleDecideResult,
   RuleDecision,
   RuleOption,
+  RuleReported,
   RulesDecideView,
   ScreenMember,
+  VoiceChange,
+  VoiceQuestion,
+  VoiceBrief,
 } from "./types";
 
 export type { ProjectScreensPort, ScreenNavigation, ScreenTarget } from "./port";
 export { opens } from "./port";
 
 export { ConflictLine, ConflictQuestion, RuleLine, RuleSentence, themeLabel } from "./DigestRule";
-export { RecordedBy, RecordedMark, memberName, toolName } from "./RecordedBy";
+export { RecordedBy, RecordedMark, memberName, toolName, unnamedMember } from "./RecordedBy";
 
 export { OverviewView, decideRowKey, type OverviewViewProps } from "./OverviewView";
+export { FilesList, type FilesListProps } from "./FilesList";
+export {
+  DocumentsView,
+  type DocumentItem,
+  type DocumentLinkProps,
+  type DocumentStanding,
+  type DocumentTarget,
+  type DocumentsFilter,
+  type DocumentsViewProps,
+} from "./DocumentsView";
+export { DocumentChecks, type DocumentChecksProps, type FixAll } from "./DocumentChecks";
+export {
+  canSuggest,
+  ownerLine,
+  useDocumentText,
+  type DocumentText,
+  type DocumentTextPort,
+  type TextRights,
+} from "./DocumentText";
 export { ReaderView, type ReaderViewProps } from "./ReaderView";
 export { KeptRulesView, type KeptRulesViewProps } from "./KeptRulesView";
 export {
   DecideView,
   answerArgs,
   decisionForRow,
-  decisionKey,
   type DecidePick,
   type DecideViewProps,
 } from "./DecideView";
+export { decisionKey, type DecideCounts } from "./counts";
 export {
   DecideScreen,
   KeptRulesScreen,
   OverviewScreen,
+  QuestionScreen,
   ReaderScreen,
   type DecideScreenProps,
   type KeptRulesScreenProps,
   type OverviewScreenProps,
+  type QuestionScreenProps,
   type ReaderScreenProps,
 } from "./screens";
+
+export {
+  DecisionActs,
+  DecisionBar,
+  isPageKey,
+  usePageKeys,
+  isSubmitKey,
+  type DecisionAction,
+  type DecisionActsProps,
+  type DecisionBarProps,
+} from "./DecisionBar";
+export type { Why } from "./AskWhy";
+export {
+  QUEUE_KINDS,
+  entryLine,
+  proposalLine,
+  knownKinds,
+  queueKey,
+  queueTotal,
+  type QueueConflict,
+  type QueueCorrection,
+  type QueueCounts,
+  type QueueEntry,
+  type QueueFilter,
+  type QueueKind,
+  type QueuePage,
+  type QueueTerm,
+} from "./queue";
+export { shown } from "@neokapi/kapi-format";
+export { ReviewView, queueKindLabel, type QueueScope, type ReviewViewProps } from "./ReviewView";

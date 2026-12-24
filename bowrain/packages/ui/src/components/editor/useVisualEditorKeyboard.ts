@@ -10,7 +10,7 @@ interface UseVisualEditorKeyboardOptions {
   onCancelEditing: () => void;
   onSaveAndNext: () => void;
   onApprove: () => void;
-  onReject: () => void;
+  onReject?: () => void;
   enabled: boolean;
 }
 
@@ -52,7 +52,7 @@ export function useVisualEditorKeyboard(options: UseVisualEditorKeyboardOptions)
       // Reject: Ctrl/Cmd+Shift+R (works in any mode)
       if (mod && e.shiftKey && e.key === "R") {
         e.preventDefault();
-        onReject();
+        onReject?.();
         return;
       }
 

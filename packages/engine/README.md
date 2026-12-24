@@ -86,6 +86,9 @@ rt.storage; // { kind: "opfs", name } or { kind: "memory", reason }
   `reason: "another-tab"`; `describeStorage(rt.storage)` gives a sentence to
   show. `whenHeld: "wait"` waits for the owner instead, and `whenHeld: "take"`
   takes the workspace over at boot.
+- When the workspace cannot be opened, or the browser does not answer within a
+  few seconds, the engine runs in memory with `reason: "failed"`. The saved
+  workspace stays as it is, and a reload tries again.
 - `rt.takeOver()` moves the workspace to this tab: the calls in flight finish,
   the tab's files give way to the kept ones, and the tab that held it carries
   on in memory with `reason: "taken"`. `rt.onStorageChange(fn)` reports each
@@ -148,6 +151,24 @@ import { onBootProgress } from "@neokapi/engine";
 onBootProgress(({ loaded, total, done }) => {
   if (!done) render(loaded, total); // total is null when Content-Length is absent
 });
+```
+
+### An engine of your own
+
+`bootKapiRuntime` gives every caller on the page the same engine.
+`startKapiRuntime` starts another one. It keeps everything in memory, writes
+nothing to the browser's storage, and stops when its signal aborts:
+
+```ts
+import { startKapiRuntime } from "@neokapi/engine";
+
+const done = new AbortController();
+const own = await startKapiRuntime("/assets/wasm_exec.js", "/assets/kapi-cli.wasm", {
+  onProgress: ({ loaded, total }) => render(loaded, total),
+  signal: done.signal,
+});
+// …
+done.abort(); // stops its Worker
 ```
 
 ## Using the runtime

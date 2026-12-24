@@ -21,6 +21,7 @@ type Story = StoryObj<typeof JobFailuresEmail>;
 
 export const UsageLimit: Story = {
   args: {
+    settingsURL: "https://bowrain.example/acme/user-settings?show=emails",
     workspaceName: "Acme Translations",
     jobKind: "translation",
     count: "412",
@@ -31,6 +32,7 @@ export const UsageLimit: Story = {
 
 export const ProviderKey: Story = {
   args: {
+    settingsURL: "https://bowrain.example/acme/user-settings?show=emails",
     workspaceName: "Globex Corp",
     jobKind: "translation",
     count: "18",

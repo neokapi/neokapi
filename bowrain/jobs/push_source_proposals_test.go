@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -204,6 +205,35 @@ func TestPushedSourceApproval_ANewSourceRevisionLapsesTheProposal(t *testing.T) 
 	require.Len(t, events, 1)
 	assert.Equal(t, proposals[0].ID, events[0].Data["proposal_id"])
 	assert.Equal(t, "u-colleague", events[0].Actor, "the lapse is the writer's")
+}
+
+// A push from a checkout that brings a proposed wording settles the proposal as
+// the pusher's.
+func TestPushedSource_SettlesTheProposalOfItsWording(t *testing.T) {
+	const item = "en.json"
+	deps, pid := sourceProject(t, pushAuthority{review: map[string]bool{}})
+	bus := &recordingBus{}
+	deps.EventBus = bus
+	require.NoError(t, governedPush{projectID: pid, actor: "u-writer", item: item,
+		blocks: []*model.Block{sourceBlock("greeting", "Hello", false)}}.run(t, deps, "job-first"))
+	rows, err := deps.ContentStore.GetBlocks(t.Context(), platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: item})
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	p := &bstore.ProposedSourceChange{ProjectID: pid, ItemName: item, BlockID: rows[0].Block.ID,
+		OriginalSource: "Hello", ProposedSource: "Hello there", FinderUser: "u-reviewer"}
+	require.NoError(t, proposalStore(t, deps).Create(t.Context(), p))
+
+	require.NoError(t, governedPush{projectID: pid, actor: "u-colleague", item: item,
+		blocks: []*model.Block{sourceBlock("greeting", "Hello there", false)}}.run(t, deps, "job-reword"))
+
+	settled, err := proposalStore(t, deps).Get(t.Context(), p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, bstore.SourceProposalSettled, settled.Status)
+	assert.Equal(t, "u-colleague", settled.DecidedBy)
+	events := publishedOf(bus, platev.EventSourceProposalSettled)
+	require.Len(t, events, 1)
+	assert.Equal(t, "u-colleague", events[0].Actor)
+	assert.Equal(t, p.ID, events[0].Data["proposal_id"])
 }
 
 // A push that sends many source approvals for review announces them in

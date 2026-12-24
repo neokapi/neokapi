@@ -77,8 +77,8 @@ project URL identifies the server in both cases.
   source connector serves `push` and `pull`. The plugin contributes
   `server-up` for [the update loop on the server](server-convergence.md).
   These three exchange the project's context with the content, and report it
-  as one `connector.ContextExchange`
-  ([Push and pull](push-and-pull.md#shared-context)).
+  as one `connector.ContextExchange`, with the decisions the server left to a
+  reviewer ([Push and pull](push-and-pull.md#shared-context)).
   It also supplies the server information shown by `status` and `ls`.
 - **Plugin features.** A request field an older plugin would ignore, and
   whose omission would change what the route writes, is sent only to a
@@ -150,8 +150,24 @@ server continue one log ([the project model](../context/project-model.md#project
 A project can start without a workspace. Creating such a project needs no
 sign-in. The server returns a **claim token** that authorizes content sync for
 that one project. A signed-in person can use the token to move the project
-into a workspace. Until then, a push contains no terms. The context object routes
+into their own workspace. Until then, a push contains no terms. The context object routes
 require a workspace, so direct context sync also waits until the claim.
+
+A **claim** ends in one of three ways:
+
+- The project is in the person's workspace with everything a project created
+  there has, and the token is spent.
+- The claim is refused. The token was spent, has expired or was never issued,
+  the project was deleted, or somebody else has claimed it. A second attempt
+  gets the same answer.
+- The claim did not finish, and the server asks for another try. The token
+  still claims the project, and a second attempt by the same person finishes
+  what the first began.
+
+From the moment the project is in a workspace, the token opens nothing. It reads
+and pushes nothing, and a connection it holds ends. The one request that still
+takes it is the claim of the person whose workspace the project is in. A client
+keeps its claim token until the server has confirmed the claim.
 
 The server controls read access to a project. The contract fixes two rules. A
 published bundle is public and contains no personal names
@@ -228,6 +244,12 @@ changed. kapi turns it into one instruction (pull, then push again)
 with `Retry-After` means a dependency such as the AI provider is temporarily
 unavailable. The codes kapi branches on are listed in the
 [wire note](../../implementation/server/server-wire.md#errors).
+
+A server that cannot read what a request depends on must return a 5xx. A 403,
+a 404 or a 409 would say something about the request that the server does not
+know, and kapi would stop, or treat the server as older. The cause stays in the
+server's log under the reference, and `message` holds no text of a database or
+of another service.
 
 ## Consequences {#consequences}
 

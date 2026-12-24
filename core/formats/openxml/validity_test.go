@@ -366,7 +366,7 @@ func extractRawFormulaElements(t *testing.T, data []byte) []string {
 // parseSharedStringTable returns the shared string values from xl/sharedStrings.xml.
 func parseSharedStringTable(t *testing.T, zr *zip.Reader) []string {
 	t.Helper()
-	table, err := parseSharedStrings(zr)
+	table, err := parseSharedStrings(zr, "xl/sharedStrings.xml")
 	require.NoError(t, err)
 	return table
 }

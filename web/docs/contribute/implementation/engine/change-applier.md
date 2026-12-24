@@ -96,6 +96,8 @@ A `find` is placeholder text (`find.go`):
 - A `find` that matches nothing is rejected as `not_found`. The rejection includes `searched` (the path and the text that was searched) and up to three near matches as candidates. A near match differs only in case, white space or punctuation, including a typographic apostrophe or quote.
 - A token for a code that the sequence does not contain is reported.
 
+An edit whose `find` names no code is narrowed before it is applied (`model.NarrowTextEdit`): the whole words that its text and the replacement both start or end with are left out of the range. Text without spaces between its words, such as Chinese, counts as one word between two spaces or punctuation marks, and a part of it is left out only when that part is all that remains of one side. A combining mark or an emoji sequence is never cut. An edit that only adds words narrows to an insertion. `model.ApplyTextEdits` places it among the codes that stand there: inside each paired code that holds the whole range the edit named, and beside every other one. When such a code starts or ends with the space beside the insertion, the insertion moves over that space. `model.RunEdit` carries the range the edit named, so an overlay follows by the same rule. The narrowed range is also what the overlays follow and what later operations are checked against, so a later edit may name a word that an earlier one left in place.
+
 The result's `resolved` field returns each position as run positions under `model.RangeAnchor`'s attribution, where the end of a text run is the start of the next run. Positions refer to the edition as the operation found it. Each position (`change.Position`) prints its `run` and `offset`, including a zero offset. A rejected operation reports no positions.
 
 ### Composing operations on one edition {#operations-on-one-edition-compose}
@@ -172,4 +174,4 @@ search-replace and case-transform edit this way:
 
 ## The edit guard {#the-edit-guard}
 
-`scripts/editguard` type-checks every module. It reports each call that points a format writer at a file (`SetOutput(path string) error`) outside the format packages and the listed exceptions, with what each call writes. `make check-edit-writes` runs it in `make lint`, `make pre-push` and CI.
+`scripts/editguard` type-checks every module. It reports each call that points a format writer at a file (`SetOutput(path string) error`) outside the format packages and the listed exceptions, with what each call writes. It also reports each call that opens a document with a reader's own `Open`, where [`format.OpenDocument`](/contribute/formats) would settle the charset first. `make check-edit-writes` runs it in `make lint`, `make pre-push` and CI.

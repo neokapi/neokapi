@@ -76,7 +76,7 @@ func connCtx(t *testing.T, method, body, wsID, pathID string) (*echo.Context, *h
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", wsID)
 	c.Set("workspace_role", platauth.RoleOwner)
-	setCallerPermissions(c, platauth.PermManageConnectors)
+	setCallerPermissions(c, platauth.PermViewContent|platauth.PermManageConnectors)
 	if pathID != "" {
 		c.SetPathValues(echo.PathValues{{Name: "id", Value: pathID}})
 	}
@@ -131,9 +131,9 @@ func TestConnectorUpdatePreservesBlankSecret(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &added))
 	id := added["id"]
 
-	// Update: new URL, BLANK password → the stored secret is preserved.
+	// Update: a new path on the same server, BLANK password → the stored secret is preserved.
 	c, rec = connCtx(t, http.MethodPut,
-		`{"type":"wordpress","config":{"url":"https://new.example.com","username":"editor","password":""}}`,
+		`{"type":"wordpress","config":{"url":"https://blog.example.com/en","username":"editor","password":""}}`,
 		wsID, id)
 	require.NoError(t, s.HandleUpdateConnector(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -142,13 +142,13 @@ func TestConnectorUpdatePreservesBlankSecret(t *testing.T) {
 	var updated connectorInfo
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &updated))
 	assert.Empty(t, updated.Config["password"], "update response must not echo the secret")
-	assert.Equal(t, "https://new.example.com", updated.Config["url"])
+	assert.Equal(t, "https://blog.example.com/en", updated.Config["url"])
 
 	// Stored: password preserved, url updated.
 	stored, err := s.ConnectorConfigStore.Get(context.Background(), wsID, id)
 	require.NoError(t, err)
 	assert.Equal(t, "hunter2", stored.Config["password"], "a blank secret on update must keep the stored credential")
-	assert.Equal(t, "https://new.example.com", stored.Config["url"])
+	assert.Equal(t, "https://blog.example.com/en", stored.Config["url"])
 
 	// The live instance was reconfigured in place (still addressable by id).
 	_, err = s.Services.Connector.Connector(t.Context(), wsID, id)
@@ -243,9 +243,6 @@ func (r *recordingConnector) Fetch(ctx context.Context, _ platconn.FetchOptions)
 	r.record(r.id)
 	return nil, nil
 }
-func (r *recordingConnector) Publish(context.Context, []*platconn.ContentItem, platconn.PublishOptions) error {
-	return nil
-}
 func (r *recordingConnector) List(context.Context) ([]*platconn.ContentItem, error) { return nil, nil }
 func (r *recordingConnector) Status(context.Context) (*venueconn.SyncStatus, error) {
 	return &venueconn.SyncStatus{ConnectorID: r.id}, nil
@@ -287,11 +284,9 @@ func TestFetchPrefersPathIDOverBody(t *testing.T) {
 	// A project of another workspace is not found, and the connector is not
 	// asked.
 	fetched = nil
-	for _, handle := range []echo.HandlerFunc{s.HandleFetch, s.HandlePublish} {
-		c, rec = connCtx(t, http.MethodPost, `{"project_id":"p2"}`, wsID, "path-id")
-		require.Error(t, handle(c))
-		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
-	}
+	c, rec = connCtx(t, http.MethodPost, `{"project_id":"p2"}`, wsID, "path-id")
+	require.Error(t, s.HandleFetch(c))
+	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 	require.Empty(t, fetched)
 }
 
@@ -309,9 +304,6 @@ func (l *listingConnector) Configure(map[string]string) error { return nil }
 func (l *listingConnector) Close() error                      { return nil }
 func (l *listingConnector) Fetch(context.Context, platconn.FetchOptions) ([]*platconn.ContentItem, error) {
 	return nil, nil
-}
-func (l *listingConnector) Publish(context.Context, []*platconn.ContentItem, platconn.PublishOptions) error {
-	return nil
 }
 func (l *listingConnector) List(context.Context) ([]*platconn.ContentItem, error) {
 	return l.items, nil

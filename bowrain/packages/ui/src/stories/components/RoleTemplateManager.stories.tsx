@@ -6,6 +6,7 @@ import { sampleWorkspace, viewerWorkspace } from "./fixtures";
 const meta: Meta<typeof RoleTemplateManager> = {
   title: "Workspace/Access/RoleTemplateManager",
   component: RoleTemplateManager,
+  args: { title: "Northsea · Roles" },
   tags: ["autodocs"],
   decorators: [
     withProviders,

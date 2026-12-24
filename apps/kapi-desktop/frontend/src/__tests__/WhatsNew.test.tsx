@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import userEvent from "@testing-library/user-event";
-import { render, screen } from "./testUtils";
+import { holdKey, render, screen, startPress } from "./testUtils";
 
 import {
   WhatsNew,
@@ -205,6 +205,17 @@ describe("what is new across the workspace", () => {
     expect(onOpen).toHaveBeenLastCalledWith(HANDBOOK.project);
   });
 
+  it("opens nothing with the press that opened the page, or while Enter is held", async () => {
+    const arrive = startPress("Enter");
+    const onOpen = vi.fn();
+    render(<WhatsNew standings={SEVERAL} onOpen={onOpen} />);
+    await arrive();
+    await holdKey("Enter");
+    expect(onOpen).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the keys to an input that has focus", async () => {
     const onOpen = vi.fn();
     render(
@@ -288,11 +299,9 @@ describe("the mark a session is drawn with", () => {
 
 describe("where a row of What's new opens", () => {
   it("opens Decide while something waits, and Sessions when the news is only a rule kept elsewhere", () => {
-    expect(whatsNewView(KAPIMART)).toBe("context:rules");
-    expect(whatsNewView({ ...KAPIMART, suggested: 0, conflicts: 1 })).toBe("context:rules");
-    expect(whatsNewView({ ...KAPIMART, suggested: 0, conflicts: 0, new: 1 })).toBe(
-      "project-settings:sessions",
-    );
-    expect(whatsNewView(undefined)).toBe("context:rules");
+    expect(whatsNewView(KAPIMART)).toBe("review:suggestions");
+    expect(whatsNewView({ ...KAPIMART, suggested: 0, conflicts: 1 })).toBe("review:suggestions");
+    expect(whatsNewView({ ...KAPIMART, suggested: 0, conflicts: 0, new: 1 })).toBe("home:activity");
+    expect(whatsNewView(undefined)).toBe("review:suggestions");
   });
 });

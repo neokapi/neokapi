@@ -119,13 +119,13 @@ test.describe("Context governance", () => {
     const card = page.locator("[data-slot='card']", { hasText: point!.label }).first();
     await expect(card).toBeVisible();
     await expect(card.getByText("Acme support voice")).toBeVisible();
-    // Nothing here has been checked, so the card says that rather than a zero.
+    // Nothing here has a score, so the card says that rather than a zero.
     await expect(card.getByText("Not checked yet")).toBeVisible();
 
     // The detail carries the same standing as a section, and says what scopes it.
     await card.click();
     await expect(page.getByRole("heading", { name: "Standing" })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(/Nothing here has been checked/)).toBeVisible();
+    await expect(page.getByText(/Nothing here has a voice score yet/)).toBeVisible();
   });
 
   test("a raised pair is judged in the hub, and the next push leaves it judged", async ({

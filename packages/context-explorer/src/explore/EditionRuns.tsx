@@ -50,7 +50,15 @@ function runNodes(runs: readonly Run[], prefix: string): ReactNode[] {
         {r.text}
       </span>
     ),
-    ph: ({ ph }) => <Chip key={key()} display={code.ph(ph)} />,
+    ph: ({ ph }) => {
+      const display = code.ph(ph);
+      if (display.kind !== "character") return <Chip key={key()} display={display} />;
+      return (
+        <span key={key()} className={depth > 0 ? IN_PAIR : undefined}>
+          {display.name}
+        </span>
+      );
+    },
     pcOpen: () => {
       depth++;
       return null;

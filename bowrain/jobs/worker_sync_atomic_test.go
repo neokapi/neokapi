@@ -99,11 +99,13 @@ func TestAFailedPushChangesNothing(t *testing.T) {
 		"decisions":    json.RawMessage(decisions),
 		"expected_ref": map[string]string{"decisions": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
 		"item_blocks":  map[string][]string{"en.json": {"b2"}},
+
+		"content_model_epoch": 2,
 	})
 	require.Error(t, ProcessSyncPushJobForTest(ctx, deps, second.ID))
 
 	// Nothing the failed push did survives: not the edit, not the addition,
-	// not the prune, not the ledger row.
+	// not the prune, not the ledger row, not the content model.
 	after, err := deps.ContentStore.GetBlocks(ctx, store.BlockQuery{
 		ProjectID: projectID, Stream: "main", ItemName: "en.json", Limit: 100})
 	require.NoError(t, err)
@@ -114,6 +116,9 @@ func TestAFailedPushChangesNothing(t *testing.T) {
 	ledger, err := deps.ContentStore.(store.DecisionStore).ListUnitDecisions(ctx, projectID, "main")
 	require.NoError(t, err)
 	assert.Empty(t, ledger, "a refused push must not record its decisions")
+	main, err := deps.ContentStore.GetStream(ctx, projectID, "main")
+	require.NoError(t, err)
+	assert.Zero(t, main.ContentModel(), "a refused push must not close the stream to an older kapi")
 
 	j, err := deps.JobStore.GetJob(ctx, second.ID)
 	require.NoError(t, err)

@@ -18,11 +18,11 @@ import (
 // type assertion on the server's content store then finds each capability
 // whether it asks the decorator or looks through it with store.Capability.
 //
-// The forwards below delegate and publish nothing, as the other capability
-// forwards do: these writes announce nothing on the bus wherever they are
-// made. store.Capability answers for the store underneath, so a forward is
-// reached only when that store has the capability; a direct assertion over a
-// store that lacks it gets an error rather than an empty answer.
+// The forwards below delegate and publish nothing: these writes announce
+// nothing on the bus wherever they are made. store.Capability answers for the
+// store underneath, so it reaches a forward only when that store has the
+// capability. A direct assertion over a store that lacks it gets an error
+// rather than an empty answer.
 
 // capability finds T in the store this one decorates.
 func capability[T any](s *EventEmittingStore) (T, error) {
@@ -431,6 +431,26 @@ func (s *EventEmittingStore) ExpirePendingCarries(ctx context.Context, olderThan
 	return c.ExpirePendingCarries(ctx, olderThan, limit)
 }
 
+var _ store.PendingReviewPager = (*EventEmittingStore)(nil)
+
+// CountPendingReviewByLocale forwards the optional PendingReviewPager capability.
+func (s *EventEmittingStore) CountPendingReviewByLocale(ctx context.Context, q store.PendingReviewQuery) (map[string]int, error) {
+	c, err := capability[store.PendingReviewPager](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.CountPendingReviewByLocale(ctx, q)
+}
+
+// PendingReviewAfter forwards the optional PendingReviewPager capability.
+func (s *EventEmittingStore) PendingReviewAfter(ctx context.Context, q store.PendingReviewQuery, after *store.PendingReviewKey, limit int) ([]store.PendingReviewKey, error) {
+	c, err := capability[store.PendingReviewPager](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.PendingReviewAfter(ctx, q, after, limit)
+}
+
 var _ store.ReviewDeckStore = (*EventEmittingStore)(nil)
 
 // UnclassifiedReview forwards the optional ReviewDeckStore capability.
@@ -648,13 +668,49 @@ func (s *EventEmittingStore) ShipGateRollup(ctx context.Context, q store.ShipGat
 	return c.ShipGateRollup(ctx, q)
 }
 
+// StaleShipGate forwards the optional ShipVerdictStore capability.
+func (s *EventEmittingStore) StaleShipGate(ctx context.Context, q store.ShipGateQuery, after store.ShipGateRef, limit int) ([]store.ShipGateStale, error) {
+	c, err := capability[store.ShipVerdictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.StaleShipGate(ctx, q, after, limit)
+}
+
 // PutShipGateVerdicts forwards the optional ShipVerdictStore capability.
-func (s *EventEmittingStore) PutShipGateVerdicts(ctx context.Context, projectID string, stream string, gate string, verdicts []store.ShipGateVerdict) error {
+func (s *EventEmittingStore) PutShipGateVerdicts(ctx context.Context, projectID string, stream string, verdicts []store.ShipGateVerdict) (int, error) {
+	c, err := capability[store.ShipVerdictStore](s)
+	if err != nil {
+		return 0, err
+	}
+	return c.PutShipGateVerdicts(ctx, projectID, stream, verdicts)
+}
+
+// ItemCollections forwards the optional ShipVerdictStore capability.
+func (s *EventEmittingStore) ItemCollections(ctx context.Context, projectID string, stream string, collectionIDs []string) (map[string]string, error) {
+	c, err := capability[store.ShipVerdictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.ItemCollections(ctx, projectID, stream, collectionIDs)
+}
+
+// ShipFeed forwards the optional ShipVerdictStore capability.
+func (s *EventEmittingStore) ShipFeed(ctx context.Context, projectID string, stream string) (map[string]store.ShipFeedEntry, error) {
+	c, err := capability[store.ShipVerdictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.ShipFeed(ctx, projectID, stream)
+}
+
+// PutShipFeed forwards the optional ShipVerdictStore capability.
+func (s *EventEmittingStore) PutShipFeed(ctx context.Context, projectID string, stream string, entries map[string]store.ShipFeedEntry) error {
 	c, err := capability[store.ShipVerdictStore](s)
 	if err != nil {
 		return err
 	}
-	return c.PutShipGateVerdicts(ctx, projectID, stream, gate, verdicts)
+	return c.PutShipFeed(ctx, projectID, stream, entries)
 }
 
 var _ store.TouchedBlockReader = (*EventEmittingStore)(nil)
@@ -706,13 +762,13 @@ func (s *EventEmittingStore) GetContextObject(ctx context.Context, projectID str
 	return c.GetContextObject(ctx, projectID, name)
 }
 
-// DigestContextObjects forwards the optional ContextObjectReader capability.
-func (s *EventEmittingStore) DigestContextObjects(ctx context.Context, projectID string, dir string) (map[string]string, error) {
+// ContextObjectVersions forwards the optional ContextObjectReader capability.
+func (s *EventEmittingStore) ContextObjectVersions(ctx context.Context, projectID string, dir string) (map[string]store.ObjectVersion, error) {
 	c, err := capability[store.ContextObjectReader](s)
 	if err != nil {
 		return nil, err
 	}
-	return c.DigestContextObjects(ctx, projectID, dir)
+	return c.ContextObjectVersions(ctx, projectID, dir)
 }
 
 // ContextKey forwards the optional ContextObjectReader capability.
@@ -755,4 +811,71 @@ func (s *EventEmittingStore) RecordClaimRedeemer(ctx context.Context, projectID 
 		return err
 	}
 	return c.RecordClaimRedeemer(ctx, projectID, userID)
+}
+
+var _ store.ConflictStore = (*EventEmittingStore)(nil)
+
+// CountOpenConflicts forwards the optional ConflictStore capability.
+func (s *EventEmittingStore) CountOpenConflicts(ctx context.Context, projectID string, stream string, by store.SourceEditor) (int, error) {
+	c, err := capability[store.ConflictStore](s)
+	if err != nil {
+		return 0, err
+	}
+	return c.CountOpenConflicts(ctx, projectID, stream, by)
+}
+
+// ListOpenConflicts forwards the optional ConflictStore capability.
+func (s *EventEmittingStore) ListOpenConflicts(ctx context.Context, projectID string, stream string, by store.SourceEditor, after *store.OpenConflictKey, limit int) ([]store.OpenConflict, error) {
+	c, err := capability[store.ConflictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.ListOpenConflicts(ctx, projectID, stream, by, after, limit)
+}
+
+// GetOpenConflict forwards the optional ConflictStore capability.
+func (s *EventEmittingStore) GetOpenConflict(ctx context.Context, projectID string, conflictID string, by store.SourceEditor) (*store.OpenConflict, error) {
+	c, err := capability[store.ConflictStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.GetOpenConflict(ctx, projectID, conflictID, by)
+}
+
+// AnswerConflict forwards the optional ConflictStore capability.
+func (s *EventEmittingStore) AnswerConflict(ctx context.Context, projectID string, a store.ConflictAnswer) error {
+	c, err := capability[store.ConflictStore](s)
+	if err != nil {
+		return err
+	}
+	return c.AnswerConflict(ctx, projectID, a)
+}
+
+var _ store.VoiceTallyStore = (*EventEmittingStore)(nil)
+
+// VoiceTallies forwards the optional VoiceTallyStore capability.
+func (s *EventEmittingStore) VoiceTallies(ctx context.Context, q store.ShipGateQuery) (map[string]map[string]store.VoiceTally, error) {
+	c, err := capability[store.VoiceTallyStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.VoiceTallies(ctx, q)
+}
+
+// PutVoiceDay forwards the optional VoiceTallyStore capability.
+func (s *EventEmittingStore) PutVoiceDay(ctx context.Context, projectID string, stream string, state []store.VoiceDay) error {
+	c, err := capability[store.VoiceTallyStore](s)
+	if err != nil {
+		return err
+	}
+	return c.PutVoiceDay(ctx, projectID, stream, state)
+}
+
+// VoiceDays forwards the optional VoiceTallyStore capability.
+func (s *EventEmittingStore) VoiceDays(ctx context.Context, streams map[string]string, days int) (map[string][]store.VoiceDay, error) {
+	c, err := capability[store.VoiceTallyStore](s)
+	if err != nil {
+		return nil, err
+	}
+	return c.VoiceDays(ctx, streams, days)
 }

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/neokapi/neokapi/core/safeio"
 )
 
 // NodeType classifies parsed MessageFormat nodes.
@@ -76,6 +78,9 @@ type parser struct {
 }
 
 func (p *parser) parsePattern(depth int, inBranch bool) ([]Node, error) {
+	if depth > safeio.DefaultMaxDepth {
+		return nil, safeio.TooDeep(safeio.DefaultMaxDepth, "")
+	}
 	var nodes []Node
 	var textBuf strings.Builder
 
@@ -288,6 +293,9 @@ func (p *parser) parsePluralOrSelect(argName, argType string, depth int) (Node, 
 
 		bodyStart := p.pos
 		body, err := p.parsePattern(depth+1, true)
+		if errors.Is(err, safeio.ErrTooDeep) {
+			return Node{}, err // naming each branch above it would say the same 512 times
+		}
 		if err != nil {
 			return Node{}, fmt.Errorf("in %s branch '%s': %w", argType, keyword, err)
 		}

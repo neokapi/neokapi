@@ -34,6 +34,12 @@ func TestContextChange_RoundTrip(t *testing.T) {
 	assert.NotContains(t, data, "operation")
 	assert.Equal(t, "3", data["count"])
 	assert.Equal(t, "added 2 notes · kept 1 term rule", counts.Describe())
+	counts.Add(ContextItemTermRule, ContextOpPropose, 2)
+	assert.Equal(t, "added 2 notes · kept 1 term rule · proposed 2 term rules", counts.Describe())
+
+	proposed := ContextChange{Counts: counts, ProposedBy: []string{"u-1", "u-2"}}.Data()
+	assert.Equal(t, `["u-1","u-2"]`, proposed["proposed_by"])
+	assert.Equal(t, []string{"u-1", "u-2"}, ParseContextChange(proposed).ProposedBy)
 
 	assert.Empty(t, ParseContextChange(map[string]string{"counts": "not json"}).Counts)
 }

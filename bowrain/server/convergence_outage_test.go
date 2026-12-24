@@ -386,7 +386,6 @@ func (h *outageHarness) projectIn(name, workspaceID string) string {
 	}
 	require.NoError(t, h.cs.CreateProject(ctx, p))
 	require.NoError(t, EnsureDefaultCollection(ctx, h.cs, p.ID))
-	require.NoError(t, EnsureMainStream(ctx, h.cs, p.ID))
 	for _, item := range []struct{ name, word string }{{"a.json", "Alpha"}, {"b.json", "Bravo"}} {
 		require.NoError(t, h.cs.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: item.name, Format: "json", ItemType: "file"}))
 		blocks := make([]*model.Block, 0, 3)
@@ -574,7 +573,7 @@ func TestAIOutage_HoldThenReleaseWithoutDoubleWork(t *testing.T) {
 	assert.ElementsMatch(t, []string{"a.json/fr", "b.json/fr"}, h.held(p2, StallAIUnavailable))
 
 	assert.Zero(t, h.failures.Load(), "nobody in the workspace is told about the outage")
-	pushJobs, err := h.jobs.ListJobs(ctx, "_anon", 100)
+	pushJobs, err := h.jobs.ListJobs(ctx, "_anon", nil, 100)
 	require.NoError(t, err)
 	for _, j := range pushJobs {
 		if j.ProjectID == p2 {
@@ -684,7 +683,7 @@ func TestAIOutage_TenantTextOpensNothing(t *testing.T) {
 	assert.NotEqual(t, StallAIUnavailable, r.StallReason, "the tenant's words hold nothing")
 	assert.Empty(t, h.held(p, StallAIUnavailable))
 
-	all, err := h.jobs.ListJobs(ctx, "_anon", 100)
+	all, err := h.jobs.ListJobs(ctx, "_anon", nil, 100)
 	require.NoError(t, err)
 	var failed int
 	for _, j := range all {

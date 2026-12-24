@@ -57,10 +57,12 @@ const (
 	deckOutcomeDropped      = "dropped"
 	deckOutcomeProposed     = "proposed"
 	deckOutcomeSuggested    = "suggested"
+	deckOutcomeWaiting      = "waiting"
 )
 
 func (s *Server) registerContextDeckRoutes(g *echo.Group) {
 	g.GET("/:id/context/deck", s.HandleContextDeck)
+	g.GET("/:id/context/deck/card", s.HandleContextDeckCard)
 	g.GET("/:id/context/deck/origins/:op", s.HandleContextDeckOrigin)
 	g.GET("/:id/context/deck/examples", s.HandleContextRuleExamples)
 	// A tool's decision is admitted as a suggestion (admission).
@@ -106,11 +108,16 @@ type contextDeckDecideRequest struct {
 // contextDeckDecideResponse is what a decision did.
 type contextDeckDecideResponse struct {
 	// Outcome is attested, kept (a suggestion kept and attested), dropped,
-	// proposed (a change set waits for review), suggested (the reviewer's
+	// self_reviewed or later. Three more leave something to review. With
+	// proposed, a change set waits for review. With suggested, the reviewer's
 	// own wording waits for a second person under the workspace's
-	// separation-of-duties policy) or later.
+	// separation-of-duties policy. With waiting, the reject is a suggestion,
+	// and a change to the rule still waits for a reviewer.
 	Outcome     string `json:"outcome"`
 	ChangesetID string `json:"changeset_id,omitempty"`
+	// ProposedBy names the members whose change still waits, for the waiting
+	// outcome.
+	ProposedBy []string `json:"proposed_by,omitempty"`
 }
 
 // contextDeckSource reads what the deck of a project is dealt from.
@@ -150,6 +157,12 @@ func (s *Server) contextDeckSource(ctx context.Context, wsID, wsSlug string, pro
 		src.pushers[e.Op.ID] = e.PushedBy
 	}
 	src.waiting = admission.WaitingIn(src.log)
+	src.waitsOn = admission.WaitingOn(src.log, src.waiting)
+	_, ops, _, verdicts, err := s.contextLogs.project(project.ID).readVerdicts(ctx, cos, project.ID)
+	if err != nil {
+		return src, err
+	}
+	src.decided = deciders(ops, verdicts)
 	return src, nil
 }
 
@@ -161,7 +174,7 @@ func (s *Server) requestReviewer(c *echo.Context, wsID string) deckReviewer {
 	languages := callerLanguages(c)
 	return deckReviewer{
 		userID:    member.UserID,
-		name:      s.displayName(ctx, member.UserID),
+		name:      s.ledgerName(ctx, member.UserID),
 		perms:     member.Permissions,
 		reach:     member.Reach,
 		solo:      s.soleReviewer(ctx, wsID, member.UserID),
@@ -196,8 +209,8 @@ func (s *Server) deckRequest(c *echo.Context) (deckSource, deckReviewer, error) 
 	}
 	ctx := c.Request().Context()
 	project, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || project == nil {
-		return deckSource{}, deckReviewer{}, errNoProject
+	if err != nil {
+		return deckSource{}, deckReviewer{}, noSuchProject(err)
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	rv := s.requestReviewer(c, wsID)
@@ -258,6 +271,32 @@ func (s *Server) HandleContextDeck(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
+// HandleContextDeckCard answers GET /:ws/:id/context/deck/card?kind=&item=:
+// the card of one item, as the deck deals it to the caller. An item that waits
+// for no decision of theirs is not found.
+func (s *Server) HandleContextDeckCard(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
+	src, rv, err := s.deckRequest(c)
+	if errors.Is(err, errNoProject) {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+	}
+	if err != nil {
+		return serverErr(c, err)
+	}
+	cards, err := s.pendingContext(c.Request().Context(), src, rv)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	item := contextop.ItemRef{Kind: contextop.ItemKind(c.QueryParam("kind")), ID: c.QueryParam("item")}
+	card, ok := findCard(cards, item)
+	if !ok {
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "the item is not waiting for review", Code: deckCodeNotPending})
+	}
+	return c.JSON(http.StatusOK, card)
+}
+
 // contextDeckOriginResponse is a page of the items one bulk operation
 // brought in.
 type contextDeckOriginResponse struct {
@@ -299,7 +338,7 @@ func (s *Server) HandleContextDeckOrigin(c *echo.Context) error {
 	if len(cards) > 0 {
 		out.Origin = cards[0].Origin
 	} else {
-		for _, o := range s.deckOrigins(c.Request().Context(), bulkRecords(src), src.pushers, map[string]string{}) {
+		for _, o := range s.deckOrigins(c.Request().Context(), bulkRecords(src), src, map[string]string{}) {
 			if o.ID == op {
 				out.Origin = o
 			}
@@ -471,6 +510,7 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		member:  s.ledgerMemberOf(c),
 		reader:  optypes.Actor{Kind: optypes.ActorPerson, Name: rv.name},
 		byID:    map[string]contextop.Record{},
+		waiting: src.asked(),
 	}
 	for _, r := range src.records {
 		st.byID[r.ID] = r
@@ -490,6 +530,15 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 		return serverErr(c, err)
 	}
 	s.emitDecidedContext(c, st, card.Item.ID, recorded)
+	var proposers []string
+	if req.Action == deckActionReject && len(card.waiting) > 0 {
+		if recorded.tookEffect() {
+			s.settleAnswered(ctx, src.wsID, admission.Project{ID: src.project.ID, Key: src.key}, st.member.admissionPrincipal(src.project.ID), card.waiting)
+		} else {
+			outcome = deckOutcomeWaiting
+			proposers = s.namesOf(ctx, othersThan(c, card.waitingBy), map[string]string{})
+		}
+	}
 	if promoted {
 		outcome = deckOutcomeKept
 		s.proposeAfterKeep(c, src, card.Item.ID)
@@ -500,7 +549,7 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	if req.Action == deckActionKeep {
 		s.recordSelfReview(c, src, rv, card)
 	}
-	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome})
+	return c.JSON(http.StatusOK, contextDeckDecideResponse{Outcome: outcome, ProposedBy: proposers})
 }
 
 // approveCard puts in force the operations that wait for review to settle
@@ -892,6 +941,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 			target := st.byID[card.Item.ID]
 			keep := st.record(contextop.KindKeep, target)
 			keep.Scope = target.Scope
+			again := st.settleOthers(target, st.waiting.Others(target.ID))
 			// The reviewer's wording is kept as an edit of the rule, as a keep
 			// in Decide records a name's form (keepPlan). The edit gives the
 			// rule a new revision, which attestEdited attests once the keep
@@ -911,7 +961,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 				switch {
 				case mode == platauth.SoDBlock && !rv.solo:
 					st.member = st.member.without(governingPermission(target.Subject.Kind))
-					return []contextop.Record{keep}, deckOutcomeSuggested, nil
+					return append([]contextop.Record{keep}, again...), deckOutcomeSuggested, nil
 				case mode == platauth.SoDWarn:
 					s.recordSoDViolation(c, rv.userID, "context:"+card.Item.ID, mode, 1)
 				}
@@ -920,9 +970,9 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 				// A reader who may not decide the card, a tool among them,
 				// keeps it as a suggestion (admission); an attestation is a
 				// person's who decides, so none is recorded.
-				return []contextop.Record{keep}, deckOutcomeKept, nil
+				return append([]contextop.Record{keep}, again...), deckOutcomeKept, nil
 			}
-			return []contextop.Record{keep, attest}, deckOutcomeKept, nil
+			return append([]contextop.Record{keep, attest}, again...), deckOutcomeKept, nil
 		}
 		return []contextop.Record{attest}, deckOutcomeAttested, nil
 	}
@@ -947,7 +997,7 @@ func (s *Server) deckPlan(c *echo.Context, src deckSource, rv deckReviewer, st *
 	}
 	drop := st.record(contextop.KindDrop, st.byID[card.Item.ID])
 	drop.Note = req.Note
-	return []contextop.Record{drop}, deckOutcomeDropped, nil
+	return append([]contextop.Record{drop}, st.settleOthers(st.byID[card.Item.ID], st.waiting.Others(card.Item.ID))...), deckOutcomeDropped, nil
 }
 
 // proposeConceptRetire proposes a change set that deprecates every term of
@@ -1065,7 +1115,7 @@ func (s *Server) contextInbox(ctx context.Context, ws *platauth.Workspace, p *pl
 		return contextInboxEntry{}, false, err
 	}
 	rv := deckReviewer{
-		userID: userID, name: s.displayName(ctx, userID), perms: perms, reach: reach,
+		userID: userID, name: s.ledgerName(ctx, userID), perms: perms, reach: reach,
 		solo: s.soleReviewer(ctx, ws.ID, userID), sod: s.reviewerSoD(ctx, ws.ID),
 	}
 	cards, err := s.pendingContext(ctx, src, rv)

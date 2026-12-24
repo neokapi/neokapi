@@ -4,27 +4,39 @@
 // to the human display names the navigator should show, backed by GET /:ws/members.
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { unnamedMember } from "@neokapi/project-screens";
+import { formatWhen } from "@neokapi/ui-primitives";
+import { t } from "@neokapi/i18n-react/runtime";
 import { useApi } from "../context/ApiContext";
 import { useWorkspace } from "../context/WorkspaceContext";
-import type { Membership } from "../types/api";
+import type { Membership, ProjectMembership } from "../types/api";
 
 /** Maps a user_id to a display name. */
 export type NameResolver = (id: string | null | undefined) => string;
 
 /**
+ * What a member is called in a list of people. The date they joined tells two
+ * members with no name apart.
+ */
+export function memberLabel(member: Membership | ProjectMembership): string {
+  const name = member.user?.name.trim();
+  if (name) return name;
+  const joined = "joined_at" in member ? member.joined_at : undefined;
+  const since = joined ?? ("created_at" in member ? member.created_at : undefined);
+  const date = formatWhen(since, { dateStyle: "medium", timeStyle: "none" }).text;
+  if (!date) return unnamedMember();
+  return t("Unnamed member, joined {date}", { date });
+}
+
+/**
  * Build a stable user_id → display-name resolver from a workspace's members. A
- * name falls back to the member's email, then to the raw id, so an unresolved
- * actor (a former member, a system actor) still renders rather than blanking.
+ * member with no name is called an unnamed member. An id no member has (a former
+ * member, a system actor) comes back as it is.
  */
 export function buildNameResolver(members: Membership[] | undefined): NameResolver {
   const byId = new Map<string, string>();
   for (const member of members ?? []) {
-    // A membership can carry a missing user (a former member, a system actor).
-    // Degrade to email then the raw id rather than throwing — reading .name off
-    // an absent user blanked the whole Changes view.
-    const name = member.user?.name?.trim() ?? "";
-    const email = member.user?.email.trim() ?? "";
-    byId.set(member.user_id, name || email || member.user_id);
+    byId.set(member.user_id, member.user?.name.trim() || unnamedMember());
   }
   return (id) => {
     if (!id) return "";
@@ -43,6 +55,33 @@ export function useWorkspaceMembers() {
     enabled: !!ws,
     staleTime: 5 * 60_000,
   });
+}
+
+/** An actor that is no person: the server itself, an agent, or a tool. */
+const MACHINE_ACTOR = /^(system|server)$|\//;
+
+/**
+ * What to call who did something, given the id and the name the server sent
+ * with it. A person without a name is "Someone", never their id.
+ */
+export function actorLabel(id: string | undefined, name: string | undefined): string {
+  if (name?.trim()) return name.trim();
+  return id && MACHINE_ACTOR.test(id) ? id : t("Someone");
+}
+
+/**
+ * Names the actor of an audit log entry. The log holds a user id, which is no
+ * name to show: a person who is not a member is said to be that, and nobody is
+ * named until the members are read.
+ */
+export function auditActorName(members: Membership[] | undefined): NameResolver {
+  const nameOf = buildNameResolver(members);
+  return (actor) => {
+    if (!actor || MACHINE_ACTOR.test(actor)) return actor ?? "";
+    if (!members) return "";
+    if (members.some((m) => m.user_id === actor)) return nameOf(actor);
+    return t("Not a member", "who did something: a person who is not in the workspace");
+  };
 }
 
 /**

@@ -3343,4 +3343,206 @@ var Migrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     112,
+		Description: "the version of a block its file last pushed, and the conflicts a push leaves",
+		SQL: `
+			-- pushed_blocks holds, by its hashes, the version of a block the
+			-- stream's files held in the last push that read it. The stored
+			-- block differs from it once somebody changed the source on the
+			-- server, and a push that sends this version again carries no
+			-- change of its own. gone marks a block its file no longer
+			-- holds, kept because of such a change.
+			--
+			-- A block with no row was stored before this table existed. The
+			-- first push that sends it reads the change_log and the
+			-- audit_log to learn whether a person changed it. Rows of either
+			-- log must not be cut before that push: a change whose
+			-- content.changed record is gone reads as the file's own, and the
+			-- push replaces it.
+			--
+			-- block_conflicts holds a source that changed on the server and
+			-- in the file to two different texts. The stored block keeps the
+			-- server's text, so only the pushed one is here. A block has at
+			-- most one open conflict; a later push updates it.
+			--
+			-- Two new tables: no row is read or rewritten, neither has a
+			-- foreign key, so no other table is locked, and a server of the
+			-- previous release never reads them. The delete sweeps name both
+			-- (storeutil).
+			CREATE TABLE IF NOT EXISTS pushed_blocks (
+				project_id      TEXT NOT NULL,
+				stream          TEXT NOT NULL DEFAULT 'main',
+				block_id        TEXT COLLATE "C" NOT NULL,
+				content_hash    TEXT NOT NULL,
+				context_hash    TEXT NOT NULL,
+				source_revision TEXT NOT NULL,
+				translatable    BOOLEAN NOT NULL DEFAULT TRUE,
+				gone            BOOLEAN NOT NULL DEFAULT FALSE,
+				updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (project_id, stream, block_id)
+			);
+			CREATE TABLE IF NOT EXISTS block_conflicts (
+				id                  TEXT PRIMARY KEY,
+				project_id          TEXT NOT NULL,
+				stream              TEXT NOT NULL DEFAULT 'main',
+				block_id            TEXT COLLATE "C" NOT NULL,
+				field               TEXT NOT NULL,
+				server_revision     TEXT NOT NULL,
+				pushed_revision     TEXT NOT NULL DEFAULT '',
+				pushed_content_hash TEXT NOT NULL DEFAULT '',
+				pushed_source       TEXT NOT NULL DEFAULT '[]',
+				pushed_by           TEXT NOT NULL DEFAULT '',
+				push_id             TEXT NOT NULL DEFAULT '',
+				status              TEXT NOT NULL DEFAULT 'open',
+				resolution          TEXT NOT NULL DEFAULT '',
+				resolved_by         TEXT NOT NULL DEFAULT '',
+				created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				resolved_at         TIMESTAMPTZ
+			);
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_block_conflicts_open
+				ON block_conflicts (project_id, stream, block_id) WHERE status = 'open';
+			CREATE INDEX IF NOT EXISTS idx_block_conflicts_block
+				ON block_conflicts (project_id, stream, block_id);
+		`,
+	},
+	{
+		Version:     113,
+		Description: "the ship gate's verdict records the translation's voice standing",
+		SQL: `
+			-- voice is the pair's standing against the bar of the voice in
+			-- force where the block sits (core/store.VoiceCompliance), judged
+			-- with the rest of the verdict. voice_scoring is the revision of
+			-- the scoring that judged it (core/store.ShipVoiceScoring), and
+			-- voice_at the updated_at of the verdict it was judged with. A
+			-- standing counts while both are the present ones, so a row
+			-- written before these columns has none, and neither has a row a
+			-- server of the previous release writes over during an upgrade:
+			-- the next pass judges those pairs, and their checks and
+			-- terminology count meanwhile. Additive, with no rewrite of
+			-- existing rows.
+			ALTER TABLE ship_verdicts
+				ADD COLUMN IF NOT EXISTS voice         TEXT NOT NULL DEFAULT '',
+				ADD COLUMN IF NOT EXISTS voice_scoring INTEGER NOT NULL DEFAULT 0,
+				ADD COLUMN IF NOT EXISTS voice_at      TIMESTAMPTZ;
+		`,
+	},
+	{
+		Version:     114,
+		Description: "the last finished answer of the public ship manifest",
+		SQL: `
+			-- One row per language of a stream whose public manifest has been
+			-- read: what the manifest said of the language while everything in
+			-- it was judged (core/store.ShipFeedEntry). Sites that read the
+			-- manifest go on with it while a pass judges the language again,
+			-- through a restart and on every server of a deployment.
+			-- waiting_since is when a read first found translations of the
+			-- language still to be judged, and NULL while none wait.
+			CREATE TABLE IF NOT EXISTS ship_feed (
+				project_id         TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream             TEXT NOT NULL,
+				locale             TEXT NOT NULL,
+				state              TEXT NOT NULL,
+				terms_not_governed BOOLEAN NOT NULL DEFAULT FALSE,
+				waiting_since      TIMESTAMPTZ,
+				PRIMARY KEY (project_id, stream, locale)
+			);
+		`,
+	},
+	{
+		Version:     115,
+		Description: "rejections by a reviewer, the draft mark of a rejected translation somebody has written since, and blocks by item and unit",
+		SQL: `
+			-- A rejection takes a translation out of the review queue, so it
+			-- takes the review permission. by_reviewer says that a verdict
+			-- was given under that rule. Before this version the translate
+			-- permission was enough and no record says which the person held,
+			-- so no stored row is marked: a translation rejected earlier
+			-- waits for review as it did. A server of the previous release
+			-- leaves the column out, and what it writes is not marked either.
+			ALTER TABLE unit_decisions ADD COLUMN IF NOT EXISTS by_reviewer BOOLEAN NOT NULL DEFAULT FALSE;
+
+			-- The review queue looks up the block of every rejected
+			-- translation, by item and unit. On the item alone it read every
+			-- block of the document for each of them. The index serves the
+			-- lookups of idx_blocks_item_id too, so it replaces that one.
+			CREATE INDEX IF NOT EXISTS idx_blocks_item_unit ON blocks(project_id, stream, item_id, source_id);
+			DROP INDEX IF EXISTS idx_blocks_item_id;
+
+			-- A rejected translation waits for a new draft until its row
+			-- carries a draft mark for the source its block holds. A write
+			-- of the translation sets the mark; before this version only a
+			-- run's write did, so a translation a person wrote after its
+			-- rejection has none and would count as rejected still. The
+			-- history says which those are: a change of the translation
+			-- recorded after the decision. The two times can come from two
+			-- clocks. A translation marked by mistake waits for a reviewer
+			-- all the same, and only is not drafted again by a run.
+			--
+			-- The rejected rows are few and have an index of their own
+			-- (version 102). No row is removed, and a server of the previous
+			-- release reads a mark as it always has.
+			UPDATE unit_decisions d SET draft_basis = b.source_revision
+			FROM blocks b
+			WHERE d.review_state = 'rejected' AND d.draft_basis = ''
+				AND b.project_id = d.project_id AND b.stream = d.stream
+				AND b.item_id = d.item_id AND b.source_id = d.unit AND b.source_revision <> ''
+				AND EXISTS (SELECT 1 FROM block_history h
+					WHERE h.project_id = b.project_id AND h.stream = b.stream
+						AND h.block_id = b.id AND h.locale = d.variant
+						AND h.change_type IN ('target_added', 'target_modified')
+						AND h.created_at > d.updated_at);
+		`,
+	},
+	{
+		Version:     116,
+		Description: "the voice's averages are counted from the ship verdicts, one state per day",
+		SQL: `
+			-- voice_score is the score behind a verdict's voice standing, and
+			-- voice_lost what the findings took from each dimension
+			-- (core/store.VoiceTally), as numbers: no text and no finding.
+			-- voice_score is NULL where nothing was scored, voice_lost also
+			-- where nothing was found. They count while the standing does, and
+			-- the scoring that writes them has a revision of its own
+			-- (core/store.ShipVoiceScoring), so a row a server of an earlier
+			-- release writes has neither.
+			--
+			-- voice_days holds what they add up to at the end of each day, by
+			-- language and voice. A pass writes the day's rows in place of the
+			-- ones the day had, so a day is one state and never a sum of
+			-- several. A trend starts with the first day recorded.
+			--
+			-- voice_scores, where the averages were read from, is neither
+			-- written nor read any more and stays as it is.
+			ALTER TABLE ship_verdicts
+				ADD COLUMN IF NOT EXISTS voice_score INTEGER,
+				ADD COLUMN IF NOT EXISTS voice_lost  JSONB;
+			CREATE TABLE IF NOT EXISTS voice_days (
+				project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+				stream     TEXT NOT NULL,
+				day        DATE NOT NULL,
+				locale     TEXT NOT NULL,
+				profile_id TEXT NOT NULL,
+				texts      INTEGER NOT NULL,
+				waiting    INTEGER NOT NULL,
+				score      BIGINT NOT NULL,
+				lost       JSONB NOT NULL DEFAULT '{}',
+				counted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				PRIMARY KEY (project_id, stream, day, locale, profile_id)
+			);
+		`,
+	},
+	{
+		Version:     117,
+		Description: "how the last delivery to a repository went",
+		SQL: `
+			-- What the last delivery of a project's translations through the
+			-- connector did (store.ConnectorLastDelivery): when, its outcome,
+			-- how many files it wrote and left out, and the paths of the first
+			-- few it left out. '' before the first one.
+			ALTER TABLE connector_configs
+				ADD COLUMN IF NOT EXISTS last_delivery TEXT NOT NULL DEFAULT '';
+		`,
+	},
 }

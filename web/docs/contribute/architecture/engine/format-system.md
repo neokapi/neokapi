@@ -293,6 +293,12 @@ path work together:
    byte-identical to the buffered skeleton path**: the same entries in the same
    order, consumed interleaved instead of after a flush.
 
+`core/safeio` also bounds how deep a document is nested. A reader refuses a
+document, or an XML part of a package, whose elements, values, quotes or lists
+are nested more than 512 levels deep. The error names the document or the part,
+and the limit. A reader or a writer may therefore recurse, or repeat work for
+each open ancestor, and its time still grows with the size of the document.
+
 A format streams when both its reader and its writer declare the markers. The
 record- and entry-oriented formats do, and keep only the unit in progress in
 memory. The generated [Format Reference](/formats) lists which formats stream.
@@ -470,6 +476,22 @@ result is `unchanged` and nothing is written. A writer that does not implement
 `format.ContentKeeper` declares that its format keeps content whole. A write that
 leaves its file's bytes unchanged is then rejected as a dropped change
 ([the kept-content cells](../../implementation/engine/writer-edit-capabilities.md#kept-content)).
+
+Some documents contain something the format's writer cannot write back. The
+OpenXML writer accepts every tracked change of a Word file it writes. Such a
+writer implements `format.EditChecker` (`core/format/refusal.go`). `CheckEdit`
+reads the original document and returns a `*format.EditRefusedError` with the
+missing capability (`tracked_changes`) and a reason for the person. Every write
+of a document over itself calls it: a change set in the file home, in a preview
+as in a commit, and a tool or flow run with no target language. The document
+then keeps its bytes. A run that writes a translation or a different file does
+not call it.
+
+An edit changes the text it names and nothing beside it. When a writer cannot
+write the edit of one block that way, it returns a `*format.BlockRefusedError`
+with a reason for the person, and the file home refuses the operation on that
+block. The writer never writes the edit with less formatting than the document
+has.
 
 **Skeletons are typed per format.** A `SkeletonStore` has an `OriginFormat`
 stamp. `format.WireSkeleton(store, reader, writer)` connects a reader's skeleton

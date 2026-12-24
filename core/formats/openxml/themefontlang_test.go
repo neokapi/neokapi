@@ -3,7 +3,6 @@ package openxml
 import (
 	"archive/zip"
 	"bytes"
-	"os"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/format"
@@ -20,29 +19,14 @@ import (
 // value's primary language matches the source locale and a target locale is
 // set. Strict parts and non-matching values pass through byte-exact.
 
-// docxWithSettings clones a transitional DOCX (simple.docx has no settings
-// part) and injects a word/settings.xml entry with the given body. The
-// reader's settings-lang splice looks the part up by path, so no
-// relationship/content-type wiring is required for this test.
+// docxWithSettings returns simple.docx, which has no settings part, with one of
+// the given body.
 func docxWithSettings(t *testing.T, settingsBody []byte) []byte {
 	t.Helper()
-	src, err := os.ReadFile("testdata/simple.docx")
-	require.NoError(t, err)
-
-	zr, err := zip.NewReader(bytes.NewReader(src), int64(len(src)))
-	require.NoError(t, err)
-
-	var out bytes.Buffer
-	zw := zip.NewWriter(&out)
-	for _, f := range zr.File {
-		require.NoError(t, zw.Copy(f))
-	}
-	w, err := zw.Create("word/settings.xml")
-	require.NoError(t, err)
-	_, err = w.Write(settingsBody)
-	require.NoError(t, err)
-	require.NoError(t, zw.Close())
-	return out.Bytes()
+	return docxWithParts(t, map[string]string{
+		"word/settings.xml":            string(settingsBody),
+		"word/_rels/document.xml.rels": relsOf(relTypeSettings, "settings.xml"),
+	})
 }
 
 // roundTripDocxLang reads input with a skeleton store and writes it back with

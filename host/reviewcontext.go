@@ -1,15 +1,18 @@
 package host
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"github.com/neokapi/neokapi/core/comment"
-	"github.com/neokapi/neokapi/core/constraint"
+	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/neokapi/neokapi/core/check"
+	"github.com/neokapi/neokapi/core/comment"
+	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
@@ -66,8 +69,8 @@ type (
 	// ReviewPriorVersion is one block's previous source and the target
 	// approved for it.
 	ReviewPriorVersion = review.PriorVersion
-	// ReviewMemoryMatch is the content memory's best answer for this unit's
-	// source.
+	// ReviewMemoryMatch is an answer the content memory holds approved for this
+	// unit's words.
 	ReviewMemoryMatch = review.MemoryMatch
 	// ReviewJudgement is what has already been said about this translation.
 	ReviewJudgement = review.Judgement
@@ -313,10 +316,12 @@ func (a *App) AssembleReviewContext(ctx context.Context, req ReviewContextReques
 	entry.point.IsSource = req.Locale != "" && req.Locale == req.SourceLang
 	entry.point.Length = review.LengthOf(lengthConstraint(entry.constraints, block), block, loc, entry.point.IsSource)
 
+	history := a.reviewHistory(ctx, &entry.point, req, block, loc)
+
 	return &ReviewContext{
 		Point:         entry.point,
 		Neighbourhood: review.NeighbourhoodOf(req.Blocks, idx, req.Window, loc),
-		History:       a.reviewHistory(ctx, req, block, loc),
+		History:       history,
 		Judgement:     reviewJudgement(ctx, entry, block, req.SourceLang, loc, req.Unit),
 		Provenance:    a.recordedProvenance(ctx, req, block, loc, review.ProvenanceOf(block, loc, req.Unit)),
 	}
@@ -334,10 +339,12 @@ func indexOfBlockKey(blocks []*model.Block, key string) int {
 
 // reviewHistory reads what has already been approved for this unit: its prior
 // version from the content memory's version chain, judged against the context
-// the current target was produced under, and the corpus's best match with the
-// wording it holds. Both are rendered through core/review, so the platform's
-// assembler and this one cannot disagree on a score or a chain.
-func (a *App) reviewHistory(ctx context.Context, req ReviewContextRequest, b *model.Block, loc model.LocaleID) ReviewHistory {
+// the current target was produced under, and what was approved for the same
+// words. Both are read through core/review, so the platform's assembler and
+// this one cannot disagree on an answer or a chain. A memory that cannot be read
+// is a note on the point, because an empty history reads as "nothing was
+// approved".
+func (a *App) reviewHistory(ctx context.Context, point *review.Point, req ReviewContextRequest, b *model.Block, loc model.LocaleID) ReviewHistory {
 	var h ReviewHistory
 	if req.Root != "" {
 		_, h.Unread = a.ContextFilesUnread(ctx, req.Root)
@@ -348,19 +355,21 @@ func (a *App) reviewHistory(ctx context.Context, req ReviewContextRequest, b *mo
 	}
 	source := model.LocaleID(ResolveSourceLocale(req.SourceLang, ""))
 
+	var priorErr error
 	if vr, versioned := req.Memory.(memory.VersionReader); versioned {
 		var recorded string
 		if req.Unit != nil {
 			recorded = req.Unit.GoverningContext()
 		}
-		h.Prior = review.PriorVersionOf(ctx, vr, b, source, loc, review.GoverningFingerprint(b, loc, recorded))
+		h.Prior, priorErr = review.PriorVersionOf(ctx, vr, "", b, source, loc, review.GoverningFingerprint(b, loc, recorded))
 	}
 
-	lookup := &model.Block{ID: "review-lookup", Translatable: true}
-	lookup.SetSourceRuns(b.SourceRuns())
-	matches, err := req.Memory.Lookup(ctx, lookup, source, loc, memory.LookupOptions{MinScore: 0.5, MaxResults: 1})
-	if err == nil && len(matches) > 0 {
-		h.Match = review.MatchOf(matches[0], source, loc)
+	match, err := review.ApprovedFor(ctx, req.Memory, b, source, loc, "", nil)
+	h.Match = match
+	if err = cmp.Or(priorErr, err); err != nil {
+		slog.WarnContext(ctx, "review context: the content memory could not be read", "error", err)
+		// The resolver keeps the notes of the point, so this one goes on a copy.
+		point.Notes = append(slices.Clip(point.Notes), "the content memory could not be read")
 	}
 	return h
 }

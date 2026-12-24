@@ -21,11 +21,15 @@ import {
   type ModelUsage,
   type RunnerUsage,
   ModelUsageTable,
-  PageContainer,
+  EmptyState,
+  ErrorNotice,
+  parseAppError,
 } from "@neokapi/ui";
 import { useSearch } from "@tanstack/react-router";
+import { t } from "@neokapi/i18n-react/runtime";
 import { usePlatform } from "../../platform";
 import { searchPlan, searchSeats, type IntendedPlan } from "../intended-plan";
+import { SettingsPage } from "./settings-page";
 
 function formatTokens(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
@@ -150,20 +154,18 @@ export function SettingsBillingRoute() {
   const [ledgerOperation, setLedgerOperation] = useState<string>(ALL_OPERATIONS);
   const [ledgerOffset, setLedgerOffset] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  /** The refusal of a member whose role does not include billing. */
+  const [refused, setRefused] = useState<unknown>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (activeWorkspace) {
-      document.title = `Billing · ${activeWorkspace.name} · Bowrain`;
-    }
-  }, [activeWorkspace]);
 
   useEffect(() => {
     if (!ws) return;
     void api
       .billingGetOverview(ws)
       .then(setOverview)
-      .catch(() => {})
+      .catch((err: unknown) => {
+        if (parseAppError(err).status === 403) setRefused(err);
+      })
       .finally(() => setLoaded(true));
     void api
       .billingGetPlans(ws)
@@ -246,23 +248,24 @@ export function SettingsBillingRoute() {
 
   if (!overview) {
     return (
-      <PageContainer width="standard" className="space-y-4">
-        {intendedPlan && (
-          <IntendedPlanBanner
-            plan={intendedPlan}
-            seats={intendedSeats}
-            plans={plans}
-            isOwner={activeWorkspace.role === "owner"}
-            onUpgrade={handleUpgrade}
-          />
-        )}
-        <Card>
-          <CardHeader>
-            <CardTitle>Billing</CardTitle>
-            <CardDescription>Billing is not available for this workspace.</CardDescription>
-          </CardHeader>
-        </Card>
-      </PageContainer>
+      <SettingsPage page={t("Billing")}>
+        <div className="space-y-4">
+          {intendedPlan && (
+            <IntendedPlanBanner
+              plan={intendedPlan}
+              seats={intendedSeats}
+              plans={plans}
+              isOwner={activeWorkspace.role === "owner"}
+              onUpgrade={handleUpgrade}
+            />
+          )}
+          {refused ? (
+            <ErrorNotice error={refused} title={t("The billing could not be read")} />
+          ) : (
+            <EmptyState title={t("This server has no billing")} />
+          )}
+        </div>
+      </SettingsPage>
     );
   }
 
@@ -298,192 +301,202 @@ export function SettingsBillingRoute() {
     .map(([op]) => op);
 
   return (
-    <PageContainer width="standard" className="space-y-4">
-      {checkoutError && (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {checkoutError}
-        </div>
-      )}
+    <SettingsPage page={t("Billing")}>
+      <div className="space-y-4">
+        {checkoutError && (
+          <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {checkoutError}
+          </div>
+        )}
 
-      {intendedPlan && (
-        <IntendedPlanBanner
-          plan={intendedPlan}
-          seats={intendedSeats}
-          plans={plans}
-          isOwner={isOwner}
-          onUpgrade={handleUpgrade}
-        />
-      )}
+        {intendedPlan && (
+          <IntendedPlanBanner
+            plan={intendedPlan}
+            seats={intendedSeats}
+            plans={plans}
+            isOwner={isOwner}
+            onUpgrade={handleUpgrade}
+          />
+        )}
 
-      {/* A failed payment keeps full access until Stripe's dunning finally cancels
+        {/* A failed payment keeps full access until Stripe's dunning finally cancels
           the subscription (AD-018). The customer needs to know that is happening —
           this banner is the only warning before the plan drops to Free. */}
-      {subscription.status === "past_due" && (
-        <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-ink">
-          Your last payment failed. Stripe will retry it; if every retry fails, the subscription is
-          canceled and the workspace drops to the Free plan.{" "}
-          {isOwner && overview.stripeCustomerId
-            ? "Update your payment method under Manage Subscription."
-            : "Ask a workspace owner to update the payment method."}
-        </div>
-      )}
-
-      {/* Subscription */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Subscription</CardTitle>
-          <CardDescription>Your current plan and subscription status</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <SubscriptionBadge plan={subscription.plan} status={subscription.status} />
-            {subscription.seatCount > 1 && (
-              <span className="text-sm text-muted-foreground">{subscription.seatCount} seats</span>
-            )}
+        {subscription.status === "past_due" && (
+          <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-ink">
+            Your last payment failed. Stripe will retry it; if every retry fails, the subscription
+            is canceled and the workspace drops to the Free plan.{" "}
+            {isOwner && overview.stripeCustomerId
+              ? "Update your payment method under Manage Subscription."
+              : "Ask a workspace owner to update the payment method."}
           </div>
-          {subscription.status === "trialing" && subscription.trialEndsAt && (
-            <p className="text-sm text-muted-foreground">
-              Your Pro trial ends on {formatDate(subscription.trialEndsAt)}. No card is needed.
-              After that the workspace moves to the Free plan unless you subscribe.
-            </p>
-          )}
-          {subscription.cancelAt && (
-            <p className="text-sm text-red-600 dark:text-red-400">
-              Cancels on {formatDate(subscription.cancelAt)}
-            </p>
-          )}
-          {isOwner && (
-            <div className="flex flex-wrap gap-2">
-              {overview.stripeCustomerId && (
-                <Button variant="outline" size="sm" onClick={() => void handleManageSubscription()}>
-                  Manage Subscription
-                </Button>
-              )}
-              {upgradeable.map((plan) => (
-                <Button key={plan.id} size="sm" onClick={() => void handleUpgrade(plan.id)}>
-                  {plan.current ? plan.name : `Switch to ${plan.name}`}
-                  {plan.per_seat ? " (per seat)" : ""}
-                </Button>
-              ))}
-            </div>
-          )}
-          {isOwner && upgradeable.length === 0 && plans && (
-            <p className="text-sm text-muted-foreground">
-              No paid plans are available on this deployment.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+        )}
 
-      {/* Credit Usage */}
-      {credits && (
+        {/* Subscription */}
         <Card>
           <CardHeader>
-            <CardTitle>{hasPlanAllowance ? "Monthly Credit Usage" : "AI Credits"}</CardTitle>
-            <CardDescription>
-              {hasPlanAllowance
-                ? "Plan credits reset on the 1st of each month at 00:00 UTC"
-                : "Your workspace draws on its one-time trial credits. Upgrade for a monthly allowance"}
-            </CardDescription>
+            <CardTitle>Subscription</CardTitle>
+            <CardDescription>Your current plan and subscription status</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {hasPlanAllowance && resetsAt ? (
-              <UsageBar
-                creditsUsed={credits.creditsUsed}
-                creditsTotal={credits.creditsTotal}
-                resetsAt={resetsAt}
-              />
-            ) : (
-              <p className="text-sm">
-                <span className="font-mono text-foreground">
-                  {formatCredits(overview.spendableCredits)}
-                </span>{" "}
-                <span className="text-muted-foreground">
-                  credits remaining. Trial credits are granted once and do not renew.
+            <div className="flex items-center justify-between">
+              <SubscriptionBadge plan={subscription.plan} status={subscription.status} />
+              {subscription.seatCount > 1 && (
+                <span className="text-sm text-muted-foreground">
+                  {subscription.seatCount} seats
                 </span>
+              )}
+            </div>
+            {subscription.status === "trialing" && subscription.trialEndsAt && (
+              <p className="text-sm text-muted-foreground">
+                Your Pro trial ends on {formatDate(subscription.trialEndsAt)}. No card is needed.
+                After that the workspace moves to the Free plan unless you subscribe.
               </p>
             )}
-            {/* The credit pack has existed server-side since AD-018 with no way to
-                buy it: there was no button anywhere in the product. */}
-            {isOwner && creditPack?.purchasable && (
-              <div className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2">
-                <div className="text-sm">
-                  <p className="text-foreground">
-                    Out of credits? Add {formatCredits(creditPack.credits)} more.
-                  </p>
-                  <p className="text-muted-foreground">
-                    Top-up credits don&apos;t expire, and are drawn on only after your plan and
-                    trial credits run out.
-                  </p>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => void handleBuyCredits()}>
-                  Buy credits
-                </Button>
+            {subscription.cancelAt && (
+              <p className="text-sm text-red-600 dark:text-red-400">
+                Cancels on {formatDate(subscription.cancelAt)}
+              </p>
+            )}
+            {isOwner && (
+              <div className="flex flex-wrap gap-2">
+                {overview.stripeCustomerId && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleManageSubscription()}
+                  >
+                    Manage Subscription
+                  </Button>
+                )}
+                {upgradeable.map((plan) => (
+                  <Button key={plan.id} size="sm" onClick={() => void handleUpgrade(plan.id)}>
+                    {plan.current ? plan.name : `Switch to ${plan.name}`}
+                    {plan.per_seat ? " (per seat)" : ""}
+                  </Button>
+                ))}
               </div>
+            )}
+            {isOwner && upgradeable.length === 0 && plans && (
+              <p className="text-sm text-muted-foreground">
+                No paid plans are available on this deployment.
+              </p>
             )}
           </CardContent>
         </Card>
-      )}
 
-      {/* Usage Breakdown */}
-      {usageRows.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Usage Breakdown</CardTitle>
-            <CardDescription>Credits consumed by operation type this month</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid">
-              {usageRows.map(([op, value]) => (
-                <UsageBreakdownRow key={op} label={operationLabel(op)} value={value} />
-              ))}
-              <div className="flex items-center justify-between pt-2 mt-1 border-t border-border font-medium">
-                <span className="text-sm text-foreground">Total</span>
-                <span className="font-mono text-sm text-foreground">
-                  {usageTotal >= 1_000 ? `${(usageTotal / 1_000).toFixed(0)}K` : String(usageTotal)}
-                </span>
+        {/* Credit Usage */}
+        {credits && (
+          <Card>
+            <CardHeader>
+              <CardTitle>{hasPlanAllowance ? "Monthly Credit Usage" : "AI Credits"}</CardTitle>
+              <CardDescription>
+                {hasPlanAllowance
+                  ? "Plan credits reset on the 1st of each month at 00:00 UTC"
+                  : "Your workspace draws on its one-time trial credits. Upgrade for a monthly allowance"}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {hasPlanAllowance && resetsAt ? (
+                <UsageBar
+                  creditsUsed={credits.creditsUsed}
+                  creditsTotal={credits.creditsTotal}
+                  resetsAt={resetsAt}
+                />
+              ) : (
+                <p className="text-sm">
+                  <span className="font-mono text-foreground">
+                    {formatCredits(overview.spendableCredits)}
+                  </span>{" "}
+                  <span className="text-muted-foreground">
+                    credits remaining. Trial credits are granted once and do not renew.
+                  </span>
+                </p>
+              )}
+              {/* The credit pack has existed server-side since AD-018 with no way to
+                buy it: there was no button anywhere in the product. */}
+              {isOwner && creditPack?.purchasable && (
+                <div className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2">
+                  <div className="text-sm">
+                    <p className="text-foreground">
+                      Out of credits? Add {formatCredits(creditPack.credits)} more.
+                    </p>
+                    <p className="text-muted-foreground">
+                      Top-up credits don&apos;t expire, and are drawn on only after your plan and
+                      trial credits run out.
+                    </p>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => void handleBuyCredits()}>
+                    Buy credits
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Usage Breakdown */}
+        {usageRows.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Usage Breakdown</CardTitle>
+              <CardDescription>Credits consumed by operation type this month</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid">
+                {usageRows.map(([op, value]) => (
+                  <UsageBreakdownRow key={op} label={operationLabel(op)} value={value} />
+                ))}
+                <div className="flex items-center justify-between pt-2 mt-1 border-t border-border font-medium">
+                  <span className="text-sm text-foreground">Total</span>
+                  <span className="font-mono text-sm text-foreground">
+                    {usageTotal >= 1_000
+                      ? `${(usageTotal / 1_000).toFixed(0)}K`
+                      : String(usageTotal)}
+                  </span>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+            </CardContent>
+          </Card>
+        )}
 
-      {/* Token Usage by Model */}
-      {(modelUsage.length > 0 || runnerUsage.length > 0) && (
+        {/* Token Usage by Model */}
+        {(modelUsage.length > 0 || runnerUsage.length > 0) && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Usage by Model</CardTitle>
+              <CardDescription>Token consumption per AI model this month</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ModelUsageTable entries={modelUsage} runnerEntries={runnerUsage} />
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Credit Ledger */}
         <Card>
           <CardHeader>
-            <CardTitle>Usage by Model</CardTitle>
-            <CardDescription>Token consumption per AI model this month</CardDescription>
+            <CardTitle>Credit Transactions</CardTitle>
+            <CardDescription>Recent credit activity for this workspace</CardDescription>
           </CardHeader>
           <CardContent>
-            <ModelUsageTable entries={modelUsage} runnerEntries={runnerUsage} />
+            <CreditLedger
+              entries={ledgerPage?.entries ?? []}
+              operations={ledgerOperations}
+              operation={ledgerOperation}
+              onOperationChange={(op) => {
+                setLedgerOperation(op);
+                setLedgerOffset(0);
+              }}
+              total={ledgerPage?.total ?? 0}
+              limit={ledgerPage?.limit || LEDGER_PAGE_SIZE}
+              offset={ledgerPage?.offset ?? 0}
+              onOffsetChange={setLedgerOffset}
+              loading={ledgerLoading}
+            />
           </CardContent>
         </Card>
-      )}
-
-      {/* Credit Ledger */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Credit Transactions</CardTitle>
-          <CardDescription>Recent credit activity for this workspace</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <CreditLedger
-            entries={ledgerPage?.entries ?? []}
-            operations={ledgerOperations}
-            operation={ledgerOperation}
-            onOperationChange={(op) => {
-              setLedgerOperation(op);
-              setLedgerOffset(0);
-            }}
-            total={ledgerPage?.total ?? 0}
-            limit={ledgerPage?.limit || LEDGER_PAGE_SIZE}
-            offset={ledgerPage?.offset ?? 0}
-            onOffsetChange={setLedgerOffset}
-            loading={ledgerLoading}
-          />
-        </CardContent>
-      </Card>
-    </PageContainer>
+      </div>
+    </SettingsPage>
   );
 }

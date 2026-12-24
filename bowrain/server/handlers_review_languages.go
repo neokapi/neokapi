@@ -14,6 +14,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/locale"
+	"github.com/neokapi/neokapi/core/model"
 )
 
 // The languages a person follows in a project, and the project's own target
@@ -25,8 +26,10 @@ import (
 // follows it shares its one queue, and a translation one person decides
 // leaves it for everyone.
 //
-// A person who has saved no list follows every language they may review, so
-// nothing changes for them until they choose.
+// A person who has saved no list follows every language they may review except
+// the test languages (locale.IsTest): nobody has to approve a translation into
+// one, and its texts would hide the ones that wait for a person. Whoever wants
+// them puts the language on their list, or names it in a request.
 
 // recipePathTargetLanguages is the recipe field a project-language change
 // files.
@@ -39,7 +42,8 @@ const recipeChangeSourceProposal = "proposal"
 // reviewLanguagesResponse answers GET and PUT /:ws/:id/review/languages.
 type reviewLanguagesResponse struct {
 	// Followed is the languages the caller follows: the saved list, kept to
-	// the ones still allowed, or every allowed language when none is saved.
+	// the ones still allowed, or every allowed language but the test languages
+	// when none is saved.
 	Followed []string `json:"followed"`
 	// Saved is set once the caller has saved a list for the project.
 	Saved bool `json:"saved"`
@@ -74,18 +78,29 @@ type projectLanguageRequest struct {
 }
 
 // followedLocales is the part of allowed the person follows in the project,
-// in allowed's order, and whether they have saved a list. With no store, or
-// no list saved, it is allowed whole.
+// in allowed's order, and whether they have saved a list.
 func (s *Server) followedLocales(ctx context.Context, userID, projectID string, allowed []string) ([]string, bool, error) {
 	fs, ok := platstore.FollowedLanguages(s.ContentStore)
 	if !ok || userID == "" {
-		return allowed, false, nil
+		return followedByDefault(allowed), false, nil
 	}
 	saved, isSaved, err := fs.FollowedLanguages(ctx, userID, projectID)
 	if err != nil || !isSaved {
-		return allowed, false, err
+		return followedByDefault(allowed), false, err
 	}
 	return keepFollowed(allowed, saved), true, nil
+}
+
+// followedByDefault is the languages of allowed a person follows who has saved
+// no list.
+func followedByDefault(allowed []string) []string {
+	out := []string{}
+	for _, l := range allowed {
+		if !locale.IsTest(model.LocaleID(l)) {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // keepFollowed is the locales of allowed that followed names, in allowed's
@@ -168,9 +183,9 @@ func (s *Server) HandleGetReviewLanguages(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
-	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	out, err := s.reviewLanguagesOf(c, proj)
 	if err != nil {
@@ -199,9 +214,9 @@ func (s *Server) HandlePutReviewLanguages(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	perms := callerPermissions(c)
 	langs := callerLanguages(c)
@@ -252,9 +267,9 @@ func (s *Server) HandleSetProjectLanguage(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, fmt.Sprintf("%q is not a language code", req.Locale))
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	if req.Enabled && loc == proj.DefaultSourceLanguage {
 		return apiErr(c, http.StatusBadRequest, "the source language can't be a target language")

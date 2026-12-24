@@ -50,9 +50,9 @@ func (s *Server) HandleCreateVoiceCorrection(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "profile_id, original_text, and corrected_text are required"})
 	}
 	// The correction belongs to a voice profile of the request's workspace.
-	profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), req.ProfileID)
-	if err != nil || !profileInRequestWorkspace(c, profile) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	profile, err := s.requestProfile(c, req.ProfileID)
+	if err != nil {
+		return err
 	}
 
 	userID, _ := c.Get("user_id").(string)
@@ -85,6 +85,9 @@ func (s *Server) HandleCreateVoiceCorrection(c *echo.Context) error {
 
 // HandleGetSuggestedRules returns vocabulary rules suggested from repeated corrections.
 func (s *Server) HandleGetSuggestedRules(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "voice not configured"})
 	}
@@ -147,9 +150,8 @@ func (s *Server) HandlePromoteSuggestedRule(c *echo.Context) error {
 		CorrectionCount: req.CorrectionCount,
 	}
 
-	profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), profileID)
-	if err != nil || !profileInRequestWorkspace(c, profile) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	if _, err := s.requestProfile(c, profileID); err != nil {
+		return err
 	}
 	changed, conceptID, kgEvents, err := s.promoteRuleToTerms(c.Request().Context(), wsSlug, wsID, rule)
 	if err != nil {
@@ -207,9 +209,8 @@ func (s *Server) HandleDemoteSuggestedRule(c *echo.Context) error {
 
 	profileID := c.Param("id")
 	ctx := c.Request().Context()
-	profile, err := s.requestVoice(c).GetProfile(ctx, profileID)
-	if err != nil || !profileInRequestWorkspace(c, profile) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	if _, err := s.requestProfile(c, profileID); err != nil {
+		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	changed, err := s.demoteRuleFromTerms(ctx, c.Param("ws"), wsID, req.Term)

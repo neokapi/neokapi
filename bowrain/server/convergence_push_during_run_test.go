@@ -219,7 +219,7 @@ func TestTranslationJobs_OneQueuedJobPerItemAndLanguage(t *testing.T) {
 	assert.Equal(t, first[0], second[0], "the second request joins the queued job")
 
 	queued := 0
-	all, err := h.jobs.ListJobs(ctx, "_anon", 100)
+	all, err := h.jobs.ListJobs(ctx, "_anon", nil, 100)
 	require.NoError(t, err)
 	for _, j := range all {
 		if j.ProjectID == p && j.Status == jobs.StatusQueued {
@@ -311,7 +311,7 @@ func TestCanceledRun_QueuedJobsNeverRun(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, started)
 	require.Eventually(t, func() bool {
-		all, err := h.jobs.ListJobs(ctx, "_anon", 100)
+		all, err := h.jobs.ListJobs(ctx, "_anon", nil, 100)
 		if err != nil {
 			return false
 		}

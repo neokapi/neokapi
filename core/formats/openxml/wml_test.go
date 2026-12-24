@@ -27,7 +27,7 @@ func TestParseRunPropsEmpty(t *testing.T) {
 	input := `<w:rPr></w:rPr>`
 	d := newRawDecoder(([]byte(input)))
 	skipStart(t, d)
-	props, err := parseRunProps(d, true, nil)
+	props, err := parseRunProps(d, true)
 	require.NoError(t, err)
 	assert.True(t, props.isEmpty())
 }
@@ -36,7 +36,7 @@ func TestParseRunPropsBold(t *testing.T) {
 	input := `<rPr><b/></rPr>`
 	d := newRawDecoder(([]byte(input)))
 	skipStart(t, d)
-	props, err := parseRunProps(d, true, nil)
+	props, err := parseRunProps(d, true)
 	require.NoError(t, err)
 	assert.True(t, props.bold)
 	assert.False(t, props.italic)
@@ -46,7 +46,7 @@ func TestParseRunPropsBoldFalse(t *testing.T) {
 	input := `<rPr><b val="0"/></rPr>`
 	d := newRawDecoder(([]byte(input)))
 	skipStart(t, d)
-	props, err := parseRunProps(d, true, nil)
+	props, err := parseRunProps(d, true)
 	require.NoError(t, err)
 	assert.False(t, props.bold)
 }
@@ -55,7 +55,7 @@ func TestParseRunPropsMultiple(t *testing.T) {
 	input := `<rPr><b/><i/><u val="single"/><strike/></rPr>`
 	d := newRawDecoder(([]byte(input)))
 	skipStart(t, d)
-	props, err := parseRunProps(d, true, nil)
+	props, err := parseRunProps(d, true)
 	require.NoError(t, err)
 	assert.True(t, props.bold)
 	assert.True(t, props.italic)
@@ -67,7 +67,7 @@ func TestParseRunPropsVertAlign(t *testing.T) {
 	input := `<rPr><vertAlign val="superscript"/></rPr>`
 	d := newRawDecoder(([]byte(input)))
 	skipStart(t, d)
-	props, err := parseRunProps(d, true, nil)
+	props, err := parseRunProps(d, true)
 	require.NoError(t, err)
 	assert.Equal(t, "superscript", props.vertAlign)
 }
@@ -76,7 +76,7 @@ func TestParseRunPropsVanish(t *testing.T) {
 	input := `<rPr><vanish/></rPr>`
 	d := newRawDecoder(([]byte(input)))
 	skipStart(t, d)
-	props, err := parseRunProps(d, true, nil)
+	props, err := parseRunProps(d, true)
 	require.NoError(t, err)
 	assert.True(t, props.vanish)
 }
@@ -86,7 +86,7 @@ func TestParseRunPropsAggressiveCleanup(t *testing.T) {
 	input := `<rPr><b/><rsidR val="001234"/><noProof/></rPr>`
 	d := newRawDecoder(([]byte(input)))
 	skipStart(t, d)
-	props, err := parseRunProps(d, true, nil)
+	props, err := parseRunProps(d, true)
 	require.NoError(t, err)
 	assert.True(t, props.bold)
 	// rsid should not affect formatting comparison
@@ -272,19 +272,19 @@ func TestIsEmptyRuns(t *testing.T) {
 // classification must stay byte-identical to the slice-based version.
 func TestSentinelClassifiers(t *testing.T) {
 	const (
-		tab          = "\uE100"
-		image        = "\uE101"
-		opaqueIDA    = "\uE102:abc"
-		paraOpaque   = "\uE105"
-		bookmarkOpen = "\uE106"
-		bookmarkEnd  = "\uE107"
-		field        = "\uE108"
-		fieldPayload = "\uE108:fldChar"
-		commentOpen  = "\uE10B"
-		commentEnd   = "\uE10C"
-		topRange     = "\uE10F"
+		tab          = "\u0010"
+		image        = "\u0011"
+		opaqueIDA    = "\u0012:abc"
+		paraOpaque   = "\u0015"
+		bookmarkOpen = "\u0016"
+		bookmarkEnd  = "\u0017"
+		field        = "\u0018"
+		fieldPayload = "\u0018:fldChar"
+		commentOpen  = "\u001B"
+		commentEnd   = "\u001C"
+		topRange     = "\u001F"
 		// Multi-char sentinel without the required ':' separator.
-		badMulti = "\uE102x"
+		badMulti = "\u0012x"
 		// Just below / above the reserved sentinel range.
 		belowRange = "\uE0FF"
 		aboveRange = "\uE110"
@@ -340,7 +340,7 @@ func TestSentinelClassifiers(t *testing.T) {
 // (#608, O1) is behaviourally identical to the uncached path: a cache hit
 // yields equal runProps, the returned rPrChildren is independent of the
 // cached entry (so downstream in-place minification cannot corrupt later
-// hits), and distinct style chains do not collide.
+// hits).
 func TestParseRunPropsFromRawCached(t *testing.T) {
 	newParser := func(strict bool) *wmlParser {
 		counter := 0
@@ -353,21 +353,21 @@ func TestParseRunPropsFromRawCached(t *testing.T) {
 
 	t.Run("matches uncached path", func(t *testing.T) {
 		p := newParser(false)
-		uncached, err := parseRunPropsFromRaw(rpr, p.cfg.AggressiveCleanup, p.strict, nil)
+		uncached, err := parseRunPropsFromRaw(rpr, p.cfg.AggressiveCleanup, p.strict)
 		require.NoError(t, err)
 
-		cached1, err := p.parseRunPropsFromRawCached(rpr, nil)
+		cached1, err := p.parseRunPropsFromRawCached(rpr)
 		require.NoError(t, err)
 		assert.Equal(t, uncached, cached1, "first (miss) result must match uncached path")
 
-		cached2, err := p.parseRunPropsFromRawCached(rpr, nil)
+		cached2, err := p.parseRunPropsFromRawCached(rpr)
 		require.NoError(t, err)
 		assert.Equal(t, uncached, cached2, "second (hit) result must match uncached path")
 	})
 
 	t.Run("hit returns independent rPrChildren slice", func(t *testing.T) {
 		p := newParser(false)
-		first, err := p.parseRunPropsFromRawCached(rpr, nil)
+		first, err := p.parseRunPropsFromRawCached(rpr)
 		require.NoError(t, err)
 		require.NotEmpty(t, first.rPrChildren)
 
@@ -375,7 +375,7 @@ func TestParseRunPropsFromRawCached(t *testing.T) {
 		// children[:0]-append minification in parseParagraph.
 		first.rPrChildren = first.rPrChildren[:0]
 
-		second, err := p.parseRunPropsFromRawCached(rpr, nil)
+		second, err := p.parseRunPropsFromRawCached(rpr)
 		require.NoError(t, err)
 		assert.Len(t, second.rPrChildren, 2,
 			"cache hit must not be corrupted by the previous caller's in-place mutation")
@@ -385,57 +385,24 @@ func TestParseRunPropsFromRawCached(t *testing.T) {
 		langRPr := `<w:rPr><w:lang w:eastAsia="ru-RU"/></w:rPr>`
 		// Transitional namespace: <w:lang> is a skippable element.
 		trans := newParser(false)
-		tp, err := trans.parseRunPropsFromRawCached(langRPr, nil)
+		tp, err := trans.parseRunPropsFromRawCached(langRPr)
 		require.NoError(t, err)
 		// Strict namespace: <w:lang> is preserved.
 		strict := newParser(true)
-		sp, err := strict.parseRunPropsFromRawCached(langRPr, nil)
+		sp, err := strict.parseRunPropsFromRawCached(langRPr)
 		require.NoError(t, err)
 		assert.NotEqual(t, len(tp.rPrChildren), len(sp.rPrChildren),
 			"strict vs transitional must parse <w:lang> differently")
-	})
-
-	t.Run("distinct style chains do not collide", func(t *testing.T) {
-		p := newParser(false)
-		chainA := map[string]bool{"color": true}
-		chainB := map[string]bool{"sz": true}
-		a, err := p.parseRunPropsFromRawCached(rpr, chainA)
-		require.NoError(t, err)
-		b, err := p.parseRunPropsFromRawCached(rpr, chainB)
-		require.NoError(t, err)
-
-		refA, err := parseRunPropsFromRaw(rpr, p.cfg.AggressiveCleanup, p.strict, chainA)
-		require.NoError(t, err)
-		refB, err := parseRunPropsFromRaw(rpr, p.cfg.AggressiveCleanup, p.strict, chainB)
-		require.NoError(t, err)
-		assert.Equal(t, refA, a, "chainA result must match uncached path for chainA")
-		assert.Equal(t, refB, b, "chainB result must match uncached path for chainB")
-	})
-
-	t.Run("chainKeyFor is content-based", func(t *testing.T) {
-		p := newParser(false)
-		// Two distinct maps with identical content must share a key so
-		// paragraphs with the same resolved chain reuse cache entries.
-		m1 := map[string]bool{"color": true, "sz": true}
-		m2 := map[string]bool{"sz": true, "color": true}
-		assert.Equal(t, p.chainKeyFor(m1), p.chainKeyFor(m2))
-		assert.Empty(t, p.chainKeyFor(nil))
-		assert.NotEqual(t, p.chainKeyFor(m1), p.chainKeyFor(map[string]bool{"color": true}))
 	})
 }
 
 func TestAllHidden(t *testing.T) {
 	assert.True(t, allHidden([]textRun{
 		{text: "hidden", props: runProps{vanish: true}},
-	}, false))
+	}))
 	assert.False(t, allHidden([]textRun{
 		{text: "visible", props: runProps{}},
-	}, false))
-	// Inherited vanish (e.g. from a synthesised paragraph style) marks
-	// the paragraph as hidden even when the run's own rPr lacks <w:vanish/>.
-	assert.True(t, allHidden([]textRun{
-		{text: "visible", props: runProps{}},
-	}, true))
+	}))
 }
 
 // --- Complex field definitions tests ---
@@ -848,19 +815,6 @@ func TestComplexFieldNested(t *testing.T) {
 	})
 }
 
-// --- Style resolution tests ---
-
-func TestStyleOptimizationWithInheritance(t *testing.T) {
-	styles := &styleMap{styles: map[string]*styleEntry{
-		"BaseStyle":  {id: "BaseStyle", props: runProps{bold: true}},
-		"ChildStyle": {id: "ChildStyle", basedOn: "BaseStyle", props: runProps{italic: true}},
-	}}
-
-	resolved := styles.resolveProps("ChildStyle")
-	assert.True(t, resolved.bold, "should inherit bold from parent")
-	assert.True(t, resolved.italic, "should have own italic")
-}
-
 // --- Font mapping tests ---
 
 func TestFontMappingMergesRuns(t *testing.T) {
@@ -1000,7 +954,28 @@ func TestCollectFonts(t *testing.T) {
 // parseDocXML parses a WML document XML string and returns the emitted blocks.
 func parseDocXML(t *testing.T, docXML string, cfg *Config) []*model.Block {
 	t.Helper()
-	return parseDocXMLWithStyles(t, docXML, cfg, nil)
+	blockCounter := 0
+
+	var cf *codeFinder
+	if cfg.UseCodeFinder && len(cfg.CodeFinderRules) > 0 {
+		var err error
+		cf, err = newCodeFinder(cfg.CodeFinderRules)
+		require.NoError(t, err)
+	}
+
+	parser := &wmlParser{
+		cfg:          cfg,
+		blockCounter: &blockCounter,
+		codeFinder:   cf,
+	}
+
+	var blocks []*model.Block
+	err := parser.parsePart([]byte(docXML), "word/document.xml",
+		func(block *model.Block) { blocks = append(blocks, block) },
+		func() {},
+	)
+	require.NoError(t, err)
+	return blocks
 }
 
 // docxWithDocumentXML clones testdata/simple.docx and overwrites
@@ -1074,33 +1049,6 @@ func renderParaRoundtrip(t *testing.T, documentXML string, cfg *Config) string {
 	data, err := readZipFile(zf)
 	require.NoError(t, err)
 	return string(data)
-}
-
-func parseDocXMLWithStyles(t *testing.T, docXML string, cfg *Config, styles *styleMap) []*model.Block {
-	t.Helper()
-	blockCounter := 0
-
-	var cf *codeFinder
-	if cfg.UseCodeFinder && len(cfg.CodeFinderRules) > 0 {
-		var err error
-		cf, err = newCodeFinder(cfg.CodeFinderRules)
-		require.NoError(t, err)
-	}
-
-	parser := &wmlParser{
-		cfg:          cfg,
-		blockCounter: &blockCounter,
-		codeFinder:   cf,
-		styles:       styles,
-	}
-
-	var blocks []*model.Block
-	err := parser.parsePart([]byte(docXML), "word/document.xml",
-		func(block *model.Block) { blocks = append(blocks, block) },
-		func() {},
-	)
-	require.NoError(t, err)
-	return blocks
 }
 
 // TestDrawingNameAttrRE verifies the regex extracts name="..." from

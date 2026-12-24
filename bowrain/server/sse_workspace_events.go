@@ -11,6 +11,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 )
@@ -40,9 +41,12 @@ func (r *contentStoreWorkspaceResolver) WorkspaceForProject(ctx context.Context,
 //
 // Auth and workspace membership are enforced by the route group middleware
 // (AuthMiddleware + WorkspaceAccessMiddleware), which sets workspace_id on the
-// context. The stream sends a JSON ChangeEvent per `data:` frame, emits a
-// periodic heartbeat comment to keep proxies from idling the connection, and
-// tears down cleanly when the client disconnects.
+// context. The stream sends a JSON ChangeEvent per `data:` frame for each event
+// of a project the caller may view and, to a caller who may view the
+// workspace, of the workspace itself. It emits a periodic heartbeat comment to
+// keep proxies from idling the connection. It ends when the client
+// disconnects, and when the caller leaves the workspace or may no longer view
+// the project the stream is about (holdOpen).
 func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 	if s.changeRelay == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "event relay not configured"})
@@ -54,13 +58,12 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 		// cross-workspace events.
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "workspace context unavailable"})
 	}
-	if s.AuthStore != nil { // no auth configured: the workspace stream stands as is
-		if err := s.requireWorkspacePermission(c, platauth.PermViewContent); err != nil {
-			return err
-		}
-	}
 	projectID := c.QueryParam("project")
+	// A member with no permission in the workspace may follow it: they get the
+	// events of the projects they may view.
+	var need principal.Need
 	if projectID != "" {
+		need.Permission = platauth.PermViewContent
 		if err := s.mayWatchProject(c, workspaceID, projectID); err != nil {
 			return err
 		}
@@ -75,7 +78,15 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 	clientID, events := s.changeRelay.Subscribe(workspaceID, projectID)
 	defer s.changeRelay.Unsubscribe(clientID)
 
-	ctx := c.Request().Context()
+	ctx, release := s.holdRequest(c, projectID, need)
+	defer release()
+
+	// A stream stays open for hours, so each event is judged when it is sent:
+	// access that is taken away stops a project's events within eventAccessTTL.
+	var filter *eventFilter
+	if s.AuthStore != nil {
+		filter = newEventFilter(s, callerOf(c))
+	}
 
 	// Initial comment so the client's onopen fires immediately and any proxy
 	// flushes the response headers.
@@ -88,10 +99,14 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
+			endStream(ctx, c)
 			return nil
 		case ce, ok := <-events:
 			if !ok {
 				return nil // relay closed (server shutdown)
+			}
+			if filter != nil && !filter.allows(ctx, platev.Event{WorkspaceID: workspaceID, ProjectID: ce.ProjectID}) {
+				continue
 			}
 			payload, err := json.Marshal(ce)
 			if err != nil {
@@ -106,10 +121,10 @@ func (s *Server) HandleWorkspaceEventsSSE(c *echo.Context) error {
 	}
 }
 
-// mayWatchProject decides a request for one project's events: the project
-// must be one of the workspace's, and the caller must be able to view its
-// content. The stream route has no project in its path, so the caller is
-// resolved on the project here. It answers the refusal itself.
+// mayWatchProject decides a request for one project's events: the caller must
+// be able to view its content, and gets the answer for a project that does not
+// exist otherwise. The stream route has no project in its path, so the caller
+// is resolved on the project here. It answers the refusal itself.
 func (s *Server) mayWatchProject(c *echo.Context, workspaceID, projectID string) error {
 	if s.AuthStore == nil || s.ContentStore == nil {
 		return nil // no auth configured: the workspace stream stands as is
@@ -120,8 +135,7 @@ func (s *Server) mayWatchProject(c *echo.Context, workspaceID, projectID string)
 		return permissionsUnavailable(c, fmt.Errorf("read the project: %w", err))
 	}
 	if err != nil || proj == nil || proj.WorkspaceID != workspaceID {
-		_ = apiErr(c, http.StatusNotFound, "project not found")
-		return errAnswered
+		return s.notInView(c, platauth.PermViewContent, "project not found")
 	}
 	userID, _ := c.Get("user_id").(string)
 	role, _ := c.Get("workspace_role").(platauth.Role)
@@ -133,8 +147,7 @@ func (s *Server) mayWatchProject(c *echo.Context, workspaceID, projectID string)
 		return permissionsUnavailable(c, err)
 	}
 	if err != nil || !p.Project.Has(platauth.PermViewContent) {
-		s.emitAuthzDenied(c, platauth.PermViewContent, "insufficient_permissions")
-		return deny(c, "insufficient project permissions")
+		return s.notInView(c, platauth.PermViewContent, "project not found")
 	}
 	return nil
 }

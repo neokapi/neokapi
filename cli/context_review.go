@@ -14,6 +14,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
+	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/output"
 )
@@ -237,7 +238,7 @@ walk:
 		case len(step.sides) > 1:
 			fmt.Fprintln(w, step.reason)
 			for n, side := range step.sides {
-				fmt.Fprintf(w, "  %d) %s  %s\n", n+1, side.Short, side.Sentence)
+				fmt.Fprintf(w, "  %d) %s  %s\n", n+1, side.Short, termtext.Shown(side.Sentence))
 				writeReviewFacts(w, side, "     ")
 			}
 			answer := ask(w, in, fmt.Sprintf("Choose a side (1-%d), d drop them all, s skip, q quit", len(step.sides)))
@@ -267,7 +268,7 @@ walk:
 				it = step.sides[0]
 				fmt.Fprintln(w, step.reason)
 			}
-			fmt.Fprintf(w, "%s  %s\n", it.Short, it.Sentence)
+			fmt.Fprintf(w, "%s  %s\n", it.Short, termtext.Shown(it.Sentence))
 			writeReviewFacts(w, it, "  ")
 			prompt := "k keep, w keep and apply more widely, d drop, s skip, q quit"
 			if step.rule {

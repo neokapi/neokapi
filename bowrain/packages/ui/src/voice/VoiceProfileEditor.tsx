@@ -67,14 +67,17 @@ export function VoiceProfileEditor({ profile, onSave, onCancel }: VoiceProfileEd
 
   const addPersonalityTag = useCallback(() => {
     const tag = personalityInput.trim().toLowerCase();
-    if (tag && !tone.personality.includes(tag)) {
-      setTone((prev) => ({ ...prev, personality: [...prev.personality, tag] }));
+    if (tag && !tone.personality?.includes(tag)) {
+      setTone((prev) => ({ ...prev, personality: [...(prev.personality ?? []), tag] }));
       setPersonalityInput("");
     }
   }, [personalityInput, tone.personality]);
 
   const removePersonalityTag = useCallback((tag: string) => {
-    setTone((prev) => ({ ...prev, personality: prev.personality.filter((t) => t !== tag) }));
+    setTone((prev) => ({
+      ...prev,
+      personality: (prev.personality ?? []).filter((t) => t !== tag),
+    }));
   }, []);
 
   const addPattern = useCallback((category: "prohibited_patterns" | "required_patterns") => {
@@ -199,7 +202,7 @@ export function VoiceProfileEditor({ profile, onSave, onCancel }: VoiceProfileEd
             <div className="space-y-2">
               <Label>Personality Tags</Label>
               <div className="flex flex-wrap gap-1.5 mb-2">
-                {tone.personality.map((tag) => (
+                {tone.personality?.map((tag) => (
                   <Badge key={tag} variant="secondary" className="gap-1">
                     {tag}
                     <button

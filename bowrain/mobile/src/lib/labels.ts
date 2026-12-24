@@ -242,7 +242,7 @@ const PLAN_STEPS: Phrases = {
   context: () => t("Context"),
   exceptions: () => t("Exceptions"),
   interfaces: () => t("Pages to read"),
-  policy: () => t("Settle the rest"),
+  policy: () => t("Approve the rest"),
 };
 
 /** A step of the review plan, by its short name. */
@@ -255,7 +255,7 @@ const PLAN_TITLES: Phrases = {
   context: () => t("Review context"),
   exceptions: () => t("Review the exceptions"),
   interfaces: () => t("Read the pages"),
-  policy: () => t("Settle the rest"),
+  policy: () => t("Approve the rest"),
 };
 
 /** A step of the review plan, as the next thing to do. */
@@ -624,6 +624,11 @@ const UNITS: Counted = {
     t("{count, plural, one {{count, number} reviewed} other {{count, number} reviewed}}", {
       count,
     }),
+  propose: (count) =>
+    t(
+      "{count, plural, one {{count, number} waiting for review} other {{count, number} waiting for review}}",
+      { count },
+    ),
 };
 
 /** A feed count with its unit: "40 blocks", "6 term rules". An unknown unit is the number. */
@@ -805,6 +810,15 @@ export function decidedByText(action: string, name: string): string {
   return action === "reject"
     ? t("{name} rejected this item before your decision arrived.", { name })
     : t("{name} kept this item before your decision arrived.", { name });
+}
+
+/** A reject that is a suggestion, and whose change still waits for a reviewer. */
+export function stillWaitingText(proposedBy: readonly string[] = []): string {
+  return proposedBy.length > 0
+    ? t("Saved as a suggestion. A reviewer decides the change proposed by {names}.", {
+        names: proposedBy.join(", "),
+      })
+    : t("Saved as a suggestion. A reviewer decides the change that waits.");
 }
 
 const REASONS: Phrases = {

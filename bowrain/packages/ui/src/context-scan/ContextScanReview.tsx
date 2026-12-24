@@ -201,8 +201,9 @@ function ContextScanReviewEditor({
         <Card className="p-5 space-y-2">
           <h2 className="text-sm font-semibold">What the scan read</h2>
           <ul className="text-xs text-muted-foreground space-y-1">
-            {draft.sources.map((s) => (
-              <li key={`${s.kind}-${s.label}`} className="flex items-center gap-2">
+            {draft.sources.map((s, i) => (
+              // Two pages that differ only in their query have the same label.
+              <li key={`${s.kind}-${s.label}-${i}`} className="flex items-center gap-2">
                 <Badge variant="secondary" className="text-[10px] uppercase tracking-wide">
                   {s.kind}
                 </Badge>
@@ -248,7 +249,7 @@ function ContextScanReviewEditor({
             <FieldEvidence evidence={evidence.tone} />
           </div>
           <PersonalityTagPicker
-            tags={tone.personality}
+            tags={tone.personality ?? []}
             onChange={(personality) => setTone((prev) => ({ ...prev, personality }))}
           />
           <ToneSpectrumSelector

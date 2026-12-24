@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -19,6 +20,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/termspush"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/neokapi/neokapi/core/workspace"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -333,8 +336,9 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 	if err == nil {
 		ops, err = pushedOps(batch, key)
 	}
+	var judged contextop.Judged
 	if err == nil {
-		_, err = s.admitContext(ctx, projectID, key, p, admission.Batch{
+		judged, err = s.admitContext(ctx, projectID, key, p, admission.Batch{
 			Ops: ops, Objects: batch, Pushed: true, Bind: accepted.bindKey != "", People: s.people(),
 		})
 	}
@@ -370,34 +374,59 @@ func (s *Server) HandlePutContextObjects(c *echo.Context) error {
 			return serverErr(c, err)
 		}
 	}
-	s.emitPushedContext(c, projectID, accepted)
+	s.emitPushedContext(c, cos, projectID, judged, ops, accepted.bound)
 	// What waits for the pusher's review travels in a change-set, which the
 	// answer names.
 	waiting, err := s.proposeWaiting(c, projectID, key, p.Pusher().UserID)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if waiting != nil && len(waiting.Waiting) > 0 {
-		return c.JSON(http.StatusOK, ContextObjectsPushResponse{Terms: waiting})
+	left, err := s.leftToReview(ctx, admission.Project{ID: projectID, Key: key}, judged)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if waiting != nil && len(waiting.Waiting) == 0 {
+		waiting = nil
+	}
+	if waiting != nil || len(left) > 0 {
+		return c.JSON(http.StatusOK, ContextObjectsPushResponse{Terms: waiting, LeftToReview: left})
 	}
 	return c.NoContent(http.StatusNoContent)
 }
 
-// ContextObjectsPushResponse answers a push of context objects whose
-// operations wait for review: the change-set that holds them, and the
-// governed terms they change.
-type ContextObjectsPushResponse struct {
-	Terms *venue.PushTermsOutcome `json:"terms"`
+// leftToReview is termspush.LeftToReview in a transaction of its own.
+func (s *Server) leftToReview(ctx context.Context, project admission.Project, judged contextop.Judged) (left []string, err error) {
+	txs, ok := platstore.ContextTxs(s.ContentStore)
+	if !ok {
+		return nil, errNoContextTx
+	}
+	err = txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
+		left, err = termspush.LeftToReview(ctx, tx, project, judged)
+		return err
+	})
+	return left, err
 }
 
-// acceptedContext is what a push accepted by acceptContextBatch carries: the
-// operations the project did not hold, every operation by id, and whether
-// the push bound the project's context to its key. When the caller defers the
-// binding to its own transaction, bindKey names the key to bind and bound is
-// what the binding will report.
+// ContextObjectsPushResponse answers a push of context objects that left
+// something to a reviewer.
+type ContextObjectsPushResponse struct {
+	// Terms names the change-set that holds the pusher's operations that wait
+	// for review, and the governed terms they change. It is null when none
+	// waits.
+	Terms *venue.PushTermsOutcome `json:"terms"`
+	// LeftToReview names the rules the push answered whose answer stands as a
+	// suggestion, because a change somebody else sent to them waits for
+	// review.
+	LeftToReview []string `json:"left_to_review,omitempty"`
+}
+
+// acceptedContext is what a push accepted by acceptContextBatch carries: how
+// many operations the project did not hold, and whether the push bound the
+// project's context to its key. When the caller defers the binding to its own
+// transaction, bindKey names the key to bind and bound is what the binding
+// will report.
 type acceptedContext struct {
-	fresh   []workspace.Op
-	byID    map[string]workspace.Op
+	fresh   int
 	bound   bool
 	bindKey workspace.ProjectKey
 	// key is the project key the push's segments carry, empty for a push
@@ -430,7 +459,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	if err := checkPushObjects(member, batch); err != nil {
 		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
 	}
-	held, err := cos.DigestContextObjects(ctx, projectID, workspace.RemoteLogDir)
+	held, err := cos.ContextObjectVersions(ctx, projectID, workspace.RemoteLogDir)
 	if err != nil {
 		return accepted, true, serverErr(c, err)
 	}
@@ -441,12 +470,12 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		if !strings.HasPrefix(obj.Name, workspace.RemoteLogDir) {
 			continue
 		}
-		digest, ok := held[obj.Name]
+		version, ok := held[obj.Name]
 		if !ok {
 			segments = append(segments, obj)
 			continue
 		}
-		if digest != contextObjectDigest(obj.Data) {
+		if version.SHA256 != contextObjectDigest(obj.Data) {
 			return accepted, true, c.JSON(http.StatusConflict, ErrorResponse{
 				Error: "the project already holds that context object with other bytes", Details: obj.Name, Code: contextObjectExistsCode,
 			})
@@ -529,7 +558,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	for _, op := range log {
 		byID[op.ID] = op
 	}
-	var fresh []workspace.Op
+	fresh := 0
 	for _, op := range pushed {
 		if have, ok := byID[op.ID]; ok {
 			if !sameOperation(have, op) {
@@ -541,7 +570,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 			continue
 		}
 		byID[op.ID] = op
-		fresh = append(fresh, op)
+		fresh++
 	}
 
 	// A gate verdict is the server's own record of what its review gate
@@ -575,7 +604,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		}
 		accepted.bound = true
 	}
-	accepted.fresh, accepted.byID, accepted.key = fresh, byID, key
+	accepted.fresh, accepted.key = fresh, key
 	return accepted, false, nil
 }
 

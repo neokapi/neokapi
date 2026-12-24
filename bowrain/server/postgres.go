@@ -11,10 +11,12 @@ import (
 	platgraph "github.com/neokapi/neokapi/bowrain/graph"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
 	"github.com/neokapi/neokapi/bowrain/migrations"
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	platvoice "github.com/neokapi/neokapi/bowrain/voice"
 	coreg "github.com/neokapi/neokapi/core/graph"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -54,7 +56,7 @@ func openPostgresStores(databaseURL string) (*pgStores, error) {
 }
 
 func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
-	if err := checkLaterLedgers(db); err != nil {
+	if err := refuseNewerDatabase(db); err != nil {
 		return nil, err
 	}
 	cs, err := bstore.NewPostgresStoreFromDB(db)
@@ -103,6 +105,16 @@ func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 		return nil, fmt.Errorf("init PostgreSQL model-sweep store: %w", err)
 	}
 
+	// The terms and the content memory of every workspace share one schema
+	// each. A workspace's own store opens with the first request that needs
+	// it, and a request that reads across workspaces can come before that.
+	if err := sqlterms.MigratePostgres(context.Background(), db); err != nil {
+		return nil, fmt.Errorf("init PostgreSQL terms: %w", err)
+	}
+	if err := sqlmemory.MigratePostgres(context.Background(), db); err != nil {
+		return nil, fmt.Errorf("init PostgreSQL content memory: %w", err)
+	}
+
 	stores := &pgStores{Content: cs, Auth: as, Job: js, Extraction: es, ContextScan: bsj, Quota: qs, Sweep: sws, Brand: bs, DB: db}
 	if ks != nil {
 		stores.Knowledge = ks
@@ -147,27 +159,14 @@ func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 	return stores, nil
 }
 
-// checkLaterLedgers compares, at start and before any store is built, every
+// refuseNewerDatabase compares, at start and before any store is built, every
 // ledger with the code. A database a newer release migrated fails the start
 // whichever ledger moved ahead, including one whose store the server would
-// otherwise run without (voice, billing): this build would read and
-// write that store in a shape it does not know. Each ledger the server
-// migrates only on first workspace access (terms, memory) also fails the
-// start on any other disagreement, rather than every request for one
-// workspace later; the others report theirs when their store migrates.
-func checkLaterLedgers(db *storage.PgDB) error {
+// otherwise run without (voice, billing): this build would read and write
+// that store in a shape it does not know. Any other disagreement is reported
+// when the ledger is migrated.
+func refuseNewerDatabase(db *storage.PgDB) error {
 	ctx, cancel := context.WithTimeout(context.Background(), storage.DefaultMigrationTimeout)
 	defer cancel()
-	if err := migrations.RefuseNewer(ctx, db); err != nil {
-		return err
-	}
-	for _, s := range migrations.All() {
-		if !s.PerWorkspace {
-			continue
-		}
-		if err := storage.CheckPostgresLedgerNS(ctx, db, s.Table, s.Migrations); err != nil {
-			return fmt.Errorf("check the %s ledger: %w", s.Name, err)
-		}
-	}
-	return nil
+	return migrations.RefuseNewer(ctx, db)
 }

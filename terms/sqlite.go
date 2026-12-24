@@ -1128,8 +1128,8 @@ func (tb *SQLiteStore) queryTermsByLocale(ctx context.Context, locale model.Loca
 		// both backends honor it identically; this query keeps only the
 		// SQL-expressible filters (locale/domain/status/project/source).
 		results = append(results, LocaleTerm{
-			Concept: termtypes.Concept{ID: cID, ProjectID: projectID, Domain: domain, Definition: definition, Source: termtypes.TermSource(source), DoNotTranslate: doNotTranslate, Advisory: advisory},
-			Term: termtypes.Term{
+			Concept: &termtypes.Concept{ID: cID, ProjectID: projectID, Domain: domain, Definition: definition, Source: termtypes.TermSource(source), DoNotTranslate: doNotTranslate, Advisory: advisory},
+			Term: &termtypes.Term{
 				Text:           text,
 				Locale:         model.LocaleID(loc),
 				Status:         model.TermStatus(status),

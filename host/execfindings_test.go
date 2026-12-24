@@ -108,7 +108,7 @@ func TestFindingsCollectorReportsWhatTheCheckFound(t *testing.T) {
 	assert.Contains(t, out, "1 failing, 0 reported")
 }
 
-// A clean run says so, rather than printing nothing — "no output" and "no
+// A clean run says so, rather than printing nothing: "no output" and "no
 // findings" must not look the same.
 func TestFindingsCollectorSaysSoWhenThereAreNone(t *testing.T) {
 	c := &findingsCollector{}
@@ -145,7 +145,7 @@ func TestFindingsCollectorOverNoBlockDidNotRun(t *testing.T) {
 
 	var buf bytes.Buffer
 	report.FormatTable(&buf)
-	assert.Contains(t, buf.String(), "Did not run: there was nothing in scope to check.")
+	assert.Contains(t, buf.String(), "Did not run: kapi found no text it can read. (nothing_to_check)\n  src/empty.xlf holds no text kapi can read\n")
 	assert.NotContains(t, buf.String(), "No findings.")
 }
 

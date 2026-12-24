@@ -24,8 +24,8 @@ decide about it when it suits you. A suggestion you keep becomes a **rule**.
   caption="A note is added as a suggestion that checks report at once. It becomes a rule when a person keeps it."
 />
 
-In Kapi Desktop you decide on the **Decide** page and go back to an earlier
-state from **Sessions**, under Assistants in Project Settings. On the command line, the commands are these:
+In Kapi Desktop you decide in **Review** and go back to an earlier state from
+**Activity**, a tab of **Home**. On the command line, the commands are these:
 
 | Command | Does |
 | --- | --- |
@@ -117,7 +117,7 @@ applied before the model reads anything. With no AI provider configured, or
 no key for the one configured, the command fails before it records anything;
 `kapi models setup` connects one. `--dry-run` with `--ai`
 still calls the model and records nothing. In Kapi Desktop, **Deeper look with
-AI** on the Overview does the same.
+AI** on the project's **Home** does the same.
 
 ## A suggestion never stops your work {#a-suggestion-never-stops-your-work}
 
@@ -173,6 +173,26 @@ Names
 Suggested
   Write use, not utilise.  suggested by claude-code  #0rbavbp7cv
 ```
+
+A suggestion that one assistant records again in a later session stays one
+question, which says how often it was suggested and when last. One answer
+settles all of them. A suggested change to a voice lists each field as the voice
+reads now and after the change:
+
+```
+[2/2] Accept this change to the voice "Shop pages"?  #0wrdc6tg5z
+  style.sentence_length
+    now   medium
+    after short
+  tone.formality
+    now   neutral
+    after casual
+  If you accept it: the voice reads as shown here, and drafts and checks that use it follow.
+  Suggested by claude-code, twice, last on 2026-12-24
+```
+
+A character you would not see is written as its code. A suggestion that holds one
+that reverses the text after it, for example, shows `\u202e` at that place.
 
 `kapi rules keep <id>` and `kapi rules drop <id>` decide about one line.
 `kapi rules narrow <id> --to <collection>` limits a kept rule to one collection
@@ -237,7 +257,7 @@ Reviewing moves your "since you last looked" marker, which kapi stores on this
 machine and never in the project. `--peek` leaves it where it is, `--since`
 reads from a date instead, and an assistant reading the list never moves it.
 `--json` prints the same sections for a program. Kapi Desktop shows the same
-list when you open a project's Context.
+list in a project's **Review**, under **Suggestions**.
 
 ## Keeping a rule {#keeping-is-what-makes-a-rule-bind}
 

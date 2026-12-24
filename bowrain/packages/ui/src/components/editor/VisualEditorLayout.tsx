@@ -41,7 +41,7 @@ interface VisualEditorLayoutProps {
   onSave: (result: TargetSaveResult) => void | Promise<void>;
   onCancelEditing: () => void;
   onApprove: () => void;
-  onReject: () => void;
+  onReject?: () => void;
   memoryMatches: MemoryMatchInfo[];
   termMatches: BlockTermMatch[];
   onApplyMemory: (index: number) => void;
@@ -65,6 +65,8 @@ interface VisualEditorLayoutProps {
   onTermCreate?: (req: AddConceptRequest) => Promise<void>;
   /** Ref receiving the open target editor's imperative handle (term insert at cursor). */
   targetEditorRef?: React.Ref<TargetEditorHandle>;
+  /** Called with the translation in the open editor each time it changes. */
+  onWritten?: (result: TargetSaveResult) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -125,6 +127,7 @@ export function VisualEditorLayout({
   onDeleteNote,
   onTermCreate,
   targetEditorRef,
+  onWritten,
 }: VisualEditorLayoutProps) {
   // ── Visual-only view state (owned here, not lifted) ────────────────────
   const [editorMode, setEditorMode] = useState<VisualEditorMode>("translate");
@@ -397,6 +400,7 @@ export function VisualEditorLayout({
             onDeleteNote={onDeleteNote}
             onTermCreate={onTermCreate}
             targetEditorRef={targetEditorRef}
+            onWritten={onWritten}
             onPrev={selectedIndex > 0 ? () => onNavigate(selectedIndex - 1) : undefined}
             onNext={
               selectedIndex < blocks.length - 1 ? () => onNavigate(selectedIndex + 1) : undefined

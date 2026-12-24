@@ -100,8 +100,11 @@ func (s *Server) elevatedCognitoAccessToken(ctx context.Context, userID string) 
 		return "", errElevationRequired
 	}
 	sealed, err := s.SessionStore.Get(ctx, prefixElevatedToken+userID)
-	if err != nil {
+	if errors.Is(err, ErrSessionNotFound) {
 		return "", errElevationRequired
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the elevated access: %w", err)
 	}
 	token, err := s.secretsCipher.Open(string(sealed))
 	if err != nil || token == "" {
@@ -364,8 +367,11 @@ func (s *Server) HandleListPasskeys(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	accessToken, err := s.elevatedCognitoAccessToken(ctx, userID)
-	if err != nil {
+	if errors.Is(err, errElevationRequired) {
 		return elevationRequiredJSON(c)
+	}
+	if err != nil {
+		return serverErr(c, err)
 	}
 	passkeys, err := s.CredentialManager.ListPasskeys(ctx, accessToken)
 	if err != nil {
@@ -387,8 +393,11 @@ func (s *Server) HandleRegisterStart(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	accessToken, err := s.elevatedCognitoAccessToken(ctx, userID)
-	if err != nil {
+	if errors.Is(err, errElevationRequired) {
 		return elevationRequiredJSON(c)
+	}
+	if err != nil {
+		return serverErr(c, err)
 	}
 	options, err := s.CredentialManager.RegisterStart(ctx, accessToken)
 	if err != nil {
@@ -434,14 +443,20 @@ func (s *Server) HandleRegisterFinish(c *echo.Context) error {
 	ctx := c.Request().Context()
 	// Validate + consume the single-use registration nonce (constant-time).
 	stored, err := s.SessionStore.Get(ctx, prefixPasskeyNonce+userID)
+	if err != nil && !errors.Is(err, ErrSessionNotFound) {
+		return serverErr(c, fmt.Errorf("read the registration nonce: %w", err))
+	}
 	if err != nil || subtle.ConstantTimeCompare(stored, []byte(req.Nonce)) != 1 {
 		return apiErr(c, http.StatusBadRequest, "invalid or expired registration nonce")
 	}
 	_ = s.SessionStore.Delete(ctx, prefixPasskeyNonce+userID)
 
 	accessToken, err := s.elevatedCognitoAccessToken(ctx, userID)
-	if err != nil {
+	if errors.Is(err, errElevationRequired) {
 		return elevationRequiredJSON(c)
+	}
+	if err != nil {
+		return serverErr(c, err)
 	}
 	if err := s.CredentialManager.RegisterFinish(ctx, accessToken, req.Attestation); err != nil {
 		return s.passkeyOpError(c, userID, "complete registration", err)
@@ -461,8 +476,11 @@ func (s *Server) HandleDeletePasskey(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	accessToken, err := s.elevatedCognitoAccessToken(ctx, userID)
-	if err != nil {
+	if errors.Is(err, errElevationRequired) {
 		return elevationRequiredJSON(c)
+	}
+	if err != nil {
+		return serverErr(c, err)
 	}
 	if err := s.CredentialManager.DeletePasskey(ctx, accessToken, credentialID); err != nil {
 		return s.passkeyOpError(c, userID, "delete passkey", err)

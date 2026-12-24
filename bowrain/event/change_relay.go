@@ -72,6 +72,11 @@ type ChangeEvent struct {
 	ChangedBy  string `json:"changedBy,omitempty"`
 	ChangeType string `json:"changeType,omitempty"`
 	Actor      string `json:"actor,omitempty"`
+	// RequestID is the request the change came on. A client that sent it, and
+	// reads its answer, knows the change already. A run's change has none.
+	RequestID string `json:"requestId,omitempty"`
+	// RunState is the state of the run a "convergence.stream.changed" is about.
+	RunState string `json:"runState,omitempty"`
 
 	// Presence identity (populated only for "editor.presence.*" events).
 	UserID    string `json:"userId,omitempty"`
@@ -228,6 +233,7 @@ func Relayed(ev platev.Event) ChangeEvent {
 		Type:       t,
 		ProjectID:  ev.ProjectID,
 		Actor:      ev.Actor,
+		RequestID:  ev.RequestID,
 		ChangedBy:  ev.Data["changed_by"],
 		ChangeType: ev.Data["change_type"],
 	}
@@ -235,6 +241,7 @@ func Relayed(ev platev.Event) ChangeEvent {
 		ce.Stream = ev.Data["stream"]
 		ce.ItemName = ev.Data["item_name"]
 		ce.BlockID = ev.Data["block_id"]
+		ce.RunState = ev.Data["run_state"]
 	}
 
 	// Presence events carry the acting user's identity so a client can render a

@@ -217,6 +217,10 @@ var Nowhere = platauth.CoordinateReach{platauth.CoordinateFilter{unreachableAxis
 
 const unreachableAxis = "\x00unreachable"
 
+// NoLanguage is the only entry of a language list that reaches no language,
+// carried because an empty list means every language.
+const NoLanguage = unreachableAxis
+
 func narrowLanguages(have, limit []string) []string {
 	if len(limit) == 0 {
 		return have
@@ -233,7 +237,7 @@ func narrowLanguages(have, limit []string) []string {
 	if out == nil {
 		// Two disjoint lists reach no language; an empty list would read as
 		// every language.
-		out = []string{unreachableAxis}
+		out = []string{NoLanguage}
 	}
 	return out
 }
@@ -263,9 +267,11 @@ func failedRead(err error) bool { return err != nil && !errors.Is(err, sql.ErrNo
 // deny rules, the workspace's plan and API tokens.
 type Store interface {
 	ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error)
+	ListProjectGrants(ctx context.Context, userID string) (map[string]platauth.ProjectGrant, error)
 	GetMembership(ctx context.Context, workspaceID, userID string) (*platauth.Membership, error)
 	GetWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) (platauth.Permission, bool, error)
 	ResolveDenies(ctx context.Context, workspaceID, projectID, userID string, wsRole platauth.Role) (platauth.Permission, error)
+	ListProjectDenies(ctx context.Context, workspaceID, userID string, wsRole platauth.Role) (map[string]platauth.Permission, error)
 	GetWorkspace(ctx context.Context, id string) (*platauth.Workspace, error)
 	GetAPITokenByID(ctx context.Context, id string) (*platauth.APIToken, error)
 }
@@ -359,7 +365,7 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 	}
 
 	// The workspace: the role's permissions, with the workspace's override.
-	wsGrant, err := r.roleGrant(ctx, p.WorkspaceID, role)
+	wsGrant, err := r.RoleGrant(ctx, p.WorkspaceID, role)
 	if err != nil {
 		return p, err
 	}
@@ -406,9 +412,88 @@ func (r *Resolver) Resolve(ctx context.Context, req Request) (Principal, error) 
 	return p, nil
 }
 
-// roleGrant is a workspace role's permissions, with the workspace's
+// InWorkspace returns Resolve for the projects of req.WorkspaceID, for a
+// request that asks about many of them. It reads what the caller holds in all
+// of them at once, so the function it returns reads nothing. req.ProjectID is
+// ignored. An error is one that Resolve would answer for every project.
+func (r *Resolver) InWorkspace(ctx context.Context, req Request) (func(projectID string) (Principal, error), error) {
+	if r == nil || r.Store == nil || req.UserID == "" || req.WorkspaceID == "" {
+		return nil, ErrNoMember
+	}
+	scopes, tokenWS, err := r.scopes(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	req.Scopes, req.TokenWorkspace, req.ScopesRead = scopes, tokenWS, true
+
+	read := &readStore{Store: r.Store}
+	if read.membership, err = r.Store.GetMembership(ctx, req.WorkspaceID, req.UserID); failedRead(err) {
+		return nil, fmt.Errorf("read workspace membership: %w", err)
+	}
+	if read.workspace, err = r.Store.GetWorkspace(ctx, req.WorkspaceID); failedRead(err) {
+		return nil, fmt.Errorf("read the workspace's plan: %w", err)
+	}
+	role := req.Role
+	if role == "" && read.membership != nil {
+		role = read.membership.Role
+	}
+	if role != "" {
+		if read.override, read.overridden, err = r.Store.GetWorkspaceRoleOverride(ctx, req.WorkspaceID, role); err != nil {
+			return nil, fmt.Errorf("read workspace role override: %w", err)
+		}
+	}
+	if read.grants, err = r.Store.ListProjectGrants(ctx, req.UserID); err != nil {
+		return nil, err
+	}
+	if read.denies, err = r.Store.ListProjectDenies(ctx, req.WorkspaceID, req.UserID, role); err != nil {
+		return nil, fmt.Errorf("read deny rules: %w", err)
+	}
+	one := &Resolver{Store: read}
+	return func(projectID string) (Principal, error) {
+		req.ProjectID = projectID
+		return one.Resolve(ctx, req)
+	}, nil
+}
+
+// readStore answers one member's reads in one workspace from what InWorkspace
+// read.
+type readStore struct {
+	Store
+	membership *platauth.Membership
+	workspace  *platauth.Workspace
+	override   platauth.Permission
+	overridden bool
+	grants     map[string]platauth.ProjectGrant
+	denies     map[string]platauth.Permission
+}
+
+func (s *readStore) GetMembership(context.Context, string, string) (*platauth.Membership, error) {
+	return s.membership, nil
+}
+
+func (s *readStore) GetWorkspace(context.Context, string) (*platauth.Workspace, error) {
+	return s.workspace, nil
+}
+
+func (s *readStore) GetWorkspaceRoleOverride(context.Context, string, platauth.Role) (platauth.Permission, bool, error) {
+	return s.override, s.overridden, nil
+}
+
+func (s *readStore) ResolveProjectPermissions(_ context.Context, projectID, _ string) (*platauth.ResolvedPermission, error) {
+	g, ok := s.grants[projectID]
+	if !ok {
+		return nil, sql.ErrNoRows
+	}
+	return g.Granted, g.Err
+}
+
+func (s *readStore) ResolveDenies(_ context.Context, _, projectID, _ string, _ platauth.Role) (platauth.Permission, error) {
+	return s.denies[""] | s.denies[projectID], nil
+}
+
+// RoleGrant is a workspace role's permissions, with the workspace's
 // override of the role. No role grants nothing.
-func (r *Resolver) roleGrant(ctx context.Context, workspaceID string, role platauth.Role) (platauth.ResolvedPermission, error) {
+func (r *Resolver) RoleGrant(ctx context.Context, workspaceID string, role platauth.Role) (platauth.ResolvedPermission, error) {
 	if role == "" {
 		return platauth.ResolvedPermission{}, nil
 	}

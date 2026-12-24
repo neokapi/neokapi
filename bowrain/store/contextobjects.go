@@ -249,28 +249,32 @@ func (s *PostgresStore) RecordClaimRedeemer(ctx context.Context, projectID, user
 	return nil
 }
 
-// DigestContextObjects implements platstore.ContextObjectStore.
-func (s *PostgresStore) DigestContextObjects(ctx context.Context, projectID, dir string) (map[string]string, error) {
+// ContextObjectVersions implements platstore.ContextObjectStore.
+func (s *PostgresStore) ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
+	return contextObjectVersions(ctx, s.db, projectID, dir)
+}
+
+func contextObjectVersions(ctx context.Context, q Runner, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
 	if err := storeutil.CheckContextDir(dir); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT name, sha256 FROM context_objects WHERE project_id = $1 AND starts_with(name, $2)`,
+	rows, err := q.QueryContext(ctx,
+		`SELECT name, sha256, pushed_at FROM context_objects WHERE project_id = $1 AND starts_with(name, $2)`,
 		projectID, dir)
 	if err != nil {
-		return nil, fmt.Errorf("digest context objects under %s: %w", dir, err)
+		return nil, fmt.Errorf("list the versions of context objects under %s: %w", dir, err)
 	}
 	defer rows.Close()
-	out := map[string]string{}
+	out := map[string]platstore.ObjectVersion{}
 	for rows.Next() {
-		var name, digest string
-		if err := rows.Scan(&name, &digest); err != nil {
-			return nil, fmt.Errorf("digest context objects under %s: %w", dir, err)
+		var obj platstore.ContextObject
+		if err := rows.Scan(&obj.Name, &obj.SHA256, &obj.PushedAt); err != nil {
+			return nil, fmt.Errorf("list the versions of context objects under %s: %w", dir, err)
 		}
-		out[name] = digest
+		out[obj.Name] = obj.Version()
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("digest context objects under %s: %w", dir, err)
+		return nil, fmt.Errorf("list the versions of context objects under %s: %w", dir, err)
 	}
 	return out, nil
 }
@@ -415,6 +419,10 @@ type contextTx struct{ q Runner }
 
 func (t contextTx) ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error) {
 	return listContextObjects(ctx, t.q, projectID, dir)
+}
+
+func (t contextTx) ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error) {
+	return contextObjectVersions(ctx, t.q, projectID, dir)
 }
 
 func (t contextTx) GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error) {

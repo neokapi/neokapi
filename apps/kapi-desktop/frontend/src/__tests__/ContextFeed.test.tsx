@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, screen, fireEvent, waitFor } from "./testUtils";
+import { render, screen, fireEvent, holdKey, startPress, waitFor } from "./testUtils";
 
 import { ContextFeedList, type ContextFeedProps } from "../components/ContextFeed";
 import {
@@ -146,6 +146,16 @@ describe("History as a list of sessions beside a detail pane", () => {
     fireEvent.keyDown(window, { key: "r" });
     expect(onDrop).toHaveBeenCalledTimes(1);
     expect(onDrop.mock.calls[0][0].id).toBe(SECOND_CANDIDATE.id);
+  });
+
+  it("decides nothing with the press that opened the page, or while a is held", async () => {
+    const arrive = startPress("a");
+    const { onKeep } = renderFeed(AWAITING_FEED);
+    await arrive();
+    await holdKey("a");
+    expect(onKeep).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "a" });
+    expect(onKeep).toHaveBeenCalledTimes(1);
   });
 
   it("gives the keys to the proposal the person clicks", () => {

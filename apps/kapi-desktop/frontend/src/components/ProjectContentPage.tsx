@@ -1,4 +1,4 @@
-// Project Settings → Content: what the project holds and where it sits.
+// Settings → Files: which files the project holds and where they sit.
 //
 // The collections are the recipe's content declarations: their file patterns,
 // formats, languages, per-language coverage and a Run per collection. The
@@ -16,7 +16,7 @@ import type {
 } from "../types/api";
 import { CollectionsPanel, type RunFlowHandler } from "./CollectionsPanel";
 import { ProjectStanding, type ProjectPointsResult } from "./ProjectStanding";
-import type { ContextPin } from "./ContextHub";
+import type { ContextPin } from "./ContextExplorerView";
 
 export interface ProjectContentPageProps {
   tabID: string;
@@ -56,7 +56,7 @@ export function ProjectContentPage({
 }: ProjectContentPageProps) {
   return (
     <PageContainer width="wide" data-slot="project-content-page">
-      <PageHeader help="project-settings" title={t("Content")} />
+      <PageHeader help="project-settings" title={t("Files")} />
       <ProjectStanding
         tabID={tabID}
         project={project}

@@ -493,6 +493,56 @@ export class Location {
 }
 
 /**
+ * NoContentFile is a file a check read and found no content block in: a file
+ * with nothing in it, or one whose text kapi does not read, such as a
+ * presentation made of pictures.
+ */
+export class NoContentFile {
+    /**
+     * Creates a new NoContentFile instance.
+     * @param {Partial<NoContentFile>} [$$source = {}] - The source object to create the NoContentFile.
+     */
+    constructor($$source = {}) {
+        if (!("path" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Empty reports a file of no bytes.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["empty"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Properties reports a file that holds document properties, such as a
+             * title. They were checked, and their findings count.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["properties"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new NoContentFile instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {NoContentFile}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new NoContentFile(/** @type {Partial<NoContentFile>} */($$parsedSource));
+    }
+}
+
+/**
  * Point is a governance point a project resolved for checked blocks: the
  * profile and channel it resolved to, both empty at the project's default
  * point. Comments marks the point a file's comments sit at when the project
@@ -630,11 +680,22 @@ export class Target {
         }
         if (!("blocks" in $$source)) {
             /**
-             * content blocks checked
+             * Blocks counts the content blocks checked. A document property, such as a
+             * title or an author, is checked like any other block and is not counted.
              * @member
              * @type {number}
              */
             this["blocks"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * NoContent are the files the check read and found no content in. They
+             * leave the verdict to the other files; a check of such files alone did
+             * not run.
+             * @member
+             * @type {NoContentFile[] | undefined}
+             */
+            this["no_content"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -655,7 +716,11 @@ export class Target {
      * @returns {Target}
      */
     static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("no_content" in $$parsedSource) {
+            $$parsedSource["no_content"] = $$createField4_0($$parsedSource["no_content"]);
+        }
         return new Target(/** @type {Partial<Target>} */($$parsedSource));
     }
 }
@@ -735,3 +800,5 @@ const $$createType6 = model$0.Anchor.createFrom;
 const $$createType7 = $Create.Nullable($$createType6);
 const $$createType8 = format$0.LineRange.createFrom;
 const $$createType9 = $Create.Nullable($$createType8);
+const $$createType10 = NoContentFile.createFrom;
+const $$createType11 = $Create.Array($$createType10);

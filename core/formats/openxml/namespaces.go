@@ -9,6 +9,10 @@ import (
 	"strings"
 )
 
+// strictNamespaceBase starts each namespace URI of a Strict document (ISO/IEC
+// 29500-1 §A.1).
+const strictNamespaceBase = "http://purl.oclc.org/ooxml/"
+
 // nsScope tracks the namespace URI → prefix mappings one read of a package
 // discovers in its xmlns: attributes. It supplements the static nsPrefixMap,
 // so an element re-serialised from the package keeps the prefix its source
@@ -173,18 +177,18 @@ var nsPrefixMap = map[string]string{
 	wmlNamespace:       "w",
 	wmlStrictNamespace: "w",
 	dmlNamespace:       "a",
-	"http://purl.oclc.org/ooxml/drawingml/main":                                 "a",
+	dmlStrictNamespace: "a",
 	"http://schemas.openxmlformats.org/officeDocument/2006/relationships":       "r",
-	"http://purl.oclc.org/ooxml/officeDocument/relationships":                   "r",
+	strictNamespaceBase + "officeDocument/relationships":                        "r",
 	"http://schemas.openxmlformats.org/markup-compatibility/2006":               "mc",
 	"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing":    "wp",
-	"http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing":                "wp",
+	strictNamespaceBase + "drawingml/wordprocessingDrawing":                     "wp",
 	"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing":       "xdr",
 	"http://schemas.openxmlformats.org/drawingml/2006/chart":                    "c",
 	"http://schemas.openxmlformats.org/drawingml/2006/diagram":                  "dgm",
 	"http://schemas.openxmlformats.org/drawingml/2006/picture":                  "pic",
 	"http://schemas.openxmlformats.org/officeDocument/2006/math":                "m",
-	"http://purl.oclc.org/ooxml/officeDocument/math":                            "m",
+	strictNamespaceBase + "officeDocument/math":                                 "m",
 	"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties": "ep",
 	"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties":   "cp",
 	"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes":      "vt",

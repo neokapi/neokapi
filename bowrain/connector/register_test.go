@@ -85,6 +85,28 @@ func TestRegisterLocalOffersFilesystemConnectors(t *testing.T) {
 	assert.Equal(t, venueconn.CategoryFile, c.Category())
 }
 
+// TestConnectorsThatTakeFiles names the connectors files can be written
+// through. The others are read, so nothing can offer to publish through them.
+func TestConnectorsThatTakeFiles(t *testing.T) {
+	reg := platconn.NewRegistry()
+	RegisterLocal(reg, testFormatRegistry(t))
+	config := map[string]string{
+		"path": t.TempDir(), "repo": "https://github.com/acme/site.git", "project_id": "p1", "token": "example",
+		"url": "https://example.com", "file_key": "example", "api_key": "example",
+		WorkspaceConfigKey: "w1",
+	}
+
+	var take []string
+	for _, typ := range registeredTypes(reg) {
+		c, err := reg.NewConnector(typ, config)
+		require.NoError(t, err, typ)
+		if _, ok := c.(platconn.Publisher); ok {
+			take = append(take, typ)
+		}
+	}
+	assert.Equal(t, []string{"file", "forge"}, take)
+}
+
 // TestRegisterRemoteIsFilesystemFree: the desktop app's registry, which is
 // also the base RegisterServer builds on.
 func TestRegisterRemoteIsFilesystemFree(t *testing.T) {

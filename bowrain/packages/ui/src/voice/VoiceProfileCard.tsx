@@ -62,14 +62,16 @@ export function VoiceProfileCard({ profile, onClick, onReview, onDelete }: Voice
         </div>
 
         <div className="flex flex-wrap gap-1">
-          {profile.tone.personality.slice(0, 3).map((tag) => (
+          {profile.tone.personality?.slice(0, 3).map((tag) => (
             <Badge key={tag} variant="secondary" className="text-[10px]">
               {tag}
             </Badge>
           ))}
-          <Badge variant="outline" className="text-[10px]">
-            {profile.tone.formality}
-          </Badge>
+          {profile.tone.formality && (
+            <Badge variant="outline" className="text-[10px]">
+              {profile.tone.formality}
+            </Badge>
+          )}
         </div>
 
         <div className="flex items-center justify-between text-[10px] text-muted-foreground">

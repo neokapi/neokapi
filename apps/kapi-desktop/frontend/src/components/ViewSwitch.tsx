@@ -1,85 +1,119 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { AppWindow } from "lucide-react";
+import { Button, EmptyState, LoadingSpinner, PageContainer } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
-import type { ContextProjectStanding, KapiProject, FlowSpec, WorkspaceHome } from "../types/api";
-import { ProjectErrorBoundary } from "./ProjectErrorBoundary";
-import { canonicalView, type TabState } from "../hooks/useTabManager";
+import type {
+  ContextProjectStanding,
+  FlowSpec,
+  KapiProject,
+  WorkspaceHome,
+  WorkspaceProject,
+} from "../types/api";
+import type { TabState } from "../hooks/useTabManager";
 import type { ProjectHistory } from "../hooks/useProjectHistory";
-import { AppHome } from "./AppHome";
-import { RunnerPage } from "./RunnerPage";
-import { FlowsPage } from "./FlowsPage";
-import { ChecksPanel } from "./ChecksPanel";
-import { OverviewPage } from "./OverviewPage";
-import { ReaderPage } from "./ReaderPage";
-import { readerTargetOf, readerView } from "../lib/screenTargets";
-import {
-  ContextHub,
-  connectSectionOf,
-  contextSectionOf,
-  decideRowOf,
-  type ContextPin,
-} from "./ContextHub";
-import { HistoryView } from "./HistoryView";
-import { ReviewPage, type ReviewScope } from "./ReviewPage";
-import { SettingsPage, type SettingsTab } from "./SettingsPage";
-import { OverviewStanding } from "./OverviewStanding";
-import { ProjectContentPage } from "./ProjectContentPage";
-import { ProjectSetupPage } from "./ProjectSetupPage";
-import { ProjectSettingsPage } from "./ProjectSettingsPage";
-import { ProjectPresetPage } from "./ProjectPresetPage";
-import { ProjectSettingsTabs, settingsSectionOf } from "./ProjectSettingsTabs";
-import { OpenScreen } from "./OpenScreen";
-import { ReviewSetupPage } from "./ReviewSetupPage";
-import { declaresTargetLanguages } from "../lib/languages";
+import { useOverviewSummary } from "../hooks/useOverviewSummary";
 import { useJobFeed } from "../context/JobFeedContext";
+import { declaresTargetLanguages } from "../lib/languages";
+import { capturePageview } from "../analytics";
+import {
+  addressOf,
+  analyticsRoute,
+  pageOf,
+  type Address,
+  type Place,
+  type TabFacts,
+} from "../lib/places";
+import { documentOf, documentView, type OpenDocument } from "../lib/screenTargets";
+import { ActivityPage } from "./ActivityPage";
+import { AppHome } from "./AppHome";
+import { AssistantPanel } from "./AssistantPanel";
+import { AssistantsPage } from "./AssistantsPage";
+import { ChecksPanel } from "./ChecksPanel";
+import { ChooseProject } from "./ChooseProject";
+import { ContextAtlasView } from "./ContextAtlasView";
+import { ContextExplorerView, type ContextPin } from "./ContextExplorerView";
+import { DocumentPage } from "./DocumentPage";
+import { DocumentsPage } from "./DocumentsPage";
+import { FlowsPage } from "./FlowsPage";
+import { LanguagesPage } from "./LanguagesPage";
+import { MemoriesPage } from "./MemoriesPage";
+import { OpenScreen } from "./OpenScreen";
+import { OverviewPage } from "./OverviewPage";
+import { OverviewStanding } from "./OverviewStanding";
+import { PlaceFrame } from "./PlaceFrame";
+import { ProjectContentPage } from "./ProjectContentPage";
+import { ProjectErrorBoundary } from "./ProjectErrorBoundary";
+import { ProjectPresetPage } from "./ProjectPresetPage";
+import { ProjectSettingsPage } from "./ProjectSettingsPage";
+import { ProjectSetupPage } from "./ProjectSetupPage";
+import { ReviewPage, forgetReviewPosition, type ReviewScope } from "./ReviewPage";
+import { RulesPage } from "./RulesPage";
+import { RunnerPage } from "./RunnerPage";
+import { SettingsPage, type SettingsTab } from "./SettingsPage";
+import { SharePanel } from "./SharePanel";
+import { SuggestionsPage } from "./SuggestionsPage";
+import { TermsPage } from "./TermsPage";
+import { VoicePage } from "./VoicePage";
 
 /**
- * Renders RunnerPage for a job selected from the feed (no runnerState).
- * Falls back to project-home if there's no selected job to display.
+ * The run page on a job the feed holds: the one an address names, else the
+ * newest of the project. A project shows its last run this way when the person
+ * comes back to it from another project. Falls back to Home with no job.
  */
 function RunnerViewFallback({
   jobID,
   tabID,
   project,
   navigate,
+  onOpenReview,
 }: {
   jobID?: string;
   tabID: string;
   project: KapiProject;
   navigate: (view: string) => void;
+  onOpenReview: (scope?: ReviewScope) => void;
 }) {
   const { jobs } = useJobFeed();
+  // The feed holds the newest job first.
   const selectedJob = jobs.find((job) => job.tabID === tabID && (!jobID || job.id === jobID));
 
   useEffect(() => {
     if (!selectedJob) {
-      navigate("map");
+      navigate("home:overview");
     }
   }, [selectedJob, navigate]);
 
   if (!selectedJob) return null;
 
+  const converge = !!selectedJob.converge && declaresTargetLanguages(project);
   return (
     <RunnerPage
       tabID={tabID}
       jobID={selectedJob.id}
-      converge={selectedJob.converge && declaresTargetLanguages(project)}
+      converge={converge}
       flowName={selectedJob.flowName}
+      flow={project.flows?.[selectedJob.flowName]}
       project={project}
-      onClose={() => navigate("map")}
+      onOpenReview={onOpenReview}
+      onNavigate={navigate}
+      onClose={() => navigate(converge ? "content:languages" : "settings:flows")}
     />
   );
 }
 
-/** The setup route on a project with nothing left to set up: back to the Overview. */
+/** The setup page on a project with nothing left to set up: back to Home. */
 function SetupDone({ navigate }: { navigate: (view: string) => void }) {
   useEffect(() => {
-    navigate("map");
+    navigate("home:overview");
   }, [navigate]);
   return null;
 }
 
 interface ViewSwitchProps {
+  /** The address of the page on view, for what is picked. */
   effectiveView: string;
+  /** "All projects" is picked: the pages are about every project. */
+  allProjects: boolean;
   activeTab: TabState | null;
   history: ProjectHistory;
   updateProject: (project: KapiProject) => void;
@@ -96,8 +130,10 @@ interface ViewSwitchProps {
   onRestoreStartHere: () => void;
   /** A project tab is open, so the home's tours have a project to show. */
   hasOpenProject: boolean;
-  /** Open a project on its Decide section, by workspace key. */
+  /** Open a project on what is new in it, by workspace key. */
   onOpenWhatsNew: (key: string) => void;
+  /** Open a project on one page, wherever it is: a folder here, or its context alone. */
+  onOpenProjectOn: (project: WorkspaceProject, view: string) => void;
   /** Open a project from one of its checkouts, by recipe path. */
   onOpenCheckout: (recipe: string) => void;
   /** Open a project with no checkout here, on its context alone. */
@@ -118,13 +154,41 @@ interface ViewSwitchProps {
   openScreen: boolean;
 }
 
-export function ViewSwitch({
+/**
+ * Count a page view under the page's name (analyticsRoute), which never holds a
+ * project's name or a file's path. `counted` is the last page counted, so the
+ * same page of another project is not counted again.
+ */
+function usePageview(
+  counted: RefObject<string | undefined>,
+  place: Place,
+  page: string | undefined,
+  all: boolean,
+) {
+  const route = page || all ? analyticsRoute(place, page, all) : undefined;
+  useEffect(() => {
+    if (!route || counted.current === route) return;
+    counted.current = route;
+    capturePageview(route);
+  }, [counted, route]);
+}
+
+/** The page on view, in the frame of its place. */
+export function ViewSwitch(props: ViewSwitchProps) {
+  const counted = useRef<string | undefined>(undefined);
+  const { allProjects, activeTab } = props;
+  if (allProjects || !activeTab) return <AllProjectsPage {...props} counted={counted} />;
+  // Keyed by the project, so what a page holds (the run it started, the page
+  // Review opened on) stays with its project.
+  return <ProjectPage key={activeTab.info.id} {...props} activeTab={activeTab} counted={counted} />;
+}
+
+type PageProps = ViewSwitchProps & { counted: RefObject<string | undefined> };
+
+/** A page with "All projects" picked: Home for all of them, or the app's settings. */
+function AllProjectsPage({
   effectiveView,
-  activeTab,
-  history,
-  updateProject,
   navigate,
-  updateTab,
   workspace,
   workspaceError,
   standings,
@@ -133,16 +197,95 @@ export function ViewSwitch({
   onRestoreStartHere,
   hasOpenProject,
   onOpenWhatsNew,
+  onOpenProjectOn,
   onOpenCheckout,
   onOpenContext,
   onForgetProject,
   onNewProject,
   onOpenProject,
   onCreateSampleProject,
-  onResetSample,
   onOpenPath,
   openScreen,
-}: ViewSwitchProps) {
+  counted,
+}: PageProps) {
+  const address = addressOf(effectiveView);
+  const { place } = address;
+  const page = pageOf(address, null);
+  usePageview(counted, place, page, true);
+
+  // Home until two projects are registered: the ways in, and nothing to compare.
+  if (place === "home" && page === "overview" && openScreen) {
+    return (
+      <OpenScreen
+        workspace={workspace}
+        onChooseFolder={onOpenProject}
+        onOpenPath={onOpenPath}
+        onTrySample={() => onCreateSampleProject("kapimart")}
+        onOpenSettings={() => navigate("settings")}
+      />
+    );
+  }
+
+  const content = ((): ReactNode => {
+    if (place === "home" && page === "activity") {
+      return <ActivityPage defaultSelected={address.detail} />;
+    }
+    if (place === "home") {
+      return (
+        <AppHome
+          workspace={workspace}
+          workspaceError={workspaceError}
+          standings={standings}
+          startHereDismissed={startHereDismissed}
+          onDismissStartHere={onDismissStartHere}
+          hasOpenProject={hasOpenProject}
+          onOpenWhatsNew={onOpenWhatsNew}
+          onOpenCheckout={onOpenCheckout}
+          onOpenContext={onOpenContext}
+          onForgetProject={onForgetProject}
+          onNewProject={onNewProject}
+          onOpenProject={onOpenProject}
+          onCreateSampleProject={onCreateSampleProject}
+        />
+      );
+    }
+    if (place === "settings") {
+      return (
+        <SettingsPage
+          section={page as SettingsTab}
+          startHereDismissed={startHereDismissed}
+          onRestoreStartHere={onRestoreStartHere}
+        />
+      );
+    }
+    return (
+      <ChooseProject
+        place={place}
+        workspace={workspace}
+        onChoose={(project) => onOpenProjectOn(project, effectiveView)}
+        onOpenFolder={onOpenProject}
+      />
+    );
+  })();
+
+  return (
+    <PlaceFrame place={place} page={page} facts={null} onNavigate={navigate}>
+      {content}
+    </PlaceFrame>
+  );
+}
+
+/** A page of the project in front. */
+function ProjectPage({
+  effectiveView,
+  activeTab,
+  history,
+  updateProject,
+  navigate,
+  updateTab,
+  onResetSample,
+  counted,
+}: PageProps & { activeTab: TabState }) {
   // State for the runner view — set when the user clicks Run on a flow. runId is
   // a fresh token per Run click so the runner auto-launches exactly once per
   // request (not once per mount): re-navigating to the runner remounts the page
@@ -156,83 +299,90 @@ export function ViewSwitch({
     /** Convergence run (Catch up): the runner renders passes and
      *  launches through the shared `kapi up` engine. */
     converge?: boolean;
+    /** The page the run was started on, which closing it returns to. */
+    back: string;
   } | null>(null);
   const runCounter = useRef(0);
   const launchedRunIdRef = useRef<number | null>(null);
 
+  const tabID = activeTab.info.id;
+
   // Review-surface entry scope: a ship-gate cell / timeline tag on the
-  // Collections surface opens Review narrowed to its (collection, locale). A
-  // counter keys the page so re-entering with a new scope resets its filters.
+  // Collections surface opens the translations narrowed to its (collection,
+  // locale). A counter keys the page so re-entering with a new scope resets
+  // its filters.
   const [reviewScope, setReviewScope] = useState<ReviewScope | null>(null);
   const reviewEntry = useRef(0);
   const handleOpenReview = useCallback(
     (scope?: ReviewScope) => {
       reviewEntry.current += 1;
       setReviewScope(scope ?? null);
-      navigate("review");
+      forgetReviewPosition(tabID);
+      navigate("review:translations");
     },
-    [navigate],
+    [navigate, tabID],
   );
 
-  // Context-surface entry pin: a check finding names the rule that fired and
-  // the point it is scoped to, and opens the explorer standing there. A counter
-  // keys the hub so re-entering with a new pin resets it.
+  // Whether the saved recipe declares a target language. Review, Content
+  // memory and Languages read the same answer.
+  const languages = declaresTargetLanguages(activeTab.project);
+  const contextOnly = !!activeTab.info.context_only;
+  const facts: TabFacts = { languages, contextOnly };
+  const address = addressOf(effectiveView);
+  const { place } = address;
+  const reviewPage = useReviewPage(tabID, address, facts);
+  const page = place === "review" ? reviewPage : pageOf(address, facts);
+  usePageview(counted, place, page, false);
+
+  // A check finding names the rule that fired and the point it is scoped to,
+  // and opens Explore standing there. The pin holds until the person leaves
+  // Explore; a counter keys the page so a new pin resets it.
   const [contextPin, setContextPin] = useState<ContextPin | null>(null);
   const contextEntry = useRef(0);
   const handleOpenContext = useCallback(
     (pin?: ContextPin) => {
       contextEntry.current += 1;
       setContextPin(pin ?? null);
-      navigate("context");
+      navigate("context:explore");
     },
     [navigate],
   );
-  // The Overview's Decide opens the hub's Decide section. A suggestion's own Decide
-  // names its row in the view ("context:rules:<row key>"), so the row travels
-  // with the route and a later visit from the rail opens on no row of its own.
-  const handleDecide = useCallback(
-    (rowKey?: string) => {
-      contextEntry.current += 1;
-      setContextPin(null);
-      navigate(rowKey ? `context:rules:${rowKey}` : "context:rules");
-    },
+  const exploring = place === "context" && page === "explore";
+  useEffect(() => {
+    if (!exploring) setContextPin(null);
+  }, [exploring]);
+
+  const handleOpenDocument = useCallback<OpenDocument>(
+    (at, back) => navigate(documentView(at, back)),
     [navigate],
   );
+  // A document's page stays while the person goes from text to text in it.
+  const target = documentOf(effectiveView);
+  const shown = target ? documentView({ doc: target.at.doc }) : effectiveView;
 
-  // The Reader opens on one file from the Overview's Files rows and from a finding
-  // on the Checks page, and its back button returns to the page it came from.
-  const [readerBack, setReaderBack] = useState<string>("map");
-  const handleOpenReader = useCallback(
-    (path: string, blockID?: string) => {
-      setReaderBack(effectiveView.split(":")[0] === "checks" ? "checks" : "map");
-      navigate(readerView(path, blockID));
-    },
-    [effectiveView, navigate],
-  );
-
-  // Run a project flow from the home page: navigate to the runner view. An
-  // optional scope (the per-collection "Run") restricts the run to a single
-  // collection's files.
+  // Run a project flow: navigate to the runner view. An optional scope (the
+  // per-collection "Run") restricts the run to a single collection's files.
   const handleRunFlow = useCallback(
-    (_flowName: string, spec: FlowSpec, opts?: { scopePaths?: string[]; scopeLabel?: string }) => {
+    (flowName: string, spec: FlowSpec, opts?: { scopePaths?: string[]; scopeLabel?: string }) => {
       runCounter.current += 1;
       setRunnerState({
-        flowName: _flowName,
+        flowName,
         flow: spec,
         runId: runCounter.current,
         scopePaths: opts?.scopePaths,
         scopeLabel: opts?.scopeLabel,
+        back: effectiveView,
       });
-      navigate("runner");
+      navigate("content:run");
     },
-    [navigate],
+    [effectiveView, navigate],
   );
 
-  // Catch up (the home hero / plan dialog): the HERO launches the run
-  // (so a synchronous launch error stays inline on the hero); this handler
-  // fires only after a successful launch and merely opens the runner's
-  // convergence view on the already-running job. Marking the runId consumed
-  // keeps RunnerPage from relaunching (and duplicating) the run on mount.
+  // Catch up: the page's card launches the run (so a synchronous launch error
+  // stays inline on it); this handler fires only after a successful launch and
+  // merely opens the runner's convergence view on the already-running job.
+  // Marking the runId consumed keeps RunnerPage from relaunching (and
+  // duplicating) the run on mount.
   const handleBringUpToDate = useCallback(() => {
     const project = history.project;
     const flowName = project?.defaults?.flow ?? "";
@@ -243,200 +393,25 @@ export function ViewSwitch({
       flow: flowName ? project?.flows?.[flowName] : undefined,
       runId: runCounter.current,
       converge: true,
+      back: "content:languages",
     });
-    navigate("runner");
+    navigate("content:run");
   }, [history, navigate]);
 
-  // Home, a global overlay over every tab: the Open screen until two projects
-  // are registered, the workspace overview from then on.
-  if (effectiveView === "home") {
-    if (openScreen) {
-      return (
-        <OpenScreen
-          workspace={workspace}
-          onChooseFolder={onOpenProject}
-          onOpenPath={onOpenPath}
-          onTrySample={() => onCreateSampleProject("kapimart")}
-          onOpenSettings={() => navigate("app-settings")}
-        />
-      );
-    }
-    return (
-      <AppHome
-        workspace={workspace}
-        workspaceError={workspaceError}
-        standings={standings}
-        startHereDismissed={startHereDismissed}
-        onDismissStartHere={onDismissStartHere}
-        hasOpenProject={hasOpenProject}
-        onOpenWhatsNew={onOpenWhatsNew}
-        onOpenCheckout={onOpenCheckout}
-        onOpenContext={onOpenContext}
-        onForgetProject={onForgetProject}
-        onNewProject={onNewProject}
-        onOpenProject={onOpenProject}
-        onNavigate={navigate}
-        onCreateSampleProject={onCreateSampleProject}
-      />
-    );
-  }
-
-  // The workspace's history — a global overlay like the home it opens from.
-  if (effectiveView === "history") {
-    return <HistoryView onBack={() => navigate("home")} />;
-  }
-
-  const settings = (
-    <SettingsPage startHereDismissed={startHereDismissed} onRestoreStartHere={onRestoreStartHere} />
-  );
-
-  // Global app settings, from the gear at the bottom of the sidebar.
-  // "app-settings:<section>" opens one section, such as credentials.
-  if (effectiveView === "app-settings") {
-    return settings;
-  }
-  if (effectiveView.startsWith("app-settings:")) {
-    const section = effectiveView.slice("app-settings:".length);
-    return (
-      <SettingsPage
-        key={section}
-        initialTab={section as SettingsTab}
-        startHereDismissed={startHereDismissed}
-        onRestoreStartHere={onRestoreStartHere}
-      />
-    );
-  }
-
-  // Project views — require an active tab
-  if (!activeTab) return null;
-
-  const tabID = activeTab.info.id;
-  // Whether the saved recipe declares a target language. Review, Content
-  // memory and the Overview's language standing read the same answer.
-  const languages = declaresTargetLanguages(activeTab.project);
-  // "context:<section>" opens the hub on one section; the view's base is the route.
-  const route = effectiveView.split(":")[0];
-  const hubSection = contextSectionOf(effectiveView);
-
-  // A context-only tab has no recipe and no files, so every project surface
-  // but the Context hub has nothing to read. It opens on the hub and stays
-  // there; the banner says why the rest is absent.
-  if (activeTab.info.context_only) {
-    return (
-      <div className="flex h-full min-h-0 flex-col">
-        <div className="shrink-0 border-b border-border bg-muted/30 px-6 py-2 text-xs text-muted-foreground">
-          No copy of {activeTab.info.name} is on this machine. Its context is readable here; its
-          content is not. Clone the repository and run Kapi in it to reunite the two.
-        </div>
-        <div className="min-h-0 flex-1">
-          <ContextHub
-            key={effectiveView}
-            tabID={tabID}
-            projectName={activeTab.info.name}
-            section={hubSection ?? connectSectionOf(effectiveView)}
-            contextOnly
-          />
-        </div>
-      </div>
-    );
-  }
-
-  // Render the active project view, guarded by an error boundary so a single
-  // un-openable project (e.g. a recipe whose formats come from a plugin that is
-  // not installed — issue #4) shows a recoverable install prompt instead of
-  // crashing the webview. The boundary key includes pluginsResolved so a
-  // successful install remounts the view.
-
-  // Project Settings, also where a saved "context:agent", "context:history" or
-  // "context:share" view lands: the assistants, their sessions and sharing
-  // moved there from the Context hub.
-  const projectSettings = (section: ReturnType<typeof settingsSectionOf>) => {
-    const connect = (view: string) => (
-      <ContextHub
-        key={view}
-        tabID={tabID}
-        projectName={history.project.name}
-        section={connectSectionOf(view)}
-        hasTargetLanguages={languages}
-        onNavigate={navigate}
-        group="connect"
-      />
-    );
-    return (
-      <ProjectSettingsTabs
-        section={section}
-        onNavigate={navigate}
-        pages={{
-          settings: (
-            <ProjectSettingsPage
-              tabID={tabID}
-              project={history.project}
-              onUpdate={updateProject}
-              pluginIssues={activeTab.pluginIssues}
-              onNavigate={navigate}
-            />
-          ),
-          content: (
-            <ProjectContentPage
-              tabID={tabID}
-              project={history.project}
-              displayName={activeTab.info.name}
-              onUpdate={updateProject}
-              onRunFlow={handleRunFlow}
-              onOpenReview={handleOpenReview}
-              onOpenPoint={handleOpenContext}
-              hasTargetLanguages={languages}
-            />
-          ),
-          flows: (
-            <FlowsPage
-              tabID={tabID}
-              projectFlows={history.project.flows}
-              onRunFlow={handleRunFlow}
-              onFlowChange={(name, spec) => {
-                updateProject({
-                  ...history.project,
-                  flows: { ...history.project.flows, [name]: spec },
-                });
-              }}
-              onFlowDelete={(name) => {
-                const { [name]: _, ...rest } = history.project.flows ?? {};
-                updateProject({ ...history.project, flows: rest });
-              }}
-            />
-          ),
-          assistants: connect("project-settings:assistants"),
-          sessions: connect("project-settings:sessions"),
-          share: connect("project-settings:share"),
-        }}
-      />
-    );
-  };
-
-  const projectView = ((): ReactNode => {
-    switch (route) {
-      // The Overview. Its id stays "map" because a view id is persisted in the
-      // session; "project-home", "content" and "languages" are the ids of the
-      // pages it replaced, so a saved session still lands here.
-      case "map":
-      case "project-home":
-      case "content":
-      case "languages":
+  const content = ((): ReactNode => {
+    switch (page && `${place}:${page}`) {
+      case "home:overview":
         return (
           <OverviewPage
             tabID={tabID}
             projectName={activeTab.info.name || history.project.name}
-            onDecide={handleDecide}
             onNavigate={navigate}
-            onOpenReader={handleOpenReader}
             setupPending={!!activeTab.isEmpty || !!activeTab.detectedPreset}
             standing={
               <OverviewStanding
                 tabID={tabID}
                 hasTargetLanguages={languages}
                 onNavigate={navigate}
-                onOpenReview={() => handleOpenReview()}
-                onBringUpToDate={handleBringUpToDate}
                 pluginsResolved={activeTab.pluginsResolved}
                 pluginIssues={activeTab.pluginIssues}
                 onResetSample={() => onResetSample(tabID)}
@@ -445,16 +420,19 @@ export function ViewSwitch({
           />
         );
 
-      // Setting up an empty folder, or one that matches a preset. The
-      // Overview's empty files list leads here.
-      case "setup":
+      case "home:activity":
+        return <ActivityPage tabID={tabID} defaultSelected={address.detail} />;
+
+      // Setting up an empty folder, or one that matches a preset. Home's and
+      // Documents' empty file list leads here.
+      case "home:setup":
         if (activeTab.isEmpty) {
           return (
             <ProjectSetupPage
               tabID={tabID}
               onDone={() => {
                 updateTab(tabID, { isEmpty: false, detectedPreset: undefined });
-                navigate("map");
+                navigate("home:overview");
               }}
             />
           );
@@ -467,46 +445,88 @@ export function ViewSwitch({
               onApplied={(updated) => {
                 history.replace(updated);
                 updateTab(tabID, { project: updated, detectedPreset: undefined });
-                navigate("map");
+                navigate("home:overview");
               }}
               onSkip={() => {
                 updateTab(tabID, { detectedPreset: undefined });
-                navigate("map");
+                navigate("home:overview");
               }}
             />
           );
         }
         return <SetupDone navigate={navigate} />;
 
-      case "reader": {
-        const target = readerTargetOf(effectiveView);
+      case "review:suggestions":
+        return (
+          <SuggestionsPage
+            tabID={tabID}
+            row={address.detail}
+            contextOnly={contextOnly}
+            onNavigate={navigate}
+            onOpenDocument={handleOpenDocument}
+          />
+        );
+
+      case "review:translations":
+        return (
+          <ReviewPage
+            key={reviewEntry.current}
+            tabID={tabID}
+            scope={reviewScope ?? undefined}
+            onOpenDocument={handleOpenDocument}
+          />
+        );
+
+      case "content:documents":
+        return (
+          <DocumentsPage
+            tabID={tabID}
+            onNavigate={navigate}
+            onOpenDocument={handleOpenDocument}
+            setupPending={!!activeTab.isEmpty || !!activeTab.detectedPreset}
+          />
+        );
+
+      case "content:languages":
+        return (
+          <LanguagesPage
+            tabID={tabID}
+            project={history.project}
+            hasTargetLanguages={languages}
+            onUpdate={updateProject}
+            onBringUpToDate={handleBringUpToDate}
+            onOpenSettings={navigate}
+            onOpenReview={() => handleOpenReview()}
+            onOpenChecks={() => navigate("content:checks")}
+          />
+        );
+
+      case "content:checks":
+        return (
+          <ChecksPanel
+            tabID={tabID}
+            onOpenContext={handleOpenContext}
+            onOpenDocument={handleOpenDocument}
+          />
+        );
+
+      case "content:document":
         if (!target) return null;
         return (
-          <ReaderPage
-            key={target.path}
+          <DocumentPage
             tabID={tabID}
-            path={target.path}
-            focusBlockID={target.blockID}
-            onBack={() => navigate(readerBack)}
-            backLabel={readerBack === "checks" ? t("Back to checks") : t("Back to the Overview")}
+            project={activeTab.project}
+            at={target.at}
+            back={target.back}
             onNavigate={navigate}
           />
         );
-      }
 
-      // Flows are a tab of Project Settings. "tools", "flows" and "formats"
-      // are persisted view ids of the pages that tab replaced, so a saved
-      // session lands there.
-      case "tools":
-      case "flows":
-      case "formats":
-        return projectSettings("flows");
-
-      case "runner":
+      case "content:run":
         // Catch up is language work: on a project whose saved recipe
         // declares no target language, a convergence request opens the
         // selected job instead of the Catch up view.
-        if (effectiveView === "runner" && runnerState && (!runnerState.converge || languages)) {
+        if (!address.detail && runnerState && (!runnerState.converge || languages)) {
           return (
             <RunnerPage
               tabID={tabID}
@@ -524,7 +544,7 @@ export function ViewSwitch({
               }}
               onClose={() => {
                 setRunnerState(null);
-                navigate("map");
+                navigate(runnerState.back);
               }}
             />
           );
@@ -532,55 +552,148 @@ export function ViewSwitch({
         // View-only runner for a job selected from the feed (no runnerState).
         return (
           <RunnerViewFallback
-            jobID={effectiveView.split(":")[1]}
+            jobID={address.detail}
             tabID={tabID}
             project={history.project}
             navigate={navigate}
+            onOpenReview={handleOpenReview}
           />
         );
 
-      case "context":
-      // The stores are sections of the hub. Their view ids stay routable, so a
-      // persisted view still lands where it used to.
-      case "termbases":
-      case "memories":
-        // A saved "context:agent", "context:history" or "context:share" view:
-        // those sections live in Project Settings.
-        if (connectSectionOf(effectiveView)) {
-          return projectSettings(settingsSectionOf(canonicalView(effectiveView)));
-        }
+      case "context:explore":
+        // The explorer reads the project's files; the atlas reads the context.
+        if (contextOnly) return <ContextAtlasView tabID={tabID} />;
         return (
-          <ContextHub
+          <ContextExplorerView
             key={contextEntry.current}
             tabID={tabID}
             projectName={history.project.name}
-            section={hubSection}
             pin={contextPin ?? undefined}
-            decideRow={decideRowOf(effectiveView)}
-            hasTargetLanguages={languages}
-            contextOnly={activeTab.info.context_only}
+            onOpenAtlas={() => navigate("context:atlas")}
+          />
+        );
+
+      case "context:atlas":
+        return (
+          <ContextAtlasView
+            tabID={tabID}
+            onOpenEvidence={contextOnly ? undefined : (path) => handleOpenContext({ path })}
+            onBack={() => navigate("context:explore")}
+          />
+        );
+
+      case "context:terms":
+        return <TermsPage tabID={tabID} />;
+
+      case "context:rules":
+        return <RulesPage tabID={tabID} onNavigate={navigate} />;
+
+      case "context:voice":
+        return <VoicePage tabID={tabID} />;
+
+      case "context:memory":
+        return (
+          <MemoriesPage
+            tabID={tabID}
+            // An approved answer names the unit it was approved for; Explore is
+            // where that unit's governance is read.
+            onOpenUnit={contextOnly ? undefined : (path) => handleOpenContext({ path })}
+          />
+        );
+
+      case "settings:general":
+        return (
+          <ProjectSettingsPage
+            tabID={tabID}
+            project={history.project}
+            onUpdate={updateProject}
+            pluginIssues={activeTab.pluginIssues}
             onNavigate={navigate}
           />
         );
 
-      case "checks":
+      case "settings:files":
         return (
-          <ChecksPanel
+          <ProjectContentPage
             tabID={tabID}
-            onOpenContext={handleOpenContext}
-            onOpenReader={handleOpenReader}
+            project={history.project}
+            displayName={activeTab.info.name}
+            onUpdate={updateProject}
+            onRunFlow={handleRunFlow}
+            onOpenReview={handleOpenReview}
+            onOpenPoint={handleOpenContext}
+            hasTargetLanguages={languages}
           />
         );
 
-      case "review":
-        if (!languages)
-          return <ReviewSetupPage project={history.project} onUpdate={updateProject} />;
+      case "settings:assistants":
         return (
-          <ReviewPage key={reviewEntry.current} tabID={tabID} scope={reviewScope ?? undefined} />
+          <PageContainer width="standard">
+            <AssistantsPage
+              tabID={tabID}
+              projectName={contextOnly ? activeTab.info.name : history.project.name}
+              onShowReads={() => navigate("settings:reads")}
+              onOpenSession={(id) => navigate(id ? `home:activity:${id}` : "home:activity")}
+            />
+          </PageContainer>
         );
 
-      case "project-settings":
-        return projectSettings(settingsSectionOf(effectiveView));
+      case "settings:reads":
+        return (
+          <PageContainer width="standard">
+            <AssistantPanel tabID={tabID} onBack={() => navigate("settings:assistants")} />
+          </PageContainer>
+        );
+
+      case "settings:flows":
+        return (
+          <FlowsPage
+            tabID={tabID}
+            projectFlows={history.project.flows}
+            onRunFlow={handleRunFlow}
+            onFlowChange={(name, spec) => {
+              updateProject({
+                ...history.project,
+                flows: { ...history.project.flows, [name]: spec },
+              });
+            }}
+            onFlowDelete={(name) => {
+              const { [name]: _, ...rest } = history.project.flows ?? {};
+              updateProject({ ...history.project, flows: rest });
+            }}
+          />
+        );
+
+      case "settings:sharing":
+        return (
+          <PageContainer width="standard">
+            <SharePanel
+              tabID={tabID}
+              projectName={contextOnly ? activeTab.info.name : history.project.name}
+              contextOnly={contextOnly}
+            />
+          </PageContainer>
+        );
+
+      case undefined:
+        if (!contextOnly) return <LoadingSpinner />;
+        // The place has no page here, which only a project with no folder on
+        // this machine leaves empty.
+        return (
+          <PageContainer width="narrow" data-slot="no-folder">
+            <EmptyState
+              title={t("Nothing to show without the project's folder")}
+              description={t(
+                "This page reads the project's files. Clone the repository on this machine and open its folder.",
+              )}
+              action={
+                <Button size="sm" variant="outline" onClick={() => navigate("context")}>
+                  Open its context
+                </Button>
+              }
+            />
+          </PageContainer>
+        );
 
       default:
         return null;
@@ -588,12 +701,68 @@ export function ViewSwitch({
   })();
 
   return (
-    <ProjectErrorBoundary
-      key={`${tabID}:${effectiveView}:${activeTab.pluginsResolved}`}
-      pluginIssues={activeTab.pluginIssues}
-      onNavigate={navigate}
-    >
-      {projectView}
-    </ProjectErrorBoundary>
+    <div className="flex h-full min-h-0 flex-col">
+      {contextOnly && (
+        <div className="shrink-0 border-b border-border bg-muted/30 px-6 py-2 text-xs text-muted-foreground">
+          No copy of {activeTab.info.name} is on this machine. Its context is readable here; its
+          content is not. Clone the repository and run Kapi in it to reunite the two.
+        </div>
+      )}
+      <div className="min-h-0 flex-1">
+        <PlaceFrame
+          place={place}
+          page={page}
+          facts={facts}
+          onNavigate={navigate}
+          actions={
+            place === "settings" && (
+              <Button
+                size="sm"
+                variant="ghost"
+                data-slot="open-app-settings"
+                onClick={() => navigate("all:settings")}
+              >
+                <AppWindow size={14} />
+                App settings
+              </Button>
+            )
+          }
+        >
+          {/* A single project that cannot be opened (a recipe whose formats
+              come from a plugin that is not installed, issue #4) shows a
+              recoverable install prompt instead of crashing the webview. The
+              key includes pluginsResolved, so a successful install remounts
+              the page. */}
+          <ProjectErrorBoundary
+            key={`${tabID}:${shown}:${activeTab.pluginsResolved}`}
+            pluginIssues={activeTab.pluginIssues}
+            onNavigate={navigate}
+          >
+            {content}
+          </ProjectErrorBoundary>
+        </PlaceFrame>
+      </div>
+    </div>
   );
+}
+
+/**
+ * The page Review opens on. An address that names one opens it. Review alone
+ * opens where something waits: the suggestions while one does, else the
+ * translations when the project has languages. The answer holds until the
+ * person goes elsewhere, so the page stays when the last suggestion is
+ * answered. Undefined while the count is read.
+ */
+function useReviewPage(tabID: string, address: Address, facts: TabFacts): string | undefined {
+  const asks = address.place === "review" && !address.page && facts.languages && !facts.contextOnly;
+  const { summary, error } = useOverviewSummary(tabID, undefined, asks);
+  const held = useRef<string | undefined>(undefined);
+  if (!asks) {
+    held.current = undefined;
+    return pageOf(address, facts);
+  }
+  if (!held.current && (summary || error)) {
+    held.current = summary && summary.awaiting > 0 ? "suggestions" : "translations";
+  }
+  return held.current;
 }

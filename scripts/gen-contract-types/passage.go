@@ -20,12 +20,16 @@ import (
 // declared.
 var passageTypes = []emitType{
 	{"PassageRequest", reflect.TypeFor[passage.Request](), ""},
+	{"PassageOnly", reflect.TypeFor[passage.Only](), ""},
+	{"PassageCounts", reflect.TypeFor[passage.Counts](), ""},
 	{"Passage", reflect.TypeFor[passage.Passage](), ""},
 	{"PassageDocument", reflect.TypeFor[passage.Document](), ""},
+	{"PassageOwner", reflect.TypeFor[passage.Owner](), ""},
 	{"PassageContainer", reflect.TypeFor[passage.Container](), ""},
 	{"PassageCell", reflect.TypeFor[passage.Cell](), ""},
 	{"PassageUnit", reflect.TypeFor[passage.Unit](), ""},
 	{"PassageText", reflect.TypeFor[passage.Text](), ""},
+	{"PassageAccess", reflect.TypeFor[passage.Access](), ""},
 	{"PassageLive", reflect.TypeFor[passage.Live](), ""},
 	{"PassageStep", reflect.TypeFor[passage.Step](), ""},
 	{"PassageWords", reflect.TypeFor[passage.Words](), ""},
@@ -36,8 +40,11 @@ var passageTypes = []emitType{
 // passageUnions are the string types a passage names.
 var passageUnions = []changeUnion{
 	{"PassageExtent", reflect.TypeFor[passage.Extent](), "PASSAGE_EXTENTS"},
+	{"PassageStanding", reflect.TypeFor[passage.Standing](), "PASSAGE_STANDINGS"},
+	{"PassageOwnerKind", reflect.TypeFor[passage.OwnerKind](), "PASSAGE_OWNER_KINDS"},
 	{"PassageContainerKind", reflect.TypeFor[passage.ContainerKind](), "PASSAGE_CONTAINER_KINDS"},
 	{"PassageRole", reflect.TypeFor[passage.Role](), "PASSAGE_ROLES"},
+	{"PassageAccessState", reflect.TypeFor[passage.AccessState](), "PASSAGE_ACCESS_STATES"},
 	{"PassageRung", reflect.TypeFor[passage.Rung](), "PASSAGE_RUNGS"},
 	{"PassageWhy", reflect.TypeFor[passage.Why](), "PASSAGE_WHYS"},
 	{"PassageMarkKind", reflect.TypeFor[passage.MarkKind](), "PASSAGE_MARK_KINDS"},
@@ -53,6 +60,8 @@ var passageFieldTypes = map[fieldKey]string{
 	// A unit's reference always names its block, so it is what an operation's
 	// at takes.
 	{reflect.TypeFor[passage.Unit](), "Ref"}: "ChangeRef",
+	// A fix is the one kind of operation check.Fix writes.
+	{reflect.TypeFor[passage.Mark](), "Fix"}: "ReplaceTextOp",
 }
 
 // emitPassage renders passage.gen.ts as a string.
@@ -113,7 +122,7 @@ func emitPassage() (string, error) {
 	b.WriteString("// The passages AD: a place in its document, with everything recorded about\n")
 	b.WriteString("// it. Reflected from the core/passage structs a checkout and a server\n")
 	b.WriteString("// marshal, with the doc comments of their Go declarations.\n\n")
-	b.WriteString("import type { ChangeRef } from \"./change.gen.ts\";\n")
+	b.WriteString("import type { ChangeRef, ReplaceTextOp } from \"./change.gen.ts\";\n")
 	b.WriteString("import type { Anchor, Run } from \"./content.gen.ts\";\n\n")
 	b.WriteString("/** The tag every passage carries. Mirrors core/passage.Schema. */\n")
 	fmt.Fprintf(&b, "export const PASSAGE_SCHEMA_ID = %s;\n\n", jsonString(passage.Schema))

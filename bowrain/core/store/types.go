@@ -5,8 +5,10 @@ package store
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -219,6 +221,27 @@ type PendingReviewRef struct {
 	CollectionID string `json:"collection_id"`
 }
 
+// PendingReviewKey names one waiting translation and its place in document
+// order: its item, its block's position there, the block and the locale.
+type PendingReviewKey struct {
+	ItemName string
+	Position int
+	BlockID  string
+	Locale   string
+}
+
+// PendingReviewPager reads the waiting translations a PendingReviewQuery
+// selects by key instead of by offset, so a translation decided between two
+// pages moves no other out of sight. A query's Limit and Offset are not read.
+type PendingReviewPager interface {
+	// CountPendingReviewByLocale counts them by locale. A locale with none is
+	// absent.
+	CountPendingReviewByLocale(ctx context.Context, q PendingReviewQuery) (map[string]int, error)
+	// PendingReviewAfter returns up to limit of them in document order, after
+	// the key when there is one.
+	PendingReviewAfter(ctx context.Context, q PendingReviewQuery, after *PendingReviewKey, limit int) ([]PendingReviewKey, error)
+}
+
 // PreReview is advice on one translation: the score a reviewer that decides
 // nothing (an agent) gives it and the reasons for the score, recorded against
 // the translation's revision. A person reviewing reads it beside the
@@ -248,6 +271,10 @@ type PendingReviewQuery struct {
 	// A pointer rather than a string because the empty collection is a scope,
 	// not the absence of one.
 	CollectionID *string
+	// ItemName and BlockID narrow the queue to one item, and to one block.
+	// Empty imposes no constraint.
+	ItemName string
+	BlockID  string
 	// ExcludeCollections leaves out the items of these collections: the
 	// source-only ones, whose content has no target language.
 	ExcludeCollections []string
@@ -405,7 +432,7 @@ const (
 )
 
 // Stream represents a named branch of content within a project.
-// Every project has an implicit "main" stream. Additional streams branch
+// Every project has a "main" stream. Additional streams branch
 // from a parent stream at a specific cursor position (copy-on-write).
 type Stream struct {
 	ProjectID   string            `json:"project_id"`
@@ -437,7 +464,7 @@ type Stream struct {
 const StreamRetired = "~retired"
 
 // ErrReservedStream answers a request that names StreamRetired as a stream.
-var ErrReservedStream = errors.New("the stream name \"" + StreamRetired + "\" is reserved")
+var ErrReservedStream = refusal.New("the stream name \"" + StreamRetired + "\" is reserved")
 
 // ReservedStream reports whether name is a value no stream may have.
 func ReservedStream(name string) bool { return name == StreamRetired }
@@ -483,6 +510,19 @@ func (s *Stream) SetOrigin(o venue.OverlayOrigin) {
 	if o.Ref != "" {
 		s.Properties[StreamPropertyOriginRef] = o.Ref
 	}
+}
+
+// ContentModel returns the highest content model (core/venue.ContentModelEpoch)
+// a push stored in the stream, and 0 for a stream that records none.
+func (s *Stream) ContentModel() int {
+	if s == nil {
+		return 0
+	}
+	n, err := strconv.Atoi(s.Properties[venue.ContentModelEpochProperty])
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // ---------------------------------------------------------------------------
@@ -625,6 +665,21 @@ type BlockHashRow struct {
 	ContextHash    string
 	SourceRevision string
 	Translatable   bool
+	// Pushed is the version the block's file held in the last push that read
+	// it, nil when no push recorded one. It differs from the fields above
+	// once somebody changed the block's source on the server.
+	Pushed *BlockVersion
+	// Gone says the block's file no longer holds it. The stream keeps the
+	// block because its source was changed on the server.
+	Gone bool
+}
+
+// Stored is the version the row's own columns name.
+func (r BlockHashRow) Stored() BlockVersion {
+	return BlockVersion{
+		ContentHash: r.ContentHash, ContextHash: r.ContextHash,
+		SourceRevision: r.SourceRevision, Translatable: r.Translatable,
+	}
 }
 
 // Key is the block's durable key: its source id, or its row id for a block
@@ -738,10 +793,16 @@ type LocaleTranslationStats struct {
 	CompliantBlocks int `json:"compliant_blocks,omitempty"`
 	// NotCheckedBlocks counts translated blocks no bar failed that lack a result
 	// for a dimension governing their locale: terms govern it and the target had
-	// nothing to check, or a voice profile governs it and the block has no
-	// score. They count toward neither side of ComplianceRate. Additive:
-	// producers that do not derive the rate leave it 0 (omitted from JSON).
+	// nothing to check, a voice governs it that could not score the block, or
+	// the block waits to be judged (CheckPendingBlocks). They count toward
+	// neither side of ComplianceRate. Additive: producers that do not derive the
+	// rate leave it 0 (omitted from JSON).
 	NotCheckedBlocks int `json:"not_checked_blocks,omitempty"`
+	// CheckPendingBlocks counts the NotCheckedBlocks nothing has judged yet: the
+	// words or the rules changed and the pass that judges them is under way. A
+	// surface says "not checked yet" for them and reads again. Additive: omitted
+	// from JSON when none waits.
+	CheckPendingBlocks int `json:"check_pending_blocks,omitempty"`
 	// NotGovernedBlocks counts translated blocks no bar failed in a locale that
 	// neither terms nor a voice profile govern. Only the rule-based checks apply
 	// to them, so they count toward neither side of ComplianceRate. Additive:
@@ -839,20 +900,23 @@ const (
 // VoiceCompliance is one target's standing against the voice bar, as a review
 // surface receives it per (block, locale). It separates the same states
 // TermCompliance does: a locale no voice profile governs, a block a profile
-// governs but nothing has scored, and a scored block.
+// governs that has no score, and a scored block. A score is of the target's
+// present words under the voice in force where the block sits: its collection's
+// voice where the collection binds one.
 type VoiceCompliance string
 
 const (
-	// VoiceComplianceUnchecked means a voice profile governs the locale and the
-	// block has no score. The server will not auto-approve it.
+	// VoiceComplianceUnchecked means a voice governs the block and could not
+	// score it: the target holds no text, or the voice bound there is gone or
+	// invalid. The server will not auto-approve it.
 	VoiceComplianceUnchecked VoiceCompliance = ""
 	// VoiceComplianceNotGoverned means no voice profile applies at the block's
 	// point, so no voice bar applies to it.
 	VoiceComplianceNotGoverned VoiceCompliance = "not_governed"
-	// VoiceCompliancePassing: the block's latest score meets the bar.
+	// VoiceCompliancePassing: the target's score meets the bar.
 	VoiceCompliancePassing VoiceCompliance = "passing"
-	// VoiceComplianceBelowBar: the block's latest score is under the bar. The
-	// server will not auto-approve it.
+	// VoiceComplianceBelowBar: the target's score is under the bar. The server
+	// will not auto-approve it.
 	VoiceComplianceBelowBar VoiceCompliance = "below_bar"
 )
 
@@ -1136,9 +1200,18 @@ type BlockAccessStore interface {
 	// GetBlockAccess returns a block's access state and owner; a missing
 	// block reports open/empty.
 	GetBlockAccess(ctx context.Context, projectID, stream, blockID string) (access, ownerID string, err error)
+	// LimitedBlocks reads the access state and owner of those of blockIDs that
+	// are not open, by id.
+	LimitedBlocks(ctx context.Context, projectID, stream string, blockIDs []string) (map[string]BlockAccess, error)
 	// SetBlockAccess updates a block's access state and (when non-empty) its
 	// owner.
 	SetBlockAccess(ctx context.Context, projectID, stream, blockID, access, ownerID string) error
+}
+
+// BlockAccess is a block's access state and the member who owns it, if any.
+type BlockAccess struct {
+	State   string
+	OwnerID string
 }
 
 // TargetRef names one block's target in one locale.
@@ -1172,9 +1245,8 @@ const HistorySelfReview = "self_review"
 // fetch wrote with no acting member names nobody, so anyone with review
 // permission may approve it.
 //
-// Assert for it rather than for a concrete store type: a concrete-type
-// assertion dies the moment the store is wrapped in the event-emitting
-// decorator.
+// Assert for it, because the event-emitting decorator hides the store's
+// concrete type.
 type TargetAuthorStore interface {
 	// LastTargetAuthors returns the member who answers for the current
 	// wording of each (block, locale) target in the cross product of blockIDs

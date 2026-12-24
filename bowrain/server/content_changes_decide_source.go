@@ -64,7 +64,7 @@ func (d *streamDecisions) prepareSource(ctx context.Context, body *change.Decide
 	}
 	sod, err := d.s.newReviewSoD(ctx, d.c, d.proj.ID, d.stream, []string{row.Block.ID}, []string{source})
 	if err != nil {
-		return &change.Error{Code: change.CodeUnreachable, Message: "the separation-of-duties policy could not be read: " + err.Error()}
+		return d.gateUnread(ctx, row.Block.ID, err)
 	}
 	author := d.sourceAuthors[row.Block.ID]
 	var refused error
@@ -115,7 +115,7 @@ func (d *streamDecisions) applySource(ctx context.Context, set *change.Set, targ
 				sb.Block.SetEditionStatus(sb.Block.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
 				// The settle pass reads the revision a status was stamped
 				// against to tell an approved source that changed since.
-				stampSettledRevision(sb.Block, sb.SourceRevision)
+				platstore.StampSettledRevision(sb.Block, sb.SourceRevision)
 			}
 			if d.ledger != nil && sb.SourceID != "" {
 				now := time.Now().UTC().Format(time.RFC3339)

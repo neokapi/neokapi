@@ -65,13 +65,15 @@ func (op *openProject) recordCheck(res *CheckRunResult, at time.Time) {
 // the last whole-project run, so the Overview and the Checks page count what the
 // file holds after a fix. path is the file's absolute path. The verdict and
 // the score are decided again over every file's findings; a run that did not
-// run stays one that did not run. With no whole-project run recorded there
+// run stays one that did not run, and so does one whose files hold no content
+// once nothing in them fails. With no whole-project run recorded there
 // is nothing to replace.
 func (op *openProject) replaceCheckedFile(path string, one *CheckRunResult) {
-	var found []DesktopFinding
+	file := CheckFileResult{Path: path}
 	for _, f := range one.Files {
 		if f.Path == path {
-			found = append(found, f.Findings...)
+			file.Doc = f.Doc
+			file.Findings = append(file.Findings, f.Findings...)
 		}
 	}
 	op.mapMu.Lock()
@@ -86,7 +88,7 @@ func (op *openProject) replaceCheckedFile(path string, one *CheckRunResult) {
 	for _, f := range last.result.Files {
 		if f.Path == path {
 			if !placed {
-				res.Files = append(res.Files, CheckFileResult{Path: path, Findings: found})
+				res.Files = append(res.Files, file)
 				placed = true
 			}
 			continue
@@ -94,7 +96,7 @@ func (op *openProject) replaceCheckedFile(path string, one *CheckRunResult) {
 		res.Files = append(res.Files, f)
 	}
 	if !placed {
-		res.Files = append(res.Files, CheckFileResult{Path: path, Findings: found})
+		res.Files = append(res.Files, file)
 	}
 	var scored []check.Finding
 	failing := false
@@ -110,6 +112,16 @@ func (op *openProject) replaceCheckedFile(path string, one *CheckRunResult) {
 		res.Verdict = string(check.VerdictFailed)
 		if res.Pass {
 			res.Verdict = string(check.VerdictPassed)
+		}
+		if res.Pass && len(res.NoContent) > 0 && len(res.NoContent) == len(res.Files) {
+			// The last failing finding was on a document property, and no
+			// file holds content the run could pass.
+			res.Pass = false
+			res.Verdict = string(check.VerdictDidNotRun)
+			res.DidNotRunCause = check.CauseNothingToCheck
+			for _, f := range res.NoContent {
+				res.DidNotRun = append(res.DidNotRun, f.String())
+			}
 		}
 	}
 	t := &mapCheckTally{at: last.at, byFile: map[string]int{}, result: &res}

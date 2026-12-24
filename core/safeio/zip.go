@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"io"
 	"math"
+	"strings"
 )
 
 // ZipLimits bounds a zip-container parse against the four classic archive
@@ -30,6 +31,8 @@ type ZipLimits struct {
 	MinInflateRatio float64
 	// MaxEntries caps the number of entries in the archive.
 	MaxEntries int
+	// MaxDepth caps the nesting of an entry read as XML.
+	MaxDepth int
 }
 
 // DefaultZipLimits is the canonical set of zip limits, applied identically
@@ -39,6 +42,7 @@ var DefaultZipLimits = ZipLimits{
 	MaxTotalSize:    DefaultMaxTotalSize,
 	MinInflateRatio: DefaultMinInflateRatio,
 	MaxEntries:      DefaultMaxEntries,
+	MaxDepth:        DefaultMaxDepth,
 }
 
 // withDefaults returns a copy with any zero-valued field backfilled from the
@@ -55,6 +59,9 @@ func (z ZipLimits) withDefaults() ZipLimits {
 	}
 	if z.MaxEntries == 0 {
 		z.MaxEntries = DefaultMaxEntries
+	}
+	if z.MaxDepth == 0 {
+		z.MaxDepth = DefaultMaxDepth
 	}
 	return z
 }
@@ -125,6 +132,30 @@ func (z ZipLimits) OpenEntry(f *zip.File) (io.ReadCloser, error) {
 // replacement for `f.Open()` followed by `io.ReadAll`.
 func (z ZipLimits) ReadEntry(f *zip.File) ([]byte, error) {
 	return z.NewGuard().ReadEntry(f)
+}
+
+// OpenXML opens an entry that holds XML with [ZipLimits.OpenEntry]. The reader
+// also fails at an element nested deeper than MaxDepth (see [Budget.XMLReader]).
+func (z ZipLimits) OpenXML(f *zip.File) (io.ReadCloser, error) {
+	z = z.withDefaults()
+	rc, err := z.OpenEntry(f)
+	if err != nil {
+		return nil, err
+	}
+	return struct {
+		io.Reader
+		io.Closer
+	}{newXMLDepthReader(rc, z.MaxDepth, f.Name), rc}, nil
+}
+
+// ReadXML opens an entry with [ZipLimits.OpenXML] and reads it fully.
+func (z ZipLimits) ReadXML(f *zip.File) ([]byte, error) {
+	rc, err := z.OpenXML(f)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(rc)
 }
 
 // ZipGuard is a stateful zip reader bound to a ZipLimits. Reading every entry
@@ -236,6 +267,18 @@ func RewriteHeader(src *zip.FileHeader) *zip.FileHeader {
 	fh.CRC32 = 0
 	fh.Extra = withoutExtraField(src.Extra, extTimeExtraID)
 	return &fh
+}
+
+// CopyEntry writes the entry f to w with its compressed bytes as they are. An
+// empty folder's entry is written without data: some programs store an empty
+// compressed stream in it, which [zip.Writer.Copy] refuses to write. A folder's
+// entry that holds data is an error, because the copy would lose the data.
+func CopyEntry(w *zip.Writer, f *zip.File) error {
+	if !strings.HasSuffix(f.Name, "/") || f.UncompressedSize64 > 0 {
+		return w.Copy(f)
+	}
+	_, err := w.CreateHeader(RewriteHeader(&f.FileHeader))
+	return err
 }
 
 // withoutExtraField returns extra with every field carrying id removed. A

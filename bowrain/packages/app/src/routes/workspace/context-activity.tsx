@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
 import { ActivityView, PageContainer } from "@neokapi/ui";
 import type { WorkspaceRouteContext } from "..";
+import { changeAddress } from "./review-address";
 
 /**
  * ContextActivityRoute is the workspace's context activity as a list of
@@ -32,8 +33,9 @@ export function ContextActivityRoute() {
         }
         onOpenChangeset={(id) =>
           void navigate({
-            to: "/$workspace/review/changes/$id",
-            params: { workspace: ws, id },
+            to: "/$workspace/review",
+            params: { workspace: ws },
+            search: { item: changeAddress(id) },
           })
         }
       />

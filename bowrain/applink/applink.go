@@ -14,6 +14,9 @@ package applink
 import (
 	"net/url"
 	"strings"
+
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 )
 
 // defaultStream is the stream a link names when its caller knows none.
@@ -27,13 +30,29 @@ func Workspace(ws string) string {
 	return "/" + url.PathEscape(ws)
 }
 
+// Join is where a person accepts an invite.
+func Join(code string) string { return "/join/" + url.PathEscape(code) }
+
+// Claim is where a person takes over a project made without an account.
+func Claim(token string) string { return "/claim/" + url.PathEscape(token) }
+
+// ConfirmEmail is where a person confirms a new email address.
+func ConfirmEmail(token string) string {
+	return "/account/confirm-email?token=" + url.QueryEscape(token)
+}
+
 // Tasks is the workspace's task board.
 func Tasks(ws string) string { return in(Workspace(ws), "/tasks") }
 
-// ChangeSet is the page one change to the workspace's context is decided on.
+// ChangeSet is the review queue opened on one change to the workspace's
+// context.
 func ChangeSet(ws, id string) string {
-	return in(Workspace(ws), "/review/changes/"+url.PathEscape(id))
+	return in(Workspace(ws), "/review?item="+url.QueryEscape("change:"+id))
 }
+
+// EmailSettings is where a person turns off the emails the workspace sends
+// them.
+func EmailSettings(ws string) string { return in(Workspace(ws), "/user-settings?show=emails") }
 
 // Voice is the page that shows the workspace's voice scores over time.
 func Voice(ws string) string { return in(Workspace(ws), "/context/voice/compliance") }
@@ -41,6 +60,16 @@ func Voice(ws string) string { return in(Workspace(ws), "/context/voice/complian
 // Project is a project's documents on a stream. With no project it is the
 // workspace's own page.
 func Project(ws, project, stream string) string { return place(ws, "/content", project, stream) }
+
+// ToTranslate is a project's documents with a text that is not translated into
+// a language yet. With no language it is all of its documents.
+func ToTranslate(ws, project, stream, locale string) string {
+	link := Project(ws, project, stream)
+	if ws == "" || project == "" || locale == "" {
+		return link
+	}
+	return link + "&locale=" + url.QueryEscape(locale) + "&show=untranslated"
+}
 
 // Languages is the state of a project's languages on a stream.
 func Languages(ws, project, stream string) string {
@@ -50,12 +79,12 @@ func Languages(ws, project, stream string) string {
 // Review is a project's review queue on a stream.
 func Review(ws, project, stream string) string { return place(ws, "/review", project, stream) }
 
-// SourceProposals is the review queue opened on the proposed source changes.
+// SourceProposals is the review queue narrowed to the proposed source changes.
 func SourceProposals(ws, project, stream string) string {
-	if project == "" {
+	if ws == "" || project == "" {
 		return Workspace(ws)
 	}
-	return Review(ws, project, stream) + "&proposals=true"
+	return Review(ws, project, stream) + "&kind=source"
 }
 
 // Runs is a project's run history on a stream.
@@ -79,6 +108,16 @@ func Block(ws, project, stream, item, block string) string {
 	}
 	return in(Workspace(ws), "/p/"+url.PathEscape(project)+"/s/"+url.PathEscape(stream)+
 		"/translate/"+strings.Join(parts, "/")+"?block="+url.QueryEscape(block))
+}
+
+// Document is a file of a project at one of its blocks, for whoever may read it.
+func Document(ws, project, stream, item, block string) string {
+	if ws == "" || project == "" || item == "" {
+		return Project(ws, project, stream)
+	}
+	// A site at the root writes the path alone.
+	site := passage.Site{Server: "/", Workspace: ws, Project: project, Stream: stream}
+	return site.Link(passage.At(item, block, model.EditionKey{}))
 }
 
 // Absolute is the address a reader outside the app can open: link behind the

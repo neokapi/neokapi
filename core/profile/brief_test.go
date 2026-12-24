@@ -45,3 +45,21 @@ func TestRenderVoiceBrief(t *testing.T) {
 	assert.NotContains(t, brief, "person**", "vocabulary is left to the caller's merged list")
 	assert.Equal(t, "Voice: Bare.\n", RenderVoiceBrief(&VoiceProfile{Name: "Bare"}))
 }
+
+// The one line is the first sentence that says what the voice is for, or else
+// how it writes.
+func TestVoiceBriefLine(t *testing.T) {
+	for about, want := range map[string]string{
+		"Plain, for studio owners. Not for accountants.": "Plain, for studio owners.",
+		"Plain, for studio owners":                       "Plain, for studio owners.",
+		"Write units in full, e.g. metres. Then stop.":   "Write units in full, e.g. metres.",
+		"Version 1.5 and later! Older pages stay.":       "Version 1.5 and later!",
+		"For the help site\n\nState things plainly.":     "For the help site",
+		"": "Neutral register.",
+	} {
+		brief := BriefOf(&VoiceProfile{Name: "Fernwell", Description: about, Tone: ToneProfile{Formality: "neutral"}})
+		assert.Equal(t, want, brief.Line())
+	}
+	assert.Empty(t, BriefOf(&VoiceProfile{Name: "Bare"}).Line())
+	assert.Nil(t, BriefOf(nil))
+}

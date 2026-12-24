@@ -50,7 +50,7 @@ surface can copy it into an operation.
 
 | Part | Meaning |
 | --- | --- |
-| `doc` | the document, as the change contract names it: a project-relative path, `container!entry` for an archive member, or an item of a stream |
+| `doc` | the document, as the change contract names it: a project-relative path, `container!entry` for an archive member, or an item of a stream. A stream's item also answers to the source file it was made from, and the answer then names the item |
 | `block` | the block key a read reports |
 | `edition` | the edition, such as `nb` or `en;channel=short`; left out, the document's own |
 | `words` | the exact words, as the edition reads with its inline codes left out |
@@ -78,14 +78,32 @@ surface can copy it into an operation.
 A request (`passage.Request`) names an address and an **extent**:
 
 - `container`, the default, is the component, the section or the stretch of
-  the document a reader meets the block in. It needs a block.
+  the document a reader meets the block in. It needs a block. A section that
+  holds nothing but the block comes with the block after it, or with the one
+  before it at the end of the document.
 - `document` is the whole document, a page at a time. With a block, the first
   page is the one around it. Without a block, it is the start of the document.
 
 `marks` limits which kinds of mark are gathered. An empty list asks for none.
 
-The address can hold words from the content. Over HTTP, a request therefore
-travels in the body and never in the URL, which servers and proxies log.
+`only` narrows a document to some of its units (`passage.Only`), and a
+container is always read whole:
+
+- `text` keeps the units that say these words, in the document's own edition or
+  in the one asked for. The words match as a reader sees them on a page
+  (`passage.Says`): in upper or lower case, with any white space between two
+  words, and with a character reference as its characters. Any other inline code
+  has no text, so words match across it. Each form of a plural or a select is
+  searched.
+- `standing` keeps the units whose translation is `untranslated`, `waiting` or
+  `rejected`, as the answer's own editions say it.
+
+The block the address names stays in the answer, so a reader who approves a text
+keeps it on the page. The cursors go from one unit that was kept to the next.
+
+The address and `only` can hold words from the content. Over HTTP, a request
+therefore travels in the body and never in the URL, which servers and proxies
+log. A refusal never quotes them.
 
 ### The answer {#the-answer}
 
@@ -94,14 +112,36 @@ A passage (`passage.Passage`, schema `kapi.passage/v1`) holds:
 - **The canonical address.** The holder of the content may know the block by
   another key than the one sent. The answer names it as every later request
   should.
-- **The document**: its name, title, format, language and collection.
+- **The document**: its name, title, format, language and collection. When its
+  own edition is written elsewhere, the `owner` says where: a `repository` or a
+  `connector`, and its name where the holder knows one. The holder then takes no
+  edit of that edition, and a surface offers none. An owner of kind `unread`
+  says that the holder could not read who owns the text. It takes no edit until
+  it can. Translations stay open to edits.
 - **The container**: its kind (component, section, window or document), its
   title, and whether it goes on past the units on either side.
+- **What the document was narrowed to**, as `only`, and `counts`: how many units
+  of the whole document are untranslated, waiting and rejected, of all those
+  that say the words. The holder counts them in one reading, when a document is
+  read from a place. A page that continues it has none. A holder that narrows
+  no document gives no `counts` and refuses `only` with `unsupported`, so a
+  surface offers the choice where it has the `counts`, and no answer passes for
+  part of a document when it is the whole.
 - **The units**, one per block, in reading order. A unit has its address, its
   role and heading level, the document's own edition, and the edition asked
   for. Each edition holds its runs, the revision an operation sends back, and
-  its status. Text that stays the same in every language, such as a code
-  sample, is a unit too, because a reader sees it.
+  its status. A translation is `waiting` until a reviewer decides it, and `stale`
+  once the text it was made from has changed. An approval says that the
+  translation holds for the text as it is now, so it ends both. A rejection ends
+  the wait, and the translation is `rejected` until a new draft or an edit
+  replaces its wording. It is `rejected` and `waiting` when the new draft says
+  the same again, because a person has to decide then. An edition that not
+  everybody who may write its language may change carries its `access`: the
+  state, `restricted` or `published`, and `yours` when this reader may change it
+  all the same. A surface then offers a new wording or a draft only where it is
+  `yours`. Deciding changes no wording, so `access` does not limit it. An
+  edition without `access` is open. Text that stays the same in every language,
+  such as a code sample, is a unit too, because a reader sees it.
 - **The position in a table**, on a unit that sits in one: the table, the row,
   the column, and how many rows and columns a merged cell covers. Rows and
   columns are counted from the start of the table, so a passage that begins in
@@ -122,7 +162,10 @@ projection. No field holds a flattened copy of a unit's text.
 **A surface draws each unit by its `role`.** The holder of the content reads the
 role from what the format recorded. A surface never works one out from a unit's
 type or its position. A section can begin at a paragraph, so the first unit of
-an answer is a title only when its role is `heading`.
+an answer is a title only when its role is `heading`. A block whose reader
+recorded no role is a `paragraph`. In a format that names its blocks by a key of
+the file, such as JSON or gettext, it is a `text`: a string that a surface shows
+under its `name`.
 
 #### How it can be drawn {#the-ladder}
 
@@ -177,6 +220,14 @@ The state of a term is one of four:
 breaks the check. One raised by a rule nobody has established is a suggestion
 and never fails.
 
+A mark whose rule names the words to write instead has a `fix`: the
+`replace_text` operation of [the change contract](../engine/the-change-contract.md)
+that puts the wording right. It names the revision the holder read, so it
+changes only the text the reader sees. A surface sends it as it is and never
+works out an edit of its own. A holder that takes no edit of the wording leaves
+the `fix` out, for example when the document has an `owner`. Whether the reader
+may send it is the reader's permission and no part of the passage.
+
 The engine records each position, and a surface draws the position it is given.
 It never searches the text for the words again
 ([positions from the engine](context-centric-review.md#a-surface-draws-the-positions-the-engine-recorded)).
@@ -185,8 +236,8 @@ It never searches the text for the words again
 
 A passage never reads a whole project, and an answer never holds a whole
 document to show a part of one. A store reads only the blocks an answer can
-hold. A file can only be parsed from its start, so a checkout parses the one
-document.
+hold, and counts without reading them. A file can only be parsed from its start,
+so a checkout parses the one document.
 
 - A container has a fixed reach on either side of the block. When the
   container goes on past it, the answer says so.
@@ -260,6 +311,8 @@ reach is reported as one that does not exist.
 
 - A finding printed on a command line, a row in a review queue and a line in an
   email name the same place in the same way, and each can open the other's.
+- A finding is put right at the text it is about, on every surface that draws a
+  passage, by the operation `kapi fix` applies.
 - The containers are chosen in one package, for a checkout and for a server.
   They cannot disagree about where a section ends.
 - A surface needs no knowledge of formats. It draws roles and runs, or shows a

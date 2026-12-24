@@ -28,6 +28,11 @@ type Reader struct {
 	// address it says why: WhyNoRendering, WhyNoCopy or WhyNoTable. Nil is a
 	// source whose formats render nothing.
 	Rendering func(ctx context.Context, d Document, edition model.EditionKey, blocks []Block) (string, Why)
+	// Keyed reports whether a format names its blocks by a key of the file, as
+	// JSON and gettext catalogs do. A block of such a document whose reader
+	// recorded no role is a string under its key (RoleText). Nil is a source
+	// that knows no such format.
+	Keyed func(format string) bool
 	// Site is the server the project is connected to. The zero Site gives
 	// answers with no link.
 	Site Site
@@ -53,6 +58,10 @@ func (r *Reader) Read(ctx context.Context, q Request) (*Passage, error) {
 			return nil, invalid("marks", "there is no mark of the kind "+string(k))
 		}
 	}
+	if err := q.Only.validate(q); err != nil {
+		return nil, err
+	}
+	q.Only = q.Only.canonical()
 	st, c, err := r.stretch(ctx, q)
 	if err != nil {
 		return nil, err
@@ -70,6 +79,15 @@ func (r *Reader) Read(ctx context.Context, q Request) (*Passage, error) {
 	}) {
 		edition = model.EditionKey{}
 	}
+	if edition.IsZero() {
+		// Nobody translates a document into its own language.
+		if q.Only != nil && q.Only.Standing != "" {
+			return nil, noStanding()
+		}
+		if st.Counts != nil {
+			st.Counts = &Counts{All: st.Counts.All}
+		}
+	}
 
 	p := &Passage{
 		Schema: Schema, Document: doc, Container: c, Units: make([]Unit, 0, len(st.Blocks)),
@@ -77,9 +95,14 @@ func (r *Reader) Read(ctx context.Context, q Request) (*Passage, error) {
 			Ref:   change.Ref{Doc: doc.Doc, Block: q.Ref.Block, Edition: edition},
 			Words: q.Ref.Words, Occurrence: q.Ref.Occurrence,
 		},
+		Only: q.Only, Counts: st.Counts,
+	}
+	fallback := RoleParagraph
+	if r.Keyed != nil && r.Keyed(doc.Format) {
+		fallback = RoleText
 	}
 	for _, b := range st.Blocks {
-		p.Units = append(p.Units, unitOf(doc, b, edition))
+		p.Units = append(p.Units, unitOf(doc, b, edition, fallback))
 	}
 	boundSpans(p.Units)
 	if st.At >= 0 {
@@ -116,7 +139,7 @@ func (r *Reader) stretch(ctx context.Context, q Request) (*Stretch, Container, e
 	case limit > MaxLimit:
 		limit = MaxLimit
 	}
-	query := Query{Doc: q.Ref.Doc, Block: q.Ref.Block, Edition: q.Ref.Edition}
+	query := Query{Doc: q.Ref.Doc, Block: q.Ref.Block, Edition: q.Ref.Edition, Only: q.Only}
 
 	if q.Cursor != "" {
 		cur, err := decodeCursor(q.Cursor)
@@ -163,6 +186,7 @@ func (r *Reader) stretch(ctx context.Context, q Request) (*Stretch, Container, e
 		st.Blocks, st.At = st.Blocks[from:to], st.At-from
 		return st, c, nil
 	case ExtentDocument:
+		query.Count = true
 		if q.Ref.Block == "" {
 			query.After = limit
 		} else {
@@ -193,6 +217,10 @@ func (r *Reader) read(ctx context.Context, q Query) (*Stretch, error) {
 	}
 	if q.Block != "" && (st.At < 0 || st.At >= len(st.Blocks)) {
 		return nil, NoBlock(q.Doc, q.Block)
+	}
+	if q.Only != nil && st.Only == nil {
+		return nil, &change.Error{Code: change.CodeUnsupported, Capability: "only", Field: "only",
+			Message: "whoever holds the document reads it whole and narrows nothing"}
 	}
 	st.Document.Title = cmp.Or(st.Document.Title, path.Base(st.Document.Doc))
 	return st, nil
@@ -229,9 +257,11 @@ func answersTo(b Block, key string) bool {
 	return key != "" && (key == b.Key || key == b.Name || key == b.Block.ID || key == b.ID)
 }
 
-// unitOf is b as an answer shows it.
-func unitOf(doc Document, b Block, edition model.EditionKey) Unit {
-	role, level := RoleOf(b.Block)
+// unitOf is b as an answer shows it. fallback is the role of a block whose
+// reader recorded none.
+func unitOf(doc Document, b Block, edition model.EditionKey, fallback Role) Unit {
+	role, level := recordedRole(b.Block)
+	role = cmp.Or(role, fallback)
 	src, _ := b.Edition(model.EditionKey{})
 	u := Unit{
 		Ref:    change.Ref{Doc: doc.Doc, Block: change.BlockKey(b.Block)},
@@ -242,21 +272,15 @@ func unitOf(doc Document, b Block, edition model.EditionKey) Unit {
 		Cell:   cellOf(b.Block),
 		Markup: MarkupOf(doc.Doc, model.RunsText(b.SourceRuns())),
 		Fixed:  !b.Translatable,
-		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status)},
+		Source: Text{Rev: b.SourceRev, Runs: held(b.SourceRuns()), Status: string(src.Status), Access: b.SourceAccess},
 	}
 	if u.Source.Rev == "" {
 		u.Source.Rev = sourceRevision(b.Block, model.LocaleID(doc.Language))
 	}
 	var shown []model.Run
 	if !edition.IsZero() {
-		e, _ := b.Edition(edition)
-		shown = e.Runs
-		t := Text{Rev: model.EditionRevision(b.Block, edition), Runs: held(e.Runs)}
-		if len(e.Runs) > 0 {
-			t.Status = cmp.Or(b.Status, string(e.Status))
-			t.Stale = b.Stale
-			t.Waiting = t.Status != string(model.TargetStatusEstablished) && t.Status != change.StatusUntranslated
-		}
+		t := editionText(b, edition)
+		shown = t.Runs
 		u.Edition = &t
 	}
 	if key := b.Properties[messageProperty]; key != "" {

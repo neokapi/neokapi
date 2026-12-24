@@ -1,12 +1,14 @@
 package termtext_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -60,6 +62,41 @@ func TestQuoted(t *testing.T) {
 	assert.Equal(t, `"a \"b\" \\ c"`, termtext.Quoted(`a "b" \ c`, 40))
 	assert.Equal(t, `"x [31mred"`, termtext.Quoted("x\x1b[31mred", 40))
 	assert.Equal(t, `"abc…"`, termtext.Quoted("abcdef", 3))
+}
+
+// The cases are shared with the pages that draw suggested text, so that a
+// terminal and a page show a person the same thing.
+func TestShown(t *testing.T) {
+	data, err := os.ReadFile("testdata/shown.json")
+	require.NoError(t, err)
+	var tests []struct{ Name, In, Want string }
+	require.NoError(t, json.Unmarshal(data, &tests))
+	require.NotEmpty(t, tests)
+	for _, tt := range tests {
+		t.Run(tt.Name, func(t *testing.T) {
+			assert.Equal(t, tt.Want, termtext.Shown(tt.In))
+		})
+	}
+
+	// A page lays a line break and a tab out. On a line they are escapes, and a
+	// page's text has no bytes that are no text.
+	t.Run("a line break and a tab stay on the line", func(t *testing.T) {
+		assert.Equal(t, `one\r\n\ttwo`, termtext.Shown("one\r\n\ttwo"))
+	})
+	t.Run("bytes that are no text", func(t *testing.T) {
+		assert.Equal(t, `a\xffb`, termtext.Shown("a\xffb"))
+	})
+}
+
+// After a Latin letter no joiner and no selector has anything to act on, so
+// every character Unicode calls ignorable or a format is written as its code.
+func TestShown_WritesEveryHiddenCharacter(t *testing.T) {
+	for r := range unicode.MaxRune + 1 {
+		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Zl, unicode.Zp,
+			unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+			assert.NotContains(t, termtext.Shown("a"+string(r)), string(r), "%U came through", r)
+		}
+	}
 }
 
 func TestPath(t *testing.T) {

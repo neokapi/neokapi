@@ -28,8 +28,6 @@ import {
  *                      the connection gate to ServerConnect
  *   - watchProject   → StartWatching + the ProjectWatcher's Wails freshness
  *                      events, normalized to the web SSE change-type shape
- *   - onDeepLink     → the deep-link-project event (bowrain://…), normalized to
- *                      an in-app route the router can navigate to
  *
  * `checkForUpdates` is intentionally absent: the desktop ships the Wails native
  * updater (backend InitUpdater, periodic background check) with no
@@ -186,15 +184,6 @@ export function createDesktopPlatform(): PlatformAdapter {
         for (const cancel of cancels) cancel?.();
         void Backend.StopWatching();
       };
-    },
-    onDeepLink: (cb) => {
-      const cancel = Events.On("deep-link-project", (event: { data: unknown }) => {
-        const info = event.data as { project_id?: string; workspace?: string } | undefined;
-        if (!info?.project_id) return;
-        const ws = info.workspace || "personal";
-        cb(`/${ws}/p/${info.project_id}/s/main`);
-      });
-      return () => cancel?.();
     },
   };
 }

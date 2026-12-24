@@ -12,29 +12,29 @@ import { PendingMedia, PhaseFlow, ThemedImage } from "@neokapi/docs-shared";
 
 Add a target language, and kapi keeps it caught up with the source: it reuses earlier translations, translates the rest, and leaves what needs a person for review. A language that is behind is pending work and never breaks a build.
 
-In Kapi Desktop you add a language in **Project Settings** and click **Translate** on the project's Overview. On the command line you declare it in the recipe and run `kapi up`. An assistant can do either for you.
+In Kapi Desktop you add a language in **Settings** and click **Translate** under **Content → Languages**. On the command line you declare it in the recipe and run `kapi up`. An assistant can do either for you.
 
 In the installed kapi, declaring a target language in the recipe also adds the language commands (`translate`, `pseudo-translate`, `memory`) to `kapi --help`. Before that, `kapi help languages` lists them.
 
 <Tabs groupId="surface" queryString>
 <TabItem value="desktop" label="Desktop" default>
 
-1. **Add the locales.** In **Project Settings**, add the target languages you translate into (for example `fr`, `de`). On a project in one language, **Review** in the sidebar opens the same choice, and once you save the first target it holds the review queue.
+1. **Add the locales.** In **Settings → General**, add the target languages you translate into (for example `fr`, `de`) and click **Save Changes**. On a project in one language, **Content → Languages** opens the same choice.
 
 <ThemedImage
-  alt="Review on a project in one language, with the source language and the languages to translate into"
+  alt="Languages on a project in one language, with the source language and the languages to translate into"
   sources={{
     light: "/img/desktop/light/languages.png",
     dark: "/img/desktop/dark/languages.png",
   }}
 />
 
-2. **Translate.** On the project's **Overview**, the language standing shows one row per locale against the ship gate. Targets the content memory has an exact match for are already filled: the app recycles them when it reads the files, and the Overview counts them, such as **12 blocks recycled**. **Plan…** previews the rest first: the blocks left to recycle, the AI work, a token estimate, nothing written. Then click the button that names the work, such as **Translate 12 blocks**; kapi runs the default flow over every locale that is short of its gate, looping until each scope ships or a gate holds it back for a person.
-3. **Review.** Click a ship-gate cell to open the **Review** queue for that locale: inspect each translation, edit if needed, approve or reject. Approvals raise the approved coverage that an `{ established: … }` gate measures; the recipe spells the approved rung `established`.
+2. **Translate.** **Content → Languages** counts what is left to translate and what waits for review. Targets the content memory has an exact match for are already filled: the app recycles them when it reads the files, and the page counts them, such as **12 blocks recycled**. **Plan…** previews the rest first: the blocks left to recycle, the AI work, a token estimate, nothing written. Then click the button that names the work, such as **Translate 12 blocks**; kapi runs the default flow over every locale that is short of its gate, looping until each scope ships or a gate holds it back for a person.
+3. **Review.** Click **waiting for review** to open **Review**, on **Translations**: inspect each translation, edit if needed, approve or reject. Approvals raise the approved coverage that an `{ established: … }` gate measures; the recipe spells the approved rung `established`.
 
 <PendingMedia kind="video" scene="harness/demos/kapi-desktop-projects/demo.yaml">
-  Adding two target locales in Project Settings, pressing Translate,
-  watching coverage climb, and opening the Review queue from a gate cell.
+  Adding two target locales in Settings, pressing Translate,
+  watching the counts change, and opening Review from the count.
 </PendingMedia>
 
 </TabItem>

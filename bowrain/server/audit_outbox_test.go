@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/auditoutbox"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	bevent "github.com/neokapi/neokapi/bowrain/event"
@@ -76,6 +77,34 @@ func TestProjectMembershipCommitsItsAuditIntent(t *testing.T) {
 	var after int
 	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM audit_outbox`).Scan(&after))
 	assert.Equal(t, before, after)
+}
+
+// The entry of a changed role template says what the locked row held before and
+// after, and the outbox holds the same as the bus.
+func TestRoleTemplateChangeCommitsItsAuditIntent(t *testing.T) {
+	g := newGrantWorkspace(t)
+	db := outboxDB(t, g.srv)
+	snapshot, stop := collectEvents(t, g.srv)
+	defer stop()
+	rec := g.do(t, http.MethodPut, "/api/v1/"+g.slug+"/roles/role-people", g.bearer["owner"],
+		`{"name":"staff","permissions":["view_content"]}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var changed platev.Event
+	require.Eventually(t, func() bool {
+		var ok bool
+		changed, ok = findEvent(snapshot(), platev.EventRoleTemplateUpdated)
+		return ok
+	}, 2*time.Second, 10*time.Millisecond)
+	assert.Equal(t, "staff", changed.Data["name"])
+	assert.Equal(t, map[string]string{"permissions": (platauth.PermViewContent | platauth.PermManageMembers).String()}, changed.Before)
+	assert.Equal(t, map[string]string{"permissions": platauth.PermViewContent.String()}, changed.After)
+	var payload string
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT payload FROM audit_outbox WHERE event_id = $1`, changed.ID).Scan(&payload))
+	stored, err := auditoutbox.Decode(payload)
+	require.NoError(t, err)
+	assert.Equal(t, changed.Data, stored.Data)
+	assert.Equal(t, changed.Before, stored.Before)
+	assert.Equal(t, changed.After, stored.After)
 }
 
 func TestReviewDecisionCommitsItsAuditIntent(t *testing.T) {

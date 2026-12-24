@@ -1775,6 +1775,57 @@ var storeMigrations = []storage.Migration{
 			);
 		`,
 	},
+	{
+		Version:     73,
+		Description: "the version of a block its file last pushed, and the conflicts a push leaves",
+		SQL: `
+			-- Mirrors bowrain/store/migrations.go version 112, for the
+			-- delete sweeps that name both tables. Nothing pushes to this
+			-- store, so neither table gains a row here.
+			CREATE TABLE IF NOT EXISTS pushed_blocks (
+				project_id      TEXT NOT NULL,
+				stream          TEXT NOT NULL DEFAULT 'main',
+				block_id        TEXT NOT NULL,
+				content_hash    TEXT NOT NULL,
+				context_hash    TEXT NOT NULL,
+				source_revision TEXT NOT NULL,
+				translatable    BOOLEAN NOT NULL DEFAULT 1,
+				gone            BOOLEAN NOT NULL DEFAULT 0,
+				updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
+				PRIMARY KEY (project_id, stream, block_id)
+			);
+			CREATE TABLE IF NOT EXISTS block_conflicts (
+				id                  TEXT PRIMARY KEY,
+				project_id          TEXT NOT NULL,
+				stream              TEXT NOT NULL DEFAULT 'main',
+				block_id            TEXT NOT NULL,
+				field               TEXT NOT NULL,
+				server_revision     TEXT NOT NULL,
+				pushed_revision     TEXT NOT NULL DEFAULT '',
+				pushed_content_hash TEXT NOT NULL DEFAULT '',
+				pushed_source       TEXT NOT NULL DEFAULT '[]',
+				pushed_by           TEXT NOT NULL DEFAULT '',
+				push_id             TEXT NOT NULL DEFAULT '',
+				status              TEXT NOT NULL DEFAULT 'open',
+				resolution          TEXT NOT NULL DEFAULT '',
+				resolved_by         TEXT NOT NULL DEFAULT '',
+				created_at          TEXT NOT NULL DEFAULT (datetime('now')),
+				updated_at          TEXT NOT NULL DEFAULT (datetime('now')),
+				resolved_at         TEXT
+			);
+		`,
+	},
+	{
+		Version:     74,
+		Description: "how the last delivery to a repository went",
+		// Mirrors bowrain/store/migrations.go version 117.
+		Revision: "1",
+		Apply: func(ctx context.Context, tx *sql.Tx) error {
+			return addMissingColumns(ctx, tx, "connector_configs", []string{
+				"last_delivery TEXT NOT NULL DEFAULT ''",
+			})
+		},
+	},
 }
 
 // addMissingColumns adds each column definition to table unless the table

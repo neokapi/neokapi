@@ -38,11 +38,15 @@ type OriginDTO struct {
 	AddedAt   string `json:"added_at"`
 	AddedBy   string `json:"added_by,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
-	// ContextFingerprint, TargetKind and ItemPath travel both ways so that an
-	// edit which sends the origins back keeps what the store recorded.
+	// The rest travel both ways so that an edit which sends the origins back
+	// keeps what the store recorded.
 	ContextFingerprint string `json:"context_fingerprint,omitempty"`
 	TargetKind         string `json:"target_kind,omitempty"`
 	ItemPath           string `json:"item_path,omitempty"`
+	Locale             string `json:"locale,omitempty"`
+	ProjectID          string `json:"project_id,omitempty"`
+	Point              string `json:"point,omitempty"`
+	Unit               string `json:"unit,omitempty"`
 }
 
 // VariantDTO is a single language variant of a multilingual content-memory entry. Inline
@@ -328,6 +332,10 @@ func originsToDTO(in []memory.Origin) []OriginDTO {
 			ContextFingerprint: o.ContextFingerprint,
 			TargetKind:         o.TargetKind,
 			ItemPath:           o.ItemPath,
+			Locale:             string(o.Locale),
+			ProjectID:          o.ProjectID,
+			Point:              o.Point,
+			Unit:               o.Unit,
 		})
 	}
 	return out
@@ -357,6 +365,10 @@ func originsFromDTO(in []OriginDTO) []memory.Origin {
 			ContextFingerprint: o.ContextFingerprint,
 			TargetKind:         o.TargetKind,
 			ItemPath:           o.ItemPath,
+			Locale:             model.LocaleID(o.Locale),
+			ProjectID:          o.ProjectID,
+			Point:              o.Point,
+			Unit:               o.Unit,
 		})
 	}
 	return out

@@ -1,11 +1,12 @@
-import {
-  PASSAGE_MARK_KINDS,
-  PASSAGE_UNREAD_WHYS,
-  type Passage,
-  type PassageAddress,
-  type PassageMark,
-  type PassageStep,
-  type PassageUnread,
+import type {
+  ChangeRef,
+  Passage,
+  PassageAddress,
+  PassageDocument,
+  PassageMark,
+  PassageStep,
+  PassageText as PassageEdition,
+  PassageUnit,
 } from "@neokapi/contract-types";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import {
@@ -14,6 +15,7 @@ import {
   ChevronUp,
   Circle,
   CircleDashed,
+  CircleX,
   Clock,
   Component,
   Ellipsis,
@@ -26,7 +28,6 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import * as React from "react";
-import { formatList } from "../../lib/list";
 import { cn } from "../../lib/utils";
 import { LoadingSpinner } from "../LoadingSpinner";
 import FormatPreview from "../preview/FormatPreview";
@@ -35,10 +36,14 @@ import { Button } from "../ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { When } from "../ui/when";
+import { CopyLink } from "./CopyLink";
+import { UnitFixes, type PassageFixes } from "./Fixes";
+import { useFoundWords } from "./found";
 import type { PassageSide } from "./grow";
-import { KeepPlace, revealPlace } from "./KeepPlace";
+import { KeepPlace, PLACE_SELECTOR, revealPlace, scrollBox } from "./KeepPlace";
 import { MarkHostContext, MarkIcon, MarkTrigger, useMaker, type MarkHost } from "./MarkPopover";
 import { PassageText } from "./PassageText";
+import type { ChosenWords } from "./selection";
 import {
   editionLocale,
   mainText,
@@ -56,13 +61,15 @@ import { headsApart } from "./tables";
 import {
   editionName,
   isApproval,
+  isRejection,
+  markReasons,
   isHistory,
   laidOut,
   MARK_KINDS,
   missingViews,
+  notRead,
   rungName,
   statusName,
-  WHY_UNREAD,
 } from "./words";
 import styles from "./PassageView.module.css";
 
@@ -74,12 +81,55 @@ export type DrawnRung = "live" | "rendered";
 
 const NOTHING_UNFOLDED: ReadonlySet<string> = new Set();
 
+/** How far from the edge of the screen the next page of a document is asked for. */
+const NEAR = "600px 0px";
+
+/** The text at the place, as a host needs it to act on it. */
+export interface PlaceText {
+  document: PassageDocument;
+  unit: PassageUnit;
+  /** The address of the edition being read, to copy into an operation. */
+  ref: ChangeRef;
+  /** That edition. Its revision is "absent" while nobody has written it. */
+  text: PassageEdition;
+  /** The language it is written in. */
+  locale?: string;
+  /** What is recorded about the text, in any of its editions. */
+  marks: readonly PassageMark[];
+}
+
+/** What a host adds to the place. */
+export interface PlaceParts {
+  /** Stands where the text is, while the reader writes it. */
+  editor?: React.ReactNode;
+  /** Beneath the text, before the link. */
+  actions?: React.ReactNode;
+  /** Enter, pressed on the place. */
+  onEnter?: () => void;
+  /**
+   * Goes on to the first text after the place that it fits: the page makes that
+   * text the place, and presses Enter there. It reads on in the document until
+   * there is one. Each function is followed once.
+   */
+  goOn?: FitsText;
+}
+
+/** Whether a text is one to go on to. */
+export type FitsText = (at: PlaceText) => boolean;
+
+/**
+ * Whether the page can go on from the place to a text that `fits`: there is one
+ * after it, or the document goes on past what the page holds. Never where the
+ * page has another place only when it is opened there.
+ */
+export type CanGoOn = (fits: FitsText) => boolean;
+
 export interface PassageViewProps {
   /** The place in its document, as a checkout or a server answers it. */
   passage: Passage;
   /**
    * Which text to read. Left out, the view keeps its own choice and starts with
-   * the edition asked for.
+   * the edition asked for. With no `onReadingChange` the choice is the host's.
    */
   reading?: PassageReading;
   onReadingChange?: (reading: PassageReading) => void;
@@ -102,6 +152,25 @@ export interface PassageViewProps {
    * document can open on it. With only `passage.link`, the action follows that.
    */
   onOpenDocument?: (ref: PassageAddress) => void;
+  /**
+   * Makes another unit the place, on the page of a document. A click on a text
+   * chooses it, and so do the up and down arrows from the place. The host answers
+   * with a passage whose `ref` names the new place. The page also reads on by
+   * itself, with `onShowMore`.
+   */
+  onPlace?: (ref: PassageAddress) => void;
+  /**
+   * The link that opens a place. With it the place has "Copy link", which names
+   * the words the reader has selected there.
+   */
+  linkOf?: (ref: PassageAddress) => string | undefined;
+  /**
+   * Puts right what a mark reports, for a host that can. Beneath each text stand
+   * the fixes its marks carry, for the reader who may send them.
+   */
+  fixes?: PassageFixes;
+  /** What the reader can do with the text at the place, for a host that takes changes. */
+  renderPlace?: (at: PlaceText, canGoOn: CanGoOn) => PlaceParts | undefined;
   /** Opens the thing a mark stands for, from its details. */
   onOpenMark?: (mark: PassageMark) => void;
   /** The display name of whoever made a mark, for a host that knows people. */
@@ -111,6 +180,16 @@ export interface PassageViewProps {
    * place when the text has another one now.
    */
   rev?: string;
+  /**
+   * Says how far the text at the place has come: written, reviewed, approved. On
+   * unless a screen turns it off because it asks about something else there.
+   */
+  showStatus?: boolean;
+  /**
+   * Whether the view names the document above the text. Off for a page whose
+   * own title does.
+   */
+  titled?: boolean;
   /**
    * Scroll the page to the place when the view opens. On for a whole document,
    * and off for a container, which opens beside the thing that led to it.
@@ -136,9 +215,15 @@ export function PassageView({
   onShowMore,
   loadingMore,
   onOpenDocument,
+  onPlace,
+  linkOf,
+  fixes,
+  renderPlace,
   onOpenMark,
   nameOf,
   rev,
+  showStatus = true,
+  titled = true,
   reveal,
   className,
 }: PassageViewProps): React.ReactElement {
@@ -154,6 +239,7 @@ export function PassageView({
   const [asText, setAsText] = React.useState(false);
   const picture = drawn && !asText ? drawn : undefined;
 
+  const whole = passage.container.kind === "document";
   const units = React.useMemo(() => placePassage(passage), [passage]);
   const place = `${passage.ref.doc}#${passage.ref.block ?? ""}@${asked ?? ""}`;
   const [unfolded, setUnfolded] = React.useState({ place, gaps: new Set<string>() });
@@ -163,9 +249,9 @@ export function PassageView({
     const focus = units.filter((u) => u.focus);
     if (picture && focus.length > 0) return { units: focus, gaps: [] };
     // A document is read from end to end, and the page scrolls to the place.
-    if (passage.container.kind === "document") return { units, gaps: [] };
+    if (whole) return { units, gaps: [] };
     return nearPlace(units, open);
-  }, [units, picture, passage.container.kind, open]);
+  }, [units, picture, whole, open]);
   const unfold = (gap: Gap) => setUnfolded({ place, gaps: new Set([...open, gap.id]) });
   const apart = picture ? undefined : headsApart(passage.units);
   const byId = React.useMemo(() => new Map(shown.map((u) => [u.id, u])), [shown]);
@@ -173,13 +259,154 @@ export function PassageView({
   const someWritten = units.some((u) => u.edition);
 
   const keeper = React.useRef<KeepPlace>(null);
-  const revealPage = reveal ?? passage.container.kind === "document";
-  const shape = `${place}|${picture ? "picture" : "text"}`;
+  const revealPage = reveal ?? whole;
+  const text = `${passage.ref.doc}@${asked ?? ""}`;
+  const drawnAs = picture ? "picture" : "text";
+  const shape = `${place}|${drawnAs}`;
+  // A document opens with its place in the middle of the page. A reader who
+  // then goes on to another place in it is moved no further than it takes, and
+  // one who is led there from outside the text sees what is around it.
+  const revealed = React.useRef("");
+  const chosen = React.useRef<string | undefined>(undefined);
+  // The text the keys went on to, until the focus is on it.
+  const followed = React.useRef<string | undefined>(undefined);
+  // The text a host asked to go on to, until the page is there.
+  const entered = React.useRef<string | undefined>(undefined);
   React.useEffect(() => {
-    revealPlace(keeper.current?.root.current ?? null, revealPage);
+    const root = keeper.current?.root.current ?? null;
+    const to = chosen.current === passage.ref.block ? "nearest" : "seen";
+    revealPlace(root, revealPage && (revealed.current === text ? to : "center"));
+    revealed.current = text;
+    // A key pressed on a page just drawn runs this for the place it leaves first.
+    if (followed.current !== undefined && followed.current === passage.ref.block) {
+      root?.querySelector<HTMLElement>(PLACE_SELECTOR)?.focus({ preventScroll: true });
+      followed.current = undefined;
+    }
     // The place decides when to scroll. Growing and re-reading do not.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [shape]);
+
+  // The text whose fix the reader sent stays where it is on the screen while
+  // its words change, until the reader goes on to another place.
+  const [fixing, setFixing] = React.useState({ place, unit: "" });
+  const held = fixing.place === place && fixing.unit ? fixing.unit : undefined;
+  const fixesFor = (u: PlacedUnit, placed: PlacedText) =>
+    fixes && (
+      <UnitFixes
+        key={`${text}#${placed.side}`}
+        placed={placed}
+        rev={(placed.side === "source" ? u.unit.source : u.unit.edition)?.rev ?? ""}
+        proposed={placed.whole.some((m) => m.kind === "proposal")}
+        fixes={fixes}
+        onSend={() => setFixing({ place, unit: u.id })}
+      />
+    );
+
+  useFoundWords(() => keeper.current?.root.current, passage.only?.text);
+
+  const { words: _words, occurrence: _occurrence, ...here } = passage.ref;
+  const goTo = whole ? onPlace : undefined;
+  const choose = (u: PlacedUnit) => {
+    chosen.current = u.unit.ref.block;
+    goTo?.({ ...here, block: u.unit.ref.block });
+  };
+  const focused = shown.find((u) => u.focus);
+  const after = (fits: FitsText) =>
+    focused && shown.slice(shown.indexOf(focused) + 1).find((u) => fits(placeText(passage, u)));
+  const rest = onShowMore && passage.after;
+  const canGoOn: CanGoOn = (fits) => !!goTo && !!focused && (!!after(fits) || !!rest);
+  const parts = focused && renderPlace?.(placeText(passage, focused), canGoOn);
+  const goOn = goTo && parts?.goOn;
+  // How far the last request to go on has come: done, or waiting for what comes
+  // after the passage it read on from.
+  const going = React.useRef<{ on?: FitsText; from?: Passage; done?: boolean }>({});
+  const readingOn = !!loadingMore?.after;
+  // A host that holds words back until they are saved lets go of them in an
+  // effect of its own, and React cleans up every effect before it runs this one.
+  React.useEffect(() => {
+    if (!goOn) return;
+    if (going.current.on !== goOn) going.current = { on: goOn };
+    const now = going.current;
+    if (now.done) return;
+    const to = after(goOn);
+    if (to) {
+      now.done = true;
+      entered.current = to.unit.ref.block;
+      choose(to);
+    } else if (!rest) {
+      now.done = true;
+    } else if (!readingOn && now.from !== passage) {
+      now.from = passage;
+      onShowMore("after", rest);
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [goOn, passage, readingOn]);
+  React.useLayoutEffect(() => {
+    if (entered.current === undefined) return;
+    if (entered.current === passage.ref.block) parts?.onEnter?.();
+    entered.current = undefined;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [place]);
+  const writing = !!parts?.editor;
+  const wrote = React.useRef(false);
+  React.useEffect(() => {
+    // The field the reader wrote in is gone, and the keyboard goes on from the text.
+    if (wrote.current && !writing && document.activeElement === document.body) {
+      keeper.current?.root.current
+        ?.querySelector<HTMLElement>(PLACE_SELECTOR)
+        ?.focus({ preventScroll: true });
+    }
+    wrote.current = writing;
+  }, [writing]);
+
+  /** What makes a unit a text the reader can choose, and the place one to go on from. */
+  const choosing = (u: PlacedUnit): React.HTMLAttributes<HTMLElement> => {
+    if (!goTo) return {};
+    // The keys go on from the place. Where there is none, they start at the top.
+    const start = u === shown[0] && !shown.some((s) => s.focus);
+    if (!u.focus) {
+      return {
+        ...(start && {
+          tabIndex: 0,
+          onKeyDown: (e) => {
+            if (e.target !== e.currentTarget || !["ArrowDown", "Enter"].includes(e.key)) return;
+            e.preventDefault();
+            followed.current = u.unit.ref.block;
+            choose(u);
+          },
+        }),
+        onClick: (e) => {
+          // The details of a mark are drawn elsewhere on the page.
+          if (e.currentTarget.contains(e.target as Element)) choose(u);
+        },
+      };
+    }
+    return {
+      tabIndex: 0,
+      onKeyDown: (e) => {
+        if (e.key === "Enter" && e.target === e.currentTarget && !e.repeat && parts?.onEnter) {
+          e.preventDefault();
+          parts.onEnter();
+          return;
+        }
+        const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+        if (!by || e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        const next = shown[shown.findIndex((s) => s.id === u.id) + by];
+        if (!next) return;
+        followed.current = next.unit.ref.block;
+        choose(next);
+      },
+    };
+  };
+  const linkTo = (side: TextSide, words: ChosenWords | undefined) => {
+    // Words of the original are in the document's own edition.
+    if (words) {
+      return linkOf?.({ ...here, ...(side === "source" ? { edition: undefined } : {}), ...words });
+    }
+    // The words a link opened the place with are still what it is about.
+    return linkOf?.(passage.words?.found ? passage.ref : here);
+  };
 
   const markHost = React.useMemo<MarkHost>(
     () => ({
@@ -215,30 +442,65 @@ export function PassageView({
     if (!u) return block;
     const main = mainText(u, first);
     const other = u.focus || reading === "both" ? otherText(u, first) : undefined;
+    // A text without a translation is its original, which the first words
+    // written for it stand in the place of.
+    const beside = other ?? (u.focus && writing && here.edition ? u.source : undefined);
     // The lines left out after the place have the button beneath the text.
     const gap = gaps.find((g) => g.side === "before" && g.after === u.id);
     return (
       <div
         className={cn(styles.unit, u.focus ? styles.place : styles.around)}
-        data-both={reading === "both" && other ? "true" : undefined}
+        data-both={reading === "both" && beside ? "true" : undefined}
+        data-writing={(u.focus && writing) || undefined}
         data-role={u.unit.role}
+        data-passage-unit={u.id}
         {...(u.focus ? { "data-passage-place": "true", "aria-current": "location" } : {})}
+        {...choosing(u)}
       >
         <div>
-          {block}
-          {u.focus && <Forms placed={main} />}
+          {u.focus && parts?.editor ? (
+            parts.editor
+          ) : (
+            <>
+              {block}
+              {u.focus && <Forms placed={main} />}
+              {fixesFor(u, main)}
+            </>
+          )}
         </div>
-        {other && (
+        {beside && (
           <div className={styles.other}>
             {u.focus && (
-              <span className={styles.otherName}>{editionName(other.edition, uiLocale)}</span>
+              <span className={styles.otherName}>{editionName(beside.edition, uiLocale)}</span>
             )}
-            <PassageText placed={other} focus={u.focus} />
-            {u.focus && <Forms placed={other} />}
+            <PassageText placed={beside} focus={u.focus} />
+            {u.focus && <Forms placed={beside} />}
+            {fixesFor(u, beside)}
           </div>
         )}
         {u.focus && (
-          <PlaceDetails unit={u} main={main} other={other} passage={passage} recorded={rev} />
+          <PlaceDetails
+            unit={u}
+            main={main}
+            other={other}
+            passage={passage}
+            recorded={rev}
+            showStatus={showStatus}
+          />
+        )}
+        {u.focus && !parts?.editor && (parts?.actions || linkOf) && (
+          <div className={styles.actions}>
+            {parts?.actions}
+            {linkOf && (
+              <CopyLink
+                key={place}
+                side={main.side}
+                // The forms of a plural are texts of their own beneath this one.
+                {...(runForms(main.runs).length === 0 ? { text: main.text } : {})}
+                linkTo={(words) => linkTo(main.side, words)}
+              />
+            )}
+          </div>
         )}
         {gap && !gapInTable(gap) && <Unfold gap={gap} onUnfold={unfold} />}
       </div>
@@ -262,6 +524,7 @@ export function PassageView({
         cursor={side === "before" ? passage.before : passage.after}
         goesOn={side === "before" ? passage.container.more_before : passage.container.more_after}
         loading={loadingMore?.[side] ?? false}
+        onSight={goTo !== undefined}
         {...(onShowMore ? { onShowMore } : {})}
       />
     );
@@ -278,10 +541,13 @@ export function PassageView({
       <section
         className={cn(styles.view, "flex min-w-0 flex-col gap-3", className)}
         aria-label={passage.document.title}
+        // Content, which a host's session recording masks.
+        data-sensitive=""
         data-passage-rung={picture?.rung ?? textRung(passage)}
+        data-page={goTo ? true : undefined}
       >
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Title passage={passage} units={units} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+          {titled && <Title passage={passage} units={units} />}
           {drawn && (
             <ToggleGroup
               type="single"
@@ -296,7 +562,7 @@ export function PassageView({
               <ToggleGroupItem value="text">{t("Text", "how a text is shown")}</ToggleGroupItem>
             </ToggleGroup>
           )}
-          {asked && someWritten && (
+          {asked && someWritten && (onReadingChange || !readingProp) && (
             <ToggleGroup
               type="single"
               variant="outline"
@@ -317,10 +583,17 @@ export function PassageView({
               <ToggleGroupItem value="both">{t("Both", "both languages")}</ToggleGroupItem>
             </ToggleGroup>
           )}
-          <OpenDocument passage={passage} {...(onOpenDocument ? { onOpenDocument } : {})} />
+          {!goTo && (
+            <OpenDocument passage={passage} {...(onOpenDocument ? { onOpenDocument } : {})} />
+          )}
         </div>
 
-        <KeepPlace ref={keeper} place={shape} className="flex min-w-0 flex-col gap-1.5">
+        <KeepPlace
+          ref={keeper}
+          within={`${text}|${drawnAs}`}
+          place={held ?? units.find((u) => u.focus)?.id}
+          className="flex min-w-0 flex-col gap-1.5"
+        >
           {picture && (
             <div className={styles.picture}>
               {drawers?.[picture.rung as DrawnRung]?.(picture, passage)}
@@ -340,11 +613,28 @@ export function PassageView({
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1 empty:hidden">
           {/* A reader who chose the text has the better view one press away. */}
           {!drawn && <ShownAs passage={passage} rung={textRung(passage)} />}
-          <NotChecked passage={passage} />
+          <NotRead passage={passage} />
         </div>
       </section>
     </MarkHostContext.Provider>
   );
+}
+
+/** The text at the place, in the edition asked for. */
+export function placeText(passage: Passage, { unit }: Pick<PlacedUnit, "unit">): PlaceText {
+  const { document, ref } = passage;
+  const { edition } = unit;
+  const locale = edition ? editionLocale(ref.edition) : document.language;
+  return {
+    document,
+    unit,
+    ref: { ...unit.ref, ...(edition && ref.edition && { edition: ref.edition }) },
+    text: edition ?? unit.source,
+    ...(locale && { locale }),
+    marks: passage.marks.filter(
+      (m) => m.ref.doc === unit.ref.doc && m.ref.block === unit.ref.block,
+    ),
+  };
 }
 
 /** The way the units themselves are drawn: laid out, where something records how. */
@@ -434,6 +724,7 @@ function ShowMore({
   cursor,
   goesOn,
   loading,
+  onSight,
   onUnfold,
   onShowMore,
 }: {
@@ -441,11 +732,37 @@ function ShowMore({
   cursor: string | undefined;
   goesOn: boolean;
   loading: boolean;
+  /** Asks without a press when the reader comes near, on the page of a document. */
+  onSight: boolean;
   onUnfold?: () => void;
   onShowMore?: (side: PassageSide, cursor: string) => void;
 }): React.ReactElement | null {
   const ask = cursor && onShowMore ? () => onShowMore(side, cursor) : undefined;
   const onClick = onUnfold ?? ask;
+  const button = React.useRef<HTMLButtonElement>(null);
+  const latest = React.useRef(ask);
+  latest.current = ask;
+  // Each page is asked for once by itself. After one that failed, the press is
+  // the reader's.
+  const askedFor = React.useRef<string | undefined>(undefined);
+  React.useEffect(() => {
+    if (!onSight || !cursor || !button.current || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    // The margin counts from the box that scrolls, which on a page with a bar at
+    // the top is not the window.
+    const box = scrollBox(button.current);
+    const seen = new IntersectionObserver(
+      (entries) => {
+        if (askedFor.current === cursor || !entries.some((e) => e.isIntersecting)) return;
+        askedFor.current = cursor;
+        latest.current?.();
+      },
+      { root: box === document.scrollingElement ? null : box, rootMargin: NEAR },
+    );
+    seen.observe(button.current);
+    return () => seen.disconnect();
+  }, [onSight, cursor]);
   if (!onClick) {
     if (!goesOn && !cursor) return null;
     return (
@@ -457,6 +774,7 @@ function ShowMore({
   const Icon = side === "before" ? ChevronUp : ChevronDown;
   return (
     <Button
+      ref={button}
       variant="ghost"
       size="sm"
       className="w-full text-muted-foreground"
@@ -568,12 +886,14 @@ function PlaceDetails({
   other,
   passage,
   recorded,
+  showStatus,
 }: {
   unit: PlacedUnit;
   main: PlacedText;
   other: PlacedText | undefined;
   passage: Passage;
   recorded: string | undefined;
+  showStatus: boolean;
 }): React.ReactElement | null {
   const madeBy = useMaker();
   const { words, ref, document } = passage;
@@ -618,9 +938,16 @@ function PlaceDetails({
       </Fact>,
     );
   }
-  // An approval is one line wherever it comes from. Where the decision itself is
+  // A decision is one line wherever it comes from. Where the decision itself is
   // recorded, that is the line, with who made it and when.
-  const status = text.waiting ? undefined : text.status;
+  if (text.rejected && !whole.some(isRejection)) {
+    facts.push(
+      <Fact key="rejected" icon={CircleX}>
+        {t("Rejected")}
+      </Fact>,
+    );
+  }
+  const status = text.waiting || text.rejected || !showStatus ? undefined : text.status;
   const approved = status === "established" && !whole.some(isApproval);
   if (status && status !== "established") {
     facts.push(
@@ -662,6 +989,7 @@ function PlaceDetails({
                 <MarkIcon mark={m} className="mt-0.5 size-3.5 shrink-0" />
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span translate="no">{m.title}</span>
+                  {markReasons(m) && <span>{markReasons(m)}</span>}
                   {(m.by || m.at) && (
                     <span className="text-[11px] text-muted-foreground" translate="no">
                       {madeBy(m)}
@@ -754,47 +1082,20 @@ function ShownAs({
 /** A path on a server is for the host to open: it means nothing on its own. */
 const isWebAddress = (url: string | undefined): url is string => !!url && /^https?:\/\//.test(url);
 
-/** The kinds of record nobody could read, so that no marks never reads as none. */
-function NotChecked({ passage }: { passage: Passage }): React.ReactElement | null {
-  const unread = passage.unread ?? [];
-  if (unread.length === 0) return null;
-  const names = (of: readonly PassageUnread[]) =>
-    formatList(of.map((u) => MARK_KINDS[u.kind].many));
-  const reasons = PASSAGE_UNREAD_WHYS.map((why) => ({
-    why,
-    of: unread.filter((u) => u.why === why),
-  })).filter((r) => r.of.length > 0);
+/** What was not checked or could not be read, so that no marks never reads as nothing found. */
+function NotRead({ passage }: { passage: Passage }): React.ReactElement {
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="h-auto min-h-6 shrink py-1 text-start font-normal whitespace-normal text-muted-foreground"
-          data-passage-unread={unread.map((u) => u.kind).join(" ")}
+    <>
+      {notRead(passage).map(({ why, text }) => (
+        <span
+          key={why}
+          className="inline-flex items-start gap-1 px-2 text-xs text-muted-foreground"
+          data-passage-unread={why}
         >
-          <CircleDashed aria-hidden />
-          {/* With nothing read, the list of kinds is every kind there is. */}
-          {unread.length === PASSAGE_MARK_KINDS.length
-            ? t("Not checked")
-            : t("Not checked: {kinds}", { kinds: names(unread) })}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        collisionPadding={12}
-        className="w-80 max-w-[calc(100vw-1.5rem)] p-3"
-        aria-label={t("Not checked")}
-      >
-        <ul className="flex flex-col gap-2.5">
-          {reasons.map(({ why, of }) => (
-            <li key={why}>
-              <p className="text-sm first-letter:uppercase">{names(of)}</p>
-              <p className="text-xs text-muted-foreground">{WHY_UNREAD[why].text}</p>
-            </li>
-          ))}
-        </ul>
-      </PopoverContent>
-    </Popover>
+          <CircleDashed aria-hidden className="mt-0.5 size-3 shrink-0" />
+          {text}
+        </span>
+      ))}
+    </>
   );
 }

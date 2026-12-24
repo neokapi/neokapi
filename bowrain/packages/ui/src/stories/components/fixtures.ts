@@ -459,7 +459,7 @@ export const sampleCollectionStats: CollectionTranslationStats[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Archived Projects (Recycle Bin)
+// Archived projects
 // ---------------------------------------------------------------------------
 
 export const sampleArchivedProjects: ArchivedProject[] = [
@@ -503,8 +503,8 @@ export const sampleNotifications: NotificationInfo[] = [
     id: "notif-2",
     user_id: "user-1",
     type: "review.completed",
-    title: "Review completed",
-    body: "Bob approved all translations for about.json (fr-FR)",
+    title: "Alexandra Papadopoulos wrote the wording you suggested",
+    body: "It is in docs/about.md now.",
     read: false,
     created_at: new Date(Date.now() - 2 * 3600000).toISOString(),
   },
@@ -698,7 +698,7 @@ export const sampleRoleTemplates: RoleTemplate[] = [
       "translate",
       "review",
       "manage_terms",
-      "manage_tm",
+      "manage_memory",
       "run_flows",
       "manage_files",
       "manage_streams",

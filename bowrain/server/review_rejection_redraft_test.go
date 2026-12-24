@@ -78,7 +78,7 @@ func TestDerive_RejectedTargetIsPending(t *testing.T) {
 
 	stats, err := editorGetDashboardStats(ctx, cs, p, "main")
 	require.NoError(t, err)
-	require.NoError(t, applyShipStates(ctx, cs, nil, p.ID, "main", nil, stats))
+	require.NoError(t, deriveShipStates(ctx, cs, p.ID, "main", nil, stats))
 	require.Len(t, stats.LocaleStats, 1)
 	ls := stats.LocaleStats[0]
 	assert.Equal(t, 1, ls.RejectedAwaitingDraftBlocks)

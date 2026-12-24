@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -45,17 +47,17 @@ func (r pushRefusal) write(c *echo.Context) error {
 }
 
 // pushStreamRefusal says why a push may not land on its stream, or a zero
-// refusal when it may.
-func (s *Server) pushStreamRefusal(ctx context.Context, m *pushCommitManifest, parts pushParts) pushRefusal {
+// refusal when it may. It returns an error when the stream could not be read.
+func (s *Server) pushStreamRefusal(ctx context.Context, m *pushCommitManifest, parts pushParts) (pushRefusal, error) {
 	if m.Preview {
 		if !emptyJSON(m.Terms) {
 			return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewContentOnlyCode,
-				"a preview push carries content only, and this one carries terminology edits"}
+				"a preview push carries content only, and this one carries terminology edits"}, nil
 		}
 		for _, key := range previewPushParts {
 			if !emptyJSON(parts[key]) {
 				return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewContentOnlyCode,
-					"a preview push carries content only, and this one carries " + key}
+					"a preview push carries content only, and this one carries " + key}, nil
 			}
 		}
 	}
@@ -64,43 +66,47 @@ func (s *Server) pushStreamRefusal(ctx context.Context, m *pushCommitManifest, p
 
 // streamKindRefusal says why a push, a preview of the given origin or an
 // ordinary one, may not land on its stream. The push's init and its commit
-// both ask, so a refused push uploads nothing.
-func (s *Server) streamKindRefusal(ctx context.Context, projectID, stream string, preview bool, origin *venue.OverlayOrigin) pushRefusal {
+// both ask, so a refused push uploads nothing. It returns an error when the
+// stream could not be read.
+func (s *Server) streamKindRefusal(ctx context.Context, projectID, stream string, preview bool, origin *venue.OverlayOrigin) (pushRefusal, error) {
 	stream = bstore.RunStream(stream)
 	if preview {
 		if stream == mainStream {
 			return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewTargetCode,
-				"a preview push lands in an overlay over main, never in main"}
+				"a preview push lands in an overlay over main, never in main"}, nil
 		}
 		var o venue.OverlayOrigin
 		if origin != nil {
 			o = *origin
 		}
 		if err := o.Validate(); err != nil {
-			return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewTargetCode, err.Error()}
+			return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewTargetCode, err.Error()}, nil
 		}
 		if _, ok := s.ContentStore.(platstore.StreamBranchStore); !ok {
 			return pushRefusal{http.StatusBadRequest, apiclient.PushPreviewTargetCode,
-				"this server keeps no overlay streams, so it takes no preview push"}
+				"this server keeps no overlay streams, so it takes no preview push"}, nil
 		}
 	}
 	if s.ContentStore == nil || stream == mainStream {
-		return pushRefusal{}
+		return pushRefusal{}, nil
 	}
 	st, err := s.ContentStore.GetStream(ctx, projectID, stream)
-	if err != nil || st == nil {
-		return pushRefusal{} // a new stream: the worker creates it with the push's kind
+	if errors.Is(err, sql.ErrNoRows) {
+		return pushRefusal{}, nil // a new stream: the worker creates it with the push's kind
+	}
+	if err != nil {
+		return pushRefusal{}, fmt.Errorf("read the kind of stream %s: %w", stream, err)
 	}
 	switch {
 	case preview && !st.IsOverlay():
 		return pushRefusal{http.StatusConflict, apiclient.PushPreviewTargetCode,
-			fmt.Sprintf("stream %q is a branch stream, and a preview push lands only in an overlay", stream)}
+			fmt.Sprintf("stream %q is a branch stream, and a preview push lands only in an overlay", stream)}, nil
 	case !preview && st.IsOverlay():
 		return pushRefusal{http.StatusConflict, apiclient.PushOverlayNeedsPreviewCode,
-			fmt.Sprintf("stream %q is an overlay, which takes only a preview push: push to it with --preview", stream)}
+			fmt.Sprintf("stream %q is an overlay, which takes only a preview push: push to it with --preview", stream)}, nil
 	case preview && st.Origin() != *origin:
 		return pushRefusal{http.StatusConflict, apiclient.PushPreviewTargetCode,
-			fmt.Sprintf("stream %q is the overlay of %s, and this preview is for %s", stream, st.Origin(), *origin)}
+			fmt.Sprintf("stream %q is the overlay of %s, and this preview is for %s", stream, st.Origin(), *origin)}, nil
 	}
-	return pushRefusal{}
+	return pushRefusal{}, nil
 }

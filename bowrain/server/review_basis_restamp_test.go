@@ -182,7 +182,7 @@ func TestDashboardStaleSplitSumsToTheStaleCount(t *testing.T) {
 		t.Helper()
 		st, err := editorGetDashboardStats(ctx, cs, p, "main")
 		require.NoError(t, err)
-		require.NoError(t, applyShipStates(ctx, cs, nil, p.ID, "main", nil, st))
+		require.NoError(t, deriveShipStates(ctx, cs, p.ID, "main", nil, st))
 		require.Len(t, st.LocaleStats, 1)
 		return st.LocaleStats[0]
 	}

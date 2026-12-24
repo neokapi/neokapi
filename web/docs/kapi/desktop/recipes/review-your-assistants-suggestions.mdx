@@ -3,7 +3,7 @@ id: review-your-assistants-suggestions
 title: "Review your assistant's suggestions"
 sidebar_label: "Review your assistant's suggestions"
 description: "Open the KapiMart sample in Kapi Desktop and answer one question for each suggestion that two assistant sessions recorded: keep, not a rule or later. Then see the kept rule in what the assistant reads, and reset to before a session."
-keywords: [Kapi Desktop, what's new, decide, map, suggestion, keep, not a rule, later, disagreement, assistant, history, reset, sample]
+keywords: [Kapi Desktop, what's new, review, decide, suggestion, keep, not a rule, later, disagreement, assistant, activity, reset, sample]
 ---
 
 import { ThemedImage } from "@neokapi/docs-shared";
@@ -18,30 +18,30 @@ the assistant reads, and reset the context to before a session.
 The sample comes with the notes already recorded, so no model runs and you
 need no assistant of your own. You need [Kapi
 Desktop](/kapi/get-started/installation#install-kapi-desktop) and nothing
-else. For what each surface is, see the [overview](/kapi/desktop/overview).
+else. For what each page is, see the [overview](/kapi/desktop/overview).
 
 ## Steps {#steps}
 
-1. **Open the sample.** On the home, under **Get started**, click **Try the
+1. **Open the sample.** On **Home**, under **Get started**, click **Try the
    sample**. kapi creates KapiMart, reads its voice profile, terms and content
    memory into your workspace, and records two assistant sessions against its
-   files: claude-code first, then codex. The project opens with a short tour
-   of the Overview; click the × on its note to go straight on.
-2. **Read the news on the home.** **What's new** has a row for KapiMart. It
+   files: claude-code first, then codex. The project opens with a short tour;
+   click the × on its note to go straight on.
+2. **Read what's new.** Pick **All projects**, the first tab at the top.
+   **What's new** has a row for KapiMart. It
    starts with the mark of the assistant that worked there last, CX for codex,
    and has a chip for each kind of thing it suggested, such as "1 name" and
    "1 word". Because the two assistants recorded conflicting rules for one
    wording, the row adds a highlighted "1 needs you" chip and its button reads **Decide**.
-3. **Open Decide.** Click **Decide**. The project opens on **KapiMart ·
-   Decide**, with the number of suggestions to decide and the number of rules
-   kept. The list shows one row per suggestion: its kind, the wording it is
+3. **Open the suggestions.** Click **Decide**. KapiMart opens in **Review**, on
+   **Suggestions**, with the number of suggestions to decide and the number of
+   rules kept. The list shows one row per suggestion: its kind, the wording it is
    about, and how many forms or words it covers. The pane beside it shows one
-   question about the row you select. The project's **Overview**, first in the
-   sidebar, lists the same suggestions under **Suggestions**, and the
-   **Decide** on each row opens this list with that row selected.
+   question about the row you select. The project's **Home** lists the
+   same suggestions, and a click on one opens this list with that row selected.
 
 <ThemedImage
-  alt="Decide showing which spelling the project should use, with the options, what keeping one does, and the sentence it was found in"
+  alt="The question about which spelling the project should use, with the options, what keeping one does, and the sentence it was found in"
   sources={{
     light: "/img/desktop/light/decide.png",
     dark: "/img/desktop/dark/decide.png",
@@ -53,7 +53,8 @@ else. For what each surface is, see the [overview](/kapi/desktop/overview).
    a correction a person made to its draft, *log in* changed to *sign in*.
    codex, later, recorded the opposite rule. Each side shows who suggested it,
    how many blocks and files write it, and what keeping it does. Below the
-   actions, **Seen in** quotes the sentence and shows the file. Pick the side
+   actions, **What becomes a finding** shows the sentences the picked side would
+   change, each on its page. Pick the side
    the evidence supports with a click or its number, then click **Keep** or press
    `k`. That side is kept, the other is set aside, and the next question is
    selected.
@@ -70,23 +71,24 @@ else. For what each surface is, see the [overview](/kapi/desktop/overview).
    addresses the shopper and press `n`, or click **Not a rule**. Checks
    stop reporting it at once.
 8. **Leave one for later.** Select *PayPal* and press `l`, or click **Later**.
-   kapi records nothing: checks keep reporting the suggestion, and Decide shows
-   it again the next time you open it.
-9. **Look up the file the evidence came from.** Select any remaining
-   suggestion and click the file under **Seen in**. **Search** opens on that
-   file, with the voice and the rules that apply there.
-10. **See what the assistant reads.** Open **Project Settings**, then
-    **Assistants**, and click **Show
-    what it reads**. Under **The brief for a file**, pick one of the store's pages. The kept name and the kept
-    word are in the list of words to use, the same text `kapi context <path>`
-    prints. Below it, **Rules files** shows the files kapi writes, which
-    `AGENTS.md` and `CLAUDE.md` load, so the next session reads them as it starts.
-11. **Go back to before a session.** In **Project Settings → Assistants**, select the codex
-    session under **Sessions**. Click **Reset to before this session** above its
+   kapi records nothing: checks keep reporting the suggestion, and the list
+   shows it again the next time you open it.
+9. **Open the page the evidence came from.** Select any remaining
+   suggestion and click **Open the document**. The document opens at that
+   sentence, with the rules that apply there beside it. **Back to
+   Suggestions** returns to the suggestion.
+10. **See what the assistant reads.** Open **Settings**, then **Assistants**,
+    and click **Show what it reads**. Under **The brief for a file**, pick one
+    of the store's pages. The kept name and the kept word are in the list of
+    words to use, the same text `kapi context <path>` prints. The other tab,
+    **Rules files**, shows the files kapi writes, which `AGENTS.md` and
+    `CLAUDE.md` load, so the next session reads them as it starts.
+11. **Go back to before a session.** Open **Home**, then **Activity**, and select
+    the codex session. Click **Reset to before this session** above its
     operations. What codex recorded is set aside, and so is everything decided
-    after it started, which includes your decisions in steps 4 to 7. Decide
+    after it started, which includes your decisions in steps 4 to 7. **Review**
     shows claude-code's suggestions as they were first recorded.
-12. **Take the reset back.** What the reset set aside stays in Sessions, marked
+12. **Take the reset back.** What the reset set aside stays in **Activity**, marked
     as set aside, and the reset is recorded as yours, in the newest row of the
     list. Select that row and click **Take this reset back** to bring
     everything back.

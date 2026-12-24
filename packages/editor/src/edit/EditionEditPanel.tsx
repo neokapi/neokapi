@@ -3,7 +3,7 @@ import { Check, Loader2, Undo2 } from "lucide-react";
 import { Button } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 
-import { type EditionContent, type EditionEdit, setContentOps } from "../changes";
+import { type EditionContent, type EditionEdit, sameEdits, setContentOps } from "../changes";
 import { GatePrompt, StalePrompt, type ChangeSender } from "../send";
 import { PlaceholderText } from "../views/PlaceholderText";
 import { EditionEditor, type EditionEditorProps } from "./EditionEditor";
@@ -30,11 +30,6 @@ export interface EditionEditPanelProps {
   /** Called whenever the person's edits change; none means the editor holds what was read. */
   onEditsChange?: (edits: EditionEdit[]) => void;
   "data-slot"?: string;
-}
-
-/** Whether two lists of edits say the same thing. */
-function sameEdits(a: EditionEdit[], b: EditionEdit[]): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /**

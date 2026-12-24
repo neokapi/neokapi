@@ -39,7 +39,7 @@ func TestEvaluateRule_NeedsViewOnTheProject(t *testing.T) {
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "admin-eval",
 		ProjectID: "p-closed", DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 
 	evaluate := func(token, project string) (int, string) {
 		rec := memoryReq(t, s, http.MethodPost, "/api/v1/test/voice-profiles/house/evaluate-rule", token,
@@ -48,7 +48,7 @@ func TestEvaluateRule_NeedsViewOnTheProject(t *testing.T) {
 	}
 
 	code, body := evaluate(admin, "p-closed")
-	assert.Equal(t, http.StatusForbidden, code, body)
+	assert.Equal(t, http.StatusNotFound, code, body)
 	assert.NotContains(t, body, "synergy in")
 
 	code, body = evaluate(admin, "p-open")

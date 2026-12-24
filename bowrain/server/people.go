@@ -10,7 +10,9 @@ import (
 )
 
 // personName is the name to show for the user userID names
-// (platauth.ShownName), or "" for an id that names no user.
+// (platauth.ShownName), or "" when there is none to show. It never answers
+// the id: a route that lists people sends the empty name, and each client
+// says in its own words that the person has none.
 func (s *Server) personName(ctx context.Context, userID string) string {
 	if userID == "" || userID == "system" || s.AuthStore == nil {
 		return ""
@@ -26,6 +28,25 @@ func (s *Server) personName(ctx context.Context, userID string) string {
 	return platauth.ShownName(u, handle)
 }
 
+// personInProse is personName for a sentence the server writes itself, which
+// says "Someone" for a person with no name to show.
+func (s *Server) personInProse(ctx context.Context, userID string) string {
+	if name := s.personName(ctx, userID); name != "" {
+		return name
+	}
+	return "Someone"
+}
+
+// ledgerName is the name the context log records a member under and tells
+// two members apart by. A log entry has no field for the member's id, so a
+// member with no name to show is recorded under the id.
+func (s *Server) ledgerName(ctx context.Context, userID string) string {
+	if name := s.personName(ctx, userID); name != "" {
+		return name
+	}
+	return userID
+}
+
 // personHandle is the slug of the user's personal workspace, or "" when they
 // have none yet.
 func (s *Server) personHandle(ctx context.Context, userID string) string {
@@ -33,10 +54,8 @@ func (s *Server) personHandle(ctx context.Context, userID string) string {
 	if err != nil {
 		return ""
 	}
-	for _, w := range workspaces {
-		if w.Type == platauth.WorkspaceTypePersonal {
-			return w.Slug
-		}
+	if w := platauth.PersonalWorkspace(workspaces); w != nil {
+		return w.Slug
 	}
 	return ""
 }
@@ -79,8 +98,8 @@ func (s *Server) HandleUpdateMe(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	u, err := s.AuthStore.GetUser(ctx, userID)
-	if err != nil || u == nil {
-		return apiErr(c, http.StatusNotFound, "user not found")
+	if err != nil {
+		return notFoundOr(c, err, "user")
 	}
 	if req.Name != nil {
 		name, err := platauth.CleanPersonName(*req.Name)

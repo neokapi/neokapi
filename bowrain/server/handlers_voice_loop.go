@@ -36,6 +36,9 @@ const (
 // still needing a human (pending/approved) are returned; ?all=true includes the
 // full history.
 func (s *Server) HandleListCandidates(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "voice not configured"})
 	}
@@ -51,6 +54,9 @@ func (s *Server) HandleListCandidates(c *echo.Context) error {
 	includeResolved := boolParam(c, "all")
 
 	ctx := c.Request().Context()
+	if _, err := s.requestProfile(c, profileID); err != nil {
+		return err
+	}
 	suggestions, err := s.VoiceStore.GetSuggestedRules(ctx, wsID, minCount)
 	if err != nil {
 		return serverErr(c, err)
@@ -82,6 +88,9 @@ func (s *Server) HandleRejectSuggestedRule(c *echo.Context) error {
 	}
 
 	profileID := c.Param("id")
+	if _, err := s.requestProfile(c, profileID); err != nil {
+		return err
+	}
 	userID, _ := c.Get("user_id").(string)
 	wsID, _ := c.Get("workspace_id").(string)
 	decision := &coreprofile.RuleDecision{
@@ -131,17 +140,20 @@ func (s *Server) HandleEvaluateRulePromotion(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
-	profile, err := s.requestVoice(c).GetProfile(ctx, c.Param("id"))
-	if err != nil || !profileInRequestWorkspace(c, profile) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "voice profile not found"})
+	profile, err := s.requestProfile(c, c.Param("id"))
+	if err != nil {
+		return err
 	}
 	project, err := s.ContentStore.GetProject(ctx, req.ProjectID)
-	if err != nil || project == nil || project.WorkspaceID != profile.Scope {
+	if err != nil {
+		return notFoundOr(c, err, "project")
+	}
+	if project.WorkspaceID != profile.Scope {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
 	}
 	// The evaluation reads the project's content, so the caller needs view
 	// permission on it.
-	if err := s.requireLandingPermission(c, project.ID, platauth.PermViewContent); err != nil {
+	if err := s.requireNamedProject(c, project.ID, platauth.PermViewContent); err != nil {
 		return err
 	}
 	rules, err := s.workspaceWordRules(ctx, c.Param("ws"), project.ID, project.DefaultSourceLanguage)
@@ -241,16 +253,18 @@ func driftConfigFromQuery(c *echo.Context) (coreprofile.DriftConfig, int) {
 // for a project, the recent vs. baseline average and whether compliance has
 // drifted. Safe/read-only: it never fires an alert (use drift-check for that).
 func (s *Server) HandleGetVoiceDrift(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "voice not configured"})
 	}
-	projectID := c.Param("id")
 	cfg, days := driftConfigFromQuery(c)
-	trends, err := s.VoiceStore.GetScoreTrends(c.Request().Context(), projectID, days)
+	trend, err := s.projectVoiceTrend(c, days)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusOK, coreprofile.AnalyzeDrift(trends, cfg))
+	return c.JSON(http.StatusOK, voiceDrift(trend, cfg))
 }
 
 // HandleRunVoiceDriftCheck runs the drift analysis and, when compliance has
@@ -266,11 +280,11 @@ func (s *Server) HandleRunVoiceDriftCheck(c *echo.Context) error {
 	}
 	projectID := c.Param("id")
 	cfg, days := driftConfigFromQuery(c)
-	trends, err := s.VoiceStore.GetScoreTrends(c.Request().Context(), projectID, days)
+	trend, err := s.projectVoiceTrend(c, days)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	result := coreprofile.AnalyzeDrift(trends, cfg)
+	result := voiceDrift(trend, cfg)
 	if result.Drifted && s.EventBus != nil {
 		userID, _ := c.Get("user_id").(string)
 		s.EventBus.Publish(platev.Event{

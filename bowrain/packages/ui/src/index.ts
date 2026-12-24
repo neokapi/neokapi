@@ -142,6 +142,7 @@ export {
   Switch,
   EmptyState,
   ItemCard,
+  PlaceTabs,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -183,6 +184,7 @@ export { ListCapRow, type ListCapRowProps } from "./components/ListCapRow";
 // Components
 export { WorkspaceIcon } from "./components/WorkspaceIcon";
 export { AccountMenu } from "./components/AccountMenu";
+export { EmailSwitches } from "./components/EmailSwitches";
 export { NotificationSettings } from "./components/NotificationSettings";
 export type { DigestSettings } from "./components/NotificationSettings";
 export { TopBar } from "./components/TopBar";
@@ -192,8 +194,8 @@ export type { ConnectionIndicatorProps, ConnectionState } from "./components/Con
 export { AppSidebar } from "./components/AppSidebar";
 export type { AppSidebarProps } from "./components/AppSidebar";
 // A consumer checks its own addresses against the places the shell draws.
-export { placeItem, places, settingsSections } from "./components/places";
-export type { Place, PlaceItem, PlaceTabItem, SettingsSection } from "./components/places";
+export { placeItem, places } from "./components/places";
+export type { Place, PlaceItem, PlaceTabItem } from "./components/places";
 export { ProjectPicker } from "./components/ProjectPicker";
 export type { ProjectPickerProps } from "./components/ProjectPicker";
 export { AppShell } from "./components/AppShell";
@@ -221,59 +223,37 @@ export type {
   LoopStatusData,
   LoopStatusRowProps,
 } from "./components/LoopStatusRow";
-export { ProjectView } from "./components/ProjectView";
-export { FormattedFileName, formatIcon } from "./components/FormattedFileName";
 export { OpenInDesktop } from "./components/OpenInDesktop";
+export { serverOrigin, setServerOrigin } from "./serverOrigin";
 export { TranslationEditor } from "./components/TranslationEditor";
 export type { TranslateView } from "./components/TranslationEditor";
-export { ReviewSurface } from "./components/ReviewSurface";
 
-// Governed review session (the dedicated project-level review surface).
-export { ReviewSession } from "./components/review/ReviewSession";
-export type { ReviewSessionProps } from "./components/review/ReviewSession";
-export { ReviewQueueList } from "./components/review/ReviewQueueList";
-export type { ReviewQueueListProps } from "./components/review/ReviewQueueList";
-export { FocusedReviewer } from "./components/review/FocusedReviewer";
-export type { FocusedReviewerProps, ReviewerCompliance } from "./components/review/FocusedReviewer";
-export { ReviewInbox } from "./components/review/ReviewInbox";
-export type {
-  ReviewInboxProps,
-  ReviewInboxProject,
-  ReviewInboxRules,
-  ReviewInboxSourceApprovals,
-  ReviewInboxTask,
-} from "./components/review/ReviewInbox";
+/** A place in a document, as a passage link names it. */
+export type { PassageAddress } from "@neokapi/contract-types";
+// The panes that decide an item of the review queue, one for each kind.
+export type { Answered, EntryDetailProps } from "./components/review/entryDetail";
+export { ChangeDetail, type ChangeDetailProps } from "./components/review/ChangeDetail";
+export { ConflictDetail, type ConflictDetailProps } from "./components/review/ConflictDetail";
+export { CorrectionDetail, type CorrectionDetailProps } from "./components/review/CorrectionDetail";
+export { SourceDetail, type SourceDetailProps } from "./components/review/SourceDetail";
+export { TermDetail } from "./components/review/TermDetail";
+export {
+  TranslationDetail,
+  pendingTranslationQueryOptions,
+  type TranslationDetailProps,
+} from "./components/review/TranslationDetail";
+export { TextContext, type TextContextProps } from "./components/document/TextContext";
+export { ApprovePassing, type ApprovePassingProps } from "./components/review/ApprovePassing";
+export {
+  ReviewLanguagesDialog,
+  type ReviewLanguagesDialogProps,
+} from "./components/review/ReviewLanguagesDialog";
 export { MarkSourceTermDialog } from "./components/review/MarkSourceTermDialog";
 export type { MarkSourceTermDialogProps } from "./components/review/MarkSourceTermDialog";
 export { SuggestVoiceRuleDialog } from "./components/review/SuggestVoiceRuleDialog";
 export type { SuggestVoiceRuleDialogProps } from "./components/review/SuggestVoiceRuleDialog";
 export { ProposeSourceChangeDialog } from "./components/review/ProposeSourceChangeDialog";
 export type { ProposeSourceChangeDialogProps } from "./components/review/ProposeSourceChangeDialog";
-export { SourceProposalsDialog } from "./components/review/SourceProposalsDialog";
-export type { SourceProposalsDialogProps } from "./components/review/SourceProposalsDialog";
-export {
-  entryKey,
-  entryVerdict,
-  entryBlockers,
-  isPendingReview,
-  isEntryPassing,
-  isBelowVoiceBar,
-  filterEntries,
-  groupEntries,
-  queueCounts,
-  passingCount,
-  VERDICT_LABELS,
-  BLOCKER_LABELS,
-} from "./components/review/reviewQueue";
-export type {
-  ReviewEntry,
-  ReviewGroup,
-  ReviewGroupBy,
-  ReviewQueueVerdict,
-  ReviewBlocker,
-  ReviewQueueFilter,
-  ReviewQueueCounts,
-} from "./components/review/reviewQueue";
 export {
   blockHasInlineCodes,
   hasInlineCodes,
@@ -291,9 +271,8 @@ export type {
   ContentTreeOptions,
 } from "./preview/toContentTree";
 export { PreProcessSurface } from "./components/PreProcessSurface";
-export { TranslationDashboard } from "./components/TranslationDashboard";
+export { ShipReadiness, type ShipReadinessProps } from "./components/ShipReadiness";
 export { ShipStateBadge, type ShipStateBadgeProps } from "./components/ShipStateBadge";
-export { ProjectTypeBadge, type ProjectTypeBadgeProps } from "./components/ProjectTypeBadge";
 export { ComplianceRateChip, type ComplianceRateChipProps } from "./components/ComplianceRateChip";
 export {
   DeliveryPanel,
@@ -344,43 +323,12 @@ export type {
   FormattedLocale,
   LocaleNameVariant,
 } from "@neokapi/ui-primitives";
-export { LocaleCompletionChart } from "./components/LocaleCompletionChart";
-export { WordCountChart } from "./components/WordCountChart";
-export { FileProgressTable, type FileProgressPaging } from "./components/FileProgressTable";
 // The item-level read: a side sheet showing one file's document, from which the
 // editors are reached explicitly.
-export {
-  FilePreview,
-  type FilePreviewProps,
-  type ItemPreviewBinding,
-} from "./components/FilePreview";
-// Collection-first project overview: the grouped card grid (level one) and the
-// per-collection item list it drills into (level two).
-export {
-  CollectionOverview,
-  type CollectionOverviewProps,
-  type CollectionScope,
-} from "./components/collections/CollectionOverview";
-export {
-  CollectionItemsView,
-  type CollectionItemsViewProps,
-} from "./components/collections/CollectionItemsView";
-export {
-  LocaleCoverageRail,
-  LocaleCoverageRails,
-  type LocaleCoverageRailProps,
-} from "./components/collections/LocaleCoverageRail";
-export {
-  coordinateAxes,
-  defaultGroupingAxis,
-  groupCollectionsByAxis,
-  isUngroupedBucket,
-  partitionRollups,
-  remainingCoordinates,
-  type CollectionGroup,
-} from "./components/collections/collectionGrouping";
-// Chart components re-exported from @neokapi/ui-primitives above
+export { FilePreview, type FilePreviewProps } from "./components/FilePreview";
 export { InviteManager } from "./components/InviteManager";
+export { WorkspaceMembers } from "./components/WorkspaceMembers";
+export { SettingsSection, type SettingsSectionProps } from "./components/SettingsSection";
 export { ApiTokenManager } from "./components/ApiTokenManager";
 export { RoleTemplateManager } from "./components/RoleTemplateManager";
 export { ProjectMemberManager } from "./components/ProjectMemberManager";
@@ -420,8 +368,8 @@ export type {
 } from "./components/ActivityTaskIndicators";
 export { StreamSelector } from "./components/StreamSelector";
 export type { StreamSelectorProps } from "./components/StreamSelector";
-export { CollectionRail } from "./components/CollectionRail";
-export type { CollectionRailProps } from "./components/CollectionRail";
+export { CollectionSelect, isEditableCollection } from "./components/CollectionSelect";
+export type { CollectionSelectProps } from "./components/CollectionSelect";
 export { CreateCollectionDialog } from "./components/CreateCollectionDialog";
 export type { CreateCollectionDialogProps } from "./components/CreateCollectionDialog";
 export { FilterBar } from "./components/FilterBar";
@@ -444,8 +392,8 @@ export { ActivityFeed } from "./components/ActivityFeed";
 export type { ActivityFeedProps } from "./components/ActivityFeed";
 export { TaskBoard } from "./components/TaskBoard";
 export type { TaskBoardProps } from "./components/TaskBoard";
-export { RecycleBinView } from "./components/RecycleBinView";
-export type { RecycleBinViewProps } from "./components/RecycleBinView";
+export { ArchivedProjectsView } from "./components/ArchivedProjectsView";
+export type { ArchivedProjectsViewProps } from "./components/ArchivedProjectsView";
 export { StreamCreateDialog } from "./components/StreamCreateDialog";
 export type { StreamCreateDialogProps } from "./components/StreamCreateDialog";
 export { StreamDiffView } from "./components/StreamDiffView";
@@ -458,13 +406,11 @@ export type { StreamMergeDialogProps } from "./components/StreamMergeDialog";
 // Skeletons
 export {
   DashboardSkeleton,
-  ProjectDetailSkeleton,
   EditorSkeleton,
   TablePageSkeleton,
   VoiceProfilesSkeleton,
   SettingsSkeleton,
   ExplorerSkeleton,
-  TranslationDashboardSkeleton,
   ActivityFeedSkeleton,
   TaskBoardSkeleton,
 } from "./components/skeletons";
@@ -557,6 +503,7 @@ export { countBucket, creditBucket, percentBucket, sharePercentBucket } from "./
 export type { ApiAdapter } from "./api/adapter";
 export { fetchConnectorStatuses, CONNECTOR_STATUS_BATCH_SIZE } from "./api/connector-status";
 export { RestApiAdapter, type ApiTransport } from "./api/rest-adapter";
+export { newEntityId } from "./api/entityId";
 export { flowDefinitionFromWire, flowDefinitionsFromWire } from "./api/flowDefinition";
 // Content changes: the change sets the editor surfaces send.
 export {
@@ -613,6 +560,7 @@ export type {
   User,
   Workspace,
   Membership,
+  ConvergePolicy,
   ProjectInfo,
   ProjectReadOptions,
   ProjectItem,
@@ -651,6 +599,7 @@ export type {
   BlockTermMatch,
   TermEnforceResult,
   ReviewContext,
+  ReviewQueueQuery,
   BlockNote,
   BlockHistoryEntry,
   CheckIssue,
@@ -691,6 +640,9 @@ export type {
   StreamTagKind,
   CreateStreamTagRequest,
   CollectionInfo,
+  DocumentsPage,
+  DocumentsRequest,
+  ReviewLanguagesInfo,
   CollectionKind,
   CreateCollectionRequest,
   AuditEntry,
@@ -744,8 +696,6 @@ export type {
   TaskInfo,
   TaskPage,
   PendingReviewEntry,
-  PendingReviewOptions,
-  PendingReviewPage,
   PreReviewInfo,
   TaskType,
   TaskStatus,
@@ -754,6 +704,7 @@ export type {
   RoleTemplate,
   ProjectMembership,
   NotificationPreference,
+  NotificationPreferenceChange,
   DigestSettingsDTO,
   BillingPlan,
   BillingStatus,
@@ -779,6 +730,8 @@ export type {
   PasskeyRegisterFinishRequest,
   SlugReservation,
   ConnectorInfo,
+  ConnectorDeliveryOutcome,
+  ConnectorLastDelivery,
   ConnectorSyncStatus,
   ConnectorContentItem,
   InstallationRepo,
@@ -796,13 +749,6 @@ export type {
   BlockStatusCounts,
   BlockCounts,
   ItemInfo,
-  BulkReviewBlocksRequest,
-  BulkBlockResult,
-  BulkReviewBlocksResult,
-  BulkApplyMemoryRequest,
-  AppliedMemory,
-  SkippedMemory,
-  BulkApplyMemoryResult,
   BulkDeleteEntryResult,
   BulkDeleteResult,
   GovernedRefusal,
@@ -831,8 +777,6 @@ export {
   VoicePreview,
   PatternListEditor,
   ExamplesEditor,
-  CandidateReview,
-  BlastRadiusSummary,
   DriftAlert,
   starterPacks,
   DEFAULT_MIN_SCORE,
@@ -846,13 +790,7 @@ export {
   minScoreFieldValue,
   parseMinScore,
 } from "./voice";
-export type {
-  ScoreBand,
-  HasMinScore,
-  ProfileBarSource,
-  ParsedMinScore,
-  CandidateReviewProps,
-} from "./voice";
+export type { ScoreBand, HasMinScore, ProfileBarSource, ParsedMinScore } from "./voice";
 // The voice bound at a point: the property key and the shared picker's options.
 export { VOICE_PROFILE_KEY, voiceProfileOptions } from "./voice/binding";
 export type {
@@ -871,15 +809,14 @@ export type {
   VoiceFinding,
   DimensionScore,
   VoiceComplianceScore,
-  StoredScore,
+  VoiceLanguageSummary,
+  VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
   UpdateVoiceProfileRequest,
   SuggestedRule,
   RuleDecisionStatus,
   CandidateRule,
-  CollectionBlastRadius,
-  BlastRadius,
   DriftResult,
   VoiceTrend,
   VoiceRollupEntry,
@@ -895,12 +832,11 @@ export {
   useCreateVoiceProfile,
   useUpdateVoiceProfile,
   useDeleteVoiceProfile,
-  useVoiceScores,
+  useVoiceSummary,
   useVoiceTrends,
   useVoiceCandidates,
   usePromoteVoiceRule,
   useRejectVoiceRule,
-  useEvaluateVoiceRule,
   useRecordVoiceCorrection,
   useVoiceDrift,
   useCreateFromStarter,
@@ -949,11 +885,9 @@ export type {
   ContextScanApproveResult,
   ProjectCheckStarted,
   JobState,
-  ReaderFixResult,
+  ProposedChanges,
   DecideRuleRequest,
   SuggestionAssignment,
-  ContextQueue,
-  ContextQueueProject,
 } from "./types/api";
 
 // What the signed-in user may do on a project, and the catalog of permission
@@ -981,7 +915,7 @@ export {
   useResolveConceptComment,
   useDeleteConceptComment,
 } from "./hooks/useConceptsApi";
-export { useWorkspaceMembers, useUserDisplayNames } from "./hooks/useMembersApi";
+export { useWorkspaceMembers, useUserDisplayNames, auditActorName } from "./hooks/useMembersApi";
 export {
   useMarkets,
   useCreateMarket,
@@ -999,9 +933,7 @@ export {
   useRejectChangeset,
   useMergeChangeset,
   useAbandonChangeset,
-  useChangesetBlastRadius,
   useMeasureChangesetBlastRadius,
-  useTrialFindings,
 } from "./hooks/useChangesetsApi";
 // Context hub (AD-021) — the governance profiles a workspace's content sits
 // under, and the Concepts/Voice/Changes/Activity/Dashboard sections beneath
@@ -1044,12 +976,6 @@ export {
   GovernedEditError,
   isGovernedEditError,
   asGovernedEditError,
-  ChangesView,
-  ChangeDetailView,
-  BlastRadiusPanel,
-  ReachPanel,
-  FindingsDiff,
-  OpsDiff,
   ActivityView,
   MemorySection,
   VoiceDashboardView,
@@ -1067,12 +993,6 @@ export type {
   GovernedEditDialogProps,
   ConceptEditDialogProps,
   RestConceptSourceOptions,
-  ChangesViewProps,
-  ChangeDetailViewProps,
-  BlastRadiusPanelProps,
-  ReachPanelProps,
-  FindingsDiffProps,
-  OpsDiffProps,
   ActivityViewProps,
   MemorySectionProps,
   VoiceDashboardViewProps,
@@ -1144,8 +1064,6 @@ export type {
   ReachClass,
   Reach,
   ReachSummary,
-  TrialFinding,
-  TrialReport,
   LocaleUsage,
   CollectionUsage,
   ProjectUsage,
@@ -1250,5 +1168,6 @@ export {
 export { ProjectFeedView, projectFeedKey } from "./project-feed/ProjectFeedView";
 export { FeedCard, FeedAvatar, FeedPreview } from "./project-feed/FeedCard";
 export type { ProjectFeedViewProps } from "./project-feed/ProjectFeedView";
+export { activitySentence } from "./project-feed/activitySentence";
 export { FeedTouchedView, TOUCHING_KINDS } from "./project-feed/FeedTouchedView";
 export type { FeedTouchedViewProps } from "./project-feed/FeedTouchedView";

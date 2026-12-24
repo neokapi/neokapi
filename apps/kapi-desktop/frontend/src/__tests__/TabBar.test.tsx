@@ -5,6 +5,7 @@ import { TabBar } from "../components/TabBar";
 
 const defaultProps = {
   onSelect: vi.fn(),
+  onSelectAll: vi.fn(),
   onClose: vi.fn(),
   onRename: vi.fn(),
 };
@@ -35,22 +36,30 @@ describe("TabBar", () => {
     expect(onClose).toHaveBeenCalledWith("1");
   });
 
-  it("renders nothing when no tabs", () => {
-    const { container } = render(<TabBar tabs={[]} activeTabID={null} {...defaultProps} />);
-    expect(container.innerHTML).toBe("");
+  it("starts with All projects, which cannot be closed or renamed", async () => {
+    const onSelectAll = vi.fn();
+    render(<TabBar tabs={tabs} activeTabID="1" {...defaultProps} onSelectAll={onSelectAll} />);
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "All projects",
+      "Project A",
+      "Project B",
+    ]);
+    const all = screen.getByRole("tab", { name: "All projects" });
+    expect(all.querySelector("button")).toBeNull();
+    all.focus();
+    await userEvent.keyboard("{F2}");
+    expect(screen.queryByLabelText("Rename project")).not.toBeInTheDocument();
+    await userEvent.click(all);
+    expect(onSelectAll).toHaveBeenCalledOnce();
   });
 
-  it("hides the strip while only one project is open", () => {
-    const { container } = render(
-      <TabBar tabs={tabs.slice(0, 1)} activeTabID="1" {...defaultProps} />,
-    );
-    expect(container.innerHTML).toBe("");
-    expect(screen.queryByRole("tablist")).toBeNull();
-  });
-
-  it("shows the strip once a second project opens", () => {
-    render(<TabBar tabs={tabs} activeTabID="1" {...defaultProps} />);
-    expect(screen.getAllByRole("tab")).toHaveLength(2);
+  it("marks All projects while no project is picked, and with none open", () => {
+    const { rerender } = render(<TabBar tabs={tabs} activeTabID={null} {...defaultProps} />);
+    const all = () => screen.getByRole("tab", { name: "All projects" });
+    expect(all()).toHaveAttribute("aria-selected", "true");
+    rerender(<TabBar tabs={[]} activeTabID={null} {...defaultProps} />);
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(all()).toHaveAttribute("tabindex", "0");
   });
 
   it("highlights active tab", () => {
@@ -80,35 +89,45 @@ describe("TabBar", () => {
     render(<TabBar tabs={tabs} activeTabID="2" {...defaultProps} />);
     expect(screen.getByRole("tablist")).toBeInTheDocument();
     const tabEls = screen.getAllByRole("tab");
-    expect(tabEls).toHaveLength(2);
-    // Only the active tab is in the tab order.
-    expect(tabEls[0]).toHaveAttribute("tabindex", "-1");
-    expect(tabEls[1]).toHaveAttribute("tabindex", "0");
-    expect(tabEls[1]).toHaveAttribute("aria-selected", "true");
+    // Only the picked tab is in the tab order.
+    expect(tabEls.map((tab) => tab.getAttribute("tabindex"))).toEqual(["-1", "-1", "0"]);
+    expect(tabEls[2]).toHaveAttribute("aria-selected", "true");
   });
 
   it("selects the focused tab on Enter", async () => {
     const onSelect = vi.fn();
     render(<TabBar tabs={tabs} activeTabID="1" {...defaultProps} onSelect={onSelect} />);
     const tabEls = screen.getAllByRole("tab");
-    tabEls[1].focus();
+    tabEls[2].focus();
     await userEvent.keyboard("{Enter}");
     expect(onSelect).toHaveBeenCalledWith("2");
   });
 
-  it("moves selection with the arrow keys", async () => {
+  it("moves selection with the arrow keys, All projects included", async () => {
     const onSelect = vi.fn();
-    render(<TabBar tabs={tabs} activeTabID="1" {...defaultProps} onSelect={onSelect} />);
+    const onSelectAll = vi.fn();
+    render(
+      <TabBar
+        tabs={tabs}
+        activeTabID="1"
+        {...defaultProps}
+        onSelect={onSelect}
+        onSelectAll={onSelectAll}
+      />,
+    );
     const tabEls = screen.getAllByRole("tab");
-    tabEls[0].focus();
+    tabEls[1].focus();
     await userEvent.keyboard("{ArrowRight}");
-    expect(onSelect).toHaveBeenCalledWith("2");
+    expect(onSelect).toHaveBeenLastCalledWith("2");
+    expect(tabEls[2]).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(onSelectAll).toHaveBeenCalledOnce();
+    expect(tabEls[0]).toHaveFocus();
   });
 
   it("enters edit mode on F2", async () => {
     render(<TabBar tabs={tabs} activeTabID="1" {...defaultProps} />);
-    const tabEls = screen.getAllByRole("tab");
-    tabEls[0].focus();
+    screen.getAllByRole("tab")[1].focus();
     await userEvent.keyboard("{F2}");
     expect(screen.getByLabelText("Rename project")).toBeInTheDocument();
   });

@@ -48,11 +48,18 @@ describe("the places", () => {
   });
 
   it("mark the one the page belongs to, and open the one clicked", async () => {
-    const { onOpen } = renderShell({ place: "review", tab: "changes" });
+    const { onOpen } = renderShell({ place: "review", tab: "queue" });
     expect(screen.getByTestId("nav-review")).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("nav-home")).not.toHaveAttribute("aria-current");
     await userEvent.click(screen.getByTestId("nav-context"));
     expect(onOpen).toHaveBeenCalledWith("context");
+  });
+
+  it("count what waits behind them, and nothing at zero", () => {
+    renderShell({ counts: { review: 3, home: 0 } });
+    expect(screen.getByTestId("nav-review")).toHaveAccessibleName(/^Review\W*3 waiting$/);
+    expect(screen.getByTestId("nav-home")).toHaveAccessibleName("Home");
+    expect(screen.queryByTestId("count-home")).toBeNull();
   });
 
   it("mark none on a page outside them, and draw no tabs", () => {
@@ -74,14 +81,10 @@ describe("the tabs of a place", () => {
     expect(onOpen).toHaveBeenCalledWith("context", "rules");
   });
 
-  it("count what waits behind them, and nothing at zero", () => {
-    renderShell({
-      place: "review",
-      tab: "translations",
-      counts: { "review/changes": 3, "review/suggestions": 0, "home/tasks": 9 },
-    });
-    expect(screen.getByTestId("tab-changes")).toHaveTextContent("Changes3");
-    expect(screen.getByTestId("tab-suggestions")).toHaveTextContent(/^Suggestions$/);
+  it("are not drawn for a place with one page", () => {
+    renderShell({ place: "review", tab: "queue" });
+    expect(screen.queryByTestId(/^tab-/)).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Review" })).toBeNull();
   });
 
   // The picker names a project; a page that shows every project's rows says so.
@@ -100,18 +103,18 @@ describe("the tabs of a place", () => {
 });
 
 describe("Settings", () => {
-  it("lists the workspace's pages under its name and the project's under its own", async () => {
-    const { onOpen } = renderShell({
-      place: "settings",
-      tab: "automations",
-      projectName: "Docs site",
-    });
-    const nav = screen.getByRole("navigation", { name: "Settings" });
-    expect(within(nav).getByText("Acme")).toBeInTheDocument();
-    expect(within(nav).getByText("Docs site")).toBeInTheDocument();
-    expect(within(nav).getByRole("button", { current: "page" })).toHaveTextContent("Automations");
-    await userEvent.click(within(nav).getByRole("button", { name: "Billing" }));
+  it("has five tabs, as the other places have theirs", async () => {
+    const { onOpen } = renderShell({ place: "settings", tab: "people" });
+    const row = screen.getByRole("navigation", { name: "Settings" });
+    expect(names(row)).toEqual(["General", "People", "Connections", "Automations", "Billing"]);
+    await userEvent.click(within(row).getByRole("button", { name: "Billing" }));
     expect(onOpen).toHaveBeenCalledWith("settings", "billing");
+  });
+
+  // One subscription pays for every project.
+  it("says that billing is shared while a project is picked", () => {
+    renderShell({ place: "settings", tab: "billing", projectName: "Docs site" });
+    expect(screen.getByTestId("shared-page")).toBeInTheDocument();
   });
 });
 

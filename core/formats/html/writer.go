@@ -310,6 +310,8 @@ func (w *Writer) writeFromSkeleton(store *format.SkeletonStore, blocks map[strin
 					// are already the document's own.
 					replay, replayOK := replayOriginal(text, expected, original)
 					switch {
+					case replayOK && block.IsReferent:
+						text = replay
 					case replayOK:
 						text = w.substituteBlockRefs(replay, blocks)
 					case block.IsReferent:
@@ -539,7 +541,7 @@ func scanTagName(s string, i int) string {
 // value that needs quoting gets it (see encodeAttrValue). An edited value's
 // `&` was escaped when the block was rendered (renderSourceRuns).
 func (w *Writer) substituteBlockRefs(s string, blocks map[string]*model.Block) string {
-	const sentinel = "\x00BLOCK:"
+	const sentinel = blockRefSentinelStart
 	if !strings.Contains(s, sentinel) {
 		return s
 	}
@@ -558,6 +560,12 @@ func (w *Writer) substituteBlockRefs(s string, blocks map[string]*model.Block) s
 			// Malformed: keep the rest as-is.
 			b.WriteString(s[i:])
 			return b.String()
+		}
+		if before == "" {
+			// The document's own characters (codeData).
+			b.WriteString(sentinel)
+			s = after
+			continue
 		}
 		blockID, raw, hasRaw := strings.Cut(before, blockRefRawSep)
 		if blk, ok := blocks[blockID]; ok {
@@ -879,7 +887,7 @@ func renderRunsEscapingText(b *strings.Builder, runs []model.Run) {
 	for _, r := range runs {
 		switch r.Kind() {
 		case model.RunKindText:
-			writeEscapedHTMLText(b, r.Text.Text)
+			_, _ = htmlTextEscaper.WriteString(b, r.Text.Text)
 		case model.RunKindPh:
 			b.WriteString(r.Ph.Data)
 		case model.RunKindPcOpen:
@@ -892,19 +900,6 @@ func renderRunsEscapingText(b *strings.Builder, runs []model.Run) {
 			renderRunsEscapingText(b, r.Plural.DefaultForm())
 		case model.RunKindSelect:
 			renderRunsEscapingText(b, r.Select.DefaultCase())
-		}
-	}
-}
-
-func writeEscapedHTMLText(b *strings.Builder, s string) {
-	for i := range len(s) {
-		switch s[i] {
-		case '&':
-			b.WriteString("&amp;")
-		case '<':
-			b.WriteString("&lt;")
-		default:
-			b.WriteByte(s[i])
 		}
 	}
 }
@@ -939,8 +934,10 @@ func (w *Writer) renderSourceRuns(block *model.Block) string {
 	return b.String()
 }
 
-// htmlTextEscaper encodes an edit's text for element content.
-var htmlTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;")
+// htmlTextEscaper encodes the text of an edit or a translation for element
+// content. HTML text cannot hold a NUL, so one that would start a sentinel is
+// left out.
+var htmlTextEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", blockRefSentinelStart, blockRefSentinelStart[1:])
 
 // htmlAttrTextEscaper encodes an edit's text for an attribute value, before
 // encodeAttrValue encodes it for the value's quoting.

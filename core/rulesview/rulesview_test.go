@@ -1,7 +1,6 @@
 package rulesview
 
 import (
-	"slices"
 	"testing"
 	"time"
 
@@ -113,7 +112,7 @@ func TestQuestions(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			digest := BuildDigest(tt.records, key, time.Time{}, now, nil)
+			digest := BuildDigest(tt.records, key, time.Time{}, now, nil, WaitingIn(tt.records, key, Voices{}))
 			got := Questions(digest, tt.records)
 			require.Len(t, got, len(tt.want))
 			for i, want := range tt.want {
@@ -134,17 +133,15 @@ func TestQuestionsOrderDisagreementsFirst(t *testing.T) {
 	b := suggested("b", term("sign on", "log in"), claude, -6)
 	b.Status, b.ContestedBy = optypes.StatusContested, []string{"a"}
 	records := []contextop.Record{suggested("w", term("studio", "business"), claude, -1), a, b}
-	got := Questions(BuildDigest(records, key, time.Time{}, now, nil), records)
+	got := Questions(BuildDigest(records, key, time.Time{}, now, nil, WaitingIn(records, key, Voices{})), records)
 	require.Len(t, got, 2)
 	assert.Equal(t, DecisionDisagreement, got[0].Kind)
 	assert.Equal(t, DecisionWord, got[1].Kind)
-	assert.True(t, NeedsBlocks(got))
-	assert.False(t, NeedsBlocks([]Decision{{Kind: DecisionNote, Subject: optypes.Subject{Kind: optypes.SubjectNote}}}))
 }
 
-// counter counts over a docs file, a second docs file and a blog file the
-// docs scope does not cover.
-func counter() Counter {
+// counter counts for some questions over a docs file, a second docs file and a
+// blog file the docs scope does not cover.
+func counter(questions ...Decision) Counter {
 	blocks := []Block{
 		{Path: "docs/a.md", Coordinates: map[string]string{"channel": "docs"}, Text: "Open Quick cast and sign in."},
 		{Path: "docs/a.md", Coordinates: map[string]string{"channel": "docs"}, Text: "Quick cast records your screen."},
@@ -154,16 +151,14 @@ func counter() Counter {
 	return Counter{
 		Space:   axis.Space{},
 		Applies: func(contextop.Scope) (string, bool) { return "docs", true },
-		Blocks:  slices.Values(blocks),
+		Source:  SourceOf(WantedBy(questions), blocks),
 	}
 }
 
 func TestCounterFill(t *testing.T) {
-	c := counter()
-
 	t.Run("each form of a name counts its blocks and files", func(t *testing.T) {
 		d := suggestion(Item{ID: "n", Subject: term("Quickcast", "Quick cast", "QuickCast")}, docs)
-		c.Fill(&d)
+		counter(d).Fill(&d)
 		assert.Equal(t, "docs", d.Applies)
 		require.Len(t, d.Options, 3)
 		assert.Equal(t, [2]int{1, 1}, [2]int{d.Options[0].Blocks, d.Options[0].Files})
@@ -178,7 +173,7 @@ func TestCounterFill(t *testing.T) {
 			{ID: "on", Subject: term("sign on", "log in"), Scope: docs},
 			{ID: "in", Subject: term("sign in", "log in"), Scope: docs},
 		}}
-		c.Fill(&d)
+		counter(d).Fill(&d)
 		assert.Equal(t, 1, d.Chosen)
 		assert.Equal(t, 1, d.Options[0].Blocks)
 		assert.Equal(t, 2, d.Options[1].Blocks)
@@ -189,7 +184,7 @@ func TestCounterFill(t *testing.T) {
 	t.Run("a word rule counts the blocks it would report", func(t *testing.T) {
 		d := suggestion(Item{ID: "w", Subject: term("Quickcast", "Quick cast")}, contextop.Scope{})
 		d.Kind = DecisionWord
-		c.Fill(&d)
+		counter(d).Fill(&d)
 		assert.Equal(t, `If you keep it: "Quick cast" becomes a finding in 3 blocks. Applies to docs.`, d.Consequence)
 	})
 
@@ -197,22 +192,22 @@ func TestCounterFill(t *testing.T) {
 		s := term("studio", "Quick cast", "sign on")
 		s.Term.Advisory = true
 		d := Decision{Kind: DecisionWord, Subject: s, Scope: docs}
-		c.Fill(&d)
+		counter(d).Fill(&d)
 		assert.Equal(t, `If you keep it: "Quick cast" or "sign on" become findings in 3 blocks. They report and fail nothing. Applies to docs.`, d.Consequence)
 	})
 
 	t.Run("a note and a content-memory pair are stated, not counted", func(t *testing.T) {
 		note := Decision{Kind: DecisionNote, Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: "Short sentences."}}
-		c.Fill(&note)
+		counter(note).Fill(&note)
 		assert.Equal(t, "If you keep it: it is stated to writers and assistants where it applies. No check reads it. Applies to docs.", note.Consequence)
 		pair := Decision{Kind: DecisionMemory, Subject: optypes.Subject{Kind: optypes.SubjectMemory, Memory: &optypes.MemoryPair{Source: "Save", Target: "Lagre", TargetLocale: "nb"}}}
-		c.Fill(&pair)
+		counter(pair).Fill(&pair)
 		assert.Equal(t, "If you keep it: the content memory holds this wording. Applies to docs.", pair.Consequence)
 	})
 
 	t.Run("no blocks count no use", func(t *testing.T) {
 		d := suggestion(Item{ID: "n", Subject: term("Quickcast", "Quick cast")}, docs)
-		Counter{Applies: c.Applies}.Fill(&d)
+		Counter{Applies: counter().Applies}.Fill(&d)
 		assert.Equal(t, 0, d.Options[1].Blocks)
 		assert.Equal(t, `If you keep "Quickcast": no block uses the other form. Applies to docs.`, d.Options[0].Consequence)
 	})
@@ -221,8 +216,12 @@ func TestCounterFill(t *testing.T) {
 func TestConsequenceOfATypedForm(t *testing.T) {
 	d := suggestion(Item{ID: "n", Subject: term("Quickcast", "Quick cast", "QuickCast")}, docs)
 	// Keeping a form the rule avoided makes the suggested form one to avoid.
-	assert.Equal(t, `If you keep "Quick cast": the other 2 forms become findings in 1 block. Applies to docs.`, counter().Consequence(d, "Quick cast"))
-	assert.Equal(t, `If you keep "QUICKCAST": the other 2 forms become findings in 2 blocks. Applies to docs.`, counter().Consequence(d, "QUICKCAST"))
+	consequence, reported := counter(d).Consequence(d, "Quick cast")
+	assert.Equal(t, `If you keep "Quick cast": the other 2 forms become findings in 1 block. Applies to docs.`, consequence)
+	assert.Equal(t, 1, reported.Blocks)
+	consequence, reported = counter(d).Consequence(d, "QUICKCAST")
+	assert.Equal(t, `If you keep "QUICKCAST": the other 2 forms become findings in 2 blocks. Applies to docs.`, consequence)
+	assert.Equal(t, 2, reported.Blocks)
 }
 
 func TestDecisionLabelAndAvoided(t *testing.T) {
@@ -268,7 +267,7 @@ func TestBuildDigest(t *testing.T) {
 		keep, kept,
 	}
 
-	d := BuildDigest(records, key, marker, now, collectionFor)
+	d := BuildDigest(records, key, marker, now, collectionFor, WaitingIn(records, key, Voices{}))
 
 	require.Len(t, d.Conflicts, 1)
 	assert.True(t, d.Conflicts[0].ByEvidence)
@@ -304,7 +303,7 @@ func TestBuildDigestCapsEarlierEstablished(t *testing.T) {
 		r.Status, r.Established = optypes.StatusEstablished, true
 		records = append(records, r)
 	}
-	d := BuildDigest(records, key, at(-1), now, nil)
+	d := BuildDigest(records, key, at(-1), now, nil, WaitingIn(records, key, Voices{}))
 	assert.Len(t, d.Established, earlierEstablished)
 	assert.Equal(t, earlierEstablished+3, d.Numbers.Rules)
 }
@@ -319,6 +318,36 @@ func TestSeenByAndActorPhrase(t *testing.T) {
 	assert.Equal(t, "kapi", ActorPhrase(SuggestActor, false))
 	assert.Equal(t, "kapi check", ActorPhrase(optypes.Actor{Kind: optypes.ActorTool, Name: "check"}, false))
 	assert.Equal(t, "an agent's", ActorPhrase(optypes.Actor{Kind: optypes.ActorAgent}, true))
+}
+
+// The list for a language holds the terms a check of text in it looks up.
+func TestTermsInForceInOneLanguage(t *testing.T) {
+	for name, tt := range map[string]struct {
+		asked, held model.LocaleID
+		listed      bool
+	}{
+		"the language":                     {"en", "en", true},
+		"the language beneath":             {"en-US", "en", true},
+		"a region of the language":         {"en", "en-US", false},
+		"another region":                   {"en-GB", "en-US", false},
+		"another spelling of the locale":   {"fr_CA", "fr-CA", true},
+		"a term with the other spelling":   {"fr-CA", "fr_CA", true},
+		"another language":                 {"fr", "en", false},
+		"no language, so every one":        {"", "en", true},
+		"no language, a term for a region": {"", "fr-CA", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			concepts := []termtypes.Concept{{ID: "use", Terms: []termtypes.Term{
+				{Text: "utilize", Locale: tt.held, Status: model.TermForbidden},
+			}}}
+			hits, total := TermsInForce(concepts, tt.asked, time.Time{}, 0)
+			assert.Equal(t, tt.listed, total == 1)
+			assert.Len(t, hits, total)
+			if tt.asked != "" {
+				assert.Len(t, terms.SourceWordRules(concepts, tt.asked), total, "as a check reads them")
+			}
+		})
+	}
 }
 
 // A kept replacement holds the line: "say cart", with the concept's

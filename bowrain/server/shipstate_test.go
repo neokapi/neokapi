@@ -6,13 +6,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
-	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -119,7 +117,7 @@ func TestApplyShipStates(t *testing.T) {
 	require.NoError(t, err)
 	stats, err := editorGetDashboardStats(ctx, cs, proj, "main")
 	require.NoError(t, err)
-	require.NoError(t, applyShipStates(ctx, cs, nil, pid, "main", nil, stats))
+	require.NoError(t, deriveShipStates(ctx, cs, pid, "main", nil, stats))
 
 	// Global per-locale states.
 	fr := localeByCode(t, stats.LocaleStats, "fr")
@@ -214,80 +212,65 @@ func assertNotGoverned(t *testing.T, ls platstore.LocaleTranslationStats, notGov
 }
 
 // TestApplyShipStates_ComplianceVoiceScores covers the voice half of the
-// compliance rate. A persisted voice score below the profile's min bar demotes a
-// checks-passing block, and the latest score per block and locale wins. A block
-// the governing profile has not scored is not checked, and a locale no concept
-// answers for is not governed by terms. The gate's terms govern fr and de, and
-// its voice profile governs every locale.
+// compliance rate: a present translation the voice scores below its bar is off
+// the rate and still ships, one it passes counts, and a language no terms answer
+// for is rated by the voice alone. The gate's terms govern fr and de, and its
+// voice every language.
 func TestApplyShipStates_ComplianceVoiceScores(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	cs, err := bstore.NewPostgresStoreFromDB(db)
 	require.NoError(t, err)
 	pid := seedShipStateProject(t, cs)
 
-	voiceDB := pgtest.NewTestDB(t)
-	bs, err := voicepg.NewPostgresVoiceStore(voiceDB)
-	require.NoError(t, err)
-
 	ctx := t.Context()
-	profile := &coreprofile.VoiceProfile{ID: "ship-voice", Scope: "ws-1", Name: "Ship Voice", MinScore: 80}
-	require.NoError(t, bs.CreateProfile(ctx, profile))
-
-	// The content store assigns block IDs on store; scores must reference the
-	// STORED ids (exactly as the worker does, it scores blocks read back from
-	// the store).
-	storedID := func(item string) string {
-		blocks, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: item})
+	derive := func(profile *coreprofile.VoiceProfile, retiredWord string) *platstore.TranslationDashboardStats {
+		t.Helper()
+		proj, err := cs.GetProject(ctx, pid)
 		require.NoError(t, err)
-		require.Len(t, blocks, 1)
-		return blocks[0].Block.ID
+		stats, err := editorGetDashboardStats(ctx, cs, proj, "main")
+		require.NoError(t, err)
+		gate := checkedTermsGate(t, profile, []model.LocaleID{"de", "es", "fr", "it"}, retired("de", retiredWord))
+		require.NoError(t, deriveShipStates(ctx, cs, pid, "main", gate, stats))
+		return stats
 	}
-	b1 := storedID("a.json")
-	b2 := storedID("b.json")
 
-	now := time.Now().UTC()
-	score := func(block, loc string, val int, at time.Time) {
-		require.NoError(t, bs.StoreScore(ctx, &coreprofile.StoredScore{
-			ProjectID: pid, Stream: "main", BlockID: block, ProfileID: profile.ID,
-			Locale: model.LocaleID(loc), Score: val, CheckedAt: at,
-		}))
-	}
-	// de: b1 scores below the bar (checks pass, voice fails); b2 unscored.
-	score(b1, "de", 60, now)
-	// fr: an old failing score superseded by a fresh passing one, latest wins.
-	score(b1, "fr", 40, now.Add(-time.Hour))
-	score(b1, "fr", 95, now)
-	score(b2, "fr", 100, now)
-
-	proj, err := cs.GetProject(ctx, pid)
-	require.NoError(t, err)
-	stats, err := editorGetDashboardStats(ctx, cs, proj, "main")
-	require.NoError(t, err)
-	require.NoError(t, applyShipStates(ctx, cs, bs, pid, "main", checkedTermsGate(t, profile), stats))
-
+	// The terms retired "Welt", which b1's German translation uses.
+	voice := demanding("ship-voice", "ws-1")
+	stats := derive(voice, "Welt")
 	fr := localeByCode(t, stats.LocaleStats, "fr")
 	assertCompliant(t, fr, 2, 0, 0, 1.0, platstore.ComplianceBasisVoiceTerms)
-	assert.Equal(t, platstore.ShipStateEstablished, fr.ShipState, "voice scores do not disturb ship states")
+	assert.Equal(t, platstore.ShipStateEstablished, fr.ShipState)
 
-	// de: b1 is below the bar and b2 was never scored. The profile governs de, so
-	// b2 has no result and is not checked, and the rate is over b1 alone.
 	de := localeByCode(t, stats.LocaleStats, "de")
-	assertCompliant(t, de, 0, 1, 0, 0.0, platstore.ComplianceBasisVoiceTerms)
+	assertCompliant(t, de, 1, 0, 0, 0.5, platstore.ComplianceBasisVoiceTerms)
 	assert.Equal(t, platstore.ShipStateTranslated, de.ShipState, "a sub-bar voice score does not demote the ship state")
 	assert.Equal(t, 0, de.FailingChecks)
 
-	// es: no concept answers for es, so terminology does not govern it, and the
-	// profile governs it with nothing scored. Its one translated block is not
-	// checked.
 	es := localeByCode(t, stats.LocaleStats, "es")
-	assertNotChecked(t, es, 1, platstore.ComplianceBasisVoice)
+	assertCompliant(t, es, 1, 0, 0, 1.0, platstore.ComplianceBasisVoice)
 
-	// Per collection: the de score lives on b1 (col-a), and b2 (col-b) is the
-	// unscored block.
 	colA := collByID(t, stats.CollectionStats, "col-a")
 	assertCompliant(t, localeByCode(t, colA.Locales, "de"), 0, 0, 0, 0.0, platstore.ComplianceBasisVoiceTerms)
 	colB := collByID(t, stats.CollectionStats, "col-b")
-	assertNotChecked(t, localeByCode(t, colB.Locales, "de"), 1, platstore.ComplianceBasisVoiceTerms)
+	assertCompliant(t, localeByCode(t, colB.Locales, "de"), 1, 0, 0, 1.0, platstore.ComplianceBasisVoiceTerms)
+
+	// The words change, and the rate follows them with nobody scoring anything.
+	stored, err := cs.GetBlocks(ctx, platstore.BlockQuery{ProjectID: pid, Stream: "main", ItemName: "a.json"})
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	changeTargetText(t, cs, pid, stored[0].Block.ID, "de", "Hallo zusammen")
+	de = localeByCode(t, derive(voice, "Welt").LocaleStats, "de")
+	assertCompliant(t, de, 2, 0, 0, 1.0, platstore.ComplianceBasisVoiceTerms)
+
+	// The rules change, and every present translation is held to the new ones.
+	de = localeByCode(t, derive(voice, "Hallo").LocaleStats, "de")
+	assertCompliant(t, de, 0, 0, 0, 0.0, platstore.ComplianceBasisVoiceTerms)
+
+	// The voice changes, and so does what it asks for.
+	lenient := demanding("ship-voice", "ws-1")
+	lenient.MinScore, lenient.Version = 90, 2
+	de = localeByCode(t, derive(lenient, "Hallo").LocaleStats, "de")
+	assertCompliant(t, de, 2, 0, 0, 1.0, platstore.ComplianceBasisVoiceTerms)
 }
 
 // TestApplyShipStates_StaleBasisWithholdsLocale is #1957's regression, over the
@@ -344,7 +327,7 @@ func TestApplyShipStates_StaleBasisWithholdsLocale(t *testing.T) {
 		require.NoError(t, err)
 		stats, err := editorGetDashboardStats(ctx, cs, p, "main")
 		require.NoError(t, err)
-		require.NoError(t, applyShipStates(ctx, cs, nil, proj.ID, "main", nil, stats))
+		require.NoError(t, deriveShipStates(ctx, cs, proj.ID, "main", nil, stats))
 		// The manifest the public feed serves is the same derivation projected.
 		feed := shipManifestFromStats(stats)
 		nb := localeByCode(t, stats.LocaleStats, "nb")
@@ -421,7 +404,7 @@ func TestApplyShipStates_MissingBasisShipsAndIsCounted(t *testing.T) {
 	require.NoError(t, err)
 	stats, err := editorGetDashboardStats(ctx, cs, p, "main")
 	require.NoError(t, err)
-	require.NoError(t, applyShipStates(ctx, cs, nil, proj.ID, "main", nil, stats))
+	require.NoError(t, deriveShipStates(ctx, cs, proj.ID, "main", nil, stats))
 
 	nb := localeByCode(t, stats.LocaleStats, "nb")
 	assert.Equal(t, platstore.ShipStateEstablished, nb.ShipState, "an unknown basis ships as before")
@@ -569,11 +552,11 @@ func TestApplyShipStates_GovernedTermsWithNoResultWithhold(t *testing.T) {
 		require.NoError(t, err)
 		stats, err := editorGetDashboardStats(ctx, cs, p, "main")
 		require.NoError(t, err)
-		require.NoError(t, applyShipStates(ctx, cs, nil, proj.ID, "main", gate, stats))
+		require.NoError(t, deriveShipStates(ctx, cs, proj.ID, "main", gate, stats))
 		return localeByCode(t, stats.LocaleStats, "fr")
 	}
 
-	governed := derive(checkedTermsGate(t, nil))
+	governed := derive(checkedTermsGate(t, nil, nil))
 	require.Equal(t, 1, governed.TranslatedBlocks, "an inline code alone is translated content")
 	assert.Zero(t, governed.FailingChecks)
 	assert.Equal(t, 1, governed.TermsNotCheckedBlocks, "terminology governs fr and has no result for the block")

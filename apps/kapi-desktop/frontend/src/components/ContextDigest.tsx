@@ -17,7 +17,7 @@
 // the selection moves on to the next row that waits for one, and the decided
 // row stays dimmed until the digest is read again.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
@@ -37,7 +37,13 @@ import {
 } from "@neokapi/ui-primitives";
 import type { ContextDigest, DigestItem } from "../types/api";
 import { defaultRowKey, digestRows, nextRowKey, type DigestRow } from "../lib/digestRows";
-import { ConflictLine, RecordedMark, RuleLine, themeLabel } from "@neokapi/project-screens";
+import {
+  ConflictLine,
+  RecordedMark,
+  RuleLine,
+  themeLabel,
+  usePageKeys,
+} from "@neokapi/project-screens";
 import { DigestDetail, DigestNothingSelected, type DigestChange } from "./ContextDigestDetail";
 
 export { RuleSentence } from "@neokapi/project-screens";
@@ -170,11 +176,9 @@ export function ContextDigestView({
   const startChange = (row: DigestRow, item: DigestItem) =>
     setChange({ key: row.key, itemId: item.id, form: item.subject.term?.replacement ?? "" });
 
-  // The page's keys, read through a ref so the listener is bound once and
-  // always acts on the row selected now.
+  // The page's keys.
   const container = useRef<HTMLDivElement>(null);
-  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
-  onKey.current = (e) => {
+  const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     const el = e.target instanceof Element ? e.target : null;
     if (
@@ -201,7 +205,7 @@ export function ContextDigestView({
       return;
     }
     const row = selected;
-    if (!row) return;
+    if (!row || e.repeat) return;
     const first = row.conflict?.sides[0];
     const subject =
       row.group === "conflict" ? first : row.group === "suggested" ? row.item : undefined;
@@ -245,12 +249,7 @@ export function ContextDigestView({
     }
     if (acted) e.preventDefault();
   };
-  useEffect(() => {
-    if (!keyboard) return;
-    const listener = (e: KeyboardEvent) => onKey.current(e);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, [keyboard]);
+  usePageKeys(onKey, keyboard);
 
   if (error) {
     return (
@@ -284,7 +283,11 @@ export function ContextDigestView({
         list={
           <>
             <DigestCaption digest={digest} since={since} />
-            <ListDetailList selectedId={selectedKey} onSelect={select} aria-label={t("Decide")}>
+            <ListDetailList
+              selectedId={selectedKey}
+              onSelect={select}
+              aria-label={t("Suggestions")}
+            >
               {inGroup("conflict").length > 0 && (
                 <ListDetailGroup
                   data-slot="digest-conflicts"

@@ -39,9 +39,14 @@ type pushAuthority struct {
 	review   map[string]bool
 	mode     platauth.SoDMode
 	failWith error
+	// modeUnread is the error reading the policy meets.
+	modeUnread error
 }
 
 func (a pushAuthority) GetSoDMode(context.Context, string) (platauth.SoDMode, error) {
+	if a.modeUnread != nil {
+		return "", a.modeUnread
+	}
 	if a.mode == "" {
 		return platauth.SoDOff, nil
 	}
@@ -388,26 +393,109 @@ func TestPushReviewGovernance(t *testing.T) {
 		}
 	})
 
-	t.Run("a rejection needs no review permission and lands at draft", func(t *testing.T) {
-		deps, pid := setup(t, pushAuthority{review: map[string]bool{}})
-		b := reviewedBlock("b1", "Hello", locale, "Bonjour", model.TargetStatusDraft)
-		push := governedPush{
-			projectID: pid, actor: "u-translator", item: item,
-			blocks: []*model.Block{b},
-			decisions: []venue.UnitDecision{{
-				ItemName: item, Unit: "b1", Variant: locale,
-				Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected,
-				DecidedBy: "u-translator", Updated: "2026-09-03T10:00:00Z",
-			}},
+	t.Run("a rejection lands at draft, and counts as one only from a reviewer of the language", func(t *testing.T) {
+		rejection := venue.UnitDecision{
+			ItemName: item, Unit: "b1", Variant: locale,
+			Status: string(model.TargetStatusDraft), ReviewState: venue.ReviewStateRejected, Note: "Too formal.",
+			Revision: frRevision("Bonjour"), Basis: srcRevision("Hello"),
+			DecidedBy: "u-somebody", DecidedAt: "2026-09-03T10:00:00Z", Updated: "2026-09-03T10:00:00Z",
 		}
-		require.NoError(t, push.run(t, deps, "job-reject"))
+		push := func(actor string, token bool) governedPush {
+			p := governedPush{
+				projectID: "", actor: actor, item: item,
+				blocks:    []*model.Block{reviewedBlock("b1", "Hello", locale, "Bonjour", model.TargetStatusDraft)},
+				decisions: []venue.UnitDecision{rejection},
+			}
+			if token {
+				p.reach = &PushReviewReach{Review: true, APIToken: true}
+			}
+			return p
+		}
+		waiting := func(t *testing.T, deps *WorkerDeps, pid string) int {
+			t.Helper()
+			_, n, err := deps.ContentStore.ListPendingReview(t.Context(), store.PendingReviewQuery{ProjectID: pid, Stream: "main"})
+			require.NoError(t, err)
+			return n
+		}
+		for _, tc := range []struct {
+			name    string
+			permits map[string]bool
+			token   bool
+			reason  string
+		}{
+			{"a reviewer of the language", map[string]bool{locale: true}, false, ""},
+			{"a translator", map[string]bool{}, false, venue.RefusedRejection},
+			{"a reviewer of another language", map[string]bool{"de-DE": true}, false, venue.RefusedRejection},
+			{"a token of somebody who may review", map[string]bool{locale: true}, true, venue.RefusedTokenApproval},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				deps, pid := setup(t, pushAuthority{review: tc.permits})
+				// A colleague's translation waits for review.
+				require.NoError(t, governedPush{projectID: pid, actor: "u-colleague", item: item,
+					blocks: []*model.Block{reviewedBlock("b1", "Hello", locale, "Bonjour", model.TargetStatusTranslated)}}.run(t, deps, "job-write"))
+				require.Equal(t, 1, waiting(t, deps, pid))
 
-		assert.Equal(t, model.TargetStatusDraft, storedTarget(t, deps, pid, item, locale))
-		d, ok := heldDecision(t, deps, pid, "b1", locale)
-		require.True(t, ok)
-		assert.Equal(t, venue.ReviewStateRejected, d.ReviewState,
-			"withdrawing work is the translate permission's, as it is on the web")
-		assert.True(t, jobGovernance(t, deps, "push-job-reject").Empty())
+				p := push("u-pusher", tc.token)
+				p.projectID = pid
+				require.NoError(t, p.run(t, deps, "job-reject"))
+				assert.Equal(t, model.TargetStatusDraft, storedTarget(t, deps, pid, item, locale))
+				d, ok := heldDecision(t, deps, pid, "b1", locale)
+				require.True(t, ok)
+				report := jobGovernance(t, deps, "push-job-reject")
+				if tc.reason == "" {
+					assert.Equal(t, venue.ReviewStateRejected, d.ReviewState)
+					assert.Equal(t, "u-pusher", d.DecidedBy)
+					assert.True(t, report.Empty())
+					assert.Zero(t, waiting(t, deps, pid), "a reviewer has decided on it")
+					return
+				}
+				assert.Empty(t, d.ReviewState, "nobody who may review has decided on it")
+				assert.Empty(t, d.DecidedBy)
+				assert.Equal(t, 1, waiting(t, deps, pid), "so it waits for a reviewer")
+				assert.Equal(t, []venue.DecisionRefusal{{Locale: locale, Kind: venue.VerdictDemotion, Reason: tc.reason, Count: 1}}, report.Refusals)
+
+				// The producer that takes the answer sends no rejection again,
+				// and one that keeps its own is refused again.
+				require.NoError(t, p.run(t, deps, "job-reject-again"))
+				assert.Equal(t, 1, waiting(t, deps, pid))
+			})
+		}
+
+		t.Run("a rejection the platform holds is no new one", func(t *testing.T) {
+			deps, pid := setup(t, pushAuthority{review: map[string]bool{locale: true}})
+			p := push("u-reviewer", false)
+			p.projectID = pid
+			require.NoError(t, p.run(t, deps, "job-reject"))
+			deps.ReviewAuthority = pushAuthority{}
+			p.actor = "u-translator"
+			require.NoError(t, p.run(t, deps, "job-again"))
+			d, ok := heldDecision(t, deps, pid, "b1", locale)
+			require.True(t, ok)
+			assert.Equal(t, venue.ReviewStateRejected, d.ReviewState)
+			assert.Equal(t, "u-reviewer", d.DecidedBy)
+			assert.True(t, jobGovernance(t, deps, "push-job-again").Empty())
+			assert.Zero(t, waiting(t, deps, pid))
+		})
+
+		t.Run("a reviewer's decision stands against a translator's rejection", func(t *testing.T) {
+			deps, pid := setup(t, pushAuthority{review: map[string]bool{locale: true}})
+			p := push("u-reviewer", false)
+			p.projectID = pid
+			require.NoError(t, p.run(t, deps, "job-reject"))
+			deps.ReviewAuthority = pushAuthority{}
+			p.actor = "u-translator"
+			p.blocks = []*model.Block{reviewedBlock("b1", "Hello", locale, "Salut", model.TargetStatusDraft)}
+			p.decisions = []venue.UnitDecision{rejection}
+			p.decisions[0].Revision, p.decisions[0].Updated = frRevision("Salut"), "2026-09-04T10:00:00Z"
+			require.NoError(t, p.run(t, deps, "job-other"))
+			d, ok := heldDecision(t, deps, pid, "b1", locale)
+			require.True(t, ok)
+			assert.Equal(t, frRevision("Bonjour"), d.Revision, "the reviewer rejected the earlier wording")
+			report := jobGovernance(t, deps, "push-job-other")
+			require.Len(t, report.Units, 1)
+			require.NotNil(t, report.Units[0].Held, "which goes back to the producer")
+			assert.Equal(t, 1, waiting(t, deps, pid), "and the new wording waits for review")
+		})
 	})
 
 	t.Run("an unanswerable permission fails the push rather than demoting", func(t *testing.T) {

@@ -218,10 +218,9 @@ const BOWRAIN_PEER_TOKEN = process.env.BOWRAIN_PEER_TOKEN || "";
 const BOWRAIN_PEER_NAME = process.env.BOWRAIN_PEER_NAME || "Maria Schmidt";
 // The shared file the two users co-occupy (written to harness/.env by
 // scripts/seed-bowrain.ts). The Translate route addresses a file by its name
-// (the route's trailing splat, routes/index.tsx `translate/$`); the review
-// queue keys its rows by the item id.
+// (the route's trailing splat, routes/index.tsx `translate/$`), and Review
+// narrows to it by the same name.
 const BOWRAIN_PROJECT_ID = process.env.BOWRAIN_PROJECT_ID || "";
-const BOWRAIN_ITEM_ID = process.env.BOWRAIN_ITEM_ID || "";
 const BOWRAIN_ITEM_NAME = process.env.BOWRAIN_ITEM_NAME || "";
 const BOWRAIN_COLLAB_LOCALE = process.env.BOWRAIN_COLLAB_LOCALE || "fr";
 // The two review-queue rows the separation-of-duties beats need: one target Bob
@@ -568,8 +567,6 @@ interface WalkCtx {
    * word, it waits until `fallbackSec` from the beat's start.
    */
   cue: (word: string, fallbackSec: number) => Promise<void>;
-  /** A sidebar nav button by its aria-label. */
-  sidebar: (label: string) => Locator;
   /**
    * The off-camera second user, for two-user collaboration walks. Present only
    * when a peer context was launched (record-desktop opts.peer). A walk acts as
@@ -613,7 +610,6 @@ function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | unde
     const remaining = (cueAt(cues[current.id], word) ?? fallbackSec) - (now() - current.tStart);
     if (remaining > 0) await page.waitForTimeout(Math.round(remaining * 1000));
   };
-  const sidebar = (label: string) => page.locator(`button[aria-label="${label}"]`);
   // Keep the beat on camera for its hold: the manifest's `hold`, else the
   // measured length of the narration over it when a narration.json exists.
   // The walk's own waits count toward it, so only the remainder is added.
@@ -763,19 +759,24 @@ function makeCtx(page: Page, t0: number, beats: Beat[], peer: PeerSession | unde
     const at = !spec?.cropSelectors && zoomAt !== undefined ? { zoomAt } : {};
     beats.push({ id, tStart, tEnd: now(), zoom, ...at, ...(highlight !== undefined ? { highlight } : {}) });
   };
-  return { page, beat, beatEls, beatSpan, cursorTo, cue, sidebar, peer };
+  return { page, beat, beatEls, beatSpan, cursorTo, cue, peer };
 }
 
-/** One tab of Project Settings: Settings, Content, Assistants or Share. */
-function settingsTab(page: Page, label: string): Locator {
-  return page.locator(`[data-slot="project-settings-tabs"] [role="tab"]:has-text("${label}")`);
+/** An entry of Kapi Desktop's rail, by the id its place has in the app (lib/places.ts). */
+function railPlace(page: Page, place: string): Locator {
+  return page.locator(`[data-slot="sidebar-item"][data-view="${place}"]`);
 }
 
-/** Project Settings on one tab, from wherever the walk stands. */
-async function openSettingsTab(page: Page, label: string): Promise<void> {
-  await humanClick(page, page.locator('button[aria-label="Project Settings"]'));
-  await page.waitForSelector('[data-slot="project-settings-tabs"]', { timeout: 20_000 });
-  await humanClick(page, settingsTab(page, label));
+/** A page of the place that is open in Kapi Desktop, by its id: one of the tabs at the top. */
+function placeTab(page: Page, id: string): Locator {
+  return page.locator(`[data-slot="place-tabs"] [data-testid="tab-${id}"]`);
+}
+
+/** One page of Kapi Desktop, from wherever the walk stands: the place on the rail, then its tab. */
+async function openPlace(page: Page, place: string, id: string): Promise<void> {
+  await humanClick(page, railPlace(page, place));
+  await placeTab(page, id).waitFor({ state: "visible", timeout: 20_000 });
+  await humanClick(page, placeTab(page, id));
   await page.waitForTimeout(1000);
 }
 
@@ -816,7 +817,7 @@ const NEW_PROJECT_PAGES: Record<string, string> = {
  *  api.addFilesDialog, which Playwright cannot drive), and the plan is read on
  *  the same project once the collection is saved. */
 async function projectsWalk(c: WalkCtx): Promise<void> {
-  const { page, beat, beatEls, cursorTo, sidebar } = c;
+  const { page, beat, beatEls, cursorTo } = c;
   // The folder, made off camera with its help pages. ISO_HOME is wiped
   // between passes, so each pass makes its own.
   for (const [rel, body] of Object.entries(NEW_PROJECT_PAGES)) {
@@ -828,15 +829,15 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
     await landOnHome(page);
     await idle(page, 2000);
   });
-  // The folder, dropped on the Open screen. It opens as a tab on its Overview,
-  // with no files yet and the project's first steps above them.
+  // The folder, dropped on the Open screen. It opens as a tab on its Home, with
+  // the project's first steps.
   await beat("new-project", null, async () => {
     await cursorTo('[data-slot="open-screen"] h1', 700);
     await page.waitForTimeout(500);
     await dropFolder(page, NEW_PROJECT_DIR);
     await page.waitForSelector('[data-slot="overview"]', { timeout: 60_000 });
     await page.waitForTimeout(900);
-    // The Overview of a new project: its first steps.
+    // The Home of a new project: its first steps.
     await cursorTo('[data-slot="overview"] h1, [data-slot="overview"] h2', 700);
     await page.waitForTimeout(1600);
   });
@@ -844,8 +845,8 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
   // confirm step (locale-select.tsx), and SaveBar renders only while the draft
   // is dirty, so the save click is guarded rather than assumed.
   await beatEls("add-language", ['input[placeholder^="Add a language"]', '[data-slot="combobox-item"]'], async () => {
-    await humanClick(page, sidebar("Project Settings"));
-    await page.waitForTimeout(1300);
+    await openPlace(page, "settings", "general");
+    await page.waitForTimeout(300);
     const add = page.locator('input[placeholder^="Add a language"]').first();
     await add.scrollIntoViewIfNeeded().catch(() => {});
     await humanType(page, add, "French");
@@ -862,12 +863,12 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
     await page.waitForTimeout(1400);
   });
   // The collection the app proposed when the folder opened (docs/**/*.md),
-  // given a target path on Project Settings → Content and saved. A collection
+  // given a target path on Settings → Files and saved. A collection
   // with no target path is source-only, so without one the plan has nothing
   // to translate. The target field is a CodeMirror editor (TargetPathInput →
   // CodeInput), found by its label.
   await beatEls("add-collection", ['[data-slot="code-input"]'], async () => {
-    await openSettingsTab(page, "Content");
+    await openPlace(page, "settings", "files");
     await page.waitForTimeout(600);
     await humanClick(page, page.locator('[aria-label="Edit collection"]').first());
     await page.waitForTimeout(900);
@@ -891,12 +892,12 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
     await page.screenshot({ path: shot }).catch(() => {});
     throw new Error(`kapi-desktop-projects: Save Changes did not write the target path to kapi.yaml (screenshot ${shot})`);
   }
-  // The plan, read on this project. Its Overview carries the plan once it has
-  // a target language (OverviewStanding). The dialog reads data fetched on
+  // The plan, read on this project: Content → Languages carries it once the
+  // project has a target language (LanguagesPage). The dialog reads data fetched on
   // page load: no provider is called and nothing is written
   // (ConvergenceHero.tsx). The app reads the new files on its own, so the
   // button is waited for until it is enabled.
-  await humanClick(page, sidebar("Overview"));
+  await openPlace(page, "content", "languages");
   await page.waitForSelector('[data-slot="hero-plan"]:not([disabled])', { timeout: 60_000 });
   // The plan has work to show only once the app has read the new pages, which
   // the headline says; a take without it fails rather than film an empty plan.
@@ -914,7 +915,7 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
           return "(no kapi.yaml)";
         }
       })();
-      throw new Error(`kapi-desktop-projects: the Overview never reported missing translations for the new pages (headline: ${headline ?? "none"}; screenshot ${shot}; recipe:\n${recipe})`);
+      throw new Error(`kapi-desktop-projects: the Languages page never reported missing translations for the new pages (headline: ${headline ?? "none"}; screenshot ${shot}; recipe:\n${recipe})`);
     });
   await page.waitForTimeout(1200);
   await beatEls("plan", ['[data-slot="converge-plan-dialog"]'], async () => {
@@ -934,7 +935,6 @@ async function projectsWalk(c: WalkCtx): Promise<void> {
  *  makes. */
 async function configWalk(c: WalkCtx): Promise<void> {
   const { page, beat, beatEls, cursorTo } = c;
-  const tab = (label: string) => page.locator(`[role="tab"]:has-text("${label}")`);
   // With no folder open the window is the Open screen, which has no rail; its
   // Settings link opens the app's settings, and the rail with them.
   // The whole window: the link sits in the middle of the Open screen, and the
@@ -944,7 +944,7 @@ async function configWalk(c: WalkCtx): Promise<void> {
     await cursorTo('[data-slot="open-settings"]', 700);
     await page.waitForTimeout(400);
     await humanClick(page, page.locator('[data-slot="open-settings"]'));
-    await page.waitForSelector('button[aria-label="App Settings"]', { timeout: 20_000 });
+    await railPlace(page, "settings").waitFor({ state: "visible", timeout: 20_000 });
     await page.waitForTimeout(1200);
   });
   // General: appearance + UI language. Neither is clicked: the theme control
@@ -957,7 +957,7 @@ async function configWalk(c: WalkCtx): Promise<void> {
   // AI Models: the providers a project can translate with, and the form a key
   // is entered into. Opened, held, then dismissed with Escape — never saved.
   await beatEls("credentials", ['input#cred-apikey', '[role="dialog"]'], async () => {
-    await humanClick(page, tab("AI Models"));
+    await humanClick(page, placeTab(page, "credentials"));
     await page.waitForTimeout(1500);
     // The provider list arrives from the backend, so the button is waited for
     // rather than counted: on a slow load a count taken 1.5 s after the tab
@@ -975,7 +975,7 @@ async function configWalk(c: WalkCtx): Promise<void> {
   await beat("plugins", { x: 0.02, y: 0.06, w: 0.96, h: 0.6 }, async () => {
     await page.keyboard.press("Escape").catch(() => {});
     await page.waitForTimeout(700);
-    await humanClick(page, tab("Plugins"));
+    await humanClick(page, placeTab(page, "plugins"));
     await page.waitForTimeout(1800);
   });
 }
@@ -983,14 +983,15 @@ async function configWalk(c: WalkCtx): Promise<void> {
  * Land on the Open screen, whichever state the app is in.
  *
  * Each pass starts with nothing registered (recordDesktop resetHome), so the
- * home is the Open screen: with no folder open it is the whole window and has
- * no rail, and with one open, `Home` on the rail leads back to it. Either way
- * it carries "Try with KapiMart", which is what every caller opens next.
+ * window is the Open screen and has no rail. Once a project has been open, the
+ * way back is Home with All projects picked. Either way it carries "Try with
+ * KapiMart", which is what every caller opens next.
  */
 async function landOnHome(page: Page): Promise<void> {
-  const home = page.locator('button[aria-label="Home"]');
-  if (await home.count()) {
-    await humanClick(page, home).catch(() => {});
+  const all = page.locator('[data-slot="all-projects"]');
+  if (await all.count()) {
+    await humanClick(page, all).catch(() => {});
+    await humanClick(page, railPlace(page, "home")).catch(() => {});
     await page.waitForTimeout(700);
   }
   await page.waitForSelector('[data-testid="sample-kapimart"]', { timeout: 20_000 });
@@ -1002,25 +1003,21 @@ async function landOnHome(page: Page): Promise<void> {
  * A walk that has already opened the sample starts its next step with the
  * project open. Pressing Try with KapiMart in that state re-runs the scaffold
  * and lands on the Get Started template picker, which replaces the project
- * home, and the walk films that instead. A rail item is enabled exactly when
- * a project tab is open, so read it to tell the two states apart and go back
- * through the Overview button.
+ * home, and the walk films that instead. The tab of an open project tells the
+ * two states apart, and the walk goes back through Home.
  */
-async function openSample(page: Page, testid: string, readyLabel: string): Promise<void> {
-  const ready = `button[aria-label="${readyLabel}"]:not([disabled])`;
-  if (await page.locator(ready).count()) {
-    const home = page.locator('button[aria-label="Overview"]');
-    if (await home.count()) await humanClick(page, home);
+async function openSample(page: Page, testid: string): Promise<void> {
+  const tab = '[role="tab"][aria-selected="true"]:not([data-slot="all-projects"])';
+  if (await page.locator(tab).count()) {
+    await humanClick(page, railPlace(page, "home"));
     await page.waitForTimeout(1400);
     return;
   }
   await landOnHome(page);
   await humanClick(page, page.getByTestId(testid));
-  // Wait until the project has opened and its plugins resolve (the gated sidebar
-  // item becomes enabled), so subsequent clicks land on a ready project.
-  await page.waitForSelector(ready, { timeout: 60_000 });
-  // A new project tab opens on its Overview, where the branch above lands too,
-  // so every caller starts from the same place.
+  await page.waitForSelector(tab, { timeout: 60_000 });
+  // A new project tab opens on its Home, where the branch above lands too, so
+  // every caller starts from the same place.
   await page.waitForSelector('[data-slot="overview"]', { timeout: 60_000 });
   await page.waitForTimeout(1200);
 }
@@ -1028,8 +1025,7 @@ async function openSample(page: Page, testid: string, readyLabel: string): Promi
 /**
  * Project flows: what a project runs over its content, and composing one.
  *
- * Flows are a tab of Project Settings (IconSidebar `Project Settings` → its
- * Flows tab, view `project-settings:flows`), and a flow card opens the
+ * Flows are a page of Settings (`settings:flows`), and a flow card opens the
  * pipeline in the shared linear editor.
  *
  * The walk edits a flow and makes it the project's default, both of which are
@@ -1041,14 +1037,11 @@ async function openSample(page: Page, testid: string, readyLabel: string): Promi
 // sit in its left half, so the shot is that half rather than the rows' boxes.
 const FLOW_STEPS: ZoomRect = { x: 0.03, y: 0.13, w: 0.55, h: 0.32 };
 async function flowsWalk(c: WalkCtx): Promise<void> {
-  const { page, beat, beatEls, beatSpan, cursorTo, cue, sidebar } = c;
+  const { page, beat, beatEls, beatSpan, cursorTo, cue } = c;
   // Open the KapiMart sample and go straight to its flows.
   await landOnHome(page);
-  await openSample(page, "sample-kapimart", "Project Settings");
-  await humanClick(page, sidebar("Project Settings"));
-  await page.waitForTimeout(1200);
-  const flowsTab = page.locator('[role="tab"]:has-text("Flows")').first();
-  if (await flowsTab.count()) await humanClick(page, flowsTab);
+  await openSample(page, "sample-kapimart");
+  await openPlace(page, "settings", "flows");
   await page.waitForTimeout(1400);
   await beat("open-flow", FLOW_STEPS, async () => {
     await humanClick(page, page.getByText("translate-and-qa", { exact: true }));
@@ -1112,12 +1105,13 @@ async function flowsWalk(c: WalkCtx): Promise<void> {
  * body.
  */
 async function reviewWalk(c: WalkCtx): Promise<void> {
-  const { page, beatEls, cursorTo, sidebar } = c;
+  const { page, beatEls, cursorTo } = c;
   // The queue, then the two controls that narrow it. They sit at opposite
   // sides of the window, so each has its own beat and shot.
   await landOnHome(page);
-  await openSample(page, "sample-kapimart", "Review");
-  await humanClick(page, sidebar("Review"));
+  await openSample(page, "sample-kapimart");
+  // Suggestions wait in the sample too, and Review opens on them first.
+  await openPlace(page, "review", "translations");
   await page.waitForSelector('[data-slot="review-queue-item"]', { timeout: 60_000 });
   await page.waitForTimeout(1200);
   await beatEls("queue", ['[data-slot="review-queue-item"] >> nth=0', '[data-slot="review-queue-item"] >> nth=4'], async () => {
@@ -1240,19 +1234,19 @@ async function freshContextSample(): Promise<void> {
  * The sample arrives with two assistant sessions (backend/sample/session.go):
  * claude-code suggested names and a word and recorded a correction a person
  * made, and codex took the other side of that correction. The walk opens the
- * sample from the Open screen and reads what waits on its Overview, opens Decide
+ * sample from the Open screen and reads what waits on its Home, opens Review
  * from there, settles the disagreement by picking a side and pressing `k`,
  * keeps a name in the form its files use and a word with `k`, and ends on the
  * brief an assistant gets for a file.
  *
- * Decide is a list of suggestions beside one question about the selected
+ * Suggestions is a list beside one question about the selected
  * one. The choose, keep and word beats select a row, read its question, and
  * answer it; the answered row leaves the list, so each crop is the row and
  * the question (beatSpan).
  */
 async function contextWalk(c: WalkCtx): Promise<void> {
   const { page, beatEls, beatSpan, cursorTo, cue } = c;
-  // The Overview's header, counts and the list of what waits for a decision.
+  // Home's header, counts and the list of what waits for a decision.
   const map = ['[data-slot="overview-decide"]', '[data-slot="overview-counts"]', '[data-slot="overview-suggestions"]'];
   const waiting = '[data-slot="overview-suggestions"] [data-slot="overview-suggestion"]';
   const suggestion = (text: string) =>
@@ -1293,7 +1287,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   await landOnHome(page);
 
   // Try with KapiMart scaffolds the sample with its two sessions and opens it
-  // on the Overview, whose list holds what the assistants suggested and nobody has
+  // on its Home, whose list holds what the assistants suggested and nobody has
   // decided, the disagreement first. The Decide button counts them.
   await beatEls("overview", map, async () => {
     await humanClick(page, page.getByTestId("sample-kapimart"));
@@ -1306,7 +1300,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   });
   await settle();
 
-  // Decide opens on the disagreement, selected: one question, its two sides
+  // Review opens on the disagreement, selected: one question, its two sides
   // as the options.
   await beatEls("decide", ['[data-slot="list-detail-list"]', '[data-slot="decide-question"]'], async () => {
     await humanClick(page, page.locator('[data-slot="overview-decide"]'));
@@ -1381,7 +1375,7 @@ async function contextWalk(c: WalkCtx): Promise<void> {
   // The brief an assistant gets for the store's interface strings, which the
   // kept word now governs. Show what it reads, on the Assistants page, opens
   // on its Rules files tab, so the beat clicks the brief's tab first.
-  await openSettingsTab(page, "Assistants");
+  await openPlace(page, "settings", "assistants");
   await humanClick(page, page.locator('[data-slot="assistants-reads"]'));
   await page.waitForSelector('[data-slot="rules-files"]', { timeout: 30_000 });
   await page.waitForTimeout(1000);
@@ -1423,8 +1417,8 @@ async function contextWalk(c: WalkCtx): Promise<void> {
 // (the bowrain sidebar uses testids, not aria-labels).
 
 /** Dismiss the web-only "Open in Desktop" banner if it's on screen. It renders
- *  at the top of every project view (ProjectView → OpenInDesktop) and would sit
- *  over the project header for the rest of a walk. */
+ *  at the top of a project's documents (DocumentsRoute → OpenInDesktop) and would sit
+ *  over the list for the rest of a walk. */
 async function dismissOpenInDesktop(page: Page): Promise<void> {
   const dismiss = page.getByTestId("dismiss-open-in-desktop");
   if (await dismiss.count()) {
@@ -1433,15 +1427,16 @@ async function dismissOpenInDesktop(page: Page): Promise<void> {
   }
 }
 
-/** Open a file from the project source view into the Translate workbench.
+/** Open the first document of the list in the Translate workbench.
  *
- *  A file on the source view opens in the preview sheet first (FilePreview:
- *  read the document, then choose a surface), and its Open in Translate button
- *  is the way into the workbench. Both arrivals are hard waits: a walk that
- *  stayed on the sheet, or never left the list, must fail the capture rather
- *  than film the wrong screen under the narration. */
+ *  A document's menu opens the preview sheet (FilePreview: read the document,
+ *  then choose a surface), and its Open in Translate button is the way into the
+ *  workbench. Both arrivals are hard waits: a walk that stayed on the sheet, or
+ *  never left the list, must fail the capture rather than film the wrong screen
+ *  under the narration. */
 async function openFileInTranslate(page: Page): Promise<void> {
-  await humanClick(page, page.locator('[data-testid^="open-file"]').first());
+  await humanClick(page, page.locator('[data-slot="document-actions"]').first());
+  await humanClick(page, page.getByRole("menuitem", { name: "Preview" }));
   await page.waitForSelector('[data-testid="file-preview"]', { timeout: 20_000 });
   await page.waitForTimeout(1200);
   await humanClick(page, page.getByTestId("file-preview-translate"));
@@ -1621,7 +1616,7 @@ async function bowrainGovernanceWalk(c: WalkCtx): Promise<void> {
 
 /**
  * Pick the first (or named) project from its card on Home, then open its
- * documents in Content, the only place `open-file` renders.
+ * documents in Content, the only place a `document` row renders.
  */
 async function openProjectSource(page: Page, name?: string): Promise<void> {
   const named = name
@@ -1632,7 +1627,7 @@ async function openProjectSource(page: Page, name?: string): Promise<void> {
   await page.waitForTimeout(1600);
   await dismissOpenInDesktop(page);
   await humanClick(page, page.getByTestId("nav-content"));
-  await page.waitForSelector('[data-testid^="open-file"]', { timeout: 20_000 }).catch(() => {});
+  await page.waitForSelector('[data-slot="document"]', { timeout: 20_000 }).catch(() => {});
   await page.waitForTimeout(1200);
 }
 
@@ -1709,17 +1704,17 @@ async function bowrainEditorWalk(c: WalkCtx): Promise<void> {
 /**
  * Review and approve on the platform, with two genuine users.
  *
- * The surface is the project review session (`p/{id}/s/{stream}/review`,
- * ReviewSessionRoute), reached from the workspace review inbox. One establishing
- * beat carries the inbox, the session and the language the queue is scoped to;
- * everything after it is a decision.
+ * The surface is the workspace's Review page: one list of what waits for a
+ * decision, with the selected item beside it. One establishing beat carries the
+ * whole list and then the list of one document; everything after it is a
+ * decision.
  *
  * The closing beats are the workspace's separation-of-duties policy, as the
  * server actually applies it. `harness/scripts/seed-collaboration.mjs` sets the
  * policy to `block`, grants Bob the reviewer role on the target locale and has
  * Bob write one target. So Alice approves what Bob wrote, the server refuses her
- * on what she wrote herself (`reviewSoD.vet` → 403, rendered inline by
- * ReviewSession's ErrorNotice), and Bob decides that one off camera. Nothing is
+ * on what she wrote herself (`reviewSoD.vet` → 403, rendered in the item by its
+ * ErrorNotice), and Bob decides that one off camera. Nothing is
  * staged in the frontend: every refusal and every approval is a real API call
  * by a real user.
  */
@@ -1730,60 +1725,66 @@ async function bowrainReviewWalk(c: WalkCtx): Promise<void> {
   const themeParam = startUrl.searchParams.get("theme");
   const themeQ = themeParam ? `?theme=${themeParam}` : "";
   const slug = startUrl.pathname.replace(/^\/+|\/+$/g, "").split("/")[0] || "";
-  const reviewUrl = BOWRAIN_PROJECT_ID
-    ? `${wsBase}/review?project=${BOWRAIN_PROJECT_ID}${themeParam ? `&theme=${themeParam}` : ""}`
-    : "";
-  const row = (blockId: string) =>
-    page.locator(
-      `[data-testid="queue-row-${BOWRAIN_ITEM_ID}::${blockId}::${BOWRAIN_COLLAB_LOCALE}"]`,
-    );
+  // The translations of one document, where the seed names one. Alice and Bob
+  // read the same list, and an item is found in it by its block and language.
+  const query = new URLSearchParams();
+  if (BOWRAIN_PROJECT_ID) query.set("project", BOWRAIN_PROJECT_ID);
+  if (BOWRAIN_PROJECT_ID && BOWRAIN_ITEM_NAME) query.set("document", BOWRAIN_ITEM_NAME);
+  const waiting = '[data-slot="review-item"][data-kind="translation"]';
+  const item = (p: Page, blockId: string) =>
+    p.locator(`${waiting}[data-id="${blockId}::${BOWRAIN_COLLAB_LOCALE}"]`);
+  const detail = '[data-slot="review-translation"]';
+  const narrow = async (p: Page, base: string, theme?: string | null) => {
+    const q = new URLSearchParams(query);
+    if (theme) q.set("theme", theme);
+    await p.goto(`${base}/review?${q}`, { waitUntil: "domcontentloaded" });
+    await p.waitForSelector(waiting, { timeout: 30_000 });
+  };
 
-  // One establishing beat: the workspace inbox, then the project's queue,
-  // scoped to a language with the source marked.
-  await beatEls("queue", ['[data-testid="review-queue"]', '[data-testid="review-filters"]'], async () => {
+  // One establishing beat: everything that waits in the workspace, then one
+  // document's translations.
+  await beatEls("queue", ['[data-slot="review-filters"]', waiting], async () => {
     await page.goto(`${wsBase}/review${themeQ}`, { waitUntil: "domcontentloaded" });
     await injectCursor(page); // goto wiped the page-injected cursor
-    await page.waitForSelector('[data-testid="review-inbox"]', { timeout: 30_000 }).catch(() => {});
+    await page.waitForSelector('[data-slot="review-item"]', { timeout: 30_000 });
+    await page.waitForTimeout(1200);
+    await cursorTo('[data-slot="review-filters"]');
     await page.waitForTimeout(1600);
-    const projectRow = page.locator('[data-testid^="review-inbox-project-"]').first();
-    if (await projectRow.count()) {
-      await humanClick(page, projectRow);
-    } else if (reviewUrl) {
-      await page.goto(reviewUrl, { waitUntil: "domcontentloaded" });
+    if (BOWRAIN_PROJECT_ID) {
+      await narrow(page, wsBase, themeParam);
       await injectCursor(page);
     }
-    await page.waitForSelector('[data-testid="review-session"]', { timeout: 30_000 });
     await page.waitForTimeout(1600);
-    await cursorTo('[data-testid="filter-language"]');
+    await cursorTo('[data-slot="review-language"]');
     await page.waitForTimeout(1600);
   });
 
-  // One unit in focus: its verdict against every bar the server applies.
-  await beatEls("focus", ['[data-testid="focused-reviewer"]'], async () => {
-    const bobRow = BOWRAIN_PEER_BLOCK_ID ? row(BOWRAIN_PEER_BLOCK_ID) : null;
-    if (bobRow && (await bobRow.count())) await humanClick(page, bobRow);
-    await page.waitForSelector('[data-testid="focused-reviewer"]', { timeout: 20_000 });
+  // One translation in its document, and what the checks say of it.
+  await beatEls("focus", [detail], async () => {
+    const theirs = BOWRAIN_PEER_BLOCK_ID ? item(page, BOWRAIN_PEER_BLOCK_ID) : page.locator(waiting).first();
+    await humanClick(page, theirs);
+    await page.waitForSelector(`${detail} [data-passage-place]`, { timeout: 20_000 });
     await page.waitForTimeout(1200);
-    await cursorTo('[data-testid="reviewer-verdict-passing"], [data-testid="reviewer-verdict-failing"]');
+    await cursorTo('[data-slot="review-verdict"]');
     await page.waitForTimeout(2200);
   });
 
   // Alice approves the translation Bob wrote. A second pair of eyes.
-  await beatEls("approve", ['[data-testid="reviewer-approve"]', '[data-testid="review-pending-count"]'], async () => {
-    await cursorTo('[data-testid="reviewer-approve"]');
-    await humanClick(page, page.getByTestId("reviewer-approve"));
+  await beatEls("approve", ['[data-slot="review-approve"]', '[data-testid="count-review"]'], async () => {
+    await cursorTo('[data-slot="review-approve"]');
+    await humanClick(page, page.locator('[data-slot="review-approve"]'));
     await page.waitForTimeout(2800);
   });
 
   // Her own translation is a different matter. The workspace policy refuses it,
   // and the server's own sentence lands on screen.
   await beatEls("duties", ['[data-testid="error-notice"]'], async () => {
-    const own = BOWRAIN_SELF_BLOCK_ID ? row(BOWRAIN_SELF_BLOCK_ID) : null;
+    const own = BOWRAIN_SELF_BLOCK_ID ? item(page, BOWRAIN_SELF_BLOCK_ID) : null;
     if (own && (await own.count())) {
       await humanClick(page, own);
       await page.waitForTimeout(1400);
     }
-    await humanClick(page, page.getByTestId("reviewer-approve"));
+    await humanClick(page, page.locator('[data-slot="review-approve"]'));
     // The narration says the workspace refused this approval, so a take where it
     // did not is a broken take, not a quieter one. Fail the capture rather than
     // film a screen that contradicts what is said over it. A run with no seeded
@@ -1798,20 +1799,15 @@ async function bowrainReviewWalk(c: WalkCtx): Promise<void> {
     await page.waitForTimeout(2600);
   });
 
-  // Bob decides it instead, in his own session, and Alice's queue catches up.
-  await beatEls("second-reviewer", ['[data-testid="review-queue"]', '[data-testid="review-pending-count"]'], async () => {
+  // Bob decides it instead, in his own session, and Alice's list catches up.
+  await beatEls("second-reviewer", ['[data-slot="review-filters"]', '[data-testid="count-review"]'], async () => {
     if (peer && BOWRAIN_PROJECT_ID && BOWRAIN_SELF_BLOCK_ID) {
       await peer.act(async (bp) => {
-        await bp.goto(`${BOWRAIN_BASE}/${slug}/review?project=${BOWRAIN_PROJECT_ID}`, {
-          waitUntil: "domcontentloaded",
-        });
-        await bp.waitForSelector('[data-testid="review-session"]', { timeout: 30_000 }).catch(() => {});
-        const target = bp.locator(
-          `[data-testid="queue-row-${BOWRAIN_ITEM_ID}::${BOWRAIN_SELF_BLOCK_ID}::${BOWRAIN_COLLAB_LOCALE}"]`,
-        );
+        await narrow(bp, `${BOWRAIN_BASE}/${slug}`).catch(() => {});
+        const target = item(bp, BOWRAIN_SELF_BLOCK_ID);
         if (await target.count()) await target.click().catch(() => {});
         await bp.waitForTimeout(1200);
-        const approve = bp.getByTestId("reviewer-approve");
+        const approve = bp.locator('[data-slot="review-approve"]');
         if ((await approve.count()) && (await approve.isEnabled().catch(() => false)))
           await approve.click().catch(() => {});
         await bp.waitForTimeout(1500);
@@ -1819,9 +1815,9 @@ async function bowrainReviewWalk(c: WalkCtx): Promise<void> {
     }
     await page.reload({ waitUntil: "domcontentloaded" });
     await injectCursor(page);
-    await page.waitForSelector('[data-testid="review-session"]', { timeout: 30_000 }).catch(() => {});
+    await page.waitForSelector('[data-slot="review-filters"]', { timeout: 30_000 }).catch(() => {});
     await page.waitForTimeout(1600);
-    await cursorTo('[data-testid="review-pending-count"]');
+    await cursorTo('[data-slot="review-filters"]');
     await page.waitForTimeout(2400);
   });
 }
@@ -1880,7 +1876,7 @@ async function bowrainCollaborationWalk(c: WalkCtx): Promise<void> {
   } else {
     // No seed → land Alice on the first project's file via the dashboard.
     await openProjectSource(page);
-    const open = page.locator('[data-testid^="open-file"]').first();
+    const open = page.locator('[data-slot="document-open"]').first();
     if (await open.count()) await humanClick(page, open);
   }
   await page.waitForTimeout(1600);
@@ -1917,7 +1913,7 @@ async function bowrainCollaborationWalk(c: WalkCtx): Promise<void> {
   // Who is allowed in: members carry roles, and an invite is an email and a
   // role. The invite dialog is the action, and the beat holds on it.
   await beatEls("members", ['[role="dialog"]', '[data-testid="invite-open-dialog-btn"]', '[data-testid="settings-heading"]'], async () => {
-    await page.goto(`${wsBase}/settings/members${themeQ}`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${wsBase}/settings/people${themeQ}`, { waitUntil: "domcontentloaded" });
     await injectCursor(page); // re-add cursor after navigation
     await page.waitForSelector('[data-testid="settings-heading"], [data-testid="invite-open-dialog-btn"]', { timeout: 15_000 }).catch(() => {});
     await page.waitForTimeout(1200);
@@ -1988,15 +1984,13 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
   await page.waitForTimeout(1200);
 
   // The standing rules: what fires, and on what. Automations lands on its Runs
-  // tab, so the Rules tab is a click (the tab strip is plain buttons —
-  // Runs · Rules · Flows — without testids).
+  // tab, so the Rules tab is a click.
   await beatEls("rule", ['h2:has-text("Automation Rules")', 'button:has-text("New Rule")'], async () => {
     await humanClick(page, page.getByTestId("nav-settings"));
     await page.waitForSelector('[data-testid="tab-automations"]', { timeout: 20_000 });
     await humanClick(page, page.getByTestId("tab-automations"));
     await page.waitForTimeout(1400);
-    const rules = page.locator('button:has-text("Rules")').first();
-    if (await rules.count()) await humanClick(page, rules);
+    await humanClick(page, page.getByTestId("tab-automation-rules"));
     await page.waitForTimeout(2400);
   });
 
@@ -2028,8 +2022,8 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
   });
 
   // The work waiting for review, where it waits: the project's own delivery card links
-  // straight into the review session.
-  await beatEls("parked", ['[data-testid="delivery-panel"]', '[data-testid="review-session"]'], async () => {
+  // straight into Review.
+  await beatEls("parked", ['[data-testid="delivery-panel"]', '[data-slot="review-item"]'], async () => {
     await humanClick(page, page.getByTestId("nav-content"));
     await page.waitForSelector('[data-testid="tab-languages"]', { timeout: 20_000 });
     await humanClick(page, page.getByTestId("tab-languages"));
@@ -2038,126 +2032,88 @@ async function bowrainDesktopAutomationsWalk(c: WalkCtx): Promise<void> {
     if (await toReview.count()) {
       await cursorTo('[data-testid="delivery-open-review"]');
       await humanClick(page, toReview);
-      await page.waitForSelector('[data-testid="review-session"]', { timeout: 30_000 }).catch(() => {});
+      await page.waitForSelector('[data-slot="review-item"]', { timeout: 30_000 }).catch(() => {});
     }
     await page.waitForTimeout(2400);
   });
 }
 
-/** Bowrain web: the correction-learning loop. Candidate rules drawn from a
- *  team's corrections, a blast-radius preview held while its numbers are read,
- *  and promotion into the workspace's terms. The voice profile's review route is
- *  /:ws/review/voice-rules?profile=:profileId; the workspace slug comes from
- *  BOWRAIN_WORKSPACE_SLUG
- *  and the profile id from BOWRAIN_DEMO_PROFILE_ID (both printed by
+/** Bowrain web: the correction-learning loop. Word rules drawn from a team's
+ *  corrections, waiting on the Review page beside everything else, the places
+ *  the project writes the word today, and the rule kept in the workspace's
+ *  terms. The workspace slug comes from BOWRAIN_WORKSPACE_SLUG and the project
+ *  from BOWRAIN_PROJECT_ID (both printed by
  *  harness/scripts/seed-correction-loop.mjs).
  *
- *  Each pass promotes a rule, and the review lists it under Established from
- *  then on, so a dark pass on the light pass's workspace starts one rule
- *  short. A second seed run's workspace and profile, given as
- *  BOWRAIN_WORKSPACE_SLUG_DARK and BOWRAIN_DEMO_PROFILE_ID_DARK, give the dark
- *  pass the same list; the same session token reaches both, since one user
- *  seeds both.
- *
- *  The review is a list beside a detail pane (CandidateReview): one row per
- *  rule with the count of corrections behind it, grouped Suggested and
- *  Established, and the selected rule's acts and facts in the pane. */
+ *  Each pass keeps a rule, which leaves the list, so a dark pass on the light
+ *  pass's workspace starts one rule short. A second seed run's workspace and
+ *  project, given as BOWRAIN_WORKSPACE_SLUG_DARK and BOWRAIN_PROJECT_ID_DARK,
+ *  give the dark pass the same list; the same session token reaches both, since
+ *  one user seeds both. */
 async function bowrainCorrectionLoopWalk(c: WalkCtx): Promise<void> {
-  const { page, beatEls, beatSpan, cursorTo } = c;
+  const { page, beatSpan, cursorTo } = c;
   const startUrl = new URL(page.url());
   const themeParam = startUrl.searchParams.get("theme");
   // The page opened at origin/<slug>; that pathname is the workspace base,
   // unless the dark pass has a workspace of its own.
-  const dark = themeParam === "dark";
-  const darkSlug = dark ? process.env.BOWRAIN_WORKSPACE_SLUG_DARK || "" : "";
+  const darkSlug = themeParam === "dark" ? process.env.BOWRAIN_WORKSPACE_SLUG_DARK || "" : "";
   const wsBase = darkSlug
     ? `${startUrl.origin}/${darkSlug}`
     : `${startUrl.origin}${startUrl.pathname}`.replace(/\/$/, "");
-  const profileId =
-    (darkSlug && process.env.BOWRAIN_DEMO_PROFILE_ID_DARK) || process.env.BOWRAIN_DEMO_PROFILE_ID || "";
-  // The list and the selected rule's toolbar and facts, under the page's title.
-  const review = [
-    "text=Review suggested rules",
-    '[data-testid="voice-review-list"]',
-    '[data-slot="candidate-detail"] [data-slot="list-detail-toolbar"]',
-    '[data-slot="candidate-facts"]',
-  ];
-  const suggested = '[data-slot="candidate-item"][data-group="suggested"]';
+  const projectId = (darkSlug && process.env.BOWRAIN_PROJECT_ID_DARK) || BOWRAIN_PROJECT_ID;
+  if (!projectId) throw new Error("bowrain-web-correction-loop: BOWRAIN_PROJECT_ID is not set");
   // The screencast runs a few tenths of a second ahead of the clock the beats
-  // are timed by, so a still second after a beat keeps the next act (the
-  // project picker, the Escape that closes the dialog) out of its last frames.
+  // are timed by, so a still second after a beat keeps the next act out of its
+  // last frames.
   const settle = () => page.waitForTimeout(1000);
 
-  await page.goto(`${wsBase}/review/voice-rules?profile=${profileId}${themeParam ? `&theme=${themeParam}` : ""}`, { waitUntil: "domcontentloaded" });
+  const query = new URLSearchParams({ project: projectId, kind: "suggestion" });
+  if (themeParam) query.set("theme", themeParam);
+  await page.goto(`${wsBase}/review?${query}`, { waitUntil: "domcontentloaded" });
   await injectCursor(page); // goto wiped the page-injected cursor; re-add it
-  await page.waitForSelector(suggested, { timeout: 30_000 });
+  const rows = page.locator('[data-slot="review-item"][data-kind="suggestion"]');
+  await rows.first().waitFor({ timeout: 30_000 });
+  const detail = page.locator('[data-slot="review-correction"]');
+  await detail.waitFor({ timeout: 20_000 });
   await page.waitForTimeout(1800);
 
-  // The candidates: each one a phrasing the team kept correcting, with the
-  // count of corrections standing behind it. The first is selected, and the
-  // pane beside the list gives its count again with its kind. The pane's
-  // toolbar and facts run its full width, so the crop is drawn from the
-  // rule's name and the two values.
-  const facts = '[data-slot="candidate-facts"]';
+  // The suggestions: each one a phrasing the team kept correcting. The first is
+  // selected, and its header says how often it was corrected.
   await beatSpan("candidates", async (mark) => {
-    await cursorTo(suggested, 900);
+    await cursorTo('[data-slot="review-item"]', 900);
     await page.waitForTimeout(2600);
-    await mark(page.getByText("Review suggested rules"));
-    await mark(page.getByTestId("voice-review-list"));
-    await mark(page.locator('[data-slot="candidate-detail"] [data-slot="list-detail-toolbar"] h2'));
-    await mark(page.locator(`${facts} span.tabular-nums`));
-    await mark(page.locator(`${facts} span.inline-flex`));
+    await mark(rows.first());
+    await mark(rows.last());
+    await mark(detail.locator('[data-slot="decision-meta"]'));
   });
   await settle();
 
-  // The blast radius, before anything lands: open a candidate's impact dialog
-  // and hold on it while the numbers are read. The project it is priced over
-  // is chosen first, between the beats: the picker sits at the window's far
-  // edge, and a crop that reached it left the dialog small in a shot of
-  // empty page. The crop spans the button and the dialog.
-  const sel = page.locator("select").first();
-  await humanClick(page, sel);
-  await sel.selectOption({ index: 1 });
-  const preview = page.locator('[data-slot="evaluate-candidate"]').first();
-  await preview.waitFor({ timeout: 10_000 });
-  await page.waitForTimeout(700);
+  // Where the project writes the word today, in its document, before anyone
+  // makes a rule of it.
+  const uses = detail.locator("[data-passage-places]");
+  await uses.waitFor({ timeout: 20_000 });
   await beatSpan("evaluate", async (mark) => {
-    await mark(preview);
-    await cursorTo('[data-slot="evaluate-candidate"]');
-    await humanClick(page, preview);
-    await page.waitForSelector('[role="dialog"]', { timeout: 20_000 });
-    await page.waitForTimeout(600);
-    await mark(page.locator('[role="dialog"]'));
+    await cursorTo("[data-passage-places]");
+    await page.waitForTimeout(1400);
+    await mark(uses);
     await page.waitForTimeout(2800);
   });
   await settle();
 
-  // Promote it. The rule leaves Suggested once the list is read again, and
-  // Established, a closed group, counts it; the beat opens the group and
-  // selects the rule, whose pane gives its status, who promoted it and when.
-  // The impact dialog is dismissed here rather than at the end of the beat
-  // above, because a beat's crop is resolved once its actions have settled:
-  // an Escape inside that beat closes the dialog it framed and the crop
-  // resolves against nothing.
-  const establishedToggle = page.locator('[data-slot="review-established"] button[aria-expanded]');
-  await beatEls("promote", review, async () => {
-    await page.keyboard.press("Escape");
-    await page.waitForSelector('[role="dialog"]', { state: "detached", timeout: 10_000 });
-    await page.waitForTimeout(600);
-    // The rule promoted is the one selected, found again under Established by its term.
-    const term = await page.locator(`${suggested}[aria-selected="true"]`).getAttribute("data-term");
-    if (!term) throw new Error("bowrain-web-correction-loop: no suggested rule is selected to promote");
-    const promoted = page.locator(`[data-slot="candidate-item"][data-group="promoted"][data-term="${term}"]`);
-    await cursorTo('[data-slot="promote-candidate"]');
-    await humanClick(page, page.locator('[data-slot="promote-candidate"]').first());
-    await establishedToggle.waitFor({ timeout: 15_000 });
-    await page.waitForTimeout(1200);
-    await humanClick(page, establishedToggle);
-    await promoted.waitFor({ timeout: 10_000 });
-    await page.waitForTimeout(500);
-    await humanClick(page, promoted);
-    await page.locator('[data-slot="candidate-facts"]').filter({ hasText: "Promoted" }).waitFor({ timeout: 10_000 });
-    await page.waitForTimeout(1500);
+  // Keep it. The rule goes to the workspace's terms, and the next suggestion
+  // takes its place in the list.
+  await beatSpan("promote", async (mark) => {
+    const before = await rows.count();
+    await mark(page.locator('[data-slot="review-filters"]'));
+    await mark(rows.first());
+    await cursorTo('[data-slot="review-keep"]');
+    await humanClick(page, page.locator('[data-slot="review-keep"]'));
+    await page.waitForFunction(
+      (n) => document.querySelectorAll('[data-slot="review-item"][data-kind="suggestion"]').length < n,
+      before,
+      { timeout: 15_000 },
+    );
+    await page.waitForTimeout(2600);
   });
 }
 

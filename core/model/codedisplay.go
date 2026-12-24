@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/neokapi/neokapi/core/termtext"
 )
 
 // A code's native Data and its Equiv are for tools: Data is the source slice
@@ -128,10 +130,28 @@ var CodeKindWords = map[CodeKind]string{
 	CodeKindUnknown:  "code",
 }
 
-// PlaceholderWord is what a reader sees for a placeholder: its human name
-// (from Disp, Equiv or the name inside its native form), else the word for
-// its kind. Never its native form or a synthesized identifier.
+// ReferenceText returns the text a page shows for a placeholder whose data is
+// one character reference, and whether it is one: the characters the reference
+// stands for, or the reference as written when no table knows its name, as a
+// browser draws it.
+func ReferenceText(p *PlaceholderRun) (string, bool) {
+	if chars, ok := CharacterReference(p); ok {
+		return chars, true
+	}
+	if p == nil || !charRefDataRE.MatchString(p.Data) {
+		return "", false
+	}
+	return p.Data, true
+}
+
+// PlaceholderWord is what a reader sees for a placeholder: the characters of a
+// character reference (`&mdash;`), its human name (from Disp, Equiv or the name
+// inside its native form), else the word for its kind. Never any other native
+// form or a synthesized identifier.
 func PlaceholderWord(p *PlaceholderRun) string {
+	if text, ok := ReferenceText(p); ok {
+		return termtext.Shown(text)
+	}
 	// A placeholder with no type stands for a value.
 	kind := CodeKindVariable
 	if p.Type != "" || p.SubType != "" {

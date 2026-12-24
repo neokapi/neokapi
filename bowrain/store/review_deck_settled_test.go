@@ -131,8 +131,15 @@ func TestUnclassifiedReview_ASettledDeckIsScannedAgainAfterAChange(t *testing.T)
 				VALUES ($1, 'main', 'b-20', 'nb', 'Ny', '{"status":"draft"}'::jsonb, NOW())`, f.q.ProjectID)
 		}},
 		{"a decision is recorded", "b-05", func(t *testing.T, f settledDeckFixture) {
-			f.exec(t, `INSERT INTO unit_decisions (project_id, stream, item_id, item_name, unit, variant, review_state)
-				VALUES ($1, 'main', 'it-in', 'in.md', 's5', 'nb', 'rejected')`, f.q.ProjectID)
+			f.exec(t, `INSERT INTO unit_decisions (project_id, stream, item_id, item_name, unit, variant, review_state, by_reviewer)
+				VALUES ($1, 'main', 'it-in', 'in.md', 's5', 'nb', 'approved', TRUE)`, f.q.ProjectID)
+		}},
+		{"a rejected translation is drafted again", "b-05", func(t *testing.T, f settledDeckFixture) {
+			// Rejected, it is in no deck, and the deck without it is settled.
+			f.exec(t, `INSERT INTO unit_decisions (project_id, stream, item_id, item_name, unit, variant, review_state, by_reviewer)
+				VALUES ($1, 'main', 'it-in', 'in.md', 's5', 'nb', 'rejected', TRUE)`, f.q.ProjectID)
+			f.settled(t)
+			f.exec(t, `UPDATE unit_decisions SET draft_basis = 'rev-5' WHERE project_id = $1 AND unit = 's5'`, f.q.ProjectID)
 		}},
 		{"a pre-review is recorded", "b-06", func(t *testing.T, f settledDeckFixture) {
 			f.exec(t, `INSERT INTO pre_reviews (project_id, stream, block_id, locale, score) VALUES ($1, 'main', 'b-06', 'nb', 80)`, f.q.ProjectID)

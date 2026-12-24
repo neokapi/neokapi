@@ -112,7 +112,7 @@ here and nowhere else: no CI job runs them. With the stack and Metro up, from
 `bowrain/mobile`:
 
 ```bash
-maestro --device "$SIM" test $(node e2e/seed.mjs) e2e/   # 7 flows, 9 min
+maestro --device "$SIM" test $(node e2e/seed.mjs) e2e/   # 8 flows, 10 min
 ```
 
 `e2e/seed.mjs` makes a project in the test user's workspace whose strings a

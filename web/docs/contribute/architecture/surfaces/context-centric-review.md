@@ -77,7 +77,7 @@ that already exist, and serves it unchanged to every client.
 | --- | --- | --- |
 | Point | profile, channel, collection, coordinates, the voice that applies with its rendered guidance, the terms that apply, profile validity | `host.ContextAnswer`, resolved per file |
 | Neighbourhood | the block's key, and the blocks before and after it in document order, each with its source and the text in the locale under review | the file's blocks as the reader returns them |
-| History | the prior approved version (source and target, and whether the context it was approved under still applies); the content-memory match with its wording and score, and the runs of its result when that result has a code or a plural, which a surface that uses the match saves | the version chain, `memory.Lookup` |
+| History | the prior approved version (source and target, and whether the context it was approved under still applies); what is approved for the same words elsewhere, by the rule that [automatic reuse](../context/content-memory.md#automatic-reuse-exact-or-cosmetic-then-the-prior-version) follows, and the runs of its result when that result has a code or a plural, which a surface that uses the match saves | the version chain, `memory.ReuseOptions` |
 | Judgement | check findings anchored to their run positions; the AI pre-review score, model and remarks when one has run | the checkers bound at the point, `core/state` |
 | Provenance | origin of the current target; the current decision, with identity, time and note; whether that decision was recorded against source wording that has changed since | `core/state` |
 
@@ -125,8 +125,14 @@ defines, and the ship gates read them. There is one human rung and no second
 rung above it. An agent reviews before the person and gives a score with its
 reasons. The queue shows them, and they never count as a decision.
 
-Every verdict applies to a language. A reviewer decides the languages they have
-review permission for. Promotion must also pass the workspace
+Every verdict applies to a language. A verdict ends the wait for a reviewer, so
+an approval and a rejection both take the review permission for that language,
+on every route in: the clients, the bulk decisions and a push. A translation
+that waits for a new draft after a rejection is no review work. It goes back to
+the queue with its new wording. A withdrawal puts a translation back in the
+queue. It takes the translate permission, and the review permission when it
+takes back a reviewer's decision on the wording the translation has now,
+whether that is an approval or a rejection and whoever gave it. Promotion must also pass the workspace
 separation-of-duties policy, which checks the writer of the wording under
 review. The person who last wrote a translation by hand is its author and
 cannot approve it, unless the policy is off or set to warn. The member who
@@ -198,8 +204,8 @@ the block's voice score against its profile's bar. Where the checkout and the se
 same fact, they use one spelling and one scale for it. The memory match is an
 integer percent on both, a neighbour includes its rung on both, and the current
 decision includes its rung on both. The conversions that both sides use are
-functions in `core/review`: the match percent, the prior version judged against
-the fingerprint of the context under which the current target was produced, and
+functions in `core/review`: what is approved for the same words, the prior
+version judged against the fingerprint of the context under which the current target was produced, and
 the term rules with the ones relevant to the wording first. A test in the server
 compares its assembler with the host's over one block.
 
@@ -214,7 +220,7 @@ ignores it. The clients are:
 | Kapi Desktop ([Kapi Desktop](kapi-desktop.md)) | the queue's detail pane: the five shared cards over the model, and the document view opening at the block with review state drawn as marks |
 | `kapi status --review` ([the kapi CLI](kapi-cli.md)) | the queue as a table, `--lang` narrowing it to one or more languages, and as JSON with `--json` |
 | MCP `review_block` ([Agent surfaces: MCP and skills](agent-surfaces.md)) | the whole model, with the reference and revision of the edition under review, as the read step before a pre-review sent through `apply_edits`; `review_queue` lists the queue with its per-language counts and each row's reference |
-| A review surface over the REST editor | the queue as a list with the focused block beside it: the same five cards over the same model, the findings anchored on the target, with the three verdicts under them; a card deck opens a block's container (`GET …/blocks/:ref/:bid/container`) laid out by role, where the reviewer decides its waiting units in place |
+| A review surface over the REST editor | the queue as a list with the focused block beside it, drawn in its document with the findings anchored on the target and the verdicts above it, then the cards whose layers hold something; a card deck opens a block's container (`GET …/blocks/:ref/:bid/container`) laid out by role, where the reviewer decides its waiting units in place |
 
 Any host that records a review decision with an identity is a client of this
 model by its shape. The layers are the contract, whatever renders them.
@@ -322,6 +328,11 @@ So one rule controls how a code is shown, in both languages
 - A code without a human name shows the word for its **kind**: link, bold,
   italic, code, line break, image, value, content or styled text.
 - A paired code shows its content as marked text, with no tags.
+- A **character reference** (`&mdash;`, `&amp;`) shows the character it stands
+  for, as text. A character a reader would not see is written as its code
+  (`\u202e`). A reference that no table knows is shown as written, as a browser
+  shows it. In an editor the character sits in a chip, so that a save keeps the
+  reference as the file wrote it.
 
 `codeDisplays` returns a branded `CodeDisplay`, the only value that a chip
 widget accepts, so a raw string cannot reach a chip. `RunsDisplayText` applies
@@ -456,11 +467,11 @@ translations and ledger rows once:
   the basis and the draft mark unchanged.
 - A write by hand records its author.
 
-The server is authoritative for what has been approved in it. So every rung
+The server is authoritative for what has been decided in it. So every rung
 above translated, and every approval in a push, must pass the same gate as the
 server's own review surfaces: the pusher's review permission for that language
 in that project, and the workspace separation-of-duties policy with the pusher
-as the decider. One function serves every caller, so the review endpoint, the
+as the decider. A rejection in a push must pass the first of the two. One function serves every caller, so the review endpoint, the
 bulk routes and the ingest worker cannot drift apart.
 
 A verdict made on the server records what governed it, as a verdict made in a
@@ -481,6 +492,11 @@ decider, whatever decider the payload stated. The project's own record then
 moves the rejected verdicts to the same basis. This stops the next push from
 sending them again.
 
+A rejection that fails the gate leaves the text at draft, where the push put it.
+The translation then waits for a reviewer, because nobody who may review it has
+rejected it. If the server has a decision on that translation, the decision
+stands and is sent back for the project to take.
+
 Before the gate runs, a rejection is checked against the translation it refers
 to. If the server has replaced that translation since, the rejection is dropped:
 the block keeps its rung, its ledger record and its draft mark. The rejection
@@ -491,10 +507,11 @@ block, so the next run drafts it again.
 
 In the other direction, one rule applies. A push that lowers a target the server
 stores at `established`, while keeping the translation and the source that the
-decision approved, withdraws the decision. The review surfaces allow an
-un-review or a rejection to do this only for a caller with review permission for
-the language. The ingest worker applies the same check. If the pusher lacks
-that permission, the server keeps its rung and ledger record, counts a demotion
+decision approved, withdraws the decision. So does a record without a decision
+that would replace the server's rejection of the same wording. The review
+surfaces allow a withdrawal of an approval or a rejection only for a caller with
+review permission for the language. The ingest worker applies the same check. If
+the pusher lacks that permission, the server keeps its rung and ledger record, counts a demotion
 that it did not apply, and sends back the record it kept. The project's own
 record is restored to that record. The separation-of-duties policy is not
 checked, because a withdrawal approves nothing. A pushed target that changes the

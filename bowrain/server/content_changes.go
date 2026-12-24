@@ -18,6 +18,7 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -51,12 +52,15 @@ type streamChange struct {
 	wsSlug string
 	sender changeSender
 
-	home    *changes.Home
-	policy  *streamPolicy
-	check   *streamCommitCheck
-	decide  *streamDecisions
-	mu      sync.Mutex
-	written map[string][]string
+	home   *changes.Home
+	policy *streamPolicy
+	check  *streamCommitCheck
+	decide *streamDecisions
+	// approving is the source proposal the change set carries out, nil for
+	// none.
+	approving *store.SourceProposalApproval
+	mu        sync.Mutex
+	written   map[string][]string
 	// completed says an approval the change set landed emptied the project's
 	// review queue and handed off to a completing run.
 	completed bool
@@ -124,7 +128,7 @@ func (sc *streamChange) recorder() changes.Recorder {
 // wrote, and an approval continues the review loop.
 func (sc *streamChange) apply(ctx context.Context, set change.Set, actor change.Actor) (*change.Result, error) {
 	ctx, _ = changes.WithChange(ctx, set.Note)
-	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{})
+	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{Writer: sc.sender.userID, Approving: sc.approving})
 	res, err := sc.service().Apply(sc.s.boundStreamWait(ctx), set, actor)
 	if err != nil {
 		return nil, err
@@ -141,7 +145,7 @@ func (sc *streamChange) apply(ctx context.Context, set change.Set, actor change.
 // out.
 func (sc *streamChange) applyEach(ctx context.Context, set change.Set, actor change.Actor) (*change.Result, []change.Op, []changes.Refusal, error) {
 	ctx, _ = changes.WithChange(ctx, set.Note)
-	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{})
+	ctx = store.WithSourceApprovalLapses(ctx, &store.SourceApprovalLapses{Writer: sc.sender.userID})
 	res, ops, refused, err := changes.ApplyEach(sc.s.boundStreamWait(ctx), sc.service(), set, actor)
 	if err != nil {
 		return nil, nil, refused, err
@@ -193,7 +197,7 @@ func refuseBusyDecisions(res *change.Result) {
 }
 
 // landed does what a change set that landed asks of the rest of the server.
-// It reports whether an approval emptied the project's review queue and handed
+// It reports whether a decision emptied the project's review queue and handed
 // off to a completing run. The proposed source approvals the change set's
 // source writes lapsed, collected on ctx, go to the audit trail.
 func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
@@ -204,13 +208,14 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 	sc.mu.Lock()
 	written := maps.Clone(sc.written)
 	sc.mu.Unlock()
-	decided := len(sc.decide.approved) > 0 || slices.ContainsFunc(res.Ops, func(r change.OpResult) bool {
+	decided := len(sc.decide.reviewed) > 0 || slices.ContainsFunc(res.Ops, func(r change.OpResult) bool {
 		return r.Op == change.KindDecide && r.Status == change.OpApplied
 	})
 	if len(written) == 0 && !decided {
 		return false
 	}
 	sc.s.shipInputsChanged(ctx, sc.wsID, sc.proj.ID, sc.stream)
+	sc.markRewordedSource(ctx, res)
 	if sc.c != nil {
 		for doc, ids := range written {
 			for _, id := range ids {
@@ -218,15 +223,38 @@ func (sc *streamChange) landed(ctx context.Context, res *change.Result) bool {
 			}
 		}
 	}
-	if len(sc.decide.approved) == 0 || sc.holdLoop {
+	if len(sc.decide.reviewed) == 0 || sc.holdLoop {
 		return false
 	}
-	locales := make([]model.LocaleID, 0, len(sc.decide.approved))
-	for l := range sc.decide.approved {
+	locales := make([]model.LocaleID, 0, len(sc.decide.reviewed))
+	for l := range sc.decide.reviewed {
 		locales = append(locales, l)
 	}
 	slices.Sort(locales)
 	return sc.s.advanceReviewLoop(ctx, sc.proj, sc.stream, locales, sc.sender.userID)
+}
+
+// markRewordedSource marks the items whose source a request reworded as work
+// for the stream's drafting, as a push of the same edit does (pushWork). A
+// project that drafts on push takes the marks at once; another's next run does.
+func (sc *streamChange) markRewordedSource(ctx context.Context, res *change.Result) {
+	if sc.c == nil || sc.s.convergence == nil {
+		return
+	}
+	var marks []bstore.WorkMark
+	for _, op := range res.Ops {
+		// An edit of the source names the translations it leaves behind.
+		if op.Status != change.OpApplied || op.At == nil || len(op.Invalidates) == 0 {
+			continue
+		}
+		m := bstore.WorkMark{Item: op.At.Doc, Kind: bstore.WorkDraft, Source: true}
+		if !slices.Contains(marks, m) {
+			marks = append(marks, m)
+		}
+	}
+	if len(marks) > 0 {
+		sc.s.convergence.markWork(context.WithoutCancel(ctx), sc.proj.ID, sc.stream, marks...)
+	}
 }
 
 // stampNotes stamps each note a change set adds with its author and the time
@@ -297,21 +325,15 @@ func (s *Server) HandleApplyChanges(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, change.ErrorResult(&change.Error{Code: change.CodeNotFound, Message: "project not found"}))
+	if err != nil {
+		cerr := projectRefusal(ctx, projectParam(c), err)
+		return c.JSON(cerr.Code.HTTPStatus(), change.ErrorResult(cerr))
 	}
 	// A stream that holds no item named by an operation answers it not_found.
 	stream := unescapeParam(c.Param("stream"))
-	set, err := change.Decode(http.MaxBytesReader(c.Response(), c.Request().Body, maxChangeSetBytes))
-	if err != nil {
-		ce, ok := errors.AsType[*change.Error](err)
-		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-			ce, ok = &change.Error{Code: change.CodeBudgetExceeded, Message: fmt.Sprintf("a change set is at most %d bytes; split it", maxChangeSetBytes)}, true
-		}
-		if !ok {
-			ce = &change.Error{Code: change.CodeInvalid, Message: err.Error()}
-		}
-		return c.JSON(ce.Code.HTTPStatus(), change.ErrorResult(ce))
+	set, refusal := decodeChangeSet(c)
+	if refusal != nil {
+		return c.JSON(refusal.Code.HTTPStatus(), change.ErrorResult(refusal))
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	sender := requestSender(c)
@@ -325,6 +347,22 @@ func (s *Server) HandleApplyChanges(c *echo.Context) error {
 		s.notifyNoteMentions(c, proj, stream, set, res)
 	}
 	return answerResult(c, res)
+}
+
+// decodeChangeSet reads the change set a request carries, or says why it is
+// none.
+func decodeChangeSet(c *echo.Context) (change.Set, *change.Error) {
+	set, err := change.Decode(http.MaxBytesReader(c.Response(), c.Request().Body, maxChangeSetBytes))
+	if err == nil {
+		return set, nil
+	}
+	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+		return set, &change.Error{Code: change.CodeBudgetExceeded, Message: fmt.Sprintf("a change set is at most %d bytes; split it", maxChangeSetBytes)}
+	}
+	if refusal, ok := errors.AsType[*change.Error](err); ok {
+		return set, refusal
+	}
+	return set, &change.Error{Code: change.CodeInvalid, Message: err.Error()}
 }
 
 // answerResult answers a request with a change set's result. A refusal for a
@@ -370,6 +408,19 @@ func (s *Server) trackContentChange(userID, projectID string, set change.Set, re
 	}
 }
 
+// mayOpenContent reports whether a member may read the content of proj now, for
+// a notification that links to it.
+func (s *Server) mayOpenContent(ctx context.Context, proj *store.Project, userID string) bool {
+	if s.AuthStore == nil {
+		return false
+	}
+	var role platauth.Role
+	if m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, userID); err == nil && m != nil {
+		role = m.Role
+	}
+	return s.projectPermissionsFor(ctx, proj, userID, role).Has(platauth.PermViewContent)
+}
+
 // notifyNoteMentions tells each person a note the change set added mentions
 // (@ada@example.com) that they were mentioned, and links the note's block. The
 // notification quotes the note, so it goes only to people who may see the
@@ -401,11 +452,7 @@ func (s *Server) notifyNoteMentions(c *echo.Context, proj *store.Project, stream
 			if err != nil || user == nil {
 				continue
 			}
-			var role platauth.Role
-			if m, err := s.AuthStore.GetMembership(ctx, proj.WorkspaceID, user.ID); err == nil && m != nil {
-				role = m.Role
-			}
-			if !s.projectPermissionsFor(ctx, proj, user.ID, role).Has(platauth.PermViewContent) {
+			if !s.mayOpenContent(ctx, proj, user.ID) {
 				continue
 			}
 			s.NotificationDispatcher.DispatchMention(ctx, user.ID, actorID, actorName, note.Text, proj.ID, link)

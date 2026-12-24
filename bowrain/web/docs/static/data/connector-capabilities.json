@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "date": "2026-12-21",
+  "date": "2026-12-24",
   "connectors": [
     {
       "id": "bowrain-source",
@@ -52,9 +52,9 @@
           "id": "publish",
           "status": "unsupported",
           "evidence": [
-            "bowrain/connector/figma_test.go#TestFigmaPublishIsReadOnly"
+            "bowrain/connector/register_test.go#TestConnectorsThatTakeFiles"
           ],
-          "detail": "The connector reports that design nodes are read-only."
+          "detail": "The connector reads content and has no publish operation."
         },
         {
           "id": "registration",
@@ -153,9 +153,11 @@
         },
         {
           "id": "publish",
-          "status": "unverified",
-          "evidence": [],
-          "detail": "No operation test is selected for this audit."
+          "status": "unsupported",
+          "evidence": [
+            "bowrain/connector/register_test.go#TestConnectorsThatTakeFiles"
+          ],
+          "detail": "The connector reads content and has no publish operation."
         },
         {
           "id": "registration",
@@ -174,7 +176,7 @@
           "id": "fetch",
           "status": "verified",
           "evidence": [
-            "bowrain/connector/hubspot_test.go#TestHubSpotExchange"
+            "bowrain/connector/hubspot_test.go#TestHubSpotFetch"
           ],
           "detail": "Extract a page title and description from a fixture REST endpoint."
         },
@@ -186,11 +188,11 @@
         },
         {
           "id": "publish",
-          "status": "verified",
+          "status": "unsupported",
           "evidence": [
-            "bowrain/connector/hubspot_test.go#TestHubSpotExchange"
+            "bowrain/connector/register_test.go#TestConnectorsThatTakeFiles"
           ],
-          "detail": "Update the title and preserve the description on the original page."
+          "detail": "The connector reads content and has no publish operation."
         },
         {
           "id": "registration",
@@ -221,11 +223,11 @@
         },
         {
           "id": "publish",
-          "status": "verified",
+          "status": "unsupported",
           "evidence": [
-            "bowrain/connector/wordpress_test.go#TestWordPressPublish"
+            "bowrain/connector/register_test.go#TestConnectorsThatTakeFiles"
           ],
-          "detail": "Send reviewed fields to the original post at a fixture REST endpoint."
+          "detail": "The connector reads content and has no publish operation."
         },
         {
           "id": "registration",

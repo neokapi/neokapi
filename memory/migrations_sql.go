@@ -196,4 +196,12 @@ const (
 			PRIMARY KEY (entry_id, pair_hash, locale, unit, action, decided_by, decided_at, imported)
 		);
 		`
+
+	memorySQLiteV11 = `
+		ALTER TABLE tm_entry_origins ADD COLUMN locale TEXT NOT NULL DEFAULT '';
+		ALTER TABLE tm_entry_origins ADD COLUMN project_id TEXT NOT NULL DEFAULT '';
+		ALTER TABLE tm_entry_origins ADD COLUMN point TEXT NOT NULL DEFAULT '';
+		ALTER TABLE tm_entry_origins ADD COLUMN unit TEXT NOT NULL DEFAULT '';
+		CREATE INDEX IF NOT EXISTS idx_tm_decisions_unit ON memory_entry_decisions(project_id, unit);
+		`
 )

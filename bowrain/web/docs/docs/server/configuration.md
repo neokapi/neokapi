@@ -96,7 +96,7 @@ cookies are marked `Secure`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `BOWRAIN_APP_PUBLIC_URL` | _(empty)_ | This application's browser-facing origin (for example `https://app.bowrain.cloud`). The server builds the CORS and WebSocket origin allowlists from it |
+| `BOWRAIN_APP_PUBLIC_URL` | _(empty)_ | This application's browser-facing origin (for example `https://app.bowrain.cloud`). The server builds the CORS and WebSocket origin allowlists from it, and every link in its emails starts with it |
 | `BOWRAIN_PUBLIC_SITE_URL` | _(empty)_ | Marketing landing origin, allowed one credentialed cross-origin read (`GET /api/v1/auth/whoami`) so the landing can render a signed-in link |
 | `BOWRAIN_FORCE_SECURE_COOKIES` | `true`, or `false` in development | Marks session cookies `Secure` regardless of the request scheme |
 | `BOWRAIN_ALLOW_INSECURE_DEV` | `false` | Marks the process a development instance. Also relaxes startup configuration checks and enables direct device approval |
@@ -142,6 +142,15 @@ worker. The backend defaults to `local`; setting `S3_BLOB_BUCKET` selects `s3`.
 
 ### Email {#email}
 
+Emails need two settings: a sender, and `BOWRAIN_APP_PUBLIC_URL`, the address
+their links start with. Without that address the server sends no emails that
+need a link: no invitations, claim links or welcome emails, no requests to
+approve a change, and none about tasks, failed quality gates or work that
+stopped. Nobody can change their email address either. The log names the setting
+for each email that was not sent. An invitation still works: copy its link from
+**People** in **Settings**. A development instance with no address set uses the
+one the request came to.
+
 Set `BOWRAIN_SMTP_HOST` + `BOWRAIN_SMTP_FROM` for an unauthenticated relay
 (local dev / Mailpit), add username/password for authenticated SMTP, or set
 `BOWRAIN_RESEND_API_KEY` to send via Resend instead.
@@ -162,7 +171,7 @@ Set `BOWRAIN_SMTP_HOST` + `BOWRAIN_SMTP_FROM` for an unauthenticated relay
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Stripe API + webhook secrets |
 | `STRIPE_PRO_PRICE_ID` / `STRIPE_TEAM_PRICE_ID` / `STRIPE_CREDIT_PRICE_ID` | Stripe price IDs |
 | `POSTHOG_API_KEY` / `POSTHOG_HOST` | PostHog analytics |
-| `BOWRAIN_AUDIT_RETENTION_DAYS` | Prune audit-log rows older than N days (0 = keep forever) |
+| `BOWRAIN_AUDIT_RETENTION_DAYS` | Prune audit-log rows older than N days (0 = keep forever). After an upgrade to 1.5, push every project once before you set or shorten it: the first push reads the log to find corrections made on the server |
 | `BOWRAIN_AUDIT_SIEM_WEBHOOK_URL` | Forward every audit event as NDJSON to an external SIEM |
 
 ### GitHub App {#github-app}

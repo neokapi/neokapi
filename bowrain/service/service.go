@@ -60,9 +60,6 @@ func (s *Services) SetEventTracker(t EventTracker) {
 	if s == nil {
 		return
 	}
-	if s.Connector != nil {
-		s.Connector.tracker = t
-	}
 	if s.Flow != nil {
 		s.Flow.tracker = t
 	}

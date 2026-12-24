@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery, useQueryClient } from "@tanstack/react-query";
+import { useNeokapi } from "@neokapi/i18n-react/runtime";
 import {
   ProjectDashboard,
   ConfirmDialog,
   useApi,
   useAnalytics,
   AnalyticsEvents,
+  activitySentence,
   type LoopStatusData,
   type ProjectInfo,
 } from "@neokapi/ui";
@@ -44,6 +46,7 @@ const LOOP_ACTIVITY_TYPES = new Set([
 ]);
 
 export function ProjectDashboardRoute() {
+  const { locale } = useNeokapi();
   const navigate = useNavigate();
   const { workspace } = useParams({ strict: false });
   const adapter = useApi();
@@ -145,14 +148,14 @@ export function ProjectDashboardRoute() {
 
     return {
       latestActivity: latest
-        ? { summary: latest.summary, created_at: latest.created_at }
+        ? { summary: activitySentence(latest, locale), created_at: latest.created_at }
         : undefined,
       latestRun,
       openReviewTasks,
       ship,
       brand,
     };
-  }, [hasProjects, activitiesData, reviewTaskCounts, voiceRollup, loopRollup]);
+  }, [hasProjects, activitiesData, reviewTaskCounts, voiceRollup, loopRollup, locale]);
 
   const invalidateProjects = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["projects", ws] });
@@ -230,7 +233,7 @@ export function ProjectDashboardRoute() {
 
   const handleInviteTeam = useCallback(() => {
     void navigate({
-      to: "/$workspace/settings/members",
+      to: "/$workspace/settings/people",
       params: { workspace: workspace ?? ws },
     });
   }, [navigate, workspace, ws]);
@@ -251,7 +254,7 @@ export function ProjectDashboardRoute() {
 
   // The "Awaiting review" card opens Review on every project, not only on what
   // is assigned to the reader.
-  const handleOpenReviewInbox = useCallback(() => {
+  const handleOpenReview = useCallback(() => {
     void navigate({
       to: "/$workspace/review",
       params: { workspace: workspace ?? ws },
@@ -316,7 +319,7 @@ export function ProjectDashboardRoute() {
         onOpenActivities={handleOpenActivities}
         onOpenRuns={handleOpenRuns}
         onOpenTasks={handleOpenTasks}
-        onOpenReview={handleOpenReviewInbox}
+        onOpenReview={handleOpenReview}
         onOpenDelivery={handleOpenDelivery}
         onOpenVoiceDashboard={handleOpenVoiceDashboard}
       />
@@ -327,7 +330,7 @@ export function ProjectDashboardRoute() {
           if (!v) setArchiveProjectId(null);
         }}
         title="Archive project"
-        description="This project will be moved to the Recycle Bin. You can restore it at any time."
+        description="You can restore it at any time from Settings, General, Archived projects."
         confirmLabel="Archive"
         variant="destructive"
         onConfirm={confirmArchiveProject}

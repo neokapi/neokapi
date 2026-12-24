@@ -15,7 +15,7 @@ import {
   VoiceBindingSelect,
 } from "@neokapi/ui-primitives";
 import { useState, useEffect } from "react";
-import type { StreamInfo, StreamVisibility } from "../types/api";
+import type { StreamInfo } from "../types/api";
 import type { VoiceProfile } from "../voice/types";
 import { VOICE_PROFILE_KEY, voiceProfileOptions } from "../voice/binding";
 
@@ -26,7 +26,6 @@ export interface StreamCreateDialogProps {
   onSubmit: (data: {
     name: string;
     parent: string;
-    visibility: StreamVisibility;
     description: string;
     properties?: Record<string, string>;
   }) => void;
@@ -48,7 +47,6 @@ export function StreamCreateDialog({
 }: StreamCreateDialogProps) {
   const [name, setName] = useState("");
   const [parent, setParent] = useState("");
-  const [visibility, setVisibility] = useState<StreamVisibility>("private");
   const [description, setDescription] = useState("");
   const [voiceProfileId, setVoiceProfileId] = useState("");
 
@@ -68,7 +66,6 @@ export function StreamCreateDialog({
     onSubmit({
       name: name.trim(),
       parent,
-      visibility,
       description: description.trim(),
       // Only bind a voice at creation when one is picked; the server merges
       // properties, so an omitted map simply inherits from the project.
@@ -82,7 +79,6 @@ export function StreamCreateDialog({
   const resetForm = () => {
     setName("");
     setParent(streams[0]?.name ?? "");
-    setVisibility("private");
     setDescription("");
     setVoiceProfileId("");
   };
@@ -134,22 +130,9 @@ export function StreamCreateDialog({
             </Select>
           </div>
 
-          <div>
-            <Label className="text-muted-foreground">Visibility</Label>
-            <Select
-              value={visibility}
-              onValueChange={(v: string) => setVisibility(v as StreamVisibility)}
-            >
-              <SelectTrigger className="mt-1">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="public">Public</SelectItem>
-                <SelectItem value="shared">Shared</SelectItem>
-                <SelectItem value="private">Private</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Everyone who can open this project can see this stream.
+          </p>
 
           <div>
             <Label className="text-muted-foreground">Description</Label>

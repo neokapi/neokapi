@@ -8,7 +8,7 @@
 //
 // Above it, WorkspaceNumbers draws the workspace as four labelled counts.
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   ActorMark,
@@ -23,6 +23,7 @@ import {
   type DigestKind,
   type StatItem,
 } from "@neokapi/ui-primitives";
+import { usePageKeys } from "@neokapi/project-screens";
 import type { ContextActivity, ContextProjectStanding } from "../types/api";
 
 export interface WhatsNewProps {
@@ -53,15 +54,14 @@ export function projectsWithNews(standings: ContextProjectStanding[]): ContextPr
 }
 
 /**
- * The view a project's row opens: Decide while a suggestion or a disagreement
- * waits, else Sessions in Project Settings, which lists the operations behind what is new, such as
- * a rule kept on another machine. Each of the two moves the marker as it shows
- * them.
+ * The page a project's row opens: its suggestions while one or a disagreement
+ * waits, else its activity, which lists the operations behind what is new, such
+ * as a rule kept on another machine. Each of the two moves the marker as it
+ * shows them.
  */
 export function whatsNewView(standing: ContextProjectStanding | undefined): string {
-  if (standing && standing.suggested === 0 && standing.conflicts === 0)
-    return "project-settings:sessions";
-  return "context:rules";
+  if (standing && standing.suggested === 0 && standing.conflicts === 0) return "home:activity";
+  return "review:suggestions";
 }
 
 /** Whether any project holds anything at all: a rule, a suggestion, a disagreement. */
@@ -74,9 +74,8 @@ export function WhatsNew({ standings, onOpen, keyboard = true }: WhatsNewProps) 
   const [cursor, setCursor] = useState(0);
   const active = rows[Math.min(cursor, rows.length - 1)];
 
-  useEffect(() => {
-    if (!keyboard || rows.length === 0) return;
-    const onKey = (e: KeyboardEvent) => {
+  usePageKeys(
+    (e) => {
       const el = e.target as HTMLElement | null;
       const tag = el?.tagName ?? "";
       if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT" || el?.isContentEditable) {
@@ -96,15 +95,14 @@ export function WhatsNew({ standings, onOpen, keyboard = true }: WhatsNewProps) 
           break;
         case "Enter":
           // A focused button or link answers Enter itself.
-          if (tag === "BUTTON" || tag === "A" || !active) return;
+          if (tag === "BUTTON" || tag === "A" || !active || e.repeat) return;
           e.preventDefault();
           onOpen(active.project);
           break;
       }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [active, keyboard, onOpen, rows.length]);
+    },
+    keyboard && rows.length > 0,
+  );
 
   if (!standings) return null;
 

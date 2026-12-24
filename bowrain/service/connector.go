@@ -10,16 +10,14 @@ import (
 
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 
-	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/model"
 )
 
-// ConnectorService manages connectors and orchestrates fetch/publish operations.
+// ConnectorService manages connectors and fetches content through them.
 //
 // Active connector instances are scoped per workspace: a connector added in one
-// workspace cannot be addressed (fetched/published/status/removed) from another,
+// workspace cannot be addressed (fetched/status/removed) from another,
 // even though connector IDs are derived from connection settings and are thus
 // guessable. A standalone/single-user server uses the "" workspace key.
 type ConnectorService struct {
@@ -33,13 +31,10 @@ type ConnectorService struct {
 	// config names.
 	bound map[string]map[string]string
 
-	// useCheck judges a fetch or a publish before the connector is used (see
-	// SetUseCheck).
+	// useCheck judges a use before the connector is used (see SetUseCheck).
 	useCheck ConnectorUseCheck
-
-	// tracker captures connector_published analytics events. Optional; nil
-	// disables capture (see Services.SetEventTracker).
-	tracker EventTracker
+	// fetched hears of what a fetch stored (see SetFetched).
+	fetched FetchedFunc
 }
 
 // ConnectorUseCheck judges whether the caller ctx carries may use a connector
@@ -48,11 +43,21 @@ type ConnectorService struct {
 type ConnectorUseCheck func(ctx context.Context, workspaceID, connectorID, projectID string) error
 
 // SetUseCheck sets the check every use of a live connector passes first:
-// Fetch, Publish, ListContent, ConnectorStatus, and Connector, which hands the
-// instance out. No other method returns an active instance, so no surface
-// reaches one unchecked. Without a check, the caller decides. Set it before
+// Fetch, ListContent, ConnectorStatus, and Connector, which hands the instance
+// out. No other method returns an active instance, so no surface reaches one
+// unchecked. Without a check, the caller decides. Set it before
 // the service is used.
 func (s *ConnectorService) SetUseCheck(check ConnectorUseCheck) { s.useCheck = check }
+
+// FetchedFunc hears that a fetch stored content on a project's stream. changed
+// names the items whose texts it changed (connector.StoreFetched), none when
+// the site holds what the project already did.
+type FetchedFunc func(ctx context.Context, workspaceID, projectID, stream string, changed []string)
+
+// SetFetched sets what every Fetch calls once its content is stored, whichever
+// surface asked for it. A fetch that fails partway calls it for what it stored.
+// Set it before the service is used.
+func (s *ConnectorService) SetFetched(fetched FetchedFunc) { s.fetched = fetched }
 
 // BoundProject is the project an active connector's config names, empty for a
 // connector bound to none.
@@ -94,6 +99,16 @@ func (s *ConnectorService) ListConnectorTypes() []connector.Info {
 
 // AddConnector creates and registers an active connector instance in a workspace.
 func (s *ConnectorService) AddConnector(workspaceID, name string, config map[string]string) (connector.IntegrationConnector, error) {
+	c, err := s.NewConnector(workspaceID, name, config)
+	if err != nil {
+		return nil, err
+	}
+	s.Activate(workspaceID, c, config["project_id"])
+	return c, nil
+}
+
+// NewConnector creates a connector for a workspace. Activate registers it.
+func (s *ConnectorService) NewConnector(workspaceID, name string, config map[string]string) (connector.IntegrationConnector, error) {
 	if name == "" {
 		return nil, ErrConnectorNameRequired
 	}
@@ -109,6 +124,12 @@ func (s *ConnectorService) AddConnector(workspaceID, name string, config map[str
 	if err != nil {
 		return nil, fmt.Errorf("create connector %s: %w", name, err)
 	}
+	return c, nil
+}
+
+// Activate registers c as the active connector of its id in a workspace, bound
+// to projectID, or to no project when that is empty.
+func (s *ConnectorService) Activate(workspaceID string, c connector.IntegrationConnector, projectID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ws := s.active[workspaceID]
@@ -120,15 +141,12 @@ func (s *ConnectorService) AddConnector(workspaceID, name string, config map[str
 	if s.bound[workspaceID] == nil {
 		s.bound[workspaceID] = make(map[string]string)
 	}
-	s.bound[workspaceID][c.ID()] = config["project_id"]
-	return c, nil
+	s.bound[workspaceID][c.ID()] = projectID
 }
 
 // Connector returns the live connector instance for a workspace, once the use
 // check allows the caller ctx carries, for callers that need the concrete
-// connector surface (e.g. forge delivery drives Publish with per-item target
-// files rather than the generic single-item grouping of
-// ConnectorService.Publish).
+// connector surface (forge delivery publishes the target files through it).
 func (s *ConnectorService) Connector(ctx context.Context, workspaceID, id string) (connector.IntegrationConnector, error) {
 	return s.use(ctx, workspaceID, id, "")
 }
@@ -207,8 +225,9 @@ func (s *ConnectorService) ListContent(ctx context.Context, workspaceID, connect
 // colliding across files: the store maps each item's source IDs to
 // project-unique internal IDs.
 //
-// Each item stores in its own transaction, and a partial failure heals on the
-// next fetch.
+// Each item stores in its own transaction. After a partial failure the next
+// fetch stores the rest, and what this one stored is told to FetchedFunc
+// before the failure is answered.
 func (s *ConnectorService) Fetch(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.FetchOptions) ([]*connector.ContentItem, error) {
 	if projectID == "" {
 		return nil, ErrProjectIDRequired
@@ -223,54 +242,15 @@ func (s *ConnectorService) Fetch(ctx context.Context, workspaceID, connectorID, 
 		return nil, fmt.Errorf("fetch from %s: %w", connectorID, err)
 	}
 
-	if err := connector.StoreFetched(ctx, s.store, projectID, "main", items); err != nil {
+	const stream = "main"
+	changed, err := connector.StoreFetched(ctx, s.store, projectID, stream, items)
+	if s.fetched != nil && len(items) > 0 {
+		s.fetched(ctx, workspaceID, projectID, stream, changed)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return items, nil
-}
-
-// Publish sends content from the store to a connector.
-func (s *ConnectorService) Publish(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.PublishOptions) error {
-	if projectID == "" {
-		return ErrProjectIDRequired
-	}
-	c, err := s.use(ctx, workspaceID, connectorID, projectID)
-	if err != nil {
-		return err
-	}
-
-	// Get all blocks from the project.
-	blocks, err := s.store.GetBlocks(ctx, store.BlockQuery{ProjectID: projectID, Stream: "main"})
-	if err != nil {
-		return fmt.Errorf("get blocks: %w", err)
-	}
-
-	// Group blocks into a single content item for publishing.
-	modelBlocks := make([]*model.Block, len(blocks))
-	for i, sb := range blocks {
-		modelBlocks[i] = sb.Block
-	}
-
-	items := []*connector.ContentItem{{
-		ID:     projectID,
-		Blocks: modelBlocks,
-	}}
-
-	err = c.Publish(ctx, items, opts)
-
-	// Fire-and-forget analytics after the publish attempt resolves; never
-	// blocks or alters the result (epic 018 workstream D).
-	outcome := "completed"
-	if err != nil {
-		outcome = "failed"
-	}
-	props := analytics.Props(workspaceID, projectID)
-	props["connector_type"] = c.Name()
-	props["outcome"] = outcome
-	props["block_count_bucket"] = analytics.CountBucket(len(modelBlocks))
-	track(s.tracker, workspaceID, analytics.EventConnectorPublished, props)
-
-	return err
 }
 
 // ConnectorStatus returns the sync status for a connector.

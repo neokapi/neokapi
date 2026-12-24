@@ -38,6 +38,37 @@ function later() {
   return { asked, read };
 }
 
+describe("the words asked for, in a session recording", () => {
+  const at = { doc: "docs/secret.md", block: "p1", words: "merger on Friday" };
+  const shown = (says: RegExp) => screen.findAllByText(says);
+  const refuse = (error: unknown) => () => Promise.reject(error);
+
+  it.each([
+    ["a text that is gone", refusal({ field: "block" }), /merger on Friday/],
+    ["a document that is gone", refusal({ field: "doc" }), /merger on Friday/],
+    [
+      "a place that is refused",
+      refusal({ code: "invalid", message: "no “merger on Friday” here" }),
+      /no “merger on Friday” here/,
+    ],
+    ["a failure", new Error("reading “merger on Friday” failed"), /merger on Friday/],
+  ])("are masked in %s", async (_, error, says) => {
+    render(<PassageAt at={at} read={refuse(error)} />);
+    for (const el of await shown(says)) expect(el.closest("[data-sensitive]")).not.toBeNull();
+  });
+
+  it("are masked in the message about more text that could not be read", async () => {
+    const page = documentPage(13, 18);
+    const read = (request: PassageRequest) =>
+      request.cursor ? Promise.reject(new Error("merger on Friday")) : Promise.resolve(page);
+    render(<PassageAt at={page.ref} read={read} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show more after" }));
+    for (const el of await shown(/merger on Friday/)) {
+      expect(el.closest("[data-sensitive]")).not.toBeNull();
+    }
+  });
+});
+
 describe("PassageAt", () => {
   it("asks for the text around the place, and shows its shape until it is here", async () => {
     const { asked, read } = later();
@@ -197,9 +228,9 @@ describe("PassageAt", () => {
       render(<PassageAt at={guide.ref} read={read} marks={["term", "voice"]} textFirst />);
       await act(async () => asked[0].answer(bare));
       await rest();
-      expect(screen.queryByRole("button", { name: /Not checked/ })).toBeNull();
+      expect(screen.queryByText(/Could not be read/)).toBeNull();
       await act(async () => asked[1].fail(new Error("offline")));
-      expect(screen.getByRole("button", { name: "Not checked: terms and voice" })).toBeTruthy();
+      expect(screen.getByText("Could not be read this time: terms and voice")).toBeTruthy();
       expect(place()).toBeTruthy();
     });
 

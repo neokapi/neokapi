@@ -22,7 +22,7 @@ import (
 
 // Why a project exchanges no context with its server.
 const (
-	noWorkspaceContext = "the project is in no workspace on the server, and a project's context is shared through its workspace"
+	noWorkspaceContext = "the project is in no workspace on the server, and a project's context is shared through its workspace. Claim it with `kapi auth claim` once you are signed in"
 	noServerContext    = "this server does not keep a project's context; update the server to share it"
 )
 
@@ -87,6 +87,7 @@ func joinExchanges(opening, closing *connector.ContextExchange) *connector.Conte
 	out.Read += opening.Read
 	out.Sent += opening.Sent
 	out.Conflicts = slices.Concat(opening.Conflicts, closing.Conflicts)
+	out.LeftToReview = slices.Concat(opening.LeftToReview, closing.LeftToReview)
 	return &out
 }
 
@@ -105,11 +106,13 @@ func planPush(ctx context.Context, proj *bproject.Project) (*apiclient.TermsEdit
 	return edits, proposal, report, nil
 }
 
-// countSent adds the operations a push's transaction stored to report. A
-// push the server has not confirmed applying adds none.
+// countSent adds to report the operations a push's transaction stored and
+// the answers of theirs it left to a reviewer. A push the server has not
+// confirmed applying adds none.
 func countSent(report *connector.ContextExchange, pr *transfer.PushResult) {
 	if report != nil && pr.Ledger != nil && !pr.PartsPending {
 		report.Sent += pr.Ledger.Operations
+		report.LeftToReview = append(report.LeftToReview, pr.Ledger.LeftToReview...)
 	}
 }
 
@@ -185,6 +188,7 @@ func sendProjectContext(ctx context.Context, proj *bproject.Project, report *con
 		return
 	}
 	report.Sent += pushed.Pushed
+	report.LeftToReview = append(report.LeftToReview, pushed.LeftToReview...)
 }
 
 // ProjectPull is what PullProject did.

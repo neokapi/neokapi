@@ -1206,8 +1206,12 @@ type ContextExchange struct {
 	RulesFiles []*RulesFileChange `protobuf:"bytes,7,rep,name=rules_files,json=rulesFiles,proto3" json:"rules_files,omitempty"`
 	// Why the rules files could not be refreshed.
 	RulesFilesError string `protobuf:"bytes,8,opt,name=rules_files_error,json=rulesFilesError,proto3" json:"rules_files_error,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The rules this machine answered whose answer the venue recorded as a
+	// suggestion, because a change somebody else sent to them waits for a
+	// reviewer.
+	LeftToReview  []string `protobuf:"bytes,9,rep,name=left_to_review,json=leftToReview,proto3" json:"left_to_review,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ContextExchange) Reset() {
@@ -1294,6 +1298,13 @@ func (x *ContextExchange) GetRulesFilesError() string {
 		return x.RulesFilesError
 	}
 	return ""
+}
+
+func (x *ContextExchange) GetLeftToReview() []string {
+	if x != nil {
+		return x.LeftToReview
+	}
+	return nil
 }
 
 // One concept two members changed, neither having seen the other's change.
@@ -1780,7 +1791,7 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\n" +
 	"collection\x18\x03 \x01(\tR\n" +
 	"collection\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xc0\x02\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xe6\x02\n" +
 	"\x0fContextExchange\x12\x12\n" +
 	"\x04read\x18\x01 \x01(\x05R\x04read\x12\x12\n" +
 	"\x04sent\x18\x02 \x01(\x05R\x04sent\x12\x18\n" +
@@ -1791,7 +1802,8 @@ const file_core_plugin_proto_v1_connector_proto_rawDesc = "" +
 	"\tconflicts\x18\x06 \x03(\v2\".neokapi.plugin.v1.ContextConflictR\tconflicts\x12C\n" +
 	"\vrules_files\x18\a \x03(\v2\".neokapi.plugin.v1.RulesFileChangeR\n" +
 	"rulesFiles\x12*\n" +
-	"\x11rules_files_error\x18\b \x01(\tR\x0frulesFilesError\"?\n" +
+	"\x11rules_files_error\x18\b \x01(\tR\x0frulesFilesError\x12$\n" +
+	"\x0eleft_to_review\x18\t \x03(\tR\fleftToReview\"?\n" +
 	"\x0fContextConflict\x12\x18\n" +
 	"\aconcept\x18\x01 \x01(\tR\aconcept\x12\x12\n" +
 	"\x04kept\x18\x02 \x01(\tR\x04kept\"=\n" +

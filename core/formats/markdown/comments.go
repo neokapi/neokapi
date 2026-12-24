@@ -6,10 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/text"
 
 	"github.com/neokapi/neokapi/core/comment"
 	"github.com/neokapi/neokapi/core/comment/markup"
@@ -241,7 +238,10 @@ func (w *mdCommentWalk) addCode(start, end int) {
 func walkComments(src []byte) (*mdCommentWalk, error) {
 	_, _, bodyStart, hasFrontMatter := frontMatterBounds(src)
 	body := src[bodyStart:]
-	doc := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(body))
+	doc, err := parseMarkdownChecked(body, "")
+	if err != nil {
+		return nil, err
+	}
 	w := &mdCommentWalk{src: src, body: body, base: bodyStart}
 	if hasFrontMatter {
 		w.content = append(w.content, commentRange{0, bodyStart})

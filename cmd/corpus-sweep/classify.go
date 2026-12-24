@@ -154,7 +154,7 @@ func readBounded(reader format.DataFormatReader, data []byte, budget safeio.Budg
 		Encoding:     "UTF-8",
 		Reader:       io.NopCloser(budget.Reader(bytes.NewReader(data))),
 	}
-	if err := reader.Open(ctx, doc); err != nil {
+	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		return nil, fmt.Errorf("open: %w", err)
 	}
 	defer reader.Close()

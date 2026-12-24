@@ -243,15 +243,15 @@ func TestRecordAuthorResolvesMemberIDs(t *testing.T) {
 	person := func(name string) contextop.Record {
 		return contextop.Record{Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: name}}
 	}
-	a := s.recordAuthor(t.Context(), person(owner), nil, names)
+	a := s.recordAuthor(t.Context(), person(owner), deckSource{}, names)
 	assert.Equal(t, "Owner", a.Name)
 	assert.Equal(t, owner, a.userID)
 
-	b := s.recordAuthor(t.Context(), person("asgeir"), nil, names)
+	b := s.recordAuthor(t.Context(), person("asgeir"), deckSource{}, names)
 	assert.Equal(t, "asgeir", b.Name)
 	assert.Empty(t, b.userID)
 
-	agent := s.recordAuthor(t.Context(), contextop.Record{Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: owner}}, nil, names)
+	agent := s.recordAuthor(t.Context(), contextop.Record{Actor: optypes.Actor{Kind: optypes.ActorAgent, Name: owner}}, deckSource{}, names)
 	assert.Equal(t, owner, agent.Name, "an agent's name is never looked up as a member")
 
 	unknown := s.memberAuthor(t.Context(), "y2tWvDNp", names)

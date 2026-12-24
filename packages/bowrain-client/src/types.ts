@@ -225,6 +225,8 @@ export interface ContextRuleExamples {
 
 /** What a change that waits for review does (contextReview). */
 export interface ContextApproval {
+  /** The names of the members who proposed the change. */
+  proposed_by?: string[];
   waiting: string[];
   changes: ContextApprovalChange[];
   digest: string;
@@ -475,9 +477,23 @@ export interface ContextDecision {
 
 /** What a context decision did. */
 export interface ContextDecisionResult {
-  /** `suggested`: the reviewer's own wording waits for a second person (separation of duties). */
-  outcome: "attested" | "kept" | "dropped" | "proposed" | "suggested" | "self_reviewed" | "later";
+  /**
+   * `suggested`: the reviewer's own wording waits for a second person
+   * (separation of duties). `waiting`: a teammate's change to the rule still
+   * waits for a reviewer, so the reject is saved as a suggestion.
+   */
+  outcome:
+    | "attested"
+    | "kept"
+    | "dropped"
+    | "proposed"
+    | "suggested"
+    | "self_reviewed"
+    | "waiting"
+    | "later";
   changeset_id?: string;
+  /** Whose change still waits, for `waiting`. */
+  proposed_by?: string[];
 }
 
 /**
@@ -570,6 +586,40 @@ export interface DocumentBlock {
 /** One page of a document's blocks. */
 export interface DocumentPage {
   blocks: DocumentBlock[];
+  /** Where the next page starts; absent after the last. */
+  nextOffset?: number;
+}
+
+/** One file of a project, as a list of the project's files shows it. */
+export interface ProjectDocument {
+  id: string;
+  /** The name the server knows the file by, which the calls that read it take. */
+  item: string;
+  /** The path to show: the file the text was extracted from, when the item is a catalog of it. */
+  path: string;
+  /** The collection the file is in; absent when it is in none. */
+  collection?: string;
+  /** The languages at least one of the file's blocks is translated into. */
+  locales: string[];
+}
+
+/** A collection a project's files can be narrowed to. */
+export interface DocumentCollection {
+  /** Empty for the files in no collection. */
+  id: string;
+  name: string;
+  documents: number;
+}
+
+/** One page of a project's files, by name. */
+export interface DocumentList {
+  documents: ProjectDocument[];
+  /** How many files there are over every page. */
+  total: number;
+  /** The folder every file shares, with a slash at its end; empty when they share none. */
+  base: string;
+  /** Every collection of the project, whichever one the page is narrowed to. */
+  collections: DocumentCollection[];
   /** Where the next page starts; absent after the last. */
   nextOffset?: number;
 }
@@ -886,6 +936,8 @@ export interface FeedEntry {
   diff?: FeedRecipeDiff;
   /** The first few items a context change touched; `counts` holds the full number. */
   samples?: FeedSample[];
+  /** Who proposed what the actor approved, when that was someone else. */
+  proposed_by?: FeedMember[];
   /** A run's result per language. */
   standing?: FeedStanding[];
   /** A change set's name. */

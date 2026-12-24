@@ -284,3 +284,78 @@ func TestListPendingReview_CoAuthored_Postgres(t *testing.T) {
 	require.NoError(t, err)
 	runCoAuthoredCases(t, s, true)
 }
+
+// The keyed read lists what ListPendingReview lists, in the same order, and
+// the count by locale adds up to its total. A translation decided between two
+// pages hides no other.
+func TestPendingReviewAfter_Postgres(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	s, err := bstore.NewPostgresStoreFromDB(db)
+	require.NoError(t, err)
+	ctx := t.Context()
+	require.NoError(t, s.CreateProject(ctx, &platstore.Project{
+		ID: "p1", Name: "P", TargetLanguages: []model.LocaleID{"nb", "fr"},
+	}))
+	block := func(id string, locales ...model.LocaleID) *model.Block {
+		b := model.NewBlock(id, "source "+id)
+		b.Translatable = true
+		for _, l := range locales {
+			b.SetTargetText(l, string(l)+" "+id)
+			b.StampTargetProvenance(l, model.TargetStatusDraft, model.Origin{Kind: model.OriginAI})
+		}
+		return b
+	}
+	// Two documents, so the order runs over the items and the blocks in each.
+	require.NoError(t, s.StoreBlocksForItem(ctx, "p1", "main", "a.md", []*model.Block{
+		block("z", "nb", "fr"), block("y", "nb"), block("x", "nb", "fr"),
+	}))
+	require.NoError(t, s.StoreBlocksForItem(ctx, "p1", "main", "b.md", []*model.Block{block("w", "fr"), block("v", "nb")}))
+
+	q := platstore.PendingReviewQuery{ProjectID: "p1", Stream: "main", Locales: []string{"nb", "fr"}}
+	refs, total, err := s.ListPendingReview(ctx, q)
+	require.NoError(t, err)
+	require.Equal(t, 7, total)
+	var want []string
+	for _, r := range refs {
+		want = append(want, r.BlockID+" "+r.Locale)
+	}
+
+	counts, err := s.CountPendingReviewByLocale(ctx, q)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"nb": 4, "fr": 3}, counts)
+
+	// pages reads every page, and decides the first translation after the
+	// first page.
+	pages := func(decide bool) []string {
+		var got []string
+		var after *platstore.PendingReviewKey
+		for {
+			page, err := s.PendingReviewAfter(ctx, q, after, 2)
+			require.NoError(t, err)
+			if len(page) == 0 {
+				return got
+			}
+			require.LessOrEqual(t, len(page), 2)
+			for _, k := range page {
+				got = append(got, k.BlockID+" "+k.Locale)
+			}
+			after = &page[len(page)-1]
+			if decide {
+				_, err := db.ExecContext(ctx, `UPDATE translations SET target_json = jsonb_set(target_json::jsonb, '{status}', '"established"')
+					WHERE project_id = 'p1' AND block_id = $1 AND locale = $2`, page[0].BlockID, page[0].Locale)
+				require.NoError(t, err)
+				decide = false
+			}
+		}
+	}
+	assert.Equal(t, want, pages(false))
+	assert.Equal(t, want, pages(true), "the decision moves no later page")
+
+	_, total, err = s.ListPendingReview(ctx, q)
+	require.NoError(t, err)
+	assert.Equal(t, 6, total, "one is decided")
+	q.Locales = []string{"nb"}
+	counts, err = s.CountPendingReviewByLocale(ctx, q)
+	require.NoError(t, err)
+	assert.NotContains(t, counts, "fr", "a language outside the scope is not counted")
+}

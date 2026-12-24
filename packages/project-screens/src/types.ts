@@ -1,7 +1,7 @@
 // The shapes the Overview, the Reader and Decide render. The desktop backend and
 // the Bowrain server each produce them; the views read nothing else.
 
-import type { Anchor, Run } from "@neokapi/contract-types";
+import type { Anchor, PassageAddress, ReplaceTextOp, Run } from "@neokapi/contract-types";
 
 // --- The Reader (matches backend ReaderFileDTO, backend/reader.go) ---
 
@@ -29,13 +29,15 @@ export interface ReaderFile {
 /** One block of the file. */
 export interface ReaderBlock {
   id: string;
+  /** The key an address names the block by, where it is not the id. */
+  key?: string;
   runs: Run[];
   findings: ReaderFinding[];
 }
 
 /** One finding, placed on its block. */
 export interface ReaderFinding {
-  /** Names the finding for FixFinding. */
+  /** Names the finding among those of its file. */
   id: string;
   block_id?: string;
   position?: Anchor;
@@ -46,6 +48,11 @@ export interface ReaderFinding {
   fails: boolean;
   suggested?: boolean;
   fixable: boolean;
+  /**
+   * The operation that writes the fix, in a change set. Absent where the file
+   * cannot be edited, such as on a server that receives it from a checkout.
+   */
+  fix?: ReplaceTextOp;
   /** The translation a target-side finding is about. */
   locale?: string;
 }
@@ -54,35 +61,39 @@ export interface ReaderFinding {
 export interface ReaderRule {
   /** tone, name, word, keep or note. */
   kind: string;
+  /** The rule as one line. */
   rule: string;
   status: string;
-  /** Where the rule is held: terms, a pack, the workspace, the voice profile. */
+  /** Where the rule is held: terms, a pack, the workspace. */
   from?: string;
   /** Who recorded the rule, and when (RFC 3339), when the answer carries them. */
   by?: string;
   at?: string;
+  /** What the voice asks for, on the tone rule alone. */
+  voice?: VoiceBrief;
+}
+
+/** A voice in the parts a writer reads (core/profile VoiceBrief). A part it does not set is absent. */
+export interface VoiceBrief {
+  name: string;
+  /** What the voice is for. */
+  about?: string;
+  /** Its tone and style as one sentence. */
+  manner?: string;
+  guidelines?: string;
+  avoid?: string[];
+  requires?: string[];
+  /** The limits of code comments. */
+  comments?: string;
+  examples?: { before: string; after: string }[];
+  /** The rules it shares with other voices. */
+  constraints?: string[];
 }
 
 /** One fix the change service refused, with its reason. */
 export interface ReaderRefusal {
   finding_id: string;
   reason: string;
-}
-
-/** A finding whose fix a host filed as a proposal for a person to approve. */
-export interface ReaderProposal {
-  finding_id: string;
-  /** The proposal's id. */
-  proposal: string;
-}
-
-/**
- * What a fix answers on a host that files each fix as a proposal and leaves
- * the file as it is: the proposals filed and the fixes that could not be.
- */
-export interface ReaderFixFiled {
-  proposed: ReaderProposal[];
-  refused: ReaderRefusal[];
 }
 
 // --- Context operations: who recorded a rule, where it was seen, the digest ---
@@ -159,6 +170,41 @@ export interface DigestItem {
   widen_to?: string[];
   established_at?: string;
   how?: string[];
+  /** The later records in which the same author suggested it again. One answer settles all of them. */
+  others?: string[];
+  /** When it was last suggested, for a suggestion made more than once. */
+  last_at?: string;
+  /** What accepting it changes, for a suggested edit of a voice. */
+  voice?: VoiceQuestion;
+}
+
+/** One field of a voice before and after (VoiceChangeDTO). */
+export interface VoiceChange {
+  /** The field's path in the voice's document: `tone.formality`. */
+  field: string;
+  from?: string;
+  to?: string;
+}
+
+/** What accepting a suggested edit of a voice changes (VoiceQuestionDTO). */
+export interface VoiceQuestion {
+  /** The voice's name. Absent for a voice nothing names. */
+  name?: string;
+  /** The edit adds the voice. */
+  creates?: boolean;
+  /** The edit takes the voice away. */
+  removes?: boolean;
+  /** The project does not hold the voice the edit is about. */
+  missing?: boolean;
+  /** The fields accepting it changes, each value whole, as the voice reads now
+   * and as it then does. A refused change can list fewer and shorter ones. */
+  changes: VoiceChange[];
+  /** How many more fields change than are listed. */
+  omitted?: number;
+  /** Why the change cannot be accepted. Absent for one that can. */
+  refused?: string;
+  /** Names what the question says. Accepting the change sends it back. */
+  revision: string;
 }
 
 /** A disagreement a person settles by choosing a side. */
@@ -184,7 +230,7 @@ export interface OverviewFileRow {
   findings: number;
 }
 
-/** One item awaiting a decision on the Map. */
+/** One item awaiting a decision on the Overview. */
 export interface MapSuggestionRow {
   /** "conflict" (the item is the disagreement's first side) or "suggested". */
   group: "conflict" | "suggested";
@@ -193,6 +239,23 @@ export interface MapSuggestionRow {
   /** Distinct blocks and files the item's evidence names. */
   blocks: number;
   files: number;
+}
+
+/** What a check reports once a rule is kept (ReportedDTO). */
+export interface RuleReported {
+  /** Every block that writes a wording the rule avoids. */
+  blocks: number;
+  /**
+   * The first of them, each at the first such wording: the one the suggestion
+   * was seen in, then the others in reading order.
+   */
+  places: PassageAddress[];
+}
+
+/** What keeping a form the person typed does (RuleConsequenceDTO). */
+export interface RuleConsequence {
+  consequence: string;
+  reported?: RuleReported;
 }
 
 /** One answer to a Decide question (RuleOptionDTO): a form of a name, or one side of a disagreement. */
@@ -206,10 +269,13 @@ export interface RuleOption {
   /** Where the project's source writes it. */
   blocks: number;
   files: number;
-  /** What keeping this option does. */
+  /** What keeping this option does, and where a check then reports it. */
   consequence: string;
+  reported?: RuleReported;
   /** Who suggested the side, for a disagreement. */
   recorded_by?: ContextActor;
+  /** The members whose keep of the side waits for approval. */
+  proposed_by?: ContextActor[];
 }
 
 /** One question Decide asks about a suggestion (RuleDecisionDTO), as `kapi rules` asks it. */
@@ -217,7 +283,7 @@ export interface RuleDecision {
   /** The suggestion's id. A disagreement has none; each option carries its side's. */
   id?: string;
   short?: string;
-  kind: "name" | "word" | "note" | "memory" | "disagreement";
+  kind: "name" | "word" | "note" | "memory" | "voice" | "disagreement";
   question: string;
   /** What a disagreement is about. */
   reason?: string;
@@ -232,13 +298,35 @@ export interface RuleDecision {
   chosen: number;
   /** The question takes a form the person types (Other…). */
   other: boolean;
-  /** What keeping it does, for a question with no options. */
+  /**
+   * The project's texts are not counted for it yet: blocks, files, consequence
+   * and reported say nothing, and the options stand in the order they were
+   * recorded in.
+   */
+  uncounted?: boolean;
+  /** What keeping it does and where a check then reports it, for a question with no options. */
   consequence?: string;
+  reported?: RuleReported;
   /** The sentence the suggestion was seen in, and its file. */
   seen?: ContextEvidence;
+  /** The sentence's place in the project's source as it is now. */
+  seen_at?: PassageAddress;
+  /**
+   * Why there is no such place: the project has no such document, the document
+   * does not hold the text, or it holds it more than once.
+   */
+  seen_lost?: "document" | "text" | "several";
   /** Where a kept rule holds. */
   applies: string;
   recorded_by: ContextActor;
+  /** How often they suggested it, for a suggestion made more than once. One answer settles all of them. */
+  times?: number;
+  /** When they last suggested it (RFC 3339), for a suggestion made more than once. */
+  last_at?: string;
+  /** What accepting it changes, for a suggested edit of a voice. */
+  voice?: VoiceQuestion;
+  /** The members whose decision on the suggestion waits for approval, where the host reviews one. */
+  proposed_by?: ContextActor[];
   /** The member the question is assigned to, where the host assigns questions. */
   assignee?: ContextActor;
   /** The assigned member's user id, for a picker among the members. */
@@ -255,7 +343,7 @@ export interface ScreenMember {
   me?: boolean;
 }
 
-/** An answer to a Decide question: "drop" is Not a rule. */
+/** An answer to a Decide question: "drop" is Not a rule, or leaves a voice as it is. */
 export type RuleAnswer = "keep" | "drop" | "later";
 
 /** What one answer recorded (RuleDecideResultDTO). */
@@ -264,6 +352,11 @@ export interface RuleDecideResult {
   kept: number;
   dropped: number;
   later: number;
+  /**
+   * The members whose change to the rule still waits for a reviewer. The
+   * answer stands as a suggestion beside it, and the question stays open.
+   */
+  proposed_by?: ContextActor[];
 }
 
 /** One rule in force: what it says, where it comes from and holds, and who kept it when. */

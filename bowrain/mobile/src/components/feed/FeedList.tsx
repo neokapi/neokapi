@@ -1,5 +1,5 @@
-// A feed as cards under a header per day, newest first: the Activity tab's
-// whole feed, or one period of it opened from the time lens. A card opens
+// A feed as cards under a header per day, newest first: a project's whole
+// feed, or one period of it opened from the time lens. A card opens
 // what it links to (a language's deck, or the entry's detail); a language
 // chip in a card opens that language's deck. Quiet runs are left out and one
 // actor's changes close together fold into one card.

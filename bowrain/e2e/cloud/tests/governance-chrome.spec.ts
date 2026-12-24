@@ -180,7 +180,7 @@ test.describe("Governance chrome", () => {
       .toBe(true);
   });
 
-  test("the change reaches the page, and the panels say what the endpoints say", async ({
+  test("Review says what a change does and which text it affects", async ({
     api,
     authenticatedPage: page,
   }) => {
@@ -194,22 +194,23 @@ test.describe("Governance chrome", () => {
     });
     await blastRadiusOverContent(api, wsSlug, cs.id);
 
-    await page.goto(`/${wsSlug}/review/changes/${cs.id}`);
-    await expect(page.getByRole("heading", { name: "Blast radius" })).toBeVisible({
+    await page.goto(`/${wsSlug}/review?item=change:${cs.id}`);
+    const change = page.locator('[data-slot="review-change"]');
+    await expect(change.getByRole("heading", { name: "What it changes" })).toBeVisible({
       timeout: 30_000,
     });
+    await expect(change.locator('[data-slot="review-change-line"]')).toContainText(TERM);
 
-    // Reach renders under the hero and names the act, not only the number.
-    await expect(page.getByRole("heading", { name: "What this asks for" })).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(page.getByText(/Re-check fans out|Source gets rewritten/)).toBeVisible();
-
-    // The breakdown offers the collection axis the reach panel counts on.
-    await expect(page.getByRole("tab", { name: "By collection" })).toBeVisible();
+    // The affected text is shown in its document, with where it stands among
+    // the others.
+    await expect(change.getByRole("heading", { name: "Where it applies" })).toBeVisible();
+    const look = change.getByRole("button", { name: "Find the texts it affects" });
+    if (await look.isVisible()) await look.click();
+    await expect(change.locator("[data-passage-place]")).toContainText(TERM, { timeout: 30_000 });
+    await expect(change.getByRole("status").filter({ hasText: "1 of 2" })).toBeVisible();
   });
 
-  test("an edit that needs review goes from the concept to its change-set", async ({
+  test("an edit that needs review goes from the term to its change in Review", async ({
     api,
     authenticatedPage: page,
   }) => {
@@ -220,8 +221,8 @@ test.describe("Governance chrome", () => {
 
     // The server refuses the edit as governed, and the page offers the review.
     await page.getByRole("button", { name: "Send for review" }).click();
-    await page.waitForURL(/\/review\/changes\/[^/]+$/);
-    const changesetId = page.url().split("/").pop()!;
+    await page.waitForURL(/\/review\?.*item=change/);
+    const changesetId = new URL(page.url()).searchParams.get("item")!.replace("change:", "");
     const detail = await api.getChangeset(wsSlug, changesetId);
     expect(detail.status).toBe("in_review");
     expect(detail.governed).toBe(true);
@@ -234,7 +235,6 @@ test.describe("Governance chrome", () => {
       })
       .toBe(true);
     await page.reload();
-    await page.getByRole("button", { name: "Show affected text" }).click({ timeout: 30_000 });
-    await expect(page.getByText(`You can ${TERM} the API to fetch a quote.`)).toBeVisible();
+    await expect(page.locator("[data-passage-place]")).toContainText(TERM, { timeout: 30_000 });
   });
 });

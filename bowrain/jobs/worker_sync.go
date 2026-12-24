@@ -3,6 +3,7 @@ package jobs
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +38,9 @@ type syncPushManifest struct {
 	Chunks    []syncChunkRef  `json:"chunks"`
 	Items     json.RawMessage `json:"items"`
 	ActorID   string          `json:"actor_id"`
+	// ActorName is the name the pusher is shown by, for the events the push
+	// publishes. The commit handler set it from the signed-in caller.
+	ActorName string `json:"actor_name"`
 	// ActorTool and ActorTokenID name the tool and its token when a tool
 	// token made the push; ActorID is then the member who issued it.
 	ActorTool    string `json:"actor_tool"`
@@ -112,6 +116,11 @@ type syncPushManifest struct {
 	// out.
 	WholeRecipe bool `json:"whole_recipe,omitempty"`
 
+	// ContentModelEpoch is the content model this push wrote
+	// (core/venue.ContentModelEpoch), recorded on the stream with its content.
+	// 0 when the producer states none.
+	ContentModelEpoch int `json:"content_model_epoch"`
+
 	// Terms is the terminology part (host/venue/client.TermsEdits), applied
 	// after the content inside the transition. TermsAuthor and
 	// TermsOnBehalfOf are who the commit handler attributed the edits to.
@@ -121,15 +130,11 @@ type syncPushManifest struct {
 
 	// ContextObjects are the context ledger objects the project did not hold,
 	// stored inside the transition. The commit handler checked their reach and
-	// set ContextKey (the key to bind, when the project was unbound),
-	// ContextOperations and ContextFresh (how many operations the project did
-	// not hold, and their ids) and ContextEvent (the context change to
-	// publish once the push commits).
+	// set ContextKey (the key to bind, when the project was unbound) and
+	// ContextOperations (how many operations the project did not hold).
 	ContextObjects    []apiclient.ContextObjectWire `json:"context_objects"`
 	ContextKey        string                        `json:"context_key"`
 	ContextOperations int                           `json:"context_operations"`
-	ContextFresh      []string                      `json:"context_fresh"`
-	ContextEvent      map[string]string             `json:"context_event"`
 }
 
 type syncChunkRef struct {
@@ -155,10 +160,41 @@ func markJobFailed(ctx context.Context, deps *WorkerDeps, jobID, reason string) 
 	}
 }
 
+// pushStream returns the stream a push lands on. It creates a stream the project
+// does not have, as an overlay of the push's origin for a preview, and reads it
+// back: a push beside this one may have created it first, with another kind.
+func pushStream(ctx context.Context, cs store.ContentStore, bs store.StreamBranchStore, projectID, name string, manifest *syncPushManifest) (*store.Stream, error) {
+	existing, err := cs.GetStream(ctx, projectID, name)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return existing, err
+	}
+	created := &store.Stream{
+		ProjectID:  projectID,
+		Name:       name,
+		Parent:     "main",
+		Visibility: store.StreamPublic,
+	}
+	if created.BaseCursor, err = cs.LatestCursor(ctx, projectID, "main"); err != nil {
+		return nil, fmt.Errorf("read the cursor of main: %w", err)
+	}
+	if manifest.Preview {
+		created.Kind = store.StreamKindOverlay
+		if manifest.Origin != nil {
+			created.SetOrigin(*manifest.Origin)
+		}
+	}
+	createErr := bs.CreateStream(ctx, created)
+	existing, err = cs.GetStream(ctx, projectID, name)
+	if err != nil {
+		return nil, errors.Join(createErr, err)
+	}
+	return existing, nil
+}
+
 // processSyncPushJob handles the sync protocol push (Bowrain AD-009).
 // It reads the manifest, downloads chunks, deserializes protobuf,
 // and stores content via the full model.
-func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJob) error {
+func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64) error {
 	manifestKey := job.Model
 	projectID := job.ProjectID
 	pushID := job.PushID
@@ -226,54 +262,22 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 	}
 
-	// Auto-create non-main streams. A stream that already exists is the common
-	// case here (GetStream failing does not distinguish "absent" from
-	// "unreachable"), so a create that loses that race is not an error. One
-	// that fails for any other reason leaves the chunks below writing into a
-	// stream that does not exist, which is worth a line in the log.
-	//
-	// A preview creates an overlay, and a stream keeps the kind it was made
-	// with. The commit handler refused a mismatch already; this refuses the
-	// one a push committed beside it could have made since.
+	// A stream keeps the kind it was made with. The commit handler refused a
+	// mismatch already; this refuses the one a push committed beside it could
+	// have made since. A stream that cannot be read is judged on the next run,
+	// and nothing is written before it.
 	bs, canBranch := deps.ContentStore.(store.StreamBranchStore)
 	if manifest.Preview && (!canBranch || stream == "main") {
 		markJobFailed(ctx, deps, job.ID, "a preview push needs an overlay stream, which this server cannot make here")
 		return fmt.Errorf("preview push to %q: no overlay stream", stream)
 	}
 	if canBranch && stream != "main" {
-		existing, err := deps.ContentStore.GetStream(ctx, projectID, stream)
+		existing, err := pushStream(ctx, deps.ContentStore, bs, projectID, stream, &manifest)
 		if err != nil {
-			var kind store.StreamKind
-			if manifest.Preview {
-				kind = store.StreamKindOverlay
-			}
-			baseCursor, _ := deps.ContentStore.LatestCursor(ctx, projectID, "main")
-			created := &store.Stream{
-				ProjectID:  projectID,
-				Name:       stream,
-				Kind:       kind,
-				Parent:     "main",
-				BaseCursor: baseCursor,
-				Visibility: store.StreamPublic,
-			}
-			if manifest.Preview && manifest.Origin != nil {
-				created.SetOrigin(*manifest.Origin)
-			}
-			if cerr := bs.CreateStream(ctx, created); cerr != nil {
-				slog.Warn("could not auto-create stream for sync push",
-					"project_id", projectID, "stream", stream, "error", cerr)
-			}
-			if manifest.Preview {
-				// A create that lost a race to a push that is no preview
-				// made a branch stream, which a preview may not write.
-				existing, err = deps.ContentStore.GetStream(ctx, projectID, stream)
-				if err != nil {
-					markJobFailed(ctx, deps, job.ID, "the overlay stream could not be created")
-					return fmt.Errorf("preview push to %q: create overlay: %w", stream, err)
-				}
-			}
+			return retryOrFail(ctx, deps, job, epoch, fmt.Sprintf("stream %q could not be read; push again", stream),
+				fmt.Errorf("push to %q: %w", stream, err))
 		}
-		if existing != nil && existing.IsOverlay() != manifest.Preview {
+		if existing.IsOverlay() != manifest.Preview {
 			reason := fmt.Sprintf("stream %q is a branch stream, and a preview push lands only in an overlay", stream)
 			if existing.IsOverlay() {
 				reason = fmt.Sprintf("stream %q is an overlay, which takes only a preview push", stream)
@@ -283,7 +287,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		// A create that lost a race to a preview of another origin made that
 		// origin's overlay, which this preview may not write.
-		if existing != nil && manifest.Preview && manifest.Origin != nil && existing.Origin() != *manifest.Origin {
+		if manifest.Preview && manifest.Origin != nil && existing.Origin() != *manifest.Origin {
 			reason := fmt.Sprintf("stream %q is the overlay of %s, and this preview is for %s", stream, existing.Origin(), *manifest.Origin)
 			markJobFailed(ctx, deps, job.ID, reason)
 			return errors.New(reason)
@@ -424,7 +428,6 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		Objects:    manifest.ContextObjects,
 		Key:        manifest.ContextKey,
 		Operations: manifest.ContextOperations,
-		Fresh:      manifest.ContextFresh,
 	}
 
 	var writes []venue.EditionWrite
@@ -461,7 +464,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	}
 	// The proposed source approvals this push's source writes lapse, for the
 	// audit trail once the transition has committed.
-	lapses := &store.SourceApprovalLapses{}
+	lapses := &store.SourceApprovalLapses{Writer: manifest.ActorID}
 	ctx = store.WithSourceApprovalLapses(ctx, lapses)
 	var outcome *pushOutcome
 	var contextResult *contextReconcileResult
@@ -469,6 +472,8 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 	var termsResult *termspush.Result
 	// correlation is the id the push's change log rows carry.
 	var correlation string
+	// contextEvent is the data of the context change the ledger part made.
+	var contextEvent map[string]string
 	apply := func(st PushStores) error {
 		tx := st.Content
 		claimed, cerr := tx.ClaimPushApply(ctx, job.ID)
@@ -505,10 +510,12 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		// The context ledger and the terminology after the content, on the
 		// same transaction: either failing rolls the content back with it.
-		var carried termspush.Carried
-		if parts.Ledger, carried, aerr = applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger); aerr != nil {
+		stored, aerr := applyPushLedger(ctx, tx, projectID, manifest.ActorID, deps.People, ledger)
+		if aerr != nil {
 			return fmt.Errorf("context ledger: %w", aerr)
 		}
+		parts.Ledger = stored.Outcome
+		contextEvent = contextEventData(ctx, stored.Change, manifest.WorkspaceSlug, manifest.ActorName)
 		// The project's governance document and recipe settings follow the
 		// head of its governance writes, on the same transaction.
 		if aerr = gov.materializeGovernance(ctx, tx, projectID, workspaceID, ledger); aerr != nil {
@@ -524,7 +531,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		termsResult, aerr = applyPushTerms(ctx, st, manifest.WorkspaceSlug, workspaceID, projectID, stream, pushTerms{
 			Edits: termsEdits, Author: cmp.Or(manifest.TermsAuthor, manifest.ActorID), OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
-			Carried: carried, Release: release,
+			Carried: stored.Carried, Release: release,
 		})
 		if aerr != nil {
 			return fmt.Errorf("terms: %w", aerr)
@@ -548,6 +555,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		parts.VoiceLeft = contextResult.VoiceLeft
 		parts.Retired, parts.Returned = outcome.Retired, outcome.Returned
+		parts.Merges = outcome.Merges
 		if manifest.WholeRecipe {
 			parts.Outside = plan.Outside
 		}
@@ -557,7 +565,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			correlation = pc.CorrelationID()
 		}
 		applied := newPushApplyRecord(parts, outcome, contextResult, termsResult)
-		applied.Correlation = correlation
+		applied.Correlation, applied.ContextEvent = correlation, contextEvent
 		gov.retired = retiredEvents(projectID, manifest.ActorID, pushID, manifest.WorkspaceSlug, correlation,
 			outcome.Retired, !applied.changedBlocks() && applied.Collections == 0)
 		if err := gov.stageAudit(ctx, tx, deps, projectID, stream, lapses); err != nil {
@@ -566,6 +574,11 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		record, merr := json.Marshal(applied)
 		if merr != nil {
 			return fmt.Errorf("record the push apply: %w", merr)
+		}
+		// With the content and never before it: a push that is not applied
+		// must not close a stream to producers whose content it never held.
+		if err := tx.RaiseContentModel(ctx, projectID, stream, manifest.ContentModelEpoch); err != nil {
+			return err
 		}
 		return tx.RecordPushApply(ctx, job.ID, record)
 	}
@@ -664,6 +677,9 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 			fmt.Sprintf("Brought back %d file(s) with their translations: %s",
 				len(outcome.Returned), strings.Join(outcome.Returned, ", ")), nil)
 	}
+	if summary := mergeSummary(outcome.Merges); summary != "" {
+		emitLog(deps, job.StepID, "info", summary, nil)
+	}
 
 	// The corpus follows the decisions, once they have committed: approvals
 	// promote their wording into the content memory, rejections evict it. The
@@ -744,7 +760,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 
 	// The concepts and change-set the terminology part touched, and the
 	// context change the ledger made, now that the push has committed.
-	publishPushParts(deps, projectID, workspaceID, manifest.WorkspaceSlug, manifest.ActorID, termsResult, manifest.ContextEvent)
+	publishPushParts(deps, projectID, workspaceID, manifest.WorkspaceSlug, manifest.ActorID, termsResult, contextEvent)
 
 	// The collections this push added or moved, as one recipe change with
 	// the coordinates before and after.

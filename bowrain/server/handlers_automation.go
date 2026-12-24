@@ -265,6 +265,9 @@ func (s *Server) changeableRule(c *echo.Context, projectID, ruleID string) (*eve
 // TestListAutomationEvents_EveryOfferedTriggerHasAPublisher reads the platform's
 // source for a publisher of every type offered here.
 func (s *Server) HandleListAutomationEvents(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	events := []struct {
 		Type        string `json:"type"`
 		Description string `json:"description"`

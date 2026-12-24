@@ -3,8 +3,6 @@ package profile
 import (
 	"context"
 	"time"
-
-	"github.com/neokapi/neokapi/core/model"
 )
 
 // Store defines the interface for voice profile storage.
@@ -26,12 +24,6 @@ type Store interface {
 	ListProfileTags(ctx context.Context, profileID string) ([]*ProfileTag, error)
 	DeleteProfileTag(ctx context.Context, profileID, tagName string) error
 
-	// Score storage
-	StoreScore(ctx context.Context, score *StoredScore) error
-	GetScores(ctx context.Context, projectID string, locale model.LocaleID) ([]*StoredScore, error)
-	GetScoreTrends(ctx context.Context, projectID string, days int) ([]*ScoreTrend, error)
-	GetScoresByStream(ctx context.Context, projectID, stream string) ([]*StoredScore, error)
-
 	// Correction storage (feedback loop)
 	StoreCorrection(ctx context.Context, correction *Correction) error
 	GetSuggestedRules(ctx context.Context, scope string, minCount int) ([]*SuggestedRule, error)
@@ -44,19 +36,6 @@ type Store interface {
 	ListRuleDecisions(ctx context.Context, profileID string) ([]*RuleDecision, error)
 
 	Close() error
-}
-
-// BlockScoreReader reads the latest score for ONE block in one locale, with the
-// findings behind it. A surface showing why a block scored what it did asks for
-// that block; GetScoresByStream answers for the whole stream, and every finding
-// it carries is deserialized whether the caller wants one block's or not.
-//
-// Optional — assert for it — so a store that only lists scores keeps compiling.
-type BlockScoreReader interface {
-	// GetBlockScore returns the newest score for (block, locale) on a stream, or
-	// nil with no error when nothing has scored it. An unscored block is the
-	// ordinary case: no profile is bound, or the block predates the scoring pass.
-	GetBlockScore(ctx context.Context, projectID, stream, blockID string, loc model.LocaleID) (*StoredScore, error)
 }
 
 // RuleDecisionStatus is the governance state of a correction-derived candidate
@@ -112,21 +91,6 @@ type CandidateRule struct {
 	Auto            bool               `json:"auto,omitempty"`
 	DecidedBy       string             `json:"decided_by,omitempty"`
 	DecidedAt       *time.Time         `json:"decided_at,omitempty"`
-}
-
-// StoredScore represents a persisted voice compliance score for a block.
-type StoredScore struct {
-	ID             string           `json:"id"`
-	ProjectID      string           `json:"project_id"`
-	Stream         string           `json:"stream"`
-	BlockID        string           `json:"block_id"`
-	ProfileID      string           `json:"profile_id"`
-	ProfileVersion int              `json:"profile_version"`
-	Locale         model.LocaleID   `json:"locale"`
-	Score          int              `json:"score"`
-	Dimensions     []DimensionScore `json:"dimensions"`
-	Findings       []VoiceFinding   `json:"findings"`
-	CheckedAt      time.Time        `json:"checked_at"`
 }
 
 // Correction records a user correction to a voice profile finding.

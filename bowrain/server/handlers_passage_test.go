@@ -16,8 +16,8 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
@@ -32,14 +32,24 @@ import (
 // postPassage sends body to the passage route of the project's main stream.
 func postPassage(t *testing.T, s *Server, wsID, projID string, perms platauth.Permission, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return postPassageAs(t, s, wsID, projID, "u-reader", perms, nil, body)
+}
+
+// postPassageAs is postPassage for a member and the languages they work in,
+// which are all of them when none is named.
+func postPassageAs(t *testing.T, s *Server, wsID, projID, user string, perms platauth.Permission, languages []string, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	c := echo.New().NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}, {Name: "stream", Value: "main"}})
 	c.Set("workspace_id", wsID)
-	c.Set("user_id", "u-reader")
+	c.Set("user_id", user)
 	setCallerPermissions(c, perms)
+	if languages != nil {
+		setCallerLanguages(c, languages)
+	}
 	if err := s.HandleReadPassage(c); err != nil {
 		require.ErrorIs(t, err, errAccessDenied)
 	}
@@ -57,16 +67,111 @@ func readPassage(t *testing.T, s *Server, wsID, projID string, q passage.Request
 }
 
 // TestReadPassage_NamesNoEmailAddress: a ledger records who decided by email
-// address. An answer names the person and never the address.
+// address, and a note stores the address of an account that has no name. An
+// answer names the person and never the address, and the notes route and the
+// review context name the writer of a note as the marks do.
 func TestReadPassage_NamesNoEmailAddress(t *testing.T) {
-	s, wsID, _ := newRecheckHarness(t)
+	s, wsID, ownerID := newRecheckHarness(t)
 	projID, sb := markedProject(t, s, wsID)
+	nameless := &platauth.User{ID: "nameless-rc", Email: "nameless@rc.test"}
+	require.NoError(t, s.AuthStore.CreateUser(t.Context(), nameless))
+	require.NoError(t, s.AuthStore.AddMember(t.Context(), wsID, nameless.ID, platauth.RoleOwner))
+	note := func(text, id, name string) *model.Block {
+		props := map[string]string{notePropAuthor: name, notePropCreated: "2026-12-24T01:00:00Z"}
+		if id != "" {
+			props[notePropAuthorID] = id
+		}
+		sb.Block.AddOverlaySpan(noteAnnotation, model.Span{ID: "n-" + text, Props: props, Value: &model.Notes{Items: []*model.NoteAnnotation{{Text: text}}}})
+		return sb.Block
+	}
+	note("no name", nameless.ID, nameless.Email)
+	note("no account", "gone-rc", "gone@elsewhere.test")
+	note("an address alone", "", "somebody@elsewhere.test")
+	note("a member", ownerID, "owner@rc.test")
+	require.NoError(t, s.ContentStore.StoreBlocksForItem(t.Context(), projID, "main", "guide.md", []*model.Block{note("a file", "", "The design team")}))
+
 	raw, err := json.Marshal(passage.Request{Ref: addressOf("guide.md", sb.SourceID, "fr")})
 	require.NoError(t, err)
 	rec := postPassage(t, s, wsID, projID, platauth.PermViewContent, string(raw))
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "@rc.test")
 	assert.NotContains(t, rec.Body.String(), "@elsewhere.test")
+
+	by := map[string]string{}
+	for _, m := range marksOf(decodeJSON[passage.Passage](t, rec), passage.MarkNote) {
+		by[m.Title] = m.By
+	}
+	want := map[string]string{
+		"no name": platauth.ShownName(nameless, ""), "no account": "", "an address alone": "", "a member": "Owner", "a file": "The design team",
+	}
+	assert.Equal(t, want, by)
+
+	for name, notesOf := range map[string]func(c *echo.Context, rec *httptest.ResponseRecorder) []BlockNoteResponse{
+		"notes route": func(c *echo.Context, rec *httptest.ResponseRecorder) []BlockNoteResponse {
+			require.NoError(t, s.HandleListBlockNotes(c))
+			return decodeJSON[[]BlockNoteResponse](t, rec)
+		},
+		"review context": func(c *echo.Context, rec *httptest.ResponseRecorder) []BlockNoteResponse {
+			require.NoError(t, s.HandleGetReviewContext(c))
+			return decodeJSON[reviewContextResponse](t, rec).Notes
+		},
+	} {
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/?target_locale=fr", nil), rec)
+		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}, {Name: "ref", Value: "main"}, {Name: "bid", Value: sb.Block.ID}})
+		c.Set("workspace_id", wsID)
+		setCallerPermissions(c, platauth.PermViewContent)
+		by := map[string]string{}
+		for _, n := range notesOf(c, rec) {
+			by[n.Text] = n.Author
+		}
+		assert.Equal(t, want, by, name)
+		assert.NotContains(t, rec.Body.String(), "@", name)
+	}
+}
+
+// TestReadPassage_SendsOneStatementForAllTheUnits: what a page costs the
+// database does not grow with the blocks on it. The terms are the part that
+// could, being matched in each text, so they are kept in PostgreSQL here as a
+// server keeps them.
+func TestReadPassage_SendsOneStatementForAllTheUnits(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	db := s.ContentStore.(*bstore.PostgresStore).DB()
+	s.wsStores.pgDB = db
+	tb, err := s.wsStores.getTerms(t.Context(), "rc")
+	require.NoError(t, err)
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-line", Terms: []termtypes.Term{
+		{Text: "line", Locale: "en", Status: model.TermPreferred}, {Text: "ligne", Locale: "fr", Status: model.TermPreferred},
+	}}))
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "c-row", Terms: []termtypes.Term{
+		{Text: "sentence", Locale: "en", Status: model.TermPreferred}, {Text: "phrase", Locale: "fr", Status: model.TermPreferred},
+		{Text: "row", Locale: "en", Status: model.TermForbidden},
+	}}))
+
+	read := func(edition string, blocks int) (statements, terms int) {
+		projID, _ := seedReadItem(t, s.ContentStore.(*bstore.PostgresStore), blocks)
+		_, err := db.ExecContext(t.Context(), `UPDATE projects SET workspace_id = $1 WHERE id = $2`, wsID, projID)
+		require.NoError(t, err)
+		var got passage.Passage
+		sent := pgtest.Queries(t, db, func() {
+			got = readPassage(t, s, wsID, projID, passage.Request{
+				Ref: addressOf("greetings.txt", "", edition), Extent: passage.ExtentDocument, Limit: blocks,
+			})
+		})
+		require.Len(t, got.Units, blocks)
+		for _, u := range got.Unread {
+			require.Equal(t, passage.UnreadNotKept, u.Why, "%s marks", u.Kind)
+		}
+		return len(sent), len(marksOf(got, passage.MarkTerm))
+	}
+	for _, edition := range []string{"", "fr"} {
+		few, _ := read(edition, 2)
+		many, marked := read(edition, 60)
+		assert.Equal(t, few, many, "edition %q: statements for 2 units and for 60", edition)
+		if edition == "" {
+			assert.Equal(t, 60, marked, "the term is marked in every unit")
+		}
+	}
 }
 
 func addressOf(doc, block, edition string) passage.Address {
@@ -147,6 +252,23 @@ func TestReadPassage_RevisionsAreTheChangeServices(t *testing.T) {
 	}
 }
 
+// A generated item answers to the file its content was lifted out of, which is
+// the path a checkout has. The passage names it as the stream does.
+func TestReadPassage_AGeneratedItemByItsSourceFile(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	proj := &platstore.Project{Name: "App", WorkspaceID: wsID, DefaultSourceLanguage: "en"}
+	require.NoError(t, s.ContentStore.CreateProject(t.Context(), proj))
+	require.NoError(t, s.ContentStore.StoreItem(t.Context(), proj.ID, "main", &platstore.Item{
+		Name: "src/App.kbf.json", Format: "kbf", ItemType: "file", Properties: map[string]string{platstore.ItemPropSourcePath: "src/App.tsx"},
+	}))
+	require.NoError(t, s.ContentStore.StoreBlocksForItem(t.Context(), proj.ID, "main", "src/App.kbf.json", []*model.Block{model.NewBlock("save", "Save changes")}))
+	for _, doc := range []string{"src/App.kbf.json", "src/App.tsx"} {
+		p := readPassage(t, s, wsID, proj.ID, passage.Request{Ref: addressOf(doc, "", ""), Extent: passage.ExtentDocument})
+		assert.Equal(t, "src/App.kbf.json", p.Ref.Doc)
+		require.Len(t, p.Units, 1)
+	}
+}
+
 func TestReadPassage_AComponentNamesWhereItRuns(t *testing.T) {
 	s, wsID, _ := newRecheckHarness(t)
 	projID, ids := containerProject(t, s, wsID)
@@ -198,6 +320,30 @@ func TestReadPassage_TheFormatsRenderingIsARung(t *testing.T) {
 		got = readPassage(t, s, wsID, projID, ask)
 		assert.Equal(t, passage.RungLaidOut, got.Rung, tt.format)
 		assert.Equal(t, passage.Step{Rung: passage.RungRendered, Why: tt.why}, got.Ladder[1], tt.format)
+	}
+}
+
+// The strings of a catalog are texts under their keys. The container the phone
+// reads keeps its answer.
+func TestReadPassage_ACatalogsStringsAreTexts(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID := newContainerProject(t, s, wsID)
+	formats.RegisterAll(s.FormatRegistry)
+	ids := storeContainerDoc(t, s, projID, "en.json", []*model.Block{
+		pendingFrBlock("nav.home", "Home", "Accueil"), pendingFrBlock("bye", "Goodbye", "Au revoir"),
+	})
+	require.NoError(t, s.ContentStore.StoreItem(t.Context(), projID, "main", &platstore.Item{Name: "en.json", Format: "json", ItemType: "file"}))
+
+	got := readPassage(t, s, wsID, projID, passage.Request{Ref: addressOf("en.json", ids["Home"], "fr"), Marks: []passage.MarkKind{}})
+	require.Len(t, got.Units, 2)
+	for _, u := range got.Units {
+		assert.Equal(t, passage.RoleText, u.Role)
+	}
+	assert.Equal(t, passage.ContainerWindow, got.Container.Kind)
+	assert.Equal(t, passage.RungNeighbours, got.Rung, "a list of strings is no layout")
+
+	for _, u := range readContainer(t, s, wsID, projID, ids["Home"]).Units {
+		assert.Equal(t, "paragraph", u.Role)
 	}
 }
 
@@ -391,16 +537,14 @@ func markedProject(t *testing.T, s *Server, wsID string) (string, *venue.StoredB
 		require.NoError(t, tb.AddConcept(ctx, c))
 	}
 
-	voiceProfile := &coreprofile.VoiceProfile{Name: "House", Scope: wsID, MinScore: 80}
+	// The voice avoids the words the translation is given below.
+	voiceProfile := &coreprofile.VoiceProfile{Scope: wsID, Name: "House", MinScore: 100}
+	for _, word := range []string{"Lancez", "Exécutez"} {
+		voiceProfile.Style.ProhibitedPatterns = append(voiceProfile.Style.ProhibitedPatterns,
+			coreprofile.Pattern{Regex: word, Description: "Say it without " + word})
+	}
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, voiceProfile))
 	bindVoiceProfile(t, s, projID, voiceProfile.ID)
-	finding := func(words string) check.Finding {
-		return check.Finding{Category: "tone", Message: "Say it more plainly: " + words, OriginalText: words}
-	}
-	require.NoError(t, s.VoiceStore.StoreScore(ctx, &coreprofile.StoredScore{
-		ProjectID: projID, Stream: "main", BlockID: bid, ProfileID: voiceProfile.ID, Locale: "fr", Score: 60,
-		Findings: []check.Finding{finding("Lancez"), finding("Exécutez")},
-	}))
 
 	changeTargetText(t, cs, projID, bid, "fr", "Lancez l'installateur {maintenant}.")
 	sb, err := cs.GetBlock(ctx, projID, "main", bid)
@@ -409,7 +553,7 @@ func markedProject(t *testing.T, s *Server, wsID string) (string, *venue.StoredB
 	require.NoError(t, err)
 	_, err = cs.UpsertUnitDecisions(ctx, projID, "main", []venue.UnitDecision{{
 		ItemName: "guide.md", Unit: sb.SourceID, Variant: "fr", Status: string(model.TargetStatusDraft),
-		ReviewState: venue.ReviewStateRejected, Note: "Too literal.", DecidedBy: "owner@rc.test", DecidedAt: "2026-12-24T01:00:00Z",
+		ReviewState: venue.ReviewStateRejected, Note: "Too literal.", Reasons: []string{"tone"}, DecidedBy: "owner@rc.test", DecidedAt: "2026-12-24T01:00:00Z",
 		Revision: platstore.TargetRevision(sb, "fr"),
 	}, {
 		ItemName: "guide.md", Unit: heading.SourceID, Variant: "fr", Status: string(model.TargetStatusEstablished),
@@ -419,7 +563,7 @@ func markedProject(t *testing.T, s *Server, wsID string) (string, *venue.StoredB
 	require.NoError(t, err)
 	require.NoError(t, s.SourceProposalStore.Create(ctx, &bstore.ProposedSourceChange{
 		WorkspaceID: wsID, ProjectID: projID, Stream: "main", ItemName: "guide.md", BlockID: bid, Kind: bstore.SourceProposalTextFix,
-		OriginalSource: "Run the installer.", ProposedSource: "Start the installer.", Rationale: "We say start.", FinderUser: "ai/reader",
+		OriginalSource: "Run the installer.", ProposedSource: `Start <x id="1"/>the installer<x id="/1"/>.`, Rationale: "We say start.", FinderUser: "ai/reader",
 	}))
 	return projID, sb
 }
@@ -468,8 +612,8 @@ func TestReadPassage_MarksWhatIsRecorded(t *testing.T) {
 			titles = append(titles, v.Title)
 			assert.Equal(t, french.Ref, v.Ref.Ref)
 		}
-		assert.Equal(t, []string{"The voice score is 60, and the voice asks for 80", "Say it more plainly: Lancez"}, titles,
-			"a finding about words the translation no longer holds is left out")
+		assert.Equal(t, []string{"The voice score is 99, and the voice asks for 100", "Prohibited pattern: Say it without Lancez"}, titles,
+			"the score and the finding are of the present words")
 	})
 	t.Run("the decision", func(t *testing.T) {
 		m := marksOf(got, passage.MarkDecision)
@@ -479,6 +623,7 @@ func TestReadPassage_MarksWhatIsRecorded(t *testing.T) {
 		assert.Equal(t, french, m[1].Ref)
 		assert.Equal(t, venue.ReviewStateRejected, m[1].State)
 		assert.Equal(t, "Rejected: Too literal.", m[1].Title)
+		assert.Equal(t, []string{"tone"}, m[1].Reasons)
 		assert.Equal(t, "Owner", m[1].By)
 		assert.Equal(t, french.String(), m[1].ID)
 	})
@@ -486,7 +631,7 @@ func TestReadPassage_MarksWhatIsRecorded(t *testing.T) {
 		m := marksOf(got, passage.MarkProposal)
 		require.Len(t, m, 1)
 		assert.Equal(t, source, m[0].Ref)
-		assert.Equal(t, "Start the installer.", m[0].Suggestion)
+		assert.Equal(t, "Start the installer.", m[0].Suggestion, "the words, without the codes between them")
 		assert.Equal(t, "Change this wording: We say start.", m[0].Title)
 		assert.Equal(t, "ai/reader", m[0].By)
 	})
@@ -562,5 +707,55 @@ func TestReadPassage_ThroughTheRouter(t *testing.T) {
 	for _, refused := range []*httptest.ResponseRecorder{call("test", ""), call("another", token)} {
 		assert.GreaterOrEqual(t, refused.Code, http.StatusUnauthorized)
 		assert.NotContains(t, refused.Body.String(), "Hello")
+	}
+}
+
+// A text that somebody holds back says so, with whether the reader may change
+// it all the same, in each language it is shown in. An open one says nothing.
+func TestReadPassage_SaysWhoMayChangeAText(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, _ := plansProject(t, s, wsID)
+	pg := s.ContentStore.(*bstore.PostgresStore)
+	held, out := plansBlock(t, s, projID, "p-2"), plansBlock(t, s, projID, "p-1")
+	read := func(user string, perms platauth.Permission, languages ...string) map[string]passage.Unit {
+		t.Helper()
+		body, err := json.Marshal(passage.Request{Ref: addressOf(plansDoc, held.SourceID, "fr"), Extent: passage.ExtentDocument})
+		require.NoError(t, err)
+		rec := postPassageAs(t, s, wsID, projID, user, perms, languages, string(body))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		units := map[string]passage.Unit{}
+		for _, u := range decodeJSON[passage.Passage](t, rec).Units {
+			units[u.Ref.Block] = u
+		}
+		return units
+	}
+	translate := platauth.PermViewContent | platauth.PermTranslate
+	for _, u := range read("u-reader", translate) {
+		assert.Nil(t, u.Edition.Access)
+		assert.Nil(t, u.Source.Access)
+	}
+	require.NoError(t, pg.SetBlockAccess(t.Context(), projID, "main", held.ID, bstore.BlockAccessRestricted, "u-owner"))
+	require.NoError(t, pg.SetBlockAccess(t.Context(), projID, "main", out.ID, bstore.BlockAccessPublished, "u-owner"))
+	for name, tc := range map[string]struct {
+		user                         string
+		perms                        platauth.Permission
+		languages                    []string
+		restricted, original, public bool // whether each is the reader's to change
+	}{
+		"a translator":         {user: "u-reader", perms: translate},
+		"its owner":            {user: "u-owner", perms: translate, restricted: true, original: true},
+		"a reviewer":           {user: "u-reader", perms: translate | platauth.PermReview, restricted: true, original: true},
+		"a reviewer of German": {user: "u-reader", perms: translate | platauth.PermReview, languages: []string{"de"}},
+		"a reviewer of French": {user: "u-reader", perms: translate | platauth.PermReview, languages: []string{"fr"}, restricted: true},
+		"a project manager":    {user: "u-reader", perms: platauth.PermAll, restricted: true, original: true, public: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			units := read(tc.user, tc.perms, tc.languages...)
+			restricted, published := units[held.SourceID], units[out.SourceID]
+			assert.Equal(t, &passage.Access{State: passage.AccessRestricted, Yours: tc.restricted}, restricted.Edition.Access)
+			assert.Equal(t, &passage.Access{State: passage.AccessRestricted, Yours: tc.original}, restricted.Source.Access)
+			assert.Equal(t, &passage.Access{State: passage.AccessPublished, Yours: tc.public}, published.Edition.Access)
+			assert.Equal(t, &passage.Access{State: passage.AccessPublished, Yours: tc.public}, published.Source.Access)
+		})
 	}
 }

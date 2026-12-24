@@ -1,9 +1,8 @@
 // The port the Bowrain web app draws the project screens through: the Overview,
-// the Reader and Decide read from the server's REST routes for one project
+// the checks of a document and Decide read from the server's REST routes for one project
 // stream, with the actions the signed-in member holds the permission for.
 
 import { useEffect, useMemo, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { t } from "@neokapi/i18n-react/runtime";
 import {
   useApi,
@@ -11,16 +10,11 @@ import {
   useUserDisplayNames,
   type ApiAdapter,
   type PermissionName,
-  type ReaderFixResult,
 } from "@neokapi/ui";
 import { memberName } from "@neokapi/project-screens";
-import type {
-  ContextActor,
-  ProjectScreensPort,
-  ReaderFile,
-  ReaderFixFiled,
-  ScreenTarget,
-} from "@neokapi/project-screens";
+import type { ContextActor, ProjectScreensPort, ScreenTarget } from "@neokapi/project-screens";
+import { followJob, JobFailed, type JobPolling } from "./follow-job";
+import { passageReader, useStreamVersion } from "./passages";
 
 /** The project stream a port reads. */
 export interface ScreensScope {
@@ -48,58 +42,7 @@ export interface RestScreensOptions {
   poll?: Partial<JobPolling>;
 }
 
-/** How the project-wide check follows its job. */
-export interface JobPolling {
-  /** The wait before the second read of the job. */
-  firstMs: number;
-  /** The longest wait between reads: each wait doubles up to it. */
-  maxMs: number;
-  /** How long the check follows a job before it gives up. */
-  limitMs: number;
-}
-
-const JOB_POLLING: JobPolling = { firstMs: 1000, maxMs: 5000, limitMs: 10 * 60 * 1000 };
-
-/**
- * The Overview's file rows name each file by its path in the project, and the
- * server's Reader takes an item's name. They differ for an item stored under
- * a source path of its own, so the port reads the Overview's rows to resolve one.
- */
-function itemNames(api: ApiAdapter, scope: ScreensScope) {
-  let rows: Map<string, string> | null = null;
-  const learn = (summary: { file_rows: { path: string; relative: string }[] }) => {
-    rows = new Map(summary.file_rows.map((r) => [r.relative, r.path]));
-  };
-  const resolve = async (path: string): Promise<string> => {
-    if (!rows?.has(path)) {
-      learn(await api.getOverviewSummary(scope.ws, scope.projectId, scope.stream));
-    }
-    return rows?.get(path) ?? path;
-  };
-  return { learn, resolve };
-}
-
-/**
- * The proposals a whole-file fix filed, set on the findings each one fixes.
- * The server files one proposal per block, in the file's block order, for
- * every block with a fixable finding none of whose fixes it refused.
- */
-export function proposalsByFinding(
-  before: ReaderFile,
-  result: ReaderFixResult,
-): ReaderFixFiled["proposed"] {
-  const refused = new Set(result.refused.map((r) => r.finding_id));
-  const out: ReaderFixFiled["proposed"] = [];
-  let next = 0;
-  for (const block of before.blocks) {
-    const fixable = block.findings.filter((f) => f.fixable);
-    if (fixable.length === 0 || fixable.some((f) => refused.has(f.id))) continue;
-    const proposal = result.proposals[next++];
-    if (!proposal) break;
-    for (const f of fixable) out.push({ finding_id: f.id, proposal });
-  }
-  return out;
-}
+const unfinished = () => new Error(t("The check did not finish"));
 
 /** The project screens' port over the REST adapter, with every action. */
 export function restScreensPort(
@@ -109,49 +52,29 @@ export function restScreensPort(
 ): RestScreensPort {
   const { ws, projectId, stream } = scope;
   const listeners = new Set<(what: ScreenRead) => void>();
-  const names = itemNames(api, scope);
-  const poll = { ...JOB_POLLING, ...opts.poll };
   const notify = (what: ScreenRead) => {
     for (const l of listeners) l(what);
   };
-  // The waits of the jobs being followed, so dispose can end them.
-  let disposed = false;
-  const waits = new Set<() => void>();
-  const wait = (ms: number) => {
-    if (disposed) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        waits.delete(done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      waits.add(done);
-    });
-  };
+  // The jobs that are followed, until dispose.
+  let following = new AbortController();
   return {
     notify,
     resume() {
-      disposed = false;
+      if (following.signal.aborted) following = new AbortController();
     },
     dispose() {
-      disposed = true;
-      for (const done of waits) done();
+      following.abort();
       listeners.clear();
     },
-    async overviewSummary() {
-      const summary = await api.getOverviewSummary(ws, projectId, stream);
-      names.learn(summary);
-      return summary;
-    },
-    async readerFile(path) {
-      return api.getReaderFile(ws, projectId, await names.resolve(path), stream);
-    },
-    decideView: () => api.getDecideView(ws, projectId, stream),
+    overviewSummary: () => api.getOverviewSummary(ws, projectId, stream),
+    readerFile: (path, language) => api.getReaderFile(ws, projectId, path, stream, language),
+    decideView: () => api.getDecideView(ws, projectId, stream, { counts: false }),
+    decideCounts: (signal) => api.getDecideView(ws, projectId, stream, { signal }),
+    passage: passageReader(api, scope),
     keptRules: () => api.getKeptRules(ws, projectId, stream),
     decideConsequence: (id, form) => api.getDecideConsequence(ws, projectId, id, form, stream),
-    async decide(id, answer, form) {
-      const out = await api.decideRule(ws, projectId, { id, answer, form }, stream);
+    async decide(id, answer, form, revision) {
+      const out = await api.decideRule(ws, projectId, { id, answer, form, revision }, stream);
       notify("overview");
       return out;
     },
@@ -160,35 +83,15 @@ export function restScreensPort(
       notify("decide");
     },
     members: () => api.getRuleAssignees(ws, projectId, stream),
-    async fixFinding(path, findingId) {
-      const res = await api.fixFinding(ws, projectId, await names.resolve(path), findingId, stream);
-      return {
-        proposed: res.proposals
-          .slice(0, 1)
-          .map((proposal) => ({ finding_id: findingId, proposal })),
-        refused: res.refused,
-      };
-    },
-    async fixFile(path) {
-      const item = await names.resolve(path);
-      const before = await api.getReaderFile(ws, projectId, item, stream);
-      const res = await api.fixFile(ws, projectId, item, stream);
-      return { proposed: proposalsByFinding(before, res), refused: res.refused };
-    },
     async runChecks() {
       const { job_id } = await api.runProjectChecks(ws, projectId, stream);
-      const giveUpAt = Date.now() + poll.limitMs;
-      let delay = poll.firstMs;
-      for (;;) {
-        if (disposed) return;
-        const job = await api.getJob(ws, job_id);
-        if (job.status === "completed") break;
-        if (job.status === "failed") throw new Error(job.error || t("The check did not finish"));
-        if (Date.now() >= giveUpAt) throw new Error(t("The check did not finish"));
-        await wait(Math.min(delay, Math.max(0, giveUpAt - Date.now())));
-        delay = Math.min(delay * 2, poll.maxMs);
-      }
-      if (!disposed) notify("overview");
+      const { signal } = following;
+      const ended = await followJob(api, ws, job_id, signal, opts.poll).catch((error: unknown) => {
+        throw error instanceof JobFailed && !error.message ? unfinished() : error;
+      });
+      if (signal.aborted) return;
+      if (!ended) throw unfinished();
+      notify("overview");
     },
     actorName: (actor) => opts.actorName?.(actor),
     subscribe(onChange) {
@@ -205,32 +108,30 @@ export function restScreensPort(
  */
 const GOVERNING: PermissionName[] = ["manage_terms", "manage_voice", "manage_memory"];
 
+/** Whether a member may answer some kind of question. */
+const mayGovern = (can: (permission: PermissionName) => boolean) => GOVERNING.some((p) => can(p));
+
 /**
  * The port with only the actions the member may take: Decide's answers and
- * assignments with a permission that governs rules, and Fix (which files a
- * source proposal) and the project-wide check with review, as the server's
- * routes require.
+ * assignments with a permission that governs rules, and the project-wide check
+ * with review, as the server's routes require.
  */
 export function permittedPort<P extends ProjectScreensPort>(
   port: P,
   can: (permission: PermissionName) => boolean,
 ): ProjectScreensPort {
   const out: ProjectScreensPort = { ...port };
-  if (!GOVERNING.some((p) => can(p))) {
+  if (!mayGovern(can)) {
     delete out.decide;
     delete out.decideConsequence;
     delete out.assign;
     delete out.members;
   }
-  if (!can("review")) {
-    delete out.fixFinding;
-    delete out.fixFile;
-  }
   if (!can("review")) delete out.runChecks;
   return out;
 }
 
-/** The targets the web app opens: the Overview, the Reader, Rules and the Source content page. */
+/** The targets the web app opens: the Overview, a document, Rules and the Source content page. */
 export function bowrainOpens(target: ScreenTarget): boolean {
   switch (target.kind) {
     case "overview":
@@ -254,7 +155,7 @@ export function useProjectScreensPort(scope: ScreensScope): ProjectScreensPort {
   const api = useApi();
   const { ws, projectId, stream } = scope;
   const { nameOf } = useUserDisplayNames();
-  const { can, data: permissions } = useCallerPermissions(projectId);
+  const { can } = useCallerPermissions(projectId);
 
   // The member list names a person the server names by their id.
   const names = useRef({ nameOf });
@@ -271,27 +172,27 @@ export function useProjectScreensPort(scope: ScreensScope): ProjectScreensPort {
       ),
     [api, ws, projectId, stream],
   );
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `can` reads `permissions`.
-  const port = useMemo(() => permittedPort(rest, can), [rest, permissions]);
+  // A screen reads again on another port, so the port changes with what the
+  // member may do and not with each answer about it.
+  const governs = mayGovern(can);
+  const reviews = can("review");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `governs` and `reviews` are what the port takes from `can`.
+  const port = useMemo(() => permittedPort(rest, can), [rest, governs, reviews]);
 
-  const { dataUpdatedAt } = useQuery({
-    queryKey: ["project", ws, projectId, stream, "screens"],
-    queryFn: async () => Date.now(),
-    staleTime: Infinity,
-  });
+  const version = useStreamVersion({ ws, projectId, stream });
   useEffect(() => {
     rest.resume();
     return () => rest.dispose();
   }, [rest]);
 
-  const seen = useRef(dataUpdatedAt);
+  const seen = useRef(version);
   useEffect(() => {
-    if (seen.current === dataUpdatedAt) return;
-    seen.current = dataUpdatedAt;
+    if (seen.current === version) return;
+    seen.current = version;
     rest.notify("overview");
     rest.notify("reader");
     rest.notify("decide");
-  }, [rest, dataUpdatedAt]);
+  }, [rest, version]);
 
   return port;
 }

@@ -3,47 +3,63 @@ package event
 import (
 	"context"
 	"fmt"
+	"html"
 	"log/slog"
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/bowrain/mailer"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
-// UserEmailResolver resolves a user ID to their email address.
-type UserEmailResolver func(ctx context.Context, userID string) (email string, err error)
+// DigestRecipient is who a digest goes to, and the workspace it is from.
+type DigestRecipient struct {
+	Email         string
+	WorkspaceID   string
+	WorkspaceName string
+}
+
+// DigestRecipientResolver reads who gets the digest of a workspace, given by its
+// slug. It answers nil for a person who is not in the workspace.
+type DigestRecipientResolver func(ctx context.Context, userID, workspaceSlug string) (*DigestRecipient, error)
 
 // DigestWorker periodically assembles and sends notification digest emails.
 type DigestWorker struct {
-	notifStore   *bstore.NotificationStore
-	digestStore  *bstore.DigestStore
-	mailer       *mailer.Mailer
-	resolveEmail UserEmailResolver
-	frequency    bstore.DigestFrequency
-	interval     time.Duration
-	stop         chan struct{}
-	done         chan struct{}
+	notifStore  *bstore.NotificationStore
+	digestStore *bstore.DigestStore
+	mailer      *mailer.Mailer
+	recipient   DigestRecipientResolver
+	appOrigin   string
+	frequency   bstore.DigestFrequency
+	interval    time.Duration
+	stop        chan struct{}
+	done        chan struct{}
 }
 
-// NewDigestWorker creates a digest worker for the given frequency.
+// NewDigestWorker creates a digest worker for the given frequency, which looks
+// every interval for the digests that are due. appOrigin is the address of the
+// app. The last line of a digest links to the setting that turns it off, so
+// without an address the worker sends none.
 func NewDigestWorker(
 	notifStore *bstore.NotificationStore,
 	digestStore *bstore.DigestStore,
 	m *mailer.Mailer,
-	resolveEmail UserEmailResolver,
+	recipient DigestRecipientResolver,
+	appOrigin string,
 	frequency bstore.DigestFrequency,
 	interval time.Duration,
 ) *DigestWorker {
 	return &DigestWorker{
-		notifStore:   notifStore,
-		digestStore:  digestStore,
-		mailer:       m,
-		resolveEmail: resolveEmail,
-		frequency:    frequency,
-		interval:     interval,
-		stop:         make(chan struct{}),
-		done:         make(chan struct{}),
+		notifStore:  notifStore,
+		digestStore: digestStore,
+		mailer:      m,
+		recipient:   recipient,
+		appOrigin:   strings.TrimSuffix(appOrigin, "/"),
+		frequency:   frequency,
+		interval:    interval,
+		stop:        make(chan struct{}),
+		done:        make(chan struct{}),
 	}
 }
 
@@ -84,58 +100,67 @@ func (w *DigestWorker) tick() {
 		return
 	}
 
+	now := time.Now().UTC()
 	for _, ds := range users {
-		if err := w.sendDigestForUser(ctx, ds); err != nil {
+		if err := w.sendDigestForUser(ctx, ds, now); err != nil {
 			slog.Warn("digest worker failed for user", "frequency", w.frequency, "user_id", ds.UserID, "error", err)
 		}
 	}
 }
 
-func (w *DigestWorker) sendDigestForUser(ctx context.Context, ds bstore.DigestSettings) error {
-	// Check quiet hours.
-	if w.digestStore.IsInQuietHours(&ds, time.Now().UTC()) {
+// period is the time from one digest to the next.
+func (w *DigestWorker) period() time.Duration {
+	if w.frequency == bstore.DigestWeekly {
+		return 7 * 24 * time.Hour
+	}
+	return 24 * time.Hour
+}
+
+// sendDigestForUser sends the digest of one workspace to one person when it is
+// due and there is something unread that no digest held.
+func (w *DigestWorker) sendDigestForUser(ctx context.Context, ds bstore.DigestSettings, now time.Time) error {
+	if w.digestStore.IsInQuietHours(&ds, now) {
 		return nil
 	}
 
-	// Get last sent time.
 	state, err := w.digestStore.GetState(ctx, ds.UserID, ds.WorkspaceID, string(w.frequency))
 	if err != nil {
 		return fmt.Errorf("get digest state: %w", err)
 	}
+	since := state.LastSentAt
+	if since.IsZero() {
+		since = now.Add(-w.period())
+	}
+	// The worker looks once per interval, so a digest goes out at the look
+	// nearest to its time.
+	if now.Sub(since) < w.period()-w.interval/2 {
+		return nil
+	}
 
-	// Fetch unread notifications since last digest.
-	notifications, err := w.notifStore.ListUnreadSince(ctx, ds.UserID, state.LastSentAt)
+	to, err := w.recipient(ctx, ds.UserID, ds.WorkspaceID)
+	if err != nil {
+		return fmt.Errorf("read who the digest goes to: %w", err)
+	}
+	if to == nil || to.Email == "" {
+		return nil
+	}
+	notifications, err := w.notifStore.ListUnreadIn(ctx, ds.UserID, to.WorkspaceID, ds.WorkspaceID, since)
 	if err != nil {
 		return fmt.Errorf("list unread: %w", err)
 	}
-
 	if len(notifications) == 0 {
 		return nil
 	}
-
-	// Resolve user email.
-	email, err := w.resolveEmail(ctx, ds.UserID)
-	if err != nil || email == "" {
-		return fmt.Errorf("resolve email for %s: %w", ds.UserID, err)
+	if w.appOrigin == "" {
+		return errNoAppOrigin
 	}
 
-	// Group notifications by category.
-	groups := groupByCategory(notifications)
-
-	// Build and send the digest email.
-	subject, body := w.renderDigest(groups, ds)
-	if body == "" {
-		return nil
+	settings := applink.Absolute(w.appOrigin, applink.EmailSettings(ds.WorkspaceID))
+	subject, body := w.renderDigest(groupByCategory(notifications), to.WorkspaceName, settings)
+	if err := w.mailer.SendDigest(ctx, to.Email, subject, body); err != nil {
+		return fmt.Errorf("send digest email: %w", err)
 	}
-
-	if w.mailer != nil && w.mailer.Sender != nil {
-		if err := w.mailer.Sender.Send(ctx, email, subject, body); err != nil {
-			return fmt.Errorf("send digest email: %w", err)
-		}
-	}
-
-	// Update state.
-	return w.digestStore.UpdateState(ctx, ds.UserID, ds.WorkspaceID, string(w.frequency), time.Now().UTC())
+	return w.digestStore.UpdateState(ctx, ds.UserID, ds.WorkspaceID, string(w.frequency), now)
 }
 
 // categoryGroup holds notifications for a single category.
@@ -165,17 +190,23 @@ func groupByCategory(notifications []bstore.Notification) []categoryGroup {
 	return result
 }
 
-func (w *DigestWorker) renderDigest(groups []categoryGroup, ds bstore.DigestSettings) (subject, body string) {
+// renderDigest writes the digest's subject and its HTML. A name, a title or a
+// text is what a person or a document wrote, so each is escaped and reads as
+// typed. settingsURL is the page that turns the digest off.
+func (w *DigestWorker) renderDigest(groups []categoryGroup, workspace, settingsURL string) (subject, body string) {
 	var total int
 	for _, g := range groups {
 		total += len(g.Items)
 	}
-
-	if w.frequency == bstore.DigestWeekly {
-		subject = fmt.Sprintf("Your weekly summary: %d updates", total)
-	} else {
-		subject = fmt.Sprintf("Your daily digest: %d updates", total)
+	updates := fmt.Sprintf("%d updates", total)
+	if total == 1 {
+		updates = "1 update"
 	}
+	title := "Daily digest"
+	if w.frequency == bstore.DigestWeekly {
+		title = "Weekly digest"
+	}
+	subject = title + " from " + workspace + ": " + updates
 
 	// Build a simple, clean HTML digest.
 	var b strings.Builder
@@ -185,12 +216,8 @@ func (w *DigestWorker) renderDigest(groups []categoryGroup, ds bstore.DigestSett
 
 	// Header
 	b.WriteString(`<div style="background:#0f172a;color:#fff;padding:24px 32px;">`)
-	if w.frequency == bstore.DigestWeekly {
-		b.WriteString(`<h1 style="margin:0;font-size:20px;font-weight:600;">Weekly Summary</h1>`)
-	} else {
-		b.WriteString(`<h1 style="margin:0;font-size:20px;font-weight:600;">Daily Digest</h1>`)
-	}
-	b.WriteString(fmt.Sprintf(`<p style="margin:4px 0 0;color:#94a3b8;font-size:14px;">%d new updates</p>`, total))
+	b.WriteString(fmt.Sprintf(`<h1 style="margin:0;font-size:20px;font-weight:600;">%s from %s</h1>`, title, html.EscapeString(workspace)))
+	b.WriteString(fmt.Sprintf(`<p style="margin:4px 0 0;color:#94a3b8;font-size:14px;">%s you have not read</p>`, updates))
 	b.WriteString(`</div>`)
 
 	// Body
@@ -214,7 +241,7 @@ func (w *DigestWorker) renderDigest(groups []categoryGroup, ds bstore.DigestSett
 		}
 
 		b.WriteString(fmt.Sprintf(`<div style="margin-bottom:20px;">
-			<h2 style="font-size:14px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin:0 0 12px;border-bottom:1px solid #f1f5f9;padding-bottom:8px;">%s (%d)</h2>`, label, len(g.Items)))
+			<h2 style="font-size:14px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin:0 0 12px;border-bottom:1px solid #f1f5f9;padding-bottom:8px;">%s (%d)</h2>`, html.EscapeString(label), len(g.Items)))
 
 		for _, n := range g.Items {
 			priorityStyle := ""
@@ -224,7 +251,7 @@ func (w *DigestWorker) renderDigest(groups []categoryGroup, ds bstore.DigestSett
 			b.WriteString(fmt.Sprintf(`<div style="margin-bottom:12px;%s">
 				<p style="margin:0;font-size:14px;font-weight:500;color:#0f172a;">%s</p>
 				<p style="margin:2px 0 0;font-size:13px;color:#64748b;">%s</p>
-			</div>`, priorityStyle, n.Title, n.Body))
+			</div>`, priorityStyle, html.EscapeString(n.Title), html.EscapeString(n.Body)))
 		}
 
 		b.WriteString(`</div>`)
@@ -234,7 +261,7 @@ func (w *DigestWorker) renderDigest(groups []categoryGroup, ds bstore.DigestSett
 
 	// Footer
 	b.WriteString(`<div style="padding:16px 32px;background:#f8fafc;border-top:1px solid #e2e8f0;text-align:center;">`)
-	b.WriteString(`<p style="margin:0;font-size:12px;color:#94a3b8;">You can change your digest frequency in notification settings.</p>`)
+	b.WriteString(fmt.Sprintf(`<a href="%s" style="font-size:12px;color:#64748b;">Change or turn off this digest</a>`, html.EscapeString(settingsURL)))
 	b.WriteString(`</div>`)
 
 	b.WriteString(`</div></body></html>`)

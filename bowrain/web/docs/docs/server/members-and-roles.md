@@ -42,15 +42,24 @@ you can invite everyone who reads the content.
   }}
 />
 
-Open **Members** in **Settings** and choose **Invite**. Enter the email
-address and pick the role to grant: Admin, Member, or Viewer. (Ownership is
-held by the workspace creator and is not granted through an invitation.)
+Pick **All projects**, open **People** in **Settings** and choose **Invite**.
+Enter the email address and pick the role to grant: Admin, Member, or Viewer. An
+invitation cannot make somebody an owner.
 
-An invitation is delivered by email and also includes a shareable join link. The
-recipient creates an account if they do not already have one, then joins the
-workspace with the role you chose. Each invitation has an expiry date, and a
-pending invitation can be revoked from the same page at any time before it is
-used.
+Bowrain emails the invitation, and you can also copy its link from the list. On
+a server that sends no emails, the link is the only way. The recipient creates
+an account if they do not already have one, then joins the workspace with the
+role you chose. Each invitation has an expiry date, and a pending invitation can
+be revoked from the same page at any time before it is used.
+
+## Changing a role, or removing someone {#changing-a-role}
+
+**People** lists the members with a role beside each name. An owner or admin
+picks another role there, or selects **Remove**. Only an owner can change an owner
+or make one, and a workspace always keeps at least one. You give a role, change it
+or take it away only when it holds no more in the workspace than you do, with the
+[role overrides](#governance-controls) of the workspace. An API token limited to a
+language or to a part of the content gives no workspace role and no invitation.
 
 ## Project role templates {#project-role-templates}
 
@@ -67,18 +76,33 @@ Each new workspace is seeded with built-in templates:
 | **Reviewer** | Translate, review, and approve translations, scoped to specific languages or parts of the content. |
 | **Observer** | Read-only access to project content. |
 
-Manage templates in **Settings**, under **Roles**. You can adjust the
+Select **Edit roles** under **People** in **Settings**. You can adjust the
 permissions of a built-in template, and create custom templates of your own;
-built-in templates cannot be deleted, but custom ones can.
+built-in templates cannot be deleted. A custom one can be deleted once no project
+member and no team has it.
+
+You change what a template gives when you hold it yourself, as it is and as you
+make it, in the workspace and in every project that uses the template. Its name
+and description you can always change.
 
 A template is assembled from individual permissions grouped by area:
 
 - **Content**: view content, edit source, translate, review. `translate` writes
-  and rejects a translation. Approving one needs `review`, so a template without
-  it can contribute and send work back, and only a reviewer signs it off.
-  Reading a block's text, its translations, its notes and history, a preview, a
-  stream's diff, a connector's content, a job's results or a context scan's draft
-  needs `view_content`, whatever else the template holds. A deny rule on `view_content` hides all of it.
+  a translation and asks for a new draft of one. Approving and rejecting one need
+  `review`, so a template without it can contribute, and only a reviewer decides.
+  Reading a project needs `view_content`, whatever else the template holds: its
+  text and translations, notes, history, previews, streams, assets, jobs and
+  scores. So does reading what the projects share, such as the voice profiles,
+  the connectors and the plan. A deny rule on `view_content` hides all of it.
+  Lists that cover the workspace hold the projects whose content you may view:
+  projects, tasks, activity, jobs, connectors, matches from the content memory
+  and the number of terms. A change to the terms that waits for review is listed
+  for those who may view every project it concerns, and only they are asked to
+  review it. The live updates of an open page hold the same projects. They follow
+  a change to your access within 30 seconds, and end within 30 seconds of a
+  sign-out. The content memory belongs to the workspace as a whole: a run that
+  drafts a project can reuse a translation from any project of the workspace,
+  including one you may not view.
 - **Knowledge**: manage terms (`manage_terms`), content memory
   (`manage_memory`), voice profiles (`manage_voice`), and assets.
 - **Operations**: run flows, manage files, manage streams, manage connectors,
@@ -88,7 +112,7 @@ A template is assembled from individual permissions grouped by area:
 ## Project-level members {#project-level-members}
 
 Adding someone to a project uses both of the above. Pick the project, open
-**Content**, and choose **Members** in the project's menu. There you assign a
+**People** in **Settings** and choose **Add member**. There you assign a
 workspace member a **role template** and can limit it:
 
 - **By language.** For the language-scoped templates such as Translator and
@@ -104,6 +128,19 @@ workspace member a **role template** and can limit it:
 One project can then have translators for different languages, a reviewer per
 market, a custodian per brand and a project admin, each with the access their
 job needs.
+
+You can give only what you hold in the project yourself: the permissions of the
+template, the languages and the part of the content. Someone whose access is
+limited to `nb` gives access to `nb`, and never to all languages. The same limit
+applies when you change or remove a member, and when you change a team that has
+a role in the project. An API token gives no more than its scopes. A workspace
+owner or admin can give every role, unless a deny rule takes a permission from
+them.
+
+Somebody you remove from a project, or from a team, has their workspace role there
+afterwards. When that role allows more in the project than you hold, you cannot
+remove them. Give them a narrower template in the project instead, or ask a
+workspace admin.
 
 ## Custodians {#custodians-and-points}
 
@@ -128,8 +165,8 @@ allowances.
 ## API tokens {#api-tokens}
 
 For programmatic access, such as CI pipelines, scripts, and integrations, a
-workspace owner or admin can issue API tokens in **Settings**, under **API
-Tokens**. API access is available on every plan; tokens are not metered.
+workspace owner or admin can issue API tokens in **Settings**, under
+**Connections**. API access is available on every plan; tokens are not metered.
 
 When creating a token you set:
 
@@ -145,6 +182,9 @@ whatever the token's scope. A person approves with their own sign-in, in the
 web app or by a push from their machine (see
 [Which decisions count](/connect/push-and-pull#which-decisions-count)).
 
+Buying credits, changing the plan and reading invoices take the owner's own
+sign-in, or a token of the owner's with full access.
+
 A token works only in the workspace it was created in. In any other
 workspace, including one you belong to, requests made with it are answered as
 not found, and the workspace list it sees holds only its own workspace. To
@@ -157,8 +197,8 @@ revokes access at once for anything using it. From the command line,
 
 ## Governance controls {#governance-controls}
 
-For stricter access separation, owners and admins set the governance controls
-in **Settings**, under **Governance**:
+For stricter access separation, owners and admins set the governance controls.
+Select **Edit governance** under **People** in **Settings**:
 
 - **Separation of duties**: whether a person may approve their own work. Set
   it to off, warn (record a warning but allow it), or block (reject an approval
@@ -178,18 +218,30 @@ in **Settings**, under **Governance**:
   one a connector brought in, can be approved by anyone with review
   permission. In context review, a term or rule an agent or a tool wrote
   follows the same rule. A term or rule you wrote yourself needs another
-  person.
+  person, and a term from a repository counts as written by whoever pushed it.
+  See [who can keep a term](/server/terminology#who-can-keep-a-term).
 - **Teams**: group members so they can be granted project roles in bulk.
-- **Deny rules**: negative permissions that always override grants. A rule
+- **Deny rules**: negative permissions that always override grants. A rule binds
+  the people it names, and not the people they add to the workspace. A rule
   targets a user, a workspace role, or a team, and removes specific permissions
-  from them.
+  from them, in one project or in the whole workspace. An owner or admin makes a
+  rule for people whose role they could change, and removes one when the people it
+  binds then hold no more than they do. Only an owner makes a rule that binds an
+  owner, or adds an owner to a team that has a rule.
 - **Workspace role overrides**: tune the default permissions of a workspace
-  role when the built-in defaults do not fit.
+  role when the built-in defaults do not fit. You change a role that holds no more
+  than you do, before and after the change. Only an owner changes the owner's
+  role, and it always keeps `manage_members`. An empty list restores the built-in
+  permissions.
+
+An owner can always see and remove the deny rules and change the role overrides,
+also when a rule binds them. It takes their own sign-in, or an API token with full
+access.
 
 ## Next steps {#next-steps}
 
 - [Workspaces](/server/workspaces): the workspace concept and settings.
-- [Review](/server/review): the session a reviewer works in, and what a
-  correction made there becomes.
+- [Review](/server/review): where a reviewer decides, and what a correction
+  made there becomes.
 - [Billing and credits](/server/billing-and-credits): plans, custodian seats,
   and AI credits.

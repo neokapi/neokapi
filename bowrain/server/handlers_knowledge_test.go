@@ -58,6 +58,14 @@ func newKGHarness(t *testing.T) *kgHarness {
 	return &kgHarness{srv: srv, fake: fake}
 }
 
+// makeConcept puts a concept in the terms of a workspace.
+func makeConcept(t *testing.T, srv *Server, ws, conceptID string) {
+	t.Helper()
+	tb, err := srv.wsStores.getTerms(t.Context(), ws)
+	require.NoError(t, err)
+	seedConcept(t, tb, conceptID, "sign in", "")
+}
+
 // req builds an echo context for a knowledge route with the given permissions and
 // the standard workspace context. params are name/value pairs for the route's path
 // parameters (":ws", ":cid", ":id", …). The "ws" path param is always set to
@@ -374,6 +382,7 @@ func TestMarketDTOValidation(t *testing.T) {
 // observation kind and requires a quote, and persists a valid observation.
 func TestObservationDTOValidation(t *testing.T) {
 	h := newKGHarness(t)
+	makeConcept(t, h.srv, kgTestWS, "c1")
 
 	t.Run("unknown kind rejected", func(t *testing.T) {
 		c, rec := h.req(http.MethodPost, "/", `{"kind":"bogus","quote":"hi"}`, platauth.PermManageTerms, "cid", "c1")
@@ -404,6 +413,7 @@ func TestObservationDTOValidation(t *testing.T) {
 // persists a valid comment.
 func TestConceptCommentValidation(t *testing.T) {
 	h := newKGHarness(t)
+	makeConcept(t, h.srv, kgTestWS, "c1")
 
 	t.Run("empty body rejected", func(t *testing.T) {
 		c, rec := h.req(http.MethodPost, "/", `{"body":"  "}`, platauth.PermManageTerms, "cid", "c1")
@@ -483,7 +493,7 @@ func TestChangesetSeparationOfDuties(t *testing.T) {
 		withActor(c, author)
 		require.NoError(t, h.srv.HandleApproveChangeSet(c))
 		assert.Equal(t, http.StatusForbidden, rec.Code)
-		assert.Contains(t, rec.Body.String(), "separation of duties")
+		assert.Contains(t, rec.Body.String(), "you wrote this change, so another member reviews it")
 	})
 
 	t.Run("author cannot reject own change-set", func(t *testing.T) {
@@ -492,7 +502,7 @@ func TestChangesetSeparationOfDuties(t *testing.T) {
 		withActor(c, author)
 		require.NoError(t, h.srv.HandleRejectChangeSet(c))
 		assert.Equal(t, http.StatusForbidden, rec.Code)
-		assert.Contains(t, rec.Body.String(), "separation of duties")
+		assert.Contains(t, rec.Body.String(), "you wrote this change, so another member reviews it")
 	})
 
 	t.Run("a different reviewer can approve", func(t *testing.T) {
@@ -541,6 +551,7 @@ func TestChangesetSeparationOfDuties(t *testing.T) {
 // would show "Could not load timeline" for every concept nobody has touched yet.
 func TestConceptStoryEmptyIsArray(t *testing.T) {
 	h := newKGHarness(t)
+	makeConcept(t, h.srv, kgTestWS, "c-untouched")
 	c, rec := h.req(http.MethodGet, "/", "", platauth.PermViewContent, "cid", "c-untouched")
 	require.NoError(t, h.srv.HandleGetConceptStory(c))
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -702,7 +713,7 @@ func (f *fakeKnowledgeStore) AddObservation(_ context.Context, o *knowledge.Obse
 	return nil
 }
 
-func (f *fakeKnowledgeStore) DeleteObservation(_ context.Context, ws, id string) error {
+func (f *fakeKnowledgeStore) DeleteObservation(_ context.Context, ws, _, id string) error {
 	key := fakeKey(ws, id)
 	if _, ok := f.observations[key]; !ok {
 		return fmt.Errorf("observation %s not found: %w", id, sql.ErrNoRows)
@@ -736,7 +747,7 @@ func (f *fakeKnowledgeStore) AddComment(_ context.Context, c *knowledge.Comment)
 	return nil
 }
 
-func (f *fakeKnowledgeStore) DeleteComment(_ context.Context, ws, id string) error {
+func (f *fakeKnowledgeStore) DeleteComment(_ context.Context, ws, _, id string) error {
 	key := fakeKey(ws, id)
 	if _, ok := f.comments[key]; !ok {
 		return fmt.Errorf("comment %s not found: %w", id, sql.ErrNoRows)
@@ -745,7 +756,7 @@ func (f *fakeKnowledgeStore) DeleteComment(_ context.Context, ws, id string) err
 	return nil
 }
 
-func (f *fakeKnowledgeStore) ResolveComment(_ context.Context, ws, id string, resolved bool) error {
+func (f *fakeKnowledgeStore) ResolveComment(_ context.Context, ws, _, id string, resolved bool) error {
 	c, ok := f.comments[fakeKey(ws, id)]
 	if !ok {
 		return fmt.Errorf("comment %s not found: %w", id, sql.ErrNoRows)
@@ -787,6 +798,16 @@ func (f *fakeKnowledgeStore) ListRevisions(context.Context, string, string) ([]*
 }
 
 func (f *fakeKnowledgeStore) LatestRev(context.Context, string, string) (int64, error) { return 0, nil }
+
+func (f *fakeKnowledgeStore) RevisionsOf(_ context.Context, _ string, conceptIDs []string) (map[string][]*knowledge.ConceptRevision, error) {
+	out := map[string][]*knowledge.ConceptRevision{}
+	for _, id := range conceptIDs {
+		if r := f.latest[id]; r != nil {
+			out[id] = []*knowledge.ConceptRevision{r}
+		}
+	}
+	return out, nil
+}
 
 func (f *fakeKnowledgeStore) LatestRevisions(context.Context, string) (map[string]*knowledge.ConceptRevision, error) {
 	out := map[string]*knowledge.ConceptRevision{}
@@ -853,6 +874,27 @@ func (f *fakeKnowledgeStore) ListChangeSetSummaries(ctx context.Context, ws stri
 	out := make([]*knowledge.ChangeSetSummary, 0, len(sets))
 	for _, cs := range sets {
 		out = append(out, &knowledge.ChangeSetSummary{ChangeSet: cs, OpsCount: len(f.ops[fakeKey(ws, cs.ID)])})
+	}
+	return out, nil
+}
+
+func (f *fakeKnowledgeStore) ListOpenChanges(ctx context.Context, ws string) ([]knowledge.OpenChange, error) {
+	sets, err := f.ListChangeSets(ctx, ws, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []knowledge.OpenChange
+	for _, cs := range sets {
+		switch cs.Status {
+		case knowledge.ChangeSetDraft, knowledge.ChangeSetInReview, knowledge.ChangeSetApproved:
+			ops := f.ops[fakeKey(ws, cs.ID)]
+			open := knowledge.OpenChange{ChangeSet: cs, OpsCount: len(ops), Authors: []string{cs.CreatedBy}}
+			for _, op := range ops {
+				open.Authors = append(open.Authors, op.CreatedBy)
+				open.Releases = open.Releases || op.Op == knowledge.OpLogRelease
+			}
+			out = append(out, open)
+		}
 	}
 	return out, nil
 }
@@ -985,6 +1027,16 @@ func (f *fakeKnowledgeStore) RemoveOp(_ context.Context, ws, changesetID string,
 
 func (f *fakeKnowledgeStore) ListOps(_ context.Context, ws, changesetID string) ([]*knowledge.ChangeSetOp, error) {
 	return f.ops[fakeKey(ws, changesetID)], nil
+}
+
+func (f *fakeKnowledgeStore) OpsOf(_ context.Context, ws string, changesetIDs []string) (map[string][]*knowledge.ChangeSetOp, error) {
+	out := map[string][]*knowledge.ChangeSetOp{}
+	for _, id := range changesetIDs {
+		if ops := f.ops[fakeKey(ws, id)]; len(ops) > 0 {
+			out[id] = ops
+		}
+	}
+	return out, nil
 }
 
 // --- Reviews ---------------------------------------------------------------

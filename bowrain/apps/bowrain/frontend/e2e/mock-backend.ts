@@ -495,7 +495,7 @@ export async function injectMockBackend(page: Page) {
           }),
         ],
 
-        // The project screens: the Overview a project opens on, the Reader, Decide,
+        // The project screens: the Overview a project opens on, the checks of a document, Decide,
         // the kept rules, the project-wide check and the workspace's queue.
         ["GET", /^\/api\/v1\/[^/]+\/[^/]+\/map\/[^/]+$/, () => screens.overviewSummary],
         // The review plan the Overview opens with (GET /:ws/:id/review/plan).
@@ -537,11 +537,6 @@ export async function injectMockBackend(page: Page) {
           ([id]) => ({ id, status: "completed", progress: 100 }),
         ],
         ["GET", /^\/api\/v1\/[^/]+\/[^/]+\/reader\/[^/]+$/, () => screens.readerFile],
-        [
-          "POST",
-          /^\/api\/v1\/[^/]+\/[^/]+\/reader\/[^/]+\/fix(?:-file)?$/,
-          () => ({ proposals: ["sp-e2e-1"], refused: [] }),
-        ],
         ["GET", /^\/api\/v1\/[^/]+\/[^/]+\/rules\/[^/]+\/decide$/, () => screens.rulesDecideView],
         [
           "GET",
@@ -710,10 +705,4 @@ export async function assertNoUnhandledRoutes(page: Page) {
  */
 export async function openProjectByName(page: Page, name: string) {
   await page.locator('[data-testid^="project-card-"]').filter({ hasText: name }).first().click();
-}
-
-/** Opens the picked project's documents: its collections and the files inside them. */
-export async function openProjectSource(page: Page) {
-  await page.getByTestId("nav-content").click();
-  await page.getByTestId("file-drop-zone").waitFor({ state: "visible", timeout: 10000 });
 }

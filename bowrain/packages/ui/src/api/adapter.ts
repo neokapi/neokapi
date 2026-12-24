@@ -1,13 +1,23 @@
-import type { ReviewInvolvement, ServerReviewPlan } from "@neokapi/bowrain-client";
+import type {
+  ContextCard,
+  ContextDecision,
+  ContextDecisionResult,
+  ContextItemRef,
+  ReviewInvolvement,
+  ServerReviewPlan,
+} from "@neokapi/bowrain-client";
 import type { ComponentSchema } from "@neokapi/ui-primitives";
 import type {
   KeptRule,
   OverviewSummary,
+  QueuePage,
   ReaderFile,
+  RuleConsequence,
   RuleDecideResult,
   RulesDecideView,
   ScreenMember,
 } from "@neokapi/project-screens";
+import type { Passage, PassageRequest, ReadPage, ReadRequest } from "@neokapi/contract-types";
 import type {
   User,
   Workspace,
@@ -61,6 +71,9 @@ import type {
   StreamTagKind,
   CreateStreamTagRequest,
   CollectionInfo,
+  DocumentsPage,
+  DocumentsRequest,
+  ReviewLanguagesInfo,
   CreateCollectionRequest,
   ConnectorInfo,
   PullRequestCommentMode,
@@ -82,6 +95,7 @@ import type {
   ActivityPage,
   FeedPage,
   FeedQuery,
+  ConvergePolicy,
   ConvergenceRun,
   ConvergenceStream,
   TryAgainResult,
@@ -95,6 +109,7 @@ import type {
   TaskPage,
   CreateTaskRequest,
   NotificationPreference,
+  NotificationPreferenceChange,
   BillingOverview,
   BillingPlan,
   BillingPlansResponse,
@@ -119,8 +134,9 @@ import type {
   ApprovePassingResult,
   SourceProposal,
   CreateSourceProposalRequest,
+  ConflictAnswer,
+  DecideConflictResult,
   DecideSourceProposalResult,
-  SourceApprovalsWaiting,
   ContextScanRequest,
   ContextScanUploadResult,
   ContextScanJob,
@@ -132,15 +148,12 @@ import type {
   RepoDetection,
   RepoDetectOptions,
   ModelRecommendationsResponse,
-  PendingReviewOptions,
-  PendingReviewPage,
+  ReviewQueueQuery,
+  ContextUses,
+  PendingReviewEntry,
   BlockQueryOptions,
   BlockCounts,
   ItemInfo,
-  BulkReviewBlocksRequest,
-  BulkReviewBlocksResult,
-  BulkApplyMemoryRequest,
-  BulkApplyMemoryResult,
   BulkDeleteResult,
   ConnectorStatusBatch,
   AutomationHistoryPage,
@@ -154,19 +167,17 @@ import type {
   PendingRecipeChange,
   ProjectCheckStarted,
   JobState,
-  ReaderFixResult,
+  ProposedChanges,
   DecideRuleRequest,
   SuggestionAssignment,
-  ContextQueue,
 } from "../types/api";
 import type {
   VoiceProfile,
-  StoredScore,
+  VoiceSummary,
   ScoreTrend,
   CreateVoiceProfileRequest,
   UpdateVoiceProfileRequest,
   CandidateRule,
-  BlastRadius,
   DriftResult,
   VoiceRollup,
   VoiceRollupOptions,
@@ -195,7 +206,6 @@ import type {
   UpdateChangeSetRequest,
   ReviewRequest,
   ChangeSetImpact,
-  TrialReport,
   ChangeSetCounts,
   ConceptStatusCounts,
   LocaleCoverageReport,
@@ -246,12 +256,12 @@ export interface ApiAdapter {
   getCurrentUser(): Promise<User | null>;
   /**
    * Attempt a session refresh through the normal auth-refresh path, without
-   * carrying a request. Resolves true when the session is (again) valid.
-   * Consumers that cannot see HTTP status codes (the SSE EventSource, which
-   * silently reconnect-loops on 401 after session expiry) call this before
-   * reconnecting. Optional: only cookie/token adapters (web REST) implement
-   * it; the desktop's keychain-Bearer transport has no cookie session to
-   * refresh, and callers must treat an absent member as "nothing to refresh".
+   * carrying a request. Resolves true when the session is (again) valid and
+   * false when it is over, and rejects when the server did not answer. An event
+   * stream calls it after a 401. Optional: only cookie/token adapters (web
+   * REST) implement it; the desktop's keychain-Bearer transport has no cookie
+   * session to refresh, and callers must treat an absent member as "nothing to
+   * refresh".
    */
   refreshSession?(): Promise<boolean>;
 
@@ -464,6 +474,7 @@ export interface ApiAdapter {
       name?: string;
       target_languages?: string[];
       dashboard_visibility?: string;
+      converge_policy?: ConvergePolicy;
       properties?: Record<string, string>;
     },
   ): Promise<ProjectInfo>;
@@ -607,13 +618,6 @@ export interface ApiAdapter {
     projectId: string,
     paths?: string[],
   ): Promise<{ items_fetched: number }>;
-  /** Publish the given project's content out through the connector (synchronous). */
-  publishConnector(
-    workspaceSlug: string,
-    connectorId: string,
-    projectId: string,
-    message?: string,
-  ): Promise<{ status: string }>;
   /**
    * List the content a connector can see, for the read-only content browser.
    * `projectId` scopes the listing when a connector can serve multiple projects.
@@ -671,32 +675,6 @@ export interface ApiAdapter {
     stream?: string,
   ): Promise<ItemInfo>;
   /**
-   * Apply one review decision across a selection of blocks in a single
-   * request. A block that refuses is reported in its own result; the call
-   * itself succeeds.
-   */
-  bulkReviewBlocks(
-    workspaceSlug: string,
-    req: BulkReviewBlocksRequest,
-  ): Promise<BulkReviewBlocksResult>;
-  /**
-   * Write the best content-memory match above the threshold into each
-   * selected block's target, in one request.
-   */
-  bulkApplyMemory(
-    workspaceSlug: string,
-    req: BulkApplyMemoryRequest,
-  ): Promise<BulkApplyMemoryResult>;
-  /**
-   * One page of the server-side translation review queue: (block, locale)
-   * pairs still awaiting a decision, each with its hydrated block.
-   */
-  getPendingReview(
-    workspaceSlug: string,
-    projectId: string,
-    opts?: PendingReviewOptions,
-  ): Promise<PendingReviewPage>;
-  /**
    * Apply a change set (kapi.change/v1) to a stream of a project: how a person
    * saves a translation, decides on one, writes or removes a note and marks an
    * entity (see `contentChanges`). Every operation names its item by path as
@@ -706,13 +684,38 @@ export interface ApiAdapter {
    * Resolves with the result (kapi.change-result/v1) whether the change set
    * landed or was refused; a stale refusal carries the edition as it now
    * stands. Rejects only when the request got no result.
+   *
+   * `requestId` is the id the server relays the change's events with.
    */
   applyChanges(
     workspaceSlug: string,
     projectId: string,
     set: ContentChangeSet,
     stream?: string,
+    requestId?: string,
   ): Promise<ChangeResult>;
+  /**
+   * Propose a change set of the source to somebody who may edit it (POST
+   * /:ws/projects/:id/streams/:stream/changes/propose). Nothing is written: the
+   * new wording of each block waits as a source proposal.
+   */
+  proposeChanges(
+    workspaceSlug: string,
+    projectId: string,
+    set: ContentChangeSet,
+    stream?: string,
+    requestId?: string,
+  ): Promise<ProposedChanges>;
+  /**
+   * Ask for a draft of one block in one language (POST
+   * /:ws/:id/context/redraft). A job writes it, and it waits for review.
+   */
+  redraft(
+    workspaceSlug: string,
+    projectId: string,
+    text: { block: string; document: string; locale: string },
+    stream?: string,
+  ): Promise<{ job_id: string }>;
   pseudoTranslateFile(
     workspaceSlug: string,
     projectId: string,
@@ -823,6 +826,48 @@ export interface ApiAdapter {
   ): Promise<void>;
 
   /**
+   * One page of everything that waits for the caller's decision in the
+   * workspace (GET /:ws/review/queue). The counts come with the first page.
+   */
+  getReviewQueue(workspaceSlug: string, query?: ReviewQueueQuery): Promise<QueuePage>;
+  /**
+   * One translation of the queue, with the bars the server holds it to (GET
+   * /:ws/:id/pending-review/:ref?block=), or null when it no longer waits.
+   */
+  getPendingTranslation(
+    workspaceSlug: string,
+    projectId: string,
+    blockId: string,
+    locale: string,
+    stream?: string,
+  ): Promise<PendingReviewEntry | null>;
+  /**
+   * One item of the project's context that waits for review (GET
+   * /:ws/:id/context/deck/card). A 404 says that it no longer does.
+   */
+  getContextCard(
+    workspaceSlug: string,
+    projectId: string,
+    item: ContextItemRef,
+  ): Promise<ContextCard>;
+  /** Record a decision about a context item (POST /:ws/:id/context/deck/decide). */
+  decideContextCard(
+    workspaceSlug: string,
+    projectId: string,
+    decision: ContextDecision,
+  ): Promise<ContextDecisionResult>;
+  /**
+   * Where the project's source writes one of the wordings (POST
+   * /:ws/:id/context/uses). They are content, so they go in the body and
+   * never in the URL, which is logged.
+   */
+  getContextUses(
+    workspaceSlug: string,
+    projectId: string,
+    forms: string[],
+    stream?: string,
+  ): Promise<ContextUses>;
+  /**
    * Bulk "Approve all passing": promote to reviewed every pending block that
    * passes checks + the compliance bar, leaving flagged ones. When this empties
    * the project's review queue the server starts the completing convergence
@@ -882,8 +927,19 @@ export interface ApiAdapter {
     /** For a proposed approval: the revision of the source the reviewer read. */
     sourceRevision?: string,
   ): Promise<DecideSourceProposalResult>;
-  /** The caller's proposed source approvals waiting, by project, across workspaces. */
-  getSourceApprovalsWaiting(): Promise<SourceApprovalsWaiting[]>;
+
+  /**
+   * Settles a source text that a push and the server disagree about
+   * (POST /:ws/:id/conflicts/:conflict/decide). When a text changed since the
+   * reader read it, the refusal carries the entry as it reads now, which
+   * `conflictRefusal` takes out of the error.
+   */
+  decideConflict(
+    workspaceSlug: string,
+    projectId: string,
+    conflictId: string,
+    answer: ConflictAnswer,
+  ): Promise<DecideConflictResult>;
 
   /**
    * Promote a marked source entity to a real terms concept (RV-F piece 3).
@@ -1135,12 +1191,12 @@ export interface ApiAdapter {
   updateVoiceProfile(workspaceSlug: string, data: UpdateVoiceProfileRequest): Promise<VoiceProfile>;
   /** Deletes a profile at the revision the caller read; the server refuses a stale one. */
   deleteVoiceProfile(workspaceSlug: string, profileId: string, baseRevision: string): Promise<void>;
-  getVoiceScores(workspaceSlug: string, projectId: string): Promise<StoredScore[]>;
-  getVoiceTrends(workspaceSlug: string, projectId: string): Promise<ScoreTrend[]>;
+  getVoiceSummary(workspaceSlug: string, projectId: string, stream?: string): Promise<VoiceSummary>;
+  getVoiceTrends(workspaceSlug: string, projectId: string, stream?: string): Promise<ScoreTrend[]>;
   /**
    * Workspace-wide voice compliance rollup: one row per project (effective
    * profile, latest score, per-dimension breakdown, trend, drift, last
-   * activity), aggregated from stored scores. Paginated for large workspaces.
+   * activity), as last recorded. Paginated for large workspaces.
    */
   getVoiceRollup(workspaceSlug: string, opts?: VoiceRollupOptions): Promise<VoiceRollup>;
   // Correction-learning loop (AD-019)
@@ -1171,20 +1227,10 @@ export interface ApiAdapter {
     profileId: string,
     rule: { term: string; replacement?: string },
   ): Promise<void>;
-  evaluateVoiceRule(
-    workspaceSlug: string,
-    profileId: string,
-    req: {
-      term: string;
-      replacement?: string;
-      project_id: string;
-      stream?: string;
-    },
-  ): Promise<BlastRadius>;
   getVoiceDrift(
     workspaceSlug: string,
     projectId: string,
-    opts?: { recentDays?: number; minScore?: number; dropPoints?: number },
+    opts?: { stream?: string; recentDays?: number; minScore?: number; dropPoints?: number },
   ): Promise<DriftResult>;
   /**
    * The workspace's governance profiles: every point its content occupies in
@@ -1413,8 +1459,8 @@ export interface ApiAdapter {
   ): Promise<{ preferences: NotificationPreference[] }>;
   updateNotificationPreferences(
     workspaceSlug: string,
-    preferences: NotificationPreference[],
-  ): Promise<void>;
+    preferences: NotificationPreferenceChange[],
+  ): Promise<{ preferences: NotificationPreference[] }>;
 
   // Billing
   billingGetOverview(workspaceSlug: string): Promise<BillingOverview>;
@@ -1682,28 +1728,11 @@ export interface ApiAdapter {
   mergeChangeset(workspaceSlug: string, changesetId: string): Promise<MergeResult>;
   abandonChangeset(workspaceSlug: string, changesetId: string): Promise<ChangeSet>;
   /**
-   * A change-set's blast radius. A submitted change-set answers from its
-   * stored summary: `stored: true`, `computed_at` set, and null `projects`
-   * and `samples`, since the summary never carried the breakdown. Ask
-   * {@link ApiAdapter.refreshChangesetBlastRadius} for the breakdown.
-   */
-  getChangesetBlastRadius(workspaceSlug: string, changesetId: string): Promise<ChangeSetImpact>;
-  /**
    * Walk the blast radius now, ignoring any stored summary. Nothing is
    * persisted; the walk has a server-side time budget and reports `partial`
    * when it runs out.
    */
   refreshChangesetBlastRadius(workspaceSlug: string, changesetId: string): Promise<ChangeSetImpact>;
-  /**
-   * The findings diff for one stream: what the check matchers raise under the
-   * live graph and under the graph the change-set would produce.
-   */
-  trialFindings(
-    workspaceSlug: string,
-    changesetId: string,
-    projectId: string,
-    stream: string,
-  ): Promise<TrialReport>;
 
   // The project screens: the Overview, the Reader and Decide over one stream.
   /** The Overview of a project's stream (GET /:ws/:id/map/:ref). */
@@ -1712,27 +1741,80 @@ export interface ApiAdapter {
     projectId: string,
     stream?: string,
   ): Promise<OverviewSummary>;
-  /** One item as the Reader draws it (GET /:ws/:id/reader/:ref?item=). */
+  /**
+   * One item as the Reader draws it (GET /:ws/:id/reader/:ref?item=), with the
+   * rules for text in `language`, the source language when absent.
+   */
   getReaderFile(
     workspaceSlug: string,
     projectId: string,
     itemName: string,
     stream?: string,
+    language?: string,
   ): Promise<ReaderFile>;
-  /** Every question waiting for a decision (GET /:ws/:id/rules/:ref/decide). */
+  /**
+   * Every question waiting for a decision (GET /:ws/:id/rules/:ref/decide). The
+   * counts read every text of the stream; without them the answer is there at
+   * once, its questions marked uncounted.
+   */
   getDecideView(
     workspaceSlug: string,
     projectId: string,
     stream?: string,
+    options?: { counts?: boolean; signal?: AbortSignal },
   ): Promise<RulesDecideView>;
-  /** What keeping a name with a typed form does (GET /:ws/:id/rules/:ref/decide/consequence). */
+  /**
+   * What keeping a name with a typed form does (POST
+   * /:ws/:id/rules/:ref/decide/consequence). The form is content, so it goes
+   * in the body and never in the URL, which is logged.
+   */
   getDecideConsequence(
     workspaceSlug: string,
     projectId: string,
     id: string,
     form: string,
     stream?: string,
-  ): Promise<string>;
+  ): Promise<RuleConsequence>;
+  /**
+   * One place in its document (POST
+   * /:ws/projects/:id/streams/:stream/passages/read). A place that is not
+   * there is an ApiError whose body holds the refusal; useStreamPassages in
+   * the app reads it.
+   */
+  readPassage(
+    workspaceSlug: string,
+    projectId: string,
+    request: PassageRequest,
+    stream?: string,
+  ): Promise<Passage>;
+  /**
+   * Read texts of a document in every language they are written in
+   * (POST /:ws/projects/:id/streams/:stream/changes/read).
+   */
+  readTexts(
+    workspaceSlug: string,
+    projectId: string,
+    request: ReadRequest,
+    stream?: string,
+  ): Promise<ReadPage>;
+  /**
+   * A page of a project's documents, with where each one's translations stand
+   * (POST /:ws/projects/:id/streams/:stream/documents/read).
+   */
+  readDocuments(
+    workspaceSlug: string,
+    projectId: string,
+    request: DocumentsRequest,
+    stream?: string,
+  ): Promise<DocumentsPage>;
+  /** The languages the signed-in person reviews (GET /:ws/:id/review/languages). */
+  getReviewLanguages(workspaceSlug: string, projectId: string): Promise<ReviewLanguagesInfo>;
+  /** Chooses them (PUT /:ws/:id/review/languages). An empty list is none. */
+  setReviewLanguages(
+    workspaceSlug: string,
+    projectId: string,
+    followed: string[],
+  ): Promise<ReviewLanguagesInfo>;
   /** Record one answer as the signed-in member (POST /:ws/:id/rules/:ref/decide). */
   decideRule(
     workspaceSlug: string,
@@ -1764,23 +1846,6 @@ export interface ApiAdapter {
   ): Promise<ProjectCheckStarted>;
   /** A job's state (GET /:ws/jobs/:id). */
   getJob(workspaceSlug: string, jobId: string): Promise<JobState>;
-  /** File one finding's fix as a source proposal (POST /:ws/:id/reader/:ref/fix). */
-  fixFinding(
-    workspaceSlug: string,
-    projectId: string,
-    itemName: string,
-    findingId: string,
-    stream?: string,
-  ): Promise<ReaderFixResult>;
-  /** File every fix in an item as source proposals, one per block (POST /:ws/:id/reader/:ref/fix-file). */
-  fixFile(
-    workspaceSlug: string,
-    projectId: string,
-    itemName: string,
-    stream?: string,
-  ): Promise<ReaderFixResult>;
-  /** The questions waiting in each project of the workspace (GET /:ws/context/queue). */
-  getContextQueue(workspaceSlug: string): Promise<ContextQueue>;
 
   // Utility
   getKnownLocales(): Promise<LocaleInfo[]>;

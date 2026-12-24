@@ -64,9 +64,9 @@ func newJobFailureHarness(t *testing.T) *jobFailureHarness {
 	require.NoError(t, err)
 	srv.Mailer = m
 
-	// The dispatcher persists and pushes; the summons resolves who and mails.
+	// The dispatcher persists; the summons resolves who and mails.
 	srv.NotificationDispatcher = event.NewNotificationDispatcher(
-		srv.EventBus, srv.NotificationStore, srv.PreferenceStore, srv, nil)
+		srv.EventBus, srv.NotificationStore, srv.PreferenceStore, nil)
 	t.Cleanup(srv.NotificationDispatcher.Close)
 
 	// Mail waits for a group to settle. The tests settle it by hand, so no
@@ -179,22 +179,39 @@ func TestJobFailureFallsBackToWorkspaceOwners(t *testing.T) {
 	assert.ElementsMatch(t, []string{"owner@acme.test", "admin@acme.test"}, to)
 }
 
-// Notify-only: turning the automation category's email channel off leaves the
-// in-app notification and stops the mail. It is the escape hatch the
-// "email by default" rule is paired with.
+// Turning the automation category's emails off leaves the notification in the
+// app and stops the email, for one failed job and for many. It is on until the
+// person turns it off, and the email holds the link to the switch.
 func TestJobFailureEmailHonoursThePreference(t *testing.T) {
-	h := newJobFailureHarness(t)
-	require.NoError(t, h.srv.PreferenceStore.BulkUpsert(t.Context(), []bstore.NotificationPreference{{
-		UserID: "translator", WorkspaceID: summonsWSSlug,
-		Category: bstore.CategoryAutomation,
-		Web:      true, Email: false,
-	}}))
+	for name, failures := range map[string][]platev.Event{
+		"one job":   {failureEvent("translator")},
+		"many jobs": burst(3, "q", "translator", contextTooLong),
+	} {
+		for _, on := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, emails on %t", name, on), func(t *testing.T) {
+				h := newJobFailureHarness(t)
+				if !on {
+					require.NoError(t, h.srv.PreferenceStore.BulkUpsert(t.Context(), []bstore.NotificationPreference{{
+						UserID: "translator", WorkspaceID: summonsWSSlug,
+						Category: bstore.CategoryAutomation,
+						Web:      true, Email: false,
+					}}))
+				}
+				for _, ev := range failures {
+					h.srv.summonOnJobFailure(t.Context(), ev)
+				}
+				h.settle(t)
 
-	h.srv.summonOnJobFailure(t.Context(), failureEvent("translator"))
-	h.settle(t)
-
-	assert.Len(t, notificationsFor(t, h, "translator"), 1, "the badge still lights")
-	assert.Empty(t, h.sends.messages(), "and no mail goes out")
+				assert.Len(t, notificationsFor(t, h, "translator"), 1, "the badge lights either way")
+				if !on {
+					assert.Empty(t, h.sends.messages())
+					return
+				}
+				require.Len(t, h.sends.messages(), 1)
+				assert.Contains(t, h.sends.messages()[0].body, `href="https://app.example.test/acme/user-settings?show=emails"`)
+			})
+		}
+	}
 }
 
 // A deployment that has not been told its own origin cannot build a link an

@@ -315,10 +315,7 @@ function DetailsBody({
           ) : null}
 
           {match ? (
-            <Section title="Closest in content memory">
-              <Text className="text-muted-foreground text-xs">
-                {t("{score}% match", { score: Math.round(match.score) })}
-              </Text>
+            <Section title="Approved before for the same words">
               {match.target_runs && match.target_runs.length > 0 ? (
                 <RunText runs={drawable(match.target_runs)} size="base" />
               ) : (

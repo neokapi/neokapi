@@ -1,8 +1,11 @@
 package yaml_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/neokapi/neokapi/core/format"
 	yamlfmt "github.com/neokapi/neokapi/core/formats/yaml"
 	"github.com/neokapi/neokapi/core/internal/testutil"
 	"github.com/neokapi/neokapi/core/model"
@@ -120,7 +123,7 @@ func TestReadMalformedSurfacesError(t *testing.T) {
 
 // TestReadLenientInputsDoNotPanic feeds inputs that yaml.v3 deliberately
 // tolerates rather than rejecting. The contract here is robustness only: the
-// reader must not panic, not hang, and not race — whether such input surfaces
+// reader must not panic, not hang, and not race, whether such input surfaces
 // an error or parses leniently is a decoder detail we do not over-assert.
 //
 // Run with -race to surface any data race in the reader goroutine.
@@ -178,7 +181,7 @@ func TestReadLenientInputsDoNotPanic(t *testing.T) {
 // recursive walkNode path. Go grows goroutine stacks on demand, so a well-formed
 // deeply nested document must complete without a stack-overflow panic. (yaml.v3
 // imposes its own nesting/aliasing limits; if it rejects the depth, the error
-// must still surface cleanly rather than panic — hence the relaxed assertion.)
+// must still surface cleanly rather than panic, hence the relaxed assertion.)
 //
 // Run with -race to surface any data race in the reader goroutine.
 func TestReadDeeplyNestedDoesNotPanic(t *testing.T) {
@@ -200,6 +203,39 @@ func TestReadDeeplyNestedDoesNotPanic(t *testing.T) {
 	require.NotPanics(t, func() {
 		readAll(t, string(b))
 	})
+}
+
+// TestReadBoundsWhatAliasesRepeat covers aliases to lists of aliases, where each
+// line doubles what the document stands for.
+func TestReadBoundsWhatAliasesRepeat(t *testing.T) {
+	t.Parallel()
+	doubled := func(lines int) string {
+		var b strings.Builder
+		b.WriteString("a0: &a0 some words\n")
+		for i := 1; i <= lines; i++ {
+			fmt.Fprintf(&b, "a%d: &a%d [*a%d, *a%d]\n", i, i, i-1, i-1)
+		}
+		return b.String()
+	}
+	foundError, blocks := readAll(t, doubled(8))
+	assert.False(t, foundError)
+	assert.Equal(t, 1<<9-1, blocks, "each alias gives the blocks it stands for")
+
+	for _, store := range []*format.SkeletonStore{nil, format.NewMemorySkeletonStore()} {
+		reader := yamlfmt.NewReader()
+		if store != nil {
+			reader.SetSkeletonStore(store)
+		}
+		require.NoError(t, reader.Open(t.Context(), testutil.RawDocFromString(doubled(40), model.LocaleEnglish)))
+		var err error
+		for p := range reader.Read(t.Context()) {
+			if p.Error != nil {
+				err = p.Error
+			}
+		}
+		require.ErrorContains(t, err, "the aliases repeat more than 400000 values")
+		require.NoError(t, reader.Close())
+	}
 }
 
 // TestReadNilReader verifies Open rejects a document whose Reader is nil without

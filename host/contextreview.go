@@ -33,6 +33,10 @@ type ContextReviewRequest struct {
 	// with WidenTo is applied more widely. ContextReviewAll, with Session,
 	// keeps everything the session suggested that nothing disagrees with.
 	Keep []string
+	// Revision is the revision of the change to a voice that the one id in
+	// Keep names, as the person was shown it (rulesview.VoiceQuestion). Empty
+	// accepts the change as it is now.
+	Revision string
 	// Drop names the suggestions and rules to set aside.
 	Drop []string
 	// Choose names one side of a contested pair: the other side is dropped and
@@ -123,6 +127,9 @@ func (a *App) DecideContextReview(ctx context.Context, req ContextReviewRequest)
 	if req.Replacement != "" && !oneRule {
 		return out, errors.New("--use changes one rule as it is kept: name one --keep or one --choose")
 	}
+	if req.Revision != "" && len(req.Keep) != 1 {
+		return out, errors.New("a revision belongs to the one suggestion a keep names")
+	}
 	// One round of decisions writes the rules files once, at its end.
 	release := a.holdRulesFiles()
 	defer release(ctx)
@@ -182,7 +189,7 @@ func (a *App) DecideContextReview(ctx context.Context, req ContextReviewRequest)
 			continue
 		}
 		kept, err := a.KeepContextOperations(ctx, ContextKeepRequest{
-			Actor: req.Actor, Project: req.Project, IDs: []string{id},
+			Actor: req.Actor, Project: req.Project, IDs: []string{id}, Revision: req.Revision,
 			Replacement: req.Replacement, Advisory: req.Advisory, WidenTo: req.WidenTo,
 			ValidFrom: req.ValidFrom, ValidTo: req.ValidTo, Note: req.Note,
 		})

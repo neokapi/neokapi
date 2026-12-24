@@ -95,7 +95,7 @@ func TestResolve_OverrideAndDenies(t *testing.T) {
 
 	require.NoError(t, f.store.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: f.ws, SubjectType: platauth.DenySubjectUser, SubjectID: f.users["tr"], DeniedPerms: platauth.PermManageTerms,
-	}))
+	}, nil))
 	tr = f.resolve(t, principal.Request{UserID: f.users["tr"], ProjectID: "p-a"})
 	assert.False(t, tr.Project.Has(platauth.PermManageTerms), "a deny rule wins over the override")
 	assert.False(t, tr.Workspace.Has(platauth.PermManageTerms))
@@ -239,6 +239,20 @@ func (s failingGrants) ResolveProjectPermissions(ctx context.Context, projectID,
 	return s.Store.ResolveProjectPermissions(ctx, projectID, userID)
 }
 
+func (s failingGrants) ListProjectGrants(ctx context.Context, userID string) (map[string]platauth.ProjectGrant, error) {
+	if s.project != nil {
+		return nil, s.project
+	}
+	return s.Store.ListProjectGrants(ctx, userID)
+}
+
+func (s failingGrants) ListProjectDenies(ctx context.Context, workspaceID, userID string, role platauth.Role) (map[string]platauth.Permission, error) {
+	if s.denies != nil {
+		return nil, s.denies
+	}
+	return s.Store.ListProjectDenies(ctx, workspaceID, userID, role)
+}
+
 func (s failingGrants) GetWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) (platauth.Permission, bool, error) {
 	if s.override != nil {
 		return 0, false, s.override
@@ -288,8 +302,79 @@ func TestResolve_AnUnreadableGrantGrantsNothing(t *testing.T) {
 			assert.True(t, principal.Unresolved(err))
 			assert.Zero(t, p.Project)
 			assert.Zero(t, p.Workspace)
+
+			_, err = (&principal.Resolver{Store: store}).InWorkspace(t.Context(), req)
+			require.ErrorIs(t, err, down)
+			assert.True(t, principal.Unresolved(err))
 		})
 	}
+}
+
+// InWorkspace answers for each project of a workspace as Resolve does.
+func TestInWorkspace_AnswersAsResolve(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	roles, err := f.store.ListRoleTemplates(ctx, f.ws)
+	require.NoError(t, err)
+	role := map[string]string{}
+	for _, r := range roles {
+		role[r.Name] = r.ID
+	}
+	// The translator reaches p-b through two groups, one language each, and
+	// has a direct membership of p-c, which a rule denies.
+	for _, lang := range []string{"fr", "de"} {
+		g := &platauth.Group{WorkspaceID: f.ws, Name: lang}
+		require.NoError(t, f.store.CreateGroup(ctx, g))
+		require.NoError(t, f.store.AddGroupMember(ctx, g.ID, f.users["tr"], nil))
+		require.NoError(t, f.store.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
+			WorkspaceID: f.ws, GroupID: g.ID, ProjectID: "p-b", RoleID: role["translator"], Languages: []string{lang},
+		}))
+	}
+	require.NoError(t, f.store.AddProjectMember(ctx, &platauth.ProjectMembership{
+		ProjectID: "p-c", UserID: f.users["tr"], RoleID: role["project-admin"], WorkspaceID: f.ws,
+	}))
+	require.NoError(t, f.store.SetWorkspaceRoleOverride(ctx, f.ws, platauth.RoleMember, translator|platauth.PermManageTerms))
+	for _, d := range []platauth.DenyRule{
+		{SubjectType: platauth.DenySubjectUser, SubjectID: f.users["tr"], ProjectID: "p-c", DeniedPerms: platauth.PermViewContent},
+		{SubjectType: platauth.DenySubjectRole, SubjectID: string(platauth.RoleMember), DeniedPerms: platauth.PermManageFiles},
+	} {
+		d.WorkspaceID = f.ws
+		require.NoError(t, f.store.CreateDenyRule(ctx, &d, nil))
+	}
+
+	for _, req := range []principal.Request{
+		{},
+		{Role: platauth.RoleMember, Plan: "free"},
+		{TokenID: "t1", ScopesRead: true, Scopes: `["project:p-b:translate:fr"]`, TokenWorkspace: f.ws},
+		{TokenID: "t1", ScopesRead: true, Scopes: `["read"]`, TokenWorkspace: f.ws, Tool: "agent"},
+	} {
+		for _, user := range []string{"tr", "pm", "admin"} {
+			req.UserID, req.WorkspaceID = f.users[user], f.ws
+			at, err := f.r.InWorkspace(ctx, req)
+			require.NoError(t, err)
+			for _, project := range []string{"p-a", "p-b", "p-c", "p-d"} {
+				req.ProjectID = project
+				want, wantErr := f.r.Resolve(ctx, req)
+				got, gotErr := at(project)
+				assert.Equal(t, wantErr, gotErr, "%s on %s", user, project)
+				assert.Equal(t, want, got, "%s on %s", user, project)
+			}
+		}
+	}
+
+	_, err = f.r.InWorkspace(ctx, principal.Request{UserID: f.users["admin"], WorkspaceID: f.ws, TokenID: "t1", Scopes: `{"translate"`, ScopesRead: true})
+	require.ErrorIs(t, err, principal.ErrUnreadableScope)
+
+	at, err := f.r.InWorkspace(ctx, principal.Request{UserID: f.users["tr"], WorkspaceID: f.ws})
+	require.NoError(t, err)
+	require.NoError(t, f.store.Close(), "what it returns reads nothing")
+	b, err := at("p-b")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"fr", "de"}, b.Languages)
+	c, err := at("p-c")
+	require.NoError(t, err)
+	assert.False(t, c.Project.Has(platauth.PermViewContent), "a rule for one project counts there")
+	assert.True(t, b.Project.Has(platauth.PermViewContent), "and on no other")
 }
 
 // Finding nothing is an answer: it refuses and is not a failed read.

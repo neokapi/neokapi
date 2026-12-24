@@ -1,8 +1,10 @@
 package screens
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,9 +12,11 @@ import (
 
 	"github.com/neokapi/neokapi/host/screens/screentypes"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/partjoin"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/rulesview"
 )
 
@@ -79,18 +83,15 @@ func SortCheckedFindings(fs []CheckedFinding) {
 	})
 }
 
-// ReaderToneRule is the margin's row for the voice at a file: its brief, as
-// coreprofile.RenderVoiceBrief writes it, held in the voice named name.
-func ReaderToneRule(brief, name string) (screentypes.ReaderRuleDTO, bool) {
-	brief = strings.TrimSpace(brief)
-	if brief == "" {
+// ReaderToneRule is the margin's row for the voice at a file: one line of its
+// brief, with the brief itself for a reader who opens it.
+func ReaderToneRule(brief *coreprofile.VoiceBrief) (screentypes.ReaderRuleDTO, bool) {
+	if brief == nil {
 		return screentypes.ReaderRuleDTO{}, false
 	}
-	row := screentypes.ReaderRuleDTO{Kind: "tone", Rule: brief, Status: "established"}
-	if name != "" {
-		row.From = "voice " + name
-	}
-	return row, true
+	return screentypes.ReaderRuleDTO{
+		Kind: "tone", Rule: cmp.Or(brief.Line(), brief.Name), Status: "established", Voice: brief,
+	}, true
 }
 
 // ReaderWordRule is the margin's row for one word rule: "say, not avoided",
@@ -144,7 +145,11 @@ func PlaceFindings(blocks []*model.Block, findings []CheckedFinding) ReaderPlace
 	index := make(map[string]int, len(blocks))
 	for _, b := range blocks {
 		index[b.ID] = len(out.Blocks)
-		out.Blocks = append(out.Blocks, screentypes.ReaderBlockDTO{ID: b.ID, Runs: b.SourceRuns(), Findings: []screentypes.ReaderFindingDTO{}})
+		dto := screentypes.ReaderBlockDTO{ID: b.ID, Runs: b.SourceRuns(), Findings: []screentypes.ReaderFindingDTO{}}
+		if key := change.BlockKey(b); key != b.ID {
+			dto.Key = key
+		}
+		out.Blocks = append(out.Blocks, dto)
 	}
 	seen := map[string]int{}
 	for _, cf := range findings {
@@ -164,6 +169,7 @@ func PlaceFindings(blocks []*model.Block, findings []CheckedFinding) ReaderPlace
 		seen[key]++
 		f.ID = key + "-" + strconv.Itoa(seen[key])
 		if f.Fixable {
+			f.Fix = json.RawMessage(cf.Fix)
 			out.Fixes[f.ID] = cf.Fix
 			out.From[f.ID] = cf.OriginalText
 			out.Fixable++

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -25,11 +27,29 @@ type AuthService struct {
 	// tracker captures workspace/member/project lifecycle analytics events.
 	// Optional; nil disables capture (see Services.SetEventTracker).
 	tracker EventTracker
+
+	// filed finds the addresses that stored rows name. Optional.
+	filed AddressesWithRows
 }
+
+// AddressesWithRows returns those of the slugs that stored rows name.
+type AddressesWithRows func(ctx context.Context, slugs []string) (map[string]bool, error)
 
 // NewAuthService creates a new AuthService.
 func NewAuthService(store auth.AuthStore, jwtSecret string) *AuthService {
 	return &AuthService{store: store, jwtSecret: jwtSecret}
+}
+
+// SetAddressesWithRows gives the service the look-up of the addresses in use. A
+// new workspace gets none of them.
+func (s *AuthService) SetAddressesWithRows(filed AddressesWithRows) { s.filed = filed }
+
+// withRows is the look-up of SetAddressesWithRows, and finds none without it.
+func (s *AuthService) withRows(ctx context.Context, slugs ...string) (map[string]bool, error) {
+	if s.filed == nil {
+		return nil, nil
+	}
+	return s.filed(ctx, slugs)
 }
 
 // AcceptedInvite is what a redeemed invite joined: the workspace, and the role
@@ -89,31 +109,28 @@ func (s *AuthService) GetOrCreateUser(ctx context.Context, email, name, avatarUR
 	return u, nil
 }
 
-// NeedsOnboarding reports whether the user has not yet completed onboarding
-// (chosen a handle and had their personal workspace created).
+// NeedsOnboarding reports whether the user has yet to choose a handle and get
+// their personal workspace.
 //
-// Existing users created before the onboarding flow existed have OnboardedAt
-// nil but already have a personal workspace; they are lazily marked as
-// onboarded so they bypass /welcome.
+// An account whose personal workspace predates the onboarding flow has
+// OnboardedAt nil, and is marked as onboarded here. A membership of somebody
+// else's personal workspace is no onboarding.
 func (s *AuthService) NeedsOnboarding(ctx context.Context, userID string) (bool, error) {
 	u, err := s.store.GetUser(ctx, userID)
 	if err != nil {
 		return false, fmt.Errorf("get user: %w", err)
 	}
-	if u.OnboardedAt != nil {
-		return false, nil
-	}
-	workspaces, err := s.store.ListWorkspaces(ctx, userID)
+	personal, err := s.findPersonalWorkspace(ctx, userID)
 	if err != nil {
-		return false, fmt.Errorf("list workspaces: %w", err)
+		return false, err
 	}
-	for _, w := range workspaces {
-		if w.Type == platauth.WorkspaceTypePersonal {
-			_, _ = s.store.MarkUserOnboarded(ctx, userID, time.Now().UTC())
-			return false, nil
-		}
+	if personal == nil {
+		return true, nil
 	}
-	return true, nil
+	if u.OnboardedAt == nil {
+		_, _ = s.store.MarkUserOnboarded(ctx, userID, time.Now().UTC())
+	}
+	return false, nil
 }
 
 // SuggestSlug derives a candidate handle from an email address. The result
@@ -147,8 +164,12 @@ func (s *AuthService) FindAvailableSlug(ctx context.Context, base string) (strin
 	if err != nil {
 		return "", err
 	}
+	filed, err := s.withRows(ctx, candidates...)
+	if err != nil {
+		return "", err
+	}
 	for _, c := range candidates {
-		if !taken[c] {
+		if !taken[c] && !filed[c] && platauth.ValidateWorkspaceSlug(c) == nil {
 			return c, nil
 		}
 	}
@@ -157,18 +178,31 @@ func (s *AuthService) FindAvailableSlug(ctx context.Context, base string) (strin
 
 // IsSlugAvailable reports whether the given slug is well-formed and not in
 // use (either as an active workspace slug or as a reserved-on-rename slug).
-// The returned reason is a short tag suitable for client display
-// ("invalid", "reserved", "taken") when available is false.
+// The returned reason is a short tag for the client when available is false:
+// "invalid" (the format), "not_allowed" (a word of Bowrain's own addresses),
+// "taken" (a workspace has it) or "reserved" (another workspace had it).
 func (s *AuthService) IsSlugAvailable(ctx context.Context, slug string) (bool, string, error) {
-	if err := platauth.ValidateWorkspaceSlug(slug); err != nil {
+	if platauth.ValidateSlug(slug) != nil {
 		return false, "invalid", nil
+	}
+	if platauth.IsReservedWorkspaceSlug(slug) {
+		return false, "not_allowed", nil
 	}
 	if _, err := s.store.GetWorkspaceBySlug(ctx, slug); err == nil {
 		return false, "taken", nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return false, "", fmt.Errorf("look the slug up: %w", err)
 	}
 	if _, _, reserved, err := s.store.IsSlugReserved(ctx, slug); err != nil {
 		return false, "", fmt.Errorf("check reserved: %w", err)
 	} else if reserved {
+		return false, "reserved", nil
+	}
+	filed, err := s.withRows(ctx, slug)
+	if err != nil {
+		return false, "", err
+	}
+	if filed[slug] {
 		return false, "reserved", nil
 	}
 	return true, "", nil
@@ -188,30 +222,27 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, disp
 		return nil, false, errors.New("user ID is required")
 	}
 	if slug == "" {
-		return nil, false, errors.New("slug is required")
+		return nil, false, refusal.New("slug is required")
 	}
 	displayName, err := platauth.CleanPersonName(displayName)
 	if err != nil {
-		return nil, false, err
+		return nil, false, refusal.From(err)
 	}
 	u, err := s.store.GetUser(ctx, userID)
 	if err != nil {
 		return nil, false, fmt.Errorf("get user: %w", err)
 	}
 	// Idempotent: if user already has a personal workspace, return it.
-	if existing, err := s.findPersonalWorkspace(ctx, userID); err == nil && existing != nil {
-		_, _ = s.store.MarkUserOnboarded(ctx, userID, time.Now().UTC())
-		return existing, false, nil
-	}
-	if err := platauth.ValidateWorkspaceSlug(slug); err != nil {
-		return nil, false, err
-	}
-	taken, err := s.isSlugTaken(ctx, slug)
+	existing, err := s.findPersonalWorkspace(ctx, userID)
 	if err != nil {
 		return nil, false, err
 	}
-	if taken {
-		return nil, false, fmt.Errorf("slug %q is not available", slug)
+	if existing != nil {
+		_, _ = s.store.MarkUserOnboarded(ctx, userID, time.Now().UTC())
+		return existing, false, nil
+	}
+	if err := s.checkNewSlug(ctx, slug); err != nil {
+		return nil, false, err
 	}
 	// The display name the person typed is their own name, as well as the
 	// first name of their workspace.
@@ -232,7 +263,7 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, disp
 		Slug: slug,
 		Type: platauth.WorkspaceTypePersonal,
 	}
-	if err := s.CreateWorkspaceWithOwner(ctx, w, userID); err != nil {
+	if err := s.createWorkspaceWithOwner(ctx, w, userID); err != nil {
 		return nil, false, err
 	}
 	// Stamped after the workspace exists: a marker set ahead of a failed
@@ -244,31 +275,49 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, userID, slug, disp
 	return w, first, nil
 }
 
-// isSlugTaken reports whether `slug` is in use as an active workspace slug
-// or held by an active rename reservation.
+// checkNewSlug returns a refusal when no new workspace can have slug.
+func (s *AuthService) checkNewSlug(ctx context.Context, slug string) error {
+	if err := platauth.ValidateWorkspaceSlug(slug); err != nil {
+		return refusal.From(err)
+	}
+	taken, err := s.isSlugTaken(ctx, slug)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return refusal.Newf("%q is not available. Choose another name for the address of the workspace", slug)
+	}
+	return nil
+}
+
+// isSlugTaken reports whether `slug` is in use as an active workspace slug,
+// held by an active rename reservation, or named by stored rows.
 func (s *AuthService) isSlugTaken(ctx context.Context, slug string) (bool, error) {
-	if _, err := s.store.GetWorkspaceBySlug(ctx, slug); err == nil {
+	_, err := s.store.GetWorkspaceBySlug(ctx, slug)
+	if err == nil {
 		return true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("look the slug up: %w", err)
 	}
 	_, _, reserved, err := s.store.IsSlugReserved(ctx, slug)
 	if err != nil {
 		return false, fmt.Errorf("check reserved: %w", err)
 	}
-	return reserved, nil
+	if reserved {
+		return true, nil
+	}
+	filed, err := s.withRows(ctx, slug)
+	return filed[slug], err
 }
 
 // findPersonalWorkspace returns the user's personal workspace if any.
 func (s *AuthService) findPersonalWorkspace(ctx context.Context, userID string) (*platauth.Workspace, error) {
 	workspaces, err := s.store.ListWorkspaces(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list workspaces: %w", err)
 	}
-	for _, w := range workspaces {
-		if w.Type == platauth.WorkspaceTypePersonal {
-			return w, nil
-		}
-	}
-	return nil, nil
+	return platauth.PersonalWorkspace(workspaces), nil
 }
 
 // GenerateToken creates a JWT for the given user.
@@ -276,16 +325,33 @@ func (s *AuthService) GenerateToken(user *platauth.User, expiry time.Duration) (
 	return platauth.GenerateToken(user, s.jwtSecret, expiry)
 }
 
+// GenerateSessionToken creates a JWT of the sign-in sessionID for user.
+func (s *AuthService) GenerateSessionToken(user *platauth.User, sessionID string, expiry time.Duration) (string, error) {
+	return platauth.GenerateSessionToken(user, sessionID, s.jwtSecret, expiry)
+}
+
 // GenerateExchangedToken creates a JWT that acts as the API token t for user.
 func (s *AuthService) GenerateExchangedToken(user *platauth.User, t *platauth.APIToken, expiry time.Duration) (string, error) {
 	return platauth.GenerateExchangedToken(user, t, s.jwtSecret, expiry)
 }
 
-// CreateWorkspaceWithOwner creates a workspace and adds the user as owner.
+// CreateWorkspaceWithOwner creates a workspace and adds the user as owner. A
+// slug that no new workspace can have is a refusal.
 func (s *AuthService) CreateWorkspaceWithOwner(ctx context.Context, w *platauth.Workspace, ownerID string) error {
 	if w == nil {
 		return errors.New("workspace is required")
 	}
+	if w.Slug != "" {
+		if err := s.checkNewSlug(ctx, w.Slug); err != nil {
+			return err
+		}
+	}
+	return s.createWorkspaceWithOwner(ctx, w, ownerID)
+}
+
+// createWorkspaceWithOwner is CreateWorkspaceWithOwner for a slug that was
+// checked.
+func (s *AuthService) createWorkspaceWithOwner(ctx context.Context, w *platauth.Workspace, ownerID string) error {
 	if w.Name == "" {
 		return errors.New("workspace name is required")
 	}
@@ -356,46 +422,59 @@ func (s *AuthService) CreateAnonymousProject(ctx context.Context, projectID, nam
 	return projectID, claimToken, nil
 }
 
-// ClaimProject moves an unclaimed project into the user's personal workspace.
-func (s *AuthService) ClaimProject(ctx context.Context, userID, claimToken string) (projectID, workspaceSlug string, err error) {
+// What refuses a claim. Any other error of ReadClaim says that it could not be
+// read, and the claim may be tried again.
+var (
+	// ErrClaimUnknown is a token that waits for no claim: it was spent, or its
+	// project was deleted, or nobody issued it.
+	ErrClaimUnknown = errors.New("invalid claim token")
+	ErrClaimExpired = errors.New("claim token expired")
+	// ErrNoPersonalWorkspace is a person with no workspace to claim into.
+	ErrNoPersonalWorkspace = errors.New("no personal workspace found")
+)
+
+// Claim is a project that waits to be claimed, and the workspace it goes into.
+type Claim struct {
+	ProjectID string
+	Workspace *platauth.Workspace
+}
+
+// ReadClaim reads what claimToken claims for userID, whose personal workspace
+// the project goes into. It changes nothing. The caller moves the project and
+// then spends the token (SpendClaim), so a claim that fails in between can be
+// made again.
+func (s *AuthService) ReadClaim(ctx context.Context, userID, claimToken string) (*Claim, error) {
 	hash := sha256.Sum256([]byte(claimToken))
-	tokenHash := hex.EncodeToString(hash[:])
-
-	unclaimed, err := s.store.GetUnclaimedByToken(ctx, tokenHash)
-	if err != nil {
-		return "", "", errors.New("invalid claim token")
+	unclaimed, err := s.store.GetUnclaimedByToken(ctx, hex.EncodeToString(hash[:]))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrClaimUnknown
 	}
-
+	if err != nil {
+		return nil, fmt.Errorf("read the claim token: %w", err)
+	}
 	if time.Now().After(unclaimed.ExpiresAt) {
-		return "", "", errors.New("claim token expired")
+		return nil, ErrClaimExpired
 	}
 
-	// Find user's personal workspace.
-	workspaces, err := s.store.ListWorkspaces(ctx, userID)
+	personal, err := s.findPersonalWorkspace(ctx, userID)
 	if err != nil {
-		return "", "", fmt.Errorf("list workspaces: %w", err)
+		return nil, err
 	}
+	if personal == nil {
+		return nil, ErrNoPersonalWorkspace
+	}
+	return &Claim{ProjectID: unclaimed.ProjectID, Workspace: personal}, nil
+}
 
-	var personalWS *platauth.Workspace
-	for _, ws := range workspaces {
-		if ws.Type == platauth.WorkspaceTypePersonal {
-			personalWS = ws
-			break
-		}
+// SpendClaim ends the token of a claim whose project is in its workspace. The
+// token claims nothing from then on.
+func (s *AuthService) SpendClaim(ctx context.Context, userID string, claim *Claim) error {
+	if err := s.store.DeleteUnclaimed(ctx, claim.ProjectID); err != nil {
+		return fmt.Errorf("spend the claim token: %w", err)
 	}
-	if personalWS == nil {
-		return "", "", errors.New("no personal workspace found")
-	}
-
-	// Delete unclaimed record (project will be associated by the caller).
-	if err := s.store.DeleteUnclaimed(ctx, unclaimed.ProjectID); err != nil {
-		return "", "", fmt.Errorf("delete unclaimed: %w", err)
-	}
-
 	track(s.tracker, userID, analytics.EventProjectClaimed,
-		analytics.Props(personalWS.ID, unclaimed.ProjectID))
-
-	return unclaimed.ProjectID, personalWS.Slug, nil
+		analytics.Props(claim.Workspace.ID, claim.ProjectID))
+	return nil
 }
 
 // CreateInvite creates a workspace invitation.
@@ -547,37 +626,44 @@ func (s *AuthService) ValidateAPIToken(ctx context.Context, plaintext string) (*
 // so the caller can confirm the join without a second request.
 func (s *AuthService) AcceptInvite(ctx context.Context, code, userID string) (*AcceptedInvite, error) {
 	inv, err := s.store.GetInviteByCode(ctx, code)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, refusal.New("invalid invite code")
+	}
 	if err != nil {
-		return nil, errors.New("invalid invite code")
+		return nil, fmt.Errorf("read the invite: %w", err)
 	}
 
 	if time.Now().After(inv.ExpiresAt) {
-		return nil, errors.New("invite expired")
+		return nil, refusal.New("invite expired")
 	}
 
 	if inv.MaxUses > 0 && inv.UseCount >= inv.MaxUses {
-		return nil, errors.New("invite has been fully used")
+		return nil, refusal.New("invite has been fully used")
 	}
 
 	// Address-bound invite: the redeeming identity must be the invited one.
 	if invEmail := strings.TrimSpace(inv.Email); invEmail != "" {
 		u, err := s.store.GetUser(ctx, userID)
 		if err != nil {
-			return nil, errors.New("invite is for a different account")
+			return nil, fmt.Errorf("read the invited user: %w", err)
 		}
 		if !strings.EqualFold(strings.TrimSpace(u.Email), invEmail) {
 			// Deliberately does not echo the invited address: the caller has
 			// only proved they hold the code, which is not grounds to learn who
 			// it was sent to.
-			return nil, errors.New("invite is for a different account")
+			return nil, refusal.New("invite is for a different account")
 		}
 	}
 
 	// If the user is already a member, treat as success (idempotent). The role
 	// reported is the one they actually hold, which an earlier join or a later
 	// change may have moved away from the invite's.
-	if existing, err := s.store.GetMembership(ctx, inv.WorkspaceID, userID); err == nil {
+	existing, err := s.store.GetMembership(ctx, inv.WorkspaceID, userID)
+	if err == nil {
 		return s.acceptedInvite(ctx, inv, existing.Role)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read the membership: %w", err)
 	}
 
 	if err := s.store.AddMember(ctx, inv.WorkspaceID, userID, inv.Role); err != nil {

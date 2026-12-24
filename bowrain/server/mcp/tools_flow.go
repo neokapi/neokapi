@@ -2,11 +2,11 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/service"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/registry"
@@ -15,17 +15,17 @@ import (
 
 // registerFlowTools registers flow execution MCP tools.
 func (s *MCPServer) registerFlowTools() {
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "list_flows",
 		Description: "List the flows that can be run on project content: the built-in catalog, plus the project's own flows when project_id is given.",
 	}, s.handleListFlows)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "run_flow",
 		Description: "Run a flow over a project's stored content and write the results back. Returns a summary of what the run touched.",
 	}, s.handleRunFlow)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "get_flow_status",
 		Description: "Check the execution status of a running or completed flow.",
 	}, s.handleGetFlowStatus)
@@ -90,7 +90,7 @@ func (s *MCPServer) resolveFlow(ctx context.Context, projectID, flowID string) (
 			return &def, nil
 		}
 	}
-	return nil, fmt.Errorf("%w: %q", service.ErrFlowNotFound, flowID)
+	return nil, refusal.Newf("%w: %q", service.ErrFlowNotFound, flowID)
 }
 
 type runFlowInput struct {
@@ -117,17 +117,17 @@ type runFlowOutput struct {
 // and a rule naming the same flow id run the same flow the same way.
 func (s *MCPServer) handleRunFlow(ctx context.Context, req *mcp.CallToolRequest, input runFlowInput) (*mcp.CallToolResult, runFlowOutput, error) {
 	if input.FlowName == "" {
-		return nil, runFlowOutput{}, errors.New("flow_name is required")
+		return nil, runFlowOutput{}, refusal.New("flow_name is required")
 	}
 	if input.ProjectID == "" {
-		return nil, runFlowOutput{}, errors.New("project_id is required")
+		return nil, runFlowOutput{}, refusal.New("project_id is required")
 	}
 	ctx, projectID, err := s.authorizeProject(ctx, toolCall(req, "run_flow"), input.ProjectID)
 	if err != nil {
 		return nil, runFlowOutput{}, err
 	}
 	if s.flowRunner == nil {
-		return nil, runFlowOutput{}, errors.New("flow runner not configured")
+		return nil, runFlowOutput{}, refusal.New("flow runner not configured")
 	}
 
 	def, err := s.resolveFlow(ctx, projectID, input.FlowName)
@@ -150,7 +150,15 @@ func (s *MCPServer) handleRunFlow(ctx context.Context, req *mcp.CallToolRequest,
 
 	res, err := s.flowRunner.RunFlow(ctx, run)
 	if err != nil {
-		return nil, runFlowOutput{}, fmt.Errorf("run flow %q: %w", input.FlowName, err)
+		err = fmt.Errorf("run flow %q: %w", input.FlowName, err)
+		if res.Blocks > 0 {
+			err = &stoppedPartway{
+				says: fmt.Sprintf("the flow stopped after it had changed %d blocks", res.Blocks),
+				next: "run it again to finish",
+				err:  err,
+			}
+		}
+		return nil, runFlowOutput{}, err
 	}
 	out := runFlowOutput{
 		Status:        "completed",

@@ -434,6 +434,38 @@ func TestUpdateProjectAsksForASyncWhenTheRecipeChanges(t *testing.T) {
 	assert.Equal(t, 1, count(), "a new collection asks the frontend to sync the block cache")
 }
 
+// The Files page sends the tab's recipe to the backend before it matches the
+// files, so an update comes before most saves. The save after it writes the
+// recipe the tab read, and still refuses one that changed on disk meanwhile.
+func TestSaveAfterAnUpdateWritesTheRecipeTheTabRead(t *testing.T) {
+	app := newWorkspaceApp(t)
+	dir := contentFolder(t, "Handbook")
+	recipe := filepath.Join(dir, project.RecipeFileName)
+	tab, err := app.OpenProject(dir)
+	require.NoError(t, err)
+	t.Cleanup(func() { app.CloseProject(tab.ID) })
+	save := func(edit func(*project.KapiProject)) error {
+		sent := roundTrip(t, app.GetProject(tab.ID))
+		require.NoError(t, app.UpdateProject(tab.ID, roundTrip(t, sent)))
+		edit(sent)
+		_, err := app.SaveProjectSnapshot(tab.ID, sent, false)
+		return err
+	}
+
+	require.NoError(t, save(func(p *project.KapiProject) { p.Name = "Handbook one" }), "the first save writes kapi.yaml")
+	require.NoError(t, save(func(p *project.KapiProject) { p.Name = "Handbook two" }), "the next save writes over it")
+	onDisk, err := project.Load(recipe)
+	require.NoError(t, err)
+	assert.Equal(t, "Handbook two", onDisk.Name)
+
+	onDisk.Name = "edited outside the tab"
+	require.NoError(t, project.Save(recipe, onDisk))
+	require.ErrorIs(t, save(func(p *project.KapiProject) { p.Name = "Handbook three" }), project.ErrRecipeChanged)
+	onDisk, err = project.Load(recipe)
+	require.NoError(t, err)
+	assert.Equal(t, "edited outside the tab", onDisk.Name, "the edit from outside is kept")
+}
+
 func TestRunChecksOnAFolderWithNoRecipe(t *testing.T) {
 	app := newWorkspaceApp(t)
 	dir := contentFolder(t, "Handbook")

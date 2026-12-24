@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/registry"
@@ -20,7 +21,7 @@ import (
 // server-level in-flight-bytes budget is saturated and the acquire wait
 // elapsed. Callers map it to a 429/503 (HTTP) or ResourceExhausted (gRPC)
 // load-shed response rather than a 500.
-var ErrCapacityExhausted = errors.New("server flow capacity exhausted; retry later")
+var ErrCapacityExhausted = refusal.New("server flow capacity exhausted; retry later")
 
 // Environment variables tuning the server-level flow admission budget.
 const (

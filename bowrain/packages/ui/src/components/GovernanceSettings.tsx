@@ -52,7 +52,12 @@ async function readable<T>(read: Promise<T>): Promise<T | null> {
   }
 }
 
-export function GovernanceSettings() {
+export interface GovernanceSettingsProps {
+  /** The page's title. It names the workspace. */
+  title: string;
+}
+
+export function GovernanceSettings({ title }: GovernanceSettingsProps) {
   const api = useApi();
   const { capture } = useAnalytics();
   const { activeWorkspace } = useWorkspace();
@@ -99,10 +104,6 @@ export function GovernanceSettings() {
     void reload();
   }, [reload]);
 
-  useEffect(() => {
-    if (activeWorkspace) document.title = `Governance · ${activeWorkspace.name} · Bowrain`;
-  }, [activeWorkspace]);
-
   const changeSod = async (mode: SoDMode) => {
     setSavingSod(true);
     setSod(mode);
@@ -124,6 +125,24 @@ export function GovernanceSettings() {
       await reload();
     } catch (e) {
       setError({ title: "Couldn't create the team", cause: e });
+    }
+  };
+
+  const deleteGroup = async (id: string) => {
+    try {
+      await api.deleteGroup(ws, id);
+      await reload();
+    } catch (e) {
+      setError({ title: "Couldn't delete the team", cause: e });
+    }
+  };
+
+  const deleteDeny = async (id: string) => {
+    try {
+      await api.deleteDenyRule(ws, id);
+      await reload();
+    } catch (e) {
+      setError({ title: "Couldn't remove the deny rule", cause: e });
     }
   };
 
@@ -160,14 +179,12 @@ export function GovernanceSettings() {
   };
 
   if (!activeWorkspace) return null;
+  // Only an owner changes what the owner's role holds.
+  const roles = WORKSPACE_ROLES.filter((r) => r !== "owner" || activeWorkspace.role === "owner");
 
   return (
     <PageContainer width="standard" className="flex flex-col gap-6">
-      <PageHeader
-        title="Governance"
-        subtitle="Who may decide on content, and the teams decisions are granted to."
-        className="mb-0"
-      />
+      <PageHeader title={title} className="mb-0" />
 
       {error && <ErrorNotice title={error.title} error={error.cause} variant="panel" />}
 
@@ -207,7 +224,7 @@ export function GovernanceSettings() {
                 help="The permissions a workspace role carries; blank keeps the built-in default."
               >
                 <ul className="flex flex-col gap-2">
-                  {WORKSPACE_ROLES.map((role) => (
+                  {roles.map((role) => (
                     <li key={role} className="flex flex-wrap items-center gap-2">
                       <span className="w-20 text-sm capitalize">{role}</span>
                       <Input
@@ -253,7 +270,7 @@ export function GovernanceSettings() {
                     className="max-w-[180px]"
                   />
                   <Input
-                    placeholder="permissions e.g. manage_tm,review"
+                    placeholder="permissions e.g. manage_memory,review"
                     aria-label="Denied permissions"
                     value={denyForm.permissions}
                     onChange={(e) => setDenyForm((f) => ({ ...f, permissions: e.target.value }))}
@@ -289,7 +306,7 @@ export function GovernanceSettings() {
                           variant="ghost"
                           size="sm"
                           className="text-destructive"
-                          onClick={() => void api.deleteDenyRule(ws, r.id).then(reload)}
+                          onClick={() => void deleteDeny(r.id)}
                         >
                           Delete
                         </Button>
@@ -339,7 +356,7 @@ export function GovernanceSettings() {
                       variant="ghost"
                       size="sm"
                       className="text-destructive"
-                      onClick={() => void api.deleteGroup(ws, g.id).then(reload)}
+                      onClick={() => void deleteGroup(g.id)}
                     >
                       Delete
                     </Button>

@@ -167,14 +167,14 @@ func TestActivityRecorder_MapsKnowledgeEvents(t *testing.T) {
 			wantID:     "cs-1",
 		},
 		{
-			name:       "pilot started names where it runs",
+			name:       "pilot started names the stream it runs on",
 			event:      knowledge.EventPilotStarted,
 			data:       map[string]string{"changeset_id": "cs-1", "project_id": "p-web", "stream": "main"},
 			wantType:   bstore.ActivityPilotStarted,
 			wantEntity: "changeset",
 			wantID:     "cs-1",
 			wantStream: "main",
-			wantIn:     "p-web · main",
+			wantIn:     "started trying a change on main",
 		},
 		{
 			name:       "pilot stopped",
@@ -184,7 +184,7 @@ func TestActivityRecorder_MapsKnowledgeEvents(t *testing.T) {
 			wantEntity: "changeset",
 			wantID:     "cs-1",
 			wantStream: "main",
-			wantIn:     "stopped piloting",
+			wantIn:     "stopped trying",
 		},
 	}
 
@@ -244,10 +244,8 @@ func TestActivityRecorder_KnowledgeTypeFamilies(t *testing.T) {
 }
 
 func TestPilotSummary(t *testing.T) {
-	assert.Equal(t, "started piloting a change on p-web · main",
-		pilotSummary("started piloting a change", map[string]string{"project_id": "p-web", "stream": "main"}))
-	assert.Equal(t, "started piloting a change on p-web",
-		pilotSummary("started piloting a change", map[string]string{"project_id": "p-web"}))
-	assert.Equal(t, "started piloting a change",
-		pilotSummary("started piloting a change", map[string]string{}))
+	assert.Equal(t, "started trying a change on main",
+		pilotSummary("started trying a change", map[string]string{"project_id": "p-web", "stream": "main"}))
+	assert.Equal(t, "started trying a change",
+		pilotSummary("started trying a change", map[string]string{"project_id": "p-web"}))
 }

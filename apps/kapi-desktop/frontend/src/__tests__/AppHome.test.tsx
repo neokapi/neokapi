@@ -29,7 +29,6 @@ const defaultProps = {
   onForgetProject: vi.fn(),
   onNewProject: vi.fn(),
   onOpenProject: vi.fn(),
-  onNavigate: vi.fn(),
   onCreateSampleProject: vi.fn(),
 };
 
@@ -60,7 +59,7 @@ const slots = (name: string) => Array.from(document.querySelectorAll(`[data-slot
 describe("AppHome", () => {
   it("opens on your context, with where the workspace is", () => {
     render(<AppHome {...defaultProps} />);
-    expect(screen.getByRole("heading", { level: 1, name: "Your context" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "All projects" })).toBeInTheDocument();
     // The location is a value: its last segment, the whole path in the tooltip.
     expect(slot("workspace-location")?.textContent).toBe("default");
     expect(screen.queryByText(/workspaces\/default/)).not.toBeInTheDocument();
@@ -89,7 +88,7 @@ describe("AppHome", () => {
     }
   });
 
-  it("carries no quick tools: flows are in Project Settings", () => {
+  it("carries no quick tools: flows are in a project's settings", () => {
     render(<AppHome {...defaultProps} workspace={workspaceOf(SEVERAL_ROWS)} />);
     expect(screen.queryByText("Quick tools")).not.toBeInTheDocument();
     expect(screen.queryByText("Design a Flow")).not.toBeInTheDocument();
@@ -168,13 +167,6 @@ describe("AppHome", () => {
     render(<AppHome {...defaultProps} />);
     expect(screen.queryByText("Recorded")).not.toBeInTheDocument();
     expect(slot("context-feed-panel")).toBeNull();
-  });
-
-  it("opens the workspace's history from beside the title", async () => {
-    const onNavigate = vi.fn();
-    render(<AppHome {...defaultProps} onNavigate={onNavigate} />);
-    await userEvent.click(screen.getByRole("button", { name: "History" }));
-    expect(onNavigate).toHaveBeenCalledWith("history");
   });
 
   it("marks a workspace open for reading only in the header", () => {

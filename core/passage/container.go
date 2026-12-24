@@ -1,6 +1,7 @@
 package passage
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,7 +32,9 @@ const (
 //
 // A string from a component is read with the component's other strings, in the
 // order it renders them; a block of a document with headings, in its section;
-// anything else, with the blocks around it.
+// anything else, with the blocks around it. A section of one block is read with
+// the block after it, or with the one before at the end of the document: a block
+// alone is not in its context.
 func containerOf(st *Stretch) (c Container, from, to int) {
 	at, blocks := st.At, st.Blocks
 
@@ -64,10 +67,18 @@ func containerOf(st *Stretch) (c Container, from, to int) {
 				break
 			}
 		}
-		return Container{
+		c = Container{
 			Kind: ContainerSection, Title: model.RunsDisplayText(b.SourceRuns()),
 			MoreAfter: to == len(blocks) && st.MoreAfter,
-		}, from, to
+		}
+		if to-from == 1 {
+			if to < len(blocks) {
+				to++
+			} else if from > 0 {
+				from--
+			}
+		}
+		return c, from, to
 	}
 
 	from, to = max(0, at-Window), min(len(blocks), at+1+Window)
@@ -80,11 +91,19 @@ func containerOf(st *Stretch) (c Container, from, to int) {
 // RoleOf reads what a block is in its document from what its reader recorded:
 // the structure annotation, the block's type (a Markdown heading is "heading"
 // with a "level"), or the element and JSX path of a component's string. The
-// level is a heading's, 1 to 6, and 0 for any other role.
+// level is a heading's, 1 to 6, and 0 for any other role. A block whose reader
+// recorded nothing is a paragraph.
 func RoleOf(b *model.Block) (Role, int) {
 	if b == nil {
 		return RoleText, 0
 	}
+	role, level := recordedRole(b)
+	return cmp.Or(role, RoleParagraph), level
+}
+
+// recordedRole is RoleOf without its fallback: the role is empty where the
+// reader recorded none.
+func recordedRole(b *model.Block) (Role, int) {
 	if st, ok := b.Structure(); ok && st != nil {
 		switch st.Role {
 		case model.RoleHeading, model.RoleTitle:
@@ -130,7 +149,7 @@ func RoleOf(b *model.Block) (Role, int) {
 			return RoleLink, 0
 		}
 	}
-	return RoleParagraph, 0
+	return "", 0
 }
 
 // roleOfName maps a block type or an element name to a role, and to "" when it

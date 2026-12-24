@@ -2,6 +2,8 @@ package jobs
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -61,7 +63,7 @@ func TestUnclaimedProjectPurger_PurgeOnce(t *testing.T) {
 
 	purger := NewUnclaimedProjectPurger(UnclaimedPurgeConfig{
 		Lister:   NewPgUnclaimedLister(db),
-		Auth:     authStore,
+		Records:  authStore,
 		Projects: cs,
 		Interval: time.Hour, // irrelevant; we drive purgeOnce directly
 	})
@@ -92,11 +94,65 @@ func TestUnclaimedProjectPurger_PurgeOnce(t *testing.T) {
 	_, err = cs.GetProject(ctx, "proj-grpc")
 	require.NoError(t, err)
 
-	// Expired auth records are gone (purged by PurgeExpiredUnclaimed).
+	// Expired claim records are gone.
 	_, err = authStore.GetUnclaimedByToken(ctx, "hash-expired")
 	require.Error(t, err)
 	_, err = authStore.GetUnclaimedByToken(ctx, "hash-claimed")
 	assert.Error(t, err)
+}
+
+// failOnce refuses the first deletion of each project.
+type failOnce struct {
+	UnclaimedProjects
+	refused map[string]bool
+}
+
+func (f *failOnce) DeleteUnclaimedProject(ctx context.Context, id string) (bool, error) {
+	if !f.refused[id] {
+		f.refused[id] = true
+		return false, errors.New("the database is busy")
+	}
+	return f.UnclaimedProjects.DeleteUnclaimedProject(ctx, id)
+}
+
+// A project that could not be deleted keeps its claim record, so the next cycle
+// finds it again.
+func TestUnclaimedProjectPurger_TriesAgain(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	ctx := t.Context()
+	authStore, err := auth.NewAuthStoreFromDB(db)
+	require.NoError(t, err)
+	cs, err := bstore.NewPostgresStoreFromDB(db)
+	require.NoError(t, err)
+	expired := time.Now().Add(-time.Hour)
+	seedUnclaimed(t, authStore, cs, "proj-expired", "hash-expired", "", expired)
+	// A record whose project is gone already goes on its own.
+	require.NoError(t, authStore.CreateUnclaimedProject(ctx, "proj-gone", "hash-gone", "Gone", "en", "fr", expired))
+
+	failing := &failOnce{UnclaimedProjects: cs, refused: map[string]bool{"proj-gone": true}}
+	purger := NewUnclaimedProjectPurger(UnclaimedPurgeConfig{
+		Lister: NewPgUnclaimedLister(db), Records: authStore, Projects: failing,
+	})
+	t.Cleanup(purger.Close)
+
+	records, projects, err := purger.purgeOnce(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, records, "the record without a project")
+	assert.Zero(t, projects)
+	_, err = authStore.GetUnclaimedByToken(ctx, "hash-expired")
+	require.NoError(t, err, "the record that names the project stays")
+	_, err = authStore.GetUnclaimedByToken(ctx, "hash-gone")
+	require.ErrorIs(t, err, sql.ErrNoRows)
+
+	records, projects, err = purger.purgeOnce(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, records)
+	assert.Equal(t, 1, projects)
+	_, err = cs.GetProject(ctx, "proj-expired")
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	ids, err := NewPgUnclaimedLister(db).ListExpiredUnclaimedProjectIDs(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, ids)
 }
 
 func TestPgUnclaimedLister_ListsOnlyExpired(t *testing.T) {
@@ -118,6 +174,6 @@ func TestPgUnclaimedLister_ListsOnlyExpired(t *testing.T) {
 
 // Compile-time checks that the production stores satisfy the purge interfaces.
 var (
-	_ UnclaimedAuthPurger = (*auth.PostgresAuthStore)(nil)
-	_ OrphanProjectStore  = (store.ContentStore)(nil)
+	_ UnclaimedRecords  = (*auth.PostgresAuthStore)(nil)
+	_ UnclaimedProjects = (store.ContentStore)(nil)
 )

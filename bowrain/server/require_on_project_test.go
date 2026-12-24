@@ -49,7 +49,7 @@ func TestRequireOnProject(t *testing.T) {
 	require.NoError(t, s.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
 		WorkspaceID: wsID, ProjectID: projID, SubjectType: platauth.DenySubjectUser, SubjectID: owner,
 		DeniedPerms: platauth.PermManageConnectors, Reason: "withheld on this project",
-	}))
+	}, nil))
 	require.Error(t, check(owner, platauth.RoleOwner, platauth.PermManageConnectors), "a deny rule on the project counts")
 	require.NoError(t, check(owner, platauth.RoleOwner, platauth.PermManageProject), "and denies what it names")
 

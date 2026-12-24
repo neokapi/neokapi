@@ -1,6 +1,8 @@
 import { useEffect, useCallback } from "react";
 import { useNavigate, useParams, useRouteContext } from "@tanstack/react-router";
+import { t } from "@neokapi/i18n-react/runtime";
 import {
+  ErrorNotice,
   VoiceProfileList,
   VoiceProfilesSkeleton,
   useVoiceProfiles,
@@ -23,7 +25,7 @@ export function ContextVoiceProfilesRoute() {
     }
   }, [activeWorkspace]);
 
-  const { data: profiles, isLoading } = useVoiceProfiles();
+  const { data: profiles, isLoading, error, refetch } = useVoiceProfiles();
   const deleteMutation = useDeleteVoiceProfile();
 
   const handleSelect = useCallback(
@@ -52,21 +54,18 @@ export function ContextVoiceProfilesRoute() {
 
   const handleLocalLane = useCallback(() => {
     void navigate({
-      to: "/$workspace/context/voice/mcp-guide",
+      to: "/$workspace/settings/connections/assistant",
       params: { workspace: workspace ?? "" },
     });
   }, [navigate, workspace]);
 
-  const handleReview = useCallback(
-    (profileId: string) => {
-      void navigate({
-        to: "/$workspace/review/voice-rules",
-        params: { workspace: workspace ?? "" },
-        search: { profile: profileId },
-      });
-    },
-    [navigate, workspace],
-  );
+  const handleReview = useCallback(() => {
+    void navigate({
+      to: "/$workspace/review",
+      params: { workspace: workspace ?? "" },
+      search: { kind: "suggestion" },
+    });
+  }, [navigate, workspace]);
 
   const handleDelete = useCallback(
     async (profileId: string) => {
@@ -79,6 +78,18 @@ export function ContextVoiceProfilesRoute() {
 
   if (isLoading) {
     return <VoiceProfilesSkeleton />;
+  }
+
+  if (error && !profiles) {
+    return (
+      <PageContainer width="wide">
+        <ErrorNotice
+          error={error}
+          title={t("The voice profiles could not be read")}
+          onRetry={() => void refetch()}
+        />
+      </PageContainer>
+    );
   }
 
   return (

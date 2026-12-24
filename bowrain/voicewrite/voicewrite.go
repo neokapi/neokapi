@@ -62,6 +62,7 @@ type Ledger interface {
 // ContextObjectReader reads a project's ledger objects.
 type ContextObjectReader interface {
 	ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error)
+	ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error)
 	GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error)
 }
 
@@ -380,13 +381,32 @@ func record(ctx context.Context, ledger Ledger, p principal.Principal, w Write, 
 		return opID, nil
 	}
 
-	edit, err := contextop.NewVoiceEdit(w.Before, stored)
+	edit, err := EditRecord(w.Actor, w.Before, stored, w.Note)
 	if err != nil {
 		return "", err
 	}
+	put, remove := StoreWrite(w.Before, stored)
+	log := &segmentLog{ledger: ledger, projects: into, principal: p, put: put, remove: remove}
+	// Admission judges the write when the ledger stores it (Ledger.Admit);
+	// the ledger here decides nothing of its own.
+	appended, err := contextop.NewLedger(log, contextop.AdmissionDecides).Append(ctx, edit)
+	if err != nil {
+		return "", fmt.Errorf("record the voice profile write: %w", err)
+	}
+	return appended.ID, nil
+}
+
+// EditRecord is the record of a write that turned the voice profile before
+// into stored: before is nil for one the write created, stored for one it
+// removed.
+func EditRecord(actor optypes.Actor, before, stored *coreprofile.VoiceProfile, note string) (contextop.Record, error) {
+	edit, err := contextop.NewVoiceEdit(before, stored)
+	if err != nil {
+		return contextop.Record{}, err
+	}
 	what := "edited"
 	switch {
-	case w.Before == nil:
+	case before == nil:
 		what = "created"
 	case stored == nil:
 		what = "removed"
@@ -395,32 +415,23 @@ func record(ctx context.Context, ledger Ledger, p principal.Principal, w Write, 
 	if phrase := edit.Phrase(); phrase != "" {
 		text += ": " + phrase
 	}
-	actor := w.Actor
 	if actor.Kind == "" || actor.Kind == optypes.ActorPerson {
 		actor = optypes.Actor{Kind: optypes.ActorPerson, Session: actor.Session}
 	}
-	put, remove := storeWrite(w.Before, stored)
-	log := &segmentLog{ledger: ledger, projects: into, principal: p, put: put, remove: remove}
-	// Admission judges the write when the ledger stores it (Ledger.Admit);
-	// the ledger here decides nothing of its own.
-	appended, err := contextop.NewLedger(log, contextop.AdmissionDecides).Append(ctx, contextop.Record{
+	return contextop.Record{
 		Actor:   actor,
 		Kind:    contextop.KindEdit,
 		Subject: optypes.Subject{Kind: optypes.SubjectNote, Text: text},
-		Note:    w.Note,
+		Note:    note,
 		Voice:   edit,
-	})
-	if err != nil {
-		return "", fmt.Errorf("record the voice profile write: %w", err)
-	}
-	return appended.ID, nil
+	}, nil
 }
 
-// storeWrite is what a checkout's voice store is to put and remove for a
+// StoreWrite is what a checkout's voice store is to put and remove for a
 // write that turned before into stored: the profile as written, stored under
 // the id a checkout spells from its name, and the profile under its former
 // name when the write removed or renamed it.
-func storeWrite(before, stored *coreprofile.VoiceProfile) (put []*coreprofile.VoiceProfile, remove []string) {
+func StoreWrite(before, stored *coreprofile.VoiceProfile) (put []*coreprofile.VoiceProfile, remove []string) {
 	if stored != nil {
 		prof := coreprofile.Authored(stored)
 		prof.ID = ProfileSlug(stored.Name)

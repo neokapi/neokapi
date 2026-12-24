@@ -25,6 +25,11 @@ export const OwnerView: Story = {
   args: { workspace: sampleWorkspace },
 };
 
+/** A server that sends no emails: the invitation is a link to copy. */
+export const ServerSendsNoEmails: Story = {
+  args: { workspace: sampleWorkspace, sendsEmail: false },
+};
+
 /** Viewer — component returns null since role is not owner/admin. */
 export const ViewerHidden: Story = {
   args: { workspace: viewerWorkspace },

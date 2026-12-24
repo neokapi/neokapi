@@ -2,6 +2,7 @@
 // relation labels, an empty-state, and date helpers. Kept in the shell so every
 // section renders the same vocabulary consistently.
 import type { ReactNode } from "react";
+import { t } from "@neokapi/i18n-react/runtime";
 import { Badge, cn, formatWhen, relativeTime } from "@neokapi/ui-primitives";
 import type { TermStatus, RelationType, ChangeSetStatus } from "../../types/brand-graph";
 
@@ -24,7 +25,7 @@ export function TermStatusBadge({ status, className }: { status: TermStatus; cla
   );
 }
 
-// ── Change-set status ───────────────────────────────────────────────────────
+// ── Where a change stands ───────────────────────────────────────────────────
 
 const CHANGESET_STATUS_CLASS: Record<ChangeSetStatus, string> = {
   draft: "border-border bg-muted text-muted-foreground",
@@ -35,14 +36,23 @@ const CHANGESET_STATUS_CLASS: Record<ChangeSetStatus, string> = {
   superseded: "border-border bg-muted text-muted-foreground/70",
 };
 
-const CHANGESET_STATUS_LABEL: Record<ChangeSetStatus, string> = {
-  draft: "Draft",
-  in_review: "In review",
-  approved: "Approved",
-  merged: "Merged",
-  abandoned: "Abandoned",
-  superseded: "Superseded",
-};
+/** Where a change stands. */
+export function changeSetStatusLabel(status: ChangeSetStatus): string {
+  switch (status) {
+    case "draft":
+      return t("Draft", "where a change stands");
+    case "in_review":
+      return t("Waits for approval", "where a change stands");
+    case "approved":
+      return t("Approved, not applied yet", "where a change stands");
+    case "merged":
+      return t("Applied", "where a change stands");
+    case "abandoned":
+      return t("Discarded", "where a change stands");
+    case "superseded":
+      return t("Replaced by a newer change", "where a change stands");
+  }
+}
 
 export function ChangeSetStatusBadge({
   status,
@@ -53,13 +63,10 @@ export function ChangeSetStatusBadge({
 }) {
   return (
     <Badge className={cn("font-medium", CHANGESET_STATUS_CLASS[status], className)}>
-      {CHANGESET_STATUS_LABEL[status]}
+      {changeSetStatusLabel(status)}
     </Badge>
   );
 }
-
-export const changeSetStatusLabel = (status: ChangeSetStatus): string =>
-  CHANGESET_STATUS_LABEL[status];
 
 // ── Relations ───────────────────────────────────────────────────────────────
 

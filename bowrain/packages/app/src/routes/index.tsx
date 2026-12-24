@@ -10,8 +10,10 @@ import {
   createRouter,
   lazyRouteComponent,
   Outlet,
+  parseSearchWith,
   redirect,
   retainSearchParams,
+  stringifySearchWith,
   type RouterHistory,
 } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
@@ -19,13 +21,11 @@ import { t } from "@neokapi/i18n-react/runtime";
 import type { ApiAdapter, User, Workspace } from "@neokapi/ui";
 import {
   DashboardSkeleton,
-  ProjectDetailSkeleton,
   EditorSkeleton,
   TablePageSkeleton,
   VoiceProfilesSkeleton,
   SettingsSkeleton,
   ExplorerSkeleton,
-  TranslationDashboardSkeleton,
   ActivityFeedSkeleton,
   TaskBoardSkeleton,
   ErrorNotice,
@@ -41,6 +41,9 @@ import {
   type IntendedPlan,
 } from "./intended-plan";
 import { stashAcquisitionSource } from "./acquisition";
+import { documentsSearch } from "./workspace/documents-address";
+import { changeAddress, reviewSearch } from "./workspace/review-address";
+import { passagePage, passageRouteOptions, passageSearch, signIn } from "../passage-link";
 import type { PlatformAdapter } from "../platform";
 import { RootLayout } from "./root-layout";
 import { AuthLayout } from "./auth-layout";
@@ -49,7 +52,6 @@ import { WorkspaceLayout } from "./workspace-layout";
 import { inProject, projectSearch, type ProjectSearch } from "./project-scope";
 import { byProject, chooseProject } from "./workspace/choose-project";
 import { ProjectDashboardRoute } from "./workspace/dashboard";
-import { ProjectDetailRoute } from "./workspace/project-detail";
 import { ProjectSettingsRoute } from "./workspace/project-settings";
 import { JoinRoute } from "./auth/join";
 import { ClaimRoute } from "./auth/claim";
@@ -64,8 +66,6 @@ import {
   workspacesQueryOptions,
   projectsQueryOptions,
   projectQueryOptions,
-  projectDetailQueryOptions,
-  translationDashboardQueryOptions,
 } from "../queries";
 
 // ---------------------------------------------------------------------------
@@ -99,6 +99,8 @@ export interface WorkspaceRouteContext {
    * would fail with "context scan system not configured".
    */
   contextScanAvailable: boolean;
+  /** Whether the server sends emails. An older server that does not say does. */
+  sendsEmail: boolean;
   user: User;
   workspaces: Workspace[];
   activeWorkspace: Workspace;
@@ -400,10 +402,8 @@ const workspaceRoute = createRoute({
 
       if (!fetchedUser) {
         // A link into a workspace (an Explore page someone shared) opens again
-        // after sign-in: the server's callback redirects to this path.
-        const here = `${window.location.pathname}${window.location.search}`;
-        document.cookie = `bowrain_return_path=${encodeURIComponent(here)}; path=/; max-age=600; SameSite=Lax`;
-        window.location.href = "/api/v1/auth/login";
+        // after sign-in.
+        signIn();
         await new Promise(() => {});
         throw new Error("unreachable");
       }
@@ -448,6 +448,7 @@ const workspaceRoute = createRoute({
     return {
       serverMode,
       contextScanAvailable: config.features?.context_scan === true,
+      sendsEmail: config.features?.email !== false,
       user,
       workspaces,
       activeWorkspace,
@@ -495,23 +496,6 @@ const loadProject = async ({
   const ws = activeWorkspace.slug;
   if (project) await queryClient.ensureQueryData(projectQueryOptions(api, ws, project, stream));
   else await queryClient.ensureQueryData(projectsQueryOptions(api, ws));
-};
-
-/** loadProject, with the project's language figures. */
-const loadLanguages = async (opts: { context: AppContext; deps: PickedProject }) => {
-  const { context, deps } = opts;
-  await Promise.all([
-    loadProject(opts),
-    deps.project &&
-      context.queryClient.ensureQueryData(
-        translationDashboardQueryOptions(
-          context.api,
-          context.activeWorkspace.slug,
-          deps.project,
-          deps.stream,
-        ),
-      ),
-  ]);
 };
 
 // ── Home ─────────────────────────────────────────────────────────────────────
@@ -605,144 +589,65 @@ const runsRoute = createRoute({
 
 // ── Review ───────────────────────────────────────────────────────────────────
 
-// One project's queue of translations, or what waits in each project.
+// Everything that waits for the reader, as one queue.
 const reviewRoute = createRoute({
   getParentRoute: () => placesRoute,
   path: "review",
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { collection?: string; ungrouped?: boolean; proposals?: boolean; pinned?: string } => ({
-    // The collection the reviewer came from, spelled as Content spells it.
-    collection: typeof search.collection === "string" ? search.collection : undefined,
-    // A pinned collection opened as a review batch: the queue of its blocks.
-    pinned: typeof search.pinned === "string" && search.pinned ? search.pinned : undefined,
-    ungrouped: search.ungrouped === true || search.ungrouped === "true" ? true : undefined,
-    // Opens the source proposals, as the review inbox's source approvals do.
-    proposals: search.proposals === true || search.proposals === "true" ? true : undefined,
-  }),
-  loaderDeps: projectDeps,
-  loader: loadLanguages,
-  pendingComponent: EditorSkeleton,
-  component: byProject(
-    lazyRouteComponent(() => import("./workspace/review-session"), "ReviewSessionRoute"),
-    lazyRouteComponent(() => import("./workspace/review-inbox"), "ReviewInboxRoute"),
-  ),
-});
-
-const suggestionsRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "review/suggestions",
-  validateSearch: (search: Record<string, unknown>): { row?: string; assigned?: "me" } => ({
-    row: typeof search.row === "string" && search.row !== "" ? search.row : undefined,
-    assigned: search.assigned === "me" ? "me" : undefined,
-  }),
+  validateSearch: reviewSearch,
+  // Stored notifications and the phone app ask for the source proposals by a
+  // name of their own.
+  beforeLoad: ({ location, params }) => {
+    const { proposals, ...search } = location.search as Record<string, unknown>;
+    if (proposals !== true && proposals !== "true") return;
+    throw redirect({
+      to: "/$workspace/review",
+      params: { workspace: params.workspace },
+      search: { ...search, kind: "source" },
+      replace: true,
+    });
+  },
   loaderDeps: projectDeps,
   loader: loadProject,
-  pendingComponent: DashboardSkeleton,
-  component: byProject(
-    lazyRouteComponent(() => import("./workspace/project-rules"), "SuggestionsRoute"),
-    chooseProject(() => t("Suggestions")),
-  ),
-});
-
-const changesRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "review/changes",
-  pendingComponent: TablePageSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/context-changes"), "ChangesRoute"),
-});
-
-const changeDetailRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "review/changes/$id",
-  pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/context-change-detail"),
-    "ChangeDetailRoute",
-  ),
-});
-
-const voiceRulesRoute = createRoute({
-  getParentRoute: () => placesRoute,
-  path: "review/voice-rules",
-  validateSearch: (search: Record<string, unknown>): { profile?: string } => ({
-    profile: typeof search.profile === "string" && search.profile ? search.profile : undefined,
-  }),
-  pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/context-review"), "ContextReviewRoute"),
+  pendingComponent: ExplorerSkeleton,
+  component: lazyRouteComponent(() => import("./workspace/review"), "ReviewRoute"),
 });
 
 // ── Content ──────────────────────────────────────────────────────────────────
 
-/**
- * The item whose preview is open, by name. Held in the URL so the reading
- * deep-links and Back closes it rather than leaving the list behind.
- */
-const previewSearch = (search: Record<string, unknown>): string | undefined =>
-  typeof search.preview === "string" && search.preview !== "" ? search.preview : undefined;
-
-// The project's collections, the files inside them, its streams, and the
-// project-level actions (members, archive, settings).
+// The documents of the picked project, and the projects while none is picked.
 const documentsRoute = createRoute({
   getParentRoute: () => placesRoute,
   path: "content",
-  // `collection` names the one being read, spelled as the languages page spells
-  // it, so a reader can link to it, reload on it, and go Back out of it.
-  validateSearch: (search: Record<string, unknown>): { preview?: string; collection?: string } => ({
-    preview: previewSearch(search),
-    collection: typeof search.collection === "string" ? search.collection : undefined,
-  }),
+  validateSearch: documentsSearch,
   loaderDeps: projectDeps,
-  loader: async (opts) => {
-    const { context, deps } = opts as unknown as { context: AppContext; deps: PickedProject };
-    if (!deps.project) return loadProject({ context, deps });
-    await context.queryClient.ensureQueryData(
-      projectDetailQueryOptions(
-        context.api,
-        context.activeWorkspace.slug,
-        deps.project,
-        deps.stream,
-      ),
-    );
-  },
-  pendingComponent: ProjectDetailSkeleton,
+  loader: loadProject,
+  pendingComponent: TablePageSkeleton,
   component: byProject(
-    ProjectDetailRoute,
-    chooseProject(() => t("Documents")),
+    lazyRouteComponent(() => import("./workspace/documents"), "DocumentsRoute"),
+    lazyRouteComponent(() => import("./workspace/documents-projects"), "DocumentsOfProjects"),
   ),
 });
 
-// The languages page keeps the collection the reader is inside in its search,
-// so the page and the item list it drills into are one route and a drill-down
-// is linkable.
-const languagesSearch = (
-  search: Record<string, unknown>,
-): {
-  collection?: string;
-  ungrouped?: boolean;
-  items?: "all";
-  axis?: string;
-  preview?: string;
-} => ({
-  collection: typeof search.collection === "string" ? search.collection : undefined,
-  ungrouped: search.ungrouped === true || search.ungrouped === "true" ? true : undefined,
-  items: search.items === "all" ? "all" : undefined,
-  axis: typeof search.axis === "string" ? search.axis : undefined,
-  preview: previewSearch(search),
-});
-
+// Whether each language can ship. What there is in one language is a filter of
+// the documents, so an address that names one opens them.
 const languagesRoute = createRoute({
   getParentRoute: () => placesRoute,
   path: "content/languages",
-  validateSearch: languagesSearch,
+  beforeLoad: ({ location, params }) => {
+    const search = location.search as Record<string, unknown>;
+    if (!documentsSearch(search).locale) return;
+    throw redirect({
+      to: "/$workspace/content",
+      params: { workspace: params.workspace },
+      search,
+      replace: true,
+    });
+  },
   loaderDeps: projectDeps,
-  loader: loadLanguages,
-  pendingComponent: TranslationDashboardSkeleton,
+  loader: loadProject,
+  pendingComponent: TablePageSkeleton,
   component: byProject(
-    lazyRouteComponent(
-      () => import("./workspace/translation-dashboard"),
-      "TranslationDashboardRoute",
-    ),
+    lazyRouteComponent(() => import("./workspace/languages"), "LanguagesRoute"),
     chooseProject(() => t("Languages")),
   ),
 });
@@ -751,11 +656,9 @@ const languagesRoute = createRoute({
 
 /**
  * An editor surface always names a file, so its trailing splat must not be
- * empty. A splat matches the empty remainder too and, being one node deeper,
- * outranks the exact sibling path — without this a bare `…/s/main/review`
- * opens the per-file editor on no file instead of the project-level review
- * session. Returning `false` from a param parse declines the match, handing
- * the path to that sibling.
+ * empty. A splat matches the empty remainder too: without this a bare
+ * `…/s/main/translate` opens the editor on no file. Returning `false` from a
+ * param parse declines the match.
  *
  * The router types `params.parse` away for a route whose own params are the
  * splat, but the matcher honours it, hence the cast. The behaviour is pinned
@@ -766,17 +669,33 @@ const requireSplat = {
   parse: (raw: Record<string, string>) => (raw._splat ? raw : false),
 } as unknown as { parse?: undefined };
 
-// Reading a document, with its findings and the rules that apply. The splat is
-// the item's path and `?block=` names the block it opens at.
-const projectReaderRoute = createRoute({
+// The address a document had when its findings and rules were a page of their
+// own. Links and bookmarks to it open the document at the same block.
+const readRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "p/$projectId/s/$stream/read/$",
   params: requireSplat,
+  validateSearch: passageSearch,
+  beforeLoad: ({ params: { workspace, projectId, stream, _splat = "" }, search: { block } }) => {
+    throw redirect({
+      ...passagePage(
+        { ws: workspace, projectId, stream },
+        { doc: _splat, ...(block !== undefined && { block: String(block) }) },
+      ),
+      replace: true,
+    });
+  },
+});
+
+// A place in a document, by the link that opens it on every device. The address
+// names no screen, so what the page draws can change and a link stays valid.
+const passageRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "p/$projectId/s/$stream/at/$",
+  params: requireSplat,
   pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/project-reader"), "ProjectReaderRoute"),
-  validateSearch: (search: Record<string, unknown>): { block?: string } => ({
-    block: typeof search.block === "string" && search.block !== "" ? search.block : undefined,
-  }),
+  component: lazyRouteComponent(() => import("./workspace/document"), "DocumentRoute"),
+  ...passageRouteOptions,
 });
 
 const translateRoute = createRoute({
@@ -797,19 +716,6 @@ const translateRoute = createRoute({
     block: typeof search.block === "string" ? search.block : undefined,
     layout: typeof search.layout === "string" ? search.layout : undefined,
   }),
-});
-
-const documentReviewRoute = createRoute({
-  getParentRoute: () => workspaceRoute,
-  path: "p/$projectId/s/$stream/review/$",
-  params: requireSplat,
-  component: lazyRouteComponent(() => import("./workspace/review"), "ReviewRoute"),
-  pendingComponent: EditorSkeleton,
-  loader: async ({ context: { queryClient, api, activeWorkspace }, params }) => {
-    await queryClient.ensureQueryData(
-      projectQueryOptions(api, activeWorkspace.slug, params.projectId, params.stream),
-    );
-  },
 });
 
 const preProcessRoute = createRoute({
@@ -1029,16 +935,6 @@ const contextVoiceComplianceRoute = createRoute({
   ),
 });
 
-const contextVoiceMCPGuideRoute = createRoute({
-  getParentRoute: () => contextVoiceRoute,
-  path: "mcp-guide",
-  pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/context-mcp-guide"),
-    "ContextMCPGuideRoute",
-  ),
-});
-
 // ── Settings ─────────────────────────────────────────────────────────────────
 
 const settingsRoute = createRoute({
@@ -1050,69 +946,81 @@ const settingsRoute = createRoute({
 const settingsIndexRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "/",
+  loaderDeps: projectDeps,
+  loader: loadProject,
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/settings"), "SettingsIndexRoute"),
-});
-
-const settingsLanguagesRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "languages",
-  pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/settings-languages"),
-    "SettingsLanguagesRoute",
+  component: byProject(
+    ProjectSettingsRoute,
+    lazyRouteComponent(() => import("./workspace/settings-general"), "WorkspaceGeneralRoute"),
   ),
 });
 
-const settingsMembersRoute = createRoute({
+const settingsArchivedRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "members",
+  path: "archived",
   pendingComponent: SettingsSkeleton,
   component: lazyRouteComponent(
-    () => import("./workspace/settings-members"),
-    "SettingsMembersRoute",
+    () => import("./workspace/archived-projects"),
+    "ArchivedProjectsRoute",
+  ),
+});
+
+const settingsPeopleRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "people",
+  loaderDeps: projectDeps,
+  loader: loadProject,
+  pendingComponent: SettingsSkeleton,
+  component: byProject(
+    lazyRouteComponent(() => import("./workspace/settings-people"), "ProjectPeopleRoute"),
+    lazyRouteComponent(() => import("./workspace/settings-people"), "WorkspacePeopleRoute"),
   ),
 });
 
 const settingsRolesRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "roles",
+  path: "people/roles",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/settings-roles"), "SettingsRolesRoute"),
+  component: lazyRouteComponent(() => import("./workspace/settings-people"), "RolesRoute"),
 });
 
 const settingsGovernanceRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "governance",
+  path: "people/governance",
   pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(
-    () => import("./workspace/settings-governance"),
-    "SettingsGovernanceRoute",
+  component: lazyRouteComponent(() => import("./workspace/settings-people"), "GovernanceRoute"),
+});
+
+const settingsAuditLogRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "people/audit-log",
+  pendingComponent: TablePageSkeleton,
+  component: lazyRouteComponent(() => import("./workspace/audit-log"), "AuditLogRoute"),
+});
+
+const settingsConnectionsRoute = createRoute({
+  getParentRoute: () => settingsRoute,
+  path: "connections",
+  loaderDeps: projectDeps,
+  loader: loadProject,
+  pendingComponent: SettingsSkeleton,
+  component: byProject(
+    lazyRouteComponent(() => import("./workspace/settings-connections"), "ProjectConnectionsRoute"),
+    lazyRouteComponent(
+      () => import("./workspace/settings-connections"),
+      "WorkspaceConnectionsRoute",
+    ),
   ),
 });
 
-const settingsProvidersRoute = createRoute({
+const settingsAssistantRoute = createRoute({
   getParentRoute: () => settingsRoute,
-  path: "providers",
+  path: "connections/assistant",
   pendingComponent: SettingsSkeleton,
   component: lazyRouteComponent(
-    () => import("./workspace/settings-providers"),
-    "SettingsProvidersRoute",
+    () => import("./workspace/settings-connections"),
+    "AssistantGuideRoute",
   ),
-});
-
-const settingsTokensRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "tokens",
-  pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/settings-tokens"), "SettingsTokensRoute"),
-});
-
-const settingsSystemRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "system",
-  pendingComponent: SettingsSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/settings-system"), "SettingsSystemRoute"),
 });
 
 const settingsBillingRoute = createRoute({
@@ -1132,32 +1040,6 @@ const settingsBillingRoute = createRoute({
   ),
 });
 
-const settingsAuditLogRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "auditlog",
-  pendingComponent: TablePageSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/auditlog"), "AuditLogRoute"),
-});
-
-const settingsBinRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "bin",
-  pendingComponent: TablePageSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/bin"), "BinRoute"),
-});
-
-const settingsProjectRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "project",
-  loaderDeps: projectDeps,
-  loader: loadProject,
-  pendingComponent: SettingsSkeleton,
-  component: byProject(
-    ProjectSettingsRoute,
-    chooseProject(() => t("Project settings")),
-  ),
-});
-
 const settingsAutomationsRoute = createRoute({
   getParentRoute: () => settingsRoute,
   path: "automations",
@@ -1166,19 +1048,7 @@ const settingsAutomationsRoute = createRoute({
   pendingComponent: TablePageSkeleton,
   component: byProject(
     lazyRouteComponent(() => import("./workspace/automations"), "AutomationsRoute"),
-    chooseProject(() => t("Automations")),
-  ),
-});
-
-const settingsConnectorsRoute = createRoute({
-  getParentRoute: () => settingsRoute,
-  path: "connectors",
-  loaderDeps: projectDeps,
-  loader: loadProject,
-  pendingComponent: TablePageSkeleton,
-  component: byProject(
-    lazyRouteComponent(() => import("./workspace/connectors"), "ConnectorsRoute"),
-    chooseProject(() => t("Connectors")),
+    chooseProject(() => t("Automations"), { inSettings: true }),
   ),
 });
 
@@ -1285,9 +1155,22 @@ const changeLinkRoute = createRoute({
   path: "context/changes/$id",
   beforeLoad: ({ params, search }) => {
     throw redirect({
-      to: "/$workspace/review/changes/$id",
-      params: { workspace: params.workspace, id: params.id },
-      search,
+      to: "/$workspace/review",
+      params: { workspace: params.workspace },
+      search: { ...search, item: changeAddress(params.id) },
+      replace: true,
+    });
+  },
+});
+
+const reviewChangeLinkRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "review/changes/$id",
+  beforeLoad: ({ params, search }) => {
+    throw redirect({
+      to: "/$workspace/review",
+      params: { workspace: params.workspace },
+      search: { ...search, item: changeAddress(params.id) },
       replace: true,
     });
   },
@@ -1338,10 +1221,6 @@ const routeTree = rootRoute.addChildren([
       tasksRoute,
       runsRoute,
       reviewRoute,
-      suggestionsRoute,
-      changesRoute,
-      changeDetailRoute,
-      voiceRulesRoute,
       documentsRoute,
       languagesRoute,
       contextRoute.addChildren([
@@ -1359,29 +1238,24 @@ const routeTree = rootRoute.addChildren([
           contextVoiceAppliesRoute,
           contextVoiceAppliesDetailRoute,
           contextVoiceComplianceRoute,
-          contextVoiceMCPGuideRoute,
         ]),
       ]),
       settingsRoute.addChildren([
         settingsIndexRoute,
-        settingsLanguagesRoute,
-        settingsMembersRoute,
+        settingsArchivedRoute,
+        settingsPeopleRoute,
         settingsRolesRoute,
         settingsGovernanceRoute,
-        settingsProvidersRoute,
-        settingsTokensRoute,
         settingsAuditLogRoute,
-        settingsBinRoute,
-        settingsSystemRoute,
-        settingsBillingRoute,
-        settingsProjectRoute,
+        settingsConnectionsRoute,
+        settingsAssistantRoute,
         settingsAutomationsRoute,
-        settingsConnectorsRoute,
+        settingsBillingRoute,
       ]),
     ]),
-    projectReaderRoute,
+    readRoute,
+    passageRoute,
     translateRoute,
-    documentReviewRoute,
     preProcessRoute,
     userSettingsRoute,
     projectLinkRoute,
@@ -1391,6 +1265,7 @@ const routeTree = rootRoute.addChildren([
     languagesLinkRoute,
     pinnedLinkRoute,
     changeLinkRoute,
+    reviewChangeLinkRoute,
     voiceScoresLinkRoute,
   ]),
 ]);
@@ -1419,10 +1294,25 @@ function RouteErrorComponent({ error, reset }: { error: unknown; reset: () => vo
   );
 }
 
+/**
+ * Reads a value of a query. The router takes JSON, so `404` is a number, and it
+ * writes the value back into the address. A number that would be written another
+ * way stays text: a block of a file can be called `1.10`.
+ */
+function readSearchValue(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  if (typeof value === "number" && String(value) !== text) {
+    throw new SyntaxError("not how this number is written");
+  }
+  return value;
+}
+
 export function createBowrainRouter(context: RouterContext, opts?: { history?: RouterHistory }) {
   const router = createRouter({
     routeTree,
     context,
+    parseSearch: parseSearchWith(readSearchValue),
+    stringifySearch: stringifySearchWith(JSON.stringify, readSearchValue),
     defaultPendingMinMs: 0,
     defaultPendingMs: 100,
     defaultErrorComponent: RouteErrorComponent,

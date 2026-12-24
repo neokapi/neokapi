@@ -58,13 +58,16 @@ so one client can send requests for several streams.
 
 ### Parent and branch point {#parent-and-branch-point}
 
-Every stream except main records its **parent** and its **base cursor**. The
+A project has its main stream from the moment it is created. Every stream except
+main records its **parent** and its **base cursor**. The
 base cursor is the parent's content position when the stream was created. The
 server keeps both for as long as the stream exists.
 
 A stream created with `kapi stream create` starts as a copy of its parent's
 content, translations and approvals. It can be compared with its parent,
-merged into it and archived. An archived stream keeps its history. Each stream
+merged into it and archived. An archived stream keeps its history. The stream
+also takes its parent's [content-model epoch](../foundations/identity.md#two-producers-two-vintages), and a
+merge raises the parent's to that of the stream. Each stream
 has its own freshness ref and pull cursor
 ([Freshness and the composite ref](../context/freshness.md#streams)).
 

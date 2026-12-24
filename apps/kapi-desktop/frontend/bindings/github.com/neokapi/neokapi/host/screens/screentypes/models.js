@@ -8,10 +8,16 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as json$0 from "../../../../../../encoding/json/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as optypes$0 from "../../../core/contextop/optypes/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as model$0 from "../../../core/model/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as profile$0 from "../../../core/profile/models.js";
 
 /**
  * ContextActorDTO is who performed an operation.
@@ -289,6 +295,31 @@ export class DigestItem {
              */
             this["at"] = "0001-01-01T00:00:00.000Z";
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Others are the later records in which the same author suggested it
+             * again, oldest first, and LastAt when they last did. One answer settles
+             * all of them.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["others"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["last_at"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Voice is what accepting it does to a voice, for a suggested edit of one.
+             * @member
+             * @type {VoiceQuestionDTO | null | undefined}
+             */
+            this["voice"] = undefined;
+        }
         if (!("new" in $$source)) {
             /**
              * New reports an item recorded (or, for an established rule, established)
@@ -372,8 +403,10 @@ export class DigestItem {
         const $$createField6_0 = $$createType4;
         const $$createField9_0 = $$createType6;
         const $$createField10_0 = $$createType7;
-        const $$createField17_0 = $$createType8;
-        const $$createField19_0 = $$createType8;
+        const $$createField12_0 = $$createType8;
+        const $$createField14_0 = $$createType10;
+        const $$createField20_0 = $$createType8;
+        const $$createField22_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("subject" in $$parsedSource) {
             $$parsedSource["subject"] = $$createField5_0($$parsedSource["subject"]);
@@ -387,11 +420,17 @@ export class DigestItem {
         if ("recorded_by" in $$parsedSource) {
             $$parsedSource["recorded_by"] = $$createField10_0($$parsedSource["recorded_by"]);
         }
+        if ("others" in $$parsedSource) {
+            $$parsedSource["others"] = $$createField12_0($$parsedSource["others"]);
+        }
+        if ("voice" in $$parsedSource) {
+            $$parsedSource["voice"] = $$createField14_0($$parsedSource["voice"]);
+        }
         if ("widen_to" in $$parsedSource) {
-            $$parsedSource["widen_to"] = $$createField17_0($$parsedSource["widen_to"]);
+            $$parsedSource["widen_to"] = $$createField20_0($$parsedSource["widen_to"]);
         }
         if ("how" in $$parsedSource) {
-            $$parsedSource["how"] = $$createField19_0($$parsedSource["how"]);
+            $$parsedSource["how"] = $$createField22_0($$parsedSource["how"]);
         }
         return new DigestItem(/** @type {Partial<DigestItem>} */($$parsedSource));
     }
@@ -543,7 +582,7 @@ export class KeptRuleDTO {
      * @returns {KeptRuleDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType9;
+        const $$createField4_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kept_by" in $$parsedSource) {
             $$parsedSource["kept_by"] = $$createField4_0($$parsedSource["kept_by"]);
@@ -613,7 +652,7 @@ export class MapSuggestionDTO {
      */
     static createFrom($$source = {}) {
         const $$createField1_0 = $$createType0;
-        const $$createField2_0 = $$createType11;
+        const $$createField2_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("item" in $$parsedSource) {
             $$parsedSource["item"] = $$createField1_0($$parsedSource["item"]);
@@ -895,9 +934,9 @@ export class OverviewSummaryDTO {
      */
     static createFrom($$source = {}) {
         const $$createField11_0 = $$createType8;
-        const $$createField12_0 = $$createType13;
-        const $$createField13_0 = $$createType15;
-        const $$createField14_0 = $$createType17;
+        const $$createField12_0 = $$createType15;
+        const $$createField13_0 = $$createType17;
+        const $$createField14_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("target_languages" in $$parsedSource) {
             $$parsedSource["target_languages"] = $$createField11_0($$parsedSource["target_languages"]);
@@ -912,6 +951,59 @@ export class OverviewSummaryDTO {
             $$parsedSource["steps"] = $$createField14_0($$parsedSource["steps"]);
         }
         return new OverviewSummaryDTO(/** @type {Partial<OverviewSummaryDTO>} */($$parsedSource));
+    }
+}
+
+/**
+ * PlaceDTO is the address of a place in a document, in the fields of a
+ * kapi.passage/v1 address.
+ */
+export class PlaceDTO {
+    /**
+     * Creates a new PlaceDTO instance.
+     * @param {Partial<PlaceDTO>} [$$source = {}] - The source object to create the PlaceDTO.
+     */
+    constructor($$source = {}) {
+        if (!("doc" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["doc"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["block"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["words"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["occurrence"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PlaceDTO instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {PlaceDTO}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PlaceDTO(/** @type {Partial<PlaceDTO>} */($$parsedSource));
     }
 }
 
@@ -931,6 +1023,15 @@ export class ReaderBlockDTO {
              * @type {string}
              */
             this["id"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Key is the key an address names the block by (change.BlockKey), where it
+             * is not the ID.
+             * @member
+             * @type {string | undefined}
+             */
+            this["key"] = undefined;
         }
         if (!("runs" in $$source)) {
             /**
@@ -957,14 +1058,14 @@ export class ReaderBlockDTO {
      * @returns {ReaderBlockDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType18;
         const $$createField2_0 = $$createType20;
+        const $$createField3_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("runs" in $$parsedSource) {
-            $$parsedSource["runs"] = $$createField1_0($$parsedSource["runs"]);
+            $$parsedSource["runs"] = $$createField2_0($$parsedSource["runs"]);
         }
         if ("findings" in $$parsedSource) {
-            $$parsedSource["findings"] = $$createField2_0($$parsedSource["findings"]);
+            $$parsedSource["findings"] = $$createField3_0($$parsedSource["findings"]);
         }
         return new ReaderBlockDTO(/** @type {Partial<ReaderBlockDTO>} */($$parsedSource));
     }
@@ -1090,11 +1191,11 @@ export class ReaderFileDTO {
      * @returns {ReaderFileDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType22;
-        const $$createField4_0 = $$createType20;
-        const $$createField8_0 = $$createType24;
+        const $$createField3_0 = $$createType24;
+        const $$createField4_0 = $$createType22;
+        const $$createField8_0 = $$createType26;
         const $$createField10_0 = $$createType8;
-        const $$createField11_0 = $$createType26;
+        const $$createField11_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("blocks" in $$parsedSource) {
             $$parsedSource["blocks"] = $$createField3_0($$parsedSource["blocks"]);
@@ -1126,8 +1227,8 @@ export class ReaderFindingDTO {
     constructor($$source = {}) {
         if (!("id" in $$source)) {
             /**
-             * ID names the finding for FixFinding. It is the same in every read of
-             * the file while the finding stands.
+             * ID names the finding. It is the same in every read of the file while the
+             * finding stands.
              * @member
              * @type {string}
              */
@@ -1195,11 +1296,20 @@ export class ReaderFindingDTO {
         }
         if (!("fixable" in $$source)) {
             /**
-             * Fixable says the finding carries a fix.
+             * Fixable says the check knows a fix. Fix is the operation of a change set
+             * (kapi.change/v1) that writes it. It is absent where the file cannot be
+             * edited, such as on a server that receives it from a checkout.
              * @member
              * @type {boolean}
              */
             this["fixable"] = false;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {json$0.RawMessage | undefined}
+             */
+            this["fix"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -1220,8 +1330,8 @@ export class ReaderFindingDTO {
      * @returns {ReaderFindingDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType27;
-        const $$createField3_0 = $$createType29;
+        const $$createField2_0 = $$createType29;
+        const $$createField3_0 = $$createType31;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("position" in $$parsedSource) {
             $$parsedSource["position"] = $$createField2_0($$parsedSource["position"]);
@@ -1308,8 +1418,7 @@ export class ReaderRuleDTO {
         }
         if (/** @type {any} */(false)) {
             /**
-             * From is where the rule is held: terms, a pack, the workspace, or the
-             * voice profile.
+             * From is where the rule is held: terms, a pack or the workspace.
              * @member
              * @type {string | undefined}
              */
@@ -1331,6 +1440,15 @@ export class ReaderRuleDTO {
              */
             this["at"] = undefined;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Voice is what the voice asks for, on the "tone" rule alone. Rule is one
+             * line of it.
+             * @member
+             * @type {profile$0.VoiceBrief | null | undefined}
+             */
+            this["voice"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -1341,7 +1459,11 @@ export class ReaderRuleDTO {
      * @returns {ReaderRuleDTO}
      */
     static createFrom($$source = {}) {
+        const $$createField6_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("voice" in $$parsedSource) {
+            $$parsedSource["voice"] = $$createField6_0($$parsedSource["voice"]);
+        }
         return new ReaderRuleDTO(/** @type {Partial<ReaderRuleDTO>} */($$parsedSource));
     }
 }
@@ -1381,6 +1503,92 @@ export class ReaderSpan {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new ReaderSpan(/** @type {Partial<ReaderSpan>} */($$parsedSource));
+    }
+}
+
+/**
+ * ReportedDTO is what a check reports once a rule is kept.
+ */
+export class ReportedDTO {
+    /**
+     * Creates a new ReportedDTO instance.
+     * @param {Partial<ReportedDTO>} [$$source = {}] - The source object to create the ReportedDTO.
+     */
+    constructor($$source = {}) {
+        if (!("blocks" in $$source)) {
+            /**
+             * Blocks counts the blocks that write a wording the rule avoids, and
+             * Places are the first of them, each at such a wording.
+             * @member
+             * @type {number}
+             */
+            this["blocks"] = 0;
+        }
+        if (!("places" in $$source)) {
+            /**
+             * @member
+             * @type {PlaceDTO[]}
+             */
+            this["places"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ReportedDTO instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ReportedDTO}
+     */
+    static createFrom($$source = {}) {
+        const $$createField1_0 = $$createType35;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("places" in $$parsedSource) {
+            $$parsedSource["places"] = $$createField1_0($$parsedSource["places"]);
+        }
+        return new ReportedDTO(/** @type {Partial<ReportedDTO>} */($$parsedSource));
+    }
+}
+
+/**
+ * RuleConsequenceDTO is what keeping a name with a form the person typed does.
+ */
+export class RuleConsequenceDTO {
+    /**
+     * Creates a new RuleConsequenceDTO instance.
+     * @param {Partial<RuleConsequenceDTO>} [$$source = {}] - The source object to create the RuleConsequenceDTO.
+     */
+    constructor($$source = {}) {
+        if (!("consequence" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["consequence"] = "";
+        }
+        if (!("reported" in $$source)) {
+            /**
+             * @member
+             * @type {ReportedDTO}
+             */
+            this["reported"] = (new ReportedDTO());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RuleConsequenceDTO instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {RuleConsequenceDTO}
+     */
+    static createFrom($$source = {}) {
+        const $$createField1_0 = $$createType36;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("reported" in $$parsedSource) {
+            $$parsedSource["reported"] = $$createField1_0($$parsedSource["reported"]);
+        }
+        return new RuleConsequenceDTO(/** @type {Partial<RuleConsequenceDTO>} */($$parsedSource));
     }
 }
 
@@ -1425,6 +1633,16 @@ export class RuleDecideResultDTO {
              */
             this["later"] = 0;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * ProposedBy are the members whose change to the rule still waits for a
+             * reviewer: the member who answered may not decide it, so the answer
+             * stands as a suggestion beside it.
+             * @member
+             * @type {ContextActorDTO[] | undefined}
+             */
+            this["proposed_by"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -1435,7 +1653,11 @@ export class RuleDecideResultDTO {
      * @returns {RuleDecideResultDTO}
      */
     static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType37;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("proposed_by" in $$parsedSource) {
+            $$parsedSource["proposed_by"] = $$createField4_0($$parsedSource["proposed_by"]);
+        }
         return new RuleDecideResultDTO(/** @type {Partial<RuleDecideResultDTO>} */($$parsedSource));
     }
 }
@@ -1467,7 +1689,7 @@ export class RuleDecisionDTO {
         }
         if (!("kind" in $$source)) {
             /**
-             * Kind is "name", "word", "note", "memory" or "disagreement".
+             * Kind is "name", "word", "note", "memory", "voice" or "disagreement".
              * @member
              * @type {string}
              */
@@ -1538,19 +1760,55 @@ export class RuleDecisionDTO {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Consequence says what keeping it does, for a question with no options.
+             * Uncounted marks a question asked without its counts: Blocks, Files,
+             * Consequence and Reported say nothing yet, and the options stand in the
+             * order they were recorded in.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["uncounted"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Consequence says what keeping it does, for a question with no options,
+             * and Reported where a check then reports it.
              * @member
              * @type {string | undefined}
              */
             this["consequence"] = undefined;
         }
+        if (!("reported" in $$source)) {
+            /**
+             * @member
+             * @type {ReportedDTO}
+             */
+            this["reported"] = (new ReportedDTO());
+        }
         if (/** @type {any} */(false)) {
             /**
-             * Seen is the sentence the suggestion was seen in, and its file.
+             * Seen is the sentence the suggestion was seen in, and its file. SeenAt
+             * is its place in the project's source as it is now, and SeenLost why
+             * there is none: "document" for a file the project does not hold, "text"
+             * for one that does not hold the sentence, and "several" for one that
+             * holds it more than once.
              * @member
              * @type {ContextEvidenceDTO | null | undefined}
              */
             this["seen"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {PlaceDTO | null | undefined}
+             */
+            this["seen_at"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["seen_lost"] = undefined;
         }
         if (!("applies" in $$source)) {
             /**
@@ -1566,6 +1824,40 @@ export class RuleDecisionDTO {
              * @type {ContextActorDTO}
              */
             this["recorded_by"] = (new ContextActorDTO());
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Times is how often they suggested it and LastAt when last (RFC 3339),
+             * for a suggestion said more than once. One answer settles all of them.
+             * @member
+             * @type {number | undefined}
+             */
+            this["times"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["last_at"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Voice is what accepting a suggested edit of a voice changes.
+             * @member
+             * @type {VoiceQuestionDTO | null | undefined}
+             */
+            this["voice"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * ProposedBy are the members whose keep of the suggestion waits for
+             * another member's approval, on a surface that holds keeps for review.
+             * Each option of a disagreement carries its side's.
+             * @member
+             * @type {ContextActorDTO[] | undefined}
+             */
+            this["proposed_by"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**
@@ -1595,22 +1887,38 @@ export class RuleDecisionDTO {
      * @returns {RuleDecisionDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField8_0 = $$createType31;
-        const $$createField12_0 = $$createType33;
-        const $$createField14_0 = $$createType9;
-        const $$createField15_0 = $$createType34;
+        const $$createField8_0 = $$createType39;
+        const $$createField13_0 = $$createType36;
+        const $$createField14_0 = $$createType41;
+        const $$createField15_0 = $$createType42;
+        const $$createField18_0 = $$createType11;
+        const $$createField21_0 = $$createType10;
+        const $$createField22_0 = $$createType37;
+        const $$createField23_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("options" in $$parsedSource) {
             $$parsedSource["options"] = $$createField8_0($$parsedSource["options"]);
         }
+        if ("reported" in $$parsedSource) {
+            $$parsedSource["reported"] = $$createField13_0($$parsedSource["reported"]);
+        }
         if ("seen" in $$parsedSource) {
-            $$parsedSource["seen"] = $$createField12_0($$parsedSource["seen"]);
+            $$parsedSource["seen"] = $$createField14_0($$parsedSource["seen"]);
+        }
+        if ("seen_at" in $$parsedSource) {
+            $$parsedSource["seen_at"] = $$createField15_0($$parsedSource["seen_at"]);
         }
         if ("recorded_by" in $$parsedSource) {
-            $$parsedSource["recorded_by"] = $$createField14_0($$parsedSource["recorded_by"]);
+            $$parsedSource["recorded_by"] = $$createField18_0($$parsedSource["recorded_by"]);
+        }
+        if ("voice" in $$parsedSource) {
+            $$parsedSource["voice"] = $$createField21_0($$parsedSource["voice"]);
+        }
+        if ("proposed_by" in $$parsedSource) {
+            $$parsedSource["proposed_by"] = $$createField22_0($$parsedSource["proposed_by"]);
         }
         if ("assignee" in $$parsedSource) {
-            $$parsedSource["assignee"] = $$createField15_0($$parsedSource["assignee"]);
+            $$parsedSource["assignee"] = $$createField23_0($$parsedSource["assignee"]);
         }
         return new RuleDecisionDTO(/** @type {Partial<RuleDecisionDTO>} */($$parsedSource));
     }
@@ -1672,11 +1980,19 @@ export class RuleOptionDTO {
         }
         if (!("consequence" in $$source)) {
             /**
-             * Consequence says what keeping this option does.
+             * Consequence says what keeping this option does, and Reported where a
+             * check then reports it.
              * @member
              * @type {string}
              */
             this["consequence"] = "";
+        }
+        if (!("reported" in $$source)) {
+            /**
+             * @member
+             * @type {ReportedDTO}
+             */
+            this["reported"] = (new ReportedDTO());
         }
         if (/** @type {any} */(false)) {
             /**
@@ -1685,6 +2001,14 @@ export class RuleOptionDTO {
              * @type {ContextActorDTO | null | undefined}
              */
             this["recorded_by"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * ProposedBy are the members whose keep of the side waits for approval.
+             * @member
+             * @type {ContextActorDTO[] | undefined}
+             */
+            this["proposed_by"] = undefined;
         }
 
         Object.assign(this, $$source);
@@ -1696,10 +2020,18 @@ export class RuleOptionDTO {
      * @returns {RuleOptionDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField7_0 = $$createType34;
+        const $$createField7_0 = $$createType36;
+        const $$createField8_0 = $$createType43;
+        const $$createField9_0 = $$createType37;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("reported" in $$parsedSource) {
+            $$parsedSource["reported"] = $$createField7_0($$parsedSource["reported"]);
+        }
         if ("recorded_by" in $$parsedSource) {
-            $$parsedSource["recorded_by"] = $$createField7_0($$parsedSource["recorded_by"]);
+            $$parsedSource["recorded_by"] = $$createField8_0($$parsedSource["recorded_by"]);
+        }
+        if ("proposed_by" in $$parsedSource) {
+            $$parsedSource["proposed_by"] = $$createField9_0($$parsedSource["proposed_by"]);
         }
         return new RuleOptionDTO(/** @type {Partial<RuleOptionDTO>} */($$parsedSource));
     }
@@ -1771,12 +2103,153 @@ export class RulesDecideViewDTO {
      * @returns {RulesDecideViewDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType36;
+        const $$createField2_0 = $$createType45;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("decisions" in $$parsedSource) {
             $$parsedSource["decisions"] = $$createField2_0($$parsedSource["decisions"]);
         }
         return new RulesDecideViewDTO(/** @type {Partial<RulesDecideViewDTO>} */($$parsedSource));
+    }
+}
+
+/**
+ * VoiceChangeDTO is one field of a voice before and after. From is empty for
+ * a field the change adds, and To for one it removes.
+ */
+export class VoiceChangeDTO {
+    /**
+     * Creates a new VoiceChangeDTO instance.
+     * @param {Partial<VoiceChangeDTO>} [$$source = {}] - The source object to create the VoiceChangeDTO.
+     */
+    constructor($$source = {}) {
+        if (!("field" in $$source)) {
+            /**
+             * Field is the field's path in the voice's document: "tone.formality".
+             * @member
+             * @type {string}
+             */
+            this["field"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["from"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["to"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VoiceChangeDTO instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {VoiceChangeDTO}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new VoiceChangeDTO(/** @type {Partial<VoiceChangeDTO>} */($$parsedSource));
+    }
+}
+
+/**
+ * VoiceQuestionDTO is what accepting a suggested edit of a voice does now.
+ */
+export class VoiceQuestionDTO {
+    /**
+     * Creates a new VoiceQuestionDTO instance.
+     * @param {Partial<VoiceQuestionDTO>} [$$source = {}] - The source object to create the VoiceQuestionDTO.
+     */
+    constructor($$source = {}) {
+        if (/** @type {any} */(false)) {
+            /**
+             * Name is the voice's name, empty for a voice nothing names.
+             * @member
+             * @type {string | undefined}
+             */
+            this["name"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Creates and Removes report an edit that adds the voice or takes it
+             * away, and Missing one of a voice the project does not hold.
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["creates"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["removes"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {boolean | undefined}
+             */
+            this["missing"] = undefined;
+        }
+        if (!("changes" in $$source)) {
+            /**
+             * Changes are the fields accepting it changes, each value whole, as the
+             * voice reads now and as it then does. Of a change that cannot be accepted
+             * they can be fewer and shorter, and Omitted counts the ones left out.
+             * @member
+             * @type {VoiceChangeDTO[]}
+             */
+            this["changes"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {number | undefined}
+             */
+            this["omitted"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * Refused says why the change cannot be accepted, and is empty for one
+             * that can.
+             * @member
+             * @type {string | undefined}
+             */
+            this["refused"] = undefined;
+        }
+        if (!("revision" in $$source)) {
+            /**
+             * Revision names what the question says. Accepting the change sends it
+             * back, and is refused when the question says something else by then.
+             * @member
+             * @type {string}
+             */
+            this["revision"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new VoiceQuestionDTO instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {VoiceQuestionDTO}
+     */
+    static createFrom($$source = {}) {
+        const $$createField4_0 = $$createType47;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("changes" in $$parsedSource) {
+            $$parsedSource["changes"] = $$createField4_0($$parsedSource["changes"]);
+        }
+        return new VoiceQuestionDTO(/** @type {Partial<VoiceQuestionDTO>} */($$parsedSource));
     }
 }
 
@@ -1790,31 +2263,42 @@ const $$createType5 = DigestUsage.createFrom;
 const $$createType6 = $Create.Nullable($$createType5);
 const $$createType7 = optypes$0.Actor.createFrom;
 const $$createType8 = $Create.Array($Create.Any);
-const $$createType9 = ContextActorDTO.createFrom;
-const $$createType10 = DigestConflict.createFrom;
-const $$createType11 = $Create.Nullable($$createType10);
-const $$createType12 = OverviewFileDTO.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = MapSuggestionDTO.createFrom;
+const $$createType9 = VoiceQuestionDTO.createFrom;
+const $$createType10 = $Create.Nullable($$createType9);
+const $$createType11 = ContextActorDTO.createFrom;
+const $$createType12 = DigestConflict.createFrom;
+const $$createType13 = $Create.Nullable($$createType12);
+const $$createType14 = OverviewFileDTO.createFrom;
 const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = OverviewStepDTO.createFrom;
+const $$createType16 = MapSuggestionDTO.createFrom;
 const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = $Create.Array($Create.Any);
-const $$createType19 = ReaderFindingDTO.createFrom;
-const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = ReaderBlockDTO.createFrom;
+const $$createType18 = OverviewStepDTO.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = $Create.Array($Create.Any);
+const $$createType21 = ReaderFindingDTO.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = ReaderRuleDTO.createFrom;
+const $$createType23 = ReaderBlockDTO.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = ReaderRefusalDTO.createFrom;
+const $$createType25 = ReaderRuleDTO.createFrom;
 const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = model$0.Anchor.createFrom;
-const $$createType28 = ReaderSpan.createFrom;
-const $$createType29 = $Create.Nullable($$createType28);
-const $$createType30 = RuleOptionDTO.createFrom;
-const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = ContextEvidenceDTO.createFrom;
+const $$createType27 = ReaderRefusalDTO.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = model$0.Anchor.createFrom;
+const $$createType30 = ReaderSpan.createFrom;
+const $$createType31 = $Create.Nullable($$createType30);
+const $$createType32 = profile$0.VoiceBrief.createFrom;
 const $$createType33 = $Create.Nullable($$createType32);
-const $$createType34 = $Create.Nullable($$createType9);
-const $$createType35 = RuleDecisionDTO.createFrom;
-const $$createType36 = $Create.Array($$createType35);
+const $$createType34 = PlaceDTO.createFrom;
+const $$createType35 = $Create.Array($$createType34);
+const $$createType36 = ReportedDTO.createFrom;
+const $$createType37 = $Create.Array($$createType11);
+const $$createType38 = RuleOptionDTO.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = ContextEvidenceDTO.createFrom;
+const $$createType41 = $Create.Nullable($$createType40);
+const $$createType42 = $Create.Nullable($$createType34);
+const $$createType43 = $Create.Nullable($$createType11);
+const $$createType44 = RuleDecisionDTO.createFrom;
+const $$createType45 = $Create.Array($$createType44);
+const $$createType46 = VoiceChangeDTO.createFrom;
+const $$createType47 = $Create.Array($$createType46);

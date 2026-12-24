@@ -132,6 +132,10 @@ func Write(c *echo.Context, status int, code string, details ...map[string]any) 
 	return c.JSON(status, body)
 }
 
+// lacksPermission is the sentence for a caller whose role does not hold the
+// permission a request takes.
+const lacksPermission = "Your role does not include this. Ask a workspace admin for access."
+
 // messages maps a stable error code (or, for handlers whose historical
 // "error" value is itself a sentence, that exact string) to the human
 // sentence served in "message". Each code's message is defined once, here.
@@ -148,6 +152,12 @@ var messages = map[string]string{
 	"that email is already in use":          "That email address is already in use by another account.",
 	"user not found":                        "The user account could not be found.",
 
+	// Permissions. A refusal that names what was refused (a language, an
+	// action) is a sentence of its own and has no entry here.
+	"insufficient permissions":           lacksPermission,
+	"insufficient project permissions":   lacksPermission,
+	"insufficient workspace permissions": lacksPermission,
+
 	// Step-up / passkeys.
 	"elevation_required":                   "This action requires a recent security verification. Verify again to continue.",
 	"account_console_required":             "Passkeys for this account are managed in the identity provider's account console.",
@@ -156,6 +166,11 @@ var messages = map[string]string{
 	// Claim.
 	"claim_token is required":                       "A claim token is required.",
 	"name and default_source_language are required": "A project name and a default source language are required.",
+	"invalid claim token":                           "This claim is not valid. The project may have been claimed or deleted already.",
+	"claim token expired":                           "This claim has expired.",
+	"no personal workspace found":                   "You have no personal workspace to claim the project into.",
+	"project_claim_failed":                          "The project could not be claimed just now. The claim still works, so try again.",
+	"project_claimed_by_another":                    "Someone else has claimed this project. Ask them to add you to it.",
 
 	// GitHub App setup.
 	"the server has no GitHub App configured":         "This server has no GitHub App configured, so GitHub setup is unavailable.",
@@ -168,8 +183,11 @@ var messages = map[string]string{
 	// Workspace resolution. A lookup that could not be completed is not the
 	// same as a workspace that is not there, and the sentence says so: the
 	// client is told to retry rather than told its workspace is gone.
-	"workspace_lookup_failed":   "The workspace could not be looked up just now. This is temporary, so try again.",
-	"permissions_lookup_failed": "Your permissions could not be read just now. This is temporary, so try again.",
+	"workspace_lookup_failed":    "The workspace could not be looked up just now. This is temporary, so try again.",
+	"permissions_lookup_failed":  "Your permissions could not be read just now. This is temporary, so try again.",
+	"stream_lookup_failed":       "The stream could not be read just now. This is temporary, so try again.",
+	"source_owner_lookup_failed": "Where this source is edited could not be read just now. This is temporary, so try again.",
+	"claim_lookup_failed":        "The claim token could not be checked just now. This is temporary, so try again.",
 	// A stored grant that does not parse stays refused until someone repairs
 	// it, so this sentence names who can, rather than suggesting a retry.
 	"custodian_count_failed":       "The workspace's custodian seats could not be counted, so this membership was not granted. Try again.",

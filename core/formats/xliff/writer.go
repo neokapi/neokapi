@@ -1152,6 +1152,11 @@ func (w *Writer) flush() (retErr error) {
 		targetLang = w.Locale
 	}
 
+	sourceLang, err := format.SourceLanguage("xliff", w.sourceLang, w.blocks)
+	if err != nil {
+		return err
+	}
+
 	// ew tracks the first write error; once set, all subsequent
 	// Fprint/Fprintf calls are no-ops so a failed terminal write
 	// (disk full / broken pipe) surfaces instead of being swallowed.
@@ -1163,7 +1168,7 @@ func (w *Writer) flush() (retErr error) {
 
 	// Write file envelope
 	fmt.Fprintf(ew, `  <file original="%s" source-language="%s"`,
-		xmlesc.Attr(w.fileName), xmlesc.Attr(string(w.sourceLang)))
+		xmlesc.Attr(w.fileName), xmlesc.Attr(string(sourceLang)))
 	if !targetLang.IsEmpty() {
 		fmt.Fprintf(ew, ` target-language="%s"`, xmlesc.Attr(string(targetLang)))
 	}
@@ -1242,8 +1247,13 @@ func (w *Writer) flush() (retErr error) {
 				fmt.Fprintf(ew, "          <source>%s</source>\n", xmlEscapeText(model.FlattenRuns(alt.Source)))
 			}
 			if len(alt.Target) > 0 {
-				fmt.Fprintf(ew, `          <target xml:lang="%s">%s</target>`+"\n",
-					xmlesc.Attr(string(targetLang)), xmlEscapeText(model.FlattenRuns(alt.Target)))
+				// XLIFF 1.2 lets a candidate be in another language than the
+				// file. One of unknown language goes unlabelled.
+				fmt.Fprintf(ew, "          <target")
+				if !alt.Locale.IsEmpty() {
+					fmt.Fprintf(ew, ` xml:lang="%s"`, xmlesc.Attr(string(alt.Locale)))
+				}
+				fmt.Fprintf(ew, ">%s</target>\n", xmlEscapeText(model.FlattenRuns(alt.Target)))
 			}
 			fmt.Fprintf(ew, "        </alt-trans>\n")
 		}

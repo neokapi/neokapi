@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
 
@@ -46,13 +45,6 @@ func (m *memVoiceStore) ListProfiles(_ context.Context, wsID string) ([]*corepro
 		}
 	}
 	return result, nil
-}
-func (m *memVoiceStore) StoreScore(_ context.Context, _ *coreprofile.StoredScore) error { return nil }
-func (m *memVoiceStore) GetScores(_ context.Context, _ string, _ model.LocaleID) ([]*coreprofile.StoredScore, error) {
-	return nil, nil
-}
-func (m *memVoiceStore) GetScoreTrends(_ context.Context, _ string, _ int) ([]*coreprofile.ScoreTrend, error) {
-	return nil, nil
 }
 func (m *memVoiceStore) StoreCorrection(_ context.Context, _ *coreprofile.Correction) error {
 	return nil
@@ -95,10 +87,7 @@ func (m *memVoiceStore) ListProfileTags(_ context.Context, _ string) ([]*corepro
 	return nil, nil
 }
 func (m *memVoiceStore) DeleteProfileTag(_ context.Context, _, _ string) error { return nil }
-func (m *memVoiceStore) GetScoresByStream(_ context.Context, _, _ string) ([]*coreprofile.StoredScore, error) {
-	return nil, nil
-}
-func (m *memVoiceStore) Close() error { return nil }
+func (m *memVoiceStore) Close() error                                          { return nil }
 
 func testProfile() *coreprofile.VoiceProfile {
 	return &coreprofile.VoiceProfile{

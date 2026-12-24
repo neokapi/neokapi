@@ -16,6 +16,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
@@ -695,7 +696,7 @@ func (tb *PostgresStore) AddRelation(ctx context.Context, rel termtypes.ConceptR
 // AddRelationWithStream inserts or updates a relation associated with a stream.
 func (tb *PostgresStore) AddRelationWithStream(ctx context.Context, rel termtypes.ConceptRelation, stream string) error {
 	if err := fw.ValidateRelation(rel); err != nil {
-		return err
+		return refusal.From(err)
 	}
 	if projected, err := tb.projected(ctx); err != nil {
 		return err
@@ -745,7 +746,7 @@ func (tb *PostgresStore) requireConcept(ctx context.Context, role, id string) er
 		return fmt.Errorf("check %s concept: %w", role, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("%s concept not found: %s", role, id)
+		return refusal.Newf("%s concept not found: %s", role, id)
 	}
 	return nil
 }
@@ -1244,6 +1245,28 @@ func (tb *PostgresStore) Concepts(ctx context.Context) ([]termtypes.Concept, err
 	return concepts, nil
 }
 
+// ConceptsWith returns the workspace's concepts that hold a term of status, or
+// a property whose name starts with property. The shadow namespace is not
+// among them, as in Concepts.
+func (tb *PostgresStore) ConceptsWith(ctx context.Context, status model.TermStatus, property string) ([]termtypes.Concept, error) {
+	notShadow, shadowArg := fw.NotShadowSQL("c.id", "$2")
+	rows, err := tb.run().QueryContext(ctx,
+		`SELECT c.id FROM tb_concepts c WHERE c.workspace_id = $1 AND `+notShadow+`
+		 AND (EXISTS (SELECT 1 FROM tb_terms t WHERE t.workspace_id = c.workspace_id AND t.concept_id = c.id AND t.status = $3)
+		   OR strpos(COALESCE(c.properties, ''), $4) > 0)
+		 ORDER BY c.id`,
+		tb.workspaceID, shadowArg, string(status), `"`+property)
+	if err != nil {
+		return nil, fmt.Errorf("list concepts with a %s term: %w", status, err)
+	}
+	defer rows.Close()
+	ids, err := fw.ScanConceptIDs(rows)
+	if err != nil {
+		return nil, fmt.Errorf("iterate concepts: %w", err)
+	}
+	return tb.scanConcepts(ctx, ids)
+}
+
 // Close is a no-op for PostgresStore since the connection is shared.
 func (tb *PostgresStore) Close() error {
 	return nil
@@ -1546,8 +1569,8 @@ func (tb *PostgresStore) queryTermsByLocale(ctx context.Context, locale model.Lo
 		// would hide a forbidden term from every check that reads it.
 		formList, _ := fw.FormsFromColumn(forms)
 		results = append(results, fw.LocaleTerm{
-			Concept: termtypes.Concept{ID: cID, Domain: domain, Definition: definition, Source: termtypes.TermSource(source), DoNotTranslate: doNotTranslate, Advisory: advisory},
-			Term: termtypes.Term{
+			Concept: &termtypes.Concept{ID: cID, Domain: domain, Definition: definition, Source: termtypes.TermSource(source), DoNotTranslate: doNotTranslate, Advisory: advisory},
+			Term: &termtypes.Term{
 				Text:           text,
 				Locale:         model.LocaleID(loc),
 				Status:         model.TermStatus(status),

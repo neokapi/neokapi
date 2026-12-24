@@ -134,6 +134,7 @@ func (b ObjectBlobs) Blob(ctx context.Context, digest string) ([]byte, error) {
 // ObjectReader reads a project's context objects.
 type ObjectReader interface {
 	ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error)
+	ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]platstore.ObjectVersion, error)
 	GetContextObject(ctx context.Context, projectID, name string) (*platstore.ContextObject, error)
 }
 
@@ -142,13 +143,13 @@ type ObjectReader interface {
 // numbered in the order the server accepted operations (segments by the
 // instant each was stored, then by name, then by position).
 func ReadProjectLog(ctx context.Context, r ObjectReader, projectID string, key workspace.ProjectKey) ([]Entry, error) {
-	names, err := r.ListContextObjects(ctx, projectID, workspace.RemoteLogDir)
+	versions, err := r.ContextObjectVersions(ctx, projectID, workspace.RemoteLogDir)
 	if err != nil {
 		return nil, err
 	}
 	// The segments are decoded once for every reader of the log
 	// (platstore.LogSegments).
-	segs, err := platstore.LogSegments.Segments(ctx, r, projectID, key, names)
+	segs, err := platstore.LogSegments.Segments(ctx, r, projectID, key, versions)
 	if err != nil {
 		return nil, err
 	}

@@ -93,7 +93,7 @@ const (
 	// path, BlockParser.java:240-260). The captured XML is stored
 	// in Ph.Data; the writer dumps it raw with no `<w:r>` wrapper
 	// because `<m:oMath>` and `<mc:AlternateContent>` are direct
-	// paragraph-level children. Carrier sentinel: U+E105.
+	// paragraph-level children. Carrier sentinel: U+0015.
 	// Canonical fixture: OpenXML_text_reference_v1_2.docx (an
 	// `<m:oMath>` integral equation immediately follows a paragraph's
 	// "Here is a math equation:  " text body inside the same `<w:p>`).
@@ -226,6 +226,10 @@ const (
 	SubTypeNoBreakHyphen = "openxml:noBreakHyphen"
 	SubTypeSoftHyphen    = "openxml:softHyphen"
 	SubTypeCR            = "openxml:cr"
+	// SubTypeSymbol tags a `<w:sym>`, a character of a symbol font. Its Ph.Data
+	// starts with the source run's own `<w:rPr>`, when that run has one, and the
+	// writer gives it a `<w:r>` with nothing added.
+	SubTypeSymbol = "openxml:sym"
 	// SubTypeBidi tags a `<w:bidi>` element that appears as a DIRECT
 	// child of `<w:r>` (rather than its schema-correct position inside
 	// `<w:rPr>`). ECMA-376-1 §17.3.1.6 defines `<w:bidi>` as a CT_OnOff

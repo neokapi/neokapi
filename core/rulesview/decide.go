@@ -6,11 +6,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/neokapi/neokapi/core/contextop/optypes"
 
 	"github.com/neokapi/neokapi/core/axis"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/profile"
 )
 
@@ -30,6 +32,7 @@ const (
 	DecisionWord         = "word"
 	DecisionNote         = "note"
 	DecisionMemory       = "memory"
+	DecisionVoice        = "voice"
 	DecisionDisagreement = "disagreement"
 )
 
@@ -58,15 +61,33 @@ type Decision struct {
 	// form the suggestion names, or the side the files use most.
 	Options []Option `json:"options,omitempty"`
 	Chosen  int      `json:"chosen"`
-	// Consequence says what keeping it does, for a decision with no options.
-	Consequence string `json:"consequence,omitempty"`
-	// Seen is where the suggestion was seen.
-	Seen *optypes.Evidence `json:"seen,omitempty"`
+	// Uncounted marks a question the project's source has not been read for
+	// (Counter.Place): the counts, what a keep does, and the side the files use
+	// most are to come.
+	Uncounted bool `json:"uncounted,omitempty"`
+	// Consequence says what keeping it does, for a decision with no options,
+	// and Reported where a check then reports it.
+	Consequence string   `json:"consequence,omitempty"`
+	Reported    Reported `json:"reported"`
+	// Seen is where the suggestion was seen. SeenAt is its place in the
+	// project's source as it is now, and SeenLost why there is none.
+	Seen     *optypes.Evidence `json:"seen,omitempty"`
+	SeenAt   *passage.Address  `json:"seen_at,omitempty"`
+	SeenLost Lost              `json:"seen_lost,omitempty"`
 	// Applies is where a kept rule holds.
 	Applies string `json:"applies"`
 	// SuggestedBy names who suggested it.
 	SuggestedBy string `json:"suggested_by,omitempty"`
+	// Times is how often its author suggested it and LastAt when last, for a
+	// suggestion said more than once. One answer settles all of them.
+	Times  int       `json:"times,omitempty"`
+	LastAt time.Time `json:"last_at,omitzero"`
+	// Voice is what accepting a suggested edit of a voice changes.
+	Voice *VoiceQuestion `json:"voice,omitempty"`
 
+	// Others are the records that suggest the same again, which an answer
+	// settles too.
+	Others []string `json:"-"`
 	// Subject is what the question is about, Scope where the suggestion
 	// holds, and RecordedBy who suggested it: the first side's, for a
 	// disagreement.
@@ -87,9 +108,13 @@ type Option struct {
 	// the wording the side says to use.
 	Blocks int `json:"blocks"`
 	Files  int `json:"files"`
-	// Consequence says what keeping this option does.
-	Consequence string `json:"consequence"`
+	// Consequence says what keeping this option does, and Reported where a
+	// check then reports it.
+	Consequence string   `json:"consequence"`
+	Reported    Reported `json:"reported"`
 
+	// Others are the records that suggest the side again.
+	Others []string `json:"-"`
 	// Subject, Scope and RecordedBy are the side's, for a disagreement. An
 	// option that is a form of a name carries the question's scope alone.
 	Subject    optypes.Subject `json:"-"`
@@ -98,11 +123,17 @@ type Option struct {
 }
 
 // Block is one block of the project's source as a count reads it: the file it
-// sits in, the coordinates of that file's point, and its source text.
+// sits in, the coordinates of that file's point, and its source text. Doc and
+// Key address it, where Path is what a person knows its file by. Name is the
+// name its format gives it, which a record made in another copy of the project
+// can hold instead of the key.
 type Block struct {
 	Path        string
 	Coordinates map[string]string
 	Text        string
+	Doc         string
+	Key         string
+	Name        string
 }
 
 // Questions reads the suggestions waiting in a digest as questions, without
@@ -143,14 +174,6 @@ func Questions(d Digest, records []contextop.Record) []Decision {
 	return out
 }
 
-// NeedsBlocks reports whether any question counts uses of a wording, and so
-// whether the blocks of the project's source are worth reading.
-func NeedsBlocks(decisions []Decision) bool {
-	return slices.ContainsFunc(decisions, func(d Decision) bool {
-		return d.Kind == DecisionDisagreement || d.Subject.Kind == optypes.SubjectTerm
-	})
-}
-
 // disagreement asks which side of a disagreement holds.
 func disagreement(c Conflict, byID map[string]contextop.Record) Decision {
 	d := Decision{Kind: DecisionDisagreement, Question: questionWhichSide, Reason: c.Reason}
@@ -162,7 +185,7 @@ func disagreement(c Conflict, byID map[string]contextop.Record) Decision {
 		}
 		d.Options = append(d.Options, Option{
 			ID: side.ID, Short: side.Short, Sentence: side.Sentence,
-			Subject: side.Subject, Scope: r.Scope, RecordedBy: side.RecordedBy,
+			Subject: side.Subject, Scope: r.Scope, RecordedBy: side.RecordedBy, Others: side.Others,
 		})
 		if d.Seen == nil && side.Quote != nil {
 			d.Seen = side.Quote
@@ -184,8 +207,14 @@ func suggestion(it Item, scope contextop.Scope) Decision {
 		ID: it.ID, Short: it.Short, Sentence: it.Sentence, Seen: it.Quote,
 		Question: questionKeep, SuggestedBy: ActorPhrase(it.RecordedBy, false),
 		Subject: it.Subject, Scope: scope, RecordedBy: it.RecordedBy,
+		LastAt: it.LastAt, Voice: it.Voice, Others: it.Others,
+	}
+	if len(it.Others) > 0 {
+		d.Times = 1 + len(it.Others)
 	}
 	switch {
+	case it.Voice != nil:
+		d.Kind, d.Question = DecisionVoice, it.Voice.ask()
 	case it.Subject.Kind == optypes.SubjectMemory:
 		d.Kind = DecisionMemory
 	case it.Subject.Kind == optypes.SubjectNote || it.Subject.Kind == optypes.SubjectNone:
@@ -217,8 +246,8 @@ func ruleForms(rule profile.TermRule) []string {
 // Label is the wording a question is about, for a list that shows each
 // question on one line. For a name it is the form the suggestion says to
 // write, and for a word rule the wording it avoids, which both sides of a
-// disagreement share. A content-memory pair gives its source, and a note its
-// prose.
+// disagreement share. A content-memory pair gives its source, an edit of a
+// voice says which, and a note gives its prose.
 func (d Decision) Label() string {
 	if rule, ok := d.Subject.Rule(); ok {
 		if d.Kind == DecisionName {
@@ -228,6 +257,9 @@ func (d Decision) Label() string {
 	}
 	if m := d.Subject.Memory; m != nil {
 		return m.Source
+	}
+	if d.Voice != nil {
+		return d.Sentence
 	}
 	return d.Subject.Text
 }
@@ -258,13 +290,36 @@ type Counter struct {
 	// whole project", "docs, guides"), and whether that is less than the
 	// whole project.
 	Applies func(contextop.Scope) (string, bool)
-	// Blocks are the blocks of the project's source. Nil counts no use.
-	Blocks iter.Seq[Block]
+	// Source is the project's source as far as the questions counted want it
+	// (WantedBy). Nil counts no use.
+	Source *Source
 }
 
-// Fill counts each option's uses and states what keeping it does.
-func (c Counter) Fill(d *Decision) {
+// Place says where the rule applies, and finds the place the suggestion was seen
+// in, for which it reads the blocks of that file alone. A question about no
+// wording has nothing to count, so it is filled whole; the others are marked
+// Uncounted.
+func (c Counter) Place(d *Decision) {
+	if len(WantedBy([]Decision{*d}).Words) == 0 {
+		c.Fill(d)
+		return
+	}
+	c.place(d)
+	d.Uncounted = true
+}
+
+func (c Counter) place(d *Decision) {
 	d.Applies = c.applies(d.Scope)
+	if c.Source != nil {
+		d.SeenAt, d.SeenLost = seenAt(c.Source, *d)
+	}
+}
+
+// Fill counts each option's uses, states what keeping it does, and finds the
+// place the suggestion was seen in.
+func (c Counter) Fill(d *Decision) {
+	c.place(d)
+	d.Uncounted = false
 	switch d.Kind {
 	case DecisionName:
 		rule, _ := d.Subject.Rule()
@@ -272,7 +327,7 @@ func (c Counter) Fill(d *Decision) {
 		for i := range d.Options {
 			o := &d.Options[i]
 			o.Blocks, o.Files = c.Uses(d.Scope, []string{o.Form}, caseSensitive)
-			o.Consequence = c.Consequence(*d, o.Form)
+			o.Consequence, o.Reported = c.nameConsequence(*d, o.Form)
 		}
 	case DecisionDisagreement:
 		best := -1
@@ -285,25 +340,35 @@ func (c Counter) Fill(d *Decision) {
 			if rule, ok := o.Subject.Rule(); ok {
 				label = rule.Replacement
 			}
-			o.Consequence = c.keepConsequence(o.Subject, o.Scope, label, ThemeOf(o.Subject) == ThemeNames)
+			o.Consequence, o.Reported = c.keepConsequence(o.Subject, o.Scope, label, ThemeOf(o.Subject) == ThemeNames, d.SeenAt)
 			if best < 0 || o.Blocks > d.Options[best].Blocks {
 				best = i
 			}
 		}
 		d.Chosen = max(best, 0)
+	case DecisionVoice:
+		// A voice holds where the recipe binds it, whatever the scope says.
+		d.Applies, d.Consequence = "", d.Voice.consequence()
 	default:
-		d.Consequence = c.keepConsequence(d.Subject, d.Scope, "", false)
+		d.Consequence, d.Reported = c.keepConsequence(d.Subject, d.Scope, "", false, d.SeenAt)
 	}
 }
 
-// Consequence states what keeping a name with form as the one to write does.
-// The form may be one the person typed rather than one of the options.
-func (c Counter) Consequence(d Decision, form string) string {
+// Consequence states what keeping a name with form as the one to write does,
+// and where a check then reports it. The form may be one the person typed
+// rather than one of the options.
+func (c Counter) Consequence(d Decision, form string) (string, Reported) {
+	c.place(&d)
+	return c.nameConsequence(d, form)
+}
+
+// nameConsequence is Consequence for a question whose place is found.
+func (c Counter) nameConsequence(d Decision, form string) (string, Reported) {
 	subject := d.Subject
 	if form != "" {
 		subject, _ = EditSubject(subject, form, nil)
 	}
-	return c.keepConsequence(subject, d.Scope, form, true)
+	return c.keepConsequence(subject, d.Scope, form, true, d.SeenAt)
 }
 
 // applies is where a rule at scope holds, empty when the counter has no way
@@ -317,22 +382,24 @@ func (c Counter) applies(scope contextop.Scope) string {
 }
 
 // keepConsequence says what keeping subject at scope does: the blocks a check
-// then reports, and where it applies. label is the wording the kept rule
-// writes, empty to call it "it"; name counts the avoided wordings as the
-// other forms of one name rather than listing them.
-func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope, label string, name bool) string {
+// then reports, with their places, and where the rule applies. label is the
+// wording the kept rule writes, empty to call it "it"; name counts the avoided
+// wordings as the other forms of one name rather than listing them. seen is the
+// place the suggestion was seen in, nil for none.
+func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope, label string, name bool, seen *passage.Address) (string, Reported) {
 	where := " Applies to " + c.applies(scope) + "."
 	switch subject.Kind {
 	case optypes.SubjectNote, optypes.SubjectNone:
-		return "If you keep it: it is stated to writers and assistants where it applies. No check reads it." + where
+		return "If you keep it: it is stated to writers and assistants where it applies. No check reads it." + where, Reported{}
 	case optypes.SubjectMemory:
-		return "If you keep it: the content memory holds this wording." + where
+		return "If you keep it: the content memory holds this wording." + where, Reported{}
 	}
 	rule, _ := subject.Rule()
 	avoided := slices.DeleteFunc(append([]string{rule.Term}, rule.Forms...), func(f string) bool {
 		return strings.TrimSpace(f) == "" || f == rule.Replacement
 	})
-	blocks, _ := c.Uses(scope, avoided, rule.MatchesCase())
+	reported := c.reported(scope, avoided, rule.MatchesCase(), seen)
+	blocks := reported.Blocks
 	lead := "If you keep it: "
 	if label != "" {
 		lead = "If you keep " + strconv.Quote(label) + ": "
@@ -351,32 +418,54 @@ func (c Counter) keepConsequence(subject optypes.Subject, scope contextop.Scope,
 	if rule.Advisory {
 		what += " They report and fail nothing."
 	}
-	return lead + what + where
+	return lead + what + where, reported
+}
+
+// reported is every block at scope that writes one of forms. The block at seen
+// is the first of its places when it is one of them.
+func (c Counter) reported(scope contextop.Scope, forms []string, caseSensitive bool, seen *passage.Address) Reported {
+	var out Reported
+	var first []passage.Address
+	for b, re := range c.usesOf(scope, forms, caseSensitive) {
+		out.Blocks++
+		switch {
+		case seen != nil && b.Doc == seen.Doc && b.Key == seen.Block:
+			first = append(first, PlaceOf(b, re))
+		case len(out.Places) < MaxPlaces:
+			out.Places = append(out.Places, PlaceOf(b, re))
+		}
+	}
+	if len(first) > 0 {
+		out.Places = append(first, out.Places[:min(len(out.Places), MaxPlaces-1)]...)
+	}
+	return out
 }
 
 // Uses counts the blocks at scope that write any of forms, and the files they
 // sit in.
 func (c Counter) Uses(scope contextop.Scope, forms []string, caseSensitive bool) (blocks, files int) {
-	re := FormMatcher(forms, caseSensitive)
-	if re == nil || c.Blocks == nil {
-		return 0, 0
-	}
-	return countBlocks(c.Blocks, c.Space, scope, re)
-}
-
-// countBlocks counts the blocks at scope whose text re matches, and the files
-// they sit in.
-func countBlocks(blocks iter.Seq[Block], space axis.Space, scope contextop.Scope, re *regexp.Regexp) (int, int) {
-	n := 0
 	inFiles := map[string]bool{}
-	for b := range blocks {
-		if !scope.CoversIn(space, b.Coordinates) || !re.MatchString(b.Text) {
-			continue
-		}
-		n++
+	for b := range c.usesOf(scope, forms, caseSensitive) {
+		blocks++
 		inFiles[b.Path] = true
 	}
-	return n, len(inFiles)
+	return blocks, len(inFiles)
+}
+
+// usesOf yields the blocks at scope that write any of forms, in reading order,
+// with the matcher that finds the wording in each.
+func (c Counter) usesOf(scope contextop.Scope, forms []string, caseSensitive bool) iter.Seq2[Block, *regexp.Regexp] {
+	return func(yield func(Block, *regexp.Regexp) bool) {
+		re := FormMatcher(forms, caseSensitive)
+		if re == nil || c.Source == nil {
+			return
+		}
+		for b := range c.Source.holding(forms) {
+			if scope.CoversIn(c.Space, b.Coordinates) && re.MatchString(b.Text) && !yield(b, re) {
+				return
+			}
+		}
+	}
 }
 
 // otherForms names the forms a kept name avoids: "the other form", "the other

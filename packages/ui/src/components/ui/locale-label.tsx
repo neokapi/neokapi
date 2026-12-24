@@ -63,7 +63,7 @@ export function LocaleLabel({
   const name = displayName ?? resolved.name;
   const named = name !== resolved.code;
   const title = named ? `${name} (${resolved.code})` : resolved.code;
-  const marker = sourceLabel ?? t("source", "the project's source language");
+  const marker = sourceLabel ?? t("original", "marks the language a project is written in");
 
   const code = (
     <span dir="ltr" className="font-mono text-[0.85em] text-muted-foreground">

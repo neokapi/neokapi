@@ -7,10 +7,13 @@ package server
 // host/screens shapes them, the same calls the desktop's Decide makes. This
 // file reads the inputs from the server's stores: the ledger's records as the
 // member sees them, the collections of the stream with the coordinates each
-// one sits at, and the stream's blocks, read one item at a time.
+// one sits at, and the stream's source texts, read one at a time.
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -25,6 +28,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
@@ -47,13 +51,17 @@ const (
 // /:ws. The stream is the :ref segment, as the item routes take it.
 func (s *Server) registerRulesDecideRoutes(g *echo.Group) {
 	g.GET("/:id/rules/:ref/decide", s.HandleRulesDecideView)
-	g.GET("/:id/rules/:ref/decide/consequence", s.HandleRulesDecideConsequence)
+	// The form is content, so it travels in the body and never in the URL,
+	// which is logged.
+	g.POST("/:id/rules/:ref/decide/consequence", s.HandleRulesDecideConsequence)
 	// A tool's decision is admitted as a suggestion (admission).
 	g.POST("/:id/rules/:ref/decide", s.HandleDecideRule)
 	g.POST("/:id/rules/:ref/assign", s.HandleAssignRule)
 	g.GET("/:id/rules/:ref/assignees", s.HandleRuleAssignees)
 	g.GET("/:id/rules/:ref/kept", s.HandleKeptRules)
 	g.GET("/context/queue", s.HandleContextQueue)
+	g.GET("/review/queue", s.HandleReviewQueue)
+	g.POST("/:id/context/uses", s.HandleContextUses)
 }
 
 // decideState is what every Decide call reads once: the project, its key,
@@ -68,6 +76,8 @@ type decideState struct {
 	ledger  *contextop.Ledger
 	records []contextop.Record
 	byID    map[string]contextop.Record
+	// waiting says which of the suggestions a person is asked about.
+	waiting rulesview.Waiting
 	places  rulesview.Places
 	// items are the stream's items, and collectionOf names the collection
 	// each item's path sits in.
@@ -92,15 +102,15 @@ func (s *Server) decideState(c *echo.Context) (*decideState, error) {
 	ctx := c.Request().Context()
 	pid := projectParam(c)
 	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil || proj == nil {
-		return nil, errNoProject
+	if err != nil {
+		return nil, noSuchProject(err)
 	}
 	member := s.ledgerMemberOf(c)
 	st := &decideState{
 		project: proj,
 		stream:  streamParamWithProject(c, proj),
 		member:  member,
-		reader:  optypes.Actor{Kind: optypes.ActorPerson, Name: s.displayName(ctx, member.UserID)},
+		reader:  optypes.Actor{Kind: optypes.ActorPerson, Name: s.ledgerName(ctx, member.UserID)},
 		byID:    map[string]contextop.Record{},
 		places:  rulesview.Places{Space: axis.Space{}},
 	}
@@ -118,6 +128,9 @@ func (s *Server) decideState(c *echo.Context) (*decideState, error) {
 			return nil, rerr
 		}
 		st.records = rulesview.SeenBy(records, st.reader)
+		if st.waiting, err = s.waitingIn(ctx, member.admissionPrincipal(pid), proj, st.key, st.records); err != nil {
+			return nil, err
+		}
 	}
 	for _, r := range st.records {
 		st.byID[r.ID] = r
@@ -185,6 +198,19 @@ func itemSourcePath(it *platstore.Item) string {
 	return it.Name
 }
 
+// itemFor is the item doc names: by its name, or by the file its content was
+// lifted out of, which is the path a checkout and the project's screens have.
+func itemFor(items []*platstore.Item, doc string) *platstore.Item {
+	for _, name := range []func(*platstore.Item) string{func(it *platstore.Item) string { return it.Name }, itemSourcePath} {
+		for _, it := range items {
+			if name(it) == doc {
+				return it
+			}
+		}
+	}
+	return nil
+}
+
 // collectionFor names the collection a path sits in, for the digest. A
 // stream with no named collection has none.
 func (st *decideState) collectionFor() func(string) string {
@@ -199,75 +225,204 @@ func (st *decideState) questions() []rulesview.Decision {
 	if st.key == "" {
 		return []rulesview.Decision{}
 	}
-	digest := rulesview.BuildDigest(st.records, st.key, time.Time{}, time.Now().UTC(), st.collectionFor())
+	digest := rulesview.BuildDigest(st.records, st.key, time.Time{}, time.Now().UTC(), st.collectionFor(), st.waiting)
 	return rulesview.Questions(digest, st.records)
 }
 
-// blocks reads the source text of every block of the stream, one item at a
-// time and in batches within an item, with the path and coordinates of the
-// item's point. Only the text is kept.
-func (st *decideState) blocks(ctx context.Context, cs platstore.ContentStore) ([]rulesview.Block, error) {
-	var out []rulesview.Block
-	translatable := true
-	for _, it := range st.items {
-		path := itemSourcePath(it)
-		coordinates := st.coordinates[path]
-		err := platstore.EachBlockBatch(ctx, cs, platstore.BlockQuery{
-			ProjectID: st.project.ID, Stream: st.stream, ItemName: it.Name, Translatable: &translatable,
-		}, 0, func(batch []*venue.StoredBlock) error {
-			for _, b := range batch {
-				if b == nil || b.Block == nil {
-					continue
-				}
-				out = append(out, rulesview.Block{Path: path, Coordinates: coordinates, Text: b.SourceText()})
+// maxSeenFiles is how many files are read to show where the suggestions were
+// seen before they are counted.
+const maxSeenFiles = 50
+
+// placed reads the questions without their counts, each with the place it was
+// seen in, for which it reads the files of the first maxSeenFiles. A question
+// seen in another file has its place when it is counted.
+func (st *decideState) placed(ctx context.Context, cs platstore.ContentStore) ([]rulesview.Decision, error) {
+	questions := st.questions()
+	var wanted rulesview.Wanted
+	for _, d := range questions {
+		for _, path := range rulesview.WantedBy([]rulesview.Decision{d}).Files {
+			if len(wanted.Files) < maxSeenFiles && !slices.Contains(wanted.Files, path) {
+				wanted.Files = append(wanted.Files, path)
 			}
-			return nil
-		})
-		if err != nil {
+		}
+	}
+	source := rulesview.NewSource(wanted)
+	if !wanted.Empty() {
+		var err error
+		if source, _, err = st.read(ctx, cs, wanted); err != nil {
 			return nil, err
 		}
 	}
-	return out, nil
+	for i := range questions {
+		counter := st.counter(source)
+		if files := rulesview.WantedBy(questions[i : i+1]).Files; len(files) > 0 && !slices.Contains(wanted.Files, files[0]) {
+			counter.Source = nil
+		}
+		counter.Place(&questions[i])
+	}
+	return questions, nil
 }
 
-// counter counts over blocks where the project's places say a rule applies.
-func (st *decideState) counter(blocks []rulesview.Block) rulesview.Counter {
-	return rulesview.Counter{Space: st.places.Space, Applies: st.places.Applies, Blocks: slices.Values(blocks)}
+// source is the source text the questions are counted over: every block of the
+// files they were seen in, and in every other file the blocks that may write
+// one of their wordings. To find them every text of the stream is read, so
+// members who ask the same at the same moment share one read (sharedReads), and
+// what it found stays for the next count (keptSources).
+func (st *decideState) source(ctx context.Context, s *Server, questions ...rulesview.Decision) (*rulesview.Source, error) {
+	wanted := rulesview.WantedBy(questions)
+	if wanted.Empty() {
+		return rulesview.NewSource(wanted), nil
+	}
+	places, err := json.Marshal([]any{st.itemPaths(), st.coordinates})
+	if err != nil {
+		return nil, err
+	}
+	points := sha256.Sum256(places)
+	key, err := json.Marshal([]any{st.project.ID, st.stream, wanted, points})
+	if err != nil {
+		return nil, err
+	}
+	read := func(ctx context.Context) (*keptSource, error) { return st.keptOrRead(ctx, s, wanted, points) }
+	got, joined, err := s.sourceReads.do(ctx, string(key), read)
+	if err != nil {
+		return nil, err
+	}
+	if joined {
+		mark, err := s.ContentStore.SourceTextMark(ctx, st.texts(got.wanted))
+		if err != nil {
+			return nil, err
+		}
+		if mark != got.mark {
+			// A read under way now began after this one ended, and so after the
+			// caller asked.
+			if got, _, err = s.sourceReads.do(ctx, string(key), read); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return got.source, nil
+}
+
+// keptOrRead answers with what is kept of the stream when the stream's texts
+// are still those and it holds what is wanted, and reads them otherwise.
+func (st *decideState) keptOrRead(ctx context.Context, s *Server, wanted rulesview.Wanted, points [32]byte) (*keptSource, error) {
+	stream := sourceStream{project: st.project.ID, stream: st.stream}
+	// Without a wording only some documents are read, which is soon done and
+	// takes nobody's place.
+	whole := len(wanted.Words) > 0
+	if was := s.keptSources.of(stream); was != nil && was.points == points && (whole || was.wanted.Covers(wanted)) {
+		mark, err := s.ContentStore.SourceTextMark(ctx, st.texts(was.wanted))
+		if err != nil {
+			return nil, err
+		}
+		if mark == was.mark {
+			if was.wanted.Covers(wanted) {
+				return was, nil
+			}
+			wanted = was.wanted.With(wanted)
+		}
+	}
+	source, mark, err := st.read(ctx, s.ContentStore, wanted)
+	if err != nil {
+		return nil, err
+	}
+	got := &keptSource{source: source, mark: mark, wanted: wanted, points: points}
+	if whole {
+		s.keptSources.keep(stream, got)
+	}
+	return got, nil
+}
+
+// itemPaths is the path each of the stream's items is known by, by its name.
+func (st *decideState) itemPaths() map[string]string {
+	paths := make(map[string]string, len(st.items))
+	for _, it := range st.items {
+		paths[it.Name] = itemSourcePath(it)
+	}
+	return paths
+}
+
+// texts names the texts of the stream that are read to find what is wanted.
+func (st *decideState) texts(wanted rulesview.Wanted) platstore.SourceTextQuery {
+	query := platstore.SourceTextQuery{ProjectID: st.project.ID, Stream: st.stream}
+	if len(wanted.Words) == 0 {
+		// A wording may stand in any file, and a file's own text in it alone.
+		query.Items = []string{}
+		for _, it := range st.items {
+			if slices.Contains(wanted.Files, itemSourcePath(it)) {
+				query.Items = append(query.Items, it.Name)
+			}
+		}
+	}
+	return query
+}
+
+// read reads what is wanted of the stream's source, each block with its address
+// and the path and coordinates of its item's point, and the mark of the texts
+// it went through. They are read one at a time, and those nobody wants are not
+// kept.
+func (st *decideState) read(ctx context.Context, cs platstore.ContentStore, wanted rulesview.Wanted) (*rulesview.Source, platstore.SourceMark, error) {
+	out, paths := rulesview.NewSource(wanted), st.itemPaths()
+	mark, err := cs.EachSourceText(ctx, st.texts(wanted), func(t platstore.SourceText) error {
+		if path, listed := paths[t.ItemName]; listed {
+			out.Add(rulesview.Block{
+				Path: path, Coordinates: st.coordinates[path], Text: t.Text,
+				Doc: t.ItemName, Key: cmp.Or(t.SourceID, t.ID), Name: t.Name,
+			})
+		}
+		return nil
+	})
+	return out, mark, err
+}
+
+// counter counts over source where the project's places say a rule applies.
+func (st *decideState) counter(source *rulesview.Source) rulesview.Counter {
+	return rulesview.Counter{Space: st.places.Space, Applies: st.places.Applies, Source: source}
 }
 
 // counted reads the questions and fills in their counts from the stream's
 // blocks.
-func (st *decideState) counted(ctx context.Context, cs platstore.ContentStore) ([]rulesview.Decision, []rulesview.Block, error) {
+func (st *decideState) counted(ctx context.Context, s *Server) ([]rulesview.Decision, error) {
 	questions := st.questions()
-	var blocks []rulesview.Block
-	if rulesview.NeedsBlocks(questions) {
-		var err error
-		if blocks, err = st.blocks(ctx, cs); err != nil {
-			return nil, nil, err
-		}
+	source, err := st.source(ctx, s, questions...)
+	if err != nil {
+		return nil, err
 	}
-	counter := st.counter(blocks)
+	counter := st.counter(source)
 	for i := range questions {
 		counter.Fill(&questions[i])
 	}
-	return questions, blocks, nil
+	return questions, nil
 }
 
 // find returns the question id belongs to and the option it names: id is a
-// suggestion's own, or one side's of a disagreement. The option is -1 for a
-// suggestion's own id.
+// suggestion's own, one side's of a disagreement, or that of a record that
+// says the same again. The option is -1 for a suggestion's own id.
 func find(questions []rulesview.Decision, id string) (rulesview.Decision, int, bool) {
+	if id == "" {
+		return rulesview.Decision{}, -1, false
+	}
 	for _, d := range questions {
-		if id != "" && d.ID == id {
+		if d.ID == id || slices.Contains(d.Others, id) {
 			return d, -1, true
 		}
 		for i, o := range d.Options {
-			if id != "" && o.ID == id {
+			if o.ID == id || slices.Contains(o.Others, id) {
 				return d, i, true
 			}
 		}
 	}
 	return rulesview.Decision{}, -1, false
+}
+
+// answerIDs are the ids of every record an answer to a question settles:
+// those it answers to, and those that say the same again.
+func answerIDs(d rulesview.Decision) []string {
+	ids := append(questionIDs(d), d.Others...)
+	for _, o := range d.Options {
+		ids = append(ids, o.Others...)
+	}
+	return ids
 }
 
 // questionIDs are the ids a question answers to: the suggestion's, or each
@@ -286,11 +441,12 @@ func questionIDs(d rulesview.Decision) []string {
 }
 
 // established is every rule in force the ledger holds for the project: term
-// rules and notes a person kept or the evidence settled, newest first.
+// rules and notes a person kept or the evidence settled, newest first. An edit
+// of a voice is no rule: the voice says what it changed.
 func (st *decideState) established() []contextop.Record {
 	var out []contextop.Record
 	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || !r.Established || !r.Status.Answers() {
+		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || r.VoiceWrite() || !r.Established || !r.Status.Answers() {
 			continue
 		}
 		if r.Subject.Kind != optypes.SubjectTerm && r.Subject.Kind != optypes.SubjectNote {
@@ -310,14 +466,7 @@ func (st *decideState) counts() (rules, suggested, narrowed int) {
 			narrowed++
 		}
 	}
-	for _, r := range st.records {
-		if r.Project != st.key || !r.Kind.Bears() || r.Provenance() || r.Established ||
-			!r.Status.Advisory() || r.Subject.Kind == optypes.SubjectNone {
-			continue
-		}
-		suggested++
-	}
-	return rules, suggested, narrowed
+	return rules, st.waiting.Count(), narrowed
 }
 
 // assignees reads who each question is assigned to, by suggestion id.
@@ -349,14 +498,15 @@ func questionKey(d rulesview.Decision) string {
 }
 
 // assignmentOf is the assignment a question holds: the one under
-// questionKey, or else one under another of its sides, in id order. A
-// question can hold one under another side when it was assigned before it
-// gained an older side; the next assignment moves it to questionKey.
+// questionKey, or else one under another of its sides or of the records that
+// say the same, in id order. A question can hold one under another side when it
+// was assigned before it gained an older side; the next assignment moves it to
+// questionKey.
 func assignmentOf(d rulesview.Decision, assigned map[string]platstore.ContextAssignment) (platstore.ContextAssignment, bool) {
 	if a, ok := assigned[questionKey(d)]; ok && a.Assignee != "" {
 		return a, true
 	}
-	for _, id := range slices.Sorted(slices.Values(questionIDs(d))) {
+	for _, id := range slices.Sorted(slices.Values(answerIDs(d))) {
 		if a, ok := assigned[id]; ok && a.Assignee != "" {
 			return a, true
 		}
@@ -371,11 +521,12 @@ func (s *Server) assigneeOf(ctx context.Context, d rulesview.Decision, assigned 
 	if !ok {
 		return nil, ""
 	}
-	who := screentypes.ContextActorDTO{Kind: string(optypes.ActorPerson), Name: s.displayName(ctx, a.Assignee)}
+	who := screentypes.ContextActorDTO{Kind: string(optypes.ActorPerson), Name: s.personName(ctx, a.Assignee)}
 	return &who, a.Assignee
 }
 
-// ruleAssignee is one member a question can be assigned to.
+// ruleAssignee is one member a question can be assigned to. Name is empty
+// for a member with no name to show.
 type ruleAssignee struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -413,7 +564,7 @@ func (s *Server) projectDeciders(c *echo.Context, proj *platstore.Project) (out 
 		if p.Project&governingPermissions == 0 {
 			continue
 		}
-		out = append(out, ruleAssignee{ID: m.UserID, Name: s.displayName(ctx, m.UserID), Me: m.UserID == me})
+		out = append(out, ruleAssignee{ID: m.UserID, Name: s.personName(ctx, m.UserID), Me: m.UserID == me})
 	}
 	slices.SortStableFunc(out, func(a, b ruleAssignee) int { return strings.Compare(a.Name, b.Name) })
 	return out, true, nil
@@ -431,10 +582,9 @@ func (s *Server) HandleRuleAssignees(c *echo.Context) error {
 		s.emitAuthzDenied(c, governingPermissions, "insufficient_permissions")
 		return deny(c, "insufficient project permissions")
 	}
-	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	out, _, err := s.projectDeciders(c, proj)
 	if err != nil {
@@ -456,7 +606,9 @@ func decideError(c *echo.Context, err error) error {
 
 // HandleRulesDecideView answers GET /:ws/:id/rules/:ref/decide with every
 // question waiting for a decision (screentypes.RulesDecideViewDTO), each option
-// counted over the stream's blocks.
+// counted over the stream's blocks. The count reads every text of the stream, so
+// ?counts=false answers without it: each question with the place it was seen in,
+// marked uncounted, for a page that shows it before the counts are there.
 func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -466,9 +618,14 @@ func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 	if err != nil {
 		return decideError(c, err)
 	}
-	questions, _, err := st.counted(ctx, s.ContentStore)
+	var questions []rulesview.Decision
+	if c.QueryParam("counts") == "false" {
+		questions, err = st.placed(ctx, s.ContentStore)
+	} else {
+		questions, err = st.counted(ctx, s)
+	}
 	if err != nil {
-		return serverErr(c, err)
+		return countErr(c, err)
 	}
 	assigned, err := s.assignees(ctx, st.project.ID)
 	if err != nil {
@@ -480,24 +637,104 @@ func (s *Server) HandleRulesDecideView(c *echo.Context) error {
 		Decisions:   []screentypes.RuleDecisionDTO{},
 	}
 	out.Rules, out.Suggested, out.Narrowed = st.counts()
+	proposers, err := s.proposers(ctx, st, questions)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	for _, d := range questions {
 		dto := screens.RuleDecisionFrom(d)
 		dto.Assignee, dto.AssigneeID = s.assigneeOf(ctx, d, assigned)
+		dto.ProposedBy = proposers[d.ID]
+		for i, o := range dto.Options {
+			dto.Options[i].ProposedBy = proposers[o.ID]
+		}
 		out.Decisions = append(out.Decisions, dto)
 	}
 	return c.JSON(http.StatusOK, out)
 }
 
-// ruleConsequence is the body of GET /:ws/:id/rules/:ref/decide/consequence.
-type ruleConsequence struct {
-	Consequence string `json:"consequence"`
+// statusClientClosed is the status logged for a request its client gave up,
+// which no client reads.
+const statusClientClosed = 499
+
+// countErr answers for a count that did not come to its end. A page ends its
+// request when the reader goes on before the count is there, and that is no
+// failure of the server.
+func countErr(c *echo.Context, err error) error {
+	if errors.Is(c.Request().Context().Err(), context.Canceled) {
+		return c.NoContent(statusClientClosed)
+	}
+	return serverErr(c, err)
 }
 
-// HandleRulesDecideConsequence answers GET
-// /:ws/:id/rules/:ref/decide/consequence?id=&form= with what keeping the name
-// id names, with form as the one to write, does: the sentence
-// rulesview.Counter.Consequence writes, counted over the stream's blocks.
+// proposers are the members whose decision on a question waits for review, by
+// the id of the suggestion they decided: a rule a teammate already kept is
+// asked about until someone approves it.
+func (s *Server) proposers(ctx context.Context, st *decideState, questions []rulesview.Decision) (map[string][]screentypes.ContextActorDTO, error) {
+	var ids []string
+	for _, d := range questions {
+		ids = append(ids, questionIDs(d)...)
+	}
+	waiting, err := s.waitingOn(ctx, st, ids...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]screentypes.ContextActorDTO{}
+	for id, w := range waiting {
+		for _, userID := range w.senders {
+			out[id] = append(out[id], s.memberActor(ctx, userID))
+		}
+	}
+	return out, nil
+}
+
+// memberActor is the member userID as a screen names them.
+func (s *Server) memberActor(ctx context.Context, userID string) screentypes.ContextActorDTO {
+	return screentypes.ContextActorDTO{Kind: string(optypes.ActorPerson), Name: s.personName(ctx, userID)}
+}
+
+// waitingDecision is what waits for review to settle one suggestion: the
+// operations, and the user ids of the members who sent them.
+type waitingDecision struct{ ops, senders []string }
+
+// waitingOn is what waits for review to settle each of the suggestions ids.
+// A suggestion nobody decided is absent. A decision on a record that says the
+// same again counts for the suggestion.
+func (s *Server) waitingOn(ctx context.Context, st *decideState, ids ...string) (map[string]waitingDecision, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var src deckSource
+	if err := s.readWaiting(ctx, st.project.ID, &src); err != nil || len(src.waiting) == 0 {
+		return nil, err
+	}
+	out := map[string]waitingDecision{}
+	for _, id := range ids {
+		if ops, senders := src.waitingForAny(st.waiting.IDs(id)); len(ops) > 0 {
+			out[id] = waitingDecision{ops: ops, senders: senders}
+		}
+	}
+	return out, nil
+}
+
+// ruleConsequenceRequest is the body of POST
+// /:ws/:id/rules/:ref/decide/consequence.
+type ruleConsequenceRequest struct {
+	// ID names the suggestion, and Form is the form to write.
+	ID   string `json:"id"`
+	Form string `json:"form"`
+}
+
+// HandleRulesDecideConsequence answers POST
+// /:ws/:id/rules/:ref/decide/consequence with what keeping the name id names,
+// with form as the one to write, does (screentypes.RuleConsequenceDTO): the
+// sentence rulesview.Counter.Consequence writes, counted over the stream's
+// blocks, and where a check then reports it. It records nothing.
 func (s *Server) HandleRulesDecideConsequence(c *echo.Context) error {
+	var req ruleConsequenceRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
+	}
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
 	}
@@ -506,19 +743,19 @@ func (s *Server) HandleRulesDecideConsequence(c *echo.Context) error {
 	if err != nil {
 		return decideError(c, err)
 	}
-	id := c.QueryParam("id")
-	d, _, ok := find(st.questions(), id)
+	d, _, ok := find(st.questions(), req.ID)
 	if !ok {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("no suggestion %s waits for a decision", contextop.ShortID(id))})
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: fmt.Sprintf("no suggestion %s waits for a decision", contextop.ShortID(req.ID))})
 	}
 	if d.Kind != rulesview.DecisionName {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "only a name takes a form of its own"})
 	}
-	blocks, err := st.blocks(ctx, s.ContentStore)
+	source, err := st.source(ctx, s, d)
 	if err != nil {
-		return serverErr(c, err)
+		return countErr(c, err)
 	}
-	return c.JSON(http.StatusOK, ruleConsequence{Consequence: st.counter(blocks).Consequence(d, c.QueryParam("form"))})
+	consequence, reported := st.counter(source).Consequence(d, req.Form)
+	return c.JSON(http.StatusOK, screentypes.RuleConsequenceDTO{Consequence: consequence, Reported: screens.ReportedFrom(reported)})
 }
 
 // ruleDecideRequest is the body of POST /:ws/:id/rules/:ref/decide.
@@ -531,6 +768,10 @@ type ruleDecideRequest struct {
 	// Form is the form a kept name says to write. Empty keeps the form the
 	// suggestion names.
 	Form string `json:"form,omitempty"`
+	// Revision is the revision of a change to a voice that a keep accepts, as
+	// the question carried it (rulesview.VoiceQuestion). Another one is refused
+	// with 409.
+	Revision string `json:"revision,omitempty"`
 }
 
 // decideRefusal is a decision the ledger is not asked to record, with the
@@ -578,6 +819,11 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 		out.Later = len(questionIDs(d))
 		return c.JSON(http.StatusOK, out)
 	case ruleAnswerKeep:
+		if d.Voice != nil {
+			if err := d.Voice.Shown(req.Revision); err != nil {
+				return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+			}
+		}
 		plan, err = st.keepPlan(d, option, req.Form)
 	case ruleAnswerDrop:
 		plan, err = st.dropPlan(d)
@@ -590,14 +836,40 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	recorded, err := s.recordPlan(ctx, st, plan)
+	// The answer settles what teammates proposed about the question, so that
+	// is read before it is recorded.
+	proposed, err := s.waitingOn(ctx, st, questionIDs(d)...)
 	if err != nil {
+		return serverErr(c, err)
+	}
+	var recorded recordedPlan
+	if d.Voice != nil {
+		recorded, err = s.recordVoiceAnswer(ctx, st, plan, *d.Voice, req.Answer == ruleAnswerKeep)
+	} else {
+		recorded, err = s.recordPlan(ctx, st, plan)
+	}
+	if err != nil {
+		if d.Voice != nil {
+			if refused, ok := refuseVoiceAnswer(c, err); ok {
+				return refused
+			}
+		}
 		if errors.Is(err, ErrOutsideReach) {
 			return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
 		}
+		if errors.Is(err, contextop.ErrRefused) {
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error()})
+		}
 		return serverErr(c, err)
 	}
+	if req.Answer == ruleAnswerKeep {
+		recorded.proposers = proposed[st.waiting.ID(req.ID)].senders
+	}
 	for _, r := range plan {
+		if len(r.Because) > 0 {
+			// It says the same again, and the answer counts once.
+			continue
+		}
 		switch r.Kind {
 		case contextop.KindKeep:
 			out.Kept++
@@ -606,6 +878,27 @@ func (s *Server) HandleDecideRule(c *echo.Context) error {
 		}
 	}
 	s.emitDecidedContext(c, st, req.ID, recorded)
+	if recorded.tookEffect() {
+		var answered []string
+		for _, w := range proposed {
+			answered = append(answered, w.ops...)
+		}
+		s.settleAnswered(ctx, st.project.WorkspaceID, admission.Project{ID: st.project.ID, Key: st.key}, st.member.admissionPrincipal(st.project.ID), answered)
+		return c.JSON(http.StatusOK, out)
+	}
+	// The answer stands as a suggestion. What waits is read again, because
+	// admission judged the answer against what waited then. The answer is
+	// recorded, so a failed read leaves what was read before it.
+	if now, err := s.waitingOn(ctx, st, questionIDs(d)...); err == nil {
+		proposed = now
+	}
+	var senders []string
+	for _, id := range slices.Sorted(maps.Keys(proposed)) {
+		senders = append(senders, proposed[id].senders...)
+	}
+	for _, userID := range othersThan(c, senders) {
+		out.ProposedBy = append(out.ProposedBy, s.memberActor(ctx, userID))
+	}
 	return c.JSON(http.StatusOK, out)
 }
 
@@ -634,7 +927,7 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string) (
 		}
 		keep := st.record(contextop.KindKeep, chosen)
 		keep.Scope = chosen.Scope
-		return append(plan, keep), nil
+		return append(append(plan, keep), st.settleOthers(chosen, d.Options[option].Others)...), nil
 	}
 	target, ok := st.byID[d.ID]
 	if !ok {
@@ -656,11 +949,25 @@ func (st *decideState) keepPlan(d rulesview.Decision, option int, form string) (
 			keep.Subject = edited
 		}
 	}
-	return []contextop.Record{keep}, nil
+	return append([]contextop.Record{keep}, st.settleOthers(target, d.Others)...), nil
+}
+
+// settleOthers is the records that settle others, which say the same as the
+// suggestion an answer is given to: each is set aside and names it.
+func (st *decideState) settleOthers(answered contextop.Record, others []string) []contextop.Record {
+	var plan []contextop.Record
+	for _, id := range others {
+		if again, ok := st.byID[id]; ok && again.Status.Answers() {
+			drop := st.record(contextop.KindDrop, again)
+			drop.Because = []string{answered.ID}
+			plan = append(plan, drop)
+		}
+	}
+	return plan
 }
 
 // dropPlan is the records a drop of d writes: a drop of the suggestion, or of
-// every side of a disagreement.
+// every side of a disagreement, and of what says the same again.
 func (st *decideState) dropPlan(d rulesview.Decision) ([]contextop.Record, error) {
 	var plan []contextop.Record
 	for _, id := range questionIDs(d) {
@@ -672,6 +979,7 @@ func (st *decideState) dropPlan(d rulesview.Decision) ([]contextop.Record, error
 			return nil, &decideRefusal{status: http.StatusConflict, msg: fmt.Sprintf("operation %s is already %s", target.Short, target.Status)}
 		}
 		plan = append(plan, st.record(contextop.KindDrop, target))
+		plan = append(plan, st.settleOthers(target, st.waiting.Others(id))...)
 	}
 	return plan, nil
 }
@@ -763,7 +1071,7 @@ func (s *Server) HandleAssignRule(c *echo.Context) error {
 	// the request names: another side's assignment of the same disagreement
 	// goes.
 	key := questionKey(d)
-	for _, id := range questionIDs(d) {
+	for _, id := range answerIDs(d) {
 		if id == key {
 			continue
 		}
@@ -878,54 +1186,32 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
 	}
-	cos, ok := s.contextObjects()
-	if !ok {
+	if _, ok := s.contextObjects(); !ok {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "context objects not configured"})
 	}
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
-	projects, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
+	listed, err := s.ContentStore.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
 		return serverErr(c, err)
 	}
+	projects, err := s.accessInView(c, listed)
+	if err != nil {
+		return err
+	}
 	out := contextQueue{Projects: []contextQueueProject{}}
-	for _, p := range projects {
-		if p == nil {
-			continue
-		}
-		may, err := s.canViewProject(c, p.ID)
-		if err != nil {
-			_ = permissionsUnavailable(c, err)
-			return nil
-		}
-		if !may {
-			continue
-		}
+	for _, a := range projects {
+		p := a.Project
 		row := contextQueueProject{ProjectID: p.ID, ProjectName: p.Name}
-		raw, kerr := cos.ContextKey(ctx, p.ID)
-		if kerr != nil {
-			return serverErr(c, kerr)
+		asked, qerr := s.projectQuestions(ctx, p, a.Caller, userID)
+		if qerr != nil {
+			return serverErr(c, qerr)
 		}
-		if raw != "" {
-			ledger, lerr := s.ContextLedger(ctx, p.ID, LedgerMember{UserID: userID})
-			if lerr != nil {
-				return serverErr(c, lerr)
-			}
-			records, rerr := ledger.Records(ctx, contextop.Filter{})
-			if rerr != nil {
-				return serverErr(c, rerr)
-			}
-			assigned, aerr := s.assignees(ctx, p.ID)
-			if aerr != nil {
-				return serverErr(c, aerr)
-			}
-			digest := rulesview.BuildDigest(records, workspace.ProjectKey(raw), time.Time{}, time.Now().UTC(), nil)
-			for _, d := range rulesview.Questions(digest, records) {
-				row.Waiting++
-				if a, ok := assignmentOf(d, assigned); ok && a.Assignee == userID {
-					row.Assigned++
-				}
+		for _, d := range asked.list {
+			row.Waiting++
+			if a, ok := assignmentOf(d, asked.assigned); ok && a.Assignee == userID {
+				row.Assigned++
 			}
 		}
 		out.Projects = append(out.Projects, row)
@@ -933,53 +1219,95 @@ func (s *Server) HandleContextQueue(c *echo.Context) error {
 	return c.JSON(http.StatusOK, out)
 }
 
-// canViewProject reports whether the caller may view a project's content,
-// resolved as the project access middleware resolves it for a request that
-// names the project. Without an auth store, the request's own permissions
-// answer. An error is a read that failed.
-func (s *Server) canViewProject(c *echo.Context, projectID string) (bool, error) {
-	if s.AuthStore == nil {
-		return hasPermission(c, platauth.PermViewContent), nil
-	}
-	userID, _ := c.Get("user_id").(string)
-	wsID, _ := c.Get("workspace_id").(string)
-	role, _ := c.Get("workspace_role").(platauth.Role)
-	plan, _ := c.Get("workspace_plan").(string)
-	p, err := s.resolvePrincipal(c.Request().Context(), requestPrincipal(c, principal.Request{
-		UserID: userID, ProjectID: projectID, WorkspaceID: wsID, Role: role, Plan: plan,
-	}))
-	if principal.Unresolved(err) {
-		return false, err
-	}
-	return err == nil && p.Project.Has(platauth.PermViewContent), nil
-}
-
 // recordPlan records the records of one answer in one write: the ledger
 // appends them to a staged log, which holds what it is given, and the staged
 // operations go to the project's log in one Record call. That call checks
 // every operation against the member's permissions and reach before it
 // writes, and writes them as one segment, so a refusal of any record writes
-// none. It returns the operations the write recorded.
-func (s *Server) recordPlan(ctx context.Context, st *decideState, plan []contextop.Record) ([]workspace.Op, error) {
+// none.
+func (s *Server) recordPlan(ctx context.Context, st *decideState, plan []contextop.Record) (recordedPlan, error) {
+	log, err := s.answerLog(st)
+	if err != nil {
+		return recordedPlan{}, err
+	}
+	var out recordedPlan
+	log.onJudged = func(j contextop.Judged) { out.judged = j }
+	ops, err := stage(ctx, log, st.key, plan)
+	if err != nil {
+		return recordedPlan{}, err
+	}
+	if out.ops, err = log.Record(ctx, ops...); err != nil {
+		return recordedPlan{}, err
+	}
+	return out, nil
+}
+
+// stagePlan returns the operations recordPlan would write, each stamped with
+// who answers, and writes none of them.
+func (s *Server) stagePlan(ctx context.Context, st *decideState, plan []contextop.Record) ([]workspace.Op, error) {
+	log, err := s.answerLog(st)
+	if err != nil {
+		return nil, err
+	}
+	ops, err := stage(ctx, log, st.key, plan)
+	if err != nil {
+		return nil, err
+	}
+	for i := range ops {
+		if ops[i].Payload, err = stampActor(ops[i].Payload, log.actor); err != nil {
+			return nil, err
+		}
+	}
+	return ops, nil
+}
+
+// answerLog is the project's log as the member who answers writes it.
+func (s *Server) answerLog(st *decideState) (*contextLog, error) {
 	objects, ok := s.contextObjects()
 	if !ok {
 		return nil, errors.New("context objects not configured")
 	}
-	log := &contextLog{
+	return &contextLog{
 		objects: objects,
 		cache:   s.contextLogs.project(st.project.ID),
 		project: st.project.ID,
 		actor:   optypes.Actor{Kind: optypes.ActorPerson, Name: st.reader.Name},
 		member:  st.member,
-	}
-	staged := &stagedLog{log: log, key: st.key}
+	}, nil
+}
+
+// stage appends the records of a plan to a log held back, and returns the
+// operations it holds.
+func stage(ctx context.Context, log *contextLog, key workspace.ProjectKey, plan []contextop.Record) ([]workspace.Op, error) {
+	staged := &stagedLog{log: log, key: key}
 	ledger := contextop.NewLedger(staged, contextop.AdmissionDecides)
 	for _, r := range plan {
 		if _, err := ledger.Append(ctx, r); err != nil {
 			return nil, err
 		}
 	}
-	return log.Record(ctx, staged.ops...)
+	return staged.ops, nil
+}
+
+// recordedPlan is what one answer recorded: its operations, one per record of
+// the plan, and what admission decided about them. proposers are the user ids
+// of the members who had already proposed what a keep settled, and voice says
+// what an answer to a suggested edit of a voice was about.
+type recordedPlan struct {
+	ops       []workspace.Op
+	judged    contextop.Judged
+	proposers []string
+	voice     string
+}
+
+// tookEffect reports whether admission put the answer in force. An answer
+// that stands as a suggestion settles nothing a teammate proposed. What
+// governs nothing, such as a review recorded beside a keep, does not count.
+func (p recordedPlan) tookEffect() bool {
+	return slices.ContainsFunc(p.judged.Ops, func(j contextop.Judgement) bool {
+		rule, err := contextop.RuleOf(j.Op.Kind)
+		return err == nil && rule.Governs() && j.Outcome == contextop.Admitted
+	})
 }
 
 // stagedLog is a project's log with the operations recorded through it held

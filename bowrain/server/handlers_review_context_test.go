@@ -61,7 +61,7 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	// rides on the target, which the blocks payload never carried.
 	seeded := []*model.Block{
 		pendingFrBlock("a", "Open the app", "Ouvrir l'application"),
-		pendingFrBlock("b", "Use the app", "Il faut utiliser l'application"),
+		pendingFrBlock("b", "Use the app", "Employer l'application"),
 		pendingFrBlock("c", "Close the app", "Fermer l'application"),
 	}
 	for _, b := range seeded {
@@ -94,22 +94,15 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	profile := &coreprofile.VoiceProfile{
 		ID: "bowrain-voice", Scope: wsID, Name: "Bowrain Voice", MinScore: 90,
 		Tone: coreprofile.ToneProfile{Formality: "neutral", Guidelines: "Say what the product does"},
+		Style: coreprofile.StyleRules{ProhibitedPatterns: []coreprofile.Pattern{
+			{Regex: "l'application", Description: "Name the app", Fails: true},
+		}},
 	}
 	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
 	proj, err := s.ContentStore.GetProject(ctx, projID)
 	require.NoError(t, err)
 	proj.Properties = map[string]string{"translate_after": "none", "voice_profile_id": profile.ID}
 	require.NoError(t, s.ContentStore.UpdateProject(ctx, proj))
-
-	// The findings the scoring pass persists and no surface read.
-	require.NoError(t, s.VoiceStore.StoreScore(ctx, &coreprofile.StoredScore{
-		ProjectID: projID, Stream: "main", BlockID: middleID, ProfileID: profile.ID,
-		Locale: "fr", Score: 62, CheckedAt: time.Now().UTC(),
-		Findings: []coreprofile.VoiceFinding{{
-			Category: "compliance", Fails: true,
-			Message: "Uses a forbidden term", OriginalText: "utiliser", Suggestion: "employer",
-		}},
-	}))
 
 	// A previous decision, and a note beside it.
 	sb := stored[1]
@@ -172,20 +165,16 @@ func TestReviewContext_GathersEveryLayer(t *testing.T) {
 	require.Len(t, got.Notes, 1)
 	assert.Equal(t, "Check with legal", got.Notes[0].Text)
 
-	// Judgement: the findings behind the score, not only the number.
+	// Judgement: the present words against the voice, with the findings behind
+	// the score.
 	require.Len(t, got.Judgement.Findings, 1)
-	assert.Equal(t, "Uses a forbidden term", got.Judgement.Findings[0].Message)
-	assert.Equal(t, "employer", got.Judgement.Findings[0].Suggestion)
-	assert.Equal(t, "utiliser", got.Judgement.Findings[0].OriginalText)
-	require.NotNil(t, got.VoiceScore)
-	assert.Equal(t, 62, *got.VoiceScore)
-	require.NotNil(t, got.VoiceBar)
-	assert.Equal(t, 90, *got.VoiceBar)
+	assert.Equal(t, "l'application", got.Judgement.Findings[0].OriginalText)
+	assertVoiceShown(t, 75, 90, got.VoiceScore, got.VoiceBar, "the unit under review")
 
 	// Provenance: the decision in force, and how the target was produced.
 	assert.Equal(t, "rejected", got.Provenance.ReviewState)
 	assert.Equal(t, "draft", got.Provenance.Status)
-	assert.Equal(t, "owner@rc.test", got.Provenance.By)
+	assert.Equal(t, "Owner", got.Provenance.By, "named by their account, not by the address on record")
 	assert.Equal(t, "2026-09-01T11:00:00Z", got.Provenance.At)
 	assert.Equal(t, "Reads as machine output", got.Provenance.Note)
 	assert.Equal(t, []string{"tone"}, got.Provenance.Reasons, "the review sheet reads the reasons beside the note")
@@ -404,26 +393,34 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 
 	unit := bySource[middle.Block.SourceText()]
 
-	// The same approved answer in both memories: the previous wording of the
-	// middle unit, produced under the context still in force.
+	// The same approved answers in both memories: the previous wording of the
+	// middle unit, produced under the context still in force, and the one it has.
 	at := time.Date(2026, 8, 1, 9, 0, 0, 0, time.UTC)
-	entry := memory.Entry{
-		ID: "m-prior", Unit: unit.Key, HintSrcLang: "en",
-		Variants: map[model.LocaleID][]model.Run{
-			"en": {model.TextR(unit.SourceText())},
-			"fr": {model.TextR(unit.TargetText("fr"))},
-		},
-		Origins:   []memory.Origin{{Source: "tool", AddedAt: at, ContextFingerprint: "fp-1"}},
-		CreatedAt: at, UpdatedAt: at,
+	answer := func(id, source, target string, at time.Time) memory.Entry {
+		return memory.Entry{
+			ID: id, Unit: unit.Key, HintSrcLang: "en",
+			Variants: map[model.LocaleID][]model.Run{
+				"en": {model.TextR(source)},
+				"fr": {model.TextR(target)},
+			},
+			Origins:   []memory.Origin{{Source: "tool", AddedAt: at, ContextFingerprint: "fp-1"}},
+			CreatedAt: at, UpdatedAt: at,
+		}
+	}
+	entries := []memory.Entry{
+		answer("m-prior", "Reset the password", "Réinitialisez le mot de passe", at),
+		answer("m-now", unit.SourceText(), unit.TargetText("fr"), at.Add(time.Hour)),
 	}
 	// The same store implementation on both sides, so the two lookups classify
 	// a match the same way and the comparison is about the assemblers.
 	s.wsStores.memoryFactory = func(string) memory.Store { return memory.NewInMemoryStore() }
 	serverMemory, merr := s.wsStores.getMemory(t.Context(), "rc")
 	require.NoError(t, merr)
-	require.NoError(t, serverMemory.Add(ctx, entry))
 	localMemory := memory.NewInMemoryStore()
-	require.NoError(t, localMemory.Add(ctx, entry))
+	for _, e := range entries {
+		require.NoError(t, serverMemory.Add(ctx, e))
+		require.NoError(t, localMemory.Add(ctx, e))
+	}
 
 	// The same decision on both sides: the server's ledger row, and the state
 	// record the host reads.
@@ -456,23 +453,28 @@ func TestReviewContext_ReadsTheSameFactsAsTheHost(t *testing.T) {
 
 	// History: one prior version, one score, one scale.
 	fingerprint := review.GoverningFingerprint(unit, "fr", record.GoverningContext())
-	wantPrior := review.PriorVersionOf(ctx, localMemory, unit, "en", "fr", fingerprint)
+	wantPrior, err := review.PriorVersionOf(ctx, localMemory, "", unit, "en", "fr", fingerprint)
+	require.NoError(t, err)
 	require.NotNil(t, wantPrior)
+	assert.Equal(t, "Reset the password", wantPrior.Source, "the wording before this one")
 	assert.Equal(t, wantPrior, got.History.Prior)
 	assert.True(t, got.History.Prior.Governed, "produced under the context still in force")
 	lookup := model.NewRunsBlock("review-lookup", unit.SourceRuns())
-	matches, lerr := localMemory.Lookup(ctx, lookup, "en", "fr", memory.LookupOptions{MinScore: 0.5, MaxResults: 1})
+	wantMatch, lerr := review.ApprovedFor(ctx, localMemory, lookup, "en", "fr", "", nil)
 	require.NoError(t, lerr)
-	require.NotEmpty(t, matches)
-	wantMatch := review.MatchOf(matches[0], "en", "fr")
 	require.NotNil(t, wantMatch)
 	require.NotNil(t, got.History.Match)
 	assert.Equal(t, wantMatch.Score, got.History.Match.Score)
 	assert.Equal(t, wantMatch.Target, got.History.Match.Target)
 	assert.Equal(t, wantMatch.Source, got.History.Match.Source)
 
-	// Provenance: the decision in force, and the target's origin.
-	assert.Equal(t, review.ProvenanceOf(unit, "fr", record), got.Provenance)
+	// Provenance: the decision in force, and the target's origin. A checkout
+	// records whoever decided as Git names them, and the server names their
+	// account.
+	want := review.ProvenanceOf(unit, "fr", record)
+	assert.Equal(t, "owner@rc.test", want.By)
+	want.By = "Owner"
+	assert.Equal(t, want, got.Provenance)
 	assert.Equal(t, "established", got.Provenance.Status)
 	assert.False(t, got.Provenance.Stale)
 

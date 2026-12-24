@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { EditionRuns } from "../explore/EditionRuns";
 import { FocusPage } from "../explore/FocusPage";
 import { makeExploreSource } from "../stories/explore-fixtures";
 import type { ContextDataSource } from "../source";
@@ -160,5 +161,19 @@ describe("Re-draft", () => {
     expect(onRedraft).toHaveBeenCalledTimes(1);
     expect(await screen.findByTestId("redraft-queued")).toHaveTextContent("job-7");
     expect(within(stale).getByRole("button", { name: "Re-draft queued" })).toBeDisabled();
+  });
+
+  it("reads a character reference as its character, in plain text and in Markdown", () => {
+    const runs = [
+      { text: "Fast " },
+      { ph: { id: "1", type: "code:entity", data: "&mdash;", equiv: "" } },
+      { text: " and safe" },
+    ];
+    for (const markdown of [false, true]) {
+      const { container, unmount } = render(<EditionRuns runs={runs} markdown={markdown} />);
+      expect(container).toHaveTextContent("Fast \u2014 and safe");
+      expect(screen.queryByTestId("run-chip")).toBeNull();
+      unmount();
+    }
   });
 });

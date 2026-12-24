@@ -1,7 +1,7 @@
 // Verify that voice-hub surfaces use server aggregate endpoints and do not
 // recompute totals from paginated concept lists.
 import { describe, it, expect, vi } from "vite-plus/test";
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -38,7 +38,7 @@ function mockAdapter(overrides: Partial<ApiAdapter> = {}): ApiAdapter {
     getConceptStatusCounts: vi.fn().mockResolvedValue({ total: 0, by_status: {} }),
     getConceptLocaleCoverage: vi.fn().mockResolvedValue({ total: 0, locales: [] }),
     getChangesetCounts: vi.fn().mockResolvedValue({ total: 0, by_status: {} }),
-    getChangesetBlastRadius: vi.fn(),
+    refreshChangesetBlastRadius: vi.fn(),
     getChangeset: vi.fn(),
     getConceptStory: vi.fn(),
     listActivities: vi.fn().mockResolvedValue({ activities: [], next_cursor: "" }),
@@ -139,7 +139,7 @@ describe("WhatsNew", () => {
     expect(screen.getByText("+12 new")).toBeInTheDocument();
     expect(screen.getByText("−7 resolved")).toBeInTheDocument();
     // The live walk is the slowest read in the platform; the dashboard never runs it.
-    expect(adapter.getChangesetBlastRadius).not.toHaveBeenCalled();
+    expect(adapter.refreshChangesetBlastRadius).not.toHaveBeenCalled();
   });
 
   it("reports a partial walk as a floor rather than a total", async () => {
@@ -226,6 +226,25 @@ describe("WhatsNew", () => {
     expect(screen.getByText("1 needs you")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Decide" }));
     expect(onOpenReview).toHaveBeenCalledWith("vp-1");
+  });
+
+  it("opens the first row with an Enter pressed as soon as the rows are drawn", () => {
+    /** Presses Enter once the rows are in the document and before the browser paints them. */
+    function PressEnterOnceDrawn() {
+      useLayoutEffect(() => {
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      }, []);
+      return null;
+    }
+    const onOpenChangeset = vi.fn();
+    renderWithProviders(
+      <>
+        <WhatsNew rows={waiting(changeset({}))} onOpenChangeset={onOpenChangeset} />
+        <PressEnterOnceDrawn />
+      </>,
+      mockAdapter(),
+    );
+    expect(onOpenChangeset).toHaveBeenCalledExactlyOnceWith("cs-1");
   });
 });
 

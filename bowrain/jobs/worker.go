@@ -552,7 +552,7 @@ func processJobWithDeps(ctx context.Context, deps *WorkerDeps, jobID string) err
 	// Route sync-push jobs to the dedicated handler.
 	if job.ItemName == "__sync_push__" {
 		return containHandler(ctx, deps, job, epoch, func(ctx context.Context) error {
-			return processSyncPushJob(ctx, deps, job)
+			return processSyncPushJob(ctx, deps, job, epoch)
 		})
 	}
 
@@ -838,6 +838,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 		Stream:    jobStream,
 		ItemName:  job.ItemName,
 	}
+	if err := checkRedraftAccess(ctx, deps.ContentStore, job, jobStream); err != nil {
+		return err
+	}
 	// A re-draft reads its one block.
 	if job.RedraftBlock != "" {
 		query.IDs = []string{job.RedraftBlock}
@@ -946,6 +949,7 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	// recorded before the recycle pass and the translate tool change it.
 	producer := changes.NewProducer(deps.ContentStore, proj, jobStream, nil, deps.publishChange)
 	producer.Read(storedBlocks)
+	holdRedraftAccess(producer, job)
 	// A re-draft cleared for review permission may replace the approved
 	// wording of the one edition it names, at translated at most. Any other
 	// re-draft keeps an approved translation, as every tool draft does.
@@ -958,19 +962,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 	totalBlocks := len(storedBlocks)
 	if err := deps.JobStore.UpdateJobProgress(ctx, job.ID, epoch, 0, totalBlocks); err != nil {
 		return fmt.Errorf("set total blocks: %w", err)
-	}
-
-	// Lazily resolve the standing voice profile once for draft scoring
-	// (persistDraftVoiceScores), resolved only when a draft actually persists,
-	// so a job with nothing to score costs no extra store reads.
-	var voiceProfile *coreprofile.VoiceProfile
-	voiceProfileResolved := false
-	draftProfile := func() *coreprofile.VoiceProfile {
-		if !voiceProfileResolved {
-			voiceProfile = resolveJobVoiceProfile(ctx, deps, job)
-			voiceProfileResolved = true
-		}
-		return voiceProfile
 	}
 
 	// Reuse eligible exact and near-exact content-memory matches before AI
@@ -999,10 +990,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 				emitLog(deps, job.StepID, "info",
 					fmt.Sprintf("Recycled %d block(s) from content memory (skipping AI)", memoryFilled),
 					map[string]string{"via_memory": strconv.Itoa(memoryFilled)})
-				// Score the recycled drafts against the standing voice profile
-				// (deterministic vocabulary check, zero AI) so the compliant
-				// rate covers content memory output too.
-				persistDraftVoiceScores(ctx, deps, job, draftProfile(), filled, tgtLocale)
 			}
 			// Rebuild the stored-block slice for the AI loop as the remainder,
 			// only genuinely-new segments cost credits. StoredBlock carries more
@@ -1274,6 +1261,9 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			if err != nil {
 				return fmt.Errorf("store blocks: %w", err)
 			}
+			if producer.AccessMoved() {
+				return errRedraftAccess
+			}
 			// The stream home stamped each draft's basis on its edition; a
 			// decided unit's row also gets the mark of the source it was
 			// drafted against, so it waits on a reviewer rather than being
@@ -1282,10 +1272,6 @@ func executeTranslationWithDeps(ctx context.Context, deps *WorkerDeps, job *Tran
 			recordDraftMarks(ctx, deps.ContentStore, job.ProjectID, jobStream, ledger, unitByBlockID,
 				withoutFailedDrafts(repeats.without(blocks, unitByBlockID, tgtLocale), translateTool.FailedDrafts()), tgtLocale)
 			checkRedraft.stillFailing(ctx, blocks)
-			// Score the AI drafts against the standing voice profile (deterministic
-			// vocabulary check, zero AI) so the dashboard's compliance rate is
-			// voice-informed for every drafted block.
-			persistDraftVoiceScores(ctx, deps, job, draftProfile(), blocks, tgtLocale)
 			// AI drafts do NOT enter the content memory. The corpus has one door
 			// in, wording a decision approved (PromoteDecisionsToMemory), so a
 			// guess can never be offered back as approved wording. Draft reuse
@@ -1649,6 +1635,12 @@ func gateBlocksBySource(blocks []*venue.StoredBlock, gate model.TranslateAfterLe
 	return kept
 }
 
+// SourceHeld reports whether a translation job leaves the block out because its
+// source is not ready to be translated in the project.
+func SourceHeld(proj *store.Project, sb *venue.StoredBlock) bool {
+	return len(gateBlocksBySource([]*venue.StoredBlock{sb}, store.TranslateAfterFor(proj))) == 0
+}
+
 // storedBlocksToParts converts stored blocks to Part slice (same as editor.go).
 func storedBlocksToParts(storedBlocks []*venue.StoredBlock) []*model.Part {
 	parts := make([]*model.Part, 0, len(storedBlocks))
@@ -1714,7 +1706,7 @@ func sleepCtx(ctx context.Context, d time.Duration) {
 
 // ProcessSyncPushJobForTest is an exported wrapper for testing the sync push worker.
 func ProcessSyncPushJobForTest(ctx context.Context, deps *WorkerDeps, jobID string) error {
-	claimed, _, err := deps.JobStore.ClaimJob(ctx, jobID)
+	claimed, epoch, err := deps.JobStore.ClaimJob(ctx, jobID)
 	if err != nil || !claimed {
 		return err
 	}
@@ -1722,7 +1714,7 @@ func ProcessSyncPushJobForTest(ctx context.Context, deps *WorkerDeps, jobID stri
 	if err != nil {
 		return err
 	}
-	return processSyncPushJob(ctx, deps, job)
+	return processSyncPushJob(ctx, deps, job, epoch)
 }
 
 // withoutFailedDrafts returns blocks less those whose reply failed draft

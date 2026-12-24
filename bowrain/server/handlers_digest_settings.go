@@ -1,10 +1,14 @@
 package server
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
@@ -55,4 +59,24 @@ func (s *Server) HandleUpdateDigestSettings(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, &req)
+}
+
+// digestRecipient reads who gets the digest of the workspace with the slug: nil
+// for a person who is no longer in it, or a workspace that is gone.
+func (s *Server) digestRecipient(ctx context.Context, userID, slug string) (*event.DigestRecipient, error) {
+	ws, err := s.AuthStore.GetWorkspaceBySlug(ctx, slug)
+	if err == nil {
+		_, err = s.AuthStore.GetMembership(ctx, ws.ID, userID)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.AuthStore.GetUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &event.DigestRecipient{Email: u.Email, WorkspaceID: ws.ID, WorkspaceName: ws.Name}, nil
 }

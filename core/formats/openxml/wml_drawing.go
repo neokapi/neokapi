@@ -8,7 +8,9 @@ package openxml
 import (
 	"encoding/xml"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -65,7 +67,8 @@ func (p *wmlParser) drawingAttrs(raw string) map[string]string {
 	}
 	if m := drawingDescrRE.FindStringSubmatch(raw); m != nil {
 		alt := xmlesc.UnescapeAttr(m[1])
-		if ref, ok := strings.CutPrefix(alt, drawingMarkerPropPrefix); ok {
+		// An attribute of the file has no bare "<", so only a marker matches.
+		if ref, ok := strings.CutPrefix(m[1], drawingMarkerPropPrefix); ok {
 			alt = p.drawingPropText[strings.TrimSuffix(ref, drawingMarkerSuffix)]
 		}
 		if alt != "" {
@@ -161,7 +164,7 @@ func (p *wmlParser) extractDrawingTranslations(xmlData, partPath string, emitBlo
 	defer p.names().isolate()()
 	var out strings.Builder
 	out.Grow(len(xmlData))
-	wrapped := wrapDrawingXMLForDecode(xmlData)
+	wrapped := p.wrapDrawingXMLForDecode(xmlData)
 	dec := newRawDecoderString(wrapped)
 	if _, err := dec.Token(); err != nil {
 		return xmlData
@@ -223,7 +226,7 @@ func (p *wmlParser) copyAndExtractDrawing(dec *rawDecoder, out *strings.Builder,
 				if err := p.extractBareTextElement(dec, out, t, partPath, emitBlock); err != nil {
 					return err
 				}
-			case t.Name.Local == "t" && t.Name.Space == dmlNamespace:
+			case t.Name.Local == "t" && (t.Name.Space == dmlNamespace || t.Name.Space == dmlStrictNamespace):
 				// DrawingML <a:t> (ECMA-376-1 §21.1.2.2.7) inside a
 				// captured drawing payload — text content of an <a:r>
 				// run inside an <a:p> paragraph inside a DrawingML
@@ -314,7 +317,7 @@ func (p *wmlParser) extractTxbxContent(
 				// namespace-aware decoder so extractTxbxParagraph
 				// sees the canonical token stream with the same
 				// prefix bindings as the outer document.
-				inner := wrapDrawingXMLForDecode(rawP)
+				inner := p.wrapDrawingXMLForDecode(rawP)
 				idec := newRawDecoderString(inner)
 				if _, err := idec.Token(); err != nil {
 					return err
@@ -379,14 +382,7 @@ func (p *wmlParser) extractTxbxContent(
 // citation. Mirrors parseParagraph's use of `p.partCfs` for body-text
 // paragraphs.
 func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, partPath string, emitBlock func(*model.Block), cfs *complexFieldState) error {
-	// Reset per-paragraph style-chain context — see parseParagraph
-	// for the rationale.
-	savedStyleChainNames := p.currentStyleChainNames
-	p.currentStyleChainNames = nil
-	defer func() { p.currentStyleChainNames = savedStyleChainNames }()
-
 	var paraProps string
-	var paraStyleID string
 	var runs []textRun
 	var bms bookmarkSkipState
 
@@ -399,19 +395,11 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "pPr":
-				raw, styleID, err := captureParaProps(dec, t)
+				raw, _, err := captureParaProps(dec, t)
 				if err != nil {
 					return err
 				}
 				paraProps = raw
-				paraStyleID = styleID
-				// See parseParagraph for the upstream-Okapi citation;
-				// textbox paragraphs share the same run-property
-				// minification path and need the same style-chain
-				// awareness.
-				if p.styles != nil {
-					p.currentStyleChainNames = p.styles.effectiveRPrChildNames(paraStyleID)
-				}
 			case "r":
 				rawStart := p.names().startElementToRaw(t)
 				rs, err := p.parseRunWithFieldState(dec, cfs, rawStart)
@@ -442,7 +430,7 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 					return err
 				}
 				raw = protectFieldPayloadFromStripping(raw)
-				runs = append(runs, textRun{text: ":fldSimple", data: raw})
+				runs = append(runs, textRun{text: "\u0018:fldSimple", data: raw})
 			case "smartTag":
 				// See parseParagraph for the smartTag rationale —
 				// transparent run-container unwrap per ECMA-376
@@ -471,92 +459,9 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 			if t.Name.Local != "p" {
 				continue
 			}
-			// Apply style optimisation as parseParagraph does. The
-			// parse-time minify in parseRunProps runs in deferred mode
-			// (any default-valued rPr child whose name is absent from
-			// the paragraph chain is KEPT, expecting a later minify
-			// to fold in the rStyle chain before deciding). Run the
-			// late minify here for textbox paragraphs too — without
-			// it, an explicit-off WPML toggle (e.g. `<w:rtl w:val=
-			// "0"/>` on a textbox run inside a header — fixture
-			// HiddenTablesApachePoi.docx, header1.xml MERGEFORMAT
-			// run) lingers in rPrChildren and round-trips to the
-			// output, while upstream Okapi
-			// `RunProperties.minified()` strips it because the
-			// resolved style chain has no rtl by name
-			// (RunProperties.java:497-540, the
-			// `WpmlToggleRunProperty && !getToggleValue()` branch
-			// gated by `!preCombined.contains(p.getName())`).
-			//
-			// Mirrors the parseParagraph late-minify block (see
-			// the long doc comment at the rStyle chain merge site
-			// around line 1985) — same upstream-Okapi citation.
-			if p.styles != nil {
-				paraStyleProps := p.styles.resolveProps(paraStyleID)
-				paraChainNames := p.styles.effectiveRPrChildNames(paraStyleID)
-				for i := range runs {
-					if isSentinel(runs[i].text) {
-						continue
-					}
-					rStyleID := extractRStyleID(runs[i].props.rPrChildren)
-					styleProps := paraStyleProps
-					chainNames := paraChainNames
-					if rStyleID != "" {
-						rStyleProps := p.styles.resolveProps(rStyleID)
-						mergeProps(&styleProps, rStyleProps)
-						chainNames = mergeChainNames(paraChainNames, p.styles.effectiveRPrChildNames(rStyleID))
-					}
-					subtractProps(&runs[i].props, styleProps)
-					runs[i].props.rPrChildren = minifyRPrChildren(runs[i].props.rPrChildren, chainNames)
-					if !chainNames["vanish"] {
-						runs[i].props.rPrChildren = stripExplicitOffVanish(runs[i].props.rPrChildren)
-					}
-					// Mirror the szCs strip from the body-text run loop
-					// (see the canonical comment above the corresponding
-					// stripChainAbsentSzCs call) — same chain + non-CS
-					// gate, applied here for nested-block / textbox-body
-					// run loops so MissingPara-style fixtures (and any
-					// nested paragraph that authors `<w:szCs/>` on non-
-					// CS text without chain support) don't slip through.
-					if !chainNames["szCs"] && !containsComplexScriptText(runs[i].text) {
-						runs[i].props.rPrChildren = stripChainAbsentSzCs(runs[i].props.rPrChildren)
-					}
-					if rStyleID != "" || paraStyleID != "" {
-						children := runs[i].props.rPrChildren
-						out := children[:0]
-						for _, c := range children {
-							if c.name == "rStyle" {
-								out = append(out, c)
-								continue
-							}
-							chainXML := ""
-							if rStyleID != "" {
-								chainXML = p.styles.effectiveRPrChildXML(rStyleID, c.name)
-							}
-							if chainXML == "" && paraStyleID != "" {
-								chainXML = p.styles.effectiveRPrChildXML(paraStyleID, c.name)
-							}
-							if chainXML != "" && chainXML == c.xml {
-								continue
-							}
-							out = append(out, c)
-						}
-						runs[i].props.rPrChildren = out
-					}
-				}
-			}
 			commonRPr := commonRPrChildren(runs)
 			commonRPrXML := joinRPrChildren(commonRPr)
 			merged := mergeRuns(runs)
-			// Per-run rPr sidecar (Phase 1) computed AFTER mergeRuns
-			// so the slice aligns 1:1 with the model.TextRun stream
-			// the writer emits. mergeRuns updates merged-away runs'
-			// rPr to the per-attribute consensus (RunMerger
-			// at RunMerger.java:156-229 + RunFonts.merge at
-			// RunFonts.java:267-288). See PARITY_NOTES.md.
-			perRunRPrXML := perRunRPrFragments(merged)
-			// Per-text-run srcRunStart flags align with merged runs.
-			perRunSrcRunStart := perRunSrcRunStartFlags(merged)
 			// Recurse extraction into nested drawing/pict
 			// payloads so e.g. a docPr name inside an image
 			// embedded within a textbox paragraph still reaches
@@ -587,13 +492,7 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 			// inside a wps:txbx body) get extracted as translatable, then
 			// the writer reconstructs the paragraph without the original
 			// rPr structure and WSO no longer sees the vanish to promote.
-			// inheritedVanish is computed the same way as the outer
-			// parseParagraph path — see allHidden() and styleMap.effectiveProps().
-			inheritedVanish := false
-			if p.styles != nil && paraStyleID != "" {
-				inheritedVanish = p.styles.effectiveProps(paraStyleID).vanish
-			}
-			if !p.cfg.TranslateHiddenText && allHidden(merged, inheritedVanish) {
+			if !p.cfg.TranslateHiddenText && allHidden(merged) {
 				out.WriteString("<w:p>")
 				if paraProps != "" {
 					out.WriteString(paraProps)
@@ -614,7 +513,7 @@ func (p *wmlParser) extractTxbxParagraph(dec *rawDecoder, out *strings.Builder, 
 			out.WriteString(blockID)
 			out.WriteString(drawingMarkerSuffix)
 			out.WriteString("</w:p>")
-			block := p.buildBlock(blockID, merged, partPath, commonRPrXML, perRunRPrXML, perRunSrcRunStart)
+			block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
 			emitBlock(block)
 			return nil
 		}
@@ -885,48 +784,61 @@ func (p *wmlParser) writeDrawingXMLToSkel(xmlData, _partPath string, _emitBlock 
 	p.skelText(xmlData[pos:])
 }
 
-// drawingDecodeWrapperLocal is the local-name of the synthetic root
-// element used to wrap captured drawing XML so encoding/xml can
-// resolve prefixes. It only ever exists in the temporary input to
-// the decoder and never reaches the skeleton stream.
+// drawingDecodeWrapperLocal is the name of the synthetic element that wraps
+// drawing markup while the decoder reads it. It never reaches the skeleton.
 const drawingDecodeWrapperLocal = "neokapi_drawing_wrapper"
 
-// drawingDecodeWrapperPrefix is the namespace declarations injected
-// onto the synthetic wrapper so every known OpenXML prefix resolves
-// to its full URI when the decoder reads child elements. Built once
-// at package init from nsPrefixMap (skipping the empty prefix and
-// the synthetic xmlns/xml prefixes which encoding/xml handles).
-var drawingDecodeWrapperPrefix string
+// The start tags of the synthetic wrapper, for a Transitional and for a Strict
+// part. Each declares every known OpenXML prefix, so it resolves to its full
+// URI when the decoder reads child elements.
+var (
+	drawingDecodeWrapperTransitional = drawingDecodeWrapper(false)
+	drawingDecodeWrapperStrict       = drawingDecodeWrapper(true)
+)
 
-func init() {
+// drawingDecodeWrapper builds the start tag from nsPrefixMap, less the
+// synthetic xmlns/xml prefixes, which encoding/xml handles. The map gives a
+// Strict namespace the prefix of the Transitional one. The tag declares each
+// prefix once, for the kind of part it is for.
+func drawingDecodeWrapper(strict bool) string {
+	uris := map[string]string{}
+	for uri, prefix := range nsPrefixMap {
+		_, taken := uris[prefix]
+		if !taken || strings.HasPrefix(uri, strictNamespaceBase) == strict {
+			uris[prefix] = uri
+		}
+	}
 	var b strings.Builder
 	b.WriteString("<")
 	b.WriteString(drawingDecodeWrapperLocal)
-	for uri, prefix := range nsPrefixMap {
-		// xml prefix is implicit; xmlns prefix is reserved.
+	for _, prefix := range slices.Sorted(maps.Keys(uris)) {
 		if prefix == "" || prefix == "xml" || prefix == "xmlns" {
 			continue
 		}
 		b.WriteString(` xmlns:`)
 		b.WriteString(prefix)
 		b.WriteString(`="`)
-		b.WriteString(xmlesc.Attr(uri))
+		b.WriteString(xmlesc.Attr(uris[prefix]))
 		b.WriteString(`"`)
 	}
 	b.WriteString(">")
-	drawingDecodeWrapperPrefix = b.String()
+	return b.String()
 }
 
 // wrapDrawingXMLForDecode wraps captured drawing XML in a synthetic
 // root that declares every known OpenXML namespace prefix, so
 // encoding/xml's namespace-aware decoder can fully qualify the
 // Names of nested elements (`w:drawing`, `v:textpath`, `wps:txbx`,
-// …). The wrapper is stripped during re-emission — see
+// …). The wrapper is stripped during re-emission, see
 // writeDrawingXMLToSkel.
-func wrapDrawingXMLForDecode(xmlData string) string {
+func (p *wmlParser) wrapDrawingXMLForDecode(xmlData string) string {
+	start := drawingDecodeWrapperTransitional
+	if p.strict {
+		start = drawingDecodeWrapperStrict
+	}
 	var b strings.Builder
-	b.Grow(len(drawingDecodeWrapperPrefix) + len(xmlData) + len(drawingDecodeWrapperLocal) + 4)
-	b.WriteString(drawingDecodeWrapperPrefix)
+	b.Grow(len(start) + len(xmlData) + len(drawingDecodeWrapperLocal) + 4)
+	b.WriteString(start)
 	b.WriteString(xmlData)
 	b.WriteString("</")
 	b.WriteString(drawingDecodeWrapperLocal)

@@ -125,35 +125,50 @@ describe("PointCard", () => {
     expect(slot("review-point-terms-total")?.textContent).toContain("3 of 40");
   });
 
-  it("lists the terms the source matches, and says when none did", () => {
-    const { unmount } = render(<PointCard point={point} {...platformRows} />);
-    expect(screen.getByTestId("point-terms").textContent).toContain("mot de passe");
-    unmount();
-    render(<PointCard point={point} termHits={[]} />);
-    expect(screen.getByTestId("point-terms").textContent).toContain("No terms matched this block.");
+  it("marks what a rule says about a term as content, which a session recording masks", async () => {
+    const rule = { term: "basket", replacement: "cart", note: "Merger wording" };
+    render(<PointCard point={{ ...point, term_rules: [rule] }} />);
+    await userEvent.hover(screen.getByTestId("point-term-rule-0"));
+    const shown = await screen.findAllByText(/Merger wording/);
+    expect(shown.filter((el) => !el.closest("[data-sensitive]"))).toEqual([]);
   });
 
-  it("leaves the matched-terms row and the score out for a host that carries neither", () => {
-    render(<PointCard point={point} />);
+  it("lists the terms the source matches", () => {
+    render(<PointCard point={point} {...platformRows} />);
+    expect(screen.getByTestId("point-terms").textContent).toContain("mot de passe");
+  });
+
+  it("leaves out each line that has nothing to say", () => {
+    const { unmount } = render(<PointCard point={point} termHits={[]} />);
     expect(screen.queryByTestId("point-terms")).toBeNull();
     expect(screen.queryByTestId("point-voice-score")).toBeNull();
-  });
-
-  it("says what an ungoverned point lacks", () => {
-    render(<PointCard point={{ default: false, terms_total: 0 }} termHits={[]} />);
-    const card = screen.getByTestId("review-point");
-    expect(card.textContent).toContain("No voice profile is bound at this point.");
-    expect(card.textContent).toContain("none in force here");
-    expect(slot("review-point-ref")).toBeNull();
-    expect(slot("review-point-summary")?.textContent).toContain("No coordinates declared");
-  });
-
-  it("names the default point, and reads as loading before the model arrives", () => {
-    const { unmount } = render(<PointCard point={{ default: true, terms_total: 0 }} />);
-    expect(slot("review-point-ref")?.textContent).toBe("default point");
     unmount();
-    render(<PointCard loading />);
-    expect(screen.getByTestId("review-point").textContent).toContain("Resolving the point");
+    // 40 rules apply here and none of them is about this wording.
+    render(<PointCard point={{ ...point, term_rules: [], terms_total: 40 }} />);
+    expect(screen.getByTestId("point-profile-name")).toBeTruthy();
+    expect(screen.queryByTestId("point-term-rules")).toBeNull();
+  });
+
+  it("is left out where no rule applies, and until the point is read", () => {
+    const { container, rerender } = render(<PointCard />);
+    expect(container.innerHTML).toBe("");
+    rerender(
+      <PointCard
+        point={{ ref: "retail/web", collection: "Product UI", default: true, terms_total: 0 }}
+        termHits={[]}
+      />,
+    );
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("says what could not be read, though no rule is known", () => {
+    render(
+      <PointCard
+        point={{ default: true, terms_total: 0, notes: ["the terms could not be read"] }}
+      />,
+    );
+    expect(slot("review-point-notes")?.textContent).toContain("could not be read");
+    expect(slot("review-point-summary")).toBeNull();
   });
 });
 
@@ -272,7 +287,7 @@ describe("HistoryCard", () => {
       <HistoryCard
         history={{
           prior: { source: "Hi {name}", target: "Salut {name}", governed: false },
-          match: { score: 88, source: "Hello {name}!", target: "Bonjour {name} !", kind: "fuzzy" },
+          match: { score: 98, source: "Hello, {name}!", target: "Bonjour {name} !", kind: "fuzzy" },
         }}
         testId="history"
       />,
@@ -280,9 +295,9 @@ describe("HistoryCard", () => {
     expect(screen.getByTestId("history-summary").textContent).toContain("context that has moved");
     expect(slot("review-history-prior")?.textContent).toContain("Salut {name}");
     expect(slot("review-history-prior")?.textContent).toContain("context has moved");
-    expect(screen.getByTestId("memory-match-score").textContent).toBe("88%");
     expect(screen.getByTestId("memory-match-target").textContent).toBe("Bonjour {name} !");
-    expect(screen.getByTestId("memory-match").textContent).toContain("fuzzy");
+    expect(screen.getByTestId("memory-match").textContent).toContain("The same words");
+    expect(screen.getByTestId("history").textContent).not.toMatch(/%|fuzzy/);
   });
 
   it("marks a prior approval whose context still holds without a ship-state word", () => {
@@ -293,7 +308,7 @@ describe("HistoryCard", () => {
       />,
     );
     expect(screen.getByTestId("history-summary").textContent).toContain(
-      "Approved before, under the current context",
+      "This text, under the current context",
     );
     expect(slot("review-history-prior")?.textContent).toContain("context unchanged");
     expect(slot("review-history-prior")?.textContent).not.toContain("governed");
@@ -314,15 +329,13 @@ describe("HistoryCard", () => {
     expect(screen.queryByTestId("memory-match-use")).toBeNull();
   });
 
-  it("states its own empty case, and that unread context is not an empty memory", () => {
-    const { unmount } = render(<HistoryCard history={{}} />);
-    expect(slot("review-history-empty")?.textContent).toBe(
-      "No content-memory match for this block.",
-    );
-    unmount();
-    render(<HistoryCard history={{ unread: true }} />);
-    expect(slot("review-history-empty")?.textContent).toContain("have not been read");
-    expect(slot("review-history-empty")?.textContent).not.toContain("no close match");
+  it("is left out with no history, and says that unread context is not an empty memory", () => {
+    const { container, rerender } = render(<HistoryCard history={{}} />);
+    expect(container.innerHTML).toBe("");
+    rerender(<HistoryCard />);
+    expect(container.innerHTML).toBe("");
+    rerender(<HistoryCard history={{ unread: true }} />);
+    expect(slot("review-history-unread")?.textContent).toContain("have not been read");
   });
 });
 
@@ -461,15 +474,15 @@ describe("ProvenanceCard", () => {
     expect(screen.getByTestId("provenance-agent-host").textContent).toContain("claude-code");
   });
 
-  it("shows a kind it has no phrase for as recorded, and states its own empty case", () => {
-    const { unmount } = render(<ProvenanceCard provenance={{ origin: { kind: "import" } }} />);
-    expect(screen.getByTestId("provenance-origin").textContent).toContain("import");
-    unmount();
-    render(<ProvenanceCard provenance={{}} testId="prov" />);
-    expect(screen.getByTestId("review-provenance").textContent).toContain(
-      "No decision recorded, and no provenance stamped.",
+  it("shows a kind it has no phrase for as recorded, and is left out with nothing recorded", () => {
+    const { container, rerender } = render(
+      <ProvenanceCard provenance={{ origin: { kind: "import" } }} />,
     );
-    expect(screen.getByTestId("prov-summary").textContent).toContain("Nothing recorded");
+    expect(screen.getByTestId("provenance-origin").textContent).toContain("import");
+    rerender(<ProvenanceCard provenance={{}} />);
+    expect(container.innerHTML).toBe("");
+    rerender(<ProvenanceCard provenance={{ origin: { timestamp: "2026-08-30T09:12:00Z" } }} />);
+    expect(container.innerHTML).toBe("");
   });
 
   it("draws a note the host keeps beside the decision, and lets the decision's own note win", () => {

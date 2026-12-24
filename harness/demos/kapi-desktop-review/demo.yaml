@@ -27,7 +27,8 @@ narration:
     beat: queue
     caption: Every translation to review.
     text: >-
-      Open Review. The list on the left shows every translation to review.
+      Open Review, then Translations. The list on the left shows every
+      translation to review.
 
   - id: filters
     kind: desktop

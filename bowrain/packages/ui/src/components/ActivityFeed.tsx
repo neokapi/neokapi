@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
-import { t, tx, useNeokapi } from "@neokapi/i18n-react/runtime";
+import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import type { ActivityInfo } from "../types/api";
 import { cn, formatWhen } from "@neokapi/ui-primitives";
+import { activityActor, activitySentence } from "../project-feed/activitySentence";
 import { ActivityFeedSkeleton } from "./skeletons";
 
 export interface ActivityFeedProps {
@@ -17,19 +17,8 @@ export interface ActivityFeedProps {
    * rows navigable when onActivityClick is provided.
    */
   canNavigate?: (activity: ActivityInfo) => boolean;
-}
-
-/**
- * The sentence for a recorded activity. The server records a summary in
- * English that starts with the verb ("created a project"); the client cannot
- * word it, so the message only places the actor and the summary.
- */
-function activitySentence(activity: ActivityInfo, actor: ReactNode): ReactNode {
-  const summary = <span data-testid="activity-summary">{truncateSummary(activity.summary)}</span>;
-  return tx("{actor} {summary}", "an activity: who acted, then what the server recorded", {
-    actor,
-    summary,
-  });
+  /** The name of a project by its id, shown beside the time of its rows. */
+  projectName?: (projectId: string) => string | undefined;
 }
 
 function activityColor(type: string): string {
@@ -40,18 +29,6 @@ function activityColor(type: string): string {
   return "text-muted-foreground";
 }
 
-/**
- * Defensive truncation for activity summaries. Current push activities carry a
- * compact "pushed N files · M blocks" summary, but historical rows recorded
- * before that fix stored the full comma-joined path list — hundreds of paths in
- * one string. Cap the rendered length so no single row becomes a wall of text.
- */
-const SUMMARY_MAX = 200;
-function truncateSummary(summary: string): string {
-  if (summary.length <= SUMMARY_MAX) return summary;
-  return summary.slice(0, SUMMARY_MAX).trimEnd() + "…";
-}
-
 export function ActivityFeed({
   activities,
   loading,
@@ -59,6 +36,7 @@ export function ActivityFeed({
   onLoadMore,
   onActivityClick,
   canNavigate,
+  projectName,
 }: ActivityFeedProps) {
   const { locale } = useNeokapi();
   if (loading && activities.length === 0) {
@@ -70,7 +48,7 @@ export function ActivityFeed({
   if (activities.length === 0) {
     return (
       <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
-        No activities yet
+        No activity in the projects you can view
       </div>
     );
   }
@@ -79,9 +57,10 @@ export function ActivityFeed({
     <div className="space-y-1">
       {activities.map((activity) => {
         const actor = (
-          <span className="font-medium text-foreground">{activity.actor_name || t("System")}</span>
+          <span className="font-medium text-foreground">{activityActor(activity)}</span>
         );
         const when = formatWhen(activity.created_at, { relative: true, uiLocale: locale }).text;
+        const project = activity.project_id ? projectName?.(activity.project_id) : undefined;
         const navigable = !!onActivityClick && (canNavigate ? canNavigate(activity) : true);
 
         return (
@@ -106,13 +85,14 @@ export function ActivityFeed({
                 )}
               />
               <div className="flex-1 min-w-0">
-                <p className="text-sm leading-snug text-muted-foreground">
-                  {activitySentence(activity, actor)}
+                <p
+                  data-testid="activity-sentence"
+                  className="text-sm leading-snug text-muted-foreground"
+                >
+                  {activitySentence(activity, locale, actor)}
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  {activity.project_id && activity.data?.name
-                    ? t("{time} in {project}", { time: when, project: activity.data.name })
-                    : when}
+                  {project ? t("{time} in {project}", { time: when, project }) : when}
                 </p>
               </div>
             </div>

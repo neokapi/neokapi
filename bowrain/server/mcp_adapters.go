@@ -3,10 +3,12 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	mcpserver "github.com/neokapi/neokapi/bowrain/server/mcp"
 	"github.com/neokapi/neokapi/memory"
@@ -39,13 +41,33 @@ func (a *mcpMembershipAdapter) Authorize(ctx context.Context, c mcpserver.Call) 
 		return principal.Principal{}, errors.New("no permissions to resolve")
 	}
 	who := caller{userID: c.UserID, tokenID: c.TokenID, path: mcpPath}
-	return a.s.authorizeCaller(ctx, who, c.WorkspaceID, c.ProjectID, c.Need)
+	p, err := a.s.authorizeCaller(ctx, who, c.WorkspaceID, c.ProjectID, c.Need)
+	return p, callerRefusal(ctx, err)
+}
+
+// callerRefusal is err as a refusal when it says that the caller's token or
+// grant does not stand, which only they or an admin can change. Any other error
+// is left as it is, a read that failed included.
+func callerRefusal(ctx context.Context, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case scopeUnreadable(ctx, err), errors.Is(err, errUnreadableScopes), errors.Is(err, principal.ErrUnreadableScope):
+		return refusal.Newf("%s", scopeUnreadableMessage)
+	case errors.Is(err, errExchangedToken), errors.Is(err, errAPITokenUnknown):
+		return refusal.New("invalid token")
+	case errors.Is(err, errAPITokenExpired):
+		return refusal.New("api token expired")
+	case errors.Is(err, errAPITokenUser):
+		return refusal.New("token user not found")
+	}
+	return err
 }
 
 // VerifyExchangedToken checks the API token a JWT was exchanged for, as
 // AuthMiddleware checks it for a REST route.
 func (a *mcpMembershipAdapter) VerifyExchangedToken(ctx context.Context, claims *platauth.Claims) error {
-	return verifyExchangedToken(ctx, claims, a.auth)
+	return callerRefusal(ctx, verifyExchangedToken(ctx, claims, a.auth))
 }
 
 // VerifyAPIToken authenticates an API token for the MCP endpoint, as
@@ -57,7 +79,7 @@ func (a *mcpMembershipAdapter) VerifyAPIToken(ctx context.Context, token string)
 	}
 	t, user, err := lookupAPIToken(ctx, a.auth, token)
 	if err != nil {
-		return mcpserver.APITokenIdentity{}, err
+		return mcpserver.APITokenIdentity{}, callerRefusal(ctx, err)
 	}
 	id := mcpserver.APITokenIdentity{UserID: user.ID, TokenID: t.ID, Email: user.Email, Name: user.Name}
 	if t.ExpiresAt != nil {
@@ -69,18 +91,36 @@ func (a *mcpMembershipAdapter) VerifyAPIToken(ctx context.Context, token string)
 // IsMember reports whether userID belongs to workspaceID, and, with the API
 // token tokenID, whether the token was minted there. A token that no longer
 // stands reaches no workspace.
-func (a *mcpMembershipAdapter) IsMember(ctx context.Context, workspaceID, userID, tokenID string) bool {
+func (a *mcpMembershipAdapter) IsMember(ctx context.Context, workspaceID, userID, tokenID string) (bool, error) {
 	if a.auth == nil || workspaceID == "" || userID == "" {
-		return false
+		return false, nil
 	}
 	if tokenID != "" {
 		ws, err := a.tokenWorkspace(ctx, userID, tokenID)
-		if err != nil || ws != workspaceID {
-			return false
+		switch {
+		case errors.Is(err, errExchangedToken):
+			return false, nil
+		case err != nil:
+			return false, err
+		case ws != workspaceID:
+			return false, nil
 		}
 	}
 	m, err := a.auth.GetMembership(ctx, workspaceID, userID)
-	return err == nil && m != nil
+	if err != nil && !noSuch(err) {
+		return false, fmt.Errorf("read the membership: %w", err)
+	}
+	return err == nil && m != nil, nil
+}
+
+// InView lists the projects of workspaceID whose content the caller may view,
+// as the lists of the REST routes are limited to them (callerInView).
+func (a *mcpMembershipAdapter) InView(ctx context.Context, workspaceID, userID, tokenID string) (mcpserver.InView, error) {
+	if a.s == nil {
+		return mcpserver.InView{}, errors.New("no permissions to resolve")
+	}
+	v, err := a.s.callerInView(ctx, caller{userID: userID, tokenID: tokenID, path: mcpPath}, workspaceID)
+	return mcpserver.InView{Projects: v.projects, All: v.all}, callerRefusal(ctx, err)
 }
 
 // MemberWorkspaces lists the ids of the workspaces userID belongs to. With
@@ -93,7 +133,7 @@ func (a *mcpMembershipAdapter) MemberWorkspaces(ctx context.Context, userID, tok
 	if tokenID != "" {
 		ws, err := a.tokenWorkspace(ctx, userID, tokenID)
 		if err != nil {
-			return nil, err
+			return nil, callerRefusal(ctx, err)
 		}
 		tokenWS = ws
 	}
@@ -143,25 +183,44 @@ func (a *mcpWorkspaceDefaultAdapter) WorkspaceVoiceProfileID(ctx context.Context
 
 // memoryResolverAdapter bridges workspaceStores → MCPServer.MemoryResolver.
 type memoryResolverAdapter struct {
-	ws *workspaceStores
+	s *Server
 }
 
 func (a *memoryResolverAdapter) GetMemory(workspaceID string) (memory.Store, error) {
-	return a.ws.getMemory(context.Background(), workspaceID)
+	name, err := a.s.storeName(context.Background(), workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	return a.s.wsStores.getMemory(context.Background(), name)
 }
 
-// tbResolverAdapter bridges workspaceStores → MCPServer.TermsResolver. The MCP
-// tools name a workspace by id and the terms stores are keyed by slug, so the
-// id is resolved to its slug first; a name that resolves to none is taken as
-// the slug itself.
+// tbResolverAdapter bridges workspaceStores → MCPServer.TermsResolver.
 type tbResolverAdapter struct {
 	s *Server
 }
 
 func (a *tbResolverAdapter) GetTB(workspaceID string) (terms.Store, error) {
-	slug := a.s.workspaceSlug(context.Background(), "", workspaceID)
-	if slug == "" {
-		slug = workspaceID
+	name, err := a.s.storeName(context.Background(), workspaceID)
+	if err != nil {
+		return nil, err
 	}
-	return a.s.wsStores.getTerms(context.Background(), slug)
+	return a.s.wsStores.getTerms(context.Background(), name)
+}
+
+// storeName is the name workspaceStores holds a workspace's stores under. The
+// MCP tools name a workspace by id and the stores are keyed by slug. A name
+// that resolves to none is taken as the slug itself. A workspace that could not
+// be read is an error: under its id there is no store, or an empty one.
+func (s *Server) storeName(ctx context.Context, workspaceID string) (string, error) {
+	if s.AuthStore == nil || workspaceID == "" {
+		return workspaceID, nil
+	}
+	ws, err := s.AuthStore.GetWorkspace(ctx, workspaceID)
+	if err != nil && !noSuch(err) {
+		return "", fmt.Errorf("read workspace %s: %w", workspaceID, err)
+	}
+	if err != nil || ws == nil || ws.Slug == "" {
+		return workspaceID, nil
+	}
+	return ws.Slug, nil
 }

@@ -67,9 +67,28 @@ accepted.
 
 A push to any other stream deletes nothing.
 
+### Text that was corrected in Bowrain {#text-corrected-in-bowrain}
+
+Somebody may have corrected a text in Bowrain after your last push. The push
+keeps that correction:
+
+| Your file | What happens |
+| --- | --- |
+| Still has the old text | Bowrain keeps the correction. Make it in your file too |
+| Changed the same text in another way | Bowrain keeps the correction, and asks someone who may edit the source [which text to use](/server/review#conflicts) |
+| No longer has the text | Bowrain keeps the text, and [asks whether to remove it](/server/review#conflicts) |
+| Has the same correction | There is nothing to decide |
+
+The rest of your push is stored. `--force` sends everything again and follows
+the same rules.
+
+A translation that Bowrain already has for the corrected text stays. Any other
+translation of it in your push arrives without its approval, because it was
+approved beside the text in your file.
+
 ### Which decisions count {#which-decisions-count}
 
-The server applies the same rules to an approval you push as to one made in the
+The server applies the same rules to a decision you push as to one made in the
 browser. You need review permission for that language, and the workspace's
 [separation of duties](/server/members-and-roles#governance-controls) applies to
 you.
@@ -78,9 +97,10 @@ you.
 | --- | --- |
 | An approval of a translation, with permission | Records it as yours |
 | An approval without permission, or of your own work where the workspace blocks that | Leaves the translation waiting for review |
+| A rejection without permission | Stores the text, and leaves the translation waiting for review |
 | An approval of a source text, without permission for the source language | Sends it to someone who has it |
-| An approval with an API token, as a pipeline does | Leaves it waiting. A person approves with their own sign-in |
-| A withdrawn approval | Needs the same permission as giving it |
+| A decision with an API token, as a pipeline does | Leaves the translation waiting. A person decides with their own sign-in |
+| A withdrawn approval or rejection | Needs the same permission as giving it |
 | A decision on a translation that someone replaced after your last pull | Keeps the newer translation. Pull, then decide again |
 
 The push reports each one it did not accept, with the reason:

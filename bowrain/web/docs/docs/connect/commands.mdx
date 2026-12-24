@@ -42,7 +42,7 @@ The other options set up a local project. See
 | `kapi auth login` | Sign in through the browser. On a machine without one, kapi prints an address and a code to enter on any device |
 | `kapi auth status` | Show the server and the account you are signed in to |
 | `kapi auth logout` | Forget the sign-in |
-| `kapi auth claim [token]` | Move a project made with `--anonymous` to your personal workspace |
+| `kapi auth claim [token]` | Move a project made with `--anonymous` to your personal workspace, or connect the checkout to it when it is claimed already |
 | `kapi auth token create --name <name>` | Make an API token for the project's workspace. It is shown once |
 | `kapi auth token list` | List the workspace's tokens |
 | `kapi auth token delete <id>` | Withdraw a token |
@@ -147,7 +147,7 @@ A [stream](/connect/push-and-pull#streams) is a line of work on the server.
 | --- | --- |
 | `kapi stream list` | List the project's streams. `--all` includes archived ones |
 | `kapi stream status [stream]` | Show one stream, or the one you are working in |
-| `kapi stream create <name>` | Start a stream from `--parent`, which is `main` by default. `--visibility` is `public`, `private` or `shared` |
+| `kapi stream create <name>` | Start a stream from `--parent`, which is `main` by default. `--visibility` takes `public`, `private` or `shared` and is stored with the stream. Everyone who can open the project can see the stream, whichever you choose |
 | `kapi stream diff <stream>` | Compare a stream with its parent |
 | `kapi stream merge <stream>` | Merge a stream into its parent. `--dry-run` shows what would change |
 | `kapi stream archive <stream>` | Put a stream away |

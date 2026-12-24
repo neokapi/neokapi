@@ -127,8 +127,11 @@ requires a fresh proposal.
 A proposed concept, term or relation that the store meanwhile holds with other
 content is a conflict too, so a second proposal never replaces what a first one
 put in place. A proposal that changes a stored relation names the content it
-replaces, and is a conflict once the workspace holds anything else. Everyone who wrote an operation of a proposal is its author for
-the review.
+replaces, and is a conflict once the workspace holds anything else. Everyone
+who wrote an operation of a proposal is its author for the review. Once the
+proposal is applied, a concept's author is whoever wrote the operation that
+gave it its words
+([Context operations](context-operations.md#who-wrote-an-item)).
 
 The application records the review. A status alone gives no evidence of
 who approved it. An import can supply the status directly.
@@ -183,7 +186,12 @@ Every self-review is audited.
 
 A push that leaves governed changes waiting proposes them in the pusher's
 one open change-set for the project, beside the governed edits of the
-proposal above, and reports the terms that wait and the change-set. A later
+proposal above, and reports the terms and rules that wait and the change-set.
+Every surface that shows a waiting change names the member who sent it. The
+project's record of context changes counts what admission decided: an operation
+in force under its own verb, one that waits as proposed. An approval is one
+entry however many rules it settles, and it names the member who approved them
+and the members who proposed them. A later
 push replaces that change-set or leaves it as it is. Its authors, for
 separation of duties, are whoever opened it or wrote one of its operations,
 the member who sent each change it releases, and the member a tool that
@@ -203,13 +211,25 @@ reviewer. The change-set decides the waiting changes as follows:
   others too is replaced, for its author, by a change-set that proposes what
   still waits.
 - **Abandon or rejection** withdraws them: they stop waiting and remain
-  suggestions nobody decided. Only the change-set's author, the member a
-  tool that wrote it acted for, or a member with the review permission may
-  abandon a change-set that holds waiting changes; a rejection needs the
-  review permission. A change another open change-set also proposes
+  suggestions nobody decided. One rule says who may withdraw a waiting
+  change: a member with the review permission in the project, or the member
+  who sent it. What several members sent is withdrawn together or not at
+  all, so only a reviewer withdraws it. A rejection always needs the review
+  permission. A change another open change-set also proposes
   stays waiting there. The checkout records the operations of a
   declined proposal and leaves them out of its next pushes until the edit
   they came from changes.
+- **Answer elsewhere.** A member can answer the rule itself while a change
+  to it waits. When they may withdraw that change, the answer stands, the
+  change is withdrawn, and the change-set that proposed it is retired or
+  replaced as above. When they may not, the answer is recorded as a
+  suggestion, the member is told whose change still waits, and the change
+  stays with its reviewer. Admission applies this to every operation that
+  ends a suggestion, recorded on the server or pushed: a keep, a drop, a
+  withdrawal and a reset of the context. An operation is judged by its
+  outcome: admission folds the log with the push in force and without it,
+  and holds what would close a suggestion that somebody else's waiting
+  change is about.
 
 The locks are taken in one order: the stream, then the workspace context,
 then the projections. A merge is one transaction that holds the workspace
@@ -256,7 +276,7 @@ regular inflections. It treats program syntax such as inline code and command
 lines as syntax, because code keeps its words in a translation. On the target
 side the check passes if the text contains the preferred rendering, an
 accepted term or a declared form. This lets compounds such as *kaiplassene*
-pass. The rules for each side, and how a character reference in HTML is read,
+pass. The rules for each side, and how a character reference is read,
 are in the
 [data model note](../../implementation/context/terminology-data-model.md#matching-a-text).
 

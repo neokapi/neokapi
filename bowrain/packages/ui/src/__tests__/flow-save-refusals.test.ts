@@ -7,11 +7,12 @@ import type { FlowDefinitionInfo } from "../types/api";
 // Every refusal a save can meet, as the server words it, reaching the web
 // app and the desktop app in their own shapes. Both render through
 // parseAppError, so the person reads the same thing on both: what to do,
-// never a URL or a status code.
-const refusals: Array<[number, string]> = [
+// never a URL or a status code. A refusal reads as the server words it, or as
+// the third entry says.
+const refusals: Array<[number, string, string?]> = [
   [400, "edge e1 references a node that does not exist"],
   [403, "cannot modify a built-in flow"],
-  [403, "insufficient permissions"],
+  [403, "insufficient permissions", "You don't have permission to do that"],
   [404, "this flow was deleted after it was read"],
   [409, "a flow with this id exists; save it with a PUT to change it"],
   [428, "this version of the app cannot save flows; update it, then save again"],
@@ -71,7 +72,7 @@ function expectActionable(e: unknown, status?: number) {
 }
 
 describe("a refused save", () => {
-  for (const [status, sentence] of refusals) {
+  for (const [status, sentence, reads = sentence] of refusals) {
     it(`${status} "${sentence}" reads the same on the web and the desktop`, async () => {
       const web = await onTheWeb(status, sentence);
       const desktop = onTheDesktop(sentence, { status, body: { error: sentence } });
@@ -79,7 +80,7 @@ describe("a refused save", () => {
       expect(shown(desktop)).toEqual(shown(web));
       expectActionable(web, status);
       const text = [shown(web).title, shown(web).detail].filter(Boolean).join(" ");
-      expect(text.toLowerCase()).toContain(sentence.toLowerCase());
+      expect(text.toLowerCase()).toContain(reads.toLowerCase());
     });
   }
 

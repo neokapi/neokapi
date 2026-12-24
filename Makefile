@@ -1572,30 +1572,27 @@ LANDING_EXTRACT_SRC       := --src "src/**/*.{ts,tsx,jsx}" $(call src-ignores,)
 # such as [ws] is spelled [[]ws[]], since a bare [ws] is a character class and
 # matches no file.
 BOWRAIN_MOBILE_EXTRACT_SRC := \
+	--src "src/app/(tabs)/(context)/_layout.tsx" \
+	--src "src/app/(tabs)/(context)/context.tsx" \
+	--src "src/app/(tabs)/(context)/explore/[[]ws[]]/[[]project[]]/node.tsx" \
+	--src "src/app/(tabs)/(context)/explore/[[]ws[]]/[[]project[]]/period.tsx" \
+	--src "src/app/(tabs)/(context)/pinned/[[]ws[]]/[[]project[]]/[[]cid[]].tsx" \
+	--src "src/app/(tabs)/(context)/pinned/[[]ws[]]/[[]project[]]/preview.tsx" \
 	--src "src/app/(tabs)/(home)/[[]ws[]]/[[]project[]]/index.tsx" \
 	--src "src/app/(tabs)/(home)/[[]ws[]]/index.tsx" \
 	--src "src/app/(tabs)/(home)/_layout.tsx" \
+	--src "src/app/(tabs)/(home)/activity/[[]ws[]]/[[]project[]]/[[]entry[]].tsx" \
+	--src "src/app/(tabs)/(home)/activity/[[]ws[]]/[[]project[]]/touched.tsx" \
 	--src "src/app/(tabs)/(home)/workspaces.tsx" \
 	--src "src/app/(tabs)/_layout.tsx" \
-	--src "src/app/(tabs)/activity/[[]ws[]]/[[]project[]]/[[]entry[]].tsx" \
-	--src "src/app/(tabs)/activity/[[]ws[]]/[[]project[]]/touched.tsx" \
-	--src "src/app/(tabs)/activity/_layout.tsx" \
-	--src "src/app/(tabs)/activity/index.tsx" \
-	--src "src/app/(tabs)/activity/pick.tsx" \
-	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/document.tsx" \
-	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/node.tsx" \
-	--src "src/app/(tabs)/explore/[[]ws[]]/[[]project[]]/period.tsx" \
-	--src "src/app/(tabs)/explore/_layout.tsx" \
-	--src "src/app/(tabs)/explore/index.tsx" \
-	--src "src/app/(tabs)/explore/pick.tsx" \
-	--src "src/app/(tabs)/pinned/[[]ws[]]/[[]project[]]/[[]cid[]].tsx" \
-	--src "src/app/(tabs)/pinned/[[]ws[]]/[[]project[]]/preview.tsx" \
-	--src "src/app/(tabs)/pinned/_layout.tsx" \
-	--src "src/app/(tabs)/pinned/index.tsx" \
-	--src "src/app/(tabs)/pinned/pick.tsx" \
+	--src "src/app/(tabs)/content/_layout.tsx" \
+	--src "src/app/(tabs)/content/index.tsx" \
 	--src "src/app/(tabs)/review/[[]ws[]]/[[]project[]]/[[]locale[]].tsx" \
 	--src "src/app/(tabs)/review/_layout.tsx" \
 	--src "src/app/(tabs)/review/index.tsx" \
+	--src "src/app/(tabs)/settings/_layout.tsx" \
+	--src "src/app/(tabs)/settings/index.tsx" \
+	--src "src/app/(tabs)/settings/name.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/[[]locale[]].tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/context.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/coordinates.tsx" \
@@ -1606,8 +1603,6 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/app/[[]ws[]]/[[]project[]]/reviewed.tsx" \
 	--src "src/app/[[]ws[]]/[[]project[]]/why.tsx" \
 	--src "src/app/_layout.tsx" \
-	--src "src/app/account/index.tsx" \
-	--src "src/app/account/name.tsx" \
 	--src "src/app/review-languages.tsx" \
 	--src "src/app/server.tsx" \
 	--src "src/app/sign-in.tsx" \
@@ -1636,13 +1631,18 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/TermSheet.tsx" \
 	--src "src/components/UndoSnackbar.tsx" \
 	--src "src/components/UpdateBanner.tsx" \
+	--src "src/components/content/DocumentList.tsx" \
+	--src "src/components/content/LanguageList.tsx" \
 	--src "src/components/explore/BlockPage.tsx" \
 	--src "src/components/explore/DecisionPage.tsx" \
+	--src "src/components/explore/DocumentScreen.tsx" \
 	--src "src/components/explore/DocumentView.tsx" \
 	--src "src/components/explore/ExploreMap.tsx" \
 	--src "src/components/explore/LensView.tsx" \
 	--src "src/components/explore/NodeShelves.tsx" \
 	--src "src/components/explore/PinButton.tsx" \
+	--src "src/components/explore/PinnedCollections.tsx" \
+	--src "src/components/explore/ProjectMap.tsx" \
 	--src "src/components/explore/ShareActions.tsx" \
 	--src "src/components/explore/SliceViews.tsx" \
 	--src "src/components/explore/TermPage.tsx" \
@@ -1654,10 +1654,10 @@ BOWRAIN_MOBILE_EXTRACT_SRC := \
 	--src "src/components/feed/Preview.tsx" \
 	--src "src/components/feed/ReviewDecisions.tsx" \
 	--src "src/components/feed/TouchedLink.tsx" \
-	--src "src/components/home/AccountButton.tsx" \
 	--src "src/components/home/ActivityStrip.tsx" \
 	--src "src/components/home/HomeCards.tsx" \
 	--src "src/components/home/NextUpCard.tsx" \
+	--src "src/components/home/Overview.tsx" \
 	--src "src/components/home/PlanCard.tsx" \
 	--src "src/components/home/ReviewMix.tsx" \
 	--src "src/components/home/parts.tsx" \

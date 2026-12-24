@@ -6,7 +6,7 @@
 // it. Reflected from the core/passage structs a checkout and a server
 // marshal, with the doc comments of their Go declarations.
 
-import type { ChangeRef } from "./change.gen.ts";
+import type { ChangeRef, ReplaceTextOp } from "./change.gen.ts";
 import type { Anchor, Run } from "./content.gen.ts";
 
 /** The tag every passage carries. Mirrors core/passage.Schema. */
@@ -44,6 +44,32 @@ export type PassageExtent = "container" | "document";
 export const PASSAGE_EXTENTS: readonly PassageExtent[] = ["container", "document"];
 
 /**
+ * Standing is where a translation stands for the people who work on it.
+ *
+ * Mirrors core/passage.Standing.
+ *
+ * - `untranslated`: nobody has written the edition, or it is a copy of the
+ *   document's own with no status recorded.
+ * - `waiting`: the edition waits for a reviewer (Text.Waiting).
+ * - `rejected`: a reviewer rejected the wording (Text.Rejected).
+ */
+export type PassageStanding = "untranslated" | "waiting" | "rejected";
+export const PASSAGE_STANDINGS: readonly PassageStanding[] = ["untranslated", "waiting", "rejected"];
+
+/**
+ * OwnerKind says what kind of place an owner is.
+ *
+ * Mirrors core/passage.OwnerKind.
+ *
+ * - `repository`: the text is a file, and a push or a sync brings it.
+ * - `connector`: the text is in another system that a connector reads.
+ * - `unread`: the holder could not read who owns the text. It takes no edit of
+ *   it until it can.
+ */
+export type PassageOwnerKind = "repository" | "connector" | "unread";
+export const PASSAGE_OWNER_KINDS: readonly PassageOwnerKind[] = ["repository", "connector", "unread"];
+
+/**
  * ContainerKind says what a passage's units are a stretch of.
  *
  * Mirrors core/passage.ContainerKind.
@@ -78,6 +104,17 @@ export type PassageRole =
   | "link"
   | "text";
 export const PASSAGE_ROLES: readonly PassageRole[] = ["heading", "paragraph", "list_item", "cell", "caption", "code", "button", "label", "link", "text"];
+
+/**
+ * AccessState is how far a text is held back from change.
+ *
+ * Mirrors core/passage.AccessState.
+ *
+ * - `restricted`: is a text its owner and the reviewers of its language change.
+ * - `published`: is a text only somebody who manages the project changes.
+ */
+export type PassageAccessState = "restricted" | "published";
+export const PASSAGE_ACCESS_STATES: readonly PassageAccessState[] = ["restricted", "published"];
 
 /**
  * Rung is one way to draw a passage. The ladder runs from the richest to the
@@ -195,6 +232,39 @@ export interface PassageRequest {
    * zero, and never more than MaxLimit.
    */
   limit?: number;
+  /**
+   * Only narrows the document to some of its units. The answer says which
+   * (Passage.Only), and a holder that narrows nothing refuses the request.
+   */
+  only?: PassageOnly;
+}
+
+/**
+ * Only narrows a document to some of its units.
+ *
+ * Mirrors core/passage.Only.
+ */
+export interface PassageOnly {
+  /**
+   * Text keeps the units that say these words, in the document's own edition or
+   * in the one asked for (Says).
+   */
+  text?: string;
+  /** Standing keeps the units whose edition asked for stands so. */
+  standing?: PassageStanding;
+}
+
+/**
+ * Counts are how many units of a document stand how. A unit can count for more
+ * than one, and an approved one counts for All alone.
+ *
+ * Mirrors core/passage.Counts.
+ */
+export interface PassageCounts {
+  all: number;
+  untranslated: number;
+  waiting: number;
+  rejected: number;
 }
 
 /**
@@ -217,6 +287,17 @@ export interface Passage {
   document: PassageDocument;
   /** Container is what the units are a stretch of. */
   container: PassageContainer;
+  /**
+   * Only is what the units were narrowed to, and nil for the document as it is.
+   * The block the address names is among the units all the same.
+   */
+  only?: PassageOnly;
+  /**
+   * Counts are how many units of the whole document stand how, of the ones that
+   * say Only.Text. A document read from a place carries them, and a page that
+   * continues it does not. Without them the holder narrows no document.
+   */
+  counts?: PassageCounts;
   /** Units are the blocks in reading order. */
   units: PassageUnit[];
   /**
@@ -267,6 +348,25 @@ export interface PassageDocument {
    */
   collection?: string;
   collection_id?: string;
+  /**
+   * Owner is where the document's own text is edited, when that is outside the
+   * holder of the content. The holder takes no edit of that text then.
+   */
+  owner?: PassageOwner;
+}
+
+/**
+ * Owner is what a document's own text belongs to outside the holder.
+ *
+ * Mirrors core/passage.Owner.
+ */
+export interface PassageOwner {
+  kind: PassageOwnerKind;
+  /**
+   * Name is what a person calls it, such as a repository's path. Empty where
+   * nothing records one.
+   */
+  name?: string;
 }
 
 /**
@@ -380,10 +480,35 @@ export interface PassageText {
    * recorded.
    */
   status?: string;
-  /** Waiting marks a translation nobody has approved. */
+  /**
+   * Waiting marks a translation that waits for a reviewer: nobody has approved
+   * it, and it is not one that waits for a new draft.
+   */
   waiting?: boolean;
+  /**
+   * Rejected marks a translation whose wording a reviewer rejected. It waits
+   * for a new draft. Where it is Waiting too, the draft that came back says the
+   * same again, or the source is drafted no more, and a person writes it.
+   */
+  rejected?: boolean;
   /** Stale marks an edition made from a source that has changed since. */
   stale?: boolean;
+  /**
+   * Access is who may change the edition, where that is not everybody who may
+   * write in its language.
+   */
+  access?: PassageAccess;
+}
+
+/**
+ * Access limits who may change a text.
+ *
+ * Mirrors core/passage.Access.
+ */
+export interface PassageAccess {
+  state: PassageAccessState;
+  /** Yours reports that the reader may change it all the same. */
+  yours?: boolean;
 }
 
 /**
@@ -486,8 +611,20 @@ export interface PassageMark {
   state?: string;
   /** Title is the mark in one line. */
   title: string;
+  /**
+   * Reasons are the reason codes recorded with a decision, such as wrong_term
+   * or tone.
+   */
+  reasons?: string[];
   /** Suggestion is the wording it proposes, for a mark that proposes one. */
   suggestion?: string;
+  /**
+   * Fix is the replace_text that puts right what a term, finding or voice mark
+   * reports, where its rule names the words to write instead. A change set
+   * carries it as it is. A holder that takes no edit of this wording leaves it
+   * out.
+   */
+  fix?: ReplaceTextOp;
   /** By is who made it and At when (RFC 3339), where they are recorded. */
   by?: string;
   at?: string;

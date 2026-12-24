@@ -63,7 +63,7 @@ POSTGRES_PASSWORD=...                          # database password
 BOWRAIN_JWT_SECRET=$(openssl rand -base64 32)  # JWT signing secret
 BOWRAIN_OIDC_ISSUER_URL=...                    # your realm's issuer URL
 BOWRAIN_OIDC_CLIENT_SECRET=...                 # the bowrain client's secret
-BOWRAIN_APP_PUBLIC_URL=https://bowrain.example # the URL browsers use to reach Bowrain
+BOWRAIN_APP_PUBLIC_URL=https://bowrain.example # the URL browsers use to reach Bowrain; links in emails start with it
 # Drafting runs in the worker; configure an upstream AI provider:
 BOWRAIN_PLATFORM_PROVIDER=gemini               # or bedrock / openai / anthropic / ollama
 BOWRAIN_PLATFORM_API_KEY=...                   # provider API key
@@ -71,6 +71,11 @@ BOWRAIN_PLATFORM_API_KEY=...                   # provider API key
 
 Once up, the web UI is served through the proxy on port 80; new users self-register
 through your OIDC provider.
+
+Bowrain sends no emails until you name a mail server. Set `BOWRAIN_SMTP_HOST` and
+`BOWRAIN_SMTP_FROM`, with a username and password if your mail server asks for
+them. Until then an invitation is a link you copy from **People** in
+**Settings**. See [Email](/server/configuration#email).
 
 :::tip
 For a one-command local stack that also bundles Keycloak, an S3-compatible gateway and Mailpit,
@@ -88,7 +93,7 @@ with no OIDC setup and an offline AI provider by default, see the
 | `BOWRAIN_JWT_SECRET`         |           | JWT signing secret, required for auth                            |
 | `BOWRAIN_OIDC_ISSUER_URL`    |           | OIDC issuer URL (internal, reachable from the server)            |
 | `BOWRAIN_OIDC_PUBLIC_URL`    |           | Browser-facing URL of the identity provider, if it differs from the issuer URL |
-| `BOWRAIN_APP_PUBLIC_URL`     |           | The URL browsers use to reach Bowrain; sets the CORS and WebSocket origin allowlists |
+| `BOWRAIN_APP_PUBLIC_URL`     |           | The URL browsers use to reach Bowrain; sets the CORS and WebSocket origin allowlists, and links in emails start with it. Without it, no emails that need a link are sent |
 | `BOWRAIN_FORCE_SECURE_COOKIES` | `true`  | Marks session cookies `Secure` regardless of the request scheme  |
 | `BOWRAIN_OIDC_CLIENT_ID`     | `bowrain` | OIDC client ID                                                   |
 | `BOWRAIN_OIDC_CLIENT_SECRET` |           | OIDC client secret                                               |

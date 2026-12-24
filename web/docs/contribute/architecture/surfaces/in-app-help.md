@@ -97,7 +97,7 @@ A tour starts only when the reader starts it. The reader can start one from
 or from **Guide** in a project's first steps. No tour opens when the app
 launches, when a project opens or after an update. **Get started** is the
 only card that offers help without a request. **Hide** removes it
-permanently, and **Show it again** in App Settings brings it back.
+permanently, and **Show it again** in App settings brings it back.
 
 A tour's note appears beside the control it explains and keeps the control
 visible. **Next**, **Back**, Esc and the × move through the tour or end it.

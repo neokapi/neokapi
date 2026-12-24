@@ -12,10 +12,10 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
 
 	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/formats/markdown/internal/gfm"
 	"github.com/neokapi/neokapi/core/model"
 )
 
@@ -435,23 +435,27 @@ func readsBack(site format.CodeSite, open, closing string, isCode func(ast.Node)
 // parseMarkdown parses src with the reader's parser and extensions. A source
 // the parser fails on parses as an empty document.
 func parseMarkdown(src []byte) ast.Node {
-	doc, err := parseMarkdownChecked(src)
+	doc, err := parseMarkdownChecked(src, "")
 	if err != nil {
 		return ast.NewDocument()
 	}
 	return doc
 }
 
-// parseMarkdownChecked parses src with the reader's parser and extensions and
-// reports a panic inside the parser as an error, so a document goldmark
-// cannot parse fails its read instead of the process.
-func parseMarkdownChecked(src []byte) (doc ast.Node, err error) {
+// parseMarkdownChecked parses src with the reader's parser and extensions. It
+// refuses a source nested too deep (see checkDepth), and reports a panic inside
+// the parser as an error, so a document goldmark cannot parse fails its read
+// instead of the process. name is the document, for the message.
+func parseMarkdownChecked(src []byte, name string) (doc ast.Node, err error) {
+	if err := checkDepth(src, name); err != nil {
+		return nil, err
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			doc, err = nil, fmt.Errorf("the markdown parser failed: %v", r)
 		}
 	}()
-	return goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(src)), nil
+	return goldmark.New(goldmark.WithExtensions(gfm.Parsers)).Parser().Parse(text.NewReader(src)), nil
 }
 
 // mdNodeCounts counts the nodes of a parsed document by kind, emphasis by its

@@ -7,6 +7,7 @@
   "job-failures": "{{.Count}} {{.JobKind}} jobs did not finish ({{.WorkspaceName}})",
   "notification": "{{.Title}} (Bowrain)",
   "payment-failed": "Payment failed for your subscription ({{.WorkspaceName}})",
+  "project-claim": "Your project on Bowrain is ready",
   "review-request": "Waiting for your review: {{.ChangeSetName}} ({{.WorkspaceName}})",
   "subscription-changed": "Your subscription has been updated ({{.WorkspaceName}})",
   "task-assigned": "{{.Priority}}: {{.TaskTitle}} ({{.WorkspaceName}})",

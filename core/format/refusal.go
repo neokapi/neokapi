@@ -87,3 +87,33 @@ func AsBlockRefusal(err error) (BlockRefusal, bool) {
 	}
 	return BlockRefusal{}, false
 }
+
+// EditChecker is implemented by a writer that loses something of the original
+// document when it writes it back, whatever the edit is.
+type EditChecker interface {
+	// CheckEdit returns an *EditRefusedError when the original document holds
+	// something an edit in place would lose. It reads the original the writer
+	// was given (SourcePathSetter, OriginalContentSetter). A run that writes a
+	// new file, such as a translation, does not ask.
+	CheckEdit() error
+}
+
+// EditRefusedError reports a document that cannot be edited in place.
+type EditRefusedError struct {
+	// Capability is what the writer lacks, as a machine reads it.
+	Capability string
+	// Reason says what the document holds, what an edit would do to it, and
+	// what a person can do first. A caller puts the file's name before it.
+	Reason string
+}
+
+func (e *EditRefusedError) Error() string { return e.Reason }
+
+// CheckEdit returns the reason writer gives not to edit its original document
+// in place, or nil when it gives none.
+func CheckEdit(writer DataFormatWriter) error {
+	if c, ok := writer.(EditChecker); ok {
+		return c.CheckEdit()
+	}
+	return nil
+}

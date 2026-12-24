@@ -15,9 +15,7 @@ import {
   RelationBadge,
 } from "../context-hub/shell/atoms";
 import { ContextHub } from "../context-hub/shell/ContextHub";
-import { ChangesView } from "../context-hub/changes/ChangesView";
 import { RollupMatrix } from "../context-hub/dashboard/RollupMatrix";
-import { sampleChangesets } from "../stories/voiceHubFixtures";
 
 const workspace: Workspace = {
   id: "ws-1",
@@ -57,8 +55,8 @@ describe("context-hub atoms", () => {
   });
 
   it("labels change-set statuses", () => {
-    expect(changeSetStatusLabel("in_review")).toBe("In review");
-    expect(changeSetStatusLabel("merged")).toBe("Merged");
+    expect(changeSetStatusLabel("in_review")).toBe("Waits for approval");
+    expect(changeSetStatusLabel("merged")).toBe("Applied");
   });
 
   it("formats dates and falls back on empty/invalid input", () => {
@@ -90,22 +88,6 @@ describe("ContextHub shell", () => {
     expect(screen.getByText("Brand language")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
     expect(screen.getByText("body")).toBeInTheDocument();
-  });
-});
-
-describe("ChangesView", () => {
-  it("groups change-sets under their status", async () => {
-    const adapter = mockAdapter({
-      listChangesets: vi.fn().mockResolvedValue(sampleChangesets),
-    });
-    renderWithProviders(<ChangesView onOpenChangeset={vi.fn()} />, adapter);
-
-    await waitFor(() => {
-      expect(screen.getByText("Prefer ‘Paiement’ for fr-FR")).toBeInTheDocument();
-    });
-    // Status group badges from the fixtures (draft, in_review, merged).
-    expect(screen.getByText("In review")).toBeInTheDocument();
-    expect(screen.getByText("Merged")).toBeInTheDocument();
   });
 });
 

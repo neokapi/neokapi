@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { PageContainer, PinnedSection, useWorkspace } from "@neokapi/ui";
+import { PageContainer, PinnedSection, serverOrigin, useWorkspace } from "@neokapi/ui";
 import type { PinnedCollection, RelationSubject } from "@neokapi/context-explorer";
 import { refString } from "@neokapi/context-explorer";
 import { inProject, useProjectScope } from "../project-scope";
@@ -49,7 +49,7 @@ export function ProjectPinnedRoute() {
         params: { workspace: ws },
         search: { ...inProject(projectId, stream), collection: c.id },
       });
-      return `${window.location.origin}${href}`;
+      return `${serverOrigin()}${href}`;
     },
     [router, ws, projectId, stream],
   );
@@ -59,7 +59,7 @@ export function ProjectPinnedRoute() {
       void navigate({
         to: "/$workspace/review",
         params: { workspace: ws },
-        search: { ...inProject(projectId, stream), pinned: c.id },
+        search: { ...inProject(projectId, stream), kind: "translation", pinned: c.id },
       }),
     [navigate, ws, projectId, stream],
   );

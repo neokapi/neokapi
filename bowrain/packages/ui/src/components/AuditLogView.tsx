@@ -1,4 +1,4 @@
-import { Badge, Button, Card, Skeleton, When } from "@neokapi/ui-primitives";
+import { Badge, Button, Card, PageHeader, Skeleton, When } from "@neokapi/ui-primitives";
 import { useState, useMemo, useCallback } from "react";
 import { t, useNeokapi } from "@neokapi/i18n-react/runtime";
 import type { AuditEntry, AuditChainVerification, ProjectInfo } from "../types/api";
@@ -109,6 +109,7 @@ const EVENT_DESCRIPTIONS: Record<string, string> = {
   "source.approval.accepted": "Accepted a source approval",
   "source.approval.declined": "Declined a source approval",
   "source.approval.lapsed": "Source changed before its approval was decided",
+  "source.proposal.settled": "Wrote a wording that had been suggested",
   "sod.violation": "Acted on own work",
   "context.self_review": "Kept work they co-authored with an agent",
   "rollback.performed": "Rolled back changes",
@@ -173,7 +174,11 @@ function buildDetails(_eventType: string, data: Record<string, string>): string 
 // ---------------------------------------------------------------------------
 
 export interface AuditLogViewProps {
+  /** The page's title. It names the workspace. */
+  title: string;
   entries: AuditEntry[];
+  /** The name to show for an entry's actor, which the log holds as a user id. */
+  nameOf?: (actor: string) => string;
   projects?: ProjectInfo[];
   loading?: boolean;
   hasMore?: boolean;
@@ -191,7 +196,9 @@ export interface AuditLogViewProps {
 }
 
 export function AuditLogView({
+  title,
   entries,
+  nameOf = (actor) => actor,
   projects,
   loading,
   hasMore,
@@ -309,15 +316,10 @@ export function AuditLogView({
 
   return (
     <div className="flex-1 min-h-0 overflow-auto">
-      <Card className="p-6 mb-4">
-        <div className="mb-6 flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-semibold">Audit Log</h2>
-            <p className="text-[13px] text-muted-foreground mt-1">
-              Tamper-evident record of all activity and access changes in this workspace
-            </p>
-          </div>
-          {onVerify && (
+      <PageHeader
+        title={title}
+        actions={
+          onVerify && (
             <div className="flex items-center gap-2 shrink-0">
               {verifyError && !verifying && (
                 <Badge variant="destructive" className="gap-1 text-[11px]" title={verifyError}>
@@ -342,9 +344,10 @@ export function AuditLogView({
                 {verifying ? "Verifying…" : "Verify integrity"}
               </Button>
             </div>
-          )}
-        </div>
-
+          )
+        }
+      />
+      <Card className="p-4 mb-4">
         {/* FilterBar */}
         <FilterBar
           filters={activeFilters}
@@ -410,13 +413,11 @@ export function AuditLogView({
               const before = parseData(entry.before ?? "");
               const after = parseData(entry.after ?? "");
               const diffKeys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)]));
-              const resourceLabel = entry.resource_type
-                ? `${entry.resource_type}${entry.resource_id ? " " + entry.resource_id.slice(0, 8) : ""}`
+              // The member the entry is about, by name. Anything else it is about is
+              // a code, which the details hold.
+              const about = entry.resource_type?.endsWith("_member")
+                ? nameOf(entry.resource_id ?? "")
                 : "";
-              const hasMeta = Boolean(
-                entry.ip || entry.user_agent || entry.request_id || entry.hash,
-              );
-              const hasExtra = dataEntries.length > 0 || diffKeys.length > 0 || hasMeta;
 
               return (
                 <div
@@ -425,7 +426,7 @@ export function AuditLogView({
                 >
                   <div
                     className="flex items-start gap-3 px-5 py-3 cursor-pointer"
-                    onClick={() => hasExtra && toggleExpanded(entry.id)}
+                    onClick={() => toggleExpanded(entry.id)}
                   >
                     <div
                       className={
@@ -443,12 +444,10 @@ export function AuditLogView({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         {entry.actor && (
-                          <span className="text-sm font-medium text-primary">{entry.actor}</span>
+                          <span className="text-sm font-medium text-primary">
+                            {nameOf(entry.actor)}
+                          </span>
                         )}
-                        {entry.actor && <span className="text-muted-foreground/40">·</span>}
-                        <Badge variant="secondary" className="text-[11px] font-mono px-1.5 py-0">
-                          {entry.event_type}
-                        </Badge>
                         {isDenied && (
                           <Badge variant="destructive" className="text-[11px] px-1.5 py-0">
                             denied
@@ -458,13 +457,11 @@ export function AuditLogView({
 
                       <p className="text-sm text-foreground/80 mt-0.5">
                         {describeEvent(entry.event_type)}
-                        {resourceLabel && (
-                          <span className="text-muted-foreground"> · {resourceLabel}</span>
-                        )}
+                        {about && <span className="text-muted-foreground"> · {about}</span>}
                         {details && <span className="text-muted-foreground"> · {details}</span>}
                       </p>
 
-                      <div className="flex items-center gap-3 mt-1 text-[12px] text-muted-foreground/60">
+                      <div className="flex flex-wrap items-center gap-x-3 mt-1 text-[12px] text-muted-foreground/60">
                         <span>{projectName}</span>
                         <span>·</span>
                         <When iso={entry.created_at} relative uiLocale={locale} />
@@ -483,24 +480,25 @@ export function AuditLogView({
                       </div>
                     </div>
 
-                    {hasExtra && (
-                      <button
-                        className="mt-1 p-1 rounded text-muted-foreground/40 hover:text-muted-foreground transition-colors bg-transparent border-none cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleExpanded(entry.id);
-                        }}
-                      >
-                        {isExpanded ? (
-                          <ChevronUp className="w-4 h-4" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4" />
-                        )}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      aria-label={t("Details")}
+                      aria-expanded={isExpanded}
+                      className="mt-1 p-1 rounded text-muted-foreground/40 hover:text-muted-foreground transition-colors bg-transparent border-none cursor-pointer"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleExpanded(entry.id);
+                      }}
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="w-4 h-4" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
 
-                  {isExpanded && hasExtra && (
+                  {isExpanded && (
                     <div className="mx-5 mb-3 ml-16 rounded-lg bg-muted/30 border border-border/30 overflow-hidden">
                       {diffKeys.length > 0 && (
                         <table className="w-full text-[12px] border-b border-border/30">
@@ -544,17 +542,28 @@ export function AuditLogView({
                           </tbody>
                         </table>
                       )}
-                      {hasMeta && (
-                        <div className="px-3 py-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground/70 border-t border-border/30 bg-muted/20">
-                          {entry.user_agent && <span>UA: {entry.user_agent}</span>}
-                          {entry.request_id && <span>req: {entry.request_id}</span>}
-                          {entry.hash && (
-                            <span className="font-mono" title={entry.hash}>
-                              hash: {entry.hash.slice(0, 12)}…
-                            </span>
-                          )}
-                        </div>
-                      )}
+                      <div className="px-3 py-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground/70 border-t border-border/30 bg-muted/20">
+                        <span className="font-mono" translate="no">
+                          {entry.event_type}
+                        </span>
+                        {entry.actor && (
+                          <span className="font-mono" translate="no">
+                            {entry.actor}
+                          </span>
+                        )}
+                        {entry.resource_type && (
+                          <span className="font-mono" translate="no">
+                            {[entry.resource_type, entry.resource_id].filter(Boolean).join(" ")}
+                          </span>
+                        )}
+                        {entry.user_agent && <span>UA: {entry.user_agent}</span>}
+                        {entry.request_id && <span>req: {entry.request_id}</span>}
+                        {entry.hash && (
+                          <span className="font-mono" title={entry.hash}>
+                            hash: {entry.hash.slice(0, 12)}…
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

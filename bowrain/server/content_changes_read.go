@@ -50,8 +50,8 @@ func (s *Server) readProject(c *echo.Context) (*store.Project, error) {
 		return nil, err
 	}
 	proj, err := s.ContentStore.GetProject(c.Request().Context(), projectParam(c))
-	if err != nil || proj == nil {
-		return nil, refuseRead(c, &change.Error{Code: change.CodeNotFound, Message: "project not found"})
+	if err != nil {
+		return nil, refuseRead(c, projectRefusal(c.Request().Context(), projectParam(c), err))
 	}
 	return proj, nil
 }

@@ -4,7 +4,7 @@
 // the shared @neokapi/contract-types package (issue #817).
 import type { Anchor, IOPort, ReviewContext, Run } from "@neokapi/contract-types";
 
-// The shapes the Overview, the Reader and Decide render are defined in
+// The shapes the Overview, a document and Decide render are defined in
 // @neokapi/project-screens, which Bowrain shares; this module re-exports them.
 import type {
   ContextActor,
@@ -35,11 +35,15 @@ export type {
   ReaderRefusal,
   ReaderRule,
   RuleAnswer,
+  RuleConsequence,
   RuleDecideResult,
   RuleDecision,
   RuleOption,
   RulesDecideView,
 } from "@neokapi/project-screens";
+
+/** The rules in a file for text in one language (backend/reader.go). */
+export type ReaderRules = Pick<ReaderFile, "rules" | "rules_total" | "attention">;
 
 export interface KapiProject {
   version: string;
@@ -383,6 +387,8 @@ export interface CheckFinding {
 /** Findings grouped by content file. */
 export interface CheckFileResult {
   path: string;
+  /** The document the file is, by its path in the project: the name an address gives it. */
+  doc: string;
   findings: DesktopFinding[];
 }
 
@@ -404,6 +410,16 @@ export interface CheckWarning {
   key?: string;
 }
 
+/** A file a checks run read and found no content in (core/check.NoContentFile). */
+export interface CheckNoContentFile {
+  /** The file, relative to the project. */
+  path: string;
+  /** The file holds nothing at all. */
+  empty?: boolean;
+  /** It holds document properties, such as a title, which were checked. */
+  properties?: boolean;
+}
+
 /** Result of a RunChecks pass: the verdict, roll-up score, per-file findings. */
 export interface CheckRunResult {
   /** True exactly when verdict is "passed". */
@@ -415,6 +431,8 @@ export interface CheckRunResult {
   verdict: "passed" | "failed" | "did_not_run";
   did_not_run?: string[];
   did_not_run_cause?: CheckNotRunCause;
+  /** The files that hold no text kapi can read. */
+  no_content?: CheckNoContentFile[];
   score: number;
   files: CheckFileResult[];
   /** Configuration to fix, reported apart from the findings. */
@@ -817,7 +835,7 @@ export interface WorkspaceRemoval {
   checkouts: string[];
 }
 
-// --- The home and the Context hub: standings, sharing, assistants ---
+// --- Standings, sharing, assistants ---
 
 /** One session's part in a project's context: an agent run, or a person's or a tool's work on one day. */
 export interface ContextActivity {
@@ -915,7 +933,7 @@ export interface ShareView {
 }
 
 /** A part of a connected project the Share page's preview reads from Bowrain. */
-export type VenuePreviewPart = "overview" | "reader" | "decide" | "kept";
+export type VenuePreviewPart = "overview" | "reader" | "decide" | "kept" | "passage";
 
 /** Why the server, or this Mac, read nothing for the preview. */
 export interface PreviewRefusal {
@@ -933,6 +951,8 @@ export interface VenuePreviewAnswer {
   reader?: ReaderFile;
   decide?: RulesDecideView;
   kept?: KeptRule[];
+  /** What the Passage binding answers, as its JSON. */
+  passage?: string;
   refusal?: PreviewRefusal;
 }
 
@@ -1026,6 +1046,11 @@ export interface ContextPush extends SyncStatus {
   blobs: number;
   checkpoint?: string;
   seconds: number;
+  /**
+   * The rules whose answer the server saved as a suggestion, because somebody
+   * else's change to them waits for a reviewer.
+   */
+  left_to_review?: string[];
 }
 
 /** One file a rules-file write wrote or considered. */
@@ -1811,8 +1836,6 @@ export interface ReviewUnitDetail {
   review_state?: string;
   note?: string;
   origin?: TargetOrigin;
-  /** Best content-memory match percent (absent/0 = none found or no project content memory open). */
-  memory_score?: number;
   findings: DesktopFinding[];
   /** Fresh AI pre-review annotation (state-store read; no provider call). */
   ai_review_score?: number;
@@ -2155,39 +2178,6 @@ export interface ProjectHandles {
   memoryHandle: string;
   termsHandle: string;
 }
-
-// Sidebar items for Ad-Hoc mode
-//
-// The `"termbases"` and `"memories"` ids keep their historical spellings on
-// purpose. A view id is not display vocabulary — it is persisted: it round-trips
-// through SessionState (see backend/settings.go) into the user's settings.json,
-// and the next launch restores the view by id. Renaming one to match the "terms"
-// / "content memory" vocabulary would silently fail to restore the tab for
-// everyone who already has the old id saved. The sidebar *labels* are the thing
-// users read, and those do say "Terms" and "Content Memory"; leave these alone.
-export type AdhocView =
-  | "home"
-  | "flows"
-  | "tools"
-  | "termbases"
-  | "memories"
-  | "formats"
-  | "settings";
-
-// Sidebar items for Projects mode. Same persisted-id rule as AdhocView above.
-export type ProjectView =
-  | "home"
-  | "content"
-  | "flows"
-  | "tools"
-  | "checks"
-  | "review"
-  | "termbases"
-  | "memories"
-  | "settings";
-
-// Union for convenience
-export type View = AdhocView | ProjectView;
 
 // --- Helper functions for collections ---
 

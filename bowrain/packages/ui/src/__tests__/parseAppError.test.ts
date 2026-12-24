@@ -2,6 +2,7 @@ import { describe, it, expect } from "vite-plus/test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { apiErrorFromResponse } from "../errors/ApiError";
 import { parseAppError, hasStructuredRaw, PERMISSION_REFUSALS } from "../errors/parseAppError";
 
 describe("parseAppError", () => {
@@ -263,13 +264,36 @@ describe("parseAppError", () => {
       expect(parsed.reference).toBe("req-5");
     });
 
-    it("keeps the permission remedy for the refusals the server writes for a missing grant", () => {
+    it("says a missing permission once, in plain words", () => {
+      for (const error of [
+        "insufficient permissions",
+        "insufficient project permissions",
+        "insufficient workspace permissions",
+      ]) {
+        const message = "Your role does not include this. Ask a workspace admin for access.";
+        for (const thrown of [
+          new Error(`403: ${JSON.stringify({ error })}`),
+          new Error(`403: ${JSON.stringify({ error, message })}`),
+          apiErrorFromResponse(403, JSON.stringify({ error, message })),
+          new Error(error),
+          { message: error },
+        ]) {
+          const parsed = parseAppError(thrown);
+          expect(parsed.title).toBe("You don't have permission to do that");
+          expect(parsed.hint).toBe("Ask a workspace admin to grant you access.");
+          expect(parsed.detail).toBeUndefined();
+        }
+      }
+    });
+
+    it("keeps the permission remedy for a refusal that names what was refused", () => {
       for (const body of [
-        '{"error":"insufficient project permissions"}',
-        '{"error":"insufficient permissions"}',
         '{"error":"no review permission for fr"}',
         '{"error":"no access to language: fr"}',
-        '{"error":"moving an approved translation takes the review permission for fr"}',
+        '{"error":"taking back an approval takes the review permission for fr"}',
+        '{"error":"taking back a rejection takes the review permission for fr"}',
+        '{"error":"drafting a published text again takes the manage project permission"}',
+        '{"error":"drafting a restricted text again takes the review permission for fr"}',
         '{"error":"you may not translate fr: it takes the translate permission"}',
       ]) {
         const parsed = parseAppError(new Error(`403: ${body}`));
@@ -319,11 +343,13 @@ describe("the permission refusals are the ones the server writes", () => {
   const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "..");
   const server = [
     "middleware_auth.go",
+    "workspace_permission.go",
     "review_governance.go",
     "handlers_editor_bulk.go",
     "handlers_governance.go",
     "content_changes_policy.go",
     "content_changes_decide.go",
+    "handlers_redraft.go",
   ]
     .map((file) => readFileSync(join(REPO_ROOT, "bowrain/server", file), "utf8"))
     .join("\n");

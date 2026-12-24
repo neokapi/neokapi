@@ -78,9 +78,9 @@ test.describe("Editor happy path", () => {
     await injectAuthCookie(page, token);
 
     // ── 1. Upload a good JSON file + a bogus-extension file via the UI ──────
-    // Uploads live on the source view; the stream root is the overview.
+    // The list of documents takes them, from its button or from a drop.
     await page.goto(`/${wsSlug}/content?project=${projectId}`);
-    await expect(page.getByTestId("file-drop-zone")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-slot="documents"]')).toBeVisible({ timeout: 15000 });
 
     const seedFile = path.resolve(__dirname, "../../../e2e/shared/seed-files", FILE_NAME);
     await page.locator('input[type="file"]').setInputFiles([
@@ -103,14 +103,18 @@ test.describe("Editor happy path", () => {
     await expect(skippedAlert).toContainText("unsupported file type");
 
     // The JSON imported; the bogus file did not become a project item.
-    await expect(page.getByTestId(`file-row-${FILE_NAME}`)).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId(`file-row-${BOGUS_FILE}`)).not.toBeVisible();
+    await expect(page.locator(`[data-document="${FILE_NAME}"]`)).toBeVisible({ timeout: 15000 });
+    await expect(page.locator(`[data-document="${BOGUS_FILE}"]`)).toHaveCount(0);
 
     // ── 2. Open the editor (Visual view is the default) ─────────────────────
-    // A file row opens the preview sheet; the editor is a further click from
-    // there. Navigating straight to the translate URL skips the sheet, which
+    // A document's menu opens the preview, and the editor is a click from
+    // there. Navigating straight to the translate URL skips the preview, which
     // is why the routing and layout specs never touch it.
-    await page.getByTestId(`open-file-${FILE_NAME}`).click();
+    await page
+      .locator(`[data-document="${FILE_NAME}"]`)
+      .locator('[data-slot="document-actions"]')
+      .click();
+    await page.getByRole("menuitem", { name: "Preview" }).click();
     await page.getByTestId("file-preview-translate").click();
     await expect(page.getByTestId("view-switcher")).toBeVisible({ timeout: 30000 });
     await expect(page.getByTestId("visual-editor-card")).toBeVisible({ timeout: 30000 });

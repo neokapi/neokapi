@@ -78,7 +78,6 @@ const DETAILS: Record<string, Partial<ReviewUnitDetail>> = {
   "nb:cta.primary": {
     status: "translated",
     origin: { kind: "mt", engine: "deepl" },
-    memory_score: 78,
     findings: [
       {
         category: "placeholder",
@@ -91,7 +90,6 @@ const DETAILS: Record<string, Partial<ReviewUnitDetail>> = {
   "nb:hero.title": {
     status: "translated",
     origin: { kind: "ai", engine: "claude" },
-    memory_score: 92,
   },
   "de-DE:hero.title": {
     status: "established",

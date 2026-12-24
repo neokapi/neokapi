@@ -4,19 +4,15 @@ package server
 // (host/screens). The Overview counts what the stores hold and reads no block. The
 // Reader reads one item's blocks and checks them at the source language, as
 // the project-wide check does item by item.
-//
-// A fix from the Reader files a source proposal. The server holds blocks, not
-// files, so the fix is applied to a copy of the block and the copy's source is
-// proposed in edit-text form, which keeps its inline codes.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/host/screens/screentypes"
@@ -30,8 +26,6 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
-	bstore "github.com/neokapi/neokapi/bowrain/store"
-	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -52,8 +46,6 @@ func (s *Server) registerOverviewReaderRoutes(g *echo.Group) {
 	g.GET("/:id/map/:ref", s.HandleOverviewSummary)
 	g.POST("/:id/map/:ref/check", s.HandleCheckProject)
 	g.GET("/:id/reader/:ref", s.HandleReaderFile)
-	g.POST("/:id/reader/:ref/fix", s.HandleReaderFix)
-	g.POST("/:id/reader/:ref/fix-file", s.HandleReaderFixFile)
 }
 
 // HandleOverviewSummary answers GET /:ws/:id/map/:ref with the Overview of the
@@ -144,7 +136,7 @@ func (s *Server) HandleOverviewSummary(c *echo.Context) error {
 	}
 
 	if st.key != "" {
-		digest := rulesview.BuildDigest(st.records, st.key, time.Time{}, time.Now().UTC(), st.collectionFor())
+		digest := rulesview.BuildDigest(st.records, st.key, time.Time{}, time.Now().UTC(), st.collectionFor(), st.waiting)
 		evidence := make(map[string][]optypes.Evidence, len(st.records))
 		for _, r := range st.records {
 			evidence[r.ID] = r.Evidence
@@ -278,9 +270,9 @@ func (s *Server) HandleCheckProject(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "content store not configured"})
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	stream := streamParamWithProject(c, proj)
 	if active, ok := s.JobStore.(jobs.ActiveProjectChecks); ok {
@@ -304,56 +296,46 @@ func (s *Server) HandleCheckProject(c *echo.Context) error {
 	return c.JSON(http.StatusAccepted, projectCheckStarted{JobID: job.ID})
 }
 
-// readerItem is one read of an item for the Reader, with the blocks it was
-// drawn from and the fixes its findings carry.
-type readerItem struct {
-	dto    *screentypes.ReaderFileDTO
-	item   *platstore.Item
-	source model.LocaleID
-	// blocks holds each stored block by the id the Reader names it by.
-	blocks map[string]*model.Block
-	fixes  map[string]string
-	order  []string
-	// blockOf names the block each fixable finding is on.
-	blockOf map[string]string
-	labels  map[string]string
-}
-
 // errNoItem reports an item the stream does not hold.
 var errNoItem = errors.New("item not found")
 
+// errOwnerUnread reports an item whose source's owner could not be read.
+var errOwnerUnread = errors.New("the source's owner could not be read")
+
 // readItem reads one item of the stream for the Reader: its translatable
 // blocks with the findings of the checks at the source language on each,
-// and the rules that hold at the item.
-func (s *Server) readItem(c *echo.Context, st *decideState, name string) (*readerItem, error) {
+// and the rules that hold at the item for text in language. A finding names its
+// fix where the stream takes an edit of the item's source.
+func (s *Server) readItem(c *echo.Context, st *decideState, name string, language model.LocaleID) (*screentypes.ReaderFileDTO, error) {
 	ctx := c.Request().Context()
-	var item *platstore.Item
-	for _, it := range st.items {
-		if it.Name == name {
-			item = it
-			break
-		}
-	}
+	item := itemFor(st.items, name)
 	if item == nil {
 		return nil, errNoItem
 	}
-	path := itemSourcePath(item)
-	out := &readerItem{item: item, source: st.project.DefaultSourceLanguage, blocks: map[string]*model.Block{}, blockOf: map[string]string{}, labels: map[string]string{}}
+	coll, err := s.collectionOf(ctx, st.project.ID, item)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := s.sourceSyncedFrom(ctx, st.project.WorkspaceID, st.project.ID, coll)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errOwnerUnread, err)
+	}
+	synced := owner != nil
 	var blocks []*model.Block
 	var findings []screens.CheckedFinding
+	// The fixes name the item by its name, as a change set to the stream does.
 	checks, err := jobs.CheckItemSource(ctx, s.checkBinding(c.Param("ws")), jobs.ItemCheck{
-		ProjectID: st.project.ID, Stream: st.stream, WorkspaceID: st.project.WorkspaceID, Item: item.Name, Doc: path,
+		ProjectID: st.project.ID, Stream: st.stream, WorkspaceID: st.project.WorkspaceID, Item: item.Name,
 	}, func(sb *venue.StoredBlock, found []jobs.ItemFinding) error {
 		// The Reader names a block as the format's reader named it, as the
-		// check on the desktop does; the store's own id files a proposal.
+		// check on the desktop does.
 		view := *sb.Block
 		if sb.SourceID != "" {
 			view.ID = sb.SourceID
 		}
 		blocks = append(blocks, &view)
-		out.blocks[view.ID] = sb.Block
 		for _, f := range found {
-			findings = append(findings, checkedFinding(&view, f, out.source))
+			findings = append(findings, checkedFinding(&view, f, st.project.DefaultSourceLanguage))
 		}
 		return nil
 	})
@@ -362,7 +344,13 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string) (*reade
 	}
 	screens.SortCheckedFindings(findings)
 	placed := screens.PlaceFindings(blocks, findings)
-	out.fixes, out.order = placed.Fixes, placed.Order
+	if synced {
+		for _, b := range placed.Blocks {
+			for i := range b.Findings {
+				b.Findings[i].Fix = nil
+			}
+		}
+	}
 	verdict := string(check.VerdictPassed)
 	switch {
 	case checks.Voice == nil:
@@ -372,13 +360,8 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string) (*reade
 	case slices.ContainsFunc(findings, func(f screens.CheckedFinding) bool { return f.Fails }):
 		verdict = string(check.VerdictFailed)
 	}
-	for _, b := range placed.Blocks {
-		for _, f := range b.Findings {
-			out.blockOf[f.ID] = b.ID
-			out.labels[f.ID] = f.Label
-		}
-	}
-	out.dto = &screentypes.ReaderFileDTO{
+	path := itemSourcePath(item)
+	out := &screentypes.ReaderFileDTO{
 		Path:      path,
 		Format:    item.Format,
 		Blocks:    placed.Blocks,
@@ -389,7 +372,7 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string) (*reade
 		Attention: []string{},
 		Refused:   []screentypes.ReaderRefusalDTO{},
 	}
-	out.dto.Rules, out.dto.RulesTotal, err = s.readerRules(ctx, st, checks, path)
+	out.Rules, out.RulesTotal, err = s.readerRules(ctx, st, checks, path, language)
 	if err != nil {
 		return nil, err
 	}
@@ -424,24 +407,22 @@ func checkedFinding(b *model.Block, f jobs.ItemFinding, source model.LocaleID) s
 	return cf
 }
 
-// readerRules lists the rules that hold at an item, in the order `kapi
-// context <path>` lists them. The voice bound at its point comes first. The
-// word rules of the terms and of the voice's own file follow
+// readerRules lists the rules that hold at an item for text in language, in the
+// order `kapi context <path> --locale` lists them. The voice bound at its point
+// comes first. The word rules of the terms and of the voice's own file follow
 // (rulesview.SayThisNotThat), capped at readerTermsLimit. Last come the term
 // rules and notes the ledger holds established at the item's point, each with
 // who recorded it and when. The total counts every rule.
-func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.PointChecks, path string) ([]screentypes.ReaderRuleDTO, int, error) {
+func (s *Server) readerRules(ctx context.Context, st *decideState, checks jobs.PointChecks, path string, language model.LocaleID) ([]screentypes.ReaderRuleDTO, int, error) {
 	out := []screentypes.ReaderRuleDTO{}
-	if checks.Voice != nil {
-		if row, ok := screens.ReaderToneRule(coreprofile.RenderVoiceBrief(checks.Voice), checks.Voice.Name); ok {
-			out = append(out, row)
-		}
+	if row, ok := screens.ReaderToneRule(coreprofile.BriefOf(checks.Voice)); ok {
+		out = append(out, row)
 	}
 	concepts, err := conceptsOf(ctx, checks.Terms)
 	if err != nil {
 		return nil, 0, err
 	}
-	hits, _ := rulesview.TermsInForce(concepts, "", time.Now().UTC(), 0)
+	hits, _ := rulesview.TermsInForce(concepts, model.NormalizeLocale(language), time.Now().UTC(), 0)
 	words, wordsTotal := rulesview.SayThisNotThat(hits, nil, checks.Voice, readerTermsLimit)
 	for _, r := range words {
 		out = append(out, screens.ReaderWordRule(r))
@@ -473,13 +454,16 @@ func readerError(c *echo.Context, err error) error {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
 	case errors.Is(err, errNoItem):
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "item not found"})
+	case errors.Is(err, errOwnerUnread):
+		return ownerUnavailable(c, err)
 	}
 	return serverErr(c, err)
 }
 
 // HandleReaderFile answers GET /:ws/:id/reader/:ref?item=<name> with one
-// item as the Reader draws it (screentypes.ReaderFileDTO). It writes nothing,
-// so Refused is always empty.
+// item as the Reader draws it (screentypes.ReaderFileDTO). The rules are those
+// for text in the source language, or in the one language= names. It writes
+// nothing, so Refused is always empty.
 func (s *Server) HandleReaderFile(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return err
@@ -492,157 +476,10 @@ func (s *Server) HandleReaderFile(c *echo.Context) error {
 	if err != nil {
 		return decideError(c, err)
 	}
-	r, err := s.readItem(c, st, name)
+	language := cmp.Or(model.LocaleID(c.QueryParam("language")), st.project.DefaultSourceLanguage)
+	out, err := s.readItem(c, st, name, language)
 	if err != nil {
 		return readerError(c, err)
-	}
-	return c.JSON(http.StatusOK, r.dto)
-}
-
-// readerFixRequest is the body of POST /:ws/:id/reader/:ref/fix and
-// /fix-file. FindingID is the finding to fix; fix-file takes none.
-type readerFixRequest struct {
-	Item      string `json:"item"`
-	FindingID string `json:"finding_id,omitempty"`
-}
-
-// ReaderFixResult is what a fix from the Reader filed: one source proposal
-// per block it changes, and the fixes that could not be proposed, each with
-// the reason.
-type ReaderFixResult struct {
-	Proposals []string                       `json:"proposals"`
-	Refused   []screentypes.ReaderRefusalDTO `json:"refused"`
-}
-
-// HandleReaderFix answers POST /:ws/:id/reader/:ref/fix {item, finding_id}:
-// it files the finding's fix as a source proposal for the block it is on,
-// and answers with the proposal's id.
-func (s *Server) HandleReaderFix(c *echo.Context) error {
-	return s.readerFix(c, false)
-}
-
-// HandleReaderFixFile answers POST /:ws/:id/reader/:ref/fix-file {item}: it
-// files every fixable finding of the item as source proposals, one per
-// block.
-func (s *Server) HandleReaderFixFile(c *echo.Context) error {
-	return s.readerFix(c, true)
-}
-
-// readerFix files fixes as source proposals. A fix is the change operation
-// its finding carries (check.Fix), applied to the stored block in memory
-// with the block's other fixes (change.ApplyBlock). The proposal is the
-// copy's source in edit-text form (model.RunsEditText), where each inline code
-// stands as a marker that approval maps back to the block's own code, so an
-// approved fix keeps every code. Filing needs the permission a source
-// proposal needs.
-func (s *Server) readerFix(c *echo.Context, whole bool) error {
-	if err := s.requirePermission(c, platauth.PermReview); err != nil {
-		return err
-	}
-	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
-		return err
-	}
-	if s.SourceProposalStore == nil || s.ContentStore == nil {
-		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "source proposals not configured"})
-	}
-	var req readerFixRequest
-	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid request body"})
-	}
-	if req.Item == "" || (!whole && req.FindingID == "") {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "item and finding_id are required"})
-	}
-	st, err := s.decideState(c)
-	if err != nil {
-		return decideError(c, err)
-	}
-	r, err := s.readItem(c, st, req.Item)
-	if err != nil {
-		return readerError(c, err)
-	}
-	out := ReaderFixResult{Proposals: []string{}, Refused: []screentypes.ReaderRefusalDTO{}}
-	ids := r.order
-	if !whole {
-		if _, ok := r.fixes[req.FindingID]; !ok {
-			reason := "This finding is no longer reported."
-			if _, held := r.labels[req.FindingID]; held {
-				reason = "This finding has no fix."
-			}
-			out.Refused = append(out.Refused, screentypes.ReaderRefusalDTO{FindingID: req.FindingID, Reason: reason})
-			return c.JSON(http.StatusOK, out)
-		}
-		ids = []string{req.FindingID}
-	}
-
-	// The fixes by block, in file order.
-	var order []string
-	byBlock := map[string][]string{}
-	for _, id := range ids {
-		b := r.blockOf[id]
-		if _, ok := byBlock[b]; !ok {
-			order = append(order, b)
-		}
-		byBlock[b] = append(byBlock[b], id)
-	}
-	ctx := c.Request().Context()
-	for _, blockID := range order {
-		proposed, refused := r.proposedSource(blockID, byBlock[blockID])
-		out.Refused = append(out.Refused, refused...)
-		if proposed == nil {
-			continue
-		}
-		labels := make([]string, 0, len(byBlock[blockID]))
-		for _, id := range byBlock[blockID] {
-			labels = append(labels, r.labels[id])
-		}
-		p, err := s.fileSourceProposal(ctx, c, st.project, st.stream, r.item.Name, r.blocks[blockID], bstore.SourceProposalTextFix,
-			model.RunsEditText(proposed.SourceRuns()), "Fix from the Reader: "+strings.Join(labels, "; "), "")
-		if err != nil {
-			return serverErr(c, err)
-		}
-		out.Proposals = append(out.Proposals, p.ID)
 	}
 	return c.JSON(http.StatusOK, out)
-}
-
-// proposedSource applies the fixes of ids to a copy of the block, as one
-// set of operations, and returns the copy. When the change model refuses
-// them, it returns nil and each fix with the reason.
-func (r *readerItem) proposedSource(blockID string, ids []string) (*model.Block, []screentypes.ReaderRefusalDTO) {
-	refuse := func(reason string) []screentypes.ReaderRefusalDTO {
-		out := make([]screentypes.ReaderRefusalDTO, len(ids))
-		for i, id := range ids {
-			out[i] = screentypes.ReaderRefusalDTO{FindingID: id, Reason: reason}
-		}
-		return out
-	}
-	b, ok := r.blocks[blockID]
-	if !ok {
-		return nil, refuse("The block this finding is on is no longer stored.")
-	}
-	ops := make([]change.Op, 0, len(ids))
-	for _, id := range ids {
-		var op change.Op
-		if err := json.Unmarshal([]byte(r.fixes[id]), &op); err != nil {
-			return nil, refuse("The fix could not be read.")
-		}
-		ops = append(ops, op)
-	}
-	edited := b.CopyEditionSet()
-	if edited.SourceLocale == "" {
-		// The revision a fix names is read in the project's source language
-		// (check.SourceRevision).
-		edited.SourceLocale = r.source
-	}
-	for _, res := range change.ApplyBlock(edited, ops, change.BlockEnv{}) {
-		if res.Status == change.OpApplied {
-			continue
-		}
-		reason := "The change was refused."
-		if res.Error != nil && res.Error.Message != "" {
-			reason = res.Error.Message
-		}
-		return nil, refuse(reason)
-	}
-	return edited, nil
 }

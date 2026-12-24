@@ -511,7 +511,7 @@ func TestPRImpact_ForkIsReadThroughTheAppOnly(t *testing.T) {
 	for _, st := range streams {
 		assert.Equal(t, "main", st.Name, "no stream for the pull request")
 	}
-	queued, err := e.s.JobStore.ListJobs(ctx, "test", 100)
+	queued, err := e.s.JobStore.ListJobs(ctx, "test", nil, 100)
 	require.NoError(t, err)
 	assert.Empty(t, queued, "no job, so no AI spend")
 }

@@ -155,7 +155,7 @@ export function SharePanel({
 
   return (
     <div data-slot="share-panel">
-      <PageHeader help="share" className="mb-5" title={t("Share")} />
+      <PageHeader help="share" className="mb-5" title={t("Sharing")} />
       <ol
         data-slot="share-ladder"
         aria-label={t("How far your rules reach")}
@@ -515,6 +515,12 @@ function SyncResultLine({ result }: { result: ContextSyncResult }) {
             t(", and {more} more", {
               more: (result.pull?.passed_over_total ?? 0) - (result.pull?.passed_over?.length ?? 0),
             })}
+        </p>
+      )}
+      {(result.push?.left_to_review?.length ?? 0) > 0 && (
+        <p data-slot="share-sync-left-to-review" className="mt-1 text-xs text-muted-foreground">
+          {t("Saved as a suggestion. A reviewer decides the change already proposed to:")}{" "}
+          <span translate="no">{result.push?.left_to_review?.join("; ")}</span>
         </p>
       )}
       {result.rules_files_error && (

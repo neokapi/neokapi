@@ -157,9 +157,6 @@ fixture `1311.docx`), and all faithful-path + parity tests stayed green.
 - `extractDocDefaultsToggleExplicitOff` + the per-Write `docDefaultsToggles`
   it fills on the `Writer` — in `writer.go`; the faithful
   `stripToggleMirrorChildren` / `stripBCsBlockedByPairing` consume them.
-- The `styleMap` resolution methods (`effectiveProps`, `resolveProps`,
-  `effectiveRPrChild*`, `mergeProps`, `subtractProps`, …) — still used by
-  `wml.go`/`runprops.go` when a styleMap is supplied, and by unit tests.
 - okapi-bridge `parity/roundtrip/normalizers_openxml.go` (the effective-rPr parity
   normalizer) — the COMPARATOR, untouched. It proves equivalence with
   Okapi's synth-pStyle form on both sides.
@@ -478,14 +475,14 @@ the others.
   noBreakHyphen / softHyphen). Was being silently dropped via
   default-branch skipElement; MissingPara.docx authors `<w:cr/>`
   runs that previously vanished entirely.
-- Source text containing private-use sentinel codepoints
-  (U+E100..U+E10F) no longer gets misclassified as a synthetic
-  `<w:tab/>` / `<w:drawing/>`. The buildBlock dispatch now uses
-  EXACT match (`run.text == ""`) instead of `HasPrefix` for
-  the single-char sentinels. Cleared OkapiMarkers.docx,
-  1335-doc-properties.docx, 1440-default-formatting.docx — see
-  commit "openxml: don't misclassify source text starting with
-  private-use sentinel codepoints".
+- `<w:sym>` (CT_Sym, a character of a symbol font) goes through the same
+  sentinel as a placeholder named "symbol". Its Ph.Data holds the source
+  run's own `<w:rPr>`, and the writer gives it a `<w:r>` of its own.
+  `testdata/symbols.docx`, written by LibreOffice, is the fixture.
+- The sentinels of the reader are U+0010 to U+001F, characters XML 1.0 has
+  no way to hold, so no text of a file is one. Text of private-use
+  characters stays text (OkapiMarkers.docx, 1335-doc-properties.docx,
+  1440-default-formatting.docx).
 - `<w:br>` element attributes (`w:type="page"`, `w:type="column"`,
   `w:clear`) now survive round-trip in BOTH the canInline and the
   TypeBreak emit paths. Reader captures the full br element into
@@ -513,11 +510,10 @@ the others.
   Bridge keeps ruby content inline in its reference output, so
   verbatim capture matches the round-trip envelope. Cleared
   HelloWorld.docx, sample.docx, SampleRuby.docx.
-- `<w:sdt>` envelopes around block-level paragraphs now survive
-  round-trip. parseSDT writes `<w:sdt>` to the skeleton on entry,
-  captures sdtPr / sdtEndPr raw and emits them inside the wrapper,
-  recurses into nested `<w:sdt>` children, and emits
-  `</w:sdtContent></w:sdt>` on close. Cleared watermark.docx.
+- A `<w:sdt>` envelope around blocks survives round-trip, with every
+  tag in it: parsePart writes the envelope, sdtPr and sdtEndPr to the
+  skeleton and reads sdtContent like the rest of the part. Cleared
+  watermark.docx.
 - Inline drawing/pict/object/AlternateContent/ruby fused into
   preceding text-run envelope: a new SubTypeImageInline marks
   image Ph chunks that did NOT begin their source `<w:r>` (text

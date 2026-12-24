@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/auditoutbox"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/crypto"
 	"github.com/neokapi/neokapi/bowrain/observe"
@@ -117,6 +118,9 @@ func (s *PostgresStore) CreateProject(ctx context.Context, p *platstore.Project)
 	if err != nil {
 		return fmt.Errorf("insert project: %w", err)
 	}
+	if err := ensureMainStream(ctx, tx, p.ID, now); err != nil {
+		return err
+	}
 	if err := openProjectLogTx(ctx, tx, p.ID, p.ContextKey, now); err != nil {
 		return err
 	}
@@ -202,19 +206,34 @@ func (s *PostgresStore) EditProject(ctx context.Context, id string, edit platsto
 }
 
 func (s *PostgresStore) DeleteProject(ctx context.Context, id string) error {
+	deleted, err := s.deleteProject(ctx, id, `DELETE FROM projects WHERE id=$1`)
+	if err == nil && !deleted {
+		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
+	}
+	return err
+}
+
+// DeleteUnclaimedProject implements store.ProjectStore.
+func (s *PostgresStore) DeleteUnclaimedProject(ctx context.Context, id string) (bool, error) {
+	return s.deleteProject(ctx, id, `DELETE FROM projects WHERE id=$1 AND workspace_id=''`)
+}
+
+// deleteProject deletes project id with the statement del, and with it what the
+// project's foreign key does not reach. It reports false when del deletes
+// nothing.
+func (s *PostgresStore) deleteProject(ctx context.Context, id, del string) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("begin tx: %w", err)
+		return false, fmt.Errorf("begin tx: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=$1`, id)
+	res, err := tx.ExecContext(ctx, del, id)
 	if err != nil {
-		return fmt.Errorf("delete project: %w", err)
+		return false, fmt.Errorf("delete project: %w", err)
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		return fmt.Errorf("project %s not found: %w", id, sql.ErrNoRows)
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
 	}
 
 	// Most of the project's content goes with it on the projects foreign key.
@@ -225,11 +244,14 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, id string) error {
 	for _, table := range tables {
 		//nolint:gosec // table is a fixed literal from storeutil, never user input
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE project_id=$1`, id); err != nil {
-			return fmt.Errorf("delete %s for project %s: %w", table, id, err)
+			return false, fmt.Errorf("delete %s for project %s: %w", table, id, err)
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("delete project: %w", err)
+	}
+	return true, nil
 }
 
 func (s *PostgresStore) ArchiveProject(ctx context.Context, id string) error {
@@ -446,7 +468,7 @@ func (s *PostgresStore) DeleteCollection(ctx context.Context, projectID, collect
 		return fmt.Errorf("get collection: %w", err)
 	}
 	if isDefault {
-		return errors.New("cannot delete the default collection")
+		return refusal.New("cannot delete the default collection")
 	}
 
 	var defaultID string
@@ -1356,6 +1378,9 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 	}
 	existingBlocks := map[string]existingBlock{}
 	oldTargetText := map[string]map[string]string{} // blockID → variant → prior text, for block_history
+	textFixes := map[string][]openTextFix{}         // blockID → the open proposals of a new wording
+	owed := map[platstore.TargetRef]string{}        // the translations owed a draft, by revision
+	var changed []platstore.TargetRef               // the translations this write changes
 	{
 		// Bound the prefetch to incoming blocks' resolved row IDs. Loading the
 		// whole item or project could exceed PostgreSQL's bind-parameter limit.
@@ -1431,6 +1456,18 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 				return fmt.Errorf("batch old-target load: %w", otErr)
 			}
 			maps.Copy(oldTargetText, ot)
+
+			fixes, err := openTextFixesPg(ctx, tx, projectID, stream, present)
+			if err != nil {
+				return err
+			}
+			maps.Copy(textFixes, fixes)
+
+			revisions, err := owedRevisions(ctx, tx, projectID, stream, present)
+			if err != nil {
+				return err
+			}
+			maps.Copy(owed, revisions)
 		}
 	}
 
@@ -1539,6 +1576,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		if err := recordTargetHistoryPg(ctx, tx, projectID, stream, internalID, oldTargetText[internalID], b, now); err != nil {
 			return err
 		}
+		changed = append(changed, changedTranslations(internalID, b, oldTargetText[internalID], owed)...)
 
 		if isNew {
 			if err := logChange(ctx, tx, projectID, stream, internalID, "source_added", "", identity.ContentHash); err != nil {
@@ -1575,6 +1613,10 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 				if err := lapseSourceApprovalsPg(ctx, tx, projectID, stream, internalID, sourceRevision); err != nil {
 					return err
 				}
+				// A proposal of the wording the write brings has what it asked for.
+				if err := settleTextFixesPg(ctx, tx, textFixes[internalID], b.SourceRuns(), sourceRevision); err != nil {
+					return err
+				}
 			}
 			// A target is logged when its text moved, not merely because the
 			// caller carried it. Every write-back caller hands over the whole
@@ -1605,7 +1647,7 @@ func storeBlocksTx(ctx context.Context, tx Runner, projectID, stream, itemName s
 		}
 	}
 
-	return nil
+	return markWritten(ctx, tx, projectID, stream, changed)
 }
 
 // projectSourceLanguagePg is the language a project's source is written in,
@@ -1988,62 +2030,20 @@ func (s *PostgresStore) CountBlocksEach(ctx context.Context, query platstore.Blo
 // needs a review decision. It is one indexed join; a blocks fetch per item
 // takes minutes at dogfood scale (978 items).
 func (s *PostgresStore) ListPendingReview(ctx context.Context, q platstore.PendingReviewQuery) ([]platstore.PendingReviewRef, int, error) {
-	stream := storeutil.DefaultStream(q.Stream)
 	limit := q.Limit
 	if limit <= 0 {
 		limit = 200
 	}
-	// Constant skeleton and $N placeholders only; every value binds through
-	// args (this package's G201 contract).
-	//
-	// The status test is the review-completion gate's predicate (see
-	// server/review_loop.go targetPendingReview): anything below reviewed is
-	// pending, an empty status included. Known edge: a code-only target
-	// (RunsHaveContent true, text empty) is pending for the gate but skipped
-	// here by text <> ''.
-	//
-	// The items join carries each block's collection. It is a LEFT join, so a
-	// block whose item has no row for the stream stays in the queue as
-	// ungrouped. The filter tests the same COALESCE the projection returns.
-	const skeleton = `SELECT %s FROM blocks b JOIN translations t
-		ON t.project_id = b.project_id AND t.block_id = b.id AND t.stream = $2
-		LEFT JOIN items i
-		ON i.project_id = b.project_id AND i.stream = $2 AND i.name = b.item_name
-		WHERE b.project_id = $1 AND b.stream = $2 AND b.translatable AND t.text <> ''
-		AND COALESCE(t.target_json->>'status', '') <> 'established'%s`
-	args := []any{q.ProjectID, stream}
-	scope := ""
-	next := 3
-	if len(q.Locales) > 0 {
-		scope = fmt.Sprintf(` AND t.locale = ANY($%d)`, next)
-		args = append(args, q.Locales)
-		next++
-	}
-	if q.CollectionID != nil {
-		scope += fmt.Sprintf(` AND COALESCE(i.collection_id, '') = $%d`, next)
-		args = append(args, *q.CollectionID)
-		next++
-	}
-	if len(q.ExcludeCollections) > 0 {
-		scope += fmt.Sprintf(` AND COALESCE(i.collection_id, '') <> ALL($%d)`, next)
-		args = append(args, q.ExcludeCollections)
-		next++
-	}
-	if len(q.ContentKeys) > 0 {
-		scope += fmt.Sprintf(` AND b.content_hash = ANY($%d)`, next)
-		args = append(args, q.ContentKeys)
-	}
-	scope, args = coAuthoredScope(scope, args, q.CoAuthored, q.DirectedBy)
-	scope, args = selfReviewedScope(scope, args, q.SelfReviewedBy)
-	next = len(args) + 1
+	scope, args := pendingReviewScope(q)
+	next := len(args) + 1
 
 	var total int
-	countQuery := fmt.Sprintf(skeleton, "count(*)", scope)
+	countQuery := fmt.Sprintf(pendingReviewSelect, "count(*)", scope)
 	if err := s.db.DB.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count pending review: %w", err)
 	}
 
-	query := fmt.Sprintf(skeleton+` ORDER BY `+BlockListOrder+`, t.locale LIMIT $%d OFFSET $%d`,
+	query := fmt.Sprintf(pendingReviewSelect+` ORDER BY `+pendingReviewOrder+` LIMIT $%d OFFSET $%d`,
 		"b.id, b.item_name, t.locale, COALESCE(i.collection_id, '')", scope, next, next+1)
 	rows, err := s.db.DB.QueryContext(ctx, query, append(args, limit, q.Offset)...)
 	if err != nil {
@@ -2155,26 +2155,50 @@ func loadStreamTargetStates(ctx context.Context, db Querier, projectID, stream s
 }
 
 // CountItemBlocks aggregates each item's blocks and translatable source words
-// in SQL. Rows that predate the word_count column are counted from their
-// source_json, as GetBlockStats counts them.
+// in SQL.
 func (s *PostgresStore) CountItemBlocks(ctx context.Context, projectID, stream string) (map[string]platstore.ItemBlockTotals, error) {
 	defer observe.StartSpan(ctx, "db.query", "store.CountItemBlocks")()
-	stream = storeutil.DefaultStream(stream)
 
+	totals, err := s.countItems(ctx, projectID, storeutil.DefaultStream(stream), nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]platstore.ItemBlockTotals, len(totals))
+	for name, t := range totals {
+		out[name] = t.ItemBlockTotals
+	}
+	return out, nil
+}
+
+// itemCounts are an item's totals, and how many of its blocks are
+// translatable.
+type itemCounts struct {
+	platstore.ItemBlockTotals
+	translatable int
+}
+
+// countItems counts the blocks and translatable source words of items, and of
+// every item of the stream where items is nil. Rows that predate the word_count
+// column are counted from their source_json, as GetBlockStats counts them.
+func (s *PostgresStore) countItems(ctx context.Context, projectID, stream string, items []string) (map[string]itemCounts, error) {
+	args, scope := []any{projectID, stream}, ""
+	if items != nil {
+		args, scope = append(args, items), ` AND item_name = ANY($3)`
+	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT item_name, count(*),
+		`SELECT item_name, count(*), count(*) FILTER (WHERE translatable),
 			COALESCE(sum(CASE WHEN translatable THEN word_count ELSE 0 END), 0)
-		 FROM blocks WHERE project_id = $1 AND stream = $2
-		 GROUP BY item_name`, projectID, stream)
+		 FROM blocks WHERE project_id = $1 AND stream = $2`+scope+`
+		 GROUP BY item_name`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("count item blocks: %w", err)
 	}
 	defer rows.Close()
-	out := map[string]platstore.ItemBlockTotals{}
+	out := map[string]itemCounts{}
 	for rows.Next() {
 		var name string
-		var t platstore.ItemBlockTotals
-		if err := rows.Scan(&name, &t.Blocks, &t.Words); err != nil {
+		var t itemCounts
+		if err := rows.Scan(&name, &t.Blocks, &t.translatable, &t.Words); err != nil {
 			return nil, fmt.Errorf("scan item blocks: %w", err)
 		}
 		out[name] = t
@@ -2185,8 +2209,7 @@ func (s *PostgresStore) CountItemBlocks(ctx context.Context, projectID, stream s
 
 	legacy, err := s.db.QueryContext(ctx,
 		`SELECT item_name, source_json FROM blocks
-		 WHERE project_id = $1 AND stream = $2 AND translatable AND word_count IS NULL`,
-		projectID, stream)
+		 WHERE project_id = $1 AND stream = $2 AND translatable AND word_count IS NULL`+scope, args...)
 	if err != nil {
 		return nil, fmt.Errorf("count legacy item words: %w", err)
 	}
@@ -2203,14 +2226,15 @@ func (s *PostgresStore) CountItemBlocks(ctx context.Context, projectID, stream s
 	return out, legacy.Err()
 }
 
-// ListBlockHashes reads the stream's identity and hash columns in one query.
+// ListBlockHashes reads the stream's identity and hash columns in one query,
+// with the version each block's file last pushed.
 func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream string) ([]platstore.BlockHashRow, error) {
 	defer observe.StartSpan(ctx, "db.query", "store.ListBlockHashes")()
 	stream = storeutil.DefaultStream(stream)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable
-		 FROM blocks b WHERE b.project_id = $1 AND b.stream = $2
+		`SELECT b.item_name, b.id, b.source_id, b.content_hash, b.context_hash, b.source_revision, b.translatable, `+pushedColumns+`
+		 FROM blocks b`+pushedJoin+` WHERE b.project_id = $1 AND b.stream = $2
 		 ORDER BY b.item_name, `+BlockIDOrder, projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("list block hashes: %w", err)
@@ -2219,9 +2243,11 @@ func (s *PostgresStore) ListBlockHashes(ctx context.Context, projectID, stream s
 	var out []platstore.BlockHashRow
 	for rows.Next() {
 		var r platstore.BlockHashRow
-		if err := rows.Scan(&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable); err != nil {
+		var p pushedScan
+		if err := rows.Scan(append([]any{&r.ItemName, &r.ID, &r.SourceID, &r.ContentHash, &r.ContextHash, &r.SourceRevision, &r.Translatable}, p.into()...)...); err != nil {
 			return nil, fmt.Errorf("scan block hash: %w", err)
 		}
+		p.set(&r)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -2715,7 +2741,7 @@ func (s *PostgresStore) DeleteAsset(ctx context.Context, projectID, stream, asse
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("asset %q not found", assetID)
+		return fmt.Errorf("asset %q not found: %w", assetID, sql.ErrNoRows)
 	}
 
 	if err := logChange(ctx, tx, projectID, stream, assetID, "asset_removed", "", ""); err != nil {

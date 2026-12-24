@@ -163,6 +163,26 @@ func TestNewGitConnectorHardeningConfig(t *testing.T) {
 // Markdown/MDX (drill finding: a README/docs repository ingested zero
 // content), and they match at any depth, including the repository root,
 // under the shared doublestar semantics.
+// Repositories that share their last name part do not share a checkout.
+func TestNewGitConnectorDefaultCheckout(t *testing.T) {
+	dir := func(config map[string]string) string {
+		t.Helper()
+		c, err := NewGitConnector(registry.NewFormatRegistry(), config)
+		require.NoError(t, err)
+		return c.localPath
+	}
+	a := dir(map[string]string{"repo": "https://example.com/acme/site.git"})
+	assert.Equal(t, a, dir(map[string]string{"repo": "https://user:pass@example.com/acme/site.git"}), "a credential is no part of the name")
+	for _, other := range []map[string]string{
+		{"repo": "https://example.com/other/site.git"},
+		{"repo": "https://example.org/acme/site.git"},
+		{"repo": "https://example.com/acme/site.git", "id": "second"},
+		{"repo": "https://example.com/acme/site.git", WorkspaceConfigKey: "ws"},
+	} {
+		assert.NotEqual(t, a, dir(other), other)
+	}
+}
+
 func TestNewGitConnectorDefaultPatterns(t *testing.T) {
 	reg := registry.NewFormatRegistry()
 	c, err := NewGitConnector(reg, map[string]string{

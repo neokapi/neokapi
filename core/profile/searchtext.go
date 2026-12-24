@@ -8,18 +8,21 @@ import (
 )
 
 // A block's text (model.RunsText) gives every inline code zero width, which is
-// what a reader sees of `<b>`. The HTML reader also keeps a character
-// reference (`&amp;`, `&nbsp;`) as an inline code, and the page shows it as a
-// character. In the zero-width text `utilize&amp;more` reads as "utilizemore".
+// what a reader sees of `<b>`. Some readers also keep a character reference
+// (`&amp;`, `&nbsp;`) as an inline code, and the page shows it as a character.
+// In the zero-width text `utilize&amp;more` reads as "utilizemore".
 //
 // SearchText is the text a term is looked for in: each character reference
 // stands for the character it spells, and every other code keeps its zero
 // width. A hit is mapped back to offsets of the block's text, so its anchor
 // and fix span come from the block's own runs.
 
-// entityCodeType is the vocabulary type of an inline code that is a character
-// reference.
-const entityCodeType = "code:entity"
+// isReference reports whether an inline code is a character reference. The code
+// type does not say: each reader gives a reference a type of its own.
+func isReference(p *model.PlaceholderRun) bool {
+	_, ok := model.ReferenceText(p)
+	return ok
+}
 
 // SearchText is the text a term is looked for in, for a block's text and the
 // runs it flattens from.
@@ -96,7 +99,7 @@ func (s *SearchText) write(b *strings.Builder, runs []model.Run) {
 				b.WriteString(r.Text.Text)
 				textAt += len(r.Text.Text)
 			case model.RunKindPh:
-				if r.Ph.Type != entityCodeType {
+				if !isReference(r.Ph) {
 					continue
 				}
 				spelled := spellReference(r.Ph.Data)
@@ -126,7 +129,7 @@ func hasEntityCode(runs []model.Run) bool {
 	for _, r := range runs {
 		switch r.Kind() {
 		case model.RunKindPh:
-			if r.Ph.Type == entityCodeType {
+			if isReference(r.Ph) {
 				return true
 			}
 		case model.RunKindPlural:

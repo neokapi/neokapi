@@ -134,8 +134,9 @@ func (o InitOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "Workspace: %s\n", o.Workspace)
 	}
 	if o.ClaimEmail != "" {
-		fmt.Fprintf(w, "A claim link has been sent to %s\n", o.ClaimEmail)
-	} else if o.ClaimURL != "" {
+		fmt.Fprintf(w, "The server was asked to send a claim link to %s\n", o.ClaimEmail)
+	}
+	if o.ClaimURL != "" {
 		fmt.Fprintf(w, "Claim URL: %s\n", o.ClaimURL)
 	}
 
@@ -143,10 +144,7 @@ func (o InitOutput) FormatText(w io.Writer) error {
 	if o.Server != "" {
 		fmt.Fprintln(w, "Next steps:")
 		fmt.Fprintln(w, "  1. Run: kapi push    (upload content to the server)")
-		if o.ClaimEmail != "" {
-			fmt.Fprintln(w, "  2. Check your email for the claim link to take ownership")
-			fmt.Fprintln(w, "  3. Invite translators from the web dashboard")
-		} else if o.ClaimURL != "" {
+		if o.ClaimURL != "" {
 			fmt.Fprintln(w, "  2. Open the claim URL to take ownership of the project")
 			fmt.Fprintln(w, "  3. Invite translators from the web dashboard")
 		} else {
@@ -714,7 +712,7 @@ func (o PushOutput) formatContext(w io.Writer) {
 		return
 	}
 	read := *o.Context
-	read.Sent = 0
+	read.Sent, read.LeftToReview = 0, nil
 	connector.WriteContext(w, &read)
 }
 
@@ -732,6 +730,9 @@ func (o PushOutput) formatContextLedger(w io.Writer) {
 		fmt.Fprint(w, ", and bound the server project's context to this project")
 	}
 	fmt.Fprintln(w)
+	if o.Context != nil {
+		connector.WriteLeftToReview(w, o.Context.LeftToReview)
+	}
 }
 
 // formatPartsPending says that the terms and context counts above are what
@@ -796,10 +797,17 @@ func (o AuthLogoutOutput) FormatText(w io.Writer) error {
 type AuthClaimOutput struct {
 	ProjectID     string `json:"project_id"`
 	WorkspaceSlug string `json:"workspace_slug"`
+	// AlreadyClaimed is set when the project was claimed before, in a browser
+	// or by somebody else, and the command connected the checkout to it.
+	AlreadyClaimed bool `json:"already_claimed,omitempty"`
 }
 
 func (o AuthClaimOutput) FormatText(w io.Writer) error {
-	fmt.Fprintf(w, "Project claimed into workspace %s\n", o.WorkspaceSlug)
+	if o.AlreadyClaimed {
+		fmt.Fprintf(w, "The project was already claimed. This checkout is now connected to it in workspace %s\n", o.WorkspaceSlug)
+	} else {
+		fmt.Fprintf(w, "Project claimed into workspace %s\n", o.WorkspaceSlug)
+	}
 	fmt.Fprintf(w, "Project ID: %s\n", o.ProjectID)
 	return nil
 }

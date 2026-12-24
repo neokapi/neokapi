@@ -12,34 +12,45 @@ import (
 	"google.golang.org/grpc/status"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/service"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 )
 
 // errConnectorProject reports a caller who may not manage connectors on a
 // project the use affects: the one it names, or the one the connector is
 // bound to.
-var errConnectorProject = fmt.Errorf("%w: you need the manage_connectors permission on the project the connector belongs to and on the project you use it for", principal.ErrNotPermitted)
+var errConnectorProject = refusal.Newf("%w: you need the manage_connectors permission on the project the connector belongs to and on the project you use it for", principal.ErrNotPermitted)
+
+// errConnectorOutOfView is errConnectorProject for a project whose content the
+// caller may not view.
+var errConnectorOutOfView = refusal.Newf("%w; you may not view it", errConnectorProject)
 
 // errConnectorPermissions reports that the caller's permissions on a project
 // the use affects could not be read. Nothing was learned about the caller.
 var errConnectorPermissions = errors.New("your permissions could not be read; try again")
 
 // checkConnectorUse has the connector service ask connectorUse before every
-// use of a live connector, from the REST routes, gRPC and MCP alike.
+// use of a live connector, and tell contentArrived what every fetch changed,
+// from the REST routes, gRPC and MCP alike.
 func (s *Server) checkConnectorUse() {
 	if s.Services != nil && s.Services.Connector != nil {
 		s.Services.Connector.SetUseCheck(s.connectorUse)
+		s.Services.Connector.SetFetched(func(ctx context.Context, workspaceID, projectID, stream string, changed []string) {
+			s.contentArrived(ctx, triggerFetch, workspaceID, projectID, stream, changed)
+		})
 	}
 }
 
-// connectorUse judges a use of a connector: a fetch into or a publish from
-// projectID, or for an empty one, a use on the connector's own account. The
-// project and the one the connector is bound to are both affected, so the
-// caller needs manage_connectors on each. The server uses a connector for the
+// connectorUse judges a use of a connector: a fetch into projectID, or for an
+// empty one, a use on the connector's own account. The project and the one the
+// connector is bound to are both affected, so the caller needs
+// manage_connectors on each. The server uses a connector for the
 // project it is bound to and no other, and says so with the system principal
 // of that project (principal.SystemOf). A context that carries neither a
-// member nor that is refused.
+// member nor that is refused. A connector bound to a project the caller may
+// not view does not exist to them.
 func (s *Server) connectorUse(ctx context.Context, workspaceID, connectorID, projectID string) error {
 	bound, err := s.connectorBinding(ctx, workspaceID, connectorID)
 	if err != nil {
@@ -62,7 +73,11 @@ func (s *Server) connectorUse(ctx context.Context, workspaceID, connectorID, pro
 		if id == "" {
 			continue
 		}
-		if err := s.mayManageConnectors(ctx, own, workspaceID, id); err != nil {
+		err := s.mayManageConnectors(ctx, own, workspaceID, id)
+		if errors.Is(err, errConnectorOutOfView) && id == bound {
+			return fmt.Errorf("connector %s: %w", connectorID, service.ErrConnectorNotFound)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -93,6 +108,61 @@ func (s *Server) connectorRemoval(ctx context.Context, workspaceID, connectorID 
 	return s.mayManageConnectors(ctx, own, workspaceID, bound)
 }
 
+// connectorInView checks that the caller may view the project the connector is
+// bound to. To a caller who may not, it does not exist: missing is the message
+// its route gives for an unknown id. A connector bound to no project, to one
+// that is gone, or unknown is left to the handler.
+func (s *Server) connectorInView(c *echo.Context, wsID, connectorID, missing string) error {
+	bound, err := s.connectorViewProject(c.Request().Context(), wsID, connectorID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if bound == "" {
+		return nil
+	}
+	return s.requireInView(c, bound, missing)
+}
+
+// connectorViewProject is the project a caller must be able to view to know of
+// the connector: the one it is bound to, or none when that project is gone.
+func (s *Server) connectorViewProject(ctx context.Context, workspaceID, connectorID string) (string, error) {
+	bound, err := s.connectorBinding(ctx, workspaceID, connectorID, bstore.WithRedactedSecrets())
+	if err != nil || bound == "" || s.ContentStore == nil {
+		return "", err
+	}
+	gone, err := s.projectGone(ctx, bound)
+	if err != nil || gone {
+		return "", err
+	}
+	return bound, nil
+}
+
+// projectGone reports whether a connector's project no longer exists.
+func (s *Server) projectGone(ctx context.Context, projectID string) (bool, error) {
+	_, err := s.ContentStore.GetProject(ctx, projectID)
+	if err == nil || errors.Is(err, sql.ErrNoRows) {
+		return err != nil, nil
+	}
+	return false, fmt.Errorf("read the connector's project: %w", err)
+}
+
+// connectorsInView is connectorInView for a list: it reports whether the
+// caller may know of a connector that is bound to a project. It answers a read
+// that failed itself.
+func (s *Server) connectorsInView(c *echo.Context) (func(bound string) (bool, error), error) {
+	listed, err := s.listInView(c)
+	if err != nil {
+		return nil, err
+	}
+	return func(bound string) (bool, error) {
+		if bound == "" || listed.has(bound) {
+			return listed.has(bound), nil
+		}
+		gone, err := s.projectGone(c.Request().Context(), bound)
+		return gone && listed.has(""), err
+	}, nil
+}
+
 // mayManageConnectors refuses a member without manage_connectors on a project
 // of the workspace.
 func (s *Server) mayManageConnectors(ctx context.Context, own principal.Principal, workspaceID, projectID string) error {
@@ -105,6 +175,8 @@ func (s *Server) mayManageConnectors(ctx context.Context, own principal.Principa
 		return errConnectorProject
 	case err != nil:
 		return fmt.Errorf("%w: %w", errConnectorPermissions, err)
+	case !p.Project.Has(platauth.PermViewContent):
+		return errConnectorOutOfView
 	case !p.Project.Has(platauth.PermManageConnectors):
 		return errConnectorProject
 	}
@@ -167,13 +239,13 @@ func (s *Server) connectorRefusal(c *echo.Context, err error) error {
 	return errAccessDenied
 }
 
-// connectorStatusErr is the gRPC status of a failed fetch or publish.
-func connectorStatusErr(call string, err error) error {
+// connectorStatusErr is the gRPC status of a failed fetch.
+func connectorStatusErr(ctx context.Context, call string, err error) error {
 	if errors.Is(err, errConnectorProject) {
 		return status.Error(codes.PermissionDenied, errConnectorProject.Error())
 	}
 	if errors.Is(err, errConnectorPermissions) {
 		return status.Error(codes.Unavailable, errConnectorPermissions.Error())
 	}
-	return status.Errorf(codes.Internal, "%s: %v", call, err)
+	return grpcFailed(ctx, call, err)
 }

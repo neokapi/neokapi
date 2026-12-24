@@ -61,6 +61,9 @@ func (p *wmlParser) nextGroupID() string {
 // parser enters a w:tbl / w:tr / w:tc. Additive — no skeleton bytes, so the
 // byte-exact round-trip is unaffected. No-op when emitPart is unset.
 func (p *wmlParser) openTableStruct(name string) {
+	if p.controls > 0 {
+		return
+	}
 	switch name {
 	case "tbl":
 		p.path.push("table")
@@ -115,6 +118,9 @@ func (p *wmlParser) resolveCellVMerge() {
 // depth) when the parser leaves a w:tbl / w:tr / w:tc. Driven from the single
 // main-loop EndElement site, through which every such close flows.
 func (p *wmlParser) closeTableStruct(name string) {
+	if p.controls > 0 {
+		return
+	}
 	switch name {
 	case "tbl":
 		p.path.pop("table")
@@ -237,7 +243,7 @@ func (p *wmlParser) handleTableRow(d *rawDecoder, start xml.StartElement) error 
 				// continues normal processing for the rest of the row.
 				p.skelWriteString(startRaw)
 				p.openTableStruct("tr")
-				if trPrHasHeader(raw) {
+				if p.controls == 0 && trPrHasHeader(raw) {
 					p.rowHeader = true
 				}
 				emitPending()
@@ -271,6 +277,13 @@ func (p *wmlParser) handleTableRow(d *rawDecoder, start xml.StartElement) error 
 // <w:trPr>-less child).
 func (p *wmlParser) dispatchInRow(d *rawDecoder, t xml.StartElement) error {
 	switch t.Name.Local {
+	case "sdt":
+		// The cells of a content control that a row without properties starts
+		// with are cells of that row, unless the row is in a control itself.
+		p.skelWriteStartElement(d, t)
+		if p.controls > 0 {
+			p.controls++
+		}
 	case "tcPr":
 		raw, err := captureRawElement(d, t)
 		if err != nil {

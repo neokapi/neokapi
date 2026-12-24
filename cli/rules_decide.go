@@ -49,7 +49,14 @@ func askRule(w io.Writer, in *bufio.Reader, a *App, cmd *cobra.Command, projectP
 		options++ // Other…
 	}
 	prompt := "k keep, n not a rule, l later, q quit"
-	if options > 0 {
+	refused := ""
+	switch {
+	case d.Voice != nil && d.Voice.Refused != "":
+		refused = d.Voice.Refused
+		prompt = "n leave the voice as it is, l later, q quit"
+	case d.Voice != nil:
+		prompt = "k accept, n leave the voice as it is, l later, q quit"
+	case options > 0:
 		prompt = fmt.Sprintf("k keep, n not a rule, l later, 1-%d pick another, q quit", options)
 	}
 	record := func(req host.ContextReviewRequest) bool {
@@ -76,6 +83,10 @@ func askRule(w io.Writer, in *bufio.Reader, a *App, cmd *cobra.Command, projectP
 			tally.later++
 			return nil
 		case "k":
+			if refused != "" {
+				fmt.Fprintln(w, "  "+refused)
+				continue
+			}
 			record(d.KeepRequest(chosen, other))
 			return nil
 		case "n":
@@ -95,7 +106,8 @@ func askRule(w io.Writer, in *bufio.Reader, a *App, cmd *cobra.Command, projectP
 				continue
 			}
 			chosen, other = -1, form
-			fmt.Fprintln(w, "  "+view.Consequence(d, form))
+			consequence, _ := view.Consequence(d, form)
+			fmt.Fprintln(w, "  "+consequence)
 		}
 	}
 }

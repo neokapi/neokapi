@@ -5,8 +5,6 @@
 // the voice in force, the terms bound and the venue. A reader who learns the
 // shape here reads the CLI's output without learning it twice.
 //
-// Conflicts a person decides sit under it, when there are any (KeptConflicts).
-//
 // The point map below it is the recipe's declared coordinate space as a table.
 // A single-point project gets one quiet row rather than no map: hiding it would
 // make coordinates read as an advanced feature instead of the model the app is
@@ -18,8 +16,7 @@ import { Badge, Card, CardContent, SimpleTooltip, cn } from "@neokapi/ui-primiti
 import { t } from "@neokapi/i18n-react/runtime";
 import { api, call } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
-import type { KapiProject, KeptConflict, ProjectStatus, ProjectServer } from "../types/api";
-import { KeptConflicts } from "./KeptConflicts";
+import type { KapiProject, ProjectStatus, ProjectServer } from "../types/api";
 import { declaresTargetLanguages, resolvedTargetLanguages } from "../lib/languages";
 import { LabelledCoordinates, coordinateDifferences, sharedCoordinates } from "./PointCoordinates";
 
@@ -53,8 +50,6 @@ export interface ProjectStandingProps {
   status?: ProjectStatus;
   points?: ProjectPointsResult;
   server?: ProjectServer;
-  /** Conflicts to decide, pre-loaded for Storybook/tests. */
-  conflicts?: KeptConflict[];
   /** Open Context standing at a point. */
   onOpenPoint?: (pin: { coordinate?: string; collection?: string }) => void;
   /** The project store's concept count, pre-loaded for Storybook/tests. */
@@ -103,7 +98,6 @@ export function ProjectStanding({
   status: propStatus,
   points: propPoints,
   server: propServer,
-  conflicts,
   onOpenPoint,
   hasTargetLanguages,
   termsCount: propTermsCount,
@@ -262,8 +256,6 @@ export function ProjectStanding({
           )}
         </CardContent>
       </Card>
-
-      <KeptConflicts tabID={tabID} conflicts={conflicts} />
 
       {points && points.points.length > 0 && (
         <Card>

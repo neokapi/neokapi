@@ -446,10 +446,17 @@ func (w *world) approve() {
 	pr := w.proposals[i]
 	before := w.rules()
 	steers, _ := w.steers()
-	err := w.s.InContextTx(w.t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
-		return Release(ctx, tx, pr.project, "ben", pr.ids, ChangeDigest(pr.shown))
+	var released Released
+	err := w.s.InContextTx(w.t.Context(), func(ctx context.Context, tx platstore.ContextTx) (err error) {
+		released, err = Release(ctx, tx, pr.project, "ben", pr.ids, ChangeDigest(pr.shown))
+		return err
 	})
 	w.note("approve %v in %s: %v", pr.ids, pr.project.ID, err)
+	if err == nil {
+		assert.Len(w.t, released.Ops, len(pr.ids), "an approval names each operation it put in force")
+	} else {
+		assert.Empty(w.t, released.Ops, "a refused approval names no operation")
+	}
 	got := Differ(before, w.rules())
 	if overtaken, ok := errors.AsType[*Overtaken](err); ok {
 		w.did["approvals overtaken"]++

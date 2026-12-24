@@ -1,8 +1,9 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { ThemeProvider } from "@neokapi/ui/context/ThemeContext.tsx";
-import { BowrainApp, setPendingSavesServer } from "@neokapi/bowrain-app";
+import { BowrainApp, passageHistory, setPendingSavesServer } from "@neokapi/bowrain-app";
 import { createHashHistory } from "@tanstack/react-router";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { normalizeServerUrl } from "@neokapi/bowrain-client";
 import { Loader2 } from "lucide-react";
 import { Events } from "@wailsio/runtime";
 import { ServerConnect } from "./components/ServerConnect";
@@ -16,6 +17,8 @@ import { TelemetryNotice } from "./components/TelemetryNotice";
 import { SaveFailedOnClose } from "./components/SaveFailedOnClose";
 import { useFlushOnClose } from "./hooks/useFlushOnClose";
 import { UnsavedEditsNotice } from "./components/UnsavedEditsNotice";
+import { LinkElsewhere } from "./components/LinkElsewhere";
+import { dropDeepLink, followDeepLinks, useDeepLink } from "./lib/deepLink";
 
 // "offline" is the launch state when the server is configured but unreachable
 // (#1284), distinct from "connecting" (no/expired session → sign in).
@@ -38,7 +41,7 @@ setPendingSavesServer(null);
 // Hash history: the Wails webview serves the frontend from a static asset root,
 // so browser history would 404 on refresh or deep navigation. Hash keeps every
 // route change client-side.
-const desktopHistory = createHashHistory();
+const desktopHistory = passageHistory(createHashHistory());
 
 /**
  * Desktop entry. A thin connection gate (loading spinner → ServerConnect PKCE
@@ -192,6 +195,18 @@ function AppInner() {
     setPendingSavesServer(mode === "ready" && serverURL ? serverURL : null);
   }, [mode, serverURL]);
 
+  // A link opens its page once the app is in, on the server it names. For any
+  // other server the person is asked, and the app stays where it is.
+  useEffect(followDeepLinks, []);
+  const link = useDeepLink();
+  const linkedHere =
+    !!link && !!serverURL && normalizeServerUrl(link.server_url) === normalizeServerUrl(serverURL);
+  useEffect(() => {
+    if (!link || !linkedHere || mode !== "ready") return;
+    desktopHistory.push(link.path);
+    dropDeepLink();
+  }, [link, linkedHere, mode]);
+
   // Launch: reuse a stored/auto session if present. "connected" is optimistic, so
   // verify reachability — reachable enters the app, unreachable shows the
   // offline-launch state. No/expired session shows sign-in.
@@ -306,6 +321,17 @@ function AppInner() {
         history={desktopHistory}
       />
       <TelemetryNotice />
+      {link && serverURL && !linkedHere && (
+        <LinkElsewhere
+          link={link}
+          serverURL={serverURL}
+          onOpen={() => {
+            desktopPlatform.openExternal(link.server_url + link.path);
+            dropDeepLink();
+          }}
+          onClose={dropDeepLink}
+        />
+      )}
     </>
   );
 }

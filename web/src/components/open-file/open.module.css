@@ -1,0 +1,385 @@
+/* The panel is one surface through every state, so opening a file changes what
+   is in it and not where it is. */
+.panel {
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 14px;
+  background: var(--ifm-background-surface-color);
+  box-shadow: 0 18px 40px -28px rgb(0 0 0 / 45%);
+}
+
+.over {
+  border-color: var(--ifm-color-primary);
+  outline: 3px solid color-mix(in srgb, var(--ifm-color-primary) 35%, transparent);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Before a file is open ────────────────────────────────────────────────── */
+
+.idle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 2rem;
+  padding: 2rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.drop,
+.kinds {
+  color: var(--ifm-color-emphasis-800);
+}
+
+.kinds {
+  margin-bottom: 0.9rem;
+}
+
+.private {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 30rem;
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.private svg {
+  flex: none;
+  margin-top: 0.2rem;
+}
+
+/* The sample is a page of its own document, and pressing it opens it. */
+.sample {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.paper {
+  display: block;
+  padding: 1.4rem 1.6rem 1.6rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 4px;
+  background: var(--ifm-background-color);
+  box-shadow: 0 10px 24px -18px rgb(0 0 0 / 50%);
+  transition: transform 0.15s ease;
+}
+
+.sample:hover .paper {
+  transform: translateY(-3px);
+}
+
+.paperTitle {
+  display: block;
+  margin-bottom: 0.6rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.paperLine {
+  display: block;
+  margin-bottom: 0.45rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.sampleLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.8rem;
+  color: var(--ifm-link-color);
+  font-weight: 600;
+}
+
+.sample:hover .sampleLabel {
+  text-decoration: underline;
+}
+
+.sample:focus-visible,
+.icon:focus-visible,
+.row:focus-visible,
+.document:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+/* ── Marks, as the document draws them: a colour behind the page's own ink ── */
+
+.term,
+.word,
+.style {
+  padding: 0 0.15em;
+  border-radius: 3px;
+  color: inherit;
+}
+
+.term {
+  background: rgb(139 92 246 / 20%);
+}
+
+.word {
+  background: rgb(236 72 153 / 20%);
+}
+
+.style {
+  background: rgb(245 158 11 / 25%);
+}
+
+/* ── An open file ─────────────────────────────────────────────────────────── */
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem 0.6rem 1.25rem;
+  border-bottom: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name:focus {
+  outline: none;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  padding: 0.35rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ifm-color-emphasis-800);
+  cursor: pointer;
+}
+
+.icon:hover {
+  background: var(--ifm-color-emphasis-200);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 19rem;
+}
+
+.document {
+  --kapi-preview-bg: var(--ifm-background-surface-color);
+
+  max-height: min(70vh, 42rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem 1.5rem;
+  border-radius: 0 0 0 13px;
+}
+
+/* The document sits inside a page that has headings of its own. */
+.document h1 {
+  font-size: 1.6rem;
+}
+
+.document h2 {
+  font-size: 1.3rem;
+}
+
+.document :is(h3, h4, h5, h6) {
+  font-size: 1.1rem;
+}
+
+.side {
+  max-height: min(70vh, 42rem);
+  overflow: auto;
+  padding: 1rem;
+  border-left: 1px solid var(--ifm-color-emphasis-300);
+}
+
+.listTitle {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.count {
+  color: var(--ifm-color-emphasis-700);
+  font-weight: 400;
+}
+
+.none {
+  margin: 0 0 1.25rem;
+}
+
+.list {
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.45rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover:not(:disabled) {
+  background: var(--ifm-color-emphasis-200);
+}
+
+.row:disabled {
+  cursor: default;
+}
+
+.termRow,
+.findingRow {
+  display: flex;
+  align-items: center;
+}
+
+.fix {
+  flex: none;
+  max-width: 65%;
+  white-space: normal;
+}
+
+.withIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.add {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.add label {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.add input {
+  width: 100%;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--ifm-color-emphasis-500);
+  border-radius: 6px;
+  background: var(--ifm-background-color);
+  color: inherit;
+  font: inherit;
+}
+
+.add button {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.35rem;
+  margin-left: 2.4rem;
+}
+
+.status {
+  margin: 0;
+  padding: 3rem 1.5rem;
+  text-align: center;
+}
+
+.status p {
+  margin-bottom: 0.75rem;
+}
+
+.status .reason {
+  color: var(--ifm-color-emphasis-800);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.problem {
+  margin: 0;
+  padding: 0 2rem 1.5rem;
+  color: var(--ifm-color-danger-dark);
+}
+
+[data-theme="dark"] .problem {
+  color: var(--ifm-color-danger-light);
+}
+
+@media (max-width: 900px) {
+  .idle,
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .idle {
+    gap: 1.5rem;
+    padding: 1.25rem;
+  }
+
+  .document {
+    max-height: 60vh;
+    border-radius: 0;
+  }
+
+  .side {
+    max-height: none;
+    border-top: 1px solid var(--ifm-color-emphasis-300);
+    border-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper {
+    transition: none;
+  }
+
+  .sample:hover .paper {
+    transform: none;
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { render, fireEvent, screen, within } from "./testUtils";
+import { render, fireEvent, holdKey, screen, startPress, within } from "./testUtils";
 import userEvent from "@testing-library/user-event";
 
 import { ContextDigestView } from "../components/ContextDigest";
@@ -175,6 +175,16 @@ describe("the selection", () => {
     expect(toolbar()).toHaveTextContent("Write cart, not basket");
   });
 
+  it("decides nothing with the press that opened the page, or while a is held", async () => {
+    const arrive = startPress("a");
+    const h = renderDigest();
+    await arrive();
+    await holdKey("a");
+    expect(h.onChoose).not.toHaveBeenCalled();
+    key("a");
+    expect(h.onChoose).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves the keys alone while they are off", () => {
     const h = renderDigest(SAMPLE_DIGEST, { keyboard: false });
     key("j");
@@ -199,8 +209,12 @@ describe("a suggestion", () => {
       (d) => d.textContent,
     );
     expect(facts).toEqual(["Suggested by", "When", "Theme", "Collection", "Scope"]);
-    expect(slot("digest-facts")).toHaveTextContent("claude-code");
-    expect(slot("digest-facts")).toHaveTextContent("kapimart-sample-claude-code");
+    // The assistant's name is shown, and the session it wrote in is the name's tooltip.
+    expect(within(slot("digest-facts")!).getByText("claude-code")).toHaveAttribute(
+      "title",
+      "Session kapimart-sample-claude-code",
+    );
+    expect(slot("digest-facts")).not.toHaveTextContent("kapimart-sample");
     expect(slot("digest-facts")).toHaveTextContent("Names and spellings");
     expect(slot("digest-facts")).toHaveTextContent("Website");
   });

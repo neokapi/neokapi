@@ -20,14 +20,19 @@ import type { Invite, Workspace } from "../types/api";
 import { useApi } from "../context/ApiContext";
 import { useAnalytics } from "../context/AnalyticsContext";
 import { AnalyticsEvents } from "../analytics-events";
+import { serverOrigin } from "../serverOrigin";
 import { ErrorNotice } from "../errors";
+import { SettingsSection } from "./SettingsSection";
 import { UserPlus, Trash2, Copy, Clock } from "./icons";
+import { t } from "@neokapi/i18n-react/runtime";
 
 interface InviteManagerProps {
   workspace: Workspace;
+  /** Whether the server sends the invitation. Without that, it is a link to copy. */
+  sendsEmail?: boolean;
 }
 
-export function InviteManager({ workspace }: InviteManagerProps) {
+export function InviteManager({ workspace, sendsEmail = true }: InviteManagerProps) {
   const api = useApi();
   const { capture } = useAnalytics();
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -82,7 +87,7 @@ export function InviteManager({ workspace }: InviteManagerProps) {
   };
 
   const handleCopyLink = (code: string) => {
-    const url = `${window.location.origin}/join/${code}`;
+    const url = `${serverOrigin()}/join/${code}`;
     void navigator.clipboard.writeText(url);
     setCopied(code);
     setTimeout(() => setCopied(null), 2000);
@@ -106,18 +111,11 @@ export function InviteManager({ workspace }: InviteManagerProps) {
 
   return (
     <>
-      <Card className="p-6" data-testid="invite-manager">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h3 className="text-lg font-semibold flex items-center gap-2">
-              <UserPlus className="h-4 w-4" />
-              Invitations
-            </h3>
-            <p className="text-[13px] text-muted-foreground mt-1">
-              Invite members to this workspace
-            </p>
-          </div>
+      <SettingsSection
+        title={t("Invitations")}
+        icon={<UserPlus size={14} />}
+        data-testid="invite-manager"
+        action={
           <Button
             size="sm"
             onClick={() => setShowInviteDialog(true)}
@@ -125,104 +123,105 @@ export function InviteManager({ workspace }: InviteManagerProps) {
           >
             Invite
           </Button>
-        </div>
-
+        }
+      >
         {error && (
           <ErrorNotice title={error.title} error={error.cause} variant="panel" className="mb-4" />
         )}
 
-        {/* Invite list */}
-        {loading ? (
-          <div className="text-sm text-muted-foreground">Loading invites...</div>
-        ) : invites.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">
-            No pending invitations
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Recipient
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Role
-                  </th>
-                  <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
-                    Expires
-                  </th>
-                  <th className="px-4 py-2.5 text-sm font-medium text-muted-foreground w-[100px]">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody data-testid="invite-list">
-                {invites.map((inv) => {
-                  const expired = isExpired(inv);
-                  const usedUp = isUsedUp(inv);
-                  const inactive = expired || usedUp;
+        <Card className="p-4">
+          {loading ? (
+            <div className="text-sm text-muted-foreground">Loading invites...</div>
+          ) : invites.length === 0 ? (
+            <div className="py-2 text-center text-sm text-muted-foreground">
+              No pending invitations
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Recipient
+                    </th>
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Role
+                    </th>
+                    <th className="px-4 py-2.5 text-left text-sm font-medium text-muted-foreground">
+                      Expires
+                    </th>
+                    <th className="px-4 py-2.5 text-sm font-medium text-muted-foreground w-[100px]">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody data-testid="invite-list">
+                  {invites.map((inv) => {
+                    const expired = isExpired(inv);
+                    const usedUp = isUsedUp(inv);
+                    const inactive = expired || usedUp;
 
-                  return (
-                    <tr
-                      key={inv.id}
-                      className={`border-b border-border/50 transition-colors hover:bg-accent/50 ${inactive ? "opacity-50" : ""}`}
-                    >
-                      <td className="px-4 py-2.5 text-sm font-medium">
-                        {inv.email || "Anyone with link"}
-                        {inv.max_uses > 0 && (
-                          <span className="text-xs text-muted-foreground ml-2">
-                            ({inv.use_count}/{inv.max_uses} used)
+                    return (
+                      <tr
+                        key={inv.id}
+                        className={`border-b border-border/50 transition-colors hover:bg-accent/50 ${inactive ? "opacity-50" : ""}`}
+                      >
+                        <td className="px-4 py-2.5 text-sm font-medium">
+                          {inv.email || "Anyone with link"}
+                          {inv.max_uses > 0 && (
+                            <span className="text-xs text-muted-foreground ml-2">
+                              ({inv.use_count}/{inv.max_uses} used)
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Badge variant={inactive ? "outline" : "secondary"} className="text-xs">
+                            {inv.role}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-2.5 text-sm text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="h-3 w-3" />
+                            {expired ? "Expired" : new Date(inv.expires_at).toLocaleDateString()}
                           </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <Badge variant={inactive ? "outline" : "secondary"} className="text-xs">
-                          {inv.role}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5 text-sm text-muted-foreground">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock className="h-3 w-3" />
-                          {expired ? "Expired" : new Date(inv.expires_at).toLocaleDateString()}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex gap-1 justify-end">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 w-7 p-0"
-                            onClick={() => handleCopyLink(inv.code)}
-                            title="Copy invite link"
-                            data-testid="invite-copy-link-btn"
-                          >
-                            {copied === inv.code ? (
-                              <span className="text-xs text-success">OK</span>
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 w-7 p-0 text-destructive hover:text-destructive"
-                            onClick={() => handleDelete(inv.id)}
-                            title="Revoke invite"
-                            data-testid="invite-revoke-btn"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="flex gap-1 justify-end">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0"
+                              onClick={() => handleCopyLink(inv.code)}
+                              title="Copy invite link"
+                              data-testid="invite-copy-link-btn"
+                            >
+                              {copied === inv.code ? (
+                                <span className="text-xs text-success">OK</span>
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0 text-destructive hover:text-destructive"
+                              onClick={() => handleDelete(inv.id)}
+                              title="Revoke invite"
+                              data-testid="invite-revoke-btn"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </SettingsSection>
 
       {/* Invite dialog */}
       <Dialog open={showInviteDialog} onOpenChange={handleDialogChange}>
@@ -231,7 +230,7 @@ export function InviteManager({ workspace }: InviteManagerProps) {
           onInteractOutside={(e: Event) => e.preventDefault()}
         >
           <DialogHeader>
-            <DialogTitle>Invite Member</DialogTitle>
+            <DialogTitle>Invite a person</DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-4 py-2">
@@ -262,6 +261,11 @@ export function InviteManager({ workspace }: InviteManagerProps) {
                 </SelectContent>
               </Select>
             </div>
+            {!sendsEmail && (
+              <p className="text-sm text-muted-foreground">
+                This server sends no emails. Copy the link from the list and send it yourself.
+              </p>
+            )}
             {error && <ErrorNotice title={error.title} error={error.cause} variant="inline" />}
           </div>
 
@@ -274,7 +278,13 @@ export function InviteManager({ workspace }: InviteManagerProps) {
               disabled={creating || !email.trim()}
               data-testid="invite-submit-btn"
             >
-              {creating ? "Sending..." : "Send Invite"}
+              {sendsEmail
+                ? creating
+                  ? "Sending..."
+                  : "Send invitation"
+                : creating
+                  ? "Creating..."
+                  : "Create link"}
             </Button>
           </DialogFooter>
         </DialogContent>

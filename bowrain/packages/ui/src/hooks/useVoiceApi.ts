@@ -80,14 +80,14 @@ export function useDeleteVoiceProfile() {
   });
 }
 
-export function useVoiceScores(projectId: string) {
+export function useVoiceSummary(projectId: string, stream?: string) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
 
   return useQuery({
-    queryKey: ["voice-scores", ws, projectId],
-    queryFn: () => api.getVoiceScores(ws, projectId),
+    queryKey: ["voice-summary", ws, projectId, stream ?? ""],
+    queryFn: () => api.getVoiceSummary(ws, projectId, stream),
     enabled: !!ws && !!projectId,
     staleTime: 30_000,
   });
@@ -106,14 +106,14 @@ export function useVoiceRollup(opts?: VoiceRollupOptions) {
   });
 }
 
-export function useVoiceTrends(projectId: string) {
+export function useVoiceTrends(projectId: string, stream?: string) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();
   const ws = activeWorkspace?.slug ?? "";
 
   return useQuery({
-    queryKey: ["voice-trends", ws, projectId],
-    queryFn: () => api.getVoiceTrends(ws, projectId),
+    queryKey: ["voice-trends", ws, projectId, stream ?? ""],
+    queryFn: () => api.getVoiceTrends(ws, projectId, stream),
     enabled: !!ws && !!projectId,
     staleTime: 60_000,
   });
@@ -188,24 +188,9 @@ export function useRejectVoiceRule(profileId: string) {
   });
 }
 
-export function useEvaluateVoiceRule(profileId: string) {
-  const api = useApi();
-  const { activeWorkspace } = useWorkspace();
-  const ws = activeWorkspace?.slug ?? "";
-
-  return useMutation({
-    mutationFn: (req: {
-      term: string;
-      replacement?: string;
-      project_id: string;
-      stream?: string;
-    }) => api.evaluateVoiceRule(ws, profileId, req),
-  });
-}
-
 export function useVoiceDrift(
   projectId: string,
-  opts?: { recentDays?: number; minScore?: number; dropPoints?: number },
+  opts?: { stream?: string; recentDays?: number; minScore?: number; dropPoints?: number },
 ) {
   const api = useApi();
   const { activeWorkspace } = useWorkspace();

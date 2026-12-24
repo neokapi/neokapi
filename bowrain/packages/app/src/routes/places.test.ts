@@ -1,13 +1,8 @@
 import { describe, it, expect } from "vite-plus/test";
-import { places, settingsSections, type Place } from "@neokapi/ui";
+import { places, type Place } from "@neokapi/ui";
 import { pageFromPath, pageTarget, pageTargets } from "./places";
 
-const drawn: [Place, string][] = [
-  ...places().flatMap((p) => p.tabs.map((tab): [Place, string] => [p.id, tab.id])),
-  ...settingsSections()
-    .flatMap((section) => section.items)
-    .map((item): [Place, string] => ["settings", item.id]),
-];
+const drawn = places().flatMap((p) => p.tabs.map((tab): [Place, string] => [p.id, tab.id]));
 
 describe("the pages of the places", () => {
   it("offers at most five tabs in a place", () => {
@@ -40,12 +35,15 @@ describe("pageFromPath", () => {
   it.each([
     ["/acme/", "home", "overview"],
     ["/acme/activity/e-1", "home", "activity"],
-    ["/acme/review/changes/ch-1", "review", "changes"],
-    ["/acme/p/proj-1/s/main/read/docs/review.md", "content", "documents"],
+    ["/acme/review", "review", "queue"],
+    ["/acme/p/proj-1/s/main/at/docs/review.md", "content", "documents"],
     ["/acme/context/terms/c-1", "context", "terms"],
     ["/acme/context/explorer/pinned", "context", "explorer"],
     ["/acme/context/voice/applies/fr", "context", "voice"],
     ["/acme/context/scan/job-1", "context", "voice"],
+    ["/acme/settings/archived", "settings", "general"],
+    ["/acme/settings/people/audit-log", "settings", "people"],
+    ["/acme/settings/connections/assistant", "settings", "connections"],
   ])("keeps the tab lit below it: %s", (path, place, tab) => {
     expect(pageFromPath(path, "acme")).toEqual({ place, tab });
   });

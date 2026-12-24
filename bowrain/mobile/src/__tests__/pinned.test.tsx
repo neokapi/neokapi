@@ -2,9 +2,9 @@ import { ApiError, type PinnedCollection } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import PinSheet from "../app/[ws]/[project]/pin";
-import Touched from "../app/(tabs)/activity/[ws]/[project]/touched";
-import PinnedCollectionScreen from "../app/(tabs)/pinned/[ws]/[project]/[cid]";
-import Pinned from "../app/(tabs)/pinned/index";
+import Touched from "../app/(tabs)/(home)/activity/[ws]/[project]/touched";
+import PinnedCollectionScreen from "../app/(tabs)/(context)/pinned/[ws]/[project]/[cid]";
+import Pinned from "../app/(tabs)/(context)/context";
 import { collectionsHolding } from "../lib/pinned";
 import { withTestProviders } from "./testProviders";
 
@@ -80,8 +80,9 @@ describe("collectionsHolding", () => {
   });
 });
 
-describe("the Pinned tab", () => {
+describe("the Pinned part of the Context tab", () => {
   it("lists the team's collections and opens one", async () => {
+    mockParams = { part: "pinned" };
     await render(withTestProviders(<Pinned />));
     await fireEvent.press(await screen.findByTestId("pinned-collection-c1"));
     expect(mockPush).toHaveBeenCalledWith({

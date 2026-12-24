@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -40,7 +41,7 @@ func conceptVisibilityFixture(t *testing.T) (*Server, string, string) {
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "member-cv",
 		ProjectID: "p-hidden", DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 	tb, err := s.wsStores.getTerms(ctx, "test")
 	require.NoError(t, err)
 	add := func(cid, text string, projects ...string) {
@@ -109,9 +110,9 @@ func TestConcepts_ListProjectParameterIsChecked(t *testing.T) {
 		query string
 		want  int
 	}{
-		{"?project=p-hidden", http.StatusForbidden},
+		{"?project=p-hidden", http.StatusNotFound},
 		{"?project=p-far", http.StatusNotFound},
-		{"?project_id=p-hidden&stream=feature", http.StatusForbidden},
+		{"?project_id=p-hidden&stream=feature", http.StatusNotFound},
 		{"?project_id=p-far&stream=feature", http.StatusNotFound},
 		{"?project=p-open", http.StatusOK},
 	} {
@@ -177,4 +178,63 @@ func TestConcepts_DeletedConceptKeepsItsScope(t *testing.T) {
 		rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/concepts/c-all"+path, memberToken, "")
 		assert.Equal(t, http.StatusOK, rec.Code, "member, whole-workspace concept "+path+": "+rec.Body.String())
 	}
+}
+
+// A change names the concepts it acts on and the places it affects, except
+// those of a project the reader may not view. One that acts on a concept they
+// may not read is not found.
+func TestGetChangeSet_NamesNothingOfAHiddenProject(t *testing.T) {
+	s, ownerToken, memberToken := conceptVisibilityFixture(t)
+	ctx := t.Context()
+	change := func(ops map[knowledge.OpType]string) *knowledge.ChangeSet {
+		cs := &knowledge.ChangeSet{WorkspaceID: "test-ws", Name: "Sweep", CreatedBy: "member-cv"}
+		require.NoError(t, s.KnowledgeStore.CreateChangeSet(ctx, cs))
+		for op, payload := range ops {
+			require.NoError(t, s.KnowledgeStore.AppendOp(ctx, &knowledge.ChangeSetOp{
+				WorkspaceID: "test-ws", ChangesetID: cs.ID, Op: op, Payload: json.RawMessage(payload), CreatedBy: "member-cv",
+			}))
+		}
+		return cs
+	}
+	cs := change(map[knowledge.OpType]string{
+		knowledge.OpConceptDelete: `{"concept_id":"c-all"}`,
+		knowledge.OpRelationAdd:   `{"relation":{"source_id":"c-open","target_id":"c-all","relation_type":"REPLACED_BY"}}`,
+	})
+	hidden := change(map[knowledge.OpType]string{
+		knowledge.OpConceptDelete: `{"concept_id":"c-gone"}`,
+		knowledge.OpLogRelease:    `{"project_id":"p-hidden","changes":[{"kind":"do_not_translate","id":"c-hidden"},{"kind":"term","id":"c-shared","text":"named by the push"}]}`,
+	})
+	place := func(project string) knowledge.AffectedPlace {
+		return knowledge.AffectedPlace{
+			ProjectID: project, ProjectName: project, Stream: "main", NewViolations: 1,
+			Place: passage.At(project+".md", "b1", model.Variant("fr")),
+		}
+	}
+	require.NoError(t, s.KnowledgeStore.SetChangeSetImpact(ctx, "test-ws", cs.ID, &knowledge.ImpactSummary{
+		AffectedBlocks: 2, Places: []knowledge.AffectedPlace{place("p-open"), place("p-hidden")},
+	}))
+
+	read := func(id, token string) ChangeSetDetailResponse {
+		rec := memoryReq(t, s, http.MethodGet, "/api/v1/test/changesets/"+id, token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var got ChangeSetDetailResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		return got
+	}
+	for token, places := range map[string][]knowledge.AffectedPlace{
+		ownerToken: {place("p-open"), place("p-hidden")}, memberToken: {place("p-open")},
+	} {
+		got := read(cs.ID, token)
+		assert.Equal(t, map[string]string{"c-all": "dashboard", "c-open": "flowgraph"}, got.ConceptNames)
+		assert.Equal(t, places, got.Affected)
+	}
+	assert.Equal(t, map[string]string{"c-hidden": "workbench"}, read(hidden.ID, ownerToken).ConceptNames, "a concept that is gone has no name")
+	rec := memoryReq(t, s, http.MethodGet, "/api/v1/test/changesets/"+hidden.ID, memberToken, "")
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+
+	rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/changesets", memberToken, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), cs.ID)
+	assert.NotContains(t, rec.Body.String(), hidden.ID)
+	assert.NotContains(t, rec.Body.String(), "p-hidden")
 }

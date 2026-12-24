@@ -6,7 +6,6 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
-	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -20,15 +19,9 @@ import (
 
 // Settlement calls no provider. The automated gate (`written`) is satisfied
 // by deterministic source checks, so holding an unsettled corpus spends no AI
-// credits. A model-backed source check would sit on top of the gate.
-
-// propSettledRevision records the revision of the source a block's source
-// status was stamped against (StoredBlock.SourceRevision). When the source
-// changes, its wording or an inline code, the recorded status no longer
-// describes the current source. Settlement then resets the block to the
-// authored baseline and checks it again, and no other block (epic 019
-// acceptance #6). The key is the store's, which keeps it off pushed blocks.
-const propSettledRevision = platstore.PropSettledRevision
+// credits. A model-backed source check would sit on top of the gate. What one
+// block earns is platstore.SettleSource, which the estimate of a run
+// (jobs.EstimateConvergence) shares.
 
 // settleResult reports one source-settlement pass over a project.
 type settleResult struct {
@@ -152,18 +145,8 @@ func (o *convergenceOrchestrator) settleBatch(
 		src, _ := b.Edition(auth)
 		before := src.Status
 		beforeFailing := b.SourceFailing()
-		beforeRevision := settledRevision(b)
-		// Re-gate on source change: if the block's source no longer matches the
-		// content it was settled against, its committed status (and any human
-		// approval) is stale. Reset to the authored baseline so this pass
-		// re-checks it from scratch. Only the changed block resets; untouched
-		// blocks keep their status and are skipped by the store write below.
-		if sourceChangedSinceSettle(b, sb.SourceRevision) {
-			b.SetEditionStatus(auth, model.Status(model.SourceStatusNew))
-		}
-
-		settleBlockStatus(ctx, b)
-		stampSettledRevision(b, sb.SourceRevision)
+		beforeRevision := platstore.SettledRevision(b)
+		platstore.SettleSource(ctx, sb)
 
 		settled, _ := b.Edition(auth)
 		if settled.Status != before {
@@ -176,7 +159,7 @@ func (o *convergenceOrchestrator) settleBatch(
 		// recorded/updated settled revision. An already-settled, unchanged
 		// block is skipped, so a steady-state run rewrites nothing (re-gate
 		// ONLY the changed block, epic 019 acceptance #6).
-		if settled.Status != before || b.SourceFailing() != beforeFailing || settledRevision(b) != beforeRevision {
+		if settled.Status != before || b.SourceFailing() != beforeFailing || platstore.SettledRevision(b) != beforeRevision {
 			changed = append(changed, sb)
 		}
 	}
@@ -185,10 +168,10 @@ func (o *convergenceOrchestrator) settleBatch(
 		return nil
 	}
 	// What settlement moved (the source status, its stamps, the findings the
-	// source checks left) lands on the rows held, and only on a row that still
-	// holds the content this batch read. A block a person or a push changed
-	// since the read keeps what it holds, translations included, and the next
-	// settle reads it as it now is. A store that keeps no held writes (the
+	// source checks left) lands on the rows held, and only while it stands on
+	// them (changes.Home.WriteMeta). A block whose source a person or a push
+	// changed since the read keeps what it holds, and the next settle reads it
+	// as it now is. A store that keeps no held writes (the
 	// SQLite store) writes the blocks back to the rows that still hold the
 	// source revision they were read with.
 	if _, held := o.server.ContentStore.(platstore.BlockWriteStore); !held {
@@ -270,56 +253,4 @@ func (o *convergenceOrchestrator) gateItemsBySource(ctx context.Context, project
 		}
 	}
 	return producible, blocked, nil
-}
-
-// settleBlockStatus runs the provider-free source checks over one block through
-// the shared core helper the local converge's translate-after stage uses, so the
-// server and CLI gate a block on the same findings.
-func settleBlockStatus(ctx context.Context, b *model.Block) {
-	check.SettleSourceStatus(ctx, b)
-}
-
-// sourceChangedSinceSettle reports whether the revision of a block's current
-// source differs from the revision its source status was last stamped
-// against. A block with no committed status (New) has nothing stale to reset.
-// A block with a committed status but no recorded revision is a status that
-// has not yet been through a settle pass, e.g. an approval pushed from the
-// wire (core/venue carries __source_status but not the settled revision). The
-// first settle records the current revision for it (stampSettledRevision,
-// always called), so any SUBSEQUENT change to the source is caught and
-// re-gated. Because every push starts a convergence run that settles, a
-// push-approved block is always stamped before it can be edited, so the
-// "committed status, no revision" case reads as unchanged here and is verified
-// on this pass rather than demoted (which would defeat a legitimate pushed
-// approval).
-func sourceChangedSinceSettle(b *model.Block, currentRevision string) bool {
-	if src, _ := b.Edition(b.Authoritative(model.AuthorityPolicy{})); src.Status == model.Status(model.SourceStatusNew) {
-		return false
-	}
-	prev := settledRevision(b)
-	if prev == "" || currentRevision == "" {
-		return false
-	}
-	return prev != currentRevision
-}
-
-// settledRevision reads the source revision a block's source status was last
-// stamped against (empty when never settled).
-func settledRevision(b *model.Block) string {
-	if b.Properties == nil {
-		return ""
-	}
-	return b.Properties[propSettledRevision]
-}
-
-// stampSettledRevision records the source revision this settle pass judged,
-// so the next pass can detect a source change and re-gate the block.
-func stampSettledRevision(b *model.Block, currentRevision string) {
-	if currentRevision == "" {
-		return
-	}
-	if b.Properties == nil {
-		b.Properties = map[string]string{}
-	}
-	b.Properties[propSettledRevision] = currentRevision
 }

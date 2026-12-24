@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/neokapi/neokapi/host/screens/screentypes"
@@ -227,6 +228,14 @@ func TestOverviewReaderParity(t *testing.T) {
 	assert.Empty(t, reader.Refused, "the Reader writes nothing")
 	assert.Empty(t, reader.Attention)
 	wantReader.Attention = reader.Attention
+	// The desktop holds the file and can write a fix. The server receives this
+	// file from a checkout, so its answer knows of the fix and offers none.
+	for _, b := range wantReader.Blocks {
+		for i, f := range b.Findings {
+			assert.Equal(t, f.Fixable, len(f.Fix) > 0, f.Label)
+			b.Findings[i].Fix = nil
+		}
+	}
 	assertSameJSON(t, wantReader, reader, "the Reader")
 
 	// The Overview's tally for the file is the Reader's count.
@@ -247,6 +256,43 @@ func assertSameJSON(t *testing.T, want, got any, what string) {
 	assert.Equal(t, string(w), string(g), "%s differs from the desktop's", what)
 }
 
+// TestReader_RulesOfOneLanguage: a rule about a word of another language says
+// nothing to somebody who reads the text.
+func TestReader_RulesOfOneLanguage(t *testing.T) {
+	caller := &decideCaller{userID: "member-a", perms: platauth.PermViewContent}
+	srv, e, cs := overviewReaderSQLiteServer(t, caller)
+	pid := seedOverviewParity(t, srv, e, cs, caller)
+	tb, err := srv.wsStores.getTerms(t.Context(), "ws")
+	require.NoError(t, err)
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "account", Terms: []termtypes.Term{
+		{Text: "profil", Locale: "fr", Status: model.TermPreferred},
+		{Text: "compte", Locale: "fr", Status: model.TermForbidden},
+	}}))
+	require.NoError(t, tb.AddConcept(t.Context(), termtypes.Concept{ID: "cloud", Terms: []termtypes.Term{
+		{Text: "cloud platform", Locale: "en", Status: model.TermPreferred},
+		{Text: "plateforme cloud", Locale: "fr-CA", Status: model.TermPreferred},
+		{Text: "nuagique", Locale: "fr-CA", Status: model.TermForbidden},
+	}}))
+	rules := func(language string) string {
+		t.Helper()
+		var got screentypes.ReaderFileDTO
+		require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, pid,
+			"/reader/main?item="+url.QueryEscape("site/locales/en/child.json")+language, nil, &got))
+		var said []string
+		for _, r := range got.Rules {
+			said = append(said, r.Rule)
+		}
+		assert.Len(t, got.Rules, got.RulesTotal)
+		return strings.Join(said, "\n")
+	}
+	assert.Contains(t, rules(""), "cloud platform")
+	assert.NotContains(t, rules(""), "nuagique")
+	assert.Contains(t, rules("&language=fr_CA"), "plateforme cloud, not nuagique")
+	assert.Contains(t, rules("&language=fr_CA"), "profil, not compte", "a term for the broader language")
+	assert.NotContains(t, rules("&language=fr"), "nuagique", "a term for one region")
+	assert.NotContains(t, rules("&language=fr_CA"), "cloud platform")
+}
+
 // TestReader_UnknownItemAndMissingItem: the Reader names one item, and an
 // item the stream does not hold is not found.
 func TestReader_UnknownItemAndMissingItem(t *testing.T) {
@@ -257,6 +303,15 @@ func TestReader_UnknownItemAndMissingItem(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, overviewReaderGet(t, e, http.MethodGet, pid, "/reader/main", nil, &errBody))
 	assert.Equal(t, http.StatusNotFound, overviewReaderGet(t, e, http.MethodGet, pid, "/reader/main?item=nothing.json", nil, &errBody))
 	assert.Equal(t, http.StatusNotFound, overviewReaderGet(t, e, http.MethodGet, "no-such-project", "/map/main", nil, &errBody))
+
+	// The Reader offers a fix where the stream takes an edit of the source, so
+	// it waits until it can be read who owns the source.
+	child := "/reader/main?item=" + url.QueryEscape("site/locales/en/child.json")
+	srv.ConnectorConfigStore = closedConnectors(t)
+	assert.Equal(t, http.StatusServiceUnavailable, overviewReaderGet(t, e, http.MethodGet, pid, child, nil, &errBody))
+	assert.Equal(t, codeOwnerLookupFailed, errBody.Error)
+	srv.ConnectorConfigStore = nil
+	assert.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, pid, child, nil, nil))
 
 	caller.perms = 0
 	assert.Equal(t, http.StatusForbidden, overviewReaderGet(t, e, http.MethodGet, pid, "/map/main", nil, &errBody))
@@ -371,7 +426,7 @@ func TestCheckProject_EnqueuesAJob(t *testing.T) {
 	var again projectCheckStarted
 	require.Equal(t, http.StatusAccepted, overviewReaderGet(t, e, http.MethodPost, p.ID, "/map/main/check", nil, &again))
 	assert.Equal(t, started.JobID, again.JobID)
-	jobsList, err := srv.JobStore.ListJobs(t.Context(), "ws", 10)
+	jobsList, err := srv.JobStore.ListJobs(t.Context(), "ws", nil, 10)
 	require.NoError(t, err)
 	assert.Len(t, jobsList, 1)
 
@@ -385,189 +440,4 @@ func TestCheckProject_EnqueuesAJob(t *testing.T) {
 	caller.perms = platauth.PermViewContent
 	var errBody ErrorResponse
 	assert.Equal(t, http.StatusForbidden, overviewReaderGet(t, e, http.MethodPost, p.ID, "/map/main/check", nil, &errBody))
-}
-
-// TestReaderFix_FilesASourceProposal: a fix from the Reader is filed as a
-// source proposal of the block's new text, one per block, and writes no
-// block. A finding with no fix, or one no longer reported, is refused with
-// the reason. Filing needs the permission a source proposal needs.
-func TestReaderFix_FilesASourceProposal(t *testing.T) {
-	ctx := t.Context()
-	caller := &decideCaller{userID: "member-a", perms: platauth.PermViewContent | platauth.PermReview}
-	srv, e, _ := overviewReaderPgServer(t, caller)
-	srv.VoiceStore = &editorFakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{
-		"bp": {ID: "bp", Name: "Acme", Style: coreprofile.StyleRules{
-			ProhibitedPatterns: []coreprofile.Pattern{{Regex: `\bLocalizely\b`, Description: "Name no competitor"}},
-		}},
-	}}
-	p := &platstore.Project{
-		Name: "fix", DefaultSourceLanguage: "en", WorkspaceID: "ws",
-		Properties: map[string]string{coreprofile.PropertyProfileID: "bp"},
-	}
-	require.NoError(t, srv.ContentStore.CreateProject(ctx, p))
-	tb, err := srv.wsStores.getTerms(ctx, "ws")
-	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-affordable", Terms: []termtypes.Term{
-		{Text: "affordable", Locale: "en", Status: model.TermPreferred},
-		{Text: "cheap", Locale: "en", Status: model.TermForbidden},
-	}}))
-	require.NoError(t, srv.ContentStore.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: "docs/a.md", Format: "markdown", ItemType: "file"}))
-	require.NoError(t, srv.ContentStore.StoreBlocksForItem(ctx, p.ID, "main", "docs/a.md", []*model.Block{
-		model.NewBlock("a-1", "The cheap plan is ready."),
-		model.NewBlock("a-2", "Faster than Localizely, and cheap."),
-	}))
-	require.NoError(t, srv.ContentStore.SetBlockOrder(ctx, p.ID, "main", "docs/a.md", []string{"a-1", "a-2"}))
-
-	item := "?item=" + url.QueryEscape("docs/a.md")
-	var r screentypes.ReaderFileDTO
-	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, p.ID, "/reader/main"+item, nil, &r))
-	require.Equal(t, 3, r.Findings)
-	require.Equal(t, 2, r.Fixable)
-	assert.Equal(t, "failed", r.Verdict)
-	var fixable, unfixable screentypes.ReaderFindingDTO
-	for _, b := range r.Blocks {
-		for _, f := range b.Findings {
-			switch {
-			case f.Fixable && b.Runs[0].Text.Text == "The cheap plan is ready.":
-				fixable = f
-			case !f.Fixable:
-				unfixable = f
-			}
-		}
-	}
-	require.NotEmpty(t, fixable.ID)
-	require.NotEmpty(t, unfixable.ID)
-
-	var one ReaderFixResult
-	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodPost, p.ID, "/reader/main/fix",
-		readerFixRequest{Item: "docs/a.md", FindingID: fixable.ID}, &one))
-	require.Len(t, one.Proposals, 1)
-	assert.Empty(t, one.Refused)
-	proposal, err := srv.SourceProposalStore.Get(ctx, one.Proposals[0])
-	require.NoError(t, err)
-	assert.Equal(t, "The cheap plan is ready.", proposal.OriginalSource)
-	assert.Equal(t, "The affordable plan is ready.", proposal.ProposedSource)
-	assert.Equal(t, bstore.SourceProposalTextFix, proposal.Kind)
-	assert.Equal(t, "member-a", proposal.FinderUser)
-	// The Reader names the block as the format's reader did; the proposal
-	// names the stored block.
-	assert.Equal(t, "a-1", fixable.BlockID)
-	storedBlocks, err := srv.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p.ID, Stream: "main", ItemName: "docs/a.md"})
-	require.NoError(t, err)
-	storedID := map[string]string{}
-	for _, sb := range storedBlocks {
-		storedID[sb.SourceID] = sb.Block.ID
-	}
-	assert.Equal(t, storedID["a-1"], proposal.BlockID)
-
-	// The block is as it was: the proposal waits for a source owner.
-	var again screentypes.ReaderFileDTO
-	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, p.ID, "/reader/main"+item, nil, &again))
-	assert.Equal(t, 3, again.Findings)
-
-	var refused ReaderFixResult
-	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodPost, p.ID, "/reader/main/fix",
-		readerFixRequest{Item: "docs/a.md", FindingID: unfixable.ID}, &refused))
-	assert.Empty(t, refused.Proposals)
-	require.Len(t, refused.Refused, 1)
-	assert.Equal(t, "This finding has no fix.", refused.Refused[0].Reason)
-	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodPost, p.ID, "/reader/main/fix",
-		readerFixRequest{Item: "docs/a.md", FindingID: "gone-1"}, &refused))
-	assert.Equal(t, "This finding is no longer reported.", refused.Refused[0].Reason)
-
-	// The whole file: one proposal per block with a fix.
-	var all ReaderFixResult
-	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodPost, p.ID, "/reader/main/fix-file",
-		readerFixRequest{Item: "docs/a.md"}, &all))
-	require.Len(t, all.Proposals, 2)
-	second, err := srv.SourceProposalStore.Get(ctx, all.Proposals[1])
-	require.NoError(t, err)
-	assert.Equal(t, "Faster than Localizely, and affordable.", second.ProposedSource)
-
-	caller.perms = platauth.PermViewContent
-	var errBody ErrorResponse
-	assert.Equal(t, http.StatusForbidden, overviewReaderGet(t, e, http.MethodPost, p.ID, "/reader/main/fix",
-		readerFixRequest{Item: "docs/a.md", FindingID: fixable.ID}, &errBody))
-}
-
-// TestReaderFix_KeepsInlineCodesThroughApproval: a fix on a block that holds
-// a paired code and a placeholder is proposed in edit-text form, and a source
-// owner's approval writes the fix with both codes where they were.
-func TestReaderFix_KeepsInlineCodesThroughApproval(t *testing.T) {
-	ctx := t.Context()
-	s, wsID, ownerID := newRecheckHarness(t)
-	caller := &decideCaller{userID: ownerID, perms: platauth.PermViewContent | platauth.PermReview}
-	e := echo.New()
-	g := e.Group("/api/v1/:ws", func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
-			c.Set("user_id", caller.userID)
-			c.Set("workspace_id", wsID)
-			setCallerPermissions(c, caller.perms)
-			return next(c)
-		}
-	})
-	s.registerOverviewReaderRoutes(g)
-
-	profile := &coreprofile.VoiceProfile{Scope: wsID, Name: "Plain"}
-	require.NoError(t, s.VoiceStore.CreateProfile(ctx, profile))
-	p := &platstore.Project{
-		Name: "codes", DefaultSourceLanguage: "en", WorkspaceID: wsID,
-		Properties: map[string]string{coreprofile.PropertyProfileID: profile.ID, "translate_after": "none"},
-	}
-	require.NoError(t, s.ContentStore.CreateProject(ctx, p))
-	tb, err := s.wsStores.getTerms(ctx, "ws")
-	require.NoError(t, err)
-	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-affordable", Terms: []termtypes.Term{
-		{Text: "affordable", Locale: "en", Status: model.TermPreferred},
-		{Text: "cheap", Locale: "en", Status: model.TermForbidden},
-	}}))
-	block := &model.Block{ID: "c-1", Translatable: true}
-	block.SetSourceRuns([]model.Run{
-		model.TextR("The "),
-		model.PcOpenR(model.PcOpenRun{ID: "1", Type: "fmt", Data: "<b>", Equiv: "<b>"}),
-		model.TextR("cheap"),
-		model.PcCloseR(model.PcCloseRun{ID: "1", Type: "fmt", Data: "</b>", Equiv: "</b>"}),
-		model.TextR(" plan, see "),
-		model.PhR(model.PlaceholderRun{ID: "2", Type: "var", Data: "{link}", Equiv: "{link}"}),
-		model.TextR(" now."),
-	})
-	require.NoError(t, s.ContentStore.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: "ui.json", Format: "json", ItemType: "file"}))
-	require.NoError(t, s.ContentStore.StoreBlocksForItem(ctx, p.ID, "main", "ui.json", []*model.Block{block}))
-
-	var r screentypes.ReaderFileDTO
-	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, p.ID, "/reader/main?item=ui.json", nil, &r))
-	require.Equal(t, 1, r.Fixable)
-	var fixed ReaderFixResult
-	require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodPost, p.ID, "/reader/main/fix-file",
-		readerFixRequest{Item: "ui.json"}, &fixed))
-	require.Len(t, fixed.Proposals, 1, fixed.Refused)
-	proposal, err := s.SourceProposalStore.Get(ctx, fixed.Proposals[0])
-	require.NoError(t, err)
-	assert.Equal(t, "The cheap plan, see  now.", proposal.OriginalSource)
-	assert.Contains(t, proposal.ProposedSource, "affordable")
-	assert.NotContains(t, proposal.ProposedSource, "cheap")
-
-	c, rec := spCtx(wsID, p.ID, proposal.ID, platauth.PermEditSource, ownerID, `{"decision":"approve"}`)
-	require.NoError(t, s.HandleDecideSourceProposal(c))
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-
-	stored, err := s.ContentStore.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p.ID, Stream: "main", ItemName: "ui.json"})
-	require.NoError(t, err)
-	require.Len(t, stored, 1)
-	runs := stored[0].Block.SourceRuns()
-	assert.Equal(t, "The affordable plan, see  now.", model.RunsText(runs))
-	var open, closing, ph int
-	for _, run := range runs {
-		switch {
-		case run.PcOpen != nil:
-			open++
-			assert.Equal(t, "<b>", run.PcOpen.Data)
-		case run.PcClose != nil:
-			closing++
-		case run.Ph != nil:
-			ph++
-			assert.Equal(t, "{link}", run.Ph.Data)
-		}
-	}
-	assert.Equal(t, [3]int{1, 1, 1}, [3]int{open, closing, ph}, "the paired code and the placeholder stay")
 }

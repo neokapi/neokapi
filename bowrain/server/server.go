@@ -91,9 +91,13 @@ type Server struct {
 	// recheckQueue lets one review recheck answer for a burst of concept
 	// events (review_recheck_queue.go). Set by subscribeReviewRecheck.
 	recheckQueue *recheckQueue
-	// termSnapshots keeps each workspace's terms snapshot under the revision
-	// it was read at (termSnapshotCache).
+	// termSnapshots keeps the terms of the projects checked lately, each under
+	// the revision it was read at.
 	termSnapshots termSnapshotCache
+	// sourceReads runs the reads that count what a suggestion changes.
+	sourceReads sharedReads[*keptSource]
+	// keptSources is what those reads left for the next count.
+	keptSources keptSources
 	// contextLogs keeps each project's context ledger log as last read,
 	// under the segments it was read from (ContextLedger).
 	contextLogs contextLogCache
@@ -188,9 +192,6 @@ type Server struct {
 	// collabHub manages collaborative editing WebSocket rooms.
 	collabHub *collabHub
 
-	// notificationHub manages per-user WebSocket connections for real-time notifications.
-	notificationHub *notificationHub
-
 	// JobStore persists translation job state. Nil when job system is not configured.
 	JobStore jobs.JobStore
 
@@ -266,6 +267,9 @@ type Server struct {
 
 	// deckSorter sorts the review decks in the background. Nil without PostgreSQL.
 	deckSorter *deckSorter
+	// shipJudge judges translations against the ship gate in the background.
+	// Nil without PostgreSQL, and a read then judges everything itself.
+	shipJudge *shipJudge
 	// lockDB is the PostgreSQL database the server takes advisory locks on,
 	// such as the one that keeps two settle passes of a project apart. Nil
 	// without PostgreSQL.
@@ -355,6 +359,9 @@ type Server struct {
 	// overlaySweeper deletes overlays no preview has touched for
 	// store.OverlayIdleAfter (#4487). Nil when the store keeps no overlays.
 	overlaySweeper *jobs.OverlayIdleSweeper
+
+	// runRetention deletes old automation runs.
+	runRetention *event.RunRetentionCleaner
 	// pendingCarryStop stops the pending carry sweep
 	// (overlay_pending_carry.go).
 	pendingCarryStop chan struct{}
@@ -397,8 +404,12 @@ type Server struct {
 	// ContextScanQueue enqueues brand-scan job IDs. Nil when not configured.
 	ContextScanQueue jobs.Queue
 
+	// connectionCheckEvery overrides how often the caller of an open connection
+	// is judged, for a test. It is set before the server takes requests.
+	connectionCheckEvery time.Duration
+
 	// dashboardCache caches translation dashboard stats per project/stream.
-	dashboardCache sync.Map // map[string]*dashboardCacheEntry
+	dashboardCache sync.Map // map[dashboardKey]*dashboardCacheEntry
 
 	// settling holds the projects a settle pass runs for on this instance.
 	settling sync.Map // map[string]struct{}
@@ -533,15 +544,14 @@ func NewServer(cfg Config) *Server {
 	}
 
 	s := &Server{
-		Config:          cfg,
-		GitHubApp:       githubApp,
-		FormatRegistry:  formatReg,
-		ToolRegistry:    toolReg,
-		ConnectorReg:    connReg,
-		EventBus:        createEventBus(cfg),
-		wsStores:        newWorkspaceStores(),
-		collabHub:       newCollabHub(),
-		notificationHub: newNotificationHub(),
+		Config:         cfg,
+		GitHubApp:      githubApp,
+		FormatRegistry: formatReg,
+		ToolRegistry:   toolReg,
+		ConnectorReg:   connReg,
+		EventBus:       createEventBus(cfg),
+		wsStores:       newWorkspaceStores(),
+		collabHub:      newCollabHub(),
 	}
 	installOwner = s
 
@@ -727,6 +737,7 @@ func NewServer(cfg Config) *Server {
 			s.PreferenceStore = bstore.NewPreferenceStore(pgSQL)
 			s.DigestStore = bstore.NewDigestStore(pgSQL)
 			s.deckSorter = s.startDeckSorter(pgSQL)
+			s.shipJudge = s.startShipJudge(pgSQL)
 			s.lockDB = pgSQL
 			s.VoiceStore = pg.Brand
 			s.KnowledgeStore = pg.Knowledge
@@ -735,7 +746,7 @@ func NewServer(cfg Config) *Server {
 			s.PlatformConfig = platformconfig.NewService(pg.PlatformConfig, platformConfigDefaults(cfg))
 			if cfg.JWTSecret != "" {
 				s.AuthStore = pg.Auth
-				s.Services.Auth = service.NewAuthService(pg.Auth, cfg.JWTSecret)
+				s.Services.Auth = s.newAuthService(pg.Auth, cfg.JWTSecret)
 			}
 		}
 	}
@@ -801,7 +812,7 @@ func NewServer(cfg Config) *Server {
 		if s.Services != nil {
 			s.Services = service.NewServices(s.ContentStore, connReg, formatReg, toolReg)
 			if s.AuthStore != nil && cfg.JWTSecret != "" {
-				s.Services.Auth = service.NewAuthService(s.AuthStore, cfg.JWTSecret)
+				s.Services.Auth = s.newAuthService(s.AuthStore, cfg.JWTSecret)
 			}
 		}
 	}
@@ -846,17 +857,14 @@ func NewServer(cfg Config) *Server {
 		s.subscribeReviewRecheck()
 	}
 
-	// Unclaimed-project purge (epic 003 item 6): periodically remove expired
-	// anonymous projects, both the unclaimed auth records
-	// (auth.PurgeExpiredUnclaimed, which nothing else calls) and the orphaned
-	// content-store projects the anonymous-create flow leaves behind
-	// (handlers_claim.go). Claimed projects are guarded. Same ticker/goroutine
-	// lifecycle as the convergence sweep and the other periodic cleaners; the
-	// deletions run through the event-emitting content store wired above.
+	// Unclaimed-project purge: periodically remove the expired projects the
+	// anonymous-create flow leaves behind (handlers_claim.go), with their claim
+	// records. A claimed project stays. The deletions run through the
+	// event-emitting content store wired above.
 	if s.AuthStore != nil && s.ContentStore != nil && s.wsStores.pgDB != nil {
 		s.unclaimedPurger = jobs.NewUnclaimedProjectPurger(jobs.UnclaimedPurgeConfig{
 			Lister:   jobs.NewPgUnclaimedLister(s.wsStores.pgDB),
-			Auth:     s.AuthStore,
+			Records:  s.AuthStore,
 			Projects: s.ContentStore,
 			Interval: time.Hour,
 		})
@@ -917,7 +925,7 @@ func NewServer(cfg Config) *Server {
 			targetFn = s.resolveNotificationTargets
 		}
 		s.NotificationDispatcher = event.NewNotificationDispatcher(
-			s.EventBus, s.NotificationStore, s.PreferenceStore, s, targetFn)
+			s.EventBus, s.NotificationStore, s.PreferenceStore, targetFn)
 
 		// Wire immediate email delivery for high-priority notifications, and
 		// the assignment email for tasks marked high or urgent.
@@ -944,11 +952,6 @@ func NewServer(cfg Config) *Server {
 				})
 		}
 
-		// Wire quiet hours enforcement for push/email suppression.
-		if s.DigestStore != nil {
-			s.NotificationDispatcher.SetDigestStore(s.DigestStore)
-		}
-
 		// A failed job summons the person waiting on it. Separate from the
 		// dispatcher's generic event map on purpose: that map fans out to every
 		// member of the job's project, and a failure goes to whoever asked for
@@ -964,29 +967,17 @@ func NewServer(cfg Config) *Server {
 	s.recordSourceApprovalLapses()
 
 	// Wire up digest workers (Bowrain AD-014).
-	if s.DigestStore != nil && s.Mailer != nil {
-		// resolveEmail converts a user ID to their email address.
-		var resolveEmail event.UserEmailResolver
-		if s.AuthStore != nil {
-			resolveEmail = func(ctx context.Context, userID string) (string, error) {
-				u, err := s.AuthStore.GetUser(ctx, userID)
-				if err != nil {
-					return "", err
-				}
-				return u.Email, nil
-			}
-		}
-
-		// Daily digest runs every hour, checking for users due for daily digest.
+	if s.DigestStore != nil && s.Mailer != nil && s.AuthStore != nil {
+		// The daily digests that are due go out once an hour.
 		s.DailyDigestWorker = event.NewDigestWorker(
-			s.NotificationStore, s.DigestStore, s.Mailer, resolveEmail,
+			s.NotificationStore, s.DigestStore, s.Mailer, s.digestRecipient, cfg.AppPublicURL,
 			bstore.DigestDaily, 1*time.Hour,
 		)
 		s.DailyDigestWorker.Start()
 
-		// Weekly digest runs every 6 hours, checking for users due for weekly digest.
+		// The weekly digests that are due go out every six hours.
 		s.WeeklyDigestWorker = event.NewDigestWorker(
-			s.NotificationStore, s.DigestStore, s.Mailer, resolveEmail,
+			s.NotificationStore, s.DigestStore, s.Mailer, s.digestRecipient, cfg.AppPublicURL,
 			bstore.DigestWeekly, 6*time.Hour,
 		)
 		s.WeeklyDigestWorker.Start()
@@ -1030,7 +1021,7 @@ func NewServer(cfg Config) *Server {
 
 	// Wire up run retention cleaner (Bowrain AD-013): delete runs older than 30 days, check daily.
 	if s.AutomationRunStore != nil {
-		_ = event.NewRunRetentionCleaner(s.AutomationRunStore, 30*24*time.Hour, 24*time.Hour)
+		s.runRetention = event.NewRunRetentionCleaner(s.AutomationRunStore, 30*24*time.Hour, 24*time.Hour)
 	}
 
 	// Wire up graph sync if graph store is available.
@@ -1465,7 +1456,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			// the rate. The durable backstop is a bucket TTL in bowrain-infra.
 			chunkRateLimit := RateLimitSyncPush(600, 120)
 			flatSyncGroup := v1.Group("/projects/:id/sync/:ref")
-			flatSyncGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore))
+			flatSyncGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore, s.openClaim))
 			// Resolve the principal (claim-token grant, project membership, or
 			// the project's workspace role, narrowed by an API token's scopes)
 			// so the sync handlers' permission checks enforce rather than fail
@@ -1489,7 +1480,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 			// Flat project-scoped convergence for unclaimed projects:
 			// /api/v1/projects/:id/convergence/....
 			flatProjectGroup := v1.Group("/projects")
-			flatProjectGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore))
+			flatProjectGroup.Use(ClaimOrAuthMiddleware(s.Config.JWTSecret, s.AuthStore, s.openClaim))
 			flatProjectGroup.Use(s.ProjectAccessMiddleware())
 			s.registerConvergenceRoutes(flatProjectGroup)
 		}
@@ -1692,7 +1683,7 @@ func (s *Server) SetupRoutes(e *echo.Echo) {
 }
 
 // serveSPAFile serves a static file from the given directory, falling back to index.html
-// for SPA client-side routing.
+// for SPA client-side routing (isAppRoute).
 //
 // This path exists only in development and E2E; production builds the SPAs in
 // CI and serves them from the CDN, which owns their content policy. The
@@ -1724,7 +1715,20 @@ func serveSPAFile(c *echo.Context, dir string) error {
 		}
 		return c.FileFS(filepath.ToSlash(rel), root)
 	}
+	if !isAppRoute(reqPath) {
+		return c.String(http.StatusNotFound, "not found")
+	}
 	return c.FileFS("index.html", root)
+}
+
+// isAppRoute reports whether reqPath, which names no file of the bundle, is a
+// page of the application. A path that ends in a name with a dot is a missing
+// file, except beneath /<workspace>/p/, where an address ends in the path of a
+// document. The CDN's router follows the same rule in production, so a page
+// that a browser cannot open there fails in development and E2E too.
+func isAppRoute(reqPath string) bool {
+	parts := strings.Split(strings.TrimPrefix(reqPath, "/"), "/")
+	return !strings.Contains(parts[len(parts)-1], ".") || len(parts) > 1 && parts[1] == "p"
 }
 
 // registerWorkspaceContentRoutes registers all workspace-scoped content routes
@@ -1794,7 +1798,6 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/connectors/:id/status", s.HandleConnectorStatus)
 	g.GET("/connectors/:id/content", s.HandleConnectorContent)
 	g.POST("/connectors/:id/fetch", s.HandleFetch)
-	g.POST("/connectors/:id/publish", s.HandlePublish)
 	g.POST("/connectors/:id/deliveries", s.HandleDeliverFiles)
 	g.GET("/connectors/:id/deliveries/:delivery", s.HandleDeliveryStatus)
 
@@ -1840,7 +1843,7 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/projects/:id/recipe-changes/:changeID/applied", s.HandleMarkRecipeChangeApplied)
 
 	// Workspace voice compliance rollup, the all-surfaces board aggregating
-	// every project's stored scores/trends into one matrix: /:ws/voice/rollup
+	// the last recorded voice state of every project into one matrix: /:ws/voice/rollup
 	g.GET("/voice/rollup", s.HandleGetVoiceRollup)
 
 	// AI brand onboarding scans, epic 016: /:ws/context-scans. The scan
@@ -1864,7 +1867,6 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/notifications/:nid/read", s.HandleMarkNotificationRead)
 	g.POST("/notifications/read-all", s.HandleMarkAllNotificationsRead)
 	g.DELETE("/notifications/:nid", s.HandleDeleteNotification)
-	g.GET("/notifications/ws", s.HandleNotificationWebSocket)
 	g.GET("/notification-preferences", s.HandleGetNotificationPreferences)
 	g.PUT("/notification-preferences", s.HandleUpdateNotificationPreferences)
 	g.GET("/digest-settings", s.HandleGetDigestSettings)
@@ -2014,6 +2016,9 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	// person changes a stream's content, decides on a translation and
 	// annotates a block. Each operation addresses an item by its path.
 	g.POST("/projects/:id/streams/:stream/changes", s.HandleApplyChanges)
+	// The same change set, for a sender who may not edit the source: its
+	// changes wait as source proposals for somebody who may.
+	g.POST("/projects/:id/streams/:stream/changes/propose", s.HandleProposeChanges)
 	// The contract's reads beside it: a page of an item's blocks as an
 	// operation addresses them, what the stream accepts for a format, and an
 	// edition's recorded changes.
@@ -2022,6 +2027,8 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/projects/:id/streams/:stream/changes/history", s.HandleChangeHistory)
 	// A place in its document, with what is recorded about it (core/passage).
 	g.POST("/projects/:id/streams/:stream/passages/read", s.HandleReadPassage)
+	// The documents of a stream, a page at a time.
+	g.POST("/projects/:id/streams/:stream/documents/read", s.HandleReadDocuments)
 
 	// Tags, Bowrain AD-011: /:ws/:id/tags (peer to streams)
 	g.GET("/:id/tags", s.HandleListProjectTags)
@@ -2054,7 +2061,6 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.GET("/:id/blocks/:ref", s.HandleGetFileBlocks) // ?item=&locale=&status=&q=&translatable=
 	g.GET("/:id/blocks/:ref/counts", s.HandleGetBlockCounts)
 	g.POST("/:id/blocks/:ref/bulk-review", s.refuseTool(s.HandleBulkReviewBlocks))
-	g.POST("/:id/blocks/:ref/bulk-apply-memory", s.HandleBulkApplyMemory)
 	g.GET("/:id/blocks/:ref/:bid", s.HandleGetBlock)
 	// Who may change a block's content (the access ladder), which a change set
 	// does not move.
@@ -2177,9 +2183,12 @@ func (s *Server) registerWorkspaceContentRoutes(g *echo.Group, aiLimit echo.Midd
 	g.POST("/:id/source-proposals", s.HandleCreateSourceProposal)
 	g.POST("/:id/source-proposals/:pid/decide", s.refuseTool(s.HandleDecideSourceProposal))
 
+	// A source text that changed on the server and in its file waits for a
+	// person (PermEditSource): /:ws/:id/conflicts/:conflict/decide
+	g.POST("/:id/conflicts/:conflict/decide", s.refuseTool(s.HandleDecideConflict))
+
 	// Voice, Bowrain AD-011: /:ws/:id/voice/:ref
-	g.GET("/:id/voice/:ref/scores", s.HandleGetVoiceScores)
-	g.GET("/:id/voice/:ref/scores/:locale", s.HandleGetVoiceScoresByLocale)
+	g.GET("/:id/voice/:ref/summary", s.HandleGetVoiceSummary)
 	g.GET("/:id/voice/:ref/trends", s.HandleGetVoiceTrends)
 	g.GET("/:id/voice/:ref/drift", s.HandleGetVoiceDrift)
 	g.POST("/:id/voice/:ref/drift-check", s.HandleRunVoiceDriftCheck)
@@ -2338,6 +2347,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	if s.overlaySweeper != nil {
 		s.overlaySweeper.Close()
 	}
+	if s.runRetention != nil {
+		s.runRetention.Close()
+	}
 	if s.pendingCarryStop != nil {
 		close(s.pendingCarryStop)
 	}
@@ -2377,6 +2389,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	if s.deckSorter != nil {
 		s.deckSorter.Close()
+	}
+	if s.shipJudge != nil {
+		s.shipJudge.Close()
 	}
 	if s.SIEMExporter != nil {
 		s.SIEMExporter.Close()
@@ -2486,6 +2501,9 @@ func (s *Server) resolveNotificationTargets(ctx context.Context, projectID strin
 // requestBaseURL returns the base URL (scheme + host) for the current request,
 // respecting X-Forwarded-Host and X-Forwarded-Proto headers set by reverse
 // proxies. Falls back to the direct request host and scheme.
+//
+// It is for an answer to the client that made the request. The links of an
+// email start with mailOrigin.
 func requestBaseURL(c *echo.Context) string {
 	host := c.Request().Header.Get("X-Forwarded-Host")
 	if host == "" {
@@ -2504,7 +2522,7 @@ func requestBaseURL(c *echo.Context) string {
 func (s *Server) corsConfig() middleware.CORSConfig {
 	cfg := middleware.CORSConfig{
 		AllowMethods: []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPatch, http.MethodPost, http.MethodDelete, http.MethodOptions},
-		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization, "X-Requested-With"},
+		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization, "X-Requested-With", observe.RequestIDHeader},
 		// Expose the correlation ID so cross-origin clients (desktop app, CLI)
 		// can read it off any response and attach it as the error "reference".
 		ExposeHeaders: []string{observe.RequestIDHeader},

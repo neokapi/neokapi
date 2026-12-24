@@ -1,0 +1,373 @@
+package connector
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"slices"
+
+	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	"github.com/neokapi/neokapi/core/format"
+	"github.com/neokapi/neokapi/core/locale"
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/core/rootpath"
+	"github.com/neokapi/neokapi/core/safeio"
+)
+
+// A translation is written into a document of the repository, never built from
+// what the project stores. The document is read again where it stands, each
+// translation goes to the text it was made for, and the writer puts back
+// everything else byte for byte, as kapi pull writes a file.
+//
+// The document is the source at DocumentTranslation.Source. A catalog whose
+// source the repository does not hold is updated in the translation it holds,
+// by key. A translation with neither is left out and reported.
+
+// Publish writes the translations the directory has a document for.
+func (c *FileConnector) Publish(ctx context.Context, docs []platconn.DocumentTranslation, _ platconn.PublishOptions) (platconn.PublishReport, error) {
+	var report platconn.PublishReport
+	leave := func(path string, reason platconn.LeftOutReason, texts int) {
+		report.LeftOut = append(report.LeftOut, platconn.LeftOut{Path: path, Reason: reason, Texts: texts})
+	}
+
+	// What each translation is made from is settled for all of them before the
+	// first is written, so a file written here is never the reason to write
+	// another.
+	var ready []translationWrite
+	for _, doc := range docs {
+		w, reason, err := c.planWrite(doc)
+		if err != nil {
+			return report, fmt.Errorf("publish %s: %w", doc.Path, err)
+		}
+		if reason != "" {
+			leave(doc.Path, reason, 0)
+			continue
+		}
+		ready = append(ready, w)
+	}
+
+	for _, w := range ready {
+		content, missed, reason, err := c.render(ctx, w)
+		if err != nil {
+			if cerr := ctx.Err(); cerr != nil {
+				return report, cerr
+			}
+			slog.WarnContext(ctx, "publish: a translation could not be written into its document",
+				"document", w.doc.Source, "translation", w.doc.Path, "format", w.doc.Format, "error", err)
+			reason = platconn.LeftOutUnreadable
+		}
+		if reason != "" {
+			leave(w.doc.Path, reason, missed)
+			continue
+		}
+		if !c.holds(w.to, content) {
+			err := c.publishFile(w.to, content)
+			if _, link := errors.AsType[*rootpath.LinkError](err); link {
+				leave(w.doc.Path, platconn.LeftOutLink, 0)
+				continue
+			}
+			if err != nil {
+				return report, fmt.Errorf("publish %s: %w", w.doc.Path, err)
+			}
+			report.Files++
+		}
+		if missed > 0 {
+			leave(w.doc.Path, platconn.LeftOutPartly, missed)
+		}
+	}
+	slices.SortStableFunc(report.LeftOut, func(a, b platconn.LeftOut) int { return cmp.Compare(a.Path, b.Path) })
+	report.Outcome = platconn.PublishUnchanged
+	if report.Files > 0 {
+		report.Outcome = platconn.PublishUpdated
+	}
+	return report, nil
+}
+
+// translationWrite is one translation with the files it is read from and
+// written to.
+type translationWrite struct {
+	doc platconn.DocumentTranslation
+	// from is the document the translation is written into, and to the file it
+	// is written to. They are one file for a translation updated inPlace.
+	from, to string
+	inPlace  bool
+}
+
+// planWrite finds the document a translation is written into. It answers a
+// reason when the directory has none, and an error for a translation whose own
+// path leads out of the directory.
+func (c *FileConnector) planWrite(doc platconn.DocumentTranslation) (translationWrite, platconn.LeftOutReason, error) {
+	w := translationWrite{doc: doc}
+	// The path is content the connector is delivering, not a location the
+	// connector chose, so it decides the write target only within the root.
+	to, err := c.resolve(doc.Path)
+	if err != nil {
+		return w, "", err
+	}
+	w.to = to
+
+	source, sourceErr := c.document(doc.Source)
+	if sourceErr == nil {
+		w.from = source
+		return c.intoFile(w)
+	}
+	if !errors.Is(sourceErr, fs.ErrNotExist) {
+		return w, platconn.LeftOutUnreadable, nil
+	}
+	_, err = c.document(doc.Path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return w, platconn.LeftOutNotHere, nil
+	case err != nil:
+		return w, platconn.LeftOutUnreadable, nil
+	case !c.formatRegistry.NamesBlocksByKey(registry.FormatID(doc.Format)):
+		return w, platconn.LeftOutNeedsDocument, nil
+	}
+	w.from, w.inPlace = to, true
+	return c.intoFile(w)
+}
+
+// intoFile lets a write through when its target is a file of its own, or none
+// yet. A link is where the repository's own people keep another file under this
+// name, and writing through it would change that one.
+func (c *FileConnector) intoFile(w translationWrite) (translationWrite, platconn.LeftOutReason, error) {
+	err := rootpath.CheckNoLink(c.basePath, w.to)
+	if _, link := errors.AsType[*rootpath.LinkError](err); link {
+		return w, platconn.LeftOutLink, nil
+	}
+	return w, "", err
+}
+
+// document is the path of a file the directory holds: a regular one, inside
+// the directory, at a path relative to it. A path that is absolute or leads out
+// is refused, so what a project stores cannot name a file of the host.
+func (c *FileConnector) document(rel string) (string, error) {
+	abs, err := c.resolve(rel)
+	if err != nil {
+		return "", err
+	}
+	if _, err := c.contentFile(abs); err != nil {
+		return "", err
+	}
+	return abs, nil
+}
+
+// render writes the translation into its document and returns the file. missed
+// is how many translations a file updated in place has no use for.
+func (c *FileConnector) render(ctx context.Context, w translationWrite) (content []byte, missed int, reason platconn.LeftOutReason, err error) {
+	formatID := registry.FormatID(w.doc.Format)
+	reader, err := c.formatRegistry.NewReader(formatID)
+	if err != nil {
+		return nil, 0, "", fmt.Errorf("create reader for %s: %w", formatID, err)
+	}
+	defer reader.Close()
+	writer, err := c.formatRegistry.NewWriter(formatID)
+	if err != nil {
+		return nil, 0, "", fmt.Errorf("create writer for %s: %w", formatID, err)
+	}
+	// The skeleton is what the writer puts the rest of the document back from.
+	// A format with none could only be built anew from its texts.
+	skeleton, err := format.NewWiredSkeleton(reader, writer)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	if skeleton == nil {
+		return nil, 0, "", fmt.Errorf("a %s document can't be written back into itself", formatID)
+	}
+	defer skeleton.Close()
+
+	original, parts, blocks, err := c.readDocument(ctx, reader, w)
+	if err != nil {
+		return nil, 0, "", err
+	}
+	if formatID != multilingualFormat {
+		// A file that names the language keeps its own spelling of it.
+		language, ok := fileLanguage(parts, w.doc.Locale)
+		if !ok {
+			return nil, 0, platconn.LeftOutOtherLanguage, nil
+		}
+		w.doc.Locale = language
+	}
+	if w.inPlace {
+		info := c.formatRegistry.FormatInfo(formatID)
+		var written int
+		written, missed = translateByKey(w.doc, blocks, info != nil && info.Interchange)
+		if written == 0 {
+			return nil, missed, platconn.LeftOutPartly, nil
+		}
+	} else if translateDocument(w.doc, blocks) == 0 {
+		return nil, 0, platconn.LeftOutOtherText, nil
+	}
+
+	if setter, ok := writer.(format.OriginalContentSetter); ok {
+		setter.SetOriginalContent(original)
+	}
+	writer.SetLocale(w.doc.Locale)
+	var out bytes.Buffer
+	if err := writer.SetOutputWriter(&out); err != nil {
+		return nil, 0, "", fmt.Errorf("set output: %w", err)
+	}
+	stream := make(chan *model.Part, len(parts))
+	for _, p := range parts {
+		stream <- p
+	}
+	close(stream)
+	if err := errors.Join(writer.Write(ctx, stream), writer.Close()); err != nil {
+		return nil, 0, "", fmt.Errorf("write document: %w", err)
+	}
+	return out.Bytes(), missed, "", nil
+}
+
+// readDocument reads the file a translation is written into, as a fetch reads
+// it, with the skeleton the writer needs. A link that leads out of the
+// directory, a device or a FIFO is refused.
+func (c *FileConnector) readDocument(ctx context.Context, reader format.DataFormatReader, w translationWrite) (original []byte, parts []*model.Part, blocks []*model.Block, err error) {
+	f, err := c.openContent(w.from)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	defer f.Close()
+	if original, err = io.ReadAll(safeio.DefaultBudget().Reader(f)); err != nil {
+		return nil, nil, nil, err
+	}
+
+	raw := &model.RawDocument{
+		URI:          w.from,
+		FormatID:     w.doc.Format,
+		SourceLocale: w.doc.SourceLocale,
+		Reader:       io.NopCloser(bytes.NewReader(original)),
+		ReaderAt:     bytes.NewReader(original),
+		Size:         int64(len(original)),
+	}
+	if w.inPlace {
+		// What the file holds is the translation. A bilingual catalog may not
+		// name its language, and its texts are filed under this one.
+		raw.TargetLocale = w.doc.Locale
+	}
+	if err := format.OpenDocument(ctx, reader, raw); err != nil {
+		return nil, nil, nil, fmt.Errorf("open document: %w", err)
+	}
+	for pr := range reader.Read(ctx) {
+		if pr.Error != nil {
+			return nil, nil, nil, fmt.Errorf("read document: %w", pr.Error)
+		}
+		if pr.Part == nil {
+			continue
+		}
+		parts = append(parts, pr.Part)
+		if b, ok := pr.Part.Resource.(*model.Block); ok && pr.Part.Type == model.PartBlock {
+			blocks = append(blocks, b)
+		}
+	}
+	return original, parts, blocks, nil
+}
+
+// multilingualFormat is the format whose writer adds a language beside the ones
+// a file holds.
+const multilingualFormat registry.FormatID = "tmx"
+
+// fileLanguage is the language a file holds translations into or says that it
+// is for, when that is the one asked for, in the file's own spelling: fr-FR is
+// the French of fr. A file that says nothing is in the language asked for. It
+// answers false for a file of another language. Any other bilingual format has
+// one language to a file, so a translation has no place in that one: the writer
+// would label it as the other language, or put it over the translations there.
+func fileLanguage(parts []*model.Part, asked model.LocaleID) (model.LocaleID, bool) {
+	var named []model.LocaleID
+	for _, p := range parts {
+		switch r := p.Resource.(type) {
+		case *model.Layer:
+			named = append(named, model.LocaleID(r.Properties["target-language"]))
+		case *model.Block:
+			named = append(named, r.TargetLocales()...)
+		}
+	}
+	language := asked
+	for _, l := range named {
+		if l.IsEmpty() {
+			continue
+		}
+		if locale.Minimal(l) != locale.Minimal(asked) {
+			return "", false
+		}
+		language = l
+	}
+	return language, true
+}
+
+// translateDocument gives each text of a document read again its translation,
+// and answers how many got one. A text is known by its words, so one the
+// repository has changed since keeps the language of the document. The same
+// words twice keep the two keys the project holds them under, in the order the
+// document reads.
+func translateDocument(doc platconn.DocumentTranslation, blocks []*model.Block) (written int) {
+	priors := make([]reconcile.Prior, 0, len(doc.Texts))
+	texts := make(map[string]platconn.TranslatedText, len(doc.Texts))
+	for _, t := range doc.Texts {
+		priors = append(priors, reconcile.Prior{
+			Key: t.Key, Scope: doc.Source, ContentHash: t.ContentHash, ContextHash: t.ContextHash,
+		})
+		texts[t.Key] = t
+	}
+	for _, r := range reconcile.Blocks(doc.Source, doc.Source, blocks, priors) {
+		t := texts[r.Key]
+		same := r.Kind == reconcile.Unchanged || r.Kind == reconcile.Moved
+		if !same || len(t.Translation) == 0 || !maps.Equal(model.RunCodeCounts(r.Block.SourceRuns()), t.Codes) {
+			continue
+		}
+		r.Block.SetTargetRuns(doc.Locale, t.Translation)
+		written++
+	}
+	return written
+}
+
+// translateByKey gives each entry of a translation catalog the translation of
+// its key, and answers how many got one and how many translations it left: the
+// file has no entry of that key, or more than one, or nothing says that the
+// translation was made for the present text. An entry with no translation here
+// keeps what the file holds. bilingual says that each entry names its source
+// text too, which then has to be the one translated.
+func translateByKey(doc platconn.DocumentTranslation, blocks []*model.Block, bilingual bool) (written, missed int) {
+	entries := make(map[string]*model.Block, len(blocks))
+	for _, b := range blocks {
+		if _, twice := entries[b.Name]; twice {
+			entries[b.Name] = nil
+			continue
+		}
+		entries[b.Name] = b
+	}
+	for _, t := range doc.Texts {
+		if len(t.Translation) == 0 {
+			continue
+		}
+		entry := entries[t.Name]
+		if t.Name == "" || entry == nil || !t.Current ||
+			(bilingual && model.ComputeIdentity(entry).ContentHash != t.ContentHash) {
+			missed++
+			continue
+		}
+		entry.SetTargetRuns(doc.Locale, t.Translation)
+		written++
+	}
+	return written, missed
+}
+
+// holds reports whether the file is there with this content. One that can't be
+// read is replaced, which refuses it where the path is a link.
+func (c *FileConnector) holds(path string, content []byte) bool {
+	f, err := rootpath.OpenRegularNoLink(c.basePath, path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	there, err := io.ReadAll(io.LimitReader(f, int64(len(content))+1))
+	return err == nil && bytes.Equal(there, content)
+}

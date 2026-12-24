@@ -14,6 +14,7 @@ import {
   MARK_KINDS,
   markKindName,
   markOutcome,
+  markReasons,
   markTone,
   wordingToShow,
   type MarkTone,
@@ -83,6 +84,7 @@ function MarkDetails({ mark }: { mark: PassageMark }): React.ReactElement {
         <p className="text-sm break-words text-foreground" translate="no">
           {mark.title}
         </p>
+        {markReasons(mark) && <p className="text-sm text-muted-foreground">{markReasons(mark)}</p>}
         {wording && (
           <p className="text-sm break-words">
             <span className="block text-[11px] text-muted-foreground">
@@ -121,7 +123,9 @@ function MarkDetails({ mark }: { mark: PassageMark }): React.ReactElement {
 
 /** What a mark says to somebody who hears the text rather than sees it. */
 export function markSummary(marks: readonly PassageMark[]): string {
-  return marks.map((m) => `${markKindName(m.kind)}: ${m.title}`).join(". ");
+  return marks
+    .map((m) => [`${markKindName(m.kind)}: ${m.title}`, markReasons(m)].filter(Boolean).join(". "))
+    .join(". ");
 }
 
 /**
@@ -203,6 +207,8 @@ export function MarkTrigger({
         collisionPadding={12}
         className="w-80 max-w-[calc(100vw-1.5rem)] p-3"
         aria-label={t("Recorded about this text")}
+        // Drawn outside the view, which marks its own words the same way.
+        data-sensitive=""
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => {
           // Whatever took the focus keeps it. With nothing focused, the

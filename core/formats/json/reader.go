@@ -29,6 +29,8 @@ type Reader struct {
 	// fails with it, so a file that is not JSON or JSON5 yields no write-back.
 	structErr    error
 	structOffset int
+	// depth bounds how deep the values of the document are nested.
+	depth *safeio.DepthGuard
 }
 
 // failAt records a grammar violation at tok, keeping the first one.
@@ -327,6 +329,7 @@ func (r *Reader) walkDocument(ctx context.Context, ch chan<- model.PartResult,
 	ts tokenStream, parentLayerID string, blockCounter, dataCounter *int, state *readState) {
 
 	r.structErr = nil
+	r.depth = safeio.DefaultBudget().DepthGuard(r.Doc.URI)
 	if ts.cur().typ == tokenEOF {
 		return // an empty document; its whitespace rides on the EOF token
 	}
@@ -348,6 +351,11 @@ func (r *Reader) walkTokenValue(ctx context.Context, ch chan<- model.PartResult,
 		return
 	}
 	tok := ts.cur()
+	if err := r.depth.Enter(); err != nil {
+		r.structOffset, r.structErr = tok.offset, err
+		return
+	}
+	defer r.depth.Leave()
 
 	switch tok.typ {
 	case tokenObjectStart:

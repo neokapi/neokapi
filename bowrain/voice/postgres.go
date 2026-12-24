@@ -11,7 +11,6 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/core/id"
-	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
@@ -496,96 +495,6 @@ func (s *PostgresVoiceStore) ListProfiles(ctx context.Context, workspaceID strin
 }
 
 // ---------------------------------------------------------------------------
-// Score storage
-// ---------------------------------------------------------------------------
-
-func (s *PostgresVoiceStore) StoreScore(ctx context.Context, score *coreprofile.StoredScore) error {
-	if score.ID == "" {
-		score.ID = id.New()
-	}
-	if score.CheckedAt.IsZero() {
-		score.CheckedAt = time.Now().UTC()
-	}
-
-	dims, err := json.Marshal(score.Dimensions)
-	if err != nil {
-		return fmt.Errorf("marshal dimensions: %w", err)
-	}
-	findings, err := json.Marshal(score.Findings)
-	if err != nil {
-		return fmt.Errorf("marshal findings: %w", err)
-	}
-
-	stream := score.Stream
-	if stream == "" {
-		stream = "main"
-	}
-
-	_, err = s.run().ExecContext(ctx,
-		`INSERT INTO voice_scores (id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-		score.ID, score.ProjectID, stream, score.BlockID, score.ProfileID,
-		score.ProfileVersion, string(locale.Normalize(score.Locale)), score.Score, string(dims), string(findings), score.CheckedAt)
-	if err != nil {
-		return fmt.Errorf("insert voice score: %w", err)
-	}
-	return nil
-}
-
-// GetScores returns the persisted scores for a project, newest first. An empty
-// locale means ALL locales, the project-wide read the score endpoints and the
-// voice rollup use, and never "rows stored with an empty locale".
-func (s *PostgresVoiceStore) GetScores(ctx context.Context, projectID string, loc model.LocaleID) ([]*coreprofile.StoredScore, error) {
-	query := `SELECT id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at
-		 FROM voice_scores WHERE project_id = $1 AND locale = $2
-		 ORDER BY checked_at DESC`
-	args := []any{projectID, string(locale.Normalize(loc))}
-	if loc == "" {
-		query = `SELECT id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at
-		 FROM voice_scores WHERE project_id = $1
-		 ORDER BY checked_at DESC`
-		args = []any{projectID}
-	}
-	rows, err := s.run().QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("get brand scores: %w", err)
-	}
-	defer rows.Close()
-
-	var result []*coreprofile.StoredScore
-	for rows.Next() {
-		sc, err := scanScore(rows)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, sc)
-	}
-	return result, rows.Err()
-}
-
-func (s *PostgresVoiceStore) GetScoreTrends(ctx context.Context, projectID string, days int) ([]*coreprofile.ScoreTrend, error) {
-	rows, err := s.run().QueryContext(ctx,
-		`SELECT DATE(checked_at) AS d, AVG(score)::int, COUNT(*)
-		 FROM voice_scores
-		 WHERE project_id = $1 AND checked_at >= NOW() - MAKE_INTERVAL(days => $2)
-		 GROUP BY d ORDER BY d`, projectID, days)
-	if err != nil {
-		return nil, fmt.Errorf("get score trends: %w", err)
-	}
-	defer rows.Close()
-
-	var result []*coreprofile.ScoreTrend
-	for rows.Next() {
-		var t coreprofile.ScoreTrend
-		if err := rows.Scan(&t.Date, &t.AvgScore, &t.Count); err != nil {
-			return nil, fmt.Errorf("scan score trend: %w", err)
-		}
-		result = append(result, &t)
-	}
-	return result, rows.Err()
-}
-
-// ---------------------------------------------------------------------------
 // Correction storage
 // ---------------------------------------------------------------------------
 
@@ -611,6 +520,56 @@ func (s *PostgresVoiceStore) StoreCorrection(ctx context.Context, correction *co
 		return fmt.Errorf("insert brand correction: %w", err)
 	}
 	return nil
+}
+
+// WaitingRule is a word rule the corrections of a voice profile suggest and
+// nobody has decided.
+type WaitingRule struct {
+	ProfileID   string
+	Term        string
+	Replacement string
+	Dimension   coreprofile.Dimension
+	Corrections int
+	// Since is when the last of the corrections was made.
+	Since time.Time
+}
+
+// ListWaitingRules returns the word rules that at least minCount corrections
+// in the workspace suggest, each once, under the profile most of them were
+// made against. A rule that profile kept or dropped is left out.
+func (s *PostgresVoiceStore) ListWaitingRules(ctx context.Context, workspaceID string, minCount int) ([]WaitingRule, error) {
+	rows, err := s.run().QueryContext(ctx,
+		`SELECT r.profile_id, r.term, r.replacement, r.dimension, r.n, r.since FROM (
+		   SELECT mode() WITHIN GROUP (ORDER BY c.profile_id) AS profile_id,
+		          c.original_text AS term, c.corrected_text AS replacement, c.dimension,
+		          COUNT(*) AS n, MAX(c.corrected_at) AS since
+		   FROM voice_corrections c
+		   JOIN voice_profiles p ON p.workspace_id = c.workspace_id AND p.id = c.profile_id
+		   WHERE c.workspace_id = $1
+		   GROUP BY c.original_text, c.corrected_text, c.dimension
+		   HAVING COUNT(*) >= $2
+		 ) r
+		 WHERE NOT EXISTS (
+		   SELECT 1 FROM voice_rule_decisions d
+		   WHERE d.workspace_id = $1 AND d.profile_id = r.profile_id
+		     AND lower(btrim(d.term)) = lower(btrim(r.term)) AND d.status IN ($3, $4))
+		 ORDER BY r.n DESC, r.term, r.replacement`,
+		workspaceID, minCount, string(coreprofile.RuleDecisionPromoted), string(coreprofile.RuleDecisionRejected))
+	if err != nil {
+		return nil, fmt.Errorf("list waiting rules: %w", err)
+	}
+	defer rows.Close()
+	var out []WaitingRule
+	for rows.Next() {
+		var r WaitingRule
+		var dim string
+		if err := rows.Scan(&r.ProfileID, &r.Term, &r.Replacement, &dim, &r.Corrections, &r.Since); err != nil {
+			return nil, fmt.Errorf("scan waiting rule: %w", err)
+		}
+		r.Dimension = coreprofile.Dimension(dim)
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 func (s *PostgresVoiceStore) GetSuggestedRules(ctx context.Context, workspaceID string, minCount int) ([]*coreprofile.SuggestedRule, error) {
@@ -921,93 +880,6 @@ func (s *PostgresVoiceStore) DeleteProfileTag(ctx context.Context, profileID, ta
 }
 
 // ---------------------------------------------------------------------------
-// Scores by stream
-// ---------------------------------------------------------------------------
-
-func (s *PostgresVoiceStore) GetScoresByStream(ctx context.Context, projectID, stream string) ([]*coreprofile.StoredScore, error) {
-	rows, err := s.run().QueryContext(ctx,
-		`SELECT id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at
-		 FROM voice_scores WHERE project_id = $1 AND stream = $2
-		 ORDER BY checked_at DESC`, projectID, stream)
-	if err != nil {
-		return nil, fmt.Errorf("query scores by stream: %w", err)
-	}
-	defer rows.Close()
-
-	var result []*coreprofile.StoredScore
-	for rows.Next() {
-		sc, err := scanScore(rows)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, sc)
-	}
-	return result, rows.Err()
-}
-
-// GetBlockScore implements coreprofile.BlockScoreReader. The locale is
-// normalized to match how StoreScore writes it.
-func (s *PostgresVoiceStore) GetBlockScore(ctx context.Context, projectID, stream, blockID string, loc model.LocaleID) (*coreprofile.StoredScore, error) {
-	if stream == "" {
-		stream = "main"
-	}
-	row := s.run().QueryRowContext(ctx,
-		`SELECT id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at
-		 FROM voice_scores
-		 WHERE project_id = $1 AND stream = $2 AND block_id = $3 AND locale = $4
-		 ORDER BY checked_at DESC LIMIT 1`,
-		projectID, stream, blockID, string(locale.Normalize(loc)))
-	sc, err := scanScore(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return sc, nil
-}
-
-// BlockScoresReader reads the newest score of several blocks at once, for a
-// surface that shows a page of a document.
-type BlockScoresReader interface {
-	// GetBlockScores returns the newest score of each of blockIDs in a
-	// locale. A block nothing has scored has none.
-	GetBlockScores(ctx context.Context, projectID, stream string, blockIDs []string, loc model.LocaleID) ([]*coreprofile.StoredScore, error)
-}
-
-var _ BlockScoresReader = (*PostgresVoiceStore)(nil)
-
-// GetBlockScores implements BlockScoresReader. The locale is normalized to
-// match how StoreScore writes it.
-func (s *PostgresVoiceStore) GetBlockScores(ctx context.Context, projectID, stream string, blockIDs []string, loc model.LocaleID) ([]*coreprofile.StoredScore, error) {
-	if len(blockIDs) == 0 {
-		return nil, nil
-	}
-	if stream == "" {
-		stream = "main"
-	}
-	rows, err := s.run().QueryContext(ctx,
-		`SELECT DISTINCT ON (block_id) id, project_id, stream, block_id, profile_id, profile_version, locale, score, dimensions, findings, checked_at
-		 FROM voice_scores
-		 WHERE project_id = $1 AND stream = $2 AND block_id = ANY($3) AND locale = $4
-		 ORDER BY block_id, checked_at DESC`,
-		projectID, stream, blockIDs, string(locale.Normalize(loc)))
-	if err != nil {
-		return nil, fmt.Errorf("query block scores: %w", err)
-	}
-	defer rows.Close()
-	var out []*coreprofile.StoredScore
-	for rows.Next() {
-		sc, err := scanScore(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, sc)
-	}
-	return out, rows.Err()
-}
-
-// ---------------------------------------------------------------------------
 // Scan helpers
 // ---------------------------------------------------------------------------
 
@@ -1056,25 +928,4 @@ func scanProfile(row scanner) (*coreprofile.VoiceProfile, error) {
 		return nil, fmt.Errorf("unmarshal constraints: %w", err)
 	}
 	return &p, nil
-}
-
-func scanScore(row scanner) (*coreprofile.StoredScore, error) {
-	var sc coreprofile.StoredScore
-	var dimsJSON, findingsJSON string
-
-	err := row.Scan(
-		&sc.ID, &sc.ProjectID, &sc.Stream, &sc.BlockID, &sc.ProfileID,
-		&sc.ProfileVersion, &sc.Locale, &sc.Score, &dimsJSON, &findingsJSON, &sc.CheckedAt)
-	if err != nil {
-		return nil, fmt.Errorf("scan brand score: %w", err)
-	}
-
-	if err := json.Unmarshal([]byte(dimsJSON), &sc.Dimensions); err != nil {
-		return nil, fmt.Errorf("unmarshal dimensions: %w", err)
-	}
-	if err := json.Unmarshal([]byte(findingsJSON), &sc.Findings); err != nil {
-		return nil, fmt.Errorf("unmarshal findings: %w", err)
-	}
-
-	return &sc, nil
 }

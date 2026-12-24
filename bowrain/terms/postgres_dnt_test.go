@@ -152,3 +152,28 @@ func scratchTermsDatabase(t *testing.T) *storage.PgDB {
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
+
+// ConceptsWith finds the concepts with a term of the status, or with a
+// property of the prefix, and no others.
+func TestPostgresTerms_ConceptsWith(t *testing.T) {
+	tb := openTestPostgresTerms(t)
+	ctx := context.Background()
+	add := func(id string, status model.TermStatus, props map[string]string) {
+		t.Helper()
+		require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
+			ID: id, Properties: props, Terms: []termtypes.Term{{Text: id, Locale: model.LocaleEnglish, Status: status}},
+		}))
+	}
+	add("kept", model.TermPreferred, map[string]string{"term_proposal_rejected.nb": "nei"})
+	add("proposed", model.TermProposed, nil)
+	add("translated", model.TermPreferred, map[string]string{"term_proposal.nb": "oversikt"})
+
+	found, err := tb.ConceptsWith(ctx, model.TermProposed, "term_proposal.")
+	require.NoError(t, err)
+	var ids []string
+	for _, c := range found {
+		ids = append(ids, c.ID)
+		assert.Len(t, c.Terms, 1)
+	}
+	assert.Equal(t, []string{"proposed", "translated"}, ids)
+}

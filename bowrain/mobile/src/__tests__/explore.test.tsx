@@ -6,8 +6,8 @@ import {
 } from "@neokapi/bowrain-client";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
-import Explore from "../app/(tabs)/explore/index";
-import NodeScreen from "../app/(tabs)/explore/[ws]/[project]/node";
+import Explore from "../app/(tabs)/(context)/context";
+import NodeScreen from "../app/(tabs)/(context)/explore/[ws]/[project]/node";
 import { needsALook } from "../lib/explore";
 import { withTestProviders } from "./testProviders";
 
@@ -87,7 +87,7 @@ describe("needsALook", () => {
   });
 });
 
-describe("the Explore tab", () => {
+describe("the Explore part", () => {
   it("draws the map, the lenses and the places that need a look", async () => {
     await render(withTestProviders(<Explore />));
     await screen.findByTestId("explore-map");

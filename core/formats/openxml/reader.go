@@ -27,12 +27,10 @@ import (
 // language value out as a typed SkeletonLang entry; the surrounding bytes
 // (including the closing quote and any other attributes such as w:eastAsia)
 // are preserved verbatim. The value character class excludes both quote
-// characters so the match cannot cross an attribute boundary. This is the
-// structural successor to the retired write-side rewriteWMLLangVal regex —
-// it targets only `<w:themeFontLang>`'s w:val because that is the only
-// language declaration that survives into a settings part (run-property
-// `<w:lang>` is stripped by stripWMLSkippableElements before it could be
-// retargeted).
+// characters so the match cannot cross an attribute boundary. It
+// targets only `<w:themeFontLang>`'s w:val because that is the only language
+// declaration that survives into a settings part (run-property `<w:lang>` is
+// stripped by stripWMLSkippableElements before it could be retargeted).
 var wmlThemeFontLangValRE = regexp.MustCompile(
 	`(<w:themeFontLang\b[^>]*?\bw:val=["'])([^"']*)`,
 )
@@ -103,7 +101,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		locale = model.LocaleEnglish
 	}
 
-	// Entries are read straight out of the container — from the file handle
+	// Entries are read straight out of the container: from the file handle
 	// when the caller gave us one, otherwise from a single buffered copy. Both
 	// the container size and the zip limits (entry count, declared sizes,
 	// inflate ratio) are checked before any entry is read; per-entry reads are
@@ -123,13 +121,13 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 
 	// For XLSX, pre-parse the shared string table and the sheet names.
 	if info.docType == docTypeXLSX {
-		info.sharedStrings, err = parseSharedStrings(zr)
+		info.sharedStrings, err = parseSharedStrings(zr, info.related(info.mainDocumentPart, relTypeSharedStrings))
 		if err != nil {
 			ch <- model.PartResult{Error: fmt.Errorf("openxml: parsing shared strings: %w", err)}
 			return
 		}
-		info.sheetNames, info.hiddenSheets = parseSheetNames(zr, info.relationships)
-		info.cellStyles = parseCellStyles(zr, info.relationships)
+		info.sheetNames, info.hiddenSheets = parseSheetNames(zr, info)
+		info.cellStyles = parseCellStyles(zr, info)
 	}
 
 	// Emit root layer
@@ -172,27 +170,17 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		}
 	}
 
-	// Native is faithful: source rPr is preserved inline and the writer
-	// does no style synthesis (Word Style Optimisation was removed). The
-	// reader therefore does NOT resolve the style chain to subtract
-	// style-inherited formatting — every run's direct rPr travels through
-	// to the writer via the per-run rPr sidecar. styles stays nil; the
-	// wmlParser handles a nil styleMap (no subtraction). The styleMap /
-	// parseStyles machinery is retained for the parity comparator's
-	// effective-rPr resolution and unit tests.
-	var styles *styleMap
-
 	// Build the paragraph-style → semantic-role map from word/styles.xml
 	// (WS2). This is additive stand-off metadata used by semantic export
 	// (e.g. DOCX → clean Markdown) and the visual editor; it is NEVER
-	// serialized back, so byte-faithful round-trip is unaffected. It is
-	// deliberately kept separate from the rPr `styles` map (which stays nil
-	// so the faithful writer does no style subtraction). Absent/unreadable
-	// styles.xml leaves the map nil; roleForParaStyle's built-in styleId
-	// heuristic still resolves headings.
+	// serialized back, so byte-faithful round-trip is unaffected. It is the
+	// only thing read from a style: the properties a run states itself go
+	// through to the writer, and what a style adds is left to the style.
+	// Absent/unreadable styles.xml leaves the map nil; roleForParaStyle's
+	// built-in styleId heuristic still resolves headings.
 	var roleStyles styleRoleMap
 	if info.docType == docTypeDOCX {
-		if zf := zipFileByName(zr, stylesPartPath(info.mainDocumentPart)); zf != nil {
+		if zf := zipFileByName(zr, info.related(info.mainDocumentPart, relTypeStyles)); zf != nil {
 			if data, err := readZipFile(zf); err == nil {
 				roleStyles = buildStyleRoleMap(data)
 			}
@@ -209,7 +197,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		// A worksheet is read from its entry rather than buffered: it is the
 		// largest part a spreadsheet has, and it is the only one no consumer
 		// needs a second look at after the parse.
-		streamSheet := info.docType == docTypeXLSX && isWorksheetPartPath(partPath)
+		streamSheet := info.partTypes[partPath] == relTypeWorksheet
 		var partData []byte
 		if !streamSheet {
 			var rerr error
@@ -238,12 +226,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		r.skelPartStart(partPath)
 
 		// Build relationship map for this part
-		mainDir := ""
-		if idx := lastIndex(partPath, '/'); idx >= 0 {
-			mainDir = partPath[:idx+1]
-		}
-		relsPath := mainDir + "_rels/" + partPath[len(mainDir):] + ".rels"
-		relsMap := relsByID(info, relsPath)
+		relsMap := relsByID(info, partRelsPath(partPath))
 
 		emitBlock := func(block *model.Block) {
 			// Every block leaves with a digest of the source runs it was
@@ -254,8 +237,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		}
 
 		// emitData emits a non-translatable Data part carrying contextual text
-		// (PPTX/XLSX comment bodies, #928). The Data part is purely informational
-		// — it carries no skeleton ref, so the writer ignores it and the comment
+		// (PPTX/XLSX comment bodies, #928). The Data part is purely informational:
+		// it carries no skeleton ref, so the writer ignores it and the comment
 		// part round-trips verbatim (PPTX) or via verbatim copy (XLSX). Gated by
 		// the caller behind ExtractNonTranslatableContent so the flag-off part
 		// stream stays byte-identical for parity.
@@ -272,8 +255,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			}})
 		}
 
-		// DocProps/core.xml is format-independent
-		if partPath == "docProps/core.xml" {
+		// The core properties are format-independent
+		if partPath == info.corePropsPart {
 			parseCoreProperties(partData, partPath, &blockCounter, emitBlock, r.skeletonStore, ns)
 			r.skelPartEnd(partPath)
 			r.emit(ctx, ch, &model.Part{Type: model.PartLayerEnd, Resource: childLayer})
@@ -286,7 +269,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			// Chart and SmartArt diagram parts are DrawingML, not
 			// WordprocessingML. Their text-bearing leaves are <a:p>
 			// paragraphs (chart titles inside <c:tx><c:rich>; diagram
-			// node text inside <dgm:t>) — the same paragraph shape
+			// node text inside <dgm:t>), the same paragraph shape
 			// PPTX slides use, just without the <txBody> wrapper. We
 			// route them through the dml parser's chart/diagram
 			// dispatch. Mirrors okapi WordDocument.java line 202-203
@@ -317,7 +300,6 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				skeletonStore: r.skeletonStore,
 				rels:          relsMap,
 				codeFinder:    cf,
-				styles:        styles,
 				roleStyles:    roleStyles,
 				// Detect Strict OOXML conformance by searching the
 				// part bytes for the strict WPML namespace URI.
@@ -333,7 +315,7 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 				// so cross-format writers and core/projection rebuild the grid.
 				emitPart: func(part *model.Part) { r.emit(ctx, ch, part) },
 			}
-			parser.partPlane, parser.partRole = docxPartStructure(partPath)
+			parser.partPlane, parser.partRole = docxPartStructure(info.partTypes[partPath])
 			err = parser.parsePart(partData, partPath, emitBlock, func() {})
 			if err != nil {
 				ch <- model.PartResult{Error: err}
@@ -387,10 +369,10 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 			}
 			if streamSheet {
 				err = parser.parseWorksheetStream(
-					func() (io.ReadCloser, error) { return safeio.DefaultZipLimits.OpenEntry(zf) },
+					func() (io.ReadCloser, error) { return safeio.DefaultZipLimits.OpenXML(zf) },
 					partPath, emitBlock)
 			} else {
-				err = parser.parsePart(partData, partPath, emitBlock)
+				err = parser.parsePart(partData, partPath, info.partTypes[partPath], emitBlock)
 			}
 			if err != nil {
 				ch <- model.PartResult{Error: err}
@@ -411,21 +393,15 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 		r.emit(ctx, ch, &model.Part{Type: model.PartLayerEnd, Resource: childLayer})
 	}
 
-	// Settings parts (word/settings.xml, word/glossary/settings.xml) are
-	// non-translatable, so they don't appear in the loop above — but they
-	// carry the document's `<w:themeFontLang w:val="...">` declaration,
-	// whose value the writer retargets from the source to the target
-	// locale on a translation round-trip (mirroring okapi's Property.LANGUAGE
-	// rewrite — see Writer.SetSourceLocale). To make that retarget
-	// structural rather than a write-side regex over assembled bytes (#607),
-	// the reader splices the `w:val` value out of each settings part as a
-	// typed SkeletonLang entry surrounded by the verbatim part bytes, so the
-	// writer reconstructs the part from skeleton and consumes the lang value
-	// structurally. Only emitted when a skeleton store is wired and the doc
-	// is WordprocessingML.
+	// The settings of the document and of its building blocks hold no text, so
+	// they are not in the loop above. They do hold the document's language, in
+	// `<w:themeFontLang w:val="...">`, which a translation changes to the target
+	// locale, as okapi's Property.LANGUAGE rewrite does (Writer.SetSourceLocale).
+	// The reader puts that value in the skeleton as a SkeletonLang entry between
+	// the part's own bytes (#607), so the writer changes nothing else in it.
 	if r.skeletonStore != nil && info.docType == docTypeDOCX {
-		r.emitSettingsLangSkeleton(zr, "word/settings.xml")
-		r.emitSettingsLangSkeleton(zr, "word/glossary/settings.xml")
+		r.emitSettingsLangSkeleton(zr, info.related(info.mainDocumentPart, relTypeSettings))
+		r.emitSettingsLangSkeleton(zr, info.related(info.glossaryPart(), relTypeSettings))
 	}
 
 	// End root layer
@@ -435,8 +411,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 // emitSettingsLangSkeleton emits a skeleton segment for a WordprocessingML
 // settings part, splicing the `w:val` value of each `<w:themeFontLang>`
 // element out as a typed SkeletonLang entry between verbatim text segments.
-// Everything else in the part — including the element's other attributes
-// (e.g. w:eastAsia) — is preserved byte-for-byte as SkeletonText, so a
+// Everything else in the part, including the element's other attributes
+// (e.g. w:eastAsia), is preserved byte-for-byte as SkeletonText, so a
 // no-retarget round-trip is byte-exact and a retargeting round-trip only
 // substitutes the spliced w:val.
 //
@@ -446,8 +422,8 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) {
 // their themeFontLang must round-trip unchanged. Mirrors the strict-namespace
 // guard the retired rewriteWMLLangVal regex applied.
 //
-// The part is skipped entirely when it is absent from the ZIP — settings
-// parts that don't exist need no skeleton segment; the writer leaves them to
+// The part is skipped entirely when it is absent from the ZIP. Settings
+// parts that don't exist need no skeleton segment: the writer leaves them to
 // the verbatim ZIP copy path.
 func (r *Reader) emitSettingsLangSkeleton(zr *zip.Reader, partPath string) {
 	zf := zipFileByName(zr, partPath)
@@ -517,10 +493,9 @@ func (r *Reader) emit(ctx context.Context, ch chan<- model.PartResult, part *mod
 //
 // The bytes stay in the container: each part carries a deferred accessor that
 // re-opens its zip entry, not a materialized blob. Embedded media is what makes
-// a real .docx large — images and fonts are already compressed and store close
-// to 1:1 — and most consumers never want it, so holding every asset for the
-// duration of the run to serve the few that do was the single largest resident
-// copy in a package read. The content-addressed key still travels with the
+// a real .docx large, because images and fonts are already compressed and store
+// close to 1:1. Most consumers never want it, and holding every asset for the
+// duration of the run would be the largest resident copy in a package read. The content-addressed key still travels with the
 // part, computed by streaming the entry through the digest and discarding the
 // bytes, so asset dedup does not have to materialize anything either.
 func (r *Reader) emitMediaParts(ctx context.Context, ch chan<- model.PartResult, zr *zip.Reader, info *containerInfo) {
@@ -627,23 +602,11 @@ func (r *Reader) Close() error {
 	return nil
 }
 
-// stylesPartPath returns the conventional styles.xml part path for a package,
-// derived from the main document part's directory (e.g. "word/document.xml" →
-// "word/styles.xml"). Word always co-locates styles.xml with the main
-// document; an absent entry simply yields no role map.
-func stylesPartPath(mainDocumentPart string) string {
-	dir := ""
-	if idx := strings.LastIndex(mainDocumentPart, "/"); idx >= 0 {
-		dir = mainDocumentPart[:idx+1]
-	}
-	return dir + "styles.xml"
-}
-
-// readZipFile reads the contents of a ZIP file entry, bounded by the shared
-// safeio zip limits (per-entry uncompressed size + inflate-ratio zip-bomb
-// guard, enforced on the actual decompressed stream).
+// readZipFile reads an XML part of the package, bounded by the shared safeio
+// limits: its uncompressed size and inflate ratio, enforced on the actual
+// decompressed stream, and how deep its elements are nested.
 func readZipFile(f *zip.File) ([]byte, error) {
-	return safeio.DefaultZipLimits.ReadEntry(f)
+	return safeio.DefaultZipLimits.ReadXML(f)
 }
 
 // corePropsParser parses docProps/core.xml with skeleton support.
@@ -664,7 +627,7 @@ type corePropsParser struct {
 // of `<cp:coreProperties>`. It reads the part with Jericho through
 // OpenXMLContentFilter, which holds a start tag as pending and commits it when
 // the next start tag arrives (ContentFilter.java, handleStartTag case
-// TEXT_UNIT_ELEMENT calling startDelayedTextUnit), and Jericho reports a
+// TEXT_UNIT_ELEMENT calling startDelayedTextUnit). Jericho reports a
 // self-closing element as a StartTag with no EndTag, so in that one position
 // nothing flushes the pending tag. ECMA-376-1 §15.2.12 makes every Dublin
 // Core and cp:* element of the part optional, so both packages are valid; the
@@ -689,7 +652,7 @@ func parseCoreProperties(data []byte, partPath string, blockCounter *int, emitBl
 	// filters/openxml/src/main/resources/net/sf/okapi/filters/openxml/
 	// wordDocPropertiesConfiguration.yml) which lists every TEXTUNIT
 	// element the OpenXMLContentFilter extracts in MSWORDDOCPROPERTIES
-	// mode. The match is on local name (namespace-agnostic) — okapi
+	// mode. The match is on local name (namespace-agnostic): okapi
 	// scopes by qualified name (`cp:contentstatus`, `dc:title`, etc.)
 	// but Word never emits competing local names for these in core.xml.
 	translatableElements := map[string]bool{
@@ -752,8 +715,8 @@ func parseCoreProperties(data []byte, partPath string, blockCounter *int, emitBl
 					p.skelWriteEndElement(d)
 
 					block := model.NewRunsBlock(blockID, []model.Run{{Text: &model.TextRun{Text: text}}})
-					// A core property is named by its element — dc:title,
-					// cp:keywords — which is the key the format gives it.
+					// A core property is named by its element, such as
+					// dc:title: the key the format gives it.
 					block.Name = model.StructuralPath(append(strings.Split(partPath, "/"), currentElement)...)
 					block.Type = "property"
 					block.Properties["partPath"] = partPath
@@ -829,20 +792,4 @@ func (p *corePropsParser) skelWriteEndElement(d *rawDecoder) {
 		return
 	}
 	p.skelBuf.Write(d.Raw())
-}
-
-// lastIndex returns the index of the last occurrence of sep in s, or -1.
-func lastIndex(s string, sep byte) int {
-	for i := len(s) - 1; i >= 0; i-- {
-		if s[i] == sep {
-			return i
-		}
-	}
-	return -1
-}
-
-// isWorksheetPartPath reports whether a part is a spreadsheet worksheet, the one
-// part large enough to be worth reading from its entry rather than buffering.
-func isWorksheetPartPath(partPath string) bool {
-	return strings.Contains(partPath, "worksheets/")
 }

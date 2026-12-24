@@ -92,7 +92,7 @@ func (s *Server) writeRecipeOwned(ctx context.Context, proj *platstore.Project, 
 		cache:   s.contextLogs.project(proj.ID),
 		project: proj.ID,
 		member:  member,
-		nameOf:  s.displayName,
+		nameOf:  s.ledgerName,
 	}
 	var judged contextop.Judged
 	log.onJudged = func(j contextop.Judged) { judged = j }
@@ -131,6 +131,24 @@ func (s *Server) governanceHeadOf(ctx context.Context, projectID string) (*proje
 		return nil, "", err
 	}
 	return head, workspace.ProjectKey(key), nil
+}
+
+// projectSettingsOwner says who holds the project's target languages and its
+// converge policy: venue.ContextOwnerRecipe once a push has written the
+// project's governance, whose head they come from, and
+// venue.ContextOwnerWorkspace before that. It reads the one row that
+// materializing a head writes, and not the log governanceHeadOf reads.
+func (s *Server) projectSettingsOwner(ctx context.Context, projectID string) (string, error) {
+	if r, ok := platstore.Governance(s.ContentStore); ok {
+		g, err := r.GetProjectGovernance(ctx, projectID, "")
+		if err != nil {
+			return "", err
+		}
+		if g != nil {
+			return venue.ContextOwnerRecipe, nil
+		}
+	}
+	return venue.ContextOwnerWorkspace, nil
 }
 
 // proposeRecipeOwned files ch as pending recipe changes, one per field it
@@ -286,7 +304,10 @@ func (s *Server) applyRecipeOwnedEdit(c *echo.Context, pid, wsID string, targets
 	}
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil || proj == nil || (wsID != "" && proj.WorkspaceID != wsID) {
+	if err != nil && !noSuch(err) {
+		return recipeOwnedEdit{}, false, fmt.Errorf("read the project: %w", err)
+	}
+	if err != nil || (wsID != "" && proj.WorkspaceID != wsID) {
 		return recipeOwnedEdit{}, false, &recipeOwnedRefusal{status: http.StatusNotFound, msg: errNoProject.Error()}
 	}
 	return s.editRecipeOwned(ctx, proj, s.ledgerMemberOf(c), requestActorOf(c).UserID, "web", recipeChangeActor(c), targets, converge)
@@ -363,7 +384,10 @@ func (s *Server) refuseRecipeOwnedProperties(ctx context.Context, pid, wsID stri
 		return nil
 	}
 	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil || proj == nil || (wsID != "" && proj.WorkspaceID != wsID) {
+	if err != nil && !noSuch(err) {
+		return fmt.Errorf("read the project: %w", err)
+	}
+	if err != nil || (wsID != "" && proj.WorkspaceID != wsID) {
 		return nil
 	}
 	head, _, err := s.governanceHeadOf(ctx, proj.ID)

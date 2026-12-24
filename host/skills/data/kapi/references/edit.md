@@ -87,15 +87,18 @@ operations may name one block; each sends the `rev` you read, because every
 A `replace_text` edit names its text by `find` (with `occurrence` when it
 matches more than once), by code-point `start` and `end`, or by run positions in
 `range`. `find` reads as `text` does: a `<x id="…"/>` token in it matches that
-code, and the replacement then keeps each token you write back. To add a
-sentence at the end of a block, send `replace_text` with `find` set to its last
-words and `text` set to them with the sentence after, rather than the whole
-text again. Positions name the block as you read it, even when an earlier
-operation of the same change set changed that block: kapi moves them past that
-change, so several fixes of one block, each computed from the one read, apply
-together. A position inside text an earlier operation changed is refused as
-`guard` (`overlap`); a `find` matches the text as the earlier operations left
-it.
+code, and the replacement then keeps each token you write back. Without a token,
+only the words in which the two texts differ change, and a code among those
+words ends up behind the new text. To add a sentence at the end of a block, send
+`replace_text` with `find` set to its last words and `text` set to them with the
+sentence after, rather than the whole text again. When the block ends in a link
+or in bold text, start `find` in front of it: added words go into a code only
+when all of `find` lies in it. Positions name the block as you read it, even
+when an earlier operation of the same change set changed that block: kapi moves
+them past that change, so several fixes of one block, each computed from the one
+read, apply together. A position inside text an earlier operation changed is
+refused as `guard` (`overlap`); a `find` matches the text as the earlier
+operations left it.
 
 To edit one branch of a plural or select, give the operation the branch's
 `path` from `structures`, such as `[0, {"plural": "one"}]`: `set_content`
@@ -179,7 +182,10 @@ refused, nothing in the change set is written, the refused operation carries an
   `replace_text`. An edit that would write `�` over the bytes you cannot see,
   a `replace_text` or a `set_content` whose text still holds `�`, is refused
   with capability `encoding`. Send the block's whole text with `set_content`,
-  every character stated, or ask the user to convert the file to UTF-8.
+  every character stated, or ask the user to convert the file to UTF-8. A Word
+  file that holds tracked changes takes no edit (capability `tracked_changes`),
+  because the edit would accept all of them. Ask the user to accept or reject
+  them in Word first.
 
 A refusal exits **3**, distinct from an operational error: fix the operation
 and resend, against the `current` of a `stale` one. A

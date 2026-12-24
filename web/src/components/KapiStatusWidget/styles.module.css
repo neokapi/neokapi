@@ -29,20 +29,15 @@
   height: 22px;
   object-fit: contain;
 }
-.pillText {
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-}
 .pillTitle {
   font-weight: 700;
   font-size: 0.82rem;
   color: var(--ifm-font-color-base);
 }
-.pillSub {
-  font-size: 0.6rem;
-  color: var(--ifm-color-primary);
-  letter-spacing: 0.02em;
+@media (max-width: 996px) {
+  .pillTitle {
+    display: none;
+  }
 }
 .count {
   font-size: 0.7rem;
@@ -126,10 +121,6 @@
   font-weight: 700;
   font-size: 1.1rem;
 }
-.panelSub {
-  font-size: 0.72rem;
-  color: var(--ifm-color-primary);
-}
 .engineLine {
   margin: 10px 0 4px;
   font-size: 0.75rem;
@@ -137,6 +128,12 @@
   min-height: 20px;
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+.storage {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ifm-color-emphasis-700);
 }
 .engineErr {
   color: #b91c1c;

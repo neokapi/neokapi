@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -19,7 +17,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 )
 
-// WordPressConnector integrates with WordPress sites via the REST API.
+// WordPressConnector reads the posts of a WordPress site over its REST API.
 type WordPressConnector struct {
 	id       string
 	connName string
@@ -52,8 +50,8 @@ type wpContent struct {
 
 // NewWordPressConnector creates a new WordPress connector.
 //
-// The site URL is tenant input, so it is checked for a usable shape here —
-// an http(s) scheme, a host, and not an IP literal in private space — and the
+// The site URL is tenant input, so it is checked for a usable shape here (an
+// http(s) scheme, a host, and not an IP literal in private space), and the
 // client enforces the rest of the address policy at dial time, where a
 // hostname's real addresses are known.
 func NewWordPressConnector(config map[string]string) (*WordPressConnector, error) {
@@ -68,7 +66,7 @@ func NewWordPressConnector(config map[string]string) (*WordPressConnector, error
 
 	id := config["id"]
 	if id == "" {
-		id = "wp-" + urlSafeID(baseURL)
+		id = "wp-" + urlSafeID(safehttp.LogAddress(baseURL))
 	}
 
 	return &WordPressConnector{
@@ -117,55 +115,9 @@ func (c *WordPressConnector) Fetch(ctx context.Context, opts platconn.FetchOptio
 			Format:      "html",
 			Blocks:      blocks,
 			LastChanged: itemTime("wordpress", fmt.Sprintf("post-%d", post.ID), wpTimeLayout, post.ModifiedGMT),
-			Metadata:    map[string]string{"wp_id": strconv.Itoa(post.ID)},
 		})
 	}
 	return items, nil
-}
-
-func (c *WordPressConnector) Publish(ctx context.Context, items []*platconn.ContentItem, opts platconn.PublishOptions) error {
-	for _, item := range items {
-		wpID := item.Metadata["wp_id"]
-		if wpID == "" {
-			slog.Warn("wordpress: skipping item with no wp_id", "item", item.Name)
-			continue
-		}
-
-		payload := map[string]string{}
-		for _, b := range item.Blocks {
-			switch b.Type {
-			case "title":
-				payload["title"] = b.SourceText()
-			case "content":
-				payload["content"] = b.SourceText()
-			case "excerpt":
-				payload["excerpt"] = b.SourceText()
-			default:
-				slog.Warn("wordpress: skipping block with unsupported type", "block_id", b.ID, "type", b.Type, "post_id", wpID)
-			}
-		}
-
-		body, _ := json.Marshal(payload)
-		url := fmt.Sprintf("%s/wp-json/wp/v2/posts/%s", c.baseURL, wpID)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(string(body)))
-		if err != nil {
-			return err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		if c.username != "" {
-			req.SetBasicAuth(c.username, c.password)
-		}
-
-		resp, err := c.client.Do(req)
-		if err != nil {
-			return fmt.Errorf("update post %s: %w", wpID, err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode >= 400 {
-			return fmt.Errorf("update post %s: HTTP %d", wpID, resp.StatusCode)
-		}
-	}
-	return nil
 }
 
 func (c *WordPressConnector) List(ctx context.Context) ([]*platconn.ContentItem, error) {
@@ -188,7 +140,7 @@ func (c *WordPressConnector) fetchPosts(ctx context.Context) ([]wpPost, error) {
 	url := c.baseURL + "/wp-json/wp/v2/posts?per_page=100"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, err
+		return nil, safehttp.WithoutAddress(err)
 	}
 	if c.username != "" {
 		req.SetBasicAuth(c.username, c.password)
@@ -196,7 +148,7 @@ func (c *WordPressConnector) fetchPosts(ctx context.Context) ([]wpPost, error) {
 
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fetch posts: %w", err)
+		return nil, fmt.Errorf("fetch posts: %w", safehttp.WithoutAddress(err))
 	}
 	defer resp.Body.Close()
 

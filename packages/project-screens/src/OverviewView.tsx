@@ -9,7 +9,7 @@
 // cannot open hides the button that leads there. Without onRun the page draws
 // no check action.
 
-import { ChevronRight, FileText, Play, Sparkles } from "lucide-react";
+import { ChevronRight, Play, Sparkles } from "lucide-react";
 import {
   Button,
   EmptyState,
@@ -19,7 +19,6 @@ import {
   PageContainer,
   PageHeader,
   SectionHeading,
-  SimpleTooltip,
   StatRow,
   When,
   digestKind,
@@ -27,6 +26,7 @@ import {
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import { ConflictLine, RuleLine } from "./DigestRule";
+import { FilesList } from "./FilesList";
 import { OverviewSteps } from "./OverviewSteps";
 import { opens, type ScreenNavigation, type ScreenTarget } from "./port";
 import type { OverviewFileRow, MapSuggestionRow, OverviewSummary } from "./types";
@@ -61,6 +61,12 @@ export interface OverviewViewProps extends ScreenNavigation {
   stepsGuideHref?: string;
   /** Start the host's tour of the first steps; it wins over `stepsGuideHref`. */
   onStepsGuide?: () => void;
+  /**
+   * Where the content files are listed. "listed" draws them here; "elsewhere"
+   * leaves them to a page of their own, and only a project with none yet still
+   * shows the section, whose empty state says what to do first.
+   */
+  files?: "listed" | "elsewhere";
   /** The project waits to be set up: the files' empty state leads to setting it up. */
   setupPending?: boolean;
   /** The action in the empty files list, such as adding files. */
@@ -87,6 +93,7 @@ export function OverviewView({
   onDismissSteps,
   stepsGuideHref,
   onStepsGuide,
+  files = "listed",
   setupPending,
   addFiles,
   onPreviewFile,
@@ -99,14 +106,6 @@ export function OverviewView({
   const nav: ScreenNavigation = { navigate, canNavigate };
   const decides = opens(nav, { kind: "rules" });
   const onDecide = (row?: string) => navigate(row ? { kind: "rules", row } : { kind: "rules" });
-  // A file opens in the Reader when the block cache holds blocks for it and
-  // the host opens the Reader; otherwise in the preview, when there is one.
-  const openFile = (row: OverviewFileRow): (() => void) | undefined => {
-    const reader: ScreenTarget = { kind: "reader", path: row.relative };
-    if (row.blocks > 0 && opens(nav, reader)) return () => navigate(reader);
-    if (onPreviewFile) return () => onPreviewFile(row);
-    return undefined;
-  };
   const connect: ScreenTarget = { kind: "connect-assistant" };
   const emptySuggestionsAction =
     suggestionsAction ??
@@ -119,7 +118,7 @@ export function OverviewView({
     <>
       <PageContainer width="wide">
         <div data-slot="overview" className="space-y-8">
-          <div className="space-y-5">
+          <div className="flex flex-col gap-5">
             <PageHeader
               help="overview"
               className="mb-0"
@@ -170,8 +169,8 @@ export function OverviewView({
 
           {standing}
 
-          {/* From xl up the two lists sit side by side rather than one under the other. */}
-          <div className="grid gap-8 xl:grid-cols-2 xl:items-start">
+          {/* From xl up two lists sit side by side rather than one under the other. */}
+          <div className="grid gap-8 xl:grid-cols-2 xl:items-start xl:[&>*:only-child]:col-span-2">
             <section data-slot="overview-suggestions" className="min-w-0 space-y-2">
               <SectionHeading>Suggestions</SectionHeading>
               {summary.suggestions.length === 0 ? (
@@ -197,36 +196,19 @@ export function OverviewView({
               {connectAI}
             </section>
 
-            <section ref={filesRef} data-slot="overview-files" className="min-w-0 space-y-2">
-              <SectionHeading>Files</SectionHeading>
-              {summary.file_rows.length === 0 ? (
-                <div data-slot="overview-files-empty">
-                  <EmptyState
-                    icon={<FileText size={20} className="mx-auto" />}
-                    title={t("No content files yet")}
-                    action={
-                      setupPending
-                        ? opens(nav, { kind: "setup" }) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => navigate({ kind: "setup" })}
-                            >
-                              Set up the project
-                            </Button>
-                          )
-                        : addFiles
-                    }
-                  />
-                </div>
-              ) : (
-                <ul role="list" className="divide-y divide-border/60 border-y border-border/60">
-                  {summary.file_rows.map((row) => (
-                    <FileRow key={row.relative} row={row} onOpen={openFile(row)} />
-                  ))}
-                </ul>
-              )}
-            </section>
+            {(files === "listed" || summary.file_rows.length === 0) && (
+              <section ref={filesRef} data-slot="overview-files" className="min-w-0 space-y-2">
+                <SectionHeading>Files</SectionHeading>
+                <FilesList
+                  rows={summary.file_rows}
+                  setupPending={setupPending}
+                  addFiles={addFiles}
+                  onPreviewFile={onPreviewFile}
+                  navigate={navigate}
+                  canNavigate={canNavigate}
+                />
+              </section>
+            )}
           </div>
         </div>
       </PageContainer>
@@ -389,65 +371,5 @@ function EvidenceMeta({ quote, blocks, files }: { quote?: string; blocks: number
         </span>
       )}
     </div>
-  );
-}
-
-/** One content file: its name, its folder, its blocks and findings; the row opens it. */
-function FileRow({ row, onOpen }: { row: OverviewFileRow; onOpen?: () => void }) {
-  const slash = row.relative.lastIndexOf("/");
-  const name = slash >= 0 ? row.relative.slice(slash + 1) : row.relative;
-  const folder = slash >= 0 ? row.relative.slice(0, slash) : "";
-  // The file name already carries its extension, so no format pill; and the
-  // row itself opens the file rather than an Open link at its end.
-  const body = (
-    <div className="min-w-0 flex-1">
-      {/* The full path shows while the pointer is on the name, so the
-          tooltip never covers the rest of the row. */}
-      <SimpleTooltip content={row.relative}>
-        <span translate="no" className="inline-block max-w-full truncate align-bottom text-sm">
-          {name}
-        </span>
-      </SimpleTooltip>
-      <div className="flex min-w-0 items-baseline gap-1 text-[11px] text-muted-foreground">
-        {folder && (
-          <span translate="no" className="min-w-0 truncate">
-            {folder}
-            {" · "}
-          </span>
-        )}
-        <span className="shrink-0 tabular-nums">
-          {t("{count, plural, one {# block} other {# blocks}}", "a file's blocks on the Overview", {
-            count: row.blocks,
-          })}
-        </span>
-        {row.findings > 0 && (
-          <span data-slot="overview-file-findings" className="shrink-0 tabular-nums">
-            {" · "}
-            {t(
-              "{count, plural, one {# finding} other {# findings}}",
-              "a file's findings on the Overview",
-              { count: row.findings },
-            )}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-  return (
-    <li data-slot="overview-file" data-path={row.relative}>
-      {onOpen ? (
-        <button
-          type="button"
-          data-slot="overview-file-open"
-          onClick={onOpen}
-          className="flex min-h-11 w-full items-center gap-3 rounded-md py-1.5 text-left hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          {body}
-          <ChevronRight size={14} className="shrink-0 text-muted-foreground" aria-hidden />
-        </button>
-      ) : (
-        <div className="flex min-h-11 items-center gap-3 py-1.5">{body}</div>
-      )}
-    </li>
   );
 }

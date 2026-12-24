@@ -13,7 +13,7 @@ aspects:
   - API keys
   - Plugins
 outro:
-  line: Add your key once, in App Settings.
+  line: Add your key once, in App settings.
 
 narration:
   - id: title

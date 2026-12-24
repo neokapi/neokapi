@@ -1,6 +1,7 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -161,4 +162,41 @@ func TestCreateStreamTag_RefusesANameInUse(t *testing.T) {
 	code, body := createTag(t, e, authHeader, pid, "v1", "release")
 	assert.Equal(t, http.StatusConflict, code)
 	assert.Equal(t, "stream main already has a tag v1; choose another name", body["error"])
+}
+
+// A stream or a tag records the state it is made at. When that state cannot be
+// read nothing is stored, and a second request makes it at the right state.
+func TestAStreamAndATagRecordTheStateTheyAreMadeAt(t *testing.T) {
+	srv, token := newTestServer(t)
+	e := srv.GetEcho()
+	authHeader := "Bearer " + token
+	pid := createProject(t, srv, token)
+	pushBlocks(t, srv, e, authHeader, pid, []pushBlockItem{{ID: "b1", Text: "Hello", ItemName: "en.json"}})
+	latest, err := srv.ContentStore.LatestCursor(t.Context(), pid, "main")
+	require.NoError(t, err)
+	require.Positive(t, latest)
+
+	mend := hideTable(t, srv, "change_log")
+	code, body := createTag(t, e, authHeader, pid, "v1", "custom")
+	assert.Equal(t, http.StatusServiceUnavailable, code, body)
+	assert.Equal(t, codeStreamLookupFailed, body["error"])
+	code, body = postJSON(t, e, token, "/api/v1/test/"+pid+"/streams", `{"name":"feature"}`)
+	assert.GreaterOrEqual(t, code, http.StatusInternalServerError, body)
+	mend()
+	_, err = srv.ContentStore.GetStreamTag(t.Context(), pid, "main", "v1")
+	require.ErrorIs(t, err, store.ErrTagNotFound, "no tag is stored")
+	_, err = srv.ContentStore.GetStream(t.Context(), pid, "feature")
+	require.ErrorIs(t, err, sql.ErrNoRows, "no stream is stored")
+
+	code, body = createTag(t, e, authHeader, pid, "v1", "custom")
+	require.Equal(t, http.StatusCreated, code, body)
+	tag, err := srv.ContentStore.GetStreamTag(t.Context(), pid, "main", "v1")
+	require.NoError(t, err)
+	assert.Equal(t, latest, tag.Cursor)
+	code, body = postJSON(t, e, token, "/api/v1/test/"+pid+"/streams", `{"name":"feature"}`)
+	require.Equal(t, http.StatusCreated, code, body)
+	assert.EqualValues(t, latest, body["base_cursor"])
+	stream, err := srv.ContentStore.GetStream(t.Context(), pid, "feature")
+	require.NoError(t, err)
+	assert.Equal(t, latest, stream.BaseCursor)
 }

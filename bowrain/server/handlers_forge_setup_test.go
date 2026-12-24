@@ -729,6 +729,7 @@ func TestBindInstallationRepo_FetchFailureKeepsBinding(t *testing.T) {
 		sc := echo.New().NewContext(req, statusRec)
 		sc.Set("workspace_id", "ws1")
 		sc.SetPathValues(echo.PathValues{{Name: "id", Value: connID}})
+		setCallerPermissions(sc, platauth.PermViewContent)
 		require.NoError(t, s.HandleConnectorStatus(sc))
 		require.Equal(t, http.StatusOK, statusRec.Code, statusRec.Body.String())
 		var status struct {

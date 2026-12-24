@@ -6,14 +6,15 @@ import {
   ageLabel,
   authorByline,
   authorOf,
+  countLabel,
   dayLabel,
   deckLocaleOf,
   entryMeta,
   entrySentence,
   entryTitle,
   foldedSentence,
+  proposedByline,
 } from "../lib/feed";
-import { changeTypeOf, createSseParser } from "../lib/sse";
 
 function entry(over: Partial<FeedEntry>): FeedEntry {
   return {
@@ -26,6 +27,19 @@ function entry(over: Partial<FeedEntry>): FeedEntry {
     ...over,
   };
 }
+
+describe("who proposed what an entry approved", () => {
+  const by = (...proposed_by: NonNullable<FeedEntry["proposed_by"]>) =>
+    proposedByline(entry({ kind: "context_change", proposed_by }), "en");
+  it("names them, and the reader as you", () => {
+    expect(by()).toBeUndefined();
+    expect(by({ id: "u2", name: "Bo" })).toBe("Proposed by Bo");
+    expect(by({ id: "u2", name: "Bo", viewer: true })).toBe("Proposed by you");
+    expect(by({ id: "u2", name: "Bo", viewer: true }, { id: "u3", name: "Cy" })).toBe(
+      "Proposed by Bo and Cy",
+    );
+  });
+});
 
 describe("feed card sentences", () => {
   it("says what the actor did, with language names", () => {
@@ -49,6 +63,12 @@ describe("feed card sentences", () => {
         "en",
       ),
     ).toBe("claude-code proposed 6 term rules");
+    const context = (counts: Record<string, number>) =>
+      entrySentence(entry({ kind: "context_change", counts }), "en");
+    expect(context({ term_rule: 1, propose: 1 })).toBe("Ada proposed 1 term rule");
+    expect(context({ term_rule: 3, keep: 1, propose: 2 })).toBe("Ada kept 1 term rule");
+    expect(context({ term_rule: 1, renamed: 1 })).toBe("Ada changed the context");
+    expect(countLabel({ key: "propose", n: 2 }, "en")).toBe("2 waiting for review");
     expect(
       entrySentence(
         entry({
@@ -308,16 +328,5 @@ describe("feed rows", () => {
     expect(dayLabel(0, new Date(), "en")).toBe("Today");
     expect(dayLabel(1, new Date(), "en")).toBe("Yesterday");
     expect(dayLabel(5, new Date(2026, 10, 9), "en")).toContain("November");
-  });
-});
-
-describe("event stream", () => {
-  it("reads change events across chunk boundaries and skips comments", () => {
-    const parse = createSseParser();
-    expect(parse(': connected\n\nevent: change\ndata: {"type":"rec')).toEqual([]);
-    const out = parse('ipe.changed"}\n\n: heartbeat\n\nevent: other\ndata: x\n\n');
-    expect(out).toEqual(['{"type":"recipe.changed"}']);
-    expect(changeTypeOf(out[0])).toBe("recipe.changed");
-    expect(changeTypeOf("not json")).toBe("");
   });
 });

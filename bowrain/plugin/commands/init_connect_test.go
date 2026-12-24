@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -155,4 +156,27 @@ func TestInitConnectSendsTheNameWhenTheRecipeHasNoID(t *testing.T) {
 	connected, err := project.Load(root)
 	require.NoError(t, err)
 	assert.True(t, strings.HasSuffix(connected.Recipe.Server.URL, "/minted01"), "the venue's id is kept: %s", connected.Recipe.Server.URL)
+}
+
+// Connecting a recipe whose server block has its earlier key is refused before
+// the server is asked for anything. Read without that block, the recipe would
+// connect to a second project.
+func TestInitConnectRefusesTheEarlierServerKey(t *testing.T) {
+	isolateKapi(t)
+	srv, requests := anonymousVenue(t)
+	root := t.TempDir()
+	path := filepath.Join(root, coreproj.RecipeFileName)
+	body := []byte("version: v1\nname: my-app\nbowrain:\n  url: " + srv.URL + "/team/proj\n")
+	require.NoError(t, os.WriteFile(path, body, 0o600))
+
+	err := runInitConnectCommand(t, root, "--server", srv.URL, "--anonymous")
+	require.ErrorContains(t, err, "bowrain: is no longer a recipe key. Use server")
+	assert.NotContains(t, err.Error(), "no kapi project found")
+	assert.Empty(t, requests(), "no project is created")
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, string(body), string(after))
+
+	err = runInitConnectCommand(t, t.TempDir(), "--server", srv.URL, "--anonymous")
+	require.ErrorContains(t, err, "no kapi project found")
 }

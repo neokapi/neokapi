@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
 	"github.com/neokapi/neokapi/bowrain/safehttp"
 	"github.com/neokapi/neokapi/core/registry"
 )
@@ -103,36 +102,41 @@ func TestGitConnector_RefusesPrivateRemotes(t *testing.T) {
 		t.Run("push "+remote, func(t *testing.T) {
 			dir := t.TempDir()
 			initCheckout(t, dir, remote)
-			c, err := NewGitConnector(reg, map[string]string{"repo": remote, "local_path": dir})
-			require.NoError(t, err)
-			err = c.Publish(t.Context(), []*platconn.ContentItem{}, platconn.PublishOptions{Message: "m"})
+			_, err := forgeOn(t, dir, remote).deliveryPush(t.Context(), "t")
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "rejected")
-			out, err := exec.Command("git", "-C", dir, "rev-list", "--all").Output()
-			require.NoError(t, err)
-			assert.Empty(t, strings.TrimSpace(string(out)), "nothing was committed")
 		})
 	}
 }
 
-// A checkout whose origin was changed to a forbidden address is refused on
-// pull and push even when the connector's own URL is public: the URL vetted
-// is the one git would contact.
-func TestGitConnector_VetsTheOriginGitContacts(t *testing.T) {
+// forgeOn is a forge connector for the repository remote whose checkout is dir.
+func forgeOn(t *testing.T, dir, remote string) *ForgeConnector {
+	t.Helper()
+	c, err := NewForgeConnector(registry.NewFormatRegistry(), map[string]string{
+		"repo": remote, "token": "t", "project_id": "p", WorkspaceConfigKey: "ws",
+	})
+	require.NoError(t, err)
+	c.git.localPath = dir
+	return c
+}
+
+// A checkout of another repository is refused on pull and push, and stays as it
+// is: the server removes only a checkout it made for a forge connector.
+func TestGitConnector_RefusesACheckoutOfAnotherRepository(t *testing.T) {
 	requireGit(t)
 	fakeGitDNS(t)
 	reg := registry.NewFormatRegistry()
+	const repo = "https://" + publicGitHost + "/acme/site.git"
 	dir := t.TempDir()
 	initCheckout(t, dir, "https://10.0.0.5:8443/acme/site.git")
-	c, err := NewGitConnector(reg, map[string]string{
-		"repo": "https://" + publicGitHost + "/acme/site.git", "local_path": dir,
-	})
+	c, err := NewGitConnector(reg, map[string]string{"repo": repo, "local_path": dir})
 	require.NoError(t, err)
 
 	_, err = c.List(t.Context())
-	require.ErrorContains(t, err, "rejected")
-	err = c.Publish(t.Context(), []*platconn.ContentItem{}, platconn.PublishOptions{Message: "m"})
-	require.ErrorContains(t, err, "rejected")
+	require.ErrorIs(t, err, errForeignCheckout)
+	_, err = forgeOn(t, dir, repo).deliveryPush(t.Context(), "t")
+	require.ErrorIs(t, err, errForeignCheckout)
+	assert.DirExists(t, filepath.Join(dir, ".git"))
 }
 
 // A public remote is pinned to the addresses that were vetted, on the port

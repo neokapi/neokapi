@@ -1,9 +1,9 @@
 import type { Place } from "@neokapi/ui";
 
 /**
- * Where each page of a place is, by the ids the shell draws (places and
- * settingsSections in @neokapi/ui). places.test.ts holds the two in step: a
- * tab without an address would be a dead click.
+ * Where each page of a place is, by the ids the shell draws (places in
+ * @neokapi/ui). places.test.ts holds the two in step: a tab without an address
+ * would be a dead click.
  */
 export const pageTargets = {
   home: {
@@ -13,10 +13,7 @@ export const pageTargets = {
     runs: "/$workspace/runs",
   },
   review: {
-    translations: "/$workspace/review",
-    suggestions: "/$workspace/review/suggestions",
-    changes: "/$workspace/review/changes",
-    "voice-rules": "/$workspace/review/voice-rules",
+    queue: "/$workspace/review",
   },
   content: {
     documents: "/$workspace/content",
@@ -31,19 +28,10 @@ export const pageTargets = {
   },
   settings: {
     general: "/$workspace/settings",
-    languages: "/$workspace/settings/languages",
-    members: "/$workspace/settings/members",
-    roles: "/$workspace/settings/roles",
-    governance: "/$workspace/settings/governance",
-    providers: "/$workspace/settings/providers",
-    tokens: "/$workspace/settings/tokens",
-    auditlog: "/$workspace/settings/auditlog",
-    bin: "/$workspace/settings/bin",
-    billing: "/$workspace/settings/billing",
-    system: "/$workspace/settings/system",
-    project: "/$workspace/settings/project",
+    people: "/$workspace/settings/people",
+    connections: "/$workspace/settings/connections",
     automations: "/$workspace/settings/automations",
-    connectors: "/$workspace/settings/connectors",
+    billing: "/$workspace/settings/billing",
   },
 } as const satisfies Record<Place, Record<string, `/$workspace${string}`>>;
 
@@ -67,7 +55,7 @@ export function pageFromPath(pathname: string, workspace: string): { place?: Pla
     case "runs":
       return { place: "home", tab: head };
     case "review":
-      return { place: "review", tab: next || "translations" };
+      return { place: "review", tab: "queue" };
     case "content":
       return { place: "content", tab: next || "documents" };
     // A document. Its address names the project and stream before the item.
@@ -77,7 +65,8 @@ export function pageFromPath(pathname: string, workspace: string): { place?: Pla
       // The scan drafts a voice profile, and Voice is where it is started.
       return { place: "context", tab: next === "scan" ? "voice" : next || "explorer" };
     case "settings":
-      return { place: "settings", tab: next || "general" };
+      // The archive is a page of General.
+      return { place: "settings", tab: next === "archived" ? "general" : next || "general" };
     default:
       return {};
   }

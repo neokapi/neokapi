@@ -38,8 +38,16 @@ concerns: one publishes an event for every change (see
   wait in the same order and never deadlock.
 - **The change service** in the server applies edits and review decisions. It
   holds the rows a change set touches and compares the revision each operation
-  names with what it holds, so a stale write is refused, never merged.
+  names with what it holds, so a stale write is refused, never merged. A job
+  that writes later than its permission was given names the access state it was
+  permitted at, and writes nothing to a block that has another one by then.
 - **Runs** write drafted and checked translations through the same paths.
+
+A push doesn't undo a source text you corrected on the server. The store keeps
+the version of each block its file last pushed (`PushedVersion`). The worker
+compares the file with that version and with the stored text, and leaves a
+conflict when both changed (`PushConflict`). The change service stores the answer
+to a conflict in the same transaction as the edit it makes.
 
 The history row of each translation write names its author. A write an agent,
 a model or a tool made for a member names that member as its director instead
@@ -52,8 +60,8 @@ reconciler marks work from.
 
 ## Streams {#streams}
 
-Every project has a `main` stream. Any other stream names a parent and the
-parent's position when it was made. A preview for a pull request is an
+Every project has a `main` stream from the moment it's created. Any other stream
+names a parent and the parent's position when it was made. A preview for a pull request is an
 **overlay**: it starts empty, holds only the items that differ from its
 parent, and reads as the parent's current content with those items over it.
 Before an item is first written in an overlay, the parent's version of it is
@@ -64,6 +72,12 @@ checks the parent's position. An overlay instead reads through to its
 parent and stores changed items. Preview drafting requires an opt-in.
 A preview push is limited to content so it cannot change project-wide
 context or review decisions.
+
+A stream records the highest content model among the pushes it holds, in the
+same transaction as their content. The server refuses an ordinary push from a
+kapi that writes an older one, because that kapi would flatten what a newer one
+stored. The mark follows the content: a new branch takes its parent's, and a
+merge raises the parent's to the branch's. Only the server sets it.
 
 ## What a checkout can resume {#resume}
 

@@ -1,6 +1,6 @@
 id: bowrain-web-review
 title: Nobody approves their own translation
-subtitle: One queue, two people, and a rule the server applies.
+subtitle: One list, two people, and a rule the server applies.
 kind: use-case
 publishAs: bowrain-web-review
 terminal: desktop
@@ -13,7 +13,7 @@ outro:
   line: Set the policy under Members and roles.
   pointer: kapi pull
 aspects:
-  - One queue per project
+  - One list for all that waits
   - A verdict against every bar
   - Separation of duties, enforced
 
@@ -21,42 +21,42 @@ narration:
   - id: title
     kind: title
     text: >-
-      Two people, one queue, and a rule the server applies: nobody approves
+      Two people, one list, and a rule the server applies: nobody approves
       their own translation. Watch one approval land, and one be refused.
 
   - id: queue
     kind: desktop
     beat: queue
-    caption: Everything translated and not yet decided.
+    caption: Everything that waits for a decision.
     hold: 14
-    crop: { x: 0.14, y: 0.05, w: 0.28, h: 0.45 }
+    crop: { x: 0.05, y: 0.08, w: 0.4, h: 0.5 }
     text: >-
-      The workspace inbox rolls up every project waiting on somebody. Inside
-      one, the queue is everything that has been translated and not yet
-      decided, scoped to a single language with the source marked.
+      Review is one list for the whole workspace: changes, suggestions and
+      translations that wait for somebody. A filter keeps one kind or one
+      language, and a document can have the list to itself.
 
   - id: focus
     kind: desktop
     beat: focus
     caption: The verdict, before anyone decides.
     hold: 14
-    crop: { selector: '[data-slot="reviewer-unit-header"]' }
-    highlight: { selector: '[data-testid="reviewer-verdict-passing"]' }
+    crop: { selector: '[data-passage-place]' }
+    highlight: { selector: '[data-slot="review-verdict"]' }
     text: >-
-      A unit in focus opens with its verdict. Checks, terms and the voice bar
-      are the three the server applies when someone presses approve, so the
-      chip says in advance whether an approval will hold.
+      A translation opens in its document, with the text it was made from under
+      it. The line beside the document's name says whether it passes the checks,
+      the terms and the voice, before anyone presses approve.
 
   - id: approve
     kind: desktop
     beat: approve
-    caption: Approved, and the queue moves on.
+    caption: Approved, and the next one opens.
     hold: 13
-    crop: { selector: '[data-slot="review-session-header"]' }
+    crop: { selector: '[data-slot="list-detail-toolbar"]' }
     text: >-
       This target a colleague wrote, and it clears every bar. Approving records
       the decision against the workspace rather than a file on one laptop, and
-      the queue moves to the next unit.
+      the next translation takes its place.
 
   - id: duties
     kind: desktop
@@ -75,7 +75,7 @@ narration:
     beat: second-reviewer
     caption: A colleague decides it, and the count drops.
     hold: 13
-    crop: { selector: '[data-slot="review-session-header"]' }
+    crop: { selector: '[data-slot="review-filters"]' }
     text: >-
       A colleague who holds review permission for that language decides it
       instead, and the pending count drops. Two people, one record, and a rule

@@ -5,6 +5,7 @@ import {
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
+  readKapiMart,
 } from "@neokapi/project-screens/fixtures";
 import {
   VENUE_NEVER_SYNCED_VIEW,
@@ -16,7 +17,7 @@ import {
   LOCAL_VIEW_WITH_PLUGIN,
 } from "./fixtures/sharing";
 
-/** The panel at the hub's reading width, once in each theme. */
+/** The panel at its reading width, once in each theme. */
 const BothThemes: Decorator = (Story) => (
   <div className="grid gap-4 p-6">
     {[false, true].map((dark) => (
@@ -43,6 +44,7 @@ const meta: Meta<typeof SharePanel> = {
       readerFile: async () => READER_WITH_FIXES,
       decideView: async () => DECIDE_VIEW,
       keptRules: async () => KEPT_RULES,
+      passage: readKapiMart,
     },
   },
   decorators: [BothThemes],

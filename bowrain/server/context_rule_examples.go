@@ -57,9 +57,9 @@ func (s *Server) HandleContextRuleExamples(c *echo.Context) error {
 		return serverErr(c, errors.New("content store not configured"))
 	}
 	ctx := c.Request().Context()
-	project, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || project == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	project, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	src := deckSource{wsID: wsID, wsSlug: c.Param("ws"), project: project}

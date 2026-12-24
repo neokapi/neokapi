@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/voicewrite"
 	"github.com/neokapi/neokapi/core/model"
@@ -98,6 +99,9 @@ type CreateFromStarterRequest struct {
 
 // HandleListVoiceProfiles lists all voice profiles in a workspace.
 func (s *Server) HandleListVoiceProfiles(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}
@@ -162,7 +166,11 @@ func (s *Server) HandleCreateVoiceProfile(c *echo.Context) error {
 	if res.Suggested {
 		return voiceSuggested(c, res)
 	}
-	return c.JSON(http.StatusCreated, res.Profile)
+	resp, err := s.withVoiceRevision(c.Request().Context(), res.Profile)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	return c.JSON(http.StatusCreated, resp)
 }
 
 // HandleUpsertVoiceProfile creates or updates the workspace voice profile
@@ -418,16 +426,16 @@ func profileInRequestWorkspace(c *echo.Context, profile *coreprofile.VoiceProfil
 
 // HandleGetVoiceProfile returns a single voice profile by ID.
 func (s *Server) HandleGetVoiceProfile(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}
 
-	profile, err := s.requestVoice(c).GetProfile(c.Request().Context(), c.Param("id"))
+	profile, err := s.requestProfile(c, c.Param("id"))
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
-	}
-	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
+		return err
 	}
 	resp, err := s.withVoiceRevision(c.Request().Context(), profile)
 	if err != nil {
@@ -458,7 +466,7 @@ func (s *Server) HandleUpdateVoiceProfile(c *echo.Context) error {
 		return s.refuseMovedOrGone(c, c.Param("id"))
 	}
 	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
+		return notFound(c, "voice profile not found")
 	}
 	// Asked only of a profile the caller can see, so the answer says nothing
 	// about a profile in another workspace.
@@ -519,7 +527,7 @@ func (s *Server) HandleDeleteVoiceProfile(c *echo.Context) error {
 		return s.refuseMovedOrGone(c, c.Param("id"))
 	}
 	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
+		return notFound(c, "voice profile not found")
 	}
 	// Asked only of a profile the caller can see.
 	base := c.QueryParam("base_revision")
@@ -538,6 +546,9 @@ func (s *Server) HandleDeleteVoiceProfile(c *echo.Context) error {
 
 // HandleCheckVoice checks text against a voice profile and returns findings and score.
 func (s *Server) HandleCheckVoice(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.VoiceStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
 	}
@@ -550,13 +561,9 @@ func (s *Server) HandleCheckVoice(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, "text is required")
 	}
 
-	ctx := c.Request().Context()
-	profile, err := s.requestVoice(c).GetProfile(ctx, c.Param("id"))
+	profile, err := s.requestProfile(c, c.Param("id"))
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, err.Error())
-	}
-	if !profileInRequestWorkspace(c, profile) {
-		return apiErr(c, http.StatusNotFound, "voice profile not found")
+		return err
 	}
 
 	// Run the whole deterministic gate: whole-word, Unicode-aware matching of the
@@ -568,10 +575,11 @@ func (s *Server) HandleCheckVoice(c *echo.Context) error {
 	// The request carries a whole text rather than one block of one, so the
 	// document-scope rules apply too (profile.DocumentFindings): the required
 	// patterns this endpoint's own profile card counts as rules.
-	findings, err := s.voiceGateFindings(ctx, c.Param("ws"), profile, model.LocaleID(req.Locale), req.Text)
+	rules, err := s.wordRulesInView(c, model.LocaleID(req.Locale))
 	if err != nil {
-		return serverErr(c, err)
+		return err
 	}
+	findings := voiceGateFindings(rules, profile, req.Text)
 	findings = append(findings, coreprofile.DocumentFindings(profile, req.Text)...)
 	score := coreprofile.CalculateScore(findings)
 	score.ProfileID = profile.ID
@@ -584,6 +592,9 @@ func (s *Server) HandleCheckVoice(c *echo.Context) error {
 
 // HandleListStarterPacks lists available starter pack templates.
 func (s *Server) HandleListStarterPacks(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	names, err := packs.List()
 	if err != nil {
 		return serverErr(c, err)
@@ -654,55 +665,9 @@ func (s *Server) HandleCreateFromStarter(c *echo.Context) error {
 	if res.Suggested {
 		return voiceSuggested(c, res)
 	}
-	return c.JSON(http.StatusCreated, res.Profile)
-}
-
-// HandleGetVoiceScores returns voice compliance scores for a project.
-func (s *Server) HandleGetVoiceScores(c *echo.Context) error {
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	projectID := c.Param("id")
-	scores, err := s.VoiceStore.GetScores(c.Request().Context(), projectID, "")
+	resp, err := s.withVoiceRevision(c.Request().Context(), res.Profile)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	return c.JSON(http.StatusOK, scores)
-}
-
-// HandleGetVoiceScoresByLocale returns voice compliance scores filtered by locale.
-func (s *Server) HandleGetVoiceScoresByLocale(c *echo.Context) error {
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	projectID := c.Param("id")
-	locale := model.LocaleID(c.Param("locale"))
-	scores, err := s.VoiceStore.GetScores(c.Request().Context(), projectID, locale)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	return c.JSON(http.StatusOK, scores)
-}
-
-// HandleGetVoiceTrends returns voice compliance score trends for a project.
-func (s *Server) HandleGetVoiceTrends(c *echo.Context) error {
-	if s.VoiceStore == nil {
-		return apiErr(c, http.StatusServiceUnavailable, "voice not configured")
-	}
-
-	projectID := c.Param("id")
-	days := 30
-	if d := c.QueryParam("days"); d != "" {
-		if parsed, err := strconv.Atoi(d); err == nil && parsed > 0 {
-			days = parsed
-		}
-	}
-
-	trends, err := s.VoiceStore.GetScoreTrends(c.Request().Context(), projectID, days)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	return c.JSON(http.StatusOK, trends)
+	return c.JSON(http.StatusCreated, resp)
 }

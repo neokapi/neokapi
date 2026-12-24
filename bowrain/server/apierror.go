@@ -1,15 +1,23 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/apierror"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/resilience"
+	platvoice "github.com/neokapi/neokapi/bowrain/voice"
+	"github.com/neokapi/neokapi/core/change"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
 
 // apiErr writes the standard API error envelope (see bowrain/apierror):
@@ -58,7 +66,7 @@ func serverErr(c *echo.Context, err error) error {
 // an id that never named one, is the caller's mistake and not a failure.
 func projectErr(c *echo.Context, err error) error {
 	if errors.Is(err, errNoProject) || errors.Is(err, platstore.ErrNoContextProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+		return notFound(c, errNoProject.Error())
 	}
 	return serverErr(c, err)
 }
@@ -139,18 +147,142 @@ func unavailableErr(c *echo.Context, err error) (error, bool) {
 	return errAnswered, true
 }
 
+// The stable codes for a read a request turns on that failed. Each has a
+// sentence that asks for another try.
+const (
+	codeStreamLookupFailed = "stream_lookup_failed"
+	codeOwnerLookupFailed  = "source_owner_lookup_failed"
+	codeClaimLookupFailed  = "claim_lookup_failed"
+	// codeClaimFailed is a claim that did not finish and still works.
+	codeClaimFailed = "project_claim_failed"
+)
+
+// codeClaimedByAnother refuses the claim of a project somebody else claimed.
+const codeClaimedByAnother = "project_claimed_by_another"
+
+// streamUnavailable answers a request whose stream could not be read.
+func streamUnavailable(c *echo.Context, err error) error {
+	return lookupFailed(c, codeStreamLookupFailed, err)
+}
+
+// ownerUnavailable answers a request when it could not be read who owns the
+// source it is about (sourceSyncedFrom).
+func ownerUnavailable(c *echo.Context, err error) error {
+	return lookupFailed(c, codeOwnerLookupFailed, err)
+}
+
+// lookupFailed answers a 503 with code and logs the cause.
+func lookupFailed(c *echo.Context, code string, err error) error {
+	if resp, ok := unavailableErr(c, err); ok {
+		return resp
+	}
+	slog.ErrorContext(c.Request().Context(), "a read the request turns on failed",
+		"code", code, "path", c.Path(), "reference", apierror.RequestID(c), "error", err)
+	return apiErr(c, http.StatusServiceUnavailable, code)
+}
+
 // notFoundOr answers 404 "<what> not found" when err says the row the request
 // names does not exist, and serverErr otherwise. The stores wrap sql.ErrNoRows
 // for a missing row; missing names any other sentinel that means the same. The
 // store's own wording, SQL text included, never reaches the body.
 func notFoundOr(c *echo.Context, err error, what string, missing ...error) error {
-	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, errNoProject) || errors.Is(err, platstore.ErrNoContextProject) {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: what + " not found"})
-	}
-	for _, m := range missing {
-		if errors.Is(err, m) {
-			return c.JSON(http.StatusNotFound, ErrorResponse{Error: what + " not found"})
-		}
+	if noSuch(err, missing...) {
+		return notFound(c, what+" not found")
 	}
 	return serverErr(c, err)
+}
+
+// notFound answers a 404. A thing the caller may not see is answered by the same
+// function as one that does not exist, so the two cannot be told apart.
+func notFound(c *echo.Context, sentence string) error {
+	return c.JSON(http.StatusNotFound, ErrorResponse{Error: sentence})
+}
+
+// noSuch reports whether err says that a row does not exist, rather than that
+// it could not be read.
+func noSuch(err error, missing ...error) bool {
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, errNoProject) || errors.Is(err, platstore.ErrNoContextProject) {
+		return true
+	}
+	return slices.ContainsFunc(missing, func(m error) bool { return errors.Is(err, m) })
+}
+
+// refusedOr answers status with the refusal err carries (refusal.Error), and
+// serverErr when it carries none, so what a store or a service words for the
+// caller reaches the caller and a failed read or write does not.
+func refusedOr(c *echo.Context, status int, err error) error {
+	if r, ok := refusal.Of(err); ok {
+		return apiErr(c, status, r.Error())
+	}
+	return serverErr(c, err)
+}
+
+// answered is what a guard returns after it wrote a refusal with err's writer:
+// err itself, or errAnswered for the nil a written response gives.
+func answered(err error) error {
+	if err == nil {
+		return errAnswered
+	}
+	return err
+}
+
+// requestProject reads the project a request's path names. It answers the
+// request itself when it cannot, and the caller returns its error.
+func (s *Server) requestProject(c *echo.Context) (*platstore.Project, error) {
+	p, err := s.ContentStore.GetProject(c.Request().Context(), projectParam(c))
+	if err != nil {
+		return nil, answered(notFoundOr(c, err, "project"))
+	}
+	return p, nil
+}
+
+// requestWorkspace reads the workspace a request's path names, and answers the
+// request itself when it cannot.
+func (s *Server) requestWorkspace(c *echo.Context) (*platauth.Workspace, error) {
+	w, err := s.AuthStore.GetWorkspaceBySlug(c.Request().Context(), c.Param("ws"))
+	if err != nil {
+		return nil, answered(notFoundOr(c, err, "workspace"))
+	}
+	return w, nil
+}
+
+// requestProfile reads the voice profile id of the request's workspace, and
+// answers the request itself when it cannot. A profile of another workspace is
+// not found.
+func (s *Server) requestProfile(c *echo.Context, id string) (*coreprofile.VoiceProfile, error) {
+	p, err := s.requestVoice(c).GetProfile(c.Request().Context(), id)
+	if err != nil {
+		return nil, answered(notFoundOr(c, err, "voice profile", platvoice.ErrProfileNotFound))
+	}
+	if !profileInRequestWorkspace(c, p) {
+		return nil, answered(notFound(c, "voice profile not found"))
+	}
+	return p, nil
+}
+
+// projectRefusal is the change contract's answer to a project that could not
+// be read.
+func projectRefusal(ctx context.Context, projectID string, err error) *change.Error {
+	if noSuch(err) {
+		return &change.Error{Code: change.CodeNotFound, Message: "project not found"}
+	}
+	return unreachable(ctx, err, "the project could not be read; try again", "project", projectID)
+}
+
+// unreachable is a refusal of the change contract for a read or a write that
+// failed: message says what to do, and the cause goes to the log.
+func unreachable(ctx context.Context, err error, message string, attrs ...any) *change.Error {
+	slog.ErrorContext(ctx, "change contract: "+message, append(attrs, "error", err)...)
+	return &change.Error{Code: change.CodeUnreachable, Message: message}
+}
+
+// unreadNote is the note an answer carries in place of one of its parts that
+// could not be read. A refusal says why in its own words; every other cause goes
+// to the log.
+func unreadNote(ctx context.Context, what string, err error, attrs ...any) string {
+	if why, ok := refusal.Of(err); ok {
+		return what + " cannot be used: " + why.Error()
+	}
+	slog.ErrorContext(ctx, what+" could not be read, and the answer says so", append(attrs, "error", err)...)
+	return what + " could not be read; try again"
 }

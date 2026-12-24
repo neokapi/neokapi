@@ -3,16 +3,20 @@ import {
   type ChangeError,
   type Passage,
   type PassageAddress,
+  type PassageExtent,
   type PassageMarkKind,
+  type PassageOnly,
   type PassageRequest,
 } from "@neokapi/contract-types";
 import { t } from "@neokapi/i18n-react/runtime";
 import { FileX2, SearchX, SquareArrowOutUpRight } from "lucide-react";
 import * as React from "react";
+import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { ErrorNotice } from "../ui/error-notice";
 import { Skeleton } from "../ui/skeleton";
-import { growPassage, markPassage, type PassageSide } from "./grow";
+import { growPassage, markPassage, placeAt, reach, type PassageSide } from "./grow";
+import { nothingFound } from "./Narrow";
 import { PassageView, type PassageViewProps } from "./PassageView";
 import { addTableHeads, tablesWithoutHeads } from "./tables";
 
@@ -51,6 +55,19 @@ export interface PassageAtProps extends Omit<
    * it when the content has changed.
    */
   read: PassageRead;
+  /**
+   * How much to read: the text around the place, or the document it is in, a
+   * page at a time. In a document, going to another place that is on screen
+   * reads nothing.
+   */
+  extent?: PassageExtent;
+  /**
+   * What to narrow a document to. The words in it are content, and they go to
+   * `read` alone. The text on screen stays until the narrowed one is here.
+   */
+  only?: PassageOnly | undefined;
+  /** Told what is read, each time it is read. */
+  onRead?: (passage: Passage) => void;
   /** The kinds of mark to gather. Every kind when left out. */
   marks?: readonly PassageMarkKind[];
   /**
@@ -60,6 +77,16 @@ export interface PassageAtProps extends Omit<
    * marks, and never one the reader has left.
    */
   textFirst?: boolean;
+}
+
+/** What was asked for, and how far it has come. */
+interface Answer {
+  asked: string;
+  /** What it was asked with beside the place, which another place can share. */
+  how: string;
+  /** What it was asked of: the text on screen until it is narrowed. */
+  of: string;
+  state: State;
 }
 
 type State =
@@ -77,6 +104,9 @@ export function PassageAt({
   at,
   read,
   marks,
+  extent = "container",
+  only,
+  onRead,
   textFirst = false,
   onOpenDocument,
   className,
@@ -84,55 +114,110 @@ export function PassageAt({
 }: PassageAtProps): React.ReactElement {
   // The address and the kinds are often built afresh on each render, so the
   // reading follows what they say and not the objects.
-  const asked = JSON.stringify([at, marks ?? null]);
-  const [answer, setAnswer] = React.useState<{ asked: string; state: State }>({
+  const asked = JSON.stringify([at, marks ?? null, extent, only ?? null]);
+  const how = JSON.stringify([marks ?? null, extent, only ?? null]);
+  const of = JSON.stringify([at.doc, at.edition ?? "", marks ?? null, extent]);
+  const [answer, setAnswer] = React.useState<Answer>({
     asked,
+    how,
+    of,
     state: { status: "reading" },
   });
+  const held = answer.state.status === "read" ? answer.state.passage : undefined;
+  // Another place in the document on screen: the text is here already. It is one
+  // object for as long as it stays, because the host is told of each new one.
+  const elsewhere = answer.asked !== asked && answer.how === how;
+  const moved = React.useMemo(() => {
+    if (!held || !elsewhere) return undefined;
+    const [to] = JSON.parse(asked) as [PassageAddress];
+    return placeAt(held, to);
+  }, [held, elsewhere, asked]);
   const [again, setAgain] = React.useState(0);
   const [loadingMore, setLoadingMore] = React.useState<Partial<Record<PassageSide, boolean>>>({});
   const [moreError, setMoreError] = React.useState<unknown>(null);
-  // The place whose text is on screen. Reading it again brings text and marks
-  // together, so the marks do not go and come back.
-  const onScreen = React.useRef<string | null>(null);
-  onScreen.current = answer.state.status === "read" ? answer.asked : null;
+  // What is on screen. Reading it again brings text and marks together, so the
+  // marks do not go and come back.
+  const onScreen = React.useRef<{ asked: string; held?: Passage; moved?: Passage }>({ asked });
+  onScreen.current = { asked: answer.asked, held, moved };
+  const reader = React.useRef(read);
   // Answers to a place the reader has left are dropped, and nothing more is
   // asked for it.
   const turn = React.useRef(0);
+  // The reading that will replace the text on screen, while it is under way.
+  const replacing = React.useRef<Promise<Passage | undefined>>(undefined);
   // The marks being gathered after the text, for this place or an earlier one.
   const marking = React.useRef<Promise<unknown>>(Promise.resolve());
 
   const request = React.useCallback(
     (over: Partial<PassageRequest>): PassageRequest => {
-      const [ref, kinds] = JSON.parse(asked) as [PassageAddress, PassageMarkKind[] | null];
-      return { ref, ...(kinds ? { marks: kinds } : {}), ...over };
+      const [ref, kinds, , only] = JSON.parse(asked) as [
+        PassageAddress,
+        PassageMarkKind[] | null,
+        PassageExtent,
+        PassageOnly | null,
+      ];
+      return { ref, ...(kinds ? { marks: kinds } : {}), ...(only ? { only } : {}), ...over };
     },
     [asked],
   );
 
+  React.useEffect(
+    () => () => {
+      turn.current++;
+    },
+    [],
+  );
+
   React.useEffect(() => {
+    const now = onScreen.current;
+    if (now.moved && reader.current === read) {
+      const { moved } = now;
+      setAnswer(({ state }) => {
+        // More of the document may have come since it was drawn.
+        const passage = state.status === "read" ? placeAt(state.passage, moved.ref) : undefined;
+        return { asked, how, of, state: { status: "read", passage: passage ?? moved } };
+      });
+      return;
+    }
+    reader.current = read;
     const mine = ++turn.current;
     const settle = (state: State) => {
-      if (turn.current === mine) setAnswer({ asked, state });
+      if (turn.current === mine) setAnswer({ asked, how, of, state });
     };
+    // The reader can have gone on in the document since it was read.
+    const before = now.asked === asked ? now.held : now.moved;
     setLoadingMore({});
     setMoreError(null);
     const change = (to: (passage: Passage) => Passage) => {
       if (turn.current !== mine) return;
-      setAnswer((now) =>
-        now.asked === asked && now.state.status === "read"
-          ? { asked, state: { status: "read", passage: to(now.state.passage) } }
-          : now,
-      );
+      setAnswer((now) => {
+        if (now.state.status !== "read") return now;
+        // The reader may have gone on to another place in the document.
+        const passage = to(now.state.passage);
+        return {
+          ...now,
+          state: { status: "read", passage: placeAt(passage, now.state.passage.ref) ?? passage },
+        };
+      });
     };
-    const bare = textFirst && onScreen.current !== asked;
+    const bare = textFirst && !before;
     const noMarks = bare ? { marks: [] } : {};
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const rested = new Promise((resolve) => (timer = setTimeout(resolve, REST_MS)));
+    const rested = new Promise((resolve) => setTimeout(resolve, REST_MS));
+    const reading = (async () => {
+      const passage = await read(request({ extent, ...noMarks }));
+      return before && extent === "document"
+        ? readAsFar(passage, reach(before), (cursor) => read(request({ cursor })))
+        : passage;
+    })();
+    const replaced = reading.catch(() => undefined);
+    replacing.current = replaced;
+    void replaced.then(() => {
+      if (replacing.current === replaced) replacing.current = undefined;
+    });
     void (async () => {
       let passage: Passage;
       try {
-        passage = await read(request({ extent: "container", ...noMarks }));
+        passage = await reading;
       } catch (error) {
         settle(
           error instanceof PassageRefused
@@ -147,17 +232,23 @@ export function PassageAt({
       // heading of its column. The text is worth reading while that is asked
       // for, and stays as it is when the headings cannot be read.
       const readHeads = (over: Partial<PassageRequest>) =>
-        tablesWithoutHeads(passage).map((table) =>
-          read(request({ ref: table, extent: "document", limit: HEAD_ROWS, ...over })).then(
+        tablesWithoutHeads(passage).map((table) => {
+          const { only: _only, ...whole } = request({
+            ref: table,
+            extent: "document",
+            limit: HEAD_ROWS,
+            ...over,
+          });
+          return read(whole).then(
             (start) => change((now) => addTableHeads(now, start)),
             () => {},
-          ),
-        );
+          );
+        });
       void readHeads(noMarks);
       if (!bare) return;
       await Promise.all([rested, marking.current]);
       if (turn.current !== mine) return;
-      const marks = read(request({ extent: "container" })).then(
+      const marks = read(request({ extent })).then(
         (marked) => change((now) => markPassage(now, marked)),
         () =>
           change((now) => ({
@@ -170,21 +261,34 @@ export function PassageAt({
       );
       marking.current = Promise.all([marks, ...readHeads({})]);
     })();
-    return () => {
-      turn.current++;
-      clearTimeout(timer);
-    };
-  }, [asked, read, request, textFirst, again]);
+  }, [asked, how, of, extent, read, request, textFirst, again]);
 
-  const state = answer.asked === asked ? answer.state : ({ status: "reading" } as const);
+  // The same document with more or fewer of its texts is on the way.
+  const narrowed = !moved && answer.asked !== asked && answer.how !== how && answer.of === of;
+  const state: State = moved
+    ? { status: "read", passage: moved }
+    : answer.asked === asked || narrowed
+      ? answer.state
+      : { status: "reading" };
+  const passage = state.status === "read" ? state.passage : undefined;
+  React.useEffect(() => {
+    if (passage) onRead?.(passage);
+    // A new function is not told again what it can see on screen.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [passage]);
 
   const showMore = (side: PassageSide, cursor: string) => {
     const mine = turn.current;
     setLoadingMore((now) => ({ ...now, [side]: true }));
     setMoreError(null);
-    read(request({ cursor }))
+    const page = (from: string | undefined) =>
+      from && turn.current === mine ? read(request({ cursor: from })) : undefined;
+    // A page continues the text it is added to, so it is asked for once that
+    // text is there.
+    const text = replacing.current;
+    Promise.resolve(text ? text.then((passage) => page(passage?.[side])) : page(cursor))
       .then((page) => {
-        if (turn.current !== mine) return;
+        if (!page || turn.current !== mine) return;
         setAnswer((now) =>
           now.state.status === "read"
             ? {
@@ -223,27 +327,36 @@ export function PassageAt({
       );
     case "failed":
       return (
-        <ErrorNotice
-          className={className}
-          title={t("The text could not be read")}
-          error={state.error}
-          actions={
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                setAnswer({ asked, state: { status: "reading" } });
-                setAgain((n) => n + 1);
-              }}
-            >
-              {t("Try again")}
-            </Button>
-          }
-        />
+        // What a reader of a host throws can quote the request.
+        <div className={className} data-sensitive="">
+          <ErrorNotice
+            title={t("The text could not be read")}
+            error={state.error}
+            actions={
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  setAnswer({ asked, how, of, state: { status: "reading" } });
+                  setAgain((n) => n + 1);
+                }}
+              >
+                {t("Try again")}
+              </Button>
+            }
+          />
+        </div>
       );
     case "read":
+      if (state.passage.only && state.passage.units.length === 0) {
+        return (
+          <p role="status" className={cn("py-3 text-sm text-muted-foreground", className)}>
+            {nothingFound(state.passage.only)}
+          </p>
+        );
+      }
       return (
-        <div className={className}>
+        <div className={className} data-sensitive="" aria-busy={narrowed}>
           <PassageView
             {...view}
             passage={state.passage}
@@ -261,6 +374,29 @@ export function PassageAt({
         </div>
       );
   }
+}
+
+/**
+ * Reads on until a document reaches as far as it did on screen, so that reading
+ * it again takes no text away from a reader who has gone on in it. A page that
+ * cannot be read ends it there, with "Show more" for the rest.
+ */
+async function readAsFar(
+  passage: Passage,
+  far: Record<PassageSide, number>,
+  page: (cursor: string) => Promise<Passage>,
+): Promise<Passage> {
+  for (const side of ["before", "after"] as const) {
+    for (let has = reach(passage)[side]; passage[side] && has < far[side];) {
+      const next = await page(passage[side]).catch(() => undefined);
+      if (!next) break;
+      passage = growPassage(passage, next, side);
+      const now = reach(passage)[side];
+      if (now === has) break;
+      has = now;
+    }
+  }
+  return passage;
 }
 
 /** The shape of a paragraph while its text is on the way. */
@@ -293,7 +429,13 @@ function Gone({
   const noDocument = refusal.field === "doc";
   const Icon = noDocument ? FileX2 : SearchX;
   return (
-    <div className={className} role="status" data-passage-gone={refusal.field ?? refusal.code}>
+    <div
+      className={className}
+      role="status"
+      data-passage-gone={refusal.field ?? refusal.code}
+      // The words asked for are content, which a host's session recording masks.
+      data-sensitive=""
+    >
       <div className="flex items-start gap-2 rounded-md border border-dashed border-border p-3 text-sm">
         <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="flex min-w-0 flex-col items-start gap-1.5">

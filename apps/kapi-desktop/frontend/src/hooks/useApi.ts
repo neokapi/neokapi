@@ -40,11 +40,13 @@ import type {
   DeeperLookModel,
   DeeperLookResult,
   ReaderFile,
+  ReaderRules,
   RulesDecideView,
   KeptRule,
   VenuePreviewAnswer,
   VenuePreviewPart,
   RuleAnswer,
+  RuleConsequence,
   RuleDecideResult,
   ConvergenceReport,
   ConvergePlan,
@@ -290,11 +292,12 @@ export const api = {
   /** The last checks run over every file and target language, the Overview's findings. */
   lastProjectChecks: (tabID: string) => call<CheckRunResult>("LastProjectChecks", tabID),
 
-  // The Reader: one file's blocks, the findings on them and the rules that
-  // hold there; a fix goes through the change service. See backend/reader.go.
+  // One file's blocks, the findings on them in every language and the rules for
+  // its original, the rules alone for text in a language, and every fix at once.
+  // See backend/reader.go.
   readerFile: (tabID: string, relPath: string) => call<ReaderFile>("ReaderFile", tabID, relPath),
-  fixFinding: (tabID: string, relPath: string, findingID: string) =>
-    call<ReaderFile>("FixFinding", tabID, relPath, findingID),
+  readerRules: (tabID: string, relPath: string, language: string) =>
+    call<ReaderRules>("ReaderRules", tabID, relPath, language),
   fixFile: (tabID: string, relPath: string) => call<ReaderFile>("FixFile", tabID, relPath),
 
   // Runner (scoped to tab)
@@ -592,11 +595,11 @@ export const api = {
    * suggestion's own), drop (Not a rule) or later. `id` names the suggestion,
    * or the side of a disagreement a keep chooses.
    */
-  decideRule: (tabID: string, id: string, answer: RuleAnswer, form: string) =>
-    call<RuleDecideResult>("DecideRule", tabID, id, answer, form),
+  decideRule: (tabID: string, id: string, answer: RuleAnswer, form: string, revision = "") =>
+    call<RuleDecideResult>("DecideRule", tabID, id, answer, form, revision),
   /** What keeping a name with a form the person typed does. */
   rulesDecideConsequence: (tabID: string, id: string, form: string) =>
-    call<string>("RulesDecideConsequence", tabID, id, form),
+    call<RuleConsequence>("RulesDecideConsequence", tabID, id, form),
   /** The atlas of the tab's project: rules, terms and content on their axes, over time. */
   projectContextAtlas: (tabID: string) => call<AtlasData>("ProjectContextAtlas", tabID),
   /** Record that the person looked now; returns the marker it replaced. */

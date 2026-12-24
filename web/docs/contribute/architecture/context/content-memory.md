@@ -66,6 +66,14 @@ the target was made (the target's origin kind: `human`, `agent`, `memory`,
 `mt` or `ai`) and the path of the file the block sat in. An approval records
 both, so the memory keeps them after the block itself is deleted.
 
+An entry can hold several languages, and texts approved with the same pair share
+its entry, in several projects or in one. So an origin says what it stands for:
+the language, the project, the text and its point. Each language keeps the
+governing context it was approved under when another one is approved again. Each
+text keeps its own approval when the pair is rejected on another, and the entry
+goes with the last approval. An origin that names no language, no project or no
+text counts only where one alone can have written it.
+
 An entry also has a review history: every approval and rejection of the pair,
 with who decided, when, the note and the reason codes, the block and its file.
 The history is filed under the entry id and is never removed with the entry, so a
@@ -136,6 +144,21 @@ predicts it. For each pending block, it uses the first of these that applies:
    the previous translation. Without the reference, a fresh translation would
    differ even where the previous one was settled.
 
+A fill takes the words of the approved translation, and every inline code (a
+link, an image, a reference) from the text it is written into. One thing is kept
+from the translation: where the text holds the same codes as the source the
+approval was for, an address or a description the translation changed on purpose
+stays as approved. An address is carried over only when every format can write it
+as it is. When a code holds something else than at the approval, the
+fill is a changed text, and the approval does not count for it. A sentence
+repeated with other links is reviewed once for each of them.
+
+An entry pairs each source with a translation that has the same links, except
+one a person changed for the language. A project's memory holds one entry for a
+source text at a point, with the links of one of the texts that say it. The
+server's memory holds one entry for each pair a person approved, and two pairs
+with the same words and other links are two entries.
+
 Three guards apply to every fill. A target whose inline codes do not balance
 against the source is recorded as a candidate and is not written. A target
 whose placeholder-shaped text differs from the source's is rejected. A target
@@ -190,16 +213,23 @@ are successive translations of one block. The unit's value is the block's
 history key, which stays the same when an edit rewrites the source or a
 reorder moves it. A version chain is therefore a query over the store, with no
 separate storage. It returns a block's prior translations, newest first, at
-one point or across every point where the block has been.
+one point or across every point where the block has been. Where several
+projects share a memory, a chain is one project's: two projects that hold the
+same file give its blocks the same history key, and what the one approved is
+no history of the other. A match can come from any project. An earlier version
+comes from the block's own. A text approved with a pair another text brought in
+finds that pair in its own chain, at its own point. A chain can also be asked for one language. Its
+newest version is then the newest one in that language, whatever another
+language approved after it.
 
 A chain is not a matcher. A lookup ranks candidates. A chain returns the
 block's earlier text and has no score.
 
-`PriorVersionFor` returns the last translation approved for a block, with the
-source it was approved for. It returns it only when that translation's context
-fingerprint equals the current one. An empty fingerprint on either side
-returns nothing. The check is inside the lookup, because callers can forget a
-check that each of them must apply. That failure is silent: wording approved
+`PriorVersionFor` returns the last translation approved for a block in the
+target language, with the source it was approved for. It returns it only when
+that translation's context fingerprint equals the current one. An empty
+fingerprint on either side returns nothing. The check is inside the lookup,
+because callers can forget a check that each of them must apply. That failure is silent: wording approved
 under superseded rules steers a translation that looks fresh. The source and
 target are returned as a pair, because a target without its source cannot be
 read as an edit.
@@ -221,10 +251,11 @@ moves no wording into the memory. The memory follows the decisions record as
 it stands after the write, and an approval promotes only for the source it
 was given for: one re-sent after the source changed promotes nothing. Each
 edition's approval holds its own origin on the pair, so rejecting one edition
-of a language leaves another edition's approval of the same wording in place. The
-`.kmb` bundle contains `point`, `unit` and each origin's fingerprint, target
-kind and item path, and the entry's review history, so a seed keeps its chain
-and its provenance on a round trip. A server approval or rejection whose
+of a language leaves another edition's approval of the same wording in place, and
+rejecting a pair in one project leaves another project's approval of it. The
+`.kmb` bundle contains `point`, `unit`, everything each origin records, and the
+entry's review history, so a seed keeps its chain and its provenance on a round
+trip. A server approval or rejection whose
 revision matches the stored translation appends to the history. Entries approved
 before chains existed belong to no chain.
 
@@ -246,8 +277,10 @@ string. The block contains the entity annotations and inline codes that the
 generalized and structural keys need. A segment lookup uses one segment of a
 segmentation overlay as its key
 ([Bilingual format interop](../multilingual/bilingual-interop.md)). A text
-lookup uses flattened text, for entries that a block lookup cannot reach. The
-interface is in the
+lookup uses flattened text, for entries that a block lookup cannot reach. A
+lookup can be limited to the entries of no project and of the projects it
+names. A memory that several projects share then answers a person from the
+projects they may read. The interface is in the
 [matching note](../../implementation/context/memory-matching-algorithm.md#the-lookup-interface).
 
 ### Fuzzy search {#fuzzy-search-is-for-a-person}

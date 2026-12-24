@@ -12,7 +12,7 @@ import {
 import type { ContextActor, DigestItem, ReaderFinding, RuleDecision } from "../types";
 
 const ACTOR_KINDS = ["person", "agent", "tool"];
-const DECISION_KINDS = ["name", "word", "note", "memory", "disagreement"];
+const DECISION_KINDS = ["name", "word", "note", "memory", "voice", "disagreement"];
 const VERDICTS = ["passed", "failed", "did_not_run"];
 
 function expectActor(a: ContextActor) {
@@ -135,6 +135,7 @@ describe("rules-decide-view.json", () => {
       expect(d.label).not.toBe("");
       expect(Array.isArray(d.options)).toBe(true);
       expectActor(d.recorded_by);
+      for (const p of d.proposed_by ?? []) expect(p).toMatchObject({ kind: "person" });
       if (d.options.length > 0) {
         expect(d.chosen).toBeGreaterThanOrEqual(0);
         expect(d.chosen).toBeLessThan(d.options.length);
@@ -150,6 +151,11 @@ describe("rules-decide-view.json", () => {
         }
       }
     }
+  });
+
+  it("names who proposed a rule that waits for approval", () => {
+    const proposed = (decide.decisions as RuleDecision[]).flatMap((d) => d.proposed_by ?? []);
+    expect(proposed).toEqual([{ kind: "person", name: "Mira Holt" }]);
   });
 
   it("holds an actor with no name", () => {

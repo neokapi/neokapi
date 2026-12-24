@@ -8,11 +8,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/model"
@@ -240,32 +240,18 @@ func TestVoiceLoop_Drift(t *testing.T) {
 	e := srv.GetEcho()
 	ctx := context.Background()
 
-	const projectID = "proj-drift"
-	now := time.Now().UTC()
-	store := func(seq, day, score int) {
-		require.NoError(t, srv.VoiceStore.StoreScore(ctx, &coreprofile.StoredScore{
-			ID:        fmt.Sprintf("s-%d", seq),
-			ProjectID: projectID,
-			Stream:    "main",
-			BlockID:   fmt.Sprintf("b-%d", seq),
-			Locale:    "en",
-			Score:     score,
-			CheckedAt: now.AddDate(0, 0, -day),
-		}))
-	}
-	// Baseline ~5 days ago scored high; the most recent day scored low.
-	seq := 0
-	for i := range 3 {
-		store(seq, 5, 94+i%2) // 94/95/94 five days ago
-		seq++
-		store(seq, 0, 70+i) // 70/71/72 today
-		seq++
-	}
+	project := &platstore.Project{Name: "Drift", WorkspaceID: "ws-drift", DefaultSourceLanguage: "en"}
+	require.NoError(t, srv.ContentStore.CreateProject(ctx, project))
+	cs := srv.ContentStore.(*bstore.PostgresStore)
+	// Five days ago the project scored high, and today it scores low.
+	putVoiceDay(t, cs, project.ID, 5, platstore.VoiceDay{Locale: "en", ProfileID: "v", VoiceTally: scoredTexts(3, 94)})
+	putVoiceDay(t, cs, project.ID, 0, platstore.VoiceDay{Locale: "en", ProfileID: "v", VoiceTally: scoredTexts(3, 71)})
 
 	req := httptest.NewRequest(http.MethodGet, "/?recent_days=1&drop_points=10&days=30", nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
-	c.SetPathValues(echo.PathValues{{Name: "id", Value: projectID}, {Name: "ref", Value: "main"}})
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: project.ID}, {Name: "ref", Value: "main"}})
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, srv.HandleGetVoiceDrift(c))
 	require.Equal(t, http.StatusOK, rec.Code)
 

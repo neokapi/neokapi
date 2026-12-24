@@ -74,18 +74,30 @@ surrounding text changes. A tool that
 rewrites a block's text (a find/replace such as [`ksed`](/toolbox/ksed), a
 normalization or redaction transform) works on the text-only flattening of the
 runs, in which inline codes have no width. It then re-anchors the codes that
-survive. The rule, applied per code, is:
+survive.
+
+The edit changes only the words in which the old text and the new one differ.
+The words that both start or end with stay as they are, with their codes:
+replacing "**Save** now" with "Save later" leaves *Save* bold. The new text
+stands where the first replaced character stood, and a code that was inside the
+replaced words stands behind it. Words that the edit only adds go into a code
+when everything the edit names lies in that code, and beside the code otherwise.
+The rule, applied per code, is:
 
 - A **paired code** (`PcOpen`/`PcClose`) is treated as a span over the text.
-  After the edit its endpoints are re-anchored. If the span still covers text it
-  is kept, balanced: editing a word inside a bold span keeps the span around the
-  new word. If the edit empties the span, a **deletable** span (bold, italic, a
-  link) is removed, so no empty `<b></b>` remains. A non-deletable span stays in
-  place, empty, so a required code survives the edit.
+  Editing a word inside a bold span keeps the span around the new word. An
+  edit that starts inside the span and ends behind it puts the new text in the
+  span. If the edit empties the span, a **deletable** span (bold, italic, a
+  link) is removed, so no empty `<b></b>` remains. A non-deletable span stays,
+  empty, so a required code survives the edit. A span also stays while a code
+  that survives is left in it.
+- A paired code that holds no text, such as a link around an image, stays beside
+  the words that change. It goes only when it is deletable and the edit replaces
+  the text on both sides of it as one piece.
 - A **standalone code** (`Ph`, `Sub`) that sits in text the edit removes is
-  dropped when **deletable** and kept (re-anchored to the edit boundary) when
-  not, so a line break, a variable, or a subblock reference survives an edit
-  that deletes the text around it.
+  dropped when **deletable** and kept behind the new text when not, so a line
+  break, a variable, or a subblock reference survives an edit that deletes the
+  text around it.
 - Codes outside the edited range are unaffected.
 
 Edits and checks resolve each code's deletability from the same vocabulary, so

@@ -1,25 +1,37 @@
 // @vitest-environment jsdom
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vite-plus/test";
-import { DecideScreen, KeptRulesScreen, OverviewScreen, ReaderScreen } from "../screens";
+import {
+  DecideScreen,
+  KeptRulesScreen,
+  OverviewScreen,
+  QuestionScreen,
+  ReaderScreen,
+} from "../screens";
 import { GROUP_ABOVE } from "../KeptRulesView";
 import type { ProjectScreensPort } from "../port";
+import type { RuleDecideResult, RulesDecideView } from "../types";
 import {
   DECIDE_IDS,
   DECIDE_VIEW,
   KEPT_RULES,
   MAP_PENDING,
-  READER_CLEAN,
   READER_WITH_FIXES,
+  UNCOUNTED_VIEW,
+  VOICE_DECISION,
+  VOICE_VIEW,
+  WORD_DECISION,
+  readKapiMart,
 } from "../stories/fixtures";
 
-/** A port with the three reads and no action: a read-only preview. */
+/** A port with the reads and no action: a read-only preview. */
 function readOnly(over: Partial<ProjectScreensPort> = {}): ProjectScreensPort {
   return {
     overviewSummary: async () => MAP_PENDING,
     readerFile: async () => READER_WITH_FIXES,
     decideView: async () => DECIDE_VIEW,
+    passage: readKapiMart,
     ...over,
   };
 }
@@ -59,29 +71,269 @@ describe("the screens over a read-only port", () => {
   });
 });
 
-describe("Reader scope", () => {
-  it("discards a pending fix when the file changes", async () => {
-    let finish!: (file: typeof READER_WITH_FIXES) => void;
-    const fixFinding = vi.fn(
+describe("one question of the review queue", () => {
+  const press = (key: string) => fireEvent.keyDown(document.body, { key });
+
+  it("records an answer by the queue's keys and says so once it is recorded", async () => {
+    let recorded!: () => void;
+    const decide = vi.fn(
       () =>
-        new Promise<typeof READER_WITH_FIXES>((resolve) => {
-          finish = resolve;
+        new Promise<RuleDecideResult>((resolve) => {
+          recorded = () => resolve({ answer: "keep", kept: 1, dropped: 0, later: 0 });
         }),
     );
-    const port = readOnly({
-      fixFinding,
-      readerFile: async (path) => ({ ...READER_WITH_FIXES, path }),
-    });
-    const reader = (path: string) => <ReaderScreen port={port} path={path} navigate={vi.fn()} />;
-    const { rerender } = render(reader("first.md"));
-    await screen.findByRole("heading", { name: "first.md" });
-    await userEvent.click(screen.getAllByRole("button", { name: "Fix" })[0]);
-    rerender(reader("second.md"));
-    await screen.findByRole("heading", { name: "second.md" });
-    await act(async () => finish(READER_WITH_FIXES));
-    expect(screen.getByRole("heading", { name: "second.md" })).toBeInTheDocument();
+    const port = readOnly({ decide });
+    const onAnswered = vi.fn();
+    render(
+      <QuestionScreen port={port} id={DECIDE_IDS.quickcast} onAnswered={onAnswered} gone="gone" />,
+    );
+    await screen.findByText("Which spelling should the project use?");
+    press("2");
+    press("a");
+    expect(decide).toHaveBeenCalledWith(DECIDE_IDS.quickcast, "keep", "Quick cast", undefined);
+    expect(onAnswered).not.toHaveBeenCalled();
+    press("a");
+    expect(decide).toHaveBeenCalledTimes(1);
+    recorded();
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith("keep"));
   });
 
+  it("stays on the question when the host refuses the answer, with the host's reason", async () => {
+    const port = readOnly({ decide: vi.fn().mockRejectedValue(new Error("a reason")) });
+    const onAnswered = vi.fn();
+    render(
+      <QuestionScreen port={port} id={DECIDE_IDS.business} onAnswered={onAnswered} gone="gone" />,
+    );
+    await screen.findByText("Keep this as a rule?");
+    press("r");
+    expect(await screen.findByText("The answer was not recorded")).toBeInTheDocument();
+    expect(onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("accepts a change to a voice with the revision it showed, and reads it again when refused", async () => {
+    const changed = { ...VOICE_DECISION, voice: { ...VOICE_DECISION.voice!, revision: "r2" } };
+    const decideView = vi
+      .fn()
+      .mockResolvedValueOnce(VOICE_VIEW)
+      .mockResolvedValue({ ...VOICE_VIEW, decisions: [changed] });
+    const decide = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("the question changed, read it again"))
+      .mockResolvedValue({ answer: "keep", kept: 1, dropped: 0, later: 0 });
+    const onAnswered = vi.fn();
+    render(
+      <QuestionScreen
+        port={readOnly({ decide, decideView })}
+        id={VOICE_DECISION.id!}
+        onAnswered={onAnswered}
+        gone="gone"
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /^Accept/ }));
+    const sent = (revision: string) => [VOICE_DECISION.id, "keep", undefined, revision];
+    expect(decide).toHaveBeenLastCalledWith(...sent(VOICE_DECISION.voice!.revision));
+    expect(await screen.findByText("The answer was not recorded")).toBeInTheDocument();
+    await waitFor(() => expect(decideView).toHaveBeenCalledTimes(2));
+    press("a");
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledWith("keep"));
+    expect(decide).toHaveBeenLastCalledWith(...sent("r2"));
+  });
+
+  it("stays on the question when a teammate's change to it still waits for a reviewer", async () => {
+    const mira = { kind: "person", name: "Mira Holt" };
+    const decide = vi
+      .fn()
+      .mockResolvedValue({ answer: "drop", kept: 0, dropped: 1, later: 0, proposed_by: [mira] });
+    const onAnswered = vi.fn();
+    render(
+      <QuestionScreen
+        port={readOnly({ decide })}
+        id={DECIDE_IDS.business}
+        onAnswered={onAnswered}
+        gone="gone"
+      />,
+    );
+    await screen.findByText("Keep this as a rule?");
+    press("r");
+    const note = "Your answer is saved as a suggestion. A reviewer decides.";
+    expect(await screen.findByText(note)).toHaveAttribute("role", "status");
+    expect(onAnswered).not.toHaveBeenCalled();
+  });
+
+  it("reads the questions once for a project, and records nothing for later", async () => {
+    const decideView = vi.fn(async () => DECIDE_VIEW);
+    const port = readOnly({ decideView, decide: vi.fn() });
+    const onAnswered = vi.fn();
+    const at = (id: string) => (
+      <QuestionScreen port={port} id={id} onAnswered={onAnswered} gone="gone" />
+    );
+    const { rerender } = render(at(DECIDE_IDS.quickcast));
+    await screen.findByText("Which spelling should the project use?");
+    rerender(at(DECIDE_IDS.business));
+    expect(screen.getByText("Keep this as a rule?")).toBeInTheDocument();
+    press("l");
+    expect(onAnswered).toHaveBeenCalledWith("later");
+    expect(port.decide).not.toHaveBeenCalled();
+    rerender(at("decided-by-now"));
+    expect(screen.getByText("gone")).toBeInTheDocument();
+    expect(decideView).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the counts of the questions, read apart", () => {
+  /** A port that asks its questions uncounted, and the counts it was asked for. */
+  function counting(over: Partial<ProjectScreensPort> = {}) {
+    const asked: {
+      signal: AbortSignal;
+      answer: (view: RulesDecideView) => void;
+      fail: (err: Error) => void;
+    }[] = [];
+    const passage = vi.fn(readKapiMart);
+    const port = readOnly({
+      decideView: vi.fn(async () => ({ ...UNCOUNTED_VIEW })),
+      decideCounts: (signal) =>
+        new Promise((answer, fail) => {
+          asked.push({ signal, answer, fail });
+        }),
+      passage,
+      decide: vi.fn(),
+      ...over,
+    });
+    /** The nth count asked for. The page asks after it has drawn the question. */
+    const count = async (n: number) => {
+      await waitFor(() => expect(asked.length).toBeGreaterThan(n));
+      return asked[n];
+    };
+    return { port, asked, count, passage };
+  }
+  // The place it was seen in is the first of those a check reports.
+  const counted: RulesDecideView = {
+    ...DECIDE_VIEW,
+    decisions: DECIDE_VIEW.decisions.map((d) => ({
+      ...d,
+      ...(d.reported ? { reported: { blocks: 3, places: [d.seen_at!] } } : {}),
+      options: d.options.map((o) => ({ ...o, reported: { blocks: 4, places: [d.seen_at!] } })),
+    })),
+  };
+  const question = (port: ProjectScreensPort, id: string) => (
+    <QuestionScreen port={port} id={id} onAnswered={vi.fn()} gone="gone" />
+  );
+
+  it("shows the question and its document first, and leaves the document where it is", async () => {
+    const { port, asked, count, passage } = counting();
+    render(question(port, DECIDE_IDS.quickcast));
+    expect(await screen.findByText("Which spelling should the project use?")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Where it was seen" })).toBeInTheDocument();
+    expect(screen.getByText("Counting the texts this changes…")).toBeInTheDocument();
+    await waitFor(() => expect(passage).toHaveBeenCalled());
+    await act(async () => {});
+    const reads = passage.mock.calls.length;
+
+    const first = await count(0);
+    await act(async () => first.answer(counted));
+    expect(screen.queryByText("Counting the texts this changes…")).toBeNull();
+    expect(screen.getByText("12 blocks · 5 files")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "What becomes a finding" })).toBeInTheDocument();
+    expect(passage).toHaveBeenCalledTimes(reads);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("picks the side the files use most once it is counted, and leaves a picked one", async () => {
+    const { port, count } = counting();
+    const most = {
+      ...counted,
+      decisions: counted.decisions.map((d) =>
+        d.kind === "disagreement" ? { ...d, chosen: 1 } : d,
+      ),
+    };
+    const checked = () => screen.getAllByRole("radio").map((r) => r.ariaChecked === "true");
+    const { unmount } = render(question(port, DECIDE_IDS.store));
+    await screen.findByText("Which one holds?");
+    expect(checked()).toEqual([false, false]);
+    expect(screen.getByRole("button", { name: /^Keep/ })).toBeDisabled();
+    const first = await count(0);
+    await act(async () => first.answer(most));
+    expect(checked()).toEqual([false, true]);
+    expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
+    unmount();
+
+    render(question(port, DECIDE_IDS.store));
+    await screen.findByText("Which one holds?");
+    fireEvent.keyDown(document.body, { key: "1" });
+    const second = await count(1);
+    await act(async () => second.answer(most));
+    expect(checked()).toEqual([true, false]);
+  });
+
+  it("says when the count did not come, and counts again when asked", async () => {
+    const { port, count } = counting();
+    render(question(port, DECIDE_IDS.business));
+    await screen.findByText("Counting the texts this changes…");
+    const first = await count(0);
+    await act(async () => first.fail(new Error("no answer")));
+    expect(screen.getByText(/number of texts is unknown/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Count again" }));
+    const second = await count(1);
+    await act(async () => second.answer(counted));
+    expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
+  });
+
+  it("ends the count when the reader leaves", async () => {
+    const { port, asked } = counting();
+    const { unmount } = render(question(port, DECIDE_IDS.business));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0].signal.aborted).toBe(false);
+    unmount();
+    expect(asked[0].signal.aborted).toBe(true);
+  });
+
+  it("keeps the counts on screen while they are read again after an answer", async () => {
+    let answered!: () => void;
+    const decide = vi.fn(
+      () =>
+        new Promise<RuleDecideResult>((resolve) => {
+          answered = () => resolve({ answer: "keep", kept: 1, dropped: 0, later: 0 });
+        }),
+    );
+    const { port, asked, count } = counting({ decide });
+    render(
+      <DecideScreen
+        port={port}
+        defaultSelected={`suggested:${DECIDE_IDS.quickcast}`}
+        keyboard={false}
+        navigate={vi.fn()}
+      />,
+    );
+    const rows = () =>
+      within(screen.getByRole("listbox", { name: "Suggestions to decide" })).getAllByRole("option");
+    await userEvent.click(await screen.findByRole("button", { name: /^Keep/ }));
+    const left = DECIDE_VIEW.decisions.length - 1;
+    expect(rows()).toHaveLength(left);
+    // The counts come while the answer is being recorded: it stays answered.
+    const first = await count(0);
+    await act(async () => first.answer(counted));
+    expect(rows()).toHaveLength(left);
+    expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
+    await act(async () => answered());
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(screen.getByText(WORD_DECISION.consequence!)).toBeInTheDocument();
+  });
+
+  it("says that a typed form is being counted, and when it could not be", async () => {
+    let fail!: (err: Error) => void;
+    const decideConsequence = vi.fn(() => new Promise<never>((_, reject) => (fail = reject)));
+    render(question(readOnly({ decide: vi.fn(), decideConsequence }), DECIDE_IDS.quickcast));
+    await userEvent.type(await screen.findByLabelText("Form to write"), "Quick-cast");
+    expect(screen.getByText("Counting the texts this changes…")).toBeInTheDocument();
+    await waitFor(() => expect(decideConsequence).toHaveBeenCalled());
+    await act(async () => fail(new Error("no answer")));
+    expect(screen.getByText(/number of texts is unknown/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Keep/ })).toBeEnabled();
+  });
+});
+
+describe("Reader scope", () => {
   it("ignores earlier reads after a newer refresh or a switch to another port", async () => {
     const pending: ((file: typeof READER_WITH_FIXES) => void)[] = [];
     let refresh!: (scope: "reader") => void;
@@ -124,14 +376,6 @@ describe("the screens over a port that acts", () => {
     await waitFor(() => expect(overviewSummary).toHaveBeenCalledTimes(2));
   });
 
-  it("apply a fix and draw the file the port answers with", async () => {
-    const fixFile = vi.fn(async () => READER_CLEAN);
-    render(<ReaderScreen port={readOnly({ fixFile })} path="docs/billing.md" navigate={vi.fn()} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Fix 2 in this file" }));
-    expect(fixFile).toHaveBeenCalledWith("docs/billing.md");
-    expect(await screen.findByText("3 blocks · 0 findings")).toBeInTheDocument();
-  });
-
   it("record an answer with the id and the form a kept name writes", async () => {
     const decide = vi.fn(async () => ({ answer: "keep" as const, kept: 1, dropped: 0, later: 0 }));
     render(
@@ -145,7 +389,25 @@ describe("the screens over a port that acts", () => {
     const pane = await screen.findByRole("radiogroup");
     await userEvent.click(within(pane).getAllByRole("radio")[1]);
     await userEvent.click(screen.getByRole("button", { name: /^Keep/ }));
-    expect(decide).toHaveBeenCalledWith(DECIDE_IDS.quickcast, "keep", "Quick cast");
+    expect(decide).toHaveBeenCalledWith(DECIDE_IDS.quickcast, "keep", "Quick cast", undefined);
+  });
+
+  it("accept a change to a voice with the revision it was shown at", async () => {
+    const decide = vi.fn(async () => ({ answer: "keep" as const, kept: 1, dropped: 0, later: 0 }));
+    render(
+      <DecideScreen
+        port={readOnly({ decide, decideView: async () => VOICE_VIEW })}
+        keyboard={false}
+        navigate={vi.fn()}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /^Accept/ }));
+    expect(decide).toHaveBeenCalledWith(
+      VOICE_DECISION.id,
+      "keep",
+      undefined,
+      VOICE_DECISION.voice!.revision,
+    );
   });
 
   it("read again when the port reports a change", async () => {
@@ -206,11 +468,13 @@ describe("Kept by", () => {
     expect(rows).toHaveLength(KEPT_RULES.length);
     expect(within(rows[0]).getByText(KEPT_RULES[0].rule)).toBeInTheDocument();
     const by = rows.map((r) => r.querySelector("[data-slot='kept-by']")?.textContent);
-    // Each row names its keeper after the keeper's mark, and an assistant's session after its name.
+    // Each row names its keeper after the keeper's mark, and an assistant's session is in the
+    // tooltip of its name.
     expect(by[0]).toMatch(/you$/);
     expect(by[1]).toMatch(/ada$/);
     expect(by[2]).toMatch(/kapi$/);
-    expect(by[3]).toMatch(/claudes3$/);
+    expect(by[3]).toMatch(/claude$/);
+    expect(within(rows[3]).getByText("claude")).toHaveAttribute("title", "Session s3");
     expect(document.querySelector("[data-slot='kept-group']")).toBeNull();
   });
 
@@ -243,71 +507,6 @@ describe("Kept by", () => {
   it("draws nothing on a port with no keptRules", () => {
     const { container } = render(<KeptRulesScreen port={readOnly()} />);
     expect(container).toBeEmptyDOMElement();
-  });
-});
-
-describe("the Reader on a host that files each fix as a proposal", () => {
-  it("draws the proposal under its finding, with a link, and keeps the file it read", async () => {
-    const readerFile = vi.fn(async () => READER_WITH_FIXES);
-    const fixFinding = vi.fn(async () => ({
-      proposed: [{ finding_id: "a1f0-1", proposal: "0d4c2b9e-77aa-4f1e-9c11-5b2f0e0a1d3c" }],
-      refused: [],
-    }));
-    const onOpenProposal = vi.fn();
-    const { container } = render(
-      <ReaderScreen
-        port={readOnly({ readerFile, fixFinding, fixFile: vi.fn() })}
-        path="docs/billing.md"
-        navigate={vi.fn()}
-        onOpenProposal={onOpenProposal}
-      />,
-    );
-    await screen.findByRole("heading", { name: "docs/billing.md" });
-    const row = container.querySelector<HTMLElement>(
-      "[data-slot='reader-finding'][data-id='a1f0-1']",
-    )!;
-    await userEvent.click(within(row).getByRole("button", { name: "Fix" }));
-    expect(fixFinding).toHaveBeenCalledWith("docs/billing.md", "a1f0-1");
-    const link = await within(row).findByRole("button", { name: "Proposed" });
-    expect(link).toHaveAttribute("title", "0d4c2b9e-77aa-4f1e-9c11-5b2f0e0a1d3c");
-    expect(within(row).queryByRole("button", { name: "Fix" })).toBeNull();
-    // Fixing the file would file this fix again, so its action goes.
-    expect(screen.queryByRole("button", { name: /in this file/ })).toBeNull();
-    await userEvent.click(link);
-    expect(onOpenProposal).toHaveBeenCalledWith("0d4c2b9e-77aa-4f1e-9c11-5b2f0e0a1d3c");
-    // A filed fix changes nothing until a person approves it, so the file is
-    // not read again.
-    expect(readerFile).toHaveBeenCalledTimes(1);
-  });
-
-  it("says why a fix could not be filed, under its finding", async () => {
-    const fixFile = vi.fn(async () => ({
-      proposed: [{ finding_id: "a1f0-1", proposal: "p-1" }],
-      refused: [{ finding_id: "b2c3-1", reason: "The change was refused." }],
-    }));
-    const { container } = render(
-      <ReaderScreen port={readOnly({ fixFile })} path="docs/billing.md" navigate={vi.fn()} />,
-    );
-    await userEvent.click(await screen.findByRole("button", { name: "Fix 2 in this file" }));
-    await waitFor(() =>
-      expect(container.querySelector("[data-slot='reader-finding-refused']")).toHaveTextContent(
-        "Not fixed: The change was refused.",
-      ),
-    );
-    expect(container.querySelector("[data-slot='reader-proposed']")).toHaveTextContent("Proposed");
-  });
-
-  it("draws no file fix action once every fix is filed", async () => {
-    const fixFile = vi.fn(async () => ({
-      proposed: [
-        { finding_id: "a1f0-1", proposal: "p-1" },
-        { finding_id: "b2c3-1", proposal: "p-1" },
-      ],
-      refused: [],
-    }));
-    render(<ReaderScreen port={readOnly({ fixFile })} path="docs/billing.md" navigate={vi.fn()} />);
-    await userEvent.click(await screen.findByRole("button", { name: "Fix 2 in this file" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: /in this file/ })).toBeNull());
   });
 });
 

@@ -13,6 +13,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 )
 
@@ -27,6 +28,9 @@ import (
 // remaining trial credits from it.
 // GET /api/v1/:ws/billing
 func (s *Server) HandleGetBilling(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.BillingStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "billing not configured"})
 	}
@@ -109,6 +113,9 @@ type BillingUsageResponse struct {
 // narrowed by ?operation. total counts the entries the same filter matches.
 // GET /api/v1/:ws/billing/usage
 func (s *Server) HandleGetBillingUsage(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.BillingStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "billing not configured"})
 	}
@@ -171,6 +178,9 @@ func (s *Server) HandleGetBillingUsage(c *echo.Context) error {
 // HandleGetBillingModelUsage returns token usage grouped by model and operation.
 // GET /api/v1/workspaces/:ws/billing/model-usage
 func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.QuotaStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "usage tracking not configured"})
 	}
@@ -230,6 +240,9 @@ func (s *Server) HandleGetBillingModelUsage(c *echo.Context) error {
 // UI shows no upgrade buttons rather than buttons that 503.
 // GET /api/v1/:ws/billing/plans
 func (s *Server) HandleListPlans(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	wsID, _ := c.Get("workspace_id").(string)
 
 	current := billing.PlanFree
@@ -269,6 +282,16 @@ func (s *Server) priceForPlan(plan billing.Plan) string {
 	}
 }
 
+// requireBillingOwner refuses anyone but the owner, who manages billing. An
+// owner's API token manages it when its scopes hold what managing the workspace
+// takes.
+func (s *Server) requireBillingOwner(c *echo.Context) error {
+	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
+		return err
+	}
+	return s.requirePermission(c, platauth.PermManageProject)
+}
+
 // HandleCreateCheckout creates a Stripe Checkout session and returns the URL.
 //
 // The client asks for a *plan*, never a price. The price is resolved here from
@@ -282,7 +305,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"})
 	}
 
-	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
+	if err := s.requireBillingOwner(c); err != nil {
 		return err
 	}
 
@@ -319,7 +342,7 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 		var err error
 		seats, err = s.checkoutSeats(ctx, wsID, req.Seats)
 		if err != nil {
-			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+			return refusedOr(c, http.StatusBadRequest, err)
 		}
 	}
 
@@ -378,18 +401,20 @@ func (s *Server) HandleCreateCheckout(c *echo.Context) error {
 func (s *Server) checkoutSeats(ctx context.Context, wsID string, requested int) (int, error) {
 	members := 1
 	if s.AuthStore != nil {
-		if m, err := s.AuthStore.ListMembers(ctx, wsID); err == nil {
-			members = max(len(m), 1)
+		m, err := s.AuthStore.ListMembers(ctx, wsID)
+		if err != nil {
+			return 0, fmt.Errorf("count the workspace's members: %w", err)
 		}
+		members = max(len(m), 1)
 	}
 	if requested == 0 {
 		return members, nil
 	}
 	if requested < members {
-		return 0, fmt.Errorf("seats (%d) is fewer than the workspace's current members (%d)", requested, members)
+		return 0, refusal.Newf("seats (%d) is fewer than the workspace's current members (%d)", requested, members)
 	}
 	if requested > maxCheckoutSeats {
-		return 0, fmt.Errorf("seats (%d) exceeds the self-serve maximum (%d). Contact sales", requested, maxCheckoutSeats)
+		return 0, refusal.Newf("seats (%d) exceeds the self-serve maximum (%d). Contact sales", requested, maxCheckoutSeats)
 	}
 	return requested, nil
 }
@@ -406,7 +431,7 @@ func (s *Server) HandleCreatePortal(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"})
 	}
 
-	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
+	if err := s.requireBillingOwner(c); err != nil {
 		return err
 	}
 
@@ -414,6 +439,9 @@ func (s *Server) HandleCreatePortal(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	sub, err := s.BillingStore.GetSubscription(ctx, wsID)
+	if err != nil && !noSuch(err) {
+		return serverErr(c, err)
+	}
 	if err != nil || sub == nil || sub.StripeCustomerID == "" {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "no active subscription"})
 	}
@@ -435,9 +463,13 @@ func (s *Server) HandleCreatePortal(c *echo.Context) error {
 	})
 }
 
-// HandleGetInvoices returns invoice history from Stripe.
+// HandleGetInvoices returns invoice history from Stripe, to the owner, who
+// manages billing.
 // GET /api/v1/:ws/billing/invoices
 func (s *Server) HandleGetInvoices(c *echo.Context) error {
+	if err := s.requireBillingOwner(c); err != nil {
+		return err
+	}
 	if s.StripeClient == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "stripe not configured"})
 	}
@@ -470,7 +502,7 @@ func (s *Server) HandleBuyCredits(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "credit pack purchases not configured"})
 	}
 
-	if err := s.requireRole(c, platauth.RoleOwner); err != nil {
+	if err := s.requireBillingOwner(c); err != nil {
 		return err
 	}
 
@@ -538,7 +570,7 @@ func (s *Server) HandleStripeWebhook(c *echo.Context) error {
 	}
 
 	if err := s.WebhookHandler.HandleWebhook(body, sig); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})

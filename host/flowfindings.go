@@ -8,6 +8,7 @@ import (
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/flow"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/projection"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/host/output"
@@ -67,7 +68,9 @@ func (c *flowFindings) observe(file string, b *model.Block) {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.blocks++
+	if !projection.IsDocumentProperty(b) {
+		c.blocks++
+	}
 	if !ok {
 		return
 	}

@@ -64,3 +64,57 @@ func TestRewriteHeaderIsAFixedPoint(t *testing.T) {
 	assert.True(t, bytes.HasPrefix(zr.File[0].Extra, other), "the unrelated extra field is kept")
 	assert.True(t, zr.File[0].Modified.Equal(modified), "the modification time is kept")
 }
+
+// archiveWithFolder returns an archive with a folder's entry that holds an
+// empty compressed stream, as Java's ZipOutputStream writes it, and one file.
+// The writer of archive/zip gives a folder no data, so the entry is written
+// under another name of the same length.
+func archiveWithFolder(t *testing.T) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	_, err := zw.CreateHeader(&zip.FileHeader{Name: "word_", Method: zip.Deflate})
+	require.NoError(t, err)
+	w, err := zw.Create("word/document.xml")
+	require.NoError(t, err)
+	_, err = w.Write([]byte("<w:document/>"))
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+	return bytes.ReplaceAll(buf.Bytes(), []byte("word_"), []byte("word/"))
+}
+
+func TestCopyEntryWritesAFolderWithoutData(t *testing.T) {
+	t.Parallel()
+	src := archiveWithFolder(t)
+	zr, err := zip.NewReader(bytes.NewReader(src), int64(len(src)))
+	require.NoError(t, err)
+	require.NotZero(t, zr.File[0].CompressedSize64, "the folder's entry holds an empty compressed stream")
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, f := range zr.File {
+		require.NoError(t, safeio.CopyEntry(zw, f))
+	}
+	require.NoError(t, zw.Close())
+
+	got, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	require.NoError(t, err)
+	require.Len(t, got.File, 2)
+	assert.Equal(t, "word/", got.File[0].Name)
+	assert.Zero(t, got.File[0].CompressedSize64)
+	assert.Equal(t, zr.File[1].CRC32, got.File[1].CRC32)
+	assert.Equal(t, zr.File[1].CompressedSize64, got.File[1].CompressedSize64)
+}
+
+// A name that ends in a slash with data behind it is refused, not written
+// without the data.
+func TestCopyEntryRefusesAFolderThatHoldsData(t *testing.T) {
+	t.Parallel()
+	src := bytes.ReplaceAll(archiveWithFolder(t), []byte("word/document.xml"), []byte("word/documentxml/"))
+	zr, err := zip.NewReader(bytes.NewReader(src), int64(len(src)))
+	require.NoError(t, err)
+	require.Equal(t, "word/documentxml/", zr.File[1].Name)
+	require.NotZero(t, zr.File[1].UncompressedSize64)
+
+	assert.Error(t, safeio.CopyEntry(zip.NewWriter(&bytes.Buffer{}), zr.File[1]))
+}

@@ -16,13 +16,13 @@ const (
 // passage. at names the block and the edition whose wording was checked, and
 // each finding's anchor is over the runs of that edition. A finding of the
 // terms family is a term to avoid, one of the voice family a voice mark, and
-// any other a finding.
+// any other a finding. A mark carries the finding's fix.
 func PassageMarks(at change.Ref, findings []Diagnostic) []passage.Mark {
 	out := make([]passage.Mark, 0, len(findings))
 	for _, d := range findings {
 		m := passage.Mark{
 			Kind: passage.MarkFinding, ID: d.Rule, Ref: passage.Address{Ref: at}, Span: d.Location.Anchor,
-			Fails: d.Fails, Suggested: d.Suggested, Title: d.Message, Suggestion: d.Suggestion,
+			Fails: d.Fails, Suggested: d.Suggested, Title: d.Message, Suggestion: d.Suggestion, Fix: d.Fix,
 		}
 		switch d.Check {
 		case familyTerms:

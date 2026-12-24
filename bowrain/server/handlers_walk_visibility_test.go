@@ -59,7 +59,7 @@ func newWalkFixture(t *testing.T) walkFixture {
 	require.NoError(t, s.AuthStore.CreateDenyRule(ctx, &platauth.DenyRule{
 		WorkspaceID: "test-ws", SubjectType: platauth.DenySubjectUser, SubjectID: "member-walk",
 		ProjectID: "p-closed", DeniedPerms: platauth.PermViewContent,
-	}))
+	}, nil))
 
 	synergy := termtypes.Concept{ID: "c-synergy", Terms: []termtypes.Term{
 		{Text: "synergy", Locale: "en", Status: model.TermForbidden},
@@ -128,7 +128,7 @@ func TestTrialFindings_NeedViewOnTheProject(t *testing.T) {
 		{f.owner, "p-foreign"},
 	} {
 		code, body := f.get(t, refused.token, trial(refused.project))
-		assert.Equal(t, http.StatusForbidden, code, refused.project+": "+body)
+		assert.Equal(t, http.StatusNotFound, code, refused.project+": "+body)
 		assert.NotContains(t, body, "synergy in", refused.project)
 	}
 

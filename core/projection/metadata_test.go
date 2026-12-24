@@ -1,6 +1,7 @@
 package projection
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/neokapi/neokapi/core/model"
@@ -41,6 +42,37 @@ func TestProjectStream_LeavesMetadataBlocksOut(t *testing.T) {
 	assert.True(t, IsMetadata(name))
 	assert.True(t, IsMetadata(alt))
 	assert.True(t, IsMetadata(creator))
+	creator.Properties["partPath"] = "package/services/metadata/core-properties/0f8a.psmdcp"
+	assert.True(t, IsMetadata(creator), "the name the .NET packaging library gives the part")
 	assert.False(t, IsMetadata(textpath))
 	assert.False(t, IsMetadata(caption))
+}
+
+// Document properties are the values a document carries about itself. A name an
+// application gave a drawing is one of them, and the alt text a person wrote for
+// it is content.
+func TestIsDocumentProperty(t *testing.T) {
+	block := func(typ string, props map[string]string) *model.Block {
+		b := model.NewBlock("b", "Quarterly review")
+		b.Type = typ
+		maps.Copy(b.Properties, props)
+		return b
+	}
+	for name, tt := range map[string]struct {
+		block *model.Block
+		want  bool
+	}{
+		"an Office title":                {block("property", map[string]string{"partPath": "docProps/core.xml", "element": "title"}), true},
+		"the same part, spelled its way": {block("property", map[string]string{"partPath": "docProps/Core.xml", "element": "title"}), true},
+		"a title the .NET library wrote": {block("property", map[string]string{"partPath": "package/services/metadata/core-properties/0f.psmdcp", "element": "title"}), true},
+		"an OpenDocument title":          {block("", map[string]string{"partPath": "meta.xml", "element": "title"}), true},
+		"an EPUB creator":                {block("", map[string]string{"epub.context": "dc:creator"}), true},
+		"the name of a drawing":          {block("property", map[string]string{"partPath": "word/document.xml", "element": "drawing-name"}), true},
+		"the alt text of a drawing":      {block("property", map[string]string{"partPath": "word/document.xml", "element": "drawing-descr"}), false},
+		"a paragraph":                    {block("paragraph", map[string]string{"partPath": "word/document.xml"}), false},
+		"an EPUB chapter label":          {block("", map[string]string{"epub.context": "nav-label"}), false},
+		"a line of a text file":          {block("", nil), false},
+	} {
+		assert.Equal(t, tt.want, IsDocumentProperty(tt.block), name)
+	}
 }

@@ -86,15 +86,28 @@ func (s *Server) principalAt(c *echo.Context, projectID string) (principal.Princ
 // project outside the workspace, or one whose permissions cannot be read,
 // counts as not viewable.
 func (s *Server) viewableProjects(c *echo.Context) func(projectID string) bool {
-	seen := map[string]bool{}
+	at := s.principalByProject(c)
 	return func(projectID string) bool {
-		if v, ok := seen[projectID]; ok {
-			return v
+		p, err := at(projectID)
+		return err == nil && p.Project.Has(platauth.PermViewContent)
+	}
+}
+
+// principalByProject is principalAt for a request that judges several things
+// by the projects they belong to. Each project resolves once.
+func (s *Server) principalByProject(c *echo.Context) func(projectID string) (principal.Principal, error) {
+	type answer struct {
+		p   principal.Principal
+		err error
+	}
+	seen := map[string]answer{}
+	return func(projectID string) (principal.Principal, error) {
+		a, ok := seen[projectID]
+		if !ok {
+			a.p, a.err = s.principalAt(c, projectID)
+			seen[projectID] = a
 		}
-		p, err := s.principalAt(c, projectID)
-		v := err == nil && p.Project.Has(platauth.PermViewContent)
-		seen[projectID] = v
-		return v
+		return a.p, a.err
 	}
 }
 
@@ -113,7 +126,7 @@ func (s *Server) requireLandingPermission(c *echo.Context, projectID string, per
 	}
 	if err != nil {
 		s.emitAuthzDenied(c, perm, "no_permission_context")
-		return deny(c, "no permission on project "+projectID)
+		return deny(c, "insufficient project permissions")
 	}
 	if !p.Project.Has(perm) {
 		s.emitAuthzDenied(c, perm, "insufficient_permissions")
@@ -122,6 +135,47 @@ func (s *Server) requireLandingPermission(c *echo.Context, projectID string, per
 	// The write is recorded and judged as the principal on that project.
 	c.SetRequest(c.Request().WithContext(principal.WithContext(c.Request().Context(), p)))
 	return nil
+}
+
+// requireNamedProject is requireLandingPermission for a project the caller
+// names in a query parameter or a body. A caller who holds neither perm nor
+// view_content there gets the 404 of a project that does not exist, so the
+// answer does not tell that the project is there.
+func (s *Server) requireNamedProject(c *echo.Context, projectID string, perm platauth.Permission) error {
+	if projectID != "" {
+		p, err := s.principalAt(c, projectID)
+		if principal.Unresolved(err) {
+			return permissionsUnavailable(c, err)
+		}
+		if err != nil || !p.Project.Has(perm) && !p.Project.Has(platauth.PermViewContent) {
+			return s.notInView(c, perm, "project not found")
+		}
+	}
+	return s.requireLandingPermission(c, projectID, perm)
+}
+
+// requireInView verifies that the caller may view the content of the project
+// a thing belongs to: a job, a task, a connector, which a path names by the
+// thing's own id. An empty projectID is a thing of the workspace. To any other
+// caller the thing does not exist: missing is the message its route gives for
+// an unknown id, and both get it as a 404.
+func (s *Server) requireInView(c *echo.Context, projectID, missing string) error {
+	p, err := s.principalAt(c, projectID)
+	if principal.Unresolved(err) {
+		return permissionsUnavailable(c, err)
+	}
+	if err != nil || !p.Project.Has(platauth.PermViewContent) {
+		return s.notInView(c, platauth.PermViewContent, missing)
+	}
+	return nil
+}
+
+// notInView answers a caller who may not view what the request names as an id
+// that does not exist is answered, and records the denial.
+func (s *Server) notInView(c *echo.Context, perm platauth.Permission, missing string) error {
+	s.emitAuthzDenied(c, perm, "not_in_view")
+	_ = notFound(c, missing)
+	return errAccessDenied
 }
 
 // callerLanguages are the languages the caller's language-scoped permissions

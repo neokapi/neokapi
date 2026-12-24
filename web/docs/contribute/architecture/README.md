@@ -138,7 +138,7 @@ redirect its slug in `web/docusaurus.config.ts`.
 | Decision | Scope |
 | --- | --- |
 | [The kapi CLI](surfaces/kapi-cli.md) | the command tree, output formats, the credential store, exit codes |
-| [Kapi Desktop](surfaces/kapi-desktop.md) | the desktop app, the project home and point map, the Context hub, governance editing, runs on this machine or on a server |
+| [Kapi Desktop](surfaces/kapi-desktop.md) | the desktop app, its places and pages, the point map, governance editing, runs on this machine or on a server |
 | [Agent surfaces: MCP and skills](surfaces/agent-surfaces.md) | the embedded skill and its four habits, the curated MCP surface, the context write tools, the edit tools over the change contract and the review tools |
 | [Toolbox utilities](surfaces/toolbox.md) | the multi-call binary, block-text projection, exit codes |
 | [The i18n runtime for React](surfaces/i18n-runtime.md) | the runtime, build-time extraction, re-attach, in-context review |

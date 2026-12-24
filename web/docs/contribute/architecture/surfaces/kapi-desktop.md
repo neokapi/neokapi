@@ -3,7 +3,7 @@ id: kapi-desktop
 sidebar_position: 2
 title: "Kapi Desktop"
 description: "Kapi Desktop uses the shared host runtime for project management, context review and content processing, with a Wails v3 backend and a React frontend."
-keywords: [neokapi, architecture decision, Kapi Desktop, Wails, desktop app, module isolation, workspace, context hub, context operations, sharing, context backend, agent wiring, rules files, point map, governance, review, credential vault]
+keywords: [neokapi, architecture decision, Kapi Desktop, Wails, desktop app, module isolation, workspace, places, review, context operations, sharing, context backend, agent wiring, rules files, point map, governance, review, credential vault]
 ---
 
 import { SwimlaneDiagram } from "@neokapi/docs-shared";
@@ -13,40 +13,33 @@ import { SwimlaneDiagram } from "@neokapi/docs-shared";
 ## Summary {#summary}
 
 Kapi Desktop is a Wails v3 application at `apps/kapi-desktop/` (module
-`github.com/neokapi/neokapi/kapi-desktop`). It opens on the **workspace**
-page, titled "Your context". This page shows:
+`github.com/neokapi/neokapi/kapi-desktop`). Its rail has five places:
+
+- **Home** says where things stand, and lists what was recorded.
+- **Review** holds what waits for a person: suggestions about how the project
+  writes, and translations.
+- **Content** holds the documents, the languages and what the checks found.
+- **Context** holds what governs the writing: the graph explorer, the terms,
+  the rules, the voice profile and the content memory.
+- **Settings** holds the recipe, the assistants, the flows and where the
+  context is shared.
+
+A row of tabs at the top of the window says which project the places are about.
+Several projects can be open at a time. The first tab, **All projects**, is
+always there. With it picked, Home covers the workspace:
 
 - what is new in each project that the person has not yet seen
 - every project this machine account has run kapi in, from any surface
   ([the context store and graph](../context/context-store-and-graph.md))
 - the rules that apply in all of those projects
 
-The record of what people and agents have recorded about their context
-([Context operations](../context/context-operations.md)) has its own History
-view.
+With a project picked, Home shows the counts of its files, blocks, rules and
+findings and the suggestions waiting for a person. Once the recipe declares a
+target language, one line there leads to the status of the languages.
 
-Projects open from the workspace page as tabs, several at a time. Each tab
-opens on an **Overview**. The Overview shows the project's content files, the
-counts of its files, blocks, rules and findings, and the suggestions waiting
-for a person. Once the recipe declares a target language, it also shows the
-language status with Bring up to date. Beside the Overview, a Context hub
-opens on **Decide**. Decide shows one question for each suggestion about how
-the project writes that waits for a person. The hub also contains the graph
-explorer, the voice profile, the terms and the content memory.
-
-Each tab also has Project Settings. Its tabs contain:
-
-- governance editing on the recipe
-- the collections, with the project's current status and a map of its
-  coordinate points
-- what an assistant working in the project reads
-- the project's history
-- where its context is shared
-
-The app also has a checks panel, which the Overview's findings count opens,
-a review queue, a runner, a tool reference and an OS-keychain credential
-vault. The runner brings the project up to date in the same place the
-CLI does, locally or on the server.
+The app also has a runner and an OS-keychain credential vault. The runner
+brings the project up to date in the same place the CLI does, locally or on the
+server.
 
 The app depends only on the framework and `host`. It links neither Cobra nor
 the `cli` module, and no package from the platform layer. `make audit-modules`
@@ -192,9 +185,9 @@ The Review page lists the edition's recorded changes under its provenance,
 read from the block history through `History`. The provenance shows the
 person or the agent whose recorded change produced the current text.
 
-### Workspace home {#the-app-opens-on-the-workspace}
+### Home for all projects {#the-app-opens-on-the-workspace}
 
-The first screen is the workspace home, titled "Your context". It uses the
+With **All projects** picked, Home is the workspace home. It uses the
 overview shape of the page patterns guide
 (`packages/ui/docs/page-patterns.md`): a page header, a row of labelled
 counts, and two lists of rows that each lead to a project. From top to bottom
@@ -215,7 +208,7 @@ every registered project. The rules count includes what review decided. The
 terms count includes every concept in the store. What's new lists the
 projects that have something new: a suggestion waiting, a conflict or a
 working session. The newest session comes first. Its button opens the
-project's tab on Decide.
+project's tab in Review, on the suggestions.
 [The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#workspace-home-counts)
 describes how the counts are computed and drawn.
 
@@ -240,9 +233,9 @@ assistant. Each step shows a check once its tour is finished, and the card
 counts the checks. Hiding the card is a setting in the desktop's own settings
 (`StartHereDismissed`, through `DismissStartHere` and `RestoreStartHere`).
 The sample cards are dismissed in the same way. The card therefore stays
-hidden across launches until Settings restores it.
+hidden across launches until App settings restores it.
 
-**Help**, at the bottom of the sidebar, opens the Help panel. The panel lists
+**Help**, at the bottom of the rail, opens the Help panel. The panel lists
 the tours, each with **Start**, and help topics read in the app. The info
 button beside a page's title opens the panel on that page's topic. Each topic
 is a section of the Kapi Desktop overview in these docs. The build reads it
@@ -252,8 +245,7 @@ tour starts only from a click: in the Help panel, in Get started, or on the
 stores the finished tours. [In-app help](in-app-help.md) describes the
 design.
 
-The feed of every project's operations is **History**, a view opened from a
-link beside the title
+The feed of every project's operations is **Activity**, the second tab of Home
 ([the feed](#the-feed-of-recorded-context-operations)).
 
 The Projects section reads the workspace's project registry
@@ -275,8 +267,8 @@ disappears does not affect the project or its context, and removing the row
 would delete the only record of where the checkout was. A project with no
 checkout on this machine opens as a **context-only tab**. It has no recipe
 and no files. Its terms and content memory are bound directly to the
-workspace's context store as borrowed handles. The Context hub hides the
-sections that read a checkout.
+workspace's context store as borrowed handles. Its places show the pages that
+read the context alone, and Content says in words why it is empty.
 
 `Workspace.Forget` deletes the project registration, the checkout records and
 the context store after confirmation. The confirmation shows the database to
@@ -289,35 +281,72 @@ revision changes.
 [The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#watching-the-workspace)
 describes how it watches the revision.
 
-### Rail and Overview {#the-rail-and-the-overview}
+### Places and pages {#the-places}
 
-Every project tab opens on its **Overview**, and a saved view reopens where
-it was. The project rail lists Overview, Context, Review and Project
-Settings, in that order. Each page has exactly one entry:
+The rail lists Home, Review, Content and Context, with Help and Settings at its
+foot. A place with more than one page shows them as tabs:
 
-- The checks panel and the Reader open from the Overview, and the Overview
-  stays selected on the rail.
-- Project Settings contains Settings, Content, Flows, Assistants and Share as
-  tabs.
+| Place | Its pages |
+| --- | --- |
+| Home | Overview, Activity |
+| Review | Suggestions, Translations |
+| Content | Documents, Languages, Checks |
+| Context | Explore, Terms, Rules, Voice, Content memory |
+| Settings | General, Files, Assistants, Flows, Sharing |
 
-The formats, with the presets saved for each, are a tab of App Settings,
-because presets belong to the user and not to a project. Review is always on
-the rail. On a project that declares no target language, Review shows the
-languages section of Project Settings under one line. Nothing else on the
-rail depends on the project's languages.
+Each page has one address, `<place>:<page>`, with a detail after it when it
+opens on one thing, such as a document. A prefix marks the pages of **All
+projects**. `frontend/src/lib/places.ts` declares every place and page, and the
+rail, the tabs, the page view counts and the guided tours read that table. The
+session file records which projects were open and not which page, so no address
+is persisted.
 
-The session stores a view id, so ids are never renamed in place. The id of a
-retired page maps to the page that contains its content
-([the Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#view-ids)).
+What a project has decides which tabs it shows. Without a target language,
+Review has Suggestions alone, and Content memory is hidden. **Languages** then
+offers the languages section of Settings in place. A context-only tab shows the
+pages that read no checkout.
 
-A project that still needs setup, such as an empty folder or one that matches
-a preset, also opens on the Overview. Its empty files list leads to the
-`setup` route, which offers the setup and the preset. The Overview is an
-overview in the sense of the page patterns guide. Its header, counts,
-suggestions and files come from the `OverviewView` of
-`@neokapi/project-screens`. `OverviewView` leaves a slot under the counts.
-The desktop draws the plugin and sample notices there and, on a project with
-a target language, a panel that shows how far each language has caught up. The page renders from one bound call,
+Review, Content and Context are about one project. With All projects picked,
+their entries stay usable, and the page asks the person to open a project and
+lists them. When one project is open, the entry opens that project's place.
+Settings holds the app's own settings while All projects is picked. The
+formats, with the presets saved for each, are a page there, because presets
+belong to the user and not to a project.
+
+A few pages open one step in, and the tab they were opened from stays marked:
+a document, the atlas under Explore, the runner, and what an assistant reads.
+
+### The page of a document {#the-page-of-a-document}
+
+One page shows a document of the project, in its original and in each language.
+Documents, a finding on Checks, a suggestion and a translation in Review open it,
+at the text they are about. The page draws the document as a
+[passage](passages.md) and lets the person fix, edit and decide a text at its
+place, each as a [change set](#every-edit-is-a-change-set).
+
+- **An address names the place and the way back.** It holds the document, the
+  text and its edition, and the page the way back leads to. It holds no words of
+  a text.
+- **The counts of the other pages follow.** After a change the backend checks the
+  file again and puts what it finds in the project's last run, which Home and
+  Checks count from.
+- **Words that are not saved are kept.** Another page, another project, closing
+  the tab and closing the window each ask first. Going to another text of the
+  document waits until the words are saved or dropped.
+
+A finding on a comment, and a file with no text, open in the preview.
+
+### Home for one project {#the-rail-and-the-overview}
+
+A project opens on Home, on its **Overview**. A project that still needs setup,
+such as an empty folder or one that matches a preset, opens there too. Its empty
+files list leads to the setup page, which offers the setup and the preset. The
+Overview is an overview in the sense of the page patterns guide. Its header,
+counts and suggestions come from the `OverviewView` of
+`@neokapi/project-screens`. `OverviewView` leaves a slot under the counts. The
+desktop draws the plugin and sample notices there, the conflicts a person
+decides ([below](#conflicts)) and, on a project with a target language, one line
+that leads to Languages. The page renders from one bound call,
 `OverviewSummary`. It returns data that the app already has, and reads no
 file that the store sync has not read.
 
@@ -326,42 +355,50 @@ Its regions are:
 - a header with the time of the last read of the files, and **Decide**
 - a row of counts: files, blocks, rules and findings
 - the suggestions waiting for a person
-- one row per content file
+
+**Documents**, under Content, lists the content files from the same call, one
+row per file, the files with the most findings first.
 
 [The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#overview-regions)
 describes what each region shows and where it reads its data.
 
 The checks run behind the findings count is `RunChecks` over every file in
-the recipe's target languages. The checks panel makes the same run. A run
-over fewer files leaves the Overview's counts unchanged. The tab keeps in
+the recipe's target languages. **Checks**, under Content, makes the same run. A
+run over fewer files leaves the Overview's counts unchanged. The tab keeps in
 memory the last run over every file and every target language. A narrower
-run, from the checks panel under the menu-bar filter, does not replace it.
+run, from the Checks page under the window's filter, does not replace it.
 The Overview starts a run itself the first time it opens a tab that has none
 in this session, and **Run on everything** runs it again. The findings count
-opens the checks panel on that run (`LastProjectChecks`). So the count and the
-panel match until a run under a filter that leaves out files or languages.
+opens the Checks page on that run (`LastProjectChecks`). So the count and the
+page match until a run under a filter that leaves out files or languages.
 
-The panel lists the findings by file and shows the selected one as a
+The page lists the findings by file and shows the selected one as a
 [passage](/contribute/architecture/surfaces/passages): the text around it in its
 document, with the marks a check records. A finding carries its address and the
 revision of the text the check read. When the text has changed since, or is gone,
-the panel says so. A finding on a comment in code has no place in a document's
-text, so the panel quotes the comment and names its lines.
+the page says so. A finding on a comment in code has no place in a document's
+text, so the page quotes the comment and names its lines.
 
-### Content and the point map {#content-and-the-point-map}
+### Files and the point map {#content-and-the-point-map}
 
-The **Content** tab of Project Settings shows the project's **standing**, in
+**Files**, under Settings, shows the project's **standing**, in
 the two-axis shape that `kapi status` prints. Content is on one row and
 governance on the other. The server and stream are on the identity line. Below
 it, the point map lists every coordinate point the recipe declares
 ([Coordinates and governance](../context/coordinates-and-governance.md)), the
 collections at each point, and the voice profile that governs there. A row
-opens the Context hub at that point. A single-point project gets one row, so
+opens Explore at that point. A single-point project gets one row, so
 the map is never empty.
 
-Between the standing and the point map, the project lists any **conflicts**
-that `kapi status` reports, block by block, with both wordings
-(`GetKeptConflicts`). There are two kinds:
+The backend resolves the declared cross product: the project's own point, and
+then each profile's channels. It lists a collection at the point where it is
+actually governed. A collection whose profile window has closed appears at
+the point that applies to it, and not where it was written.
+
+### Conflicts {#conflicts}
+
+A project's Home lists any **conflicts** that `kapi status` reports, block by
+block, with both wordings (`GetKeptConflicts`). There are two kinds:
 
 - An edit that another machine made to a draft the workspace keeps. A pull
   merged it, and it could not land. The workspace has one wording and that
@@ -403,52 +440,36 @@ by that path. Rebasing, discarding and deciding a block
 `ApplyWorkspaceDocument`) go through the change service of the project that
 contains the `.kpz`, or of its directory when no project contains it.
 
-The backend resolves the declared cross product: the project's own point, and
-then each profile's channels. It lists a collection at the point where it is
-actually governed. A collection whose profile window has closed appears at
-the point that applies to it, and not where it was written.
+### Pages that read the context {#the-context-hub}
 
-### Context hub {#the-context-hub}
+Five pages under Context read the project's stores and its graph: Explore,
+Terms, Rules, Voice and Content memory. Suggestions, Activity, Assistants and
+Sharing read the same context from Review, Home and Settings.
+[The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#pages-that-read-the-context)
+describes what each shows and the bound calls that return its data.
 
-The stores are sections of one hub, beside the graph. The hub is one
-component, drawn in two places:
+A page that does the work of a command names it at the end of the row of tabs,
+where a click copies it: `kapi rules`, `kapi context atlas`,
+`kapi context log`, `kapi context sync` and `kapi connect`.
 
-- The Context page on the rail shows Decide, Explore, Ask, Voice, Terms and
-  Content Memory on its section bar.
-- Project Settings shows Assistants, Sessions and Share under its own tabs,
-  with no section bar.
-
-A tab with no checkout has no Project Settings, so its hub shows every
-section.
-
-The sections, in order, are **Decide**, **Explore**, **Search**,
-**Assistants**, **Voice**, **Terms**, **Content Memory**, **Sessions** and
-**Share**.
-[The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#context-hub-sections)
-describes what each section shows, its view id and the bound calls that
-return its data.
-
-Each id is routable, so a saved view and a link from the home or the Overview
-open its section. Each section shows the equivalent command-line command as a
-chip at the right of the section bar: `kapi context review`,
-`kapi context atlas`, `kapi context log`, `kapi context sync`,
-`kapi connect`.
-
-The voice section resolves every point the recipe declares twice: as
+The voice page resolves every point the recipe declares twice: as
 declared, and at the governance instant. If a binding's window excluded the
-instant, the section draws it as a skipped rung, with its boundary date and
+instant, the page draws it as a skipped rung, with its boundary date and
 the binding that applies instead.
 
 The terms and memory pages are for browsing and auditing. The CLI moves store
 contents in and out as files (`kapi memory`, `kapi terms`). So the desktop has
 no import or export control, and `scripts/check-desktop-interchange.sh`
-prevents one from being added again. The view ids that the store tabs had
-before the hub stay routable, so a saved view still opens. The ad-hoc rail
-keeps both stores, because it has no project to put them under.
+prevents one from being added again.
 
 ### Exploring the context {#exploring-the-context}
 
-Explore loads the project once per visit through `ProjectContextAtlas`. This
+Explore starts with a map of the project's files and a search over the graph,
+through `@neokapi/context-explorer`. **Open the atlas** leads one step in, to the
+context on its axes and over time. A context-only tab has no files to map, so
+its Explore is the atlas.
+
+The atlas loads the project once per visit through `ProjectContextAtlas`. This
 call returns the `kapi context atlas --json` document
 ([the atlas contract](../../implementation/context/context-atlas.md)): the
 axes, every record with its full status history, and the dated events. For a
@@ -488,11 +509,11 @@ it learns as context operations in this machine account's workspace log
 ([Context operations](../context/context-operations.md)). The desktop reads
 that log and shows it in four places:
 
-- as each project's questions in its Decide section
+- as each project's questions under Review
 - as the sessions on its Assistants page
-- in its Sessions section
-- in the workspace-wide History view that the home links to, which is the
-  same feed read with no project key
+- in its Activity, a tab of Home
+- in the Activity of all projects, which is the same feed read with no project
+  key
 
 The feed groups operations by session. An agent session is the session id on
 its operations, so one run is one card, however long it lasts. A person at a
@@ -550,11 +571,13 @@ person has not seen (`host.App.ContextStandings`, one fold of the log for
 every registered project). A project with nothing new has no row. The home
 shows no count of waiting work.
 
-### Decide {#decide}
+### Suggestions {#decide}
 
-A project's Context hub opens on **Decide**. Its title is the project's name,
-with the number of suggestions to decide and the number of rules kept. The
-Overview also opens it, and selects the row the person chose there
+**Suggestions**, the first tab of Review, shows one question for each suggestion
+about how the project writes that waits for a person. Review opens on it while a
+suggestion waits, and on Translations otherwise. The header shows the number of
+suggestions to decide and the number of rules kept. The Overview also opens it,
+and selects the row the person chose there
 (`conflict:<id>` or `suggested:<id>`, matched against a question's own id or
 the id of one of its sides). Deciding there is for discovery and never
 blocks work. Agents and checks see a suggestion from the moment it is
@@ -578,9 +601,17 @@ Before the actions, a line states the effect of keeping the selected option:
 the blocks a check would then report, and where the rule applies ("If you keep
 "KapiMart": no block uses the other 2 forms. Applies to Website."). For a form
 typed under **Other…**, `RulesDecideConsequence` counts the effect over the
-blocks the last read counted. Below the actions, **Seen in** quotes the
-sentence where the suggestion was seen, shows the file (which opens Ask
-there), and shows who filed it.
+blocks the last read counted.
+
+Below the actions, the page shows the content the answer is about, each place as
+a [passage](passages.md) of its document with the words marked. **What becomes a
+finding** steps through the blocks a check would report once the selected option
+is kept. An option that turns nothing into a finding shows **Where it was seen**:
+the sentence that led to the suggestion. **Open the document** opens the
+[document](#the-page-of-a-document) at the text, and **Back to Suggestions**
+returns to the same question. When the place of a suggestion is not known, the
+page shows the text that was quoted, the name of the file and the reason. The
+last line names who filed the suggestion.
 
 **Keep** (`k`), **Not a rule** (`n`) and **Later** (`l`) answer the question.
 The option numbers select an option. `DecideRule(tabID, id, answer, form)`
@@ -602,20 +633,20 @@ describes how the counts are cached between answers.
 
 "Since you last looked" is a marker per project in this machine account's kapi
 config (`context-digest.json` under the config root). It is never stored in
-the log. The home's What's new opens a project on Decide while a suggestion or
-a disagreement is waiting there, and on Sessions otherwise. Decide moves the
-marker once it shows a question. Sessions moves it when it opens, because it
+the log. What's new opens a project on Suggestions while a suggestion or
+a disagreement is waiting there, and on Activity otherwise. Suggestions moves
+the marker once it shows a question. Activity moves it when it opens, because it
 lists every operation.
 
 A tab with no checkout on this machine has no source in which to count uses.
-Its Decide section shows the digest instead (`host.App.ContextDigest`, the
+Its Suggestions page shows the digest instead (`host.App.ContextDigest`, the
 call that `kapi context review` lists): the conflicts, the suggestions by
 theme, the established rules and the drift, without the decisions. Rules
-already established are dropped and widened from Sessions.
+already established are dropped and widened from Activity.
 
 ### Sharing and the ladder of reach {#sharing-and-the-ladder-of-reach}
 
-**Share** shows how widely a project's context is shared, as two rungs: on
+**Sharing**, under Settings, shows how widely a project's context is shared, as two rungs: on
 this machine, and a managed server. The current rung is marked. The project
 rows on the home show the same value as one word.
 
@@ -683,7 +714,7 @@ the `kapi` binary and the recipe. It keeps every other key in the file.
 Below the assistants, the page lists the newest sessions of the project's feed
 ([below](#the-feed-of-recorded-context-operations)) with their counts. The app
 reads the assistants and the sessions separately, so a failure in one still
-leaves the other on the page. A session opens the **Sessions** section on it.
+leaves the other on the page. A session opens **Activity** on it.
 
 **Show what it reads**, in the page header, opens two tabs. The first shows
 the rules files ([Context retrieval](../context/retrieval.md#rules-files)) as
@@ -692,13 +723,13 @@ kapi would write them. `RulesFiles` reads through a read-only planner in
 writes nothing, so opening the tab changes no file. **Write them now** calls
 `host.App.WriteRulesFiles`. The second tab is the brief for one file,
 described with
-[the hub's sections](/contribute/implementation/surfaces/kapi-desktop#context-hub-sections).
+[the pages that read the context](/contribute/implementation/surfaces/kapi-desktop#pages-that-read-the-context).
 A context-only tab has no checkout to write into, so it shows no assistants
 and keeps the sessions.
 
 ### Governance editing {#governance-editing}
 
-Project Settings has a Governance section. It contains the voice profile
+**General**, under Settings, edits governance. It contains the voice profile
 bound as `defaults.voice`, the declared axes of the project's default point,
 the default flow, and the paths a content scan skips. The collection editor
 sets a collection's channel and the axes it declares there. A collection row
@@ -723,13 +754,14 @@ calls it when a project tab becomes active and after the file watcher reports
 a change. It returns without extracting while a run has the project, because
 `kapi up` extracts before each pass.
 
-The hero, its verb and **Plan…** appear only while the saved recipe declares
-a target language. `declaresTargetLanguages` in
+**Languages**, under Content, holds the hero: the button that runs the project,
+named after the work, and **Plan…**. Both appear only while the saved recipe
+declares a target language. `declaresTargetLanguages` in
 `frontend/src/lib/languages.ts` makes this check. Review also uses it to
-choose between its queue and the languages section. On a project without a
-target language, the runner route opens no Bring up to date view either.
+decide whether it has a Translations tab. On a project without a target
+language, the runner shows no view of a run to the ship gates either.
 
-The Overview shows the cache only through its effect. While the cache catches
+The app shows the cache only through its effect. While the cache catches
 up, the hero reads "Reading the project's files…". A failed read appears as an
 error with its cause. Below the hero's verb, three counts separate the run's
 work from a person's work:
@@ -744,7 +776,7 @@ A manual read of every file stays under the collections' Advanced actions.
 
 ### Local or remote runs {#runs-go-through-the-up-venue}
 
-"Bring up to date" calls `host.App.RunUpDispatch`. It uses
+The run button under Languages calls `host.App.RunUpDispatch`. It uses
 `host.App.ResolveUpVenue` to resolve where the run executes: locally, or on
 the server that the recipe binds. The CLI and the MCP `up` tool
 take the same route. So a project bound to a server runs there from every
@@ -808,8 +840,7 @@ inline flows into the recipe. It opens a flow file read-only, because that
 flow is edited in its file.
 
 The flow editor's Run action uses the same `RunFlow` path as the collections
-table and the Overview. It appears in project mode, where there is a project
-for a run to act on. It does not appear in ad-hoc mode.
+table and the Languages page.
 
 The flow editor's graph edits **composition** only. Its two ends are endpoint
 pickers (file, store, interchange, or none) and not draggable reader and
@@ -828,8 +859,8 @@ rebuilds the search and fuzzy side-tables. The sample's memory therefore
 supports search as well as exact lookup.
 
 After the context import, the sample records assistant sessions and a
-teammate's kept notes through the host's recording calls. Decide then opens
-on a disagreement, and Explore has data on each declared axis, with no model
+teammate's kept notes through the host's recording calls. Review then opens
+on a disagreement, and the atlas has data on each declared axis, with no model
 call. Seeding is idempotent.
 [The Kapi Desktop note](/contribute/implementation/surfaces/kapi-desktop#sample-seeding)
 lists what the seed records.
@@ -984,6 +1015,6 @@ package manager.
 
 ## Implementation notes {#implementation-notes}
 
-- [Kapi Desktop: implementation](../../implementation/surfaces/kapi-desktop.md): module layout, home counts, view ids, the Overview and hub tables, the map, the sample seed
+- [Kapi Desktop: implementation](../../implementation/surfaces/kapi-desktop.md): module layout, home counts, page addresses, the Overview regions, the pages that read the context, the map, the sample seed
 - [Brand tokens and the documentation palette](../../implementation/repo/docs-palette.md): the palette the desktop imports
 - [Markdown in the UI](../../implementation/repo/markdown-in-ui.md): the typeset primitive for markdown-bearing metadata

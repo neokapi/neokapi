@@ -6,17 +6,19 @@ import {
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
+  readKapiMart,
 } from "@neokapi/project-screens/fixtures";
 import { VenuePreviewSheet } from "../components/VenuePreviewSheet";
 import { PreviewRefusalError } from "../lib/previewPort";
 import type { PreviewRefusal } from "../types/api";
 
-/** The Fernwell fixtures through the four reads a local preview makes. */
+/** The Fernwell fixtures through the reads a local preview makes. */
 const FERNWELL_LOCAL: ProjectScreensPort = {
   overviewSummary: async () => MAP_PENDING,
   readerFile: async () => READER_WITH_FIXES,
   decideView: async () => DECIDE_VIEW,
   keptRules: async () => KEPT_RULES,
+  passage: readKapiMart,
 };
 
 /**
@@ -65,7 +67,7 @@ export const RulesTabDark: Story = {
   globals: { theme: "dark" },
 };
 
-/** A file on the Overview opened in the Reader inside the sheet, with Back to the Map. */
+/** A file on Home opened in the Reader inside the sheet, with the way back to Home. */
 export const ReaderInside: Story = {
   play: async () => {
     const sheet = await screen.findByRole("dialog");
@@ -94,7 +96,13 @@ function refusing(refusal: PreviewRefusal): ProjectScreensPort {
   const refuse = async (): Promise<never> => {
     throw new PreviewRefusalError(refusal);
   };
-  return { overviewSummary: refuse, readerFile: refuse, decideView: refuse, keptRules: refuse };
+  return {
+    overviewSummary: refuse,
+    readerFile: refuse,
+    decideView: refuse,
+    keptRules: refuse,
+    passage: refuse,
+  };
 }
 
 const CONNECTED = {

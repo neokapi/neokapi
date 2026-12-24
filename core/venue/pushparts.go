@@ -51,6 +51,10 @@ type PushLedgerOutcome struct {
 	// Bound reports that this push bound the venue project's context to the
 	// project key the ledger names.
 	Bound bool `json:"bound,omitempty"`
+	// LeftToReview names the rules the push answered whose answer the venue
+	// recorded as a suggestion, because a change somebody else sent to them
+	// waits for a reviewer.
+	LeftToReview []string `json:"left_to_review,omitempty"`
 }
 
 // PushParts is what a venue reports about the terminology and ledger parts
@@ -73,6 +77,9 @@ type PushParts struct {
 	// the venue or by a connector. The push left them as they were. Nil when
 	// there are none, and for a push of named paths.
 	Outside *PushOutside `json:"outside_recipe,omitempty"`
+	// Merges is what the push left of the source texts somebody changed on
+	// the venue since their files last pushed them. Nil when it met none.
+	Merges *PushMerges `json:"merges,omitempty"`
 }
 
 // PushOutside counts the items outside the recipe and names the first of them
@@ -108,5 +115,45 @@ func OutsideOf(held, declared Tree, scope Scope) *PushOutside {
 // Empty reports whether the push carried none of its parts.
 func (p PushParts) Empty() bool {
 	return p.Terms == nil && p.Ledger == nil && len(p.VoiceLeft) == 0 &&
-		len(p.Retired) == 0 && len(p.Returned) == 0 && p.Outside == nil
+		len(p.Retired) == 0 && len(p.Returned) == 0 && p.Outside == nil && p.Merges.Empty()
 }
+
+// PushMerges is what a push left of the source texts somebody changed on the
+// venue. It names blocks and never their text.
+type PushMerges struct {
+	// Kept counts the blocks whose source stays as the venue holds it,
+	// because the push still sends the version from before that change. The
+	// push changed nothing of their source, and KeptUnits names the first
+	// MergedUnitLimit of them.
+	Kept      int          `json:"kept,omitempty"`
+	KeptUnits []MergedUnit `json:"kept_units,omitempty"`
+	// Conflicts counts the blocks with an open conflict: changed on the venue
+	// and in the file since they last agreed, to two different texts, or
+	// removed from the file after a change on the venue. The venue keeps its
+	// own text until a person decides. ConflictUnits names the first
+	// MergedUnitLimit of them.
+	Conflicts     int            `json:"conflicts,omitempty"`
+	ConflictUnits []ConflictUnit `json:"conflict_units,omitempty"`
+}
+
+// MergedUnitLimit bounds each list of PushMerges, which every push records.
+const MergedUnitLimit = 1000
+
+// MergedUnit names one block by its item and its durable key.
+type MergedUnit struct {
+	Item string `json:"item"`
+	Unit string `json:"unit"`
+}
+
+// ConflictUnit names one block with an open conflict.
+type ConflictUnit struct {
+	MergedUnit
+	// ID is the conflict's own id.
+	ID string `json:"id"`
+	// Field is what the conflict is about: "source", or "removed" for a
+	// block the file no longer holds.
+	Field string `json:"field"`
+}
+
+// Empty reports whether the push met no source changed on the venue.
+func (m *PushMerges) Empty() bool { return m == nil || (m.Kept == 0 && m.Conflicts == 0) }

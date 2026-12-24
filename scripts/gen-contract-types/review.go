@@ -52,7 +52,7 @@ var reviewTypes = []emitType{
 	{"ReviewPriorVersion", reflect.TypeFor[review.PriorVersion](),
 		"The unit's previous source and the target approved for it, with whether\nthe context it was approved under still governs.\nMirrors core/review.PriorVersion."},
 	{"ReviewMemoryMatch", reflect.TypeFor[review.MemoryMatch](),
-		"The content memory's best answer for this source, with its wording, on\nthe percent scale. Mirrors core/review.MemoryMatch."},
+		"An answer the content memory holds approved for this unit's words.\nMirrors core/review.MemoryMatch."},
 	{"ReviewJudgement", reflect.TypeFor[review.Judgement](),
 		"What the checks and the AI pre-review found.\nMirrors core/review.Judgement."},
 	{"CheckFinding", reflect.TypeFor[check.Finding](),

@@ -31,10 +31,14 @@ The web shell is `bowrain/apps/web`. It mounts the shared app over the
 - Sign-in through the server's identity provider. An expired session redirects
   to `/api/v1/auth/login`, except on the join, claim, device and GitHub setup
   pages, which handle the round-trip themselves.
+- Links to a place in a document. The words such a link names are content, so
+  the page takes them out of its address before it starts error reporting or
+  analytics, and keeps them in the tab across sign-in
+  (`bowrain/packages/app/src/passage-link.ts`).
 - The account pages and the pricing page, reached by their URLs.
 - Live updates over a same-origin event stream.
-- The **Open in Bowrain Desktop** banner on a project, which hands the project
-  off through a `bowrain://` deep link.
+- The **Open in Bowrain Desktop** banner on a project and on a document, which
+  opens the same page in the desktop app through a `bowrain:` link.
 - Error reporting and product analytics for the hosted service.
 
 ## What the desktop shell adds {#what-the-desktop-shell-adds}
@@ -56,8 +60,12 @@ browser.
   backend reconnects on its own.
 - A close guard: closing the window or quitting waits while the page still has
   saves on their way to the server.
-- Native menus, the in-app updater, deep links from the OS, and a telemetry
-  notice with an opt-out in Settings.
+- Links from the operating system. A `bowrain:` link is the address of a page
+  with that prefix, and opens the same page in the app. The app opens it only on
+  the server you are signed in to. For another server it asks first, and sends
+  that server nothing until you answer.
+- Native menus, the in-app updater, and a telemetry notice with an opt-out in
+  Settings.
 - A flow that needs a browser origin, such as registering a passkey, opens the
   same page of the web app in the browser.
 
@@ -76,10 +84,17 @@ that waits for review: it shows the card's difference and sends back the
 approval the card carries (`ContextCard.approval` in
 `@neokapi/bowrain-client`). An approval the server records as a self-review
 answers with the op code `self_reviewed`, and the app files the card as
-decided while it waits for another member. A checkout sends content and retrieves results through the
-kapi plugin. The public activity dashboard and operator console have
+decided while it waits for another member. A reject answers `waiting` when
+the member may not withdraw a teammate's change to the rule. The reject is
+then a suggestion, and the app says whose change a reviewer still decides
+(`ContextDecisionResult.proposed_by`). A checkout sends content and
+retrieves results through the kapi plugin. The public activity dashboard and operator console have
 separate API clients. None of these clients mounts the shared browser
 and desktop application.
+
+The phone app reads the link to a place in a document
+(`bowrain/mobile/src/lib/exploreLink.ts`). It opens the document at the block and
+in the language the link names, on the `main` stream only.
 
 ## Implementation pages {#implementation-pages}
 

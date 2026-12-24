@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/analytics"
 	"github.com/neokapi/neokapi/bowrain/changes"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	aitools "github.com/neokapi/neokapi/core/ai/tools"
 	"github.com/neokapi/neokapi/core/flow"
@@ -224,13 +225,13 @@ func (s *FlowService) storeFlowToolNodes(def *flow.FlowDefinition) ([]flow.FlowN
 		}
 	}
 	if len(nodes) == 0 {
-		return nil, fmt.Errorf("flow %q has no tool nodes", def.ID)
+		return nil, refusal.Newf("flow %q has no tool nodes", def.ID)
 	}
 	// Every tool must be constructible before a single block is read, so a
 	// flow naming a tool this server lacks fails here rather than mid-item.
 	for _, n := range nodes {
 		if !s.toolReg.Has(registry.ToolID(n.Name)) {
-			return nil, fmt.Errorf("flow %q: unknown tool %q", def.ID, n.Name)
+			return nil, refusal.Newf("flow %q: unknown tool %q", def.ID, n.Name)
 		}
 	}
 	return nodes, nil
@@ -316,7 +317,10 @@ func (s *FlowService) newTool(ctx context.Context, aiRun *AIRun, name registry.T
 	if err := s.grantAIProvider(ctx, aiRun, name, cfg); err != nil {
 		return nil, err
 	}
-	return s.toolReg.NewToolWithConfig(name, cfg, targetLocale)
+	t, err := s.toolReg.NewToolWithConfig(name, cfg, targetLocale)
+	// The registry reads no store, so what it says is about the flow: a tool
+	// that does not exist, or a setting the tool does not take.
+	return t, refusal.From(err)
 }
 
 // grantAIProvider puts the platform's provider into an AI step's config,

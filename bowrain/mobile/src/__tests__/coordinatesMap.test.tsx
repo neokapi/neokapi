@@ -102,10 +102,10 @@ describe("coordinates map", () => {
     expect(screen.getByText("Removed: neokapi / demos")).toBeTruthy();
     expect(screen.getByTestId("coordinates-removed")).toBeTruthy();
     expect(screen.getByText("neokapi / demos · neokapi-demos")).toBeTruthy();
-    expect(screen.getByLabelText("neokapi docs, 18420 blocks, 40% established")).toBeTruthy();
-    expect(screen.getByLabelText("neokapi mobile, 412 blocks, 0% established, New")).toBeTruthy();
-    expect(screen.getByLabelText("bowrain app, 3576 blocks, 100% established")).toBeTruthy();
-    expect(screen.getByText("Shade: share established in Norwegian Bokmål")).toBeTruthy();
+    expect(screen.getByLabelText("neokapi docs, 18420 blocks, 40% approved")).toBeTruthy();
+    expect(screen.getByLabelText("neokapi mobile, 412 blocks, 0% approved, New")).toBeTruthy();
+    expect(screen.getByLabelText("bowrain app, 3576 blocks, 100% approved")).toBeTruthy();
+    expect(screen.getByText("Shade: share approved in Norwegian Bokmål")).toBeTruthy();
   });
 
   it("zooms into a product, opens a tile's collections, and zooms out", async () => {
@@ -116,7 +116,7 @@ describe("coordinates map", () => {
     expect(screen.queryByTestId("coordinates-cell-detail")).toBeNull();
     expect(screen.getByTestId("coordinates-zoom-out")).toBeTruthy();
     expect(screen.queryByTestId("coordinates-tile-bowrain-app")).toBeNull();
-    expect(screen.getByLabelText("docs, 18420 blocks, 40% established")).toBeTruthy();
+    expect(screen.getByLabelText("docs, 18420 blocks, 40% approved")).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("coordinates-tile-neokapi-docs"));
     expect(screen.getByTestId("coordinates-cell-detail")).toBeTruthy();

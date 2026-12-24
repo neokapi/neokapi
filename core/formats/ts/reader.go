@@ -331,6 +331,9 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 		}
 	}
 
+	// The decoder closes a tag such as <br> by itself, so the nesting is counted
+	// in its tokens and not in the bytes.
+	depth := safeio.DefaultBudget().DepthGuard(r.Doc.URI)
 	for {
 		token, err := decoder.Token()
 		if errors.Is(err, io.EOF) {
@@ -343,6 +346,10 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 
 		switch t := token.(type) {
 		case xml.StartElement:
+			if err := depth.Enter(); err != nil {
+				ch <- model.PartResult{Error: fmt.Errorf("ts: parsing: %w", err)}
+				return
+			}
 			switch t.Name.Local {
 			case "TS":
 				for _, attr := range t.Attr {
@@ -595,6 +602,7 @@ func (r *Reader) walkTokens(ctx context.Context, ch chan<- model.PartResult, dec
 			}
 
 		case xml.EndElement:
+			depth.Leave()
 			// Track the end offset of the last validBefore element seen
 			// inside the current message so we can synthesize a
 			// `<translation>` section after it when the message has a

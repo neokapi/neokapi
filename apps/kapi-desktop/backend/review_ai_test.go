@@ -173,7 +173,7 @@ func TestReviewAIAction_NoProviderConfigured(t *testing.T) {
 	_, err := app.ReviewAIAction(tab.ID, "fr-FR", filepath.Join("locales", "fr-FR.json"),
 		"greeting", ReviewAIRetranslate, "shorter")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "Settings", "the UI-facing message points at Settings")
+	assert.Contains(t, err.Error(), "App settings › AI Models", "the UI-facing message names the page a key is added on")
 }
 
 // scriptedReviewScores returns a ChatFunc that scores by the reviewed

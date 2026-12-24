@@ -36,6 +36,7 @@ import {
 import { TargetEditor, type TargetSaveResult, type TargetEditorHandle } from "../TargetEditor";
 import { TermCreationPopover } from "./TermCreationPopover";
 import { ContextPanel } from "./ContextPanel";
+import { actorLabel } from "../../hooks/useMembersApi";
 import { InlineCodeLegend } from "@neokapi/ui-primitives";
 import {
   Check,
@@ -64,8 +65,11 @@ export interface VisualEditorCardProps {
   onSave: (result: TargetSaveResult) => void | Promise<void>;
   onCancel: () => void;
   onApprove: () => void;
-  /** Reject the target: it drops to draft and re-enters the work queue. */
-  onReject: () => void;
+  /**
+   * Reject the target: it drops to draft and re-enters the work queue. Absent
+   * for a member who may not review the language.
+   */
+  onReject?: () => void;
   memoryMatches: MemoryMatchInfo[];
   termMatches: BlockTermMatch[];
   onApplyMemory: (index: number) => void;
@@ -88,6 +92,8 @@ export interface VisualEditorCardProps {
   onNext?: () => void;
   /** Ref receiving the open target editor's imperative handle (term insert at cursor). */
   targetEditorRef?: React.Ref<TargetEditorHandle>;
+  /** Called with the translation in the open editor each time it changes. */
+  onWritten?: (result: TargetSaveResult) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -123,6 +129,7 @@ export function VisualEditorCard({
   onPrev,
   onNext,
   targetEditorRef,
+  onWritten,
 }: VisualEditorCardProps) {
   const [memoryExpanded, setTmExpanded] = useState(true);
   const [historyExpanded, setHistoryExpanded] = useState(false);
@@ -401,6 +408,7 @@ export function VisualEditorCard({
             onSave={onSave}
             onCancel={onCancel}
             handleRef={targetEditorRef}
+            onChange={onWritten}
           />
         ) : (
           <DirectionalText
@@ -455,7 +463,8 @@ export function VisualEditorCard({
                     >
                       <div className="flex-1">
                         <div className="text-muted-foreground text-[10px] mb-0.5">
-                          {note.author} &middot; <When iso={note.createdAt} timeStyle="none" />
+                          {note.author ? <>{note.author} &middot; </> : null}
+                          <When iso={note.createdAt} timeStyle="none" />
                         </div>
                         <div>{note.text}</div>
                       </div>
@@ -513,22 +522,24 @@ export function VisualEditorCard({
         {editorMode === "review" && (
           <>
             <span className="mr-auto flex items-center gap-3 text-[10px] text-muted-foreground">
-              <span>Ctrl+Shift+R reject</span>
+              {onReject && <span>Ctrl+Shift+R reject</span>}
               <span>Ctrl+Shift+A approve</span>
             </span>
             <div className="flex items-center gap-6">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-destructive hover:text-destructive"
-                onClick={onReject}
-                data-testid="reject-btn"
-              >
-                <X className="w-3.5 h-3.5 mr-1" />
-                Reject
-              </Button>
-              {/* An untranslated block has no reviewable target — the server
-                  categorically rejects the approval, so don't offer it. */}
+              {onReject && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  onClick={onReject}
+                  data-testid="reject-btn"
+                >
+                  <X className="w-3.5 h-3.5 mr-1" />
+                  Reject
+                </Button>
+              )}
+              {/* An untranslated block has no translation to approve, and the
+                  server refuses to approve one. */}
               <Button
                 size="sm"
                 onClick={onApprove}
@@ -600,7 +611,8 @@ export function VisualEditorCard({
               >
                 <div className="flex justify-between items-center mb-1">
                   <span className="text-[10px] text-muted-foreground">
-                    {entry.author || "unknown"} &middot; <When iso={entry.timestamp} />
+                    {actorLabel(entry.author, entry.authorName)} &middot;{" "}
+                    <When iso={entry.timestamp} />
                   </span>
                   <span className="text-[10px] px-1.5 py-px rounded bg-muted-foreground/10 text-muted-foreground">
                     {entry.origin}

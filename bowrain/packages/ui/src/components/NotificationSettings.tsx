@@ -19,8 +19,8 @@ import { Bell, Clock, Globe } from "./icons";
 /** Digest settings as returned from the API. */
 export interface DigestSettings {
   frequency: "daily" | "weekly" | "off";
-  quiet_start: string; // HH:MM, e.g. "22:00"
-  quiet_end: string; // HH:MM, e.g. "08:00"
+  quiet_start?: string; // HH:MM, e.g. "22:00"; without one there are no quiet hours
+  quiet_end?: string; // HH:MM, e.g. "08:00"
   timezone: string; // IANA, e.g. "America/New_York"
 }
 
@@ -62,7 +62,7 @@ const timezones = [
  * for persisting via the API.
  */
 export function NotificationSettings({ settings, onChange, saving }: NotificationSettingsProps) {
-  const quietEnabled = settings.quiet_start !== "" && settings.quiet_end !== "";
+  const quietEnabled = Boolean(settings.quiet_start && settings.quiet_end);
 
   function update(patch: Partial<DigestSettings>) {
     onChange({ ...settings, ...patch });
@@ -117,8 +117,7 @@ export function NotificationSettings({ settings, onChange, saving }: Notificatio
             Quiet hours
           </CardTitle>
           <CardDescription>
-            Suppress non-urgent notifications during these hours. High-priority alerts always
-            deliver immediately.
+            The digest is not sent during these hours. The emails sent at once always are.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">

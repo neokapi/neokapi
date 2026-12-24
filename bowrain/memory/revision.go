@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/core/model"
 	fw "github.com/neokapi/neokapi/memory"
 )
 
@@ -168,8 +169,8 @@ func (tm *PostgresStore) AddIfAbsent(ctx context.Context, entry fw.Entry) (bool,
 }
 
 // AddOrigin records one more origin on the entry id holds, with the properties
-// that come with it, in one transaction. It replaces an origin with the same
-// source and key, and leaves the entry's text, its revision and its other
+// that come with it, in one transaction. It replaces the origin that is the same
+// record (fw.Origin.Records), and leaves the entry's text, its revision and its other
 // origins and properties as they are. It reports false when the workspace
 // holds no entry id. It is the Bowrain counterpart of the local store's.
 func (tm *PostgresStore) AddOrigin(ctx context.Context, id string, origin fw.Origin, properties map[string]string) (bool, error) {
@@ -210,11 +211,12 @@ func (tm *PostgresStore) AddOrigin(ctx context.Context, id string, origin fw.Ori
 	return found, err
 }
 
-// RemoveOrigin removes the origin with source and key from the entry id
-// holds, and removes the entry with it when no origin is left. An entry a
+// RemoveOrigin removes the origin that is the same record as o
+// (fw.Origin.Records) from the entry id holds, and removes the entry with it
+// when no origin is left. An entry a
 // person edited holds the person's origin, so it stays. It reports whether
 // the entry was removed.
-func (tm *PostgresStore) RemoveOrigin(ctx context.Context, id, source, key string) (bool, error) {
+func (tm *PostgresStore) RemoveOrigin(ctx context.Context, id string, o fw.Origin) (bool, error) {
 	removed := false
 	err := tm.db.Transition(ctx, func(r storage.Runner) error {
 		var one int
@@ -228,8 +230,7 @@ func (tm *PostgresStore) RemoveOrigin(ctx context.Context, id, source, key strin
 			return fmt.Errorf("read entry %s: %w", id, err)
 		}
 		if _, err := r.ExecContext(ctx,
-			`DELETE FROM tm_entry_origins WHERE workspace_id = $1 AND entry_id = $2 AND source = $3 AND key = $4`,
-			tm.workspaceID, id, source, key); err != nil {
+			deleteOrigin, tm.workspaceID, id, o.Source, o.Key, string(model.NormalizeLocale(o.Locale)), o.ProjectID); err != nil {
 			return fmt.Errorf("remove origin: %w", err)
 		}
 		var left int
@@ -251,12 +252,16 @@ func (tm *PostgresStore) RemoveOrigin(ctx context.Context, id, source, key strin
 	return removed, err
 }
 
-// putOrigin replaces the origin with o's source and key on entry id, or adds
-// it after the others.
+// deleteOrigin removes the origin of entry id that is the same record as o
+// (fw.Origin.Records).
+const deleteOrigin = `DELETE FROM tm_entry_origins
+	WHERE workspace_id = $1 AND entry_id = $2 AND source = $3 AND key = $4 AND locale = $5 AND project_id = $6`
+
+// putOrigin replaces the origin on entry id that is the same record as o, or
+// adds o after the others.
 func (tm *PostgresStore) putOrigin(ctx context.Context, r storage.Runner, id string, o fw.Origin, now time.Time) error {
 	if _, err := r.ExecContext(ctx,
-		`DELETE FROM tm_entry_origins WHERE workspace_id = $1 AND entry_id = $2 AND source = $3 AND key = $4`,
-		tm.workspaceID, id, o.Source, o.Key); err != nil {
+		deleteOrigin, tm.workspaceID, id, o.Source, o.Key, string(model.NormalizeLocale(o.Locale)), o.ProjectID); err != nil {
 		return fmt.Errorf("replace origin: %w", err)
 	}
 	var next int
@@ -270,10 +275,11 @@ func (tm *PostgresStore) putOrigin(ctx context.Context, r storage.Runner, id str
 		addedAt = now
 	}
 	if _, err := r.ExecContext(ctx, `INSERT INTO tm_entry_origins
-		(workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		(workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path, locale, project_id, point, unit)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 		tm.workspaceID, id, next, o.Source, o.Key, o.Reference,
-		addedAt, o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath); err != nil {
+		addedAt, o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath,
+		string(model.NormalizeLocale(o.Locale)), o.ProjectID, o.Point, o.Unit); err != nil {
 		return fmt.Errorf("insert origin: %w", err)
 	}
 	return nil

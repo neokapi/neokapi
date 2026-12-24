@@ -188,6 +188,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		if j, adm, err = lt.waitForReview(ctx, j, adm); err != nil {
 			return nil, err
 		}
+		if j, adm, err = lt.leaveToReview(ctx, p, j, adm); err != nil {
+			return nil, err
+		}
 		answer = answer || batch.Answer
 		suggested = suggested || len(j.IDs(contextop.Suggested)) > 0
 		out[i] = judgedPart{lt: lt, j: j, adm: adm}

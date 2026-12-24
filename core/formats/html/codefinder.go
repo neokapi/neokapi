@@ -1,8 +1,6 @@
 package html
 
 import (
-	"strings"
-
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -51,9 +49,7 @@ func codeIDs(runs []model.Run) map[string]bool {
 func escapeNewCodes(runs []model.Run, held map[string]bool) {
 	walkRuns(runs, func(r model.Run) {
 		if r.Ph != nil && !held[r.Ph.ID] {
-			var b strings.Builder
-			writeEscapedHTMLText(&b, r.Ph.Data)
-			r.Ph.Data = b.String()
+			r.Ph.Data = htmlTextEscaper.Replace(r.Ph.Data)
 		}
 	})
 }

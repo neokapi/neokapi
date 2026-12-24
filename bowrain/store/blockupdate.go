@@ -92,6 +92,9 @@ func (s *PostgresStore) ReviewBlock(ctx context.Context, projectID, stream, bloc
 			return sb, err
 		}
 	}
+	if prev, err = decidedByReviewer(ctx, tx, projectID, stream, prev); err != nil {
+		return sb, err
+	}
 	review, err := judge(sb, prev)
 	if err != nil {
 		return sb, err
@@ -109,6 +112,9 @@ func (s *PostgresStore) ReviewBlock(ctx context.Context, projectID, stream, bloc
 		return sb, err
 	}
 	if err := recordDraftBasesTx(ctx, tx, projectID, stream, review.ClearDrafts); err != nil {
+		return sb, err
+	}
+	if err := approveProposalPg(ctx, tx, true); err != nil {
 		return sb, err
 	}
 	if err := auditoutbox.Commit(ctx, tx); err != nil {

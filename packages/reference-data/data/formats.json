@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T07:57:30Z",
+  "generatedAt": "2026-12-24T19:18:39Z",
   "kind": "format",
   "entries": [
     {
@@ -3038,7 +3038,7 @@
         }
       },
       "doc": {
-        "overview": "The OpenXML format handles Microsoft Office Open XML documents: Word\n(`.docx`), Excel (`.xlsx`), and PowerPoint (`.pptx`). All three share a\nZIP-and-XML package, so one filter serves them and auto-detects the\nvariant from the package contents, per ECMA-376 / ISO/IEC 29500.\n\nExtraction is selective: by default the reader pulls the main body text\nplus the parts that are normally user-visible (document properties,\nheaders and footers, footnotes, comments, and hyperlink text in Word;\nshared strings in Excel; and speaker notes in PowerPoint) while leaving\nhidden, structural, or rarely translated content out unless you opt in.\nA set of style and colour filters lets you include or exclude runs by\nparagraph/character style or highlight colour. This mirrors Okapi's\nOpenXML filter, including its default of accepting tracked changes\nbefore extraction.\n",
+        "overview": "The OpenXML format handles Microsoft Office Open XML documents: Word\n(`.docx`), Excel (`.xlsx`), and PowerPoint (`.pptx`). All three share a\nZIP-and-XML package, so one filter serves them and auto-detects the\nvariant from the package contents, per ECMA-376 / ISO/IEC 29500.\n\nExtraction is selective: by default the reader pulls the main body text\nplus the parts that are normally user-visible (document properties,\nheaders and footers, footnotes, comments, and hyperlink text in Word;\nshared strings in Excel; and speaker notes in PowerPoint) while leaving\nhidden, structural, or rarely translated content out unless you opt in.\nA set of style and colour filters lets you include or exclude runs by\nparagraph/character style or highlight colour. This mirrors Okapi's\nOpenXML filter, including its default of accepting tracked changes\nbefore extraction.\n\nAn edit of the text in a Word file keeps the formatting of every\ncharacter it leaves in place. A translated paragraph keeps bold and italic\ntext, links and icons, and can lose a color, a highlight or a font size\nthat only some of its words have.\n\nIn a heading that its style makes bold, a translation keeps the words that\nare set to not bold when the whole heading is set so. When only some of its\nwords are, the heading is read as one text, and all of the translation looks\nthe way most of the heading does.\n",
         "parameters": {
           "aggressive_cleanup": {
             "description": "Strip revision ids and proofing noise before merging runs.",

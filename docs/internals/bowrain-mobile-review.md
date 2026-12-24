@@ -151,8 +151,8 @@ opens the deck's fix sheet for that unit.
 (`GET /:ws/:id/blocks/:ref/:bid/review-context`): the collection and any other
 coordinates, the full path and key, the copies a decision covers, the strings
 either side of the text in its file (a neighbour with the same wording is
-marked *Same text*), the voice profile in force, and the closest content
-memory match.
+marked *Same text*), the voice profile in force, and what was approved
+before for the same words.
 
 Codes on every surface read as a name or a word, never as their native form:
 a variable reads as its name (`serverURL`), a code without a human name reads
@@ -201,7 +201,7 @@ The fix sheet is therefore the main path for a translation that is not right.
    grammar). The reason filters and orders the fixes below.
 2. **Ready-made fixes,** each a diff against the draft, each one tap to apply:
    the term fix (the draft with a term rule's replacement applied), the
-   content-memory alternatives the review context finds, and an AI rewrite
+   content-memory alternatives for the source, and an AI rewrite
    that addresses the chosen reason. The server computes them (below), so
    Bowrain web and Kapi Desktop offer the same fixes.
 3. **Edit:** a text field where placeholders and inline codes are locked
@@ -219,18 +219,19 @@ the correction is kept and the block waits for a second reviewer, which is
 still faster than a redraft. Corrections are sampled in quality review like
 any other decision.
 
-## Two paths through review
+## The two parts of Review
 
-The Review tab keeps context and content apart, with a segmented control at
-the top: **Context changes**, the first path and the default, and
-**Content**. Each segment carries the count waiting on it.
+The Review tab keeps **Suggestions** and **Translations** apart, with a
+switch at the top. Each part carries the count waiting on it. The tab opens
+on Suggestions while one waits, else on Translations. It takes that choice
+when the person first sees what waits and holds it, so deciding the last
+suggestion moves nothing.
 
 A change to a rule, a term or the voice reaches every block it governs, so a
 context decision does more than any block decision (see [the review
-plan](review-by-leverage.md)). The Context changes path shows each followed
-project's plan rings, then each project's waiting changes as cards in a
-sideways pager, one card a screen wide (`GET /:ws/:id/context/deck`). A card
-answers three questions in order:
+plan](review-by-leverage.md)). Suggestions shows each project's waiting
+changes as cards in a sideways pager, one card a screen wide (`GET
+/:ws/:id/context/deck`), then each followed project's plan. A card answers three questions in order:
 
 - **What changes:** the term rule, term, proposed translation, voice rule or
   note itself, drawn as the context deck draws it.
@@ -248,7 +249,7 @@ wording sends a keep with `text`. A suggestion a tool recorded, or one the
 review gate demoted, is a card like any other. The project's header opens
 the full session (`context.tsx`) to swipe through the rest.
 
-The Content path lists the source approvals a push sent for review, then the
+Translations lists the source approvals a push sent for review, then the
 languages waiting, as before.
 
 ## Source and translation
@@ -609,11 +610,28 @@ keeps its place while another is open.
 
 | Tab | What it shows | Where it reads it |
 | --- | --- | --- |
-| Home | workspaces, a workspace's projects, a project's languages with what each deck holds | `/workspaces`, `/:ws/projects`, `/:ws/:id/permissions`, the deck's counts |
-| Review | two paths: Context changes (the default), each project's waiting context changes as cards decided in place; and Content, every language the person may review, across projects and workspaces, where anything waits, most waiting first | `GET /auth/me/review` (below), `GET /:ws/:id/context/deck`, `GET /:ws/:id/context/impact` |
-| Explore | the map of the project the person last opened, grouped by any axis its files sit on ("Group by": brand, market, collection, file and the rest), its tiles sized by blocks and outlined by state. Tapping a value filters to it and groups by the next axis; the trail holds the filters. An ordered axis draws as a sequence, a range as bands, and a geo axis as tiles grouped under the places that contain them. A "Needs a look" shelf lists the slice's tiles that ask for one, and a term search finds terms. The lens chips lay the same filters out by terms (sized by blocks, outlined by breaks and suggestions, under their status), voice profiles (by blocks; findings, failing tone, suggestions), people (by decisions; waiting reviews and suggestions, agents and tools marked) or time (a strip of days or weeks stacked by kind; a period opens its feed). A measure the server could not answer reads as not answered. Each thing opened gets a page: its card, the trail of places above it, and a shelf per kind of connection; a voice profile's page lists the places it governs, its rules, findings, revisions and suggestions | `GET /:ws/:id/context/map?group_by=&where=`, `.../lens?lens=&where=`, `GET /:ws/:id/feed?since=&until=`, `.../neighbours`, `.../similar`, `.../explain`, `GET /:ws/concepts?q=`, `GET /:ws/context/concepts/:cid/projects` |
-| Activity | the feed of the project the person last opened; a button at the top picks another. A review entry opens on its decisions, with Undo on the reader's own; a push or a context change opens its own feed of everything it touched, with Open, More like this and Pin on each item | `GET /:ws/:id/feed`, `GET /:ws/:id/feed/:entry/decisions`, `GET /:ws/:id/feed/:entry/touched` |
-| Pinned | the team's pinned collections in the project the person last opened; a collection's items, Preview a change to a pinned term, Share, Rename and Delete | `GET`, `POST`, `PATCH` and `DELETE /:ws/:id/context/pinned`, `GET /:ws/:id/context/impact` |
+| Home, Overview | the next step, the workspaces, a workspace's projects, and a project's page: its plan, its suggestions, one line that opens its languages in Content, and its latest activity | `/workspaces`, `/:ws/projects`, `GET /auth/me/review`, `GET /:ws/:id/review/plan`, `GET /:ws/:id/feed` |
+| Home, Activity | the feed of the project the person last opened. A review entry opens on its decisions, with Undo on the reader's own; a push or a context change opens its own feed of everything it touched, with Open, More like this and Pin on each item | `GET /:ws/:id/feed`, `GET /:ws/:id/feed/:entry/decisions`, `GET /:ws/:id/feed/:entry/touched` |
+| Review | two parts: Suggestions, each project's waiting context changes as cards decided in place; and Translations, every language the person may review, across projects and workspaces, where anything waits, most waiting first | `GET /auth/me/review` (below), `GET /:ws/:id/context/deck`, `GET /:ws/:id/context/impact` |
+| Content | two parts, for the project the person last opened: Documents, its files by name, a page of 100 at a time, narrowed to a collection, each opening the document screen; and Languages, the languages the person may review with what each deck holds | `GET /:ws/:id/dashboard/:ref?sort=name&limit=&offset=&collection=`, `GET /:ws/:id/permissions`, `GET /auth/me/review` |
+| Context, Explore | the map of the project the person last opened, grouped by any axis its files sit on ("Group by": brand, market, collection, file and the rest), its tiles sized by blocks and outlined by state. Tapping a value filters to it and groups by the next axis; the trail holds the filters. An ordered axis draws as a sequence, a range as bands, and a geo axis as tiles grouped under the places that contain them. A "Needs a look" shelf lists the slice's tiles that ask for one, and a term search finds terms. The lens chips lay the same filters out by terms (sized by blocks, outlined by breaks and suggestions, under their status), voice profiles (by blocks; findings, failing tone, suggestions), people (by decisions; waiting reviews and suggestions, agents and tools marked) or time (a strip of days or weeks stacked by kind; a period opens its feed). A measure the server could not answer reads as not answered. Each thing opened gets a page: its card, the trail of places above it, and a shelf per kind of connection; a voice profile's page lists the places it governs, its rules, findings, revisions and suggestions | `GET /:ws/:id/context/map?group_by=&where=`, `.../lens?lens=&where=`, `GET /:ws/:id/feed?since=&until=`, `.../neighbours`, `.../similar`, `.../explain`, `GET /:ws/concepts?q=`, `GET /:ws/context/concepts/:cid/projects` |
+| Context, Pinned | the team's pinned collections in the project the person last opened; a collection's items, Preview a change to a pinned term, Share, Rename and Delete | `GET`, `POST`, `PATCH` and `DELETE /:ws/:id/context/pinned`, `GET /:ws/:id/context/impact` |
+| Settings | who is signed in, the languages reviewed in each project, the server, the appearance, the version, and Sign out | `GET /auth/me` |
+
+The tabs have the names Bowrain web and Kapi Desktop use, and a tab with two
+parts holds a switch at the top of its first screen. The part on view is in
+the route (`part`), so a link can name it. Activity, Content and Context show
+the project the person last opened. The button at the top names it and opens
+the sheet that picks another, and before any project is open the screen says
+"Open a project first" and lists them.
+
+Review carries a badge with what waits for the person everywhere, the number
+Home's workspaces add up to. It is read from the inbox the screens hold and
+asks for nothing itself. Past 99 it reads "99+", and while nothing waits or
+the count is not known there is none.
+
+The rules of a project are listed on the web, under Context. The app shows
+the ones that apply to one text, through "Why this?" and Explore.
 
 A review card and a block's page in Explore carry a "Why this?" link. It
 opens a sheet of short rows, read from `GET /:ws/:id/context/explain` and the
@@ -646,8 +664,8 @@ the block is translated into, and a block with no translation in that
 language reads as its source, muted. Open on web in the header opens the
 web's document preview at the same block.
 
-The deck is not in a tab. It opens over the tab bar from Home, Review or an
-Activity card, because a reviewer needs the whole screen for the card and
+The deck is not in a tab. It opens over the tab bar from Review, Content or an
+activity card, because a reviewer needs the whole screen for the card and
 the action bar. Its route, `/:ws/:project/:locale`, and the Home routes keep
 their paths, so a link to a deck or a project opens the same screen as
 before, with the tabs beneath it.
@@ -664,12 +682,11 @@ made carries `viewer: true`, and the app words it in the second person: "You
 approved 2". A key with a `_you` variant in the catalog is read for those
 ("You have translations waiting"), and every other key reads as it is.
 
-The account screen opens from the person's avatar in the Home header; it
-has no tab. The feed draws a person as their
+The feed draws a person as their
 initials in a colour fixed by their user id. An email address gives the
 initials of the part before the @.
 
-The project the Activity tab shows is kept on the device and dropped on
+The project the person last opened is kept on the device and dropped on
 sign-out. Appearance (System, Light, Dark) is kept on the device too and
 applied through Uniwind, which also sets the native interface style.
 
@@ -690,15 +707,15 @@ A first load shows placeholders in the shape of what replaces them, and a
 "loading more" row sits at the end of a list. On a project's screen each
 section fills in place as its own request answers. The header and the plan
 card keep their height while they load, and a failed plan says so in the
-card. The context row sits above the languages, because a translation is
-checked against the context. It is always there, titled Context, with the
-count of what waits in a pill and one line of detail: what kinds wait, that
-the context is up to date, that it is loading, or that its count could not
-be loaded. The permissions decide which languages are listed, so the
-language rows appear when they answer and never vanish under a finger; each
-card's counts then fill in place, in a fixed shape. The activity strip shows
-only when there is activity, so it sits below the languages and appears
-once the sections above it have their final height.
+card. The row for suggestions sits above the one for languages, because a
+translation is checked against the context a suggestion changes. Both are
+always there, with the count of what waits in a pill and one line of detail:
+what waits, that nothing does, that it is loading, or that its count could
+not be loaded. The activity strip shows only when there is activity, so it
+sits last and appears once the sections above it have their final height. In
+Content, the permissions decide which languages are listed, so the language
+rows appear when they answer and never vanish under a finger; each card's
+counts then fill in place, in a fixed shape.
 
 The workspaces and projects lists wait for the inbox's first answer, because
 the inbox decides the next step above the workspaces, the order of the
@@ -712,7 +729,7 @@ project card always has two status lines.
 
 A count the app could not load is never shown as zero. When the inbox
 failed, or the server has no inbox route, the workspace, project and
-language cards and the context row say "Not loaded" in place of their
+language cards and a project's two rows say "Not loaded" in place of their
 counts, a project card's language badges are outlined rather than dimmed,
 and a line below the list offers a retry. When the counts on the device
 could not be refreshed, they stay, and the line says they may be out of
@@ -1171,7 +1188,7 @@ credit gate applies (`402` when the workspace is out of credits).
     }
   ],
   "dropped": [
-    {"kind": "memory", "label": "Content memory, 81% match", "why": "it drops or adds a placeholder the source holds"}
+    {"kind": "memory", "label": "Content memory, 81% match", "why": "its links, formatting or placeholders are not those of this text"}
   ],
   "notes": []
 }

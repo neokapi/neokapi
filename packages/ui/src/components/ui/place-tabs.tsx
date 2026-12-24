@@ -83,7 +83,10 @@ export function PlaceTabs({ label, tabs, active, onSelect, trailing, className }
           ))}
         </ul>
       </nav>
-      {trailing && <div className="flex shrink-0 items-center py-1.5 sm:ml-auto">{trailing}</div>}
+      {/* Beside the tabs it adds no height of its own, so the row stays the same from page to page. */}
+      {trailing && (
+        <div className="flex shrink-0 items-center py-1.5 sm:ml-auto sm:py-0">{trailing}</div>
+      )}
     </div>
   );
 }

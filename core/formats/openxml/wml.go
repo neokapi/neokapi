@@ -37,7 +37,7 @@ const wmlNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/ma
 // strict documents and pseudo-translation (or any Block tool) never
 // touches the body text — including any text wrapped in `<w:ins>`
 // inserted-content wrappers.
-const wmlStrictNamespace = "http://purl.oclc.org/ooxml/wordprocessingml/main"
+const wmlStrictNamespace = strictNamespaceBase + "wordprocessingml/main"
 
 // textRun holds a single run's text and formatting within a paragraph.
 type textRun struct {
@@ -47,6 +47,10 @@ type textRun struct {
 	// source runs that declared different languages; nil means the whole
 	// text is in props.lang. See runLanguages.
 	langs []langStretch
+	// off counts what the text switches off, when mergeRuns joined source
+	// runs of which only some do; nil means all of the text switches off
+	// props.rPrOff. See offCounts.
+	off []offCount
 	// data carries raw XML payload for sentinel runs (drawing, pict,
 	// object, oMath, oMathPara, mc:AlternateContent). Empty for plain
 	// text and zero-data sentinels (tab, break).
@@ -145,7 +149,6 @@ type wmlParser struct {
 	// value has been substituted with its marker.
 	drawingPropText map[string]string
 	codeFinder      *codeFinder // regex-based inline code detection
-	styles          *styleMap   // resolved style inheritance (nil if not enabled)
 	// roleStyles maps a paragraph styleId to the semantic role it implies
 	// (heading/title), resolved from word/styles.xml (WS2). It is additive
 	// stand-off metadata recorded on each Block via SetSemanticRole — never
@@ -162,15 +165,6 @@ type wmlParser struct {
 	// stand-off metadata that is never serialized back.
 	partPlane string
 	partRole  string
-	// currentStyleChainNames is the resolved set of rPr-child element
-	// local names contributed by docDefaults + the current paragraph's
-	// basedOn chain. It is recomputed on each <w:pPr> we encounter
-	// (when styles is non-nil and the paragraph carries a pStyle that
-	// matches a known styleEntry) and consumed by parseRunPropsFromRaw
-	// → minifyRPrChildren so explicit-off WPML toggles can be kept as
-	// style-chain clearing overrides. Reset to nil at paragraph entry
-	// so it never leaks across paragraphs.
-	currentStyleChainNames map[string]bool
 	// strict reports whether the document binds the "w" prefix to the
 	// Strict OOXML namespace (wmlStrictNamespace,
 	// "http://purl.oclc.org/ooxml/wordprocessingml/main"). Used by
@@ -184,14 +178,14 @@ type wmlParser struct {
 	// (#608, O1). parseRunPropsFromRaw builds an xmlns wrapper string and
 	// spins a fresh xml.NewDecoder on every captured complex-field run;
 	// most runs share a handful of distinct rPr shapes, so caching by
-	// (rPr blob + resolved style-chain fingerprint) collapses the
-	// per-run decode to one decode per distinct shape. cfg.AggressiveCleanup
+	// the rPr blob collapses the per-run decode to one decode per
+	// distinct shape. cfg.AggressiveCleanup
 	// and strict are fixed for the parser, so they are not part of the
 	// key. The cached runProps is returned with a freshly cloned
 	// rPrChildren slice so downstream in-place minification
 	// (runs[i].props.rPrChildren = children[:0]...) cannot corrupt the
 	// shared entry — keeping the result byte-identical to the uncached path.
-	rawRPrCache map[rawRPrCacheKey]runProps
+	rawRPrCache map[string]runProps
 	// partCfs carries complex-field state ACROSS paragraph boundaries
 	// within one XML part. A `<w:fldChar fldCharType="begin"/>` opens
 	// the field at the run granularity, but the matching end may live
@@ -309,6 +303,10 @@ type wmlParser struct {
 	// a cell is tagged RoleTableCell. groupCounter names the emitted groups.
 	structStack []structFrame
 	cellDepth   int
+	// controls counts the open content controls (<w:sdt>) around blocks. A
+	// table, a row or a cell in one is skeleton only: it opens no group and
+	// gives no step to the names of its blocks.
+	controls int
 	// rowHeader is set by the open row's <w:trPr><w:tblHeader/>, Word's
 	// statement that the row repeats as a header on every page, so its cells
 	// take the table-header role rather than the table-cell role.
@@ -433,7 +431,7 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 		data = dropDeletedRows(data)
 		data = dropEmptyTables(data)
 	}
-	d := newRawDecoder(data)
+	d := newRawDecoder(hideFileMarkers(data))
 
 	for {
 		tok, err := d.Token()
@@ -456,10 +454,10 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 					p.skelWriteStartElement(d, t)
 				}
 			case "sdt":
-				// Structured document tag — recurse into content
-				if err := p.parseSDT(d, partPath, emitBlock, emitData); err != nil {
-					return err
-				}
+				// A content control around blocks. Its tags are skeleton, and
+				// what it holds is read like the rest of the part.
+				p.skelWriteStartElement(d, t)
+				p.controls++
 			case "tbl":
 				// Table — recurse to find paragraphs inside cells. Bracket it in
 				// a canonical "table" Group so cross-format writers + projection
@@ -532,7 +530,7 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 					continue
 				}
 				p.skelWriteStartElement(d, t)
-			case "pPr", "sectPr", "tblPr", "tblGrid", "trPr", "tcPr":
+			case "pPr", "sectPr", "tblPr", "tblGrid", "trPr", "tcPr", "sdtPr", "sdtEndPr":
 				// Non-translatable properties — skeleton only.
 				// `<w:sectPr>` at the body level is the closing
 				// structural marker; if a pending mergeable paragraph
@@ -566,7 +564,7 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 				if err != nil {
 					return err
 				}
-				if t.Name.Local == "tcPr" {
+				if t.Name.Local == "tcPr" && p.controls == 0 {
 					p.pendingColSpan = gridSpanFromTcPr(raw)
 					p.cellSpan = max(1, p.pendingColSpan)
 					p.pendingVMerge = vMergeFromTcPr(raw)
@@ -585,6 +583,9 @@ func (p *wmlParser) parsePart(data []byte, partPath string, emitBlock func(*mode
 
 		case xml.EndElement:
 			p.skelWriteEndElement(d)
+			if t.Name.Local == "sdt" && p.controls > 0 {
+				p.controls--
+			}
 			// Close any table/table-row Group or cell depth this end leaves.
 			// Every w:tbl/w:tr/w:tc close funnels through here (handleTableRow
 			// hands control back before the row ends), so this is the single
@@ -654,8 +655,6 @@ func (p *wmlParser) flushPendingMergeable(partPath string, emitBlock func(*model
 	commonRPr := commonRPrChildren(runs)
 	commonRPrXML := joinRPrChildren(commonRPr)
 	merged := mergeRuns(runs)
-	perRunRPrXML := perRunRPrFragments(merged)
-	perRunSrcRunStart := perRunSrcRunStartFlags(merged)
 	for i := range merged {
 		if isDrawingSentinel(merged[i].text) && merged[i].data != "" {
 			merged[i].data = p.extractDrawingTranslations(merged[i].data, partPath, emitBlock)
@@ -666,14 +665,10 @@ func (p *wmlParser) flushPendingMergeable(partPath string, emitBlock func(*model
 		// !isEmptyRuns at the buffer site. Drop silently.
 		return nil
 	}
-	inheritedVanish := false
-	if p.styles != nil && pm.paraStyleID != "" {
-		inheritedVanish = p.styles.effectiveProps(pm.paraStyleID).vanish
-	}
 	// A paragraph with a deleted mark holds revision markup, so it is never
 	// replayed; a region it sits in is closed without replay.
 	p.replayParagraphBegin(pm.start, pm.end, nil, false, false, p.partCfs.active)
-	if !p.cfg.TranslateHiddenText && allHidden(merged, inheritedVanish) {
+	if !p.cfg.TranslateHiddenText && allHidden(merged) {
 		p.skelWriteString(pm.openTag)
 		if pm.paraProps != "" {
 			p.skelText(pm.paraProps)
@@ -690,8 +685,8 @@ func (p *wmlParser) flushPendingMergeable(partPath string, emitBlock func(*model
 	}
 	p.skelRef(blockID)
 	p.skelWriteString("</w:p>")
-	block := p.buildBlock(blockID, merged, partPath, commonRPrXML, perRunRPrXML, perRunSrcRunStart)
-	p.applyParagraphRole(block, pm.paraStyleID, pm.paraProps, allHidden(merged, inheritedVanish))
+	block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
+	p.applyParagraphRole(block, pm.paraStyleID, pm.paraProps, allHidden(merged))
 	emitBlock(block)
 	return nil
 }
@@ -741,8 +736,6 @@ func (p *wmlParser) flushPendingFieldBlock(extraTailRuns []textRun, partPath str
 	commonRPr := commonRPrChildren(runs)
 	commonRPrXML := joinRPrChildren(commonRPr)
 	merged := mergeRuns(runs)
-	perRunRPrXML := perRunRPrFragments(merged)
-	perRunSrcRunStart := perRunSrcRunStartFlags(merged)
 	for i := range merged {
 		if isDrawingSentinel(merged[i].text) && merged[i].data != "" {
 			merged[i].data = p.extractDrawingTranslations(merged[i].data, partPath, emitBlock)
@@ -761,11 +754,7 @@ func (p *wmlParser) flushPendingFieldBlock(extraTailRuns []textRun, partPath str
 		p.skelWriteString("</w:p>")
 		return nil
 	}
-	inheritedVanish := false
-	if p.styles != nil && pf.paraStyleID != "" {
-		inheritedVanish = p.styles.effectiveProps(pf.paraStyleID).vanish
-	}
-	if !p.cfg.TranslateHiddenText && allHidden(merged, inheritedVanish) {
+	if !p.cfg.TranslateHiddenText && allHidden(merged) {
 		p.replayParagraphBegin(pf.start, pf.end, pf.span, pf.eligible, false, true)
 		p.skelWriteString(pf.openTag)
 		if pf.paraProps != "" {
@@ -787,7 +776,7 @@ func (p *wmlParser) flushPendingFieldBlock(extraTailRuns []textRun, partPath str
 	}
 	p.skelRef(blockID)
 	p.skelWriteString("</w:p>")
-	block := p.buildBlock(blockID, merged, partPath, commonRPrXML, perRunRPrXML, perRunSrcRunStart)
+	block := p.buildBlock(blockID, merged, partPath, commonRPrXML)
 	// Mark the block as a cross-paragraph field straddle so the
 	// writer can mirror upstream Okapi's flush(Run.Markup) artifact —
 	// an empty `<w:r/>` placeholder emitted before every `<w:br>`
@@ -806,7 +795,7 @@ func (p *wmlParser) flushPendingFieldBlock(extraTailRuns []textRun, partPath str
 		block.Properties = map[string]string{}
 	}
 	block.Properties["openxml:field-straddle"] = "true"
-	p.applyParagraphRole(block, pf.paraStyleID, pf.paraProps, allHidden(merged, inheritedVanish))
+	p.applyParagraphRole(block, pf.paraStyleID, pf.paraProps, allHidden(merged))
 	emitBlock(block)
 	return nil
 }

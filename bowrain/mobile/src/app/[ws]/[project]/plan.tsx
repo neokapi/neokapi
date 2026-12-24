@@ -295,14 +295,14 @@ export default function ReviewPlanScreen() {
             );
       case "policy":
         if (p.policy.settle === "none")
-          return t("Every translation is read by a person, so nothing is settled here.");
+          return t("Every translation is read by a person, so the checks approve nothing.");
         if (p.policy.settle === "held") return t("Waits for the context");
         return settleable > 0
           ? t(
               "{count, plural, one {{count} translation clears every check} other {{count} translations clear every check}}",
               { count: settleable },
             )
-          : t("Nothing left to settle");
+          : t("Nothing left to approve");
     }
   };
 
@@ -331,15 +331,15 @@ export default function ReviewPlanScreen() {
     let autoLine: string | null = null;
     if (auto?.skip === "no_one")
       autoLine = t(
-        "Nothing settles after a run until a manager sets the involvement or confirms the coordinates",
+        "No translation is approved after a run until a manager sets the involvement or confirms the coordinates",
       );
     else if (auto?.skip === "no_permission")
       autoLine = t(
-        "Nothing settles after a run: {name} no longer has review access to this project",
+        "No translation is approved after a run: {name} no longer has review access to this project",
         { name },
       );
     else if (auto && settleNow)
-      autoLine = t("Settles after each run, credited to {name}", { name });
+      autoLine = t("Approved after each run, credited to {name}", { name });
     if (!autoLine && !last) return null;
     return (
       <View testID="plan-policy-state" className="gap-0.5 pl-10">
@@ -352,14 +352,14 @@ export default function ReviewPlanScreen() {
           <Text testID="plan-policy-last" className="text-muted-foreground text-sm">
             {last.automatic
               ? t(
-                  "{count, plural, one {Last pass after a run, {when}: {count} translation established} other {Last pass after a run, {when}: {count} translations established}}",
+                  "{count, plural, one {Last pass after a run, {when}: {count} translation approved} other {Last pass after a run, {when}: {count} translations approved}}",
                   {
                     count: last.approved,
                     when: ageLabel(last.at, activeLocale()),
                   },
                 )
               : t(
-                  "{count, plural, one {Last pass by {name}, {when}: {count} translation established} other {Last pass by {name}, {when}: {count} translations established}}",
+                  "{count, plural, one {Last pass by {name}, {when}: {count} translation approved} other {Last pass by {name}, {when}: {count} translations approved}}",
                   {
                     count: last.approved,
                     when: ageLabel(last.at, activeLocale()),

@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/terms"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -146,6 +147,29 @@ func TestEvaluateChangeSet_TermStatusForbiddenFlagsBlocks(t *testing.T) {
 	assert.Equal(t, 0, imp.Resolved)
 	require.Len(t, imp.Samples, 1)
 	assert.Equal(t, "b1", imp.Samples[0].BlockID)
+	assert.Equal(t, passage.At("guide.md", "b1", model.EditionKey{}), imp.Samples[0].Place,
+		"the source is read as the edition without a language")
+}
+
+// TestEvaluateChangeSet_SampleNamesItsTranslation: a sentence that a
+// translation raised is read in that translation.
+func TestEvaluateChangeSet_SampleNamesItsTranslation(t *testing.T) {
+	tb := terms.NewInMemoryStore()
+	require.NoError(t, tb.AddConcept(t.Context(), concept("c1", term("dings", "de-DE", model.TermAdmitted))))
+
+	b := srcBlock("b1", "guide.md", "", "Please use it here")
+	b.SourceID = "u-1"
+	b.SetTargetText("de-DE", "Bitte dings hier nutzen")
+	bs := newFakeBlockSource()
+	bs.addProject(&store.Project{ID: "proj1", Name: "Docs", WorkspaceID: "ws", DefaultSourceLanguage: "en-US"})
+	bs.addBlocks("proj1", "main", b)
+
+	imp, err := NewEngine(bs, tb, nil).EvaluateChangeSet(t.Context(), "ws", ChangeSet{}, []ChangeSetOp{
+		mustOp(t, 0, OpTermStatus, TermStatusPayload{ConceptID: "c1", Locale: "de-DE", Text: "dings", From: model.TermAdmitted, To: model.TermForbidden}),
+	}, EvalOptions{Locales: []model.LocaleID{"en-US", "de-DE"}})
+	require.NoError(t, err)
+	require.Len(t, imp.Samples, 1)
+	assert.Equal(t, passage.At("guide.md", "u-1", model.Variant("de-DE")), imp.Samples[0].Place)
 }
 
 func TestEvaluateChangeSet_RelationGuidanceChangeAffectsWithoutViolation(t *testing.T) {

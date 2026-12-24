@@ -13,7 +13,6 @@ import (
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
-	"github.com/neokapi/neokapi/core/tool"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -326,6 +325,11 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 		}
 		tally = platstore.CountRejection(stored, tally, counted)
 
+		// Whoever gives a verdict now holds the review permission: the routes
+		// and the push ask for it. A record that repeats a verdict somebody
+		// else gave says nothing about that person.
+		byReviewer := reviewer != "" || !haveOld || platstore.VerdictChanged(old, d)
+
 		// The verdict time moves only with the verdict. A record that names
 		// one is not trusted for it: on a push it is the producer's base.
 		verdictAt := oldVerdictAt
@@ -341,8 +345,8 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 			`INSERT INTO unit_decisions
 				(project_id, stream, item_id, item_name, unit, variant, status, revision, basis,
 				 review_state, decided_by, decided_at, note, reasons, agent_host, parked, assignee, governing_fingerprint, updated, updated_at,
-				 rejection_basis, rejection_count, reviewed_by, reviewed_at, verdict_at)
-			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+				 rejection_basis, rejection_count, reviewed_by, reviewed_at, verdict_at, by_reviewer)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
 			 ON CONFLICT (project_id, stream, item_id, unit, variant) DO UPDATE SET
 				item_name=EXCLUDED.item_name,
 				status=EXCLUDED.status, revision=EXCLUDED.revision, basis=EXCLUDED.basis,
@@ -351,10 +355,11 @@ func upsertDecisionsGivenAt(ctx context.Context, tx Runner, projectID, stream st
 				assignee=EXCLUDED.assignee, governing_fingerprint=EXCLUDED.governing_fingerprint,
 				updated=EXCLUDED.updated, updated_at=EXCLUDED.updated_at,
 				rejection_basis=EXCLUDED.rejection_basis, rejection_count=EXCLUDED.rejection_count,
-				reviewed_by=EXCLUDED.reviewed_by, reviewed_at=EXCLUDED.reviewed_at, verdict_at=EXCLUDED.verdict_at`,
+				reviewed_by=EXCLUDED.reviewed_by, reviewed_at=EXCLUDED.reviewed_at, verdict_at=EXCLUDED.verdict_at,
+				by_reviewer=unit_decisions.by_reviewer OR EXCLUDED.by_reviewer`,
 			projectID, stream, itemID, d.ItemName, d.Unit, d.Variant, d.Status, d.Revision, d.Basis,
 			d.ReviewState, d.DecidedBy, d.DecidedAt, d.Note, encodeReasons(d.Reasons), d.AgentHost, d.Parked, d.Assignee, d.GoverningFingerprint, d.Updated, now,
-			tally.Basis, tally.Count, reviewer, reviewedAt, verdictAt); err != nil {
+			tally.Basis, tally.Count, reviewer, reviewedAt, verdictAt, byReviewer); err != nil {
 			return changed, fmt.Errorf("upsert decision %s/%s: %w", d.Unit, d.Variant, err)
 		}
 		changed++
@@ -694,10 +699,8 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 					WHERE t.project_id = b.project_id AND t.stream = b.stream
 					AND t.block_id = b.id AND t.locale = d.variant)
 				THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN d.review_state = $3
+			COALESCE(SUM(CASE WHEN `+pgOwesDraft+`
 				AND NOT `+pgBasisStale+`
-				AND NOT `+pgDraftCurrent+`
-				AND NOT `+pgRejectionHeld+`
 				AND EXISTS (SELECT 1 FROM translations t
 					WHERE t.project_id = b.project_id AND t.stream = b.stream
 					AND t.block_id = b.id AND t.locale = d.variant)
@@ -710,7 +713,7 @@ func tallyDecisionBasis(ctx context.Context, tx *sql.Tx, projectID, stream strin
 		 WHERE d.project_id=$1 AND d.stream=$2 AND b.translatable
 		 GROUP BY d.item_name, d.variant
 		 ORDER BY d.item_name, d.variant`,
-		projectID, stream, venue.ReviewStateRejected, tool.MaxRejections)
+		projectID, stream)
 	if err != nil {
 		return nil, fmt.Errorf("tally decision basis: %w", err)
 	}
@@ -919,11 +922,6 @@ const pgDerivedStale = `(COALESCE(t.target_json->'derived'->>'rev', '') <> ''
 // pgDraftCurrent says the row's draft mark names the source the block holds
 // now: the platform has drafted the unit against it.
 const pgDraftCurrent = `(d.draft_basis <> '' AND d.draft_basis = b.source_revision)`
-
-// pgRejectionHeld is the SQL twin of platstore.RejectionTally.Holds over the
-// decision row d and its block b, with the stop (tool.MaxRejections) bound as
-// $4.
-const pgRejectionHeld = `(d.rejection_basis <> '' AND d.rejection_basis = b.source_revision AND d.rejection_count >= $4)`
 
 // The block_history change types a re-derived projection files. Both are
 // written by "system": nobody reviewed anything, the source moved under a

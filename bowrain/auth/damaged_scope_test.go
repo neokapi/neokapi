@@ -40,11 +40,15 @@ func TestDamagedScopeRowFailsTheRead(t *testing.T) {
 			}))
 			g := &platauth.Group{WorkspaceID: "ws-1", Name: "reviewers"}
 			require.NoError(t, s.CreateGroup(ctx, g))
-			require.NoError(t, s.AddGroupMember(ctx, g.ID, "grouped"))
+			require.NoError(t, s.AddGroupMember(ctx, g.ID, "grouped", nil))
 			require.NoError(t, s.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
 				GroupID: g.ID, WorkspaceID: "ws-1", ProjectID: "proj-1", RoleID: roleID,
 				Languages:   []string{"fr"},
 				Coordinates: platauth.CoordinateFilter{"brand": "acme"},
+			}))
+
+			require.NoError(t, s.AddProjectMember(ctx, &platauth.ProjectMembership{
+				ProjectID: "proj-2", UserID: "direct", RoleID: roleID, WorkspaceID: "ws-1",
 			}))
 
 			// The scope as written reads back narrow.
@@ -67,6 +71,13 @@ func TestDamagedScopeRowFailsTheRead(t *testing.T) {
 				require.NotErrorIs(t, err, sql.ErrNoRows, user)
 				assert.Nil(t, resolved, user)
 			}
+			// Of a member's other projects a damaged row says nothing.
+			grants, err := s.ListProjectGrants(ctx, "direct")
+			require.NoError(t, err)
+			require.ErrorAs(t, grants["proj-1"].Err, new(*platauth.ScopeUnreadableError))
+			assert.Nil(t, grants["proj-1"].Granted)
+			require.NoError(t, grants["proj-2"].Err)
+			assert.NotZero(t, grants["proj-2"].Granted.Permissions)
 			_, err = s.GetProjectMembership(ctx, "proj-1", "direct")
 			require.Error(t, err)
 			require.NotErrorIs(t, err, sql.ErrNoRows)

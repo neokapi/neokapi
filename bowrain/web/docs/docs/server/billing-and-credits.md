@@ -112,7 +112,7 @@ consume credits.
 ### Bring your own AI key {#bring-your-own-ai-key}
 
 On any plan, you can configure Bowrain to run against your own AI provider key
-in **Settings**, under **Providers**. Work that runs on your own key uses no
+in **Settings**, under **Connections**. Work that runs on your own key uses no
 Bowrain credits. You pay your provider directly.
 
 ### Top-up packs {#top-up-packs}

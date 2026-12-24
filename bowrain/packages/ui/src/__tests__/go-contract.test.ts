@@ -131,6 +131,12 @@ function tsObjectKeys(source: string, declName: string): Set<string> {
   return out;
 }
 
+/** The string cases of the switch in a function. */
+function tsSwitchCases(source: string, declName: string): Set<string> {
+  const body = blockAfter(source, declName);
+  return new Set([...body.matchAll(/case "([^"]+)":/g)].map((m) => m[1]));
+}
+
 // ── Assertion ───────────────────────────────────────────────────────────────
 
 /** Set equality with a failure that names the drifting members and both files. */
@@ -167,11 +173,14 @@ const GO = {
   changeset: "bowrain/knowledge/changeset.go",
   task: "bowrain/store/task.go",
   connector: "core/venue/connector/connector.go",
+  publisher: "bowrain/core/connector/integration.go",
+  connectorConfig: "bowrain/store/connector_config.go",
   handlersConnector: "bowrain/server/handlers_connector.go",
   handlersActivity: "bowrain/server/handlers_activity.go",
   handlersBilling: "bowrain/server/handlers_billing.go",
   handlersCheck: "bowrain/server/handlers_check.go",
   finding: "core/check/finding.go",
+  permission: "bowrain/core/auth/permission.go",
   handlersConcepts: "bowrain/server/handlers_concepts.go",
 } as const;
 
@@ -195,11 +204,14 @@ const src = {
   changeset: readRepoFile(GO.changeset),
   task: readRepoFile(GO.task),
   connector: readRepoFile(GO.connector),
+  publisher: readRepoFile(GO.publisher),
+  connectorConfig: readRepoFile(GO.connectorConfig),
   handlersConnector: readRepoFile(GO.handlersConnector),
   handlersActivity: readRepoFile(GO.handlersActivity),
   handlersBilling: readRepoFile(GO.handlersBilling),
   handlersCheck: readRepoFile(GO.handlersCheck),
   finding: readRepoFile(GO.finding),
+  permission: readRepoFile(GO.permission),
   handlersConcepts: readRepoFile(GO.handlersConcepts),
   api: readRepoFile(TS.api),
   voiceGraph: readRepoFile(TS.voiceGraph),
@@ -322,7 +334,7 @@ describe("ChangeSetStatus mirrors knowledge.ChangeSetStatus", () => {
     expectSameMembers(
       "ChangeSetStatus labels",
       { path: GO.knowledgeTypes, members },
-      { path: TS.atoms, members: tsObjectKeys(src.atoms, "const CHANGESET_STATUS_LABEL") },
+      { path: TS.atoms, members: tsSwitchCases(src.atoms, "function changeSetStatusLabel(") },
     );
   });
 
@@ -384,6 +396,33 @@ describe("SyncStatus mirrors connector.SyncStatus", () => {
         path: TS.restAdapter,
         members: tsInterfaceFields(src.restAdapter, "ConnectorSyncStatusDTO"),
       },
+    );
+  });
+});
+
+describe("ConnectorLastDelivery mirrors store.ConnectorLastDelivery", () => {
+  it("is the DTO the adapter normalises, field for field", () => {
+    expectSameMembers(
+      "ConnectorLastDelivery",
+      {
+        path: GO.connectorConfig,
+        members: goStructJSONFields(src.connectorConfig, "ConnectorLastDelivery"),
+      },
+      {
+        path: TS.restAdapter,
+        members: tsInterfaceFields(src.restAdapter, "ConnectorLastDeliveryDTO"),
+      },
+    );
+  });
+
+  it("knows every outcome of a publish, and a failure", () => {
+    expectSameMembers(
+      "PublishOutcome",
+      {
+        path: GO.publisher,
+        members: new Set([...goConstValues(src.publisher, "PublishOutcome"), "failed"]),
+      },
+      { path: TS.api, members: tsUnionMembers(src.api, "ConnectorDeliveryOutcome") },
     );
   });
 });
@@ -461,6 +500,33 @@ describe("CheckIssueResponse mirrors the TS finding type", () => {
       },
       { path: TS.api, members: tsInterfaceFields(src.api, "CheckIssue") },
     );
+  });
+});
+
+describe("PermissionName mirrors the names of the permissions", () => {
+  // The server refuses a name it does not know, and the role dialog ticks a box
+  // by the name the server answers with.
+  const go = {
+    path: GO.permission,
+    members: new Set(
+      [...blockAfter(src.permission, "var permNames = ").matchAll(/"([^"]+)"/g)].map((m) => m[1]),
+    ),
+  };
+
+  it("knows every permission, and offers each in the role dialog", () => {
+    expect(go.members.size).toBeGreaterThan(0);
+    expectSameMembers("PermissionName", go, {
+      path: TS.api,
+      members: tsUnionMembers(src.api, "PermissionName"),
+    });
+    expectSameMembers("ALL_PERMISSIONS", go, {
+      path: TS.api,
+      members: new Set(
+        [
+          ...blockAfter(src.api, "export const ALL_PERMISSIONS", "[", "]").matchAll(/"([^"]+)"/g),
+        ].map((m) => m[1]),
+      ),
+    });
   });
 });
 

@@ -7,8 +7,8 @@
 // forge one. A line break starts a line of the text's own, and a bidirectional
 // override shows characters in an order they are not stored in. Text of that
 // kind goes through Plain or Quoted on its way to a person, a file's path
-// through Path, and an error through Error. A JSON record carries it as data
-// and needs none of them.
+// through Path, an error through Error, and text a person is asked to accept
+// through Shown. A JSON record carries it as data and needs none of them.
 package termtext
 
 import (

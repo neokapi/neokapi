@@ -36,7 +36,7 @@ function reasonToMessage(reason: string | undefined): string {
     case "taken":
       return "That handle is already in use.";
     case "reserved":
-      return "That handle was used recently and is reserved for a few weeks.";
+      return "Another workspace had that handle before. Choose a different one.";
     default:
       return "Handle is unavailable.";
   }

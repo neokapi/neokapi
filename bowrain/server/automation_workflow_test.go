@@ -323,6 +323,15 @@ func TestCreateSourceReviewTask(t *testing.T) {
 	assert.Equal(t, bstore.TaskSourceReview, task.Type)
 	assert.Equal(t, reviewerID, task.AssigneeID)
 	assert.Equal(t, "push-src", task.Data["push_id"])
+
+	// A reviewer who is no member is passed over for the source's editors.
+	action.Config["reviewer"] = "nobody-here"
+	srv.createSourceReviewTask(t.Context(), action, ev, "")
+	res, err = srv.TaskStore.List(t.Context(), bstore.TaskQuery{WorkspaceID: wsID, ProjectID: projID, Limit: 1})
+	require.NoError(t, err)
+	proj, err := srv.ContentStore.GetProject(t.Context(), projID)
+	require.NoError(t, err)
+	assert.Contains(t, srv.sourceOwners(t.Context(), proj), res.Tasks[0].AssigneeID)
 }
 
 // TestCompletionReviewTasks_ReviewGateSemantics exercises the convergence

@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { humanCodeName } from "@neokapi/kapi-format";
+import { humanCodeName, referenceWord } from "@neokapi/kapi-format";
 import type { SpanInfo } from "../../types/span";
 import { getDefaultRegistry, readableLabel, type ColorScheme } from "../../vocabularies";
 import { isDeletable, isCloneable } from "./tagConstraints";
@@ -40,11 +40,34 @@ export function chipStyle(
   return { backgroundColor: bg, borderColor: border, color: "var(--doc-fg, var(--foreground))" };
 }
 
+/**
+ * The characters a code stands for when it is a character reference (`&mdash;`).
+ * Text a person reads draws them as text, and the editor holds them in a chip,
+ * so that an edit keeps the reference as the file wrote it.
+ */
+export function referenceCharacters(span: SpanInfo): string | undefined {
+  return span.span_type === "placeholder" ? referenceWord(span.data) : undefined;
+}
+
+/**
+ * Whether a code is a character reference, by its data or, where the native form
+ * of a code is left out, by its type. A text may leave one out, as it may any
+ * other character.
+ */
+export function isReference(span: SpanInfo): boolean {
+  return span.type === "code:entity" || referenceCharacters(span) !== undefined;
+}
+
+/** A chip's label, with a space drawn so that the chip is not empty. */
+const inChip = (label: string) => (label.trim() === "" ? "\u2423" : label);
+
 /** Rich chip label from vocabulary: "B>" for bold opening, "/I" for italic closing, "br" for break. */
 export function semanticLabel(span: SpanInfo): string {
+  const characters = referenceCharacters(span);
+  if (characters !== undefined) return inChip(characters);
   // Use display_text from the backend when it reads as words.
   if (span.display_text && readableLabel(span.display_text)) {
-    return span.display_text;
+    return inChip(span.display_text);
   }
   // Entity placeholders show their value (stored in data): a name or a
   // number, which is content, never markup.
@@ -91,6 +114,7 @@ export function isLineBreakCode(span: SpanInfo): boolean {
 
 /** Tooltip with the semantic name and role, e.g. "Bold open". A code's raw data is never shown. */
 export function semanticTooltip(span: SpanInfo): string {
+  if (isReference(span)) return t("Special character");
   const registry = getDefaultRegistry();
   const info = registry.lookupOrFallback(span.type);
   const spanTypeLabel =
@@ -191,7 +215,7 @@ export function validateTags(
   // Check for missing tags
   for (const [key, sourceCount] of sourceCounts) {
     const targetCount = targetCounts.get(key) || 0;
-    if (targetCount < sourceCount) {
+    if (targetCount < sourceCount && !isReference(sourceSpanByKey.get(key)!)) {
       const sepIdx = key.lastIndexOf("|");
       const tagType = key.slice(0, sepIdx);
       const spanType = key.slice(sepIdx + 1);
@@ -321,7 +345,7 @@ export function codedTextToHtml(codedText: string, spans: SpanInfo[]): string {
           const info = registry.lookupOrFallback(span.type);
           // The text equivalent, with the vocabulary's template expanded from
           // the span — a break's newline, a variable's own name.
-          const equiv = registry.textEquiv(span);
+          const equiv = referenceCharacters(span) ?? registry.textEquiv(span);
           if (equiv) {
             html += escapeHtml(equiv);
           } else {

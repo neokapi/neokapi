@@ -3,6 +3,7 @@
 package knowledge
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -283,6 +284,10 @@ func TestRevisionsMonotonic(t *testing.T) {
 	assert.Equal(t, int64(3), byConcept["c1"].Rev)
 	assert.Equal(t, "carol", byConcept["c1"].Actor)
 	assert.Equal(t, int64(1), byConcept["c2"].Rev)
+
+	listed, err := store.RevisionsOf(ctx, testWS, []string{"c1", "c9", "none"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]*ConceptRevision{"c1": revs}, listed, "a concept's revisions as ListRevisions has them")
 }
 
 // TestMarketsLocalesRoundtrip covers market CRUD and the JSONB locales array.
@@ -345,7 +350,8 @@ func TestObservations(t *testing.T) {
 	assert.Equal(t, ObservationCompetitor, list[0].Kind)
 	assert.Equal(t, "acme.com", list[0].Source)
 
-	require.NoError(t, store.DeleteObservation(ctx, testWS, o.ID))
+	require.ErrorIs(t, store.DeleteObservation(ctx, testWS, "c2", o.ID), sql.ErrNoRows, "an observation of another concept")
+	require.NoError(t, store.DeleteObservation(ctx, testWS, "c1", o.ID))
 	list, err = store.ListObservationsByConcept(ctx, testWS, "c1")
 	require.NoError(t, err)
 	assert.Empty(t, list)
@@ -374,7 +380,8 @@ func TestThreadedComments(t *testing.T) {
 	require.Len(t, byCS, 1)
 	assert.Equal(t, onCS.ID, byCS[0].ID)
 
-	require.NoError(t, store.ResolveComment(ctx, testWS, parent.ID, true))
+	require.ErrorIs(t, store.ResolveComment(ctx, testWS, "c2", parent.ID, true), sql.ErrNoRows, "a comment of another concept")
+	require.NoError(t, store.ResolveComment(ctx, testWS, "c1", parent.ID, true))
 	byConcept, err = store.ListCommentsByConcept(ctx, testWS, "c1")
 	require.NoError(t, err)
 	for _, c := range byConcept {
@@ -383,7 +390,8 @@ func TestThreadedComments(t *testing.T) {
 		}
 	}
 
-	require.NoError(t, store.DeleteComment(ctx, testWS, reply.ID))
+	require.ErrorIs(t, store.DeleteComment(ctx, testWS, "c2", reply.ID), sql.ErrNoRows, "a comment of another concept")
+	require.NoError(t, store.DeleteComment(ctx, testWS, "c1", reply.ID))
 	byConcept, err = store.ListCommentsByConcept(ctx, testWS, "c1")
 	require.NoError(t, err)
 	assert.Len(t, byConcept, 2)

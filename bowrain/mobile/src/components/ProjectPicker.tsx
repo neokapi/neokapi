@@ -1,11 +1,13 @@
-// The sheet that picks a project: every project of every workspace the
-// person belongs to, under a header per workspace. The project picked is the
-// one the person last opened, which the Activity, Explore and Pinned tabs
-// show. The button that opens it names the project.
+// Which project the app shows. Activity, Content and Context show the one the
+// person last opened: the button at the top of each names it and opens the
+// sheet that picks another, and with none opened yet the projects are listed
+// in place of the screen. Every project of every workspace the person belongs
+// to is listed, under a header per workspace.
 import type { Project, Workspace } from "@neokapi/bowrain-client";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
+import type { ReactElement } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { t } from "@neokapi/i18n-react/runtime";
 import { useCSSVariable } from "uniwind";
@@ -13,29 +15,20 @@ import { useCSSVariable } from "uniwind";
 import { Cell, Section } from "./Grouped";
 import { QueryState } from "./List";
 import { useAuth } from "../lib/auth";
-import { setRecentProject, useRecentProject } from "../lib/recentProject";
+import { setRecentProject, useRecentProject, type RecentProject } from "../lib/recentProject";
 
-/** The button at the top of a tab that names its project and opens the picker. */
-export function ProjectButton({
-  name,
-  hint,
-  onPress,
-  testID,
-}: {
-  name: string;
-  hint: string;
-  onPress: () => void;
-  testID: string;
-}) {
+/** The button that names the project on view and opens the sheet that picks another. */
+export function ProjectButton({ recent }: { recent: RecentProject }) {
   const primary = String(useCSSVariable("--color-primary"));
+  const name = recent.name ?? recent.project;
   return (
-    <View className="flex-row px-4 pt-2">
+    <View className="flex-row px-4">
       <Pressable
-        testID={testID}
+        testID="project-button"
         accessibilityRole="button"
         accessibilityLabel={t("Project: {name}", { name })}
-        accessibilityHint={hint}
-        onPress={onPress}
+        accessibilityHint="Shows another project"
+        onPress={() => router.push("/pick")}
         className="bg-card border-border min-h-11 max-w-full flex-row items-center gap-2 rounded-full border px-3.5 active:opacity-70"
       >
         <Ionicons name="folder-open-outline" size={17} color={primary} />
@@ -52,10 +45,12 @@ function WorkspaceProjects({
   workspace,
   projects,
   pending,
+  onPicked,
 }: {
   workspace: Workspace;
   projects: Project[] | undefined;
   pending: boolean;
+  onPicked?: () => void;
 }) {
   const recent = useRecentProject();
   if (pending) {
@@ -76,7 +71,7 @@ function WorkspaceProjects({
           selected={recent?.ws === workspace.slug && recent.project === p.id}
           onPress={() => {
             setRecentProject({ ws: workspace.slug, project: p.id, name: p.name });
-            router.back();
+            onPicked?.();
           }}
         />
       ))}
@@ -84,7 +79,8 @@ function WorkspaceProjects({
   );
 }
 
-export function ProjectPicker({ title }: { title: string }) {
+/** Every project the person can open; choosing one makes it the project on view. */
+function Projects({ onPicked }: { onPicked?: () => void }) {
   const { client } = useAuth();
   const workspaces = useQuery({
     queryKey: ["workspaces"],
@@ -96,24 +92,44 @@ export function ProjectPicker({ title }: { title: string }) {
       queryFn: ({ signal }) => client.with({ signal }).projects(w.slug),
     })),
   });
+  if (!workspaces.data) return <QueryState query={workspaces} />;
+  return workspaces.data.map((w, i) => (
+    <WorkspaceProjects
+      key={w.id}
+      workspace={w}
+      projects={projects[i]?.data}
+      pending={projects[i]?.isPending ?? true}
+      onPicked={onPicked}
+    />
+  ));
+}
 
+/** The sheet that picks the project on view. */
+export function ProjectPicker() {
   return (
     <ScrollView className="bg-background flex-1" contentContainerClassName="gap-6 pt-6 pb-10">
       <Text accessibilityRole="header" className="text-foreground px-8 text-xl font-semibold">
-        {title}
+        Choose a project
       </Text>
-      {workspaces.data ? (
-        workspaces.data.map((w, i) => (
-          <WorkspaceProjects
-            key={w.id}
-            workspace={w}
-            projects={projects[i]?.data}
-            pending={projects[i]?.isPending ?? true}
-          />
-        ))
-      ) : (
-        <QueryState query={workspaces} />
-      )}
+      <Projects onPicked={() => router.back()} />
+    </ScrollView>
+  );
+}
+
+/** A screen about one project, before the person has opened any. */
+export function OpenProjectFirst({ header }: { header?: ReactElement }) {
+  return (
+    <ScrollView
+      testID="open-project-first"
+      className="bg-background flex-1"
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerClassName="gap-6 pt-2 pb-10"
+    >
+      {header}
+      <Text accessibilityRole="header" className="text-foreground px-8 text-lg font-semibold">
+        Open a project first
+      </Text>
+      <Projects />
     </ScrollView>
   );
 }

@@ -43,12 +43,22 @@ func NewPostgresStoreFromDB(db *storage.PgDB, workspaceID string) (*PostgresStor
 // NewPostgresStoreFromDBContext is NewPostgresStoreFromDB with the schema
 // migration bounded by the caller's context.
 func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, workspaceID string) (*PostgresStore, error) {
-	if err := storage.MigratePostgresNSContext(ctx, db, "tm_schema_migrations", Migrations); err != nil {
-		return nil, fmt.Errorf("migrate content memory schema: %w", err)
+	if err := MigratePostgres(ctx, db); err != nil {
+		return nil, err
 	}
 	tm := &PostgresStore{db: db, workspaceID: workspaceID}
 	tm.startCosmeticBackfill(ctx)
 	return tm, nil
+}
+
+// MigratePostgres brings the content memory schema of db up to date. Every
+// workspace's store shares the one schema, so it is migrated once for all of
+// them.
+func MigratePostgres(ctx context.Context, db *storage.PgDB) error {
+	if err := storage.MigratePostgresNSContext(ctx, db, "tm_schema_migrations", Migrations); err != nil {
+		return fmt.Errorf("migrate content memory schema: %w", err)
+	}
+	return nil
 }
 
 // Migrations is the content memory Postgres schema: a consolidated baseline
@@ -68,7 +78,7 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 // the baseline, which is re-applied and must not destroy what it preserves.
 //
 // Baseline is version 6, above every number issued. Retired numbers are never
-// reused; the next migration is version 16.
+// reused; the next migration is version 17.
 //
 //	7      the version chain: unit, point, and the governing context per origin
 //	8..12  tm_entries.revision, the token a person's edit names to say which
@@ -79,6 +89,9 @@ func NewPostgresStoreFromDBContext(ctx context.Context, db *storage.PgDB, worksp
 //	14     tm_entry_origins.target_kind and item_path: how an approved
 //	       target was made and the file its block sat in
 //	15     memory_entry_decisions: the review history of each pair
+//	16     tm_entry_origins.locale, project_id, point and unit: what an origin
+//	       stands for on an entry that several languages, projects or texts
+//	       share, and the index that finds what a project decided on a text
 //
 // Version 7 is an ALTER rather than an edit to the baseline. A live database
 // has already recorded 6, so the runner skips it forever; folding a column into
@@ -134,6 +147,11 @@ var Migrations = []storage.Migration{
 		Version:     15,
 		Description: "the review history of each content memory pair",
 		SQL:         memoryPostgresDecisions,
+	},
+	{
+		Version:     16,
+		Description: "the language, the project, the point and the text an origin stands for",
+		SQL:         memoryPostgresOriginScope,
 	},
 }
 
@@ -304,10 +322,11 @@ func (tm *PostgresStore) writeEntitiesAndOrigins(ctx context.Context, r storage.
 			addedAt = now
 		}
 		if _, err := r.ExecContext(ctx, `INSERT INTO tm_entry_origins
-			(workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+			(workspace_id, entry_id, ordinal, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path, locale, project_id, point, unit)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
 			tm.workspaceID, entry.ID, i, o.Source, o.Key, o.Reference,
-			addedAt, o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath); err != nil {
+			addedAt, o.AddedBy, o.SessionID, o.ContextFingerprint, o.TargetKind, o.ItemPath,
+			string(o.Locale), o.ProjectID, o.Point, o.Unit); err != nil {
 			return fmt.Errorf("insert origin: %w", err)
 		}
 	}
@@ -354,15 +373,11 @@ func (tm *PostgresStore) Versions(ctx context.Context, q fw.VersionQuery, exclud
 		return nil, fw.ErrVersionQueryNeedsUnit
 	}
 
-	where := "workspace_id = $1 AND unit = $2"
-	args := []any{tm.workspaceID, q.Unit}
-	if q.Point != "" {
-		where += " AND point = $3"
-		args = append(args, q.Point)
-	}
-
-	rows, err := tm.db.QueryContext(ctx,
-		`SELECT id FROM tm_entries WHERE `+where+` ORDER BY updated_at DESC, id DESC`, args...)
+	// The point is VersionsFrom's to compare: on an entry that projects share it
+	// is the one of the project asked for.
+	rows, err := tm.db.QueryContext(ctx, `SELECT id FROM tm_entries WHERE workspace_id = $1 AND unit = $2
+		UNION SELECT entry_id FROM memory_entry_decisions WHERE $3 <> '' AND workspace_id = $1 AND project_id = $3 AND unit = $2`,
+		tm.workspaceID, q.Unit, q.Project)
 	if err != nil {
 		return nil, fmt.Errorf("select versions: %w", err)
 	}
@@ -380,6 +395,11 @@ func (tm *PostgresStore) Versions(ctx context.Context, q fw.VersionQuery, exclud
 	entries, err := tm.loadEntriesByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
+	}
+	if q.ReadsHistory(entries) {
+		if err := tm.attachDecisions(ctx, entries); err != nil {
+			return nil, err
+		}
 	}
 	return fw.VersionsFrom(entries, q, excludeID), nil
 }
@@ -454,16 +474,8 @@ func (tm *PostgresStore) queryExactVariant(ctx context.Context, column, key stri
 		WHERE v.workspace_id = $1 AND v.%s = $2 AND v.locale = $3
 	`, column)
 	args := []any{tm.workspaceID, key, string(sourceLocale)}
-	argN := 4
-	switch opts.ProjectScope {
-	case fw.ProjectScopeOnly:
-		q += fmt.Sprintf(" AND e.project_id = $%d", argN)
-		args = append(args, opts.ProjectID)
-	case fw.ProjectScopeExclude:
-		q += fmt.Sprintf(" AND e.project_id != $%d", argN)
-		args = append(args, opts.ProjectID)
-	}
-	q += " LIMIT 200"
+	where, args := pgLookupProjects(args, opts)
+	q += where + " LIMIT 200"
 	rows, err := tm.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query exact variant: %w", err)
@@ -476,45 +488,65 @@ func (tm *PostgresStore) queryExactVariant(ctx context.Context, column, key stri
 	return tm.loadEntriesByIDs(ctx, ids)
 }
 
-func (tm *PostgresStore) queryFuzzyCandidates(ctx context.Context, plainKey, structKey, generalKey string, sourceLocale model.LocaleID, _ fw.LookupOptions) ([]fw.Entry, error) {
-	q := `
-		SELECT DISTINCT entry_id FROM tm_variants
-		WHERE workspace_id = $1 AND locale = $2
-			AND (plain % $3 OR struct_key % $4 OR general_key % $5)
-		LIMIT 200
-	`
-	rows, err := tm.db.QueryContext(ctx, q,
-		tm.workspaceID, string(sourceLocale), plainKey, structKey, generalKey)
-	if err != nil {
-		return tm.queryLengthFiltered(ctx, plainKey, sourceLocale)
+// pgLookupProjects narrows a lookup's query to the entries of the projects opts
+// admits, for a query that names tm_entries "e". It adds nothing for options
+// that admit every project.
+func pgLookupProjects(args []any, opts fw.LookupOptions) (string, []any) {
+	var where string
+	switch opts.ProjectScope {
+	case fw.ProjectScopeOnly:
+		args = append(args, opts.ProjectID)
+		where = fmt.Sprintf(" AND e.project_id = $%d", len(args))
+	case fw.ProjectScopeExclude:
+		args = append(args, opts.ProjectID)
+		where = fmt.Sprintf(" AND e.project_id != $%d", len(args))
 	}
-	defer rows.Close()
-	ids, err := scanStringColumn(rows)
+	if opts.AllowProjects != nil {
+		args = append(args, append([]string{}, opts.AllowProjects.IDs...))
+		where += " AND " + pgAllowedProjects(len(args))
+	}
+	return where, args
+}
+
+// pgAllowedProjects keeps the entries of no project and of the projects the
+// argument argN lists, for a query that names tm_entries "e".
+func pgAllowedProjects(argN int) string {
+	return fmt.Sprintf("(e.project_id IS NULL OR e.project_id = '' OR e.project_id = ANY($%d))", argN)
+}
+
+// variantEntryIDs is the ids of the entries with a variant in the locale $2
+// that meets condition, at most limit of them, of the projects opts admits.
+func (tm *PostgresStore) variantEntryIDs(ctx context.Context, condition string, args []any, opts fw.LookupOptions, limit int) ([]string, error) {
+	from := "tm_variants v"
+	where, args := pgLookupProjects(args, opts)
+	if where != "" {
+		from += " INNER JOIN tm_entries e ON e.workspace_id = v.workspace_id AND e.id = v.entry_id"
+	}
+	rows, err := tm.db.QueryContext(ctx, fmt.Sprintf(
+		"SELECT DISTINCT v.entry_id FROM %s WHERE v.workspace_id = $1 AND v.locale = $2 AND %s%s LIMIT %d",
+		from, condition, where, limit), args...)
 	if err != nil {
 		return nil, err
+	}
+	defer rows.Close()
+	return scanStringColumn(rows)
+}
+
+func (tm *PostgresStore) queryFuzzyCandidates(ctx context.Context, plainKey, structKey, generalKey string, sourceLocale model.LocaleID, opts fw.LookupOptions) ([]fw.Entry, error) {
+	ids, err := tm.variantEntryIDs(ctx, "(v.plain % $3 OR v.struct_key % $4 OR v.general_key % $5)",
+		[]any{tm.workspaceID, string(sourceLocale), plainKey, structKey, generalKey}, opts, 200)
+	if err != nil {
+		return tm.queryLengthFiltered(ctx, plainKey, sourceLocale, opts)
 	}
 	return tm.loadEntriesByIDs(ctx, ids)
 }
 
-func (tm *PostgresStore) queryLengthFiltered(ctx context.Context, plainKey string, sourceLocale model.LocaleID) ([]fw.Entry, error) {
-	keyLen := len([]rune(plainKey))
-	minLen := int(float64(keyLen) * 0.7)
-	maxLen := int(float64(keyLen) * 1.3)
-	if minLen < 0 {
-		minLen = 0
-	}
-	rows, err := tm.db.QueryContext(ctx, `
-		SELECT DISTINCT entry_id FROM tm_variants
-		WHERE workspace_id = $1 AND locale = $2 AND CHAR_LENGTH(plain) BETWEEN $3 AND $4
-		LIMIT 500
-	`, tm.workspaceID, string(sourceLocale), minLen, maxLen)
+func (tm *PostgresStore) queryLengthFiltered(ctx context.Context, plainKey string, sourceLocale model.LocaleID, opts fw.LookupOptions) ([]fw.Entry, error) {
+	keyLen := float64(len([]rune(plainKey)))
+	ids, err := tm.variantEntryIDs(ctx, "CHAR_LENGTH(v.plain) BETWEEN $3 AND $4",
+		[]any{tm.workspaceID, string(sourceLocale), int(keyLen * 0.7), int(keyLen * 1.3)}, opts, 500)
 	if err != nil {
 		return nil, fmt.Errorf("length-filtered query: %w", err)
-	}
-	defer rows.Close()
-	ids, err := scanStringColumn(rows)
-	if err != nil {
-		return nil, err
 	}
 	return tm.loadEntriesByIDs(ctx, ids)
 }
@@ -704,7 +736,7 @@ func (tm *PostgresStore) loadEntriesByIDs(ctx context.Context, ids []string) ([]
 
 	// Origins.
 	originRows, err := tm.db.QueryContext(ctx, `
-		SELECT entry_id, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path
+		SELECT entry_id, source, key, reference, added_at, added_by, session_id, context_fp, target_kind, item_path, locale, project_id, point, unit
 		FROM tm_entry_origins WHERE workspace_id = $1 AND entry_id IN (`+inClause+`)
 		ORDER BY entry_id, ordinal
 	`, args...)
@@ -714,7 +746,8 @@ func (tm *PostgresStore) loadEntriesByIDs(ctx context.Context, ids []string) ([]
 	for originRows.Next() {
 		var eid string
 		var o fw.Origin
-		if err := originRows.Scan(&eid, &o.Source, &o.Key, &o.Reference, &o.AddedAt, &o.AddedBy, &o.SessionID, &o.ContextFingerprint, &o.TargetKind, &o.ItemPath); err != nil {
+		if err := originRows.Scan(&eid, &o.Source, &o.Key, &o.Reference, &o.AddedAt, &o.AddedBy, &o.SessionID, &o.ContextFingerprint, &o.TargetKind, &o.ItemPath,
+			&o.Locale, &o.ProjectID, &o.Point, &o.Unit); err != nil {
 			originRows.Close()
 			return nil, fmt.Errorf("scan origin: %w", err)
 		}
@@ -915,7 +948,7 @@ func pgFilterWhere(filter fw.SearchFilter, startN int) (string, []any, int) {
 		if ids == nil {
 			ids = []string{}
 		}
-		clauses = append(clauses, fmt.Sprintf("(e.project_id IS NULL OR e.project_id = '' OR e.project_id = ANY($%d))", argN))
+		clauses = append(clauses, pgAllowedProjects(argN))
 		args = append(args, ids)
 		argN++
 	}

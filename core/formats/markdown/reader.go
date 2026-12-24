@@ -330,9 +330,9 @@ func (r *Reader) readContent(ctx context.Context, ch chan<- model.PartResult) er
 
 	// Parse the markdown body with GFM extensions (tables, strikethrough).
 	body := content[bodyOffset:]
-	doc, err := parseMarkdownChecked(body)
+	doc, err := parseMarkdownChecked(body, r.Doc.URI)
 	if err != nil {
-		return err
+		return fmt.Errorf("markdown: parsing: %w", err)
 	}
 
 	r.scanReferenceVisibility(doc)

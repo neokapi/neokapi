@@ -3,6 +3,7 @@ package store
 import (
 	"slices"
 	"testing"
+	"time"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/model"
@@ -75,29 +76,52 @@ func shipGateNames(t *testing.T, s *PostgresStore, projectID string) (names, ids
 	return names, ids
 }
 
-func shipGateQuery(projectID, gate string, scores ...platstore.ShipGateScore) platstore.ShipGateQuery {
+func shipGateQuery(projectID, gate string) platstore.ShipGateQuery {
 	return platstore.ShipGateQuery{
 		ProjectID: projectID, Stream: "main", Gate: gate,
-		Locales: []string{string(model.LocaleFrench)}, Scores: scores,
+		Locales: []string{string(model.LocaleFrench)},
 	}
 }
 
-// storeVerdicts records the fails value and terminology verdict against every
-// stale pair the rollup named, which is what the dashboard's derivation does
-// once it has judged them. A pair absent from terms is recorded compliant.
-func storeVerdicts(t *testing.T, s *PostgresStore, projectID, gate string, stale []platstore.ShipGateStale, fails map[string]bool, terms map[string]platstore.TermCompliance) {
+// staleUnder lists every pair a query finds left to judge.
+func staleUnder(t *testing.T, s *PostgresStore, q platstore.ShipGateQuery) []platstore.ShipGateStale {
+	t.Helper()
+	stale, err := s.StaleShipGate(t.Context(), q, platstore.ShipGateRef{}, 1000)
+	require.NoError(t, err)
+	return stale
+}
+
+// rollupOf counts what holds under a query.
+func rollupOf(t *testing.T, s *PostgresStore, q platstore.ShipGateQuery) platstore.ShipGateRollup {
+	t.Helper()
+	got, err := s.ShipGateRollup(t.Context(), q)
+	require.NoError(t, err)
+	return got
+}
+
+// storeVerdicts records a verdict against every stale pair named, which is what
+// the dashboard's derivation does once it has judged them, and returns how many
+// were recorded. A pair absent from fails passes the checks. One absent from
+// terms is recorded compliant, and one absent from voices held to no voice.
+func storeVerdicts(t *testing.T, s *PostgresStore, projectID, gate string, stale []platstore.ShipGateStale, fails map[string]bool, terms map[string]platstore.TermCompliance, voices map[string]platstore.VoiceCompliance) int {
 	t.Helper()
 	verdicts := make([]platstore.ShipGateVerdict, 0, len(stale))
 	for _, st := range stale {
-		verdict := platstore.TermComplianceCompliant
-		if v, ok := terms[st.BlockID]; ok {
-			verdict = v
+		v := platstore.ShipGateVerdict{
+			ShipGateRef: st.ShipGateRef, Gate: gate, Basis: st.Basis, Fails: fails[st.BlockID],
+			Terms: platstore.TermComplianceCompliant, Voice: platstore.VoiceComplianceNotGoverned,
 		}
-		verdicts = append(verdicts, platstore.ShipGateVerdict{
-			ShipGateRef: st.ShipGateRef, Basis: st.Basis, Fails: fails[st.BlockID], Terms: verdict,
-		})
+		if got, ok := terms[st.BlockID]; ok {
+			v.Terms = got
+		}
+		if got, ok := voices[st.BlockID]; ok {
+			v.Voice = got
+		}
+		verdicts = append(verdicts, v)
 	}
-	require.NoError(t, s.PutShipGateVerdicts(t.Context(), projectID, "main", gate, verdicts))
+	n, err := s.PutShipGateVerdicts(t.Context(), projectID, "main", verdicts)
+	require.NoError(t, err)
+	return n
 }
 
 // staleNames lists the stale pairs by the source id their fixture named them
@@ -122,84 +146,166 @@ func TestShipGateRollup(t *testing.T) {
 	names, ids := shipGateNames(t, s, p.ID)
 	const gate = "gate-1"
 	fr := string(model.LocaleFrench)
+	q := shipGateQuery(p.ID, gate)
 
 	t.Run("every translated pair is stale before anything is stored", func(t *testing.T) {
-		got, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-		require.NoError(t, err)
-		assert.Empty(t, got.Scopes, "nothing is counted before a verdict exists")
-		assert.Equal(t, []string{"b1", "b2", "b4"}, staleNames(names, got.Stale),
+		got := rollupOf(t, s, q)
+		assert.Equal(t, platstore.ShipGateCounts{NotJudged: 2}, got.CountsFor("col-a", fr))
+		assert.Equal(t, platstore.ShipGateCounts{NotJudged: 1}, got.CountsFor("col-b", fr))
+		assert.Equal(t, 3, got.Pending())
+		assert.Equal(t, []string{"b1", "b2", "b4"}, staleNames(names, staleUnder(t, s, q)),
 			"the untranslatable block is not a pair the gate judges")
 	})
 
-	rollup, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-	require.NoError(t, err)
-	storeVerdicts(t, s, p.ID, gate, rollup.Stale, map[string]bool{ids["b2"]: true}, nil)
+	assert.Equal(t, 3, storeVerdicts(t, s, p.ID, gate, staleUnder(t, s, q), map[string]bool{ids["b2"]: true}, nil, nil))
 
 	t.Run("stored verdicts are counted in their collection", func(t *testing.T) {
-		got, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-		require.NoError(t, err)
-		assert.Empty(t, got.Stale, "nothing has changed, so nothing needs judging")
-
-		a := got.CountsFor("col-a", fr)
-		assert.Equal(t, 1, a.Clean)
-		assert.Equal(t, 1, a.Failing)
-		b := got.CountsFor("col-b", fr)
-		assert.Equal(t, 1, b.Clean)
-		assert.Zero(t, b.Failing)
-	})
-
-	t.Run("a voice score below the bar withholds a clean block", func(t *testing.T) {
-		got, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate,
-			platstore.ShipGateScore{
-				BlockID: ids["b1"], Locale: fr,
-				BelowBar: true,
-			},
-			platstore.ShipGateScore{
-				BlockID: ids["b4"], Locale: fr,
-			}))
-		require.NoError(t, err)
-		a := got.CountsFor("col-a", fr)
-		assert.Equal(t, 1, a.Scored)
-		assert.Equal(t, 1, a.CleanBelowBar)
-		b := got.CountsFor("col-b", fr)
-		assert.Equal(t, 1, b.Scored)
-		assert.Zero(t, b.CleanBelowBar, "a score above the bar withholds nothing")
-	})
-
-	t.Run("a governing voice bar with no score leaves a clean block not checked", func(t *testing.T) {
-		q := shipGateQuery(p.ID, gate, platstore.ShipGateScore{BlockID: ids["b4"], Locale: fr})
-		q.VoiceGoverned = []string{fr}
-		got, err := s.ShipGateRollup(ctx, q)
-		require.NoError(t, err)
-		assert.Equal(t, 1, got.CountsFor("col-a", fr).NotChecked, "b1 is clean and unscored where a profile governs")
-		assert.Zero(t, got.CountsFor("col-b", fr).NotChecked, "b4 has a score above the bar")
-
-		ungoverned, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-		require.NoError(t, err)
-		assert.Zero(t, ungoverned.CountsFor("col-a", fr).NotChecked,
-			"where no voice profile governs, an unscored block owes no score")
+		got := rollupOf(t, s, q)
+		assert.Empty(t, staleUnder(t, s, q), "nothing has changed, so nothing needs judging")
+		assert.Zero(t, got.Pending())
+		assert.Equal(t, platstore.ShipGateCounts{Clean: 1, Failing: 1}, got.CountsFor("col-a", fr))
+		assert.Equal(t, platstore.ShipGateCounts{Clean: 1}, got.CountsFor("col-b", fr))
 	})
 
 	t.Run("a different gate retires every verdict", func(t *testing.T) {
-		got, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, "gate-2"))
-		require.NoError(t, err)
-		assert.Empty(t, got.Scopes)
-		assert.Equal(t, []string{"b1", "b2", "b4"}, staleNames(names, got.Stale))
+		other := shipGateQuery(p.ID, "gate-2")
+		got := rollupOf(t, s, other)
+		assert.Equal(t, platstore.ShipGateCounts{NotJudged: 2}, got.CountsFor("col-a", fr))
+		assert.Equal(t, []string{"b1", "b2", "b4"}, staleNames(names, staleUnder(t, s, other)))
 	})
 
 	t.Run("a rewritten item retires its verdicts and no other item's", func(t *testing.T) {
 		require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "a.json", shipGateItemA("réécrit")))
-
-		got, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-		require.NoError(t, err)
 		// Storing an item writes the target rows whose content changed, so
 		// b1 is judged again and b2, stored with the target it already held,
 		// keeps its verdict.
-		assert.Equal(t, []string{"b1"}, staleNames(names, got.Stale))
-		assert.Zero(t, got.CountsFor("col-a", fr).Clean, "b1's clean verdict no longer applies")
-		assert.Equal(t, 1, got.CountsFor("col-a", fr).Failing, "b2 keeps its failing verdict")
+		assert.Equal(t, []string{"b1"}, staleNames(names, staleUnder(t, s, q)))
+		got := rollupOf(t, s, q)
+		assert.Equal(t, platstore.ShipGateCounts{Failing: 1, NotJudged: 1}, got.CountsFor("col-a", fr),
+			"b1's clean verdict no longer applies, and b2 keeps its failing one")
 		assert.Equal(t, 1, got.CountsFor("col-b", fr).Clean, "b.json was not written and keeps its own")
 	})
+}
+
+// A verdict holds the translation's standing against the voice. A clean pair
+// below the bar is withheld, and one the voice could not score is not checked.
+func TestShipGateRollup_CountsTheVoiceStanding(t *testing.T) {
+	s := newTestStore(t)
+	p := seedShipGateProject(t, s)
+	_, ids := shipGateNames(t, s, p.ID)
+	fr := string(model.LocaleFrench)
+	q := shipGateQuery(p.ID, "gate-1")
+	storeVerdicts(t, s, p.ID, q.Gate, staleUnder(t, s, q), nil, nil, map[string]platstore.VoiceCompliance{
+		ids["b1"]: platstore.VoiceComplianceBelowBar,
+		ids["b2"]: platstore.VoiceCompliancePassing,
+		ids["b4"]: platstore.VoiceComplianceUnchecked,
+	})
+	got := rollupOf(t, s, q)
+	assert.Equal(t, platstore.ShipGateCounts{Clean: 2, CleanBelowBar: 1}, got.CountsFor("col-a", fr))
+	assert.Equal(t, platstore.ShipGateCounts{Clean: 1, NotChecked: 1}, got.CountsFor("col-b", fr))
+}
+
+// A standing the present scoring did not judge does not count, and the rest of
+// its verdict does: what a language ships as waits for no score.
+func TestShipGateRollup_AStandingOfAnotherScoringIsJudgedAgain(t *testing.T) {
+	s := newTestStore(t)
+	p := seedShipGateProject(t, s)
+	names, ids := shipGateNames(t, s, p.ID)
+	fr := string(model.LocaleFrench)
+	q := shipGateQuery(p.ID, "gate-1")
+	for name, moved := range map[string]string{
+		"a row written before the standing was kept": `UPDATE ship_verdicts SET voice='', voice_scoring=0, voice_at=NULL WHERE project_id=$1`,
+		"a standing judged by an earlier scoring":    `UPDATE ship_verdicts SET voice_scoring=voice_scoring-1 WHERE project_id=$1`,
+		// The upsert of the release before the standing was kept.
+		"a verdict an older server wrote over it": `UPDATE ship_verdicts SET fails=fails, updated_at=updated_at + interval '1 second' WHERE project_id=$1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := s.db.ExecContext(t.Context(), `DELETE FROM ship_verdicts WHERE project_id=$1`, p.ID)
+			require.NoError(t, err)
+			judge := func(stale []platstore.ShipGateStale) {
+				storeVerdicts(t, s, p.ID, q.Gate, stale, map[string]bool{ids["b2"]: true}, nil,
+					map[string]platstore.VoiceCompliance{ids["b1"]: platstore.VoiceComplianceBelowBar})
+			}
+			judge(staleUnder(t, s, q))
+			require.Empty(t, staleUnder(t, s, q))
+
+			_, err = s.db.ExecContext(t.Context(), moved, p.ID)
+			require.NoError(t, err)
+			got := rollupOf(t, s, q)
+			assert.Equal(t, platstore.ShipGateCounts{Clean: 1, Failing: 1, VoicePending: 1, FailingUnscored: 1}, got.CountsFor("col-a", fr))
+			assert.Equal(t, 3, got.Pending())
+			stale := staleUnder(t, s, q)
+			assert.Equal(t, []string{"b1", "b2", "b4"}, staleNames(names, stale), "b2 fails, and the averages wait for its score")
+
+			judge(stale)
+			assert.Equal(t, platstore.ShipGateCounts{Clean: 1, Failing: 1, CleanBelowBar: 1}, rollupOf(t, s, q).CountsFor("col-a", fr))
+			assert.Empty(t, staleUnder(t, s, q))
+		})
+	}
+}
+
+// A collection held to rules of its own has a gate of its own, and a file that
+// moves into it or out of it is judged again.
+func TestShipGateRollup_ACollectionWithItsOwnGate(t *testing.T) {
+	s := newTestStore(t)
+	p := seedShipGateProject(t, s)
+	names, _ := shipGateNames(t, s, p.ID)
+	fr := string(model.LocaleFrench)
+	q := shipGateQuery(p.ID, "stream-gate")
+	q.CollectionGates = map[string]string{"col-b": "own-gate"}
+	judge := func() {
+		blocks, err := s.ItemCollections(t.Context(), p.ID, "main", []string{"col-b"})
+		require.NoError(t, err)
+		for _, st := range staleUnder(t, s, q) {
+			b, err := s.GetBlock(t.Context(), p.ID, "main", st.BlockID)
+			require.NoError(t, err)
+			storeVerdicts(t, s, p.ID, q.GateFor(blocks[b.ItemName]), []platstore.ShipGateStale{st}, nil, nil, nil)
+		}
+	}
+	judge()
+	assert.Empty(t, staleUnder(t, s, q))
+	assert.Equal(t, 1, rollupOf(t, s, q).CountsFor("col-b", fr).Clean)
+
+	// The stream's own rules move, and the collection's content stays judged.
+	q.Gate = "stream-gate-2"
+	assert.Equal(t, []string{"b1", "b2"}, staleNames(names, staleUnder(t, s, q)))
+	judge()
+
+	require.NoError(t, s.StoreItem(t.Context(), p.ID, "main", &platstore.Item{
+		Name: "b.json", Format: "json", ItemType: "file", CollectionID: "col-a",
+	}))
+	assert.Equal(t, []string{"b4"}, staleNames(names, staleUnder(t, s, q)))
+}
+
+// The pairs left to judge are read a page at a time, each once.
+func TestStaleShipGate_ReadsAPageAtATime(t *testing.T) {
+	s := newTestStore(t)
+	p := seedShipGateProject(t, s)
+	names, _ := shipGateNames(t, s, p.ID)
+	q := shipGateQuery(p.ID, "gate-1")
+	var got []platstore.ShipGateStale
+	var after platstore.ShipGateRef
+	for {
+		page, err := s.StaleShipGate(t.Context(), q, after, 2)
+		require.NoError(t, err)
+		if len(page) == 0 {
+			break
+		}
+		got = append(got, page...)
+		after = page[len(page)-1].ShipGateRef
+	}
+	assert.Equal(t, []string{"b1", "b2", "b4"}, staleNames(names, got))
+}
+
+func TestItemCollections(t *testing.T) {
+	s := newTestStore(t)
+	p := seedShipGateProject(t, s)
+	got, err := s.ItemCollections(t.Context(), p.ID, "main", []string{"col-b", "no-such"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"b.json": "col-b"}, got)
+	got, err = s.ItemCollections(t.Context(), p.ID, "main", nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }
 
 // TestPutShipGateVerdictsRefusesAMovedBasis asserts the write-side half of the
@@ -208,25 +314,19 @@ func TestShipGateRollup(t *testing.T) {
 // text nothing ever read.
 func TestPutShipGateVerdictsRefusesAMovedBasis(t *testing.T) {
 	s := newTestStore(t)
-	ctx := t.Context()
 	p := seedShipGateProject(t, s)
 	names, _ := shipGateNames(t, s, p.ID)
-	const gate = "gate-1"
-
-	rollup, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-	require.NoError(t, err)
-	require.NotEmpty(t, rollup.Stale)
+	q := shipGateQuery(p.ID, "gate-1")
+	stale := staleUnder(t, s, q)
+	require.NotEmpty(t, stale)
 
 	// The target moves after the pass read it and before it writes back.
-	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "a.json", shipGateItemA("déplacé")))
+	require.NoError(t, s.StoreBlocksForItem(t.Context(), p.ID, "main", "a.json", shipGateItemA("déplacé")))
+	assert.Equal(t, 2, storeVerdicts(t, s, p.ID, q.Gate, stale, nil, nil, nil))
 
-	storeVerdicts(t, s, p.ID, gate, rollup.Stale, nil, nil)
-
-	got, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-	require.NoError(t, err)
-	assert.Equal(t, []string{"b1"}, staleNames(names, got.Stale),
+	assert.Equal(t, []string{"b1"}, staleNames(names, staleUnder(t, s, q)),
 		"the pair whose basis moved keeps no verdict and is judged again; b2 was stored unchanged")
-	assert.Equal(t, 1, got.CountsFor("col-b", string(model.LocaleFrench)).Clean,
+	assert.Equal(t, 1, rollupOf(t, s, q).CountsFor("col-b", string(model.LocaleFrench)).Clean,
 		"the pair whose basis held is recorded as normal")
 }
 
@@ -237,25 +337,18 @@ func TestShipGateRollup_ALinkMovedInTheSourceIsJudgedAgain(t *testing.T) {
 	s := newTestStore(t)
 	ctx := t.Context()
 	p := seedShipGateProject(t, s)
-	const gate = "gate-codes"
+	q := shipGateQuery(p.ID, "gate-codes")
 	guide := linkedBlock("b5", "the guide", "/v1/guide")
 	guide.SetTargetText(model.LocaleFrench, "Lisez le guide")
 	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "b.json", []*model.Block{guide}))
 	names, _ := shipGateNames(t, s, p.ID)
-
-	rollup, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-	require.NoError(t, err)
-	storeVerdicts(t, s, p.ID, gate, rollup.Stale, nil, nil)
-	got, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-	require.NoError(t, err)
-	require.Empty(t, got.Stale, "every pair holds a verdict")
+	storeVerdicts(t, s, p.ID, q.Gate, staleUnder(t, s, q), nil, nil, nil)
+	require.Empty(t, staleUnder(t, s, q), "every pair holds a verdict")
 
 	// The source's link moves, as a push carries it: source only.
 	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "main", "b.json",
 		[]*model.Block{linkedBlock("b5", "the guide", "/v2/guide")}))
-	got, err = s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-	require.NoError(t, err)
-	assert.Equal(t, []string{"b5"}, staleNames(names, got.Stale), "the pair is judged again against the new link")
+	assert.Equal(t, []string{"b5"}, staleNames(names, staleUnder(t, s, q)), "the pair is judged again against the new link")
 }
 
 // TestShipGateRollupCountsUncheckedTerminology asserts the stored terminology
@@ -263,27 +356,80 @@ func TestShipGateRollup_ALinkMovedInTheSourceIsJudgedAgain(t *testing.T) {
 // terminology verdict is not checked, and a pair no terms govern is not.
 func TestShipGateRollupCountsUncheckedTerminology(t *testing.T) {
 	s := newTestStore(t)
-	ctx := t.Context()
 	p := seedShipGateProject(t, s)
 	_, ids := shipGateNames(t, s, p.ID)
-	const gate = "gate-terms"
 	fr := string(model.LocaleFrench)
-
-	rollup, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
-	require.NoError(t, err)
-	storeVerdicts(t, s, p.ID, gate, rollup.Stale, nil, map[string]platstore.TermCompliance{
+	q := shipGateQuery(p.ID, "gate-terms")
+	storeVerdicts(t, s, p.ID, q.Gate, staleUnder(t, s, q), nil, map[string]platstore.TermCompliance{
 		ids["b1"]: platstore.TermComplianceUnchecked,
 		ids["b4"]: platstore.TermComplianceNotGoverned,
-	})
+	}, nil)
 
-	got, err := s.ShipGateRollup(ctx, shipGateQuery(p.ID, gate))
+	got := rollupOf(t, s, q)
+	assert.Equal(t, platstore.ShipGateCounts{Clean: 2, TermsNotChecked: 1, NotChecked: 1}, got.CountsFor("col-a", fr),
+		"b1 is clean with no terminology verdict")
+	assert.Equal(t, platstore.ShipGateCounts{Clean: 1}, got.CountsFor("col-b", fr), "terminology that governs nothing owes no verdict")
+}
+
+// What the public manifest last said is kept by language, and it goes with its
+// stream, as the stream's verdicts do.
+func TestShipFeed_KeptByLanguageUntilTheStreamGoes(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := seedShipGateProject(t, s)
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "feature", Parent: "main"}))
+	since := time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)
+	entries := map[string]platstore.ShipFeedEntry{
+		"fr": {State: "translated", TermsNotGoverned: true},
+		"de": {State: "established", WaitingSince: since},
+	}
+	for _, stream := range []string{"main", "feature"} {
+		require.NoError(t, s.PutShipFeed(ctx, p.ID, stream, entries))
+	}
+	require.NoError(t, s.PutShipFeed(ctx, p.ID, "main", map[string]platstore.ShipFeedEntry{"fr": {State: "withheld"}}))
+	require.NoError(t, s.PutShipFeed(ctx, p.ID, "main", nil))
+	held := func(stream string) map[string]platstore.ShipFeedEntry {
+		t.Helper()
+		got, err := s.ShipFeed(ctx, p.ID, stream)
+		require.NoError(t, err)
+		for l, e := range got {
+			e.WaitingSince = e.WaitingSince.UTC()
+			got[l] = e
+		}
+		return got
+	}
+	assert.Equal(t, map[string]platstore.ShipFeedEntry{"fr": {State: "withheld"}, "de": entries["de"]}, held("main"))
+	assert.Equal(t, entries, held("feature"))
+
+	require.NoError(t, s.DeleteStream(ctx, p.ID, "feature"))
+	assert.Empty(t, held("feature"))
+	assert.Len(t, held("main"), 2)
+}
+
+// The verdicts of a stream go with it: a stream made later under the same name
+// starts with none.
+func TestDeleteStream_TakesItsShipVerdicts(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := seedShipGateProject(t, s)
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "feature", Parent: "main"}))
+	require.NoError(t, s.StoreItem(ctx, p.ID, "feature", &platstore.Item{Name: "a.json", Format: "json", ItemType: "file"}))
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "feature", "a.json", shipGateItemA("traduit")))
+	q := shipGateQuery(p.ID, "gate-1")
+	q.Stream = "feature"
+	stale := staleUnder(t, s, q)
+	require.NotEmpty(t, stale)
+	verdicts := make([]platstore.ShipGateVerdict, 0, len(stale))
+	for _, st := range stale {
+		verdicts = append(verdicts, platstore.ShipGateVerdict{ShipGateRef: st.ShipGateRef, Gate: q.Gate, Basis: st.Basis})
+	}
+	_, err := s.PutShipGateVerdicts(ctx, p.ID, "feature", verdicts)
 	require.NoError(t, err)
-	a := got.CountsFor("col-a", fr)
-	assert.Equal(t, 2, a.Clean)
-	assert.Equal(t, 1, a.TermsNotChecked, "b1 is clean with no terminology verdict")
-	assert.Equal(t, 1, a.NotChecked)
-	b := got.CountsFor("col-b", fr)
-	assert.Equal(t, 1, b.Clean)
-	assert.Zero(t, b.TermsNotChecked, "terminology that governs nothing owes no verdict")
-	assert.Zero(t, b.NotChecked)
+	kept := func() (n int) {
+		require.NoError(t, s.db.QueryRowContext(ctx, `SELECT count(*) FROM ship_verdicts WHERE project_id=$1 AND stream='feature'`, p.ID).Scan(&n))
+		return n
+	}
+	require.Equal(t, len(stale), kept())
+	require.NoError(t, s.DeleteStream(ctx, p.ID, "feature"))
+	assert.Zero(t, kept())
 }

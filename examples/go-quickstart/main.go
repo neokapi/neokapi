@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/formats"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/registry"
@@ -76,7 +77,7 @@ func run() error {
 		Encoding:     "UTF-8",
 		Reader:       io.NopCloser(bytes.NewReader([]byte(sourceJSON))),
 	}
-	if err := reader.Open(ctx, doc); err != nil {
+	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		return fmt.Errorf("open document: %w", err)
 	}
 

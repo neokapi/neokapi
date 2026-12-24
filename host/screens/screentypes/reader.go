@@ -1,6 +1,11 @@
 package screentypes
 
-import "github.com/neokapi/neokapi/core/model"
+import (
+	"encoding/json"
+
+	"github.com/neokapi/neokapi/core/model"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
+)
 
 // ReaderFileDTO is one content file as the Reader draws it.
 type ReaderFileDTO struct {
@@ -39,6 +44,9 @@ type ReaderFileDTO struct {
 type ReaderBlockDTO struct {
 	// ID is the block's id as the check names it.
 	ID string `json:"id"`
+	// Key is the key an address names the block by (change.BlockKey), where it
+	// is not the ID.
+	Key string `json:"key,omitempty"`
 	// Runs are the block's source runs, which the Reader projects for display.
 	Runs     []model.Run        `json:"runs"`
 	Findings []ReaderFindingDTO `json:"findings"`
@@ -46,8 +54,8 @@ type ReaderBlockDTO struct {
 
 // ReaderFindingDTO is one finding, placed on its block.
 type ReaderFindingDTO struct {
-	// ID names the finding for FixFinding. It is the same in every read of
-	// the file while the finding stands.
+	// ID names the finding. It is the same in every read of the file while the
+	// finding stands.
 	ID      string `json:"id"`
 	BlockID string `json:"block_id,omitempty"`
 	// Position is the run range the finding is about, over the block's
@@ -67,8 +75,11 @@ type ReaderFindingDTO struct {
 	// rule nobody has established raised, which never fails.
 	Fails     bool `json:"fails"`
 	Suggested bool `json:"suggested,omitempty"`
-	// Fixable says the finding carries a fix.
-	Fixable bool `json:"fixable"`
+	// Fixable says the check knows a fix. Fix is the operation of a change set
+	// (kapi.change/v1) that writes it. It is absent where the file cannot be
+	// edited, such as on a server that receives it from a checkout.
+	Fixable bool            `json:"fixable"`
+	Fix     json.RawMessage `json:"fix,omitempty"`
 	// Locale is the language of the translation a target-side finding is
 	// about; empty for a finding on the source.
 	Locale string `json:"locale,omitempty"`
@@ -90,13 +101,15 @@ type ReaderRuleDTO struct {
 	Rule string `json:"rule"`
 	// Status is "established", "suggested" or "contested".
 	Status string `json:"status"`
-	// From is where the rule is held: terms, a pack, the workspace, or the
-	// voice profile.
+	// From is where the rule is held: terms, a pack or the workspace.
 	From string `json:"from,omitempty"`
 	// By is who recorded the rule and At when, RFC 3339, when the answer
 	// carries them.
 	By string `json:"by,omitempty"`
 	At string `json:"at,omitempty"`
+	// Voice is what the voice asks for, on the "tone" rule alone. Rule is one
+	// line of it.
+	Voice *coreprofile.VoiceBrief `json:"voice,omitempty"`
 }
 
 // ReaderRefusalDTO is one fix the change service refused.

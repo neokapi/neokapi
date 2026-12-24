@@ -35,7 +35,7 @@ type Story = StoryObj<typeof meta>;
 /** The Decide section of the Kapi Desktop overview, read in the app. */
 export const Decide: Story = {};
 
-/** The Overview section, whose links open the Decide, Reader and checks topics. */
+/** The Overview section, whose links open the Decide, document and checks topics. */
 export const Overview: Story = { args: { topic: TOPIC_IDS.overview } };
 
 /** The list of guides and topics, with the info button beside the title. */

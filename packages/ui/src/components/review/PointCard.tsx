@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronRight, Info, Loader2, Lock, MapPin, Tag } from "lucide-react";
+import { ChevronRight, Info, Lock, MapPin, Tag } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { cn } from "../../lib/utils";
 import { findingToneBadgeClass } from "../../lib/finding-severity";
@@ -13,13 +13,12 @@ import type { ReviewPoint, TermRule } from "@neokapi/contract-types";
 import type { ReviewTermHitView } from "./types";
 
 /**
- * Displays a unit's context coordinates and applicable governance.
- * The summary shows product and channel chips. Expanded details include the file
- * path, voice guidance, compliance score, term rules and matches, validity
- * windows and resolution warnings.
+ * Which rules apply to a unit: the voice with its guidance and score, the term
+ * rules, the terms its source matches, validity windows, and what could not be
+ * read. The summary says where the unit sits, by product and channel.
  *
- * Coordinates come from core/review.Point. Term matches and compliance scores
- * are optional host data and are omitted when unavailable.
+ * The point comes from core/review.Point. Term matches and scores are optional
+ * host data. A row with nothing to say is left out, and so is the card.
  */
 
 /** A rule marked advisory only reports. Everything else fails a check. */
@@ -40,7 +39,9 @@ export function TermRuleChip({ rule, index }: { rule: TermRule; index?: number }
   const bite = warnsOnly(rule) ? t("warns only") : t("blocks approval");
   const label = rule.do_not_translate ? `${t("do not translate")} · ${bite}` : bite;
   return (
-    <SimpleTooltip content={rule.note ? `${label} · ${rule.note}` : label}>
+    <SimpleTooltip
+      content={<span data-sensitive="">{rule.note ? `${label} · ${rule.note}` : label}</span>}
+    >
       <span
         className="inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-1 py-px font-mono text-[10px] text-foreground"
         data-slot="review-point-term"
@@ -116,18 +117,11 @@ export function VoiceScoreChip({ score, bar }: { score?: number; bar: number }) 
 
 export interface PointCardProps {
   point?: ReviewPoint;
-  /**
-   * The terms the source matches, where the host looks them up. Absent for a
-   * host that does not, in which case the row is left out; an empty list says
-   * none matched.
-   */
+  /** The terms the source matches, where the host looks them up. */
   termHits?: ReviewTermHitView[];
-  termHitsLoading?: boolean;
   /** The unit's latest voice score and the lowest the profile accepts, where the host scores. */
   voiceScore?: number;
   voiceBar?: number;
-  /** The model is still on its way; the card says so rather than reading empty. */
-  loading?: boolean;
   defaultOpen?: boolean;
   testId?: string;
   className?: string;
@@ -141,10 +135,8 @@ const RULES_SHOWN = 8;
 export function PointCard({
   point,
   termHits,
-  termHitsLoading,
   voiceScore,
   voiceBar,
-  loading,
   defaultOpen,
   testId,
   className,
@@ -152,57 +144,28 @@ export function PointCard({
   const [guideOpen, setGuideOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
 
-  const icon = <MapPin size={12} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />;
-
-  // One LayerCard whether the point has arrived or not, so the fold state a
-  // reviewer set survives the model landing: a second card for the empty
-  // state would hand its own state to the loaded one.
-  if (!point) {
-    const waiting = loading
-      ? t("Resolving the point this block sits at…")
-      : t("No point resolved for this block.");
-    return (
-      <LayerCard
-        title={t("Point")}
-        icon={icon}
-        summary={
-          loading ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 size={12} className="animate-spin" aria-hidden />
-              {waiting}
-            </span>
-          ) : (
-            waiting
-          )
-        }
-        dataSlot="review-point"
-        testId={testId}
-        toggleLabel={t("What governs this block")}
-        defaultOpen={defaultOpen}
-        className={className}
-      >
-        <p className="text-muted-foreground" data-testid="review-point">
-          {waiting}
-        </p>
-      </LayerCard>
-    );
-  }
-
-  const coordinates = Object.entries(point.coordinates ?? {}).filter(([, v]) => v);
-  const rules = point.term_rules ?? [];
+  const coordinates = Object.entries(point?.coordinates ?? {}).filter(([, v]) => v);
+  const rules = point?.term_rules ?? [];
   const shown = rulesOpen ? rules : rules.slice(0, RULES_SHOWN);
   const hidden = rules.length - shown.length;
-  const total = Math.max(point.terms_total ?? 0, rules.length);
+  const total = Math.max(point?.terms_total ?? 0, rules.length);
   const capped = total > rules.length;
-  const profiles = point.profiles ?? [];
-  const notes = point.notes ?? [];
-  const ref = point.ref ?? (point.default ? t("default point") : undefined);
+  const profiles = point?.profiles ?? [];
+  const notes = point?.notes ?? [];
+  const voice = point?.voice;
+  const hits = termHits ?? [];
+  if (
+    !point ||
+    !(voice || rules.length > 0 || hits.length > 0 || profiles.length > 0 || notes.length > 0)
+  ) {
+    return null;
+  }
 
   const summary = (
     <>
-      {ref && (
+      {point.ref && (
         <span className="font-medium text-foreground" translate="no" data-slot="review-point-ref">
-          {ref}
+          {point.ref}
         </span>
       )}
       {point.collection && (
@@ -219,81 +182,59 @@ export function PointCard({
           data-testid={`point-coordinate-${axis}`}
         />
       ))}
-      {!ref && !point.collection && coordinates.length === 0 && (
-        <span translate="no">{point.voice?.name ?? t("No coordinates declared")}</span>
-      )}
     </>
   );
 
   return (
     <LayerCard
-      title={t("Point")}
-      icon={icon}
-      summary={summary}
+      title={t("Rules here")}
+      icon={<MapPin size={12} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />}
+      summary={point.ref || point.collection || coordinates.length > 0 ? summary : undefined}
       dataSlot="review-point"
       testId={testId}
-      toggleLabel={t("What governs this block")}
+      toggleLabel={t("Which rules apply here")}
       defaultOpen={defaultOpen}
       className={className}
     >
       <div className="space-y-1.5" data-testid="review-point">
-        {point.path && (
+        {voice && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-muted-foreground">{t("File")}</span>
-            <SimpleTooltip content={point.path}>
-              <span className="truncate font-mono text-[10px] text-muted-foreground" translate="no">
-                {point.path}
+            <span className="text-muted-foreground">{t("Voice")}</span>
+            <span
+              className="font-medium"
+              translate="no"
+              data-slot="review-point-voice"
+              data-testid="point-profile-name"
+            >
+              {voice.name}
+            </span>
+            {voice.source && (
+              <span className="font-mono text-[10px] text-muted-foreground" translate="no">
+                {voice.source}
               </span>
-            </SimpleTooltip>
+            )}
+            {voiceBar !== undefined && <VoiceScoreChip score={voiceScore} bar={voiceBar} />}
+            {voice.guide && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="h-5 gap-1 px-1 text-[11px] text-muted-foreground"
+                onClick={() => setGuideOpen((v) => !v)}
+                aria-expanded={guideOpen}
+                data-slot="review-point-guide-toggle"
+                data-testid="point-guidance-toggle"
+              >
+                <ChevronRight
+                  size={12}
+                  className={guideOpen ? "rotate-90 transition-transform" : "transition-transform"}
+                />
+                {t("Guidance the model was given")}
+              </Button>
+            )}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-muted-foreground">{t("Voice")}</span>
-          {point.voice ? (
-            <>
-              <span
-                className="font-medium"
-                translate="no"
-                data-slot="review-point-voice"
-                data-testid="point-profile-name"
-              >
-                {point.voice.name}
-              </span>
-              {point.voice.source && (
-                <span className="font-mono text-[10px] text-muted-foreground" translate="no">
-                  {point.voice.source}
-                </span>
-              )}
-              {voiceBar !== undefined && <VoiceScoreChip score={voiceScore} bar={voiceBar} />}
-              {point.voice.guide && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="h-5 gap-1 px-1 text-[11px] text-muted-foreground"
-                  onClick={() => setGuideOpen((v) => !v)}
-                  aria-expanded={guideOpen}
-                  data-slot="review-point-guide-toggle"
-                  data-testid="point-guidance-toggle"
-                >
-                  <ChevronRight
-                    size={12}
-                    className={
-                      guideOpen ? "rotate-90 transition-transform" : "transition-transform"
-                    }
-                  />
-                  {t("Guidance the model was given")}
-                </Button>
-              )}
-            </>
-          ) : (
-            <span className="text-muted-foreground">
-              {t("No voice profile is bound at this point.")}
-            </span>
-          )}
-        </div>
-
-        {point.voice?.guide && (
+        {voice?.guide && (
           <Collapsible open={guideOpen}>
             <CollapsibleContent>
               <pre
@@ -301,61 +242,52 @@ export function PointCard({
                 data-slot="review-point-guide"
                 data-testid="point-guidance"
               >
-                {point.voice.guide}
+                {voice.guide}
               </pre>
             </CollapsibleContent>
           </Collapsible>
         )}
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="point-term-rules">
-          <span className="text-muted-foreground">{t("Terms")}</span>
-          {rules.length === 0 ? (
-            <span className="text-muted-foreground">
-              {total > 0
-                ? t("{count} in force, none bearing on this wording", { count: total })
-                : t("none in force here")}
-            </span>
-          ) : (
-            <>
-              {shown.map((rule, i) => (
-                <TermRuleChip key={`${rule.term}-${i}`} rule={rule} index={i} />
-              ))}
-              {hidden > 0 && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="h-5 px-1 text-[11px] text-muted-foreground"
-                  onClick={() => setRulesOpen(true)}
-                  data-slot="review-point-terms-more"
-                >
-                  {t("{count} more", { count: hidden })}
-                </Button>
-              )}
-              {capped && (
-                <span
-                  className="text-[11px] text-muted-foreground"
-                  data-slot="review-point-terms-total"
-                >
-                  {t("{shown} of {total} rules bound here", {
-                    shown: rules.length,
-                    total,
-                  })}
-                </span>
-              )}
-            </>
-          )}
-        </div>
+        {rules.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-x-2 gap-y-1"
+            data-testid="point-term-rules"
+          >
+            <span className="text-muted-foreground">{t("Terms")}</span>
+            {shown.map((rule, i) => (
+              <TermRuleChip key={`${rule.term}-${i}`} rule={rule} index={i} />
+            ))}
+            {hidden > 0 && (
+              <Button
+                variant="ghost"
+                size="xs"
+                className="h-5 px-1 text-[11px] text-muted-foreground"
+                onClick={() => setRulesOpen(true)}
+                data-slot="review-point-terms-more"
+              >
+                {t("{count} more", { count: hidden })}
+              </Button>
+            )}
+            {capped && (
+              <span
+                className="text-[11px] text-muted-foreground"
+                data-slot="review-point-terms-total"
+              >
+                {t("{shown} of {total} rules bound here", {
+                  shown: rules.length,
+                  total,
+                })}
+              </span>
+            )}
+          </div>
+        )}
 
-        {termHits !== undefined && (
+        {hits.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="point-terms">
             <span className="text-muted-foreground">{t("Matched")}</span>
-            {termHitsLoading ? (
-              <span className="text-muted-foreground">{t("Looking up terms…")}</span>
-            ) : termHits.length === 0 ? (
-              <span className="text-muted-foreground">{t("No terms matched this block.")}</span>
-            ) : (
-              termHits.map((hit, i) => <TermHitChip key={`${hit.term}-${i}`} hit={hit} />)
-            )}
+            {hits.map((hit, i) => (
+              <TermHitChip key={`${hit.term}-${i}`} hit={hit} />
+            ))}
           </div>
         )}
 

@@ -321,9 +321,9 @@ func (s *Server) HandleGetReviewPlan(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	stream := strings.TrimSpace(c.QueryParam("stream"))
 	if stream == "" {
@@ -332,8 +332,8 @@ func (s *Server) HandleGetReviewPlan(c *echo.Context) error {
 	wsID, _ := c.Get("workspace_id").(string)
 	userID, _ := c.Get("user_id").(string)
 	ws, err := s.AuthStore.GetWorkspace(ctx, wsID)
-	if err != nil || ws == nil {
-		return apiErr(c, http.StatusNotFound, "workspace not found")
+	if err != nil {
+		return notFoundOr(c, err, "workspace")
 	}
 	perms := callerPermissions(c)
 	reach := callerReach(c)
@@ -854,9 +854,9 @@ func (s *Server) HandleSettleReviewPlan(c *echo.Context) error {
 		return apiErr(c, http.StatusBadRequest, err.Error())
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	stream := strings.TrimSpace(req.Stream)
 	if stream == "" {
@@ -864,8 +864,8 @@ func (s *Server) HandleSettleReviewPlan(c *echo.Context) error {
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	ws, err := s.AuthStore.GetWorkspace(ctx, wsID)
-	if err != nil || ws == nil {
-		return apiErr(c, http.StatusNotFound, "workspace not found")
+	if err != nil {
+		return notFoundOr(c, err, "workspace")
 	}
 	out, err := s.settleReviewPlan(c, ws, proj.ID, stream, req.Locales, false)
 	switch {
@@ -896,9 +896,9 @@ func (s *Server) HandleStartReviewPlanScan(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	wsID, _ := c.Get("workspace_id").(string)
 	if prev := s.planScan(ctx, proj, wsID); prev != nil && scanRunning(prev.Status) {
@@ -908,11 +908,11 @@ func (s *Server) HandleStartReviewPlanScan(c *echo.Context) error {
 		return apiErr(c, http.StatusNotFound, errNoProject.Error())
 	}
 	job, status, err := s.startProjectTermScan(ctx, proj, c.Param("ws"), nil)
-	if err != nil && job == nil {
-		return apiErr(c, status, err.Error())
+	if err != nil && status == http.StatusPaymentRequired {
+		return c.JSON(status, errInsufficientCredits)
 	}
 	if err != nil {
-		return serverErr(c, err)
+		return serverErrStatus(c, max(status, http.StatusInternalServerError), err)
 	}
 	return c.JSON(http.StatusAccepted, reviewPlanScanResponse{Scan: planScanDTO{
 		ID: job.ID, Status: string(job.Status), Progress: job.Progress,
@@ -969,9 +969,9 @@ func (s *Server) HandleConfirmReviewCoordinates(c *echo.Context) error {
 		return apiErr(c, http.StatusServiceUnavailable, "store not configured")
 	}
 	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, projectParam(c))
-	if err != nil || proj == nil {
-		return apiErr(c, http.StatusNotFound, errNoProject.Error())
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	coords, err := s.planCoordinates(ctx, proj, reviewInboxStream)
 	if err != nil {

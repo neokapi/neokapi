@@ -1,6 +1,7 @@
 package changes
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -65,6 +66,14 @@ type Home struct {
 	// beyond its content (BlockMeta): nil permits the write, an error leaves
 	// the block out (CommitDrafts).
 	PermitMeta func(doc, block string, m BlockMeta) *change.Error
+	// Access names, by row id, blocks whose write was permitted at one access
+	// state (open, restricted or published). A held row in another state
+	// refuses the write to its block with ErrAccessMoved.
+	Access map[string]string
+	// Answers, when set, is the conflict the change set settles. Its write
+	// lands with the answer or not at all, and one whose answer does not hold
+	// fails with the store's reason (store.WithConflictAnswer).
+	Answers *store.ConflictAnswer
 
 	// mu guards w, the write of the change set whose rows are held.
 	mu sync.Mutex
@@ -94,6 +103,9 @@ func (h *Home) write(ctx context.Context, ws store.BlockWriteStore) (*streamWrit
 	defer h.mu.Unlock()
 	if h.w != nil && !h.w.done {
 		return h.w, nil
+	}
+	if h.Answers != nil {
+		ctx = store.WithConflictAnswer(ctx, *h.Answers)
 	}
 	bw, err := ws.BeginBlockWrite(ctx, h.ProjectID, h.stream())
 	if errors.Is(err, store.ErrStreamBusy) {
@@ -149,6 +161,31 @@ func (h *Home) discard(w *streamWrite, cause error) error {
 		h.w = nil
 	}
 	return w.bw.Rollback()
+}
+
+// ErrAccessMoved refuses the write to a block whose access state is not the one
+// the write was permitted at (Home.Access).
+var ErrAccessMoved = &change.Error{Code: change.CodeStale,
+	Message: "who may edit this text changed after the draft was asked for, so nothing was written; ask for it again"}
+
+// accessStands compares the access state of each held row that Home.Access
+// names with the one its write was permitted at. A state that cannot be read
+// fails the write.
+func (h *Home) accessStands(ctx context.Context, bw store.BlockWrite, held []*venue.StoredBlock) error {
+	for _, sb := range held {
+		want, named := h.Access[sb.Block.ID]
+		if !named {
+			continue
+		}
+		now, err := bw.BlockAccess(ctx, sb.Block.ID)
+		if err != nil {
+			return err
+		}
+		if now != want {
+			return ErrAccessMoved
+		}
+	}
+	return nil
 }
 
 var _ change.Home = (*Home)(nil)
@@ -384,6 +421,10 @@ func (st *staged) Lock(ctx context.Context, _ string) error {
 		_ = st.s.h.discard(w, err)
 		return err
 	}
+	if err := st.s.h.accessStands(ctx, w.bw, held); err != nil {
+		_ = st.s.h.discard(w, err)
+		return err
+	}
 	st.s.prepare(held)
 	st.held = held
 	w.members = append(w.members, st)
@@ -447,10 +488,10 @@ func (st *staged) Release() error {
 // WriteMeta writes what a pass wrote on the drafts' blocks beyond their
 // content (BlockState.Meta: block annotations, properties, and statuses moved
 // on unchanged content) on one write that holds their rows. A row takes them
-// only while it holds the content the pass produced or read: what a pass found
-// on content that moved since stays off the row, and the draft is returned as
-// left out, refused as stale. Server passes that judge content without
-// changing it (source settlement, the review recheck) write through it too.
+// only while they still stand on it (stands): what a pass found on content
+// that moved since stays off the row, and the draft is returned as left out,
+// refused as stale. Server passes that judge content without changing it
+// (source settlement, the review recheck) write through it too.
 func (h *Home) WriteMeta(ctx context.Context, drafts []Draft) ([]Refusal, error) {
 	if len(drafts) == 0 {
 		return nil, nil
@@ -471,6 +512,7 @@ func (h *Home) WriteMeta(ctx context.Context, drafts []Draft) ([]Refusal, error)
 	var (
 		changed []*venue.StoredBlock
 		moved   []Refusal
+		refused = map[string]bool{}
 	)
 	for _, item := range slices.Sorted(maps.Keys(byItem)) {
 		ds := byItem[item]
@@ -484,19 +526,30 @@ func (h *Home) WriteMeta(ctx context.Context, drafts []Draft) ([]Refusal, error)
 		}
 		byID := make(map[string]*venue.StoredBlock, len(held))
 		for _, sb := range held {
+			if err := h.accessStands(ctx, bw, []*venue.StoredBlock{sb}); errors.Is(err, ErrAccessMoved) {
+				moved = append(moved, Refusal{Doc: item, Block: sb.Block.ID, Error: ErrAccessMoved})
+				refused[sb.Block.ID] = true
+				continue
+			} else if err != nil {
+				return nil, err
+			}
 			if sb.Block.SourceLocale == "" {
 				sb.Block.SourceLocale = h.SourceLocale
 			}
 			byID[sb.Block.ID] = sb
 		}
 		for _, d := range ds {
+			if refused[d.Before.ID()] {
+				continue
+			}
 			sb := byID[d.Before.ID()]
-			if sb == nil || !sameContent(sb.Block, d.After) {
+			m := d.Before.Meta(d.After)
+			if sb == nil || !stands(sb.Block, d.After, d.Before.editionsNamed(d.After, m)) {
 				moved = append(moved, Refusal{Doc: item, Block: d.Before.ID(), Error: &change.Error{Code: change.CodeStale,
 					Message: "the block's content moved since the tool read it, so what the tool found on it is not kept"}})
 				continue
 			}
-			d.Before.Meta(d.After).apply(sb.Block)
+			m.apply(sb.Block)
 			changed = append(changed, sb)
 		}
 	}
@@ -506,6 +559,38 @@ func (h *Home) WriteMeta(ctx context.Context, drafts []Draft) ([]Refusal, error)
 		}
 	}
 	return moved, bw.Commit()
+}
+
+// stands reports whether what a pass wrote about the editions in named still
+// stands on held, the row as it is now: the source and each of those editions
+// read as after, the block the pass handed back, has them. A change to any
+// other language leaves it standing, so jobs that work on two languages of a
+// block at the same time both land. A pass that named no edition judged the
+// block as a whole, so every edition has to read as it had it.
+func stands(held, after *model.Block, named map[model.EditionKey]bool) bool {
+	if len(named) == 0 {
+		return sameContent(held, after)
+	}
+	if !sameEdition(held, after, model.EditionKey{}) {
+		return false
+	}
+	for k := range named {
+		if after.IsSourceEdition(k) {
+			continue
+		}
+		if !sameEdition(held, after, k) {
+			return false
+		}
+	}
+	return true
+}
+
+// sameEdition reports whether a and b hold edition k with the same runs, or
+// both hold none.
+func sameEdition(a, b *model.Block, k model.EditionKey) bool {
+	x, inA := a.Edition(k)
+	y, inB := b.Edition(k)
+	return inA == inB && bytes.Equal(model.CanonicalRunsJSON(x.Runs), model.CanonicalRunsJSON(y.Runs))
 }
 
 // sameContent reports whether a and b hold the same editions with the same

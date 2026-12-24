@@ -3,7 +3,6 @@ package server
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,10 +14,10 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
-	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/workspace"
 )
 
@@ -43,27 +42,12 @@ func (s *Server) waitingApprovals(ctx context.Context, projectID string, key wor
 		r := &contextReview{Waiting: groups[g], Changes: make([]reviewChange, 0, len(d)), Digest: admission.ChangeDigest(d)}
 		for _, x := range d {
 			r.Changes = append(r.Changes, reviewChange{
-				Kind: string(x.Key.Kind), ID: x.Key.ID, Locale: x.Key.Locale, Text: changeText(x), Before: x.Before, After: x.After,
+				Kind: string(x.Key.Kind), ID: x.Key.ID, Locale: x.Key.Locale, Text: x.Text(), Before: x.Before, After: x.After,
 			})
 		}
 		out[g] = r
 	}
 	return out, nil
-}
-
-// changeText names what a difference changes for a reviewer. A ledger rule
-// carries no text in its key, so it is named by the rule it states.
-func changeText(x admission.Difference) string {
-	if x.Key.Text != "" || x.Key.Kind != admission.RuleLedger {
-		return x.Key.Text
-	}
-	var rule struct {
-		Subject optypes.Subject `json:"subject"`
-	}
-	if json.Unmarshal([]byte(cmp.Or(x.After, x.Before)), &rule) != nil || rule.Subject.Kind == optypes.SubjectNone {
-		return ""
-	}
-	return rule.Subject.Describe()
 }
 
 // errShownStale refuses an approval: the change that waits differs from
@@ -97,7 +81,12 @@ func (s *Server) approveShown(c *echo.Context, src deckSource, rv deckReviewer, 
 		return errShownStale
 	}
 	ctx := c.Request().Context()
-	if err := s.releaseWaiting(ctx, src.project.ID, src.key, rv.userID, card.waiting, shown.Digest); err != nil {
+	released, err := s.releaseWaiting(ctx, src.project.ID, src.key, rv.userID, card.waiting, shown.Digest)
+	if len(released.Ops) > 0 {
+		// What is in force is told even when a later step failed.
+		s.emitApprovedContext(c, src.project.ID, card.Item.ID, released)
+	}
+	if err != nil {
 		if _, ok := errors.AsType[*admission.Overtaken](err); ok {
 			return errShownStale
 		}
@@ -117,42 +106,33 @@ func sameSet(a, b []string) bool {
 // (shown, a digest). It returns *admission.Overtaken, and changes nothing,
 // when they change anything else by now. The workspace's terms and voice
 // profiles are then brought to the logs, as after a push.
-func (s *Server) releaseWaiting(ctx context.Context, projectID string, key workspace.ProjectKey, by string, ids []string, shown string) error {
-	if err := s.release(ctx, projectID, key, by, ids, shown, admission.Release); err != nil {
-		return err
-	}
-	proj, err := s.ContentStore.GetProject(ctx, projectID)
-	if err != nil || proj == nil {
-		return err
-	}
-	return s.settleReleases(ctx, proj.WorkspaceID, by, projectID)
-}
-
-// releaseFunc releases waiting operations in one context transaction:
-// admission.Release, or admission.MergeRelease for a change-set's merge.
-type releaseFunc func(ctx context.Context, tx platstore.ContextTx, project admission.Project, by string, ids []string, shown string) error
-
-// release runs release in a context transaction, then brings the
-// workspace's terms and voice profiles to the logs.
-func (s *Server) release(ctx context.Context, projectID string, key workspace.ProjectKey, by string, ids []string, shown string, release releaseFunc) error {
+//
+// It returns what the approval put in force, beside an error too when a step
+// after the approval failed: the approval stands.
+func (s *Server) releaseWaiting(ctx context.Context, projectID string, key workspace.ProjectKey, by string, ids []string, shown string) (admission.Released, error) {
 	txs, ok := platstore.ContextTxs(s.ContentStore)
 	if !ok {
-		return errNoContextTx
+		return admission.Released{}, errNoContextTx
 	}
 	project := admission.Project{ID: projectID, Key: key}
-	if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-		return release(ctx, tx, project, by, ids, shown)
-	}); err != nil {
+	var released admission.Released
+	if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) (err error) {
+		released, err = admission.Release(ctx, tx, project, by, ids, shown)
 		return err
+	}); err != nil {
+		return admission.Released{}, err
 	}
 	if err := s.materializeProjectTerms(ctx, projectID); err != nil {
-		return err
+		return released, err
 	}
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil || proj == nil {
-		return err
+		return released, err
 	}
-	return s.materializeVoice(ctx, proj.WorkspaceID)
+	if err := s.materializeVoice(ctx, proj.WorkspaceID); err != nil {
+		return released, err
+	}
+	return released, s.settleReleases(ctx, proj.WorkspaceID, by, projectID)
 }
 
 // releaseKey is the context key of a project of workspace wsID whose waiting
@@ -160,7 +140,7 @@ func (s *Server) release(ctx context.Context, projectID string, key workspace.Pr
 func (s *Server) releaseKey(ctx context.Context, wsID, projectID string) (workspace.ProjectKey, error) {
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
-		return "", err
+		return "", noSuchProject(err)
 	}
 	if proj == nil || proj.WorkspaceID != wsID {
 		return "", fmt.Errorf("change-set releases operations of project %s, which is not in this workspace", projectID)
@@ -184,34 +164,40 @@ func (s *Server) releaseKey(ctx context.Context, wsID, projectID string) (worksp
 // holds. A release that an approval of exactly its operations already
 // settled is skipped (admission.MergeRelease). On a failure nothing is
 // applied, so the result names no applied operation.
-func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID, by string, cs knowledge.ChangeSet, releases []knowledge.LogReleasePayload) (*knowledge.MergeResult, error) {
+//
+// It also returns what each of releases put in force, in their order: zero
+// for one that was settled already, and nothing on a failure.
+func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID, by string, cs knowledge.ChangeSet, releases []knowledge.LogReleasePayload) (*knowledge.MergeResult, []admission.Released, error) {
 	tb, rec, recorded, err := s.workspaceTermsLog(ctx, wsSlug)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !recorded || rec.Pool != nil {
 		if len(releases) > 0 {
-			return nil, errNoContextTx
+			return nil, nil, errNoContextTx
 		}
 		engine, err := s.knowledgeEngineFor(ctx, wsSlug)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return engine.MergeChangeSet(ctx, wsID, s.KnowledgeStore, cs)
+		res, err := engine.MergeChangeSet(ctx, wsID, s.KnowledgeStore, cs)
+		return res, nil, err
 	}
 	keys := make([]workspace.ProjectKey, len(releases))
 	for i, r := range releases {
 		if keys[i], err = s.releaseKey(ctx, wsID, r.ProjectID); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	var res *knowledge.MergeResult
+	released := make([]admission.Released, len(releases))
 	err = tb.Locked(ctx, func(bound *sqlterms.PostgresStore) error {
 		tx := bound.Runner()
 		ctxTx := bstore.ContextTxOn(tx)
 		for i, r := range releases {
 			project := admission.Project{ID: r.ProjectID, Key: keys[i]}
-			if err := admission.MergeRelease(ctx, ctxTx, project, by, r.Ops, r.Digest); err != nil {
+			var err error
+			if released[i], err = admission.MergeRelease(ctx, ctxTx, project, by, r.Ops, r.Digest); err != nil {
 				return err
 			}
 		}
@@ -229,7 +215,7 @@ func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID, by string, cs kno
 		if res != nil {
 			res.AppliedOps = nil
 		}
-		return res, err
+		return res, nil, err
 	}
 	s.touchTermsGraph(rec.WorkspaceID)
 	if len(releases) > 0 {
@@ -239,7 +225,7 @@ func (s *Server) mergeInOne(ctx context.Context, wsSlug, wsID, by string, cs kno
 			slog.ErrorContext(ctx, "bring the voice rows to a merged change-set", "workspace_id", wsID, "change_set_id", cs.ID, "error", err)
 		}
 	}
-	return res, nil
+	return res, released, nil
 }
 
 // bindKnowledge is ks with its statements on tx, when it is a store that
@@ -252,12 +238,12 @@ func bindKnowledge(ks knowledge.Store, tx storage.Runner) knowledge.Store {
 }
 
 // withdrawReleases stops what the change-set's releases hold from waiting,
-// when the change-set is abandoned: the operations stay suggestions nobody
-// decided.
+// as p, when p abandons the change-set or rejects it: the operations stay
+// suggestions nobody decided.
 //
 // An operation another undecided change-set of the workspace also releases
 // stays waiting for that one. decided names the change-set being decided.
-func (s *Server) withdrawReleases(ctx context.Context, wsID, by, decided string, releases []knowledge.LogReleasePayload) error {
+func (s *Server) withdrawReleases(ctx context.Context, wsID string, p principal.Principal, decided string, releases []knowledge.LogReleasePayload) error {
 	if len(releases) == 0 {
 		return nil
 	}
@@ -275,12 +261,16 @@ func (s *Server) withdrawReleases(ctx context.Context, wsID, by, decided string,
 			continue
 		}
 		key, err := s.releaseKey(ctx, wsID, r.ProjectID)
+		if errors.Is(err, errNoProject) {
+			// The operations went with the project.
+			continue
+		}
 		if err != nil {
 			return err
 		}
 		project := admission.Project{ID: r.ProjectID, Key: key}
 		if err := txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-			return admission.Withdraw(ctx, tx, project, by, ids)
+			return admission.Withdraw(ctx, tx, p, project, ids)
 		}); err != nil {
 			return err
 		}
@@ -320,10 +310,13 @@ func (s *Server) releasedElsewhere(ctx context.Context, wsID, except string) (ma
 }
 
 // contextReview is what a change that waits for review does, as a client
-// shows it to a reviewer: the waiting operations, each rule they change,
-// and a digest of those changes. A keep sends back Waiting and Digest
-// (reviewShown), and the approval holds only while both still match.
+// shows it to a reviewer: who proposed it, by name, the waiting operations,
+// each rule they change, and a digest of those changes. A keep sends back
+// Waiting and Digest (reviewShown), and the approval holds only while both
+// still match.
 type contextReview struct {
+	ProposedBy []string `json:"proposed_by,omitempty"`
+
 	Waiting []string       `json:"waiting"`
 	Changes []reviewChange `json:"changes"`
 	Digest  string         `json:"digest"`

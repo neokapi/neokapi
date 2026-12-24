@@ -17,8 +17,9 @@ This page covers how Bowrain's connectors are built.
 Content reaches Bowrain from two kinds of system:
 
 - **Systems Bowrain reaches into**, such as a content platform, a design tool
-  or a repository it watches. Bowrain fetches their content and publishes
-  results back to them, on a schedule, a webhook or a person's action.
+  or a repository it watches. Bowrain fetches their content on a webhook or a
+  person's action. It writes to a repository only, as a pull request. A content
+  platform and a design tool are read and never written.
 - **Systems that push to Bowrain**, such as kapi in a checkout or CI. They
   push source and pull results, and Bowrain never calls them.
 
@@ -28,11 +29,31 @@ Bowrain defines the integration interface for systems that it contacts
 itself. The server registry creates those integrations. A checkout
 initiates its own connection and never registers there.
 
+The integration interface lists and fetches. Taking files is a contract of its
+own, which the connector to a repository implements. The server delivers through
+that contract and refuses a connector that lacks it.
+
+A delivery hands over translations, each with the identity of the text it was
+made for and without that text. The connector finds the document in the
+repository, reads it as it stands and writes the translations into it. The
+contract carries nothing a file could be built from, so a repository gets no
+file its own branch gives no document for. Where only the translation is on the
+branch, the connector updates its entries by key, with the translations recorded
+as made for the present text. A file the repository keeps as a link is not
+written: the write would change the file the link leads to.
+
+The connector reports what it left out and why, in the pull request and to the
+server. The server keeps the outcome of the last delivery on the connector, in
+counts and paths, and shows it to the members of the project it was made for.
+
 ## Where connectors run {#where-connectors-run}
 
 A connector is configured per workspace and bound to a project. Its
 credentials are encrypted at rest. The content a connector brings in is
-stored like a push, and the same runs bring it up to date.
+stored like a push, and the same runs bring it up to date. Storing an item says
+whether one of its texts changed, and a fetch owes work for those items alone.
+A fetch that fails partway still names the items it changed, because the next
+one finds them unchanged.
 
 Translations in fetched content follow the review rules of a push. A status
 in the content is never a verdict, so a translation marked as reviewed is

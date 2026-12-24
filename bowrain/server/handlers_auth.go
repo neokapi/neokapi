@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"log/slog"
 	"net"
 	"net/http"
@@ -198,21 +197,9 @@ func (s *Server) HandleDeviceAuthPoll(c *echo.Context) error {
 	s.trackUserLogin(c, user.ID, user.Email, user.CreatedAt)
 	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
-	token, err := s.Services.Auth.GenerateToken(user, 15*time.Minute)
+	token, refreshToken, err := s.startSession(ctx, user)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("generate token: %w", err))
-	}
-
-	// Generate and store a refresh token.
-	refreshToken, err := platformAuth.GenerateRefreshToken()
-	if err != nil {
-		return serverErr(c, fmt.Errorf("generate refresh token: %w", err))
-	}
-	rtHash := sha256.Sum256([]byte(refreshToken))
-	if _, err := s.AuthStore.StoreRefreshToken(ctx, user.ID, hex.EncodeToString(rtHash[:]), time.Now().Add(30*24*time.Hour)); err != nil {
-		// Never hand the client a refresh token that was not persisted:
-		// it would be unredeemable (silent forced re-login).
-		return apiErr(c, http.StatusInternalServerError, "failed to store refresh token")
+		return sessionErr(c, err)
 	}
 
 	// Clean up the device code and its user code index.
@@ -222,7 +209,7 @@ func (s *Server) HandleDeviceAuthPoll(c *echo.Context) error {
 	return c.JSON(http.StatusOK, venueauth.TokenResponse{
 		AccessToken:  token,
 		TokenType:    "Bearer",
-		ExpiresIn:    900,
+		ExpiresIn:    int(accessTokenLifetime.Seconds()),
 		RefreshToken: refreshToken,
 	})
 }
@@ -358,6 +345,10 @@ func (s *Server) HandleAuthCallback(c *echo.Context) error {
 		return s.handleOIDCCodeExchange(c, code, state)
 	}
 
+	if c.QueryParam("error") != "" {
+		return signInPage(c, refusedAtProvider(c))
+	}
+
 	return apiErr(c, http.StatusBadRequest, "missing code, state, or user_code parameter")
 }
 
@@ -474,80 +465,20 @@ func (s *Server) HandleDesktopCallback(c *echo.Context) error {
 	state := c.QueryParam("state")
 
 	if code == "" || state == "" {
-		errMsg := c.QueryParam("error_description")
-		if errMsg == "" {
-			errMsg = c.QueryParam("error")
-		}
-		if errMsg == "" {
-			errMsg = "missing code or state"
-		}
-		// The identity provider's message is shown to the user, but it arrives
-		// in the query string of an unauthenticated GET, so whoever sends the
-		// link chooses it. Escaped on the way into the document. The sibling
-		// device-flow callback already routes the same two parameters through
-		// url.QueryEscape, and this page was the one that did not.
-		return c.HTML(http.StatusBadRequest, `<!DOCTYPE html><html><body style="font-family:system-ui;text-align:center;padding:60px">
-<h1>Authentication Failed</h1><p>`+html.EscapeString(errMsg)+`</p></body></html>`)
+		return signInPage(c, refusedAtProvider(c))
 	}
 
-	// Look up and consume the pending state.
 	ctx := c.Request().Context()
-	entry, err := sessionGet[desktopAuthEntry](ctx, s.SessionStore, prefixDesktopAuth, state)
+	entry, err := pendingSignIn[desktopAuthEntry](ctx, s.SessionStore, prefixDesktopAuth, state)
 	if err != nil {
-		return c.HTML(http.StatusBadRequest, `<!DOCTYPE html><html><body style="font-family:system-ui;text-align:center;padding:60px">
-<h1>Invalid or Expired Session</h1><p>Please try signing in again from the desktop app.</p></body></html>`)
+		return signInEnded(c, err, signInPage)
 	}
-	_ = sessionDelete(ctx, s.SessionStore, prefixDesktopAuth, state)
-
-	serverCallbackURI := requestBaseURL(c) + "/api/v1/auth/desktop/callback"
-
-	// Exchange the authorization code with the OIDC provider.
-	oidcCtx := s.oidcContext(ctx)
-	oauth2Cfg, err := auth.NewOAuth2Config(oidcCtx, auth.OIDCConfig{
-		IssuerURL:    s.Config.OIDCIssuerURL,
-		ClientID:     s.Config.OIDCClientID,
-		ClientSecret: s.Config.OIDCClientSecret,
-		RedirectURL:  serverCallbackURI,
-	})
+	who, err := s.confirmSignIn(c, "/api/v1/auth/desktop/callback", code, entry.CodeVerifier, entry.Nonce)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("OIDC discovery failed: %w", err))
+		return signInEnded(c, err, signInPage)
 	}
 
-	oauth2Token, err := oauth2Cfg.Exchange(oidcCtx, code, oauth2.VerifierOption(entry.CodeVerifier))
-	if err != nil {
-		return apiErr(c, http.StatusBadRequest, "code exchange: "+err.Error())
-	}
-
-	// Verify the ID token.
-	rawIDToken, ok := oauth2Token.Extra("id_token").(string)
-	if !ok {
-		return apiErr(c, http.StatusInternalServerError, "no id_token in response")
-	}
-
-	verifier, err := auth.NewOIDCVerifier(oidcCtx, s.Config.OIDCIssuerURL, s.Config.OIDCClientID)
-	if err != nil {
-		return serverErr(c, fmt.Errorf("create verifier: %w", err))
-	}
-
-	idToken, err := verifier.Verify(oidcCtx, rawIDToken)
-	if err != nil {
-		return apiErr(c, http.StatusUnauthorized, "verify id_token: "+err.Error())
-	}
-
-	// Verify nonce to prevent ID token replay.
-	if idToken.Nonce != entry.Nonce {
-		return apiErr(c, http.StatusUnauthorized, "nonce mismatch")
-	}
-
-	claims, err := identityFromToken(idToken, !s.Config.AllowUnverifiedEmail)
-	if err != nil {
-		if errors.Is(err, errEmailNotVerified) {
-			return apiErr(c, http.StatusForbidden, "email address is not verified")
-		}
-		return serverErr(c, fmt.Errorf("extract claims: %w", err))
-	}
-
-	user, err := s.Services.Auth.GetOrCreateUser(ctx, claims.Email, claims.Name, "", idToken.Subject, requestLocale(c))
+	user, err := s.Services.Auth.GetOrCreateUser(ctx, who.Email, who.Name, "", who.Subject, requestLocale(c))
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}
@@ -558,21 +489,9 @@ func (s *Server) HandleDesktopCallback(c *echo.Context) error {
 		return s.redirectWithLoginCode(c, entry, user.ID)
 	}
 
-	token, err := s.Services.Auth.GenerateToken(user, 15*time.Minute)
+	token, refreshToken, err := s.startSession(ctx, user)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("generate token: %w", err))
-	}
-
-	// Generate and store a refresh token.
-	refreshToken, rtErr := platformAuth.GenerateRefreshToken()
-	if rtErr != nil {
-		return serverErr(c, fmt.Errorf("generate refresh token: %w", rtErr))
-	}
-	rtHash := sha256.Sum256([]byte(refreshToken))
-	if _, err := s.AuthStore.StoreRefreshToken(ctx, user.ID, hex.EncodeToString(rtHash[:]), time.Now().Add(30*24*time.Hour)); err != nil {
-		// Never hand the client a refresh token that was not persisted:
-		// it would be unredeemable (silent forced re-login).
-		return apiErr(c, http.StatusInternalServerError, "failed to store refresh token")
+		return sessionErr(c, err)
 	}
 
 	// Redirect to the desktop app's localhost callback with tokens.
@@ -582,8 +501,8 @@ func (s *Server) HandleDesktopCallback(c *echo.Context) error {
 	if refreshToken != "" {
 		q.Set("refresh_token", refreshToken)
 	}
-	q.Set("user", claims.Email)
-	q.Set("name", claims.Name)
+	q.Set("user", who.Email)
+	q.Set("name", who.Name)
 	desktopRedirect.RawQuery = q.Encode()
 
 	return c.Redirect(http.StatusFound, desktopRedirect.String())
@@ -603,7 +522,7 @@ func (s *Server) handleDeviceVerification(c *echo.Context, userCode string) erro
 	ctx := c.Request().Context()
 	deviceCodeBytes, err := s.SessionStore.Get(ctx, prefixUserCode+userCode)
 	if errors.Is(err, ErrSessionNotFound) {
-		return c.Redirect(http.StatusFound, "/device/verify?error="+url.QueryEscape("Invalid or expired code. Please check and try again."))
+		return deviceVerifyPage(c, deviceCodeUnknown)
 	}
 	if err != nil {
 		return serverErr(c, fmt.Errorf("lookup user code: %w", err))
@@ -612,8 +531,11 @@ func (s *Server) handleDeviceVerification(c *echo.Context, userCode string) erro
 
 	// Verify the device code entry exists and is not already authorized.
 	entry, err := sessionGet[deviceCodeEntry](ctx, s.SessionStore, prefixDeviceCode, matchedCode)
+	if err != nil && !errors.Is(err, ErrSessionNotFound) {
+		return serverErr(c, fmt.Errorf("read the device code: %w", err))
+	}
 	if err != nil || entry.Authorized {
-		return c.Redirect(http.StatusFound, "/device/verify?error="+url.QueryEscape("Invalid or expired code. Please check and try again."))
+		return deviceVerifyPage(c, deviceCodeUnknown)
 	}
 
 	// Spend one of this authorization's attempts. Past the cap the pending
@@ -623,7 +545,7 @@ func (s *Server) handleDeviceVerification(c *echo.Context, userCode string) erro
 	if entry.Attempts > maxDeviceVerifyAttempts {
 		_ = sessionDelete(ctx, s.SessionStore, prefixDeviceCode, matchedCode)
 		_ = s.SessionStore.Delete(ctx, prefixUserCode+userCode)
-		return c.Redirect(http.StatusFound, "/device/verify?error="+url.QueryEscape("Too many attempts. Please start the sign-in again from your device."))
+		return deviceVerifyPage(c, "Too many attempts. Please start the sign-in again from your device.")
 	}
 	if err := sessionSet(ctx, s.SessionStore, prefixDeviceCode, matchedCode, entry, authStateTTL); err != nil {
 		return serverErr(c, fmt.Errorf("update device code: %w", err))
@@ -723,8 +645,11 @@ func (s *Server) handleDeviceVerificationDirect(c *echo.Context, deviceCode stri
 
 	ctx := c.Request().Context()
 	entry, err := sessionGet[deviceCodeEntry](ctx, s.SessionStore, prefixDeviceCode, deviceCode)
+	if errors.Is(err, ErrSessionNotFound) {
+		return deviceVerifyPage(c, deviceCodeUnknown)
+	}
 	if err != nil {
-		return c.Redirect(http.StatusFound, "/device/verify?error="+url.QueryEscape("Invalid or expired code. Please check and try again."))
+		return serverErr(c, fmt.Errorf("read the device code: %w", err))
 	}
 
 	entry.Authorized = true
@@ -750,81 +675,35 @@ func (s *Server) HandleDeviceAuthCallback(c *echo.Context) error {
 	code := c.QueryParam("code")
 	state := c.QueryParam("state")
 
+	stopped := func(c *echo.Context, stop *signInStop) error { return deviceVerifyPage(c, stop.text) }
 	if code == "" || state == "" {
-		errMsg := c.QueryParam("error_description")
-		if errMsg == "" {
-			errMsg = c.QueryParam("error")
-		}
-		if errMsg == "" {
-			errMsg = "Authentication failed."
-		}
-		return c.Redirect(http.StatusFound, "/device/verify?error="+url.QueryEscape(errMsg))
+		return stopped(c, refusedAtProvider(c))
 	}
 
-	// Look up and consume the pending state → device_code mapping.
 	ctx := c.Request().Context()
-	verifyEntry, err := sessionGet[deviceVerifyEntry](ctx, s.SessionStore, prefixDeviceVerify, state)
+	entry, err := pendingSignIn[deviceVerifyEntry](ctx, s.SessionStore, prefixDeviceVerify, state)
 	if err != nil {
-		return c.Redirect(http.StatusFound, "/device/verify?error="+url.QueryEscape("Session expired. Please try again."))
+		return signInEnded(c, err, stopped)
 	}
-	_ = sessionDelete(ctx, s.SessionStore, prefixDeviceVerify, state)
-
-	callbackURI := requestBaseURL(c) + "/api/v1/auth/device/callback"
-
-	// Exchange the authorization code with the OIDC provider.
-	oidcCtx := s.oidcContext(ctx)
-	oauth2Cfg, err := auth.NewOAuth2Config(oidcCtx, auth.OIDCConfig{
-		IssuerURL:    s.Config.OIDCIssuerURL,
-		ClientID:     s.Config.OIDCClientID,
-		ClientSecret: s.Config.OIDCClientSecret,
-		RedirectURL:  callbackURI,
-	})
+	who, err := s.confirmSignIn(c, "/api/v1/auth/device/callback", code, entry.CodeVerifier, entry.Nonce)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("OIDC discovery failed: %w", err))
+		return signInEnded(c, err, stopped)
 	}
 
-	oauth2Token, err := oauth2Cfg.Exchange(oidcCtx, code, oauth2.VerifierOption(verifyEntry.CodeVerifier))
+	// Mark the device as authorized with the identity the provider confirmed.
+	device, err := sessionGet[deviceCodeEntry](ctx, s.SessionStore, prefixDeviceCode, entry.DeviceCode)
+	if errors.Is(err, ErrSessionNotFound) {
+		return deviceVerifyPage(c, deviceCodeExpired)
+	}
 	if err != nil {
-		return apiErr(c, http.StatusBadRequest, "code exchange: "+err.Error())
+		return serverErr(c, fmt.Errorf("read the device code: %w", err))
 	}
-
-	// Verify the ID token.
-	rawIDToken, ok := oauth2Token.Extra("id_token").(string)
-	if !ok {
-		return apiErr(c, http.StatusInternalServerError, "no id_token in response")
-	}
-
-	verifier, err := auth.NewOIDCVerifier(oidcCtx, s.Config.OIDCIssuerURL, s.Config.OIDCClientID)
-	if err != nil {
-		return serverErr(c, fmt.Errorf("create verifier: %w", err))
-	}
-
-	idToken, err := verifier.Verify(oidcCtx, rawIDToken)
-	if err != nil {
-		return apiErr(c, http.StatusUnauthorized, "verify id_token: "+err.Error())
-	}
-
-	// Verify nonce to prevent ID token replay.
-	if idToken.Nonce != verifyEntry.Nonce {
-		return apiErr(c, http.StatusUnauthorized, "nonce mismatch")
-	}
-
-	claims, err := identityFromToken(idToken, !s.Config.AllowUnverifiedEmail)
-	if err != nil {
-		if errors.Is(err, errEmailNotVerified) {
-			return apiErr(c, http.StatusForbidden, "email address is not verified")
-		}
-		return serverErr(c, fmt.Errorf("extract claims: %w", err))
-	}
-
-	// Mark the device as authorized with the real OIDC identity.
-	dcEntry, err := sessionGet[deviceCodeEntry](ctx, s.SessionStore, prefixDeviceCode, verifyEntry.DeviceCode)
-	if err == nil {
-		dcEntry.Authorized = true
-		dcEntry.UserEmail = claims.Email
-		dcEntry.UserName = claims.Name
-		dcEntry.OIDCSub = idToken.Subject
-		_ = sessionSet(ctx, s.SessionStore, prefixDeviceCode, verifyEntry.DeviceCode, dcEntry, authStateTTL)
+	device.Authorized = true
+	device.UserEmail = who.Email
+	device.UserName = who.Name
+	device.OIDCSub = who.Subject
+	if err := sessionSet(ctx, s.SessionStore, prefixDeviceCode, entry.DeviceCode, device, authStateTTL); err != nil {
+		return serverErr(c, fmt.Errorf("update the device code: %w", err))
 	}
 
 	return c.Redirect(http.StatusFound, "/device/authorized")
@@ -968,94 +847,32 @@ func (s *Server) handleOIDCCodeExchange(c *echo.Context, code, state string) err
 		return apiErr(c, http.StatusServiceUnavailable, "OIDC not configured")
 	}
 
-	// Look up and consume the pending web auth state.
-	webEntry, err := sessionGet[webAuthEntry](ctx, s.SessionStore, prefixWebAuth, state)
+	entry, err := pendingSignIn[webAuthEntry](ctx, s.SessionStore, prefixWebAuth, state)
 	if err != nil {
-		return c.HTML(http.StatusBadRequest, `<!DOCTYPE html><html><body style="font-family:system-ui;text-align:center;padding:60px">
-<h1>Invalid or Expired Session</h1><p>Please try signing in again.</p></body></html>`)
+		return signInEnded(c, err, signInPage)
 	}
-	_ = sessionDelete(ctx, s.SessionStore, prefixWebAuth, state)
-
-	redirectURL := requestBaseURL(c) + "/api/v1/auth/callback"
-
-	// Use oidcContext to handle Docker URL mismatches (InsecureIssuerURL +
-	// HTTP client that rewrites public→internal URLs for JWKS fetching).
-	oidcCtx := s.oidcContext(ctx)
-
-	// Discover endpoints from the OIDC provider.
-	oauth2Cfg, err := auth.NewOAuth2Config(oidcCtx, auth.OIDCConfig{
-		IssuerURL:    s.Config.OIDCIssuerURL,
-		ClientID:     s.Config.OIDCClientID,
-		ClientSecret: s.Config.OIDCClientSecret,
-		RedirectURL:  redirectURL,
-	})
+	who, err := s.confirmSignIn(c, "/api/v1/auth/callback", code, entry.CodeVerifier, entry.Nonce)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("OIDC discovery failed: %w", err))
+		return signInEnded(c, err, signInPage)
 	}
 
-	oauth2Token, err := oauth2Cfg.Exchange(oidcCtx, code, oauth2.VerifierOption(webEntry.CodeVerifier))
-	if err != nil {
-		return apiErr(c, http.StatusBadRequest, "code exchange: "+err.Error())
-	}
-
-	// Verify the ID token.
-	rawIDToken, ok := oauth2Token.Extra("id_token").(string)
-	if !ok {
-		return apiErr(c, http.StatusInternalServerError, "no id_token in response")
-	}
-
-	verifier, err := auth.NewOIDCVerifier(oidcCtx, s.Config.OIDCIssuerURL, s.Config.OIDCClientID)
-	if err != nil {
-		return serverErr(c, fmt.Errorf("create verifier: %w", err))
-	}
-
-	idToken, err := verifier.Verify(oidcCtx, rawIDToken)
-	if err != nil {
-		return apiErr(c, http.StatusUnauthorized, "verify id_token: "+err.Error())
-	}
-
-	// Verify nonce to prevent ID token replay.
-	if idToken.Nonce != webEntry.Nonce {
-		return apiErr(c, http.StatusUnauthorized, "nonce mismatch")
-	}
-
-	claims, err := identityFromToken(idToken, !s.Config.AllowUnverifiedEmail)
-	if err != nil {
-		if errors.Is(err, errEmailNotVerified) {
-			return apiErr(c, http.StatusForbidden, "email address is not verified")
-		}
-		return serverErr(c, fmt.Errorf("extract claims: %w", err))
-	}
-
-	user, err := s.Services.Auth.GetOrCreateUser(ctx, claims.Email, claims.Name, "", idToken.Subject, requestLocale(c))
+	user, err := s.Services.Auth.GetOrCreateUser(ctx, who.Email, who.Name, "", who.Subject, requestLocale(c))
 	if err != nil {
 		return serverErr(c, fmt.Errorf("create user: %w", err))
 	}
 	s.trackUserLogin(c, user.ID, user.Email, user.CreatedAt)
 	s.emitAuthEvent(c, platev.EventAuthLogin, user.ID, user.Name, "oidc")
 
-	token, err := s.Services.Auth.GenerateToken(user, 15*time.Minute)
+	token, refreshToken, err := s.startSession(ctx, user)
 	if err != nil {
-		return serverErr(c, fmt.Errorf("generate token: %w", err))
-	}
-
-	// Generate and store a refresh token.
-	refreshToken, rtErr := platformAuth.GenerateRefreshToken()
-	if rtErr != nil {
-		return serverErr(c, fmt.Errorf("generate refresh token: %w", rtErr))
-	}
-	rtHash := sha256.Sum256([]byte(refreshToken))
-	if _, err := s.AuthStore.StoreRefreshToken(ctx, user.ID, hex.EncodeToString(rtHash[:]), time.Now().Add(30*24*time.Hour)); err != nil {
-		// Never hand the client a refresh token that was not persisted:
-		// it would be unredeemable (silent forced re-login).
-		return apiErr(c, http.StatusInternalServerError, "failed to store refresh token")
+		return sessionErr(c, err)
 	}
 
 	// Set HttpOnly cookies and redirect to frontend (no tokens in URL).
 	s.setSessionCookies(c, token, refreshToken)
 
 	// Store the raw OIDC ID token for RP-Initiated Logout (id_token_hint).
-	_ = s.SessionStore.Set(ctx, prefixIDToken+user.ID, []byte(rawIDToken), 24*time.Hour)
+	_ = s.SessionStore.Set(ctx, prefixIDToken+user.ID, []byte(who.IDToken), 24*time.Hour)
 
 	// Check for a return-path cookie (e.g. from /join/:code before OIDC redirect).
 	returnPath := "/"
@@ -1133,7 +950,7 @@ func (s *Server) HandleTokenRefresh(c *echo.Context) error {
 	newHash := hex.EncodeToString(newHashArr[:])
 
 	ctx := c.Request().Context()
-	userID, err := s.AuthStore.RotateRefreshToken(ctx, tokenHash, newHash, time.Now().Add(30*24*time.Hour))
+	userID, sessionID, err := s.AuthStore.RotateRefreshToken(ctx, tokenHash, newHash, time.Now().Add(refreshTokenLifetime))
 	if err != nil {
 		switch {
 		case errors.Is(err, auth.ErrRefreshTokenReuse):
@@ -1157,7 +974,7 @@ func (s *Server) HandleTokenRefresh(c *echo.Context) error {
 	}
 
 	// Generate new access token.
-	accessToken, err := s.Services.Auth.GenerateToken(user, 15*time.Minute)
+	accessToken, err := s.Services.Auth.GenerateSessionToken(user, sessionID, accessTokenLifetime)
 	if err != nil {
 		return apiErr(c, http.StatusInternalServerError, "failed to generate token")
 	}
@@ -1171,7 +988,7 @@ func (s *Server) HandleTokenRefresh(c *echo.Context) error {
 	// CLI/desktop (body) path, which has no cookie jar, receives them in the body.
 	resp := venueauth.TokenResponse{
 		TokenType: "Bearer",
-		ExpiresIn: 900,
+		ExpiresIn: int(accessTokenLifetime.Seconds()),
 	}
 	if !fromCookie {
 		resp.AccessToken = accessToken
@@ -1194,7 +1011,7 @@ func (s *Server) HandleAuthMe(c *echo.Context) error {
 	ctx := c.Request().Context()
 	user, err := s.AuthStore.GetUser(ctx, userID)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, "user not found")
+		return notFoundOr(c, err, "user")
 	}
 
 	return c.JSON(http.StatusOK, s.meResponseOf(ctx, user))
@@ -1417,8 +1234,7 @@ func (s *Server) HandleBackChannelLogout(c *echo.Context) error {
 	// Create a remote keyset to verify the JWT signature against Keycloak's JWKS.
 	provider, err := oidc.NewProvider(oidcCtx, s.Config.OIDCIssuerURL)
 	if err != nil {
-		slog.WarnContext(ctx, "back-channel logout: OIDC discovery failed", "error", err)
-		return apiErr(c, http.StatusBadRequest, "OIDC discovery failed")
+		return logoutFailed(c, slog.LevelError, "OIDC discovery failed", signInCause(err))
 	}
 
 	keySet := provider.Verifier(&oidc.Config{
@@ -1432,8 +1248,7 @@ func (s *Server) HandleBackChannelLogout(c *echo.Context) error {
 	// Verify signature and standard claims (iss, aud, exp).
 	idToken, err := keySet.Verify(oidcCtx, rawLogoutToken)
 	if err != nil {
-		slog.WarnContext(ctx, "back-channel logout: token verification failed", "error", err)
-		return apiErr(c, http.StatusBadRequest, "invalid logout_token")
+		return logoutFailed(c, slog.LevelWarn, "invalid logout_token", signInCause(err))
 	}
 
 	// Extract and validate back-channel logout specific claims.
@@ -1470,6 +1285,9 @@ func (s *Server) HandleBackChannelLogout(c *echo.Context) error {
 	// Look up user by OIDC subject and revoke their tokens.
 	if logoutClaims.Sub != "" {
 		user, err := s.AuthStore.GetUserByOIDCSub(ctx, logoutClaims.Sub)
+		if err != nil && !noSuch(err) {
+			return logoutFailed(c, slog.LevelError, "the user could not be read", err)
+		}
 		if err != nil {
 			// User not found: nothing to revoke. Still return 200 per spec.
 			slog.InfoContext(ctx, "back-channel logout: no user found for subject", "oidc_sub", logoutClaims.Sub)
@@ -1485,6 +1303,14 @@ func (s *Server) HandleBackChannelLogout(c *echo.Context) error {
 	}
 
 	return c.NoContent(http.StatusOK)
+}
+
+// logoutFailed answers a back-channel logout that did not happen, and logs the
+// cause. OpenID Connect Back-Channel Logout 1.0, section 2.8, asks for a 400
+// whether the request was invalid or the logout failed.
+func logoutFailed(c *echo.Context, level slog.Level, what string, err error) error {
+	slog.Log(c.Request().Context(), level, "back-channel logout: "+what, "error", err)
+	return apiErr(c, http.StatusBadRequest, what)
 }
 
 // sanitizeReturnPath validates that a return path is a safe relative URL.

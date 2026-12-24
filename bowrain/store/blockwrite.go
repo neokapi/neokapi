@@ -78,6 +78,12 @@ func (s *PostgresStore) BeginBlockWrite(ctx context.Context, projectID, stream s
 	if err != nil {
 		return nil, err
 	}
+	if answer, ok := platstore.ConflictAnswerOf(ctx); ok {
+		if err := answerConflictTx(ctx, tx, projectID, stream, answer); err != nil {
+			_ = tx.Rollback()
+			return nil, err
+		}
+	}
 	w := &pgBlockWrite{s: s, tx: tx, projectID: projectID, stream: stream, held: map[string]heldRow{}}
 	w.ctx, w.lapses = s.collectLapses(ctx)
 	return w, nil
@@ -135,6 +141,11 @@ func (w *pgBlockWrite) Hold(ctx context.Context, itemName string, keys []string)
 		w.held[sb.Block.ID] = heldRowOf(sb.Block)
 	}
 	return rows, nil
+}
+
+func (w *pgBlockWrite) BlockAccess(ctx context.Context, blockID string) (string, error) {
+	access, _, err := blockAccess(ctx, w.tx, w.projectID, w.stream, blockID)
+	return access, err
 }
 
 func (w *pgBlockWrite) Store(ctx context.Context, blocks []*venue.StoredBlock) error {
@@ -219,6 +230,10 @@ func (w *pgBlockWrite) Commit() error {
 		return nil
 	}
 	w.done = true
+	if err := approveProposalPg(w.ctx, w.tx, false); err != nil {
+		_ = w.tx.Rollback()
+		return err
+	}
 	// The audit events staged on the write's context while it held its rows
 	// commit with them.
 	if err := auditoutbox.Commit(w.ctx, w.tx); err != nil {

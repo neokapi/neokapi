@@ -80,7 +80,7 @@ export default function FilesPanel({
   useEffect(() => runtime.onStorageChange?.(() => onChange()), [runtime, onChange]);
 
   // refreshKey is a dependency only to force re-render when the fs changes.
-  void refreshKey;
+  refreshKey;
 
   let entries: string[] = [];
   try {

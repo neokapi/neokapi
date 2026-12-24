@@ -2,6 +2,9 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"sort"
@@ -154,6 +157,9 @@ func mergeConnectorConfig(existing, incoming map[string]string) map[string]strin
 
 // HandleListCollections returns all collections for a project, filtered by stream.
 func (s *Server) HandleListCollections(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -168,7 +174,10 @@ func (s *Server) HandleListCollections(c *echo.Context) error {
 	}
 
 	// Count items per collection.
-	items, _ := s.ContentStore.ListItems(ctx, pid, stream)
+	items, err := s.ContentStore.ListItems(ctx, pid, stream)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	itemCounts := map[string]int{}
 	for _, item := range items {
 		itemCounts[item.CollectionID]++
@@ -184,7 +193,11 @@ func (s *Server) HandleListCollections(c *echo.Context) error {
 	// every collection connector-sourced — read-only source — regardless of its
 	// own kind. Apply that project-level override to the origin/editable fields.
 	wsID, _ := c.Get("workspace_id").(string)
-	if s.projectHasSourceConnector(ctx, wsID, pid) {
+	projectSourced, err := s.projectHasSourceConnector(ctx, wsID, pid)
+	if err != nil {
+		return ownerUnavailable(c, err)
+	}
+	if projectSourced {
 		for i := range result {
 			result[i].Origin = collectionOriginConnected
 			result[i].Editable = false
@@ -237,6 +250,9 @@ func (s *Server) HandleCreateCollection(c *echo.Context) error {
 
 // HandleGetCollection returns a single collection.
 func (s *Server) HandleGetCollection(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -314,16 +330,18 @@ func (s *Server) HandleDeleteCollection(c *echo.Context) error {
 	cid := c.Param("cid")
 	ctx := c.Request().Context()
 
-	// A collection the store cannot find is left to DeleteCollection to report,
-	// so a missing id still answers the way it always has.
-	if coll, err := s.ContentStore.GetCollection(ctx, pid, cid); err == nil {
-		if refused, rerr := guardRecipeOwned(c, coll); refused {
-			return rerr
-		}
+	coll, err := s.ContentStore.GetCollection(ctx, pid, cid)
+	if err != nil {
+		return notFoundOr(c, err, "collection")
 	}
-
+	if refused, rerr := guardRecipeOwned(c, coll); refused {
+		return rerr
+	}
 	if err := s.ContentStore.DeleteCollection(ctx, pid, cid); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
+		if noSuch(err) {
+			return notFoundOr(c, err, "collection")
+		}
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 
 	return c.NoContent(http.StatusNoContent)
@@ -371,14 +389,14 @@ func (s *Server) HandleUploadToCollection(c *echo.Context) error {
 	}
 
 	gate := uploadGate(c)
-	info, err := editorAddFilesToCollection(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), cid, files)
+	info, changed, err := editorAddFilesToCollection(store.WithImportGate(s.boundStreamWait(ctx), gate), s.ContentStore, s.FormatRegistry, pid, streamParam(c), cid, files)
+	wsID, _ := c.Get("workspace_id").(string)
+	s.contentArrived(ctx, triggerUpload, wsID, pid, streamParam(c), changed)
 	if err != nil {
 		return serverErr(c, err)
 	}
 	info.NotTaken = gate.Kept()
-
-	wsID, _ := c.Get("workspace_id").(string)
-	s.annotateProjectOrigin(ctx, wsID, info)
+	annotateProjectOrigin(info, false) // the guard above refused a sourced project
 	return c.JSON(http.StatusOK, info)
 }
 
@@ -388,33 +406,25 @@ func EnsureDefaultCollection(ctx context.Context, cs store.ContentStore, project
 	if err == nil {
 		return nil // already exists
 	}
-	return cs.CreateCollection(ctx, &store.Collection{
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read the default collection of project %s: %w", projectID, err)
+	}
+	err = cs.CreateCollection(ctx, &store.Collection{
 		ProjectID: projectID,
 		Name:      "default",
 		Kind:      store.CollectionUploaded,
 		ItemLabel: "item",
 		IsDefault: true,
 	})
-}
-
-// EnsureMainStream creates the "main" stream for a project if it doesn't exist.
-func EnsureMainStream(ctx context.Context, cs store.ContentStore, projectID string) error {
-	_, err := cs.GetStream(ctx, projectID, "main")
-	if err == nil {
-		return nil // already exists
+	if err != nil {
+		// Another request may have created it since the read above. A
+		// project holds one.
+		if _, gerr := cs.GetDefaultCollection(ctx, projectID); gerr == nil {
+			return nil
+		}
+		return fmt.Errorf("create the default collection of project %s: %w", projectID, err)
 	}
-	bs, ok := cs.(store.StreamBranchStore)
-	if !ok {
-		// A store that does not branch works on one stream and needs no row to
-		// name it — the desktop's local store writes everything under "main"
-		// without one.
-		return nil
-	}
-	return bs.CreateStream(ctx, &store.Stream{
-		ProjectID:  projectID,
-		Name:       "main",
-		Visibility: store.StreamPublic,
-	})
+	return nil
 }
 
 // collectionPreview lifts the stored preview host onto the response, or nil

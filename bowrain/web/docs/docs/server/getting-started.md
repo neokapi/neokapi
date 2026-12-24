@@ -91,19 +91,21 @@ or by upload:
 1. Open **Content** and **drag and drop** files onto **Documents**, or click
    **Add Files** to browse. The server detects the format; the
    [format reference](https://neokapi.github.io/formats) lists what it reads.
-2. Or open **Connectors** in **Settings** and connect the system that
-   already stores the content, to import source and publish results back.
+2. Or open **Connections** in **Settings**, with the project picked, and connect
+   the system that already stores the content.
 
 Files appear in the file list with a format icon, block count, word count and
 the collection they sit in.
 
 ## Drafting and checking {#drafting-and-checking}
 
-A [run](/server/staying-up-to-date) brings new content up to date. Start one from the project's
-**Runs** page with **Run now**, or let the project's push policy start one. A
-run checks the source against the context and drafts any target languages with
-AI, using the voice profile and terms that apply at each point. It checks what
-it produced and sets aside for review the items a person has to decide.
+A [run](/server/staying-up-to-date) brings new content up to date. Uploading or
+fetching new content starts one, unless you
+[set the project to wait](/server/staying-up-to-date#draft-at-once-or-wait). You
+can also start one from the project's **Runs** page with **Run now**. A run
+checks the source against the context and drafts any target languages with AI,
+using the voice profile and terms that apply at each point. It checks what it
+produced and sets aside for review the items a person has to decide.
 
 To work on one file, open it from **Documents**. The
 [editor](/server/translation-editor) shows the source, the target if there is
@@ -120,31 +122,34 @@ checks and the voice bar in one action. Approving the last pending block starts
 the run that delivers the results. In **Content**, **Languages** shows the
 [ship state](/server/review#ship-states) of each language: what can go out today.
 
-## Publishing and exporting {#publishing-and-exporting}
+## Where the translations go {#where-the-translations-go}
 
-Click **Export** in the editor toolbar to download a file in its original
-format with its translations applied, or **Publish** on the project's
-connector to write approved results back to the system they came from.
+- A [connected repository](/server/connectors/github) gets them as a pull request.
+- In a [connected folder](/connect) that holds the original files, `kapi pull`
+  writes the translated ones.
+- A script or a build of your own reads them
+  [over the API or from a published bundle](/server/connectors#taking-translations-out).
 
 ## Inviting team members {#inviting-team-members}
 
 Invite colleagues to your workspace:
 
-1. Open **Members** in **Settings**
+1. Pick **All projects** and open **People** in **Settings**
 2. Click **Invite**
 3. Enter the email address of the person to invite
 4. Select a role:
    - **Admin**: manage projects and members
    - **Member**: contribute and review content
    - **Viewer**: read-only access
-5. Click **Invite**
+5. Click **Send invitation**
 
-This creates an invite link. Copy it and share it directly. If email is
-configured, Bowrain also sends the invite. The invited person signs in or
+Bowrain emails the invitation, and you can copy its link from the list. On a
+server that sends no emails the button says **Create link**, and you send the
+link yourself. The invited person signs in or
 registers and joins the workspace with the assigned role. Members are not
 metered, so you can invite everyone who reads the content.
 
-Settings lists pending invitations with their usage, and you can revoke any you
+The same page lists pending invitations, and you can revoke any you
 don't need. Per-project roles, bound to a language or a
 point, are covered in [Members and roles](/server/members-and-roles).
 
@@ -170,7 +175,7 @@ has no claim token. [Connect it to a workspace or an existing project](/connect#
 
 ## What's next {#whats-next}
 
-- [Overview, Reader and Rules](/server/project-overview): what a project opens on, and the open questions
+- [Overview, documents and Rules](/server/project-overview): what a project opens on, and the open questions
 - [Context](/server/context): the voice, the terms and where each applies
 - [Review](/server/review): deciding on translations, and what can ship
 - [The editor](/server/translation-editor): Visual and Table views, toolbar, keyboard shortcuts, context panel

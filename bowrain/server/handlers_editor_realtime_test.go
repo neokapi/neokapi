@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/event"
 	"github.com/stretchr/testify/assert"
@@ -42,6 +43,7 @@ func TestHandleUpdatePresencePublishesEvent(t *testing.T) {
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: "p1"}})
 	c.Set("user_id", "u1")
 	c.Set("name", "Alice")
+	setCallerPermissions(c, platauth.PermViewContent)
 
 	require.NoError(t, srv.HandleUpdatePresence(c))
 	assert.Equal(t, http.StatusNoContent, rec.Code)
@@ -67,6 +69,7 @@ func TestHandleUpdatePresenceNoBus(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(r, rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "acme"}, {Name: "id", Value: "p1"}})
+	setCallerPermissions(c, platauth.PermViewContent)
 
 	require.NoError(t, srv.HandleUpdatePresence(c))
 	assert.Equal(t, http.StatusNoContent, rec.Code)

@@ -4,8 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import GateOverlay from "./GateOverlay";
 import type { RunGate } from "./useRunGate";
+import type { StorageInfo } from "@neokapi/kapi-playground/runtime";
 
 vi.mock("./RunGate", () => ({ default: () => <button>Run experiment</button> }));
+let storage: StorageInfo | undefined;
+vi.mock("@neokapi/kapi-playground/plugins", () => ({
+  usePluginManager: () => ({ state: { engine: { phase: "ready", storage } } }),
+}));
 afterEach(cleanup);
 const gate: RunGate = {
   armed: false,
@@ -52,5 +57,16 @@ describe("GateOverlay", () => {
     const { rerender } = render(<Example />);
     rerender(<Example extra />);
     await waitFor(() => expect(screen.getByTestId("late").hasAttribute("inert")).toBe(true));
+  });
+
+  it("says under the lab that the workspace did not open this time", () => {
+    storage = { kind: "memory", reason: "failed", detail: "the browser did not answer" };
+    const { rerender } = render(<Example />);
+    expect(screen.queryByRole("status")).toBeNull();
+    rerender(<Example ready />);
+    expect(screen.getByRole("status").textContent).toMatch(/could not be opened this time/);
+    storage = { kind: "opfs", name: "kapi" };
+    rerender(<Example ready />);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

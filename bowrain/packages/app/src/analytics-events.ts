@@ -32,10 +32,6 @@ const PAGE_FEATURES: Record<string, string | readonly [picked: string, all: stri
   "activity/$entry": "feed",
   "activity/context": "context_activity",
   review: ["review", "review_inbox"],
-  "review/suggestions": "rules",
-  "review/changes": "context_changes",
-  "review/changes/$id": "context_changes",
-  "review/voice-rules": "context_voice_review",
   content: "project_source",
   "content/languages": "project_overview",
   "context/explorer/pinned": "pinned",
@@ -44,11 +40,16 @@ const PAGE_FEATURES: Record<string, string | readonly [picked: string, all: stri
   "context/voice/applies": "context_profiles",
   "context/voice/applies/$slug": "context_profiles",
   "context/voice/compliance": "context_dashboard",
-  "settings/auditlog": "auditlog",
-  "settings/bin": "bin",
-  "settings/project": "project_settings",
+  settings: ["project_settings", "settings"],
+  "settings/archived": "bin",
+  "settings/people": ["project_members", "settings_members"],
+  "settings/people/roles": "settings_roles",
+  "settings/people/governance": "settings_governance",
+  "settings/people/audit-log": "auditlog",
+  "settings/connections": ["connectors", "settings_providers"],
+  "settings/connections/assistant": "context_voice_mcp_guide",
   "settings/automations": "automations",
-  "settings/connectors": "connectors",
+  "p/$projectId/s/$stream/at/$": "passage",
 };
 
 /**
@@ -72,7 +73,7 @@ export function featureFromRoutePattern(pattern: string, projectPicked = false):
     if (typeof feature === "string") return feature;
     return projectPicked ? feature[0] : feature[1];
   }
-  // The surfaces of a document: {read,translate,review,pre-process}/$, whose
+  // The surfaces of a document: {translate,review,pre-process}/$, whose
   // trailing splat is dropped with every other param segment.
   return segmentsToFeature(page.replace(/^p\/\$projectId\/s\/\$stream\//, "")) || null;
 }

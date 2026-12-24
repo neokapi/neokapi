@@ -69,9 +69,9 @@ func (s *Server) HandleGetReviewDeckPages(c *echo.Context) error {
 	ctx := c.Request().Context()
 	pid := projectParam(c)
 	stream := streamParam(c)
-	proj, err := s.ContentStore.GetProject(ctx, pid)
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: errNoProject.Error()})
+	proj, err := s.requestProject(c)
+	if err != nil {
+		return err
 	}
 	scope, pi, err := s.involvementScopeOf(ctx, proj, stream)
 	if err != nil {

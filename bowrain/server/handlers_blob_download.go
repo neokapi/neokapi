@@ -6,6 +6,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	corestorage "github.com/neokapi/neokapi/core/storage"
 )
 
 // A blob store that cannot presign still has to deliver its bytes.
@@ -45,7 +46,7 @@ func (s *Server) HandleBlobDownload(c *echo.Context) error {
 
 	rc, err := s.BlobStore.Download(c.Request().Context(), key)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, "blob not found")
+		return notFoundOr(c, err, "blob", corestorage.ErrBlobNotFound)
 	}
 	defer rc.Close()
 

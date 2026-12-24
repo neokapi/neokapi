@@ -54,6 +54,47 @@ td .gap {
   color: var(--muted-foreground);
 }
 
+/* A document is read from end to end, so all of it is in the full ink. */
+.view[data-page] .around {
+  --doc-fg: var(--foreground);
+  color: var(--foreground);
+}
+
+/* A text the reader can choose shows its bar under the pointer. */
+.view[data-page] .unit {
+  position: relative;
+  scroll-margin-block: calc(var(--document-head, 4.5rem) + 1.5rem) 6rem;
+}
+
+@media (hover: hover) {
+  .view[data-page] .around:hover::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -0.75rem;
+    border-inline-start: 3px solid color-mix(in oklab, var(--primary) 35%, transparent);
+    border-radius: 3px;
+  }
+
+  .view[data-page] :is(td, th) .around:hover::before {
+    inset-inline-start: -0.65rem;
+  }
+}
+
+.view[data-page] .place:focus-visible {
+  outline: none;
+}
+
+.view[data-page] .around:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+
+.view[data-page] .place:focus-visible::before {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
 /* The place: a bar in the margin and the full ink. The bar and the tint sit in
    the page's own margin, so its text stays on the line the others start at. */
 .place {
@@ -113,12 +154,19 @@ td .gap {
   margin-block-end: 0.35rem;
 }
 
+/* Beneath the buttons of an editor. */
+.unit[data-writing] > .other {
+  margin-block-start: 0.85rem;
+}
+
 @container (min-width: 44rem) {
   .unit[data-both] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 1.75rem;
-    align-items: start;
+    /* The first line of the original stands beside the first line of the text,
+       which a heading or the field of an editor sets lower. */
+    align-items: first baseline;
   }
 
   .unit[data-both] > .other {
@@ -160,6 +208,11 @@ td .gap {
   font-weight: 600;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
+}
+
+/* The words a document was searched for, in every text (found.ts). */
+::highlight(passage-found) {
+  background-color: color-mix(in oklab, var(--primary) 26%, transparent);
 }
 
 .link {
@@ -274,6 +327,82 @@ td .gap {
   flex-direction: column;
   gap: 0.45rem;
   margin-block-start: 0.55rem;
+}
+
+/* What a reader can do with the place, at the line its text starts at. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-block-start: 0.35rem;
+  margin-inline-start: -0.5rem;
+}
+
+/* ── What can be put right ───────────────────────────────────────────────── */
+.fixes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+  cursor: auto;
+  color: var(--foreground);
+}
+
+/* A list item's fixes start where its words do. */
+.unit[data-role="list_item"] > div:first-child > .fixes {
+  padding-inline-start: 1.15rem;
+}
+
+.fixes:focus {
+  outline: none;
+}
+
+/* As high with its button as without, so that a fix moves nothing. */
+.fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.75rem;
+  min-height: 1.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.fixWords {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fixWords del {
+  color: var(--muted-foreground);
+  text-decoration-thickness: 1px;
+}
+
+.fixWords ins {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.became {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 1.5rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.became > svg {
+  flex-shrink: 0;
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 .notice {

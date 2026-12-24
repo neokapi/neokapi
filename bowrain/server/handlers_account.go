@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/neokapi/neokapi/bowrain/applink"
 	"github.com/neokapi/neokapi/bowrain/billing"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/mailer"
@@ -44,7 +45,7 @@ func (s *Server) HandleGetOnboarding(c *echo.Context) error {
 	ctx := c.Request().Context()
 	u, err := s.AuthStore.GetUser(ctx, userID)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, "user not found")
+		return notFoundOr(c, err, "user")
 	}
 	needs, err := s.Services.Auth.NeedsOnboarding(ctx, userID)
 	if err != nil {
@@ -90,7 +91,11 @@ func (s *Server) HandleCompleteOnboarding(c *echo.Context) error {
 	// (CompleteOnboarding is idempotent) so a freeze never locks out existing
 	// accounts.
 	if !s.PlatformConfig.SignupsOpen() {
-		if needs, err := s.Services.Auth.NeedsOnboarding(c.Request().Context(), userID); err != nil || needs {
+		needs, err := s.Services.Auth.NeedsOnboarding(c.Request().Context(), userID)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if needs {
 			return apiErr(c, http.StatusForbidden, "signups are currently closed")
 		}
 	}
@@ -105,7 +110,7 @@ func (s *Server) HandleCompleteOnboarding(c *echo.Context) error {
 	}
 	w, firstWorkspace, err := s.Services.Auth.CompleteOnboarding(c.Request().Context(), userID, req.Slug, strings.TrimSpace(req.DisplayName))
 	if err != nil {
-		return apiErr(c, http.StatusBadRequest, err.Error())
+		return refusedOr(c, http.StatusBadRequest, err)
 	}
 	// The personal workspace receives its one-time trial credit grant here —
 	// the onboarding path does not go through HandleCreateWorkspace. Idempotent
@@ -185,7 +190,7 @@ func (s *Server) HandleRequestEmailChange(c *echo.Context) error {
 	// Same address? Nothing to do.
 	current, err := s.AuthStore.GetUser(ctx, userID)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, "user not found")
+		return notFoundOr(c, err, "user")
 	}
 	if strings.EqualFold(strings.TrimSpace(current.Email), newEmail) {
 		return apiErr(c, http.StatusBadRequest, "new email matches the current email")
@@ -200,12 +205,17 @@ func (s *Server) HandleRequestEmailChange(c *echo.Context) error {
 	hash := sha256.Sum256([]byte(plaintext))
 	tokenHash := hex.EncodeToString(hash[:])
 
+	confirmURL := s.mailOrigin(c).linkFor(ctx, "address confirmation email", applink.ConfirmEmail(plaintext), "user_id", userID)
+	if confirmURL == "" {
+		return apiErr(c, http.StatusServiceUnavailable,
+			"this server does not know its own address, so it cannot send the confirmation email; set BOWRAIN_APP_PUBLIC_URL")
+	}
+
 	chReq := &platauth.EmailChangeRequest{UserID: userID, NewEmail: newEmail}
 	if err := s.AuthStore.CreateEmailChangeRequest(ctx, chReq, tokenHash); err != nil {
 		return serverErr(c, fmt.Errorf("persist request: %w", err))
 	}
 
-	confirmURL := s.confirmEmailURL(c, plaintext)
 	// Render in the requesting user's locale (the recipient is that same
 	// user's new address); English when unset.
 	locale := ""
@@ -263,8 +273,11 @@ func (s *Server) HandleConfirmEmailChange(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	pending, err := s.AuthStore.GetEmailChangeRequestByToken(ctx, tokenHash)
-	if err != nil {
+	if noSuch(err) {
 		return apiErr(c, http.StatusBadRequest, "invalid or expired token")
+	}
+	if err != nil {
+		return serverErr(c, err)
 	}
 	if time.Now().After(pending.ExpiresAt) {
 		_ = s.AuthStore.DeleteEmailChangeRequestsForUser(ctx, pending.UserID)
@@ -273,7 +286,7 @@ func (s *Server) HandleConfirmEmailChange(c *echo.Context) error {
 
 	user, err := s.AuthStore.GetUser(ctx, pending.UserID)
 	if err != nil {
-		return apiErr(c, http.StatusNotFound, "user not found")
+		return notFoundOr(c, err, "user")
 	}
 
 	// Recheck conflicts at confirmation time — a competing change may have
@@ -316,30 +329,6 @@ func (s *Server) HandleConfirmEmailChange(c *echo.Context) error {
 		"status":    "email updated",
 		"new_email": pending.NewEmail,
 	})
-}
-
-// confirmEmailURL builds the URL the user clicks in the verification mail.
-// Defaults to the request scheme+host; overridable via PUBLIC_BASE_URL when
-// the server lives behind a different ingress hostname.
-func (s *Server) confirmEmailURL(c *echo.Context, token string) string {
-	base := strings.TrimRight(s.Config.OIDCPublicURL, "/")
-	if base == "" {
-		req := c.Request()
-		scheme := "https"
-		if req.TLS == nil {
-			if forwarded := req.Header.Get("X-Forwarded-Proto"); forwarded != "" {
-				scheme = forwarded
-			} else {
-				scheme = "http"
-			}
-		}
-		base = scheme + "://" + req.Host
-	}
-	// Drop any /realms/... path that OIDCPublicURL might carry.
-	if i := strings.Index(base, "/realms/"); i >= 0 {
-		base = base[:i]
-	}
-	return base + "/account/confirm-email?token=" + token
 }
 
 // looksLikeEmail is a permissive check (RFC-5321/5322 are not worth

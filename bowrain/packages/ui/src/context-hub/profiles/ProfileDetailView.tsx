@@ -168,7 +168,7 @@ export function ProfileDetailView({
                 label="Voice score"
                 value={`${profile.checks.score}`}
                 hint={t(
-                  "{count, plural, one {Across # checked block, last {when}.} other {Across # checked blocks, last {when}.}}",
+                  "{count, plural, one {Across # checked translation, last {when}.} other {Across # checked translations, last {when}.}}",
                   {
                     count: profile.checks.scored_blocks,
                     when: formatRelative(profile.checks.last_checked_at),
@@ -178,17 +178,15 @@ export function ProfileDetailView({
               <Stat
                 label="Open findings"
                 value={`${profile.checks.findings}`}
-                hint="What the checks raised on the content this voice governs."
+                hint="What the checks raised on the translations this voice governs."
               />
               <p className="text-xs text-muted-foreground">
-                Scoped by the voice, not the point: a stored check records the voice it resolved
-                through, so two points sharing one voice share this standing.
+                Counted by voice: two points that share a voice share this standing.
               </p>
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Nothing here has been checked. A voice check runs over a collection&rsquo;s blocks and
-              stores what it scored, and that is what this reports.
+              Nothing here has a voice score yet. A translation gets one once a voice applies to it.
             </p>
           )}
         </Section>

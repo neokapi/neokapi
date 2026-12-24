@@ -8,7 +8,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/core/voicescope"
+	"github.com/neokapi/neokapi/bowrain/voice"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
@@ -36,10 +38,13 @@ type voiceScopeInput struct {
 // guardrails, and an unknown persona leaves the base profile unchanged. Returns an error
 // when no profile is bound at any level, matching the prior behavior of an
 // empty/unknown profile ID.
-func (s *MCPServer) resolveProfile(ctx context.Context, c call, profileID string, scope voiceScopeInput, locale, channel string) (*coreprofile.VoiceProfile, error) {
+//
+// The returned context carries the caller, and the returned id is the project
+// the call is about, empty for none.
+func (s *MCPServer) resolveProfile(ctx context.Context, c call, profileID string, scope voiceScopeInput, locale, channel string) (context.Context, string, *coreprofile.VoiceProfile, error) {
 	ctx, projectID, err := s.authorizeOptionalProject(ctx, c, scope.ProjectID)
 	if err != nil {
-		return nil, err
+		return ctx, "", nil, err
 	}
 	profile, err := voicescope.Resolve(ctx, s.contentStore, s.wsDefault, s.voiceStore, voicescope.Scope{
 		ExplicitProfileID: profileID,
@@ -50,13 +55,16 @@ func (s *MCPServer) resolveProfile(ctx context.Context, c call, profileID string
 		Channel:           channel,
 		Persona:           scope.Persona,
 	})
+	if profileID != "" && errors.Is(err, voice.ErrProfileNotFound) {
+		return ctx, "", nil, refusal.Newf("voice profile %q not found", profileID)
+	}
 	if err != nil {
-		return nil, err
+		return ctx, "", nil, err
 	}
 	if profile == nil {
-		return nil, errors.New("no voice profile: pass profile_id or bind one to the project, stream, collection, or workspace")
+		return ctx, "", nil, refusal.New("no voice profile: pass profile_id or bind one to the project, stream, collection, or workspace")
 	}
-	return profile, nil
+	return ctx, projectID, profile, nil
 }
 
 // Phase 2 tools: score_voice_compliance, suggest_corrections, rewrite_in_voice.
@@ -64,19 +72,19 @@ func (s *MCPServer) resolveProfile(ctx context.Context, c call, profileID string
 // registerPhase2Tools registers the advanced scoring and rewriting tools.
 func (s *MCPServer) registerPhase2Tools() {
 	// score_voice_compliance: full vocabulary and AI check with scores.
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "score_voice_compliance",
 		Description: "Run a full voice compliance check on text, returning an overall score (0-100), per-dimension scores (tone, style, vocabulary, clarity, compliance), and detailed findings with severity levels.",
 	}, s.handleScoreVoiceCompliance)
 
 	// suggest_corrections: rewrites for findings.
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "suggest_corrections",
 		Description: "Given voice compliance findings, suggest specific text corrections. Returns the original text with each finding mapped to a concrete replacement suggestion.",
 	}, s.handleSuggestCorrections)
 
 	// rewrite_in_voice: rule-based substitution plus the guide for the rest.
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name: "rewrite_in_voice",
 		Description: "Rewrite text to match a voice profile by substituting the forbidden and competitor terms of the workspace terms store. " +
 			"Returns the rewritten text, a summary of the substitutions, the rules that matched and were left in " +
@@ -100,12 +108,12 @@ type scoreVoiceComplianceOutput struct {
 }
 
 func (s *MCPServer) handleScoreVoiceCompliance(ctx context.Context, req *mcp.CallToolRequest, input scoreVoiceComplianceInput) (*mcp.CallToolResult, scoreVoiceComplianceOutput, error) {
-	profile, err := s.resolveProfile(ctx, toolCall(req, "score_voice_compliance"), input.ProfileID, input.voiceScopeInput, input.Locale, "")
+	ctx, projectID, profile, err := s.resolveProfile(ctx, toolCall(req, "score_voice_compliance"), input.ProfileID, input.voiceScopeInput, input.Locale, "")
 	if err != nil {
 		return nil, scoreVoiceComplianceOutput{}, err
 	}
 
-	findings, err := s.voiceFindings(ctx, profile, model.LocaleID(input.Locale), input.Text)
+	findings, err := s.voiceFindings(ctx, profile, projectID, model.LocaleID(input.Locale), input.Text)
 	if err != nil {
 		return nil, scoreVoiceComplianceOutput{}, err
 	}
@@ -137,7 +145,7 @@ type suggestCorrectionsOutput struct {
 }
 
 func (s *MCPServer) handleSuggestCorrections(ctx context.Context, req *mcp.CallToolRequest, input suggestCorrectionsInput) (*mcp.CallToolResult, suggestCorrectionsOutput, error) {
-	profile, err := s.resolveProfile(ctx, toolCall(req, "suggest_corrections"), input.ProfileID, input.voiceScopeInput, input.Locale, "")
+	ctx, projectID, profile, err := s.resolveProfile(ctx, toolCall(req, "suggest_corrections"), input.ProfileID, input.voiceScopeInput, input.Locale, "")
 	if err != nil {
 		return nil, suggestCorrectionsOutput{}, err
 	}
@@ -147,7 +155,7 @@ func (s *MCPServer) handleSuggestCorrections(ctx context.Context, req *mcp.CallT
 	// describes a shape, not a substitution, so folding pattern findings in here
 	// would emit corrections with nothing to correct to. Patterns are reported by
 	// the scoring and check tools, which say what is wrong without rewriting it.
-	sets, err := s.wordRuleSets(ctx, profile, model.LocaleID(input.Locale))
+	sets, err := s.wordRuleSets(ctx, profile, projectID, model.LocaleID(input.Locale))
 	if err != nil {
 		return nil, suggestCorrectionsOutput{}, err
 	}
@@ -199,7 +207,7 @@ type rewriteInVoiceOutput struct {
 }
 
 func (s *MCPServer) handleRewriteInVoice(ctx context.Context, req *mcp.CallToolRequest, input rewriteInVoiceInput) (*mcp.CallToolResult, rewriteInVoiceOutput, error) {
-	resolved, err := s.resolveProfile(ctx, toolCall(req, "rewrite_in_voice"), input.ProfileID, input.voiceScopeInput, input.Locale, input.Channel)
+	ctx, projectID, resolved, err := s.resolveProfile(ctx, toolCall(req, "rewrite_in_voice"), input.ProfileID, input.voiceScopeInput, input.Locale, input.Channel)
 	if err != nil {
 		return nil, rewriteInVoiceOutput{}, err
 	}
@@ -207,7 +215,7 @@ func (s *MCPServer) handleRewriteInVoice(ctx context.Context, req *mcp.CallToolR
 	// The rule-based substitution the framework defines, so this tool and
 	// the kapi voice_rewrite tool agree with the word-rule check on what a
 	// hit is and on what they report.
-	sets, err := s.wordRuleSets(ctx, resolved, model.LocaleID(input.Locale))
+	sets, err := s.wordRuleSets(ctx, resolved, projectID, model.LocaleID(input.Locale))
 	if err != nil {
 		return nil, rewriteInVoiceOutput{}, err
 	}

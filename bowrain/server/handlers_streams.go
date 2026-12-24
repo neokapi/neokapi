@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -12,11 +13,15 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // HandleListStreams returns all streams for a project.
 // GET /api/v1/projects/:id/streams?include_archived=true
 func (s *Server) HandleListStreams(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -73,9 +78,6 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 		visibility = store.StreamVisibility(req.Visibility)
 	}
 
-	// Get the parent's latest cursor for branching.
-	baseCursor, _ := s.ContentStore.LatestCursor(c.Request().Context(), projectID, req.Parent)
-
 	createdBy := ""
 	if claims, ok := c.Get("user_claims").(map[string]any); ok {
 		if sub, ok := claims["sub"].(string); ok {
@@ -87,7 +89,6 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 		ProjectID:   projectID,
 		Name:        req.Name,
 		Parent:      req.Parent,
-		BaseCursor:  baseCursor,
 		Visibility:  visibility,
 		Description: req.Description,
 		CreatedBy:   createdBy,
@@ -110,6 +111,9 @@ func (s *Server) HandleCreateStream(c *echo.Context) error {
 // HandleGetStream returns a single stream.
 // GET /api/v1/projects/:id/streams/:stream
 func (s *Server) HandleGetStream(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -433,7 +437,10 @@ func (s *Server) HandleCreateStreamTag(c *echo.Context) error {
 	// translations, so the two describe one state.
 	var cursor int64
 	if kind != store.TagKindRelease {
-		cursor, _ = s.ContentStore.LatestCursor(c.Request().Context(), projectID, streamName)
+		var err error
+		if cursor, err = s.ContentStore.LatestCursor(c.Request().Context(), projectID, streamName); err != nil {
+			return streamUnavailable(c, err)
+		}
 	}
 
 	tag := &store.StreamTag{
@@ -447,7 +454,7 @@ func (s *Server) HandleCreateStreamTag(c *echo.Context) error {
 	}
 
 	if err := s.ContentStore.CreateStreamTag(c.Request().Context(), tag); err != nil {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
+		return refusedOr(c, http.StatusConflict, err)
 	}
 
 	return c.JSON(http.StatusCreated, tag)
@@ -456,15 +463,17 @@ func (s *Server) HandleCreateStreamTag(c *echo.Context) error {
 // HandleGetStreamTag returns a single tag.
 // Bowrain AD-011: GET /:ws/:id/tags/:tag (project-level, no stream in URL)
 func (s *Server) HandleGetStreamTag(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
 
 	projectID := c.Param("id")
-	streamName := c.Param("stream") // empty for new routes, present for legacy
 	tagName := c.Param("tag")
 
-	tag, err := s.ContentStore.GetStreamTag(c.Request().Context(), projectID, streamName, tagName)
+	tag, err := s.ContentStore.GetStreamTag(c.Request().Context(), projectID, tagStream(c), tagName)
 	if errors.Is(err, store.ErrTagNotFound) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "tag not found"})
 	}
@@ -487,10 +496,9 @@ func (s *Server) HandleDeleteStreamTag(c *echo.Context) error {
 	}
 
 	projectID := c.Param("id")
-	streamName := c.Param("stream") // empty for new routes, present for legacy
 	tagName := c.Param("tag")
 
-	if err := s.ContentStore.DeleteStreamTag(c.Request().Context(), projectID, streamName, tagName); err != nil {
+	if err := s.ContentStore.DeleteStreamTag(c.Request().Context(), projectID, tagStream(c), tagName); err != nil {
 		return notFoundOr(c, err, "tag", store.ErrTagNotFound)
 	}
 
@@ -500,6 +508,9 @@ func (s *Server) HandleDeleteStreamTag(c *echo.Context) error {
 // HandleListProjectTags returns all tags across all streams in a project.
 // GET /api/v1/projects/:id/tags
 func (s *Server) HandleListProjectTags(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ContentStore == nil {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "store not configured"})
 	}
@@ -520,10 +531,10 @@ func (s *Server) HandleListProjectTags(c *echo.Context) error {
 
 // serverOwnedStreamProperty refuses a stream property only the server sets:
 // an overlay's own properties, such as its origin, by which a forge finds
-// the overlay.
+// the overlay, and the content model a push recorded.
 func serverOwnedStreamProperty(props map[string]string) error {
 	for k := range props {
-		if strings.HasPrefix(k, store.StreamPropertyOverlayPrefix) {
+		if strings.HasPrefix(k, store.StreamPropertyOverlayPrefix) || k == venue.ContentModelEpochProperty {
 			return fmt.Errorf("stream property %q is set by the server", k)
 		}
 	}
@@ -537,5 +548,9 @@ func streamErr(c *echo.Context, err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "stream not found"})
 	}
-	return serverErr(c, err)
+	return refusedOr(c, http.StatusConflict, err)
 }
+
+// tagStream is the stream a tag named in the path is on: main, or the one the
+// stream parameter names. HandleCreateStreamTag has the same default.
+func tagStream(c *echo.Context) string { return cmp.Or(c.QueryParam("stream"), "main") }

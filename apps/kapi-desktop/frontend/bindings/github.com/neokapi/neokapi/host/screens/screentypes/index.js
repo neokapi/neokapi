@@ -13,14 +13,19 @@ export {
     OverviewFileDTO,
     OverviewStepDTO,
     OverviewSummaryDTO,
+    PlaceDTO,
     ReaderBlockDTO,
     ReaderFileDTO,
     ReaderFindingDTO,
     ReaderRefusalDTO,
     ReaderRuleDTO,
     ReaderSpan,
+    ReportedDTO,
+    RuleConsequenceDTO,
     RuleDecideResultDTO,
     RuleDecisionDTO,
     RuleOptionDTO,
-    RulesDecideViewDTO
+    RulesDecideViewDTO,
+    VoiceChangeDTO,
+    VoiceQuestionDTO
 } from "./models.js";

@@ -48,6 +48,13 @@ describe("PassageView: the text", () => {
     expect(screen.getByText(/The person on duty reads alerts first/)).toBeTruthy();
   });
 
+  it("says how far the text has come, unless the screen asks about something else", () => {
+    const { rerender } = render(<PassageView passage={guide} />);
+    const said = place().textContent;
+    rerender(<PassageView passage={guide} showStatus={false} />);
+    expect(said).toBe(`${place().textContent}Approved`);
+  });
+
   it("draws a first paragraph as a paragraph, not as a heading", () => {
     render(
       <PassageView
@@ -263,6 +270,8 @@ describe("PassageView: marks", () => {
     await waitFor(() => expect(details()).toHaveLength(1));
     expect(details()[0].textContent).toContain("Say alert, not alarm");
     expect(details()[0].textContent).toContain("Fails the check");
+    // It is drawn outside the view, and a session recording masks it all the same.
+    expect(details()[0].closest("[data-sensitive]")).not.toBeNull();
     // The message says the word to use, so it is not said again.
     expect(details()[0].textContent).not.toContain("Use instead");
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
@@ -340,27 +349,20 @@ describe("PassageView: marks around the place", () => {
 });
 
 describe("PassageView: what it cannot show", () => {
-  it("says which kinds were not checked, and why", async () => {
+  it("says which checks did not run, and what could not be read", () => {
     render(<PassageView passage={unread} />);
-    const button = screen.getByRole("button", { name: "Not checked: voice and notes" });
-    fireEvent.click(button);
-    expect(await screen.findByText("Could not be read this time.")).toBeTruthy();
+    expect(screen.getByText("Not checked here: voice")).toBeTruthy();
+    expect(screen.getByText("Could not be read this time: notes")).toBeTruthy();
   });
 
-  it("says it once when nothing at all was read", async () => {
-    const kinds = ["term", "finding", "voice", "proposal", "decision", "change", "note"] as const;
-    render(
-      <PassageView
-        passage={{ ...guide, unread: kinds.map((kind) => ({ kind, why: "not_kept" })) }}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Not checked" }));
-    expect(await screen.findAllByText("Not kept here, so some may be missing.")).toHaveLength(1);
+  it("does not name a kind of record that nobody keeps here", () => {
+    render(<PassageView passage={{ ...guide, unread: [{ kind: "change", why: "not_kept" }] }} />);
+    expect(document.querySelector("[data-passage-unread]")).toBeNull();
   });
 
   it("says nothing of the kind when everything was read", () => {
     render(<PassageView passage={everyKind} />);
-    expect(screen.queryByText(/Not checked/)).toBeNull();
+    expect(document.querySelector("[data-passage-unread]")).toBeNull();
   });
 
   it("keeps the place when its words are gone, and says so", () => {
@@ -394,6 +396,31 @@ describe("PassageView: what it cannot show", () => {
     render(<PassageView passage={everyKind} />);
     expect(within(place()).getAllByText("Approved")).toHaveLength(1);
     expect(place().textContent).toContain("Approvedada · Dec 20, 2026");
+  });
+
+  it("shows a rejection as one line, with or without who made it", () => {
+    const rejected = passage({
+      ref: { ...guide.ref, block: "p1", edition: "nb" },
+      units: [
+        unit("p1", "paragraph", "One person is told.", {
+          edition: text("Én får beskjed.", { status: "draft", rejected: true }),
+        }),
+      ],
+    });
+    const { rerender } = render(<PassageView passage={rejected} />);
+    expect(within(place()).getByText("Rejected")).toBeTruthy();
+    expect(place().textContent).not.toContain("Draft");
+    const marks = [
+      mark("decision", "p1", "Rejected: too formal", {
+        edition: "nb",
+        state: "rejected",
+        by: "ada",
+        reasons: ["wrong_term", "tone"],
+      }),
+    ];
+    rerender(<PassageView passage={{ ...rejected, marks }} />);
+    expect(within(place()).getAllByText(/^Rejected/)).toHaveLength(1);
+    expect(place().textContent).toContain("Rejected: too formalWrong term and Toneada");
   });
 });
 
@@ -461,5 +488,68 @@ describe("PassageView: the rest of the document", () => {
       />,
     );
     expect(place().textContent).toBe("Plain.");
+  });
+});
+
+describe("PassageView: what the host draws at the place", () => {
+  const copy = "Copy link";
+
+  it("puts the host's acts beside the link, and Enter on the place takes the first", () => {
+    const onEnter = vi.fn();
+    const renderPlace = vi.fn(() => ({ actions: <button type="button">Edit</button>, onEnter }));
+    render(
+      <PassageView
+        passage={{ ...translated, container: { ...translated.container, kind: "document" } }}
+        linkOf={() => "https://content.example.com"}
+        onPlace={() => {}}
+        renderPlace={renderPlace}
+      />,
+    );
+    expect(renderPlace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ref: { doc: "docs/guide/alerts.md", block: "p1", edition: "nb" },
+        text: expect.objectContaining({ status: "translated", waiting: true }),
+        locale: "nb",
+      }),
+      expect.any(Function),
+    );
+    expect([...place().querySelectorAll("button")].map((b) => b.textContent)).toEqual(
+      expect.arrayContaining(["Edit", copy]),
+    );
+    fireEvent.keyDown(place(), { key: "Enter" });
+    expect(onEnter).toHaveBeenCalledOnce();
+    // The button in it answers Enter itself.
+    fireEvent.keyDown(screen.getByRole("button", { name: "Edit" }), { key: "Enter" });
+    expect(onEnter).toHaveBeenCalledOnce();
+  });
+
+  it("shows the host's editor in place of the text, with the original beneath", () => {
+    render(
+      <PassageView
+        passage={translated}
+        linkOf={() => "https://content.example.com"}
+        renderPlace={() => ({ editor: <textarea aria-label="Text" /> })}
+      />,
+    );
+    expect(screen.getByRole("textbox", { name: "Text" })).toBeTruthy();
+    expect(place().textContent).not.toContain("Et varsel når én person.");
+    expect(place().textContent).toContain("An alert reaches one person.");
+    expect(screen.queryByRole("button", { name: copy })).toBeNull();
+  });
+
+  it("keeps the original in sight while its first translation is written", () => {
+    const view = (editor?: React.ReactNode) => (
+      <PassageView
+        passage={{ ...translated, ref: { ...translated.ref, block: "l2" } }}
+        renderPlace={() => ({ editor })}
+      />
+    );
+    const { rerender } = render(view());
+    const said = () => place().textContent!.split("Name the export that stopped.").length - 1;
+    expect(said()).toBe(1);
+    rerender(view(<textarea aria-label="Text" />));
+    expect(screen.getByRole("textbox", { name: "Text" })).toBeTruthy();
+    expect(said()).toBe(1);
+    expect(side(place(), "source").textContent).toBe("Name the export that stopped.");
   });
 });

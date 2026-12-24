@@ -255,9 +255,7 @@ func (s *Server) summonOnJobFailure(ctx context.Context, ev platev.Event) {
 			SourceEventID: groupKey,
 			ActorID:       "system",
 			// High, and meant literally: work stopped and will not resume on
-			// its own. Quiet hours suppress everything below this, and a
-			// failure that waited until morning to be shown is a failure
-			// discovered by its consequences.
+			// its own.
 			Priority: "high",
 		})
 		if err != nil {
@@ -431,6 +429,7 @@ func (s *Server) sendJobFailureMail(ctx context.Context, group []pendingFailureM
 		}
 	}
 	jobURL := s.absoluteAppURL(first.link)
+	settingsURL := s.absoluteAppURL(applink.EmailSettings(first.wsSlug))
 	if jobURL == "" {
 		slog.WarnContext(ctx, "job failure summons: no app origin configured, so no mail was sent; set BOWRAIN_APP_PUBLIC_URL",
 			"job_id", first.ev.Data["job_id"])
@@ -448,7 +447,7 @@ func (s *Server) sendJobFailureMail(ctx context.Context, group []pendingFailureM
 	}
 
 	for _, p := range group {
-		if !s.wantsAutomationEmail(ctx, p.userID, p.wsSlug) {
+		if !s.PreferenceStore.WantsEmail(ctx, p.userID, p.wsSlug, bstore.CategoryAutomation) {
 			continue
 		}
 		u, err := s.AuthStore.GetUser(ctx, p.userID)
@@ -462,6 +461,7 @@ func (s *Server) sendJobFailureMail(ctx context.Context, group []pendingFailureM
 				Subject:       jobFailureSubject(p.ev),
 				Reason:        reason,
 				JobURL:        jobURL,
+				SettingsURL:   settingsURL,
 			})
 		} else {
 			err = s.Mailer.SendJobFailures(ctx, u.Email, u.Locale, mailer.JobFailuresData{
@@ -470,6 +470,7 @@ func (s *Server) sendJobFailureMail(ctx context.Context, group []pendingFailureM
 				Count:         strconv.Itoa(size),
 				Reason:        reason,
 				JobURL:        jobURL,
+				SettingsURL:   settingsURL,
 			})
 		}
 		if err != nil {
@@ -538,32 +539,12 @@ func (s *Server) jobFailureRecipients(ctx context.Context, ev platev.Event, wsID
 	return out
 }
 
-// wantsAutomationEmail reports whether a user still has email on for automation
-// notifications in this workspace.
-//
-// Failures ship with it on. DefaultPreferences has the automation category's
-// email channel off, which was written when the category's only members were
-// completions, nothing there is worth a mail. A failure is, so the default is
-// overridden here rather than in DefaultPreferences: flipping it there would
-// also mail every extraction that finished. A stored preference always wins, so
-// turning it off in notification preferences still means notify-only.
-func (s *Server) wantsAutomationEmail(ctx context.Context, userID, wsSlug string) bool {
-	if s.PreferenceStore == nil {
-		return true
-	}
-	pref, stored, err := s.PreferenceStore.Lookup(ctx, userID, wsSlug, bstore.CategoryAutomation)
-	if err != nil || !stored || pref == nil {
-		return true
-	}
-	return pref.Email
-}
-
 // absoluteAppURL turns an in-app path into the link an email can carry, or ""
 // when this deployment has not been told its own origin. A transactional mail
 // whose only action is a broken link is worse than no mail, so the caller skips
 // sending rather than guessing a host.
 func (s *Server) absoluteAppURL(path string) string {
-	return applink.Absolute(s.Config.AppPublicURL, path)
+	return s.ownOrigin().link(path)
 }
 
 // jobFailureLink points at the surface where the failure can be read and the

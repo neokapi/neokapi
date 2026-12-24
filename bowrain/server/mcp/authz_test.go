@@ -13,7 +13,7 @@ import (
 )
 
 // fakeMembership answers for members, who hold permissions, or everything
-// when permissions is nil.
+// when permissions is nil. It finds no project for one who may not view it.
 type fakeMembership struct {
 	members     map[string]bool
 	permissions *platauth.Permission
@@ -31,14 +31,24 @@ func (f *fakeMembership) Authorize(_ context.Context, c Call) (principal.Princip
 		Kind: principal.Person, UserID: c.UserID, WorkspaceID: c.WorkspaceID, ProjectID: c.ProjectID,
 		Project: held, Workspace: held,
 	}
+	if c.ProjectID != "" && !held.Has(platauth.PermViewContent) {
+		return p, principal.ErrNoMember
+	}
 	if !p.Holds(c.Need) {
 		return p, principal.ErrNotPermitted
 	}
 	return p, nil
 }
 
-func (f *fakeMembership) IsMember(_ context.Context, ws, uid, _ string) bool {
-	return f.members[ws+"/"+uid]
+// InView is every project for someone who holds view_content, and none for
+// anybody else.
+func (f *fakeMembership) InView(_ context.Context, ws, uid, _ string) (InView, error) {
+	viewer := f.permissions == nil || f.permissions.Has(platauth.PermViewContent)
+	return InView{All: f.members[ws+"/"+uid] && viewer}, nil
+}
+
+func (f *fakeMembership) IsMember(_ context.Context, ws, uid, _ string) (bool, error) {
+	return f.members[ws+"/"+uid], nil
 }
 
 func (f *fakeMembership) MemberWorkspaces(_ context.Context, uid, _ string) ([]string, error) {

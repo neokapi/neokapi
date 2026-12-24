@@ -46,6 +46,8 @@ export interface RawInspectResponse {
   format?: string;
   json?: string;
   bytes?: number;
+  /** Sent when the options ask for `fix`. */
+  writable?: boolean;
 }
 
 /** Wire shape of `labSegment(text, engine, locale)` (a converted JS object). */

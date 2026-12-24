@@ -149,11 +149,10 @@ type Gate struct {
 // Open reads the workspace policy and, when it is on, the authorship for the
 // pass.
 //
-// It reports an error only when a store that keeps target authorship failed to
-// answer. A discarded error would disable the four-eyes check rather than
-// tighten it, so the caller refuses the pass instead. An unreadable policy is
-// different: it is not a reason to refuse a review, so it leaves the policy
-// off, exactly as a workspace that never set one.
+// It reports an error when the policy, or the authorship it judges by, could
+// not be read. The workspace may have the policy on, and an unread policy taken
+// for off would approve what it holds back, so the caller refuses the pass and
+// asks for another try.
 func Open(ctx context.Context, cfg Config) (*Gate, error) {
 	g := &Gate{cfg: cfg, mode: platauth.SoDOff}
 	if cfg.Actor == "" || cfg.Policy == nil {
@@ -161,7 +160,7 @@ func Open(ctx context.Context, cfg Config) (*Gate, error) {
 	}
 	mode, err := cfg.Policy.GetSoDMode(ctx, cfg.WorkspaceID)
 	if err != nil {
-		return g, nil // an unreadable policy is not a reason to refuse a review
+		return nil, fmt.Errorf("read the separation-of-duties policy: %w", err)
 	}
 	g.mode = mode
 	if ss, ok := cfg.Policy.(SoloSource); ok && !cfg.Solo && mode != platauth.SoDOff {
@@ -327,7 +326,7 @@ func (g *Gate) AllowOwn(blockID, locale string) error {
 //
 // One condition. The actor must hold review permission for that language in
 // that project, which is what the web asks before an un-review or a rejection
-// drops an established target (blockReviewInput.Elevate). The workspace
+// drops an established target (blockReviewInput.MayUndo). The workspace
 // separation-of-duties policy is not asked: it judges who may bless work, and
 // withdrawing an established translation blesses nothing, so the author of a
 // translation who also holds review may take back their own decision here as

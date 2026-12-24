@@ -48,11 +48,15 @@ type TranslationJob struct {
 	// may replace an approved translation, and only in RedraftEdition: an
 	// uncleared one keeps an approved translation, including one approved
 	// after the request.
-	RedraftCleared bool      `json:"redraft_cleared,omitempty"`
-	Status         JobStatus `json:"status"`
-	Progress       int       `json:"progress"` // 0-100
-	TotalBlocks    int       `json:"total_blocks"`
-	DoneBlocks     int       `json:"done_blocks"`
+	RedraftCleared bool `json:"redraft_cleared,omitempty"`
+	// RedraftAccess is the access state RedraftBlock had (open, restricted or
+	// published) when its draft was asked for and permitted. The draft is
+	// written only while the block still has it. Empty reads as open.
+	RedraftAccess string    `json:"redraft_access,omitempty"`
+	Status        JobStatus `json:"status"`
+	Progress      int       `json:"progress"` // 0-100
+	TotalBlocks   int       `json:"total_blocks"`
+	DoneBlocks    int       `json:"done_blocks"`
 	// ViaMemory and ViaAI count blocks reused from content memory and sent to AI.
 	// Convergence sums them across jobs for each locale.
 	ViaMemory   int    `json:"via_memory"`

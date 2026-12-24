@@ -11,11 +11,12 @@ import { ShieldCheck } from "./icons";
  * rate is never mistaken for a voice-informed one.
  *
  * The rate is over blocks with a verdict. A block with no result for a governing
- * dimension is not checked, and a block in a language nothing beyond the checks
- * governs is not governed. Neither counts toward the rate, and the chip names
- * how many of each there are beside it; with no block holding a verdict there is
- * no rate, and the chip shows the counts alone. Rendered only when the server
- * sent the fields (older servers omit them and the chip stays hidden).
+ * dimension is not checked, one the server is still checking is not checked yet,
+ * and a block in a language nothing beyond the checks governs is not governed.
+ * None of them counts toward the rate, and the chip names how many of each there
+ * are beside it; with no block holding a verdict there is no rate, and the chip
+ * shows the counts alone. Rendered only when the server sent the fields (older
+ * servers omit them and the chip stays hidden).
  */
 export interface ComplianceRateChipProps {
   /** compliant_blocks over the translated blocks with a verdict, in [0,1]; absent when none has one. */
@@ -28,6 +29,8 @@ export interface ComplianceRateChipProps {
   translatedBlocks?: number;
   /** Translated blocks with no result for a governing dimension, which the rate leaves out. */
   notCheckedBlocks?: number;
+  /** The not-checked blocks that wait for the server to check them. */
+  checkPendingBlocks?: number;
   /** Translated blocks in a language nothing beyond the checks governs, which the rate leaves out. */
   notGovernedBlocks?: number;
   className?: string;
@@ -49,14 +52,22 @@ export function ComplianceRateChip({
   compliantBlocks,
   translatedBlocks,
   notCheckedBlocks,
+  checkPendingBlocks,
   notGovernedBlocks,
   className,
 }: ComplianceRateChipProps) {
-  const notChecked = notCheckedBlocks ?? 0;
+  const pending = checkPendingBlocks ?? 0;
+  const notChecked = (notCheckedBlocks ?? 0) - pending;
   const notGoverned = notGovernedBlocks ?? 0;
-  const pct = rate === undefined ? undefined : Math.round(Math.min(Math.max(rate, 0), 1) * 100);
+  // Rounded, except that a rate with a failing block in it never reads as 100%.
+  const pct =
+    rate === undefined
+      ? undefined
+      : Math.min(Math.round(Math.max(rate, 0) * 100), rate < 1 ? 99 : 100);
   const judgedBlocks =
-    translatedBlocks === undefined ? undefined : translatedBlocks - notChecked - notGoverned;
+    translatedBlocks === undefined
+      ? undefined
+      : translatedBlocks - pending - notChecked - notGoverned;
   const tooltip = (
     <div className="max-w-60 space-y-1">
       <p className="font-medium">On-brand rate</p>
@@ -64,6 +75,20 @@ export function ComplianceRateChip({
       {pct !== undefined && compliantBlocks !== undefined && judgedBlocks !== undefined && (
         <p className="text-muted-foreground">
           {compliantBlocks} of {judgedBlocks} judged blocks compliant
+        </p>
+      )}
+      {pending > 0 && (
+        <p className="text-muted-foreground" data-testid="compliance-check-pending-detail">
+          <Plural count={pending}>
+            <One>
+              {pending} translated block is being checked. The rate includes it when the check is
+              done.
+            </One>
+            <Other>
+              {pending} translated blocks are being checked. The rate includes them when the checks
+              are done.
+            </Other>
+          </Plural>
         </p>
       )}
       {notChecked > 0 && (
@@ -107,17 +132,21 @@ export function ComplianceRateChip({
         data-testid="compliant-rate"
         data-basis={basis}
         className={cn(
-          "inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground",
+          "inline-flex flex-wrap items-center gap-1 rounded-full border border-border/60 bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground [&>span]:whitespace-nowrap",
           className,
         )}
       >
         <ShieldCheck className="h-3 w-3" />
         {pct !== undefined && <span>{pct}% compliant</span>}
-        {pct !== undefined && notChecked > 0 && <span aria-hidden="true">·</span>}
+        {pct !== undefined && pending > 0 && <span aria-hidden="true">·</span>}
+        {pending > 0 && (
+          <span data-testid="compliance-check-pending">{pending} not checked yet</span>
+        )}
+        {(pct !== undefined || pending > 0) && notChecked > 0 && <span aria-hidden="true">·</span>}
         {notChecked > 0 && (
           <span data-testid="compliance-not-checked">{notChecked} not checked</span>
         )}
-        {(pct !== undefined || notChecked > 0) && notGoverned > 0 && (
+        {(pct !== undefined || pending > 0 || notChecked > 0) && notGoverned > 0 && (
           <span aria-hidden="true">·</span>
         )}
         {notGoverned > 0 && (

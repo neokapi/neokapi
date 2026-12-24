@@ -13,14 +13,16 @@ import {
 import { api } from "../hooks/useApi";
 import { qk } from "../lib/queryKeys";
 import { useInvalidateOnEvent } from "../hooks/useInvalidateOnEvent";
+import { useTabPassages } from "../lib/passages";
+import { desktopView, type OpenDocument } from "../lib/screenTargets";
 import type { RuleAnswer, RuleDecision } from "../types/api";
 
 export interface DecidePageProps {
   tabID: string;
   /** The Overview row to open on (`suggested:<id>`, `conflict:<id>`). */
   defaultSelected?: string;
-  /** Open the file a suggestion was seen in. Absent shows the file without a link. */
-  onOpenFile?: (path: string) => void;
+  /** Open a document at a text. Absent, documents are named without a link. */
+  onOpenDocument?: OpenDocument;
   /** Open the project's Overview, from the empty state. */
   onOpenOverview?: () => void;
 }
@@ -32,10 +34,11 @@ const OTHER_DEBOUNCE_MS = 250;
 export function DecidePage({
   tabID,
   defaultSelected,
-  onOpenFile,
+  onOpenDocument,
   onOpenOverview,
 }: DecidePageProps) {
   const qc = useQueryClient();
+  const passage = useTabPassages(tabID);
   const query = useQuery({
     queryKey: qk.rulesDecide(tabID),
     queryFn: () => api.rulesDecideView(tabID),
@@ -72,9 +75,12 @@ export function DecidePage({
       answer: RuleAnswer;
       pick: DecidePick;
     }) => {
-      const { id, form } = answerArgs(d, answer, pick);
-      return api.decideRule(tabID, id, answer, form);
+      const { id, form, revision } = answerArgs(d, answer, pick);
+      return api.decideRule(tabID, id, answer, form, revision);
     },
+    // A refused answer records nothing, and the question it was given to can
+    // say something else by now.
+    onError: () => void qc.invalidateQueries({ queryKey: qk.rulesDecide(tabID) }),
     // Decide itself reads again on the workspace:changed the backend emits
     // for a recorded answer.
     onSettled: () => {
@@ -106,6 +112,7 @@ export function DecidePage({
   return (
     <DecideView
       view={query.data ?? null}
+      passage={passage}
       loading={query.isLoading}
       error={query.error}
       defaultSelected={defaultSelected}
@@ -118,13 +125,18 @@ export function DecidePage({
       }
       navigate={(target: ScreenTarget) => {
         if (target.kind === "overview") onOpenOverview?.();
-        else if (target.kind === "reader") onOpenFile?.(target.path);
+        else if (target.kind === "reader") {
+          onOpenDocument?.(
+            target.at ?? { doc: target.path, block: target.block },
+            desktopView({ kind: "rules", ...(target.from ? { row: target.from } : {}) }),
+          );
+        }
       }}
       canNavigate={(target) =>
         target.kind === "overview"
           ? !!onOpenOverview
           : target.kind === "reader"
-            ? !!onOpenFile
+            ? !!onOpenDocument
             : false
       }
     />

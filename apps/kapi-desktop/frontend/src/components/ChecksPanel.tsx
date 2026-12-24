@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   CircleDashed,
   CircleX,
   Loader2,
@@ -18,6 +19,9 @@ import {
   Badge,
   Button,
   cn,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
   EmptyState,
   ListDetail,
   ListDetailEmpty,
@@ -43,14 +47,17 @@ import { FindingDetail, outcomeWord } from "./FindingDetail";
 import { useActiveFilter } from "../context/ActiveFilterContext";
 import { findingHighlights, findingSide } from "../lib/findingHighlights";
 import { type ChangePort, wordsInPlainText, StalePrompt, useChangeSender } from "@neokapi/editor";
+import { usePageKeys } from "@neokapi/project-screens";
 import { tabChanges } from "../lib/changes";
 import { filterLanguages } from "../lib/filter";
 import { resolvedTargetLanguages } from "../lib/languages";
-import { useTabPassages } from "../lib/passages";
+import { parsePlace, useTabPassages } from "../lib/passages";
 import { qk } from "../lib/queryKeys";
+import type { OpenDocument } from "../lib/screenTargets";
 import type { ChangeOp, CurrentEdition } from "@neokapi/contract-types";
 import type {
   CheckFileResult,
+  CheckNoContentFile,
   CheckNotRunCause,
   CheckRunResult,
   CheckWarning,
@@ -58,16 +65,21 @@ import type {
 } from "../types/api";
 
 /**
- * The sentence for why a run did not run. A broken checker and an empty scope
- * share the verdict, so the sentence is what keeps a reader from taking one for
- * the other.
+ * The sentence for why a run did not run. A broken checker, an empty scope and
+ * a file whose text kapi does not read share the verdict, so the sentence is
+ * what keeps a reader from taking one for the other.
  */
-function notRunSentence(cause: CheckNotRunCause | undefined): string {
+function notRunSentence(
+  cause: CheckNotRunCause | undefined,
+  noContent: readonly CheckNoContentFile[],
+): string {
   switch (cause) {
     case "checker_invalid":
       return t("A checker failed its canary, so this run's result cannot be trusted.");
     case "nothing_to_check":
-      return t("There was nothing in scope to check.");
+      return noContent.some((f) => !f.empty)
+        ? t("kapi found no text it can read.")
+        : t("There was nothing in scope to check.");
     case "content_not_checked":
       return t("Content in scope was not checked.");
     default:
@@ -102,11 +114,8 @@ export interface ChecksPanelProps {
    * inspecting the file, so a finding can be opened without a backend.
    */
   previewTree?: ContentTree;
-  /**
-   * Open a file in the Reader, at one block when a finding names it. Absent,
-   * a file opens in the document preview.
-   */
-  onOpenReader?: (path: string, blockID?: string) => void;
+  /** Open a document at the text a finding is on. Absent, the preview shows it. */
+  onOpenDocument?: OpenDocument;
   /** Reads passages (Storybook/tests pass their own); defaults to the tab's. */
   passages?: PassageRead;
 }
@@ -215,7 +224,7 @@ function DidNotRun({ result }: { result: CheckRunResult }) {
       )}
       data-testid="check-did-not-run"
     >
-      <p>{notRunSentence(result.did_not_run_cause)}</p>
+      <p>{notRunSentence(result.did_not_run_cause, result.no_content ?? [])}</p>
       {reasons.length > 0 && (
         <ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
           {reasons.map((reason) => (
@@ -224,6 +233,39 @@ function DidNotRun({ result }: { result: CheckRunResult }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/** The files the run found no text in, behind a line that counts them. */
+function NoContent({ files }: { files: readonly CheckNoContentFile[] }) {
+  return (
+    <Collapsible className="text-xs text-muted-foreground" data-testid="check-no-content">
+      <CollapsibleTrigger className="flex items-center gap-1.5 [&[data-state=open]>svg]:rotate-90">
+        <ChevronRight aria-hidden className="size-3.5 shrink-0 transition-transform" />
+        {t(
+          "{count, plural, one {# file has no text kapi can read} other {# files have no text kapi can read}}",
+          { count: files.length },
+        )}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ul className="mt-1.5 max-h-40 space-y-1 overflow-auto pl-5">
+          {files.map((f) => (
+            <li key={f.path} className="flex flex-wrap items-baseline gap-x-2">
+              <span translate="no" className="break-all font-mono text-foreground">
+                {f.path}
+              </span>
+              {(f.empty || f.properties) && (
+                <span>
+                  {f.empty
+                    ? t("empty file")
+                    : t("only its title and other properties", "all that kapi read in a file")}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -239,8 +281,8 @@ const LISTED = 12;
 const LISTED_MORE = 50;
 
 /**
- * Where the reader was in each tab's findings. Opening a document in the Reader
- * leaves this page, and going back returns to the same finding.
+ * Where the person was in each tab's findings. Opening a document leaves this
+ * page, and going back returns to the same finding.
  */
 const lastRead = new Map<
   string,
@@ -347,7 +389,7 @@ export function ChecksPanel({
   changes,
   onOpenContext,
   previewTree,
-  onOpenReader,
+  onOpenDocument,
   passages,
 }: ChecksPanelProps) {
   const { showError } = useError();
@@ -426,6 +468,7 @@ export function ChecksPanel({
   );
   const rows = useMemo(() => byFile.flat(), [byFile]);
   const warnings = result?.warnings ?? [];
+  const noContent = result?.no_content ?? [];
 
   // The row being read. A run after a fix no longer lists the finding that was
   // fixed, and the next one has taken its place in the list.
@@ -497,14 +540,14 @@ export function ChecksPanel({
   const fixable = (r: FindingRow | undefined) =>
     !!r?.finding.fix && !(fixer.stale && fixFinding.current === r.finding);
 
-  // The document a finding is on opens in the Reader when the host gives one.
   // A finding on a comment carries the lines it sits on and opens in the sheet,
-  // which shows a comment by line; the Reader draws blocks and no comment.
+  // which shows a comment by line. A document's page shows its texts and no
+  // comment.
   const [documentAt, setDocumentAt] = useState<FindingRow | null>(null);
   const [documentOpen, setDocumentOpen] = useState(false);
   const openDocument = (r: FindingRow) => {
-    if (onOpenReader && !r.finding.lines) {
-      onOpenReader(r.file.path, r.finding.block_id || undefined);
+    if (onOpenDocument && !r.finding.lines) {
+      onOpenDocument(parsePlace(r.finding.place) ?? { doc: r.file.doc }, "content:checks");
       return;
     }
     setDocumentAt(r);
@@ -516,9 +559,7 @@ export function ChecksPanel({
     [documentAt],
   );
 
-  // The page's keys, read through a ref so the listener is bound once and acts
-  // on the finding selected now. The list moves the selection itself when it
-  // has the focus.
+  // The page's keys. The list moves the selection itself when it has the focus.
   const ids = [
     ...warnings.map((_, i) => `${WARNING_ID}${i}`),
     ...byFile.flatMap((f, i) => [
@@ -527,22 +568,21 @@ export function ChecksPanel({
     ]),
   ];
   const nav = useListNavigation({ ids, selectedId, onSelect: select });
-  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
-  onKey.current = (e) => {
+  const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     const el = e.target instanceof Element ? e.target : null;
     if (el?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+    if (e.key === "j" || e.key === "k") {
+      if (nav.handleKey(e)) e.preventDefault();
+      return;
+    }
+    if (e.repeat) return;
     if (e.key === "f" && row && fixable(row) && !fixer.busy && !loading) applyFix(row.finding);
     else if (e.key === "o" && row) openDocument(row);
-    else if (e.key !== "j" && e.key !== "k") return;
-    else if (!nav.handleKey(e)) return;
+    else return;
     e.preventDefault();
   };
-  useEffect(() => {
-    const listener = (e: KeyboardEvent) => onKey.current(e);
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, []);
+  usePageKeys(onKey);
 
   const fixOutcome =
     row && fixFinding.current === row.finding ? (
@@ -624,6 +664,13 @@ export function ChecksPanel({
               <EmptyState
                 icon={<CheckCircle2 aria-hidden className="mx-auto size-6 text-success" />}
                 title={t("No findings. Your content passes all checks.")}
+                action={
+                  noContent.length > 0 ? (
+                    <div className="mx-auto w-fit max-w-full text-left">
+                      <NoContent files={noContent} />
+                    </div>
+                  ) : undefined
+                }
               />
             )}
           </PageContainer>
@@ -633,6 +680,11 @@ export function ChecksPanel({
             {didNotRun && (
               <div className="shrink-0 border-b border-border px-6 py-3">
                 <DidNotRun result={result} />
+              </div>
+            )}
+            {!didNotRun && noContent.length > 0 && (
+              <div className="shrink-0 border-b border-border px-6 py-2">
+                <NoContent files={noContent} />
               </div>
             )}
             <ListDetail

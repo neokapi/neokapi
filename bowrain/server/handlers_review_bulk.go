@@ -14,7 +14,6 @@ import (
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/change"
-	"github.com/neokapi/neokapi/core/locale"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -46,6 +45,8 @@ type ApprovePassingRequest struct {
 	// leaves every other translation pending, so it never approves outside
 	// what the person saw.
 	CoAuthored string `json:"coauthored,omitempty"`
+	// DryRun answers with the numbers the pass would, and changes nothing.
+	DryRun bool `json:"dry_run,omitempty"`
 }
 
 // ApprovePassingResponse reports what the bulk pass did. RemainingPending is
@@ -93,7 +94,7 @@ type ApprovePassingResponse struct {
 // does one the caller wrote under a separation-of-duties policy that blocks
 // self-approval.
 //
-// POST /:ws/:id/review/approve-passing { "stream"?: "main", "locales"?: ["fr"], "collection"?: "c-docs", "pinned"?: "<id>", "item"?: "app.json", "coauthored"?: "agent" | "mine" }
+// POST /:ws/:id/review/approve-passing { "stream"?: "main", "locales"?: ["fr"], "collection"?: "c-docs", "pinned"?: "<id>", "item"?: "app.json", "coauthored"?: "agent" | "mine", "dry_run"?: true }
 func (s *Server) HandleApprovePassing(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermReview); err != nil {
 		return err
@@ -102,16 +103,14 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 		return c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "editor not configured"})
 	}
 
-	pid := projectParam(c)
 	var req ApprovePassingRequest
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
 
-	ctx := c.Request().Context()
-	proj, err := s.ContentStore.GetProject(ctx, pid)
+	proj, err := s.requestProject(c)
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found: " + err.Error()})
+		return err
 	}
 	stream := refParamWithProject(c, proj)
 	if req.Stream != "" {
@@ -123,7 +122,7 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: fmt.Sprintf("coauthored %q is neither agent nor mine", req.CoAuthored)})
 	}
 
-	scope := approveScope{collection: req.Collection, item: req.Item, coAuthored: req.CoAuthored}
+	scope := approveScope{collection: req.Collection, item: req.Item, coAuthored: req.CoAuthored, dryRun: req.DryRun}
 	if req.Pinned != "" {
 		pin, handled, err := s.pinnedScopeByID(c, strings.TrimSpace(req.Pinned))
 		if handled || err != nil {
@@ -137,7 +136,7 @@ func (s *Server) HandleApprovePassing(c *echo.Context) error {
 
 	resp, err := s.approvePassing(c, proj, stream, req.Locales, nil, nil, scope)
 	if err != nil {
-		return serverErr(c, err)
+		return gateErr(c, err)
 	}
 	return c.JSON(http.StatusOK, resp)
 }
@@ -156,6 +155,8 @@ type approveScope struct {
 	// coAuthored keeps the translations an agent wrote, or those of them the
 	// caller pushed (inCoAuthoredScope).
 	coAuthored string
+	// dryRun counts what the pass would do and records nothing.
+	dryRun bool
 }
 
 // approvePassing runs one approve-passing pass over the stream, in the
@@ -203,13 +204,15 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		locales = append(locales, loc)
 	}
 
-	scores := latestVoiceScores(ctx, s.projectVoice(ctx, pid), pid, stream)
-	// The same terminology gate the dashboard ship/compliant pass uses, resolved
-	// once (workspace terms snapshot + per-locale voice profile): a pending
-	// draft that uses a forbidden term or misses a mandated one is non-compliant and
+	// The same gate the dashboard ship/compliant pass uses, resolved once: a
+	// pending draft that uses a forbidden term, misses a mandated one, or whose
+	// present words score under the bar of the voice in force where they sit
 	// must not be auto-approved. Nil gate (no terms/voice store) is a no-op.
 	wsID, _ := c.Get("workspace_id").(string)
-	gate := s.resolveTermGate(ctx, proj, stream, wsID)
+	gate, err := s.resolveTermGate(ctx, proj, stream, wsID, locales)
+	if err != nil {
+		return ApprovePassingResponse{}, err
+	}
 
 	approved, skipped, remaining := 0, 0, 0
 	skippedBy := map[approveBlocker]int{}
@@ -292,6 +295,13 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 				}
 			}
 
+			// A rejected translation waits for a new draft: approving it with
+			// the ones that pass would undo a reviewer's decision.
+			rejected, err := rejectedAwaitingDraft(ctx, s.ContentStore, pid, stream, blockIDs)
+			if err != nil {
+				return err
+			}
+
 			set := change.Set{}
 			pending := 0
 			for _, sb := range batch {
@@ -302,15 +312,14 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 					(scope.collection == nil || inCollection[sb.ItemName]) &&
 					(scope.contentKeys == nil || scope.contentKeys[sb.ContentHash])
 				for _, loc := range locales {
-					if !targetPendingReview(sb.Block, loc) {
-						continue // untranslated, or already approved: not a candidate
+					if !targetPendingReview(sb.Block, loc, rejected) {
+						continue // untranslated, or already decided: not a candidate
 					}
 					if !inScope || !inCoAuthoredScope(sb.Block, loc, coAuthored, wrote, credits, sodActor) {
 						pending++ // outside what the person reviewed: left for later
 						continue
 					}
-					scored := scores[string(locale.Normalize(loc))]
-					blocker := blockApproveBlocker(ctx, sb.Block, loc, scored, gate)
+					blocker := blockApproveBlocker(ctx, sb.Block, sb.ItemName, loc, gate)
 					var refused error
 					if blocker == approveBlockerNone {
 						refused = sod.vet(sb.Block.ID, string(loc))
@@ -328,8 +337,10 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 						text := sb.Block.TargetText(loc)
 						ref := platstore.TargetRef{BlockID: sb.Block.ID, Locale: string(loc)}
 						if prior, ok := seen[ref]; authorStore != nil && (!ok || prior.By != sodActor || prior.Text != text) {
-							if err := authorStore.RecordSelfReview(ctx, pid, stream, sb.Block.ID, string(loc), sodActor, text); err != nil {
-								return err
+							if !scope.dryRun {
+								if err := authorStore.RecordSelfReview(ctx, pid, stream, sb.Block.ID, string(loc), sodActor, text); err != nil {
+									return err
+								}
 							}
 							selfReviewed[loc]++
 						}
@@ -352,7 +363,10 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 			}
 			sodViolations += sod.violations()
 			sodMode = sod.mode()
-			if len(set.Ops) == 0 {
+			if scope.dryRun {
+				approved += len(set.Ops)
+			}
+			if len(set.Ops) == 0 || scope.dryRun {
 				remaining += pending
 				return nil
 			}
@@ -393,12 +407,32 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 		return ApprovePassingResponse{}, walkErr
 	}
 
+	selfReviewedTotal := 0
+	for _, n := range selfReviewed {
+		selfReviewedTotal += n
+	}
+	resp := ApprovePassingResponse{
+		Approved:               approved,
+		Skipped:                skipped + sodRefused,
+		SkippedFailingChecks:   skippedBy[approveBlockerChecks],
+		SkippedTermViolations:  skippedBy[approveBlockerTerms],
+		SkippedTermsNotChecked: skippedBy[approveBlockerTermsNotChecked],
+		SkippedBelowVoiceBar:   skippedBy[approveBlockerVoice],
+		SkippedVoiceNotChecked: skippedBy[approveBlockerVoiceNotChecked],
+		SkippedSelfAuthored:    sodRefused,
+		SelfReviewed:           selfReviewedTotal,
+		RemainingPending:       remaining,
+	}
+	if scope.dryRun {
+		return resp, nil
+	}
+
 	touched := make([]model.LocaleID, 0, len(touchedSet))
 	for loc := range touchedSet {
 		touched = append(touched, loc)
 	}
 	actor, _ := c.Get("user_id").(string)
-	reviewCompleted := s.advanceReviewLoop(ctx, proj, stream, touched, actor)
+	resp.ReviewCompleted = s.advanceReviewLoop(ctx, proj, stream, touched, actor)
 
 	s.shipInputsChanged(ctx, wsID, pid, stream)
 
@@ -452,23 +486,7 @@ func (s *Server) approvePassing(c *echo.Context, proj *platstore.Project, stream
 	if busy {
 		return ApprovePassingResponse{}, walkErr
 	}
-	selfReviewedTotal := 0
-	for _, n := range selfReviewed {
-		selfReviewedTotal += n
-	}
-	return ApprovePassingResponse{
-		Approved:               approved,
-		Skipped:                skipped + sodRefused,
-		SkippedFailingChecks:   skippedBy[approveBlockerChecks],
-		SkippedTermViolations:  skippedBy[approveBlockerTerms],
-		SkippedTermsNotChecked: skippedBy[approveBlockerTermsNotChecked],
-		SkippedBelowVoiceBar:   skippedBy[approveBlockerVoice],
-		SkippedVoiceNotChecked: skippedBy[approveBlockerVoiceNotChecked],
-		SkippedSelfAuthored:    sodRefused,
-		SelfReviewed:           selfReviewedTotal,
-		RemainingPending:       remaining,
-		ReviewCompleted:        reviewCompleted,
-	}, nil
+	return resp, nil
 }
 
 // inCoAuthoredScope reports whether a pending translation is one the review

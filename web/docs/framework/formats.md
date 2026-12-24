@@ -102,7 +102,8 @@ copying every other member byte-for-byte. Because each entry is a real,
 standalone file run, a **packaged format such as a DOCX or EPUB *inside* the
 archive round-trips faithfully**, and each entry resolves its own format
 configuration. Binary assets, nested containers, and bilingual interchange files
-pass through unchanged. So `kapi pseudo-translate bundle.zip -o out.zip`
+pass through unchanged. A file kapi cannot read passes through unchanged too, with
+a warning; add `--fail-on-unknown` to stop instead. So `kapi pseudo-translate bundle.zip -o out.zip`
 pseudo-translates every recognised file inside it, nested Office
 documents included, in one pass. For inspection, a read-only `archive` reader surfaces each entry's
 content so `kapi inspect bundle.zip` shows what is inside.

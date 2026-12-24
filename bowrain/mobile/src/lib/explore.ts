@@ -252,7 +252,7 @@ export function useProjectName() {
       ?.name;
 }
 
-/** Opens a node's page in the Explore tab. */
+/** Opens a node's page in the Context tab. */
 export function openNode(ws: string, project: string, ref: RelationSubject) {
   router.push({
     pathname: "/explore/[ws]/[project]/node",

@@ -32,7 +32,7 @@ func (l *contextLog) Blob(ctx context.Context, digest string) ([]byte, error) {
 		return nil, err
 	}
 	if workspace.BlobAddress(obj.Data) != digest {
-		return nil, fmt.Errorf("context log: blob %s does not hold the bytes its address names", digest)
+		return nil, fmt.Errorf("%w: %s holds other bytes than its address names", workspace.ErrNoBlob, digest)
 	}
 	return obj.Data, nil
 }
@@ -53,7 +53,7 @@ func (s *Server) ProjectLog(ctx context.Context, projectID string) (projector.Lo
 		return nil, "", err
 	}
 	if key == "" {
-		return &contextLog{objects: objects, cache: s.contextLogs.project(projectID), project: projectID, nameOf: s.displayName}, "", nil
+		return &contextLog{objects: objects, cache: s.contextLogs.project(projectID), project: projectID, nameOf: s.ledgerName}, "", nil
 	}
 	gate, err := s.termsGate(ctx, projectID)
 	if err != nil {

@@ -40,9 +40,9 @@ type MailerAdapter struct {
 // and sends immediate notification emails via the Mailer.
 //
 // appOrigin is this application's browser-facing origin (Config.AppPublicURL).
-// It is what turns an in-app path into a link a mail can follow; empty means the
-// deployment has not been told its own address. A message whose only action is
-// a link is then skipped, and one with a body is sent without its button.
+// It is what turns an in-app path into a link a mail can follow. Every email
+// holds the link that turns it off, so a deployment that has not been told its
+// own address sends none.
 func NewMailerAdapter(m *mailer.Mailer, authStore bauth.AuthStore, appOrigin string) *MailerAdapter {
 	return &MailerAdapter{
 		mailer:    m,
@@ -52,9 +52,12 @@ func NewMailerAdapter(m *mailer.Mailer, authStore bauth.AuthStore, appOrigin str
 }
 
 // SendImmediate sends an immediate email notification to the given user. The
-// button opens the notification's link; a notification with no link, or one
-// this deployment cannot make absolute, is sent without a button.
-func (a *MailerAdapter) SendImmediate(ctx context.Context, userID string, notification *bstore.Notification) error {
+// button opens the notification's link, and a notification with no link is sent
+// without a button. The workspace is the one whose settings turn the email off.
+func (a *MailerAdapter) SendImmediate(ctx context.Context, userID, workspaceSlug string, notification *bstore.Notification) error {
+	if a.appOrigin == "" {
+		return errNoAppOrigin
+	}
 	u, err := a.authStore.GetUser(ctx, userID)
 	if err != nil {
 		return fmt.Errorf("resolve user %s: %w", userID, err)
@@ -75,11 +78,12 @@ func (a *MailerAdapter) SendImmediate(ctx context.Context, userID string, notifi
 		Priority:    notification.Priority,
 		ActionURL:   applink.Absolute(a.appOrigin, notification.LinkURL),
 		ActionLabel: actionLabel,
+		SettingsURL: applink.Absolute(a.appOrigin, applink.EmailSettings(workspaceSlug)),
 	})
 }
 
-// errNoAppOrigin is what a link-only message reports when this deployment has
-// not been told its own browser-facing address.
+// errNoAppOrigin is what an email reports when this deployment has not been told
+// its own browser-facing address.
 var errNoAppOrigin = errors.New("no app origin configured; set BOWRAIN_APP_PUBLIC_URL")
 
 // SendTaskAssigned sends the dedicated assignment email for one task. The
@@ -121,5 +125,6 @@ func (a *MailerAdapter) SendTaskAssigned(ctx context.Context, userID string, tas
 		Priority:        cmp.Or(priorityLabels[task.Priority], string(task.Priority)),
 		AssignerName:    assigner,
 		TaskURL:         applink.Absolute(a.appOrigin, applink.Tasks(workspaceSlug)),
+		SettingsURL:     applink.Absolute(a.appOrigin, applink.EmailSettings(workspaceSlug)),
 	})
 }

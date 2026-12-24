@@ -2,13 +2,13 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/termslog"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -16,12 +16,12 @@ import (
 
 // registerTermsTools registers terminology management MCP tools.
 func (s *MCPServer) registerTermsTools() {
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "term_search",
 		Description: "Search the workspace terms store for matching terms.",
 	}, s.handleTermSearch)
 
-	mcp.AddTool(s.server, &mcp.Tool{
+	addTool(s, &mcp.Tool{
 		Name:        "term_add",
 		Description: "Add new term entries to the workspace terms store.",
 	}, s.handleTermAdd)
@@ -46,19 +46,19 @@ type termResult struct {
 
 func (s *MCPServer) handleTermSearch(ctx context.Context, req *mcp.CallToolRequest, input termSearchInput) (*mcp.CallToolResult, termSearchOutput, error) {
 	if s.tbResolver == nil {
-		return nil, termSearchOutput{}, errors.New("terminology base not configured")
+		return nil, termSearchOutput{}, refusal.New("this server has no terms store")
 	}
 	if input.Query == "" {
-		return nil, termSearchOutput{}, errors.New("query is required")
+		return nil, termSearchOutput{}, refusal.New("query is required")
 	}
 	ctx, err := s.authorizeWorkspace(ctx, toolCall(req, "term_search"), input.WorkspaceID)
 	if err != nil {
 		return nil, termSearchOutput{}, err
 	}
 
-	tb, err := s.tbResolver.GetTB(input.WorkspaceID)
+	tb, err := s.termsInView(ctx, input.WorkspaceID, "")
 	if err != nil {
-		return nil, termSearchOutput{}, fmt.Errorf("get terms: %w", err)
+		return nil, termSearchOutput{}, err
 	}
 
 	limit := input.Limit
@@ -126,7 +126,7 @@ func WithChangeSetProposer(p ChangeSetProposer) Option {
 
 func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest, input termAddInput) (*mcp.CallToolResult, termAddOutput, error) {
 	if s.tbResolver == nil {
-		return nil, termAddOutput{}, errors.New("terminology base not configured")
+		return nil, termAddOutput{}, refusal.New("this server has no terms store")
 	}
 	if len(input.Terms) == 0 {
 		return nil, termAddOutput{Added: 0}, nil
@@ -145,7 +145,17 @@ func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest,
 	}
 
 	var out termAddOutput
-	for _, t := range input.Terms {
+	stopped := func(at int, err error) error {
+		if at == 0 {
+			return err
+		}
+		return &stoppedPartway{
+			says: fmt.Sprintf("the first %d of %d terms were added, suggested or proposed", at, len(input.Terms)),
+			next: "send the rest again",
+			err:  err,
+		}
+	}
+	for i, t := range input.Terms {
 		concept := termtypes.Concept{
 			ID:         id.New(),
 			Definition: t.Definition,
@@ -161,12 +171,12 @@ func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest,
 			// A term kept verbatim in every language is a governed creation, so
 			// it is proposed for review rather than added.
 			if s.proposer == nil {
-				return nil, out, fmt.Errorf("term %q: a do-not-translate term is proposed in a change-set, and this server cannot open one", t.Term)
+				return nil, out, stopped(i, refusal.Newf("term %q: a do-not-translate term is proposed in a change-set, and this server cannot open one", t.Term))
 			}
 			concept.DoNotTranslate = true
 			csID, err := s.proposer.ProposeConcept(ctx, input.WorkspaceID, callerID(req), concept)
 			if err != nil {
-				return nil, out, fmt.Errorf("propose term %q: %w", t.Term, err)
+				return nil, out, stopped(i, fmt.Errorf("propose term %q: %w", t.Term, err))
 			}
 			out.Proposed++
 			out.ChangeSetIDs = append(out.ChangeSetIDs, csID)
@@ -174,7 +184,7 @@ func (s *MCPServer) handleTermAdd(ctx context.Context, req *mcp.CallToolRequest,
 		}
 		written, outcome := termslog.WithOutcome(ctx)
 		if err := tb.AddConcept(written, concept); err != nil {
-			return nil, out, fmt.Errorf("add term: %w", err)
+			return nil, out, stopped(i, fmt.Errorf("add term %q: %w", t.Term, err))
 		}
 		if outcome.Suggested() {
 			out.Suggested++

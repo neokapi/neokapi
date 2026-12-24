@@ -3,6 +3,7 @@
 // avoid, two assistants disagreeing about one word, and a note.
 
 import type { RuleDecision, RulesDecideView, ScreenMember } from "../../types";
+import { reportedIn } from "./passages";
 
 export const DECIDE_IDS = {
   quickcast: "0njy7pfhjp00000000000000",
@@ -10,6 +11,7 @@ export const DECIDE_IDS = {
   market: "0njy7pfhjp00000000000002",
   store: "0njy7pfhjp00000000000003",
   tone: "0njy7pfhjp00000000000004",
+  voice: "0njy7pfhjp00000000000005",
 } as const;
 
 const claude = { kind: "agent", name: "claude-code", session: "sess-1" };
@@ -30,6 +32,7 @@ export const NAME_DECISION: RuleDecision = {
       files: 5,
       consequence:
         'If you keep "Quickcast": the other 2 forms become findings in 4 blocks. Applies to the whole project.',
+      reported: reportedIn("Quick cast", "QuickCast"),
     },
     {
       form: "Quick cast",
@@ -37,6 +40,7 @@ export const NAME_DECISION: RuleDecision = {
       files: 2,
       consequence:
         'If you keep "Quick cast": the other 2 forms become findings in 13 blocks. Applies to the whole project.',
+      reported: reportedIn("Quickcast", "QuickCast"),
     },
     {
       form: "QuickCast",
@@ -44,11 +48,13 @@ export const NAME_DECISION: RuleDecision = {
       files: 1,
       consequence:
         'If you keep "QuickCast": the other 2 forms become findings in 15 blocks. Applies to the whole project.',
+      reported: reportedIn("Quickcast", "Quick cast"),
     },
   ],
   chosen: 0,
   other: true,
   seen: { path: "site/products/index.html", quote: "Try Quick cast today." },
+  seen_at: { doc: "site/products/index.html", block: "p2", words: "Quick cast" },
   applies: "the whole project",
   recorded_by: claude,
 };
@@ -66,7 +72,9 @@ export const WORD_DECISION: RuleDecision = {
   other: false,
   consequence:
     'If you keep it: "business" becomes a finding in 3 blocks. Applies to the whole project.',
+  reported: reportedIn("business"),
   seen: { path: "site/about.html", quote: "Our business plan." },
+  seen_at: { doc: "site/about.html", block: "p2", words: "business" },
   applies: "the whole project",
   recorded_by: claude,
 };
@@ -87,6 +95,7 @@ export const DISAGREEMENT: RuleDecision = {
       files: 3,
       consequence:
         'If you keep "store": "shop" becomes a finding in 2 blocks. Applies to the whole project.',
+      reported: reportedIn("shop"),
       recorded_by: claude,
     },
     {
@@ -97,12 +106,14 @@ export const DISAGREEMENT: RuleDecision = {
       files: 1,
       consequence:
         'If you keep "market": "shop" becomes a finding in 2 blocks. Applies to the whole project.',
+      reported: reportedIn("shop"),
       recorded_by: codex,
     },
   ],
   chosen: 0,
   other: false,
   seen: { path: "site/index.html", quote: "Visit our shop." },
+  seen_at: { doc: "site/index.html", block: "p3", words: "shop" },
   applies: "the whole project",
   recorded_by: claude,
 };
@@ -120,8 +131,71 @@ export const NOTE_DECISION: RuleDecision = {
   other: false,
   consequence:
     "If you keep it: it is stated to writers and assistants where it applies. No check reads it. Applies to the whole project.",
+  seen: { path: "site/help/streaming.html", quote: "Your customers wait for you." },
+  seen_at: {
+    doc: "site/help/streaming.html",
+    block: "p5",
+    words: "Your customers wait for you.",
+  },
   applies: "the whole project",
   recorded_by: { kind: "person" },
+};
+
+/** An edit of a voice an agent suggested twice. */
+export const VOICE_DECISION: RuleDecision = {
+  id: DECIDE_IDS.voice,
+  short: "0njy7pfhjv",
+  kind: "voice",
+  question: 'Accept this change to the voice "Shop pages"?',
+  sentence: 'Edit the voice "Shop pages": tone, style',
+  label: 'Edit the voice "Shop pages": tone, style',
+  avoided: 0,
+  options: [],
+  chosen: 0,
+  other: false,
+  voice: {
+    name: "Shop pages",
+    revision: "5f1c0a9be21d4c7788e03a6b",
+    changes: [
+      { field: "tone.formality", from: "neutral", to: "casual" },
+      { field: "style.sentence_length", to: "short" },
+      { field: "tone.guidelines", from: "Write for a business that buys." },
+    ],
+  },
+  consequence:
+    "If you accept it: the voice reads as shown here, and drafts and checks that use it follow.",
+  applies: "the whole project",
+  recorded_by: claude,
+  times: 2,
+  last_at: "2026-11-20T09:30:00Z",
+};
+
+/** One question: a change to a voice. */
+export const VOICE_VIEW: RulesDecideView = {
+  project: "kapimart",
+  project_name: "KapiMart",
+  decisions: [VOICE_DECISION],
+  rules: 14,
+  suggested: 1,
+  narrowed: 0,
+};
+
+/** A change to a voice that came without its full text, so nobody can accept it. */
+export const VOICE_REFUSED_VIEW: RulesDecideView = {
+  ...VOICE_VIEW,
+  decisions: [
+    {
+      ...VOICE_DECISION,
+      voice: {
+        ...VOICE_DECISION.voice!,
+        omitted: 3,
+        refused:
+          "This suggestion came without the full text of its change. The values shown are shortened, so it cannot be accepted. Make the change in the voice instead, and then set the suggestion aside.",
+      },
+      consequence:
+        "This suggestion came without the full text of its change. The values shown are shortened, so it cannot be accepted. Make the change in the voice instead, and then set the suggestion aside.",
+    },
+  ],
 };
 
 /** KapiMart with four questions waiting. */
@@ -148,7 +222,57 @@ export const WORD_VIEW: RulesDecideView = {
   suggested: 1,
 };
 
+/** A suggestion whose sentence its document says more than once. */
+export const SEVERAL_VIEW: RulesDecideView = {
+  ...DECIDE_VIEW,
+  decisions: [{ ...NOTE_DECISION, seen_at: undefined, seen_lost: "several" }],
+  suggested: 1,
+};
+
+/** Rules teammates already kept, whose keeps wait for approval: a word, and one side of a disagreement. */
+export const PROPOSED_VIEW: RulesDecideView = {
+  ...DECIDE_VIEW,
+  decisions: [
+    { ...WORD_DECISION, proposed_by: [{ kind: "person", name: "Mira Holt" }] },
+    {
+      ...DISAGREEMENT,
+      options: DISAGREEMENT.options.map((o, i) =>
+        i === 0
+          ? {
+              ...o,
+              proposed_by: [
+                { kind: "person", name: "Mira Holt" },
+                { kind: "person", name: "Jon Berg" },
+              ],
+            }
+          : o,
+      ),
+    },
+  ],
+  suggested: 3,
+};
+
 /** Nothing waits. */
+/** A question as it is asked before its texts are counted. */
+export function uncounted(d: RuleDecision): RuleDecision {
+  if (d.kind === "note" || d.kind === "voice") return d;
+  const none = { blocks: 0, places: [] };
+  return {
+    ...d,
+    uncounted: true,
+    chosen: d.kind === "disagreement" ? 0 : d.chosen,
+    ...(d.consequence ? { consequence: "" } : {}),
+    ...(d.reported ? { reported: none } : {}),
+    options: d.options.map((o) => ({ ...o, blocks: 0, files: 0, consequence: "", reported: none })),
+  };
+}
+
+/** The questions of DECIDE_VIEW, not counted yet. */
+export const UNCOUNTED_VIEW: RulesDecideView = {
+  ...DECIDE_VIEW,
+  decisions: DECIDE_VIEW.decisions.map(uncounted),
+};
+
 export const EMPTY_DECIDE_VIEW: RulesDecideView = {
   ...DECIDE_VIEW,
   decisions: [],

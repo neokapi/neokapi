@@ -36,8 +36,8 @@ import (
 func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceChange, req DecideSourceProposalRequest) error {
 	ctx := c.Request().Context()
 	proj, err := s.ContentStore.GetProject(ctx, p.ProjectID)
-	if err != nil || proj == nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "project not found"})
+	if err != nil {
+		return notFoundOr(c, err, "project")
 	}
 	source := string(proj.DefaultSourceLanguage)
 	if !allowsLanguage(c, platauth.PermReview, source) {
@@ -71,7 +71,10 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 	}
 
 	sb, err := s.ContentStore.GetBlock(ctx, p.ProjectID, stream, p.BlockID)
-	if err != nil || sb == nil {
+	if err != nil && !noSuch(err) {
+		return serverErr(c, err)
+	}
+	if err != nil {
 		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "the block the proposal names is gone"})
 	}
 	sb.Block.SourceLocale = proj.DefaultSourceLanguage
@@ -88,22 +91,6 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 		IfMatch: model.EditionRevision(sb.Block, model.EditionKey{}),
 		Body:    &change.Decide{Outcome: change.OutcomeEstablish},
 	}}}
-	// The accept claims the proposal before it writes anything, so a decline
-	// or a second accept racing it finds the proposal decided and writes
-	// nothing. A refused apply gives the claim back.
-	claimed, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalApproved, decider, req.Reason)
-	if err != nil {
-		return serverErr(c, err)
-	}
-	if !claimed {
-		return c.JSON(http.StatusConflict, ErrorResponse{Error: "proposal already decided"})
-	}
-	release := func() {
-		if _, err := s.SourceProposalStore.Release(context.WithoutCancel(ctx), p.ID, decider); err != nil {
-			slog.ErrorContext(ctx, "source approval: could not reopen a proposal whose accept was refused",
-				"project", p.ProjectID, "proposal", p.ID, "error", err)
-		}
-	}
 	wsID, _ := c.Get("workspace_id").(string)
 	sender := requestSender(c)
 	sc := s.newStreamChange(ctx, c, proj, stream, wsID, c.Param("ws"), sender)
@@ -111,13 +98,18 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 	// whether or not their push wrote the wording.
 	sc.decide.sourceAuthors = map[string]string{sb.Block.ID: p.FinderUser}
 	sc.decide.via = "proposal"
+	// The review records the accept with the decision, so a decline or a
+	// second accept that comes first leaves nothing written, and a refused one
+	// leaves the proposal open.
+	sc.approving = &platstore.SourceProposalApproval{ID: p.ID, Reason: req.Reason, Review: true}
 	res, err := sc.apply(ctx, set, change.Actor{Kind: change.ActorPerson, Name: sender.userID})
 	if err != nil {
-		release()
 		return serverErr(c, err)
 	}
 	if refusal := firstRefusal(res); refusal != nil {
-		release()
+		if now := s.decidedMeanwhile(ctx, p.ID); now != nil {
+			return s.answerProposalDecided(c, now)
+		}
 		if refusal.Code == change.CodeStale {
 			s.lapseSourceApproval(c, p, source, decider)
 			if current, gerr := s.ContentStore.GetBlock(ctx, p.ProjectID, stream, p.BlockID); gerr == nil && current != nil {
@@ -128,6 +120,17 @@ func (s *Server) decideSourceApproval(c *echo.Context, p *bstore.ProposedSourceC
 			return serverErr(c, platstore.ErrStreamBusy)
 		}
 		return c.JSON(refusal.Code.HTTPStatus(), ErrorResponse{Error: refusal.Message})
+	}
+	// A source approved already leaves the review nothing to write, and the
+	// proposal is closed here.
+	if len(res.Ops) > 0 && res.Ops[0].Status == change.OpUnchanged {
+		closed, err := s.SourceProposalStore.Resolve(ctx, p.ID, bstore.SourceProposalApproved, decider, req.Reason)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if !closed {
+			return c.JSON(http.StatusConflict, ErrorResponse{Error: "proposal already decided"})
+		}
 	}
 	s.emitSourceApprovalDecision(c, platev.EventSourceApprovalAccepted, p, source, req.Reason)
 	s.completeSourceProposalTasks(context.WithoutCancel(ctx), p, decider)
@@ -223,20 +226,26 @@ func (s *Server) recordSourceApprovalLapses() {
 		return
 	}
 	s.EventBus.SubscribeGroup("source-approval-lapse-tasks", func(ev platev.Event) error {
-		if ev.Type != platev.EventSourceApprovalLapsed || s.SourceProposalStore == nil {
-			return nil
+		switch ev.Type {
+		case platev.EventSourceApprovalLapsed:
+			s.closeProposalTasks(ev, "system")
+		case platev.EventSourceProposalSettled:
+			s.tellProposers(ev.Actor, ev.ID, s.closeProposalTasks(ev, ev.Actor)...)
 		}
-		s.closeLapsedProposalTasks(ev)
 		return nil
 	})
 }
 
-// closeLapsedProposalTasks closes the task of every proposal a lapsed event
-// names. A write that lapses many proposals names them in one event
-// (platev.SourceApprovals).
-func (s *Server) closeLapsedProposalTasks(ev platev.Event) {
+// closeProposalTasks closes, as by, the task of every proposal an event of a
+// write names, and returns the proposals. A write that closes many names them in
+// one event (platev.SourceApprovals).
+func (s *Server) closeProposalTasks(ev platev.Event, by string) []*bstore.ProposedSourceChange {
+	if s.SourceProposalStore == nil {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	var closed []*bstore.ProposedSourceChange
 	byProject := map[[2]string]map[string]bool{}
 	for _, ref := range platev.SourceApprovals(ev) {
 		p, err := s.SourceProposalStore.Get(ctx, ref.ProposalID)
@@ -248,10 +257,12 @@ func (s *Server) closeLapsedProposalTasks(ev platev.Event) {
 			byProject[k] = map[string]bool{}
 		}
 		byProject[k][p.ID] = true
+		closed = append(closed, p)
 	}
 	for k, ids := range byProject {
-		s.completeSourceProposalTasksOf(ctx, k[0], k[1], ids, "system")
+		s.completeSourceProposalTasksOf(ctx, k[0], k[1], ids, by)
 	}
+	return closed
 }
 
 // subscribeSourceApprovalProposals opens the summons for each proposal a push

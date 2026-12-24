@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronsUpDown, Languages } from "lucide-react";
+import { ChevronsUpDown, Languages, Settings2 } from "lucide-react";
 import { t } from "@neokapi/i18n-react/runtime";
 import { Button } from "../ui/button";
 import {
@@ -9,6 +9,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
 } from "../ui/command";
 import { LocaleLabel } from "../ui/locale-label";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
@@ -47,6 +48,8 @@ export interface ReviewLanguageSelectProps {
   allowAll?: boolean;
   /** Units awaiting a decision across every language, for the "All" entry. */
   allPending?: number;
+  /** Opens the choice of the languages the person reviews, at the foot of the list. */
+  onFollow?: () => void;
   /** Accessible name for the trigger. */
   label?: string;
   /** Trigger height, matching the toolbar it sits in. */
@@ -77,6 +80,7 @@ export function ReviewLanguageSelect({
   onChange,
   allowAll = false,
   allPending,
+  onFollow,
   label,
   size = "default",
   className,
@@ -132,9 +136,7 @@ export function ReviewLanguageSelect({
               {t("Choose a language")}
             </span>
           )}
-          {triggerCount !== undefined && (
-            <span className="tabular-nums text-muted-foreground">{triggerCount}</span>
-          )}
+          <PendingCount count={triggerCount} />
           <ChevronsUpDown className="size-3 shrink-0 opacity-50" aria-hidden />
         </Button>
       </PopoverTrigger>
@@ -183,6 +185,24 @@ export function ReviewLanguageSelect({
               ))}
             </CommandGroup>
           </CommandList>
+          {onFollow && (
+            <>
+              <CommandSeparator />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="m-1 justify-start"
+                data-slot="review-language-follow"
+                onClick={() => {
+                  setOpen(false);
+                  onFollow();
+                }}
+              >
+                <Settings2 aria-hidden />
+                {t("Languages you review")}
+              </Button>
+            </>
+          )}
         </Command>
       </PopoverContent>
     </Popover>
@@ -192,5 +212,9 @@ export function ReviewLanguageSelect({
 /** How many units this language is waiting on, where the surface counts them. */
 function PendingCount({ count }: { count?: number }) {
   if (count === undefined) return null;
-  return <span className="tabular-nums text-muted-foreground">{count}</span>;
+  return (
+    <span className="tabular-nums text-muted-foreground">
+      {t("{count, number}", "how much waits in a language", { count })}
+    </span>
+  );
 }

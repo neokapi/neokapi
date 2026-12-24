@@ -4,19 +4,17 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator,
   useSidebar,
 } from "@neokapi/ui-primitives";
 import { t } from "@neokapi/i18n-react/runtime";
 import type { Workspace } from "../types/api";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { MobileWorkspaceSwitcher } from "./MobileWorkspaceSwitcher";
-import { places, settingsSections, type Place, type PlaceItem } from "./places";
+import { places, type Place, type PlaceItem } from "./places";
 
 export interface AppSidebarProps {
   workspaces: Workspace[];
@@ -25,14 +23,10 @@ export interface AppSidebarProps {
   onCreateWorkspace?: () => void;
   /** The place the page belongs to. Absent on the account page. */
   place?: Place;
-  /** The page inside the place: a tab, or a page of Settings. */
-  tab?: string;
   /** Open a place on its first page, or on the page named. */
   onOpen: (place: Place, tab?: string) => void;
-  /** Items waiting behind a page, keyed `place/tab`. */
-  counts?: Record<string, number>;
-  /** The name of the picked project, over its pages in Settings. */
-  projectName?: string;
+  /** What waits in a place. A place with nothing waiting draws no number. */
+  counts?: Partial<Record<Place, number>>;
 }
 
 function PlaceButton({
@@ -40,10 +34,12 @@ function PlaceButton({
   active,
   onOpen,
   labelled,
+  count = 0,
 }: {
   item: PlaceItem;
   active: boolean;
   onOpen: () => void;
+  count?: number;
   /** The rail draws the name under the icon, the drawer beside it. */
   labelled: "under" | "beside";
 }) {
@@ -56,7 +52,7 @@ function PlaceButton({
         data-testid={`nav-${item.id}`}
         className={
           labelled === "under"
-            ? "h-auto flex-col justify-center gap-1 px-1 py-2 [&_svg]:size-5"
+            ? "relative h-auto flex-col justify-center gap-1 px-1 py-2 [&_svg]:size-5"
             : undefined
         }
       >
@@ -67,6 +63,26 @@ function PlaceButton({
         >
           {item.label}
         </span>
+        {count > 0 && (
+          <span
+            data-testid={`count-${item.id}`}
+            className={
+              labelled === "under" ? "absolute top-0.5 left-1/2 ml-1.5 leading-none" : "ml-auto"
+            }
+          >
+            <span className="sr-only">{t("{count} waiting", { count })}</span>
+            <span aria-hidden>
+              <NavCount
+                count={count}
+                className={
+                  labelled === "under"
+                    ? "inline-block bg-primary px-1 text-[10px] text-primary-foreground"
+                    : undefined
+                }
+              />
+            </span>
+          </span>
+        )}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -76,8 +92,9 @@ function PlaceButton({
 function PlaceNav({
   place,
   onOpen,
+  counts,
   labelled,
-}: Pick<AppSidebarProps, "place" | "onOpen"> & { labelled: "under" | "beside" }) {
+}: Pick<AppSidebarProps, "place" | "onOpen" | "counts"> & { labelled: "under" | "beside" }) {
   const items = places();
   const group = (of: PlaceItem[], className?: string) => (
     <SidebarGroup className={className}>
@@ -90,6 +107,7 @@ function PlaceNav({
               active={place === item.id}
               onOpen={() => onOpen(item.id)}
               labelled={labelled}
+              count={counts?.[item.id]}
             />
           ))}
         </SidebarMenu>
@@ -107,55 +125,6 @@ function PlaceNav({
   );
 }
 
-/**
- * The pages of Settings: the workspace's, then the picked project's under its
- * name. The panel beside the rail and the drawer on a narrow screen draw the
- * same list.
- */
-export function SettingsNav({
-  workspaceName,
-  projectName,
-  tab,
-  onOpen,
-  counts,
-}: {
-  workspaceName: string;
-  projectName?: string;
-  tab?: string;
-  onOpen: (tab: string) => void;
-  counts?: Record<string, number>;
-}) {
-  return (
-    <>
-      {settingsSections().map((section) => (
-        <SidebarGroup key={section.scope}>
-          <SidebarGroupLabel translate="no">
-            {section.scope === "workspace" ? workspaceName : (projectName ?? t("Project"))}
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {section.items.map((item) => (
-                <SidebarMenuItem key={item.id}>
-                  <SidebarMenuButton
-                    isActive={tab === item.id}
-                    aria-current={tab === item.id ? "page" : undefined}
-                    onClick={() => onOpen(item.id)}
-                    data-testid={`tab-${item.id}`}
-                  >
-                    {item.icon}
-                    <span translate="no">{item.label}</span>
-                    <NavCount count={counts?.[`settings/${item.id}`]} className="ml-auto" />
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      ))}
-    </>
-  );
-}
-
 /** The rail with the places, or a drawer with them on a narrow screen. */
 export function AppSidebar({
   workspaces,
@@ -163,16 +132,14 @@ export function AppSidebar({
   onSelectWorkspace,
   onCreateWorkspace,
   place,
-  tab,
   onOpen,
   counts,
-  projectName,
 }: AppSidebarProps) {
   const { isMobile, setOpenMobile } = useSidebar();
 
   if (isMobile) {
-    const open = (to: Place, page?: string) => {
-      onOpen(to, page);
+    const open = (to: Place) => {
+      onOpen(to);
       setOpenMobile(false);
     };
     return (
@@ -186,19 +153,7 @@ export function AppSidebar({
           />
         </SidebarHeader>
         <SidebarContent>
-          <PlaceNav place={place} onOpen={open} labelled="beside" />
-          {place === "settings" && (
-            <>
-              <SidebarSeparator />
-              <SettingsNav
-                workspaceName={activeWorkspace?.name ?? ""}
-                projectName={projectName}
-                tab={tab}
-                onOpen={(page) => open("settings", page)}
-                counts={counts}
-              />
-            </>
-          )}
+          <PlaceNav place={place} onOpen={open} counts={counts} labelled="beside" />
         </SidebarContent>
       </Sidebar>
     );
@@ -217,7 +172,7 @@ export function AppSidebar({
         />
       </SidebarHeader>
       <SidebarContent className="[&_svg]:stroke-[1.5]">
-        <PlaceNav place={place} onOpen={onOpen} labelled="under" />
+        <PlaceNav place={place} onOpen={onOpen} counts={counts} labelled="under" />
       </SidebarContent>
     </Sidebar>
   );

@@ -113,6 +113,20 @@ like push and pull, it compares content and moves only what changed.
 
 See [Connectors](/server/connectors).
 
+## A translation is missing from the pull request {#a-translation-is-missing-from-the-pull-request}
+
+Open **Languages** and look at **Delivery**. It shows the last delivery to each
+repository and how many files were left out. The pull request gives the reason
+for each file. The usual ones are a source file that isn't on the tracked branch,
+and a source file whose text has changed since Bowrain last read it. A push
+to the branch makes Bowrain read it again, and so does **Fetch now** on the
+connector.
+
+**The last delivery failed** means that Bowrain couldn't finish it. The cause is
+in the server's log, under `forge delivery`. The next run tries again.
+
+See [What a delivery writes](/server/connectors/github#what-a-delivery-writes).
+
 ## The desktop app cannot reach the server {#the-desktop-app-cannot-reach-the-server}
 
 The Bowrain desktop app works against your server and keeps no copy of the

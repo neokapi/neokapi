@@ -81,8 +81,8 @@ const context: ReviewContext = {
     match: {
       source: "Reset your password",
       target: "Réinitialisez votre mot de passe",
-      score: 92,
-      kind: "fuzzy",
+      score: 100,
+      kind: "exact",
     },
   },
   judgement: { findings },
@@ -128,7 +128,6 @@ function Layers({
         termHits={ctx ? termHitViews(ctx.terms) : undefined}
         voiceScore={ctx?.voice_score}
         voiceBar={ctx?.voice_bar}
-        loading={loading}
         defaultOpen={open}
       />
       <NeighbourhoodCard
@@ -147,7 +146,6 @@ function Layers({
       />
       <HistoryCard
         history={ctx?.history}
-        loading={loading}
         sourceLocale="en-US"
         locale="fr-FR"
         defaultOpen={open}

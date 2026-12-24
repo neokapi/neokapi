@@ -201,6 +201,47 @@ export const ConnectionState = {
 };
 
 /**
+ * DeepLink is a page of a Bowrain server that a link outside the app opens.
+ */
+export class DeepLink {
+    /**
+     * Creates a new DeepLink instance.
+     * @param {Partial<DeepLink>} [$$source = {}] - The source object to create the DeepLink.
+     */
+    constructor($$source = {}) {
+        if (!("server_url" in $$source)) {
+            /**
+             * ServerURL is the origin of the server, as the link names it.
+             * @member
+             * @type {string}
+             */
+            this["server_url"] = "";
+        }
+        if (!("path" in $$source)) {
+            /**
+             * Path is the address of the page on that server: its path, query and
+             * fragment.
+             * @member
+             * @type {string}
+             */
+            this["path"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DeepLink instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {DeepLink}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DeepLink(/** @type {Partial<DeepLink>} */($$parsedSource));
+    }
+}
+
+/**
  * ProxyResponse is the raw result of a ProxyRequest.
  */
 export class ProxyResponse {

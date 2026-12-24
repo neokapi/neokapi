@@ -4,8 +4,8 @@ package mcp
 
 import (
 	"context"
-	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,7 +43,6 @@ type TermsResolver interface {
 // ConnectorResolver provides workspace-scoped connector access.
 type ConnectorResolver interface {
 	Fetch(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.FetchOptions) ([]*connector.ContentItem, error)
-	Publish(ctx context.Context, workspaceID, connectorID, projectID string, opts connector.PublishOptions) error
 	ConnectorStatus(ctx context.Context, workspaceID, connectorID string) (*venueconn.SyncStatus, error)
 }
 
@@ -52,17 +51,36 @@ type ConnectorResolver interface {
 type MembershipChecker interface {
 	// IsMember reports whether userID belongs to workspaceID. With the API
 	// token tokenID, it is also the workspace the token was minted in.
-	IsMember(ctx context.Context, workspaceID, userID, tokenID string) bool
+	IsMember(ctx context.Context, workspaceID, userID, tokenID string) (bool, error)
 	// MemberWorkspaces lists the ids of the workspaces userID belongs to.
 	// With the API token tokenID, it lists only the token's workspace.
 	MemberWorkspaces(ctx context.Context, userID, tokenID string) ([]string, error)
+	// InView lists the projects of workspaceID whose content the caller may
+	// view, the archived ones included. With the API token tokenID, it is
+	// what the token's scopes leave of them.
+	InView(ctx context.Context, workspaceID, userID, tokenID string) (InView, error)
 	// Authorize resolves the caller as the HTTP routes resolve one: the
 	// project's grant or the workspace role, the deny rules, and the scopes
 	// of an API token. It returns principal.ErrNoMember for someone who is no
-	// member of the workspace and principal.ErrNotPermitted for a member who
-	// does not hold what the call needs. A token that no longer stands, or
-	// whose scopes cannot be read, is another error.
+	// member of the workspace or may not view the content of the project the
+	// call names, and principal.ErrNotPermitted for a member who does not hold
+	// what the call needs. A token that no longer stands, or whose scopes
+	// cannot be read, is a refusal that says so. Any other error is a read that
+	// failed.
 	Authorize(ctx context.Context, c Call) (principal.Principal, error)
+}
+
+// InView is what the lists of a workspace hold for a caller.
+type InView struct {
+	// Projects are the ids of the projects whose content the caller may view.
+	Projects []string
+	// All is set when that is every project of the workspace.
+	All bool
+}
+
+// has reports whether the caller may view the project's content.
+func (v InView) has(projectID string) bool {
+	return v.All || slices.Contains(v.Projects, projectID)
 }
 
 // Call is a call to judge: what is called, by whom, on what, and what it
@@ -78,6 +96,9 @@ type Call struct {
 // ExchangedTokenVerifier checks the API token a JWT was exchanged for. A
 // membership checker that is one refuses a JWT whose token no longer stands,
 // as the REST routes do.
+//
+// A token that does not stand is a refusal (bowrain/core/refusal). Any other
+// error is a read that failed, and says nothing of the token.
 type ExchangedTokenVerifier interface {
 	VerifyExchangedToken(ctx context.Context, claims *platauth.Claims) error
 }
@@ -86,6 +107,8 @@ type ExchangedTokenVerifier interface {
 // token, as the REST routes do. A membership checker that is one lets an API
 // token call the MCP endpoint: its scopes narrow what a call may do, and a
 // tool token's writes are judged as the tool's.
+//
+// Its errors are those of ExchangedTokenVerifier.
 type APITokenVerifier interface {
 	VerifyAPIToken(ctx context.Context, token string) (APITokenIdentity, error)
 }
@@ -278,6 +301,7 @@ func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.Cont
 	// endpoint". Installed unconditionally; it is a no-op without Sentry.
 	s.AddReceivingMiddleware(ms.tracingMiddleware())
 	s.AddReceivingMiddleware(refuseReservedStream())
+	s.AddReceivingMiddleware(answerErrors())
 
 	// Install analytics middleware when a tracker is configured.
 	if ms.tracker != nil {
@@ -285,10 +309,10 @@ func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.Cont
 	}
 
 	// Create Streamable HTTP handler.
-	streamableHandler := mcp.NewStreamableHTTPHandler(
+	ms.handler = withRequestID(mcp.NewStreamableHTTPHandler(
 		func(r *http.Request) *mcp.Server { return s },
 		nil,
-	)
+	))
 
 	// Build OAuth 2.0 protected resource metadata (RFC 9728).
 	resourceURL := cfg.PublicURL
@@ -315,9 +339,7 @@ func NewMCPServerWithStore(voiceStore coreprofile.Store, contentStore store.Cont
 		authMiddleware := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{
 			ResourceMetadataURL: resourceURL + "/.well-known/oauth-protected-resource",
 		})
-		ms.handler = authMiddleware(streamableHandler)
-	} else {
-		ms.handler = streamableHandler
+		ms.handler = authMiddleware(ms.handler)
 	}
 
 	return ms, nil
@@ -332,11 +354,11 @@ func keycloakTokenVerifier(jwtSecret string, exchanged ExchangedTokenVerifier) a
 	return func(ctx context.Context, token string, req *http.Request) (*auth.TokenInfo, error) {
 		claims, err := platauth.ValidateToken(token, jwtSecret)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
+			return nil, auth.ErrInvalidToken
 		}
 		if exchanged != nil {
 			if err := exchanged.VerifyExchangedToken(ctx, claims); err != nil {
-				return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
+				return nil, tokenError(ctx, err)
 			}
 		}
 		return &auth.TokenInfo{
@@ -362,7 +384,7 @@ func withAPITokens(next auth.TokenVerifier, v APITokenVerifier) auth.TokenVerifi
 		}
 		id, err := v.VerifyAPIToken(ctx, token)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", auth.ErrInvalidToken, err)
+			return nil, tokenError(ctx, err)
 		}
 		expires := id.Expires
 		if expires.IsZero() {

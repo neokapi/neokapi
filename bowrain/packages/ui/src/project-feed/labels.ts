@@ -11,7 +11,13 @@ import type {
   FeedCount,
   FeedEntry,
 } from "@neokapi/bowrain-client";
-import { ageOf, mainCount, targetChanges } from "@neokapi/bowrain-client";
+import {
+  CONTEXT_OPERATIONS,
+  ageOf,
+  contextChangeLead,
+  mainCount,
+  targetChanges,
+} from "@neokapi/bowrain-client";
 
 /** The label of a feed kind: Push, Run, Review. */
 export function kindLabel(kind: string): string {
@@ -160,6 +166,10 @@ export function unitLabel(key: string, count: number): string {
       return t("kept", "context operation");
     case "drop":
       return t("dropped", "context operation");
+    case "attest":
+      return t("reviewed", "context operation");
+    case "propose":
+      return t("waiting for review", "context operation");
     case "percent":
       return t("percent", "coverage");
     default:
@@ -181,8 +191,12 @@ export function countText(c: FeedCount, locale: string): string {
   return `${formatNumber(c.n, locale)} ${unitLabel(c.key, c.n)}`;
 }
 
-/** A language as the reader names it, else its code. */
+/** The codes ISO 639 keeps for private use, which a project translates into to test. */
+const TEST_LANGUAGE = /^q[a-t][a-z](?:[-_]|$)/i;
+
+/** A language as the reader names it, else its code. A test language has no name. */
 export function languageName(code: string, locale: string): string {
+  if (TEST_LANGUAGE.test(code)) return t("Test language");
   try {
     const names = new Intl.DisplayNames([locale || "en", "en"], {
       type: "language",
@@ -246,12 +260,16 @@ export function coAuthorLine(e: FeedEntry): string | undefined {
     : t("Co-authored by an agent");
 }
 
+/** The name the server gives the actor of a run nobody started. */
+export const RUN_ACTOR = "convergence";
+
 /**
  * Who did it, as a card names them: the member an agent worked for, or the
- * actor. A tool's name is capitalised.
+ * actor. A run nobody started is Bowrain's, and a tool's name is capitalised.
  */
 export function actorName(e: FeedEntry): string {
   if (coAuthored(e)) return e.on_behalf_of?.name || t("Someone");
+  if (e.actor.kind === "tool" && e.actor.name === RUN_ACTOR) return "Bowrain";
   if (e.actor.kind === "tool" && e.actor.name) {
     return e.actor.name.charAt(0).toUpperCase() + e.actor.name.slice(1);
   }
@@ -292,10 +310,27 @@ export function ageText(iso: string, locale: string, now = new Date()): string {
 /** The actor of a sentence: their name as text, or a node that draws it. */
 type Actor = TxParamValue;
 
-const CONTEXT_OPS = ["add", "edit", "keep", "drop", "retire"];
+/**
+ * What a context change covers: "2 notes and 3 term rules" when it did one
+ * thing to several kinds. The counts do not say which kind each of several
+ * operations was for, so such a change counts its items together.
+ */
+function contextItems(e: FeedEntry, lead: FeedCount, locale: string): string {
+  const counts = Object.entries(e.counts ?? {}).filter(([, n]) => n > 0);
+  const kinds = counts.filter(([key]) => !CONTEXT_OPERATIONS.includes(key));
+  if (kinds.length < 2 || counts.length - kinds.length !== 1) return countText(lead, locale);
+  return listOf(
+    kinds.map(([key, n]) => countText({ key, n }, locale)),
+    locale,
+  );
+}
 
-function contextSentence(op: string, agent: boolean, actor: Actor, items: string): ReactNode {
-  switch (op) {
+/** What a context change did to its items: "Ana kept 6 term rules". */
+function contextSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
+  const lead = contextChangeLead(e);
+  if (!lead) return tx("{actor} changed the context", { actor });
+  const items = contextItems(e, lead.count, locale);
+  switch (lead.op) {
     case "edit":
       return tx("{actor} edited {items}", { actor, items });
     case "keep":
@@ -304,11 +339,21 @@ function contextSentence(op: string, agent: boolean, actor: Actor, items: string
       return tx("{actor} dropped {items}", { actor, items });
     case "retire":
       return tx("{actor} retired {items}", { actor, items });
+    case "attest":
+      return tx("{actor} reviewed {items}", { actor, items });
+    case "propose":
+      return tx("{actor} proposed {items}", { actor, items });
     default:
-      return agent
-        ? tx("{actor} proposed {items}", { actor, items })
-        : tx("{actor} added {items}", { actor, items });
+      return tx("{actor} added {items}", { actor, items });
   }
+}
+
+/** Who proposed what the entry's actor approved: "Proposed by Ana and Bo". */
+export function proposedByLine(e: FeedEntry, locale: string): string | undefined {
+  const by = e.proposed_by ?? [];
+  if (by.length === 1 && by[0].viewer) return t("Proposed by you");
+  const names = by.flatMap((m) => m.name ?? []);
+  return names.length > 0 ? t("Proposed by {names}", { names: listOf(names, locale) }) : undefined;
 }
 
 function changeSetSentence(state: string, actor: Actor, name: string): ReactNode {
@@ -340,6 +385,12 @@ function pushSentence(e: FeedEntry, actor: Actor): ReactNode {
         { actor, count: c.source_proposed },
       );
     }
+    if (c.files_removed) {
+      return tx("{count, plural, one {{actor} removed # file} other {{actor} removed # files}}", {
+        actor,
+        count: c.files_removed,
+      });
+    }
     return tx("{actor} synced the repository", { actor });
   }
   return e.stream
@@ -353,18 +404,91 @@ function pushSentence(e: FeedEntry, actor: Actor): ReactNode {
       });
 }
 
+/** Why a run stopped on something other than review, or undefined for any other reason. */
+function stoppedSentence(reason: string, actor: Actor): ReactNode | undefined {
+  switch (reason) {
+    case "needs_credits":
+      return tx("{actor} stopped because the workspace is out of AI credits", { actor });
+    case "needs_ai_key":
+      return tx("{actor} stopped because the workspace's AI provider refused the request", {
+        actor,
+      });
+    case "rate_limited":
+      return tx("{actor} stopped because the AI provider is limiting requests", { actor });
+    case "quota_exceeded":
+      return tx("{actor} stopped because the workspace reached its monthly AI usage limit", {
+        actor,
+      });
+    case "provider_quota":
+      return tx("{actor} stopped because the AI provider's quota ran out", { actor });
+    case "no_target_locales":
+      return tx("{actor} stopped because the project has no target languages", { actor });
+    case "needs_person":
+      return tx("{actor} left some files for a person to translate", { actor });
+    case "ai_unavailable":
+      return tx("{actor} stopped because the AI service is unavailable", { actor });
+    case "drive_panicked":
+      return tx("{actor} stopped after repeated internal errors", { actor });
+    case "source_not_ready":
+      return tx("{actor} is waiting for the source text to be reviewed", { actor });
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * A parked run, worded from why it stopped, as the phone app words it. No
+ * reason, or no_progress, means the run drafted what it could and the rest
+ * waits for review.
+ */
+function parkedSentence(
+  reason: string | undefined,
+  actor: Actor,
+  count: number,
+  languages: number,
+  language: string | undefined,
+): ReactNode {
+  const stopped = reason ? stoppedSentence(reason, actor) : undefined;
+  if (stopped) return stopped;
+  if (reason === "checks_failing") {
+    return language
+      ? tx(
+          "{count, plural, one {{actor} drafted # translation in {language}, and it fails checks} other {{actor} drafted # translations in {language}, and some fail checks}}",
+          { actor, count, language },
+        )
+      : tx(
+          "{count, plural, one {{actor} drafted # translation in {languages, plural, one {# language} other {# languages}}, and it fails checks} other {{actor} drafted # translations in {languages, plural, one {# language} other {# languages}}, and some fail checks}}",
+          { actor, count, languages },
+        );
+  }
+  if (reason && reason !== "no_progress") {
+    return tx("{actor} stopped before finishing", { actor });
+  }
+  if (count === 0) return tx("{actor} has translations waiting for review", { actor });
+  return language
+    ? tx(
+        "{count, plural, one {{actor} drafted # translation in {language} for review} other {{actor} drafted # translations in {language} for review}}",
+        { actor, count, language },
+      )
+    : tx(
+        "{actor} drafted {count, plural, one {# translation} other {# translations}} in {languages, plural, one {# language} other {# languages}} for review",
+        { actor, count, languages },
+      );
+}
+
 function runSentence(e: FeedEntry, locale: string, actor: Actor): ReactNode {
   const c = e.counts ?? {};
-  if (e.state === "parked") return tx("{actor} parked a run that needs attention", { actor });
   if (e.state === "failed") return tx("{actor} could not finish a run", { actor });
   if (e.state === "canceled") return tx("{actor} canceled a run", { actor });
   const produced = c.produced ?? 0;
-  if (produced === 0) return tx("{actor} had nothing to draft", { actor });
   const n = e.locales?.length ?? c.locales ?? 0;
-  if (n === 1 && e.locales) {
+  const language = n === 1 && e.locales ? languageName(e.locales[0], locale) : undefined;
+  if (e.state === "parked") return parkedSentence(e.stall_reason, actor, produced, n, language);
+  if (produced === 0) return tx("{actor} had nothing to draft", { actor });
+  if (language) {
     return tx(
       "{count, plural, one {{actor} drafted # translation in {language}} other {{actor} drafted # translations in {language}}}",
-      { actor, count: produced, language: languageName(e.locales[0], locale) },
+      { actor, count: produced, language },
     );
   }
   return tx(
@@ -517,16 +641,8 @@ export function entrySentence(e: FeedEntry, locale: string, actor?: ReactNode): 
       return reviewSentence(e, locale, who);
     case "recipe_change":
       return recipeSentence(e, locale, who);
-    case "context_change": {
-      const op = CONTEXT_OPS.find((o) => (c[o] ?? 0) > 0) ?? "add";
-      const main = mainCount(e);
-      return contextSentence(
-        op,
-        e.actor.kind === "agent",
-        who,
-        main ? countText(main, locale) : "",
-      );
-    }
+    case "context_change":
+      return contextSentence(e, locale, who);
     case "change_set":
       return changeSetSentence(e.state ?? "", who, e.name || t("a change set"));
     case "coverage_milestone": {

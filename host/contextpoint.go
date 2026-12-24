@@ -156,6 +156,9 @@ type ContextAnswer struct {
 	// leads with: its description and the tone and style fields it sets. The
 	// full guide is Voice.Guide.
 	VoiceBrief string `json:"voice_brief,omitempty"`
+	// VoiceParts is that brief in its parts, for a surface that draws them. The
+	// answer as JSON carries the text alone.
+	VoiceParts *coreprofile.VoiceBrief `json:"-"`
 	// Limits are what the recipe binds at this point: the surface with its
 	// guidance per slot kind, the modality, the allowance, and a content
 	// item's slot kind and hard limits. nil when it binds none. A block in a
@@ -666,7 +669,7 @@ func (a *App) ContextSourcesAt(cmd Command, req ContextPointRequest) (ContextPoi
 		}
 		for _, op := range log.Operations {
 			switch {
-			case op.Status.Advisory() && !req.rulesOnly:
+			case op.Status.Advisory() && !req.rulesOnly && suggestsWords(op.Record):
 				src.Suggestions = append(src.Suggestions, op.Record)
 			// An established note is something somebody noticed and a
 			// person kept. An import or an edit also carries a note subject,
@@ -995,6 +998,7 @@ func ResolveContextAt(_ context.Context, src ContextPointSources, req ContextPoi
 			Guide:  coreprofile.RenderVoiceGuide(src.Voice),
 		}
 		res.VoiceBrief = coreprofile.RenderVoiceBrief(src.Voice)
+		res.VoiceParts = coreprofile.BriefOf(src.Voice)
 		if src.Governance != nil {
 			res.Voice.Field = src.Governance.VoiceField
 		}

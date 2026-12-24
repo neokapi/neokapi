@@ -12,6 +12,7 @@
 package schema
 
 import (
+	"slices"
 	"strings"
 
 	sq "github.com/neokapi/neokapi/core/storage/schema"
@@ -196,6 +197,15 @@ var (
 			// the block they were read from is gone.
 			{Name: "target_kind", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
 			{Name: "item_path", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			// locale, project_id, point and unit are added by a later migration
+			// (v11 SQLite, v16 Postgres): the language the origin stands for,
+			// the project whose approval it records, where that project held the
+			// text, and which text it was. An entry holds every language of a
+			// source, and texts approved with the same pair share it.
+			{Name: "locale", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			{Name: "project_id", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			{Name: "point", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
+			{Name: "unit", SQLite: "TEXT NOT NULL DEFAULT ''", PG: "TEXT NOT NULL DEFAULT ''"},
 		},
 		PK:  []string{"entry_id", "ordinal"},
 		FKs: []sq.FK{{Cols: []string{"entry_id"}, RefTable: "tm_entries", RefCols: []string{"id"}, SQLiteInline: true}},
@@ -240,6 +250,12 @@ var (
 		// The pair and the import mark are in the key, so a row an import
 		// wrote can never stand in for, or block, the server's own record.
 		PK: []string{"entry_id", "pair_hash", "locale", "unit", "action", "decided_by", "decided_at", "imported"},
+		// What a project decided on a text, which is how a text finds its
+		// versions on entries that name another. Added by a later migration
+		// (v11 SQLite, v16 Postgres).
+		Indexes: []sq.Index{
+			{Name: "idx_tm_decisions_unit", PGName: "idx_tm_ws_decisions_unit", Cols: []string{"project_id", "unit"}},
+		},
 	}
 )
 
@@ -302,6 +318,14 @@ var pgFuzzyBaselineBlock = strings.NewReplacer(
 // later migrations).
 var sqliteV1Opt = sq.Opt{IfNotExists: true, AlignIndexes: true, Exclude: []string{"has_codes", "concept_id", "point", "unit", "context_fp", "cosmetic_key", "target_kind", "item_path"}}
 
+// originsAsCreated is o for creating the origins table. The columns later
+// migrations added to it carry names other tables are created with, so they are
+// left out here rather than in the options every table shares.
+func originsAsCreated(o sq.Opt) sq.Opt {
+	o.Exclude = append(slices.Clone(o.Exclude), "locale", "project_id")
+	return o
+}
+
 // RenderMemorySQLiteV1 renders the v1 SQLite content memory migration body, byte-identical to
 // the historical hand-written migration.
 func RenderMemorySQLiteV1(tokenizer string) string {
@@ -315,7 +339,7 @@ func RenderMemorySQLiteV1(tokenizer string) string {
 		memoryEntryEntities.Create(sq.SQLite, o) + memoryEntryEntities.CreateIndexes(sq.SQLite, o, "idx_entities_type"),
 		memoryEntryEntityValues.Create(sq.SQLite, o) + memoryEntryEntityValues.CreateIndexes(sq.SQLite, o),
 		memoryImportSessions.Create(sq.SQLite, o) + memoryImportSessions.CreateIndexes(sq.SQLite, o),
-		memoryEntryOrigins.Create(sq.SQLite, o) + memoryEntryOrigins.CreateIndexes(sq.SQLite, o),
+		memoryEntryOrigins.Create(sq.SQLite, originsAsCreated(o)) + memoryEntryOrigins.CreateIndexes(sq.SQLite, o),
 	}
 	return "\n" + strings.Join(sections, "\n") + "\t\t"
 }
@@ -376,6 +400,22 @@ func RenderMemorySQLiteV9() string {
 // history of each pair.
 func RenderMemorySQLiteV10() string {
 	return "\n" + memoryEntryDecisions.Create(sq.SQLite, sq.Opt{IfNotExists: true}) + "\t\t"
+}
+
+// RenderMemorySQLiteV11 renders the v11 SQLite migration: the language, the
+// project, the point and the text each origin stands for.
+func RenderMemorySQLiteV11() string {
+	return "\n" + addOriginScope(sq.SQLite, sq.Opt{}) + "\t\t"
+}
+
+// addOriginScope adds the columns that say what an origin stands for, and the
+// index that finds what a project decided on a text.
+func addOriginScope(d sq.Dialect, o sq.Opt) string {
+	return memoryEntryOrigins.AddColumn(d, o, "locale") +
+		memoryEntryOrigins.AddColumn(d, o, "project_id") +
+		memoryEntryOrigins.AddColumn(d, o, "point") +
+		memoryEntryOrigins.AddColumn(d, o, "unit") +
+		memoryEntryDecisions.CreateIndexes(d, sq.Opt{TenantColumn: o.TenantColumn, IfNotExists: true})
 }
 
 // RenderMemorySQLiteV6 renders the v6 SQLite migration: a stable integer key
@@ -445,7 +485,7 @@ func RenderMemoryPostgresCreate(tenantColumn string) string {
 	b.WriteString(memoryImportSessions.Create(sq.Postgres, o))
 	b.WriteString(memoryImportSessions.CreateIndexes(sq.Postgres, o))
 	b.WriteString("\n")
-	b.WriteString(memoryEntryOrigins.Create(sq.Postgres, o))
+	b.WriteString(memoryEntryOrigins.Create(sq.Postgres, originsAsCreated(o)))
 	b.WriteString(memoryEntryOrigins.CreateIndexes(sq.Postgres, o))
 	return b.String()
 }
@@ -487,7 +527,7 @@ func RenderMemoryPostgresBaseline(tenantColumn string) string {
 	b.WriteString(memoryImportSessions.Create(sq.Postgres, o))
 	b.WriteString(memoryImportSessions.CreateIndexes(sq.Postgres, o))
 	b.WriteString("\n")
-	b.WriteString(memoryEntryOrigins.Create(sq.Postgres, o))
+	b.WriteString(memoryEntryOrigins.Create(sq.Postgres, originsAsCreated(o)))
 	b.WriteString(memoryEntryOrigins.CreateIndexes(sq.Postgres, o))
 	return b.String()
 }
@@ -513,6 +553,13 @@ func RenderMemoryPostgresOriginProvenance(tenantColumn string) string {
 // review history of each pair.
 func RenderMemoryPostgresDecisions(tenantColumn string) string {
 	return memoryEntryDecisions.Create(sq.Postgres, sq.Opt{TenantColumn: tenantColumn, IfNotExists: true})
+}
+
+// RenderMemoryPostgresOriginScope renders the Postgres migration that records
+// on each origin the language, the project, the point and the text it stands
+// for.
+func RenderMemoryPostgresOriginScope(tenantColumn string) string {
+	return addOriginScope(sq.Postgres, sq.Opt{TenantColumn: tenantColumn, IfNotExists: true})
 }
 
 // RenderMemoryPostgresVersionChain renders the Postgres migration that lets the

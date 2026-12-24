@@ -1,7 +1,10 @@
 package server
 
 import (
+	"bytes"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -21,7 +24,7 @@ import (
 func uploadOnce(t *testing.T, srv *Server, pid, name string, data []byte) (*ProjectInfoResponse, map[string]*venue.StoredBlock) {
 	t.Helper()
 	ctx := t.Context()
-	info, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
+	info, _, err := editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
 	require.NoError(t, err)
 	require.Empty(t, info.Skipped, "the upload must not skip %s", name)
 
@@ -77,6 +80,45 @@ func TestEditorUpload_AnUnchangedFileUploadedAgainKeepsItsBlocks(t *testing.T) {
 		assert.Equal(t, itemBlockCount(t, firstInfo, name), itemBlockCount(t, info, name),
 			"upload %d reports the same block count", i)
 	}
+}
+
+// An upload names the files whose texts it changed. A file read again as it was
+// is not one of them, whatever its format carries beside plain words, and a
+// link that leads somewhere else is a change.
+func TestEditorUpload_NamesTheFilesItChanged(t *testing.T) {
+	srv, token := newTestServer(t)
+	pid := createProject(t, srv, token)
+	files := map[string][]byte{
+		"guide.md":  []byte("# Guide\n\nRead the [manual](https://example.com/old) and press **Save**.\n\n- One\n- Two\n"),
+		"count.po":  []byte("msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\nmsgid \"%d file\"\nmsgid_plural \"%d files\"\nmsgstr[0] \"\"\nmsgstr[1] \"\"\n"),
+		"icu.json":  []byte(`{"files": "{count, plural, one {# file} other {# files}} in {folder}", "bye": "Goodbye"}`),
+		"notes.txt": []byte("First line.\n\nSecond line.\n"),
+		"values/strings.xml": []byte(`<?xml version="1.0" encoding="utf-8"?>
+<resources><string name="hi">Hello <b>%1$s</b></string><plurals name="n"><item quantity="one">%d day</item><item quantity="other">%d days</item></plurals></resources>
+`),
+		"App.xcstrings": []byte(`{"sourceLanguage":"en","strings":{"hi":{"comment":"Greeting","localizations":{"en":{"stringUnit":{"state":"translated","value":"Hello %@"}}}},"n":{"localizations":{"en":{"variations":{"plural":{"one":{"stringUnit":{"state":"translated","value":"%d day"}},"other":{"stringUnit":{"state":"translated","value":"%d days"}}}}}}}},"version":"1.0"}`),
+	}
+	const samples = "../../apps/kapi-desktop/backend/sample/kapimart/src/en"
+	entries, err := os.ReadDir(samples)
+	require.NoError(t, err)
+	for _, e := range entries {
+		data, err := os.ReadFile(samples + "/" + e.Name())
+		require.NoError(t, err)
+		files[e.Name()] = data
+	}
+	upload := func() []string {
+		info, changed, err := editorAddFiles(t.Context(), srv.ContentStore, srv.FormatRegistry, pid, "main", files)
+		require.NoError(t, err)
+		require.Empty(t, info.Skipped)
+		return changed
+	}
+
+	assert.Equal(t, slices.Sorted(maps.Keys(files)), upload(), "a first upload changes every file")
+	assert.Empty(t, upload(), "the same files again change nothing")
+	files["guide.md"] = bytes.ReplaceAll(files["guide.md"], []byte("/old"), []byte("/new"))
+	files["icu.json"] = []byte(`{"files": "{count, plural, one {# file} other {# files}} in {folder}"}`)
+	assert.Equal(t, []string{"guide.md", "icu.json"}, upload(), "a link's address and a text that is gone")
+	assert.Empty(t, upload())
 }
 
 // A second upload of a changed file keeps the rows of the blocks that are still
@@ -156,7 +198,7 @@ func TestEditorUpload_RowsKeyedByReaderNamesKeepTheirIDs(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
+	_, _, err = editorAddFiles(ctx, srv.ContentStore, srv.FormatRegistry, pid, "main", map[string][]byte{name: data})
 	require.NoError(t, err)
 
 	after := itemRows(t, srv, pid, name)

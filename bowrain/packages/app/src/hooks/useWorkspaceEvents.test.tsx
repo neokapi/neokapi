@@ -1,27 +1,23 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vite-plus/test";
-import { renderHook } from "@testing-library/react";
+import { STREAM_FIRST_PAUSE_MS, STREAM_LONGEST_PAUSE_MS } from "@neokapi/bowrain-client";
+import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { ApiProvider, type ApiAdapter } from "@neokapi/ui";
+import { fakeStreams, type FakeStream } from "@neokapi/ui/__tests__/fakeStreams";
 import {
   planInvalidations,
   createEventInvalidator,
   useWorkspaceEvents,
+  GATHER_MS,
   LIST_INVALIDATE_DEBOUNCE_MS,
-  SSE_INITIAL_BACKOFF_MS,
-  SSE_MAX_BACKOFF_MS,
-  SSE_MAX_REFRESH_FAILURES,
-  initialSseReconnectState,
-  sseClosed,
-  sseJitter,
-  sseRefreshResult,
-  sseShouldStop,
-  sseOpened,
 } from "./useWorkspaceEvents";
+import { ownRequest } from "../own-requests";
+import { TEXTS_KEY } from "../queries";
 
 describe("planInvalidations → query-key mapping", () => {
   const cases: Array<{ type: string; expectIncludes: string[] }> = [
-    { type: "block.updated", expectIncludes: ["project", "translationDashboard"] },
+    { type: "block.updated", expectIncludes: ["project", "translationDashboard", "documents"] },
     { type: "editor.block.updated", expectIncludes: ["project", "translationDashboard"] },
     { type: "project.updated", expectIncludes: ["projects", "project"] },
     { type: "collection.created", expectIncludes: ["projects", "project"] },
@@ -71,6 +67,20 @@ describe("planInvalidations → query-key mapping", () => {
     }
   });
 
+  it("reads the project again once a run has written to it", () => {
+    const plan = planInvalidations("acme", { type: "content.changed", projectId: "p1" });
+    expect(plan.debounced).toContainEqual(["project", "acme", "p1"]);
+    expect(plan.debounced).toContainEqual(["translationDashboard", "acme", "p1"]);
+    expect(plan.immediate).not.toContainEqual(["project", "acme", "p1"]);
+  });
+
+  it("reads the project at once for a change set that came on a request", () => {
+    const ev = { type: "content.changed", projectId: "p1", requestId: "r1" };
+    const plan = planInvalidations("acme", ev);
+    expect(plan.immediate).toContainEqual(["project", "acme", "p1"]);
+    expect(plan.debounced).not.toContainEqual(["project", "acme", "p1"]);
+  });
+
   it("ignores presence frames entirely", () => {
     const plan = planInvalidations("acme", { type: "editor.presence.focus" });
     expect(plan.immediate).toHaveLength(0);
@@ -89,6 +99,7 @@ describe("planInvalidations → query-key mapping", () => {
     const plan = planInvalidations("acme", { type: "block.updated" });
     expect(plan.immediate).toContainEqual(["project", "acme"]);
     expect(plan.debounced).toContainEqual(["translationDashboard", "acme"]);
+    expect(plan.debounced).toContainEqual(["documents", "acme"]);
   });
 
   it("routes convergence events to the run + rollup keys, debounced", () => {
@@ -107,6 +118,7 @@ describe("planInvalidations → query-key mapping", () => {
     expect(plan.immediate).toContainEqual(["convergenceRuns", "acme", "p1"]);
     expect(plan.immediate).toContainEqual(["loopRollup", "acme"]);
     expect(plan.debounced).not.toContainEqual(["convergenceRuns", "acme", "p1"]);
+    expect(plan.debounced).toContainEqual(["project", "acme", "p1"]);
     expect(plan.debounced).toContainEqual(["translationDashboard", "acme", "p1"]);
   });
 
@@ -147,11 +159,12 @@ describe("createEventInvalidator (debounce)", () => {
     vi.useRealTimers();
   });
 
-  it("invalidates targeted keys immediately and lists only after the debounce", () => {
+  it("invalidates targeted keys with the frames beside them, and lists after the debounce", () => {
     const { qc, keys } = capture();
     const inv = createEventInvalidator(qc, "acme");
 
     inv.handle({ type: "item.created", projectId: "p1" });
+    vi.advanceTimersByTime(GATHER_MS);
     expect(keys).toContainEqual(["project", "acme", "p1"]);
     expect(keys).not.toContainEqual(["projects", "acme"]);
 
@@ -176,8 +189,69 @@ describe("createEventInvalidator (debounce)", () => {
     // Trailing edge: exactly one dashboard invalidation after the burst quiets.
     vi.advanceTimersByTime(LIST_INVALIDATE_DEBOUNCE_MS);
     expect(keys.filter((k) => k[0] === "translationDashboard")).toHaveLength(1);
-    // The targeted project detail fired for every frame (immediate bucket).
-    expect(keys.filter((k) => k[0] === "project")).toHaveLength(50);
+    // The project itself is kept up to date meanwhile, three frames at a time.
+    expect(keys.filter((k) => k[0] === "project")).toHaveLength(17);
+    inv.dispose();
+  });
+
+  it("reads the project once for the frames of one decision", () => {
+    const { qc, keys } = capture();
+    const inv = createEventInvalidator(qc, "acme");
+    for (const type of ["block.updated", "editor.block.updated", "content.changed"]) {
+      inv.handle({ type, projectId: "p1", requestId: "r1" });
+      vi.advanceTimersByTime(20);
+    }
+    vi.advanceTimersByTime(LIST_INVALIDATE_DEBOUNCE_MS);
+    expect(keys.filter((k) => k[0] === "project")).toHaveLength(1);
+    inv.dispose();
+  });
+
+  it("leaves the project to the page whose own change an event is about", async () => {
+    const { qc, keys } = capture();
+    const inv = createEventInvalidator(qc, "acme", "me");
+    let mine = { projectId: "p1", actor: "me", requestId: "" };
+    const readAgain = vi.fn();
+    await ownRequest(async (requestId) => {
+      mine = { ...mine, requestId };
+      inv.handle({ type: "block.updated", ...mine });
+      expect(readAgain).not.toHaveBeenCalled();
+    }, readAgain);
+    expect(readAgain).toHaveBeenCalledOnce();
+    inv.handle({ type: "content.changed", ...mine });
+    vi.advanceTimersByTime(LIST_INVALIDATE_DEBOUNCE_MS);
+    expect(keys.filter((k) => k[0] === "project")).toEqual([]);
+    expect(keys).toContainEqual(["review-queue", "acme"]);
+    expect(keys).toContainEqual(["translationDashboard", "acme", "p1"]);
+
+    const read = () => keys.filter((k) => k[0] === "project").length;
+    inv.handle({ type: "block.updated", ...mine, requestId: "a request of another page" });
+    vi.advanceTimersByTime(GATHER_MS);
+    expect(read()).toBe(1);
+    // Every member is told the id, so another can send a change under it.
+    inv.handle({ type: "block.updated", ...mine, actor: "another member" });
+    vi.advanceTimersByTime(GATHER_MS);
+    expect(read()).toBe(2);
+    inv.dispose();
+  });
+
+  it.each([
+    [{ type: "quality.gate.pass" }, false],
+    [{ type: "block.redraft_requested" }, false],
+    [{ type: "convergence.stream.changed", runState: "running" }, false],
+    [{ type: "convergence.stream.changed", runState: "converged" }, true],
+    [{ type: "block.updated" }, true],
+  ])("reads the texts of a document again after %o: %s", async (ev, again) => {
+    const client = new QueryClient();
+    const [texts, detail] = [
+      ["project", "acme", "p1", "main", TEXTS_KEY],
+      ["project", "acme", "p1", "main", "summary"],
+    ];
+    for (const key of [texts, detail]) client.setQueryData(key, 1);
+    const inv = createEventInvalidator(client, "acme");
+    inv.handle({ ...ev, projectId: "p1" });
+    vi.advanceTimersByTime(LIST_INVALIDATE_DEBOUNCE_MS);
+    expect(client.getQueryState(texts)?.isInvalidated).toBe(again);
+    expect(client.getQueryState(detail)?.isInvalidated).toBe(true);
     inv.dispose();
   });
 
@@ -205,56 +279,16 @@ describe("createEventInvalidator (debounce)", () => {
   });
 });
 
-describe("useWorkspaceEvents (fake EventSource)", () => {
-  type Listener = (e: MessageEvent) => void;
-  let instances: FakeEventSource[] = [];
-
-  class FakeEventSource {
-    static CONNECTING = 0;
-    static OPEN = 1;
-    static CLOSED = 2;
-    url: string;
-    withCredentials: boolean;
-    readyState = FakeEventSource.OPEN;
-    onopen: (() => void) | null = null;
-    onerror: (() => void) | null = null;
-    listeners = new Map<string, Set<Listener>>();
-    closed = false;
-
-    constructor(url: string, init?: { withCredentials?: boolean }) {
-      this.url = url;
-      this.withCredentials = init?.withCredentials ?? false;
-      instances.push(this);
-    }
-    addEventListener(type: string, listener: Listener) {
-      let s = this.listeners.get(type);
-      if (!s) {
-        s = new Set();
-        this.listeners.set(type, s);
-      }
-      s.add(listener);
-    }
-    close() {
-      this.closed = true;
-      this.readyState = FakeEventSource.CLOSED;
-    }
-    emit(type: string, data: unknown) {
-      for (const l of this.listeners.get(type) ?? []) {
-        l({ data: JSON.stringify(data) } as MessageEvent);
-      }
-    }
-  }
-
+describe("useWorkspaceEvents", () => {
+  let streams: FakeStream[];
   beforeEach(() => {
-    instances = [];
-    vi.stubGlobal("EventSource", FakeEventSource as unknown as typeof EventSource);
+    streams = fakeStreams();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
-  // The hook reads the api adapter (for the pre-reconnect session refresh)
-  // from ApiContext; tests supply only the members they exercise.
   function wrapper(qc: QueryClient, api: Partial<ApiAdapter> = {}) {
     return ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={qc}>
@@ -263,191 +297,65 @@ describe("useWorkspaceEvents (fake EventSource)", () => {
     );
   }
 
-  /** Simulate the browser hard-closing the stream (server 401/restart). */
-  function hardClose(inst: FakeEventSource) {
-    inst.readyState = FakeEventSource.CLOSED;
-    inst.onerror?.();
-  }
-
-  it("opens a workspace-scoped stream and invalidates on a change frame", () => {
+  it("opens a workspace-scoped stream and invalidates on a change event", async () => {
     const qc = new QueryClient();
     const spy = vi.spyOn(qc, "invalidateQueries");
 
     renderHook(() => useWorkspaceEvents("acme", "proj-1"), { wrapper: wrapper(qc) });
 
-    expect(instances).toHaveLength(1);
-    expect(instances[0].url).toBe("/api/v1/acme/events?project=proj-1");
-    expect(instances[0].withCredentials).toBe(true);
+    expect(streams).toHaveLength(1);
+    expect(streams[0].url).toBe("/api/v1/acme/events?project=proj-1");
 
-    instances[0].emit("change", { type: "block.updated", projectId: "proj-1" });
+    await streams[0].open();
+    await streams[0].emit("other", { type: "block.updated", projectId: "proj-1" });
+    await streams[0].emit("change", "not json");
+    expect(spy).not.toHaveBeenCalled();
 
-    // The targeted project-detail invalidation fires immediately.
+    vi.useFakeTimers();
+    await streams[0].emit("change", { type: "block.updated", projectId: "proj-1" });
+    vi.advanceTimersByTime(GATHER_MS);
     const invalidatedKeys = spy.mock.calls.map((c) => (c[0] as { queryKey: unknown[] }).queryKey);
     expect(invalidatedKeys).toContainEqual(["project", "acme", "proj-1"]);
   });
 
   it("uses the workspace-wide URL when no project is given", () => {
-    const qc = new QueryClient();
-    renderHook(() => useWorkspaceEvents("acme"), { wrapper: wrapper(qc) });
-    expect(instances[0].url).toBe("/api/v1/acme/events");
+    renderHook(() => useWorkspaceEvents("acme"), { wrapper: wrapper(new QueryClient()) });
+    expect(streams[0].url).toBe("/api/v1/acme/events");
   });
 
   it("closes the stream on unmount", () => {
-    const qc = new QueryClient();
-    const { unmount } = renderHook(() => useWorkspaceEvents("acme"), { wrapper: wrapper(qc) });
-    expect(instances[0].closed).toBe(false);
+    const { unmount } = renderHook(() => useWorkspaceEvents("acme"), {
+      wrapper: wrapper(new QueryClient()),
+    });
+    expect(streams[0].closed).toBe(false);
     unmount();
-    expect(instances[0].closed).toBe(true);
+    expect(streams[0].closed).toBe(true);
   });
 
   it("does nothing without a workspace slug", () => {
-    const qc = new QueryClient();
-    renderHook(() => useWorkspaceEvents(undefined), { wrapper: wrapper(qc) });
-    expect(instances).toHaveLength(0);
+    renderHook(() => useWorkspaceEvents(undefined), { wrapper: wrapper(new QueryClient()) });
+    expect(streams).toHaveLength(0);
   });
 
-  describe("reconnect + session refresh", () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
+  it("renews an expired session and opens the stream again", async () => {
+    const refreshSession = vi.fn().mockResolvedValue(true);
+    renderHook(() => useWorkspaceEvents("acme"), {
+      wrapper: wrapper(new QueryClient(), { refreshSession }),
     });
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it("refreshes the session before a manual reconnect", async () => {
-      const refreshSession = vi.fn().mockResolvedValue(true);
-      const qc = new QueryClient();
-      renderHook(() => useWorkspaceEvents("acme"), {
-        wrapper: wrapper(qc, { refreshSession }),
-      });
-
-      hardClose(instances[0]);
-      // The reconnect waits out the backoff; nothing fires early.
-      expect(instances).toHaveLength(1);
-      expect(refreshSession).not.toHaveBeenCalled();
-
-      await vi.advanceTimersByTimeAsync(SSE_INITIAL_BACKOFF_MS);
-      expect(refreshSession).toHaveBeenCalledTimes(1);
-      expect(instances).toHaveLength(2);
-    });
-
-    it("stops reconnecting after bounded consecutive refresh failures", async () => {
-      const refreshSession = vi.fn().mockResolvedValue(false);
-      const qc = new QueryClient();
-      renderHook(() => useWorkspaceEvents("acme"), {
-        wrapper: wrapper(qc, { refreshSession }),
-      });
-
-      // Drive close→backoff→refresh cycles; every refresh fails (dead session).
-      for (let i = 0; i < SSE_MAX_REFRESH_FAILURES + 2; i++) {
-        const current = instances[instances.length - 1];
-        if (current.readyState !== FakeEventSource.CLOSED) hardClose(current);
-        await vi.advanceTimersByTimeAsync(SSE_MAX_BACKOFF_MS);
-      }
-
-      // Exactly the bounded number of refresh attempts, then silence: the
-      // final failed refresh does not open another doomed connection.
-      expect(refreshSession).toHaveBeenCalledTimes(SSE_MAX_REFRESH_FAILURES);
-      expect(instances).toHaveLength(SSE_MAX_REFRESH_FAILURES);
-    });
-
-    it("keeps reconnecting when the adapter has no refresh capability", async () => {
-      const qc = new QueryClient();
-      renderHook(() => useWorkspaceEvents("acme"), { wrapper: wrapper(qc) });
-
-      for (let i = 0; i < SSE_MAX_REFRESH_FAILURES + 2; i++) {
-        hardClose(instances[instances.length - 1]);
-        await vi.advanceTimersByTimeAsync(SSE_MAX_BACKOFF_MS);
-      }
-      // No refresh seam → nothing to give up on: the pre-existing endless
-      // backoff loop (desktop Bearer transport, older adapters) is preserved.
-      expect(instances.length).toBe(SSE_MAX_REFRESH_FAILURES + 3);
-    });
-
-    it("a successful refresh resets the failure budget", async () => {
-      const refreshSession = vi
-        .fn()
-        .mockResolvedValueOnce(false)
-        .mockResolvedValueOnce(false)
-        .mockResolvedValueOnce(true) // outage ends: session still valid
-        .mockResolvedValue(false);
-      const qc = new QueryClient();
-      renderHook(() => useWorkspaceEvents("acme"), {
-        wrapper: wrapper(qc, { refreshSession }),
-      });
-
-      // Two failures, then a success — the streak resets, so the loop
-      // survives well past SSE_MAX_REFRESH_FAILURES total failures.
-      for (let i = 0; i < 5; i++) {
-        const current = instances[instances.length - 1];
-        if (current.readyState !== FakeEventSource.CLOSED) hardClose(current);
-        await vi.advanceTimersByTimeAsync(SSE_MAX_BACKOFF_MS);
-      }
-      // fail, fail, success, fail, fail → 5 attempts, still alive after 3
-      // TOTAL failures because they were not consecutive.
-      expect(refreshSession).toHaveBeenCalledTimes(5);
-      expect(instances.length).toBeGreaterThan(SSE_MAX_REFRESH_FAILURES);
-    });
-  });
-});
-
-describe("SSE reconnect policy (pure)", () => {
-  it("waits the exponential backoff, capped", () => {
-    let s = initialSseReconnectState();
-    const delays: number[] = [];
-    for (let i = 0; i < 8; i++) {
-      const plan = sseClosed(s);
-      if (plan.action !== "retry") throw new Error("unexpected stop");
-      delays.push(plan.delayMs);
-      s = plan.next;
-    }
-    expect(delays[0]).toBe(SSE_INITIAL_BACKOFF_MS);
-    expect(delays[1]).toBe(SSE_INITIAL_BACKOFF_MS * 2);
-    expect(Math.max(...delays)).toBe(SSE_MAX_BACKOFF_MS);
-    expect(delays[delays.length - 1]).toBe(SSE_MAX_BACKOFF_MS);
+    await streams[0].answer(401);
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+    expect(streams).toHaveLength(2);
   });
 
-  it("stops once the refresh budget is exhausted", () => {
-    let s = initialSseReconnectState();
-    for (let i = 0; i < SSE_MAX_REFRESH_FAILURES; i++) {
-      expect(sseShouldStop(s)).toBe(false);
-      s = sseRefreshResult(s, false);
-    }
-    expect(sseShouldStop(s)).toBe(true);
-    expect(sseClosed(s)).toEqual({ action: "stop" });
-  });
+  it("opens the stream again after a lost connection, and not after a refusal", async () => {
+    vi.useFakeTimers();
+    renderHook(() => useWorkspaceEvents("acme"), { wrapper: wrapper(new QueryClient()) });
+    await streams[0].unreachable();
+    await act(() => vi.advanceTimersByTimeAsync(STREAM_FIRST_PAUSE_MS));
+    expect(streams).toHaveLength(2);
 
-  it("a refresh success clears the failure streak", () => {
-    let s = sseRefreshResult(sseRefreshResult(initialSseReconnectState(), false), false);
-    expect(s.refreshFailures).toBe(2);
-    s = sseRefreshResult(s, true);
-    expect(s.refreshFailures).toBe(0);
-    expect(sseShouldStop(s)).toBe(false);
-  });
-
-  it("spreads each wait over the upper half of its backoff", () => {
-    expect(sseJitter(8000, 0)).toBe(4000);
-    expect(sseJitter(8000, 0.5)).toBe(6000);
-    expect(sseJitter(8000, 1)).toBe(8000);
-    expect(sseJitter(0, 0.5)).toBe(0);
-
-    // Whatever the draw, a jittered wait never exceeds the plan's own delay,
-    // so the caps and the refresh budget still bound the loop.
-    const plan = sseClosed(initialSseReconnectState());
-    if (plan.action !== "retry") throw new Error("unexpected stop");
-    for (let i = 0; i < 50; i++) {
-      const waited = sseJitter(plan.delayMs, Math.random());
-      expect(waited).toBeGreaterThanOrEqual(plan.delayMs / 2);
-      expect(waited).toBeLessThanOrEqual(plan.delayMs);
-    }
-  });
-
-  it("an open connection resets backoff and budget", () => {
-    const plan = sseClosed(initialSseReconnectState());
-    if (plan.action !== "retry") throw new Error("unexpected stop");
-    const degraded = sseRefreshResult(plan.next, false);
-    expect(degraded.backoffMs).toBeGreaterThan(SSE_INITIAL_BACKOFF_MS);
-    expect(degraded.refreshFailures).toBe(1);
-    expect(sseOpened()).toEqual(initialSseReconnectState());
+    await streams[1].answer(403);
+    await act(() => vi.advanceTimersByTimeAsync(10 * STREAM_LONGEST_PAUSE_MS));
+    expect(streams).toHaveLength(2);
   });
 });

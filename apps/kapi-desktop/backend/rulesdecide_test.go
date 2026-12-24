@@ -120,7 +120,7 @@ func TestRulesDecideView_KapiMart(t *testing.T) {
 	// A form the person types is counted over the same blocks.
 	typed, err := app.RulesDecideConsequence(tabID, quickcast.ID, "QuickCast")
 	require.NoError(t, err)
-	assert.Contains(t, typed, "If you keep \"QuickCast\": ")
+	assert.Contains(t, typed.Consequence, "If you keep \"QuickCast\": ")
 	_, err = app.RulesDecideConsequence(tabID, business.ID, "trade")
 	require.Error(t, err, "only a name takes a form of its own")
 }
@@ -169,7 +169,7 @@ func TestRulesDecideView_CountsAgainWhenAFileChanges(t *testing.T) {
 	assert.Equal(t, blocksOf(again, "Kapi Mart")+1, blocksOf(changed, "Kapi Mart"), "the written file is read again")
 	typedAfter, err := app.RulesDecideConsequence(tabID, name.ID, "KapiMart")
 	require.NoError(t, err)
-	assert.NotEqual(t, typedBefore, typedAfter, "a typed form is counted over the new read")
+	assert.Equal(t, typedBefore.Reported.Blocks+1, typedAfter.Reported.Blocks, "a typed form is counted over the new read")
 }
 
 // TestDecideRule_KeepRecordsWhatRulesKeepRecords: keeping a suggestion in
@@ -183,7 +183,7 @@ func TestDecideRule_KeepRecordsWhatRulesKeepRecords(t *testing.T) {
 	notARule := agentSuggest(t, engine, recipe, "sess-1", "utilise", "use", "site/about.html", "We utilise it.")
 	later := agentSuggest(t, engine, recipe, "sess-1", "commence", "start", "site/about.html", "Commence now.")
 
-	res, err := app.DecideRule(tabID, inDecide.ID, host.RuleAnswerKeep, "")
+	res, err := app.DecideRule(tabID, inDecide.ID, host.RuleAnswerKeep, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, &screentypes.RuleDecideResultDTO{Answer: "keep", Kept: 1}, res)
 	// What `kapi rules --keep <id>` calls, from a process of its own.
@@ -217,14 +217,14 @@ func TestDecideRule_KeepRecordsWhatRulesKeepRecords(t *testing.T) {
 		assert.Equal(t, optypes.StatusEstablished, subject.Status)
 	}
 
-	dropped, err := app.DecideRule(tabID, notARule.ID, host.RuleAnswerDrop, "")
+	dropped, err := app.DecideRule(tabID, notARule.ID, host.RuleAnswerDrop, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, dropped.Dropped)
 	subject, err := engine.ContextSubject(context.Background(), recipe, notARule.ID)
 	require.NoError(t, err)
 	assert.Equal(t, optypes.StatusDropped, subject.Status)
 
-	left, err := app.DecideRule(tabID, later.ID, host.RuleAnswerLater, "")
+	left, err := app.DecideRule(tabID, later.ID, host.RuleAnswerLater, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, left.Later)
 	subject, err = engine.ContextSubject(context.Background(), recipe, later.ID)
@@ -257,7 +257,7 @@ func TestDecideRule_ChoosesASide(t *testing.T) {
 		assert.NotEmpty(t, o.Consequence)
 	}
 
-	res, err := app.DecideRule(tabID, shop.ID, host.RuleAnswerKeep, "")
+	res, err := app.DecideRule(tabID, shop.ID, host.RuleAnswerKeep, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.Kept)
 	assert.Equal(t, 1, res.Dropped)

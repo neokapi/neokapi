@@ -87,6 +87,11 @@ func (a *App) ResolveUpVenue(projectPath string, opts UpVenueOptions) (UpVenueDe
 	dec := UpVenueDecision{Venue: UpVenueLocal, HasServer: hasServer, ServerURL: binding.URL}
 	if !hasServer {
 		if opts.ForceServer {
+			// A recipe that does not load names no server either way, so say
+			// what is wrong with it.
+			if _, err := project.LoadWithOptions(projectPath, project.LoadOptions{SkipRequiresCheck: true}); err != nil {
+				return dec, err
+			}
 			return dec, fmt.Errorf("--server needs a recipe connected to a bowrain server%s. Run 'kapi init --server <url>' to connect this project", venueBlockHint())
 		}
 		return dec, nil

@@ -554,6 +554,8 @@ function triggerLabel(trigger: string): string {
     manual: t("Manual run"),
     cli: t("kapi up (CLI)"),
     push: t("On push"),
+    upload: t("Upload"),
+    fetch: t("Fetch"),
     hold_released: t("Hold released"),
   };
   return labels[trigger] || trigger;

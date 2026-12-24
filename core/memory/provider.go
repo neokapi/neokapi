@@ -132,6 +132,10 @@ type Match struct {
 	// applied to the current content's values.
 	TargetRuns []model.Run
 
+	// Unfit marks an answer whose inline codes do not pair up with the
+	// request's. It is recorded for a reviewer and never filled.
+	Unfit bool
+
 	// Score is 0-100. 100 is a structurally exact match; a plain-text exact
 	// whose inline codes differ from the request's is capped below it.
 	//
