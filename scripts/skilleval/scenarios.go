@@ -85,13 +85,13 @@ func surfaceOf(sc Scenario) string {
 // moved fixture is one edit and the companion test can resolve them all.
 const (
 	fxDocx     = "harness/demos/09-toolbox-find-replace/fixtures/proposal.docx"
-	fxDocxAnn  = "harness/demos/03-translate-docx/fixtures/announcement.docx"
+	fxDocxAnn  = "scripts/skilleval/testdata/fixtures/announcement.docx"
 	fxXlsx     = "harness/demos/09-toolbox-find-replace/fixtures/pricing.xlsx"
 	fxPptx     = "apps/kapi-desktop/backend/sample/kapimart/marketing/en/onboarding-deck.pptx"
-	fxLanding  = "harness/demos/01-translate-landing-page/fixtures/index.html"
+	fxLanding  = "scripts/skilleval/testdata/fixtures/landing-page.html"
 	fxLocales  = "harness/demos/kapi-bilingual-workflow/fixtures/src/locales/en/messages.json"
-	fxNextPage = "harness/demos/02-nextjs-zero-to-i18n/fixtures/src/app/page.tsx"
-	fxNextPkg  = "harness/demos/02-nextjs-zero-to-i18n/fixtures/package.json"
+	fxNextPage = "scripts/skilleval/testdata/fixtures/next-app/src/app/page.tsx"
+	fxNextPkg  = "scripts/skilleval/testdata/fixtures/next-app/package.json"
 )
 
 // A voice profile with something to say, so a "check against our voice" prompt

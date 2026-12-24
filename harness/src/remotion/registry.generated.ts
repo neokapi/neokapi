@@ -2,52 +2,12 @@
 export interface RegistryEntry { id: string; title: string; }
 export const DEMOS: RegistryEntry[] = [
   {
-    "id": "01-translate-landing-page",
-    "title": "The markup comes back untouched"
-  },
-  {
-    "id": "02-nextjs-zero-to-i18n",
-    "title": "The same JSX, now in Japanese"
-  },
-  {
-    "id": "03-translate-docx",
-    "title": "A Word document nobody opened"
-  },
-  {
-    "id": "04-i18n-react-catalogs",
-    "title": "Two more languages in the folder you already have"
-  },
-  {
     "id": "05-ai-checks-guardrail",
     "title": "Find a missing placeholder and a changed product name"
   },
   {
-    "id": "06-multi-format-publishing",
-    "title": "Two formats, one request, no conversion step"
-  },
-  {
-    "id": "07-global-launch-many-languages",
-    "title": "See the bill before you spend it"
-  },
-  {
-    "id": "08-mcp-tools",
-    "title": "An assistant with no shell"
-  },
-  {
     "id": "09-toolbox-find-replace",
     "title": "grep stops at the bytes"
-  },
-  {
-    "id": "10-cli-points-and-voice",
-    "title": "Ask a file where it sits"
-  },
-  {
-    "id": "11-cli-terms-and-queue",
-    "title": "One queue, every language"
-  },
-  {
-    "id": "audience-constraints",
-    "title": "Change the explanation, keep the shared rule"
   },
   {
     "id": "bowrain-cli-auth-and-workspaces",
@@ -60,10 +20,6 @@ export const DEMOS: RegistryEntry[] = [
   {
     "id": "bowrain-desktop-automations",
     "title": "Nobody has to remember to translate anything"
-  },
-  {
-    "id": "bowrain-sizzle",
-    "title": "Bowrain, shared content guidance and review"
   },
   {
     "id": "bowrain-web-collaboration",
@@ -82,20 +38,8 @@ export const DEMOS: RegistryEntry[] = [
     "title": "A term agreed once should not be argued twice"
   },
   {
-    "id": "bowrain-web-project-screens",
-    "title": "One record of the project's rules, for the whole team"
-  },
-  {
     "id": "bowrain-web-review",
     "title": "Nobody approves their own translation"
-  },
-  {
-    "id": "e2-assistant-run",
-    "title": "An assistant writes where a rename applies"
-  },
-  {
-    "id": "e2-communication-is-context",
-    "title": "Communication is context"
   },
   {
     "id": "kapi-bilingual-workflow",
@@ -110,16 +54,8 @@ export const DEMOS: RegistryEntry[] = [
     "title": "Settings and API keys"
   },
   {
-    "id": "kapi-desktop-content",
-    "title": "Your files and progress"
-  },
-  {
     "id": "kapi-desktop-context",
     "title": "Decide what your assistants suggest"
-  },
-  {
-    "id": "kapi-desktop-explorer",
-    "title": "What did we agree for this word?"
   },
   {
     "id": "kapi-desktop-flows",
@@ -136,25 +72,5 @@ export const DEMOS: RegistryEntry[] = [
   {
     "id": "s0-northsea-checks",
     "title": "Check the rules your project records"
-  },
-  {
-    "id": "s0-northsea-context",
-    "title": "Find the guidance for a file"
-  },
-  {
-    "id": "s1-compass-converge",
-    "title": "Recycle first, draft the rest"
-  },
-  {
-    "id": "s1-compass-ship-gate",
-    "title": "The picker is the gate"
-  },
-  {
-    "id": "s2-tidewatch-build-output",
-    "title": "The i18n tree is build output"
-  },
-  {
-    "id": "s2-tidewatch-ci",
-    "title": "The build ships without the language"
   }
 ];

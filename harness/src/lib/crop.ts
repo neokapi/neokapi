@@ -188,8 +188,7 @@ export interface ElementBox {
  * Every box is clipped to the capture first. An element scrolled out of the
  * viewport still has a box, with coordinates past the window's own edges, and
  * folding one of those into the union used to produce a region with a negative
- * height: `kapi-desktop-content/extract` wrote `h: -0.13` into its
- * screencast.json, which no shot can be composed from. A box with nothing on
+ * height, which no shot can be composed from. A box with nothing on
  * camera is left out, and a union with nothing left in it is no region at all.
  */
 export function unionRect(
