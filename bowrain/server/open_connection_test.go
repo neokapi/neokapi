@@ -36,19 +36,25 @@ type openEnv struct {
 	token   string
 }
 
+// openCheckEvery is how often an openEnv judges its connections.
+const openCheckEvery = 25 * time.Millisecond
+
 func newOpenEnv(t *testing.T) *openEnv {
+	t.Helper()
+	return newOpenEnvJudging(t, openCheckEvery)
+}
+
+func newOpenEnvJudging(t *testing.T, every time.Duration) *openEnv {
 	t.Helper()
 	env := &openEnv{thingsEnv: newThingsEnv(t), refresh: map[string]string{}}
 	env.srv.changeRelay = event.NewChangeRelay(env.srv.EventBus, &contentStoreWorkspaceResolver{store: env.srv.ContentStore})
 	env.srv.convergence = newConvergenceOrchestrator(env.srv)
-	restore := connectionCheckEvery
-	connectionCheckEvery = 25 * time.Millisecond
+	env.srv.connectionCheckEvery = every
 	httpSrv := httptest.NewServer(env.srv.GetEcho())
 	env.url = httpSrv.URL
 	t.Cleanup(func() {
 		httpSrv.CloseClientConnections()
 		httpSrv.Close()
-		connectionCheckEvery = restore
 	})
 	return env
 }
@@ -101,7 +107,7 @@ func end(t *testing.T, how string, conns ...opened) {
 // stay requires every connection to be open after many more checks.
 func stay(t *testing.T, conns ...opened) {
 	t.Helper()
-	time.Sleep(10 * connectionCheckEvery)
+	time.Sleep(10 * openCheckEvery)
 	for _, conn := range conns {
 		select {
 		case got := <-conn.over:
@@ -308,8 +314,7 @@ func TestOpenConnections_EndWithAnExpiredJWT(t *testing.T) {
 
 // A connection is judged as it opens, not only after the first interval.
 func TestOpenConnections_JudgeTheSignInAtOnce(t *testing.T) {
-	env := newOpenEnv(t)
-	connectionCheckEvery = time.Hour // newOpenEnv restores it
+	env := newOpenEnvJudging(t, time.Hour)
 	env.signIn(t, "member")
 	require.Equal(t, http.StatusOK, env.askServer(t, "member", http.MethodPost, "/api/v1/auth/logout").Code)
 	end(t, told, append(env.ofProject(t, "member", env.feeds), env.ofWorkspace(t, "member"))...)

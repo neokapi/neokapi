@@ -397,6 +397,10 @@ type Server struct {
 	// ContextScanQueue enqueues brand-scan job IDs. Nil when not configured.
 	ContextScanQueue jobs.Queue
 
+	// connectionCheckEvery overrides how often the caller of an open connection
+	// is judged, for a test. It is set before the server takes requests.
+	connectionCheckEvery time.Duration
+
 	// dashboardCache caches translation dashboard stats per project/stream.
 	dashboardCache sync.Map // map[string]*dashboardCacheEntry
 

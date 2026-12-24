@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -20,9 +21,8 @@ import (
 // (mayKeepOpen), and it ends when the answer is no.
 
 // connectionCheckEvery is how often the caller of an open connection is judged
-// again: access that is taken away ends the connection within it. A var, so a
-// test can shorten it.
-var connectionCheckEvery = 30 * time.Second
+// again: access that is taken away ends the connection within it.
+const connectionCheckEvery = 30 * time.Second
 
 // connectionCheckFailures is how many times in a row the answer may be
 // unreadable before the connection ends. A database that does not answer for a
@@ -65,7 +65,7 @@ func (s *Server) holdRequest(c *echo.Context, projectID string, need principal.N
 func (s *Server) holdOpen(ctx context.Context, who caller, workspaceID, projectID string, need principal.Need) (held context.Context, release func()) {
 	held, end := context.WithCancelCause(ctx)
 	if s.AuthStore != nil {
-		go judgeOpen(held, end, who.path, connectionCheckEvery, func(ctx context.Context) (bool, error) {
+		go judgeOpen(held, end, who.path, cmp.Or(s.connectionCheckEvery, connectionCheckEvery), func(ctx context.Context) (bool, error) {
 			return s.mayKeepOpen(ctx, who, workspaceID, projectID, need)
 		})
 	}
