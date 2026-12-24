@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	fw "github.com/neokapi/neokapi/memory"
@@ -35,7 +36,7 @@ func revisionOf(t *testing.T, tm *PostgresStore, id string) string {
 
 func TestUpdateIsBasedOnARevision(t *testing.T) {
 	ctx := t.Context()
-	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-rev")
+	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-rev"))
 	require.NoError(t, err)
 	approval := fw.Origin{Source: "approval", Key: "u1"}
 	require.NoError(t, tm.Add(ctx, pair("e1", "Hello", "Hei", approval)))
@@ -72,7 +73,7 @@ func TestUpdateIsBasedOnARevision(t *testing.T) {
 // one edit lands.
 func TestUpdateOnTheSameRevisionLandsOnce(t *testing.T) {
 	ctx := t.Context()
-	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-race")
+	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-race"))
 	require.NoError(t, err)
 	require.NoError(t, tm.Add(ctx, pair("e1", "Hello", "Hei")))
 	base := revisionOf(t, tm, "e1")
@@ -102,7 +103,7 @@ func TestUpdateOnTheSameRevisionLandsOnce(t *testing.T) {
 
 func TestAddIfAbsentNeverReplaces(t *testing.T) {
 	ctx := t.Context()
-	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-absent")
+	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-absent"))
 	require.NoError(t, err)
 
 	created, err := tm.AddIfAbsent(ctx, pair("e1", "Hello", "Hei"))
@@ -118,7 +119,7 @@ func TestAddIfAbsentNeverReplaces(t *testing.T) {
 
 func TestAddOriginLeavesTheTextAndRevision(t *testing.T) {
 	ctx := t.Context()
-	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-origin")
+	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-origin"))
 	require.NoError(t, err)
 	require.NoError(t, tm.Add(ctx, pair("e1", "Hello", "Hei", fw.Origin{Source: "record", Key: "f.json"})))
 	before := revisionOf(t, tm, "e1")
@@ -144,7 +145,7 @@ func TestAddOriginLeavesTheTextAndRevision(t *testing.T) {
 
 func TestRemoveOriginRemovesTheEntryOnlyWhenNoOriginIsLeft(t *testing.T) {
 	ctx := t.Context()
-	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-remove")
+	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-remove"))
 	require.NoError(t, err)
 	approval := fw.Origin{Source: "approval", Key: "u1"}
 	require.NoError(t, tm.Add(ctx, pair("held", "Hello", "Hei", approval, fw.Origin{Source: "record", Key: "f.json"})))
@@ -174,7 +175,7 @@ func TestRemoveOriginRemovesTheEntryOnlyWhenNoOriginIsLeft(t *testing.T) {
 // stay: the edit writes only the variants it changes.
 func TestUpdateKeepsWhatLandedWhileThePersonEdited(t *testing.T) {
 	ctx := t.Context()
-	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-concurrent-origin")
+	tm, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-concurrent-origin"))
 	require.NoError(t, err)
 	require.NoError(t, tm.Add(ctx, pair("e1", "Hello", "Hei", fw.Origin{Source: "record", Key: "f.json"})))
 	read, _, err := tm.GetEntry(ctx, "e1")

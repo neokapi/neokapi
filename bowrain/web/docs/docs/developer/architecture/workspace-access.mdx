@@ -38,9 +38,14 @@ server answers as it answers a non-member. A request with a token lists
 only that workspace and its projects. A deleted token no longer
 authenticates; a stored write it made is judged by the holder's role.
 
-The workspace slug appears in links. The durable workspace ID identifies
-the owner of stored provider configuration and usage. Renaming a workspace
-must never transfer those resources to a later user of its slug.
+The workspace slug is its address in links. The durable workspace ID
+identifies the workspace everywhere else. A workspace whose slug changes keeps
+everything it has: its terms, content memory, usage, limits, settings and
+history. Jobs that began before the change finish in the same workspace. Its
+former slug stays reserved for it for a time, and it can take the slug back.
+A workspace created later at a former slug starts empty, and so does one at the
+slug of a deleted workspace. A slug belongs to one workspace at a time, and a
+request for one that is taken or reserved is refused with a conflict.
 
 A direct project with a claim token can exist outside a workspace. Claiming
 it binds it to the workspace of the person who claims it, and the token opens

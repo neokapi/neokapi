@@ -2,12 +2,14 @@ package event
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/notified"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
@@ -46,13 +48,13 @@ func TestEmailsObeyTheirSwitch(t *testing.T) {
 		send     func(d *NotificationDispatcher, workspace string)
 	}{
 		"a quality gate that fails": {bstore.CategoryQuality, func(d *NotificationDispatcher, ws string) {
-			_ = d.handleEvent(platev.Event{ID: "gate-" + ws, Type: platev.EventQualityGateFail, ProjectID: "p1", Data: map[string]string{"workspace_slug": ws}})
+			_ = d.handleEvent(platev.Event{ID: "gate-" + ws, Type: platev.EventQualityGateFail, ProjectID: "p1", Data: map[string]string{"workspace_id": "id-" + ws, "workspace_slug": ws}})
 		}},
 		"a task near its deadline": {bstore.CategoryTask, func(d *NotificationDispatcher, ws string) {
-			d.DispatchDeadlineApproaching(t.Context(), &bstore.Task{ID: "due-" + ws, WorkspaceID: ws, AssigneeID: "ada", Title: "Pricing page", DueAt: &due})
+			d.DispatchDeadlineApproaching(t.Context(), &bstore.Task{ID: "due-" + ws, WorkspaceID: "id-" + ws, AssigneeID: "ada", Title: "Pricing page", DueAt: &due})
 		}},
 		"an urgent task": {bstore.CategoryTask, func(d *NotificationDispatcher, ws string) {
-			d.DispatchTaskNotification(t.Context(), &bstore.Task{ID: "new-" + ws, WorkspaceID: ws, AssigneeID: "ada", Priority: bstore.TaskPriorityUrgent},
+			d.DispatchTaskNotification(t.Context(), &bstore.Task{ID: "new-" + ws, WorkspaceID: "id-" + ws, AssigneeID: "ada", Priority: bstore.TaskPriorityUrgent},
 				bstore.NotificationTaskAssigned, "Pricing page", "")
 		}},
 	}
@@ -67,8 +69,10 @@ func TestEmailsObeyTheirSwitch(t *testing.T) {
 			d := NewNotificationDispatcher(bus, bstore.NewNotificationStore(db.DB), prefs,
 				func(context.Context, string, string) ([]string, error) { return []string{"ada"}, nil })
 			t.Cleanup(d.Close)
-			// A task holds the id of its workspace, and a preference its slug.
-			d.SetWorkspaceSlugResolver(func(_ context.Context, id string) (string, error) { return id, nil })
+			d.SetWorkspaceSlugResolver(func(_ context.Context, id string) (string, error) { return strings.TrimPrefix(id, "id-"), nil })
+			for _, ws := range []string{"fernwell", "acme", "globex"} {
+				storekeytest.Workspace(t, db, "id-"+ws, ws)
+			}
 			mails := &workspaceMailer{}
 			d.SetMailer(mails)
 
@@ -77,7 +81,7 @@ func TestEmailsObeyTheirSwitch(t *testing.T) {
 
 			for _, c := range []bstore.NotificationCategory{bstore.CategoryQuality, bstore.CategoryTask, bstore.CategoryAutomation} {
 				require.NoError(t, prefs.Upsert(t.Context(), &bstore.NotificationPreference{
-					UserID: "ada", WorkspaceID: "acme", Category: c, Web: true, Email: c != email.category,
+					UserID: "ada", WorkspaceID: "id-acme", Category: c, Web: true, Email: c != email.category,
 				}))
 			}
 			email.send(d, "acme")
@@ -99,12 +103,12 @@ func TestNoEmailWhenTheSwitchCannotBeRead(t *testing.T) {
 	d := &NotificationDispatcher{prefStore: bstore.NewPreferenceStore(db.DB), mailer: mails}
 	n := &bstore.Notification{UserID: "ada", Category: string(bstore.CategoryQuality)}
 
-	d.mailImmediate(t.Context(), "", n)
+	d.mailImmediate(t.Context(), "", "", n)
 	assert.Empty(t, mails.sent, "a workspace that is not known")
 
 	_, err = db.DB.ExecContext(t.Context(), `DROP TABLE notification_preferences`)
 	require.NoError(t, err)
-	d.mailImmediate(t.Context(), "acme", n)
+	d.mailImmediate(t.Context(), "id-acme", "acme", n)
 	assert.Empty(t, mails.sent, "a store that does not answer")
 }
 
@@ -116,7 +120,7 @@ func TestNoEmailWithoutASwitch(t *testing.T) {
 	for _, c := range []bstore.NotificationCategory{
 		bstore.CategoryReview, bstore.CategoryMention, bstore.CategoryProject, bstore.CategorySystem,
 	} {
-		d.mailImmediate(t.Context(), "acme", &bstore.Notification{UserID: "ada", Category: string(c)})
+		d.mailImmediate(t.Context(), "id-acme", "acme", &bstore.Notification{UserID: "ada", Category: string(c)})
 	}
 	assert.Empty(t, mails.sent)
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/mailer"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -154,11 +155,15 @@ func newDigestFixture(t *testing.T, frequency bstore.DigestFrequency, origin str
 	mails := &digestMails{}
 	m, err := mailer.New(mails)
 	require.NoError(t, err)
-	who := func(_ context.Context, userID, slug string) (*DigestRecipient, error) {
+	names := map[string]string{"id-fernwell": "Fernwell", "id-acme": "Acme"}
+	for id, name := range names {
+		storekeytest.Workspace(t, db, id, strings.ToLower(name))
+	}
+	who := func(_ context.Context, userID, workspaceID string) (*DigestRecipient, error) {
 		if userID != "ada" {
 			return nil, nil
 		}
-		return &DigestRecipient{Email: "ada@fernwell.test", WorkspaceID: "id-" + slug, WorkspaceName: strings.ToUpper(slug[:1]) + slug[1:]}, nil
+		return &DigestRecipient{Email: "ada@fernwell.test", WorkspaceSlug: strings.ToLower(names[workspaceID]), WorkspaceName: names[workspaceID]}, nil
 	}
 	f := &digestFixture{mails: mails, now: time.Now().UTC()}
 	f.worker = NewDigestWorker(told, settings, m, who, origin, frequency, time.Hour)
@@ -170,7 +175,7 @@ func newDigestFixture(t *testing.T, frequency bstore.DigestFrequency, origin str
 	}
 	f.choose = func(workspace string, frequency bstore.DigestFrequency) {
 		for _, user := range []string{"ada", "nils"} {
-			require.NoError(t, settings.UpsertSettings(t.Context(), &bstore.DigestSettings{UserID: user, WorkspaceID: workspace, Frequency: frequency, Timezone: "UTC"}))
+			require.NoError(t, settings.UpsertSettings(t.Context(), &bstore.DigestSettings{UserID: user, WorkspaceID: "id-" + workspace, Frequency: frequency, Timezone: "UTC"}))
 		}
 	}
 	f.digests = func() []string {

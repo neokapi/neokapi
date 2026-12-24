@@ -96,7 +96,12 @@ type AuthStore interface {
 	// ListAllWorkspaces returns every workspace of the instance, newest first,
 	// for the control plane.
 	ListAllWorkspaces(ctx context.Context, limit, offset int) ([]*platauth.Workspace, error)
+	// UpdateWorkspace saves everything of a workspace but its address.
 	UpdateWorkspace(ctx context.Context, w *platauth.Workspace) error
+	// ChangeAddress gives a workspace another address and reserves the one it
+	// had for it until until. It answers ErrAddressTaken when another
+	// workspace has the address or has it reserved.
+	ChangeAddress(ctx context.Context, workspaceID, slug string, until time.Time) error
 	DeleteWorkspace(ctx context.Context, id string) error
 
 	// Membership

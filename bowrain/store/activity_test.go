@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -252,11 +253,12 @@ func TestActivityStore_RejectsForeignCursor(t *testing.T) {
 	}
 }
 
-// A workspace's rows are filed under its slug or its id. A query naming both
-// lists both, and the daily counts and the unseen count agree with it.
-func TestActivityStore_MatchesEveryWorkspaceKey(t *testing.T) {
+// A row is filed under the id of its workspace, and an older one under its key.
+// The list and the unseen count of the workspace have both.
+func TestActivityStore_ListsRowsUnderTheKeyToo(t *testing.T) {
 	store := newTestActivityStore(t)
 	ctx := t.Context()
+	storekeytest.Workspace(t, store.db, "ws-uuid-1", "acme")
 
 	for _, key := range []string{"acme", "ws-uuid-1", "other"} {
 		require.NoError(t, store.Create(ctx, &Activity{
@@ -264,26 +266,66 @@ func TestActivityStore_MatchesEveryWorkspaceKey(t *testing.T) {
 		}))
 	}
 
-	res, err := store.List(ctx, ActivityQuery{WorkspaceID: "acme", WorkspaceKeys: []string{"ws-uuid-1"}})
+	res, err := store.List(ctx, ActivityQuery{WorkspaceID: "ws-uuid-1"})
 	require.NoError(t, err)
-	assert.Len(t, res.Activities, 2)
-
-	counts, err := store.DailyCounts(ctx, time.Now().Add(-time.Hour), []string{"acme", "ws-uuid-1"}, nil)
-	require.NoError(t, err)
-	total := 0
-	for _, c := range counts {
-		total += c.Count
+	require.Len(t, res.Activities, 2)
+	for _, a := range res.Activities {
+		assert.Equal(t, "ws-uuid-1", a.WorkspaceID, "an answer names the workspace by its id")
 	}
-	assert.Equal(t, 2, total)
 
 	require.NoError(t, store.SetActivitySeenAt(ctx, "u", "ws-uuid-1", time.Now().Add(-time.Hour)))
-	n, err := store.CountNewActivities(ctx, "u", "ws-uuid-1", nil, "acme")
+	n, err := store.CountNewActivities(ctx, "u", "ws-uuid-1", nil)
 	require.NoError(t, err)
 	assert.Equal(t, 2, n)
 }
 
-// ProjectIDs keeps a listing, the daily counts and the count of unseen rows to a
-// set of projects. An empty set matches no row, and an empty id in the set
+// The address of one workspace is the id of another one. A row filed under that
+// name goes to the workspace of its project, and one of no project to neither.
+func TestActivityStore_ANameOfTwoWorkspaces(t *testing.T) {
+	store := newTestActivityStore(t)
+	ctx := t.Context()
+	storekeytest.Workspace(t, store.db, "id-acme", "k3v9x2mq")
+	storekeytest.Workspace(t, store.db, "k3v9x2mq", "globex")
+	projects := map[string]string{"p-acme": "id-acme", "p-globex": "k3v9x2mq"}
+	for project, ws := range projects {
+		_, err := store.db.ExecContext(ctx, `INSERT INTO projects (id, name, workspace_id) VALUES ($1, $1, $2)`, project, ws)
+		require.NoError(t, err)
+	}
+	for _, row := range []struct{ name, project, summary string }{
+		{"k3v9x2mq", "p-acme", "acme, by address"},
+		{"id-acme", "p-acme", "acme, by id"},
+		{"id-acme", "", "acme, by id, no project"},
+		{"k3v9x2mq", "p-globex", "globex, by id"},
+		{"globex", "p-globex", "globex, by address"},
+		{"globex", "", "globex, by address, no project"},
+		{"k3v9x2mq", "", "nobody's"},
+		{"k3v9x2mq", "p-gone", "nobody's, of a project that is gone"},
+	} {
+		require.NoError(t, store.Create(ctx, &Activity{
+			WorkspaceID: row.name, ProjectID: row.project, ActorID: "u", Type: ActivityProjectUpdated, Summary: row.summary,
+		}))
+	}
+	for ws, want := range map[string][]string{
+		"id-acme":  {"acme, by address", "acme, by id", "acme, by id, no project"},
+		"k3v9x2mq": {"globex, by id", "globex, by address", "globex, by address, no project"},
+	} {
+		res, err := store.List(ctx, ActivityQuery{WorkspaceID: ws})
+		require.NoError(t, err)
+		var got []string
+		for _, a := range res.Activities {
+			got = append(got, a.Summary)
+			assert.Equal(t, ws, a.WorkspaceID)
+		}
+		assert.ElementsMatch(t, want, got)
+
+		require.NoError(t, store.SetActivitySeenAt(ctx, "u", ws, time.Now().Add(-time.Hour)))
+		unseen, err := store.CountNewActivities(ctx, "u", ws, nil)
+		require.NoError(t, err)
+		assert.Equal(t, len(want), unseen)
+	}
+}
+
+// ProjectIDs keeps a listing and the count of unseen rows to a set of projects. An empty set matches no row, and an empty id in the set
 // matches the rows filed under no project.
 func TestActivityStore_ProjectSet(t *testing.T) {
 	store := newTestActivityStore(t)
@@ -294,7 +336,6 @@ func TestActivityStore_ProjectSet(t *testing.T) {
 		}))
 	}
 	require.NoError(t, store.SetActivitySeenAt(ctx, "u", "acme", time.Now().Add(-time.Hour)))
-	since := time.Now().Add(-time.Hour)
 	for _, tc := range []struct {
 		name string
 		set  []string
@@ -311,14 +352,6 @@ func TestActivityStore_ProjectSet(t *testing.T) {
 			res, err := store.List(ctx, ActivityQuery{WorkspaceID: "acme", ProjectIDs: tc.set})
 			require.NoError(t, err)
 			assert.Len(t, res.Activities, tc.want)
-
-			counts, err := store.DailyCounts(ctx, since, []string{"acme"}, tc.set)
-			require.NoError(t, err)
-			total := 0
-			for _, c := range counts {
-				total += c.Count
-			}
-			assert.Equal(t, tc.want, total)
 
 			unseen, err := store.CountNewActivities(ctx, "u", "acme", tc.set)
 			require.NoError(t, err)

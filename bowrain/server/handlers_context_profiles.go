@@ -163,7 +163,6 @@ func (s *Server) HandleListContextProfiles(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	wsID, _ := c.Get("workspace_id").(string)
-	wsSlug := c.Param("ws")
 
 	listed, err := s.Services.Project.ListWorkspaceProjects(ctx, wsID)
 	if err != nil {
@@ -191,7 +190,7 @@ func (s *Server) HandleListContextProfiles(c *echo.Context) error {
 		Profiles:  points.profiles(voices),
 		Axes:      points.axes(),
 		Terms:     ContextProfileTerms{ConceptCount: concepts},
-		Scan:      s.latestContextScan(ctx, wsSlug),
+		Scan:      s.latestContextScan(ctx, wsID),
 		ScanScope: "workspace",
 	}
 	resp.Profiles = append(resp.Profiles, unboundVoiceProfiles(voices, points.boundVoiceIDs)...)
@@ -507,11 +506,11 @@ func (s *Server) sharedVocabulary(c *echo.Context) (int, []coreprofile.TermRule,
 
 // latestContextScan returns the workspace's most recent scan, or nil when none has
 // run. A scan carries no coordinates, so this is the whole workspace's answer.
-func (s *Server) latestContextScan(ctx context.Context, wsSlug string) *ContextProfileScan {
-	if s.ContextScanStore == nil || wsSlug == "" {
+func (s *Server) latestContextScan(ctx context.Context, workspaceID string) *ContextProfileScan {
+	if s.ContextScanStore == nil || workspaceID == "" {
 		return nil
 	}
-	jobs, err := s.ContextScanStore.ListContextScanJobs(ctx, wsSlug, 1)
+	jobs, err := s.ContextScanStore.ListContextScanJobs(ctx, workspaceID, 1)
 	if err != nil || len(jobs) == 0 {
 		return nil
 	}

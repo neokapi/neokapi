@@ -10,6 +10,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	voicepg "github.com/neokapi/neokapi/bowrain/voice"
@@ -54,7 +55,8 @@ func TestProjectCheck_EndToEnd(t *testing.T) {
 		Properties: map[string]string{coreprofile.PropertyProfileID: profile.ID},
 	}))
 
-	tb, err := sqlterms.NewPostgresStoreFromDB(db, wsSlug)
+	storekeytest.Workspace(t, db, wsID, wsSlug)
+	tb, err := sqlterms.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsSlug))
 	require.NoError(t, err)
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c-affordable",
@@ -79,8 +81,8 @@ func TestProjectCheck_EndToEnd(t *testing.T) {
 		JobStore:     js,
 		ContentStore: cs,
 		VoiceStore:   bs,
-		TermsResolver: TermsResolverFunc(func(slug string) (fwterms.Terminology, error) {
-			return sqlterms.NewPostgresStoreFromDB(db, slug)
+		TermsResolver: TermsResolverFunc(func(workspaceID string) (fwterms.Terminology, error) {
+			return sqlterms.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, workspaceID))
 		}),
 	}
 	job := NewProjectCheckJob(wsID, wsSlug, projectID, "", "member-a")

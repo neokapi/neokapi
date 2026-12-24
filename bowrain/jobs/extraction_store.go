@@ -283,7 +283,7 @@ const heldWorkspacesLimit = 1000
 
 func (s *extractionJobStore) HeldExtractionWorkspaces(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT DISTINCT workspace_slug FROM extraction_jobs WHERE status = $1 ORDER BY workspace_slug LIMIT $2`,
+		`SELECT DISTINCT workspace_id FROM extraction_jobs WHERE status = $1 ORDER BY workspace_id LIMIT $2`,
 		string(ExtractionStatusHeld), heldWorkspacesLimit)
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces holding extraction jobs: %w", err)
@@ -291,35 +291,35 @@ func (s *extractionJobStore) HeldExtractionWorkspaces(ctx context.Context) ([]st
 	defer rows.Close()
 	var out []string
 	for rows.Next() {
-		var slug string
-		if err := rows.Scan(&slug); err != nil {
+		var workspaceID string
+		if err := rows.Scan(&workspaceID); err != nil {
 			return nil, fmt.Errorf("scan workspace holding extraction jobs: %w", err)
 		}
-		out = append(out, slug)
+		out = append(out, workspaceID)
 	}
 	return out, rows.Err()
 }
 
-func (s *extractionJobStore) ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceSlug string, limit int) ([]*ExtractionJob, error) {
-	if err := s.dropCoveredHeld(ctx, "workspace_slug", workspaceSlug); err != nil {
+func (s *extractionJobStore) ReleaseHeldExtractionJobsOfWorkspace(ctx context.Context, workspaceID string, limit int) ([]*ExtractionJob, error) {
+	if err := s.dropCoveredHeld(ctx, "workspace_id", workspaceID); err != nil {
 		return nil, err
 	}
 	// Stamped by this process, as CreateExtractionJob stamps a new job.
 	rows, err := s.db.QueryContext(ctx,
 		`UPDATE extraction_jobs SET status = $1, updated_at = $5
 		 WHERE id IN (
-			SELECT id FROM extraction_jobs WHERE workspace_slug = $2 AND status = $3
+			SELECT id FROM extraction_jobs WHERE workspace_id = $2 AND status = $3
 			ORDER BY created_at, id LIMIT $4)
 		   AND status = $3 AND NOT `+queuedSibling+`
 		 RETURNING id, project_id, item_name`,
-		string(ExtractionStatusQueued), workspaceSlug, string(ExtractionStatusHeld), limit, time.Now().UTC())
+		string(ExtractionStatusQueued), workspaceID, string(ExtractionStatusHeld), limit, time.Now().UTC())
 	if err != nil {
 		return nil, fmt.Errorf("release held extraction jobs of workspace: %w", err)
 	}
 	defer rows.Close()
 	var out []*ExtractionJob
 	for rows.Next() {
-		j := &ExtractionJob{WorkspaceSlug: workspaceSlug, Status: ExtractionStatusQueued}
+		j := &ExtractionJob{WorkspaceID: workspaceID, Status: ExtractionStatusQueued}
 		if err := rows.Scan(&j.ID, &j.ProjectID, &j.ItemName); err != nil {
 			return nil, fmt.Errorf("scan released extraction job: %w", err)
 		}

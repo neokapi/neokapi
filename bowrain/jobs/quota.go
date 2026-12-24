@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey"
 )
 
 // QuotaStore tracks AI token usage per workspace and project.
@@ -26,28 +27,30 @@ import (
 // Keep recording usage for BOTH platform and BYO calls, the abuse cap must see
 // all traffic, while credit deduction is gated to platform-key calls only.
 type QuotaStore interface {
-	// CheckQuota returns the remaining tokens for a workspace (across all models).
-	// Returns (remaining, error). A negative remaining means over quota.
-	CheckQuota(ctx context.Context, workspaceSlug string) (int64, error)
+	// CheckQuota returns the remaining tokens for the workspace with the id
+	// (across all models). A negative remaining means over quota. Projects
+	// nobody has claimed have no workspace: their id is empty, and they share
+	// one limit.
+	CheckQuota(ctx context.Context, workspaceID string) (int64, error)
 
 	// RecordUsage records token usage for a translation job.
 	RecordUsage(ctx context.Context, usage AIUsageRecord) error
 
-	// GetUsageSummary returns usage summary for a workspace in the current billing period.
-	GetUsageSummary(ctx context.Context, workspaceSlug string) (*UsageSummary, error)
+	// GetUsageSummary returns usage summary for the workspace with the id in
+	// the current billing period. It leaves the address to the caller.
+	GetUsageSummary(ctx context.Context, workspaceID string) (*UsageSummary, error)
 }
 
 // AIUsageRecord represents a single AI API call's token usage.
 type AIUsageRecord struct {
-	WorkspaceSlug string
-	WorkspaceID   string // preferred; aligns with billing system
-	ProjectID     string
-	JobID         string
-	Model         string
-	Operation     string // e.g., "translate", "qa_check", "review", "entity_extract"
-	PromptTokens  int
-	OutputTokens  int
-	TotalTokens   int
+	WorkspaceID  string // empty for a project nobody has claimed
+	ProjectID    string
+	JobID        string
+	Model        string
+	Operation    string // e.g., "translate", "qa_check", "review", "entity_extract"
+	PromptTokens int
+	OutputTokens int
+	TotalTokens  int
 }
 
 // UsageSummary summarizes AI usage for a workspace.
@@ -186,12 +189,22 @@ func NewQuotaStore(db *storage.PgDB) (*QuotaStoreDB, error) {
 	return s, nil
 }
 
-func (s *QuotaStoreDB) CheckQuota(ctx context.Context, workspaceSlug string) (int64, error) {
+// key is the name of the workspace's rows in the workspace_slug columns.
+func (s *QuotaStoreDB) key(ctx context.Context, workspaceID string) (string, error) {
+	k, err := storekey.Of(ctx, storekey.In(s.db), workspaceID)
+	return k.String(), err
+}
+
+func (s *QuotaStoreDB) CheckQuota(ctx context.Context, workspaceID string) (int64, error) {
+	key, err := s.key(ctx, workspaceID)
+	if err != nil {
+		return 0, err
+	}
 	// Get the quota limit (use default if not set).
 	var limit int64
-	err := s.db.QueryRowContext(ctx,
+	err = s.db.QueryRowContext(ctx,
 		`SELECT monthly_limit FROM ai_quotas WHERE workspace_slug = $1`,
-		workspaceSlug).Scan(&limit)
+		key).Scan(&limit)
 	if errors.Is(err, sql.ErrNoRows) {
 		limit = DefaultMonthlyQuota
 	} else if err != nil {
@@ -204,7 +217,7 @@ func (s *QuotaStoreDB) CheckQuota(ctx context.Context, workspaceSlug string) (in
 	err = s.db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(total_tokens), 0) FROM ai_usage
 		 WHERE workspace_slug = $1 AND created_at >= $2`,
-		workspaceSlug, periodStart).Scan(&used)
+		key, periodStart).Scan(&used)
 	if err != nil {
 		return 0, fmt.Errorf("sum usage: %w", err)
 	}
@@ -221,7 +234,7 @@ type QuotaReserver interface {
 	// Nothing is set aside when the workspace has spent too much to cover
 	// tokens (QuotaExhausted), or when it has not but other jobs hold the
 	// rest (QuotaHeld), which they give back within a chunk.
-	ReserveQuota(ctx context.Context, workspaceSlug, jobID string, tokens int64) (id int64, outcome QuotaOutcome, err error)
+	ReserveQuota(ctx context.Context, workspaceID, jobID string, tokens int64) (id int64, outcome QuotaOutcome, err error)
 	// ReleaseQuota gives back a reservation. Its tokens are counted again
 	// only as the usage the job recorded for them.
 	ReleaseQuota(ctx context.Context, id int64) error
@@ -248,7 +261,11 @@ const quotaReservationTTL = 30 * time.Minute
 // transaction-scoped advisory lock of the workspace, so two reservations of
 // one workspace are decided one after the other, and every expiry is read
 // against the database's clock.
-func (s *QuotaStoreDB) ReserveQuota(ctx context.Context, workspaceSlug, jobID string, tokens int64) (int64, QuotaOutcome, error) {
+func (s *QuotaStoreDB) ReserveQuota(ctx context.Context, workspaceID, jobID string, tokens int64) (int64, QuotaOutcome, error) {
+	key, err := s.key(ctx, workspaceID)
+	if err != nil {
+		return 0, QuotaExhausted, fmt.Errorf("reserve quota: %w", err)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, QuotaExhausted, fmt.Errorf("reserve quota: begin: %w", err)
@@ -256,16 +273,16 @@ func (s *QuotaStoreDB) ReserveQuota(ctx context.Context, workspaceSlug, jobID st
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx,
-		`SELECT pg_advisory_xact_lock(hashtextextended('ai_quota:' || $1, 0))`, workspaceSlug); err != nil {
+		`SELECT pg_advisory_xact_lock(hashtextextended('ai_quota:' || $1, 0))`, key); err != nil {
 		return 0, QuotaExhausted, fmt.Errorf("reserve quota: lock: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM ai_quota_reservations WHERE workspace_slug = $1 AND expires_at <= NOW()`, workspaceSlug); err != nil {
+		`DELETE FROM ai_quota_reservations WHERE workspace_slug = $1 AND expires_at <= NOW()`, key); err != nil {
 		return 0, QuotaExhausted, fmt.Errorf("reserve quota: expire: %w", err)
 	}
 	var limit int64
 	err = tx.QueryRowContext(ctx,
-		`SELECT monthly_limit FROM ai_quotas WHERE workspace_slug = $1`, workspaceSlug).Scan(&limit)
+		`SELECT monthly_limit FROM ai_quotas WHERE workspace_slug = $1`, key).Scan(&limit)
 	if errors.Is(err, sql.ErrNoRows) {
 		limit = DefaultMonthlyQuota
 	} else if err != nil {
@@ -278,7 +295,7 @@ func (s *QuotaStoreDB) ReserveQuota(ctx context.Context, workspaceSlug, jobID st
 		     WHERE workspace_slug = $1 AND created_at >= $2),
 		   (SELECT COALESCE(SUM(tokens), 0) FROM ai_quota_reservations
 		     WHERE workspace_slug = $1)`,
-		workspaceSlug, currentPeriodStart()).Scan(&used, &held); err != nil {
+		key, currentPeriodStart()).Scan(&used, &held); err != nil {
 		return 0, QuotaExhausted, fmt.Errorf("reserve quota: sum: %w", err)
 	}
 	if limit-used < tokens {
@@ -291,7 +308,7 @@ func (s *QuotaStoreDB) ReserveQuota(ctx context.Context, workspaceSlug, jobID st
 	if err := tx.QueryRowContext(ctx,
 		`INSERT INTO ai_quota_reservations (workspace_slug, job_id, tokens, expires_at)
 		 VALUES ($1, $2, $3, NOW() + make_interval(secs => $4)) RETURNING id`,
-		workspaceSlug, jobID, tokens, quotaReservationTTL.Seconds()).Scan(&id); err != nil {
+		key, jobID, tokens, quotaReservationTTL.Seconds()).Scan(&id); err != nil {
 		return 0, QuotaExhausted, fmt.Errorf("reserve quota: insert: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -309,11 +326,15 @@ func (s *QuotaStoreDB) ReleaseQuota(ctx context.Context, id int64) error {
 }
 
 func (s *QuotaStoreDB) RecordUsage(ctx context.Context, usage AIUsageRecord) error {
-	_, err := s.db.ExecContext(ctx,
+	key, err := s.key(ctx, usage.WorkspaceID)
+	if err != nil {
+		return fmt.Errorf("record usage: %w", err)
+	}
+	_, err = s.db.ExecContext(ctx,
 		`INSERT INTO ai_usage
 			(workspace_slug, workspace_id, project_id, job_id, model, operation, prompt_tokens, output_tokens, total_tokens)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-		usage.WorkspaceSlug, usage.WorkspaceID, usage.ProjectID, usage.JobID, usage.Model, usage.Operation,
+		key, usage.WorkspaceID, usage.ProjectID, usage.JobID, usage.Model, usage.Operation,
 		usage.PromptTokens, usage.OutputTokens, usage.TotalTokens)
 	if err != nil {
 		return fmt.Errorf("record usage: %w", err)
@@ -321,11 +342,15 @@ func (s *QuotaStoreDB) RecordUsage(ctx context.Context, usage AIUsageRecord) err
 	return nil
 }
 
-func (s *QuotaStoreDB) GetUsageSummary(ctx context.Context, workspaceSlug string) (*UsageSummary, error) {
+func (s *QuotaStoreDB) GetUsageSummary(ctx context.Context, workspaceID string) (*UsageSummary, error) {
+	key, err := s.key(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
 	var limit int64
-	err := s.db.QueryRowContext(ctx,
+	err = s.db.QueryRowContext(ctx,
 		`SELECT monthly_limit FROM ai_quotas WHERE workspace_slug = $1`,
-		workspaceSlug).Scan(&limit)
+		key).Scan(&limit)
 	if errors.Is(err, sql.ErrNoRows) {
 		limit = DefaultMonthlyQuota
 	} else if err != nil {
@@ -337,13 +362,12 @@ func (s *QuotaStoreDB) GetUsageSummary(ctx context.Context, workspaceSlug string
 	err = s.db.QueryRowContext(ctx,
 		`SELECT COALESCE(SUM(total_tokens), 0) FROM ai_usage
 		 WHERE workspace_slug = $1 AND created_at >= $2`,
-		workspaceSlug, periodStart).Scan(&used)
+		key, periodStart).Scan(&used)
 	if err != nil {
 		return nil, fmt.Errorf("sum usage: %w", err)
 	}
 
 	return &UsageSummary{
-		WorkspaceSlug:   workspaceSlug,
 		MonthlyLimit:    limit,
 		UsedTokens:      used,
 		RemainingTokens: limit - used,
@@ -362,11 +386,13 @@ type ModelUsage struct {
 }
 
 // GetUsageByModel returns token usage grouped by model and operation for the
-// workspace with id workspaceID. A row is matched by its workspace id; a
-// legacy row recorded with no workspace id is matched by the slug the
-// workspace has, resolved from the id, so a slug that spells another
-// workspace's id never reads that workspace's usage.
+// workspace with id workspaceID. A row is matched by its workspace id, and a
+// legacy row recorded with no workspace id by the workspace's key.
 func (s *QuotaStoreDB) GetUsageByModel(ctx context.Context, workspaceID string, from, to time.Time) ([]ModelUsage, error) {
+	key, err := s.key(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT model, operation,
 			COALESCE(SUM(prompt_tokens), 0),
@@ -374,12 +400,11 @@ func (s *QuotaStoreDB) GetUsageByModel(ctx context.Context, workspaceID string, 
 			COALESCE(SUM(total_tokens), 0),
 			COUNT(*)
 		 FROM ai_usage
-		 WHERE (workspace_id = $1
-		        OR (workspace_id = '' AND workspace_slug = (SELECT slug FROM workspaces WHERE id = $1)))
+		 WHERE (workspace_id = $1 OR (workspace_id = '' AND workspace_slug = $4))
 		   AND created_at >= $2 AND created_at < $3
 		 GROUP BY model, operation
 		 ORDER BY SUM(total_tokens) DESC`,
-		workspaceID, from, to)
+		workspaceID, from, to, key)
 	if err != nil {
 		return nil, fmt.Errorf("query model usage: %w", err)
 	}

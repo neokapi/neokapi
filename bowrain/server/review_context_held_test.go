@@ -13,6 +13,8 @@ import (
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
 	"github.com/neokapi/neokapi/core/model"
@@ -32,7 +34,7 @@ func forbiddenTerm(word string) termtypes.Concept {
 func memoryHarness(t *testing.T) (*Server, string) {
 	t.Helper()
 	s, wsID, _ := newRecheckHarness(t)
-	s.wsStores.memoryFactory = func(string) memory.Store { return memory.NewInMemoryStore() }
+	s.wsStores.memoryFactory = func(storekey.Key) memory.Store { return memory.NewInMemoryStore() }
 	return s, wsID
 }
 
@@ -100,7 +102,7 @@ func TestReviewContext_SaysThatTheMemoryCouldNotBeRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, wsID := memoryHarness(t)
-			s.wsStores.memoryFactory = func(string) memory.Store { return tm }
+			s.wsStores.memoryFactory = func(storekey.Key) memory.Store { return tm }
 			block := pendingFrBlock("a", "Open the app", "Ouvrir l'application")
 			projID, ids := seedGovernedProject(t, s, wsID, []*model.Block{block})
 			_, got := getReviewContext(t, s, wsID, projID, ids["Open the app"], "fr")
@@ -180,9 +182,9 @@ func TestReviewContext_HeldTermsServeWhoMaySeeTheProject(t *testing.T) {
 	env := newThingsEnv(t)
 	ctx, srv := t.Context(), env.srv
 	// The store of a live server, which names its revision.
-	tb, err := sqlterms.NewPostgresStoreFromDB(srv.ContentStore.(*bstore.PostgresStore).DB(), env.ws)
+	tb, err := sqlterms.NewPostgresStoreFromDB(srv.ContentStore.(*bstore.PostgresStore).DB(), storekeytest.Key(t, env.ws))
 	require.NoError(t, err)
-	srv.wsStores.getOrCreate(env.ws).terms = tb
+	storesAt(t, srv, env.ws).terms = tb
 	at := map[string]string{}
 	for word, project := range map[string]string{"syndicate": env.feeds, "handbook": env.pid} {
 		c := forbiddenTerm(word)

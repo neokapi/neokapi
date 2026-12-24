@@ -7,6 +7,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	sqlmemory "github.com/neokapi/neokapi/bowrain/memory"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 	fwmemory "github.com/neokapi/neokapi/memory"
@@ -37,7 +38,8 @@ func TestWorkerRecycle_LogsTheTargetItWrote(t *testing.T) {
 	require.NoError(t, cs.StoreBlocksForItem(ctx, projectID, "main", "en.json", []*model.Block{
 		model.NewBlock("b1", "Hello"),
 	}))
-	tm, err := sqlmemory.NewPostgresStoreFromDB(db, wsSlug)
+	storekeytest.Workspace(t, db, "ws-1", wsSlug)
+	tm, err := sqlmemory.NewPostgresStoreFromDB(db, storekeytest.Key(t, wsSlug))
 	require.NoError(t, err)
 	require.NoError(t, tm.Add(ctx, fwmemory.Entry{
 		ID: "e-hello",
@@ -52,14 +54,14 @@ func TestWorkerRecycle_LogsTheTargetItWrote(t *testing.T) {
 		ContentStore:  cs,
 		Platform:      &PlatformProviderConfig{Provider: "demo"},
 		ProviderStore: &fakeProviderResolver{cfg: bstore.ProviderConfig{Type: "demo"}},
-		MemoryResolver: MemoryResolverFunc(func(slug string) (fwmemory.Store, error) {
-			return sqlmemory.NewPostgresStoreFromDB(db, slug)
+		MemoryResolver: MemoryResolverFunc(func(workspaceID string) (fwmemory.Store, error) {
+			return sqlmemory.NewPostgresStoreFromDB(db, storekeytest.Of(t, db, workspaceID))
 		}),
 	}
 	recycle := func(jobID string) {
 		t.Helper()
 		job := &TranslationJob{
-			ID: jobID, WorkspaceSlug: wsSlug, ProjectID: projectID, ItemName: "en.json",
+			ID: jobID, WorkspaceSlug: wsSlug, WorkspaceID: "ws-1", ProjectID: projectID, ItemName: "en.json",
 			TargetLocale: "fr", ProviderConfigID: "platform", Model: "demo", Status: StatusQueued,
 		}
 		require.NoError(t, js.CreateJob(ctx, job))

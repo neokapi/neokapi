@@ -8,30 +8,135 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
+	"github.com/neokapi/neokapi/bowrain/storage"
 )
 
 // SlugReservationWindow is the default grace period during which a renamed
 // workspace's old slug stays reserved (cannot be claimed by another workspace).
 const SlugReservationWindow = 30 * 24 * time.Hour
 
+// ErrAddressTaken says that an address is in use. AddressTaken wraps it.
+var ErrAddressTaken = errors.New("the address is in use")
+
+// AddressTaken is the refusal of an address (slug) that another workspace has,
+// had until a short time ago, or has as its id. It is the same for all three.
+func AddressTaken(slug string) error {
+	return fmt.Errorf("%w (%w)",
+		refusal.Newf("%q is not available. Choose another name for the address of the workspace", slug), ErrAddressTaken)
+}
+
+// addressTaken reports whether err is the refusal of a second workspace with
+// one address or one key. Two workspaces that ask for each other's address at
+// the same moment wait for each other, and the database refuses one of them as
+// a deadlock.
+func addressTaken(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	if !ok {
+		return false
+	}
+	return pgErr.Code == "40P01" || pgErr.Code == "23505" &&
+		(pgErr.ConstraintName == "workspaces_slug_key" || pgErr.ConstraintName == "workspaces_store_key")
+}
+
+// reservedForAnother reports whether another workspace has the address
+// reserved. It is asked after the address is written: the write waits for a
+// workspace that is giving the address up, and this read sees its reservation.
+func reservedForAnother(ctx context.Context, tx storage.Runner, slug, workspaceID string) (bool, error) {
+	var reserved bool
+	err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM workspace_slug_reservations
+		  WHERE slug = $1 AND workspace_id <> $2 AND reserved_until > NOW())`, slug, workspaceID).Scan(&reserved)
+	return reserved, err
+}
+
+// ChangeAddress gives a workspace another address (slug) and keeps the one it
+// had reserved for it until until. The workspace may take back an address it
+// has reserved. An address that another workspace has, or has reserved, is
+// AddressTaken.
+//
+// No row moves. The first address stays the key of the workspace's rows
+// (package storekey).
+func (s *PostgresAuthStore) ChangeAddress(ctx context.Context, workspaceID, slug string, until time.Time) error {
+	if slug == "" {
+		return errors.New("slug is required")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("change address: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var old string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT slug FROM workspaces WHERE id = $1 FOR UPDATE`, workspaceID).Scan(&old); err != nil {
+		return fmt.Errorf("change address: %w", err)
+	}
+	if old == slug {
+		return nil
+	}
+	res, err := tx.ExecContext(ctx,
+		`UPDATE workspaces SET slug = $2, updated_at = $3,
+		   store_key = COALESCE(NULLIF(store_key, ''), slug)
+		 WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = $2)`, workspaceID, slug, time.Now().UTC())
+	if addressTaken(err) {
+		return AddressTaken(slug)
+	}
+	if err != nil {
+		return fmt.Errorf("change address: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("change address: %w", err)
+	} else if n == 0 {
+		return AddressTaken(slug)
+	}
+	reserved, err := reservedForAnother(ctx, tx, slug, workspaceID)
+	if err != nil {
+		return fmt.Errorf("change address: %w", err)
+	}
+	if reserved {
+		return AddressTaken(slug)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM workspace_slug_reservations WHERE slug = $1 AND workspace_id = $2`, slug, workspaceID); err != nil {
+		return fmt.Errorf("change address: %w", err)
+	}
+	if err := reserveSlug(ctx, tx, workspaceID, old, until); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("change address: %w", err)
+	}
+	return nil
+}
+
 // ReserveSlug records that `slug` was previously held by `workspaceID` and
 // must not be reused until `until`. If a reservation already exists for the
 // slug, it is overwritten (most recent rename wins).
 func (s *PostgresAuthStore) ReserveSlug(ctx context.Context, workspaceID, slug string, until time.Time) error {
+	return reserveSlug(ctx, s.db, workspaceID, slug, until)
+}
+
+// reserveSlug writes a reservation. Its created_at is when the workspace gave
+// the address up, and a link written before that opens this workspace. The
+// server that writes a link stamps it with its own clock, and so is this.
+func reserveSlug(ctx context.Context, db storage.Runner, workspaceID, slug string, until time.Time) error {
 	if slug == "" {
 		return errors.New("slug is required")
 	}
 	if workspaceID == "" {
 		return errors.New("workspace ID is required")
 	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO workspace_slug_reservations (slug, workspace_id, reserved_until)
-		 VALUES ($1, $2, $3)
+	_, err := db.ExecContext(ctx,
+		`INSERT INTO workspace_slug_reservations (slug, workspace_id, reserved_until, created_at)
+		 VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (slug) DO UPDATE
 		   SET workspace_id = EXCLUDED.workspace_id,
-		       reserved_until = EXCLUDED.reserved_until`,
-		slug, workspaceID, until)
+		       reserved_until = EXCLUDED.reserved_until,
+		       created_at = EXCLUDED.created_at`,
+		slug, workspaceID, until, time.Now().UTC())
 	if err != nil {
 		return fmt.Errorf("reserve slug: %w", err)
 	}

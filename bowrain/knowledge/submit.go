@@ -144,8 +144,8 @@ func DigestChangeSet(name string, ops []*ChangeSetOp, audience Audience) *Change
 }
 
 // PlatformEvent is the platform event a knowledge event is published as. The
-// activity recorder and the notification dispatcher key on the workspace slug,
-// so it rides in the data beside the ids the event names. fallbackActor
+// data holds the address of the workspace (wsSlug), which a notification's link
+// starts with, beside the ids the event names. fallbackActor
 // attributes an event that names no actor, and summary, when set, adds the
 // change-set's op counts, the project it is about, and its name where whoever
 // reads the event may read the change-set (Audience.File), so the feed can show

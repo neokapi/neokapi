@@ -68,6 +68,7 @@ func initPostgresStores(db *storage.PgDB) (*pgStores, error) {
 	if err != nil {
 		return nil, fmt.Errorf("init PostgreSQL auth store: %w", err)
 	}
+	as.SetRowsUnder(hasRowsUnderAddress)
 
 	js, err := jobs.NewJobStore(db)
 	if err != nil {

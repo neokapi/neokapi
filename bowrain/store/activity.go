@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/neokapi/neokapi/bowrain/storekey"
 	"github.com/neokapi/neokapi/core/id"
 )
 
@@ -191,12 +192,11 @@ type Activity struct {
 
 // ActivityQuery defines filters for listing activities.
 type ActivityQuery struct {
-	// WorkspaceID and WorkspaceKeys together name the workspace. Rows are
-	// filed under whichever key the event carried, the slug or the id, so a
-	// reader passes both and a row under either is listed.
-	WorkspaceID   string
-	WorkspaceKeys []string
-	ProjectID     string
+	// WorkspaceID is the id of the workspace. The recorder files a row under
+	// it; the rows of an earlier version are filed under the workspace's key
+	// (storekey), and the store reads both.
+	WorkspaceID string
+	ProjectID   string
 	// ProjectIDs, when non-nil, lists only rows of these projects. An empty id
 	// in it stands for the rows filed under no project. An empty, non-nil set
 	// lists nothing.
@@ -249,15 +249,44 @@ func decodeActivityCursor(s string) (time.Time, string, error) {
 	return t, rowID, nil
 }
 
-// distinctKeys returns the distinct, non-empty keys of a workspace.
-func distinctKeys(keys ...string) []string {
-	out := make([]string, 0, len(keys))
-	for _, k := range keys {
-		if k != "" && !slices.Contains(out, k) {
-			out = append(out, k)
-		}
+// ofWorkspace renders the condition that a row belongs to the workspace with the
+// id, and appends its arguments to args.
+//
+// A row is filed under the id of its workspace, and an older one under its key.
+// A name can be the id of one workspace and the key of another one. A row under
+// such a name belongs to the workspace of its project, and a row of no project
+// belongs to neither.
+func (s *ActivityStore) ofWorkspace(ctx context.Context, workspaceID string, ph func() string, args *[]any) (string, error) {
+	key, err := storekey.Of(ctx, storekey.In(s.db), workspaceID)
+	if errors.Is(err, storekey.ErrNoWorkspace) {
+		return inClause("workspace_id", []string{workspaceID}, ph, args), nil
 	}
-	return out
+	if err != nil {
+		return "", err
+	}
+	var idShared, keyShared bool
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM workspaces WHERE id <> $1 AND (store_key = $1 OR (slug = $1 AND store_key = ''))),
+		        EXISTS (SELECT 1 FROM workspaces WHERE id <> $1 AND id = $2)`,
+		workspaceID, key.String()).Scan(&idShared, &keyShared); err != nil {
+		return "", fmt.Errorf("find whose rows a name holds: %w", err)
+	}
+	shared := map[string]bool{key.String(): keyShared, workspaceID: idShared}
+
+	var own, parts []string
+	for _, name := range slices.Compact([]string{workspaceID, key.String()}) {
+		if !shared[name] {
+			own = append(own, name)
+			continue
+		}
+		parts = append(parts, inClause("workspace_id", []string{name}, ph, args)+
+			" AND project_id IN (SELECT id FROM projects WHERE workspace_id = "+ph()+")")
+		*args = append(*args, workspaceID)
+	}
+	if len(own) > 0 {
+		parts = append(parts, inClause("workspace_id", own, ph, args))
+	}
+	return "(" + strings.Join(parts, " OR ") + ")", nil
 }
 
 // inClause renders "column IN ($n, ...)" for keys and appends them to args.
@@ -417,7 +446,7 @@ func (s *ActivityStore) List(ctx context.Context, q ActivityQuery) (*ActivityRes
 	if q.Limit <= 0 {
 		q.Limit = 50
 	}
-	whereClause, args, ph, err := q.where()
+	whereClause, args, ph, err := s.where(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -443,7 +472,7 @@ type ActivityDay struct {
 // ignored.
 func (s *ActivityStore) CountByDay(ctx context.Context, q ActivityQuery) ([]ActivityDay, error) {
 	q.Cursor = ""
-	whereClause, args, _, err := q.where()
+	whereClause, args, _, err := s.where(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -467,14 +496,18 @@ func (s *ActivityStore) CountByDay(ctx context.Context, q ActivityQuery) ([]Acti
 
 // where builds the WHERE clause of a query's filters, with its arguments and
 // the placeholder counter, for List to add its limit.
-func (q ActivityQuery) where() (string, []any, func() string, error) {
+func (s *ActivityStore) where(ctx context.Context, q ActivityQuery) (string, []any, func() string, error) {
 	var where []string
 	var args []any
 	n := 0
 	ph := func() string { n++; return fmt.Sprintf("$%d", n) }
 
-	if keys := distinctKeys(append([]string{q.WorkspaceID}, q.WorkspaceKeys...)...); len(keys) > 0 {
-		where = append(where, inClause("workspace_id", keys, ph, &args))
+	if q.WorkspaceID != "" {
+		of, err := s.ofWorkspace(ctx, q.WorkspaceID, ph, &args)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		where = append(where, of)
 	}
 	if q.ProjectID != "" {
 		where = append(where, "project_id = "+ph())
@@ -572,6 +605,12 @@ func (s *ActivityStore) list(ctx context.Context, q ActivityQuery, query string,
 		if err != nil {
 			return nil, err
 		}
+		if q.WorkspaceID != "" {
+			a.WorkspaceID = q.WorkspaceID
+		}
+		// The address the workspace had when the event was written opens
+		// nothing any more once it has changed.
+		delete(a.Data, "workspace_slug")
 		activities = append(activities, *a)
 	}
 	if err := rows.Err(); err != nil {
@@ -587,50 +626,6 @@ func (s *ActivityStore) list(ctx context.Context, q ActivityQuery, query string,
 	}
 
 	return result, nil
-}
-
-// DailyCounts returns activity counts per day for a workspace since the given
-// time. keys are the workspace's slug and id, as for ActivityQuery.
-// projectIDs, when non-nil, counts only rows of these projects, with the
-// meaning ActivityQuery.ProjectIDs gives it.
-func (s *ActivityStore) DailyCounts(ctx context.Context, since time.Time, keys, projectIDs []string) ([]DailyCount, error) {
-	keys = distinctKeys(keys...)
-	if len(keys) == 0 {
-		return nil, nil
-	}
-	n := 0
-	ph := func() string { n++; return fmt.Sprintf("$%d", n) }
-	var args []any
-	where := inClause("workspace_id", keys, ph, &args)
-	if projectIDs != nil {
-		where += " AND " + projectSetClause(projectIDs, ph, &args)
-	}
-	query := fmt.Sprintf(`SELECT DATE(created_at) AS day, COUNT(*) AS cnt FROM activities
-		 WHERE %s AND created_at > %s
-		 GROUP BY day ORDER BY day`, where, ph())
-	args = append(args, since.UTC())
-
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var counts []DailyCount
-	for rows.Next() {
-		var dc DailyCount
-		if err := rows.Scan(&dc.Date, &dc.Count); err != nil {
-			return nil, err
-		}
-		counts = append(counts, dc)
-	}
-	return counts, rows.Err()
-}
-
-// DailyCount is a date + count pair returned by DailyCounts.
-type DailyCount struct {
-	Date  string `json:"date"`
-	Count int    `json:"count"`
 }
 
 func scanActivity(row scanner) (*Activity, error) {
@@ -706,20 +701,21 @@ func (s *ActivityStore) SetActivitySeenAt(ctx context.Context, userID, workspace
 }
 
 // CountNewActivities returns the number of activities newer than the user's
-// last seen timestamp. The seen marker is keyed on workspaceID. Activities are
-// matched on workspaceID and on any other key of the same workspace.
-// projectIDs, when non-nil, counts only rows of these projects, with the
-// meaning ActivityQuery.ProjectIDs gives it.
-func (s *ActivityStore) CountNewActivities(ctx context.Context, userID, workspaceID string, projectIDs []string, otherKeys ...string) (int, error) {
+// last seen timestamp, in the workspace with the id. projectIDs, when non-nil,
+// counts only rows of these projects, with the meaning ActivityQuery.ProjectIDs
+// gives it.
+func (s *ActivityStore) CountNewActivities(ctx context.Context, userID, workspaceID string, projectIDs []string) (int, error) {
 	seenAt, _ := s.GetActivitySeenAt(ctx, userID, workspaceID)
 	if seenAt.IsZero() {
 		return 0, nil // never viewed = no indicator (avoid showing dot on first visit)
 	}
-	keys := distinctKeys(append([]string{workspaceID}, otherKeys...)...)
 	n := 0
 	ph := func() string { n++; return fmt.Sprintf("$%d", n) }
 	var args []any
-	where := inClause("workspace_id", keys, ph, &args)
+	where, err := s.ofWorkspace(ctx, workspaceID, ph, &args)
+	if err != nil {
+		return 0, err
+	}
 	if projectIDs != nil {
 		where += " AND " + projectSetClause(projectIDs, ph, &args)
 	}
@@ -727,6 +723,6 @@ func (s *ActivityStore) CountNewActivities(ctx context.Context, userID, workspac
 	args = append(args, seenAt.UTC())
 
 	var count int
-	err := s.db.QueryRowContext(ctx, query, args...).Scan(&count)
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&count)
 	return count, err
 }

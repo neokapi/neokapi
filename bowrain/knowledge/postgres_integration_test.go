@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/terms/termtypes"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
@@ -450,7 +451,7 @@ func TestListChangeSetsStatusFilter(t *testing.T) {
 
 func TestPostgresPilotProjectsSharingAStream(t *testing.T) {
 	kg := newTestStore(t)
-	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "workspace-slug"))
 	require.NoError(t, err)
 	testPilotProjectsSharingAStream(t, tb, kg)
 }
@@ -458,7 +459,7 @@ func TestPostgresPilotProjectsSharingAStream(t *testing.T) {
 func TestPostgresPilotRollbackAndRetry(t *testing.T) {
 	ctx := t.Context()
 	kg := newTestStore(t)
-	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "workspace-slug"))
 	require.NoError(t, err)
 	cs := ChangeSet{ID: "cs", WorkspaceID: testWS, Name: "Pilot", CreatedBy: "alice"}
 	require.NoError(t, kg.CreateChangeSet(ctx, &cs))
@@ -527,7 +528,7 @@ func TestPostgresStartPilotWaitsForChangeSetRetirement(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			ctx := t.Context()
 			kg := newTestStore(t)
-			tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+			tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "workspace-slug"))
 			require.NoError(t, err)
 			engine := NewEngine(nil, tb, kg)
 			cs := ChangeSet{ID: "draft", WorkspaceID: testWS, Name: "Pilot", CreatedBy: "alice"}
@@ -591,7 +592,7 @@ func TestPostgresStartPilotWaitsForChangeSetRetirement(t *testing.T) {
 func TestPostgresSubmissionRollsBackPilotRetirement(t *testing.T) {
 	ctx := t.Context()
 	kg := newTestStore(t)
-	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "tenant")
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "tenant"))
 	require.NoError(t, err)
 	engine := NewEngine(nil, tb, kg)
 	prior := ChangeSet{ID: "previous", WorkspaceID: testWS, Origin: "terms-push"}
@@ -637,7 +638,7 @@ func TestPostgresSubmissionRollsBackPilotRetirement(t *testing.T) {
 func TestPostgresTermRemovalReview(t *testing.T) {
 	ctx := t.Context()
 	kg := newTestStore(t)
-	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "workspace-slug"))
 	require.NoError(t, err)
 	engine := NewEngine(nil, tb, kg)
 	for _, status := range []model.TermStatus{model.TermPreferred, model.TermForbidden, model.TermApproved} {
@@ -671,7 +672,7 @@ func TestPostgresTermRemovalReview(t *testing.T) {
 func TestPostgresRefusesTermEditsBeforeWriting(t *testing.T) {
 	ctx := t.Context()
 	kg := newTestStore(t)
-	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, "workspace-slug")
+	tb, err := pgterms.NewPostgresStoreFromDB(kg.db, storekeytest.Key(t, "workspace-slug"))
 	require.NoError(t, err)
 	_, err = tb.CreateConcept(ctx, concept("c1", term("warning", "en", model.TermForbidden)), "")
 	require.NoError(t, err)

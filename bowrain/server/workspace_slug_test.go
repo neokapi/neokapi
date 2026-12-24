@@ -61,7 +61,7 @@ func TestCreateWorkspaceRefusesAReservedSlug(t *testing.T) {
 	code, _ = postJSON(t, srv.GetEcho(), token, "/api/v1/workspaces", `{"name":"Harbour","slug":"harbour"}`)
 	assert.Equal(t, http.StatusCreated, code)
 	code, body = postJSON(t, srv.GetEcho(), token, "/api/v1/workspaces", `{"name":"Harbour","slug":"harbour"}`)
-	assert.Equal(t, http.StatusBadRequest, code)
+	assert.Equal(t, http.StatusConflict, code)
 	assert.Contains(t, body["error"], "not available")
 }
 
@@ -76,7 +76,7 @@ func TestAnAddressInUseHasOneAnswer(t *testing.T) {
 	} {
 		for _, slug := range []string{"harbour1", "k3v9x2mq"} {
 			code, answer := postJSON(t, srv.GetEcho(), token, path, fmt.Sprintf(body, slug))
-			assert.Equal(t, http.StatusBadRequest, code, path)
+			assert.Equal(t, http.StatusConflict, code, path)
 			assert.Equal(t, fmt.Sprintf("%q is not available. Choose another name for the address of the workspace", slug), answer["error"], path)
 		}
 	}

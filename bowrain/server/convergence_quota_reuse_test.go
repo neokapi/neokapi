@@ -52,7 +52,7 @@ func TestQuotaRefusal_KeepsTheBatchsContentMemoryReuse(t *testing.T) {
 
 	var skipped *jobs.TranslationJob
 	require.Eventually(t, func() bool {
-		all, err := h.jobs.ListJobs(ctx, "_anon", nil, 100)
+		all, err := h.jobs.ListJobs(ctx, "", nil, 100)
 		require.NoError(t, err)
 		for _, j := range all {
 			if j.ProjectID == p && j.ItemName == "b.json" && j.Status == jobs.StatusFailed {

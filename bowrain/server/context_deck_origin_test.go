@@ -125,7 +125,7 @@ func TestContextDeck_BulkOperationsDealTheirItems(t *testing.T) {
 		}))
 	}
 
-	tb, err := s.wsStores.getTerms(ctx, "ws") // the slug the routes are read under
+	tb, err := s.wsStores.getTerms(ctx, "rc")
 	require.NoError(t, err)
 	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{
 		ID: "c-kapi", Definition: "The command line.", DoNotTranslate: true,
@@ -168,6 +168,7 @@ func TestContextDeck_BulkOperationsDealTheirItems(t *testing.T) {
 		return func(c *echo.Context) error {
 			c.Set("user_id", caller.userID)
 			c.Set("workspace_id", wsID)
+			atAddress(c, "rc")
 			setCallerPermissions(c, caller.perms)
 			return next(c)
 		}

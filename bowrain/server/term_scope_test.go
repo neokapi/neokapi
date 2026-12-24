@@ -16,6 +16,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/store/sqlitestore"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -102,7 +103,7 @@ var scopeBackends = []struct {
 		return tb
 	}},
 	{"postgres", func(t *testing.T) terms.Store {
-		tb, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), "ws-scope-"+id.New())
+		tb, err := sqlterms.NewPostgresStoreFromDB(pgtest.NewTestDB(t), storekeytest.Key(t, "ws-scope-"+id.New()))
 		require.NoError(t, err)
 		return tb
 	}},

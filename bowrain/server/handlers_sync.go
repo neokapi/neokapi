@@ -337,9 +337,11 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 	// The project's source language, for the pre-check: a verdict filed under
 	// it approves a source.
 	var sourceLanguage string
+	workspaceID := ""
 	if s.ContentStore != nil {
 		if proj, err := s.ContentStore.GetProject(c.Request().Context(), manifest.ProjectID); err == nil && proj != nil {
 			sourceLanguage = string(proj.DefaultSourceLanguage)
+			workspaceID = proj.WorkspaceID
 			if proj.WorkspaceID != "" && s.AuthStore != nil {
 				if ws, err := s.AuthStore.GetWorkspace(c.Request().Context(), proj.WorkspaceID); err == nil && ws != nil {
 					manifest.WorkspaceSlug = ws.Slug
@@ -441,6 +443,7 @@ func (s *Server) HandleSyncPushCommit(c *echo.Context) error {
 		job := &jobs.TranslationJob{
 			ID:            pushID,
 			WorkspaceSlug: manifest.WorkspaceSlug,
+			WorkspaceID:   workspaceID,
 			ProjectID:     manifest.ProjectID,
 			ItemName:      "__sync_push__",
 			Stream:        manifest.Stream,

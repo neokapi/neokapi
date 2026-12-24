@@ -15,6 +15,7 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	sqlterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/model"
@@ -79,14 +80,15 @@ func TestTermForms_WritesFormsOntoTheKeptTerm(t *testing.T) {
 		wsID      = "ws-demo"
 	)
 	f.deps.ContentStore = cs
-	f.deps.TermsResolver = TermsResolverFunc(func(slug string) (fwterms.Terminology, error) {
-		return sqlterms.NewPostgresStoreFromDB(f.db, slug)
+	storekeytest.Workspace(t, f.db, wsID, "acme")
+	f.deps.TermsResolver = TermsResolverFunc(func(workspaceID string) (fwterms.Terminology, error) {
+		return sqlterms.NewPostgresStoreFromDB(f.db, storekeytest.Of(t, f.db, workspaceID))
 	})
 	require.NoError(t, cs.CreateProject(ctx, &store.Project{
 		ID: projectID, Name: "Forms", DefaultSourceLanguage: "en", WorkspaceID: wsID,
 		TargetLanguages: []model.LocaleID{"nb"}, DefaultStream: "main",
 	}))
-	tb, err := sqlterms.NewPostgresStoreFromDB(f.db, "acme")
+	tb, err := sqlterms.NewPostgresStoreFromDB(f.db, storekeytest.Key(t, "acme"))
 	require.NoError(t, err)
 	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	add := func(id string, ts ...termtypes.Term) {

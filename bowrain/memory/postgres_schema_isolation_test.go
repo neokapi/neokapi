@@ -3,6 +3,7 @@ package memory
 import (
 	"testing"
 
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/stretchr/testify/require"
 )
@@ -26,12 +27,12 @@ import (
 // the draw. Two overlapping stores are all it takes to pin.
 func TestPostgresStore_TwoLiveSchemasBothBuildTheFuzzyIndex(t *testing.T) {
 	first := pgtest.NewTestDB(t)
-	_, err := NewPostgresStoreFromDB(first, "ws-first")
+	_, err := NewPostgresStoreFromDB(first, storekeytest.Key(t, "ws-first"))
 	require.NoError(t, err)
 
 	// The second schema migrates while the first is still alive — the shape a
 	// parallel suite has, and the one a sequential suite never produces.
 	second := pgtest.NewTestDB(t)
-	_, err = NewPostgresStoreFromDB(second, "ws-second")
+	_, err = NewPostgresStoreFromDB(second, storekeytest.Key(t, "ws-second"))
 	require.NoError(t, err, "a second live schema could not build its fuzzy index")
 }

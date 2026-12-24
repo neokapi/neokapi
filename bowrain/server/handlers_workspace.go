@@ -87,7 +87,7 @@ func (s *Server) HandleCreateWorkspace(c *echo.Context) error {
 	ctx := c.Request().Context()
 	if s.Services != nil && s.Services.Auth != nil && userID != "" {
 		if err := s.Services.Auth.CreateWorkspaceWithOwner(ctx, w, userID); err != nil {
-			return refusedOr(c, http.StatusBadRequest, err)
+			return addressRefused(c, err)
 		}
 		w.Role = platauth.RoleOwner
 	} else {
@@ -197,10 +197,6 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	if req.Name != "" {
 		w.Name = req.Name
 	}
-	// Stored rows name the address (rowsUnderAddress), so it stays as it is.
-	if req.Slug != "" && req.Slug != w.Slug {
-		return apiErr(c, http.StatusConflict, "The address of a workspace cannot be changed at the moment.")
-	}
 	if req.Description != nil {
 		w.Description = *req.Description
 	}
@@ -225,6 +221,17 @@ func (s *Server) HandleUpdateWorkspace(c *echo.Context) error {
 	if req.VoiceProfileID != nil {
 		defaultVoiceChanged = w.VoiceProfileID != *req.VoiceProfileID
 		w.VoiceProfileID = *req.VoiceProfileID
+	}
+	// The address goes first: when it is refused, nothing of the request is
+	// saved.
+	if req.Slug != "" && req.Slug != w.Slug {
+		if s.Services == nil || s.Services.Auth == nil {
+			return apiErr(c, http.StatusServiceUnavailable, "auth not configured")
+		}
+		if err := s.Services.Auth.ChangeAddress(c.Request().Context(), w.ID, req.Slug); err != nil {
+			return addressRefused(c, err)
+		}
+		w.Slug = req.Slug
 	}
 	if err := s.AuthStore.UpdateWorkspace(c.Request().Context(), w); err != nil {
 		return serverErr(c, fmt.Errorf("update workspace: %w", err))

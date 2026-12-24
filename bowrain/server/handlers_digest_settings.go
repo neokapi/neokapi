@@ -15,16 +15,17 @@ import (
 // HandleGetDigestSettings returns the digest settings for the current user.
 func (s *Server) HandleGetDigestSettings(c *echo.Context) error {
 	userID := c.Get("user_id").(string)
-	wsID := c.Param("ws")
+	wsID, _ := c.Get("workspace_id").(string)
 
 	if s.DigestStore == nil {
-		return c.JSON(http.StatusOK, bstore.DefaultDigestSettings(userID, wsID))
+		return c.JSON(http.StatusOK, bstore.DefaultDigestSettings(userID, c.Param("ws")))
 	}
 
 	settings, err := s.DigestStore.GetSettings(c.Request().Context(), userID, wsID)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get digest settings")
 	}
+	settings.WorkspaceID = c.Param("ws")
 
 	return c.JSON(http.StatusOK, settings)
 }
@@ -32,7 +33,7 @@ func (s *Server) HandleGetDigestSettings(c *echo.Context) error {
 // HandleUpdateDigestSettings updates the digest settings for the current user.
 func (s *Server) HandleUpdateDigestSettings(c *echo.Context) error {
 	userID := c.Get("user_id").(string)
-	wsID := c.Param("ws")
+	wsID, _ := c.Get("workspace_id").(string)
 
 	if s.DigestStore == nil {
 		return echo.NewHTTPError(http.StatusServiceUnavailable, "digest settings not available")
@@ -57,14 +58,15 @@ func (s *Server) HandleUpdateDigestSettings(c *echo.Context) error {
 	if err := s.DigestStore.UpsertSettings(c.Request().Context(), &req); err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to save digest settings")
 	}
+	req.WorkspaceID = c.Param("ws")
 
 	return c.JSON(http.StatusOK, &req)
 }
 
-// digestRecipient reads who gets the digest of the workspace with the slug: nil
+// digestRecipient reads who gets the digest of the workspace with the id: nil
 // for a person who is no longer in it, or a workspace that is gone.
-func (s *Server) digestRecipient(ctx context.Context, userID, slug string) (*event.DigestRecipient, error) {
-	ws, err := s.AuthStore.GetWorkspaceBySlug(ctx, slug)
+func (s *Server) digestRecipient(ctx context.Context, userID, workspaceID string) (*event.DigestRecipient, error) {
+	ws, err := s.AuthStore.GetWorkspace(ctx, workspaceID)
 	if err == nil {
 		_, err = s.AuthStore.GetMembership(ctx, ws.ID, userID)
 	}
@@ -78,5 +80,5 @@ func (s *Server) digestRecipient(ctx context.Context, userID, slug string) (*eve
 	if err != nil {
 		return nil, err
 	}
-	return &event.DigestRecipient{Email: u.Email, WorkspaceID: ws.ID, WorkspaceName: ws.Name}, nil
+	return &event.DigestRecipient{Email: u.Email, WorkspaceSlug: ws.Slug, WorkspaceName: ws.Name}, nil
 }

@@ -16,6 +16,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/bowrain/platformconfig"
+	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/id"
 	"github.com/neokapi/neokapi/core/model"
@@ -205,10 +206,11 @@ func TestAutoScan_WaitsForTheAILimit(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	quota, err := jobs.NewQuotaStore(db)
 	require.NoError(t, err)
+	storekeytest.Workspace(t, db, wsID, "rc")
 	_, err = db.ExecContext(t.Context(), `INSERT INTO ai_quotas (workspace_slug, workspace_id, monthly_limit) VALUES ('rc', $1, 10)`, wsID)
 	require.NoError(t, err)
 	require.NoError(t, quota.RecordUsage(t.Context(), jobs.AIUsageRecord{
-		WorkspaceSlug: "rc", WorkspaceID: wsID, ProjectID: "p", Model: "m", TotalTokens: 11,
+		WorkspaceID: wsID, ProjectID: "p", Model: "m", TotalTokens: 11,
 	}))
 	s.QuotaStore = quota
 	projID, _ := containerProject(t, s, wsID)
@@ -282,10 +284,11 @@ func TestReviewInbox_CarriesThePlanOfASavedProjectThatOnlyWaits(t *testing.T) {
 	db := pgtest.NewTestDB(t)
 	quota, err := jobs.NewQuotaStore(db)
 	require.NoError(t, err)
+	storekeytest.Workspace(t, db, wsID, "rc")
 	_, err = db.ExecContext(t.Context(), `INSERT INTO ai_quotas (workspace_slug, workspace_id, monthly_limit) VALUES ('rc', $1, 10)`, wsID)
 	require.NoError(t, err)
 	require.NoError(t, quota.RecordUsage(t.Context(), jobs.AIUsageRecord{
-		WorkspaceSlug: "rc", WorkspaceID: wsID, ProjectID: "p", Model: "m", TotalTokens: 11,
+		WorkspaceID: wsID, ProjectID: "p", Model: "m", TotalTokens: 11,
 	}))
 	s.QuotaStore = quota
 	projID, _ := containerProject(t, s, wsID)
