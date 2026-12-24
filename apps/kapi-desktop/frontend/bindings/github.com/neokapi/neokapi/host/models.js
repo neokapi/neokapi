@@ -4536,6 +4536,15 @@ export class ConvergeLocaleResult {
         }
         if (/** @type {any} */(false)) {
             /**
+             * OutdatedFiles counts the translated files that still have the shape of an
+             * earlier source after the run (LocaleCoverage.OutdatedFiles).
+             * @member
+             * @type {number | undefined}
+             */
+            this["outdated_files"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
              * Rejected counts units a reviewer turned down whose translation is still
              * the one they turned down. Their basis names the source the project holds,
              * so Stale does not count them, and they hold the locale out of Shippable
@@ -4612,13 +4621,13 @@ export class ConvergeLocaleResult {
      */
     static createFrom($$source = {}) {
         const $$createField3_0 = $$createType21;
-        const $$createField13_0 = $$createType106;
+        const $$createField14_0 = $$createType106;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("pct" in $$parsedSource) {
             $$parsedSource["pct"] = $$createField3_0($$parsedSource["pct"]);
         }
         if ("unstamped_drafts" in $$parsedSource) {
-            $$parsedSource["unstamped_drafts"] = $$createField13_0($$parsedSource["unstamped_drafts"]);
+            $$parsedSource["unstamped_drafts"] = $$createField14_0($$parsedSource["unstamped_drafts"]);
         }
         return new ConvergeLocaleResult(/** @type {Partial<ConvergeLocaleResult>} */($$parsedSource));
     }
@@ -6425,6 +6434,16 @@ export class UpPlanScope {
              * @type {number | undefined}
              */
             this["unanswered"] = undefined;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * OutdatedFiles counts the translated files that still hold a text their
+             * source no longer has, or have its texts in another order. The run writes
+             * them from the source again, which costs nothing by itself.
+             * @member
+             * @type {number | undefined}
+             */
+            this["outdated_files"] = undefined;
         }
         if (/** @type {any} */(false)) {
             /**

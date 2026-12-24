@@ -1700,6 +1700,9 @@ export interface LocaleCoverage {
   failing_checks?: number;
   /** Translations the terms govern that no terminology check has read. */
   terms_not_checked?: number;
+  /** Translated files that still hold a text the source no longer has, or hold
+   *  its texts in another order (a run writes them again). */
+  outdated_files?: number;
 }
 
 /** Project-wide source readiness (written|established). */

@@ -219,8 +219,10 @@ strongest signal first:
 
 1. A pair that one record names and one block holds. These are the anchors.
 2. Equal pairs between the same two anchors, in document order. Records and
-   blocks of one kind go together first, because a reader counts paragraphs
-   and pictures separately.
+   blocks of one series go together first, because a reader counts paragraphs
+   and pictures separately. The series of a key is the key without the numbers
+   that count: `p#2`, `para7`, `sheet1.xml/B12` and `steps[3].title` belong to
+   `p`, `para`, `sheet1.xml/B` and `steps[].title`.
 3. A pair held elsewhere in the document, for a text that moved.
 4. One half of the pair, the record's own block first. The record is stale
    there.
@@ -229,18 +231,32 @@ strongest signal first:
 A record compares by revision when it has one and by hash when it has none, as
 in [Pairing halves](#the-two-halves-of-the-pairing).
 
-A record that finds no block although blocks hold its pair is spare: the
-document has fewer texts with that pair than the project has records. If the
-records that name the pair have the same verdict, they apply to the texts that
-are left. If the verdicts differ, none of them applies.
+Between two anchors, the document can have fewer or more blocks with one pair
+than there are records of it. Which record belongs to which block is then a
+guess (`reconcile.Match.Guess`). If the records have the same verdict, they
+apply to the texts that are there. If the verdicts differ, none of them applies,
+and the records are spare.
 
-`WorkStore.Refile` files the records under the new keys. The entries about a
-text are written again with the new key, the same actor, origin and moment.
-The entries under the old key stay in the ledger, because a checkout of
-another branch may use that key. The checkout's view points only at the new
-key, so a snapshot has one line per text, and a spare record leaves the view.
-`host.RefileDecisions` does this for a project. The callers are `kapi up`, a
-push (a preview files nothing), a pull, and each decision.
+More blocks than records can also mean that one of the texts was never decided.
+The records then keep their blocks when all of them are in place, the anchors
+around them did not move, and no text was added. The block history says whether
+one was: it has the source of every translation kapi wrote, by the key the text
+had (`state.Document.Written`). Without a history, the records keep their blocks.
+
+`WorkStore.Refile` files the records under the new keys. The entry in force for a
+text is written again with the new key, the same actor, origin and moment, and
+so is each rejection in force of another translation of the same source, because
+the feedback to the next draft counts them. A document thus adds one entry for
+each decision below an added paragraph. The entries under the old key stay in the
+ledger, because a checkout of another branch may use that key. The checkout's
+view points only at the new key, so a snapshot has one line per text, and a spare
+record leaves the view. `host.RefileDecisions` does this for a project. The
+callers are `kapi up`, a push (a preview files nothing), a pull, and each
+decision.
+
+A key can thus hold entries about several texts, one after the other.
+`state.TextHistory` reads the ledger by text: it leaves out an entry that answers
+for a text whose record has another key now.
 
 A decision, a rejection or a withdrawal replaces the entry under its key. It
 is also recorded under every other key that holds the same entry: the same
@@ -251,13 +267,28 @@ is left alone. A key with a later decision is left alone. An approval is
 copied only over an approval, so a rejected text never becomes approved in
 this way.
 
-`state.PairTranslations` pairs the blocks of a translated file with the
-source. For each block, the block history and the ledger state which source
-the translation was made from. When that source is no longer at the block's
-place, `reconcile.Pair` matches the file in the same steps. A block without a
-record keeps its place between the blocks that have one. A file without
-records is paired by key or by position (`host.OverlayRecordedTargets`). The
-change service pairs a translated file by key or by position
+`state.PairTranslations` pairs the blocks of a translated file with the source,
+for `host.OverlayRecordedTargets`. The three cases are:
+
+- **The file states its source** (XLIFF, TMX, TS). Each translation belongs to
+  the text it was made from.
+- **The format names its texts by key** (`registry.FormatRegistry.NamesBlocksByKey`,
+  from the family the format declares). Blocks with the same key belong together.
+  A key that is left over holds the translation of a text that was renamed, and
+  the records say which one. The items of a list, as in `steps[3].title`, are
+  counted, so they pair as in the next case.
+- **The format counts its texts.** For each block, the block history and the
+  ledger state which source the translation was made from. When that source is no
+  longer at the block's place, `reconcile.Pair` matches the file in the same
+  steps. A block without a record keeps its place between the blocks that have
+  one. It is a guess (`state.Paired.Guess`) when the source has another number of
+  texts than the file between those two. `kapi up` learns no guess.
+
+`state.Paired.Outdated` reports a file in an earlier shape: a recorded text of it
+is gone from the source, or two of its texts changed places. Coverage counts such
+files (`outdated_files`), and `localesNeedingPass` selects their language.
+
+The change service pairs a translated file by key or by position
 (`core/change/filehome`).
 
 ## Server grading by revision {#a-venue-grades-by-revision}

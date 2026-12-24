@@ -9,6 +9,7 @@ import (
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
+	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/tool"
 	coretools "github.com/neokapi/neokapi/core/tools"
@@ -47,90 +48,112 @@ func (a *App) WithDocumentCache(root string, fn func() error) error {
 }
 
 // OverlayTargets pairs the blocks of a translated file with the blocks of its
-// source and copies each translation onto its source block. A source block with
-// no partner keeps an empty target, so the checks flag it as untranslated.
-//
-// Pairing runs three passes, strongest first (pairTargets):
-//
-//   - The block's key (convergence.BlockKey).
-//   - The block's address (convergence.BlockAddress). A markdown key is made of
-//     the headings above the block, which a translation changes. The address
-//     gives each heading by its identity, so it reads the same in both files.
-//   - The place in the document, and only when both files hold the same number of
-//     blocks. The target is written from the source's skeleton, so equal counts
-//     mean the same blocks in the same order. With unequal counts the file was
-//     edited by hand, and guessing by place would pair the wrong texts.
+// source by what the two files call them (reconcile.Place), and copies each
+// translation onto its source block. A source block with no partner keeps an
+// empty target, so the checks flag it as untranslated.
 func OverlayTargets(sourceBlocks, targetBlocks []*model.Block, locale model.LocaleID) {
-	for i, t := range pairTargets(sourceBlocks, targetBlocks) {
-		if t >= 0 {
+	overlay(sourceBlocks, targetBlocks, reconcile.Place(namesOf(sourceBlocks, ""), namesOf(targetBlocks, locale), true), locale)
+}
+
+// overlay copies the translation each target block holds onto the source block
+// it pairs with.
+func overlay(sourceBlocks, targetBlocks []*model.Block, paired []int, locale model.LocaleID) {
+	for t, i := range paired {
+		if i != reconcile.Lost {
 			carryTarget(sourceBlocks[i], targetBlocks[t], locale)
 		}
 	}
 }
 
-// OverlayRecordedTargets is OverlayTargets for the translation of a document of
-// the project at root, whose own file is sourcePath.
+// namesOf is what the reader calls blocks, in a file in locale.
+func namesOf(blocks []*model.Block, locale model.LocaleID) reconcile.Named {
+	n := reconcile.Named{Keys: make([]string, len(blocks)), Addresses: make([]string, len(blocks)), Locale: locale}
+	for i, b := range blocks {
+		n.Keys[i], n.Addresses[i] = blockKey(b), convergence.BlockAddress(b)
+	}
+	return n
+}
+
+// TranslatedFile names the translated file of a document of a project.
+type TranslatedFile struct {
+	// Root is the project's root, empty for files outside a project.
+	Root string
+	// Source and Path are the document and its translated file.
+	Source, Path string
+	// Format is the format Path is read in, empty to detect it.
+	Format string
+	Locale model.LocaleID
+}
+
+// Overlaid says how a translated file stands beside its source.
+type Overlaid struct {
+	// Guessed holds the source blocks whose translation was chosen by its place
+	// alone, in a part of the document where the two files hold different
+	// numbers of texts. Such a translation is shown, and nothing learns it.
+	Guessed map[*model.Block]bool
+	// Outdated reports that the source lost a text the file still translates,
+	// or has its texts in another order. A run writes the file again.
+	Outdated bool
+}
+
+// OverlayRecordedTargets is OverlayTargets for the translated file of a
+// document of a project.
 //
-// A file kapi wrote keeps the shape its source had then. A paragraph added to
-// the source since then takes the name of the one below it, so by name each
-// text would meet the translation of its neighbor. The project records the
-// source each translation was made from, and where a record names a text that
-// stands elsewhere now, the translation goes there (state.PairTranslations). A
-// file the project has no record of, such as one translated by hand, pairs as
-// OverlayTargets pairs it.
-func (a *App) OverlayRecordedTargets(ctx context.Context, root, sourcePath string, sourceBlocks, targetBlocks []*model.Block, locale model.LocaleID) {
-	pairs := pairTargets(sourceBlocks, targetBlocks)
-	for i, t := range a.pairByRecord(ctx, root, sourcePath, sourceBlocks, targetBlocks, pairs, locale) {
-		if t >= 0 {
-			carryTarget(sourceBlocks[i], targetBlocks[t], locale)
-		}
-	}
-}
-
-// pairByRecord returns pairs, the target block each source block pairs with by
-// place, as the project's record corrects it.
-func (a *App) pairByRecord(ctx context.Context, root, sourcePath string, sourceBlocks, targetBlocks []*model.Block, pairs []int, locale model.LocaleID) []int {
-	records := a.madeTranslations(ctx, root, sourcePath, locale)
-	if len(records) == 0 {
-		return pairs
-	}
+// In most formats the names count the texts. A file kapi wrote keeps the shape
+// its source had then, and a paragraph added to the source since takes the name
+// of the one below it, so by name each text would meet the translation of its
+// neighbor. There the text a translation was made from decides, which the file
+// holds or the project recorded (state.PairTranslations). Where neither says it,
+// as in a file translated by hand, the file pairs as OverlayTargets pairs it.
+//
+// A file whose format names its texts by key, as a JSON catalog does, pairs by
+// those keys and never by place. The items of a list in it are counted, and pair
+// as the texts of any other format do.
+func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sourceBlocks, targetBlocks []*model.Block) Overlaid {
 	source := model.LocaleID(a.SourceLocale())
-	doc := state.Document{
-		Units: make([]string, len(sourceBlocks)),
-		Read:  func(i int) state.Reading { return state.ReadSource(sourceBlocks[i], source) },
-	}
-	for i, b := range sourceBlocks {
-		doc.Units[i] = blockKey(b)
-	}
+	names, fileNames := namesOf(sourceBlocks, source), namesOf(targetBlocks, tf.Locale)
 	file := state.Translated{
-		Units:  make([]string, len(targetBlocks)),
-		Paired: make([]int, len(targetBlocks)),
+		Units: fileNames.Keys, Keyed: a.namesTextsByKey(tf),
 		Revision: func(i int) string {
-			return model.RunsRevision(model.Variant(locale), targetHeld(targetBlocks[i], locale))
+			return model.RunsRevision(model.Variant(tf.Locale), targetHeld(targetBlocks[i], tf.Locale))
 		},
 	}
-	for i, b := range targetBlocks {
-		file.Units[i], file.Paired[i] = blockKey(b), -1
+	file.Paired = reconcile.Place(names, fileNames, !file.Keyed)
+	if slices.ContainsFunc(targetBlocks, func(b *model.Block) bool { return len(b.TargetRuns(tf.Locale)) > 0 }) {
+		// A bilingual file, such as kapi's own .kbf.json, holds each translation
+		// beside its source.
+		file.Source = func(i int) state.Reading { return state.ReadSource(targetBlocks[i], source) }
 	}
-	for i, t := range pairs {
-		if t >= 0 && file.Paired[t] < 0 {
-			file.Paired[t] = i
+	records := func() []state.UnitState { return a.madeTranslations(ctx, tf.Root, tf.Source, tf.Locale) }
+	paired := state.PairTranslations(records, state.Document{
+		Units: names.Keys,
+		Read:  func(i int) state.Reading { return state.ReadSource(sourceBlocks[i], source) },
+	}, file)
+	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale)
+	over := Overlaid{Outdated: paired.Outdated, Guessed: map[*model.Block]bool{}}
+	for t, i := range paired.At {
+		if i != reconcile.Lost && paired.Guess[t] {
+			over.Guessed[sourceBlocks[i]] = true
 		}
 	}
-	paired := state.PairTranslations(records, doc, file)
-	if slices.Equal(paired, file.Paired) {
-		return pairs
+	return over
+}
+
+// namesTextsByKey reports whether the format of a translated file names each
+// text by a key of the file.
+func (a *App) namesTextsByKey(file TranslatedFile) bool {
+	if a.FormatReg == nil {
+		return false
 	}
-	out := make([]int, len(sourceBlocks))
-	for i := range out {
-		out[i] = -1
-	}
-	for t, i := range paired {
-		if i >= 0 {
-			out[i] = t
+	format := registry.FormatID(file.Format)
+	if format == "" {
+		detected, err := a.detectReadFormat(file.Root, file.Path)
+		if err != nil {
+			return false
 		}
+		format = detected
 	}
-	return out
+	return a.FormatReg.NamesBlocksByKey(format)
 }
 
 // madeTranslations is what the project recorded about the translations of the
@@ -164,38 +187,6 @@ func (a *App) madeTranslations(ctx context.Context, root, sourcePath string, loc
 		}
 	}
 	return out
-}
-
-// pairTargets pairs the blocks of a translated file with the source's by what
-// the two files hold alone (OverlayTargets): for each source block the index
-// of its target block, or -1.
-func pairTargets(sourceBlocks, targetBlocks []*model.Block) []int {
-	targetByKey := make(map[string]int, len(targetBlocks))
-	targetByAddress := make(map[string]int, len(targetBlocks))
-	for i, tb := range targetBlocks {
-		targetByKey[convergence.BlockKey(tb)] = i
-		if addr := convergence.BlockAddress(tb); addr != "" {
-			targetByAddress[addr] = i
-		}
-	}
-	positional := len(sourceBlocks) == len(targetBlocks)
-	pairs := make([]int, len(sourceBlocks))
-	for i, sb := range sourceBlocks {
-		t, ok := targetByKey[convergence.BlockKey(sb)]
-		if !ok {
-			if addr := convergence.BlockAddress(sb); addr != "" {
-				t, ok = targetByAddress[addr]
-			}
-		}
-		if !ok {
-			t = -1 // no target → empty; the checks flag it as untranslated.
-			if positional {
-				t = i
-			}
-		}
-		pairs[i] = t
-	}
-	return pairs
 }
 
 // targetHeld is the translation a block of a translated file holds.

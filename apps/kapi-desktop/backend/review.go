@@ -126,7 +126,9 @@ func (a *App) reviewUnitBlocks(ctx context.Context, op *openProject, rf project.
 		if err != nil {
 			return nil, nil, host.NoReaderError(err, rf.Relative, rf.Format, a.discoveredPlugins()...)
 		}
-		a.newProjectEngine(op).OverlayRecordedTargets(ctx, filepath.Dir(op.Path), rf.Path, passBlocks, targetBlocks, model.LocaleID(locale))
+		a.newProjectEngine(op).OverlayRecordedTargets(ctx, host.TranslatedFile{
+			Root: filepath.Dir(op.Path), Source: rf.Path, Path: tgtPath, Format: rf.Format, Locale: model.LocaleID(locale),
+		}, passBlocks, targetBlocks)
 	}
 	byKey := make(map[string]*model.Block, len(passBlocks))
 	for _, b := range passBlocks {

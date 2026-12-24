@@ -3,6 +3,7 @@ package state_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,6 +216,53 @@ func TestRefileKeepsWhoDecidedAndWhen(t *testing.T) {
 			assert.False(t, state.Follow(held, before).Moved())
 		})
 	}
+}
+
+// Two texts with one source and different translations take each other's keys as
+// texts are added above them. Each keeps its own rejection and takes none along
+// that is about the other.
+func TestRefileLeavesTheNeighborsRejections(t *testing.T) {
+	ctx := t.Context()
+	first, second := texts("Open", "Åpen"), texts("Open", "Åpne")
+	w, _ := openWork(t)
+	doc := []*model.Block{first, second}
+	require.NoError(t, w.PutAll(ctx, []state.UnitState{decided(document(doc...), 0, "rejected"), decided(document(doc...), 1, "rejected")}))
+	for round := range 4 {
+		doc = append([]*model.Block{texts(fmt.Sprint("Rule ", round), fmt.Sprint("Regel ", round))}, doc...)
+		refiled(t, w, document(doc...))
+	}
+	records, err := w.Priors(ctx, "d-doc")
+	require.NoError(t, err)
+	entries, err := w.EntriesInScope(ctx, "d-doc")
+	require.NoError(t, err)
+	assert.Len(t, entries, 10, "one entry for each text under each key it had")
+	history := state.NewTextHistory(records, entries)
+	for unit, text := range map[string]*model.Block{"p#5": first, "p#6": second} {
+		about := history.InForce(unit)
+		require.Len(t, about, 1, unit)
+		assert.Equal(t, state.ReadTarget(text, "nb", "en").Revision, about[0].State.Revision)
+	}
+}
+
+// A rejection that names no source can be about any text that had its key, so it
+// stays where it is unless it is the record of the text that moves.
+func TestRefileLeavesARejectionOfAnUnknownSource(t *testing.T) {
+	ctx := t.Context()
+	w, _ := openWork(t)
+	title := texts("Harbor", "Havn")
+	require.NoError(t, w.PutAll(ctx, []state.UnitState{decided(document(title), 0, "approved")}))
+	for _, target := range []string{"Åpne", "Åpen"} {
+		u := decided(document(title, texts("Open", target)), 1, "rejected")
+		u.Basis, u.ContentHash = "", ""
+		require.NoError(t, w.PutAll(ctx, []state.UnitState{u}))
+	}
+	refiled(t, w, document(texts("Rule", "Regel"), title, texts("Open", "Åpen")))
+
+	entries, err := w.EntriesInScope(ctx, "d-doc")
+	require.NoError(t, err)
+	moved := slices.DeleteFunc(entries, func(e state.Entry) bool { return e.State.Unit != "p#3" })
+	require.Len(t, moved, 1)
+	assert.Equal(t, state.ReadTarget(texts("Open", "Åpen"), "nb", "en").Revision, moved[0].State.Revision)
 }
 
 // A withdrawn approval stays withdrawn under the text's new key.
@@ -457,6 +505,79 @@ func TestEqualPairsAreDecidedApart(t *testing.T) {
 			require.True(t, ok)
 			assert.Equal(t, "approved", u.Decision.ReviewState)
 		})
+	}
+}
+
+// written is the record of a run that wrote every text of doc.
+func written(doc state.Document) func() []state.UnitState {
+	return func() []state.UnitState {
+		var out []state.UnitState
+		for i, unit := range doc.Units {
+			r := doc.Read(i)
+			out = append(out, state.UnitState{Unit: unit, Basis: r.Basis, ContentHash: r.ContentHash, Revision: r.Revision})
+		}
+		return out
+	}
+}
+
+// Of equal texts one is approved and another rejected. When a text equal to them
+// is added, nothing says which of them were decided, and a person decides again.
+// The verdicts stay where the document shows that nothing was added before them,
+// and in a format whose keys name the texts. So do verdicts that agree.
+func TestAnEqualTextIsAdded(t *testing.T) {
+	ctx := t.Context()
+	moor, sign, call := texts("Moor the boat.", "Fortøy båten."), texts("Sign the list.", "Signer listen."), texts("Call us.", "Ring oss.")
+	keyed := func(keys string, blocks ...*model.Block) state.Document {
+		doc := document(blocks...)
+		doc.Units = strings.Fields(keys)
+		return doc
+	}
+	tests := []struct {
+		name          string
+		before, after state.Document
+		decided, want []string
+		// byHand is a translation kapi did not write.
+		byHand bool
+	}{
+		{"alone, rejected first", document(moor, moor), document(moor, moor, moor), []string{"rejected", "approved"}, []string{"", "", ""}, false},
+		{"alone, approved first", document(moor, moor), document(moor, moor, moor), []string{"approved", "rejected"}, []string{"", "", ""}, false},
+		{"behind a text with a record", document(sign, moor, moor), document(sign, moor, moor, moor), []string{"approved", "rejected", "approved"}, []string{"approved", "", "", ""}, false},
+		{"in another part", document(moor, moor, sign, call, moor), document(moor, moor, sign, call, moor, moor), []string{"rejected", "approved", "approved", "approved", "approved"}, []string{"rejected", "approved", "approved", "approved", "approved", ""}, false},
+		{"before a text that moved, by hand", document(moor, moor, sign), document(moor, moor, moor, sign), []string{"rejected", "approved", "approved"}, []string{"", "", "", "approved"}, true},
+		{"equal verdicts", document(moor, moor), document(moor, moor, moor), []string{"rejected", "rejected"}, []string{"rejected", "rejected", ""}, false},
+		{"under a key of its own", keyed("a b", moor, moor), keyed("a c b", moor, moor, moor), []string{"rejected", "approved"}, []string{"rejected", "", "approved"}, false},
+		{"under a cell's address", keyed("A1 A2 B1", moor, moor, sign), keyed("A1 A2 A3 B1", moor, moor, moor, sign), []string{"rejected", "approved"}, []string{"", "", "", ""}, false},
+		{"one that was there and nobody decided", document(moor, moor, moor), document(moor, moor, moor), []string{"rejected", "approved"}, []string{"rejected", "approved", ""}, false},
+		{"one that was there and nobody decided, by hand", document(moor, moor, moor), document(moor, moor, moor), []string{"rejected", "approved"}, []string{"rejected", "approved", ""}, true},
+		{"one that was there, below a new paragraph", document(moor, moor, moor), document(call, moor, moor, moor), []string{"rejected", "approved"}, []string{"", "", "", ""}, false},
+	}
+	for _, tc := range tests {
+		for name, shared := range ledgers(t) {
+			t.Run(tc.name+"/"+name, func(t *testing.T) {
+				w := shared.checkout("here")
+				if !tc.byHand {
+					tc.before.Written, tc.after.Written = written(tc.before), written(tc.before)
+				}
+				var units []state.UnitState
+				for i, verdict := range tc.decided {
+					units = append(units, decided(tc.before, i, verdict))
+				}
+				require.NoError(t, w.PutAll(ctx, units))
+				require.Equal(t, tc.decided, verdicts(t, w, tc.before)[:len(tc.decided)])
+				assert.Equal(t, tc.want, verdicts(t, w, tc.after))
+				refiled(t, w, tc.after)
+				if !tc.byHand {
+					tc.after.Written = written(tc.after)
+				}
+				assert.Equal(t, tc.want, verdicts(t, w, tc.after), "after a run")
+
+				last := len(tc.after.Units) - 1
+				require.NoError(t, w.Put(ctx, at(decided(tc.after, last, "approved"), "approved", "2026-03-05T10:00:00Z")))
+				want := slices.Clone(tc.want)
+				want[last] = "approved"
+				assert.Equal(t, want, verdicts(t, w, tc.after), "after a new decision")
+			})
+		}
 	}
 }
 

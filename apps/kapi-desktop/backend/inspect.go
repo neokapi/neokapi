@@ -19,6 +19,7 @@ import (
 	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/registry"
+	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/terms"
 )
 
@@ -247,7 +248,9 @@ func (a *App) overlayProjectTargets(ctx context.Context, op *openProject, pctx *
 		if err != nil {
 			continue
 		}
-		a.newProjectEngine(op).OverlayRecordedTargets(ctx, filepath.Dir(op.Path), rf.Path, sourceBlocks, targetBlocks, loc)
+		a.newProjectEngine(op).OverlayRecordedTargets(ctx, host.TranslatedFile{
+			Root: filepath.Dir(op.Path), Source: rf.Path, Path: tgtPath, Format: rf.Format, Locale: loc,
+		}, sourceBlocks, targetBlocks)
 	}
 }
 

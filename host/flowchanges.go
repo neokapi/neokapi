@@ -589,8 +589,8 @@ func (doc *flowDoc) Commit(ctx context.Context, p *filehome.Produced) error {
 // record reads the document as the commit left it and records, as one
 // content.edit, each tracked edition whose revision moved, and each
 // translation the run produced that the file already held, unless the block
-// history already says a flow wrote that translation from the source the block
-// holds now. The second kind keeps the run's basis: a pass that reproduces a
+// history already says a flow wrote that translation from the source revision
+// the block holds now. The second kind keeps the run's basis: a pass that reproduces a
 // translation (content memory recycling the wording a file holds) still made
 // it from the source in front of it, and a later source edit under it is drift
 // the loop owes a draft for. The content is written whatever happens here; a
@@ -632,15 +632,16 @@ func (doc *flowDoc) record(ctx context.Context, written bool, before, after stri
 					continue
 				}
 				if r, ok := loop.at(docKey, key, text, rev); ok && r.After == rev &&
-					(!loopWrite(r) || (r.ContentHash == content &&
+					(!loopWrite(r) || (r.Basis == basis &&
 						r.Producer.ContextFingerprint == o.ContextFingerprint)) {
 					// Recorded already: a tool wrote this translation from
-					// this source under this governing context, or a writer
-					// whose source nobody recorded wrote it (a person, an
-					// agent, a venue) and the run reproduced their wording,
-					// which stays theirs. A tool's wording reproduced under
-					// a context that has moved is recorded again, so its
-					// stamp names the context it now answers to.
+					// this source, with its codes and its spacing, under
+					// this governing context. Or a writer whose source
+					// nobody recorded wrote it (a person, an agent, a venue),
+					// and the run reproduced their wording, which stays
+					// theirs. A tool's wording reproduced under a context
+					// that has moved is recorded again, so its stamp names
+					// the context it now answers to.
 					continue
 				}
 			}

@@ -607,6 +607,28 @@ func TestFlowRun_RecordsTheSourceItTranslatedAsTheBasis(t *testing.T) {
 	assert.Equal(t, 1, staleCount(t, a, recipe), "the edit made while the run worked is drift the loop owes a draft for")
 }
 
+func TestFlowRun_RecordsTheSourceOfATranslationItReproduces(t *testing.T) {
+	// The source changes in its spacing alone, and the run translates it to the
+	// words the file holds. The record names the new source, so the run owes the
+	// text nothing more.
+	a, cmd, recipe := newFlowProject(t, project.MaterializeManual)
+	root := filepath.Dir(recipe)
+	translate := func() error {
+		return runEditFlow(t, a, cmd, recipe, &setTarget{ToolName: "set", key: "greeting", text: "Bonjour"})
+	}
+	require.NoError(t, translate())
+	require.NoError(t, os.WriteFile(filepath.Join(root, "src", "en.json"),
+		[]byte(`{"greeting": "  Hello world", "farewell": "Goodbye now", "thanks": "Thank you"}`+"\n"), 0o644))
+	require.Equal(t, 1, staleCount(t, a, recipe))
+
+	require.NoError(t, translate())
+	assert.Equal(t, sourceRevisions(t, a, recipe)["greeting"][0], lastWrite(t, a, root, "greeting").Basis)
+	assert.Zero(t, staleCount(t, a, recipe), "the run made the translation from the source as it is now")
+	rows := len(flowHistory(t, a, root))
+	require.NoError(t, translate())
+	assert.Len(t, flowHistory(t, a, root), rows, "a run that changes nothing records nothing")
+}
+
 func TestFlowRun_ReproducingAPersonsTranslationLeavesItTheirs(t *testing.T) {
 	// A person writes a translation; a later run reproduces their wording (as
 	// content memory recycling their edit does). The history still names the

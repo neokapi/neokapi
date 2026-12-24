@@ -270,6 +270,7 @@ export function ConvergenceHero({
         (l.stale_awaiting_draft ?? 0) > 0 ||
         (l.rejected_awaiting_draft ?? 0) > 0 ||
         (l.terms_not_checked ?? 0) > 0 ||
+        (l.outdated_files ?? 0) > 0 ||
         (l.pending ?? []).length > 0,
     );
 
@@ -319,7 +320,7 @@ export function ConvergenceHero({
   else if (runFailed) headline = t("The last run failed");
   else if (noTargets) headline = t("No target folder set");
   else if (planned > 0) headline = t("Translations are missing");
-  else if (parked > 0 || heldBack.length > 0) headline = t("Waiting for a person");
+  else if (parked > 0 || (heldBack.length > 0 && !runHasWork)) headline = t("Waiting for a person");
   else headline = t("Not up to date");
 
   // The run's action says what it will do. Blocks to draft come first; a
@@ -934,6 +935,15 @@ function heldBackReasons(l: LocaleCoverage): string[] {
   }
   if (n(l.terms_not_checked) > 0) {
     out.push(t("{count} not checked against the terms", { count: n(l.terms_not_checked) }));
+  }
+  if (n(l.outdated_files) > 0) {
+    out.push(
+      t(
+        "{count, plural, one {# file to write again: its source lost or moved a text} other {# files to write again: their sources lost or moved a text}}",
+        "why a language is held back: translated files in the shape of an earlier source",
+        { count: n(l.outdated_files) },
+      ),
+    );
   }
   return out;
 }

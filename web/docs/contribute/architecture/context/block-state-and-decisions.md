@@ -188,17 +188,35 @@ A decision stays with the text it was made about:
 - **A read records nothing.** `kapi status` and `kapi check` derive the match.
   A run, a push, a pull and a new decision file the records under the new
   names. Each keeps its person, its time and its verdict.
-- When two texts with the same translation have different verdicts and one of
-  them is deleted, neither verdict applies to the one that is left. It waits
-  for a reviewer.
+- Equal texts with equal translations can have different verdicts. When one of
+  them is deleted, or another one is added before them, the document does not say
+  which verdict belongs to which text. None of the verdicts applies then, and the
+  texts wait for a reviewer. Equal verdicts apply to the texts as before.
 - A later rejection or withdrawal also reaches the names a decision had
   before, so another checkout that still uses an old name sees it.
 
 A translated file has the shape its source had when kapi wrote it. Coverage,
 checks and review pair its blocks with the source that each translation was
-made from, as the record states it. A file that somebody translated without kapi has no
-record, and its blocks are paired by key or by position. The matching steps
-are in
+made from:
+
+- A bilingual file states its source text itself.
+- In a format that names each text by a key of its own, such as a JSON catalog,
+  a translation belongs to the text with the same key. The items of a list have
+  no such key.
+- Everywhere else the project's records state the source of each translation. A
+  block without a record is paired by its position.
+
+**A pair that is only a guess is never learned.** Where the source has more or
+fewer texts than the translated file and no record says which translation is
+whose, the pair by position is good enough to show. The content memory does not
+take it, and the run says how many it left out.
+
+**A file in an earlier shape is written again.** A translated file can still
+have a text that its source lost, or its texts in another order, while every
+text of the source is translated and approved. `kapi up` writes such a file
+again, `kapi status` names it, and its scope is withheld until then.
+
+The matching steps are in
 [Note: Decision ledger](../../implementation/context/decision-ledger.md#following-a-text).
 
 ### Stale and rejected blocks as work {#stale-and-rejected-blocks-are-work}

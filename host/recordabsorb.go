@@ -96,6 +96,11 @@ type RecordAbsorbResult struct {
 	// hand the rejected wording back as the unit's next draft. A pair the
 	// memory holds from other origins stays usable for other units.
 	Rejected int `json:"rejected,omitempty"`
+	// Guessed counts translations paired with their source by place alone, in a
+	// document that holds another number of texts than its translated file
+	// (Overlaid.Guessed). Nothing says that they go together, so they are not
+	// learned.
+	Guessed int `json:"guessed,omitempty"`
 	// Skipped counts target artifacts already absorbed at their current digest.
 	Skipped int `json:"skipped,omitempty"`
 	// Unreadable counts target artifacts whose format could not be read back
@@ -138,7 +143,7 @@ func formatRecordLine(r RecordAbsorbResult) string {
 	// A pass that wrote nothing but declined a pairing the record contradicts
 	// still has something to say: that decline is why the unit beside it is
 	// about to be re-drafted rather than confirmed.
-	if !r.Absorbed() && r.Superseded == 0 {
+	if !r.Absorbed() && r.Superseded == 0 && r.Guessed == 0 {
 		return ""
 	}
 	line := fmt.Sprintf("absorbed: %d pair(s) from %d committed target document(s): %d learned, %d reconciled",
@@ -151,6 +156,10 @@ func formatRecordLine(r RecordAbsorbResult) string {
 	}
 	if r.Superseded > 0 {
 		line += fmt.Sprintf("; %d pair(s) whose source was rewritten since the translation was written", r.Superseded)
+	}
+	if r.Guessed > 0 {
+		line += fmt.Sprintf("; %d translation(s) not learned, because their files hold more or fewer texts than the sources "+
+			"and nothing recorded says which belong together", r.Guessed)
 	}
 	return line + formatContestedSources(r.ContestedSources)
 }
@@ -521,7 +530,7 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 			res.Skipped++
 			continue
 		}
-		blocks, uerr := a.pairedRecordBlocks(ctx, u, sourceLocale)
+		blocks, over, uerr := a.pairedRecordBlocks(ctx, u, sourceLocale)
 		if uerr != nil && !errors.Is(uerr, errTargetUnreadable) && errors.Is(uerr, registry.ErrUnknownFormat) {
 			// No reader for the source's format is installed, so neither file was
 			// opened. The pair records no stamp and is absorbed on a machine that
@@ -542,6 +551,12 @@ func (a *App) absorbCommittedRecord(ctx context.Context, db *projectdb.DB, proj 
 		res.Documents++
 		recorded := reviewed.document(u.scope, blocks, string(u.locale))
 		for _, b := range blocks {
+			if over.Guessed[b] {
+				// Learned, the pair would answer for its source wherever that text
+				// appears, at full score, and nothing says that it is one.
+				res.Guessed++
+				continue
+			}
 			e, basis, applies := recorded.grade(b)
 			blesses := e.blessesTarget(recorded.reading(b))
 			if applies && e.status == model.TargetStatusDraft && blesses {
@@ -1207,18 +1222,20 @@ func recordRuns(b *model.Block, locale model.LocaleID, approved bool) (src, tgt 
 // format and config is the point: the target is the source document's shape in
 // another language, and a reader configured differently would pair different
 // blocks.
-func (a *App) pairedRecordBlocks(ctx context.Context, u recordUnit, sourceLocale model.LocaleID) ([]*model.Block, error) {
+func (a *App) pairedRecordBlocks(ctx context.Context, u recordUnit, sourceLocale model.LocaleID) ([]*model.Block, Overlaid, error) {
 	sourceBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.sourcePath, sourceLocale, u.locale, u.config)
 	if err != nil {
-		return nil, fmt.Errorf("read source %s: %w", u.sourceRel, err)
+		return nil, Overlaid{}, fmt.Errorf("read source %s: %w", u.sourceRel, err)
 	}
 	targetBlocks, _, err := project.ReadSourceBlocks(ctx, a.FormatReg, u.root, u.format, u.targetPath, sourceLocale, u.locale, u.config)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", errTargetUnreadable, u.targetRel, err)
+		return nil, Overlaid{}, fmt.Errorf("%w: %s: %w", errTargetUnreadable, u.targetRel, err)
 	}
 	fileUnderSource(sourceBlocks, sourceLocale)
-	a.OverlayRecordedTargets(ctx, u.root, u.sourcePath, sourceBlocks, targetBlocks, u.locale)
-	return sourceBlocks, nil
+	over := a.OverlayRecordedTargets(ctx, TranslatedFile{
+		Root: u.root, Source: u.sourcePath, Path: u.targetPath, Format: u.format, Locale: u.locale,
+	}, sourceBlocks, targetBlocks)
+	return sourceBlocks, over, nil
 }
 
 // recordUnits enumerates the (source, target, locale) triples whose target the

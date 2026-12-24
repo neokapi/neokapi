@@ -364,7 +364,7 @@ func (o StatusOutput) writeCoverageGrid(w io.Writer) {
 // assumption invisible. It is counted, named, and it clears itself: the next
 // decision on the unit records a basis.
 func (o StatusOutput) writeBasisLines(w io.Writer) {
-	stale, unknown, failing, termsNotChecked := 0, 0, 0, 0
+	stale, unknown, failing, termsNotChecked, outdated := 0, 0, 0, 0, 0
 	// A locale is named as ungoverned only when terms govern none of its scopes.
 	var locales []string
 	scopes, ungovernedScopes := map[string]int{}, map[string]int{}
@@ -378,6 +378,7 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		rejected += lc.RejectedAwaitingDraft
 		leftForPerson += lc.RejectedLeftForPerson
 		termsNotChecked += lc.TermsNotChecked
+		outdated += lc.OutdatedFiles
 		if scopes[lc.Locale] == 0 {
 			locales = append(locales, lc.Locale)
 		}
@@ -404,6 +405,10 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		if awaitingReview > 0 {
 			fmt.Fprintf(w, "  %d have been re-drafted and await re-review: `kapi status --review`.\n", awaitingReview)
 		}
+	}
+	if outdated > 0 {
+		fmt.Fprintf(w, "\n%d translated file(s) hold a text the source no longer has, or hold its texts in another order. "+
+			"They do not ship. `kapi up` writes them from the source again.\n", outdated)
 	}
 	// A rejection on a source nobody has rewritten gets its own line rather than
 	// a third half of the stale split. Its basis names the source the project
@@ -774,6 +779,11 @@ func shipCell(lc LocaleCoverage, s *output.Styles) string {
 	// content is there, it is just wrong, which no coverage threshold expresses.
 	if lc.FailingChecks > 0 {
 		return s.Warn.Render("blocked: checks")
+	}
+	// So is a file whose source lost or moved a text: every unit in it can be
+	// approved.
+	if lc.OutdatedFiles > 0 {
+		return s.Warn.Render("blocked: outdated file")
 	}
 	// A unit the project's terms govern with no terminology result is read the
 	// same way: a check that did not run is not one that passed.

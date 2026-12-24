@@ -141,8 +141,8 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 			if err != nil {
 				return nil, err
 			}
-			rejected := rejectionsByUnit(entries, model.LocaleID(locale))
-			if len(rejected) == 0 {
+			entries = slices.DeleteFunc(entries, func(e state.Entry) bool { return e.State.Variant.Locale != model.LocaleID(locale) })
+			if !slices.ContainsFunc(entries, rejects) {
 				continue
 			}
 			blocks, berr := sources.forUnit(u)
@@ -150,14 +150,19 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 				continue // an unreadable source is reported by the run itself
 			}
 			targets := map[string]string{}
-			records := latestByUnit(entries, model.LocaleID(locale))
+			held, err := st.Priors(ctx, scope)
+			if err != nil {
+				return nil, err
+			}
+			records := slices.DeleteFunc(held, func(us state.UnitState) bool { return us.Variant.Locale != model.LocaleID(locale) })
+			history := state.NewTextHistory(records, entries)
 			// A rejection stays with its text when a text added above it takes
 			// that one's name.
 			var names state.Names
 			if translated, missing, terr := x.a.bilingualBlocks(ctx, u); terr == nil && !missing {
 				names = followBlocks(records, translated, func(b *model.Block) state.Reading {
 					return state.ReadTarget(b, model.LocaleID(locale), x.sourceLocale)
-				})
+				}, x.a.newLoopWrites(ctx, root).translations(scope, locale))
 				for _, b := range translated {
 					targets[blockKey(b)] = b.TargetText(model.LocaleID(locale))
 				}
@@ -171,7 +176,11 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 				}
 				key := blockKey(b)
 				was, ok := names.Recorded(key)
-				if !ok || len(rejected[was]) == 0 {
+				if !ok {
+					continue
+				}
+				rejected := slices.DeleteFunc(history.InForce(was), func(e state.Entry) bool { return !rejects(e) })
+				if len(rejected) == 0 {
 					continue
 				}
 				read := state.ReadSource(b, x.sourceLocale)
@@ -183,7 +192,7 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 				if rerr != nil {
 					return nil, rerr
 				}
-				fb, ok := unitFeedback(rejected[was], read.HoldsBasis, state.SourceHash(b.SourceText()), targets[key], repeats)
+				fb, ok := unitFeedback(rejected, read.HoldsBasis, state.SourceHash(b.SourceText()), targets[key], repeats)
 				if ok {
 					fb.Repeat = site.encode()
 					out[tool.FeedbackUnitKey(rel, key)] = fb
@@ -197,32 +206,9 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 	return out, nil
 }
 
-// rejectionsByUnit groups the rejections a document's history holds for
-// locale by unit key, in the order the ledger hands them over.
-func rejectionsByUnit(entries []state.Entry, locale model.LocaleID) map[string][]state.Entry {
-	out := map[string][]state.Entry{}
-	for _, e := range entries {
-		if e.Revoked || e.State.Variant.Locale != locale || e.State.Decision.ReviewState != ReviewDecisionRejected {
-			continue
-		}
-		out[e.State.Unit] = append(out[e.State.Unit], e)
-	}
-	return out
-}
-
-// latestByUnit is the latest decision a document's history holds on each unit
-// in locale.
-func latestByUnit(entries []state.Entry, locale model.LocaleID) []state.UnitState {
-	var out []state.UnitState
-	seen := map[string]bool{}
-	for _, e := range entries {
-		if e.Revoked || e.State.Variant.Locale != locale || seen[e.State.Unit] {
-			continue
-		}
-		seen[e.State.Unit] = true
-		out = append(out, e.State)
-	}
-	return out
+// rejects reports whether an entry records a reviewer's rejection.
+func rejects(e state.Entry) bool {
+	return !e.Revoked && e.State.Decision.ReviewState == ReviewDecisionRejected
 }
 
 // unitFeedback is one unit's feedback: the rejections of drafts of the source

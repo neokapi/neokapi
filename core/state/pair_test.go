@@ -2,6 +2,9 @@ package state_test
 
 import (
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -36,8 +39,11 @@ func TestPairTranslations(t *testing.T) {
 		// holds.
 		source, file []string
 		records      []state.UnitState
-		// want is the text each block of the file belongs to.
+		// want is the text each block of the file belongs to, with "?" behind
+		// a guess.
 		want []string
+		// outdated says the file has another shape than its source.
+		outdated bool
 	}{
 		{
 			name:    "nothing changed",
@@ -58,14 +64,14 @@ func TestPairTranslations(t *testing.T) {
 			source:  []string{"Sign the list.", "Moor the boat.", "Open.", "Open."},
 			file:    written,
 			records: records,
-			want:    []string{"-", "0", "1", "2", "3"},
+			want:    []string{"-", "0", "1", "2", "3"}, outdated: true,
 		},
 		{
 			name:    "one added and another removed, so the counts agree",
 			source:  []string{"Welcome.", "Call the office.", "Sign the list.", "Open.", "Open."},
 			file:    written,
 			records: records,
-			want:    []string{"1", "2", "-", "3", "4"},
+			want:    []string{"1", "2", "-", "3", "4"}, outdated: true,
 		},
 		{
 			name:    "a text rewritten in place below a new paragraph",
@@ -85,7 +91,48 @@ func TestPairTranslations(t *testing.T) {
 			name:   "a file nobody recorded",
 			source: []string{"Welcome.", "Call the office.", "Sign the list.", "Moor the boat.", "Open.", "Open."},
 			file:   written,
+			want:   []string{"0?", "1?", "2?", "3?", "4?"},
+		},
+		{
+			name:   "a file nobody recorded, with as many texts",
+			source: []string{"Call the office.", "Sign the list.", "Moor the boat.", "Open.", "Close."},
+			file:   written,
 			want:   []string{"0", "1", "2", "3", "4"},
+		},
+		{
+			name:    "the last paragraph removed",
+			source:  []string{"Call the office.", "Sign the list.", "Moor the boat.", "Open."},
+			file:    written,
+			records: records,
+			want:    []string{"0", "1", "2", "3", "-"}, outdated: true,
+		},
+		{
+			name:    "a paragraph added at the end",
+			source:  []string{"Call the office.", "Sign the list.", "Moor the boat.", "Open.", "Open.", "Welcome."},
+			file:    written,
+			records: records,
+			want:    []string{"0", "1", "2", "3", "4"},
+		},
+		{
+			name:    "two paragraphs in another order",
+			source:  []string{"Moor the boat.", "Call the office.", "Sign the list.", "Open.", "Open."},
+			file:    written,
+			records: records,
+			want:    []string{"1", "2", "0", "3", "4"}, outdated: true,
+		},
+		{
+			name:    "a translation somebody added beside a new paragraph",
+			source:  []string{"Welcome.", "Call the office.", "Read this.", "And this.", "Sign the list.", "Moor the boat.", "Open.", "Open."},
+			file:    []string{"Ring kontoret.", "Signer listen.", "Les dette.", "Fortøy båten.", "Åpne.", "Åpen."},
+			records: records,
+			want:    []string{"1", "4", "-", "5", "6", "7"},
+		},
+		{
+			name:    "a translation that reads as two paragraphs",
+			source:  []string{"Call the office.", "Sign the list.", "Moor the boat.", "Open.", "Open."},
+			file:    []string{"Ring kontoret.", "Signer", "listen.", "Fortøy båten.", "Åpne.", "Åpen."},
+			records: records,
+			want:    []string{"0", "1?", "-", "2", "3", "4"},
 		},
 		{
 			name:    "a file written again by hand",
@@ -120,19 +167,140 @@ func TestPairTranslations(t *testing.T) {
 			for i := range units {
 				units[i] = fmt.Sprintf("p#%d", i+1)
 			}
-			got := state.PairTranslations(tc.records, now, state.Translated{
+			got := state.PairTranslations(func() []state.UnitState { return tc.records }, now, state.Translated{
 				Units: units, Paired: paired,
 				Revision: func(i int) string { return model.RunsRevision(model.Variant("nb"), text(tc.file[i])) },
 			})
 			var places []string
-			for _, i := range got {
-				if i == reconcile.Lost {
+			for i, at := range got.At {
+				switch {
+				case at == reconcile.Lost:
 					places = append(places, "-")
-					continue
+				case got.Guess[i]:
+					places = append(places, fmt.Sprintf("%d?", at))
+				default:
+					places = append(places, strconv.Itoa(at))
 				}
-				places = append(places, string(rune('0'+i)))
 			}
 			assert.Equal(t, tc.want, places)
+			assert.Equal(t, tc.outdated, got.Outdated, "outdated")
+		})
+	}
+}
+
+// A file that holds its source beside each translation, such as a .kbf.json,
+// says itself what each was made from, also where the project has no record.
+func TestPairTranslations_AFileWithItsSource(t *testing.T) {
+	type entry struct{ key, source string }
+	list := func(entries ...entry) state.Document {
+		doc := state.Document{Read: func(i int) state.Reading { return state.ReadSource(texts(entries[i].source, ""), "en") }}
+		for _, e := range entries {
+			doc.Units = append(doc.Units, e.key)
+		}
+		return doc
+	}
+	const lost = reconcile.Lost
+	office, sign, moor := entry{"k1", "Call the office."}, entry{"k2", "Sign the list."}, entry{"k3", "Moor the boat."}
+	tests := []struct {
+		name         string
+		source, file []entry
+		paired       []int
+		want         []int
+		outdated     bool
+	}{
+		{"nothing changed", []entry{office, sign, moor}, []entry{office, sign, moor}, []int{0, 1, 2}, []int{0, 1, 2}, false},
+		{"a text added", []entry{office, {"k4", "Welcome."}, sign, moor}, []entry{office, sign, moor}, []int{0, 2, 3}, []int{0, 2, 3}, false},
+		{"a text removed", []entry{office, moor}, []entry{office, sign, moor}, []int{0, lost, 1}, []int{0, lost, 1}, true},
+		{"a text rewritten under a key of its own", []entry{office, {"k4", "Read the list."}, moor}, []entry{office, sign, moor}, []int{0, 1, 2}, []int{0, lost, 2}, true},
+		{"a text rewritten under its key", []entry{office, {"k2", "Read the list."}, moor}, []entry{office, sign, moor}, []int{0, 1, 2}, []int{0, 1, 2}, false},
+		{"keys that count the texts", []entry{{"p1", "Welcome."}, {"p2", "Sign the list."}, {"p3", "Moor the boat."}}, []entry{{"p1", "Sign the list."}, {"p2", "Moor the boat."}}, []int{0, 1}, []int{1, 2}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			file := list(tc.file...)
+			got := state.PairTranslations(func() []state.UnitState { return nil }, list(tc.source...), state.Translated{
+				Units: file.Units, Paired: tc.paired,
+				Revision: func(int) string { return "" },
+				Source:   file.Read,
+			})
+			assert.Equal(t, tc.want, got.At)
+			assert.NotContains(t, got.Guess, true)
+			assert.Equal(t, tc.outdated, got.Outdated)
+		})
+	}
+}
+
+// In a format that names each text by a key, two texts with one key belong
+// together, a file that lacks a key is no guess, and the translation of a
+// renamed key goes with its text.
+func TestPairTranslations_Keys(t *testing.T) {
+	list := func(entries ...string) state.Document {
+		doc := state.Document{Read: func(i int) state.Reading {
+			_, text, _ := strings.Cut(entries[i], "=")
+			return state.ReadSource(texts(text, ""), "en")
+		}}
+		for _, e := range entries {
+			key, _, _ := strings.Cut(e, "=")
+			doc.Units = append(doc.Units, key)
+		}
+		return doc
+	}
+	revision := func(s string) string { return model.RunsRevision(model.Variant("nb"), text(s)) }
+	// made is the record of a file with a translation of each text.
+	made := func(entries ...string) []state.UnitState {
+		var out []state.UnitState
+		doc := list(entries...)
+		for i, unit := range doc.Units {
+			_, source, _ := strings.Cut(entries[i], "=")
+			out = append(out, state.UnitState{Unit: unit, Basis: doc.Read(i).Basis, Revision: revision("nb " + source)})
+		}
+		return out
+	}
+	const lost = reconcile.Lost
+	tests := []struct {
+		name     string
+		source   []string
+		file     []string
+		records  []state.UnitState
+		want     []int
+		outdated bool
+		guess    bool
+	}{
+		{"nothing is recorded, and the source has one more", []string{"a=A", "n=N", "b=B"}, []string{"a=nb A", "b=nb B"}, nil, []int{0, 2}, false, false},
+		{"nothing is recorded, and the file has one more", []string{"a=A"}, []string{"a=nb A", "a_few=nb As"}, nil, []int{0, lost}, false, false},
+		{"a key renamed", []string{"a=A", "c=B"}, []string{"a=nb A", "b=nb B"}, made("a=A", "b=B"), []int{0, 1}, true, false},
+		{"a key renamed and another removed", []string{"c=B", "d=D"}, []string{"a=nb A", "b=nb B", "d=nb D"}, made("a=A", "b=B", "d=D"), []int{lost, 0, 1}, true, false},
+		{"a key removed and another added in its place", []string{"a=A", "c=C"}, []string{"a=nb A", "b=nb B"}, made("a=A", "b=B"), []int{0, lost}, true, false},
+		{"two keys with one text, one of them renamed", []string{"a=Open", "c=Open"}, []string{"a=nb Open", "b=nb Open"}, made("a=Open", "b=Open"), []int{0, 1}, true, false},
+		{"two texts that changed keys stay with their keys", []string{"a=B", "b=A"}, []string{"a=nb A", "b=nb B"}, made("a=A", "b=B"), []int{0, 1}, false, false},
+		{"an item added to a list", []string{"title=T", "steps[0]=N", "steps[1]=A", "steps[2]=B"}, []string{"title=nb T", "steps[0]=nb A", "steps[1]=nb B"}, made("title=T", "steps[0]=A", "steps[1]=B"), []int{0, 2, 3}, false, false},
+		{"an item removed from a list", []string{"steps[0].name=B", "title=T"}, []string{"steps[0].name=nb A", "steps[1].name=nb B", "title=nb T"}, made("steps[0].name=A", "steps[1].name=B", "title=T"), []int{lost, 0, 1}, true, false},
+		{"an item added to a list nothing is recorded of", []string{"title=T", "steps[0]=N", "steps[1]=A"}, []string{"title=nb T", "steps[0]=nb A"}, nil, []int{0, 1}, false, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			source, file := list(tc.source...), list(tc.file...)
+			at := map[string]int{}
+			for i, unit := range source.Units {
+				at[unit] = i
+			}
+			paired := make([]int, len(file.Units))
+			for i, unit := range file.Units {
+				paired[i] = lost
+				if place, ok := at[unit]; ok {
+					paired[i] = place
+				}
+			}
+			got := state.PairTranslations(func() []state.UnitState { return tc.records }, source, state.Translated{
+				Units: file.Units, Paired: paired, Keyed: true,
+				Revision: func(i int) string {
+					_, target, _ := strings.Cut(tc.file[i], "=")
+					return revision(target)
+				},
+			})
+			assert.Equal(t, tc.want, got.At)
+			assert.Equal(t, tc.guess, slices.Contains(got.Guess, true))
+			assert.Equal(t, tc.outdated, got.Outdated)
 		})
 	}
 }
@@ -145,6 +313,40 @@ func TestPairTranslations_ALinkThatMoved(t *testing.T) {
 	records := []state.UnitState{{Unit: "p#1", Basis: r.Basis, ContentHash: r.ContentHash, Revision: r.Revision}}
 	now := document(texts("Welcome.", ""), pair(linked("Read the ", "guide", "https://b.example"), nil))
 
-	got := state.PairTranslations(records, now, state.Translated{Units: []string{"p#1"}, Paired: []int{0}, Revision: func(int) string { return r.Revision }})
-	assert.Equal(t, []int{1}, got)
+	got := state.PairTranslations(func() []state.UnitState { return records }, now, state.Translated{Units: []string{"p#1"}, Paired: []int{0}, Revision: func(int) string { return r.Revision }})
+	assert.Equal(t, []int{1}, got.At)
+}
+
+// BenchmarkPairTranslations pairs the translation of a sheet of answers with a
+// source that lost some of its rows: few texts, each of them many times.
+func BenchmarkPairTranslations(b *testing.B) {
+	const rows, gone = 20_000, 1_000
+	answers := []string{"Yes", "No", "No"}
+	var source state.Document
+	var file state.Translated
+	var records []state.UnitState
+	readings := map[string]state.Reading{}
+	for _, a := range answers {
+		readings[a] = state.ReadSource(texts(a, "nb "+a), "en")
+	}
+	var kept, held []string
+	for i := range rows {
+		answer, key := answers[i%len(answers)], "B"+strconv.Itoa(i+1)
+		r := readings[answer]
+		target := model.RunsRevision(model.Variant("nb"), text("nb "+answer))
+		records = append(records, state.UnitState{Unit: key, Basis: r.Basis, ContentHash: r.ContentHash, Revision: target})
+		file.Units, held = append(file.Units, key), append(held, target)
+		if i < rows/2 || i >= rows/2+gone {
+			source.Units, kept = append(source.Units, "B"+strconv.Itoa(len(kept)+1)), append(kept, answer)
+		}
+		file.Paired = append(file.Paired, i)
+		if i >= rows-gone {
+			file.Paired[i] = reconcile.Lost
+		}
+	}
+	source.Read = func(i int) state.Reading { return readings[kept[i]] }
+	file.Revision = func(i int) string { return held[i] }
+	for b.Loop() {
+		state.PairTranslations(func() []state.UnitState { return records }, source, file)
+	}
 }

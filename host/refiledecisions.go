@@ -88,7 +88,7 @@ func (a *App) refileDecisions(ctx context.Context, proj *project.KapiProject, ro
 				if berr != nil || missing {
 					continue
 				}
-				filed, err = translationRecords(ctx, st, scope, both, e.variant.Locale, model.LocaleID(source))
+				filed, err = a.translationRecords(ctx, st, root, scope, both, e.variant.Locale)
 			}
 			if err != nil {
 				return err

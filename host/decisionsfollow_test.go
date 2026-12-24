@@ -1,6 +1,7 @@
 package host
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -56,11 +57,15 @@ type followFormat struct {
 var followFormats = []followFormat{
 	{"md", func(p []string) string { return strings.Join(p, "\n\n") + "\n" }},
 	{"html", func(p []string) string { return "<body>\n<p>" + strings.Join(p, "</p>\n<p>") + "</p>\n</body>\n" }},
+	{"txt", func(p []string) string { return strings.Join(p, "\n\n") + "\n" }},
+	// A list in a file whose other texts have keys.
+	{"json", func(p []string) string {
+		return `{"steps": [{"text": "` + strings.Join(p, `"}, {"text": "`) + `"}]}` + "\n"
+	}},
 }
 
-// followProject is a project whose document is translated through kapi and
-// decided: the first text approved, the second rejected, the third waiting,
-// the fourth approved and its double rejected.
+// followProject is a project with one document that is translated into French
+// through kapi.
 type followProject struct {
 	t      *testing.T
 	a      *App
@@ -68,12 +73,28 @@ type followProject struct {
 	f      followFormat
 }
 
+// newFollowProject is the project of harbor with its texts decided: the first
+// approved, the second rejected, the third waiting, the fourth approved and its
+// double rejected.
 func newFollowProject(t *testing.T, f followFormat) *followProject {
+	t.Helper()
+	p := newTranslatedProject(t, f, harbor, french(harbor))
+	for i, decision := range []string{ReviewDecisionApproved, ReviewDecisionRejected, "", ReviewDecisionApproved, ReviewDecisionRejected} {
+		if decision != "" {
+			p.decide(p.texts()[i].key, decision)
+		}
+	}
+	return p
+}
+
+// newTranslatedProject is a project of a document with the given texts, each
+// translated as want says.
+func newTranslatedProject(t *testing.T, f followFormat, texts, want []string) *followProject {
 	t.Helper()
 	t.Setenv("KAPI_NO_PROJECT", "1")
 	t.Setenv("KAPI_CONFIG_DIR", t.TempDir())
 	a, recipe := changeProject(t, project.ContentItem{Path: "docs/*." + f.ext, Target: "i18n/{lang}/*." + f.ext},
-		map[string]string{"docs/harbor." + f.ext: f.write(harbor)},
+		map[string]string{"docs/harbor." + f.ext: f.write(texts)},
 		func(p *project.KapiProject) {
 			p.Defaults.TargetLanguages = []model.LocaleID{"fr"}
 			p.Defaults.Flow = "converge"
@@ -88,7 +109,6 @@ func newFollowProject(t *testing.T, f followFormat) *followProject {
 	page, err := svc.Read(t.Context(), change.ReadRequest{Doc: p.source()})
 	require.NoError(t, err)
 	var ops []change.Op
-	want := french(harbor)
 	for _, b := range page.Blocks {
 		if len(ops) == len(want) {
 			break
@@ -98,16 +118,10 @@ func newFollowProject(t *testing.T, f followFormat) *followProject {
 		at.Edition = model.Variant("fr")
 		ops = append(ops, change.Op{Kind: change.KindSetContent, At: at, IfMatch: model.AbsentRevision, Body: &change.SetContent{Text: &text}})
 	}
-	require.Len(t, ops, len(harbor))
+	require.Len(t, ops, len(want))
 	res, err := svc.Apply(t.Context(), change.Set{Ops: ops}, change.Actor{Kind: change.ActorTool, Name: "translate"})
 	require.NoError(t, err)
 	require.Equal(t, change.SetApplied, res.Status, "%+v", res)
-
-	for i, decision := range []string{ReviewDecisionApproved, ReviewDecisionRejected, "", ReviewDecisionApproved, ReviewDecisionRejected} {
-		if decision != "" {
-			p.decide(p.texts()[i].key, decision)
-		}
-	}
 	return p
 }
 
@@ -123,6 +137,24 @@ func (p *followProject) decide(key, decision string) {
 	changed, err := decideUnit(p.t.Context(), p.a, p.recipe, ReviewUnitRef{File: p.target(), Key: key, Locale: "fr"}, decision, "")
 	require.NoError(p.t, err)
 	require.True(p.t, changed)
+}
+
+// translate writes the translation of the text under key as a tool does.
+func (p *followProject) translate(key, text string) {
+	p.t.Helper()
+	at := change.Ref{Doc: p.source(), Block: key, Edition: model.Variant("fr")}
+	svc := changeService(p.t, p.a, p.recipe)
+	page, err := svc.Read(p.t.Context(), change.ReadRequest{Doc: p.source(), Editions: []model.EditionKey{at.Edition}})
+	require.NoError(p.t, err)
+	op := change.Op{Kind: change.KindSetContent, At: at, Body: &change.SetContent{Text: &text}}
+	for _, b := range page.Blocks {
+		if b.Ref.Block == key {
+			op.IfMatch = b.Editions["fr"].Rev
+		}
+	}
+	res, err := svc.Apply(p.t.Context(), change.Set{Ops: []change.Op{op}}, change.Actor{Kind: change.ActorTool, Name: "translate"})
+	require.NoError(p.t, err)
+	require.Equal(p.t, change.SetApplied, res.Status, "%+v", res)
 }
 
 type followText struct{ key, source, target string }
@@ -343,6 +375,32 @@ func TestDecisionsFollow_TheRejectionReachesTheNextDraft(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{"Déchargez les caisses.", "Fermez le portail."}, told)
+}
+
+// Each rejection of a text counts for the next draft, also when its name changed
+// between them.
+func TestDecisionsFollow_EveryRejectionOfATextCounts(t *testing.T) {
+	texts := []string{"Moor the boat.", "Unload the crates."}
+	p := newTranslatedProject(t, followFormats[0], texts, []string{"Amarrez.", "Déchargez."})
+	proj, err := project.Load(p.recipe)
+	require.NoError(t, err)
+	root := filepath.Dir(p.recipe)
+	for round := range tool.MaxRejections {
+		at := p.texts()[len(texts)-1]
+		require.Equal(t, "Unload the crates.", at.source)
+		p.decide(at.key, ReviewDecisionRejected)
+		texts = append([]string{fmt.Sprintf("Wear vest number %d.", round)}, texts...)
+		p.writeSource(texts...)
+		p.run()
+		at = p.texts()[len(texts)-1]
+		require.Equal(t, "Unload the crates.", at.source)
+
+		feedback, err := p.a.newReviewFeedbackIndex(proj, root).forInputs(t.Context(), "fr", []string{filepath.Join(root, filepath.FromSlash(p.source()))})
+		require.NoError(t, err)
+		require.Len(t, feedback, 1)
+		assert.Equal(t, round+1 == tool.MaxRejections, feedback[tool.FeedbackUnitKey(p.source(), at.key)].Held, "round %d", round)
+		p.translate(at.key, fmt.Sprintf("Déchargez %d.", round))
+	}
 }
 
 // An approval of the source stays with its text as well.

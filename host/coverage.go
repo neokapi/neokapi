@@ -731,7 +731,7 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 			return nil, ferr
 		}
 		feedbackRel := blockstore.SourceNamespace(root, u.SourcePath)
-		blocks, missing, berr := a.bilingualBlocks(ctx, u)
+		blocks, missing, over, berr := a.bilingualFile(ctx, u)
 		if berr != nil {
 			if !errors.Is(berr, errTargetUnreadable) {
 				if unread.skipUnit(nil, berr, root, u) {
@@ -775,6 +775,9 @@ func (a *App) coverageTally(ctx context.Context, proj *project.KapiProject, root
 				}
 			}
 			continue
+		}
+		if over.Outdated {
+			tally.NoteOutdatedFile(s)
 		}
 		recorded := reviewed.document(scope, blocks, u.Locale)
 		for _, b := range blocks {

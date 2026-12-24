@@ -678,6 +678,19 @@ func (a *App) verifyShip(cmd Command, proj *project.KapiProject, root string, un
 				Suggestion: "re-review the stale blocks (kapi status --review) or retranslate them",
 			})
 		}
+		// A file with a text its source no longer holds fails the gate too: every
+		// unit in it can be approved, and it is not a translation of the document.
+		if lc.OutdatedFiles > 0 {
+			g.Pass = false
+			g.Findings = append(g.Findings, verifyFinding{
+				Gate:   gateShip,
+				Locale: lc.Locale,
+				Fails:  true,
+				Message: fmt.Sprintf("%s: %d translated file(s) hold a text the source no longer has, or hold its texts in another order",
+					scope, lc.OutdatedFiles),
+				Suggestion: "run kapi up, which writes them from the source again",
+			})
+		}
 		// A unit the terms govern with no terminology result fails the gate on
 		// the same footing: nothing checked whether its wording follows them.
 		if lc.TermsNotChecked > 0 {
@@ -2004,23 +2017,29 @@ var errTargetUnreadable = errors.New("target format is not readable")
 
 // bilingualBlocks reads the source file and the target file, and overlays each
 // target block's text onto the matching source block as the unit's target
-// locale. Blocks pair by Name (the format's stable key, such as the JSON key
-// path), then by ID. A source block with no matching target keeps an empty
-// target, so the checks flag it as untranslated. It returns missing=true when
-// the target file does not exist or its path is blocked.
+// locale (OverlayRecordedTargets). A source block with no matching target keeps
+// an empty target, so the checks flag it as untranslated. It returns
+// missing=true when the target file does not exist or its path is blocked.
 //
 // A blocked target path (host/targetpath.go) reads as missing, never as
 // errTargetUnreadable. The file-presence fallback is for a written target that
 // cannot be parsed back, such as a compiled catalog; an obstruction is not a
 // translation (#1449).
 func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block, bool, error) {
+	blocks, missing, _, err := a.bilingualFile(ctx, u)
+	return blocks, missing, err
+}
+
+// bilingualFile is bilingualBlocks, and says how the file stands beside its
+// source.
+func (a *App) bilingualFile(ctx context.Context, u VerifyUnit) (blocks []*model.Block, missing bool, over Overlaid, err error) {
 	// A blocked path holds no translation, whatever it holds. Report it as
 	// missing so every measurement path (coverage, plan, checks, review) treats
 	// the locale as untranslated. The reason is reported where a person can act
 	// on it: the checks gate's finding (checksGate) and the run that refuses to
 	// write the path (core/flow.OutputPathError).
 	if blockedTargetPath(u.TargetPath) != nil {
-		return nil, true, nil
+		return nil, true, over, nil
 	}
 	if _, err := statIn(u.ProjectRoot, u.TargetPath); err != nil {
 		if os.IsNotExist(err) {
@@ -2028,21 +2047,21 @@ func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block
 			// looks like: the pass drafted it and delivery was withheld, so its
 			// home is the workspace home. Read it there, so the work is
 			// measurable and reviewable where it stands (#2356).
-			blocks, ok, serr := a.keptTargetBlocks(ctx, u)
+			kept, ok, serr := a.keptTargetBlocks(ctx, u)
 			if serr != nil {
-				return nil, false, serr
+				return nil, false, over, serr
 			}
 			if ok {
-				return blocks, false, nil
+				return kept, false, over, nil
 			}
-			return nil, true, nil
+			return nil, true, over, nil
 		}
-		return nil, false, fmt.Errorf("stat %s: %w", termtext.Path(u.TargetPath), err)
+		return nil, false, over, fmt.Errorf("stat %s: %w", termtext.Path(u.TargetPath), err)
 	}
 
 	sourceBlocks, err := a.readSource(ctx, u)
 	if err != nil {
-		return nil, false, fmt.Errorf("read source %s: %w", termtext.Path(u.SourcePath), err)
+		return nil, false, over, fmt.Errorf("read source %s: %w", termtext.Path(u.SourcePath), err)
 	}
 
 	// When source == target (monolingual arg fallback), the file's own blocks
@@ -2059,13 +2078,16 @@ func (a *App) bilingualBlocks(ctx context.Context, u VerifyUnit) ([]*model.Block
 			// the caller with a typed error: coverage falls back to file-presence
 			// and the quality/review paths skip the unit, rather than the whole
 			// command failing on one unmeasurable collection.
-			return nil, false, fmt.Errorf("%w: %s: %w", errTargetUnreadable, termtext.Path(u.TargetPath), err)
+			return nil, false, over, fmt.Errorf("%w: %s: %w", errTargetUnreadable, termtext.Path(u.TargetPath), err)
 		}
 	}
 
 	fileUnderSource(sourceBlocks, model.LocaleID(a.SourceLocale()))
-	a.OverlayRecordedTargets(ctx, u.ProjectRoot, u.SourcePath, sourceBlocks, targetBlocks, model.LocaleID(u.Locale))
-	return sourceBlocks, false, nil
+	format, _ := a.unitFormat(u.TargetFormat, u.TargetConfig)
+	over = a.OverlayRecordedTargets(ctx, TranslatedFile{
+		Root: u.ProjectRoot, Source: u.SourcePath, Path: u.TargetPath, Format: format, Locale: model.LocaleID(u.Locale),
+	}, sourceBlocks, targetBlocks)
+	return sourceBlocks, false, over, nil
 }
 
 // fileUnderSource files each block under the project's source language, as a

@@ -135,7 +135,7 @@ func (d *decisions) read(ctx context.Context) DocumentRecords {
 			}
 		}
 	}
-	records, err := translationRecords(ctx, db.Work(), scope, blocks, d.locale, model.LocaleID(d.app.SourceLocale()))
+	records, err := d.app.translationRecords(ctx, db.Work(), root, scope, blocks, d.locale)
 	if err != nil {
 		return DocumentRecords{}
 	}

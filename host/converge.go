@@ -81,6 +81,9 @@ type ConvergeLocaleResult struct {
 	// not a gate applies: the decision on record no longer describes the
 	// project, and only a person can replace it.
 	Stale int `json:"stale,omitempty"`
+	// OutdatedFiles counts the translated files that still have the shape of an
+	// earlier source after the run (LocaleCoverage.OutdatedFiles).
+	OutdatedFiles int `json:"outdated_files,omitempty"`
 	// Rejected counts units a reviewer turned down whose translation is still
 	// the one they turned down. Their basis names the source the project holds,
 	// so Stale does not count them, and they hold the locale out of Shippable
@@ -1308,10 +1311,11 @@ func localesNeedingWork(cov []LocaleCoverage, locales []model.LocaleID, owed map
 	return out
 }
 
-// localesNeedingPass returns the locales (in target order) that still have work:
-// a scope holding units whose source moved since their translation was decided,
-// a gated scope that is not shippable, or (when ungated) content with no
-// committed target yet (below the lowest rung).
+// localesNeedingPass returns the locales (in target order) that still have work.
+// A scope has work when a source changed after its translation was decided, or
+// when a translated file has to be written again because its source lost or moved
+// a text. So does a gated scope that is not shippable, and an ungated one with
+// content that has no committed target yet (below the lowest rung).
 //
 // This is convergence's NEED-based selection. Plain flow runs (the desktop
 // runner, RunFromProject, RunFlowAllLocales) share the applicability-based
@@ -1349,6 +1353,12 @@ func localesNeedingPass(cov []LocaleCoverage, locales []model.LocaleID) []model.
 			// the ungated rung test below reads the scope as complete while the
 			// content carries a defect the run reported.
 			if c.FailingChecks > 0 {
+				needs = true
+				break
+			}
+			// A translated file in the shape of an earlier source is work with
+			// every unit translated: the pass writes it from the source again.
+			if c.OutdatedFiles > 0 {
 				needs = true
 				break
 			}
@@ -1689,6 +1699,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 			res.Rejected += c.RejectedAwaitingDraft
 			res.LeftForPerson += c.RejectedLeftForPerson
 			res.FailingChecks += c.FailingChecks
+			res.OutdatedFiles += c.OutdatedFiles
 			// The verdict is the rollup's, unconditionally: a scope that does not
 			// ship does not ship, gate or no gate, and reading it only for gated
 			// scopes is how a locale held back by stale or failing units still
@@ -1715,7 +1726,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 			// Parked is "the loop left work here": short of a gate, or held by a
 			// fact (stale wording, a failing guardrail) the loop cannot settle on
 			// its own. An ungated locale with neither is not gated.
-			res.Parked = pendingSet[l] && (gatedSomewhere || res.Stale > 0 || res.FailingChecks > 0)
+			res.Parked = pendingSet[l] && (gatedSomewhere || res.Stale > 0 || res.FailingChecks > 0 || res.OutdatedFiles > 0)
 		}
 		out.Locales = append(out.Locales, res)
 	}
@@ -1723,7 +1734,7 @@ func buildConvergeOutput(flowName string, passes int, cov []LocaleCoverage, loca
 	// ship, in the coverage's stable order: short of its gate, or holding stale
 	// pairings or failing checks a review surface should be pointed at.
 	for _, c := range cov {
-		if !c.Shippable && (c.Gated || c.Stale > 0 || c.FailingChecks > 0) {
+		if !c.Shippable && (c.Gated || c.Stale > 0 || c.FailingChecks > 0 || c.OutdatedFiles > 0) {
 			out.ParkedScopes = append(out.ParkedScopes, ParkedScope{Locale: c.Locale, Collection: c.Collection})
 		}
 	}

@@ -84,7 +84,7 @@ type approvedSource struct {
 // document matches the approvals of the document scope names with its blocks.
 func (s sourceApprovals) document(scope string, blocks []*model.Block) approvedSource {
 	return approvedSource{approvals: s, scope: scope, names: followBlocks(s.records[scope], blocks,
-		func(b *model.Block) state.Reading { return state.ReadSource(b, s.source) })}
+		func(b *model.Block) state.Reading { return state.ReadSource(b, s.source) }, nil)}
 }
 
 // approves reports whether the approval given to the text of b still names it: by revision where the approval records one, so a changed link

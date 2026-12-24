@@ -3,6 +3,7 @@ package reconcile
 import (
 	"cmp"
 	"iter"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -26,25 +27,35 @@ type Text struct {
 	Source, Targets []string
 }
 
-// Lost is the answer Follow gives for a record that belongs to no block.
+// Match says which block a record belongs to.
+type Match struct {
+	// At is the index of the block, or Lost for a record that belongs to none.
+	At int
+	// Guess is zero where the document settles the match. Records that share
+	// another number name texts the document holds more or fewer of than there
+	// are records, so nothing says which record belongs to which of them.
+	Guess int
+}
+
+// Lost is where a record is that belongs to no block.
 const Lost = -1
 
-// Follow matches the records of one document with the blocks of a fresh read
-// of it, in document order, and returns for each record the index of the block
-// it belongs to, or Lost.
+// Follow matches the records of one document with the blocks of a fresh read of
+// it, and returns for each record the block it belongs to.
 //
-// The match runs over the whole document, strongest signal first, and gives a
-// block to one record at most:
+// Each block goes to one record at most, strongest signal first:
 //
 //   - A pair of source and translation that one record names and one block
-//     holds. These are the anchors the rest is placed between.
-//   - Equal pairs, such as a label that repeats, in document order between the
-//     same two anchors.
-//   - A record whose pair is gone stays with the text that still holds one half
-//     of it, its own block first. The reader finds it out of date there.
-//   - A record that finds neither half stays at its key while the records
-//     around it stay at theirs.
-func Follow(records []Record, doc []Text) []int {
+//     holds. The rest is placed between these anchors.
+//   - Equal pairs, such as a repeated label, in order between two anchors.
+//   - A record whose pair is gone stays with the text that holds half of it, its
+//     own block first.
+//   - A record that finds neither half stays at its key while those around it do.
+//
+// before names the source of each text the document is known to have held, by the
+// key it had, in a form a Text lists, and is nil where nobody knows. It tells a
+// text added to equal ones from one without a record.
+func Follow(records []Record, doc []Text, before map[string]string) []Match {
 	first := make(map[string]int, len(doc))
 	for i, t := range doc {
 		if _, twice := first[t.Key]; !twice {
@@ -69,7 +80,12 @@ func Follow(records []Record, doc []Text) []int {
 		}
 		return compareKeys(records[a].Key, records[b].Key)
 	})
-	return follow(records, doc, own, order)
+	f := follow(records, doc, own, order, before)
+	out := make([]Match, len(records))
+	for r := range out {
+		out[r] = Match{At: f.at[r], Guess: f.guess[r]}
+	}
+	return out
 }
 
 // Translation is one block of a translated file.
@@ -107,20 +123,21 @@ func Pair(source []Text, file []Translation) []int {
 			records[i].Source = unrecorded
 		}
 	}
-	return follow(records, source, own, order)
+	return follow(records, source, own, order, nil).at
 }
 
 // unrecorded is a source no text has a form equal to.
 const unrecorded = "\x00"
 
-func follow(records []Record, doc []Text, own, order []int) []int {
+func follow(records []Record, doc []Text, own, order []int, before map[string]string) *following {
 	f := newFollowing(records, doc, own, order)
+	f.before = before
 	f.anchor()
 	f.repeats()
 	f.elsewhere()
 	f.halves()
 	f.rest()
-	return f.at
+	return f
 }
 
 // following is the state of one Follow.
@@ -130,6 +147,9 @@ type following struct {
 	// at is the answer so far, and taken marks the blocks a record has.
 	at    []int
 	taken []bool
+	// guess is each record's Match.Guess, and guesses the last number given.
+	guess   []int
+	guesses int
 	// own is the block that has the record's key now, or Lost.
 	own []int
 	// order lists the records in the order their blocks had in the document,
@@ -140,9 +160,48 @@ type following struct {
 	// paragraph moves the paragraphs behind it and no picture. Only the keys of
 	// one series keep the order the document had.
 	series, docSeries []string
+	// named holds the series with one block and one record: its key counts
+	// nothing, and names the text.
+	named map[string]bool
+	// before is Follow's.
+	before map[string]string
 	// holds lists the blocks that hold each source, translation and pair a
 	// record names, in document order.
-	holds map[held][]int
+	holds map[held]*holders
+}
+
+// holders are the blocks that hold one source, translation or pair, in document
+// order.
+type holders struct {
+	at []int
+	// next skips the blocks that have a record: the one at place n is behind
+	// it, at the first place from next[n] on that has none.
+	next []int
+}
+
+// from is the first place at n or behind it whose block has no record.
+func (h *holders) from(n int, taken []bool) int {
+	end := n
+	for end < len(h.at) && taken[h.at[end]] {
+		end = max(end+1, h.next[end])
+	}
+	for n < end {
+		n, h.next[n] = max(n+1, h.next[n]), end
+	}
+	return end
+}
+
+// once lists the names that appear one time.
+func once(names []string) map[string]bool {
+	out, seen := map[string]bool{}, map[string]bool{}
+	for _, name := range names {
+		if seen[name] {
+			delete(out, name)
+			continue
+		}
+		seen[name], out[name] = true, true
+	}
+	return out
 }
 
 // held names a source, a translation, or both.
@@ -151,14 +210,16 @@ type held struct{ source, target string }
 func newFollowing(records []Record, doc []Text, own, order []int) *following {
 	f := &following{
 		records: records, doc: doc,
-		at: make([]int, len(records)), taken: make([]bool, len(doc)),
+		at: make([]int, len(records)), taken: make([]bool, len(doc)), guess: make([]int, len(records)),
 		own: own, order: order, series: make([]string, len(records)), docSeries: make([]string, len(doc)),
-		holds: make(map[held][]int, 3*len(records)),
+		holds: make(map[held]*holders, 3*len(records)),
 	}
 	for r, rec := range records {
 		f.at[r], f.series[r] = Lost, seriesOf(rec.Key)
 		for _, h := range []held{pairOf(rec), {source: rec.Source}, {target: rec.Target}} {
-			f.holds[h] = nil
+			if f.holds[h] == nil {
+				f.holds[h] = &holders{}
+			}
 		}
 	}
 	for i, t := range doc {
@@ -173,6 +234,12 @@ func newFollowing(records []Record, doc []Text, own, order []int) *following {
 			f.note(held{target: tt}, i)
 		}
 	}
+	for _, h := range f.holds {
+		h.next = make([]int, len(h.at))
+	}
+	f.named = once(f.series)
+	inDoc := once(f.docSeries)
+	maps.DeleteFunc(f.named, func(series string, _ bool) bool { return !inDoc[series] })
 	return f
 }
 
@@ -181,10 +248,17 @@ func (f *following) note(h held, i int) {
 	if h == (held{}) {
 		return
 	}
-	at, wanted := f.holds[h]
-	if wanted && (len(at) == 0 || at[len(at)-1] != i) {
-		f.holds[h] = append(at, i)
+	if on := f.holds[h]; on != nil && (len(on.at) == 0 || on.at[len(on.at)-1] != i) {
+		on.at = append(on.at, i)
 	}
+}
+
+// count is how many blocks hold h.
+func (f *following) count(h held) int {
+	if on := f.holds[h]; on != nil {
+		return len(on.at)
+	}
+	return 0
 }
 
 // pairOf is what the record says its block held. A record that names no source
@@ -203,20 +277,47 @@ func (f *following) give(r, i int) {
 
 // is reports whether block i holds h.
 func (f *following) is(i int, h held) bool {
-	_, found := slices.BinarySearch(f.holds[h], i)
+	if f.holds[h] == nil {
+		return false
+	}
+	_, found := slices.BinarySearch(f.holds[h].at, i)
 	return found
+}
+
+// guessed marks what is said of records as one guess.
+func (f *following) guessed(records []int) {
+	f.guesses++
+	for _, r := range records {
+		f.guess[r] = f.guesses
+	}
 }
 
 // free returns the blocks that hold h, lie between lo and hi, and have no
 // record yet.
 func (f *following) free(h held, lo, hi int) []int {
+	on := f.holds[h]
+	if on == nil {
+		return nil
+	}
 	var out []int
-	for _, i := range f.holds[h] {
-		if i > lo && i < hi && !f.taken[i] {
-			out = append(out, i)
-		}
+	n, _ := slices.BinarySearch(on.at, lo+1)
+	for n = on.from(n, f.taken); n < len(on.at) && on.at[n] < hi; n = on.from(n+1, f.taken) {
+		out = append(out, on.at[n])
 	}
 	return out
+}
+
+// first returns the first of the blocks free returns.
+func (f *following) first(h held, lo, hi int) (int, bool) {
+	on := f.holds[h]
+	if on == nil {
+		return 0, false
+	}
+	n, _ := slices.BinarySearch(on.at, lo+1)
+	if n = on.from(n, f.taken); n < len(on.at) && on.at[n] < hi {
+		return on.at[n], true
+	}
+	return 0, false
 }
 
 // keepsHalf reports whether the block at the record's own key has no record,
@@ -238,8 +339,8 @@ func (f *following) anchor() {
 	}
 	for r, rec := range f.records {
 		p := pairOf(rec)
-		if at := f.holds[p]; p != (held{}) && named[p] == 1 && len(at) == 1 && !f.keepsHalf(r) {
-			f.give(r, at[0])
+		if p != (held{}) && named[p] == 1 && f.count(p) == 1 && !f.keepsHalf(r) {
+			f.give(r, f.holds[p].at[0])
 		}
 	}
 }
@@ -300,7 +401,7 @@ func (f *following) repeats() {
 		in := f.windows()
 		for _, r := range f.order {
 			p := pairOf(f.records[r])
-			if f.at[r] != Lost || p == (held{}) || len(f.holds[p]) == 0 || f.keepsHalf(r) {
+			if f.at[r] != Lost || p == (held{}) || f.count(p) == 0 || f.keepsHalf(r) {
 				continue
 			}
 			g := place{pair: p, lo: in[r].lo, hi: in[r].hi}
@@ -321,10 +422,17 @@ func (f *following) repeats() {
 				}
 			}
 			if len(records) != len(blocks) {
+				records = f.settled(records, blocks, in)
+				blocks = f.free(g.pair, g.lo, g.hi)
+			}
+			if len(records) != len(blocks) {
 				// Nothing says which of them is the odd one, so a record whose
 				// own block holds the pair stays.
+				if len(blocks) > 0 {
+					f.guessed(records)
+				}
 				records = slices.DeleteFunc(records, func(r int) bool {
-					stays := f.own[r] != Lost && slices.Contains(blocks, f.own[r])
+					_, stays := slices.BinarySearch(blocks, f.own[r])
 					if stays {
 						f.give(r, f.own[r])
 					}
@@ -339,17 +447,43 @@ func (f *following) repeats() {
 	}
 }
 
+// settled gives the records of one pair their own block where the document says
+// that it is theirs, and returns the rest. blocks are the ones that hold the pair
+// in their window. A key that names its text says it. So does a key that counts
+// where nothing around it moved, every record of the pair is where it was, and
+// no text was added to them (Follow's before).
+func (f *following) settled(records, blocks []int, in []window) []int {
+	holds := func(r int) bool {
+		_, ok := slices.BinarySearch(blocks, f.own[r])
+		return ok
+	}
+	new := func(i int) bool {
+		was, ok := f.before[f.doc[i].Key]
+		return !ok || !slices.Contains(f.doc[i].Source, was)
+	}
+	calm := !slices.ContainsFunc(records, func(r int) bool { return !holds(r) }) &&
+		(!slices.ContainsFunc(blocks, new) || slices.ContainsFunc(records, func(r int) bool { return new(f.own[r]) }))
+	return slices.DeleteFunc(records, func(r int) bool {
+		if !holds(r) || !(f.named[f.series[r]] || calm && !in[r].moved) {
+			return false
+		}
+		f.give(r, f.own[r])
+		return true
+	})
+}
+
 // elsewhere settles the records whose pair is held outside the anchors around
 // them, as for a text moved to another part of the document. A record whose own
 // block keeps one half of the pair goes only when the records around it went
 // too. Otherwise that text changed in place, and the other block repeats what
 // it said.
 func (f *following) elsewhere() {
+	f.shared()
 	for _, keepsHalf := range []bool{false, true} {
 		in := f.windows()
 		for _, r := range f.order {
 			p := pairOf(f.records[r])
-			if f.at[r] != Lost || p == (held{}) || len(f.holds[p]) == 0 || f.keepsHalf(r) != keepsHalf {
+			if f.at[r] != Lost || p == (held{}) || f.count(p) == 0 || f.keepsHalf(r) != keepsHalf {
 				continue
 			}
 			if keepsHalf && !in[r].moved {
@@ -362,16 +496,47 @@ func (f *following) elsewhere() {
 	}
 }
 
+// shared finds the pairs whose records leave their part of the document while
+// the blocks left to them are more or fewer. Every guess about such a pair is
+// then one.
+func (f *following) shared() {
+	left := map[held][]int{}
+	for r, rec := range f.records {
+		if p := pairOf(rec); f.at[r] == Lost && f.count(p) > 0 {
+			left[p] = append(left[p], r)
+		}
+	}
+	for p, records := range left {
+		on := f.holds[p]
+		free := 0
+		for n := on.from(0, f.taken); n < len(on.at) && free <= len(records); n = on.from(n+1, f.taken) {
+			free++
+		}
+		settled := free == len(records) && !slices.ContainsFunc(records, func(r int) bool { return f.guess[r] != 0 })
+		if free == 0 || settled {
+			delete(left, p)
+		}
+	}
+	if len(left) == 0 {
+		return
+	}
+	for r, rec := range f.records {
+		if p := pairOf(rec); f.at[r] != Lost && f.guess[r] != 0 && left[p] != nil {
+			left[p] = append(left[p], r)
+		}
+	}
+	for _, records := range left {
+		f.guessed(records)
+	}
+}
+
 // nearest returns the first block without a record that holds h, inside the
 // window where there is one.
 func (f *following) nearest(h held, w window) (int, bool) {
-	if at := f.free(h, w.lo, w.hi); len(at) > 0 {
-		return at[0], true
+	if i, ok := f.first(h, w.lo, w.hi); ok {
+		return i, true
 	}
-	if at := f.free(h, -1, len(f.doc)); len(at) > 0 {
-		return at[0], true
-	}
-	return 0, false
+	return f.first(h, -1, len(f.doc))
 }
 
 // halves settles the records whose pair no block holds with the block that
@@ -434,6 +599,10 @@ func (f *following) rest() {
 		}
 	}
 	in = f.windows()
+	series := map[string]bool{}
+	for _, name := range f.docSeries {
+		series[name] = true
+	}
 	type place struct {
 		series string
 		in     window
@@ -452,7 +621,7 @@ func (f *following) rest() {
 	}
 	for _, g := range places {
 		left := groups[g]
-		blocks := f.untaken(g.in, g.series, len(left)+1)
+		blocks := f.untaken(g.in, g.series, !series[g.series], len(left)+1)
 		if len(blocks) == len(left) {
 			for n, r := range left {
 				f.give(r, blocks[n])
@@ -468,10 +637,8 @@ func (f *following) rest() {
 }
 
 // untaken lists the blocks in w that have no record, at most the first most of
-// them: those whose keys are of the series, or of any where the document has
-// no key of that series.
-func (f *following) untaken(w window, series string, most int) []int {
-	other := !slices.Contains(f.docSeries, series)
+// them: those whose keys are of the series, or every one when other is set.
+func (f *following) untaken(w window, series string, other bool, most int) []int {
 	var out []int
 	for i := w.lo + 1; i < w.hi && len(out) < most; i++ {
 		if !f.taken[i] && (other || f.docSeries[i] == series) {
@@ -482,27 +649,32 @@ func (f *following) untaken(w window, series string, most int) []int {
 }
 
 // seriesOf is the series a key counts in: the key without the numbers a reader
-// counts equal names by, so p#2 and table/row#5/cell#3/p give p and
-// table/row/cell/p.
+// counts by. Those are the ones behind a #, so p#2 and table/row#5/cell#3/p
+// give p and table/row/cell/p, and the ones in the name of the block itself, as
+// in para7, sheet/B12 or steps[3].title. The level of a heading counts nothing.
 func seriesOf(key string) string {
 	var out strings.Builder
-	for {
-		i := strings.IndexByte(key, '#')
-		if i < 0 {
-			break
+	name := strings.LastIndexByte(key, '/') + 1
+	for i := 0; i < len(key); i++ {
+		if key[i] == '#' {
+			if n := digits(key[i+1:]); n > 0 {
+				i += n
+				continue
+			}
 		}
-		out.WriteString(key[:i])
-		n := digits(key[i+1:])
-		if n == 0 {
-			out.WriteByte('#')
+		if n := digits(key[i:]); n > 0 && i >= name && !headingLevel(key[name:], i-name) {
+			i += n - 1
+			continue
 		}
-		key = key[i+1+n:]
+		out.WriteByte(key[i])
 	}
-	if out.Len() == 0 {
-		return key
-	}
-	out.WriteString(key)
 	return out.String()
+}
+
+// headingLevel reports whether the number at i is the level in the name of a
+// heading, such as h2 or h2#3.
+func headingLevel(name string, i int) bool {
+	return i == 1 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6' && (len(name) == 2 || name[2] == '#')
 }
 
 func boolRank(b bool) int {

@@ -192,7 +192,7 @@ func (s *reviewScope) refile(ctx context.Context, document string, blocks []*mod
 	}
 	loc := model.LocaleID(locale)
 	source := model.LocaleID(s.app.SourceLocale())
-	records, err := translationRecords(ctx, st, document, blocks, loc, source)
+	records, err := s.app.translationRecords(ctx, st, s.root, document, blocks, loc)
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,7 @@ func (s *reviewScope) refile(ctx context.Context, document string, blocks []*mod
 		return err
 	}
 	s.drafted[doc] = followBlocks(s.loop.written(document, editionText(model.EditionKey{Locale: loc}.Canonical()), locale), blocks,
-		func(b *model.Block) state.Reading { return state.ReadTarget(b, loc, source) })
+		func(b *model.Block) state.Reading { return state.ReadTarget(b, loc, source) }, nil)
 	return nil
 }
 
@@ -592,7 +592,7 @@ func (a *App) RecordAIReviews(ctx context.Context, projectPath, sourceLang, loca
 			continue
 		}
 		scope := docs.Scope(root, u.SourcePath)
-		records, rerr := translationRecords(ctx, st, scope, blocks, loc, model.LocaleID(a.SourceLocale()))
+		records, rerr := a.translationRecords(ctx, st, root, scope, blocks, loc)
 		if rerr != nil {
 			return recorded, rerr
 		}
@@ -763,7 +763,7 @@ func (a *App) ReviewUnitWithOptions(ctx context.Context, projectPath, sourceLang
 			if serr != nil {
 				return nil, serr
 			}
-			records, rerr := translationRecords(ctx, st, a.documentIndexOrEmpty(ctx, root).Scope(root, u.SourcePath), blocks, loc, model.LocaleID(a.SourceLocale()))
+			records, rerr := a.translationRecords(ctx, st, root, a.documentIndexOrEmpty(ctx, root).Scope(root, u.SourcePath), blocks, loc)
 			if rerr != nil {
 				return nil, rerr
 			}

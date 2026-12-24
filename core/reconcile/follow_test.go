@@ -42,6 +42,24 @@ func recorded(texts ...string) []reconcile.Record {
 	return out
 }
 
+// at is where each match is.
+func at(matches []reconcile.Match) []int {
+	out := make([]int, len(matches))
+	for i, m := range matches {
+		out[i] = m.At
+	}
+	return out
+}
+
+// guesses is the number of each match's guess.
+func guesses(matches []reconcile.Match) []int {
+	out := make([]int, len(matches))
+	for i, m := range matches {
+		out[i] = m.Guess
+	}
+	return out
+}
+
 func TestFollow(t *testing.T) {
 	const lost = reconcile.Lost
 	tests := []struct {
@@ -91,7 +109,7 @@ func TestFollow(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, reconcile.Follow(tt.records, tt.doc))
+			assert.Equal(t, tt.want, at(reconcile.Follow(tt.records, tt.doc, nil)))
 		})
 	}
 }
@@ -110,25 +128,96 @@ func TestFollowRenamedSection(t *testing.T) {
 		{Key: "port/p#2", Source: []string{"b"}, Targets: []string{"B"}},
 		{Key: "port/p#10", Source: []string{"b"}, Targets: []string{"B"}},
 	}
-	assert.Equal(t, []int{0, 1, 2, 3}, reconcile.Follow(records, doc))
+	assert.Equal(t, []int{0, 1, 2, 3}, at(reconcile.Follow(records, doc, nil)))
 }
 
-// A Word file counts its paragraphs and its pictures apart, so a paragraph
-// added at the top moves the names of the paragraphs and of no picture. Equal
-// texts still go together in order.
+// A Word file counts its paragraphs and its pictures apart, and an HTML page its
+// headings by level, so a paragraph added at the top moves the names of the
+// paragraphs and of no picture. Equal texts still go together in order.
 func TestFollowKeysCountedApart(t *testing.T) {
-	text := func(key, source, target string) reconcile.Text {
-		return reconcile.Text{Key: key, Source: []string{source}, Targets: []string{target}}
+	for _, kinds := range [][2]string{{"p", "alt"}, {"h2", "h3"}} {
+		t.Run(kinds[0], func(t *testing.T) {
+			key := func(name string) string {
+				return strings.NewReplacer("p", kinds[0], "alt", kinds[1]).Replace(name)
+			}
+			text := func(name, source, target string) reconcile.Text {
+				return reconcile.Text{Key: key(name), Source: []string{source}, Targets: []string{target}}
+			}
+			record := func(name, source, target string) reconcile.Record {
+				return reconcile.Record{Key: key(name), Source: source, Target: target}
+			}
+			doc := []reconcile.Text{
+				text("p#1", "n", "N"), text("p#2", "a", "A"), text("alt#1", "x", "X"), text("p#3", "x", "X"),
+				text("alt#2", "x", "X"), text("p#4", "x", "X"), text("p#5", "b", "B"),
+			}
+			records := []reconcile.Record{
+				record("p#1", "a", "A"), record("alt#1", "x", "X"), record("p#2", "x", "X"),
+				record("alt#2", "x", "X"), record("p#3", "x", "X"), record("p#4", "b", "B"),
+			}
+			assert.Equal(t, []int{1, 2, 3, 4, 5, 6}, at(reconcile.Follow(records, doc, nil)))
+		})
 	}
-	doc := []reconcile.Text{
-		text("p#1", "n", "N"), text("p#2", "a", "A"), text("alt#1", "x", "X"), text("p#3", "x", "X"),
-		text("alt#2", "x", "X"), text("p#4", "x", "X"), text("p#5", "b", "B"),
+}
+
+// However a format writes the number in a name, equal texts stay in order below
+// an added one.
+func TestFollowNumbersInKeys(t *testing.T) {
+	for _, key := range []string{"p#%d", "para%d", "xl/worksheets/sheet1.xml/B%d", "status/row%d", "steps[%d].title", "cue-id.%d", "table/row#%d/cell#2/p"} {
+		t.Run(key, func(t *testing.T) {
+			numbered := func(texts []reconcile.Text) []reconcile.Text {
+				for i := range texts {
+					texts[i].Key = fmt.Sprintf(key, i+1)
+				}
+				return texts
+			}
+			records := recorded("x=X", "x=X", "x=X", "a=A")
+			for i := range records {
+				records[i].Key = fmt.Sprintf(key, i+1)
+			}
+			doc := numbered(read("n", "x=X", "x=X", "x=X", "a=A"))
+			assert.Equal(t, []int{1, 2, 3, 4}, at(reconcile.Follow(records, doc, nil)))
+		})
 	}
-	records := []reconcile.Record{
-		{Key: "p#1", Source: "a", Target: "A"}, {Key: "alt#1", Source: "x", Target: "X"}, {Key: "p#2", Source: "x", Target: "X"},
-		{Key: "alt#2", Source: "x", Target: "X"}, {Key: "p#3", Source: "x", Target: "X"}, {Key: "p#4", Source: "b", Target: "B"},
+}
+
+// Where the document holds more or fewer texts with one pair than there are
+// records of it, nothing says which record is whose, and the records of that
+// part of the document share a guess. A text without a record that was there all
+// along moves none, so before names it, or nobody knows of it.
+func TestFollowGuesses(t *testing.T) {
+	sources := func(records ...reconcile.Record) map[string]string {
+		out := map[string]string{}
+		for _, r := range records {
+			out[r.Key] = r.Source
+		}
+		return out
 	}
-	assert.Equal(t, []int{1, 2, 3, 4, 5, 6}, reconcile.Follow(records, doc))
+	tests := []struct {
+		name    string
+		records []reconcile.Record
+		doc     []reconcile.Text
+		before  map[string]string
+		want    []int
+	}{
+		{"as many as there were", recorded("a=A", "x=X", "x=X"), read("n", "a=A", "x=X", "x=X"), nil, []int{0, 0, 0}},
+		{"one more", recorded("x=X", "x=X"), read("x=X", "x=X", "x=X"), sources(recorded("x=X", "x=X")...), []int{1, 1}},
+		{"one more, in the place of another", recorded("x=X", "x=X"), read("x=X", "x=X", "x=X"), sources(recorded("x=X", "x=X", "a=A")...), []int{1, 1}},
+		{"one more that was there", recorded("x=X", "x=X"), read("x=X", "x=X", "x=X"), sources(recorded("x=X", "x=X", "x=X")...), []int{0, 0}},
+		{"one more, and nobody knows since when", recorded("x=X", "x=X"), read("x=X", "x=X", "x=X"), nil, []int{0, 0}},
+		{"one more behind an added text", recorded("x=X", "x=X"), read("n", "x=X", "x=X", "x=X"), nil, []int{1, 1}},
+		{"one more before a text in its place", recorded("x=X", "", "a=A"), read("x=X", "x=X", "a=A"), nil, []int{0, 0}},
+		{"one less", recorded("x=X", "x=X", "a=A"), read("x=X", "a=A"), nil, []int{1, 1, 0}},
+		{"one more behind an anchor", recorded("x=X", "a=A", "x=X"), read("x=X", "a=A", "x=X", "x=X"), sources(recorded("x=X", "a=A", "x=X")...), []int{0, 0, 1}},
+		{"each part for itself", recorded("x=X", "a=A", "x=X"), read("x=X", "x=X", "a=A", "x=X", "x=X"), nil, []int{1, 0, 2}},
+		{"one that left its part", recorded("x=X", "x=X", "a=A", "x=X"), read("x=X", "a=A", "x=X", "x=X"), nil, []int{3, 3, 0, 3}},
+		{"both moved", recorded("x=X", "a=A", "x=X", "b=B"), read("a=A", "b=B", "x=X", "x=X"), nil, []int{0, 0, 0, 0}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := guesses(reconcile.Follow(tt.records, tt.doc, tt.before))
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
 
 // Pair says which source block each block of a translated file was made from.
@@ -158,7 +247,10 @@ func TestPair(t *testing.T) {
 		{"a text rewritten below an added one", read("n", "a", "b2", "c"), []string{"a", "b", "c"}, []int{1, 2, 3}},
 		{"a block nothing is recorded of keeps its place between the others", read("n", "a", "b", "c"), []string{"a", "", "c"}, []int{1, 2, 3}},
 		{"equal texts go in order", read("n", "x", "x", "c"), []string{"x", "x", "c"}, []int{1, 2, 3}},
-		{"nothing is recorded", read("n", "a", "b"), []string{"", ""}, []int{0, 1}},
+		{"nothing is recorded", read("a", "b"), []string{"", ""}, []int{0, 1}},
+		{"nothing is recorded, and the source holds one more", read("n", "a", "b"), []string{"", ""}, []int{0, 1}},
+		{"a block nothing is recorded of beside an added text", read("n", "a", "m", "b", "c"), []string{"a", "", "c"}, []int{1, lost, 4}},
+		{"a block nothing is recorded of below the last that is", read("a", "n", "b"), []string{"a", ""}, []int{0, 1}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -175,7 +267,7 @@ func TestFollowForms(t *testing.T) {
 		{Key: "p#3", Source: []string{"r:b", "h:b"}, Targets: []string{"r:B", "h:B"}},
 	}
 	records := []reconcile.Record{{Key: "p#1", Source: "r:a-US", Target: "r:A"}, {Key: "p#2", Source: "h:b", Target: "h:B"}}
-	assert.Equal(t, []int{1, 2}, reconcile.Follow(records, doc))
+	assert.Equal(t, []int{1, 2}, at(reconcile.Follow(records, doc, nil)))
 }
 
 // Texts added and removed anywhere in a document take no record from a text
@@ -197,7 +289,7 @@ func TestFollowEveryTextStillThere(t *testing.T) {
 				after = append(after, text)
 			}
 		}
-		at := reconcile.Follow(records, read(after...))
+		at := at(reconcile.Follow(records, read(after...), nil))
 		require.Len(t, at, len(records))
 		taken := map[int]bool{}
 		for r, i := range at {
@@ -209,6 +301,37 @@ func TestFollowEveryTextStillThere(t *testing.T) {
 				taken[i] = true
 			}
 		}
+	}
+}
+
+// A long table of a few answers, all of them recorded, is matched without
+// comparing every row with every other.
+func BenchmarkFollowAnswers(b *testing.B) {
+	rows := func(n int, yes string) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = "No=Nei"
+			if i%3 == 0 {
+				out[i] = yes
+			}
+		}
+		return out
+	}
+	before := rows(20000, "Yes=Ja")
+	for _, tc := range []struct {
+		name  string
+		after []string
+	}{
+		{"rows deleted", slices.Delete(slices.Clone(before), 9000, 10000)},
+		{"one translation changed", rows(20000, "Yes=Jo")},
+		{"rows added", slices.Insert(slices.Clone(before), 9000, rows(1000, "Yes=Ja")...)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			records, doc := recorded(before...), read(tc.after...)
+			for b.Loop() {
+				reconcile.Follow(records, doc, nil)
+			}
+		})
 	}
 }
 
@@ -235,7 +358,7 @@ func BenchmarkFollow(b *testing.B) {
 			records, doc := recorded(before...), read(after...)
 			b.ResetTimer()
 			for range b.N {
-				reconcile.Follow(records, doc)
+				reconcile.Follow(records, doc, nil)
 			}
 		})
 	}
