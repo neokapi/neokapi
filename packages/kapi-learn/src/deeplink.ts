@@ -1,6 +1,6 @@
 // Deep links into a lab.
 //
-// A lab's page is /learn/<lab-id>. Two query parameters say where in it and
+// A lab's page is the path labPath gives. Two query parameters say where in it and
 // with what:
 //
 //   ?c=<chapter-id>   open at this chapter (the player replays the ones

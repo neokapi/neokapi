@@ -44,6 +44,8 @@ export interface ExplorerPlayerProps {
   onChapterChange?: (chapterId: string, index: number) => void;
   upNext?: UpNext;
   indexHref?: string;
+  /** What the index is called, in the breadcrumb. */
+  indexLabel?: string;
   position?: { index: number; of: number };
   renderStage: StageRenderer;
 }
@@ -70,6 +72,7 @@ export default function ExplorerPlayer({
   onChapterChange,
   upNext,
   indexHref = "/learn",
+  indexLabel = "Learn kapi",
   position,
   renderStage,
 }: ExplorerPlayerProps): React.ReactElement {
@@ -131,9 +134,13 @@ export default function ExplorerPlayer({
       <header className="kl-head">
         <div className="kl-head__text">
           <p className="kl-head__crumbs">
-            <a href={indexHref}>Learn kapi</a>
-            <span aria-hidden="true">/</span>
-            <span>{series.title}</span>
+            <a href={indexHref}>{indexLabel}</a>
+            {series.title !== indexLabel && (
+              <>
+                <span aria-hidden="true">/</span>
+                <span>{series.title}</span>
+              </>
+            )}
             {position && (
               <span className="kl-head__pos">
                 Lab {position.index} of {position.of}
