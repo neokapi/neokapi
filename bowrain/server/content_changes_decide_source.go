@@ -115,7 +115,7 @@ func (d *streamDecisions) applySource(ctx context.Context, set *change.Set, targ
 				sb.Block.SetEditionStatus(sb.Block.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusEstablished))
 				// The settle pass reads the revision a status was stamped
 				// against to tell an approved source that changed since.
-				stampSettledRevision(sb.Block, sb.SourceRevision)
+				platstore.StampSettledRevision(sb.Block, sb.SourceRevision)
 			}
 			if d.ledger != nil && sb.SourceID != "" {
 				now := time.Now().UTC().Format(time.RFC3339)
