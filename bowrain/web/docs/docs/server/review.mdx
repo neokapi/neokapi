@@ -31,6 +31,7 @@ you may decide.
 | --- | --- |
 | **Changes** | [Changes to the terms](/server/context#changes) that a second person approves |
 | **Suggestions** | Rules and terms somebody suggested, or that [your corrections suggest](/server/context-voice#where-it-shows-up) |
+| **Conflicts** | Source text that changed in Bowrain and in its file, for [you to choose from](#conflicts) |
 | **Source text** | Fixes to the source that a colleague proposed |
 | **Translations** | Translations nobody has approved yet. Choose a language to see only that one |
 | **Assigned to me** | The suggestions assigned to you |
@@ -44,15 +45,16 @@ you may decide.
 />
 
 Select an item to open it beside the list, shown in its document. The buttons to
-decide are at the top of it, the same for every kind. **Later** leaves the item in
-the list and opens the next one. You can also use the keyboard:
+decide are at the top of it. **Later** leaves the item in the list and opens the
+next one. You can also use the keyboard:
 
 | Key | What it does |
 | --- | --- |
 | `j`, `k` | Opens the next or the previous item |
 | `a` | Approves, or keeps a suggestion |
 | `r` | Rejects |
-| `e` | Edits a translation |
+| `e` | Edits a translation, or writes another text for a conflict |
+| `b`, `f` | For a conflict, keeps Bowrain's text or takes the file's |
 | `l` | Later |
 
 The address of the page names the open item, so you can send it to a colleague.
@@ -180,6 +182,26 @@ approved content.
   ]}
   caption="A run leaves the text that needs a person. The last approval starts the run that delivers it."
 />
+
+## A text that changed in Bowrain and in its file {#conflicts}
+
+A push [keeps a correction](/connect/push-and-pull#text-corrected-in-bowrain)
+somebody made in Bowrain. If the same text changed in the file too, someone who
+may edit the source chooses under **Conflicts**. You see both texts in their
+document, with the difference marked, and who pushed.
+
+| You choose | What it does |
+| --- | --- |
+| **Keep Bowrain's text** | Your file keeps its own text, and later pushes of it don't ask again |
+| **Take the file's text** | Replaces Bowrain's text and drafts its translations again |
+| **Write another** | Opens Bowrain's text in the editor. What you save replaces it, and its translations are drafted again |
+
+If the file no longer has the text, you choose between **Keep it in Bowrain** and
+**Remove it**. Removing it also removes its translations.
+
+An answer applies to the two texts you read. If one changed after you opened it,
+Bowrain records nothing and shows you both as they are now. A text you were
+writing stays in the editor.
 
 ## Reviewing the source first {#source-review-the-first-worklist}
 

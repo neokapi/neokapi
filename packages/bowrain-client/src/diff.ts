@@ -11,6 +11,7 @@ import {
   type ModelRunSpec,
   type Run,
 } from "@neokapi/kapi-format";
+import { commonPairs } from "./sequence.ts";
 
 /**
  * One unit a diff compares: a word, the space between words, or a code. A
@@ -74,35 +75,20 @@ function tokenKey(t: DiffToken): string {
 export function diffRuns(before: readonly Run[], after: readonly Run[]): DiffSpan[] {
   const a = runTokens(before);
   const b = runTokens(after);
-  const ka = a.map(tokenKey);
-  const kb = b.map(tokenKey);
-  const n = a.length;
-  const m = b.length;
-  // lcs[i][j] is the common length of a[i..] and b[j..].
-  const lcs: number[][] = Array.from({ length: n + 1 }, () =>
-    Array.from({ length: m + 1 }, () => 0),
-  );
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      lcs[i][j] = ka[i] === kb[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-    }
-  }
   const out: DiffSpan[] = [];
   let i = 0;
   let j = 0;
-  while (i < n && j < m) {
-    if (ka[i] === kb[j]) {
-      out.push({ op: "same", token: b[j] });
-      i++;
-      j++;
-    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
-      out.push({ op: "del", token: a[i++] });
-    } else {
-      out.push({ op: "add", token: b[j++] });
-    }
+  const changed = (toA: number, toB: number) => {
+    while (i < toA) out.push({ op: "del", token: a[i++] });
+    while (j < toB) out.push({ op: "add", token: b[j++] });
+  };
+  for (const [atA, atB] of commonPairs(a.map(tokenKey), b.map(tokenKey))) {
+    changed(atA, atB);
+    out.push({ op: "same", token: b[atB] });
+    i++;
+    j++;
   }
-  while (i < n) out.push({ op: "del", token: a[i++] });
-  while (j < m) out.push({ op: "add", token: b[j++] });
+  changed(a.length, b.length);
   return out;
 }
 

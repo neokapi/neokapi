@@ -26,6 +26,37 @@ describe("the decision bar", () => {
     ]);
   });
 
+  it("says under an answer what it does, and none of equal answers accepts the item", () => {
+    const choice = (id: string, effect: string): DecisionAction => ({
+      id,
+      label: id,
+      role: "choice",
+      effect,
+      onAct: vi.fn(),
+    });
+    render(
+      <DecisionBar
+        title="Two texts"
+        actions={[
+          choice("Keep the first", "The second stays in its file."),
+          { ...choice("Remove both", "Their translations go too."), role: "refuse" },
+          choice("Take the second", "Its translations are drafted again."),
+          { id: "later", label: "Later", role: "other", onAct: vi.fn() },
+        ]}
+      />,
+    );
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Later",
+      "Remove both",
+      "Keep the first",
+      "Take the second",
+    ]);
+    const [, , first, second] = screen.getAllByRole("button");
+    expect(first).toHaveAccessibleDescription("The second stays in its file.");
+    expect(second).toHaveAccessibleDescription("Its translations are drafted again.");
+    expect(first.className).toBe(second.className);
+  });
+
   it("takes an act by its key, and leaves the keys of a field, a dialog and a menu", () => {
     const { actions, onApprove } = acts();
     render(

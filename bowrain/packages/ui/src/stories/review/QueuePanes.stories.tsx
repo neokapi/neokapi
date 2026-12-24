@@ -5,6 +5,7 @@ import type { QueueEntry } from "@neokapi/project-screens";
 import { readKapiMart } from "@neokapi/project-screens/fixtures";
 import { ListDetailEmpty } from "@neokapi/ui-primitives";
 import { ChangeDetail } from "../../components/review/ChangeDetail";
+import { ConflictDetail } from "../../components/review/ConflictDetail";
 import { CorrectionDetail } from "../../components/review/CorrectionDetail";
 import { SourceDetail } from "../../components/review/SourceDetail";
 import { TermDetail } from "../../components/review/TermDetail";
@@ -15,8 +16,14 @@ import { emptyReviewContext, sampleProject } from "../fixtures";
 import type { MockAdapter } from "../mock-adapter";
 import {
   changeEntry,
+  conflictEntry,
+  conflictLong,
+  conflictRemoved,
+  conflictTexts,
+  conflictWithCodes,
   correctionEntry,
   morePlaces,
+  readConflict,
   sampleChange,
   sampleCorrection,
   sampleProposal,
@@ -136,6 +143,42 @@ export const SourceApproval: StoryObj = story(source(), {
     { ...sampleProposal, kind: "approve", proposed_source: "", source_revision: "r:01" },
   ],
 });
+
+const conflict = (of = conflictTexts) => (
+  <ConflictDetail
+    {...acts}
+    read={readConflict(of)}
+    onOpenDocument={fn()}
+    entry={conflictEntry(of)}
+    project={sampleProject}
+  />
+);
+
+/** A text that changed in Bowrain and in its file. What differs is marked in both. */
+export const Conflict: StoryObj = story(conflict());
+
+export const ConflictDark: StoryObj = { ...dark, name: "Conflict (dark)", ...Conflict };
+
+/** The texts name other variables, and the same words lead to another page. */
+export const ConflictCodes: StoryObj = story(conflict(conflictWithCodes));
+
+export const ConflictCodesDark: StoryObj = {
+  ...dark,
+  name: "Conflict Codes (dark)",
+  ...ConflictCodes,
+};
+
+/** A long text that differs in a few words. */
+export const ConflictLong: StoryObj = story(conflict(conflictLong));
+
+/** The file no longer has the text. What removing it does stands under the button. */
+export const ConflictRemoved: StoryObj = story(conflict(conflictRemoved));
+
+export const ConflictRemovedDark: StoryObj = {
+  ...dark,
+  name: "Conflict Removed (dark)",
+  ...ConflictRemoved,
+};
 
 const change = (over = {}) => (
   <ChangeDetail

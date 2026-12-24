@@ -142,6 +142,8 @@ import type {
   ApprovePassingResult,
   SourceProposal,
   CreateSourceProposalRequest,
+  ConflictAnswer,
+  DecideConflictResult,
   DecideSourceProposalResult,
   ContextScanRequest,
   ContextScanUploadResult,
@@ -1929,6 +1931,18 @@ export class RestApiAdapter implements ApiAdapter {
         method: "POST",
         body: JSON.stringify({ decision, reason, source_revision: sourceRevision }),
       },
+    );
+  }
+
+  async decideConflict(
+    workspaceSlug: string,
+    projectId: string,
+    conflictId: string,
+    answer: ConflictAnswer,
+  ): Promise<DecideConflictResult> {
+    return this.fetchJSON(
+      `${this.projectEp(workspaceSlug, projectId)}/conflicts/${encodeURIComponent(conflictId)}/decide`,
+      { method: "POST", body: JSON.stringify(answer) },
     );
   }
 

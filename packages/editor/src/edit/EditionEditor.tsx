@@ -37,7 +37,10 @@ const FORM_ORDER: readonly PluralForm[] = ["zero", "one", "two", "few", "many", 
 type Codes = Readonly<Record<string, CodeRead>>;
 
 export interface EditionEditorProps {
-  /** The edition as the change service read it. */
+  /**
+   * The edition as the change service read it. A source text offers every code
+   * its `codes` list, those of another version of it included.
+   */
   content: EditionContent;
   /** The language the edition is written in, for the editor's direction and its plural forms. */
   locale?: string;
@@ -544,6 +547,12 @@ function FlatEditor({
       reference ? editTextToCoded(reference.text, reference.codes ?? {}).spans : initial.spans,
     [reference, initial.spans],
   );
+  const offeredSpans = useMemo(() => {
+    if (reference) return undefined;
+    const held = new Set(initial.spans.map((s) => `${s.span_type}:${s.id}`));
+    const others = paletteSpans(codes).filter((s) => !held.has(`${s.span_type}:${s.id}`));
+    return [...initial.spans, ...others];
+  }, [reference, initial.spans, codes]);
   const { handleRef, onFocusCapture } = bind("flat");
   return (
     // The editor draws its field from the theme the platform defines; here it
@@ -559,6 +568,7 @@ function FlatEditor({
         initialCodedText={initial.codedText}
         initialSpans={initial.spans}
         sourceSpans={referenceSpans}
+        offeredSpans={offeredSpans}
         onChange={(codedText, spans) => onText(codedToEditText(codedText, spans))}
         onSave={() => onSubmit?.()}
         onCancel={() => onCancel?.()}
