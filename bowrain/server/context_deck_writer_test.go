@@ -15,8 +15,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termcandidate"
 	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/model"
@@ -224,6 +227,19 @@ func TestContextDeck_TheAuthorChangesWithTheWords(t *testing.T) {
 		assert.Equal(t, manager, author(term), "an edit after the merge is the editor's")
 	})
 
+	t.Run("change-sets one member merged", func(t *testing.T) {
+		const term, id = "mx jetty", "c-mx-jetty-merged"
+		env.mergeOps(t, pTool, pOwner, f, createOp(f, id, term, model.TermPreferred))
+		added := termtypes.Term{Text: "mx landing", Locale: "en", Status: model.TermAdmitted}
+		env.mergeOps(t, pAdmin, pOwner, f, map[string]any{"op": knowledge.OpTermAdd, "base_rev": 1, "payload": knowledge.TermAddPayload{ConceptID: id, Term: added}})
+		require.Equal(t, admin, author(term), "a term added is wording")
+		added.Note = "singular"
+		env.mergeOps(t, pTool, pOwner, f, map[string]any{"op": knowledge.OpTermUpdate, "base_rev": 2, "payload": knowledge.TermUpdatePayload{
+			ConceptID: id, Locale: "en", Text: "MX landing", Term: added,
+		}})
+		assert.Equal(t, admin, author(term), "a note on the added term is not")
+	})
+
 	t.Run("a widening", func(t *testing.T) {
 		const term = "mx mooring"
 		env.ask(t, pAdmin, f, http.MethodPost, "/concepts", AddConceptRequest{ProjectID: f.A, Definition: "a body of work", Terms: proposed(term)}, nil)
@@ -299,7 +315,7 @@ func TestContextDeck_AMergedToolOpIsDirectedByAMember(t *testing.T) {
 			ks.ops[fakeKey("ws", "cs")] = []*knowledge.ChangeSetOp{{ChangesetID: "cs", Seq: 1, Op: knowledge.OpConceptCreate, Payload: payload, CreatedBy: "tool/ci"}}
 			latest := map[string]*knowledge.ConceptRevision{concept.ID: {ConceptID: concept.ID, Rev: 1, Actor: "member-b", ChangesetID: "cs", Snapshot: snapshot}}
 
-			got, err := (&Server{KnowledgeStore: ks}).mergedWriters(t.Context(), "ws", []termtypes.Concept{concept}, latest, nil, map[string]string{})
+			got, err := (&Server{KnowledgeStore: ks}).mergedWriters(t.Context(), "ws", []termtypes.Concept{concept}, latest, logWriters{}, map[string]string{})
 			require.NoError(t, err)
 			author := got[concept.ID]
 			assert.Equal(t, "ci", author.Name)
@@ -328,4 +344,176 @@ func TestStoreReads_TellAMissingBlobFromAFailedRead(t *testing.T) {
 	failed := &storeReads{LogReader: blobReader{err: errors.New("connection reset")}}
 	_, err = failed.Blob(t.Context(), "b3")
 	require.ErrorIs(t, failed.failed, err)
+}
+
+// logWrite stores a terms write the project admitted in its log, under a
+// pusher's stamp, and nothing in the terms store.
+func (env *matrixEnv) logWrite(t *testing.T, f *matrixFixture, by platstore.Pusher, op workspace.Op) {
+	t.Helper()
+	data, err := workspace.EncodeSegment([]workspace.Op{op})
+	require.NoError(t, err)
+	writer := "mxlog"
+	if by.Server {
+		writer = admission.Writer
+	}
+	marker, err := admission.JudgementObject([]string{op.ID})
+	require.NoError(t, err)
+	require.NoError(t, env.cs.PutContextObjects(t.Context(), f.A, by, []platstore.ContextObject{{Name: workspace.SegmentName(writer, op.ID), Data: data}}))
+	require.NoError(t, env.cs.PutContextObjects(t.Context(), f.A, platstore.ServerPusher(), []platstore.ContextObject{marker}))
+}
+
+// unreadTermsWrite is a terms write that names a blob nobody holds.
+func unreadTermsWrite(f *matrixFixture) workspace.Op {
+	return workspace.Op{
+		ID: workspace.NewOpID(time.Now(), ""), Project: f.KeyA, Kind: projector.KindTerms, At: time.Now(),
+		Payload: fmt.Appendf(nil, `{"origin":{"by":"apply"},"blob":%q}`, workspace.BlobAddress([]byte("nobody holds this"))),
+	}
+}
+
+// putConcept pushes a concept through the context log as p.
+func (env *matrixEnv) putConcept(t *testing.T, p principalKind, f *matrixFixture, change projector.TermsChange) {
+	t.Helper()
+	op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"}, change)
+	require.NoError(t, err)
+	op.ID = workspace.NewOpID(time.Now(), "")
+	require.Less(t, env.commitOps(t, p, f, f.A, map[principalKind]string{pManager: "mxmanager", pAdmin: "mxadmin"}[p], op), 300)
+}
+
+// A write the log cannot read may have changed any concept. Until a later
+// write changes its words a concept has no author, whatever it says about its
+// own proposer.
+func TestContextDeck_AnUnreadWriteLeavesNoAuthor(t *testing.T) {
+	env, f := writerEnv(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDOff))
+	named := func(id, term string) termtypes.Concept {
+		return termtypes.Concept{
+			ID: id, Definition: "a place ships tie up",
+			Terms:      []termtypes.Term{{Text: term, Locale: "en", Status: model.TermProposed}},
+			Properties: map[string]string{termcandidate.PropProposedBy: termcandidate.ScanIdentity, termcandidate.PropProject: f.A},
+		}
+	}
+	env.putConcept(t, pManager, f, projector.TermsChange{PutConcepts: []termtypes.Concept{named("c-mx-wharf", "mx wharf"), named("c-mx-quay", "mx quay")}})
+	env.mergeOps(t, pAdmin, pOwner, f, createOp(f, "c-mx-pier", "mx pier", model.TermPreferred))
+	require.Equal(t, keepRefusedOwnWork, conceptCard(t, mineAs(t, env, f, pManager), "mx wharf").KeepRefused)
+
+	env.logWrite(t, f, platstore.Member(matrixManager), unreadTermsWrite(f))
+	for _, term := range []string{"mx wharf", "mx pier"} {
+		for _, p := range []principalKind{pManager, pAdmin} {
+			card := conceptCard(t, deckAs(t, env, f, p), term)
+			assert.True(t, card.Author.unnamed(), "%s: %+v", term, card.Author)
+			assert.Equal(t, keepRefusedUnknownAuthor, card.KeepRefused, term)
+			status, body := keepAs(t, env, f, p, card)
+			assert.Equal(t, http.StatusForbidden, status, "%s: %s", term, body)
+		}
+	}
+
+	// Later writes: a member's names them, the server's names nobody.
+	later := func(by platstore.Pusher, cp termtypes.Concept) {
+		op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: admission.Writer}, projector.TermsChange{PutConcepts: []termtypes.Concept{cp}})
+		require.NoError(t, err)
+		op.ID = workspace.NewOpID(time.Now(), "")
+		env.logWrite(t, f, by, op)
+	}
+	quay, wharf := named("c-mx-quay", "mx quay"), named("c-mx-wharf", "mx wharf")
+	quay.Definition, wharf.Definition = "a stone landing", "a wooden landing"
+	later(platstore.Member(matrixManager), quay)
+	later(platstore.ServerPusher(), wharf)
+	assert.Equal(t, env.s.personName(t.Context(), matrixManager), conceptCard(t, mineAs(t, env, f, pManager), "mx quay").Author.Name)
+	assert.True(t, conceptCard(t, deckAs(t, env, f, pManager), "mx wharf").Author.unnamed(), "the server is not shown to be its only writer")
+}
+
+// A log that cannot be read is no log without writers.
+func TestConceptWriters_ALogThatCannotBeRead(t *testing.T) {
+	env, f := writerEnv(t)
+	proj, err := env.cs.GetProject(t.Context(), f.A)
+	require.NoError(t, err)
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	src := deckSource{project: proj, key: f.KeyA}
+	_, err = env.s.conceptWriters(stopped, src)
+	require.ErrorIs(t, err, context.Canceled)
+	_, err = env.s.voiceImporters(stopped, src, []contextDeckCard{{Pattern: &contextDeckPattern{}}})
+	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, env.s.scanWork(stopped, src, []contextDeckCard{{scanConcept: "c"}}), context.Canceled)
+
+	src.key = ""
+	writers, err := env.s.conceptWriters(stopped, src)
+	require.NoError(t, err, "a project that keeps no log")
+	assert.False(t, writers.unknown("c"))
+}
+
+// A push cannot leave a write in the log that nobody can read.
+func TestContextLog_RefusesATermsWriteWhoseBlobIsMissing(t *testing.T) {
+	env, f := writerEnv(t)
+	op := unreadTermsWrite(f)
+	assert.Equal(t, http.StatusForbidden, env.commitOps(t, pManager, f, f.A, "mxmanager", op))
+	data, err := workspace.EncodeSegment([]workspace.Op{op})
+	require.NoError(t, err)
+	status, raw := env.send(t, pManager, f, http.MethodPost, "/api/v1/test/"+f.A+"/context/objects", map[string]any{
+		"objects": []apiclient.ContextObjectWire{{Name: workspace.SegmentName("mxmanager", op.ID), Data: data}},
+	})
+	assert.Equal(t, http.StatusForbidden, status, string(raw))
+}
+
+// What a candidate says about its proposer names the server's own jobs and
+// never a member: a member can write the property on a candidate they did not
+// file.
+func TestContextDeck_AProposerPropertyNamesNoMember(t *testing.T) {
+	env, f := writerEnv(t)
+	require.NoError(t, env.s.AuthStore.SetSoDMode(t.Context(), "test-ws", platauth.SoDOff))
+	tb, err := env.s.wsStores.getTerms(t.Context(), "test")
+	require.NoError(t, err)
+	res, err := termcandidate.File(principal.WithContext(t.Context(), principal.SystemOf(f.A)), tb, f.A, "en",
+		[]termcandidate.Candidate{{Term: "mx slipway"}}, nil, termcandidate.ScanIdentity, time.Now().UTC(), termcandidate.Scan{})
+	require.NoError(t, err)
+	require.Len(t, res.Filed, 1)
+	require.Equal(t, contextop.BasisAgentAuthored, conceptCard(t, deckAs(t, env, f, pManager), "mx slipway").Basis)
+
+	cp, _, err := tb.GetConcept(t.Context(), res.Filed[0])
+	require.NoError(t, err)
+	cp.Properties[termcandidate.PropProposedBy] = matrixAdmin
+	env.putConcept(t, pManager, f, projector.TermsChange{PutConcepts: []termtypes.Concept{cp}})
+
+	card := conceptCard(t, deckAs(t, env, f, pManager), "mx slipway")
+	assert.True(t, card.Author.unnamed(), "%+v", card.Author)
+	assert.Equal(t, keepRefusedUnknownAuthor, card.KeepRefused)
+}
+
+// A concept that was taken out and written again is the work of whoever wrote
+// it again, with the same words too, whether a member or a merged change-set
+// had written it before.
+func TestContextDeck_AConceptWrittenAgainIsTheNewWriters(t *testing.T) {
+	env, _ := writerEnv(t)
+	tb, err := env.s.wsStores.getTerms(t.Context(), "test")
+	require.NoError(t, err)
+	for name, write := range map[string]func(f *matrixFixture, cp termtypes.Concept){
+		"a member's": func(f *matrixFixture, cp termtypes.Concept) {
+			env.putConcept(t, pAdmin, f, projector.TermsChange{PutConcepts: []termtypes.Concept{cp}})
+		},
+		"a merged change-set's": func(f *matrixFixture, cp termtypes.Concept) {
+			env.mergeOps(t, pAdmin, pOwner, f, map[string]any{"op": knowledge.OpConceptCreate, "payload": knowledge.ConceptCreatePayload{Concept: cp}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := env.fixture(t)
+			cp := mxConcept("mx-again-"+f.A, "a post")
+			cp.ProjectID = f.A
+			term := cp.Terms[0].Text
+			write(f, cp)
+			require.Equal(t, env.s.personName(t.Context(), matrixAdmin), conceptCard(t, deckAs(t, env, f, pViewer), term).Author.Name)
+			cp, held, err := tb.GetConcept(t.Context(), cp.ID)
+			require.NoError(t, err)
+			require.True(t, held)
+
+			env.putConcept(t, pManager, f, projector.TermsChange{DeleteConcepts: []string{cp.ID}})
+			_, held, err = tb.GetConcept(t.Context(), cp.ID)
+			require.NoError(t, err)
+			require.False(t, held, "it is taken out")
+			env.putConcept(t, pManager, f, projector.TermsChange{PutConcepts: []termtypes.Concept{cp}})
+
+			card := conceptCard(t, mineAs(t, env, f, pManager), term)
+			assert.Equal(t, env.s.personName(t.Context(), matrixManager), card.Author.Name)
+			assert.Equal(t, keepRefusedOwnWork, card.KeepRefused)
+		})
+	}
 }

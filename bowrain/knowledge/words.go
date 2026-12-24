@@ -1,11 +1,15 @@
 package knowledge
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/terms"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -69,46 +73,72 @@ func accepts(from, to model.TermStatus) bool {
 	return false
 }
 
-// WordsOp returns the last of a change-set's ops that writes what the concept
-// says (SameWords), nil when none does. Its CreatedBy is who wrote it,
-// whoever merged the change-set.
-//
-// before is the concept as it was before its words last changed, nil where
-// nothing records it. An op that sends a term again under the same text says
-// by itself only that some field of the term changed; before tells whether
-// that was one of its words.
-func WordsOp(ops []*ChangeSetOp, conceptID string, before *termtypes.Concept) *ChangeSetOp {
-	if conceptID == "" {
-		return nil
-	}
-	var last *ChangeSetOp
+// OpsByConcept groups a change-set's ops by the concept each changes. An op
+// that changes none, such as one on a relation, is left out.
+func OpsByConcept(ops []*ChangeSetOp) map[string][]*ChangeSetOp {
+	out := map[string][]*ChangeSetOp{}
 	for _, op := range ops {
-		if (last == nil || op.Seq > last.Seq) && conceptIDOf(*op) == conceptID && writesWords(*op, before) {
-			last = op
+		if id := conceptIDOf(*op); id != "" {
+			out[id] = append(out[id], op)
 		}
 	}
-	return last
+	return out
 }
 
-func writesWords(op ChangeSetOp, before *termtypes.Concept) bool {
+// WordsOp returns the last of the ops a change-set holds on one concept
+// (OpsByConcept) that changed what it says (SameWords), nil when none did. Its
+// CreatedBy is who wrote it, whoever merged the change-set.
+//
+// The ops are applied in order, as the merge applies them, to before: the
+// concept as it was before its words last changed. It is empty where the
+// concept did not exist, so only a change-set that creates it changed what it
+// says. It is nil where nothing records it.
+//
+// An op that does not apply there is judged by what it says itself
+// (saysWords). guessed says that the op returned was.
+func WordsOp(ctx context.Context, ops []*ChangeSetOp, conceptID string, before *termtypes.Concept) (last *ChangeSetOp, guessed bool) {
+	if len(ops) == 0 {
+		return nil, false
+	}
+	ops = slices.SortedStableFunc(slices.Values(ops), func(a, b *ChangeSetOp) int { return cmp.Compare(a.Seq, b.Seq) })
+	draft := terms.NewInMemoryStore()
+	if before != nil && before.ID == conceptID {
+		if err := draft.AddConcept(ctx, deepCopyConcept(*before)); err != nil {
+			return nil, false
+		}
+	}
+	for _, op := range ops {
+		was, held, wasErr := draft.GetConcept(ctx, conceptID)
+		if !held && before != nil && op.Op != OpConceptCreate {
+			continue
+		}
+		was = deepCopyConcept(was)
+		err := applyTermsOp(ctx, draft, *op)
+		is, _, isErr := draft.GetConcept(ctx, conceptID)
+		wrote, guess := !SameWords(was, is), errors.Join(wasErr, err, isErr) != nil
+		if guess {
+			wrote = saysWords(*op)
+		}
+		if wrote && op.Op != OpConceptDelete {
+			last, guessed = op, guess
+		}
+	}
+	return last, guessed
+}
+
+// saysWords judges an op without the concept it changed. A term sent again is
+// taken to say something new. The status a term had is the op's own word for
+// it, and a merge refuses an op whose word is wrong.
+func saysWords(op ChangeSetOp) bool {
 	switch op.Op {
-	case OpConceptCreate, OpTermAdd, OpTermRemove:
+	case OpConceptCreate, OpTermAdd, OpTermUpdate:
 		return true
 	case OpConceptUpdate:
 		var p ConceptUpdatePayload
 		return decodePayload(op, &p) == nil && (p.Definition != nil || p.DoNotTranslate != nil)
-	case OpTermUpdate:
-		var p TermUpdatePayload
-		if decodePayload(op, &p) != nil {
-			return false
-		}
-		if before == nil || p.Term.Text != p.Text {
-			return true
-		}
-		return slices.ContainsFunc(before.Terms, func(t termtypes.Term) bool {
-			return t.Locale == p.Locale && t.Text == p.Text &&
-				(t.CompetitorTerm != p.Term.CompetitorTerm || !sameForms(t.Forms, p.Term.Forms))
-		})
+	case OpTermRemove:
+		var p TermRemovePayload
+		return decodePayload(op, &p) == nil && p.From != model.TermProposed
 	case OpTermStatus:
 		var p TermStatusPayload
 		return decodePayload(op, &p) == nil && !accepts(p.From, p.To)

@@ -842,8 +842,13 @@ func (s *Server) contextItems(ctx context.Context, src deckSource, rv deckReview
 		}
 		unnamedVoice = append(unnamedVoice, c)
 	}
-	byVoice := s.voiceImporters(ctx, src, unnamedVoice)
-	s.scanWork(ctx, src, concepts)
+	byVoice, err := s.voiceImporters(ctx, src, unnamedVoice)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.scanWork(ctx, src, concepts); err != nil {
+		return nil, err
+	}
 	for i := range concepts {
 		if concepts[i].Origin == nil {
 			concepts[i].Origin = conceptOrigin(origins, concepts[i].At)
@@ -1128,26 +1133,25 @@ func (s *Server) conceptCards(ctx context.Context, src deckSource, origins []*co
 			card.Revision = "u" + strconv.FormatInt(cp.UpdatedAt.UnixNano(), 10)
 		}
 		card.Author = contextDeckAuthor{Kind: string(optypes.ActorPerson)}
-		writer, written := writers[cp.ID]
+		writer, written := writers.of[cp.ID]
 		if author, ok := mergedBy[cp.ID]; ok {
 			card.Author = author
 		} else if written && !writer.filed {
 			if origin, author, ok := s.credit(ctx, origins, writer.by, conceptKeys(card), names); ok {
 				card.Author, card.Origin = author, origin
 			}
-		} else if by := cp.Properties[termcandidate.PropProposedBy]; by != "" {
-			// Only the server wrote it, or no log records it. A candidate
-			// the scan filed names the scan as its author, so the person who
-			// keeps it reviews a tool's work.
+		} else if by := cp.Properties[termcandidate.PropProposedBy]; platstore.Filer(by) && !writers.unknown(cp.ID) {
+			// Only the server wrote it, or no write in the log put it. The
+			// scan and the corrections loop file candidates on the server's
+			// account, so the person who keeps one reviews a tool's work. The
+			// property never names a member.
+			//
+			// The members who requested the scan, or whose corrections
+			// produced the rule, direct the work when the log shows the filer
+			// alone wrote it (scanWork).
 			card.Author = s.memberAuthor(ctx, by, names)
-			// The scan and the corrections loop file on the server's
-			// account; the members who requested the scan, or whose
-			// corrections produced the rule, direct the work when the log
-			// shows the filer alone wrote it (scanWork).
-			if platstore.Filer(by) {
-				card.scanConcept = cp.ID
-				card.scanRequesters = termcandidate.RequestedBy(cp)
-			}
+			card.scanConcept = cp.ID
+			card.scanRequesters = termcandidate.RequestedBy(cp)
 		}
 		out = append(out, card)
 		translations = append(translations, s.translationCards(ctx, cp, card, source, names)...)

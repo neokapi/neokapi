@@ -734,7 +734,14 @@ the concept says about its own origin.
   operation is directed by the member it ran for, or by the one who merged it
   where the change-set names none.
 - The server's own writes take no concept from the member who wrote it. A
-  concept only the server wrote names who filed it.
+  concept only the server wrote names the server's job that filed it. What the
+  concept says about its proposer names no member.
+- A concept that was removed and written again is the work of whoever wrote it
+  again, also with the same words.
+- A write that cannot be read may have changed any concept. A concept whose
+  words no later write changed then has no author. Admission refuses a terms
+  write whose content the project does not hold. A log that cannot be read at
+  all is an error, and no card is shown.
 - Each project's card reads that project's log. A concept that a member
   widens into another project is credited there to that member.
 

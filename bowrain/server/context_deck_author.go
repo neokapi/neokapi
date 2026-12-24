@@ -12,6 +12,7 @@ import (
 	"github.com/neokapi/neokapi/core/workspace"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -221,23 +222,40 @@ type conceptWriter struct {
 	before termtypes.Concept
 }
 
+// logWriters is what the log shows of who wrote the concepts.
+type logWriters struct {
+	of map[string]conceptWriter
+	// gap says that a terms write of the log could not be read. It may have
+	// put any concept.
+	gap bool
+}
+
+// unknown reports a concept that a write nobody can read may have changed
+// last. Nothing says who wrote its words, and what the concept says of itself
+// does not count.
+func (w logWriters) unknown(conceptID string) bool {
+	_, ok := w.of[conceptID]
+	return w.gap && !ok
+}
+
 // conceptWriters names who wrote what each concept of the project's log says
 // now: the member or the tool the server stamped on the last admitted write
 // that changed its words (knowledge.SameWords), whatever route the write
-// came by. A concept no write in the log put is missing from the answer.
+// came by. A concept no write in the log put is missing from the answer, and so
+// is one whose words did not change after a write that cannot be read.
 //
 // A keep puts a suggestion in force under the member who decided it, and the
 // words stay those of whoever pushed the suggestion. The server's own writes
 // (a scan's filing, a translation it proposes) credit nobody and take no
 // concept from the member who wrote it.
-func (s *Server) conceptWriters(ctx context.Context, src deckSource) (map[string]conceptWriter, error) {
-	entries, reader, ok := s.deckLog(ctx, src)
-	if !ok {
-		return nil, nil
+func (s *Server) conceptWriters(ctx context.Context, src deckSource) (logWriters, error) {
+	entries, reader, err := s.deckLog(ctx, src)
+	if err != nil || reader == nil {
+		return logWriters{}, err
 	}
 	judged, err := admission.ReadJudged(ctx, reader.objects, reader.project)
 	if err != nil {
-		return nil, fmt.Errorf("read what the project admitted: %w", err)
+		return logWriters{}, fmt.Errorf("read what the project admitted: %w", err)
 	}
 	reads := &storeReads{LogReader: reader}
 	log := &termsWrites{reader: reads, imports: importsOf(src, entries),
@@ -251,7 +269,7 @@ func (s *Server) conceptWriters(ctx context.Context, src deckSource) (map[string
 	slices.SortStableFunc(admitted, func(a, b admission.Entry) int {
 		return cmp.Or(cmp.Compare(a.AcceptedAt, b.AcceptedAt), cmp.Compare(a.Accepted, b.Accepted))
 	})
-	out := map[string]conceptWriter{}
+	out := logWriters{of: map[string]conceptWriter{}}
 	says := map[string]termtypes.Concept{}
 	for _, e := range admitted {
 		if e.Op.Kind != projector.KindTerms {
@@ -259,12 +277,16 @@ func (s *Server) conceptWriters(ctx context.Context, src deckSource) (map[string
 		}
 		w, err := log.read(ctx, e)
 		if err != nil {
-			// A write the log cannot read may have changed any concept, so
-			// nobody can be shown to have written what one says until a later
-			// write changes it.
+			// Nobody can be shown to have written what a concept says until a
+			// later write changes it.
 			slog.WarnContext(ctx, "context deck: read a terms write", "project", src.project.ID, "op", e.Op.ID, "error", err)
-			out = map[string]conceptWriter{}
+			out = logWriters{of: map[string]conceptWriter{}, gap: true}
 			continue
+		}
+		for _, id := range w.deletes {
+			// Whoever writes it again is its author, also with the same words.
+			delete(says, id)
+			delete(out.of, id)
 		}
 		for _, c := range w.puts {
 			was, held := says[c.ID]
@@ -273,16 +295,16 @@ func (s *Server) conceptWriters(ctx context.Context, src deckSource) (map[string
 				continue
 			}
 			if e.PushedBy.Server {
-				if _, ok := out[c.ID]; !ok {
-					out[c.ID] = conceptWriter{filed: true, before: was}
+				if _, ok := out.of[c.ID]; !ok && !out.gap {
+					out.of[c.ID] = conceptWriter{filed: true, before: was}
 				}
 				continue
 			}
-			out[c.ID] = conceptWriter{by: log.writerOf(ctx, w, c), before: was}
+			out.of[c.ID] = conceptWriter{by: log.writerOf(ctx, w, c), before: was}
 		}
 	}
 	if reads.failed != nil {
-		return nil, fmt.Errorf("read the project's terms writes: %w", reads.failed)
+		return logWriters{}, fmt.Errorf("read the project's terms writes: %w", reads.failed)
 	}
 	return out, nil
 }
@@ -309,7 +331,11 @@ type termsWrite struct {
 	by importedBy
 	// keeps is the suggestion it says it puts in force.
 	keeps string
-	puts  []termtypes.Concept
+	// deletes are the concepts it removes, before it puts any.
+	deletes []string
+	puts    []termtypes.Concept
+	// unread says that the log cannot read it.
+	unread bool
 }
 
 // termsWrites reads the terms writes of a project's log.
@@ -317,8 +343,7 @@ type termsWrites struct {
 	reader  projector.LogReader
 	imports deckImports
 	entries map[string]admission.Entry
-	// kept holds the suggestions read so far, nil for one that cannot be
-	// read.
+	// kept holds the suggestions read so far, nil for an id that names none.
 	kept map[string]*termsWrite
 }
 
@@ -331,7 +356,7 @@ func (l *termsWrites) read(ctx context.Context, e admission.Entry) (*termsWrite,
 	if err != nil {
 		return nil, err
 	}
-	w := &termsWrite{id: e.Op.ID, by: importedBy{pusher: e.PushedBy}, puts: change.PutConcepts}
+	w := &termsWrite{id: e.Op.ID, by: importedBy{pusher: e.PushedBy}, deletes: change.DeleteConcepts, puts: change.PutConcepts}
 	if by, ok := l.imports.carriedOut(e.PushedBy, origin); ok {
 		w.by = by
 	}
@@ -343,16 +368,22 @@ func (l *termsWrites) read(ctx context.Context, e admission.Entry) (*termsWrite,
 
 // writerOf is who wrote the words of c in the write w. The words of a keep
 // are those of the suggestion it names, as long as the suggestion says the
-// same.
+// same. A suggestion that cannot be read leaves them nobody's.
 func (l *termsWrites) writerOf(ctx context.Context, w *termsWrite, c termtypes.Concept) importedBy {
 	for seen := map[string]bool{}; w.keeps != "" && !seen[w.id]; {
 		seen[w.id] = true
 		s, ok := l.kept[w.keeps]
 		if !ok {
 			if e, held := l.entries[w.keeps]; held && e.Op.Kind == projector.KindTerms {
-				s, _ = l.read(ctx, e)
+				var err error
+				if s, err = l.read(ctx, e); err != nil {
+					s = &termsWrite{unread: true}
+				}
 			}
 			l.kept[w.keeps] = s
+		}
+		if s != nil && s.unread {
+			return importedBy{}
 		}
 		if s == nil || !slices.ContainsFunc(s.puts, func(p termtypes.Concept) bool {
 			return p.ID == c.ID && knowledge.SameWords(p, c)
@@ -366,17 +397,18 @@ func (l *termsWrites) writerOf(ctx context.Context, w *termsWrite, c termtypes.C
 
 // mergedWriters names who wrote the words each concept got from a merged
 // change-set: the author of the op, since the write itself is stamped with
-// the member who merged. It walks a concept's revisions back from the latest
-// while they say what the concept says now, so a merge that changed only a
-// note names nobody. A concept edited after its merge is missing from the
-// answer, and so is one no change-set wrote (conceptWriters).
+// the member who merged (merged). It walks a concept's revisions back from the
+// latest while they say what the concept says now, so a merge that changed only
+// a note names nobody. A concept edited after its merge is missing from the
+// answer, and so is one no change-set wrote or whose writer is unknown
+// (conceptWriters).
 //
 // An agent's or a tool's op is directed by the member it ran for, or, where
 // the change-set names none, by the member who merged it.
-func (s *Server) mergedWriters(ctx context.Context, wsID string, concepts []termtypes.Concept, latest map[string]*knowledge.ConceptRevision, writers map[string]conceptWriter, names map[string]string) (map[string]contextDeckAuthor, error) {
+func (s *Server) mergedWriters(ctx context.Context, wsID string, concepts []termtypes.Concept, latest map[string]*knowledge.ConceptRevision, writers logWriters, names map[string]string) (map[string]contextDeckAuthor, error) {
 	revisions := map[string][]*knowledge.ConceptRevision{}
 	for _, cp := range concepts {
-		if rev := latest[cp.ID]; rev != nil {
+		if rev := latest[cp.ID]; rev != nil && !writers.unknown(cp.ID) {
 			revisions[cp.ID] = []*knowledge.ConceptRevision{rev}
 		}
 	}
@@ -434,7 +466,7 @@ type mergedOp struct {
 // findMergedOps adds to found the op that gave each concept its words, among
 // the change-sets of the revisions given, oldest first. It returns the
 // concepts for which only an older revision can name one.
-func (s *Server) findMergedOps(ctx context.Context, wsID string, concepts []termtypes.Concept, revisions map[string][]*knowledge.ConceptRevision, writers map[string]conceptWriter, found map[string]mergedOp) (older []string, err error) {
+func (s *Server) findMergedOps(ctx context.Context, wsID string, concepts []termtypes.Concept, revisions map[string][]*knowledge.ConceptRevision, writers logWriters, found map[string]mergedOp) (older []string, err error) {
 	var changeSets []string
 	for _, revs := range revisions {
 		for _, rev := range revs {
@@ -446,32 +478,64 @@ func (s *Server) findMergedOps(ctx context.Context, wsID string, concepts []term
 	if err != nil {
 		return nil, err
 	}
+	byConcept := make(map[string]map[string][]*knowledge.ChangeSetOp, len(ops))
+	for id, of := range ops {
+		byConcept[id] = knowledge.OpsByConcept(of)
+	}
 	for _, cp := range concepts {
 		revs := revisions[cp.ID]
 		if len(revs) == 0 {
 			continue
 		}
 		var before *termtypes.Concept
-		if w, ok := writers[cp.ID]; ok {
-			before = &w.before
+		writer, written := writers.of[cp.ID]
+		if written {
+			before = &writer.before
 		}
 		further := revs[0].Rev > 1
-		for _, rev := range slices.Backward(revs) {
-			if said := rev.Concept(); said == nil || !knowledge.SameWords(*said, cp) {
+		for i, rev := range slices.Backward(revs) {
+			if !says(rev, cp) {
 				further = false
 				break
 			}
-			if op := knowledge.WordsOp(ops[rev.ChangesetID], cp.ID, before); op != nil {
-				found[cp.ID] = mergedOp{op: op, mergedBy: rev.Actor}
-				further = false
+			op, guessed := knowledge.WordsOp(ctx, byConcept[rev.ChangesetID][cp.ID], cp.ID, before)
+			if op == nil || written && !merged(writer, rev) {
+				continue
+			}
+			if guessed && i == 0 && further {
+				// The revision before it may say the same already.
 				break
 			}
+			if guessed && i > 0 && says(revs[i-1], cp) {
+				continue
+			}
+			found[cp.ID] = mergedOp{op: op, mergedBy: rev.Actor}
+			further = false
+			break
 		}
 		if further {
 			older = append(older, cp.ID)
 		}
 	}
 	return older, nil
+}
+
+// says reports whether the concept said at the revision what it says now.
+func says(rev *knowledge.ConceptRevision, now termtypes.Concept) bool {
+	said := rev.Concept()
+	return said != nil && knowledge.SameWords(*said, now)
+}
+
+// merged reports whether the merge recorded as rev can have made the write w:
+// the server stamped the write with whoever merged. A concept taken out and
+// written again says what a merge said, and is the work of whoever wrote it
+// again.
+func merged(w conceptWriter, rev *knowledge.ConceptRevision) bool {
+	by := w.by.pusher.UserID
+	if w.by.pusher.Tool != "" {
+		by = platauth.ToolIdentityPrefix + w.by.pusher.Tool
+	}
+	return by != "" && by == rev.Actor
 }
 
 // voiceImporters names the import that provably created each voice rule card
@@ -482,7 +546,7 @@ func (s *Server) findMergedOps(ctx context.Context, wsID string, concepts []term
 // It reads the project's log in the order the server accepted it
 // (admission.ReadProjectLog) and stops once every rule is found. The first
 // write that puts a rule created it.
-func (s *Server) voiceImporters(ctx context.Context, src deckSource, voice []contextDeckCard) map[int]importedBy {
+func (s *Server) voiceImporters(ctx context.Context, src deckSource, voice []contextDeckCard) (map[int]importedBy, error) {
 	out := map[int]importedBy{}
 	pending := map[int]bool{}
 	for i, c := range voice {
@@ -491,11 +555,11 @@ func (s *Server) voiceImporters(ctx context.Context, src deckSource, voice []con
 		}
 	}
 	if len(pending) == 0 {
-		return out
+		return out, nil
 	}
-	entries, reader, ok := s.deckLog(ctx, src)
-	if !ok {
-		return out
+	entries, reader, err := s.deckLog(ctx, src)
+	if err != nil || reader == nil {
+		return out, err
 	}
 	imports := importsOf(src, entries)
 	for _, e := range entries {
@@ -509,11 +573,11 @@ func (s *Server) voiceImporters(ctx context.Context, src deckSource, voice []con
 		if err != nil {
 			// A write the log cannot read may have created any rule, so no
 			// later write can be shown to be first.
-			return out
+			return out, nil
 		}
 		origin, err := projector.OriginOf(e.Op)
 		if err != nil {
-			return out
+			return out, nil
 		}
 		by, ok := imports.carriedOut(e.PushedBy, origin)
 		for i := range pending {
@@ -526,26 +590,25 @@ func (s *Server) voiceImporters(ctx context.Context, src deckSource, voice []con
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // deckLog reads the project's log in the order the server accepted it, with
-// a reader for the blobs its operations name. ok is false when there is no
-// log to read or it cannot be read.
-func (s *Server) deckLog(ctx context.Context, src deckSource) ([]admission.Entry, *contextLog, bool) {
+// a reader for the blobs its operations name. The reader is nil for a project
+// that keeps no log.
+func (s *Server) deckLog(ctx context.Context, src deckSource) ([]admission.Entry, *contextLog, error) {
 	objects, ok := s.contextObjects()
 	if !ok || src.project == nil || src.key == "" {
-		return nil, nil, false
+		return nil, nil, nil
 	}
 	entries := src.log
 	if entries == nil {
 		var err error
 		if entries, err = admission.ReadProjectLog(ctx, objects, src.project.ID, src.key); err != nil {
-			slog.WarnContext(ctx, "context deck: read the log", "project", src.project.ID, "error", err)
-			return nil, nil, false
+			return nil, nil, fmt.Errorf("read the project's log: %w", err)
 		}
 	}
-	return entries, &contextLog{objects: objects, cache: s.contextLogs.project(src.project.ID), project: src.project.ID}, true
+	return entries, &contextLog{objects: objects, cache: s.contextLogs.project(src.project.ID), project: src.project.ID}, nil
 }
 
 // scanWork names the members who requested the scan as directing a scan
@@ -554,8 +617,8 @@ func (s *Server) deckLog(ctx context.Context, src deckSource) ([]admission.Entry
 // then reviews its candidates as their own work, and another person keeps
 // them. The concept's properties alone direct nothing, because a client can
 // write them. A card left with no director stays undirected, and a log that
-// cannot be read directs nothing.
-func (s *Server) scanWork(ctx context.Context, src deckSource, cards []contextDeckCard) {
+// holds a write nobody can read directs nothing.
+func (s *Server) scanWork(ctx context.Context, src deckSource, cards []contextDeckCard) error {
 	claimed := map[string]bool{}
 	for _, c := range cards {
 		if c.scanConcept != "" {
@@ -563,16 +626,16 @@ func (s *Server) scanWork(ctx context.Context, src deckSource, cards []contextDe
 		}
 	}
 	if len(claimed) == 0 {
-		return
+		return nil
 	}
-	entries, reader, ok := s.deckLog(ctx, src)
-	if !ok {
-		return
+	entries, reader, err := s.deckLog(ctx, src)
+	if err != nil || reader == nil {
+		return err
 	}
 	scan, _, err := admission.ScanWork(ctx, reader, entries, claimed)
 	if err != nil {
 		slog.WarnContext(ctx, "context deck: read the scan's writes", "error", err)
-		return
+		return nil
 	}
 	for i := range cards {
 		if id := cards[i].scanConcept; id != "" && scan[id] {
@@ -580,6 +643,7 @@ func (s *Server) scanWork(ctx context.Context, src deckSource, cards []contextDe
 			s.verifyRule(ctx, src, &cards[i])
 		}
 	}
+	return nil
 }
 
 // verifyRule believes the word rule a candidate claims the corrections loop

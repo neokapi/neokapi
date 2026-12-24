@@ -75,6 +75,12 @@ func TestWordsOp(t *testing.T) {
 	noted.Note = "singular"
 	formed := held.Terms[0]
 	formed.Forms = []string{"wharfs"}
+	formedNoted := formed
+	formedNoted.Note = "singular"
+	status := func(seq int64, by string, locale model.LocaleID, text string, from, to model.TermStatus) *ChangeSetOp {
+		return op(seq, by, OpTermStatus, TermStatusPayload{ConceptID: "c", Locale: locale, Text: text, From: from, To: to})
+	}
+	quay := termtypes.Term{Text: "quay", Locale: "en", Status: model.TermProposed}
 	definition, domain := "a landing", "harbours"
 	tests := []struct {
 		name   string
@@ -85,20 +91,36 @@ func TestWordsOp(t *testing.T) {
 		{"no ops", nil, &held, ""},
 		{"another concept's op", []*ChangeSetOp{op(1, "ann", OpTermAdd, TermAddPayload{ConceptID: "other"})}, &held, ""},
 		{"the last op of two, in any order", []*ChangeSetOp{
-			op(2, "bo", OpTermAdd, TermAddPayload{ConceptID: "c"}),
+			op(2, "bo", OpTermAdd, TermAddPayload{ConceptID: "c", Term: quay}),
 			op(1, "ann", OpConceptCreate, ConceptCreatePayload{Concept: held}),
 		}, &held, "bo"},
 		{"a definition", []*ChangeSetOp{op(1, "ann", OpConceptUpdate, ConceptUpdatePayload{ConceptID: "c", Definition: &definition})}, &held, "ann"},
 		{"a domain", []*ChangeSetOp{op(1, "ann", OpConceptUpdate, ConceptUpdatePayload{ConceptID: "c", Domain: &domain})}, &held, ""},
-		{"a proposed term preferred", []*ChangeSetOp{op(1, "ann", OpTermStatus, TermStatusPayload{ConceptID: "c", From: model.TermProposed, To: model.TermPreferred})}, &held, ""},
-		{"a term forbidden", []*ChangeSetOp{op(1, "ann", OpTermStatus, TermStatusPayload{ConceptID: "c", From: model.TermApproved, To: model.TermForbidden})}, &held, "ann"},
-		{"a note, after the words", []*ChangeSetOp{update(1, "ann", formed), update(2, "bo", noted)}, &held, "ann"},
+		{"a proposed term preferred", []*ChangeSetOp{status(1, "ann", "nb", "brygge", model.TermProposed, model.TermPreferred)}, &held, ""},
+		{"a proposed term of the same change preferred", []*ChangeSetOp{
+			op(1, "ann", OpTermAdd, TermAddPayload{ConceptID: "c", Term: quay}),
+			status(2, "bo", "en", "quay", model.TermProposed, model.TermPreferred),
+		}, &held, "ann"},
+		{"a proposed term preferred, with nothing recorded before", []*ChangeSetOp{status(1, "ann", "nb", "brygge", model.TermProposed, model.TermPreferred)}, nil, ""},
+		{"a term forbidden", []*ChangeSetOp{status(1, "ann", "en", "wharf", model.TermApproved, model.TermForbidden)}, &held, "ann"},
+		{"a note, after the words", []*ChangeSetOp{update(1, "ann", formed), update(2, "bo", formedNoted)}, &held, "ann"},
+		{"forms put back as they were", []*ChangeSetOp{update(1, "ann", formed), update(2, "bo", noted)}, &held, "bo"},
 		{"a note alone", []*ChangeSetOp{update(1, "ann", noted)}, &held, ""},
+		{"a note on a term named in another case", []*ChangeSetOp{
+			op(1, "ann", OpTermUpdate, TermUpdatePayload{ConceptID: "c", Locale: "en", Text: "WHARF", Term: noted}),
+		}, &held, ""},
+		{"a note on a term the same change made", []*ChangeSetOp{
+			op(1, "ann", OpConceptCreate, ConceptCreatePayload{Concept: held}), update(2, "bo", noted),
+		}, &termtypes.Concept{}, "ann"},
+		{"a note, where the concept did not exist before its words", []*ChangeSetOp{update(1, "ann", noted)}, &termtypes.Concept{}, ""},
+		{"a term the concept did not hold", []*ChangeSetOp{
+			op(1, "ann", OpTermUpdate, TermUpdatePayload{ConceptID: "c", Locale: "en", Text: "quay", Term: quay}),
+		}, &held, "ann"},
 		{"a note on a term nothing recorded before", []*ChangeSetOp{update(1, "ann", noted)}, nil, "ann"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := WordsOp(tt.ops, "c", tt.before)
+			got, _ := WordsOp(t.Context(), OpsByConcept(tt.ops)["c"], "c", tt.before)
 			if tt.want == "" {
 				assert.Nil(t, got)
 				return
