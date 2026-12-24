@@ -50,7 +50,10 @@ counts and paths, and shows it to the members of the project it was made for.
 
 A connector is configured per workspace and bound to a project. Its
 credentials are encrypted at rest. The content a connector brings in is
-stored like a push, and the same runs bring it up to date.
+stored like a push, and the same runs bring it up to date. Storing an item says
+whether one of its texts changed, and a fetch owes work for those items alone.
+A fetch that fails partway still names the items it changed, because the next
+one finds them unchanged.
 
 Translations in fetched content follow the review rules of a push. A status
 in the content is never a verdict, so a translation marked as reviewed is
