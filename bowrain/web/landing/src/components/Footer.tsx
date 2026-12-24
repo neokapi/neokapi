@@ -28,9 +28,7 @@ export function Footer() {
             Contact
           </a>
         </div>
-        <div className="text-xs text-muted-foreground/60">
-          AGPL-3.0 · open core on kapi (Apache-2.0)
-        </div>
+        <div className="text-xs text-muted-foreground/60">Open source · built on neokapi</div>
       </div>
       <div className="mx-auto mt-6 max-w-6xl text-center text-[11px] tabular-nums text-muted-foreground/50">
         built {__BUILD_STAMP__}

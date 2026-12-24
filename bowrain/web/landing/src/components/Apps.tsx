@@ -1,116 +1,126 @@
-import { Apple, Monitor, Download, Globe2, Laptop, Smartphone, Terminal } from "lucide-react";
-import { t } from "@neokapi/i18n-react/runtime";
-import { useReveal } from "../useReveal";
+import { Bot, Globe2, Smartphone } from "lucide-react";
 import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_APPS } from "../sections";
-import { docsUrl, KAPI_SITE_URL } from "../links";
+import { docsUrl } from "../links";
+import { DECIDED, RECEIPT, mark, page } from "../sample";
+import { SamplePage } from "./SamplePage";
 
-// Clients that access a shared workspace.
-const PLACES = [
-  {
-    icon: Globe2,
-    where: t("In the browser"),
-    body: t("Nothing to install. Projects, review queue and context, at app.bowrain.cloud."),
-  },
-  {
-    icon: Laptop,
-    where: t("As a desktop app"),
-    body: t(
-      "A signed native build for macOS, Windows and Linux. It opens the same workspace in its own window, and you sign in once.",
-    ),
-  },
-  {
-    icon: Smartphone,
-    where: t("On your phone"),
-    body: t(
-      "The Bowrain app shows the translations waiting for your review as a deck of cards. You approve or reject each one with a swipe, or correct its wording. In beta on iOS.",
-    ),
-  },
-  {
-    icon: Terminal,
-    where: t("From your checkout"),
-    body: t(
-      "kapi retrieves project context, runs checks locally and in CI, and provides tools for AI assistants over MCP. Kapi Desktop shows the context stored on one machine; a workspace stores it for everyone.",
-    ),
-  },
-];
+const FIRST = page(DECIDED);
+const SECOND = page(RECEIPT);
 
+const RELEASES_URL = "https://github.com/neokapi/neokapi/releases";
+
+// Where a sentence can be opened: the pull request it changes in, and the apps.
 export function Apps() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_APPS);
-  const ref = useReveal();
+
+  const phone = (
+    <>
+      <h3 className="font-semibold">On your phone</h3>
+      <p className="mt-1 text-muted-foreground">
+        Swipe right to approve, left to reject, up to decide later. In beta on iOS.
+      </p>
+    </>
+  );
+  const browser = (
+    <>
+      <h3 className="font-semibold">In the browser and on the desktop</h3>
+      <p className="mt-1 text-muted-foreground">
+        Nothing to install, or a native app for macOS, Windows and Linux.
+      </p>
+    </>
+  );
+  const agent = (
+    <>
+      <h3 className="font-semibold">In your AI agent</h3>
+      <p className="mt-1 text-muted-foreground">
+        The agent asks what applies to the file it is editing, and checks its work before you see
+        it.
+      </p>
+    </>
+  );
 
   return (
-    <section id="apps" ref={sectionRef} className="mx-auto max-w-6xl px-6 py-24">
-      <div ref={ref} className="reveal">
-        <div className="mx-auto max-w-3xl text-center">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 font-mono text-xs text-muted-foreground">
-            WHERE YOU WORK
-          </div>
-          <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-            {t("One workspace,")} <span className="prism-text">{t("four ways in.")}</span>
-          </h2>
-          <p className="mt-3 text-muted-foreground">
-            {t(
-              "Access shared projects, context and review work from the browser, the desktop app, your phone or kapi.",
-            )}
-          </p>
-        </div>
+    <section id="apps" ref={sectionRef} className="border-t border-border/60">
+      <div className="mx-auto max-w-6xl px-6 py-24">
+        <h2 className="max-w-2xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">
+          The same sentence, on every screen.
+        </h2>
 
-        <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-          {PLACES.map((p) => (
-            <div key={p.where} className="rounded-xl border border-border bg-card p-6">
-              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
-                <p.icon className="h-5 w-5 text-primary" />
+        <div className="mt-14 grid items-start gap-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+          <figure>
+            <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xl shadow-foreground/5">
+              <div className="border-b border-border bg-secondary/60 px-5 py-3 text-sm">
+                <span translate="no" className="font-semibold">
+                  bowrain
+                </span>{" "}
+                <span className="text-muted-foreground">commented on your pull request</span>
               </div>
-              <h3 className="text-base font-semibold">{p.where}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{p.body}</p>
+              <div className="px-5 py-5 sm:px-7">
+                <p className="font-semibold">2 sentences change</p>
+                <ul className="mt-4 space-y-5">
+                  <li className="border-l-2 border-border pl-4">
+                    <SamplePage
+                      tree={FIRST}
+                      highlights={mark(FIRST, "invoices", "Sign in", "Decided by Ada", "muted")}
+                    />
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Needs Norwegian and German.{" "}
+                      <span className="text-primary underline underline-offset-2">
+                        Open on its page
+                      </span>
+                    </p>
+                  </li>
+                  <li className="border-l-2 border-border pl-4">
+                    <SamplePage tree={SECOND} />
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Translated before, so it is recycled.{" "}
+                      <span className="text-primary underline underline-offset-2">
+                        Open on its page
+                      </span>
+                    </p>
+                  </li>
+                </ul>
+              </div>
             </div>
-          ))}
-        </div>
+            <figcaption className="mt-4 text-muted-foreground">
+              A pull request lists the sentences it changes. Each one opens on its page.
+            </figcaption>
+          </figure>
 
-        {/* macOS ships via the Homebrew cask; Windows and Linux builds are
-            published to GitHub Releases. The install docs cover all three. */}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-          <a
-            href={`${docsUrl()}installation`}
-            className="flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-2.5 text-sm transition hover:border-muted-foreground"
-          >
-            <Apple className="h-4 w-4" />
-            macOS
-          </a>
-          <a
-            href="https://github.com/neokapi/neokapi/releases"
-            target="_blank"
-            rel="noopener"
-            className="flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-2.5 text-sm transition hover:border-muted-foreground"
-          >
-            <Monitor className="h-4 w-4" />
-            Windows
-          </a>
-          <a
-            href="https://github.com/neokapi/neokapi/releases"
-            target="_blank"
-            rel="noopener"
-            className="flex items-center gap-2 rounded-lg border border-border bg-card px-5 py-2.5 text-sm transition hover:border-muted-foreground"
-          >
-            <Download className="h-4 w-4" />
-            Linux
-          </a>
+          <ul className="space-y-9 lg:pt-3">
+            <li className="flex gap-4">
+              <Smartphone aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+              <div>{phone}</div>
+            </li>
+            <li className="flex gap-4">
+              <Globe2 aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+              <div>
+                {browser}
+                <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                  <a
+                    href={`${docsUrl()}installation`}
+                    className="text-primary underline-offset-2 hover:underline"
+                  >
+                    macOS
+                  </a>
+                  <a
+                    href={RELEASES_URL}
+                    target="_blank"
+                    rel="noopener"
+                    className="text-primary underline-offset-2 hover:underline"
+                  >
+                    Windows and Linux
+                  </a>
+                </p>
+              </div>
+            </li>
+            <li className="flex gap-4">
+              <Bot aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+              <div>{agent}</div>
+            </li>
+          </ul>
         </div>
-        <p className="mt-3 text-center text-xs text-muted-foreground/70">
-          macOS installs with{" "}
-          <code translate="no" className="rounded bg-secondary px-1 text-secondary-foreground">
-            brew install --cask neokapi/tap/bowrain
-          </code>
-          .{" "}
-          <a
-            href={KAPI_SITE_URL}
-            className="underline underline-offset-2 transition hover:text-foreground"
-          >
-            kapi
-          </a>{" "}
-          installs on its own and needs no account.
-        </p>
       </div>
     </section>
   );

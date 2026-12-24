@@ -1,91 +1,210 @@
-import { SearchCheck, PenTool, GitCompareArrows, ShieldCheck, ArrowRight } from "lucide-react";
+import { Check, RotateCcw } from "lucide-react";
+import type { ReactNode } from "react";
 import { t } from "@neokapi/i18n-react/runtime";
-import { useReveal } from "../useReveal";
 import { useSectionSignals } from "../useSectionSignals";
 import { SECTION_LOOP } from "../sections";
+import { DECIDED, DRAFTED, NEXT, NEXT_TITLE, RECEIPT, TITLE, mark, page } from "../sample";
+import { Frame, Note, SamplePage } from "./SamplePage";
+import { SwipePhone } from "./SwipePhone";
 
-// Show the sequence from candidate discovery to rule enforcement.
-const STEPS = [
-  {
-    icon: SearchCheck,
-    title: t("Discover"),
-    body: t(
-      "Use existing content and writing guidance to propose an initial profile. Review the proposed terms and scope before applying them to a project.",
-    ),
-  },
-  {
-    icon: PenTool,
-    title: t("Correct"),
-    body: t(
-      "Record a correction with its content context. Repeated corrections can provide evidence for a candidate rule.",
-    ),
-  },
-  {
-    icon: GitCompareArrows,
-    title: t("Decide"),
-    body: t(
-      "Inspect recurring corrections and preview the content a candidate rule would flag. A reviewer explicitly promotes the rule into a voice profile.",
-    ),
-  },
-  {
-    icon: ShieldCheck,
-    title: t("Enforce"),
-    body: t(
-      "Run the promoted rule where that profile applies. Findings show wording that breaks the rule. Reviewers decide what the rule does not cover.",
-    ),
-  },
+const DRAFT = page(TITLE, DRAFTED, RECEIPT);
+const ASKED = page(DRAFTED);
+const TRANSLATED = page(DECIDED);
+const NEXT_PAGE = page(NEXT_TITLE, NEXT);
+
+/** The sentences the rule reaches: where each one is, and its words around the term. */
+const REACHED = [
+  { where: "docs/billing.md", rest: "to see your invoices, then download them." },
+  { where: "docs/invites.md", rest: "with the address your invitation came to." },
+  { where: "emails/welcome.md", rest: "to finish setting up your team." },
 ];
 
+function Moment({
+  n,
+  title,
+  body,
+  children,
+}: {
+  n: number;
+  title: ReactNode;
+  body: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <li className="relative grid gap-6 pb-16 pl-12 last:pb-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,6fr)] lg:gap-14 lg:pl-16">
+      <span
+        aria-hidden
+        className="absolute bottom-0 left-[15px] top-0 w-px bg-border lg:left-[19px]"
+      />
+      <span
+        translate="no"
+        className="absolute left-0 top-0 flex h-8 w-8 items-center justify-center rounded-full border border-border bg-background font-display text-sm font-semibold lg:h-10 lg:w-10 lg:text-base"
+      >
+        {n}
+      </span>
+      <div className="pt-0.5 lg:sticky lg:top-24 lg:self-start">
+        <h3 className="font-display text-2xl font-semibold tracking-tight">{title}</h3>
+        <p className="mt-3 max-w-md leading-relaxed text-muted-foreground">{body}</p>
+      </div>
+      <div className="min-w-0">{children}</div>
+    </li>
+  );
+}
+
+// The loop, told through one sentence. Each picture shows the sentence on its
+// page, in the wording the apps use for the action.
 export function Loop() {
   const sectionRef = useSectionSignals<HTMLElement>(SECTION_LOOP);
-  const ref = useReveal();
 
   return (
-    <section id="loop" ref={sectionRef} className="relative mx-auto max-w-6xl px-6 py-24">
-      <div ref={ref} className="reveal">
-        <div className="mx-auto max-w-3xl text-center">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 font-mono text-xs text-muted-foreground">
-            THE LOOP
-          </div>
-          <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-            {t("Review the decision.")}{" "}
-            <span className="prism-text">{t("Keep its source and scope.")}</span>
-          </h2>
-          <p className="mt-3 text-muted-foreground">
-            {t(
-              "A recurring correction can become a candidate rule. Review its evidence and affected content, then explicitly promote the decision into a profile for the projects that use it.",
-            )}
-          </p>
-        </div>
+    <section id="loop" ref={sectionRef} className="border-t border-border/60 bg-secondary/40">
+      <div className="mx-auto max-w-6xl px-6 py-24">
+        <h2 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">
+          Follow one sentence.
+        </h2>
+        <p className="mt-4 max-w-xl text-lg text-muted-foreground">
+          Fernwell is a made-up company. This is a line from its help page, from the first draft to
+          the next one.
+        </p>
 
-        <div className="relative mt-12">
-          {/* The loop line connecting the steps. */}
-          <div className="prism-line absolute left-0 right-0 top-[52px] hidden h-px lg:block" />
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {STEPS.map((s, i) => (
-              <div key={s.title} className="relative rounded-xl border border-border bg-card p-6">
-                <div className="mb-4 flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
-                    <s.icon className="h-5 w-5 text-primary" />
-                  </div>
-                  <div translate="no" className="font-mono text-xs text-muted-foreground">
-                    0{i + 1}
-                  </div>
+        <ol className="mt-16">
+          <Moment
+            n={1}
+            title="An agent writes a page"
+            body={t(
+              "It writes “Login”, then finds that two other files say “Sign in”. It leaves a note for a person to settle.",
+            )}
+          >
+            <Frame path="docs/billing.md" meta={t("Draft by an agent")}>
+              <div className="px-5 py-5 sm:px-7">
+                <SamplePage
+                  tree={DRAFT}
+                  highlights={mark(
+                    DRAFT,
+                    "invoices",
+                    "Login",
+                    "Two other files say Sign in",
+                    "warning",
+                  )}
+                />
+                <div className="mt-4">
+                  <Note tone="question" label="Note from the agent">
+                    {t("“Login” here, “Sign in” in help/start.md and app/en.json")}
+                  </Note>
                 </div>
-                <h3 translate="no" className="text-lg font-semibold">
-                  {s.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
-                {i < STEPS.length - 1 && (
-                  <ArrowRight className="absolute -right-4 top-[44px] hidden h-4 w-4 text-muted-foreground/50 lg:block" />
-                )}
               </div>
-            ))}
-          </div>
-          <p className="mt-6 text-center text-xs text-muted-foreground/70">
-            {t("Use findings and later corrections to keep, revise or remove a rule.")}
-          </p>
-        </div>
+            </Frame>
+          </Moment>
+
+          <Moment
+            n={2}
+            title="Ada gets one question"
+            body={t(
+              "It arrives on Ada's phone with the paragraph it came from. A swipe to the right keeps the rule, to the left turns it down, and up leaves it for later.",
+            )}
+          >
+            <SwipePhone stamp={t("Keep")}>
+              <p className="text-xs text-muted-foreground">Suggested by an agent</p>
+              <p className="mt-2 font-display text-2xl font-semibold leading-tight">
+                Say “Sign in”, not “Login”
+              </p>
+              <div className="mt-4 rounded-xl border border-border p-4">
+                <p translate="no" className="mb-1.5 font-mono text-xs text-muted-foreground">
+                  docs/billing.md
+                </p>
+                <SamplePage
+                  tree={ASKED}
+                  highlights={mark(ASKED, "invoices", "Login", "Say Sign in", "warning")}
+                />
+              </div>
+              <p className="mt-4 text-sm font-medium">Changes 3 sentences</p>
+            </SwipePhone>
+          </Moment>
+
+          <Moment
+            n={3}
+            title="Ada decides, and sees the effect"
+            body={t(
+              "Keeping the rule shows every sentence that breaks it, each in its own file. The decision keeps Ada's name and the place it applies.",
+            )}
+          >
+            <Frame title="“Sign in”, not “Login”" meta={t("3 sentences")}>
+              <ul className="divide-y divide-border">
+                {REACHED.map((r) => (
+                  <li key={r.where} className="px-5 py-4 sm:px-7">
+                    <p translate="no" className="font-mono text-xs text-muted-foreground">
+                      {r.where}
+                    </p>
+                    <p translate="no" className="mt-1.5">
+                      <del className="text-muted-foreground decoration-destructive">Login</del>{" "}
+                      <ins className="rounded bg-success/15 px-1 no-underline">Sign in</ins>{" "}
+                      {r.rest}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              <div className="border-t border-border px-5 py-4 sm:px-7">
+                <Note tone="decision" label="Decided by Ada">
+                  {t("for the docs, the app and the emails")}
+                </Note>
+              </div>
+            </Frame>
+          </Moment>
+
+          <Moment
+            n={4}
+            title="The languages follow"
+            body={t(
+              "Only the sentences that changed are translated again. The Norwegian reviewer reads the new one beside the original, can open its page, and swipes right to approve it.",
+            )}
+          >
+            <SwipePhone stamp={t("Approve")} canFix>
+              <p className="text-xs text-muted-foreground">English</p>
+              <SamplePage tree={TRANSLATED} className="mt-1" />
+              <p className="mt-4 border-t border-border pt-4 text-xs text-muted-foreground">
+                Norwegian
+              </p>
+              <SamplePage
+                tree={TRANSLATED}
+                side="nb"
+                className="mt-1"
+                highlights={mark(TRANSLATED, "invoices", "Logg på", "Sign in", "warning", "nb")}
+              />
+              <p className="mt-5 flex items-baseline justify-between gap-3 text-sm">
+                <span translate="no" className="truncate font-mono text-xs text-muted-foreground">
+                  docs/billing.md
+                </span>
+                <span className="shrink-0 font-semibold text-primary">In context</span>
+              </p>
+            </SwipePhone>
+          </Moment>
+
+          <Moment
+            n={5}
+            title="The next draft starts there"
+            body={t(
+              "An agent looks up what applies before it writes. If the old word slips in, the check names the sentence.",
+            )}
+          >
+            <Frame path="docs/plans.md" meta={t("Draft by an agent")}>
+              <div className="px-5 py-5 sm:px-7">
+                <SamplePage
+                  tree={NEXT_PAGE}
+                  highlights={mark(NEXT_PAGE, "next", "Sign in", "Decided by Ada", "muted")}
+                />
+                <p className="mt-4 flex items-center gap-2 text-sm font-medium">
+                  <Check className="h-4 w-4 text-success" />
+                  Follows Ada's decision
+                </p>
+              </div>
+            </Frame>
+          </Moment>
+        </ol>
+
+        <p className="mt-10 flex items-start gap-3 pl-12 text-muted-foreground lg:pl-16">
+          <RotateCcw aria-hidden className="mt-1 h-4 w-4 shrink-0" />A wording that Ada corrects in
+          review can become the next question.
+        </p>
       </div>
     </section>
   );
