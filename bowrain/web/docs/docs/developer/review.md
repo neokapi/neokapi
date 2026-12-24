@@ -37,14 +37,22 @@ there, and reads the sections in order until the page is full.
 
 A rule that corrections suggest and that is already proposed for the terms
 store appears once, as the proposed term. A suggestion that a member kept, and
-whose answer waits in an open change, appears once too, as the change. A test in
-`server/handlers_queue_test.go` checks that no role sees or counts an entry it
-may not decide.
+whose answer waits in an open change, appears once too, as the change.
+
+The entry has an address and one line. The page reads the rest when it opens the
+entry. For a proposed term, `server/handlers_context_uses.go` finds where the project
+writes it: the database selects the blocks that hold the letters, and
+`rulesview.FormMatcher` keeps the ones that write the word. The walk keeps
+addresses and no text, and stops at a number of blocks or at a time limit.
+
+A test in `server/handlers_queue_test.go` checks that no role sees or counts an
+entry it may not decide.
 
 ## Decide a term {#terms}
 
-`GET /context/deck` returns the cards. `POST /context/deck/decide`
-applies an action to a card. Follow both in `server/handlers_context_deck.go`.
+`GET /context/deck` returns the cards, and `GET /context/deck/card` returns one of
+them. `POST /context/deck/decide` applies an action to a card.
+Follow them in `server/handlers_context_deck.go`.
 
 1. `termcandidate` draws candidates from a sample, counts their reach over
    the project and records proposed source terms. Keeping a candidate makes

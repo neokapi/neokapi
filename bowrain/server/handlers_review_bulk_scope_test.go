@@ -81,6 +81,19 @@ func TestApprovePassing_HonoursTheItemCollectionAndPinnedScopes(t *testing.T) {
 		assert.False(t, approved(text), "a refused pass approves nothing: %s", text)
 	}
 
+	// A dry run counts what each scope would approve, and approves nothing.
+	for body, want := range map[string]int{
+		`{"dry_run":true}`: 6, `{"dry_run":true,"collection":"c-docs"}`: 2, `{"dry_run":true,"pinned":"` + col.ID + `"}`: 1,
+	} {
+		res := approve(body)
+		assert.Equal(t, want, res.Approved, body)
+		assert.Equal(t, 6-want, res.RemainingPending, body)
+		assert.False(t, res.ReviewCompleted, body)
+	}
+	for text := range byText {
+		assert.False(t, approved(text), "a dry run approved %s", text)
+	}
+
 	// Under the pinned collection, its one block goes and nothing else.
 	res := approve(`{"pinned":"` + col.ID + `"}`)
 	assert.Equal(t, 1, res.Approved, "%+v", res)

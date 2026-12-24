@@ -8,6 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 )
 
 // TestListChangeSetSummariesCountsOps proves the list answers "N changes" from
@@ -92,6 +95,10 @@ func TestSetChangeSetImpactRoundtrips(t *testing.T) {
 			TransformBlocks: 3, TransformTargets: 7, TransformApproved: 2,
 			TransformProjects: 1,
 		},
+		Places: []AffectedPlace{{
+			ProjectID: "p", ProjectName: "Docs", Stream: "main", NewViolations: 1,
+			Place: passage.At("guide.md", "u-1", model.Variant("de")),
+		}},
 	}
 	require.NoError(t, store.SetChangeSetImpact(ctx, testWS, cs.ID, summary))
 

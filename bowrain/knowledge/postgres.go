@@ -801,7 +801,7 @@ func (s *PostgresKnowledgeStore) CountChangeSetsByStatus(ctx context.Context, wo
 func (s *PostgresKnowledgeStore) SetChangeSetImpact(ctx context.Context, workspaceID, changesetID string, summary *ImpactSummary) error {
 	var payload any
 	if summary != nil {
-		b, err := json.Marshal(summary)
+		b, err := json.Marshal(storedSummary{ImpactSummary: *summary, Places: summary.Places})
 		if err != nil {
 			return fmt.Errorf("marshal impact summary: %w", err)
 		}
@@ -896,11 +896,12 @@ func scanChangeSet(row scanner, extra ...any) (*ChangeSet, error) {
 		return nil, fmt.Errorf("scan change-set: %w", err)
 	}
 	if len(impact) > 0 {
-		var sum ImpactSummary
+		var sum storedSummary
 		if err := json.Unmarshal(impact, &sum); err != nil {
 			return nil, fmt.Errorf("decode change-set impact summary: %w", err)
 		}
-		cs.Impact = &sum
+		cs.Impact = &sum.ImpactSummary
+		cs.Impact.Places = sum.Places
 	}
 	cs.Status = ChangeSetStatus(status)
 	cs.CreatedAt = cs.CreatedAt.UTC()

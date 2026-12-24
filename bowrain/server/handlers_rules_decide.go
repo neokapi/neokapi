@@ -58,6 +58,7 @@ func (s *Server) registerRulesDecideRoutes(g *echo.Group) {
 	g.GET("/:id/rules/:ref/kept", s.HandleKeptRules)
 	g.GET("/context/queue", s.HandleContextQueue)
 	g.GET("/review/queue", s.HandleReviewQueue)
+	g.POST("/:id/context/uses", s.HandleContextUses)
 }
 
 // decideState is what every Decide call reads once: the project, its key,

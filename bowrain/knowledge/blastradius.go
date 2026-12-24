@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/terms"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
@@ -115,9 +117,9 @@ type ChangeSetImpact struct {
 	ComputedAt *time.Time `json:"computed_at,omitempty"`
 }
 
-// ImpactSummary is the headline of a change-set's blast radius: the totals plus
-// the number of projects they span, without the per-project breakdown or the
-// samples. It is computed once when a change-set is submitted and stored on it,
+// ImpactSummary is the headline of a change-set's blast radius: the totals, the
+// number of projects they span and the first affected places, without the
+// per-project breakdown. It is computed once when a change-set is submitted and stored on it,
 // so every later reader answers from one row instead of a walk over every
 // stored block.
 type ImpactSummary struct {
@@ -134,6 +136,43 @@ type ImpactSummary struct {
 	// reviewer reads first and the stored summary is what they read by default.
 	// Absent on summaries computed before the split existed.
 	Reach *ReachSummary `json:"reach,omitempty"`
+	// Places are the first texts the change-set affects, stored with the totals
+	// so that a reviewer reads them without a walk. They name documents of any
+	// project of the workspace, so a summary never carries them to a client: a
+	// reader takes the ones in the projects they may view (PlacesIn).
+	Places []AffectedPlace `json:"-"`
+}
+
+// AffectedPlace is one text about which a change-set changes what the checks
+// say.
+type AffectedPlace struct {
+	ProjectID     string          `json:"project"`
+	ProjectName   string          `json:"project_name"`
+	Stream        string          `json:"stream"`
+	Place         passage.Address `json:"place"`
+	NewViolations int             `json:"new_violations,omitempty"`
+	Resolved      int             `json:"resolved,omitempty"`
+}
+
+// PlacesIn is the summary's places in the projects visible reports true for.
+func (s *ImpactSummary) PlacesIn(visible func(projectID string) bool) []AffectedPlace {
+	out := []AffectedPlace{}
+	if s == nil {
+		return out
+	}
+	for _, p := range s.Places {
+		if visible(p.ProjectID) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// storedSummary is an ImpactSummary as the change-set's row holds it, with its
+// places.
+type storedSummary struct {
+	ImpactSummary
+	Places []AffectedPlace `json:"places,omitempty"`
 }
 
 // Summarize reduces a walked impact report to the summary stored on the
@@ -153,6 +192,16 @@ func (i ChangeSetImpact) Summarize(at time.Time) ImpactSummary {
 	if i.Reach != nil {
 		rs := i.Reach.Summarize()
 		s.Reach = &rs
+	}
+	names := make(map[string]string, len(i.Projects))
+	for _, p := range i.Projects {
+		names[p.ProjectID] = p.ProjectName
+	}
+	for _, b := range i.Samples {
+		s.Places = append(s.Places, AffectedPlace{
+			ProjectID: b.ProjectID, ProjectName: names[b.ProjectID], Stream: b.Stream, Place: b.Place,
+			NewViolations: b.NewViolations, Resolved: b.Resolved,
+		})
 	}
 	return s
 }
@@ -279,6 +328,18 @@ type BlockSample struct {
 	NewViolations  int            `json:"new_violations,omitempty"`
 	Resolved       int            `json:"resolved,omitempty"`
 	Occurrences    int            `json:"occurrences,omitempty"`
+	// Place is where a person reads the text: the block's, in the language that
+	// surfaced it. The source is the edition without a language.
+	Place passage.Address `json:"place"`
+}
+
+// placeOf is the address of a block's text in locale.
+func placeOf(p *store.Project, b *venue.StoredBlock, locale model.LocaleID) passage.Address {
+	var edition model.EditionKey
+	if locale != cmp.Or(b.SourceLocale, p.DefaultSourceLanguage) {
+		edition = model.Variant(locale)
+	}
+	return passage.At(b.ItemName, cmp.Or(b.SourceID, b.ID), edition)
 }
 
 // ---------------------------------------------------------------------------
@@ -340,6 +401,7 @@ func (e *Engine) EvaluateChangeSet(ctx context.Context, workspaceID string, cs C
 			Text:           truncateText(text),
 			NewViolations:  newV,
 			Resolved:       resolved,
+			Place:          placeOf(p, b, locale),
 		})
 		return nil
 	})
@@ -530,6 +592,7 @@ func (e *Engine) ConceptUsage(ctx context.Context, workspaceID, conceptID string
 			BlockID:        b.ID,
 			Text:           truncateText(text),
 			Occurrences:    occ,
+			Place:          placeOf(p, b, locale),
 		})
 		return nil
 	})

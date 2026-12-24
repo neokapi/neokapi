@@ -45,6 +45,12 @@ func pendingReviewScope(q platstore.PendingReviewQuery) (scope string, args []an
 	if len(q.Locales) > 0 {
 		bind(` AND t.locale = ANY($%d)`, q.Locales)
 	}
+	if q.ItemName != "" {
+		bind(` AND b.item_name = $%d`, q.ItemName)
+	}
+	if q.BlockID != "" {
+		bind(` AND b.id = $%d`, q.BlockID)
+	}
 	if q.CollectionID != nil {
 		bind(` AND COALESCE(i.collection_id, '') = $%d`, *q.CollectionID)
 	}

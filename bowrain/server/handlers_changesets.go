@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,8 @@ import (
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
+	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // registerChangesetRoutes registers the change-set half of the brand
@@ -120,6 +123,68 @@ type ChangeSetDetailResponse struct {
 	// reviewer joins. What was actually admitted, and under which rule, is on
 	// each review's basis.
 	SoloReview bool `json:"solo_review"`
+	// ConceptNames is a term of each concept the ops act on, by the concept's
+	// id, so that a reader sees a word and no id.
+	ConceptNames map[string]string `json:"concept_names,omitempty"`
+	// Affected are the first texts the change-set changes what the checks say
+	// about, in the projects the caller may view. They are looked up when it is
+	// submitted, so a draft has none.
+	Affected []knowledge.AffectedPlace `json:"affected"`
+}
+
+// maxChangeNames is the most concepts of one change-set that are named.
+const maxChangeNames = 200
+
+// changeConceptNames names the concepts the ops act on. A concept that a
+// concept.create op makes is in that op. One that is gone, or that is limited
+// to projects visible does not report true for, has no name.
+func (s *Server) changeConceptNames(ctx context.Context, wsSlug string, ops []*knowledge.ChangeSetOp, visible func(projectID string) bool) (map[string]string, error) {
+	var ids []string
+	for _, op := range ops {
+		var on struct {
+			ConceptID string                     `json:"concept_id"`
+			Relation  *termtypes.ConceptRelation `json:"relation"`
+			Replaces  *termtypes.ConceptRelation `json:"replaces"`
+			// What a log.release changes. An entry with no text of its own can
+			// be about a concept.
+			Changes []knowledge.LogReleaseChange `json:"changes"`
+		}
+		if json.Unmarshal(op.Payload, &on) != nil {
+			continue
+		}
+		ids = append(ids, on.ConceptID)
+		for _, r := range []*termtypes.ConceptRelation{on.Relation, on.Replaces} {
+			if r != nil {
+				ids = append(ids, r.SourceID, r.TargetID)
+			}
+		}
+		for _, ch := range on.Changes {
+			if ch.Text == "" {
+				ids = append(ids, ch.ID)
+			}
+		}
+	}
+	slices.Sort(ids)
+	ids = slices.DeleteFunc(slices.Compact(ids), func(id string) bool { return id == "" })
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	tb, err := s.wsStores.getTerms(ctx, wsSlug)
+	if err != nil {
+		return nil, err
+	}
+	view := termscope.VisibleStoreView(tb, visible)
+	names := map[string]string{}
+	for _, id := range ids[:min(len(ids), maxChangeNames)] {
+		cp, ok, err := view.GetConcept(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if ok && len(cp.Terms) > 0 {
+			names[id] = cp.Terms[0].Text
+		}
+	}
+	return names, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -292,13 +357,20 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	visible := s.viewableProjects(c)
+	names, err := s.changeConceptNames(ctx, c.Param("ws"), opPtrs, visible)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, ChangeSetDetailResponse{
-		ChangeSet:  cs,
-		Governed:   governed,
-		Ops:        opPtrs,
-		Reviews:    reviews,
-		Pilots:     pilots,
-		SoloReview: s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...),
+		ChangeSet:    cs,
+		Governed:     governed,
+		Ops:          opPtrs,
+		Reviews:      reviews,
+		Pilots:       pilots,
+		ConceptNames: names,
+		Affected:     cs.Impact.PlacesIn(visible),
+		SoloReview:   s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...),
 	})
 }
 
@@ -726,7 +798,8 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 			// own check of it.
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error()})
 		default:
-			return serverErr(c, mergeErr)
+			// A change is about a project that can be deleted meanwhile.
+			return projectErr(c, mergeErr)
 		}
 	}
 

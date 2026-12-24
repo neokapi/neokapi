@@ -269,6 +269,10 @@ type PendingReviewQuery struct {
 	// A pointer rather than a string because the empty collection is a scope,
 	// not the absence of one.
 	CollectionID *string
+	// ItemName and BlockID narrow the queue to one item, and to one block.
+	// Empty imposes no constraint.
+	ItemName string
+	BlockID  string
 	// ExcludeCollections leaves out the items of these collections: the
 	// source-only ones, whose content has no target language.
 	ExcludeCollections []string
