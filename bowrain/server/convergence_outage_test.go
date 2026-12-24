@@ -50,8 +50,8 @@ type outageFake struct {
 	// blanking, when set, empties the translation of every text that
 	// contains it.
 	blanking string
-	// dropping, when set, is left out of every reply.
-	dropping string
+	// rewriting, when set, is what becomes of every reply.
+	rewriting func(reply string) string
 }
 
 var (
@@ -63,25 +63,30 @@ var (
 func (f *outageFake) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.refusing, f.echo, f.calls, f.before, f.blanking, f.dropping = "", false, nil, nil, "", ""
+	f.refusing, f.echo, f.calls, f.before, f.blanking, f.rewriting = "", false, nil, nil, "", nil
 }
 
 // drop makes every reply leave out word, as a model that keeps losing a
 // term would.
 func (f *outageFake) drop(word string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.dropping = word
+	f.rewrite(func(reply string) string { return strings.ReplaceAll(reply, word, "") })
 }
 
-// without returns reply with the dropped word left out.
-func (f *outageFake) without(reply string) string {
+// rewrite passes every reply through fn, or none for nil.
+func (f *outageFake) rewrite(fn func(reply string) string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.dropping == "" {
+	f.rewriting = fn
+}
+
+// rewritten returns reply as the fake gives it.
+func (f *outageFake) rewritten(reply string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.rewriting == nil {
 		return reply
 	}
-	return strings.ReplaceAll(reply, f.dropping, "")
+	return f.rewriting(reply)
 }
 
 // blank makes every translation of a text that contains text come back
@@ -184,7 +189,7 @@ func (p *fakeLLM) Translate(ctx context.Context, req aiprovider.TranslateRequest
 	}
 	resp, err := p.LLMProvider.Translate(ctx, req)
 	if resp != nil {
-		resp.Translation = p.fake.without(resp.Translation)
+		resp.Translation = p.fake.rewritten(resp.Translation)
 	}
 	return resp, err
 }
@@ -208,7 +213,7 @@ func (p *fakeLLM) ChatStructured(ctx context.Context, messages []aiprovider.Mess
 	}
 	resp, err := p.LLMProvider.ChatStructured(ctx, messages, schema)
 	if resp != nil {
-		resp.Content = p.fake.without(resp.Content)
+		resp.Content = p.fake.rewritten(resp.Content)
 	}
 	return resp, err
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platconn "github.com/neokapi/neokapi/bowrain/core/connector"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/reconcile"
 )
@@ -27,7 +28,7 @@ func translated(t *testing.T, c platconn.IntegrationConnector, source, path stri
 		id := model.ComputeIdentity(r.Block)
 		text := platconn.TranslatedText{
 			Key: r.Key, ContentHash: id.ContentHash, ContextHash: id.ContextHash,
-			Codes: model.RunCodeCounts(r.Block.SourceRuns()), Name: r.Block.Name,
+			Codes: edit.CodesOnly(r.Block.SourceRuns()), Name: r.Block.Name,
 		}
 		if words, ok := fr[r.Block.SourceText()]; ok {
 			text.Translation, text.Current = []model.Run{model.TextR(words)}, true

@@ -58,6 +58,35 @@ func WithCodesOf(source, original, answer []model.Run, target model.LocaleID) (r
 	return writeCodes(answer, write), recoded, true
 }
 
+// CodesOnly returns the codes of runs without its words, nil for a text that
+// has none. A translation keeps the ones of its original this way, so that a
+// later read of the original can be compared with them (WithCodesOf). An entity
+// is a value and no code, and is left out.
+func CodesOnly(runs []model.Run) []model.Run {
+	var out []model.Run
+	for _, r := range runs {
+		if _, _, is := codeOf(r); is {
+			out = append(out, model.CloneRuns([]model.Run{r})...)
+			continue
+		}
+		switch {
+		case r.Plural != nil:
+			forms := make(map[model.PluralForm][]model.Run, len(r.Plural.Forms))
+			for f, form := range r.Plural.Forms {
+				forms[f] = CodesOnly(form)
+			}
+			out = append(out, model.Run{Plural: &model.PluralRun{Pivot: r.Plural.Pivot, Forms: forms}})
+		case r.Select != nil:
+			cases := make(map[string][]model.Run, len(r.Select.Cases))
+			for c, form := range r.Select.Cases {
+				cases[c] = CodesOnly(form)
+			}
+			out = append(out, model.Run{Select: &model.SelectRun{Pivot: r.Select.Pivot, Cases: cases}})
+		}
+	}
+	return out
+}
+
 // inlineCodes are the codes of a text by kind and id, and the variables its
 // plurals and selects turn on.
 type inlineCodes struct {

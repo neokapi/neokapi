@@ -87,15 +87,15 @@ type TranslatedText struct {
 	Key         string
 	ContentHash string
 	ContextHash string
-	// Codes are the inline codes of the text (model.RunCodeCounts), which its
-	// hashes leave out.
-	Codes map[string]int
+	// Codes are the inline codes the translation was made with, without the
+	// words of the text (edit.CodesOnly). The hashes leave them out.
+	Codes []model.Run
 	// Name is the key a catalog holds the text under.
 	Name string
 	// Translation is empty for a text with none to deliver.
 	Translation []model.Run
-	// Current says that the translation is recorded as made for the text as the
-	// project holds it now.
+	// Current says that the translation is recorded as made or approved for the
+	// text as the project holds it now.
 	Current bool
 }
 

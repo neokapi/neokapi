@@ -23,6 +23,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/observe"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
+	"github.com/neokapi/neokapi/core/edit"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 )
@@ -527,7 +528,8 @@ func (s *Server) deliverThrough(ctx context.Context, cfg bstore.ConnectorConfig,
 // Governed projects (workflow_enabled != "false") ship only APPROVED
 // translations (RV-A): an established target is a person's decision to ship; a
 // draft/translated one is not, so unreviewed drafts are withheld until
-// approved. A non-governed project ships any committed target. A text with no
+// approved. A non-governed project ships any committed target. Neither ships a
+// translation that was made for other words (translationOf). A text with no
 // translation to ship goes along without one, so that the others are matched
 // against the whole document.
 //
@@ -570,7 +572,7 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 				Key:         platstore.ItemBlockPrior(item.ID, sb.SourceID, sb.Block.ID, "", "").Key,
 				ContentHash: sb.ContentHash,
 				ContextHash: sb.ContextHash,
-				Codes:       model.RunCodeCounts(sb.Block.SourceRuns()),
+				Codes:       edit.CodesOnly(sb.Block.SourceRuns()),
 				Name:        sb.Block.Name,
 			}
 		}
@@ -591,11 +593,10 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 				if !sb.Block.HasTarget(locale) || governed && !targetApproved(sb.Block, locale) {
 					continue
 				}
-				doc.Texts[i].Translation = sb.Block.TargetRuns(locale)
-				// An approval outlives an edit to the text it was given for, so it says
-				// nothing here.
-				doc.Texts[i].Current = sb.Block.DerivationStanding(model.Variant(locale)) == model.StandingCurrent
-				translated = true
+				if runs, current := translationOf(sb.Block, locale); len(runs) > 0 {
+					doc.Texts[i].Translation, doc.Texts[i].Current = runs, current
+					translated = true
+				}
 			}
 			if translated {
 				out = append(out, doc)
@@ -603,6 +604,52 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 		}
 	}
 	return out, nil
+}
+
+// translationOf is the translation of a text as the project holds it now, and
+// whether the project knows that it is one. It is empty for a translation that
+// was made for other words. A text keeps such a one until a new draft takes its
+// place: the draft can be refused, or wait for credits. The words can even be
+// those of another sentence, since a text that moved into the place of an
+// earlier one takes over its row.
+//
+// An approval counts for the text it was given for, and the store lowers it
+// when that text changes. A translation that says nothing of what it was made
+// for, as one written outside kapi, is taken for the text it stands beside.
+func translationOf(b *model.Block, locale model.LocaleID) (runs []model.Run, current bool) {
+	standing := b.DerivationStanding(model.Variant(locale))
+	if standing == model.StandingStale && !targetApproved(b, locale) {
+		return withPresentCodes(b, locale)
+	}
+	return b.TargetRuns(locale), standing != model.StandingUnknown || targetApproved(b, locale)
+}
+
+// withPresentCodes is the translation of a text that has the words the
+// translation was made for and other codes: its link was corrected, say, and no
+// new draft has taken the place of the translation. It holds the codes the text
+// has now.
+//
+// The words are known to be the same from the revision the translation records
+// as its basis. The text has that revision again with the translation's codes
+// in place of its own. It answers false for a translation of other words, and
+// for one that never had the codes of its text.
+func withPresentCodes(b *model.Block, locale model.LocaleID) ([]model.Run, bool) {
+	basis, ok := b.Derivation(model.Variant(locale))
+	if !ok {
+		return nil, false
+	}
+	present, made := b.SourceRuns(), b.TargetRuns(locale)
+	original, _, ok := edit.WithCodesOf(made, present, present, locale)
+	if !ok {
+		return nil, false
+	}
+	was := model.NewRunsBlock(b.ID, original)
+	was.SourceLocale, was.Properties = b.SourceLocale, b.Properties
+	if was.BasisStanding(basis) != model.StandingCurrent {
+		return nil, false
+	}
+	runs, _, ok := edit.WithCodesOf(present, original, made, locale)
+	return runs, ok
 }
 
 // targetPathFor derives the target file path for a locale from the source

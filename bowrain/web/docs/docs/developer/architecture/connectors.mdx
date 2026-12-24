@@ -39,8 +39,19 @@ repository, reads it as it stands and writes the translations into it. The
 contract carries nothing a file could be built from, so a repository gets no
 file its own branch gives no document for. Where only the translation is on the
 branch, the connector updates its entries by key, with the translations recorded
-as made for the present text. A file the repository keeps as a link is not
-written: the write would change the file the link leads to.
+as made or approved for the present text. A file the repository keeps as a link
+is not written: the write would change the file the link leads to.
+
+A delivery leaves out a translation recorded as made for other words. The
+project keeps such a one until a new draft or a person replaces it.
+
+A link, an image or another inline code belongs to the document and not to the
+words, so a delivered translation holds those of the document on the branch. The
+contract carries the codes a translation was made with, without the words of the
+text. Where the document has the same ones, the translation is written as it is,
+with what a person changed in them for the language. Where its codes no longer
+pair up with those of the translation, the text stays in the language of the
+document.
 
 The connector reports what it left out and why, in the pull request and to the
 server. The server keeps the outcome of the last delivery on the connector, in
