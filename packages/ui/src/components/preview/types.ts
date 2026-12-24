@@ -223,14 +223,7 @@ export interface Run {
   select?: SelectRun;
 }
 
-export type OverlayType =
-  | "segmentation"
-  | "term"
-  | "entity"
-  | "qa"
-  | "alignment"
-  | "redaction"
-  | "tm";
+export type OverlayType = "segmentation" | "term" | "entity" | "qa" | "alignment" | "tm";
 
 /**
  * A typed stand-off interpretation layered over one side of a block.
