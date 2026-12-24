@@ -14,7 +14,12 @@ import { useMemo, useRef, useState } from "react";
 
 import { Button } from "@neokapi/ui-primitives";
 import type { Run } from "@neokapi/kapi-format";
-import { EditionEditor, type EditionEdit, type EditionEditorHandle } from "@neokapi/editor";
+import {
+  EditionEditor,
+  sameEdits,
+  type EditionEdit,
+  type EditionEditorHandle,
+} from "@neokapi/editor";
 
 import { blockEdition, editedRuns } from "./blockAdapter";
 import type { BlockInfo } from "../types/api";
@@ -37,6 +42,8 @@ export interface TargetEditorProps {
   locale: string;
   /** Save handler: the parent sends the edits as a change. */
   onSave: (result: TargetSaveResult) => void | Promise<void>;
+  /** Called with the translation as it stands in the editor, each time it changes. */
+  onChange?: (result: TargetSaveResult) => void;
   /** Cancel handler: Escape or the Cancel button. */
   onCancel: () => void;
   /** Hide the tag palette and the preview, for in-cell editing. */
@@ -52,6 +59,7 @@ export function TargetEditor({
   block,
   locale,
   onSave,
+  onChange,
   onCancel,
   compact,
   handleRef,
@@ -60,15 +68,14 @@ export function TargetEditor({
   const edits = useRef<EditionEdit[]>([]);
   const [saving, setSaving] = useState(false);
 
+  const result = (made: EditionEdit[]): TargetSaveResult => ({
+    runs: editedRuns(block, locale, made),
+    ...(made.length > 0 && { edits: made }),
+  });
   const save = async () => {
     setSaving(true);
     try {
-      const made = edits.current;
-      await onSave(
-        made.length > 0
-          ? { runs: editedRuns(block, locale, made), edits: made }
-          : { runs: editedRuns(block, locale, []) },
-      );
+      await onSave(result(edits.current));
     } finally {
       setSaving(false);
     }
@@ -82,7 +89,9 @@ export function TargetEditor({
         locale={locale}
         reference={reference}
         onChange={(next) => {
+          if (sameEdits(next, edits.current)) return;
           edits.current = next;
+          onChange?.(result(next));
         }}
         onSubmit={() => void save()}
         onCancel={onCancel}

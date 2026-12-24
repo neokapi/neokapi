@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vite-plus/test";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { rewrite } from "./rewrite";
 import type { Run } from "@neokapi/kapi-format";
 import { ProposeSourceChangeDialog } from "../components/review/ProposeSourceChangeDialog";
 import { SourceDetail } from "../components/review/SourceDetail";
@@ -33,20 +34,6 @@ describe("ProposeSourceChangeDialog", () => {
   const field = () =>
     document.querySelector<HTMLElement>("[data-slot='propose-source-text'] [contenteditable]")!;
 
-  /** Rewrites the words in the editor. jsdom sends it no typing. */
-  function rewrite(from: string, to: string) {
-    const { __lexicalEditor: editor } = field() as unknown as {
-      __lexicalEditor: {
-        getEditorState(): { toJSON(): unknown };
-        parseEditorState(json: string): unknown;
-        setEditorState(state: unknown): void;
-      };
-    };
-    const state = JSON.stringify(editor.getEditorState().toJSON());
-    expect(state).toContain(from);
-    editor.setEditorState(editor.parseEditorState(state.replace(from, to)));
-  }
-
   const bold: Run[] = [
     { text: "Colour " },
     { pcOpen: { id: "1", type: "fmt:bold", data: "<b>", equiv: "" } },
@@ -57,7 +44,7 @@ describe("ProposeSourceChangeDialog", () => {
   it("proposes the new words with the formatting of the source", async () => {
     const adapter = propose(bold);
     expect(screen.getByTestId("propose-source-submit")).toBeDisabled();
-    rewrite("Colour ", "Color ");
+    rewrite(field(), "Colour ", "Color ");
     await waitFor(() => expect(screen.getByTestId("propose-source-submit")).toBeEnabled());
     await userEvent.click(screen.getByTestId("propose-source-submit"));
 

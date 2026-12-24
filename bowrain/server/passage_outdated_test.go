@@ -30,7 +30,17 @@ func TestReadPassage_AnApprovalBringsATranslationUpToDate(t *testing.T) {
 		require.Fail(t, "the document has no text "+key)
 		return passage.Unit{}
 	}
-	french := func() passage.Text { return *unit().Edition }
+	proj, err := s.ContentStore.GetProject(t.Context(), projID)
+	require.NoError(t, err)
+	// The page of a document and a read of its blocks say the same.
+	french := func() passage.Text {
+		t.Helper()
+		e := *unit().Edition
+		page, err := s.streamReadService(proj, "main").Read(t.Context(), change.ReadRequest{Doc: plansDoc, Blocks: []string{key}})
+		require.NoError(t, err)
+		assert.Equal(t, e.Stale, page.Blocks[0].Editions["fr"].Stale)
+		return e
+	}
 	source := func() string { return unit().Source.Rev }
 	send := func(user string, op change.Op) {
 		t.Helper()

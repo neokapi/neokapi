@@ -14,6 +14,7 @@ import {
   decideOp,
   isSelfReviewed,
   runsEdition,
+  sameEdits,
   setContentOps,
   structuresOf,
   toChangeRuns,
@@ -75,11 +76,16 @@ export interface DocumentText {
   unsaved: boolean;
   /** Says beside the editor that its text is not saved, for a page that stays there. */
   hold: () => void;
-  /** Saves a wording from elsewhere, such as a recycled translation. */
+  /**
+   * Saves a wording from elsewhere, such as a recycled translation. Words the
+   * reader has written stay, and the page says that they are not saved.
+   */
   save: (at: PlaceText, runs: readonly Run[]) => Promise<void>;
 }
 
 const translated = ({ ref }: PlaceText) => ref.edition !== undefined;
+const wordsOf = (edits: readonly EditionEdit[]) =>
+  edits.find((e) => e.text !== undefined && !e.path)?.text;
 const sameText = (a: PlaceText, b: PlaceText) =>
   a.ref.doc === b.ref.doc && a.ref.block === b.ref.block && a.ref.edition === b.ref.edition;
 
@@ -91,14 +97,16 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
   const sender = useChangeSender(port);
   const [writing, setWriting] = useState<Writing>();
   const [unsaved, setUnsaved] = useState(false);
-  const [held, setHeld] = useState(false);
+  // How often the page was told to stay, since the words were last saved.
+  const [held, setHeld] = useState(0);
+  const hold = () => setHeld((n) => n + 1);
   const [said, setSaid] = useState<ReactNode>();
   const [failure, setFailure] = useState<Failure>();
 
   const close = useCallback(() => {
     setWriting(undefined);
     setUnsaved(false);
-    setHeld(false);
+    setHeld(0);
   }, []);
   const { clear } = sender;
   useEffect(
@@ -111,11 +119,13 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
     [place, close, clear],
   );
 
-  const send = async (at: PlaceText, edits: EditionEdit[]) => {
+  // Saves the words. `over` saves them as they stand now over the text somebody
+  // else has changed, with what was typed after that was refused.
+  const send = async (at: PlaceText, edits: EditionEdit[], over = false) => {
     const content = editionOf(at);
-    const mine = edits.find((e) => e.text !== undefined && !e.path)?.text;
+    const mine = wordsOf(edits);
     setFailure(undefined);
-    await sender.send(setContentOps(content, edits), {
+    await (over ? sender.reapply : sender.send)(setContentOps(content, edits), {
       ...(at.ref.edition && {
         context: {
           action: "save",
@@ -126,7 +136,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
       }),
       onApplied: (res) => {
         setUnsaved(false);
-        setHeld(false);
+        setHeld(0);
         const outdated = new Set(
           res.ops.flatMap((op) => (op.invalidates ?? []).map((i) => i.edition)),
         ).size;
@@ -173,8 +183,11 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
 
   return {
     unsaved,
-    hold: () => setHeld(true),
-    save: (at, runs) => send(at, [{ runs: toChangeRuns(runs) }]),
+    hold,
+    save: async (at, runs) => {
+      if (unsaved) hold();
+      else await send(at, [{ runs: toChangeRuns(runs) }]);
+    },
     renderPlace: (at) => {
       if (at.unit.fixed) return {};
       const open = writing && sameText(writing.at, at) ? writing : undefined;
@@ -191,7 +204,15 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
           clear();
           setWriting({ at, how: rights.edit! });
         });
-      const answers = <Answers sender={sender} failure={failure} locale={at.locale} />;
+      const answers = (mine?: string, onReapply?: () => void) => (
+        <Answers
+          sender={sender}
+          failure={failure}
+          locale={at.locale}
+          mine={mine}
+          onReapply={onReapply}
+        />
+      );
       if (open && !open.saved) {
         return {
           editor: (
@@ -202,7 +223,11 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
               languages={port.languages}
               held={held}
               busy={sender.busy}
-              onChanged={setUnsaved}
+              onChanged={(edits) => {
+                setUnsaved(edits.length > 0);
+                // What a rule said was about the words as they were.
+                if (sender.gated) clear();
+              }}
               onSave={(edits) =>
                 open.how === "suggest" ? suggest(open.at, edits) : send(open.at, edits)
               }
@@ -211,9 +236,14 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
                 close();
                 setFailure(undefined);
               }}
-            >
-              {answers}
-            </TextEditor>
+              answers={(edits) =>
+                answers(
+                  wordsOf(edits),
+                  // An editor taken back to what was read has nothing to save.
+                  () => void (edits.length > 0 ? send(open.at, edits, true) : sender.discard()),
+                )
+              }
+            />
           ),
         };
       }
@@ -236,7 +266,7 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
                 {said}
               </span>
             )}
-            {answers}
+            {answers()}
           </>
         ),
       };
@@ -329,7 +359,8 @@ function TextActs({
       {owner && !onEdit && (
         <span
           data-slot="text-owner"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+          // The row starts where the padding of its buttons does.
+          className="inline-flex items-center gap-1 pl-2 text-xs text-muted-foreground"
         >
           <Lock aria-hidden className="size-3" />
           {ownerLine(owner)}
@@ -344,10 +375,15 @@ function Answers({
   sender,
   failure,
   locale = "",
+  mine,
+  onReapply = () => void sender.reapply(),
 }: {
   sender: ChangeSender;
   failure?: Failure;
   locale?: string;
+  /** The words as they are in the editor, which can have changed since they were sent. */
+  mine?: string;
+  onReapply?: () => void;
 }) {
   const { stale, gated, busy } = sender;
   const root = useRef<HTMLDivElement>(null);
@@ -370,12 +406,12 @@ function Answers({
             translation: {
               action: context.action,
               language,
-              mine: context.mine,
+              mine: mine ?? context.mine,
               mineStructures: context.mineStructures,
             },
           })}
           busy={busy}
-          onReapply={() => void sender.reapply()}
+          onReapply={onReapply}
           onDiscard={() => void sender.discard()}
         />
       )}
@@ -383,7 +419,7 @@ function Answers({
         <GatePrompt
           findings={gated.findings}
           locale={locale}
-          {...(context && { translation: { language, mine: context.mine } })}
+          {...(context && { translation: { language, mine: mine ?? context.mine } })}
           busy={busy}
           onOverride={() => void sender.override()}
           onDismiss={sender.clear}
@@ -403,18 +439,19 @@ function TextEditor({
   onChanged,
   onSave,
   onCancel,
-  children,
+  answers,
 }: {
   writing: Writing;
   /** Somebody has changed the text since the reader opened it. */
   changedSince: boolean;
   languages?: number;
-  held: boolean;
+  held: number;
   busy: boolean;
-  onChanged: (changed: boolean) => void;
+  onChanged: (edits: EditionEdit[]) => void;
   onSave: (edits: EditionEdit[]) => Promise<void>;
   onCancel: () => void;
-  children: ReactNode;
+  /** What was said to the words, for the ones that stand in the editor. */
+  answers: (edits: EditionEdit[]) => ReactNode;
 }) {
   const [content] = useState(() => editionOf(at));
   const [reference] = useState(() =>
@@ -425,7 +462,11 @@ function TextEditor({
   const [edits, setEdits] = useState<EditionEdit[]>([]);
   const [sending, setSending] = useState(false);
   const changed = edits.length > 0;
-  useEffect(() => onChanged(changed), [changed, onChanged]);
+  const change = (next: EditionEdit[]) => {
+    if (sameEdits(next, edits)) return;
+    setEdits(next);
+    onChanged(next);
+  };
   const save = async () => {
     if (!changed || sending) return;
     setSending(true);
@@ -435,19 +476,34 @@ function TextEditor({
       setSending(false);
     }
   };
+  // The reader can have scrolled on, to what asked the page to go elsewhere.
+  const says = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (held > 0) says.current?.scrollIntoView?.({ block: "center" });
+  }, [held]);
   const waits = busy || sending;
+  // The words that were sent are the ones that are saved, so nothing is typed
+  // while they are on their way.
+  const typing = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!waits && document.activeElement === document.body) {
+      typing.current?.focus({ preventScroll: true });
+    }
+  }, [waits]);
   return (
     <div data-slot="text-editor" className="flex flex-col gap-2">
-      <EditionEditor
-        content={content}
-        locale={at.locale}
-        reference={reference}
-        onChange={setEdits}
-        onSubmit={() => void save()}
-        onCancel={onCancel}
-        autoFocus
-        compact
-      />
+      <div inert={waits} onFocus={(e) => (typing.current = e.target)}>
+        <EditionEditor
+          content={content}
+          locale={at.locale}
+          reference={reference}
+          onChange={change}
+          onSubmit={() => void save()}
+          onCancel={onCancel}
+          autoFocus
+          compact
+        />
+      </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <Button
           size="xs"
@@ -466,8 +522,8 @@ function TextEditor({
         >
           {t("Cancel")}
         </Button>
-        <span role="status" className="text-xs text-muted-foreground">
-          {held && changed
+        <span ref={says} role="status" className="text-xs text-muted-foreground">
+          {held > 0 && changed
             ? t("Save or cancel first")
             : changedSince
               ? t("This text changed after you opened it. Save shows you the new text.")
@@ -479,7 +535,7 @@ function TextEditor({
                 : null}
         </span>
       </div>
-      {children}
+      {answers(edits)}
     </div>
   );
 }

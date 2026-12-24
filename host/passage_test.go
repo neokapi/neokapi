@@ -198,3 +198,58 @@ func TestPassageOfACatalog(t *testing.T) {
 		assert.True(t, strings.HasPrefix(u, "paragraph "), u)
 	}
 }
+
+// A translation is outdated once its source has changed. Whoever approves it
+// says that it holds for the source as it is now, so it is outdated no longer.
+func TestPassageOfAnApprovedTranslation(t *testing.T) {
+	a, recipe := changeProject(t, project.ContentItem{Path: "en/*.json", Target: "{lang}/{path}.json"}, map[string]string{
+		"en/app.json": `{"bye": "Goodbye", "hello": "Hello"}`,
+	})
+	t.Cleanup(a.Shutdown)
+	fr := model.Variant("fr")
+	at := passage.At("en/app.json", "bye", fr)
+	text := func(of string) passage.Text {
+		t.Helper()
+		p, err := a.Passage(t.Context(), recipe, passage.Request{Ref: at, Extent: passage.ExtentDocument, Marks: []passage.MarkKind{}})
+		require.NoError(t, err)
+		for _, u := range p.Units {
+			switch {
+			case u.Ref.Block != "bye":
+			case of == "":
+				return u.Source
+			default:
+				return *u.Edition
+			}
+		}
+		require.Fail(t, "the document has no text bye")
+		return passage.Text{}
+	}
+	stale := func() bool { t.Helper(); return text("fr").Stale }
+	send := func(op change.Op) {
+		t.Helper()
+		svc, err := a.ChangeService(t.Context(), ChangeServiceOptions{Project: recipe, Unchecked: true})
+		require.NoError(t, err)
+		res, err := svc.Apply(t.Context(), change.Set{Ops: []change.Op{op}}, changePerson)
+		require.NoError(t, err)
+		require.Equal(t, change.SetApplied, res.Status, "%+v", res)
+	}
+	decide := func(outcome change.Outcome) {
+		t.Helper()
+		send(change.Op{Kind: change.KindDecide, At: at.Ref, IfMatch: text("fr").Rev, Body: &change.Decide{Outcome: outcome}})
+	}
+	en := change.Ref{Doc: "en/app.json", Block: "bye"}
+
+	send(setTo(at.Ref, model.AbsentRevision, "Au revoir"))
+	decide(change.OutcomeEstablish)
+	assert.False(t, stale())
+	send(setTo(en, text("").Rev, "See you"))
+	assert.True(t, stale(), "the approval was of the old source")
+	decide(change.OutcomeEstablish)
+	assert.False(t, stale(), "approved again, for the new source")
+
+	send(setTo(en, text("").Rev, "See you soon"))
+	decide(change.OutcomeReject)
+	assert.True(t, stale(), "a rejection says nothing about the new source")
+	send(setTo(at.Ref, text("fr").Rev, "À bientôt"))
+	assert.False(t, stale(), "a translation of the new source")
+}

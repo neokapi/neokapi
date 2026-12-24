@@ -220,8 +220,10 @@ them. The applier note describes each rule.
   - its inline codes with their attributes, and the attributes `set_attribute`
     can write
   - its plurals and selects, with the path to each branch
-  - its other editions, with their status and staleness, their own plurals and
-    selects, and their codes where they differ from the block's
+  - its other editions, with their status, their own plurals and selects, and
+    their codes where they differ from the block's. An edition is `stale` once
+    the edition it was made from has changed, until somebody approves it for
+    what that edition says now
   - the operations it accepts
 
   A read of the file that contains one edition, such as the German file of an

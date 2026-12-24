@@ -13,6 +13,7 @@ export {
   rebaseOps,
   refusalMessage,
   refusals,
+  sameEdits,
   setContentOps,
   staleRefusal,
   wordsInPlainText,

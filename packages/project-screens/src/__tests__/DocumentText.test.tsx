@@ -6,7 +6,7 @@ import type { ChangeResult, ChangeSet, Passage, PassageUnit } from "@neokapi/con
 import { PassageView, type PlaceText } from "@neokapi/ui-primitives/passage";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
   canSuggest,
   useDocumentText,
@@ -168,11 +168,34 @@ describe("the text at the place of a document", () => {
     expect(text().unsaved).toBe(false);
     rewrite("i dag", "i morgen");
     await waitFor(() => expect(text().unsaved).toBe(true));
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "scrollIntoView"));
     act(() => text().hold());
-    expect(await screen.findByText("Save or cancel first")).toBeTruthy();
+    act(() => text().hold());
+    // The reader can be far from the editor, each time.
+    const says = await screen.findByText("Save or cancel first");
+    expect(scrolled.mock.contexts).toEqual([says, says]);
     await press("Cancel");
     expect(text().unsaved).toBe(false);
     expect(place().textContent).toContain("Betal i dag.");
+  });
+
+  it("does not replace what is written with a wording from elsewhere", async () => {
+    const { apply, text } = open(norwegian, { edit: "write" });
+    const recycled = [{ text: "Betal straks." }];
+    const here = { ref: { ...at, edition: "nb" }, unit: paragraph, text: paragraph.edition! };
+    const use = () => act(() => text().save({ ...here } as PlaceText, recycled));
+    await press("Edit");
+    rewrite("i dag", "i morgen");
+    await waitFor(() => expect(text().unsaved).toBe(true));
+    await use();
+    expect(await screen.findByText("Save or cancel first")).toBeTruthy();
+    expect(field()?.textContent).toContain("Betal i morgen.");
+    expect(apply).not.toHaveBeenCalled();
+    await press("Cancel");
+    await use();
+    expect(apply).toHaveBeenCalledOnce();
   });
 
   it("closes the editor when the page goes to another text", async () => {
@@ -271,6 +294,7 @@ describe("deciding a translation in its document", () => {
       .fn()
       .mockResolvedValueOnce(
         answer({
+          at: { ...at, edition: "nb" },
           status: "refused",
           error: { code: "stale", message: "it moved" },
           current: { rev: "r:3", text: "Betal straks." },
@@ -283,6 +307,40 @@ describe("deciding a translation in its document", () => {
     await press("Save");
     expect(await screen.findByText("Betal straks.")).toBeTruthy();
     expect(field()?.textContent).toContain("Betal i morgen.");
+    // The editor stays open under the question, and takes more words.
+    rewrite("i morgen", "i overmorgen");
+    await waitFor(() =>
+      expect(screen.getByTestId("stale-mine").textContent).toContain("Betal i overmorgen."),
+    );
+    await press("Save my version");
+    expect(apply.mock.calls[1][0].ops).toEqual([
+      expect.objectContaining({ if_match: "r:3", text: "Betal i overmorgen." }),
+    ]);
+    await waitFor(() => expect(field()).toBeNull());
+    expect(place().textContent).toContain("Betal i overmorgen.");
+  });
+
+  it("asks a rule again once the words it refused have changed", async () => {
+    const refused = answer({ status: "refused", error: { code: "gate_failed", message: "no" } });
+    const apply = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ...refused,
+        docs: [
+          { doc: DOC, findings: [{ rule: "terms.vocabulary", message: "Say frist", fails: true }] },
+        ],
+      })
+      .mockResolvedValue(answer({ after: "r:9" }));
+    open(norwegian, all, { apply });
+    await press("Edit");
+    rewrite("i dag", "i morgen");
+    await press("Save");
+    expect(await screen.findByText("Say frist")).toBeTruthy();
+    rewrite("i morgen", "innen fristen");
+    await waitFor(() => expect(button("Save anyway")).toBeNull());
+    await press("Save");
+    expect(apply.mock.calls[1][0]).toMatchObject({ ops: [{ text: "Betal innen fristen." }] });
+    expect(apply.mock.calls[1][0].gate).toBeUndefined();
   });
 });
 
