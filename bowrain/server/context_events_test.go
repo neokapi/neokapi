@@ -271,7 +271,13 @@ func TestContextEvents_VoiceDecisionsAreRecorded_Postgres(t *testing.T) {
 	srv, base, token := contextEventsServer(t)
 	profile := &coreprofile.VoiceProfile{ID: "docs", Scope: "test-ws", Name: "Docs"}
 	require.NoError(t, srv.VoiceStore.CreateProfile(t.Context(), profile))
-	route := base + "/api/v1/test/voice-profiles/" + profile.ID
+	profiles := base + "/api/v1/test/voice-profiles/"
+	route := profiles + profile.ID
+
+	status, _ := rawRequest(t, http.MethodPost, profiles+"gone/reject-rule", token, []byte(`{"term":"utilize","replacement":"use"}`))
+	assert.Equal(t, http.StatusNotFound, status, "a decision is about a voice of the workspace")
+	status, _ = rawRequest(t, http.MethodGet, profiles+"gone/candidates", token, nil)
+	assert.Equal(t, http.StatusNotFound, status)
 
 	status, body := rawRequest(t, http.MethodPost, route+"/reject-rule", token, []byte(`{"term":"utilize","replacement":"use"}`))
 	require.Equal(t, http.StatusOK, status, string(body))

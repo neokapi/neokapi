@@ -16,6 +16,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -109,9 +110,9 @@ func TestConcepts_ListProjectParameterIsChecked(t *testing.T) {
 		query string
 		want  int
 	}{
-		{"?project=p-hidden", http.StatusForbidden},
+		{"?project=p-hidden", http.StatusNotFound},
 		{"?project=p-far", http.StatusNotFound},
-		{"?project_id=p-hidden&stream=feature", http.StatusForbidden},
+		{"?project_id=p-hidden&stream=feature", http.StatusNotFound},
 		{"?project_id=p-far&stream=feature", http.StatusNotFound},
 		{"?project=p-open", http.StatusOK},
 	} {
@@ -177,4 +178,50 @@ func TestConcepts_DeletedConceptKeepsItsScope(t *testing.T) {
 		rec = memoryReq(t, s, http.MethodGet, "/api/v1/test/concepts/c-all"+path, memberToken, "")
 		assert.Equal(t, http.StatusOK, rec.Code, "member, whole-workspace concept "+path+": "+rec.Body.String())
 	}
+}
+
+// A change names the concepts it acts on and the places it affects, except
+// those of a project the reader may not view.
+func TestGetChangeSet_NamesNothingOfAHiddenProject(t *testing.T) {
+	s, ownerToken, memberToken := conceptVisibilityFixture(t)
+	ctx := t.Context()
+	cs := &knowledge.ChangeSet{WorkspaceID: "test-ws", Name: "Sweep", CreatedBy: "member-cv"}
+	require.NoError(t, s.KnowledgeStore.CreateChangeSet(ctx, cs))
+	for op, payload := range map[knowledge.OpType]string{
+		knowledge.OpConceptDelete: `{"concept_id":"c-gone"}`,
+		knowledge.OpRelationAdd:   `{"relation":{"source_id":"c-open","target_id":"c-gone","relation_type":"REPLACED_BY"}}`,
+		knowledge.OpLogRelease:    `{"changes":[{"kind":"do_not_translate","id":"c-hidden"},{"kind":"term","id":"c-shared","text":"named by the push"}]}`,
+	} {
+		require.NoError(t, s.KnowledgeStore.AppendOp(ctx, &knowledge.ChangeSetOp{
+			WorkspaceID: "test-ws", ChangesetID: cs.ID, Op: op, Payload: json.RawMessage(payload), CreatedBy: "member-cv",
+		}))
+	}
+	place := func(project string) knowledge.AffectedPlace {
+		return knowledge.AffectedPlace{
+			ProjectID: project, ProjectName: project, Stream: "main", NewViolations: 1,
+			Place: passage.At(project+".md", "b1", model.Variant("fr")),
+		}
+	}
+	require.NoError(t, s.KnowledgeStore.SetChangeSetImpact(ctx, "test-ws", cs.ID, &knowledge.ImpactSummary{
+		AffectedBlocks: 2, Places: []knowledge.AffectedPlace{place("p-open"), place("p-hidden")},
+	}))
+
+	for token, want := range map[string]struct {
+		names  map[string]string
+		places []knowledge.AffectedPlace
+	}{
+		ownerToken:  {map[string]string{"c-open": "flowgraph", "c-hidden": "workbench"}, []knowledge.AffectedPlace{place("p-open"), place("p-hidden")}},
+		memberToken: {map[string]string{"c-open": "flowgraph"}, []knowledge.AffectedPlace{place("p-open")}},
+	} {
+		rec := memoryReq(t, s, http.MethodGet, "/api/v1/test/changesets/"+cs.ID, token, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var got ChangeSetDetailResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		assert.Equal(t, want.names, got.ConceptNames)
+		assert.Equal(t, want.places, got.Affected)
+	}
+	rec := memoryReq(t, s, http.MethodGet, "/api/v1/test/changesets", memberToken, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), cs.ID)
+	assert.NotContains(t, rec.Body.String(), "p-hidden")
 }

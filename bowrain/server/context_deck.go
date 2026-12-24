@@ -437,7 +437,9 @@ func (src deckSource) memberOf(id string) string {
 
 // named reports that name is one the log records the reviewer under: the name
 // they are shown by, or their id while they had none to show. Two members can
-// share a name, so it is asked only where no user id is known.
+// share a name, so it is asked only where no user id is known. It is no proof
+// of who wrote the record: a claim token's push says whatever name its client
+// put there, and a member who changes their name is no longer matched.
 func (rv deckReviewer) named(name string) bool {
 	return name != "" && (name == rv.name || name == rv.userID)
 }

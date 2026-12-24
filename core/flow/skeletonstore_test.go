@@ -166,3 +166,36 @@ func TestRunStream_RoundTripIsByteIdentical(t *testing.T) {
 
 	assert.Equal(t, markdownOnlyASkeletonPreserves, out.String())
 }
+
+// A stream has no path, so a writer that rebuilds its document from the
+// original gets the original's bytes, one that could open a path included.
+func TestRunStream_RebuildsAPackageFromItsBytes(t *testing.T) {
+	for _, file := range []string{
+		"openxml/testdata/simple.docx",
+		"openxml/testdata/EksempelFiltrering.xlsx",
+		"openxml/testdata/table.pptx",
+		"odf/testdata/simple.odt",
+		"epub/testdata/minimal.epub",
+	} {
+		t.Run(filepath.Base(file), func(t *testing.T) {
+			runner, reg := skeletonTestRunner(t)
+			path := filepath.Join("..", "formats", filepath.FromSlash(file))
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			id, err := reg.Detect(path, registry.DetectOptions{})
+			require.NoError(t, err)
+
+			fromFile := filepath.Join(t.TempDir(), filepath.Base(file))
+			abs, err := filepath.Abs(path)
+			require.NoError(t, err)
+			require.NoError(t, runner.RunFile(t.Context(), "noop", noopTools(), abs, fromFile, ""))
+			want, err := os.ReadFile(fromFile)
+			require.NoError(t, err)
+
+			var out bytes.Buffer
+			require.NoError(t, runner.RunStream(t.Context(), "noop", noopTools(),
+				bytes.NewReader(data), "bundle.zip!"+filepath.Base(file), id, &out, ""))
+			assert.Equal(t, want, out.Bytes(), "the stream writes what the file run writes")
+		})
+	}
+}

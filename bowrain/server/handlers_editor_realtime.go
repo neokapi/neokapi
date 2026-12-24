@@ -11,6 +11,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/neokapi/neokapi/bowrain/auditoutbox"
+	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/core/id"
@@ -339,6 +340,9 @@ type PresenceRequest struct {
 //
 // POST /:ws/:id/presence { "item_name": "file.html", "block_id": "b-1" }
 func (s *Server) HandleUpdatePresence(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.EventBus == nil {
 		return c.NoContent(http.StatusNoContent) // presence is best-effort
 	}

@@ -48,8 +48,8 @@ curl -X POST "$SERVER/api/v1/$WORKSPACE/connectors" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{
     "type": "forge",
-    "name": "website",
     "config": {
+      "name": "website",
       "repo": "https://github.com/acme/website.git",
       "branch": "main",
       "project_id": "<project-id>",
@@ -84,8 +84,8 @@ installation. A connector in app mode sets `auth` to `app`:
 ```json
 {
   "type": "forge",
-  "name": "website",
   "config": {
+    "name": "website",
     "repo": "https://github.com/acme/website.git",
     "branch": "main",
     "project_id": "<project-id>",
@@ -113,6 +113,10 @@ workspace connectors API covers automation.
 
 Static tokens keep working alongside app mode. GitLab always uses a project
 access token.
+
+The App feeds one project from a repository. To move a repository to another
+project, remove its connector first. Running the setup again for the same
+project keeps the connector and imports the repository again.
 
 See [The GitHub App](/connect/github-app) for the steps in the browser.
 

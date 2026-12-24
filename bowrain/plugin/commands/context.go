@@ -22,7 +22,7 @@ import (
 
 // Why a project exchanges no context with its server.
 const (
-	noWorkspaceContext = "the project is in no workspace on the server, and a project's context is shared through its workspace"
+	noWorkspaceContext = "the project is in no workspace on the server, and a project's context is shared through its workspace. Claim it with `kapi auth claim` once you are signed in"
 	noServerContext    = "this server does not keep a project's context; update the server to share it"
 )
 

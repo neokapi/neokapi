@@ -29,6 +29,10 @@ in the transaction that stores the push. A push under a writer id that another
 account holds is refused. A writer id that a claim token held passes to the
 member who redeemed the claim.
 
+A push lands whole or not at all. Of a push that fails, no reader of the log
+sees an operation. When the checkout sends it again, with what was recorded
+since, the log holds the operations as that push brought them.
+
 A workspace combines the terms from its bound projects. A term kept for
 one project has that scope until someone widens it. Voice profiles have
 workspace scope. Project governance stays with its project. This distinction

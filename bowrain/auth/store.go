@@ -121,6 +121,9 @@ type AuthStore interface {
 	UpdateProjectMember(ctx context.Context, pm *platauth.ProjectMembership) error
 	RemoveProjectMember(ctx context.Context, projectID, userID string) error
 	ResolveProjectPermissions(ctx context.Context, projectID, userID string) (*platauth.ResolvedPermission, error)
+	// ListProjectGrants is ResolveProjectPermissions for every project that
+	// grants the user something, in one read.
+	ListProjectGrants(ctx context.Context, userID string) (map[string]platauth.ProjectGrant, error)
 
 	// Groups (teams)
 	CreateGroup(ctx context.Context, g *platauth.Group) error
@@ -141,6 +144,9 @@ type AuthStore interface {
 	// ResolveDenies returns the union of permissions denied to a user for a
 	// project, considering user-, role-, and group-subject rules.
 	ResolveDenies(ctx context.Context, workspaceID, projectID, userID string, wsRole platauth.Role) (platauth.Permission, error)
+	// ListProjectDenies returns what a workspace's rules deny a user, by
+	// project, in one read. The empty key holds the workspace-wide rules.
+	ListProjectDenies(ctx context.Context, workspaceID, userID string, wsRole platauth.Role) (map[string]platauth.Permission, error)
 
 	// Workspace role overrides (tune the workspace-role permission fallback)
 	GetWorkspaceRoleOverride(ctx context.Context, workspaceID string, role platauth.Role) (platauth.Permission, bool, error)

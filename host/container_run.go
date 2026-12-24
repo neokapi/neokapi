@@ -3,6 +3,7 @@ package host
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -28,7 +29,9 @@ var containerSkipFormats = map[string]bool{
 // archive into memory — visiting one entry at a time: each eligible entry is run
 // as its own file (normal reader/writer with skeleton round-trip, so a DOCX/EPUB
 // inside the archive round-trips faithfully) and spliced into the output as it is
-// produced; every other entry is copied through. The output is staged beside
+// produced; every other entry is copied through. An entry that cannot be read is
+// copied through with a warning, or fails the run under FailOnUnknown; any other
+// failure of an entry fails the run. The output is staged beside
 // the destination and committed through the file home a flow commits through.
 func (a *App) runContainer(ctx context.Context, cfg ToolRunConfig, inputPath, outputPath string, progress progressGroup) error {
 	runner := flow.NewFileRunner(flow.FileRunnerConfig{
@@ -64,7 +67,9 @@ func (a *App) runContainer(ctx context.Context, cfg ToolRunConfig, inputPath, ou
 			}
 			out, eerr := a.runContainerEntry(ctx, cfg, runner, fmtName, container.Entry{Name: name, Data: content})
 			if eerr != nil {
-				if cfg.FailOnUnknown {
+				// An entry kapi cannot read is skipped as a file is. A tool that
+				// failed, or an entry kapi read and could not write, fails the run.
+				if _, unreadable := errors.AsType[*flow.InputError](eerr); !unreadable || cfg.FailOnUnknown {
 					return nil, false, fmt.Errorf("%s!%s: %w", base, name, eerr)
 				}
 				if !cfg.NoWarn {

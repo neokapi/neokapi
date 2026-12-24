@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/core/contextop"
@@ -366,4 +367,71 @@ func TestDecideRule_AKeepWithoutReviewIsForbidden(t *testing.T) {
 		ruleDecideRequest{ID: rule.ID, Answer: ruleAnswerKeep})
 	assert.Equal(t, http.StatusForbidden, status, string(body))
 	assert.Equal(t, optypes.StatusSuggested, env.ruleStatus(t, f.A, rule.ID))
+}
+
+// Closing or rejecting a change-set takes what it holds out of review, which
+// needs the review permission in the project it waits in. Both routes are of
+// the workspace, and what a member may do there says nothing about a project
+// they hold a role in. A refusal records nothing.
+func TestReviewChangeSet_TheProjectSaysWhoClosesOrRejectsIt(t *testing.T) {
+	const manages = platauth.PermViewContent | platauth.PermManageTerms | platauth.PermManageVoice
+	for _, route := range []struct {
+		name  string
+		ended knowledge.ChangeSetStatus
+	}{
+		{"abandon", knowledge.ChangeSetAbandoned},
+		{"reject", knowledge.ChangeSetDraft},
+	} {
+		send := func(t *testing.T, env *matrixEnv, f *matrixFixture, id string) (int, string) {
+			t.Helper()
+			status, body := env.send(t, pTranslator, f, http.MethodPost, "/api/v1/test/changesets/"+id+"/"+route.name, map[string]any{})
+			return status, string(body)
+		}
+		t.Run(route.name+" by a reviewer of the workspace who may not review in the project", func(t *testing.T) {
+			env, f, ks := changeSetEnv(t)
+			require.NoError(t, env.s.AuthStore.SetWorkspaceRoleOverride(t.Context(), "test-ws", platauth.RoleMember, manages|platauth.PermReview))
+			termsOnlyMember(t, env, f, matrixTranslator)
+			op, out := pushWaiting(t, env, f, pManager, banned("c-cs-elsewhere", "elsewhereword"))
+
+			status, body := send(t, env, f, out.ChangesetID)
+			assert.Equal(t, http.StatusForbidden, status, body)
+			assert.Contains(t, body, admission.ErrMayNotWithdraw.Error())
+			cs, _ := changeSet(t, ks, out.ChangesetID)
+			assert.Equal(t, knowledge.ChangeSetInReview, cs.Status, "a refusal changes nothing")
+			reviews, err := ks.ListReviews(t.Context(), "test-ws", out.ChangesetID)
+			require.NoError(t, err)
+			assert.Empty(t, reviews, "a refusal records no verdict")
+			stillWaits(t, env, f, op)
+			approveAndMerge(t, env, f, pAdmin, out.ChangesetID)
+		})
+		t.Run(route.name+" by a reviewer of the project alone", func(t *testing.T) {
+			env, f, ks := changeSetEnv(t)
+			require.NoError(t, env.s.AuthStore.SetWorkspaceRoleOverride(t.Context(), "test-ws", platauth.RoleMember, manages))
+			grantProjectRole(t, env.s, "test-ws", f.A, matrixTranslator, "project-admin", nil)
+			op, out := pushWaiting(t, env, f, pManager, banned("c-cs-here", "hereword"))
+
+			status, body := send(t, env, f, out.ChangesetID)
+			require.Equal(t, http.StatusOK, status, body)
+			cs, _ := changeSet(t, ks, out.ChangesetID)
+			assert.Equal(t, route.ended, cs.Status)
+			_, _, waiting, err := env.s.projectWaiting(t.Context(), f.A)
+			require.NoError(t, err)
+			assert.NotContains(t, waiting, op, "it stops waiting")
+		})
+	}
+}
+
+// A change-set whose operations no longer wait holds nothing to take out of
+// review, so its rejection asks for no more than the route does.
+func TestReviewChangeSet_ARejectionThatWithdrawsNothingIsRecorded(t *testing.T) {
+	env, f, ks := changeSetEnv(t)
+	const manages = platauth.PermViewContent | platauth.PermManageTerms | platauth.PermManageVoice
+	require.NoError(t, env.s.AuthStore.SetWorkspaceRoleOverride(t.Context(), "test-ws", platauth.RoleMember, manages))
+	_, out := pushWaiting(t, env, f, pManager, banned("c-cs-orphan", "orphanword"))
+	require.NoError(t, env.s.ContentStore.DeleteProject(t.Context(), f.A))
+
+	status, body := env.send(t, pTranslator, f, http.MethodPost, "/api/v1/test/changesets/"+out.ChangesetID+"/reject", map[string]any{})
+	require.Equal(t, http.StatusOK, status, string(body))
+	cs, _ := changeSet(t, ks, out.ChangesetID)
+	assert.Equal(t, knowledge.ChangeSetDraft, cs.Status)
 }

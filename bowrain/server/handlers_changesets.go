@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,8 +16,11 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/principal"
+	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // registerChangesetRoutes registers the change-set half of the brand
@@ -121,6 +125,68 @@ type ChangeSetDetailResponse struct {
 	// reviewer joins. What was actually admitted, and under which rule, is on
 	// each review's basis.
 	SoloReview bool `json:"solo_review"`
+	// ConceptNames is a term of each concept the ops act on, by the concept's
+	// id, so that a reader sees a word and no id.
+	ConceptNames map[string]string `json:"concept_names,omitempty"`
+	// Affected are the first texts the change-set changes what the checks say
+	// about, in the projects the caller may view. They are looked up when it is
+	// submitted, so a draft has none.
+	Affected []knowledge.AffectedPlace `json:"affected"`
+}
+
+// maxChangeNames is the most concepts of one change-set that are named.
+const maxChangeNames = 200
+
+// changeConceptNames names the concepts the ops act on. A concept that a
+// concept.create op makes is in that op. One that is gone, or that is limited
+// to projects visible does not report true for, has no name.
+func (s *Server) changeConceptNames(ctx context.Context, wsSlug string, ops []*knowledge.ChangeSetOp, visible func(projectID string) bool) (map[string]string, error) {
+	var ids []string
+	for _, op := range ops {
+		var on struct {
+			ConceptID string                     `json:"concept_id"`
+			Relation  *termtypes.ConceptRelation `json:"relation"`
+			Replaces  *termtypes.ConceptRelation `json:"replaces"`
+			// What a log.release changes. An entry with no text of its own can
+			// be about a concept.
+			Changes []knowledge.LogReleaseChange `json:"changes"`
+		}
+		if json.Unmarshal(op.Payload, &on) != nil {
+			continue
+		}
+		ids = append(ids, on.ConceptID)
+		for _, r := range []*termtypes.ConceptRelation{on.Relation, on.Replaces} {
+			if r != nil {
+				ids = append(ids, r.SourceID, r.TargetID)
+			}
+		}
+		for _, ch := range on.Changes {
+			if ch.Text == "" {
+				ids = append(ids, ch.ID)
+			}
+		}
+	}
+	slices.Sort(ids)
+	ids = slices.DeleteFunc(slices.Compact(ids), func(id string) bool { return id == "" })
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	tb, err := s.wsStores.getTerms(ctx, wsSlug)
+	if err != nil {
+		return nil, err
+	}
+	view := termscope.VisibleStoreView(tb, visible)
+	names := map[string]string{}
+	for _, id := range ids[:min(len(ids), maxChangeNames)] {
+		cp, ok, err := view.GetConcept(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if ok && len(cp.Terms) > 0 {
+			names[id] = cp.Terms[0].Text
+		}
+	}
+	return names, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -293,13 +359,20 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
+	visible := s.viewableProjects(c)
+	names, err := s.changeConceptNames(ctx, c.Param("ws"), opPtrs, visible)
+	if err != nil {
+		return serverErr(c, err)
+	}
 	return c.JSON(http.StatusOK, ChangeSetDetailResponse{
-		ChangeSet:  cs,
-		Governed:   governed,
-		Ops:        opPtrs,
-		Reviews:    reviews,
-		Pilots:     pilots,
-		SoloReview: s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...),
+		ChangeSet:    cs,
+		Governed:     governed,
+		Ops:          opPtrs,
+		Reviews:      reviews,
+		Pilots:       pilots,
+		ConceptNames: names,
+		Affected:     cs.Impact.PlacesIn(visible),
+		SoloReview:   s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...),
 	})
 }
 
@@ -578,6 +651,19 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
+	// A rejection declines what the change-set held of a context log: it
+	// stops waiting, so the author's next push proposes it again only once
+	// they change it. Whether the reviewer may do that is asked before
+	// anything is recorded.
+	var declines withdrawal
+	if verdict == knowledge.VerdictReject {
+		if declines, err = s.withdrawalOf(c, ops); err != nil {
+			return serverErr(c, err)
+		}
+		if !declines.allowed {
+			return c.JSON(http.StatusForbidden, ErrorResponse{Error: admission.ErrMayNotWithdraw.Error()})
+		}
+	}
 	review := &knowledge.ChangeSetReview{
 		WorkspaceID: wsID,
 		ChangesetID: cs.ID,
@@ -599,25 +685,8 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	if err := s.KnowledgeStore.SetChangeSetStatus(ctx, wsID, cs.ID, status); err != nil {
 		return c.JSON(http.StatusConflict, ErrorResponse{Error: err.Error()})
 	}
-	// A rejection declines what the change-set held of a context log: it
-	// stops waiting, so the author's next push proposes it again only once
-	// they change it.
-	if verdict == knowledge.VerdictReject {
-		ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
-		if err != nil {
-			return serverErr(c, err)
-		}
-		releases, err := knowledge.LogReleases(changeSetOpValues(ops))
-		if err != nil {
-			return serverErr(c, err)
-		}
-		person, err := s.admissionPrincipal(c, "")
-		if err != nil {
-			return serverErr(c, err)
-		}
-		if err := s.withdrawReleases(ctx, wsID, person, cs.ID, releases); err != nil {
-			return serverErr(c, err)
-		}
+	if err := s.withdrawReleases(ctx, wsID, declines.by, cs.ID, declines.releases); err != nil {
+		return serverErr(c, err)
 	}
 
 	ev := changesetEvent(eventType, wsID, cs.ID, actor)
@@ -731,7 +800,8 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 			// own check of it.
 			return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error()})
 		default:
-			return serverErr(c, mergeErr)
+			// A change is about a project that can be deleted meanwhile.
+			return projectErr(c, mergeErr)
 		}
 	}
 
@@ -771,22 +841,15 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	releases, err := knowledge.LogReleases(changeSetOpValues(ops))
+	closes, err := s.withdrawalOf(c, changeSetOpValues(ops))
 	if err != nil {
 		return serverErr(c, err)
 	}
-	person, err := s.admissionPrincipal(c, "")
-	if err != nil {
-		return serverErr(c, err)
+	if len(closes.releases) > 0 && !closes.waits && !mayClose(closes.by, *cs, changeSetOpValues(ops)) {
+		closes.allowed = false
 	}
-	if len(releases) > 0 {
-		allowed, err := s.mayWithdraw(ctx, person, *cs, changeSetOpValues(ops), releases)
-		if err != nil {
-			return serverErr(c, err)
-		}
-		if !allowed {
-			return c.JSON(http.StatusForbidden, ErrorResponse{Error: admission.ErrMayNotWithdraw.Error()})
-		}
+	if !closes.allowed {
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: admission.ErrMayNotWithdraw.Error()})
 	}
 	engine, err := s.knowledgeEngineFor(c.Request().Context(), c.Param("ws"))
 	if err != nil {
@@ -799,7 +862,7 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if err := s.withdrawReleases(ctx, wsID, person, cs.ID, releases); err != nil {
+	if err := s.withdrawReleases(ctx, wsID, closes.by, cs.ID, closes.releases); err != nil {
 		return serverErr(c, err)
 	}
 
@@ -809,16 +872,46 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	return s.refreshedChangeSet(c, wsID, cs.ID)
 }
 
-// mayWithdraw reports whether p may withdraw every operation the releases of
-// cs hold that still waits, by the rule admission.Withdraw applies to them.
-// A change-set none of whose operations waits is closed by a reviewer, an
-// author of it, or the member a tool that opened it acted for.
-func (s *Server) mayWithdraw(ctx context.Context, p principal.Principal, cs knowledge.ChangeSet, ops []knowledge.ChangeSetOp, releases []knowledge.LogReleasePayload) (bool, error) {
-	waits := false
-	for _, r := range releases {
-		_, _, waiting, err := s.projectWaiting(ctx, r.ProjectID)
+// withdrawal is what ending a change-set takes out of review: the operations
+// its releases hold that still wait.
+type withdrawal struct {
+	releases []knowledge.LogReleasePayload
+	// by is the request's principal, with what they may do in each project of
+	// releases.
+	by principal.Principal
+	// waits reports whether any operation of releases still waits, and allowed
+	// whether by may withdraw every one that does, as they may when none does.
+	waits, allowed bool
+}
+
+// withdrawalOf reads what ending the change-set of ops would take out of
+// review, and judges it by the rule admission.Withdraw applies. The routes
+// that end a change-set are of the workspace, so the principal's permission in
+// each project is read here.
+func (s *Server) withdrawalOf(c *echo.Context, ops []knowledge.ChangeSetOp) (withdrawal, error) {
+	out := withdrawal{allowed: true}
+	var err error
+	if out.releases, err = knowledge.LogReleases(ops); err != nil || len(out.releases) == 0 {
+		return out, err
+	}
+	if out.by, err = s.admissionPrincipal(c, ""); err != nil {
+		return out, err
+	}
+	projects := make([]string, len(out.releases))
+	for i, r := range out.releases {
+		projects[i] = r.ProjectID
+	}
+	if out.by, err = s.withProjects(c, out.by, projects); err != nil {
+		return out, err
+	}
+	for _, r := range out.releases {
+		_, _, waiting, err := s.projectWaiting(c.Request().Context(), r.ProjectID)
+		if errors.Is(err, platstore.ErrNoContextProject) {
+			// Nothing waits in a deleted project.
+			continue
+		}
 		if err != nil {
-			return false, err
+			return out, err
 		}
 		var senders []string
 		for _, id := range r.Ops {
@@ -829,16 +922,23 @@ func (s *Server) mayWithdraw(ctx context.Context, p principal.Principal, cs know
 		if len(senders) == 0 {
 			continue
 		}
-		waits = true
-		if !admission.MayWithdraw(p, admission.Project{ID: r.ProjectID}, senders) {
-			return false, nil
+		out.waits = true
+		if !admission.MayWithdraw(out.by, admission.Project{ID: r.ProjectID}, senders) {
+			out.allowed = false
 		}
 	}
-	if waits || p.At("").Has(reviewPermission) {
-		return true, nil
+	return out, nil
+}
+
+// mayClose reports whether p may close a change-set none of whose operations
+// waits any more: a reviewer in the workspace, an author of it, or the member
+// a tool that opened it acted for.
+func mayClose(p principal.Principal, cs knowledge.ChangeSet, ops []knowledge.ChangeSetOp) bool {
+	if p.At("").Has(reviewPermission) {
+		return true
 	}
 	_, _, issuer, _ := knowledge.PushOriginOf(cs.Origin)
-	return knowledge.AuthoredBy(cs, ops, p.UserID, issuer), nil
+	return knowledge.AuthoredBy(cs, ops, p.UserID, issuer)
 }
 
 // ---------------------------------------------------------------------------
@@ -978,7 +1078,7 @@ func (s *Server) HandleStartPilot(c *echo.Context) error {
 	}
 	// A pilot changes which concepts govern the project's stream, so it needs
 	// manage_terms on that project, a project of this workspace.
-	if err := s.requireLandingPermission(c, req.ProjectID, platauth.PermManageTerms); err != nil {
+	if err := s.requireNamedProject(c, req.ProjectID, platauth.PermManageTerms); err != nil {
 		return err
 	}
 	pilot, err := engine.StartPilot(ctx, wsID, s.KnowledgeStore, *cs, req.ProjectID, req.Stream)
@@ -1018,7 +1118,7 @@ func (s *Server) HandleStopPilot(c *echo.Context) error {
 	}
 	project := c.Param("project")
 	stream := c.Param("stream")
-	if err := s.requireLandingPermission(c, project, platauth.PermManageTerms); err != nil {
+	if err := s.requireNamedProject(c, project, platauth.PermManageTerms); err != nil {
 		return err
 	}
 	if err := engine.StopPilot(ctx, wsID, s.KnowledgeStore, *cs, project, stream); err != nil {
@@ -1058,7 +1158,7 @@ func (s *Server) HandleTrialFindings(c *echo.Context) error {
 	}
 	// The trial reads the stream's content, so it needs view permission on a
 	// project of this workspace.
-	if err := s.requireLandingPermission(c, c.Param("project"), platauth.PermViewContent); err != nil {
+	if err := s.requireNamedProject(c, c.Param("project"), platauth.PermViewContent); err != nil {
 		return err
 	}
 	opPtrs, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)

@@ -36,6 +36,28 @@ func testCipher(t *testing.T) *crypto.Cipher {
 	return c
 }
 
+func TestConnectorConfigCreateNeverReplaces(t *testing.T) {
+	store, db := newTestConnectorStore(t, testCipher(t))
+	first := &bstore.ConnectorConfig{ID: "wp-1", WorkspaceID: "ws", Type: "wordpress", Name: "Blog", Config: map[string]string{"password": "hunter2"}}
+	saved, err := store.Create(t.Context(), first)
+	require.NoError(t, err)
+	assert.Empty(t, saved.Config["password"], "Create redacts the secret it returns")
+	assert.Equal(t, "hunter2", first.Config["password"], "the caller's config is unchanged")
+	var stored string
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT config FROM connector_configs WHERE id='wp-1'`).Scan(&stored))
+	assert.Contains(t, stored, "enc:v1:")
+
+	_, err = store.Create(t.Context(), &bstore.ConnectorConfig{ID: "wp-1", WorkspaceID: "ws", Type: "wordpress", Name: "Other"})
+	require.ErrorIs(t, err, bstore.ErrConnectorConfigExists)
+	got, err := store.Get(t.Context(), "ws", "wp-1")
+	require.NoError(t, err)
+	assert.Equal(t, "Blog", got.Name)
+	assert.Equal(t, "hunter2", got.Config["password"])
+
+	_, err = store.Create(t.Context(), &bstore.ConnectorConfig{ID: "wp-1", WorkspaceID: "ws-2", Type: "wordpress"})
+	require.NoError(t, err, "another workspace")
+}
+
 func TestConnectorConfigCRUDAndSealing(t *testing.T) {
 	store, db := newTestConnectorStore(t, testCipher(t))
 	ctx := context.Background()
@@ -94,22 +116,22 @@ func TestConnectorConfigPreserveBlankSecret(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Update with a changed URL but a BLANK password: the stored secret is kept.
+	// Update with a new path on the same server but a BLANK password: the stored secret is kept.
 	_, err = store.Upsert(ctx, &bstore.ConnectorConfig{
 		ID: "wp-1", WorkspaceID: wsID, Type: "wordpress", Name: "Blog (renamed)",
-		Config: map[string]string{"url": "https://new.example.com", "username": "editor", "password": ""},
+		Config: map[string]string{"url": "https://blog.example.com/en", "username": "editor", "password": ""},
 	})
 	require.NoError(t, err)
 
 	got, err := store.Get(ctx, wsID, "wp-1")
 	require.NoError(t, err)
 	assert.Equal(t, "hunter2", got.Config["password"], "a blank secret must preserve the stored credential")
-	assert.Equal(t, "https://new.example.com", got.Config["url"], "non-secret fields are updated")
+	assert.Equal(t, "https://blog.example.com/en", got.Config["url"], "non-secret fields are updated")
 
 	// Omitting the secret key entirely also preserves it.
 	_, err = store.Upsert(ctx, &bstore.ConnectorConfig{
 		ID: "wp-1", WorkspaceID: wsID, Type: "wordpress", Name: "Blog",
-		Config: map[string]string{"url": "https://new.example.com", "username": "editor"},
+		Config: map[string]string{"url": "https://blog.example.com/en", "username": "editor"},
 	})
 	require.NoError(t, err)
 	got, err = store.Get(ctx, wsID, "wp-1")
@@ -119,7 +141,7 @@ func TestConnectorConfigPreserveBlankSecret(t *testing.T) {
 	// A non-empty secret replaces the stored one.
 	_, err = store.Upsert(ctx, &bstore.ConnectorConfig{
 		ID: "wp-1", WorkspaceID: wsID, Type: "wordpress", Name: "Blog",
-		Config: map[string]string{"url": "https://new.example.com", "username": "editor", "password": "s3cret-new"},
+		Config: map[string]string{"url": "https://blog.example.com/en", "username": "editor", "password": "s3cret-new"},
 	})
 	require.NoError(t, err)
 	got, err = store.Get(ctx, wsID, "wp-1")
@@ -131,7 +153,7 @@ func TestConnectorConfigListAllAndDelete(t *testing.T) {
 	store, _ := newTestConnectorStore(t, testCipher(t))
 	ctx := context.Background()
 
-	// Two workspaces, three connectors — the boot-time rehydration read.
+	// Two workspaces, three connectors: the boot-time rehydration read.
 	_, err := store.Upsert(ctx, &bstore.ConnectorConfig{
 		ID: "wp-1", WorkspaceID: "ws-1", Type: "wordpress",
 		Config: map[string]string{"url": "https://a.example.com", "password": "pw-a"},

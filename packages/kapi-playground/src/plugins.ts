@@ -14,6 +14,10 @@
 // manager (e.g. into the navbar) costs nothing until the user acts.
 
 import { useSyncExternalStore } from "react";
+import type { StorageInfo } from "@neokapi/engine/storage";
+
+// The words for EngineState.storage, for a surface that does not load the runtime.
+export { describeStorage } from "@neokapi/engine/storage";
 
 // ---------------------------------------------------------------------------
 // Model
@@ -43,6 +47,8 @@ export interface EngineState {
   phase: EnginePhase;
   progress?: Progress;
   error?: string;
+  /** Where the engine keeps its workspace, once it is ready. */
+  storage?: StorageInfo;
 }
 
 export interface PluginState {
@@ -397,7 +403,8 @@ export function bootEngine(): Promise<unknown> {
       const rt = await bootKapiRuntime(wasmExecUrl, wasmUrl, {
         persist: assets?.storageKey ?? true,
       });
-      setEngine({ phase: "ready", progress: undefined });
+      setEngine({ phase: "ready", progress: undefined, storage: rt.storage });
+      rt.onStorageChange((storage) => setEngine({ storage }));
       return rt;
     } catch (e) {
       setEngine({ phase: "error", error: e instanceof Error ? e.message : String(e) });

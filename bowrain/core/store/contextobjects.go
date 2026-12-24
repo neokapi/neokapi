@@ -89,6 +89,22 @@ type ContextObject struct {
 	PushedAt time.Time
 }
 
+// ObjectVersion tells one copy of a context object from another of the same
+// name. A name a project holds is never replaced. A transaction that is rolled
+// back leaves the name free, though, and what is stored under it next can hold
+// other bytes or name another pusher. The same bytes from the same pusher are
+// another version too, because the log is ordered by when each was stored.
+type ObjectVersion struct {
+	SHA256 string
+	// PushedAt is when the server stored the object, in nanoseconds.
+	PushedAt int64
+}
+
+// Version is the version of the object as it was read.
+func (o *ContextObject) Version() ObjectVersion {
+	return ObjectVersion{SHA256: o.SHA256, PushedAt: o.PushedAt.UnixNano()}
+}
+
 // Pusher is who created a context object. A server reads every operation of
 // a segment a tool pushed as the tool's, issued by UserID, whatever actor the
 // operation names.
@@ -187,10 +203,10 @@ type ContextObjectReader interface {
 	// GetContextObject returns one object, and ErrNoContextObject for a name
 	// the project does not hold.
 	GetContextObject(ctx context.Context, projectID, name string) (*ContextObject, error)
-	// DigestContextObjects returns the SHA256 digest of every object under
-	// dir, keyed by name. A reader compares it with the list it read before
-	// to learn which objects are new without reading any of them.
-	DigestContextObjects(ctx context.Context, projectID, dir string) (map[string]string, error)
+	// ContextObjectVersions returns the version of every object under dir,
+	// keyed by name. A reader compares it with the list it read before to
+	// learn which objects are new without reading any of them.
+	ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]ObjectVersion, error)
 	// ContextKey returns the project key (workspace.ProjectKey) the project's
 	// context is bound to, and an empty key before a push has bound one.
 	ContextKey(ctx context.Context, projectID string) (string, error)
@@ -260,9 +276,10 @@ func ContextWriters(cs ContentStore) (ContextWriterStore, bool) {
 // sees what it wrote, and nothing of it is visible elsewhere until the
 // transaction commits.
 type ContextTx interface {
-	// ListContextObjects, GetContextObject and ContextKey read as
-	// ContextObjectStore's methods of the same names do.
+	// ListContextObjects, ContextObjectVersions, GetContextObject and
+	// ContextKey read as ContextObjectStore's methods of the same names do.
 	ListContextObjects(ctx context.Context, projectID, dir string) ([]string, error)
+	ContextObjectVersions(ctx context.Context, projectID, dir string) (map[string]ObjectVersion, error)
 	GetContextObject(ctx context.Context, projectID, name string) (*ContextObject, error)
 	ContextKey(ctx context.Context, projectID string) (string, error)
 	// BindContextKey binds as ContextObjectStore.BindContextKey does, on the

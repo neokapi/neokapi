@@ -266,11 +266,13 @@ export function DecideView({
   const selectedKey = selected ? decisionKey(selected) : null;
   // A document opens in the Reader at the block, when the host opens it.
   const onOpenDocument = opens(screenNav, { kind: "reader", path: "" })
-    ? ({ doc, block }: PassageAddress) => {
+    ? (at: PassageAddress) => {
+        const { doc, block } = at;
         const id = selected?.id ?? selected?.options[0]?.id;
         navigate({
           kind: "reader",
           path: doc,
+          at,
           ...(block ? { block } : {}),
           ...(id ? { from: `suggested:${id}` } : {}),
         });

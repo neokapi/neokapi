@@ -38,8 +38,14 @@ temporary file is written to disk for an entry. For a **streaming-capable**
 inner format ([the format system](../../architecture/engine/format-system.md)),
 the entry is read and written as a stream and is never buffered whole. A
 whole-document inner format is buffered while it is processed, because the
-format engine's whole-document contract requires that. Even then, only one
-entry is in memory at a time.
+format engine's whole-document contract requires that. So is an entry whose
+writer rebuilds the document from the original (OpenXML, ODF, EPUB): an entry
+has no path to open, so the writer gets its bytes. Even then, only one entry is
+in memory at a time.
+
+`RunStream` wraps a failure to read an entry in `flow.InputError`. The host
+copies such an entry through unchanged and prints a warning, or fails the run
+under `--fail-on-unknown`. Any other error fails the run.
 
 The inspection read path is the one exception. The engine passes a format
 reader the buffered document, so the read-only `archive` reader receives the

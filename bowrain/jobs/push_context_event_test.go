@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	"github.com/neokapi/neokapi/core/workspace"
@@ -145,4 +146,42 @@ func TestPushParts_AnOlderServersCountIsIgnored(t *testing.T) {
 	require.Len(t, events, 1)
 	assert.Equal(t, 1, platev.ParseContextChange(events[0].Data).Counts[platev.ContextItemTermRule][platev.ContextOpPropose])
 	assert.Zero(t, platev.ParseContextChange(events[0].Data).Counts[platev.ContextItemTermRule][platev.ContextOpKeep])
+}
+
+// A checkout names a segment after the first operation it has not sent, so a
+// push that failed comes back under the same name with what was recorded
+// since. The log then holds what the second push brought, and names the member
+// who sent it: nothing of the push that was rolled back is read again.
+func TestPushParts_APushSentAgainAfterARollbackIsReadAsItLanded(t *testing.T) {
+	e := newPartsEnv(t)
+	first := ledgerParts(t, ruleObserved)
+	first["context_key"] = "prj_parts"
+	require.NoError(t, e.push(t, "job-observe", first))
+
+	refused := ledgerParts(t, ruleKept)
+	edits := partsTerms(t, false)
+	edits.Updates = []apiclient.ConceptEdit{{ConceptID: "c-missing", Concept: apiclient.UpdateConceptParams{Definition: "gone"}}}
+	refused["terms"] = edits
+	require.ErrorContains(t, e.push(t, "job-refused", refused), "no such concept")
+
+	since := ruleObserved
+	since.ID = "000000000000000000000024"
+	since.Payload = []byte(`{"actor":{"kind":"person"},"subject":{"kind":"term","term":{"term":"sign in","replacement":"log in"}}}`)
+	require.NoError(t, e.push(t, "job-again", ledgerParts(t, ruleKept, since)))
+
+	entries, err := admission.ReadProjectLog(t.Context(), e.cs, partsProject, "prj_parts")
+	require.NoError(t, err)
+	stored, err := e.cs.GetContextObject(t.Context(), partsProject, workspace.SegmentName("w1", ruleKept.ID))
+	require.NoError(t, err)
+	var ids []string
+	for _, entry := range entries {
+		if entry.Writer != "w1" {
+			continue
+		}
+		ids = append(ids, entry.Op.ID)
+		if entry.Segment == stored.Name {
+			assert.Equal(t, stored.PushedAt.UnixNano(), entry.AcceptedAt, "accepted when the second push landed")
+		}
+	}
+	assert.Equal(t, []string{ruleObserved.ID, ruleKept.ID, since.ID}, ids)
 }

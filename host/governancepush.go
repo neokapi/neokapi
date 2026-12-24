@@ -109,7 +109,7 @@ type GovernanceStage struct {
 // The write is staged as remote objects and is not recorded in the
 // checkout's log: a refused write leaves nothing behind, and a pull brings an
 // appended one back. GovernanceNone when the project's context does not live
-// on a venue.
+// on a venue, or the project is in no workspace there.
 func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g projector.Governance, agreed GovernanceAgreement, at GovernanceAt) (GovernanceStage, error) {
 	var out GovernanceStage
 	layout, err := project.LayoutFor(projectPath)
@@ -120,7 +120,7 @@ func (a *App) StageGovernanceWrite(ctx context.Context, projectPath string, g pr
 	if err != nil {
 		return out, err
 	}
-	if info.Kind != project.ContextBackendVenue {
+	if !info.travelsWithContent() {
 		return out, nil
 	}
 	w, err := a.Projector(ctx, layout.Root)

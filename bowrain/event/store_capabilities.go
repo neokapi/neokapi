@@ -726,13 +726,13 @@ func (s *EventEmittingStore) GetContextObject(ctx context.Context, projectID str
 	return c.GetContextObject(ctx, projectID, name)
 }
 
-// DigestContextObjects forwards the optional ContextObjectReader capability.
-func (s *EventEmittingStore) DigestContextObjects(ctx context.Context, projectID string, dir string) (map[string]string, error) {
+// ContextObjectVersions forwards the optional ContextObjectReader capability.
+func (s *EventEmittingStore) ContextObjectVersions(ctx context.Context, projectID string, dir string) (map[string]store.ObjectVersion, error) {
 	c, err := capability[store.ContextObjectReader](s)
 	if err != nil {
 		return nil, err
 	}
-	return c.DigestContextObjects(ctx, projectID, dir)
+	return c.ContextObjectVersions(ctx, projectID, dir)
 }
 
 // ContextKey forwards the optional ContextObjectReader capability.

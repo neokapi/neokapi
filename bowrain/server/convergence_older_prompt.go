@@ -50,6 +50,9 @@ type OlderPromptDecision struct {
 // HandleGetOlderPrompt reports the project's AI translations made with an
 // older prompt: GET /:ws/:id/convergence/older-prompt.
 func (s *Server) HandleGetOlderPrompt(c *echo.Context) error {
+	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
+		return err
+	}
 	if s.ConvergenceRunStore == nil || s.ContentStore == nil {
 		return apiErr(c, http.StatusServiceUnavailable, "convergence runs not configured")
 	}

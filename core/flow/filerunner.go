@@ -366,6 +366,14 @@ func (r *FileRunner) configureWriter(writer format.DataFormatWriter, fmtName reg
 	return nil
 }
 
+// InputError is a run's failure to read its input: the document does not open or
+// does not parse. A caller that skips what it cannot read tells it by this from
+// a tool that failed or a document that could not be written.
+type InputError struct{ Err error }
+
+func (e *InputError) Error() string { return e.Err.Error() }
+func (e *InputError) Unwrap() error { return e.Err }
+
 // openReader opens reader over a budget-bounded streaming source for inputPath.
 // The reader pulls bytes on demand (phase 1: no eager whole-file os.ReadFile);
 // the caller is responsible for closing the reader, which closes the source.
@@ -382,7 +390,7 @@ func (r *FileRunner) openReader(ctx context.Context, reader format.DataFormatRea
 	}
 	if err := format.OpenDocument(ctx, reader, doc); err != nil {
 		reader.Close()
-		return fmt.Errorf("open %q: %w", filepath.Base(inputPath), err)
+		return fmt.Errorf("open %q: %w", filepath.Base(inputPath), &InputError{Err: err})
 	}
 	return nil
 }
@@ -404,7 +412,7 @@ func (r *FileRunner) readParts(ctx context.Context, reader format.DataFormatRead
 	for result := range reader.Read(ctx) {
 		if result.Error != nil {
 			reader.Close()
-			return nil, fmt.Errorf("read %q: %w", filepath.Base(inputPath), result.Error)
+			return nil, fmt.Errorf("read %q: %w", filepath.Base(inputPath), &InputError{Err: result.Error})
 		}
 		if result.Part == nil {
 			continue
@@ -520,7 +528,7 @@ func (r *FileRunner) recordDocument(ctx context.Context, reader format.DataForma
 		if result.Error != nil {
 			reader.Close()
 			rec.Abort()
-			return fmt.Errorf("read %q: %w", filepath.Base(inputPath), result.Error)
+			return fmt.Errorf("read %q: %w", filepath.Base(inputPath), &InputError{Err: result.Error})
 		}
 		if result.Part == nil {
 			continue
@@ -692,7 +700,7 @@ func (r *FileRunner) feedReader(ctx context.Context, feedCtx context.Context, re
 	}()
 	for result := range reader.Read(ctx) {
 		if result.Error != nil {
-			*errOut = fmt.Errorf("read: %w", result.Error)
+			*errOut = fmt.Errorf("read: %w", &InputError{Err: result.Error})
 			return
 		}
 		if result.Part == nil {
@@ -986,7 +994,7 @@ func (r *FileRunner) RunFileWithReaderWriter(ctx context.Context, flowName strin
 			content, rerr := r.readInput(inputPath)
 			if rerr != nil {
 				reader.Close()
-				return fmt.Errorf("read %q: %w", filepath.Base(inputPath), rerr)
+				return fmt.Errorf("read %q: %w", filepath.Base(inputPath), &InputError{Err: rerr})
 			}
 			preReadContent = content
 		}
@@ -1546,19 +1554,17 @@ func (r *FileRunner) RunStream(ctx context.Context, flowName string, tools []too
 		return err
 	}
 
-	// A writer that needs the original bytes (OpenXML/AsciiDoc) is not a
-	// StreamingReader's writer, so it only co-occurs with the buffered path;
-	// materialise the source once and share it with the reader.
+	// A writer that rebuilds its document from the original (OpenXML, ODF, EPUB,
+	// AsciiDoc) gets it as bytes, one that could open a path included: a stream
+	// has none. The source is then held whole and shared with the reader.
 	var preReadContent []byte
 	if _, ok := writer.(format.OriginalContentSetter); ok {
-		if _, isSP := writer.(format.SourcePathSetter); !isSP {
-			content, rerr := io.ReadAll(safeio.DefaultBudget().Reader(in))
-			if rerr != nil {
-				reader.Close()
-				return fmt.Errorf("read %q: %w", srcURI, rerr)
-			}
-			preReadContent = content
+		content, rerr := io.ReadAll(safeio.DefaultBudget().Reader(in))
+		if rerr != nil {
+			reader.Close()
+			return fmt.Errorf("read %q: %w", srcURI, &InputError{Err: rerr})
 		}
+		preReadContent = content
 	}
 
 	// Same format in and out (a container round-trips each entry), so wire a

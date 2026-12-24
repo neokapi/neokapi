@@ -7,14 +7,17 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/passage"
 )
 
 func TestSummarizeKeepsTotalsAndDropsTheBreakdown(t *testing.T) {
 	at := time.Date(2026, 8, 9, 10, 0, 0, 0, time.UTC)
 	impact := ChangeSetImpact{
 		TotalBlocks: 900, AffectedBlocks: 12, NewViolations: 7, Resolved: 2, Words: 340,
-		Projects: []ProjectImpact{{ProjectID: "p1"}, {ProjectID: "p2"}},
-		Samples:  []BlockSample{{BlockID: "b1"}},
+		Projects: []ProjectImpact{{ProjectID: "p1", ProjectName: "Docs"}, {ProjectID: "p2"}},
+		Samples:  []BlockSample{{ProjectID: "p1", Stream: "main", BlockID: "b1", Text: "the text", NewViolations: 1, Place: passage.At("a.md", "b1", model.EditionKey{})}},
 	}
 
 	got := impact.Summarize(at)
@@ -22,7 +25,12 @@ func TestSummarizeKeepsTotalsAndDropsTheBreakdown(t *testing.T) {
 	assert.Equal(t, ImpactSummary{
 		TotalBlocks: 900, AffectedBlocks: 12, NewViolations: 7, Resolved: 2, Words: 340,
 		Projects: 2, ComputedAt: at,
+		Places: []AffectedPlace{{ProjectID: "p1", ProjectName: "Docs", Stream: "main", NewViolations: 1, Place: passage.At("a.md", "b1", model.EditionKey{})}},
 	}, got)
+
+	sent, err := json.Marshal(got)
+	require.NoError(t, err)
+	assert.NotContains(t, string(sent), "a.md", "a summary is sent to readers of the change who may not view its projects")
 }
 
 // TestSummarizeKeepsPartial: a walk that ran out of budget is worth storing,

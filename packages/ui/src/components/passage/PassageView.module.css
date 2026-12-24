@@ -54,6 +54,47 @@ td .gap {
   color: var(--muted-foreground);
 }
 
+/* A document is read from end to end, so all of it is in the full ink. */
+.view[data-page] .around {
+  --doc-fg: var(--foreground);
+  color: var(--foreground);
+}
+
+/* A text the reader can choose shows its bar under the pointer. */
+.view[data-page] .unit {
+  position: relative;
+  scroll-margin-block: 6rem;
+}
+
+@media (hover: hover) {
+  .view[data-page] .around:hover::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -0.75rem;
+    border-inline-start: 3px solid color-mix(in oklab, var(--primary) 35%, transparent);
+    border-radius: 3px;
+  }
+
+  .view[data-page] :is(td, th) .around:hover::before {
+    inset-inline-start: -0.65rem;
+  }
+}
+
+.view[data-page] .place:focus-visible {
+  outline: none;
+}
+
+.view[data-page] .around:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+
+.view[data-page] .place:focus-visible::before {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
 /* The place: a bar in the margin and the full ink. The bar and the tint sit in
    the page's own margin, so its text stays on the line the others start at. */
 .place {
@@ -274,6 +315,16 @@ td .gap {
   flex-direction: column;
   gap: 0.45rem;
   margin-block-start: 0.55rem;
+}
+
+/* What a reader can do with the place, at the line its text starts at. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-block-start: 0.35rem;
+  margin-inline-start: -0.5rem;
 }
 
 .notice {

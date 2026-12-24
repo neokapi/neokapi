@@ -48,7 +48,7 @@ The connector accepts the following configuration keys:
 | `username` | For publishing | The WordPress username used for authentication. |
 | `password` | For publishing | The credential paired with `username`. Use a WordPress [application password](https://wordpress.org/documentation/article/application-passwords/) rather than the account login password. |
 | `name` | No | A human-readable name for the connector instance. |
-| `id` | No | A stable identifier for the connector instance. When omitted, one is derived from the URL. |
+| `id` | No | A stable identifier for the connector instance, which no other connector of the workspace has. When omitted, Bowrain makes one. |
 
 Authentication uses HTTP Basic auth. If `username` is empty the connector makes
 unauthenticated requests, which is sufficient to fetch public posts but not to

@@ -91,8 +91,38 @@ how many translations wait in each language. A kind you may decide nowhere is
 absent, and an entry you may not decide is neither listed nor counted. A change
 you wrote yourself is listed with `own` and left out of the count when another
 member has to approve it. A suggestion whose answer waits in a change is listed
-as that change. `limit=0` returns the counts alone. `next` is the
-cursor of the following page.
+as that change. `mine` marks an entry you wrote. `limit=0` returns the counts
+alone. `next` is the cursor of the following page.
+
+In one project, four more parameters narrow the queue to translations:
+
+| Parameter | What it keeps |
+| --- | --- |
+| `document` | One document, by its path |
+| `collection` | One collection, by its id. Empty keeps the documents in no collection |
+| `pinned` | The blocks of a pinned collection, by its id. The answer describes it in `pinned` |
+| `written` | `agent` keeps the translations a model or an agent wrote, and `mine` those of them you directed |
+
+A client that opens one entry reads what decides it from the route of its kind:
+
+```
+GET  /api/v1/:ws/changesets/:id                  # A change
+GET  /api/v1/:ws/:id/rules/:stream/decide        # The questions about the context log
+GET  /api/v1/:ws/:id/context/deck/card           # One proposed term (?kind=&item=&stream=)
+GET  /api/v1/:ws/:id/source-proposals            # Proposed changes to a source text
+GET  /api/v1/:ws/:id/pending-review/:ref         # One translation with its evidence (?block=&locales=)
+POST /api/v1/:ws/:id/context/uses                # Where the project writes a wording (?stream=)
+```
+
+A change names each concept it edits in `concept_names`, by the concept's id.
+`affected` lists the first texts it changes a check for, each with its project,
+its stream and its place. Both leave out the projects you may not view. The
+texts are looked up when the change is submitted, so a draft lists none.
+
+`context/uses` takes `{"forms": ["quick cast"]}` and answers with `blocks`, how
+many source texts write one of the wordings as whole words, and `places`, the
+first of them by document. A large project is read up to a limit. `complete` is
+then `false`, and there are at least as many as `blocks` says.
 
 ### Content changes {#content-changes}
 
@@ -451,6 +481,9 @@ GET  /api/v1/:ws/:id/feed                     # The project's feed: pushes, runs
 GET  /api/v1/:ws/:id/feed/:entry/decisions    # The decisions a review entry counts, with the translations as they stand
 GET  /api/v1/:ws/:id/feed/:entry/touched      # The blocks, collections and terms an entry affected, paged
 ```
+
+`approve-passing` with `"dry_run": true` returns the same counts and approves
+nothing, so a client can say what it is about to approve.
 
 A re-draft needs the translate permission for the language. When the block's
 translation is approved, the re-draft withdraws the approval, so it also needs

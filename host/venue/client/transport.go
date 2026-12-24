@@ -57,6 +57,18 @@ func (e *RefreshError) Error() string { return "token refresh failed: " + e.Err.
 
 func (e *RefreshError) Unwrap() error { return e.Err }
 
+// ClaimRefusedError is a claim token the server no longer takes: the project
+// has been claimed, or the token has expired. The server does not say which.
+type ClaimRefusedError struct {
+	// ServerURL is the server that refused the token.
+	ServerURL string
+}
+
+func (e *ClaimRefusedError) Error() string {
+	return "the project has been claimed since this checkout was connected, or its claim token has expired: run `kapi auth login --server " +
+		e.ServerURL + "`, then `kapi auth claim` to connect this checkout to the claimed project"
+}
+
 // NewTransport creates a bearer-authenticated transport against serverURL.
 func NewTransport(serverURL, authToken string) *Transport {
 	return &Transport{
@@ -146,7 +158,7 @@ func (t *Transport) applyAuth(req *http.Request) string {
 // Do executes an HTTP request and automatically retries once with a refreshed
 // access token when the server returns 401 Unauthorized. For requests with a
 // body (POST/PUT), the body is buffered so it can be replayed on retry after a
-// token refresh.
+// token refresh. A refused claim token is a *ClaimRefusedError.
 func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 	// Buffer the request body so we can replay it after a token refresh.
 	var bodyBytes []byte
@@ -163,6 +175,11 @@ func (t *Transport) Do(req *http.Request) (*http.Response, error) {
 	resp, err := t.httpClient.Do(req)
 	if err != nil {
 		return nil, err
+	}
+
+	if resp.StatusCode == http.StatusUnauthorized && sent == "" && t.claimToken != "" {
+		resp.Body.Close()
+		return nil, &ClaimRefusedError{ServerURL: t.baseURL}
 	}
 
 	// Auto-refresh on 401 if we have a refresh token.

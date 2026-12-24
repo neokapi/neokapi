@@ -7,7 +7,6 @@ import { useParams, useRouteContext, useSearch } from "@tanstack/react-router";
 import { SourceProposalsDialog } from "@neokapi/ui";
 import { ReaderScreen, type ProjectScreensPort, type ScreenTarget } from "@neokapi/project-screens";
 import { t } from "@neokapi/i18n-react/runtime";
-import { usePassageAddress } from "../../passage-link";
 import type { WorkspaceRouteContext } from "..";
 import { useProjectScope } from "../project-scope";
 import { bowrainOpens, useProjectScreensPort } from "./project-screens-port";
@@ -51,7 +50,9 @@ export function ProjectReaderPage({
 }
 
 /** The Reader in the app: one document of the project and stream the address names. */
-function ReaderPage({ doc, block }: { doc: string; block?: string }) {
+export function ProjectReaderRoute() {
+  const { _splat: doc = "" } = useParams({ strict: false });
+  const { block } = useSearch({ strict: false }) as { block?: string };
   const { projectId = "", stream } = useProjectScope();
   const { activeWorkspace } = useRouteContext({ strict: false }) as WorkspaceRouteContext;
   const scope = { ws: activeWorkspace.slug, projectId, stream };
@@ -71,16 +72,4 @@ function ReaderPage({ doc, block }: { doc: string; block?: string }) {
       navigate={navigate}
     />
   );
-}
-
-export function ProjectReaderRoute() {
-  const { _splat = "" } = useParams({ strict: false });
-  const { block } = useSearch({ strict: false }) as { block?: string };
-  return <ReaderPage doc={_splat} block={block} />;
-}
-
-/** What a link to a place in a document opens: the document, at the block. */
-export function PassageRoute() {
-  const { doc, block } = usePassageAddress();
-  return <ReaderPage doc={doc} block={block} />;
 }

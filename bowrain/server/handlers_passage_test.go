@@ -59,7 +59,8 @@ func readPassage(t *testing.T, s *Server, wsID, projID string, q passage.Request
 
 // TestReadPassage_NamesNoEmailAddress: a ledger records who decided by email
 // address, and a note stores the address of an account that has no name. An
-// answer names the person and never the address.
+// answer names the person and never the address, and the notes route and the
+// review context name the writer of a note as the marks do.
 func TestReadPassage_NamesNoEmailAddress(t *testing.T) {
 	s, wsID, ownerID := newRecheckHarness(t)
 	projID, sb := markedProject(t, s, wsID)
@@ -91,9 +92,33 @@ func TestReadPassage_NamesNoEmailAddress(t *testing.T) {
 	for _, m := range marksOf(decodeJSON[passage.Passage](t, rec), passage.MarkNote) {
 		by[m.Title] = m.By
 	}
-	assert.Equal(t, map[string]string{
+	want := map[string]string{
 		"no name": platauth.ShownName(nameless, ""), "no account": "", "an address alone": "", "a member": "Owner", "a file": "The design team",
-	}, by)
+	}
+	assert.Equal(t, want, by)
+
+	for name, notesOf := range map[string]func(c *echo.Context, rec *httptest.ResponseRecorder) []BlockNoteResponse{
+		"notes route": func(c *echo.Context, rec *httptest.ResponseRecorder) []BlockNoteResponse {
+			require.NoError(t, s.HandleListBlockNotes(c))
+			return decodeJSON[[]BlockNoteResponse](t, rec)
+		},
+		"review context": func(c *echo.Context, rec *httptest.ResponseRecorder) []BlockNoteResponse {
+			require.NoError(t, s.HandleGetReviewContext(c))
+			return decodeJSON[reviewContextResponse](t, rec).Notes
+		},
+	} {
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/?target_locale=fr", nil), rec)
+		c.SetPathValues(echo.PathValues{{Name: "ws", Value: "rc"}, {Name: "id", Value: projID}, {Name: "ref", Value: "main"}, {Name: "bid", Value: sb.Block.ID}})
+		c.Set("workspace_id", wsID)
+		setCallerPermissions(c, platauth.PermViewContent)
+		by := map[string]string{}
+		for _, n := range notesOf(c, rec) {
+			by[n.Text] = n.Author
+		}
+		assert.Equal(t, want, by, name)
+		assert.NotContains(t, rec.Body.String(), "@", name)
+	}
 }
 
 // TestReadPassage_SendsOneStatementForAllTheUnits: what a page costs the

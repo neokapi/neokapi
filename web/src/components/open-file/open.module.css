@@ -277,9 +277,22 @@
   cursor: default;
 }
 
-.termRow {
+.termRow,
+.findingRow {
   display: flex;
   align-items: center;
+}
+
+.fix {
+  flex: none;
+  max-width: 65%;
+  white-space: normal;
+}
+
+.withIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .add {

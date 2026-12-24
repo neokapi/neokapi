@@ -19,6 +19,7 @@
     "./avBridge": "./src/avBridge.ts",
     "./satBridge": "./src/satBridge.ts",
     "./plugins": "./src/plugins.ts",
+    "./StorageNotice": "./src/StorageNotice.tsx",
     "./ooxml": "./src/ooxml.ts",
     "./*": "./src/*",
     "./package.json": "./package.json"

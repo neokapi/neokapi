@@ -140,7 +140,7 @@ func (s *Server) releaseWaiting(ctx context.Context, projectID string, key works
 func (s *Server) releaseKey(ctx context.Context, wsID, projectID string) (workspace.ProjectKey, error) {
 	proj, err := s.ContentStore.GetProject(ctx, projectID)
 	if err != nil {
-		return "", err
+		return "", noSuchProject(err)
 	}
 	if proj == nil || proj.WorkspaceID != wsID {
 		return "", fmt.Errorf("change-set releases operations of project %s, which is not in this workspace", projectID)
@@ -261,6 +261,10 @@ func (s *Server) withdrawReleases(ctx context.Context, wsID string, p principal.
 			continue
 		}
 		key, err := s.releaseKey(ctx, wsID, r.ProjectID)
+		if errors.Is(err, errNoProject) {
+			// The operations went with the project.
+			continue
+		}
 		if err != nil {
 			return err
 		}

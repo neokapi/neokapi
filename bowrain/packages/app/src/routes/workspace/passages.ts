@@ -29,6 +29,8 @@ export function useStreamVersion({ ws, projectId, stream }: ScreensScope): numbe
   const { dataUpdatedAt } = useQuery({
     queryKey: ["project", ws, projectId, stream, "screens"],
     queryFn: async () => Date.now(),
+    // There from the first render, so that its own arrival is not a change.
+    initialData: Date.now,
     staleTime: Infinity,
   });
   return dataUpdatedAt;

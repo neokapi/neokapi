@@ -485,7 +485,7 @@ func (c *contextLogCache) forget(projectID string) {
 }
 
 // projectContextLog is one project's log as last read, keyed by the project
-// key and by the names and digests of the segments it was read from. The
+// key and by the names and versions of the segments it was read from. The
 // segments themselves are decoded once, in platstore.LogSegments, which every
 // reader of the log shares; this entry keeps only their merge. When the
 // shared cache drops one of the project's segments, the merge is dropped too
@@ -536,7 +536,6 @@ func serverVerdicts(segments map[string]readSegment) map[string]bool {
 
 // readSegment is one segment as it was decoded, and the member who pushed it.
 type readSegment struct {
-	digest   string
 	ops      []workspace.Op
 	pushedBy platstore.Pusher
 }
@@ -556,30 +555,25 @@ func (p *projectContextLog) readPushers(ctx context.Context, objects platstore.C
 		return "", nil, nil, err
 	}
 	key := workspace.ProjectKey(raw)
-	digests, err := objects.DigestContextObjects(ctx, projectID, workspace.RemoteLogDir)
+	versions, err := objects.ContextObjectVersions(ctx, projectID, workspace.RemoteLogDir)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	list := listDigest(key, digests)
+	list := platstore.LogListDigest(key, versions)
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.ops != nil && p.list == list {
 		return key, slices.Clone(p.ops), p.pushers, nil
 	}
-	segments := make(map[string]readSegment, len(digests))
+	segments := make(map[string]readSegment, len(versions))
 	if key != "" {
-		names := make([]string, 0, len(digests))
-		for name := range digests {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		read, err := platstore.LogSegments.Segments(ctx, objects, projectID, key, names)
+		read, err := platstore.LogSegments.Segments(ctx, objects, projectID, key, versions)
 		if err != nil {
 			return "", nil, nil, err
 		}
 		for _, seg := range read {
-			segments[seg.Name] = readSegment{digest: seg.SHA256, ops: seg.Ops, pushedBy: seg.PushedBy}
+			segments[seg.Name] = readSegment{ops: seg.Ops, pushedBy: seg.PushedBy}
 		}
 	}
 	_, span := coreobserve.Start(ctx, "context.log", "context log: merge segments")
@@ -626,12 +620,6 @@ func mergeSegments(segments map[string]readSegment) []workspace.Op {
 		ops[name] = seg.ops
 	}
 	return platstore.MergeLogSegments(ops)
-}
-
-// listDigest names a project key and a list of segments with their digests
-// (platstore.LogListDigest).
-func listDigest(key workspace.ProjectKey, digests map[string]string) string {
-	return platstore.LogListDigest(key, digests)
 }
 
 // segmentKeys returns the project keys a segment's operations name, in the

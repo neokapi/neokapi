@@ -459,7 +459,7 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 	if err := checkPushObjects(member, batch); err != nil {
 		return accepted, true, c.JSON(http.StatusForbidden, ErrorResponse{Error: err.Error(), Code: contextOutsideReachCode})
 	}
-	held, err := cos.DigestContextObjects(ctx, projectID, workspace.RemoteLogDir)
+	held, err := cos.ContextObjectVersions(ctx, projectID, workspace.RemoteLogDir)
 	if err != nil {
 		return accepted, true, serverErr(c, err)
 	}
@@ -470,12 +470,12 @@ func (s *Server) acceptContextBatch(c *echo.Context, cos platstore.ContextObject
 		if !strings.HasPrefix(obj.Name, workspace.RemoteLogDir) {
 			continue
 		}
-		digest, ok := held[obj.Name]
+		version, ok := held[obj.Name]
 		if !ok {
 			segments = append(segments, obj)
 			continue
 		}
-		if digest != contextObjectDigest(obj.Data) {
+		if version.SHA256 != contextObjectDigest(obj.Data) {
 			return accepted, true, c.JSON(http.StatusConflict, ErrorResponse{
 				Error: "the project already holds that context object with other bytes", Details: obj.Name, Code: contextObjectExistsCode,
 			})

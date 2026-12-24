@@ -787,7 +787,7 @@ const passageRoute = createRoute({
   path: "p/$projectId/s/$stream/at/$",
   params: requireSplat,
   pendingComponent: DashboardSkeleton,
-  component: lazyRouteComponent(() => import("./workspace/project-reader"), "PassageRoute"),
+  component: lazyRouteComponent(() => import("./workspace/document"), "DocumentRoute"),
   validateSearch: passageSearch,
 });
 

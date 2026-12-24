@@ -93,6 +93,37 @@ func (s *Server) connectorRemoval(ctx context.Context, workspaceID, connectorID 
 	return s.mayManageConnectors(ctx, own, workspaceID, bound)
 }
 
+// connectorInView checks that the caller may view the project the connector is
+// bound to. To a caller who may not, it does not exist: missing is the message
+// its route gives for an unknown id. A connector bound to no project, to one
+// that is gone, or unknown is left to the handler.
+func (s *Server) connectorInView(c *echo.Context, wsID, connectorID, missing string) error {
+	bound, err := s.connectorViewProject(c.Request().Context(), wsID, connectorID)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if bound == "" {
+		return nil
+	}
+	return s.requireInView(c, bound, missing)
+}
+
+// connectorViewProject is the project a caller must be able to view to know of
+// the connector: the one it is bound to, or none when that project is gone.
+func (s *Server) connectorViewProject(ctx context.Context, workspaceID, connectorID string) (string, error) {
+	bound, err := s.connectorBinding(ctx, workspaceID, connectorID, bstore.WithRedactedSecrets())
+	if err != nil || bound == "" || s.ContentStore == nil {
+		return "", err
+	}
+	switch _, err := s.ContentStore.GetProject(ctx, bound); {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("read the connector's project: %w", err)
+	}
+	return bound, nil
+}
+
 // mayManageConnectors refuses a member without manage_connectors on a project
 // of the workspace.
 func (s *Server) mayManageConnectors(ctx context.Context, own principal.Principal, workspaceID, projectID string) error {

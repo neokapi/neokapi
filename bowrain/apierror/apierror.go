@@ -132,6 +132,10 @@ func Write(c *echo.Context, status int, code string, details ...map[string]any) 
 	return c.JSON(status, body)
 }
 
+// lacksPermission is the sentence for a caller whose role does not hold the
+// permission a request takes.
+const lacksPermission = "Your role does not include this. Ask a workspace admin for access."
+
 // messages maps a stable error code (or, for handlers whose historical
 // "error" value is itself a sentence, that exact string) to the human
 // sentence served in "message". Each code's message is defined once, here.
@@ -147,6 +151,12 @@ var messages = map[string]string{
 	"slug is reserved from a recent rename": "That workspace URL was recently in use and is temporarily reserved. Choose a different one.",
 	"that email is already in use":          "That email address is already in use by another account.",
 	"user not found":                        "The user account could not be found.",
+
+	// Permissions. A refusal that names what was refused (a language, an
+	// action) is a sentence of its own and has no entry here.
+	"insufficient permissions":           lacksPermission,
+	"insufficient project permissions":   lacksPermission,
+	"insufficient workspace permissions": lacksPermission,
 
 	// Step-up / passkeys.
 	"elevation_required":                   "This action requires a recent security verification. Verify again to continue.",

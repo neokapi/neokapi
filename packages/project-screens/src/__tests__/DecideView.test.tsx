@@ -421,14 +421,21 @@ describe("where Decide leads", () => {
       from: `suggested:${DECIDE_IDS.business}`,
     };
     await userEvent.click(slot("decide-open-file")!);
-    expect(navigate).toHaveBeenLastCalledWith(at);
+    expect(navigate).toHaveBeenLastCalledWith({
+      ...at,
+      at: expect.objectContaining({ doc: at.path, block: "p2" }),
+    });
     // The places read above it open the same way, each at its own block.
     await screen.findByText(/adds a second host/);
     await userEvent.click(screen.getByRole("button", { name: "Next place" }));
     await userEvent.click(screen.getByRole("button", { name: "Next place" }));
     await screen.findByText(/began as a shop/);
     await userEvent.click(screen.getByRole("button", { name: /Open the document/ }));
-    expect(navigate).toHaveBeenLastCalledWith({ ...at, block: "p4" });
+    expect(navigate).toHaveBeenLastCalledWith({
+      ...at,
+      block: "p4",
+      at: expect.objectContaining({ doc: at.path, block: "p4", words: expect.any(String) }),
+    });
   });
 
   it("shows the file without a link, and no way to the Overview, when the host opens neither", () => {

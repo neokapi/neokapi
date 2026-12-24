@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 
@@ -215,6 +216,10 @@ func (s *Server) releaseAuthors(ctx context.Context, cs knowledge.ChangeSet, ops
 	}
 	for _, r := range releases {
 		_, _, waiting, err := s.projectWaiting(ctx, r.ProjectID)
+		if errors.Is(err, platstore.ErrNoContextProject) {
+			// Nothing waits in a deleted project.
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

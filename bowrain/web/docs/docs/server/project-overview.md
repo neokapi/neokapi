@@ -92,6 +92,22 @@ and in the margin the rules that hold at that file.
 - **Edit by hand** marks a finding that no automatic fix resolves.
 - **Documents** goes to the project's documents, in **Content**.
 
+### Send a teammate to a file {#send-a-teammate-to-a-file}
+
+The Reader's address names the project, the stream and the file. Copy it from
+the browser to send a teammate to the same file. The address gives nobody
+access. Each person sees what their own role allows:
+
+| Who opens it | What they see |
+| --- | --- |
+| A member who can view the project's content (`view_content`) | The file as it is now, with every change made since you copied the address. |
+| A member who can't | **The file could not be read** |
+| Somebody who isn't signed in | The sign-in page, and the file after it. |
+| Somebody who isn't a member of the workspace | A workspace of their own. [Invite them](/server/members-and-roles) first. |
+
+When the file is no longer in the project, everyone sees **The file could not be
+read**.
+
 ## Suggestions {#suggestions}
 
 Open **Review**, then **Suggestions**, to see the questions about one project.

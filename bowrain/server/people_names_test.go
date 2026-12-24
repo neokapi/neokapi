@@ -119,6 +119,7 @@ func TestActivityList_NamesTheMember(t *testing.T) {
 	c := srv.GetEcho().NewContext(httptest.NewRequest(http.MethodGet, "/api/v1/team/activities", nil), rec)
 	c.SetPathValues(echo.PathValues{{Name: "ws", Value: "team"}})
 	c.Set("workspace_id", "w-team")
+	setCallerPermissions(c, platauth.PermViewContent)
 	require.NoError(t, srv.HandleListActivities(c))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 

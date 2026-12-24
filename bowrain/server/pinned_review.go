@@ -66,13 +66,19 @@ func (s *Server) pinnedScopeOf(c *echo.Context) (scope *pinnedReviewScope, handl
 // pinnedScopeByID resolves the pinned collection cid to its block set, as
 // pinnedScopeOf does.
 func (s *Server) pinnedScopeByID(c *echo.Context, cid string) (scope *pinnedReviewScope, handled bool, err error) {
-	if cid == "" {
-		return nil, true, c.JSON(http.StatusBadRequest, ErrorResponse{Error: "pinned names a pinned collection by id"})
-	}
 	if err := s.requirePermission(c, platauth.PermViewContent); err != nil {
 		return nil, true, err
 	}
-	r, err := s.openPinned(c)
+	return s.pinnedScopeIn(c, projectParam(c), cid)
+}
+
+// pinnedScopeIn is pinnedScopeByID for a project the route does not name, once
+// the caller is known to see it.
+func (s *Server) pinnedScopeIn(c *echo.Context, projectID, cid string) (scope *pinnedReviewScope, handled bool, err error) {
+	if cid == "" {
+		return nil, true, c.JSON(http.StatusBadRequest, ErrorResponse{Error: "pinned names a pinned collection by id"})
+	}
+	r, err := s.openPinnedOf(c, projectID)
 	if err != nil {
 		return nil, true, pinnedError(c, err)
 	}
@@ -80,7 +86,7 @@ func (s *Server) pinnedScopeByID(c *echo.Context, cid string) (scope *pinnedRevi
 		if col.ID != cid {
 			continue
 		}
-		scope, err := s.resolvePinnedScope(c, col.ID, col.Name, col.Items)
+		scope, err := s.resolvePinnedScope(c, projectID, col.ID, col.Name, col.Items)
 		if err != nil {
 			return nil, true, navError(c, err)
 		}
@@ -90,7 +96,7 @@ func (s *Server) pinnedScopeByID(c *echo.Context, cid string) (scope *pinnedRevi
 }
 
 // resolvePinnedScope expands a collection's items to content keys.
-func (s *Server) resolvePinnedScope(c *echo.Context, id, name string, items []pinned.Item) (*pinnedReviewScope, error) {
+func (s *Server) resolvePinnedScope(c *echo.Context, projectID, id, name string, items []pinned.Item) (*pinnedReviewScope, error) {
 	scope := &pinnedReviewScope{
 		Collection: id, Name: name, TermCap: pinnedTermBlocks, BlockCap: pinnedScopeBlocks,
 		Notes: []string{}, keys: []string{},
@@ -121,7 +127,7 @@ func (s *Server) resolvePinnedScope(c *echo.Context, id, name string, items []pi
 		}
 	}
 	if len(concepts) > 0 {
-		src, err := s.navSources(c)
+		src, err := s.navSourcesOf(c, projectID)
 		if err != nil {
 			return nil, err
 		}

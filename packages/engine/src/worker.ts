@@ -15,6 +15,7 @@ import type { WasmExecHost } from "./fetch.ts";
 import { installSQLiteBridge, loadSQLite } from "./sqlite.ts";
 import {
   ENGINE_PREFIX,
+  NoAnswer,
   VolumeStore,
   applyChanges,
   changesOf,
@@ -212,7 +213,13 @@ async function boot(b: WorkerBoot): Promise<void> {
   const sqlite3 = await sqliteReady;
   let info: StorageInfo = { kind: "memory", reason: "disabled" };
   if (b.persist !== null) {
-    pool = await openPool(sqlite3, b.persist, { whenHeld: b.whenHeld, onLost });
+    try {
+      pool = await openPool(sqlite3, b.persist, { whenHeld: b.whenHeld, onLost });
+    } catch (e) {
+      if (!(e instanceof NoAnswer)) throw e;
+      post({ t: "no-answer", detail: e.message });
+      return;
+    }
     info = "pool" in pool ? pool.info : pool;
   }
 

@@ -78,7 +78,7 @@ func deliveryCall(t *testing.T, s *Server, method, path, body string, handler fu
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", "ws1")
 	c.Set("workspace_role", platauth.RoleOwner)
-	setCallerPermissions(c, platauth.PermManageConnectors)
+	setCallerPermissions(c, platauth.PermViewContent|platauth.PermManageConnectors)
 	var pv echo.PathValues
 	for i := 0; i+1 < len(params); i += 2 {
 		pv = append(pv, echo.PathValue{Name: params[i], Value: params[i+1]})
@@ -291,7 +291,7 @@ func postDeliveryIn(t *testing.T, s *Server, ws, connID string, body io.Reader) 
 	c := echo.New().NewContext(r, rec)
 	c.Set("workspace_id", ws)
 	c.Set("workspace_role", platauth.RoleOwner)
-	setCallerPermissions(c, platauth.PermManageConnectors)
+	setCallerPermissions(c, platauth.PermViewContent|platauth.PermManageConnectors)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: connID}})
 	return rec, s.HandleDeliverFiles(c)
 }
