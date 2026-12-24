@@ -240,6 +240,26 @@ func (d *documentStates) Approves(b *model.Block, k model.EditionKey) bool {
 	return found && u.Status == model.TargetStatusEstablished
 }
 
+// decision is the decision this checkout holds on edition k of b, where it
+// still holds: the one the review queue and the coverage grade the unit by
+// (reviewedIndex.grade).
+func (d *documentStates) decision(b *model.Block, k model.EditionKey) (state.UnitState, bool) {
+	if k.Canonical() != model.Variant(k.Locale).Canonical() || d.h.open(d.ctx) == nil {
+		return state.UnitState{}, false
+	}
+	key := state.Key{Scope: d.h.docKey(d.doc), Unit: change.BlockKey(b), Variant: model.Variant(k.Locale)}
+	u, found := d.h.ledger.Get(d.ctx, key)
+	if !found {
+		return state.UnitState{}, false
+	}
+	e, decided := decisionEntry(u)
+	if !decided {
+		return state.UnitState{}, false
+	}
+	holds := e.blessesTarget(b, k.Locale) && e.gradeBasis(b, model.LocaleID(d.h.app.SourceLocale())) != basisStale
+	return u, holds
+}
+
 // last returns the most recent recorded change to edition of b.
 func (d *documentStates) last(b *model.Block, edition string) (history.Row, bool) {
 	d.mu.Lock()

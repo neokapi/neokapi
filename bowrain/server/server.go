@@ -2527,7 +2527,7 @@ func requestBaseURL(c *echo.Context) string {
 func (s *Server) corsConfig() middleware.CORSConfig {
 	cfg := middleware.CORSConfig{
 		AllowMethods: []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPatch, http.MethodPost, http.MethodDelete, http.MethodOptions},
-		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization, "X-Requested-With"},
+		AllowHeaders: []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAccept, echo.HeaderAuthorization, "X-Requested-With", observe.RequestIDHeader},
 		// Expose the correlation ID so cross-origin clients (desktop app, CLI)
 		// can read it off any response and attach it as the error "reference".
 		ExposeHeaders: []string{observe.RequestIDHeader},

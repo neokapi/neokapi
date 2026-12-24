@@ -8,20 +8,23 @@ import {
   type WorkspaceChangeEvent,
 } from "@neokapi/bowrain-client";
 import { useApi } from "@neokapi/ui";
+import { isOwnChange } from "../own-requests";
+import { TEXTS_KEY } from "../queries";
 
 /**
  * The invalidations one change event should trigger, split by urgency.
  *
- * `immediate` keys refetch right away (cheap, targeted queries — a single
- * project's detail, task lists, member lists). `debounced` keys are the
- * heavier list/aggregate queries (the workspace projects list, the
- * translation dashboard) that a burst of events — e.g. per-block frames
- * during an active sync — must not refetch once per frame; they are coalesced
- * with a trailing debounce by createEventInvalidator.
+ * `immediate` keys are read again with the frames that arrive together
+ * (cheap, targeted queries: a single project's detail, task lists, member
+ * lists). `debounced` keys are the heavier list and aggregate queries (the
+ * workspace projects list, the translation dashboard), which wait until a
+ * burst of events, such as the per-block frames of a sync, has passed.
  */
 export interface InvalidationPlan {
   immediate: unknown[][];
   debounced: unknown[][];
+  /** The event changes no text, so a document on screen is not read again. */
+  sameTexts?: boolean;
 }
 
 /**
@@ -70,17 +73,22 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   // translation dashboard counts. Per-block frames arrive in bursts during
   // syncs and runs, so the dashboard aggregate rides the debounce.
   if (t.startsWith("block.") || t.startsWith("editor.block.")) {
+    // A draft that was asked for is not written yet.
+    plan.sameTexts = t === "block.redraft_requested";
     immediate(projectKey);
     debounced(dashboardKey);
     return plan;
   }
 
-  // A set of changes was applied: the only word of what a run wrote, such as
-  // the new draft of a rejected translation. A run applies one set after
-  // another, so the project is read again once they pause.
+  // A set of changes was applied. A member's comes with the frames of its
+  // blocks. It is the only word of what a run wrote, such as the new draft of a
+  // rejected translation, and a run applies one set after another, so the
+  // project is read again once they pause.
   if (t === "content.changed") {
     immediate(["activities", ws], ["auditlog", ws]);
-    debounced(projectKey, dashboardKey);
+    if (ev.requestId) immediate(projectKey);
+    else debounced(projectKey);
+    debounced(dashboardKey);
     return plan;
   }
 
@@ -93,6 +101,7 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
     t.startsWith("quality.gate.") ||
     t.startsWith("version.")
   ) {
+    plan.sameTexts = t.startsWith("quality.gate.");
     immediate(projectKey);
     debounced(["projects", ws], dashboardKey, ["archived-projects", ws]);
     return plan;
@@ -153,9 +162,10 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
   // read at once. Debounced, a view shorter than the debounce would never be
   // seen running: the read would come after it ended. A run that repeats a
   // rejected wording writes no text and hands the translation back to the
-  // reviewers, so the project is read again too.
+  // reviewers, so its end has the project read again too.
   if (t === "convergence.stream.changed") {
     immediate(id ? ["convergenceRuns", ws, id] : ["convergenceRuns", ws], ["loopRollup", ws]);
+    plan.sameTexts = ev.runState === "running";
     debounced(projectKey, dashboardKey);
     return plan;
   }
@@ -198,46 +208,56 @@ export function planInvalidations(ws: string, ev: WorkspaceChangeEvent): Invalid
 
 /** Trailing debounce interval for the heavy list/aggregate invalidations. */
 export const LIST_INVALIDATE_DEBOUNCE_MS = 2000;
+/** How long the frames of one change are gathered: the server relays several for each. */
+export const GATHER_MS = 250;
+
+const isTexts = ({ queryKey }: { queryKey: readonly unknown[] }) =>
+  queryKey[queryKey.length - 1] === TEXTS_KEY;
 
 /**
- * Stateful executor of InvalidationPlans: immediate keys invalidate at once;
- * debounced keys coalesce per query key with a trailing timer, so a burst of
- * events (an active sync emitting one frame per block) triggers a single
- * list/dashboard refetch ~2s after the burst instead of one per frame.
+ * Carries out InvalidationPlans. The immediate keys of the frames that arrive
+ * within GATHER_MS are invalidated once. A debounced key waits until no event
+ * has named it for LIST_INVALIDATE_DEBOUNCE_MS, so a sync that sends a frame
+ * for each block asks for one list and one dashboard at its end.
+ *
+ * A change this page sent for `me`, the signed-in user, and reads again itself
+ * (ownRequest) leaves the project's own queries alone.
  * Exported for unit testing; `dispose` cancels pending timers on teardown.
  */
 export function createEventInvalidator(
   qc: Pick<QueryClient, "invalidateQueries">,
   ws: string,
-  debounceMs: number = LIST_INVALIDATE_DEBOUNCE_MS,
+  me = "",
 ): { handle: (ev: WorkspaceChangeEvent) => void; dispose: () => void } {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  let disposed = false;
 
-  const invalidate = (queryKey: unknown[]) => void qc.invalidateQueries({ queryKey });
-
-  const scheduleDebounced = (queryKey: unknown[]) => {
-    const slot = JSON.stringify(queryKey);
+  const schedule = (queryKey: unknown[], sameTexts: boolean, debounced: boolean) => {
+    const slot = JSON.stringify([queryKey, sameTexts, debounced]);
     const pending = timers.get(slot);
-    if (pending) clearTimeout(pending); // trailing: restart on every new event
-    timers.set(
-      slot,
-      setTimeout(() => {
-        timers.delete(slot);
-        if (!disposed) invalidate(queryKey);
-      }, debounceMs),
-    );
+    if (pending && !debounced) return;
+    clearTimeout(pending);
+    const run = () => {
+      timers.delete(slot);
+      void qc.invalidateQueries({
+        queryKey,
+        ...(sameTexts && { predicate: (query) => !isTexts(query) }),
+      });
+    };
+    timers.set(slot, setTimeout(run, debounced ? LIST_INVALIDATE_DEBOUNCE_MS : GATHER_MS));
   };
 
   return {
     handle: (ev) => {
-      if (disposed) return;
       const plan = planInvalidations(ws, ev);
-      for (const key of plan.immediate) invalidate(key);
-      for (const key of plan.debounced) scheduleDebounced(key);
+      const own = isOwnChange(ev, me);
+      for (const how of ["immediate", "debounced"] as const) {
+        for (const key of plan[how]) {
+          if (own && key[0] === "project") continue;
+          schedule(key, key[0] === "project" && plan.sameTexts === true, how === "debounced");
+        }
+      }
     },
     dispose: () => {
-      disposed = true;
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
     },
@@ -256,13 +276,17 @@ export function createEventInvalidator(
  * word, and the next request of the page says what is wrong. The presence
  * socket carries who has a document open (useCollaboration).
  */
-export function useWorkspaceEvents(workspaceSlug: string | undefined, projectId?: string): void {
+export function useWorkspaceEvents(
+  workspaceSlug: string | undefined,
+  projectId?: string,
+  me?: string,
+): void {
   const queryClient = useQueryClient();
   const api = useApi();
 
   useEffect(() => {
     if (!workspaceSlug) return;
-    const invalidator = createEventInvalidator(queryClient, workspaceSlug);
+    const invalidator = createEventInvalidator(queryClient, workspaceSlug, me);
     const events = `/api/v1/${encodeURIComponent(workspaceSlug)}/events`;
     const close = followEvents({
       url: projectId ? `${events}?project=${encodeURIComponent(projectId)}` : events,
@@ -276,5 +300,5 @@ export function useWorkspaceEvents(workspaceSlug: string | undefined, projectId?
       close();
       invalidator.dispose();
     };
-  }, [workspaceSlug, projectId, queryClient, api]);
+  }, [workspaceSlug, projectId, me, queryClient, api]);
 }

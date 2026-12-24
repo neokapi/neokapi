@@ -128,6 +128,24 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
     }
   };
 
+  const deleteGroup = async (id: string) => {
+    try {
+      await api.deleteGroup(ws, id);
+      await reload();
+    } catch (e) {
+      setError({ title: "Couldn't delete the team", cause: e });
+    }
+  };
+
+  const deleteDeny = async (id: string) => {
+    try {
+      await api.deleteDenyRule(ws, id);
+      await reload();
+    } catch (e) {
+      setError({ title: "Couldn't remove the deny rule", cause: e });
+    }
+  };
+
   const createDeny = async () => {
     if (!denyForm.subject_id.trim() || !denyForm.permissions.trim()) return;
     try {
@@ -286,7 +304,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                           variant="ghost"
                           size="sm"
                           className="text-destructive"
-                          onClick={() => void api.deleteDenyRule(ws, r.id).then(reload)}
+                          onClick={() => void deleteDeny(r.id)}
                         >
                           Delete
                         </Button>
@@ -336,7 +354,7 @@ export function GovernanceSettings({ title }: GovernanceSettingsProps) {
                       variant="ghost"
                       size="sm"
                       className="text-destructive"
-                      onClick={() => void api.deleteGroup(ws, g.id).then(reload)}
+                      onClick={() => void deleteGroup(g.id)}
                     >
                       Delete
                     </Button>

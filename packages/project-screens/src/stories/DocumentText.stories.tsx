@@ -79,7 +79,7 @@ function Page({ rights, owner, access, edition, block = "p3" }: PageProps) {
       rights: () => rights,
       apply,
       suggest: async () => ({ status: "proposed" }),
-      draft: async () => {},
+      draft: async () => undefined,
       languages: 3,
     },
     at.block ?? "",

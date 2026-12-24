@@ -9,8 +9,11 @@ import {
   planInvalidations,
   createEventInvalidator,
   useWorkspaceEvents,
+  GATHER_MS,
   LIST_INVALIDATE_DEBOUNCE_MS,
 } from "./useWorkspaceEvents";
+import { ownRequest } from "../own-requests";
+import { TEXTS_KEY } from "../queries";
 
 describe("planInvalidations → query-key mapping", () => {
   const cases: Array<{ type: string; expectIncludes: string[] }> = [
@@ -69,6 +72,13 @@ describe("planInvalidations → query-key mapping", () => {
     expect(plan.debounced).toContainEqual(["project", "acme", "p1"]);
     expect(plan.debounced).toContainEqual(["translationDashboard", "acme", "p1"]);
     expect(plan.immediate).not.toContainEqual(["project", "acme", "p1"]);
+  });
+
+  it("reads the project at once for a change set that came on a request", () => {
+    const ev = { type: "content.changed", projectId: "p1", requestId: "r1" };
+    const plan = planInvalidations("acme", ev);
+    expect(plan.immediate).toContainEqual(["project", "acme", "p1"]);
+    expect(plan.debounced).not.toContainEqual(["project", "acme", "p1"]);
   });
 
   it("ignores presence frames entirely", () => {
@@ -148,11 +158,12 @@ describe("createEventInvalidator (debounce)", () => {
     vi.useRealTimers();
   });
 
-  it("invalidates targeted keys immediately and lists only after the debounce", () => {
+  it("invalidates targeted keys with the frames beside them, and lists after the debounce", () => {
     const { qc, keys } = capture();
     const inv = createEventInvalidator(qc, "acme");
 
     inv.handle({ type: "item.created", projectId: "p1" });
+    vi.advanceTimersByTime(GATHER_MS);
     expect(keys).toContainEqual(["project", "acme", "p1"]);
     expect(keys).not.toContainEqual(["projects", "acme"]);
 
@@ -177,8 +188,69 @@ describe("createEventInvalidator (debounce)", () => {
     // Trailing edge: exactly one dashboard invalidation after the burst quiets.
     vi.advanceTimersByTime(LIST_INVALIDATE_DEBOUNCE_MS);
     expect(keys.filter((k) => k[0] === "translationDashboard")).toHaveLength(1);
-    // The targeted project detail fired for every frame (immediate bucket).
-    expect(keys.filter((k) => k[0] === "project")).toHaveLength(50);
+    // The project itself is kept up to date meanwhile, three frames at a time.
+    expect(keys.filter((k) => k[0] === "project")).toHaveLength(17);
+    inv.dispose();
+  });
+
+  it("reads the project once for the frames of one decision", () => {
+    const { qc, keys } = capture();
+    const inv = createEventInvalidator(qc, "acme");
+    for (const type of ["block.updated", "editor.block.updated", "content.changed"]) {
+      inv.handle({ type, projectId: "p1", requestId: "r1" });
+      vi.advanceTimersByTime(20);
+    }
+    vi.advanceTimersByTime(LIST_INVALIDATE_DEBOUNCE_MS);
+    expect(keys.filter((k) => k[0] === "project")).toHaveLength(1);
+    inv.dispose();
+  });
+
+  it("leaves the project to the page whose own change an event is about", async () => {
+    const { qc, keys } = capture();
+    const inv = createEventInvalidator(qc, "acme", "me");
+    let mine = { projectId: "p1", actor: "me", requestId: "" };
+    const readAgain = vi.fn();
+    await ownRequest(async (requestId) => {
+      mine = { ...mine, requestId };
+      inv.handle({ type: "block.updated", ...mine });
+      expect(readAgain).not.toHaveBeenCalled();
+    }, readAgain);
+    expect(readAgain).toHaveBeenCalledOnce();
+    inv.handle({ type: "content.changed", ...mine });
+    vi.advanceTimersByTime(LIST_INVALIDATE_DEBOUNCE_MS);
+    expect(keys.filter((k) => k[0] === "project")).toEqual([]);
+    expect(keys).toContainEqual(["review-queue", "acme"]);
+    expect(keys).toContainEqual(["translationDashboard", "acme", "p1"]);
+
+    const read = () => keys.filter((k) => k[0] === "project").length;
+    inv.handle({ type: "block.updated", ...mine, requestId: "a request of another page" });
+    vi.advanceTimersByTime(GATHER_MS);
+    expect(read()).toBe(1);
+    // Every member is told the id, so another can send a change under it.
+    inv.handle({ type: "block.updated", ...mine, actor: "another member" });
+    vi.advanceTimersByTime(GATHER_MS);
+    expect(read()).toBe(2);
+    inv.dispose();
+  });
+
+  it.each([
+    [{ type: "quality.gate.pass" }, false],
+    [{ type: "block.redraft_requested" }, false],
+    [{ type: "convergence.stream.changed", runState: "running" }, false],
+    [{ type: "convergence.stream.changed", runState: "converged" }, true],
+    [{ type: "block.updated" }, true],
+  ])("reads the texts of a document again after %o: %s", async (ev, again) => {
+    const client = new QueryClient();
+    const [texts, detail] = [
+      ["project", "acme", "p1", "main", TEXTS_KEY],
+      ["project", "acme", "p1", "main", "full"],
+    ];
+    for (const key of [texts, detail]) client.setQueryData(key, 1);
+    const inv = createEventInvalidator(client, "acme");
+    inv.handle({ ...ev, projectId: "p1" });
+    vi.advanceTimersByTime(LIST_INVALIDATE_DEBOUNCE_MS);
+    expect(client.getQueryState(texts)?.isInvalidated).toBe(again);
+    expect(client.getQueryState(detail)?.isInvalidated).toBe(true);
     inv.dispose();
   });
 
@@ -238,8 +310,9 @@ describe("useWorkspaceEvents", () => {
     await streams[0].emit("change", "not json");
     expect(spy).not.toHaveBeenCalled();
 
-    // The targeted project-detail invalidation fires immediately.
+    vi.useFakeTimers();
     await streams[0].emit("change", { type: "block.updated", projectId: "proj-1" });
+    vi.advanceTimersByTime(GATHER_MS);
     const invalidatedKeys = spy.mock.calls.map((c) => (c[0] as { queryKey: unknown[] }).queryKey);
     expect(invalidatedKeys).toContainEqual(["project", "acme", "proj-1"]);
   });

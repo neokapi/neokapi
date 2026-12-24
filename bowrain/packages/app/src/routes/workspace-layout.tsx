@@ -219,7 +219,7 @@ export function WorkspaceLayout() {
   // Wails with a keychain token, and freshness arrives via the backend-event
   // bridge instead, so pass no slug to keep the stream off (the hook early-
   // returns on an empty slug).
-  useWorkspaceEvents(platform.kind === "web" ? ws : undefined, projectId);
+  useWorkspaceEvents(platform.kind === "web" ? ws : undefined, projectId, user?.id);
   // Desktop freshness: the Go SSE→Wails-events watcher, invalidating the same
   // caches. No-op on web (the hook gates on kind === "desktop").
   useDesktopFreshness(ws, projectId);

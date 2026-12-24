@@ -6,6 +6,7 @@ import { ListDetailPane, When, cn, directionAttrs } from "@neokapi/ui-primitives
 import { PassageAt } from "@neokapi/ui-primitives/passage";
 import {
   DecisionBar,
+  ownerLine,
   RecordedBy,
   type DecisionAction,
   type QueueConflict,
@@ -72,7 +73,7 @@ export function ConflictDetail({
     return versions(runs, conflict?.field === "removed" ? runs : (conflict?.pushed_runs ?? []));
   }, [conflict]);
   const edition = useMemo(() => opened && editionOf(opened), [opened]);
-  const { readPlace, placeRead, onPlaceRead } = usePlace(read, conflict?.revision ?? "");
+  const { readPlace, placeRead, onPlaceRead, owner } = usePlace(read, conflict?.revision ?? "");
 
   // What the server said stands above what is read, and the editor opens below it.
   const notes = useRef<HTMLDivElement>(null);
@@ -274,6 +275,7 @@ export function ConflictDetail({
         </Side>
       )}
       <Facts>
+        {owner && owner.kind !== "unread" && <Fact name={t("Original")}>{ownerLine(owner)}</Fact>}
         {who && (
           <Fact name={t("Pushed by")}>
             <RecordedBy who={who} />

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -10,14 +11,17 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	"github.com/neokapi/neokapi/bowrain/auth"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	"github.com/neokapi/neokapi/bowrain/principal"
 )
 
 // Whoever gives a person something on a project, changes what they were given
 // or takes it away holds it there themselves: the permissions, the languages
-// and the region. The rule is one for project memberships, the bindings of a
-// group, role templates and the workspace's role overrides.
+// and the region. What the person has afterwards counts as given: without a
+// membership or a group they have their workspace role on the project. The rule
+// is one for project memberships, a group's members and bindings, workspace
+// roles, role templates and the workspace's role overrides.
 
 // granter is what the caller of a request may give on a project, or on the
 // workspace for an empty project.
@@ -47,9 +51,23 @@ func (e *beyondCaller) Error() string {
 
 // judge refuses a grant that lies within none of the caller's own.
 func (g *granter) judge(give platauth.ResolvedPermission) error {
+	return g.judgeBy(give, platauth.ResolvedPermission.Beyond)
+}
+
+// judgeAlone is judge for everything a person holds on the project.
+func (g *granter) judgeAlone(holds platauth.ResolvedPermission) error {
+	return g.judgeBy(holds, platauth.ResolvedPermission.BeyondAlone)
+}
+
+// holdsAll reports that nothing anybody holds reaches beyond the caller.
+func (g *granter) holdsAll() bool {
+	return g.judge(platauth.ResolvedPermission{Permissions: platauth.PermAll}) == nil
+}
+
+func (g *granter) judgeBy(give platauth.ResolvedPermission, within func(give, have platauth.ResolvedPermission) platauth.GrantPart) error {
 	beyond := &beyondCaller{part: platauth.GrantPermissions, missing: give.Permissions}
 	for _, have := range g.held {
-		part := give.Beyond(have)
+		part := within(give, have)
 		if part == platauth.GrantWithin {
 			return nil
 		}
@@ -178,43 +196,119 @@ func (s *Server) refuseChange(c *echo.Context, sentence string) error {
 	return deny(c, sentence)
 }
 
+// standingBeyond reports a change that leaves somebody with more on a project
+// than the caller holds there. byGroup says that a group gives it to them, and
+// not their workspace role.
+type standingBeyond struct{ byGroup bool }
+
+func (e *standingBeyond) Error() string {
+	return "what the person has afterwards reaches beyond the caller's own"
+}
+
+// standingWithin judges what the people users have on the projects of own once
+// something was taken from them (auth.StandingJudge). It is nil, which judges
+// nothing, for a caller who holds everything there. A grant that is left and
+// does not parse counts as everything.
+func (s *Server) standingWithin(c *echo.Context, own map[string]*granter, users ...string) auth.StandingJudge {
+	projects := make([]string, 0, len(own))
+	for id, g := range own {
+		if !g.holdsAll() {
+			projects = append(projects, id)
+		}
+	}
+	if len(projects) == 0 {
+		return nil
+	}
+	workspaceID, _ := c.Get("workspace_id").(string)
+	return func(ctx context.Context, after auth.AuthStore) error {
+		for _, user := range users {
+			at, err := (&principal.Resolver{Store: after}).InWorkspace(ctx, principal.Request{UserID: user, WorkspaceID: workspaceID})
+			if err != nil {
+				return fmt.Errorf("resolve what is left: %w", err)
+			}
+			for _, id := range projects {
+				p, err := at(id)
+				holds := platauth.ResolvedPermission{Permissions: p.Project, Languages: p.Languages, Coordinates: p.Coordinates}
+				if _, damaged := errors.AsType[*platauth.ScopeUnreadableError](err); damaged {
+					holds = platauth.ResolvedPermission{Permissions: platauth.PermAll}
+				} else if errors.Is(err, principal.ErrNoMember) {
+					continue
+				} else if err != nil {
+					return fmt.Errorf("resolve what is left: %w", err)
+				}
+				if own[id].judgeAlone(holds) != nil {
+					_, err := after.ResolveProjectPermissions(ctx, id, user)
+					return &standingBeyond{byGroup: !errors.Is(err, sql.ErrNoRows)}
+				}
+			}
+		}
+		return nil
+	}
+}
+
+// refuseStanding answers a change that standingWithin refused. without names
+// what the change takes away.
+func (s *Server) refuseStanding(c *echo.Context, err *standingBeyond, without string) error {
+	has := "their workspace role"
+	if err.byGroup {
+		has = "the role of a team"
+	}
+	return s.refuseChange(c, "without "+without+" the person has "+has+", which allows more here than you hold: ask a workspace admin")
+}
+
 // requireGroupWithinCaller refuses a change to a group that would give or take
 // away more than the caller holds: every binding of the group, or the one
 // named, is judged on its own project. A binding whose role is gone gives
 // nothing. One whose scope does not parse is judged as everything, so whoever
 // holds the whole workspace can take it away. A bindingID the group does not
-// have is a 404.
-func (s *Server) requireGroupWithinCaller(c *echo.Context, groupID, bindingID string) error {
+// have is a 404. It returns what the caller holds on those projects.
+//
+// A deny rule on the group takes something from its members, and ends for a
+// person who leaves it. Its projects are among those returned, "" for a rule on
+// the whole workspace, so that what is left to the person is judged there too.
+func (s *Server) requireGroupWithinCaller(c *echo.Context, groupID, bindingID string) (map[string]*granter, error) {
 	ctx := c.Request().Context()
-	const refusal = "the group holds more than you do in one of its projects, so you cannot change it"
+	const refusal = "the team holds more than you do in one of its projects, so you cannot change it"
 	bindings, err := s.AuthStore.ListGroupRoleBindings(ctx, groupID)
 	if _, damaged := errors.AsType[*platauth.ScopeUnreadableError](err); damaged {
 		own, err := s.callerGrants(c, "")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if own.judge(platauth.ResolvedPermission{Permissions: platauth.PermAll}) != nil {
-			return s.refuseChange(c, refusal)
+			return nil, s.refuseChange(c, refusal)
 		}
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return serverErr(c, fmt.Errorf("read the group's bindings: %w", err))
+		return nil, serverErr(c, fmt.Errorf("read the group's bindings: %w", err))
 	}
 	if bindingID != "" {
 		bindings = slices.DeleteFunc(bindings, func(b *platauth.GroupRoleBinding) bool { return b.ID != bindingID })
 		if len(bindings) == 0 {
 			_ = c.JSON(http.StatusNotFound, ErrorResponse{Error: "role binding not found"})
-			return errAnswered
+			return nil, errAnswered
 		}
 	}
 	projects := make([]string, len(bindings))
 	for i, b := range bindings {
 		projects[i] = b.ProjectID
 	}
+	if bindingID == "" {
+		workspaceID, _ := c.Get("workspace_id").(string)
+		rules, err := s.AuthStore.ListDenyRules(ctx, workspaceID)
+		if err != nil {
+			return nil, serverErr(c, fmt.Errorf("read the deny rules: %w", err))
+		}
+		for _, r := range rules {
+			if r.SubjectType == platauth.DenySubjectGroup && r.SubjectID == groupID {
+				projects = append(projects, r.ProjectID)
+			}
+		}
+	}
 	own, err := s.callerGrantsOn(c, projects...)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, b := range bindings {
 		role, err := s.AuthStore.GetRoleTemplate(ctx, b.WorkspaceID, b.RoleID)
@@ -222,15 +316,15 @@ func (s *Server) requireGroupWithinCaller(c *echo.Context, groupID, bindingID st
 			continue
 		}
 		if err != nil {
-			return serverErr(c, fmt.Errorf("read role %s: %w", b.RoleID, err))
+			return nil, serverErr(c, fmt.Errorf("read role %s: %w", b.RoleID, err))
 		}
 		if own[b.ProjectID].judge(platauth.ResolvedPermission{
 			Permissions: role.Permissions, Languages: b.Languages, Coordinates: platauth.CoordinateReach{b.Coordinates},
 		}) != nil {
-			return s.refuseChange(c, refusal)
+			return nil, s.refuseChange(c, refusal)
 		}
 	}
-	return nil
+	return own, nil
 }
 
 // namedLanguages and namedRegions name what the caller may choose from. They

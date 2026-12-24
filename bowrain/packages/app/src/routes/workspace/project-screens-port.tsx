@@ -13,6 +13,7 @@ import {
 } from "@neokapi/ui";
 import { memberName } from "@neokapi/project-screens";
 import type { ContextActor, ProjectScreensPort, ScreenTarget } from "@neokapi/project-screens";
+import { followJob, JobFailed, type JobPolling } from "./follow-job";
 import { passageReader, useStreamVersion } from "./passages";
 
 /** The project stream a port reads. */
@@ -41,17 +42,7 @@ export interface RestScreensOptions {
   poll?: Partial<JobPolling>;
 }
 
-/** How the project-wide check follows its job. */
-export interface JobPolling {
-  /** The wait before the second read of the job. */
-  firstMs: number;
-  /** The longest wait between reads: each wait doubles up to it. */
-  maxMs: number;
-  /** How long the check follows a job before it gives up. */
-  limitMs: number;
-}
-
-const JOB_POLLING: JobPolling = { firstMs: 1000, maxMs: 5000, limitMs: 10 * 60 * 1000 };
+const unfinished = () => new Error(t("The check did not finish"));
 
 /** The project screens' port over the REST adapter, with every action. */
 export function restScreensPort(
@@ -61,33 +52,18 @@ export function restScreensPort(
 ): RestScreensPort {
   const { ws, projectId, stream } = scope;
   const listeners = new Set<(what: ScreenRead) => void>();
-  const poll = { ...JOB_POLLING, ...opts.poll };
   const notify = (what: ScreenRead) => {
     for (const l of listeners) l(what);
   };
-  // The waits of the jobs being followed, so dispose can end them.
-  let disposed = false;
-  const waits = new Set<() => void>();
-  const wait = (ms: number) => {
-    if (disposed) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        waits.delete(done);
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      waits.add(done);
-    });
-  };
+  // The jobs that are followed, until dispose.
+  let following = new AbortController();
   return {
     notify,
     resume() {
-      disposed = false;
+      if (following.signal.aborted) following = new AbortController();
     },
     dispose() {
-      disposed = true;
-      for (const done of waits) done();
+      following.abort();
       listeners.clear();
     },
     overviewSummary: () => api.getOverviewSummary(ws, projectId, stream),
@@ -109,18 +85,13 @@ export function restScreensPort(
     members: () => api.getRuleAssignees(ws, projectId, stream),
     async runChecks() {
       const { job_id } = await api.runProjectChecks(ws, projectId, stream);
-      const giveUpAt = Date.now() + poll.limitMs;
-      let delay = poll.firstMs;
-      for (;;) {
-        if (disposed) return;
-        const job = await api.getJob(ws, job_id);
-        if (job.status === "completed") break;
-        if (job.status === "failed") throw new Error(job.error || t("The check did not finish"));
-        if (Date.now() >= giveUpAt) throw new Error(t("The check did not finish"));
-        await wait(Math.min(delay, Math.max(0, giveUpAt - Date.now())));
-        delay = Math.min(delay * 2, poll.maxMs);
-      }
-      if (!disposed) notify("overview");
+      const { signal } = following;
+      const ended = await followJob(api, ws, job_id, signal, opts.poll).catch((error: unknown) => {
+        throw error instanceof JobFailed && !error.message ? unfinished() : error;
+      });
+      if (signal.aborted) return;
+      if (!ended) throw unfinished();
+      notify("overview");
     },
     actorName: (actor) => opts.actorName?.(actor),
     subscribe(onChange) {

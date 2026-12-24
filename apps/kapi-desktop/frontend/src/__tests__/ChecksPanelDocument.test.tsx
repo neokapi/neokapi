@@ -162,9 +162,9 @@ const result: CheckRunResult = {
   verdict: "failed",
   score: 40,
   files: [
-    { path: "/p/docs/start.md", findings: [onGuide] },
-    { path: "/p/locales/en.json", findings: [onTranslation, quotedOnly] },
-    { path: "/p/next.go", findings: [onComment] },
+    { path: "/p/docs/start.md", doc: "docs/start.md", findings: [onGuide] },
+    { path: "/p/locales/en.json", doc: "locales/en.json", findings: [onTranslation, quotedOnly] },
+    { path: "/p/next.go", doc: "next.go", findings: [onComment] },
   ],
 };
 
@@ -219,7 +219,10 @@ describe("ChecksPanel: the finding in its document", () => {
         ...vocab,
         ...placeAt(long, { doc: GUIDE, block: `p${i}`, words: "utilize", occurrence: 1 }),
       }));
-      const held = { ...result, files: [{ path: "/p/docs/start.md", findings }] };
+      const held = {
+        ...result,
+        files: [{ path: "/p/docs/start.md", doc: "docs/start.md", findings }],
+      };
       const read = vi.fn(memoryPassages(long, held));
       renderPanel({ result: held, passages: read });
       for (let i = 0; i < 10; i++) {
@@ -271,13 +274,20 @@ describe("ChecksPanel: the finding in its document", () => {
   });
 
   it("opens the document at the finding's block, from the button and with o", async () => {
-    const onOpenReader = vi.fn();
-    renderPanel({ onOpenReader });
+    const onOpenDocument = vi.fn();
+    renderPanel({ onOpenDocument });
     await userEvent.click(await screen.findByRole("button", { name: "Open the document" }));
-    expect(onOpenReader).toHaveBeenCalledWith("/p/docs/start.md", "b1");
+    expect(onOpenDocument).toHaveBeenCalledWith(JSON.parse(onGuide.place!), "content:checks");
     await choose(1);
     await userEvent.keyboard("o");
-    expect(onOpenReader).toHaveBeenLastCalledWith("/p/locales/en.json", "b2");
+    expect(onOpenDocument).toHaveBeenLastCalledWith(
+      expect.objectContaining({ doc: STRINGS, block: "b2", edition: "de" }),
+      "content:checks",
+    );
+    // A finding that names no text opens the document it is in.
+    await choose(2);
+    await userEvent.keyboard("o");
+    expect(onOpenDocument).toHaveBeenLastCalledWith({ doc: STRINGS }, "content:checks");
   });
 
   it("falls back to the quoted text for a finding with no place", async () => {
@@ -289,8 +299,8 @@ describe("ChecksPanel: the finding in its document", () => {
   });
 
   it("reads a finding on a comment in the comment, and opens the file at its lines", async () => {
-    const onOpenReader = vi.fn();
-    renderPanel({ onOpenReader });
+    const onOpenDocument = vi.fn();
+    renderPanel({ onOpenDocument });
     await choose(3);
     const quote = within(detail()).getByTestId("finding-quote");
     expect(quote).toHaveTextContent("Next is the the next one.");
@@ -299,14 +309,14 @@ describe("ChecksPanel: the finding in its document", () => {
     await userEvent.click(within(detail()).getByTestId("finding-open-document"));
     const sheet = await screen.findByRole("dialog");
     const back = within(sheet).getByRole("button", { name: /Back to checks/ });
-    expect(onOpenReader).not.toHaveBeenCalled();
+    expect(onOpenDocument).not.toHaveBeenCalled();
     // Back returns to the finding, which stayed mounted behind the sheet.
     await userEvent.click(back);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getAllByTestId("finding-row")[3]).toHaveAttribute("aria-selected", "true");
   });
 
-  it("opens the preview at the block, with the span in focus, where no Reader is given", async () => {
+  it("opens the preview at the block, with the span in focus, where the page opens no document", async () => {
     renderPanel({ passages: memoryPassages(documents, result) });
     await userEvent.click(await screen.findByRole("button", { name: "Open the document" }));
     const sheet = await screen.findByRole("dialog");

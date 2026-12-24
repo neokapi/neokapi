@@ -83,7 +83,7 @@ export function memoryPassages(
       Promise.reject(new PassageRefused({ code: "not_found", field, message }));
     if (!document) return refuse("doc", `${ref.doc} is not in the project`);
     const unit = document.units.find((u) => u.ref.block === ref.block);
-    if (!unit) return refuse("block", `${ref.doc} has no block ${ref.block}`);
+    if (ref.block && !unit) return refuse("block", `${ref.doc} has no block ${ref.block}`);
     const passage: Passage = {
       schema: "kapi.passage/v1",
       ref,
@@ -111,7 +111,7 @@ export function memoryPassages(
         { rung: "neighbours", reached: true },
       ],
       marks: marks.filter((m) => m.ref.doc === ref.doc),
-      ...(ref.words ? { words: wordsIn(marks, ref, unit) } : {}),
+      ...(ref.words && unit ? { words: wordsIn(marks, ref, unit) } : {}),
     };
     return Promise.resolve(passage);
   };

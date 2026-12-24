@@ -197,8 +197,8 @@ text placeholders (`memory.SameTextPlaceholders`). `memory/leverage.Provider`
 uses both for every request, block or text, and reports the edit kind on the
 match: `None` for an exact tier, `Cosmetic` otherwise. The `recycle` tool fills
 based on the kind alone, on its block, flattened-text and segment paths. It
-fills nothing that its provider did not classify. Extract's pre-fill and the
-`kapi up` plan use the same check. A block with no exact or cosmetic match goes
+fills nothing that its provider did not classify. Extract's pre-fill, the
+`kapi up` plan and the review history (`review.ApprovedFor`) use the same check. A block with no exact or cosmetic match goes
 to the drafter, which requests its prior version.
 
 ## Entity Adaptation {#entity-adaptation}

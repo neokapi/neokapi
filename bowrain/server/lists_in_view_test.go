@@ -334,7 +334,7 @@ func TestEventFilter_AsksAgain(t *testing.T) {
 	assert.False(t, filter.allows(t.Context(), feeds))
 	assert.True(t, filter.allows(t.Context(), workspace))
 
-	require.NoError(t, env.srv.AuthStore.RemoveMember(t.Context(), env.wsID, env.userID(t, "member"), false))
+	require.NoError(t, env.srv.AuthStore.RemoveMember(t.Context(), env.wsID, env.userID(t, "member"), platauth.WorkspaceRoles))
 	now = now.Add(eventAccessTTL)
 	assert.False(t, filter.allows(t.Context(), workspace))
 }

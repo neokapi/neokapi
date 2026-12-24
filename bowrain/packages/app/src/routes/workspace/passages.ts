@@ -6,6 +6,7 @@ import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, useApi, type ApiAdapter } from "@neokapi/ui";
 import { PassageRefused, type PassageRead } from "@neokapi/ui-primitives/passage";
+import { TEXTS_KEY } from "../../queries";
 import type { ScreensScope } from "./project-screens-port";
 
 /** Reads passages of a project stream. A place that is gone rejects with a PassageRefused. */
@@ -24,10 +25,16 @@ export function passageReader(
   };
 }
 
-/** When the project's content last changed, as the workspace's change stream reports it. */
-export function useStreamVersion({ ws, projectId, stream }: ScreensScope): number {
+/**
+ * When what a screen shows of the project last changed, as the workspace's
+ * change stream reports it: its texts, or whatever a project screen reads.
+ */
+export function useStreamVersion(
+  { ws, projectId, stream }: ScreensScope,
+  what: "screens" | typeof TEXTS_KEY = "screens",
+): number {
   const { dataUpdatedAt } = useQuery({
-    queryKey: ["project", ws, projectId, stream, "screens"],
+    queryKey: ["project", ws, projectId, stream, what],
     queryFn: async () => Date.now(),
     // There from the first render, so that its own arrival is not a change.
     initialData: Date.now,
@@ -43,7 +50,7 @@ export function useStreamVersion({ ws, projectId, stream }: ScreensScope): numbe
  */
 export function useStreamPassages({ ws, projectId, stream }: ScreensScope): PassageRead {
   const api = useApi();
-  const version = useStreamVersion({ ws, projectId, stream });
+  const version = useStreamVersion({ ws, projectId, stream }, TEXTS_KEY);
   return useCallback<PassageRead>(
     (request) => passageReader(api, { ws, projectId, stream })(request),
     [api, ws, projectId, stream, version],

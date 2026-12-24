@@ -4,7 +4,7 @@
 // the shared @neokapi/contract-types package (issue #817).
 import type { Anchor, IOPort, ReviewContext, Run } from "@neokapi/contract-types";
 
-// The shapes the Overview, the Reader and Decide render are defined in
+// The shapes the Overview, a document and Decide render are defined in
 // @neokapi/project-screens, which Bowrain shares; this module re-exports them.
 import type {
   ContextActor,
@@ -384,6 +384,8 @@ export interface CheckFinding {
 /** Findings grouped by content file. */
 export interface CheckFileResult {
   path: string;
+  /** The document the file is, by its path in the project: the name an address gives it. */
+  doc: string;
   findings: DesktopFinding[];
 }
 
@@ -1831,8 +1833,6 @@ export interface ReviewUnitDetail {
   review_state?: string;
   note?: string;
   origin?: TargetOrigin;
-  /** Best content-memory match percent (absent/0 = none found or no project content memory open). */
-  memory_score?: number;
   findings: DesktopFinding[];
   /** Fresh AI pre-review annotation (state-store read; no provider call). */
   ai_review_score?: number;

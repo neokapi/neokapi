@@ -50,7 +50,6 @@ import { VirtualList } from "@neokapi/editor-grid";
 import { api } from "../hooks/useApi";
 import { useError } from "./ErrorBanner";
 import { AIExchangeDisclosure } from "./AIExchangeView";
-import { FilePreview } from "./FilePreview";
 import { SourceUnitPane } from "./review/SourceUnitPane";
 import { ReviewPointSummary } from "./review/ReviewPointSummary";
 import { ChangesCard } from "./edit/ChangesCard";
@@ -68,8 +67,15 @@ import {
 } from "@neokapi/editor";
 import { usePageKeys } from "@neokapi/project-screens";
 import { useActiveFilter } from "../context/ActiveFilterContext";
+import { useHeldText, useTypedText } from "../context/TypedTextContext";
 import { tabChanges } from "../lib/changes";
-import type { BlockRead, ChangeResult, EditionHistory } from "@neokapi/contract-types";
+import type { OpenDocument } from "../lib/screenTargets";
+import type {
+  BlockRead,
+  ChangeResult,
+  EditionHistory,
+  PassageAddress,
+} from "@neokapi/contract-types";
 import type {
   CheckWarning,
   PreReviewResult,
@@ -96,6 +102,8 @@ export interface ReviewPageProps {
   tabID: string;
   /** Narrow the queue to a (collection, locale) on entry. */
   scope?: ReviewScope;
+  /** Open the document a text is in, at the text. Absent, the page has no way there. */
+  onOpenDocument?: OpenDocument;
   /** Pre-loaded queue for Storybook/tests, in place of api.reviewQueue(). */
   items?: ReviewItem[];
   /** Pre-loaded per-language counts (Storybook/tests). Derived from `items`
@@ -127,11 +135,42 @@ export interface ReviewPageProps {
 
 type Chip = "all" | "findings" | "clean";
 
+/** What the queue is narrowed to. An empty language or collection is all of them. */
+interface Filter {
+  chip: Chip;
+  language: string;
+  collection: string;
+}
+
+/**
+ * Where a person was in a project's queue when they went to another page: what
+ * it was narrowed to, the text they were at, and its place in the list, for a
+ * text that has left the queue meanwhile.
+ */
+interface QueuePosition extends Filter {
+  selected: string | null;
+  index: number;
+}
+
+/** The last position in each project's queue, by tab, while the app runs. */
+const lastPosition = new Map<string, QueuePosition>();
+
+/** Opens a project's queue at its start the next time. */
+export function forgetReviewPosition(tabID: string): void {
+  lastPosition.delete(tabID);
+}
+
 /** Keyboard hints show while the action bar is hovered or holds focus. */
 const HINT = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100";
 
 /** The language this row belongs to: a target locale, or the source language. */
 const rowLanguage = (it: ReviewItem) => it.language || it.locale;
+
+/** Whether the queue narrowed to `f` lists `it`. */
+const lists = (f: Filter, it: ReviewItem) =>
+  (!f.language || rowLanguage(it) === f.language) &&
+  (!f.collection || (it.collection ?? "") === f.collection) &&
+  (f.chip === "all" || it.has_findings === (f.chip === "findings"));
 
 /**
  * Count the pending units per language, source language first.
@@ -264,6 +303,7 @@ function stillListed(text: string, listed: string | undefined): boolean {
 export function ReviewPage({
   tabID,
   scope,
+  onOpenDocument,
   items: propItems,
   languages: propLanguages,
   warnings: propWarnings,
@@ -283,12 +323,15 @@ export function ReviewPage({
   // queue with any of them is not a finished one.
   const [queueWarnings, setQueueWarnings] = useState<CheckWarning[]>(propWarnings ?? []);
   const [loadingQueue, setLoadingQueue] = useState(!propItems);
-  const [chip, setChip] = useState<Chip>("all");
+  const [from] = useState(() => lastPosition.get(tabID));
+  const [chip, setChip] = useState<Chip>(from?.chip ?? "all");
   // The one language control: "" is every language, and the project's source
   // language selects source review.
-  const [language, setLanguage] = useState(scope?.locale ?? "");
-  const [collectionFilter, setCollectionFilter] = useState(scope?.collection ?? "");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [language, setLanguage] = useState(from?.language ?? scope?.locale ?? "");
+  const [collectionFilter, setCollectionFilter] = useState(
+    from?.collection ?? scope?.collection ?? "",
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(from?.selected ?? null);
   const [unit, setUnit] = useState<ReviewUnitDetail | null>(null);
   const [unitLoading, setUnitLoading] = useState(false);
   // The selected unit as the change service reads it: the reference and the
@@ -329,11 +372,11 @@ export function ReviewPage({
   const [preReviewRunning, setPreReviewRunning] = useState(false);
   const [preReviewResult, setPreReviewResult] = useState<PreReviewResult | null>(null);
   const [reviewerModel, setReviewerModel] = useState<string>("");
-  // The read-only document view, opened at the selected unit. It reads the file
-  // and never commits: approve, reject and retranslate stay here on the queue,
-  // and closing it returns to the queue with this unit still selected and the
-  // list where it was.
-  const [documentOpen, setDocumentOpen] = useState(false);
+  // Words typed into the selected unit and not saved, which the way to its
+  // document would lose.
+  const [typed, setTyped] = useState(false);
+  useHeldText(tabID, typed);
+  const { leave } = useTypedText();
 
   const refreshQueue = useCallback(async () => {
     if (propItems) {
@@ -383,11 +426,9 @@ export function ReviewPage({
   // translations only. A source row is therefore neither "with findings" nor
   // "clean", and lists under All alone.
   const visible = useMemo(() => {
-    let items = queue ?? [];
-    if (language) items = items.filter((it) => rowLanguage(it) === language);
-    if (collectionFilter) items = items.filter((it) => (it.collection ?? "") === collectionFilter);
-    if (chip === "findings") items = items.filter((it) => it.has_findings === true);
-    if (chip === "clean") items = items.filter((it) => it.has_findings === false);
+    const items = (queue ?? []).filter((it) =>
+      lists({ chip, language, collection: collectionFilter }, it),
+    );
     // Every language at once groups by language, in the selector's order
     // (source language first).
     if (!language) {
@@ -400,16 +441,46 @@ export function ReviewPage({
   const selectedIndex = visible.findIndex((it) => itemId(it) === selectedId);
   const selected = selectedIndex >= 0 ? visible[selectedIndex] : null;
 
-  // Keep a valid selection as the visible queue changes.
+  // Changes what the queue lists, and asks first when that takes the selected
+  // unit away with words in it.
+  const narrow = (to: Partial<Filter>) => {
+    const next = { chip, language, collection: collectionFilter, ...to };
+    leave(
+      () => {
+        setChip(next.chip);
+        setLanguage(next.language);
+        setCollectionFilter(next.collection);
+      },
+      () => !selected || !lists(next, selected),
+    );
+  };
+
+  // Keep a valid selection as the visible queue changes. A person who comes
+  // back from a document where they decided the unit finds the next one in its
+  // place.
+  const returning = useRef(from?.index);
   useEffect(() => {
+    if (queue === null) return;
+    const back = returning.current ?? 0;
+    returning.current = undefined;
     if (visible.length === 0) {
       if (selectedId !== null) setSelectedId(null);
       return;
     }
     if (!visible.some((it) => itemId(it) === selectedId)) {
-      setSelectedId(itemId(visible[0]));
+      setSelectedId(itemId(visible[Math.min(back, visible.length - 1)]));
     }
-  }, [visible, selectedId]);
+  }, [queue, visible, selectedId]);
+  useEffect(() => {
+    if (propItems || selectedIndex < 0) return;
+    lastPosition.set(tabID, {
+      chip,
+      language,
+      collection: collectionFilter,
+      selected: selectedId,
+      index: selectedIndex,
+    });
+  }, [tabID, propItems, chip, language, collectionFilter, selectedId, selectedIndex]);
 
   // Load the unit detail when the selection changes. Any pending AI proposal
   // or explanation belongs to the previous unit — drop it.
@@ -422,6 +493,7 @@ export function ReviewPage({
     setAIProposal(null);
     setAIExplanation(null);
     setAIExchanges([]);
+    setTyped(false);
     // A source row has no translation to load: SourceUnitPane loads its own
     // model from GetSourceUnitContext.
     if (!selected || selected.is_source) {
@@ -553,23 +625,17 @@ export function ReviewPage({
   // read one answer.
   const model = unit?.context;
 
-  // The document to open the unit in is its SOURCE file, which carries the
-  // source↔target toggle. The point names it project-relative; the queue's own
-  // file is the target rendering, and answers until the model arrives.
-  const documentFile = model?.point.path || selected?.file || "";
-
-  // What the queue knows about the rest of this file: every unit listed here is
-  // awaiting a decision, and the marked ones trip a check.
-  const unitStates = useMemo(() => {
-    if (!selected) return {};
-    const out: Record<string, string> = {};
-    for (const it of queue ?? []) {
-      if (it.file !== selected.file || it.locale !== selected.locale) continue;
-      out[it.key] = it.has_findings ? t("findings") : t("awaiting review");
-    }
-    if (unit?.review_state) out[selected.key] = unit.review_state;
-    return out;
-  }, [queue, selected, unit?.review_state]);
+  // The unit in its document: where the read placed it, or where the queue did
+  // for a unit that could not be read.
+  const place: PassageAddress | undefined =
+    read?.ref ??
+    (selected?.relative
+      ? {
+          doc: selected.relative,
+          block: selected.key,
+          ...(!selected.is_source && { edition: selected.locale }),
+        }
+      : undefined);
 
   const move = useCallback(
     (delta: number) => {
@@ -578,9 +644,9 @@ export function ReviewPage({
         visible.length - 1,
         Math.max(0, (selectedIndex < 0 ? 0 : selectedIndex) + delta),
       );
-      setSelectedId(itemId(visible[next]));
+      if (next !== selectedIndex) leave(() => setSelectedId(itemId(visible[next])));
     },
-    [visible, selectedIndex],
+    [visible, selectedIndex, leave],
   );
 
   // A decided unit leaves the queue, and the next one below it takes its
@@ -632,21 +698,23 @@ export function ReviewPage({
 
   const approve = useCallback(() => {
     if (!selected || deciding || !read) return;
-    void decide(selected, "approved");
-  }, [selected, deciding, read, decide]);
+    leave(() => void decide(selected, "approved"));
+  }, [selected, deciding, read, decide, leave]);
 
   const reject = useCallback(() => {
     if (!selected || selected.is_source || deciding || !read) return;
-    setAskValue("");
-    setAskText({
-      kind: "reject",
-      title: t("Send back to draft"),
-      label: t("Why? The note travels with the block."),
-      placeholder: t("e.g. the tone is too formal for this surface"),
-      confirm: t("Send back"),
-      allowEmpty: true,
+    leave(() => {
+      setAskValue("");
+      setAskText({
+        kind: "reject",
+        title: t("Send back to draft"),
+        label: t("Why? The note travels with the block."),
+        placeholder: t("e.g. the tone is too formal for this surface"),
+        confirm: t("Send back"),
+        allowEmpty: true,
+      });
     });
-  }, [selected, deciding, read]);
+  }, [selected, deciding, read, leave]);
 
   // Per-unit AI actions — the only review paths that call a provider, and only
   // on explicit click. Fix/retranslate yield a PROPOSAL (diff + Accept/Discard);
@@ -771,10 +839,6 @@ export function ReviewPage({
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    // The document view reads; it decides nothing. While it is open the
-    // decision keys belong to it (Escape closes it) rather than to the queue
-    // behind it.
-    if (documentOpen) return;
     switch (e.key) {
       case "j":
       case "ArrowDown":
@@ -972,7 +1036,7 @@ export function ReviewPage({
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <ReviewLanguageSelect
             value={language || ALL_LANGUAGES}
-            onChange={(next) => setLanguage(next === ALL_LANGUAGES ? "" : next)}
+            onChange={(next) => narrow({ language: next === ALL_LANGUAGES ? "" : next })}
             lanes={languages}
             allowAll
             allPending={(queue ?? []).length}
@@ -995,7 +1059,7 @@ export function ReviewPage({
                     ? "h-6 bg-muted text-foreground hover:bg-muted"
                     : "h-6 text-muted-foreground"
                 }
-                onClick={() => setChip(c.id)}
+                onClick={() => narrow({ chip: c.id })}
                 aria-pressed={chip === c.id}
               >
                 {c.label}
@@ -1006,7 +1070,7 @@ export function ReviewPage({
             <Button
               variant="outline"
               size="xs"
-              onClick={() => setCollectionFilter("")}
+              onClick={() => narrow({ collection: "" })}
               aria-label={t("Show every collection")}
               data-slot="review-collection-chip"
             >
@@ -1053,7 +1117,7 @@ export function ReviewPage({
                   </DropdownMenuLabel>
                   <DropdownMenuRadioGroup
                     value={collectionFilter}
-                    onValueChange={setCollectionFilter}
+                    onValueChange={(collection) => narrow({ collection })}
                     data-slot="review-collection-filter"
                   >
                     <DropdownMenuRadioItem value="">{t("All collections")}</DropdownMenuRadioItem>
@@ -1247,7 +1311,12 @@ export function ReviewPage({
                   size="xs"
                   className="w-full"
                   disabled={batch !== null || deciding}
-                  onClick={() => void approveClean()}
+                  onClick={() =>
+                    leave(
+                      () => void approveClean(),
+                      () => selected?.has_findings === false,
+                    )
+                  }
                   data-slot="review-batch-approve"
                 >
                   {batch ? (
@@ -1299,7 +1368,7 @@ export function ReviewPage({
                           className={`flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
                             active ? "bg-primary/10" : "hover:bg-accent"
                           }`}
-                          onClick={() => setSelectedId(id)}
+                          onClick={() => id !== selectedId && leave(() => setSelectedId(id))}
                           data-slot="review-queue-item"
                           data-active={active || undefined}
                           data-key={it.key}
@@ -1422,17 +1491,18 @@ export function ReviewPage({
                           />
                         )}
                     {unitLoading && <Loader2 size={12} className="animate-spin" />}
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      className="ml-auto"
-                      onClick={() => setDocumentOpen(true)}
-                      disabled={!documentFile}
-                      data-slot="review-open-document"
-                    >
-                      <BookOpen size={12} />
-                      {t("Open in document")}
-                    </Button>
+                    {onOpenDocument && place && (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        className="ml-auto"
+                        onClick={() => onOpenDocument(place, "review:translations")}
+                        data-slot="review-open-document"
+                      >
+                        <BookOpen size={12} />
+                        {t("Open in document")}
+                      </Button>
+                    )}
                   </div>
                 )}
 
@@ -1446,6 +1516,7 @@ export function ReviewPage({
                       sender={editSender}
                       saved={lastSaved}
                       loadContext={loadSourceContext}
+                      onEditsChange={(edits) => setTyped(edits.length > 0)}
                     />
                     <ChangesCard history={history} loading={historyLoading} />
                   </>
@@ -1513,6 +1584,7 @@ export function ReviewPage({
                           saveLabel={t("Save & re-check")}
                           compact
                           autoFocus={false}
+                          onEditsChange={(edits) => setTyped(edits.length > 0)}
                           data-slot="review-target"
                           actions={
                             /* Per-unit AI actions (phase 3): explicit clicks only. */
@@ -1689,13 +1761,11 @@ export function ReviewPage({
                       loading={unitLoading}
                     />
 
-                    {/* What was approved for this block before, and the wording the
-                    content memory already holds for it. */}
+                    {/* What was approved before: for this text, and for the same words. */}
                     <HistoryCard
                       history={model?.history}
                       sourceLocale={unit?.source_locale ?? selected?.source_locale}
                       locale={unit?.locale ?? selected?.locale}
-                      fallbackMemoryScore={unit?.memory_score}
                     />
 
                     {/* What has already been said about this translation: the
@@ -1821,19 +1891,6 @@ export function ReviewPage({
           </div>
         </div>
       )}
-
-      {/* The unit in its document. The queue stays mounted behind the sheet, so
-          closing it lands back on this unit with the list where it was. */}
-      <FilePreview
-        tabID={tabID}
-        filePath={documentOpen && selected ? documentFile : null}
-        filename={documentFile}
-        focusKey={selected?.key ?? null}
-        unitStates={unitStates}
-        side={selected?.is_source ? "source" : selected?.locale}
-        backLabel={t("Back to the queue")}
-        onClose={() => setDocumentOpen(false)}
-      />
     </div>
   );
 }

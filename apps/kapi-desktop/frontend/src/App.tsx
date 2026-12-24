@@ -12,6 +12,7 @@ import { useProjectStoreSync } from "./hooks/useProjectStoreSync";
 import { ErrorProvider, useError } from "./components/ErrorBanner";
 import { JobFeedProvider, useJobFeed } from "./context/JobFeedContext";
 import { ActiveFilterProvider } from "./context/ActiveFilterContext";
+import { TypedTextProvider, useTypedText } from "./context/TypedTextContext";
 import { IconSidebar } from "./components/IconSidebar";
 import { JobFeedButton } from "./components/JobFeedButton";
 import { AIActivityButton } from "./components/AIActivityButton";
@@ -43,7 +44,9 @@ export default function App() {
       <TooltipProvider>
         <ErrorProvider>
           <JobFeedProvider>
-            <AppInner />
+            <TypedTextProvider>
+              <AppInner />
+            </TypedTextProvider>
             <Toaster position="bottom-right" />
           </JobFeedProvider>
         </ErrorProvider>
@@ -69,6 +72,7 @@ function AppInner() {
     restoreStartHere,
   } = useAppInit();
   const tm = useTabManager();
+  const { heldBy: typedID, leave } = useTypedText();
 
   // A project opens on a page from its tab when it has one, from a checkout on
   // this machine when there is one, and on its context alone when not.
@@ -124,16 +128,16 @@ function AppInner() {
     void initAnalytics().then(({ showNotice }) => setShowTelemetryNotice(showNotice));
   }, []);
 
-  // In a browser, warn before a reload or a closed tab drops unsaved changes
-  // or a running flow. The native window does not fire beforeunload; its
-  // close and quit go through useWindowCloseGuard below.
+  // In a browser, warn before a reload or a closed tab drops unsaved changes,
+  // typed words or a running flow. The native window does not fire
+  // beforeunload; its close and quit go through useWindowCloseGuard below.
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
-      if (history.hasChanges() || hasRunningFlow) e.preventDefault();
+      if (history.hasChanges() || hasRunningFlow || typedID) e.preventDefault();
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [history.hasChanges, hasRunningFlow]);
+  }, [history.hasChanges, hasRunningFlow, typedID]);
 
   // --- Project save ---
   const saveTab = useSaveProjectTab(history, tm, showError);
@@ -180,11 +184,15 @@ function AppInner() {
   );
 
   const handleCloseTab = useCallback(
-    (tabID: string) => {
-      if (activeJob?.tabID === tabID) setPendingFlowCloseTabID(tabID);
-      else confirmClose(tabID);
-    },
-    [confirmClose, activeJob],
+    (tabID: string) =>
+      leave(
+        () => {
+          if (activeJob?.tabID === tabID) setPendingFlowCloseTabID(tabID);
+          else confirmClose(tabID);
+        },
+        (held) => held === tabID,
+      ),
+    [confirmClose, activeJob, leave],
   );
 
   const handleFlowCancelAndClose = useCallback(async () => {
@@ -222,6 +230,7 @@ function AppInner() {
       name: history.snapshot(info.id)?.name || info.name,
     })),
     hasChanges: history.hasChanges,
+    typedID,
     saveTab,
     finishedTabIDs: finishedTabs(jobs),
     cancelRun: api.cancelProjectRun,

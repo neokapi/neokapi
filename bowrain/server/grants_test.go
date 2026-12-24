@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -29,6 +30,8 @@ type standing struct {
 	person, role string
 	languages    []string
 	region       platauth.CoordinateFilter
+	// workspace is their role in the workspace, a member's when it is empty.
+	workspace platauth.Role
 }
 
 func newGrantWorkspace(t *testing.T) *grantWorkspace {
@@ -73,7 +76,7 @@ func (g *grantWorkspace) join(t *testing.T, at standing) {
 	ctx := t.Context()
 	u := &platauth.User{ID: "u-" + at.person, Email: at.person + "@example.com", Name: at.person}
 	require.NoError(t, g.srv.AuthStore.CreateUser(ctx, u))
-	require.NoError(t, g.srv.AuthStore.AddMember(ctx, g.wsID, u.ID, platauth.RoleMember))
+	require.NoError(t, g.srv.AuthStore.AddMember(ctx, g.wsID, u.ID, cmp.Or(at.workspace, platauth.RoleMember)))
 	if at.role != "" {
 		g.put(t, u.ID, at)
 	}
@@ -121,6 +124,7 @@ const (
 	noLanguages   = "cannot grant languages beyond your own"
 	noRegion      = "cannot grant custody outside your own"
 	holdsMore     = "this member holds more than you do in the project"
+	leftWithMore  = "without this membership the person has their workspace role, which allows more here than you hold"
 )
 
 // Whoever adds, changes or removes a member of a project holds in that project
@@ -158,7 +162,8 @@ func TestProjectMembers_StayWithinWhatTheCallerHolds(t *testing.T) {
 		{name: "one's own languages narrowed", by: "norwegian", method: http.MethodPut, member: "norwegian", give: standing{role: "lead", languages: nb}},
 		{name: "one's own region removed", by: "acme", method: http.MethodPut, member: "acme", give: standing{role: "terms"}, refused: noRegion},
 		{name: "one's own region narrowed", by: "acme", method: http.MethodPut, member: "acme", give: standing{role: "terms", region: support}},
-		{name: "one's own membership given up", by: "manager", method: http.MethodDelete, member: "manager"},
+		{name: "one's own membership given up for a workspace role that allows more", by: "manager", method: http.MethodDelete, member: "manager", refused: leftWithMore},
+		{name: "one's own membership given up for a workspace role within", by: "sam", method: http.MethodDelete, member: "sam", had: standing{role: "people", workspace: platauth.RoleViewer}},
 
 		// Languages.
 		{name: "one of the caller's languages", by: "norwegian", method: http.MethodPost, member: "sam", give: standing{role: "translator", languages: nb}},
@@ -175,11 +180,18 @@ func TestProjectMembers_StayWithinWhatTheCallerHolds(t *testing.T) {
 		// What the member has.
 		{name: "a member who holds more lowered", by: "lead", method: http.MethodPut, member: "sam", had: standing{role: "reviewer"}, give: standing{role: "observer"}, refused: holdsMore},
 		{name: "a member who holds more removed", by: "lead", method: http.MethodDelete, member: "sam", had: standing{role: "reviewer"}, refused: holdsMore},
-		{name: "a member who holds as much removed", by: "lead", method: http.MethodDelete, member: "sam", had: standing{role: "translator"}},
+		{name: "a member who holds as much removed", by: "lead", method: http.MethodDelete, member: "sam", had: standing{role: "translator", workspace: platauth.RoleViewer}},
 		{name: "a member with other languages removed", by: "norwegian", method: http.MethodDelete, member: "sam", had: standing{role: "translator", languages: []string{"fr"}}, refused: holdsMore},
-		{name: "a member with the caller's language removed", by: "norwegian", method: http.MethodDelete, member: "sam", had: standing{role: "translator", languages: nb}},
+		{name: "a member with the caller's language removed", by: "norwegian", method: http.MethodDelete, member: "sam", had: standing{role: "translator", languages: nb, workspace: platauth.RoleViewer}},
 		{name: "a member of another region removed", by: "acme", method: http.MethodDelete, member: "sam", had: standing{role: "terms", region: other}, refused: holdsMore},
-		{name: "a member of the caller's region removed", by: "acme", method: http.MethodDelete, member: "sam", had: standing{role: "terms", region: support}},
+		{name: "a member of the caller's region removed", by: "acme", method: http.MethodDelete, member: "sam", had: standing{role: "terms", region: support, workspace: platauth.RoleViewer}},
+
+		// What the member has afterwards: their workspace role.
+		{name: "a member left with a workspace role that allows more", by: "lead", method: http.MethodDelete, member: "sam", had: standing{role: "observer"}, refused: leftWithMore},
+		{name: "a member left with a workspace role that allows as much", by: "creator", method: http.MethodDelete, member: "sam", had: standing{role: "observer"}},
+		{name: "that member lowered instead", by: "lead", method: http.MethodPut, member: "sam", had: standing{role: "translator"}, give: standing{role: "observer"}},
+		{name: "a member left with every language", by: "owner", scopes: `["admin:nb"]`, method: http.MethodDelete, member: "sam", had: standing{role: "observer", languages: nb}, refused: leftWithMore},
+		{name: "a member left to view, which no language narrows", by: "owner", scopes: `["admin:nb"]`, method: http.MethodDelete, member: "sam", had: standing{role: "observer", languages: nb, workspace: platauth.RoleViewer}},
 
 		// Tokens carry what their scopes leave of the person's own.
 		{name: "a full token of the owner", by: "owner", scopes: `["*"]`, method: http.MethodPost, member: "sam", give: standing{role: "project-admin"}},
@@ -292,6 +304,58 @@ func TestProjectMembers_TheStandingOfAnAdmin(t *testing.T) {
 	assert.Equal(t, http.StatusCreated, add("kim", "lead"))
 }
 
+// What a member of a project has once the membership is gone is what the
+// server resolves for them then: a workspace role as the workspace set it, or
+// the groups that stay.
+func TestProjectMembers_WhatIsLeftIsWhatTheServerResolves(t *testing.T) {
+	remove := func(t *testing.T, g *grantWorkspace, by string) (int, string) {
+		t.Helper()
+		rec := g.do(t, http.MethodDelete, "/api/v1/"+g.slug+"/"+g.project+"/members/u-sam", g.bearer[by], "")
+		return rec.Code, rec.Body.String()
+	}
+
+	t.Run("an override of the workspace role counts", func(t *testing.T) {
+		g := newGrantWorkspace(t)
+		g.join(t, standing{person: "sam", role: "observer"})
+		require.NoError(t, g.srv.AuthStore.SetWorkspaceRoleOverride(t.Context(), g.wsID, platauth.RoleMember, platauth.PermViewContent))
+		code, body := remove(t, g, "lead")
+		assert.Equal(t, http.StatusNoContent, code, body)
+	})
+
+	t.Run("a deny rule on the person counts", func(t *testing.T) {
+		g := newGrantWorkspace(t)
+		g.join(t, standing{person: "sam", role: "observer"})
+		require.NoError(t, g.srv.AuthStore.CreateDenyRule(t.Context(), &platauth.DenyRule{
+			WorkspaceID: g.wsID, ProjectID: g.project, SubjectType: platauth.DenySubjectUser, SubjectID: "u-sam",
+			DeniedPerms: platauth.PermManageFiles | platauth.PermRunFlows,
+		}))
+		code, body := remove(t, g, "lead")
+		assert.Equal(t, http.StatusNoContent, code, body)
+	})
+
+	t.Run("a group that stays decides", func(t *testing.T) {
+		for role, refused := range map[string]bool{"terms": true, "observer": false} {
+			g := newGrantWorkspace(t)
+			ctx := t.Context()
+			g.join(t, standing{person: "sam", role: "observer"})
+			group := &platauth.Group{WorkspaceID: g.wsID, Name: "team"}
+			require.NoError(t, g.srv.AuthStore.CreateGroup(ctx, group))
+			require.NoError(t, g.srv.AuthStore.AddGroupMember(ctx, group.ID, "u-sam"))
+			require.NoError(t, g.srv.AuthStore.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
+				GroupID: group.ID, WorkspaceID: g.wsID, ProjectID: g.project, RoleID: g.roles[role],
+			}))
+			code, body := remove(t, g, "lead")
+			if refused {
+				assert.Equal(t, http.StatusForbidden, code, body)
+				assert.Contains(t, body, "without this membership the person has the role of a team, which allows more here than you hold")
+				assert.NotEmpty(t, g.membership(t, "u-sam"))
+				continue
+			}
+			assert.Equal(t, http.StatusNoContent, code, body)
+		}
+	})
+}
+
 // A group gives its members what its bindings grant, so whoever changes the
 // group or its bindings holds that on each project.
 func TestGroups_StayWithinWhatTheCallerHolds(t *testing.T) {
@@ -333,7 +397,7 @@ func TestGroups_StayWithinWhatTheCallerHolds(t *testing.T) {
 		}
 		rec := g.do(t, tc.method, at(strong, strongBinding), admin, tc.body)
 		assert.Equal(t, http.StatusForbidden, rec.Code, tc.name)
-		assert.Contains(t, rec.Body.String(), "the group holds more than you do", tc.name)
+		assert.Contains(t, rec.Body.String(), "the team holds more than you do", tc.name)
 		rec = g.do(t, tc.method, at(plain, plainBinding), admin, tc.body)
 		assert.Equal(t, http.StatusNoContent, rec.Code, "%s: %s", tc.name, rec.Body.String())
 	}
@@ -352,6 +416,190 @@ func TestGroups_StayWithinWhatTheCallerHolds(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 	rec = g.do(t, http.MethodDelete, groups+"/"+strong+"/bindings/"+strongBinding, owner, "")
 	assert.Equal(t, http.StatusNoContent, rec.Code)
+}
+
+// Whoever takes a person out of a group, or a role from the group, holds what
+// its members have without it.
+func TestGroups_WhatIsLeftToTheMembersCounts(t *testing.T) {
+	for _, tc := range []struct{ name, path string }{
+		{"a person removed", "/members/u-sam"},
+		{"the binding removed", "/bindings/bound"},
+		{"the group deleted", ""},
+	} {
+		for workspace, refused := range map[platauth.Role]bool{platauth.RoleMember: true, platauth.RoleViewer: false} {
+			t.Run(tc.name+" from a "+string(workspace), func(t *testing.T) {
+				g := newGrantWorkspace(t)
+				ctx := t.Context()
+				g.join(t, standing{person: "sam", workspace: workspace})
+				group := &platauth.Group{WorkspaceID: g.wsID, Name: "team"}
+				require.NoError(t, g.srv.AuthStore.CreateGroup(ctx, group))
+				require.NoError(t, g.srv.AuthStore.AddGroupMember(ctx, group.ID, "u-sam"))
+				require.NoError(t, g.srv.AuthStore.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
+					ID: "bound", GroupID: group.ID, WorkspaceID: g.wsID, ProjectID: g.project, RoleID: g.roles["translator"],
+					Languages: []string{"nb"},
+				}))
+				rec := g.do(t, http.MethodDelete, "/api/v1/"+g.slug+"/groups/"+group.ID+tc.path,
+					g.tokenOf(t, g.ownerID, `["admin:nb"]`), "")
+				members, err := g.srv.AuthStore.ListGroupMembers(ctx, group.ID)
+				require.NoError(t, err)
+				bindings, err := g.srv.AuthStore.ListGroupRoleBindings(ctx, group.ID)
+				require.NoError(t, err)
+				if !refused {
+					assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+					assert.Less(t, len(members)+len(bindings), 2)
+					return
+				}
+				assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+				assert.Contains(t, rec.Body.String(), "the person has their workspace role, which allows more here than you hold")
+				assert.Equal(t, 2, len(members)+len(bindings), "the group is as it was")
+			})
+		}
+	}
+}
+
+// A deny rule on a group ends for a person who leaves it, on the rule's project
+// or on the whole workspace. Whoever takes them out holds what they then have,
+// although no role of theirs changes.
+func TestGroups_ADenyRuleThatEndsCounts(t *testing.T) {
+	for _, project := range []string{"the project", ""} {
+		for _, change := range []string{"/members/user-admin", ""} {
+			t.Run(cmp.Or(project, "the workspace")+" by "+cmp.Or(change, "deleting the group"), func(t *testing.T) {
+				g := newGrantWorkspace(t)
+				ctx := t.Context()
+				group := &platauth.Group{WorkspaceID: g.wsID, Name: "no terms"}
+				require.NoError(t, g.srv.AuthStore.CreateGroup(ctx, group))
+				require.NoError(t, g.srv.AuthStore.AddGroupMember(ctx, group.ID, "user-admin"))
+				rule := &platauth.DenyRule{
+					WorkspaceID: g.wsID, SubjectType: platauth.DenySubjectGroup, SubjectID: group.ID, DeniedPerms: platauth.PermManageTerms,
+				}
+				if project != "" {
+					rule.ProjectID = g.project
+				}
+				require.NoError(t, g.srv.AuthStore.CreateDenyRule(ctx, rule))
+				path := "/api/v1/" + g.slug + "/groups/" + group.ID + change
+
+				rec := g.do(t, http.MethodDelete, path, g.bearer["admin"], "")
+				assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+				assert.Contains(t, rec.Body.String(), "without this team the person has their workspace role, which allows more here than you hold")
+				members, err := g.srv.AuthStore.ListGroupMembers(ctx, group.ID)
+				require.NoError(t, err)
+				assert.Equal(t, []string{"user-admin"}, members)
+
+				rec = g.do(t, http.MethodDelete, path, g.bearer["owner"], "")
+				assert.Equal(t, http.StatusNoContent, rec.Code, "somebody who holds it: %s", rec.Body.String())
+			})
+		}
+	}
+}
+
+// Whoever gives a workspace role, changes it or takes it away holds on the
+// workspace what the role holds there, with the workspace's override of it.
+func TestWorkspaceRoles_StayWithinWhatTheCallerHolds(t *testing.T) {
+	const (
+		cannotGive   = "holds more in the workspace than you do, so you cannot give it"
+		cannotChange = "this member holds more in the workspace than you do, so you cannot change or remove them"
+	)
+	limited := func(g *grantWorkspace, t *testing.T) string { return g.tokenOf(t, g.ownerID, `["admin:nb"]`) }
+	region := func(g *grantWorkspace, t *testing.T) string { return g.tokenOf(t, g.ownerID, `["admin@brand=acme"]`) }
+	full := func(g *grantWorkspace, t *testing.T) string { return g.tokenOf(t, g.ownerID, `["*"]`) }
+	admin := func(g *grantWorkspace, _ *testing.T) string { return g.bearer["admin"] }
+	override := func(role platauth.Role, perms platauth.Permission) func(*grantWorkspace, *testing.T) {
+		return func(g *grantWorkspace, t *testing.T) {
+			require.NoError(t, g.srv.AuthStore.SetWorkspaceRoleOverride(t.Context(), g.wsID, role, perms))
+		}
+	}
+	const strongMember = platauth.PermViewContent | platauth.PermManageTerms
+	adminWithoutTerms := override(platauth.RoleAdmin, platauth.PermAll&^platauth.PermManageTerms)
+	memberWithTerms := override(platauth.RoleMember, strongMember)
+
+	add, invite := `{"user_id":"user-outsider","role":"member"}`, `{"email":"new@example.com","role":"member"}`
+	for _, tc := range []struct {
+		name         string
+		setup        []func(*grantWorkspace, *testing.T)
+		by           func(*grantWorkspace, *testing.T) string
+		method, path string
+		body         string
+		want         int
+		refused      string
+	}{
+		{name: "a token limited to a language adds a member", by: limited, method: http.MethodPost, path: "/members", body: add, want: http.StatusForbidden, refused: cannotGive},
+		{name: "a token limited to a region adds a member", by: region, method: http.MethodPost, path: "/members", body: add, want: http.StatusForbidden, refused: cannotGive},
+		{name: "a full token adds a member", by: full, method: http.MethodPost, path: "/members", body: add, want: http.StatusCreated},
+		{name: "a token limited to a language invites", by: limited, method: http.MethodPost, path: "/invites", body: invite, want: http.StatusForbidden, refused: cannotGive},
+		{name: "a full token invites", by: full, method: http.MethodPost, path: "/invites", body: invite, want: http.StatusCreated},
+		{name: "a token limited to a language invites an owner", by: limited, method: http.MethodPost, path: "/invites", body: `{"email":"new@example.com","role":"owner"}`, want: http.StatusForbidden, refused: cannotGive},
+		{name: "a token limited to a language changes a role", by: limited, method: http.MethodPut, path: "/members/u-lead/role", body: `{"role":"viewer"}`, want: http.StatusForbidden, refused: cannotGive},
+		{name: "a token limited to a language removes a member", by: limited, method: http.MethodDelete, path: "/members/u-lead", want: http.StatusForbidden, refused: cannotChange},
+		{name: "a full token removes a member", by: full, method: http.MethodDelete, path: "/members/u-lead", want: http.StatusNoContent},
+
+		{name: "an admin gives a role the workspace made stronger than theirs", setup: []func(*grantWorkspace, *testing.T){adminWithoutTerms, memberWithTerms}, by: admin, method: http.MethodPost, path: "/invites", body: invite, want: http.StatusForbidden, refused: cannotGive},
+		{name: "an admin gives that role where it is as strong", setup: []func(*grantWorkspace, *testing.T){memberWithTerms}, by: admin, method: http.MethodPost, path: "/invites", body: invite, want: http.StatusCreated},
+		{name: "an admin lowers a member with that role", setup: []func(*grantWorkspace, *testing.T){adminWithoutTerms, memberWithTerms}, by: admin, method: http.MethodPut, path: "/members/u-lead/role", body: `{"role":"viewer"}`, want: http.StatusForbidden, refused: cannotChange},
+		{name: "an admin removes a member with that role", setup: []func(*grantWorkspace, *testing.T){adminWithoutTerms, memberWithTerms}, by: admin, method: http.MethodDelete, path: "/members/u-lead", want: http.StatusForbidden, refused: cannotChange},
+		{name: "an admin gives a weaker role", setup: []func(*grantWorkspace, *testing.T){adminWithoutTerms, memberWithTerms}, by: admin, method: http.MethodPost, path: "/invites", body: `{"email":"new@example.com","role":"viewer"}`, want: http.StatusCreated},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := newGrantWorkspace(t)
+			for _, set := range tc.setup {
+				set(g, t)
+			}
+			members, err := g.srv.AuthStore.ListMembers(t.Context(), g.wsID)
+			require.NoError(t, err)
+			invites := g.inviteCount(t)
+
+			rec := g.do(t, tc.method, "/api/v1/"+g.slug+tc.path, tc.by(g, t), tc.body)
+
+			assert.Equal(t, tc.want, rec.Code, rec.Body.String())
+			if tc.refused == "" {
+				return
+			}
+			assert.Contains(t, rec.Body.String(), tc.refused)
+			after, err := g.srv.AuthStore.ListMembers(t.Context(), g.wsID)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, members, after, "nobody's role changed")
+			assert.Equal(t, invites, g.inviteCount(t))
+		})
+	}
+}
+
+// A role that somebody has stays. The memberships a deleted project left behind
+// do not keep it.
+func TestDeleteRole_InUse(t *testing.T) {
+	g := newGrantWorkspace(t)
+	ctx := t.Context()
+	role := "/api/v1/" + g.slug + "/roles/" + g.roles["terms"]
+	old := &platstore.Project{Name: "Old", WorkspaceID: g.wsID, DefaultSourceLanguage: "en"}
+	require.NoError(t, g.srv.ContentStore.CreateProject(ctx, old))
+	require.NoError(t, g.srv.AuthStore.AddProjectMember(ctx, &platauth.ProjectMembership{
+		ProjectID: old.ID, UserID: "u-lead", RoleID: g.roles["terms"], WorkspaceID: g.wsID,
+	}))
+	group := &platauth.Group{WorkspaceID: g.wsID, Name: "team"}
+	require.NoError(t, g.srv.AuthStore.CreateGroup(ctx, group))
+	require.NoError(t, g.srv.AuthStore.AddGroupRoleBinding(ctx, &platauth.GroupRoleBinding{
+		ID: "bound", GroupID: group.ID, WorkspaceID: g.wsID, ProjectID: g.project, RoleID: g.roles["terms"],
+	}))
+	refused := func(who string) {
+		t.Helper()
+		rec := g.do(t, http.MethodDelete, role, g.bearer["owner"], "")
+		assert.Equal(t, http.StatusConflict, rec.Code)
+		assert.JSONEq(t, `{"error":"this role is still in use by `+who+`: give them another role before you delete it","code":"role_in_use"}`, rec.Body.String())
+		_, err := g.srv.AuthStore.GetRoleTemplate(ctx, g.wsID, g.roles["terms"])
+		require.NoError(t, err)
+	}
+
+	refused("2 project memberships and 1 team assignment")
+	require.NoError(t, g.srv.ContentStore.ArchiveProject(ctx, old.ID))
+	rec := g.do(t, http.MethodDelete, role, g.bearer["owner"], "")
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.Contains(t, rec.Body.String(), "2 project memberships")
+	assert.Contains(t, rec.Body.String(), "Archived projects count too, because they can be restored")
+	require.NoError(t, g.srv.ContentStore.DeleteProject(ctx, old.ID))
+	refused("1 project membership and 1 team assignment")
+	require.NoError(t, g.srv.AuthStore.RemoveProjectMember(ctx, g.project, "u-acme", nil, nil))
+	refused("1 team assignment")
+	require.NoError(t, g.srv.AuthStore.RemoveGroupRoleBinding(ctx, g.wsID, "bound", nil))
+	rec = g.do(t, http.MethodDelete, role, g.bearer["owner"], "")
+	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 }
 
 // A grant that cannot be judged is not made.

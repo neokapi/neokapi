@@ -9,6 +9,7 @@ import type {
   CodeRead,
   PassageAccess,
   PassageOwner,
+  PassageText,
 } from "@neokapi/contract-types";
 import {
   ABSENT_REVISION,
@@ -59,8 +60,12 @@ export interface DocumentTextPort {
   apply: (set: ChangeSet) => Promise<ChangeResult | null>;
   /** Sends the changes of the original to somebody who may write them. */
   suggest?: (set: ChangeSet) => Promise<FixOutcome>;
-  /** Asks for a new draft of a translation, or for its first one. */
-  draft?: (at: PlaceText) => Promise<unknown>;
+  /**
+   * Asks for a new draft of a translation, or for its first one. Resolves once
+   * it is written, with the translation as it stands then, or with nothing
+   * where the host cannot tell. Rejects with why there is none.
+   */
+  draft?: (at: PlaceText) => Promise<PassageText | undefined>;
   /** How many languages the document is translated into. */
   languages?: number;
 }
@@ -78,6 +83,14 @@ interface Writing {
 interface Failure {
   title: string;
   error: unknown;
+}
+
+/** A draft that was asked for. */
+interface Request {
+  /** The text as it was. */
+  at: PlaceText;
+  /** What came of it, where the text stands as it did. */
+  end?: "same" | Failure;
 }
 
 export interface DocumentText {
@@ -116,8 +129,9 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
   const hold = () => setHeld((n) => n + 1);
   const [said, setSaid] = useState<ReactNode>();
   const [failure, setFailure] = useState<Failure>();
-  // The texts a draft was asked for, as they were.
-  const [asked, setAsked] = useState<PlaceText[]>([]);
+  // The reader can be at another text by the time a draft is there, so what came
+  // of each one stays with its text.
+  const [asked, setAsked] = useState<Request[]>([]);
 
   const close = useCallback(() => {
     setWriting(undefined);
@@ -187,12 +201,14 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
 
   const draft = async (at: PlaceText) => {
     setFailure(undefined);
-    setAsked((before) => [...before, at]);
+    const say = (end?: Request["end"]) =>
+      setAsked((before) => [...before.filter((a) => !sameText(a.at, at)), { at, end }]);
+    say();
     try {
-      await port.draft?.(at);
+      const text = await port.draft?.(at);
+      if (text && unmoved({ ...at, text }, at)) say("same");
     } catch (error) {
-      setAsked((before) => before.filter((a) => a !== at));
-      setFailure({ title: t("No draft was asked for"), error });
+      say({ title: t("No draft was written"), error });
     }
   };
 
@@ -232,10 +248,12 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
           clear();
           setWriting({ at, how: rights.edit! });
         });
+      const request = asked.find((a) => sameText(a.at, at) && unmoved(a.at, at));
+      const drafting = request !== undefined && !request.end;
       const answers = (mine?: string, onReapply?: () => void) => (
         <Answers
           sender={sender}
-          failure={failure}
+          failure={failure ?? (typeof request?.end === "object" ? request.end : undefined)}
           locale={at.locale}
           mine={mine}
           onReapply={onReapply}
@@ -275,7 +293,11 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
           ),
         };
       }
-      const drafting = asked.some((a) => sameText(a, at) && unmoved(a, at));
+      const says =
+        said ??
+        (drafting
+          ? t("Draft requested")
+          : request?.end === "same" && t("The new draft says the same"));
       return {
         ...(edit && { onEnter: edit }),
         actions: (
@@ -288,12 +310,12 @@ export function useDocumentText(port: DocumentTextPort, place: string): Document
               onDraft={port.draft && !drafting ? () => void draft(at) : undefined}
               onDecide={(outcome, why) => void decide(at, outcome, why)}
             />
-            {(said || drafting) && (
+            {says && (
               <span
                 role="status"
                 className="inline-flex items-center gap-1 text-xs text-muted-foreground [&_svg]:size-3"
               >
-                {said ?? t("Draft requested")}
+                {says}
               </span>
             )}
             {answers()}
@@ -325,7 +347,7 @@ function Outdated({ count }: { count: number }) {
 }
 
 /** Where the original is edited, for a text that is not edited here. */
-function ownerLine(owner: PassageOwner): string {
+export function ownerLine(owner: PassageOwner): string {
   if (owner.name) return t("Edited in {name}", { name: owner.name });
   switch (owner.kind) {
     case "repository":

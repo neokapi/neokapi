@@ -22,6 +22,10 @@ export interface WorkspaceChangeEvent {
   changedBy?: string;
   changeType?: string;
   actor?: string;
+  /** The request the change came on (`X-Request-ID`). A run's change has none. */
+  requestId?: string;
+  /** The state of the run a `convergence.stream.changed` is about. */
+  runState?: string;
 }
 
 /** The change an event carries, or null for another event and for one that does not parse. */

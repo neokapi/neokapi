@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
@@ -168,6 +169,23 @@ func TestCORSAllowsLandingOriginWithCredentials(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	assert.Equal(t, landing, rec.Header().Get(echo.HeaderAccessControlAllowOrigin))
 	assert.Equal(t, "true", rec.Header().Get(echo.HeaderAccessControlAllowCredentials))
+}
+
+// A page names the changes it sends (X-Request-ID). A browser asks for that
+// header before it sends the change to another origin.
+func TestCORSAllowsAChangeToNameItsRequest(t *testing.T) {
+	const app = "https://app.bowrain.cloud"
+	req := httptest.NewRequest(http.MethodOptions, "/api/v1/auth/whoami", nil)
+	req.Header.Set(echo.HeaderOrigin, app)
+	req.Header.Set(echo.HeaderAccessControlRequestMethod, http.MethodPost)
+	req.Header.Set(echo.HeaderAccessControlRequestHeaders, "content-type,x-request-id")
+	rec := httptest.NewRecorder()
+	corsEcho(Config{AppPublicURL: app}).ServeHTTP(rec, req)
+
+	assert.Equal(t, app, rec.Header().Get(echo.HeaderAccessControlAllowOrigin))
+	allowed := strings.Split(strings.ToLower(rec.Header().Get(echo.HeaderAccessControlAllowHeaders)), ",")
+	assert.Contains(t, allowed, "content-type")
+	assert.Contains(t, allowed, "x-request-id")
 }
 
 func TestCORSAllowsAppOrigin(t *testing.T) {

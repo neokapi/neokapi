@@ -1836,6 +1836,15 @@ export class CheckFileResult {
              */
             this["path"] = "";
         }
+        if (!("doc" in $$source)) {
+            /**
+             * Doc is the document the file is, project-relative and slash-separated: the
+             * name a passage address gives it.
+             * @member
+             * @type {string}
+             */
+            this["doc"] = "";
+        }
         if (!("findings" in $$source)) {
             /**
              * @member
@@ -1853,10 +1862,10 @@ export class CheckFileResult {
      * @returns {CheckFileResult}
      */
     static createFrom($$source = {}) {
-        const $$createField1_0 = $$createType30;
+        const $$createField2_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("findings" in $$parsedSource) {
-            $$parsedSource["findings"] = $$createField1_0($$parsedSource["findings"]);
+            $$parsedSource["findings"] = $$createField2_0($$parsedSource["findings"]);
         }
         return new CheckFileResult(/** @type {Partial<CheckFileResult>} */($$parsedSource));
     }
@@ -9189,9 +9198,8 @@ export class ReviewAIActionResult {
 
 /**
  * ReviewUnitDetail is the full picture of one review-queue unit for the Review
- * page: the rendered source and target text, the unit's check findings, the
- * recorded review state and provenance, and the best content-memory match
- * when the content memory is open. Nothing here is cached.
+ * page: the rendered source and target text, the unit's check findings, and the
+ * recorded review state and provenance. Nothing here is cached.
  */
 export class ReviewUnitDetail {
     /**
@@ -9305,15 +9313,6 @@ export class ReviewUnitDetail {
              */
             this["origin"] = undefined;
         }
-        if (/** @type {any} */(false)) {
-            /**
-             * MemoryScore is the best content-memory match percent for the source (0 = none found or
-             * no project content memory open).
-             * @member
-             * @type {number | undefined}
-             */
-            this["memory_score"] = undefined;
-        }
         if (!("findings" in $$source)) {
             /**
              * Findings are the unit's current check findings: the checkset the host
@@ -9343,8 +9342,8 @@ export class ReviewUnitDetail {
         if (/** @type {any} */(false)) {
             /**
              * Context is the host's review model: the point governing the file, the
-             * blocks either side of this one, its prior approved version and the
-             * content-memory match with its wording, the check findings with their run
+             * blocks either side of this one, its prior approved version and
+             * what is approved for the same words, the check findings with their run
              * anchors, and the provenance of the current target. Absent when the tab
              * has no recipe on disk to resolve a point against.
              * @member
@@ -9365,8 +9364,8 @@ export class ReviewUnitDetail {
         const $$createField6_0 = $$createType92;
         const $$createField7_0 = $$createType92;
         const $$createField12_0 = $$createType155;
-        const $$createField14_0 = $$createType30;
-        const $$createField17_0 = $$createType157;
+        const $$createField13_0 = $$createType30;
+        const $$createField16_0 = $$createType157;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("source_runs" in $$parsedSource) {
             $$parsedSource["source_runs"] = $$createField6_0($$parsedSource["source_runs"]);
@@ -9378,10 +9377,10 @@ export class ReviewUnitDetail {
             $$parsedSource["origin"] = $$createField12_0($$parsedSource["origin"]);
         }
         if ("findings" in $$parsedSource) {
-            $$parsedSource["findings"] = $$createField14_0($$parsedSource["findings"]);
+            $$parsedSource["findings"] = $$createField13_0($$parsedSource["findings"]);
         }
         if ("context" in $$parsedSource) {
-            $$parsedSource["context"] = $$createField17_0($$parsedSource["context"]);
+            $$parsedSource["context"] = $$createField16_0($$parsedSource["context"]);
         }
         return new ReviewUnitDetail(/** @type {Partial<ReviewUnitDetail>} */($$parsedSource));
     }

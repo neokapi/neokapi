@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,9 +19,8 @@ import (
 )
 
 // ReviewUnitDetail is the full picture of one review-queue unit for the Review
-// page: the rendered source and target text, the unit's check findings, the
-// recorded review state and provenance, and the best content-memory match
-// when the content memory is open. Nothing here is cached.
+// page: the rendered source and target text, the unit's check findings, and the
+// recorded review state and provenance. Nothing here is cached.
 type ReviewUnitDetail struct {
 	Locale     string `json:"locale"`
 	File       string `json:"file"`
@@ -52,9 +50,6 @@ type ReviewUnitDetail struct {
 	Note        string `json:"note,omitempty"`
 	// Origin is the target's provenance when known (from the state store).
 	Origin *model.Origin `json:"origin,omitempty"`
-	// MemoryScore is the best content-memory match percent for the source (0 = none found or
-	// no project content memory open).
-	MemoryScore int `json:"memory_score,omitempty"`
 	// Findings are the unit's current check findings: the checkset the host
 	// holds a translated unit to (host.ReviewPointResolver.UnitFindings), which
 	// also marks the unit's review queue row.
@@ -64,16 +59,17 @@ type ReviewUnitDetail struct {
 	AIReviewScore *int   `json:"ai_review_score,omitempty"`
 	AIReviewModel string `json:"ai_review_model,omitempty"`
 	// Context is the host's review model: the point governing the file, the
-	// blocks either side of this one, its prior approved version and the
-	// content-memory match with its wording, the check findings with their run
+	// blocks either side of this one, its prior approved version and
+	// what is approved for the same words, the check findings with their run
 	// anchors, and the provenance of the current target. Absent when the tab
 	// has no recipe on disk to resolve a point against.
 	Context *host.ReviewContext `json:"context,omitempty"`
 }
 
-// findReviewSource locates the resolved content file whose expanded target path
-// (for the locale) matches a review item's File, returning the source file and
-// the absolute target path.
+// findReviewSource locates the resolved content file a unit is in, and answers
+// with the source file and the absolute path of its translation into locale.
+// file names the unit's document by the path of that translation, as the review
+// queue does, or by the source's own project-relative path, as a passage does.
 func (a *App) findReviewSource(op *openProject, locale, file string) (project.ResolvedFile, string, error) {
 	pctx := project.NewProjectContext(op.Project, op.Path)
 	resolved, err := pctx.ResolveContent(a.formatReg)
@@ -81,6 +77,8 @@ func (a *App) findReviewSource(op *openProject, locale, file string) (project.Re
 		return project.ResolvedFile{}, "", fmt.Errorf("resolve content: %w", err)
 	}
 	root := filepath.Dir(op.Path)
+	var named project.ResolvedFile
+	var namedTarget string
 	for _, rf := range resolved {
 		if rf.Item == nil || rf.Item.Target == "" {
 			continue
@@ -93,6 +91,12 @@ func (a *App) findReviewSource(op *openProject, locale, file string) (project.Re
 		if rel == file || tgt == file {
 			return rf, tgt, nil
 		}
+		if filepath.ToSlash(rf.Relative) == filepath.ToSlash(file) {
+			named, namedTarget = rf, tgt
+		}
+	}
+	if namedTarget != "" {
+		return named, namedTarget, nil
 	}
 	return project.ResolvedFile{}, "", fmt.Errorf("no content file resolves to target %q (%s)", file, locale)
 }
@@ -101,6 +105,8 @@ func (a *App) findReviewSource(op *openProject, locale, file string) (project.Re
 // returns both document-ordered blocks and a lookup by stable unit key. This is
 // the same source/target pairing used by RunChecks. The ordered slice preserves
 // neighboring content for the review pane; the map supports direct unit lookup.
+// Before the first translation there is no target file, and no unit has a
+// target.
 func (a *App) reviewUnitBlocks(ctx context.Context, op *openProject, rf project.ResolvedFile, tgtPath, locale string) ([]*model.Block, map[string]*model.Block, error) {
 	pctx := project.NewProjectContext(op.Project, op.Path)
 	sourceLang := string(pctx.SourceLocale)
@@ -111,14 +117,17 @@ func (a *App) reviewUnitBlocks(ctx context.Context, op *openProject, rf project.
 	if err != nil {
 		return nil, nil, host.NoReaderError(err, rf.Relative, rf.Format, a.discoveredPlugins()...)
 	}
-	if _, serr := os.Stat(tgtPath); serr != nil {
-		return nil, nil, fmt.Errorf("target file %q not found: %w", tgtPath, serr)
+	switch _, serr := os.Stat(tgtPath); {
+	case errors.Is(serr, os.ErrNotExist):
+	case serr != nil:
+		return nil, nil, fmt.Errorf("target file %q: %w", tgtPath, serr)
+	default:
+		targetBlocks, err := a.readBlocksForChecks(ctx, tgtPath, rf.Format, fmtCfg, sourceLang)
+		if err != nil {
+			return nil, nil, host.NoReaderError(err, rf.Relative, rf.Format, a.discoveredPlugins()...)
+		}
+		host.OverlayTargets(passBlocks, targetBlocks, model.LocaleID(locale))
 	}
-	targetBlocks, err := a.readBlocksForChecks(ctx, tgtPath, rf.Format, fmtCfg, sourceLang)
-	if err != nil {
-		return nil, nil, host.NoReaderError(err, rf.Relative, rf.Format, a.discoveredPlugins()...)
-	}
-	host.OverlayTargets(passBlocks, targetBlocks, model.LocaleID(locale))
 	byKey := make(map[string]*model.Block, len(passBlocks))
 	for _, b := range passBlocks {
 		if b.Translatable {
@@ -161,8 +170,9 @@ func (a *App) blockCheckFindings(ctx context.Context, points *host.ReviewPointRe
 	return findings
 }
 
-// GetReviewUnit returns the full review picture for one queue unit, addressed
-// by (locale, file, key) as the review queue lists it (ReviewUnitDetail).
+// GetReviewUnit returns the full review picture for one unit, addressed by
+// (locale, file, key) as the review queue lists it, or with the source's path as
+// file (findReviewSource).
 func (a *App) GetReviewUnit(tabID, locale, file, key string) (*ReviewUnitDetail, error) {
 	op := a.getOpenProject(tabID)
 	if op == nil {
@@ -255,19 +265,6 @@ func (a *App) GetReviewUnit(tabID, locale, file, key string) (*ReviewUnitDetail,
 		detail.Origin = &o
 	}
 
-	// Best content-memory match, when the project content memory is already open, an existing lookup,
-	// not a new content memory API.
-	tm := a.reviewMemoryFor(ctx, op, root)
-	if tm != nil {
-		lookup := &model.Block{ID: "review-lookup", Translatable: true}
-		lookup.SetSourceRuns(b.SourceRuns())
-		matches, lerr := tm.Lookup(ctx, lookup, model.LocaleID(sourceLang), loc,
-			memory.LookupOptions{MinScore: 0.5, MaxResults: 1})
-		if lerr == nil && len(matches) > 0 {
-			detail.MemoryScore = int(math.Round(matches[0].Score * 100))
-		}
-	}
-
 	// The review model the host assembles: the point governing the file, the
 	// blocks either side of this one, what it said before, what the checks
 	// found, and who decided last. Assembled here rather than in the desktop so
@@ -282,7 +279,7 @@ func (a *App) GetReviewUnit(tabID, locale, file, key string) (*ReviewUnitDetail,
 			SourceLang: sourceLang,
 			Blocks:     blocks,
 			Key:        key,
-			Memory:     tm,
+			Memory:     a.reviewMemoryFor(ctx, op, root),
 			Unit:       record,
 			Points:     points,
 		})

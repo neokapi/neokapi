@@ -486,6 +486,11 @@ the answer is no, the connection ends:
 | An event stream | a last frame with `event: closed` and no data | does not open it again |
 | A WebSocket | close code `4403` | does not open it again |
 
+An event of the workspace's stream names the request that caused it in
+`requestId`: the `X-Request-ID` the client sent with it, or the one the server
+gave. A client that reads the result of its own change passes over the events
+with that id. The change of a run has none.
+
 A client opens every other connection it loses again, after a pause that grows
 with each attempt. After a `401` it renews its token once. Every other `4xx`
 answer to an event stream is final, except `408` and `429`.

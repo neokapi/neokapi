@@ -809,7 +809,7 @@ func (s *Server) HandleAdminAddMember(c *echo.Context) error {
 		}
 		// Platform administration acts with an owner's authority over the
 		// workspace's roles; the last owner is still kept.
-		if err := s.AuthStore.UpdateRole(ctx, wsID, req.UserID, role, true); err != nil {
+		if err := s.AuthStore.UpdateRole(ctx, wsID, req.UserID, role, platauth.WorkspaceRoles); err != nil {
 			if memberChangeRefused(c, err) {
 				return nil
 			}

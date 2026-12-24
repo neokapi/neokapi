@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
+	platev "github.com/neokapi/neokapi/bowrain/core/event"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	bstore "github.com/neokapi/neokapi/bowrain/store"
 	"github.com/neokapi/neokapi/core/change"
@@ -88,6 +90,11 @@ func TestReadPassage_ARejectedTranslationWaitsForNoReviewer(t *testing.T) {
 	assert.False(t, e.Rejected)
 	assert.Equal(t, "Rejected, in another wording", mark.Title)
 	assert.True(t, queued())
+	row, err := s.ContentStore.GetBlock(t.Context(), projID, "main", sb.ID)
+	require.NoError(t, err)
+	record := s.unitDecisionFor(t.Context(), projID, "main", row, "fr")
+	require.Equal(t, venue.ReviewStateRejected, record.ReviewState)
+	assert.Empty(t, reviewProvenanceOf(record, row, "fr").ReviewState, "nor is it in force beside the text")
 	owed, err := rejectedAwaitingDraft(t.Context(), s.ContentStore, projID, "main", nil)
 	require.NoError(t, err)
 	assert.Empty(t, owed, "no run drafts over what the translator wrote")
@@ -110,6 +117,31 @@ func TestReadPassage_ARejectedTranslationWaitsForNoReviewer(t *testing.T) {
 	e, mark = read()
 	assert.Equal(t, [2]bool{false, false}, [2]bool{e.Waiting, e.Rejected})
 	assert.Equal(t, "Approved", mark.Title)
+
+	send("reviewer", decide(fr, e.Rev, change.OutcomeWithdraw))
+	e, mark = read()
+	assert.True(t, e.Waiting)
+	assert.Equal(t, "Decision taken back", mark.Title)
+	row, err = s.ContentStore.GetBlock(t.Context(), projID, "main", sb.ID)
+	require.NoError(t, err)
+	record = s.unitDecisionFor(t.Context(), projID, "main", row, "fr")
+	require.NotEmpty(t, record.DecidedBy)
+	assert.Empty(t, reviewProvenanceOf(record, row, "fr").By, "who took it back did not write the text")
+	send("translator", setText(fr, e.Rev, "Il n'y a rien."))
+	_, mark = read()
+	assert.Empty(t, mark.Title, "nothing was decided about the new wording")
+}
+
+func TestDecisionTitle(t *testing.T) {
+	const at = "2026-12-24T10:00:00Z"
+	for want, d := range map[string]venue.UnitDecision{
+		"Approved":            {Status: "established", ReviewState: venue.ReviewStateApproved, DecidedAt: at},
+		"Rejected":            {Status: "draft", ReviewState: venue.ReviewStateRejected, DecidedAt: at},
+		"Decision taken back": {Status: "translated", DecidedAt: at},
+		"":                    venue.UnitDecision{Status: "established", ReviewState: venue.ReviewStateApproved, DecidedAt: at}.AsBasis(model.TargetStatusTranslated),
+	} {
+		assert.Equal(t, want, decisionTitle(d, false))
+	}
 }
 
 // rejectionProject is a governed project with two French translations that
@@ -376,4 +408,39 @@ func TestWithdraw_AnUnreadDecisionRefusesForNow(t *testing.T) {
 	rec, _ := sendChanges(t, s, projID, changeCaller{user: "translator", perms: platauth.PermTranslate, ws: wsID},
 		change.Set{Ops: []change.Op{decide(fr, platstore.TargetRevision(sb, "fr"), change.OutcomeWithdraw)}})
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
+}
+
+// The page that sent a change knows it already, and tells its events by the
+// request: the ones the server relays for it carry that id.
+func TestApplyChanges_ItsEventsNameTheRequest(t *testing.T) {
+	s, wsID, _ := newRecheckHarness(t)
+	projID, _ := plansProject(t, s, wsID)
+	sb := plansBlock(t, s, projID, "p-2")
+	ref := addressOf(plansDoc, sb.SourceID, "fr")
+	p := readPassage(t, s, wsID, projID, passage.Request{Ref: ref})
+	unit := p.Units[slices.IndexFunc(p.Units, func(u passage.Unit) bool { return u.Ref.Block == sb.SourceID })]
+	require.NotNil(t, unit.Edition)
+
+	var mu sync.Mutex
+	got := map[string]string{}
+	sub := s.EventBus.SubscribeAll(func(ev platev.Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		got[string(ev.Type)] = ev.RequestID
+	})
+	t.Cleanup(func() { s.EventBus.Unsubscribe(sub) })
+
+	body, err := json.Marshal(change.Set{Ops: []change.Op{setText(at(plansDoc, sb.SourceID, "fr"), unit.Edition.Rev, "Rien ici.")}})
+	require.NoError(t, err)
+	c, rec := changesContext(t, projID, changeCaller{user: "translator", perms: platauth.PermAll, ws: wsID}, body)
+	c.Set("request_id", "req-of-the-page")
+	require.NoError(t, s.HandleApplyChanges(c))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	require.EventuallyWithT(t, func(t *assert.CollectT) {
+		mu.Lock()
+		defer mu.Unlock()
+		assert.Equal(t, "req-of-the-page", got["editor.block.updated"])
+		assert.Equal(t, "req-of-the-page", got[string(platev.EventContentChanged)])
+	}, 5*time.Second, 20*time.Millisecond)
 }

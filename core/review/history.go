@@ -7,6 +7,39 @@ import (
 	"github.com/neokapi/neokapi/memory"
 )
 
+// ApprovedFor is what the content memory holds approved for the words of a
+// block, found as recycle finds it: an exact match or a cosmetic edit of an
+// approved source (memory.ReuseOptions), the first whose translation writes the
+// same placeholders (memory.FirstReusable). It is nil when there is none. A
+// text that only reads alike is no answer for this one, and a text whose words
+// changed has its own earlier version (PriorVersionOf).
+//
+// Among equals the entries of project come first, and allow limits the answer
+// to the projects the reader may view, nil for every one.
+func ApprovedFor(
+	ctx context.Context,
+	tm memory.ContentMemory,
+	b *model.Block,
+	source, target model.LocaleID,
+	project string,
+	allow *memory.ProjectAllowList,
+) (*MemoryMatch, error) {
+	if tm == nil || b == nil {
+		return nil, nil
+	}
+	opts := memory.ReuseOptions("")
+	opts.ProjectID, opts.AllowProjects = project, allow
+	matches, err := tm.Lookup(ctx, b, source, target, opts)
+	if err != nil {
+		return nil, err
+	}
+	m, ok := memory.FirstReusable(matches, model.RunsText(b.SourceRuns()), target)
+	if !ok {
+		return nil, nil
+	}
+	return MatchOf(m, source, target), nil
+}
+
 // MatchOf renders a content memory match as the history layer carries it: the
 // score on the percent scale, rounded half up, with the wording on both sides
 // as a person reads it (model.RunsDisplayText) and the answer's runs when it
@@ -14,9 +47,8 @@ import (
 // Every assembler converts through this one function, so a 0.915 reads as 92
 // on each surface rather than as 92 on one and 91 on the other.
 //
-// A match whose entry holds no wording for the target locale answers nil: a
-// percentage with nothing behind it tells a reviewer that something close
-// exists and never what it says.
+// A match whose entry holds no wording for the target locale answers nil: there
+// is nothing to read.
 func MatchOf(m memory.Match, source, target model.LocaleID) *MemoryMatch {
 	answer := model.RunsDisplayText(m.Entry.Variant(target))
 	if answer == "" {

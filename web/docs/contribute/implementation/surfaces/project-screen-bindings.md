@@ -19,14 +19,14 @@ data and callbacks. The `*Screen` components in `screens.tsx` read through
 
 | Host | Entry point | Data source |
 | --- | --- | --- |
-| Local desktop tab | `OverviewPage`, `ReaderPage`, `DecidePage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the view. |
+| Local desktop tab | `OverviewPage`, `DocumentPage`, `DecidePage` | The page reads through `frontend/src/hooks/useApi.ts` and passes data to the view. |
 | Desktop preview | `VenuePreviewSheet` | `frontend/src/lib/previewPort.ts` supplies a read-only port for the tab or server. |
 | Web application | `OverviewScreen`, `DocumentChecks`, `DecideScreen` | The application's port resolves the current project and stream, calls its API and converts replies to screen data. |
 | Documentation example | `web/src/components/home/OverviewPreviewInner.tsx` | A prepared summary goes directly to `OverviewView`. |
 
 The desktop paths above start in `apps/kapi-desktop/`. The API module
 loads the generated Wails bindings. For example, a local file read reaches
-`App.ReaderFile` in `backend/reader.go`. The Reader gets ordered blocks,
+`App.ReaderFile` in `backend/reader.go`. It answers with ordered blocks,
 findings on blocks, findings about the whole file, and the rules in scope.
 `host/screens/readerbuild.go` places findings and computes their keys.
 The verdict can be `passed`, `failed` or `did_not_run`.
@@ -78,9 +78,9 @@ answers and unsubscribes on cleanup. An optional `subscribe` callback
 signals a new Overview, Reader or Decide read. The kept rules view
 listens for Decide changes.
 
-`ReaderScreen` reads and applies no change. The desktop's `ReaderPage` passes
-`onFix` and `onFixAll` to `ReaderView` itself, and replaces its `ReaderFile` with
-the answer.
+`ReaderScreen` reads and applies no change. The desktop's preview of a shared
+project draws it. The desktop's own page of a document is described in
+[Kapi Desktop](kapi-desktop.md#document-page).
 
 The web application opens the target `reader` on its document page, which draws
 `DocumentView`. Its panel has two tabs: `TextContext`, what is known about the

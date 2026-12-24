@@ -3,8 +3,10 @@ import { render, screen, waitFor, fireEvent, holdKey, startPress, within } from 
 import userEvent from "@testing-library/user-event";
 
 import type { CodeRead } from "@neokapi/contract-types";
-import { ReviewPage } from "../components/ReviewPage";
+import { ReviewPage, forgetReviewPosition } from "../components/ReviewPage";
+import { api } from "../hooks/useApi";
 import { ErrorProvider } from "../components/ErrorBanner";
+import { TypedTextProvider } from "../context/TypedTextContext";
 import type { PreReviewResult, ReviewContext, ReviewItem, ReviewUnitDetail } from "../types/api";
 import { decisionsSent, queueChanges, type MemoryChanges } from "../stories/memoryChanges";
 
@@ -904,7 +906,7 @@ const CONTEXT: ReviewContext = {
       context_fingerprint: "abc123",
       governed: false,
     },
-    match: { score: 88, source: "Hello {name}!", target: "Bonjour {name} !" },
+    match: { score: 98, source: "Hello, {name}!", target: "Bonjour {name} !" },
   },
   judgement: {
     ai_score: 74,
@@ -1019,7 +1021,7 @@ describe("ReviewPage review model", () => {
     // The fingerprint no longer matches, so the prompt would have withheld it.
     expect(prior.textContent).toContain("context has moved");
     const match = document.querySelector("[data-slot='review-history-match']");
-    expect(match?.textContent).toContain("88%");
+    expect(match?.textContent).toContain("The same words");
     expect(match?.textContent).toContain("Bonjour {name} !");
   });
 
@@ -1059,38 +1061,157 @@ describe("ReviewPage review model", () => {
     expect(document.querySelector("[data-slot='review-provenance-stale']")).not.toBeNull();
     // The card that called itself Context is gone, and the memory match with it.
     expect(document.querySelector("[data-slot='review-context']")).toBeNull();
-    expect(card.textContent).not.toContain("88%");
+    expect(card.textContent).not.toContain("Bonjour {name} !");
   });
 
-  it("opens the unit in the document view and comes back to the same unit", async () => {
-    renderWithContext();
-    const open = await waitFor(() => {
-      const el = document.querySelector("[data-slot='review-open-document']") as HTMLButtonElement;
-      expect(el).not.toBeNull();
-      return el;
-    });
-    const before = document.querySelector("[data-slot='review-queue-item'][data-active]");
-    expect(before?.getAttribute("data-key")).toBe("greeting");
-    await userEvent.click(open);
-    const focus = await waitFor(() => {
-      const el = document.querySelector("[data-slot='file-preview-focus']");
-      expect(el).not.toBeNull();
-      return el!;
-    });
-    expect(focus.textContent).toContain("greeting");
-    // No decision action is reachable from inside the document view: pressing
-    // the approve key while it is open decides nothing.
-    fireEvent.keyDown(window, { key: "a" });
-    expect(document.querySelector("[data-slot='file-preview-focus']")).not.toBeNull();
-    await userEvent.click(document.querySelector("[data-slot='file-preview-back']") as HTMLElement);
-    await waitFor(() =>
-      expect(document.querySelector("[data-slot='file-preview-focus']")).toBeNull(),
+  it("opens the text in its document, by the place the change service read it at", async () => {
+    const onOpenDocument = vi.fn();
+    renderPage({ onOpenDocument });
+    await targetEditor();
+    await userEvent.click(screen.getByRole("button", { name: "Open in document" }));
+    expect(onOpenDocument).toHaveBeenCalledWith(
+      { doc: "locales/en-US.json", block: "greeting", edition: "de-DE" },
+      "review:translations",
     );
-    expect(
-      document
-        .querySelector("[data-slot='review-queue-item'][data-active]")
-        ?.getAttribute("data-key"),
-    ).toBe("greeting");
+  });
+
+  it("has no way to a document where nothing opens one", async () => {
+    renderPage();
+    await targetEditor();
+    expect(screen.queryByRole("button", { name: "Open in document" })).toBeNull();
+  });
+});
+
+describe("ReviewPage: words that are not saved", () => {
+  /** Types into the first unit, the German one, which has findings. */
+  async function typeInto(changes = queueChanges(ITEMS)) {
+    render(
+      <ErrorProvider>
+        <TypedTextProvider>
+          <ReviewPage
+            tabID="t1"
+            items={ITEMS}
+            loadUnit={async (item) => unitFor(item)}
+            changes={changes}
+          />
+        </TypedTextProvider>
+      </ErrorProvider>,
+    );
+    await userEvent.type(await targetEditor(), "Welt ");
+    (document.activeElement as HTMLElement).blur();
+    return changes;
+  }
+  const asked = () => screen.queryByRole("dialog", { name: "Leave without saving?" });
+  const press = async (name: string | RegExp) =>
+    userEvent.click(await screen.findByRole("button", { name }));
+  const filter = (name: RegExp) =>
+    userEvent.click(
+      within(screen.getByRole("group", { name: "Filter by findings" })).getByRole("button", {
+        name,
+      }),
+    );
+  const at = () =>
+    document
+      .querySelector("[data-slot='review-queue-item'][data-active]")
+      ?.getAttribute("data-key");
+  const words = () =>
+    document.querySelector("[data-slot='review-target-editor'] [contenteditable='true']")
+      ?.textContent;
+
+  it.each([
+    ["another text", () => press(/farewell/)],
+    ["a filter that leaves it out", () => filter(/^Clean/)],
+    ["the next text, with j", async () => void fireEvent.keyDown(document.body, { key: "j" })],
+    ["a decision on the text as it was", () => press(/^Approve$/)],
+  ])("ask before %s", async (_, go) => {
+    const changes = await typeInto();
+    const typed = words();
+    expect(typed).toContain("Welt");
+    await go();
+    await press("Stay");
+    expect(words()).toBe(typed);
+    expect(changes.sets).toHaveLength(0);
+
+    await go();
+    await press("Leave");
+    await waitFor(() => expect(words()).not.toBe(typed));
+    // The next text has none of them, and asks nothing.
+    fireEvent.keyDown(document.body, { key: "j" });
+    expect(asked()).toBeNull();
+  });
+
+  it("stay, with no question, under a filter that keeps their text", async () => {
+    const changes = await typeInto();
+    const typed = words();
+    await filter(/findings/);
+    await filter(/^All/);
+    expect(asked()).toBeNull();
+    // The batch approves the texts without findings, which this one is not.
+    await press(/^Approve (all|every|\d)/);
+    await waitFor(() => expect(changes.sets.length).toBeGreaterThan(0));
+    expect(asked()).toBeNull();
+    expect(at()).toBe("greeting");
+    expect(words()).toBe(typed);
+  });
+
+  it("are asked about again when leaving kept them on the page", async () => {
+    await typeInto();
+    await press(/^Reject$/);
+    await press("Leave");
+    await cancelAsk();
+    expect(words()).toContain("Welt");
+    await press(/farewell/);
+    expect(asked()).not.toBeNull();
+  });
+});
+
+describe("ReviewPage: coming back from a document", () => {
+  const selected = () =>
+    document
+      .querySelector("[data-slot='review-queue-item'][data-active]")
+      ?.getAttribute("data-key");
+  const fr = ["a1", "a2", "a3", "a4"].map((key) => ({ ...ITEMS[1], key }));
+  /** The page on a queue of the backend's, as a tab opens it. */
+  function visit(items: ReviewItem[]) {
+    vi.spyOn(api, "reviewQueue").mockResolvedValue({ pending: items } as never);
+    const { unmount } = render(
+      <ErrorProvider>
+        <ReviewPage
+          tabID="t1"
+          loadUnit={async (item) => unitFor(item)}
+          changes={queueChanges(items)}
+        />
+      </ErrorProvider>,
+    );
+    return unmount;
+  }
+  afterEach(() => forgetReviewPosition("t1"));
+
+  it("is at the text it left, and past it when it was decided there", async () => {
+    const leave = visit(fr);
+    await waitFor(() => expect(selected()).toBe("a1"));
+    fireEvent.keyDown(window, { key: "j" });
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() => expect(selected()).toBe("a3"));
+    leave();
+
+    const again = visit(fr);
+    await waitFor(() => expect(selected()).toBe("a3"));
+    again();
+
+    visit(fr.filter((it) => it.key !== "a3"));
+    await waitFor(() => expect(selected()).toBe("a4"));
+  });
+
+  it("starts at the first text when the queue is opened anew", async () => {
+    const leave = visit(fr);
+    await waitFor(() => expect(selected()).toBe("a1"));
+    fireEvent.keyDown(window, { key: "j" });
+    await waitFor(() => expect(selected()).toBe("a2"));
+    leave();
+    forgetReviewPosition("t1");
+    visit(fr);
+    await waitFor(() => expect(selected()).toBe("a1"));
   });
 });
 

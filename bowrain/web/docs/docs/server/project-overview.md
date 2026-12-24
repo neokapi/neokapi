@@ -119,10 +119,11 @@ it goes to another text.
 Two tabs stand beside the document. On a narrow page, a button at the top opens
 them.
 
-- **This text** is about the text you selected: a translation that was approved
-  before for the same or a similar text, the terms and the voice that apply, how
-  the translation was written, and the notes. **Use this wording** takes the
-  recycled translation over. Anybody who can see the text can add a note.
+- **This text** is about the text you selected: what was approved before for
+  this text and for the same words elsewhere, the terms and the voice that
+  apply, how the translation was written, and the notes. **Use this wording**
+  takes the recycled translation over. Anybody who can see the text can add a
+  note.
 - **Document** lists the [findings and the rules](#findings-and-rules).
 
 ### Fix a finding {#fix-a-finding}

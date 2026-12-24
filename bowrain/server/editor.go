@@ -1349,10 +1349,16 @@ func editorLookupTermsForBlock(ctx context.Context, cs store.ContentStore, wsSto
 		return nil, nil
 	}
 
+	return termMatchesIn(ctx, tb, proj, sourceText, model.LocaleID(targetLocale))
+}
+
+// termMatchesIn is where the terms of tb stand in a source text of the
+// project, each with the wordings its concept has for locale.
+func termMatchesIn(ctx context.Context, tb terms.Terminology, proj *store.Project, sourceText string, locale model.LocaleID) ([]BlockTermMatchResponse, error) {
 	matches, err := tb.LookupAll(ctx, sourceText, terms.LookupOptions{
 		SourceLocale: proj.DefaultSourceLanguage,
-		TargetLocale: model.LocaleID(targetLocale),
-		ProjectID:    projectID,
+		TargetLocale: locale,
+		ProjectID:    proj.ID,
 	})
 	if err != nil {
 		return nil, err
@@ -1361,7 +1367,7 @@ func editorLookupTermsForBlock(ctx context.Context, cs store.ContentStore, wsSto
 	result := make([]BlockTermMatchResponse, 0, len(matches))
 	for _, m := range matches {
 		var targetTerms []string
-		for _, t := range m.Concept.UsableTerms(model.LocaleID(targetLocale)) {
+		for _, t := range m.Concept.UsableTerms(locale) {
 			targetTerms = append(targetTerms, t.Text)
 		}
 		result = append(result, BlockTermMatchResponse{

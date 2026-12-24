@@ -7,11 +7,9 @@ import { LayerCard } from "./LayerCard";
 import type { ReviewHistory } from "@neokapi/contract-types";
 
 /**
- * What this unit said before, and the wording the content memory already holds
- * for it.
+ * What was approved before: for this text, and for the same words elsewhere.
  *
- * A percentage on its own tells a reviewer that something close exists and
- * never what it says, so both halves carry their text. The prior version is
+ * Both halves carry their text. The prior version is
  * marked when its context no longer matches the one the decision was recorded
  * under, which is exactly when a translate prompt withholds it. That mark stays
  * neutral: it describes the context this unit sits in, and the findings
@@ -25,9 +23,6 @@ export interface HistoryCardProps {
   history?: ReviewHistory;
   sourceLocale?: string;
   locale?: string;
-  /** The bare match percent the unit carries, shown when the model has not
-   *  arrived and the wording behind it is therefore unknown. */
-  fallbackMemoryScore?: number;
   /** Take the match's wording as the target. Offered only where the surface has a write. */
   onUseMatch?: () => void;
   /** The match has been taken already. */
@@ -41,7 +36,6 @@ export function HistoryCard({
   history,
   sourceLocale,
   locale,
-  fallbackMemoryScore,
   onUseMatch,
   matchApplied,
   defaultOpen,
@@ -50,28 +44,26 @@ export function HistoryCard({
 }: HistoryCardProps) {
   const prior = history?.prior;
   const match = history?.match;
-  const bareScore = !match && fallbackMemoryScore ? fallbackMemoryScore : undefined;
-  const score = match?.score ?? bareScore;
-  if (!prior && score === undefined && !history?.unread) return null;
+  if (!prior && !match && !history?.unread) return null;
 
   // The verdict, in the order a reviewer weighs it: what this unit said before,
-  // then what the content memory holds for something like it.
+  // then what was approved for the same words.
   const summary = prior
     ? prior.governed
-      ? t("Approved before, under the current context")
-      : t("Approved before, under a context that has moved")
-    : score !== undefined
-      ? t("Content memory best match {score}%", { score })
+      ? t("This text, under the current context")
+      : t("This text, under a context that has moved")
+    : match
+      ? t("The same words")
       : t("This project's context files have not been read into its store yet.");
 
   return (
     <LayerCard
-      title={t("Already approved")}
+      title={t("Approved before")}
       icon={<History size={12} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden />}
       summary={summary}
       dataSlot="review-history"
       testId={testId}
-      toggleLabel={t("What was approved for this block before")}
+      toggleLabel={t("What was approved before")}
       defaultOpen={defaultOpen}
       className={className}
     >
@@ -117,24 +109,8 @@ export function HistoryCard({
 
         {match && (
           <div className="space-y-1" data-slot="review-history-match" data-testid="memory-match">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-muted-foreground">{t("Content memory best match")}</span>
-              <span
-                className="tabular-nums"
-                data-slot="review-memory-score"
-                data-testid="memory-match-score"
-                title={t("{score}% match with the original of this text", {
-                  score: match.score,
-                })}
-              >
-                {match.score}%
-              </span>
-              {match.kind && (
-                <span className="text-[10px] text-muted-foreground">
-                  {match.kind.replace(/-/g, " ")}
-                </span>
-              )}
-            </div>
+            {/* On its own, the summary above names it already. */}
+            {prior && <span className="block text-muted-foreground">{t("The same words")}</span>}
             <div className="rounded-md border bg-muted/30 px-2 py-1">
               {match.source && (
                 <span
@@ -171,14 +147,7 @@ export function HistoryCard({
           </div>
         )}
 
-        {bareScore !== undefined && (
-          <div className="flex flex-wrap items-center gap-1.5" data-slot="review-memory-score">
-            <span className="text-muted-foreground">{t("Content memory best match")}</span>
-            <span className="tabular-nums">{bareScore}%</span>
-          </div>
-        )}
-
-        {!prior && score === undefined && (
+        {!prior && !match && (
           <p className="text-muted-foreground" data-slot="review-history-unread">
             {t(
               "This project's context files have not been read into its store yet, so nothing can be matched. `kapi store import` reads them.",

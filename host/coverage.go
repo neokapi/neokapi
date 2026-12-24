@@ -550,17 +550,8 @@ func (a *App) loadReviewedCorrections(ctx context.Context, proj *project.KapiPro
 	}
 	for _, u := range all {
 		locale := string(u.Variant.Locale)
-		// An approval or a rejection grades its unit. The ledger holds
-		// decisions only; an undecided translation is graded by the flow's
-		// last write to it, from the block history (lookup). A source approval
-		// or an agent's pre-review answers no question this index is asked.
-		switch u.Status {
-		case model.TargetStatusEstablished, model.TargetStatusDraft:
-			idx.putUnit(u.Scope, u.Unit, locale, reviewedEntry{
-				status: u.Status, targetHash: u.TargetHash, revision: u.Revision,
-				contentHash: u.ContentHash, basis: u.Basis, by: u.Decision.By, decided: true,
-				governing: u.GoverningContext(),
-			})
+		if e, ok := decisionEntry(u); ok {
+			idx.putUnit(u.Scope, u.Unit, locale, e)
 		}
 		if u.AIReview != nil {
 			e := aiReviewEntry{score: u.AIReview.Score, model: u.AIReview.Model, review: u.AIReview}
@@ -571,6 +562,23 @@ func (a *App) loadReviewedCorrections(ctx context.Context, proj *project.KapiPro
 		}
 	}
 	return idx, nil
+}
+
+// decisionEntry is the entry u grades its unit by, where u is an approval or a
+// rejection. The ledger holds decisions only; an undecided translation is
+// graded by the flow's last write to it, from the block history (lookup). A
+// source approval or an agent's pre-review answers no question the index is
+// asked.
+func decisionEntry(u state.UnitState) (reviewedEntry, bool) {
+	switch u.Status {
+	case model.TargetStatusEstablished, model.TargetStatusDraft:
+		return reviewedEntry{
+			status: u.Status, targetHash: u.TargetHash, revision: u.Revision,
+			contentHash: u.ContentHash, basis: u.Basis, by: u.Decision.By, decided: true,
+			governing: u.GoverningContext(),
+		}, true
+	}
+	return reviewedEntry{}, false
 }
 
 // undecidedRecord reports whether a ledger record carries no verdict on its
