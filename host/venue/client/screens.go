@@ -2,10 +2,14 @@ package client
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/change"
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/host/screens/screentypes"
 )
 
@@ -58,4 +62,25 @@ func (c *Client) KeptRules(ctx context.Context) ([]screentypes.KeptRuleDTO, erro
 		return nil, err
 	}
 	return out, nil
+}
+
+// ReadPassage reads a place in a document of the project:
+// POST /:ws/projects/:id/streams/:stream/passages/read. A place that is not
+// there is a *change.Error, as it is for a passage of a checkout.
+func (c *Client) ReadPassage(ctx context.Context, q passage.Request) (*passage.Passage, error) {
+	path := "/api/v1/" + c.workspace + "/projects/" + url.PathEscape(c.projectID) + "/streams/" + c.ref() + "/passages/read"
+	var out passage.Passage
+	err := c.DoJSON(ctx, http.MethodPost, path, nil, q, &out)
+	if se, ok := errors.AsType[*StatusError](err); ok {
+		var body struct {
+			Refusal *change.Error `json:"refusal"`
+		}
+		if json.Unmarshal([]byte(se.Body), &body) == nil && body.Refusal != nil {
+			return nil, body.Refusal
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }

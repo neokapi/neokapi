@@ -189,3 +189,32 @@ func TestDocumentCursor_YieldsToTheWalk(t *testing.T) {
 	}))
 	assert.Equal(t, stored, walked)
 }
+
+// A walk of one item visits every block once, in the order the document is
+// read, whatever the size of its batches.
+func TestEachItemBlockBatch_ReadsTheDocument(t *testing.T) {
+	s := newTestStore(t)
+	ctx := t.Context()
+	p := createTestProject(t, s)
+	const item = "handbook.md"
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "", item, docBlocks("a", "b", "c", "d", "e")))
+	require.NoError(t, s.StoreBlocksForItem(ctx, p.ID, "", "other.md", docBlocks("f")))
+	stored := byID(t, s, p.ID, item)
+	document := []string{stored[4], stored[3], stored[2], stored[1], stored[0]}
+	require.NoError(t, s.SetBlockOrder(ctx, p.ID, "", item, document))
+
+	for _, batch := range []int{0, 1, 2, 5} {
+		var read []string
+		require.NoError(t, platstore.EachItemBlockBatch(ctx, s, platstore.BlockQuery{ProjectID: p.ID, ItemName: item, Limit: 1, Offset: 3}, batch,
+			func(blocks []*venue.StoredBlock) error {
+				for _, b := range blocks {
+					read = append(read, b.Block.Name)
+				}
+				return nil
+			}))
+		assert.Equal(t, document, read, "in batches of %d", batch)
+	}
+
+	require.Error(t, platstore.EachItemBlockBatch(ctx, s, platstore.BlockQuery{ProjectID: p.ID}, 0, nil),
+		"a project has no order its documents are read in")
+}

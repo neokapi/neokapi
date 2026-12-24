@@ -116,13 +116,34 @@ describe("Decide", () => {
   });
 
   it("reads what keeping a typed form does", async () => {
-    const fetchMock = mockFetch({ consequence: "Sign-in becomes the name in 3 blocks." });
+    const answer = {
+      consequence: "The other form becomes a finding in 3 blocks.",
+      reported: { blocks: 3, places: [{ doc: "docs/a.md", block: "b1", words: "Sign In" }] },
+    };
+    const fetchMock = mockFetch(answer);
     const out = await api().getDecideConsequence("acme", "p1", "s-1", "Sign-in");
-    expect(call(fetchMock)).toMatchObject({
+    expect(call(fetchMock)).toEqual({
       path: "/api/v1/acme/p1/rules/main/decide/consequence",
-      query: { id: "s-1", form: "Sign-in" },
+      query: {},
+      method: "POST",
+      body: { id: "s-1", form: "Sign-in" },
     });
-    expect(out).toBe("Sign-in becomes the name in 3 blocks.");
+    expect(out).toEqual(answer);
+  });
+
+  it("reads a place in its document, with its words in the body and not in the URL", async () => {
+    const fetchMock = mockFetch({ schema: "kapi.passage/v1", units: [] });
+    const request = {
+      ref: { doc: "docs/a.md", block: "b1", words: "a secret launch" },
+      marks: [],
+    };
+    await api().readPassage("acme", "proj 1", request, "release");
+    expect(call(fetchMock)).toEqual({
+      path: "/api/v1/acme/projects/proj%201/streams/release/passages/read",
+      query: {},
+      method: "POST",
+      body: request,
+    });
   });
 
   it("records an answer with the form a kept name writes", async () => {

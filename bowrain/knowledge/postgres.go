@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/storage"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
 	"github.com/neokapi/neokapi/core/id"
+	coreprofile "github.com/neokapi/neokapi/core/profile"
 )
 
 // PostgresKnowledgeStore implements knowledge.Store using PostgreSQL. The
@@ -733,6 +735,42 @@ func (s *PostgresKnowledgeStore) ListChangeSetSummaries(ctx context.Context, wor
 		result = append(result, &ChangeSetSummary{ChangeSet: cs, OpsCount: opsCount})
 	}
 	return result, rows.Err()
+}
+
+// ListOpenChanges reads the open change-sets with their authors. See
+// Store.ListOpenChanges.
+func (s *PostgresKnowledgeStore) ListOpenChanges(ctx context.Context, workspaceID string) ([]OpenChange, error) {
+	rows, err := s.run().QueryContext(ctx, `SELECT `+changeSetColumnsC+`, COALESCE(o.n, 0), COALESCE(o.authors, ''), COALESCE(o.releases, FALSE)
+		FROM kg_changesets c
+		LEFT JOIN (
+			SELECT changeset_id, COUNT(*) AS n,
+			       string_agg(DISTINCT created_by, ',' ORDER BY created_by) FILTER (WHERE created_by <> '') AS authors,
+			       bool_or(op = $5) AS releases
+			FROM kg_changeset_ops WHERE workspace_id = $1 GROUP BY changeset_id
+		) o ON o.changeset_id = c.id
+		WHERE c.workspace_id = $1 AND c.status IN ($2, $3, $4)
+		ORDER BY COALESCE(c.submitted_at, c.created_at), c.id`,
+		workspaceID, string(ChangeSetDraft), string(ChangeSetInReview), string(ChangeSetApproved), string(OpLogRelease))
+	if err != nil {
+		return nil, fmt.Errorf("list open changes: %w", err)
+	}
+	defer rows.Close()
+	var out []OpenChange
+	for rows.Next() {
+		var n int
+		var authors string
+		var releases bool
+		cs, err := scanChangeSet(rows, &n, &authors, &releases)
+		if err != nil {
+			return nil, err
+		}
+		by := coreprofile.SplitMembers(authors)
+		if cs.CreatedBy != "" && !slices.Contains(by, cs.CreatedBy) {
+			by = append(by, cs.CreatedBy)
+		}
+		out = append(out, OpenChange{ChangeSet: cs, OpsCount: n, Authors: by, Releases: releases})
+	}
+	return out, rows.Err()
 }
 
 // CountChangeSetsByStatus groups the workspace's change-sets by status.

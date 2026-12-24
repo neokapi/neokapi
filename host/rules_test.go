@@ -14,8 +14,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/passage"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
+	"github.com/neokapi/neokapi/core/rulesview"
 )
 
 // rulesProject writes a project whose docs write one name three ways and use
@@ -84,6 +87,45 @@ func suggestWord(t *testing.T, app *App, root string) ContextOperation {
 	return op
 }
 
+// placeQuoting is the address of words in the one block of doc that says text.
+func placeQuoting(t *testing.T, app *App, root, doc, text, words string) *passage.Address {
+	t.Helper()
+	svc, err := app.ChangeService(t.Context(), ChangeServiceOptions{Project: recipeOf(root), Origin: "test"})
+	require.NoError(t, err)
+	page, err := svc.Read(t.Context(), change.ReadRequest{Doc: doc})
+	require.NoError(t, err)
+	for _, b := range page.Blocks {
+		if b.Text == text {
+			return &passage.Address{Doc: doc, Block: b.Ref.Block, Words: words}
+		}
+	}
+	t.Fatalf("%s holds no block %q", doc, text)
+	return nil
+}
+
+// A suggestion records the block its quote is from, unless several say it.
+func TestObservationRecordsTheBlockQuoted(t *testing.T) {
+	app, _ := contextOpsApp(t)
+	root := rulesProject(t, "rulesevidenceblock", false)
+	name := suggestName(t, app, root)
+	want := placeQuoting(t, app, root, "docs/a.md", "Please Sign In first.", "")
+	assert.Equal(t, []optypes.Evidence{{Path: "docs/a.md", Unit: want.Block, Quote: "Please Sign In first."}}, name.Evidence)
+
+	writeFile(t, filepath.Join(root, "docs", "a.md"), "# Login\n\nPlease Sign In first.\n\nPlease Sign In first.\n")
+	twice, err := app.RecordContextObservation(t.Context(), ContextObserveRequest{
+		Actor: rulesAgent, Project: recipeOf(root), Text: "Ask politely.",
+		Evidence: []optypes.Evidence{{Path: "docs/a.md", Quote: "Please Sign In first."}, {Path: "docs/a.md", Quote: "Never written."}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []optypes.Evidence{{Path: "docs/a.md", Quote: "Please Sign In first."}, {Path: "docs/a.md", Quote: "Never written."}}, twice.Evidence)
+
+	view, err := app.DecideRules(t.Context(), RulesRequest{Project: recipeOf(root)})
+	require.NoError(t, err)
+	d := decisionFor(t, view, twice.ID)
+	assert.Nil(t, d.SeenAt)
+	assert.Equal(t, rulesview.LostSeveral, d.SeenLost)
+}
+
 func decisionFor(t *testing.T, v *RulesDecideView, id string) RuleDecision {
 	t.Helper()
 	for _, d := range v.Decisions {
@@ -124,7 +166,13 @@ func TestDecideRulesAsksWhichFormTheFilesUse(t *testing.T) {
 	assert.Equal(t,
 		"If you keep \"Sign In\": the other "+itoa(others)+" forms become findings in 2 blocks. Applies to docs.",
 		d.Options[1].Consequence)
-	assert.Contains(t, view.Consequence(d, "Sign-In"), "If you keep \"Sign-In\": the other")
+	assert.Equal(t, d.SeenAt, placeQuoting(t, app, root, "docs/a.md", "Please Sign In first.", "Sign In"),
+		"the place is the block that holds the quote, at the form to avoid")
+	assert.Equal(t, 2, d.Options[0].Reported.Blocks)
+	assert.Contains(t, d.Options[0].Reported.Places, *d.SeenAt)
+
+	consequence, _ := view.Consequence(d, "Sign-In")
+	assert.Contains(t, consequence, "If you keep \"Sign-In\": the other")
 
 	// Keeping the second form records the keep `context review --keep --use`
 	// records, with the forms traded so the rule never avoids what it prefers.

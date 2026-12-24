@@ -61,6 +61,26 @@ describe("the Reader", () => {
     expect(within(row).getByRole("alert").textContent).toMatch(/^Not fixed: the edit introduces/);
   });
 
+  it("opens at the block an address names, by its id or by the key a checkout knows it by", () => {
+    const [first, second, ...rest] = READER_WITH_FIXES.blocks;
+    const reader = {
+      ...READER_WITH_FIXES,
+      blocks: [first, { ...second, key: "billing/p#2" }, ...rest],
+    };
+    const focused = () =>
+      [...document.querySelectorAll("[data-focused]")].map((el) =>
+        el.getAttribute("data-block-id"),
+      );
+    const { rerender } = render(
+      <ReaderView reader={reader} navigate={vi.fn()} focusBlockID="billing/p#2" />,
+    );
+    expect(focused()).toEqual([second.id]);
+    rerender(<ReaderView reader={reader} navigate={vi.fn()} focusBlockID={first.id} />);
+    expect(focused()).toEqual([first.id]);
+    rerender(<ReaderView reader={reader} navigate={vi.fn()} focusBlockID="billing/p#9" />);
+    expect(focused()).toEqual([]);
+  });
+
   it("leads a file with no rules to the rules, when the host opens them", async () => {
     const empty: ReaderFile = { ...READER_CLEAN, rules: [], rules_total: 0 };
     const { navigate } = renderView(empty);

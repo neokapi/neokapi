@@ -2797,14 +2797,17 @@ export function ReviewQueue(tabID, filter) {
 
 /**
  * RulesDecideConsequence states what keeping a name with a form the person
- * typed does, counted over the blocks the last read of the questions counted.
+ * typed does, counted over the blocks the last read of the questions counted,
+ * and where a check then reports it.
  * @param {string} tabID
  * @param {string} id
  * @param {string} form
- * @returns {$CancellablePromise<string>}
+ * @returns {$CancellablePromise<screentypes$0.RuleConsequenceDTO | null>}
  */
 export function RulesDecideConsequence(tabID, id, form) {
-    return $Call.ByID(1200020936, tabID, id, form);
+    return $Call.ByID(1200020936, tabID, id, form).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType186($result);
+    }));
 }
 
 /**
@@ -2815,7 +2818,7 @@ export function RulesDecideConsequence(tabID, id, form) {
  */
 export function RulesDecideView(tabID) {
     return $Call.ByID(1041405458, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType186($result);
+        return $$createType188($result);
     }));
 }
 
@@ -2828,7 +2831,7 @@ export function RulesDecideView(tabID) {
  */
 export function RulesFiles(tabID) {
     return $Call.ByID(3028667270, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType188($result);
+        return $$createType190($result);
     }));
 }
 
@@ -2847,7 +2850,7 @@ export function RulesFiles(tabID) {
  */
 export function RunAIPreReview(tabID, locale, scope) {
     return $Call.ByID(860937492, tabID, locale, scope).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType190($result);
+        return $$createType192($result);
     }));
 }
 
@@ -2888,7 +2891,7 @@ export function RunChecks(tabID, filter) {
  */
 export function RunExtract(tabID) {
     return $Call.ByID(4222482902, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType192($result);
+        return $$createType194($result);
     }));
 }
 
@@ -2929,7 +2932,7 @@ export function RunFlowWith(tabID, flowName, inputPaths, targetLangs, opts) {
  */
 export function RunFormatReader(formatName, filePath, config) {
     return $Call.ByID(2298675461, formatName, filePath, config).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType194($result);
+        return $$createType196($result);
     }));
 }
 
@@ -2941,7 +2944,7 @@ export function RunFormatReader(formatName, filePath, config) {
  */
 export function RunFormatReaderDialog(formatName, config) {
     return $Call.ByID(3765990169, formatName, config).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType194($result);
+        return $$createType196($result);
     }));
 }
 
@@ -3017,7 +3020,7 @@ export function SaveProjectDialog(tabID) {
  */
 export function SaveProjectFilter(tabID, f) {
     return $Call.ByID(4214482200, tabID, f).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType196($result);
+        return $$createType198($result);
     }));
 }
 
@@ -3042,7 +3045,7 @@ export function SaveProjectFlow(tabID, name, spec) {
  */
 export function SaveProjectSnapshot(tabID, snapshot, saveAs) {
     return $Call.ByID(4111395842, tabID, snapshot, saveAs).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType198($result);
+        return $$createType200($result);
     }));
 }
 
@@ -3056,7 +3059,7 @@ export function SaveProjectSnapshot(tabID, snapshot, saveAs) {
  */
 export function SaveProvider(req) {
     return $Call.ByID(990642140, req).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType199($result);
+        return $$createType201($result);
     }));
 }
 
@@ -3109,7 +3112,7 @@ export function SaveUserFlow(req) {
  */
 export function SaveVoiceProfile(tabID, profileName, profile) {
     return $Call.ByID(3732332618, tabID, profileName, profile).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType201($result);
+        return $$createType203($result);
     }));
 }
 
@@ -3127,7 +3130,7 @@ export function SaveVoiceProfile(tabID, profileName, profile) {
  */
 export function SearchMemoryEntries(handle, query, anyLocale, requireLocale, offset, limit) {
     return $Call.ByID(3872715149, handle, query, anyLocale, requireLocale, offset, limit).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType203($result);
+        return $$createType205($result);
     }));
 }
 
@@ -3144,7 +3147,7 @@ export function SearchMemoryEntries(handle, query, anyLocale, requireLocale, off
  */
 export function SearchMemoryEntriesFiltered(handle, query, anyLocale, requireLocale, filter, offset, limit) {
     return $Call.ByID(28274782, handle, query, anyLocale, requireLocale, filter, offset, limit).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType203($result);
+        return $$createType205($result);
     }));
 }
 
@@ -3174,7 +3177,7 @@ export function SearchPlugins(query) {
  */
 export function SearchTerms(handle, query, srcLocale, tgtLocale, offset, limit) {
     return $Call.ByID(556247463, handle, query, srcLocale, tgtLocale, offset, limit).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType205($result);
+        return $$createType207($result);
     }));
 }
 
@@ -3328,7 +3331,7 @@ export function SetUnsavedTabs(tabIDs) {
  */
 export function ShareView(tabID) {
     return $Call.ByID(451446390, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType207($result);
+        return $$createType209($result);
     }));
 }
 
@@ -3342,7 +3345,7 @@ export function ShareView(tabID) {
  */
 export function SyncProjectContext(tabID) {
     return $Call.ByID(4171570643, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType209($result);
+        return $$createType211($result);
     }));
 }
 
@@ -3362,7 +3365,7 @@ export function SyncProjectContext(tabID) {
  */
 export function SyncProjectStore(tabID) {
     return $Call.ByID(2847086273, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType211($result);
+        return $$createType213($result);
     }));
 }
 
@@ -3450,7 +3453,7 @@ export function ValidateContentPath(path) {
  */
 export function ValidateProjectFlows(tabID) {
     return $Call.ByID(3090313048, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType213($result);
+        return $$createType215($result);
     }));
 }
 
@@ -3466,14 +3469,14 @@ export function ValidateProjectFlows(tabID) {
  */
 export function ValidateVoiceProfile(profile) {
     return $Call.ByID(3282285205, profile).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType215($result);
+        return $$createType217($result);
     }));
 }
 
 /**
  * VenuePreview reads one part of a tab's project from the Bowrain server
  * its recipe connects to: part is "overview", "reader" (item names the file),
- * "decide" or "kept". The DTOs are the server's own. A tab whose recipe names
+ * "decide", "kept" or "passage" (item is a passage.Request). The DTOs are the server's own. A tab whose recipe names
  * no project in a workspace on a server is an error; a missing sign-in and a
  * refusal from the server are a Refusal.
  * @param {string} tabID
@@ -3483,7 +3486,7 @@ export function ValidateVoiceProfile(profile) {
  */
 export function VenuePreview(tabID, part, item) {
     return $Call.ByID(2659633029, tabID, part, item).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType217($result);
+        return $$createType219($result);
     }));
 }
 
@@ -3494,7 +3497,7 @@ export function VenuePreview(tabID, part, item) {
  */
 export function VoiceFieldValues() {
     return $Call.ByID(3817869228).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType219($result);
+        return $$createType221($result);
     }));
 }
 
@@ -3505,7 +3508,7 @@ export function VoiceFieldValues() {
  */
 export function VoiceStarterPack(name) {
     return $Call.ByID(3653487720, name).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType221($result);
+        return $$createType223($result);
     }));
 }
 
@@ -3538,7 +3541,7 @@ export function WidenContextRule(req) {
  */
 export function WorkspaceRemovalFor(key) {
     return $Call.ByID(936404802, key).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType223($result);
+        return $$createType225($result);
     }));
 }
 
@@ -3549,7 +3552,7 @@ export function WorkspaceRemovalFor(key) {
  */
 export function WorkspaceRules() {
     return $Call.ByID(1084501936).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType225($result);
+        return $$createType227($result);
     }));
 }
 
@@ -3561,7 +3564,7 @@ export function WorkspaceRules() {
  */
 export function WriteRulesFiles(tabID) {
     return $Call.ByID(2534931649, tabID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType227($result);
+        return $$createType229($result);
     }));
 }
 
@@ -3771,46 +3774,48 @@ const $$createType181 = $Create.Nullable($$createType180);
 const $$createType182 = $models.ReviewAIActionResult.createFrom;
 const $$createType183 = $Create.Nullable($$createType182);
 const $$createType184 = convergence$0.ReviewQueue.createFrom;
-const $$createType185 = screentypes$0.RulesDecideViewDTO.createFrom;
+const $$createType185 = screentypes$0.RuleConsequenceDTO.createFrom;
 const $$createType186 = $Create.Nullable($$createType185);
-const $$createType187 = $models.RulesFileView.createFrom;
-const $$createType188 = $Create.Array($$createType187);
-const $$createType189 = $models.PreReviewResult.createFrom;
-const $$createType190 = $Create.Nullable($$createType189);
-const $$createType191 = $models.ExtractResult.createFrom;
+const $$createType187 = screentypes$0.RulesDecideViewDTO.createFrom;
+const $$createType188 = $Create.Nullable($$createType187);
+const $$createType189 = $models.RulesFileView.createFrom;
+const $$createType190 = $Create.Array($$createType189);
+const $$createType191 = $models.PreReviewResult.createFrom;
 const $$createType192 = $Create.Nullable($$createType191);
-const $$createType193 = $models.FormatPartInfo.createFrom;
-const $$createType194 = $Create.Array($$createType193);
-const $$createType195 = $models.ProjectFilter.createFrom;
-const $$createType196 = $Create.Nullable($$createType195);
-const $$createType197 = $models.SavedProjectSnapshot.createFrom;
+const $$createType193 = $models.ExtractResult.createFrom;
+const $$createType194 = $Create.Nullable($$createType193);
+const $$createType195 = $models.FormatPartInfo.createFrom;
+const $$createType196 = $Create.Array($$createType195);
+const $$createType197 = $models.ProjectFilter.createFrom;
 const $$createType198 = $Create.Nullable($$createType197);
-const $$createType199 = $Create.Nullable($$createType150);
-const $$createType200 = $models.VoiceSaveResult.createFrom;
-const $$createType201 = $Create.Nullable($$createType200);
-const $$createType202 = $models.MemorySearchResult.createFrom;
+const $$createType199 = $models.SavedProjectSnapshot.createFrom;
+const $$createType200 = $Create.Nullable($$createType199);
+const $$createType201 = $Create.Nullable($$createType150);
+const $$createType202 = $models.VoiceSaveResult.createFrom;
 const $$createType203 = $Create.Nullable($$createType202);
-const $$createType204 = $models.TermSearchResult.createFrom;
+const $$createType204 = $models.MemorySearchResult.createFrom;
 const $$createType205 = $Create.Nullable($$createType204);
-const $$createType206 = $models.ShareView.createFrom;
+const $$createType206 = $models.TermSearchResult.createFrom;
 const $$createType207 = $Create.Nullable($$createType206);
-const $$createType208 = host$0.ContextSyncResult.createFrom;
+const $$createType208 = $models.ShareView.createFrom;
 const $$createType209 = $Create.Nullable($$createType208);
-const $$createType210 = $models.StoreSyncResult.createFrom;
+const $$createType210 = host$0.ContextSyncResult.createFrom;
 const $$createType211 = $Create.Nullable($$createType210);
-const $$createType212 = project$0.FlowValidationIssue.createFrom;
-const $$createType213 = $Create.Array($$createType212);
-const $$createType214 = profile$0.ProfileProblem.createFrom;
+const $$createType212 = $models.StoreSyncResult.createFrom;
+const $$createType213 = $Create.Nullable($$createType212);
+const $$createType214 = project$0.FlowValidationIssue.createFrom;
 const $$createType215 = $Create.Array($$createType214);
-const $$createType216 = $models.VenuePreviewAnswer.createFrom;
-const $$createType217 = $Create.Nullable($$createType216);
-const $$createType218 = profile$0.FieldValueSet.createFrom;
-const $$createType219 = $Create.Map($Create.Any, $$createType218);
-const $$createType220 = profile$0.VoiceProfile.createFrom;
-const $$createType221 = $Create.Nullable($$createType220);
-const $$createType222 = $models.WorkspaceRemoval.createFrom;
+const $$createType216 = profile$0.ProfileProblem.createFrom;
+const $$createType217 = $Create.Array($$createType216);
+const $$createType218 = $models.VenuePreviewAnswer.createFrom;
+const $$createType219 = $Create.Nullable($$createType218);
+const $$createType220 = profile$0.FieldValueSet.createFrom;
+const $$createType221 = $Create.Map($Create.Any, $$createType220);
+const $$createType222 = profile$0.VoiceProfile.createFrom;
 const $$createType223 = $Create.Nullable($$createType222);
-const $$createType224 = $models.WorkspaceRule.createFrom;
-const $$createType225 = $Create.Array($$createType224);
-const $$createType226 = host$0.RulesFilesResult.createFrom;
-const $$createType227 = $Create.Nullable($$createType226);
+const $$createType224 = $models.WorkspaceRemoval.createFrom;
+const $$createType225 = $Create.Nullable($$createType224);
+const $$createType226 = $models.WorkspaceRule.createFrom;
+const $$createType227 = $Create.Array($$createType226);
+const $$createType228 = host$0.RulesFilesResult.createFrom;
+const $$createType229 = $Create.Nullable($$createType228);

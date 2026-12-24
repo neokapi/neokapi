@@ -613,6 +613,56 @@ func (s *PostgresVoiceStore) StoreCorrection(ctx context.Context, correction *co
 	return nil
 }
 
+// WaitingRule is a word rule the corrections of a voice profile suggest and
+// nobody has decided.
+type WaitingRule struct {
+	ProfileID   string
+	Term        string
+	Replacement string
+	Dimension   coreprofile.Dimension
+	Corrections int
+	// Since is when the last of the corrections was made.
+	Since time.Time
+}
+
+// ListWaitingRules returns the word rules that at least minCount corrections
+// in the workspace suggest, each once, under the profile most of them were
+// made against. A rule that profile kept or dropped is left out.
+func (s *PostgresVoiceStore) ListWaitingRules(ctx context.Context, workspaceID string, minCount int) ([]WaitingRule, error) {
+	rows, err := s.run().QueryContext(ctx,
+		`SELECT r.profile_id, r.term, r.replacement, r.dimension, r.n, r.since FROM (
+		   SELECT mode() WITHIN GROUP (ORDER BY c.profile_id) AS profile_id,
+		          c.original_text AS term, c.corrected_text AS replacement, c.dimension,
+		          COUNT(*) AS n, MAX(c.corrected_at) AS since
+		   FROM voice_corrections c
+		   JOIN voice_profiles p ON p.workspace_id = c.workspace_id AND p.id = c.profile_id
+		   WHERE c.workspace_id = $1
+		   GROUP BY c.original_text, c.corrected_text, c.dimension
+		   HAVING COUNT(*) >= $2
+		 ) r
+		 WHERE NOT EXISTS (
+		   SELECT 1 FROM voice_rule_decisions d
+		   WHERE d.workspace_id = $1 AND d.profile_id = r.profile_id
+		     AND lower(btrim(d.term)) = lower(btrim(r.term)) AND d.status IN ($3, $4))
+		 ORDER BY r.n DESC, r.term, r.replacement`,
+		workspaceID, minCount, string(coreprofile.RuleDecisionPromoted), string(coreprofile.RuleDecisionRejected))
+	if err != nil {
+		return nil, fmt.Errorf("list waiting rules: %w", err)
+	}
+	defer rows.Close()
+	var out []WaitingRule
+	for rows.Next() {
+		var r WaitingRule
+		var dim string
+		if err := rows.Scan(&r.ProfileID, &r.Term, &r.Replacement, &dim, &r.Corrections, &r.Since); err != nil {
+			return nil, fmt.Errorf("scan waiting rule: %w", err)
+		}
+		r.Dimension = coreprofile.Dimension(dim)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 func (s *PostgresVoiceStore) GetSuggestedRules(ctx context.Context, workspaceID string, minCount int) ([]*coreprofile.SuggestedRule, error) {
 	rows, err := s.run().QueryContext(ctx,
 		`SELECT c.original_text, c.corrected_text, COUNT(*) AS cnt, c.dimension,

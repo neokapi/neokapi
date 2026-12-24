@@ -5,6 +5,7 @@ import (
 
 	"github.com/neokapi/neokapi/host/screens/screentypes"
 
+	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/rulesview"
 )
 
@@ -23,11 +24,17 @@ func RuleDecisionFrom(d rulesview.Decision) screentypes.RuleDecisionDTO {
 		Options:     []screentypes.RuleOptionDTO{},
 		Other:       d.Kind == rulesview.DecisionName,
 		Consequence: d.Consequence,
+		Reported:    ReportedFrom(d.Reported),
+		SeenLost:    string(d.SeenLost),
 		Applies:     d.Applies,
 		RecordedBy:  ActorFrom(d.RecordedBy),
 	}
 	if e := d.Seen; e != nil {
 		out.Seen = &screentypes.ContextEvidenceDTO{Path: e.Path, Unit: e.Unit, Quote: e.Quote}
+	}
+	if d.SeenAt != nil {
+		at := placeFrom(*d.SeenAt)
+		out.SeenAt = &at
 	}
 	order := make([]int, len(d.Options))
 	for i := range order {
@@ -39,6 +46,7 @@ func RuleDecisionFrom(d rulesview.Decision) screentypes.RuleDecisionDTO {
 		opt := screentypes.RuleOptionDTO{
 			Form: o.Form, ID: o.ID, Short: o.Short, Sentence: o.Sentence,
 			Blocks: o.Blocks, Files: o.Files, Consequence: o.Consequence,
+			Reported: ReportedFrom(o.Reported),
 		}
 		if d.Kind == rulesview.DecisionDisagreement {
 			who := ActorFrom(o.RecordedBy)
@@ -50,4 +58,17 @@ func RuleDecisionFrom(d rulesview.Decision) screentypes.RuleDecisionDTO {
 		}
 	}
 	return out
+}
+
+// ReportedFrom shapes what a check reports once a rule is kept.
+func ReportedFrom(r rulesview.Reported) screentypes.ReportedDTO {
+	out := screentypes.ReportedDTO{Blocks: r.Blocks, Places: make([]screentypes.PlaceDTO, 0, len(r.Places))}
+	for _, at := range r.Places {
+		out.Places = append(out.Places, placeFrom(at))
+	}
+	return out
+}
+
+func placeFrom(at passage.Address) screentypes.PlaceDTO {
+	return screentypes.PlaceDTO{Doc: at.Doc, Block: at.Block, Words: at.Words, Occurrence: at.Occurrence}
 }

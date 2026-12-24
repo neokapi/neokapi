@@ -5,6 +5,8 @@ export { PassageView } from "./PassageView";
 export type { DrawnRung, PassageReading, PassageViewProps } from "./PassageView";
 export { PassageAt, PassageRefused } from "./PassageAt";
 export type { PassageAtProps, PassageRead } from "./PassageAt";
+export { PassagePlaces } from "./PassagePlaces";
+export type { PassagePlacesProps } from "./PassagePlaces";
 export { growPassage } from "./grow";
 export type { PassageSide } from "./grow";
 export { addTableHeads, tablesWithoutHeads } from "./tables";

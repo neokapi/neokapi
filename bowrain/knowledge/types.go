@@ -263,6 +263,18 @@ type ChangeSetSummary struct {
 	OpsCount int `json:"ops_count"`
 }
 
+// OpenChange is a change-set nobody has merged, rejected or abandoned, with
+// everyone who wrote a part of it.
+type OpenChange struct {
+	*ChangeSet
+	OpsCount int
+	// Authors are who opened it and who wrote its operations.
+	Authors []string
+	// Releases reports that it releases operations of a context log. Who sent
+	// those is an author too, and only the log names them.
+	Releases bool
+}
+
 // ChangeSetOp is a single ordered operation within a change-set. Seq orders ops
 // within a change-set; Payload carries the op-specific JSON (see the payload
 // structs in changeset.go); BaseRev records the concept revision the op was

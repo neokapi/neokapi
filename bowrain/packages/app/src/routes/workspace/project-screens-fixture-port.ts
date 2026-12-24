@@ -8,6 +8,7 @@ import {
   KEPT_RULES,
   MAP_PENDING,
   READER_WITH_FIXES,
+  readKapiMart,
 } from "@neokapi/project-screens/fixtures";
 import { proposalsByFinding } from "./project-screens-port";
 
@@ -26,7 +27,10 @@ export function fixtureScreensPort(over: Partial<ProjectScreensPort> = {}): Proj
     readerFile: async () => READER_WITH_FIXES,
     decideView: async () => DECIDE_VIEW,
     keptRules: async () => KEPT_RULES,
-    decideConsequence: async (_id, form) => `${form} becomes the name in 3 blocks.`,
+    passage: readKapiMart,
+    decideConsequence: async (_id, form) => ({
+      consequence: `${form} becomes the name in 3 blocks.`,
+    }),
     decide: async (_id, answer) => ({
       answer,
       kept: answer === "keep" ? 1 : 0,

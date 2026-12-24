@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { gunzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { bodyOf } from "./requests";
 
 // The words of a document never reach analytics. This drives posthog-js itself,
 // against a stub in place of the network, and reads what the library sends.
@@ -12,13 +12,6 @@ const PROJECT_SETTINGS = { autocapture_opt_out: false, supportedCompression: ["g
 const requested: string[] = [];
 const sent: string[] = [];
 
-async function read(body: unknown): Promise<string> {
-  if (body == null) return "";
-  if (typeof body === "string") return body;
-  const bytes = Buffer.from(await new Response(body as BodyInit).arrayBuffer());
-  return (bytes[0] === 0x1f ? gunzipSync(bytes) : bytes).toString("utf8");
-}
-
 const eventsNamed = (name: string) => sent.filter((body) => body.includes(`"event":"${name}"`));
 
 describe("what a click tells analytics", () => {
@@ -28,7 +21,7 @@ describe("what a click tells analytics", () => {
     vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
       const address = url instanceof Request ? url.url : String(url);
       requested.push(address);
-      sent.push(await read(init?.body));
+      sent.push(await bodyOf(init?.body));
       return new Response(JSON.stringify(PROJECT_SETTINGS), { status: 200 });
     });
     document.title = "Bowrain";

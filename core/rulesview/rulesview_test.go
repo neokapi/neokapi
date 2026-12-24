@@ -138,8 +138,6 @@ func TestQuestionsOrderDisagreementsFirst(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.Equal(t, DecisionDisagreement, got[0].Kind)
 	assert.Equal(t, DecisionWord, got[1].Kind)
-	assert.True(t, NeedsBlocks(got))
-	assert.False(t, NeedsBlocks([]Decision{{Kind: DecisionNote, Subject: optypes.Subject{Kind: optypes.SubjectNote}}}))
 }
 
 // counter counts over a docs file, a second docs file and a blog file the
@@ -221,8 +219,12 @@ func TestCounterFill(t *testing.T) {
 func TestConsequenceOfATypedForm(t *testing.T) {
 	d := suggestion(Item{ID: "n", Subject: term("Quickcast", "Quick cast", "QuickCast")}, docs)
 	// Keeping a form the rule avoided makes the suggested form one to avoid.
-	assert.Equal(t, `If you keep "Quick cast": the other 2 forms become findings in 1 block. Applies to docs.`, counter().Consequence(d, "Quick cast"))
-	assert.Equal(t, `If you keep "QUICKCAST": the other 2 forms become findings in 2 blocks. Applies to docs.`, counter().Consequence(d, "QUICKCAST"))
+	consequence, reported := counter().Consequence(d, "Quick cast")
+	assert.Equal(t, `If you keep "Quick cast": the other 2 forms become findings in 1 block. Applies to docs.`, consequence)
+	assert.Equal(t, 1, reported.Blocks)
+	consequence, reported = counter().Consequence(d, "QUICKCAST")
+	assert.Equal(t, `If you keep "QUICKCAST": the other 2 forms become findings in 2 blocks. Applies to docs.`, consequence)
+	assert.Equal(t, 2, reported.Blocks)
 }
 
 func TestDecisionLabelAndAvoided(t *testing.T) {

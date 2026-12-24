@@ -112,6 +112,11 @@ export interface PassageViewProps {
    */
   rev?: string;
   /**
+   * Says how far the text at the place has come: written, reviewed, approved. On
+   * unless a screen turns it off because it asks about something else there.
+   */
+  showStatus?: boolean;
+  /**
    * Scroll the page to the place when the view opens. On for a whole document,
    * and off for a container, which opens beside the thing that led to it.
    */
@@ -139,6 +144,7 @@ export function PassageView({
   onOpenMark,
   nameOf,
   rev,
+  showStatus = true,
   reveal,
   className,
 }: PassageViewProps): React.ReactElement {
@@ -238,7 +244,14 @@ export function PassageView({
           </div>
         )}
         {u.focus && (
-          <PlaceDetails unit={u} main={main} other={other} passage={passage} recorded={rev} />
+          <PlaceDetails
+            unit={u}
+            main={main}
+            other={other}
+            passage={passage}
+            recorded={rev}
+            showStatus={showStatus}
+          />
         )}
         {gap && !gapInTable(gap) && <Unfold gap={gap} onUnfold={unfold} />}
       </div>
@@ -278,6 +291,8 @@ export function PassageView({
       <section
         className={cn(styles.view, "flex min-w-0 flex-col gap-3", className)}
         aria-label={passage.document.title}
+        // Content, which a host's session recording masks.
+        data-sensitive=""
         data-passage-rung={picture?.rung ?? textRung(passage)}
       >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -568,12 +583,14 @@ function PlaceDetails({
   other,
   passage,
   recorded,
+  showStatus,
 }: {
   unit: PlacedUnit;
   main: PlacedText;
   other: PlacedText | undefined;
   passage: Passage;
   recorded: string | undefined;
+  showStatus: boolean;
 }): React.ReactElement | null {
   const madeBy = useMaker();
   const { words, ref, document } = passage;
@@ -620,7 +637,7 @@ function PlaceDetails({
   }
   // An approval is one line wherever it comes from. Where the decision itself is
   // recorded, that is the line, with who made it and when.
-  const status = text.waiting ? undefined : text.status;
+  const status = text.waiting || !showStatus ? undefined : text.status;
   const approved = status === "established" && !whole.some(isApproval);
   if (status && status !== "established") {
     facts.push(

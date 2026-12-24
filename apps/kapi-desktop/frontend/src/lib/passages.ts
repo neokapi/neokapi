@@ -19,6 +19,15 @@ interface PassageAnswer {
   error?: ChangeError;
 }
 
+/** The passage in an answer, or the refusal it holds as an error. */
+export function passageOf(raw: string | null | undefined): Passage {
+  // Outside the app (Storybook, a test with no bindings) nothing answers.
+  const answer = raw ? (JSON.parse(raw) as PassageAnswer) : {};
+  if (answer.error) throw new PassageRefused(answer.error);
+  if (!answer.passage) throw new Error("no passage was returned");
+  return answer.passage;
+}
+
 /** How long an answer is used again, when nothing says the content changed. */
 const FRESH_MS = 30_000;
 
@@ -39,18 +48,13 @@ export function useTabPassages(tabID: string): PassageRead {
   return useCallback<PassageRead>(
     async (request) => {
       const body = JSON.stringify(request);
-      const answer = await qc.fetchQuery({
-        queryKey: [...qk.passages(tabID), version, body],
-        queryFn: async () => {
-          const raw = await api.passage(tabID, body);
-          // Outside the app (Storybook, a test with no bindings) nothing answers.
-          if (!raw) throw new Error("no passage was returned");
-          return JSON.parse(raw) as PassageAnswer;
-        },
-        staleTime: FRESH_MS,
-      });
-      if (answer.error) throw new PassageRefused(answer.error);
-      return answer.passage!;
+      return passageOf(
+        await qc.fetchQuery({
+          queryKey: [...qk.passages(tabID), version, body],
+          queryFn: () => api.passage(tabID, body),
+          staleTime: FRESH_MS,
+        }),
+      );
     },
     [qc, tabID, version],
   );

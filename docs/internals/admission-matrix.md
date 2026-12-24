@@ -26,8 +26,10 @@ effect, and a backend.
   checkout's local store for kapi's entry points.
 
 Each cell expects one outcome: refused at the boundary, admitted as a
-suggestion, or admitted. `expectedOutcome` derives it from the row's fields
-and the policy, so no expectation is written by hand:
+suggestion, or admitted. An entry point that only reads (`Reads`) is refused or
+answered, and its driver shows that the logs stay as they were.
+`expectedOutcome` derives the outcome from the row's fields and the policy, so
+no expectation is written by hand:
 
 - the effective permission is the role where the effect lands, intersected
   with the token's scope, and an unreadable scope admits nothing;
