@@ -144,7 +144,7 @@ export const qk = {
   overviewSummary: (tabID: string) => ["overview-summary", tabID] as const,
   keptRules: (tabID: string) => ["kept-rules", tabID] as const,
   deeperLookModel: (tabID: string) => ["ai", "deeper-look-model", tabID] as const,
-  /** What is found in a file, in whichever language its rules are read for. */
+  /** What is found in a file, and the rules there for text in each language. */
   readerFile: (tabID: string, relPath: string) => ["reader-file", tabID, relPath] as const,
   documentFormat: (tabID: string, doc: string) => ["document-format", tabID, doc] as const,
   checks: (tabID: string, filterID: string) => ["checks", tabID, filterID] as const,

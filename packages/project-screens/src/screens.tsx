@@ -51,23 +51,24 @@ export function usePortRead<T>(
   read: () => Promise<T>,
   of = "",
 ) {
-  const [data, setData] = useState<T | null>(null);
+  const [answer, setAnswer] = useState<{ data: T; of: string } | null>(null);
   const sequence = useRef(0);
   const mounted = useRef(false);
-  const [error, setError] = useState<unknown>(null);
-  const readRef = useRef(read);
-  readRef.current = read;
+  const [failed, setFailed] = useState<{ error: unknown; of: string } | null>(null);
+  const readRef = useRef({ read, of });
+  readRef.current = { read, of };
   const reload = useCallback(() => {
     if (!mounted.current) return;
     const request = ++sequence.current;
-    readRef.current().then(
-      (next) => {
+    const { read, of } = readRef.current;
+    read().then(
+      (data) => {
         if (request !== sequence.current) return;
-        setData(next);
-        setError(null);
+        setAnswer({ data, of });
+        setFailed(null);
       },
-      (err: unknown) => {
-        if (request === sequence.current) setError(err);
+      (error: unknown) => {
+        if (request === sequence.current) setFailed({ error, of });
       },
     );
   }, []);
@@ -83,7 +84,13 @@ export function usePortRead<T>(
       unsubscribe?.();
     };
   }, [port, what, reload, of]);
-  return { data, error, reload };
+  return {
+    data: answer?.data ?? null,
+    /** Whether `data` is an earlier answer, to another `of`. */
+    earlier: !!answer && answer.of !== of,
+    error: failed?.of === of ? failed.error : null,
+    reload,
+  };
 }
 
 /** What a screen draws while its first read is in flight, or when it fails. */

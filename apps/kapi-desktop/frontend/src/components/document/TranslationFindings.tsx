@@ -46,7 +46,7 @@ export function TranslationFindings({
   onPlace,
 }: TranslationFindingsProps) {
   const qc = useQueryClient();
-  const { data } = useQuery(readerFileQuery(qc, tabID, doc, language));
+  const { data } = useQuery(readerFileQuery(qc, tabID, doc));
   const [all, setAll] = useState(false);
 
   const rows = new Map<string, Row>();

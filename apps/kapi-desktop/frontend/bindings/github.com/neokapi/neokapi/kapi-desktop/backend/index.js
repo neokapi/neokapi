@@ -129,6 +129,7 @@ export {
     ProviderInfo,
     ProviderSaveRequest,
     ProviderTypeInfo,
+    ReaderRules,
     RecipeAxisDTO,
     RecipeGovernanceDTO,
     RecycledNote,

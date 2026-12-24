@@ -88,6 +88,7 @@ beforeEach(() => {
   vi.spyOn(api, "applyChanges").mockResolvedValue(JSON.stringify(answered()));
   vi.spyOn(api, "blockHistory").mockResolvedValue(null);
   vi.spyOn(api, "readerFile").mockResolvedValue(READER_WITH_FIXES);
+  vi.spyOn(api, "readerRules").mockResolvedValue({ rules: [], rules_total: 0, attention: [] });
   vi.spyOn(api, "getReviewUnit").mockResolvedValue(null);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -259,7 +260,7 @@ describe("writing in a document", () => {
     });
     // "This text" is in front, and the counts of Home and Checks still follow.
     expect(slot("document-findings")).toBeNull();
-    await waitFor(() => expect(api.readerFile).toHaveBeenCalledWith("t1", DOC, ""));
+    await waitFor(() => expect(api.readerFile).toHaveBeenCalledWith("t1", DOC));
   });
 
   it("rejects a translation with what the person says is wrong", async () => {
@@ -393,7 +394,7 @@ describe("beside the document", () => {
     expect(slot("translation-findings")).toHaveTextContent(
       /^Findings in this translation2Placeholder {date} is missing2 places$/,
     );
-    expect(api.readerFile).toHaveBeenCalledWith("t1", DOC, "fr");
+    expect(api.readerRules).toHaveBeenCalledWith("t1", DOC, "fr");
     // Each press goes on to the next text it is found in.
     for (const block of ["p2", "p3", "p2"]) {
       await press(/Placeholder/, slot("translation-findings")!);

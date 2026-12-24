@@ -28,7 +28,7 @@ async function required<T>(read: Promise<T | null>): Promise<T> {
 export function localPreviewPort(tabID: string): ProjectScreensPort {
   return {
     overviewSummary: () => required(api.overviewSummary(tabID)),
-    readerFile: (path, language) => required(api.readerFile(tabID, path, language ?? "")),
+    readerFile: (path) => required(api.readerFile(tabID, path)),
     decideView: () => required(api.rulesDecideView(tabID)),
     passage: async (request) => passageOf(await api.passage(tabID, JSON.stringify(request))),
     keptRules: () => required(api.keptRules(tabID)),

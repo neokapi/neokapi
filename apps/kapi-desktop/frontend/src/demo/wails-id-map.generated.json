@@ -147,6 +147,7 @@
   "2233404976": "ApplyWorkspaceDocument",
   "2243128186": "GetMemoryStats",
   "2251690728": "GetConcept",
+  "2288900370": "ReaderRules",
   "2298675461": "RunFormatReader",
   "2323691154": "SetUnsavedTabs",
   "2342405367": "NewProject",
