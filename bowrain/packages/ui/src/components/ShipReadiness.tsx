@@ -61,6 +61,7 @@ export function ShipReadiness({ localeStats, onOpenLanguage }: ShipReadinessProp
                     staleAwaitingDraft={l.stale_awaiting_draft_blocks}
                     staleAwaitingReview={l.stale_awaiting_review_blocks}
                     rejectedAwaitingDraft={l.rejected_awaiting_draft_blocks}
+                    rejectedAwaitingPerson={l.rejected_awaiting_person_blocks}
                     termsNotCheckedBlocks={l.terms_not_checked_blocks}
                     checkPendingBlocks={l.check_pending_blocks}
                     termsNotGoverned={termsNotGoverned(l)}

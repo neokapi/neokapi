@@ -1028,6 +1028,11 @@ export interface LocaleTranslationStats {
    * block still carries moves neither hash.
    */
   rejected_awaiting_draft_blocks?: number;
+  /**
+   * Pairs that still have the wording a reviewer turned down and that no pass
+   * drafts again, disjoint from the counts above. A person settles them.
+   */
+  rejected_awaiting_person_blocks?: number;
   /** Derived ship state; absent from producers that do not derive it. */
   ship_state?: ShipState;
   /**

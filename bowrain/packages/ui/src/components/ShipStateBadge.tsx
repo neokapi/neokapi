@@ -36,6 +36,11 @@ export interface ShipStateBadgeProps {
    */
   rejectedAwaitingDraft?: number;
   /**
+   * Pairs that still have the wording a reviewer turned down and that no pass
+   * drafts again. A person writes the translation, or approves it after all.
+   */
+  rejectedAwaitingPerson?: number;
+  /**
    * Translated blocks in a language terms govern that have no terminology
    * result. They withhold the scope as failing checks do.
    */
@@ -91,6 +96,7 @@ function tooltipContent(props: ShipStateBadgeProps): React.ReactNode {
   const awaitingDraft = props.staleAwaitingDraft ?? 0;
   const awaitingReview = props.staleAwaitingReview ?? 0;
   const rejected = props.rejectedAwaitingDraft ?? 0;
+  const rejectedForPerson = props.rejectedAwaitingPerson ?? 0;
   const termsNotChecked = props.termsNotCheckedBlocks ?? 0;
   const checkPending = props.checkPendingBlocks ?? 0;
   const meta = stateStyles[state];
@@ -118,13 +124,16 @@ function tooltipContent(props: ShipStateBadgeProps): React.ReactNode {
   if (rejected > 0) {
     details.push(`${rejected} turned down, awaiting a draft`);
   }
+  if (rejectedForPerson > 0) {
+    details.push(`${rejectedForPerson} turned down, awaiting a person`);
+  }
   return (
     <div className="max-w-60 space-y-1">
       <p className="font-medium">{meta.label}</p>
       <p>{meta.explanation}</p>
-      {details.length > 0 && <p className="text-muted-foreground">{details.join(" · ")}</p>}
+      {details.length > 0 && <p className="text-background/80">{details.join(" · ")}</p>}
       {props.termsNotGoverned && (
-        <p className="text-muted-foreground">
+        <p className="text-background/80">
           No terms apply to this language, so terminology is not governed here.
         </p>
       )}

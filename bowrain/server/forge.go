@@ -529,9 +529,10 @@ func (s *Server) deliverThrough(ctx context.Context, cfg bstore.ConnectorConfig,
 // translations (RV-A): an established target is a person's decision to ship; a
 // draft/translated one is not, so unreviewed drafts are withheld until
 // approved. A non-governed project ships any committed target whose wording
-// nobody rejected (venue.RejectsWording). Neither ships a translation that was
-// made for other words (translationOf). A text with no translation to ship goes
-// along without one, so that the others are matched against the whole document.
+// nobody rejected (platstore.RejectsTranslation), the rule its ship state goes
+// by. Neither ships a translation that was made for other words
+// (translationOf). A text with no translation to ship goes along without one,
+// so that the others are matched against the whole document.
 //
 // A repository's translations are items too once a fetch has read them. They
 // are the output of the item they translate, so none is delivered from them.
@@ -543,7 +544,7 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 	sourceLang := string(proj.DefaultSourceLanguage)
 	governed := workflowReviewEnabled(proj)
 
-	rejected := map[model.LocaleID]map[platstore.ItemUnit]venue.UnitDecision{}
+	rejected := map[model.LocaleID]map[platstore.ItemUnit]rejection{}
 	if !governed {
 		for _, locale := range proj.TargetLanguages {
 			if rejected[locale], err = rejections(ctx, s.ContentStore, proj.ID, stream, locale); err != nil {
@@ -602,8 +603,7 @@ func (s *Server) materializeDelivery(ctx context.Context, proj *platstore.Projec
 				if !sb.Block.HasTarget(locale) || governed && !targetApproved(sb.Block, locale) {
 					continue
 				}
-				if d, ok := rejected[locale][platstore.ItemUnit{ItemName: item.Name, Unit: sb.SourceID}]; ok &&
-					venue.RejectsWording(d, model.Variant(locale), sb.Block.TargetRuns(locale)) {
+				if rejected[locale][platstore.ItemUnit{ItemName: item.Name, Unit: sb.SourceID}].rejects(sb, locale) {
 					continue
 				}
 				if runs, current := translationOf(sb.Block, locale); len(runs) > 0 {

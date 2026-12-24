@@ -18,6 +18,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/review"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/core/venue"
 )
 
@@ -1545,6 +1546,51 @@ type unitVariantRef struct{ item, unit, variant string }
 // neither is a new decision about a verdict the ledger already holds.
 func sameVerdict(a, b venue.UnitDecision) bool {
 	return !platstore.VerdictChanged(a, b)
+}
+
+// nameRejections gives each rejection that leaves out a part of its pairing the
+// part it judged, before anything compares the record with the ledger's. A
+// record the ledger holds already, sent again, judged the translation the
+// ledger names for it, which a draft may have replaced since. Any other judges
+// what the venue holds once the push lands (namePairing).
+//
+// A rejection that names no wording would hold none back
+// (venue.RejectsWording), and its unit would get no new draft
+// (rejectionsToRedraft).
+func (g *pushGovernor) nameRejections(held, decisions []venue.UnitDecision) []venue.UnitDecision {
+	partial := func(d venue.UnitDecision) bool {
+		return d.ReviewState == venue.ReviewStateRejected && (d.Revision == "" || d.Basis == "")
+	}
+	if !slices.ContainsFunc(decisions, partial) {
+		return decisions
+	}
+	ledger := make(map[unitVariantRef]venue.UnitDecision, len(held))
+	for _, d := range held {
+		ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}] = d
+	}
+	out := slices.Clone(decisions)
+	for i, d := range out {
+		if !partial(d) {
+			continue
+		}
+		prior, ok := ledger[unitVariantRef{item: d.ItemName, unit: d.Unit, variant: d.Variant}]
+		if ok && restatesRejection(prior, d) {
+			d.Revision, d.Basis = prior.Revision, prior.Basis
+		} else {
+			d = g.namePairing(d)
+		}
+		out[i] = d
+	}
+	return out
+}
+
+// restatesRejection reports whether d is the rejection the ledger holds, prior,
+// sent again: nothing it names differs, and it was not recorded later.
+func restatesRejection(prior, d venue.UnitDecision) bool {
+	return prior.ReviewState == venue.ReviewStateRejected &&
+		(d.Revision == "" || d.Revision == prior.Revision) &&
+		(d.Basis == "" || d.Basis == prior.Basis) &&
+		!state.UpdatedBefore(prior.Updated, d.Updated)
 }
 
 // rejectionsToRedraft names the units whose draft mark this push's rejections

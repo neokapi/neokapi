@@ -57,6 +57,19 @@ func (s *SQLiteStore) RejectedAwaitingDraft(ctx context.Context, projectID, stre
 	return out, rows.Err()
 }
 
+// rejectedTargets reads each decision that rejects a translation beside the
+// translation as it is now, for bstore.TallyRejected, binding the project and
+// the stream.
+var rejectedTargets = `SELECT d.item_name, d.variant, d.revision, ` + draftCurrent + `,
+		NOT ` + basisStale + ` AND (` + draftCurrent + ` OR ` + rejectionHeld + `),
+		(SELECT t.target_json FROM translations t
+			WHERE t.project_id = b.project_id AND t.stream = b.stream
+			AND t.block_id = b.id AND t.locale = d.variant)
+	FROM unit_decisions d
+	JOIN blocks b ON b.project_id = d.project_id AND b.stream = d.stream
+		AND b.item_id = d.item_id AND b.source_id = d.unit
+	WHERE d.project_id = ? AND d.stream = ? AND d.review_state = 'rejected' AND b.translatable`
+
 // markWritten stamps the draft mark of each translation of the block that a
 // write changed with the source the block holds now, as the Postgres store
 // does. old holds the translations stored before the write.

@@ -332,8 +332,22 @@ on. The count is:
 
 A pass of the update loop drafts `Owed + RejectedOwed` blocks. The derive step
 withholds this number from the produced count, and the worker's own predicate
-selects the same set. Such a block withholds its scope from shipping both
-locally and on the server, in the same way as a stale block.
+selects the same set.
+
+What withholds a scope from shipping is wider: every translation that still has
+the wording its latest decision rejects (`venue.RejectsWording`). It includes a
+block that no pass drafts again, because a reviewer rejected its drafts too
+often or because the last draft gave the rejected wording once more. Locally,
+`RejectedLeftForPerson` counts the blocks that reached the limit. On the server,
+`DecisionBasisTally.Rejected` counts every such translation, and
+`rejected_awaiting_person_blocks` in the dashboard stats counts those that only a
+person settles. SQL cannot compute the revision of a translation, so
+the store reads the rejected ones and compares them in Go.
+
+A rejection from before records had a revision names no wording. On the server
+it holds the translation back until the ledger row has a draft mark for the
+current source, which every new wording leaves (`platstore.RejectsTranslation`).
+The ship state and a delivery both ask that function.
 
 **A decided block is redrafted once per source change.** A redraft cannot make
 a decision. So a stale decision stays stale until a person reviews it again. A

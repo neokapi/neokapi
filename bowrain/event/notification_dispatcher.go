@@ -634,7 +634,7 @@ func qualityGateFailText(data map[string]string) (title, body string) {
 	case gate == "stale":
 		body = blocks("holds", "hold") + " a decision on source that has changed."
 	case gate == "rejected":
-		body = blocks("was rejected and waits", "were rejected and wait") + " for a new draft."
+		body = blocks("was rejected and has", "were rejected and have") + " no new translation yet."
 	default:
 		body = language + " does not meet the " + gate + " gate."
 	}

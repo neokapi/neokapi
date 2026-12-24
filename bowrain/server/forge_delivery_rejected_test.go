@@ -14,7 +14,8 @@ import (
 
 // A project without review ships its translations as they are made, and not one
 // somebody rejected: that text stays in the language of the document until the
-// translation is another one or the decision is.
+// translation is another one or the decision is. Until then the language is
+// not ready to ship.
 func TestDelivery_ARejectedTranslationStaysOut(t *testing.T) {
 	h, p := deliveryProjectWithRuns(t)
 	// The same sentence stands in two documents, and only one of its
@@ -33,11 +34,22 @@ func TestDelivery_ARejectedTranslationStaysOut(t *testing.T) {
 		require.Equal(t, change.SetApplied, res.Status, "%+v", res.Ops)
 	}
 	reject := func() { t.Helper(); send(decide(on, "", change.OutcomeReject)) }
+	const without = "Pay now.\n\nEnregistrez.\n"
 	delivered := func() string {
 		t.Helper()
 		p.deliver(t)
 		assert.Equal(t, "Payez.\n", p.read(t, "site", "terms.fr.md"), "nobody rejected this one")
-		return p.read(t, "site", "guide.fr.md")
+		guide := p.read(t, "site", "guide.fr.md")
+
+		// The project calls the language ready exactly when the delivery left
+		// no text out.
+		proj, err := h.cs.GetProject(t.Context(), "proj1")
+		require.NoError(t, err)
+		stats, err := editorGetDashboardStats(t.Context(), h.cs, proj, "main")
+		require.NoError(t, err)
+		require.NoError(t, deriveShipStates(t.Context(), h.cs, "proj1", "main", nil, stats))
+		assert.Equal(t, guide != without, shipManifestFromStats(stats)["fr"].Shippable, "%+v", stats.LocaleStats)
+		return guide
 	}
 	awaitsDraft := func() bool {
 		t.Helper()
@@ -45,7 +57,6 @@ func TestDelivery_ARejectedTranslationStaysOut(t *testing.T) {
 		require.NoError(t, err)
 		return waiting[platstore.TargetRef{BlockID: pay, Locale: "fr"}]
 	}
-	const without = "Pay now.\n\nEnregistrez.\n"
 
 	require.Equal(t, "Payez.\n\nEnregistrez.\n", delivered())
 	reject()

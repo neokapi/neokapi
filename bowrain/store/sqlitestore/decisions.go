@@ -318,7 +318,7 @@ func (s *SQLiteStore) GetUnitDecision(ctx context.Context, projectID, stream, it
 // of the block's current source, and its draft basis beside it for the two
 // owed counts. The rejected count reads the verdict as well, for the units a
 // reviewer turned down on a source nothing has changed, which the stale
-// grading cannot see.
+// grading cannot see, and bstore.TallyRejected compares their wording.
 func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream string) ([]platstore.DecisionBasisTally, error) {
 	stream = storeutil.DefaultStream(stream)
 	rows, err := s.db.QueryContext(ctx,
@@ -384,7 +384,14 @@ func (s *SQLiteStore) TallyDecisionBasis(ctx context.Context, projectID, stream 
 		}
 		out = platstore.AddDerivedStale(out, item, variant, n)
 	}
-	return out, derived.Err()
+	if err := derived.Err(); err != nil {
+		return nil, err
+	}
+	rejected, err := s.db.QueryContext(ctx, rejectedTargets, projectID, stream)
+	if err != nil {
+		return nil, fmt.Errorf("tally the rejected translations: %w", err)
+	}
+	return bstore.TallyRejected(out, rejected)
 }
 
 // TallyGoverningBases implements platstore.GoverningTallier: the SQLite mirror
