@@ -78,23 +78,39 @@ func (c *checkout) push(texts ...string) venue.PushMerges {
 	return c.pushBlocks(c.read(texts), nil)
 }
 
+// pushNothing pushes the checkout after guide.md was deleted. Another file
+// stays, since a push that declares no file at all is no removal.
+func (c *checkout) pushNothing() {
+	c.t.Helper()
+	other := &model.Block{ID: "tu1", Name: "p#1", Type: "paragraph", Translatable: true}
+	other.SetSourceText("Something else")
+	c.pushFiles(map[string][]*model.Block{"other.md": {other}}, nil)
+}
+
 func (c *checkout) pushBlocks(blocks []*model.Block, extra map[string]any) venue.PushMerges {
+	c.t.Helper()
+	return c.pushFiles(map[string][]*model.Block{guide: blocks}, extra)
+}
+
+func (c *checkout) pushFiles(files map[string][]*model.Block, extra map[string]any) venue.PushMerges {
 	c.t.Helper()
 	ctx := c.t.Context()
 	served := c.tree()
-	files := map[string][]*model.Block{guide: blocks}
 	host.ResolveIdentity(files, host.Priors{Documents: served.Units(), Units: served.Priors()})
 	held := served.Records()
 	var send []*pb.SyncBlock
-	for _, b := range blocks {
-		if _, have := held[venue.RecordHash(b, "en")]; !have || c.force {
-			send = append(send, venue.BlockToProto(b, guide))
+	items := []map[string]string{}
+	for name, blocks := range files {
+		items = append(items, map[string]string{"name": name, "format": "markdown"})
+		for _, b := range blocks {
+			if _, have := held[venue.RecordHash(b, "en")]; !have || c.force {
+				send = append(send, venue.BlockToProto(b, name))
+			}
 		}
 	}
 	c.pushes++
 	manifest := map[string]any{
-		"stream": c.stream, "tree": venue.TreeFromBlocks(files), "scope": []string{"*.md"},
-		"items": []map[string]string{{"name": guide, "format": "markdown"}},
+		"stream": c.stream, "tree": venue.TreeFromBlocks(files), "scope": []string{"*.md"}, "items": items,
 	}
 	maps.Copy(manifest, extra)
 	job := uploadPush(c.t, c.deps, fmt.Sprintf("%s-%s-%d", c.pid, id.New(), c.pushes), c.pid, send, manifest)
@@ -135,6 +151,12 @@ func (c *checkout) correct(from, to string) {
 	c.t.Helper()
 	ctx, correlation := changes.WithChange(c.t.Context(), "")
 	c.write(ctx, from, to)
+	c.audit(ctx, correlation)
+}
+
+// audit records a change as the change service does, on the audit trail.
+func (c *checkout) audit(ctx context.Context, correlation string) {
+	c.t.Helper()
 	pg := c.deps.ContentStore.(*bstore.PostgresStore)
 	_, err := pg.DB().ExecContext(ctx,
 		`INSERT INTO audit_log (event_id, project_id, event_type, actor, data)
@@ -302,6 +324,101 @@ func TestABlockWithNoBaseIsReadFromTheHistory(t *testing.T) {
 	assert.Equal(t, "The very end", c.texts()[2])
 	assert.Equal(t, 1, got.Kept)
 	assert.Equal(t, 1, got.Conflicts)
+}
+
+// A rollback and a restore write translations and never the source, so the last
+// change of the source decides, whatever happened to a translation after it: a
+// person's edit stays, and a push's text gives way to the next one.
+func TestARollbackAfterTheLastSourceChangeSaysNothingOfTheSource(t *testing.T) {
+	rollback := func(c *checkout) {
+		ctx, correlation := changes.WithChange(t.Context(), "")
+		ctx = bstore.WithChangeContext(ctx, bstore.ChangeContext{Actor: "maria", CorrelationID: correlation, Reason: "rollback:1"})
+		_, err := c.deps.ContentStore.UpdateBlock(ctx, c.pid, c.stream, c.rows()[0].ID, func(cur *venue.StoredBlock) error {
+			cur.Block.SetTargetText("nb", "Hei")
+			return nil
+		})
+		require.NoError(t, err)
+		c.audit(ctx, correlation)
+		c.forgetBases()
+	}
+	t.Run("after an edit", func(t *testing.T) {
+		c := newCheckout(t, "rollback-edit")
+		c.push("Hello", "Read on")
+		c.correct("Hello", "Hello there")
+		rollback(c)
+		got := c.push("Hello", "Read on, please")
+		assert.Equal(t, []string{"Hello there", "Read on, please"}, c.texts())
+		assert.Equal(t, 1, got.Conflicts)
+	})
+	t.Run("after a push", func(t *testing.T) {
+		c := newCheckout(t, "rollback-push")
+		c.push("Hello", "Read on")
+		rollback(c)
+		got := c.push("Hello, world", "Read on")
+		assert.Equal(t, []string{"Hello, world", "Read on"}, c.texts())
+		assert.True(t, got.Empty())
+	})
+}
+
+// Two branches that push to one stream in turn each replace the other's text,
+// as they always did: neither is a change on the server. A correction outlives
+// both, and a person is asked once about each text the branches hold.
+func TestTwoBranchesThatPushToOneStream(t *testing.T) {
+	c := newCheckout(t, "branches")
+	c.push("Release text", "Read on")
+	got := c.push("Main text", "Read on")
+	assert.True(t, got.Empty())
+	got = c.push("Release text", "Read on")
+	assert.True(t, got.Empty())
+	assert.Equal(t, "Release text", c.texts()[0], "the last push wins")
+
+	c.correct("Release text", "Corrected text")
+	got = c.push("Main text", "Read on")
+	assert.Equal(t, 1, got.Conflicts)
+	c.answer(store.AnswerServer, "")
+
+	got = c.push("Release text", "Read on")
+	assert.Equal(t, 1, got.Conflicts, "the other branch holds a text nobody was asked about")
+	c.answer(store.AnswerServer, "")
+
+	for _, text := range []string{"Main text", "Release text", "Main text"} {
+		got = c.push(text, "Read on")
+		assert.Zero(t, got.Conflicts, text)
+		assert.Equal(t, "Corrected text", c.texts()[0], text)
+	}
+	assert.Empty(t, c.conflicts("open"))
+}
+
+// A file that is gone takes its corrected paragraph along, with what the server
+// knows of the file. The correction is there again when the file is, and so is
+// the question somebody left open.
+func TestARetiredFileReturnsWithItsCorrection(t *testing.T) {
+	t.Run("the file was behind", func(t *testing.T) {
+		c := newCheckout(t, "retired-behind")
+		c.push("Hello", "Read on")
+		c.correct("Hello", "Hello there")
+		c.pushNothing()
+		require.Empty(t, c.rows())
+
+		got := c.push("Hello", "Read on")
+		assert.Equal(t, []string{"Hello there", "Read on"}, c.texts())
+		assert.Equal(t, 1, got.Kept)
+		assert.Zero(t, got.Conflicts)
+	})
+	t.Run("a conflict was open", func(t *testing.T) {
+		c := newCheckout(t, "retired-open")
+		c.push("Hello", "Read on")
+		c.correct("Hello", "Hello there")
+		c.push("Hello, world", "Read on")
+		require.Len(t, c.conflicts("open"), 1)
+		c.pushNothing()
+		assert.Empty(t, c.conflicts("open"), "nobody is asked about a file that is gone")
+
+		got := c.push("Hello, world", "Read on")
+		assert.Equal(t, "Hello there", c.texts()[0])
+		assert.Equal(t, 1, got.Conflicts)
+		assert.Equal(t, []string{"Hello, world"}, c.conflicts("open"))
+	})
 }
 
 // A correction that a push replaced before is the file's again: the last
