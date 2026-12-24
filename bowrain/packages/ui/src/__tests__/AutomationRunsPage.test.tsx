@@ -104,6 +104,43 @@ function renderPage(adapter: ApiAdapter, live: boolean) {
   return render(<AutomationRunsPage projectId="p1" live={live} />, { wrapper });
 }
 
+describe("AutomationRunsPage files", () => {
+  const files = Array.from(
+    { length: 30 },
+    (_, i) => `documentation/product-guides/administrators/chapter-${i + 1}/invite-members.md`,
+  );
+
+  it("counts the files of a run on its card and names them in its detail", async () => {
+    const user = userEvent.setup();
+    const { adapter, listAutomationRuns } = stubAdapter();
+    const many = { ...runningRun, trigger_data: { items: files.join(",") } };
+    listAutomationRuns.mockResolvedValue([many]);
+    renderPage(adapter, false);
+
+    const card = await screen.findByRole("button", { name: /Content pushed/ });
+    expect(card).toHaveTextContent("0/1 step \u00B7 30 files");
+    expect(screen.queryByText(files[0])).toBeNull();
+
+    card.focus();
+    await user.keyboard("{Enter}");
+    expect(card).toHaveAttribute("aria-pressed", "true");
+    for (const name of files) expect(screen.getByText(name)).toBeInTheDocument();
+  });
+
+  it("says one file for one, and nothing for a run that names none", async () => {
+    const { adapter, listAutomationRuns } = stubAdapter();
+    listAutomationRuns.mockResolvedValue([
+      runningRun,
+      { ...runningRun, id: "run-2", trigger_type: "project.updated", trigger_data: {} },
+    ]);
+    renderPage(adapter, false);
+    expect(await screen.findByRole("button", { name: /Content pushed/ })).toHaveTextContent(
+      "1 file",
+    );
+    expect(screen.getByRole("button", { name: /Project updated/ })).not.toHaveTextContent("file");
+  });
+});
+
 describe("AutomationRunsPage live stream", () => {
   beforeEach(() => {
     FakeEventSource.instances = [];
@@ -141,7 +178,7 @@ describe("AutomationRunsPage live stream", () => {
       }),
     );
     expect(screen.getByText("✓")).toBeInTheDocument();
-    expect(screen.getByText(/1\/1 steps/)).toBeInTheDocument();
+    expect(screen.getByText(/1\/1 step/)).toBeInTheDocument();
 
     // The run settling updates its badge in the list from the same frame.
     act(() =>

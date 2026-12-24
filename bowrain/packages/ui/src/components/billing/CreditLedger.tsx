@@ -35,12 +35,13 @@ const operationLabels: Record<string, string> = {
   bravo_container: "Automation Run",
   purchase: "Credit Purchase",
   grant: "Credit Grant",
+  trial_grant: "Trial Credits",
   expire: "Expired",
   plan_reset: "Weekly Reset",
 };
 
 export function operationLabel(operation: string): string {
-  return operationLabels[operation] ?? operation;
+  return operationLabels[operation] ?? operation.replace(/_/g, " ");
 }
 
 function formatDate(iso: string): string {
