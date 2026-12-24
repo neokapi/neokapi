@@ -8,13 +8,13 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
 
 	"github.com/neokapi/neokapi/core/comment"
 	"github.com/neokapi/neokapi/core/comment/markup"
 	"github.com/neokapi/neokapi/core/format"
 	htmlformat "github.com/neokapi/neokapi/core/formats/html"
+	"github.com/neokapi/neokapi/core/formats/markdown/internal/gfm"
 )
 
 // CommentProvider supplies the HTML comments of a Markdown document to the
@@ -241,7 +241,7 @@ func (w *mdCommentWalk) addCode(start, end int) {
 func walkComments(src []byte) (*mdCommentWalk, error) {
 	_, _, bodyStart, hasFrontMatter := frontMatterBounds(src)
 	body := src[bodyStart:]
-	doc := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(body))
+	doc := goldmark.New(goldmark.WithExtensions(gfm.Parsers)).Parser().Parse(text.NewReader(body))
 	w := &mdCommentWalk{src: src, body: body, base: bodyStart}
 	if hasFrontMatter {
 		w.content = append(w.content, commentRange{0, bodyStart})

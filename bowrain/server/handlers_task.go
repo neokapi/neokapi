@@ -184,7 +184,7 @@ func (s *Server) HandleCreateTask(c *echo.Context) error {
 			c.Request().Context(), task,
 			bstore.NotificationTaskAssigned,
 			"Task assigned: "+task.Title,
-			s.displayName(c.Request().Context(), userID)+" assigned you this task.",
+			s.personInProse(c.Request().Context(), userID)+" assigned you this task.",
 		)
 	}
 

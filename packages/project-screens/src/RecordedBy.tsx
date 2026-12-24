@@ -27,6 +27,11 @@ export function toolName(name?: string): string {
   return name && name !== "kapi" ? `kapi ${name}` : "kapi";
 }
 
+/** What a person is called whose account has no name to show. */
+export function unnamedMember(): string {
+  return t("Unnamed member", "a person whose account has no name");
+}
+
 /**
  * The name a person is shown by on a host where many members work: the name
  * the host's member list holds for the id or handle the actor carries. A

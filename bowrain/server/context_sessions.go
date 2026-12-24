@@ -540,7 +540,7 @@ func (s *Server) sessionSince(ctx context.Context, css platstore.ContextSessionS
 	}
 	out := &contextSessionSince{At: last.EndedAt, Added: []contextSinceTerm{}, Grew: []contextSinceTerm{}}
 	if last.UserID != userID {
-		out.By = s.displayName(ctx, last.UserID)
+		out.By = s.personName(ctx, last.UserID)
 	}
 	for _, card := range all {
 		if card.Kind != deckKindConcept {

@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	runnerv1 "github.com/neokapi/neokapi/bowrain/proto/functionrunner/v1"
+	"github.com/neokapi/neokapi/bowrain/safehttp"
 	"github.com/neokapi/neokapi/core/function/protocol"
 	functionv1 "github.com/neokapi/neokapi/core/proto/function/v1"
 )
@@ -188,12 +189,12 @@ func (s *presignedBlobs) readRange(ctx context.Context, in *runnerv1.InputBlob, 
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, in.GetGetUrl(), nil)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %w", errBlobTransfer, err)
+		return 0, fmt.Errorf("%w: %w", errBlobTransfer, safehttp.WithoutAddress(err))
 	}
 	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", off, off+want-1))
 	resp, err := s.http.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("%w: GET input: %w", errBlobTransfer, redact(err))
+		return 0, fmt.Errorf("%w: GET input: %w", errBlobTransfer, safehttp.WithoutAddress(err))
 	}
 	defer resp.Body.Close()
 	switch resp.StatusCode {
@@ -274,7 +275,7 @@ func (s *presignedBlobs) upload(ctx context.Context, handle, putURL string) erro
 func putBytes(ctx context.Context, client *http.Client, putURL string, body []byte, mediaType string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, putURL, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("%w: %w", errBlobTransfer, redact(err))
+		return fmt.Errorf("%w: %w", errBlobTransfer, safehttp.WithoutAddress(err))
 	}
 	req.ContentLength = int64(len(body))
 	if mediaType != "" {
@@ -282,7 +283,7 @@ func putBytes(ctx context.Context, client *http.Client, putURL string, body []by
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: PUT output: %w", errBlobTransfer, redact(err))
+		return fmt.Errorf("%w: PUT output: %w", errBlobTransfer, safehttp.WithoutAddress(err))
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
@@ -297,11 +298,11 @@ func putBytes(ctx context.Context, client *http.Client, putURL string, body []by
 func fetchModule(ctx context.Context, client *http.Client, getURL string, maxBytes int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, getURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("%w: module: %w", errBlobTransfer, redact(err))
+		return nil, fmt.Errorf("%w: module: %w", errBlobTransfer, safehttp.WithoutAddress(err))
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: GET module: %w", errBlobTransfer, redact(err))
+		return nil, fmt.Errorf("%w: GET module: %w", errBlobTransfer, safehttp.WithoutAddress(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -309,20 +310,10 @@ func fetchModule(ctx context.Context, client *http.Client, getURL string, maxByt
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("%w: read module: %w", errBlobTransfer, redact(err))
+		return nil, fmt.Errorf("%w: read module: %w", errBlobTransfer, safehttp.WithoutAddress(err))
 	}
 	if int64(len(body)) > maxBytes {
 		return nil, fmt.Errorf("%w: the module is over %d bytes", errBlobTransfer, maxBytes)
 	}
 	return body, nil
-}
-
-// redact strips the URL from a transport error. A presigned URL is a bearer
-// credential for its object until it expires, so it never reaches a log or a
-// response.
-func redact(err error) error {
-	if ue, ok := errors.AsType[*url.Error](err); ok {
-		return fmt.Errorf("%s: %w", ue.Op, ue.Err)
-	}
-	return err
 }

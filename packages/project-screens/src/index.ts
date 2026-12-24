@@ -36,7 +36,7 @@ export type { ProjectScreensPort, ScreenNavigation, ScreenTarget } from "./port"
 export { opens } from "./port";
 
 export { ConflictLine, ConflictQuestion, RuleLine, RuleSentence, themeLabel } from "./DigestRule";
-export { RecordedBy, RecordedMark, memberName, toolName } from "./RecordedBy";
+export { RecordedBy, RecordedMark, memberName, toolName, unnamedMember } from "./RecordedBy";
 
 export { OverviewView, decideRowKey, type OverviewViewProps } from "./OverviewView";
 export { ReaderView, type ReaderViewProps } from "./ReaderView";

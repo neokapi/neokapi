@@ -52,16 +52,16 @@ func validateRepoURL(repoURL string) error {
 		return errors.New("git connector requires a non-empty 'repo' URL")
 	}
 	if strings.HasPrefix(repoURL, "-") {
-		return fmt.Errorf("git repo URL %q may not begin with '-'", repoURL)
+		return errors.New("git repo URL may not begin with '-'")
 	}
 	for _, r := range repoURL {
 		if r < 0x20 || r == 0x7f {
-			return fmt.Errorf("git repo URL %q contains a control character", repoURL)
+			return errors.New("git repo URL contains a control character")
 		}
 	}
 	u, err := url.Parse(repoURL)
 	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Hostname() == "" {
-		return fmt.Errorf("git repo URL %q is not an https URL; the git connector reaches repositories over https only", repoURL)
+		return errors.New("git repo URL is not an https URL; the git connector reaches repositories over https only")
 	}
 	return nil
 }
@@ -146,7 +146,7 @@ func remoteArgs(ctx context.Context, remoteURL string) ([]string, error) {
 	}
 	u, err := url.Parse(remoteURL)
 	if err != nil {
-		return nil, fmt.Errorf("git repo URL %q: %w", remoteURL, err)
+		return nil, fmt.Errorf("git repo URL: %w", safehttp.WithoutAddress(err))
 	}
 	host := u.Hostname()
 	addrs, err := safehttp.NewPolicy().VetHost(ctx, host)
@@ -174,6 +174,46 @@ func remoteArgs(ctx context.Context, remoteURL string) ([]string, error) {
 		}
 	}
 	return append(args, "-c", "http.curloptResolve="+host+":"+port+":"+strings.Join(pinned, ",")), nil
+}
+
+// addressRe finds an address in what git prints.
+var addressRe = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s'"]+`)
+
+// gitOutput is what a git command printed, with every address cut to its path.
+// git names the remote in its errors, and a remote can carry a password, a
+// token or a query. remote is the address the command was given. It is looked
+// for as it is written, because it can hold a space or a quote.
+func gitOutput(out []byte, remote string) string {
+	text := string(out)
+	if u, err := url.Parse(remote); err == nil && u.Host != "" {
+		label := safehttp.LogAddress(remote)
+		text = strings.ReplaceAll(text, remote, label)
+		if userinfo := writtenUserinfo(remote); userinfo != "" {
+			// git leaves the user information out of most messages, and only
+			// the password out of the others.
+			text = strings.ReplaceAll(text, strings.Replace(remote, userinfo+"@", "", 1), label)
+			user, _, _ := strings.Cut(userinfo, ":")
+			for _, name := range []string{user, u.User.Username()} {
+				text = strings.ReplaceAll(text, "://"+name+"@", "://")
+			}
+		}
+	}
+	return addressRe.ReplaceAllStringFunc(text, func(address string) string {
+		if label := safehttp.LogAddress(address); label != "" {
+			return label
+		}
+		return "[address]"
+	})
+}
+
+// writtenUserinfo is the user information of address as it is written there,
+// before any decoding.
+func writtenUserinfo(address string) string {
+	_, rest, _ := strings.Cut(address, "://")
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	return rest[:max(strings.LastIndex(rest, "@"), 0)]
 }
 
 // localRemoteAllowed reports whether remote is a local path a test fixture
@@ -221,13 +261,16 @@ func NewGitConnector(formatReg *registry.FormatRegistry, config map[string]strin
 	if err := validateBranch(branch); err != nil {
 		return nil, err
 	}
+	// The directory and the id are named in messages, so neither takes the
+	// query or the user information of the address.
+	base := filepath.Base(safehttp.LogAddress(repoURL))
 	localPath := config["local_path"]
 	if localPath == "" {
-		localPath = filepath.Join(os.TempDir(), "neokapi-git-"+filepath.Base(repoURL))
+		localPath = filepath.Join(os.TempDir(), "neokapi-git-"+base)
 	}
 	id := config["id"]
 	if id == "" {
-		id = "git-" + filepath.Base(repoURL)
+		id = "git-" + base
 	}
 	patterns := strings.Split(config["patterns"], ",")
 	if len(patterns) == 1 && patterns[0] == "" {
@@ -321,7 +364,7 @@ func (c *GitConnector) ensureRepo(ctx context.Context) error {
 			return err
 		}
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("git pull: %s: %w", string(out), err)
+			return fmt.Errorf("git pull: %s: %w", gitOutput(out, remote), err)
 		}
 		return nil
 	}
@@ -338,7 +381,7 @@ func (c *GitConnector) ensureRepo(ctx context.Context) error {
 		return err
 	}
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git clone: %s: %w", string(out), err)
+		return fmt.Errorf("git clone: %s: %w", gitOutput(out, c.repoURL), err)
 	}
 	return nil
 }
@@ -433,9 +476,9 @@ func (c *GitConnector) Publish(ctx context.Context, items []*platconn.ContentIte
 		// Attempt to undo the commit while keeping the working tree intact.
 		resetCmd := gitCommand(ctx, "-C", c.localPath, "reset", "--soft", "HEAD~1")
 		if resetOut, resetErr := resetCmd.CombinedOutput(); resetErr != nil {
-			return fmt.Errorf("git push: %s: %w (rollback also failed: %s: %w)", string(out), err, string(resetOut), resetErr)
+			return fmt.Errorf("git push: %s: %w (rollback also failed: %s: %w)", gitOutput(out, remote), err, string(resetOut), resetErr)
 		}
-		return fmt.Errorf("git push (rolled back commit): %s: %w", string(out), err)
+		return fmt.Errorf("git push (rolled back commit): %s: %w", gitOutput(out, remote), err)
 	}
 	return nil
 }

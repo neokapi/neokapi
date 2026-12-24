@@ -50,6 +50,12 @@ contents:
     dst: /usr/share/doc/kapi-cli/LICENSE
     file_info:
       mode: 0644
+  # The notice of the third-party source this repository holds a copy of, as in
+  # the archives (scripts/package-cli.sh).
+  - src: core/formats/markdown/internal/gfm/NOTICE
+    dst: /usr/share/doc/kapi-cli/NOTICE
+    file_info:
+      mode: 0644
   # Multi-call toolbox aliases — symlinks to the kapi binary, which dispatches
   # on its invocation name. No extra binaries, no extra size.
   - src: /usr/bin/kapi
