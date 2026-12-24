@@ -562,19 +562,39 @@ describe("CollectionRail", () => {
     ]);
   });
 
-  it("shows 'All items' for the default collection", () => {
-    const collections = [
-      makeCollection({ id: "c1", is_default: true, name: "Default" }),
-      makeCollection({ id: "c2", name: "Other" }),
-    ];
+  it("counts every collection under 'All items', and picks none of them", async () => {
+    const onSelect = vi.fn();
     render(
       <CollectionRail
-        collections={collections}
-        activeCollectionId="c1"
+        collections={[
+          makeCollection({ id: "c1", is_default: true, name: "default", item_count: 3 }),
+          makeCollection({ id: "c2", name: "Other", item_count: 1200 }),
+        ]}
+        activeCollectionId={null}
+        onSelectCollection={onSelect}
+      />,
+    );
+    const all = screen.getByTestId("collection-all");
+    expect(all).toHaveTextContent("All items1,203");
+    expect(all).toHaveAttribute("aria-current", "true");
+    // The default collection is what no other one holds.
+    expect(screen.getByTestId("collection-c1")).toHaveTextContent("No collection3");
+    await userEvent.click(all);
+    expect(onSelect).toHaveBeenCalledWith(null);
+  });
+
+  it("leaves out an empty default collection", () => {
+    render(
+      <CollectionRail
+        collections={[
+          makeCollection({ id: "c1", is_default: true, name: "default", item_count: 0 }),
+          makeCollection({ id: "c2", name: "Other", item_count: 5 }),
+        ]}
+        activeCollectionId={null}
         onSelectCollection={() => {}}
       />,
     );
-    expect(screen.getByText("All items")).toBeInTheDocument();
+    expect(screen.queryByTestId("collection-c1")).toBeNull();
   });
 
   it("calls onSelectCollection when a row is clicked", async () => {

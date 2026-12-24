@@ -96,12 +96,12 @@ export const NoCoordinates: Story = {
   },
 };
 
-/** The default collection sits above the groups: it stands for all of them. */
+/** Nothing picked shows every item. The default collection holds the files in no other one. */
 export const WithDefaultAndUngrouped: Story = {
   args: {
-    activeCollectionId: "all",
+    activeCollectionId: null,
     collections: [
-      collection({ id: "all", name: "All Items", is_default: true, item_count: 507 }),
+      collection({ id: "default", name: "default", is_default: true, item_count: 7 }),
       surface("bowrain", "app", 297),
       surface("bowrain", "docs", 113),
       collection({ id: "u1", name: "Uploads", kind: "uploaded", editable: true, item_count: 4 }),

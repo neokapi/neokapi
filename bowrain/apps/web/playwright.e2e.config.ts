@@ -9,6 +9,7 @@ export default defineConfig({
   testMatch: [
     "context-scan-onboarding.spec.ts",
     "claim-flow.spec.ts",
+    "collections.spec.ts",
     "context-explorer.spec.ts",
     "context-onboarding.spec.ts",
     "editor-happy-path.spec.ts",

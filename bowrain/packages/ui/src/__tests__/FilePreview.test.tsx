@@ -391,7 +391,7 @@ describe("ProjectView — the row reads the file, the row's own action does not"
     expect(onSelect).toHaveBeenCalledWith("c1");
   });
 
-  it("falls back to the first collection when the bound one is not in the project", () => {
+  it("shows every item when the bound collection is not in the project", () => {
     const adapter = createMockAdapter();
     const withCollections: ProjectInfo = {
       ...project,
