@@ -265,8 +265,8 @@ export class AIActivityScope {
  * AIDetectionResult is the desktop-facing report of the AI options available
  * on this machine — which keyless providers are present, which API keys are
  * already in the environment, what is saved in the vault, and the configured
- * default. It powers the first-open "Connect your AI" card and the Settings →
- * AI Models "Detected" section.
+ * default. It powers the first-open "Connect your AI" card and the
+ * "Detected" section of App settings › AI Models.
  */
 export class AIDetectionResult {
     /**
@@ -9675,7 +9675,7 @@ export class RunErrorAction {
         }
         if (/** @type {any} */(false)) {
             /**
-             * Target is the in-app view id for ActionOpenSettings.
+             * Target is the page's address for ActionOpenSettings.
              * @member
              * @type {string | undefined}
              */
@@ -9713,8 +9713,8 @@ export const RunErrorActionKind = {
     ActionCommand: "command",
 
     /**
-     * ActionOpenSettings: navigate to an in-app view (Target is a View id from
-     * the frontend's sidebar union, e.g. "settings", which hosts AI Models).
+     * ActionOpenSettings: open a page of the app. Target is its address in the
+     * frontend's lib/places.ts.
      */
     ActionOpenSettings: "open-settings",
 

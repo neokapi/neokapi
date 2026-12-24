@@ -29,7 +29,7 @@ export interface ReaderPageProps {
   onBack: () => void;
   /** The back button's label, naming that page. */
   backLabel?: string;
-  /** Go to another view of the project: "context:rules", … */
+  /** Go to another page of the project: "context:rules", … */
   onNavigate?: (view: string) => void;
 }
 

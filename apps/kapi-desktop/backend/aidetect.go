@@ -13,8 +13,8 @@ import (
 // AIDetectionResult is the desktop-facing report of the AI options available
 // on this machine — which keyless providers are present, which API keys are
 // already in the environment, what is saved in the vault, and the configured
-// default. It powers the first-open "Connect your AI" card and the Settings →
-// AI Models "Detected" section.
+// default. It powers the first-open "Connect your AI" card and the
+// "Detected" section of App settings › AI Models.
 type AIDetectionResult struct {
 	// Detected lists the keyless providers found on this machine, best first.
 	Detected []DetectedAIProvider `json:"detected"`

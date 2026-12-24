@@ -52,7 +52,6 @@ interface AppHomeProps {
   onForgetProject: (key: string) => Promise<void> | void;
   onNewProject: () => void;
   onOpenProject: () => void;
-  onNavigate: (view: string) => void;
   onCreateSampleProject: (name: string) => void | Promise<void>;
   /** Pre-loaded AI detection for Storybook/tests — forwarded to ConnectAICard. */
   aiDetection?: AIDetectionResult;
@@ -61,7 +60,7 @@ interface AppHomeProps {
 }
 
 /**
- * The app's first screen, in the overview shape (packages/ui/docs/page-patterns.md):
+ * Home with "All projects" picked, in the overview shape (packages/ui/docs/page-patterns.md):
  * the context this machine account's projects write by, and what the
  * assistants working in them suggested. A header, a row of labelled counts, then
  * two lists of rows, each row leading to a project.
@@ -84,7 +83,6 @@ export function AppHome({
   onForgetProject,
   onNewProject,
   onOpenProject,
-  onNavigate,
   onCreateSampleProject,
   aiDetection,
   documentConflicts,
@@ -111,18 +109,9 @@ export function AppHome({
         <PageHeader
           help="your-context"
           className="mb-4"
-          title="Your context"
+          title={t("All projects")}
           actions={
             <>
-              <Button
-                variant="link"
-                size="sm"
-                data-slot="home-history"
-                className="h-auto px-0"
-                onClick={() => onNavigate("history")}
-              >
-                History
-              </Button>
               {workspace?.location && <WorkspaceLocation location={workspace.location} />}
               {workspace?.read_only && (
                 <SimpleTooltip

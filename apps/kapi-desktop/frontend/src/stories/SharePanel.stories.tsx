@@ -17,7 +17,7 @@ import {
   LOCAL_VIEW_WITH_PLUGIN,
 } from "./fixtures/sharing";
 
-/** The panel at the hub's reading width, once in each theme. */
+/** The panel at its reading width, once in each theme. */
 const BothThemes: Decorator = (Story) => (
   <div className="grid gap-4 p-6">
     {[false, true].map((dark) => (

@@ -1,5 +1,5 @@
 // Get started: three guided tours on the home, until the person hides the
-// card. Help and App Settings bring it back. Each step starts its tour with a
+// card. Help and the app's settings bring it back. Each step starts its tour with a
 // click; nothing here starts one on its own.
 
 import { Check } from "lucide-react";
@@ -54,7 +54,7 @@ export function StartHere({ onDismiss, onCreateSampleProject, hasOpenProject }: 
       </div>
       <ol className="mt-2 divide-y divide-border/60">
         <Step n={1} done={done(GUIDE_IDS.project)}>
-          <p>Try the sample project and take a tour of its Overview.</p>
+          <p>Try the sample project and take a tour of it.</p>
           <Button
             size="sm"
             variant="outline"

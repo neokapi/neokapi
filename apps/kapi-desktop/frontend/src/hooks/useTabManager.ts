@@ -3,6 +3,7 @@ import type { KapiProject, TabInfo, PluginIssue } from "../types/api";
 import { api } from "./useApi";
 import { useError } from "../components/ErrorBanner";
 import { useWailsEvent } from "./useWailsEvent";
+import { scopeOf } from "../lib/places";
 
 export interface TabState {
   info: TabInfo;
@@ -13,57 +14,26 @@ export interface TabState {
   pluginsResolved?: boolean;
   /** Details of unsatisfied plugin requirements (missing or version mismatch). */
   pluginIssues?: PluginIssue[];
-  /** Per-tab view (content, flows, settings, etc.). */
+  /** The page the tab is on, an address of lib/places. */
   view: string;
 }
 
-/**
- * Views that sit over every tab rather than inside one: the home, the
- * workspace's history, and the app's settings. Clicking a tab dismisses them.
- */
-export const GLOBAL_OVERLAYS: ReadonlySet<string> = new Set(["home", "history", "app-settings"]);
+/** Where a newly opened project tab lands. Its empty state leads a new project to its setup. */
+export const LANDING_VIEW = "home:overview";
 
-/** Whether a view is a global overlay; "app-settings:credentials" opens one section. */
-export function isGlobalOverlayView(view: string): boolean {
-  return GLOBAL_OVERLAYS.has(view.split(":")[0]);
-}
+/** Where a tab over a project's context alone lands: it has no files to show. */
+const CONTEXT_ONLY_VIEW = "context";
 
-/** Views the Overview ("map") replaced; a saved session may still name one. */
-export const OVERVIEW_ALIASES: ReadonlySet<string> = new Set([
-  "project-home",
-  "content",
-  "languages",
-]);
-
-/** The Context hub's sections that moved to Project Settings, by old view id. */
-const MOVED_TO_SETTINGS: Readonly<Record<string, string>> = {
-  "context:agent": "project-settings:assistants",
-  "context:history": "project-settings:sessions",
-  "context:share": "project-settings:share",
-};
-
-/**
- * The current id of a view. View ids are persisted in the session, so a saved
- * session, a link or an older caller may still name a page by an id it had
- * before the rail was regrouped.
- */
-export function canonicalView(view: string): string {
-  if (OVERVIEW_ALIASES.has(view)) return "map";
-  return MOVED_TO_SETTINGS[view] ?? view;
-}
-
-/**
- * Where a newly opened project tab lands: its Overview, whatever state the
- * project is in. The Overview's own empty state is a new project's first
- * screen, and leads to the page that sets a project up.
- */
-export function landingView(): string {
-  return "map";
-}
+/** The page "All projects" opens on. */
+const ALL_PROJECTS_VIEW = "home:overview";
 
 export function useTabManager() {
   const { showError } = useError();
-  const [globalView, setGlobalView] = useState("home");
+  // "All projects" is the first tab: no project's own, and always there. It
+  // keeps the page it is on while a project is in front, as a project's tab
+  // does.
+  const [allPicked, setAllPicked] = useState(true);
+  const [allView, setAllView] = useState(ALL_PROJECTS_VIEW);
   const [tabs, setTabs] = useState<TabState[]>([]);
   const [activeTabID, setActiveTabID] = useState<string | null>(null);
   const [showNewProjectForm, setShowNewProjectForm] = useState(false);
@@ -76,30 +46,31 @@ export function useTabManager() {
 
   const activeTab = tabs.find((t) => t.info.id === activeTabID) ?? null;
 
-  // Global overlays don't change the tab's view — clicking a tab dismisses them.
-  const isGlobalOverlay = isGlobalOverlayView(globalView);
-  const effectiveView = isGlobalOverlay ? globalView : activeTab ? activeTab.view : globalView;
+  // With no project open there is nothing else to pick.
+  const allProjects = allPicked || !activeTab;
+  const effectiveView = allProjects ? allView : activeTab.view;
 
+  // Open a page of what is picked: the project in front, or all of them.
+  // "all:" in front of an address picks "All projects" first.
   const navigate = useCallback(
-    (v: string) => {
-      // Normalize retired ids so the tab's stored view stays canonical.
-      const view = canonicalView(v);
-      if (isGlobalOverlayView(view)) {
-        setGlobalView(view);
-      } else if (activeTabID) {
-        setGlobalView(""); // clear global overlay
-        setTabs((prev) => prev.map((t) => (t.info.id === activeTabID ? { ...t, view } : t)));
-      } else {
-        setGlobalView(view);
+    (address: string) => {
+      const { all, view } = scopeOf(address);
+      if (all || allProjects) {
+        setAllPicked(true);
+        setAllView(view);
+        return;
       }
+      setTabs((prev) => prev.map((t) => (t.info.id === activeTabID ? { ...t, view } : t)));
     },
-    [activeTabID],
+    [activeTabID, allProjects],
   );
 
   const selectTab = useCallback((id: string) => {
     setActiveTabID(id);
-    setGlobalView(""); // clear global overlay
+    setAllPicked(false);
   }, []);
+
+  const selectAllProjects = useCallback(() => setAllPicked(true), []);
 
   const checkPluginStatus = useCallback(async (tabID: string) => {
     const status = await api.checkProjectPlugins(tabID);
@@ -115,15 +86,14 @@ export function useTabManager() {
   }, []);
 
   // `view` opens the tab on a view of the caller's choosing, a tab already
-  // open included; absent, a new tab lands where landingView says.
+  // open included; absent, a new tab lands on LANDING_VIEW.
   const addTab = useCallback(
-    async (tab: TabInfo, project: KapiProject, requested?: string) => {
-      const view = requested ? canonicalView(requested) : undefined;
+    async (tab: TabInfo, project: KapiProject, view?: string) => {
       const reopen = (prev: TabState[]) =>
         view ? prev.map((t) => (t.info.id === tab.id ? { ...t, view } : t)) : prev;
       // A context-only tab carries no recipe and no files, so the questions
       // asked of a checkout (is it empty, which preset, are its plugins
-      // installed) have no subject. It opens straight on the Context hub.
+      // installed) have no subject.
       if (tab.context_only) {
         setTabs((prev) => {
           if (prev.some((t) => t.info.id === tab.id)) return reopen(prev);
@@ -134,12 +104,11 @@ export function useTabManager() {
               project,
               isEmpty: false,
               pluginsResolved: true,
-              view: view ?? "context",
+              view: view ?? CONTEXT_ONLY_VIEW,
             },
           ];
         });
-        setActiveTabID(tab.id);
-        setGlobalView("");
+        selectTab(tab.id);
         return;
       }
       const empty = await api.isEmptyProject(tab.id);
@@ -163,14 +132,13 @@ export function useTabManager() {
             detectedPreset: detected,
             pluginsResolved: pluginStatus?.satisfied ?? true,
             pluginIssues: pluginStatus?.issues,
-            view: view ?? landingView(),
+            view: view ?? LANDING_VIEW,
           },
         ];
       });
-      setActiveTabID(tab.id);
-      setGlobalView(""); // clear home overlay so tab's view shows
+      selectTab(tab.id);
     },
-    [checkPluginStatus],
+    [selectTab],
   );
 
   const closeTab = useCallback((tabID: string) => {
@@ -180,20 +148,23 @@ export function useTabManager() {
       setActiveTabID((cur) => {
         if (cur !== tabID) return cur;
         if (remaining.length > 0) return remaining[remaining.length - 1].info.id;
-        setGlobalView("home");
+        // Nothing is left to be in front of: "All projects" opens on its home.
+        setAllPicked(true);
+        setAllView(ALL_PROJECTS_VIEW);
         return null;
       });
       return remaining;
     });
   }, []);
 
-  // Bring an open tab forward on one view, e.g. a project's Assistant section.
-  const openTabOn = useCallback((id: string, requested: string) => {
-    const view = canonicalView(requested);
-    setTabs((prev) => prev.map((t) => (t.info.id === id ? { ...t, view } : t)));
-    setActiveTabID(id);
-    setGlobalView("");
-  }, []);
+  // Bring an open tab forward on one page, such as a project's assistants.
+  const openTabOn = useCallback(
+    (id: string, view: string) => {
+      setTabs((prev) => prev.map((t) => (t.info.id === id ? { ...t, view } : t)));
+      selectTab(id);
+    },
+    [selectTab],
+  );
 
   const updateTab = useCallback((id: string, patch: Partial<TabState>) => {
     setTabs((prev) => prev.map((t) => (t.info.id === id ? { ...t, ...patch } : t)));
@@ -290,7 +261,7 @@ export function useTabManager() {
         if (!tab) return;
         const project = await api.getProject(tab.id);
         if (!project) return;
-        updateTab(tab.id, { info: tab, project, view: landingView() });
+        updateTab(tab.id, { info: tab, project, view: LANDING_VIEW });
         await checkPluginStatus(tab.id);
         return project;
       } catch (err) {
@@ -313,7 +284,6 @@ export function useTabManager() {
 
         if (recipes.length === 0) {
           // First-ever launch or no remembered projects → the Open screen.
-          setGlobalView("home");
           return;
         }
 
@@ -338,16 +308,9 @@ export function useTabManager() {
         const activeID = session?.activeProject
           ? openedByPath.get(session.activeProject)
           : undefined;
-        if (activeID) {
-          setActiveTabID(activeID);
-          setGlobalView("");
-        } else if (openedByPath.size === 0) {
-          // Nothing reopened — land on the home screen.
-          setGlobalView("home");
-        }
+        if (activeID) selectTab(activeID);
       } catch {
-        // Fall back to the home on any failure.
-        if (!cancelled) setGlobalView("home");
+        // Nothing reopened: "All projects" is what is there.
       } finally {
         if (!cancelled) {
           await showOutsideTabs(new Set(openedByPath.values()));
@@ -376,10 +339,7 @@ export function useTabManager() {
           await addTab(tab, proj);
           last = tab.id;
         }
-        if (last && !cancelled) {
-          setActiveTabID(last);
-          setGlobalView("");
-        }
+        if (last && !cancelled) selectTab(last);
       } catch {
         // The session restore stands as it is.
       }
@@ -435,15 +395,18 @@ export function useTabManager() {
 
   return {
     restoring,
-    globalView,
     tabs,
+    /** The project in front, also while "All projects" is picked over it. */
     activeTabID,
     activeTab,
+    /** "All projects" is picked: `effectiveView` is about every project. */
+    allProjects,
     effectiveView,
     showNewProjectForm,
     setShowNewProjectForm,
     navigate,
     selectTab,
+    selectAllProjects,
     addTab,
     closeTab,
     updateTab,

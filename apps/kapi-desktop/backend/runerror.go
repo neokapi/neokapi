@@ -58,11 +58,21 @@ type RunErrorActionKind string
 const (
 	// ActionCommand: a shell command to run; the UI offers it copyable.
 	ActionCommand RunErrorActionKind = "command"
-	// ActionOpenSettings: navigate to an in-app view (Target is a View id from
-	// the frontend's sidebar union, e.g. "settings", which hosts AI Models).
+	// ActionOpenSettings: open a page of the app. Target is its address in the
+	// frontend's lib/places.ts.
 	ActionOpenSettings RunErrorActionKind = "open-settings"
 	// ActionOpenURL: open an external page (install docs, downloads).
 	ActionOpenURL RunErrorActionKind = "open-url"
+)
+
+// The pages an ActionOpenSettings leads to, by their address in the frontend
+// (lib/places.ts), whose test checks that each one is a page.
+const (
+	// appModelsPage: the AI models and their keys, in the app's own settings.
+	appModelsPage = "all:settings:credentials"
+	// projectFilesPage: the collections of the project that ran, with where each
+	// one's translations go.
+	projectFilesPage = "settings:files"
 )
 
 // RunErrorAction is one thing the user can do about the failure.
@@ -74,7 +84,7 @@ type RunErrorAction struct {
 	Command string `json:"command,omitempty"`
 	// URL is the destination for ActionOpenURL.
 	URL string `json:"url,omitempty"`
-	// Target is the in-app view id for ActionOpenSettings.
+	// Target is the page's address for ActionOpenSettings.
 	Target string `json:"target,omitempty"`
 }
 
@@ -124,7 +134,7 @@ func classifyRunError(err error) *RunError {
 		re.Headline = blockedPathHeadline(ope)
 		re.Remediation = "Clear whatever occupies the path (or point the collection's target at a different one), then run again."
 		re.Actions = []RunErrorAction{
-			{Kind: ActionOpenSettings, Label: "Open project settings", Target: "settings"},
+			{Kind: ActionOpenSettings, Label: "Open project settings", Target: projectFilesPage},
 		}
 		return re
 	}
@@ -145,10 +155,10 @@ func classifyRunError(err error) *RunError {
 		case aiprovider.OllamaErrModelNotInstalled:
 			re.Kind = RunErrModelNotInstalled
 			re.Headline = fmt.Sprintf("Model %s isn't installed", oe.Model)
-			re.Remediation = "Pull the model, then run again, or pick a different one in Settings → AI Models."
+			re.Remediation = "Pull the model, then run again, or pick a different one in App settings › AI Models."
 			re.Actions = []RunErrorAction{
 				{Kind: ActionCommand, Label: "Pull the model", Command: oe.Remediation()},
-				{Kind: ActionOpenSettings, Label: "Choose another model", Target: "settings"},
+				{Kind: ActionOpenSettings, Label: "Choose another model", Target: appModelsPage},
 			}
 			return re
 		}
@@ -161,10 +171,10 @@ func classifyRunError(err error) *RunError {
 		re.Kind = RunErrAmbiguousCredential
 		re.Headline = "More than one AI credential matches"
 		re.Remediation = fmt.Sprintf(
-			"Set a default in Settings → AI Models, or pick one on this flow step. Candidates: %s.",
+			"Set a default in App settings › AI Models, or pick one on this flow step. Candidates: %s.",
 			strings.Join(amb.Candidates, ", "))
 		re.Actions = []RunErrorAction{
-			{Kind: ActionOpenSettings, Label: "Open AI Models", Target: "settings"},
+			{Kind: ActionOpenSettings, Label: "Open AI Models", Target: appModelsPage},
 		}
 		return re
 	}
@@ -178,9 +188,9 @@ func classifyRunError(err error) *RunError {
 		if m.Provider != "" {
 			re.Headline = "No key for " + m.Provider
 		}
-		re.Remediation = "Add one in Settings › AI Models."
+		re.Remediation = "Add one in App settings › AI Models."
 		re.Actions = []RunErrorAction{
-			{Kind: ActionOpenSettings, Label: "Open AI Models", Target: "settings"},
+			{Kind: ActionOpenSettings, Label: "Open AI Models", Target: appModelsPage},
 		}
 		return re
 	}
@@ -196,9 +206,9 @@ func classifyRunError(err error) *RunError {
 		if isMissingCredentialMessage(tb.Err) {
 			re.Kind = RunErrMissingCredential
 			re.Headline = fmt.Sprintf("No API key for the %s step", tb.Tool)
-			re.Remediation = "Add a credential in Settings → AI Models, or switch to a local model."
+			re.Remediation = "Add a credential in App settings › AI Models, or switch to a local model."
 			re.Actions = []RunErrorAction{
-				{Kind: ActionOpenSettings, Label: "Open AI Models", Target: "settings"},
+				{Kind: ActionOpenSettings, Label: "Open AI Models", Target: appModelsPage},
 			}
 			return re
 		}

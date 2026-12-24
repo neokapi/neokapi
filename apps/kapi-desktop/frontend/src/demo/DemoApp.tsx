@@ -27,6 +27,7 @@ import {
   type MemoryEntryDTO,
 } from "@neokapi/ui-primitives";
 import { IconSidebar } from "../components/IconSidebar";
+import { addressOf } from "../lib/places";
 
 // ── Locale list (nicer language names in the browsers) ──────────────────────
 const LOCALES = [
@@ -453,7 +454,7 @@ function HomeView({ onGo }: { onGo: (v: string) => void }) {
       </div>
       <div className="grid w-full max-w-2xl grid-cols-1 gap-3 md:grid-cols-2">
         <button
-          onClick={() => onGo("termbases")}
+          onClick={() => onGo("context:terms")}
           className="group flex flex-col items-start gap-2 rounded-xl border border-border bg-card p-5 text-left transition-all hover:border-primary/40 hover:shadow-md"
         >
           <BookOpen size={22} className="text-primary" />
@@ -466,7 +467,7 @@ function HomeView({ onGo }: { onGo: (v: string) => void }) {
           </span>
         </button>
         <button
-          onClick={() => onGo("memories")}
+          onClick={() => onGo("context:memory")}
           className="group flex flex-col items-start gap-2 rounded-xl border border-border bg-card p-5 text-left transition-all hover:border-primary/40 hover:shadow-md"
         >
           <Database size={22} className="text-primary" />
@@ -618,7 +619,7 @@ export default function DemoApp() {
           <div className="flex shrink-0 flex-col bg-sidebar">
             <div className="h-12 shrink-0" />
             <div className="flex-1 border-r border-border">
-              <IconSidebar active={view} onChange={setView} />
+              <IconSidebar place={addressOf(view).place} onOpen={setView} />
             </div>
           </div>
 
@@ -628,9 +629,9 @@ export default function DemoApp() {
               <span className="text-sm font-medium text-muted-foreground">Kapi Desktop</span>
             </div>
             <main className="flex-1 overflow-auto">
-              {view === "termbases" ? (
+              {view === "context:terms" ? (
                 <TermsView />
-              ) : view === "memories" ? (
+              ) : view === "context:memory" ? (
                 <MemoriesView />
               ) : (
                 <HomeView onGo={setView} />

@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   CheckCircle2,
+  ChevronRight,
   ClipboardList,
   Cloud,
   FolderX,
@@ -81,10 +82,15 @@ export interface ConvergenceHeroProps {
   onOpenReview?: () => void;
   /** Open Checks, where a failing check is explained. */
   onOpenChecks?: () => void;
+  /**
+   * Draw one line in place of the card: the standing and what waits, leading
+   * to the page that holds the card. Home shows the languages this way.
+   */
+  onOpen?: () => void;
 }
 
 /**
- * The convergence hero strip at the top of the project home (issue #1078 C4):
+ * Where the project's languages stand, on Content → Languages (issue #1078 C4):
  * the project's standing as three labelled counts, split by who acts on them,
  * one action that runs the shared `kapi up` engine, and a "Plan…" pre-flight
  * dialog. The action is named for the work it does ("Translate 12 blocks",
@@ -106,6 +112,7 @@ export function ConvergenceHero({
   onOpenSettings,
   onOpenReview,
   onOpenChecks,
+  onOpen,
 }: ConvergenceHeroProps) {
   const { hasActive, launchJob } = useJobFeed();
   const sync = useStoreSyncState(tabID);
@@ -377,19 +384,57 @@ export function ConvergenceHero({
     );
   }
 
+  const mark = upToDate ? (
+    <CheckCircle2 size={18} className="shrink-0 text-green-500" />
+  ) : reading || (!loaded && derivationError == null) ? (
+    <Loader2 size={18} className="shrink-0 animate-spin text-muted-foreground" />
+  ) : runHasWork ? (
+    <PlayCircle size={18} className="shrink-0 text-primary" />
+  ) : (
+    <UserRound size={18} className="shrink-0 text-warning-ink" />
+  );
+
+  if (onOpen) {
+    const waits = [
+      planned > 0 &&
+        t(
+          "{count, plural, one {# block to translate} other {# blocks to translate}}",
+          "on Home, beside where the languages stand",
+          { count: planned },
+        ),
+      parked > 0 &&
+        t("{count} waiting for review", "on Home, beside where the languages stand", {
+          count: parked.toLocaleString(),
+        }),
+    ].filter(Boolean);
+    return (
+      <button
+        type="button"
+        data-slot="languages-line"
+        onClick={onOpen}
+        className="flex min-h-11 w-full items-center gap-3 rounded-md border-y border-border/60 py-1.5 text-left hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        {mark}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm">
+            {upToDate ? t("Languages are up to date") : headline}
+          </span>
+          {loaded && !reading && waits.length > 0 && (
+            <span className="block text-[11px] text-muted-foreground tabular-nums">
+              {waits.join(" · ")}
+            </span>
+          )}
+        </span>
+        <ChevronRight size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+      </button>
+    );
+  }
+
   return (
     <Card className="mb-6 p-4" data-slot="convergence-hero">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {upToDate ? (
-            <CheckCircle2 size={18} className="shrink-0 text-green-500" />
-          ) : reading || !loaded ? (
-            <Loader2 size={18} className="shrink-0 animate-spin text-muted-foreground" />
-          ) : runHasWork ? (
-            <PlayCircle size={18} className="shrink-0 text-primary" />
-          ) : (
-            <UserRound size={18} className="shrink-0 text-warning-ink" />
-          )}
+          {mark}
           <div className="min-w-0">
             {upToDate ? (
               <p className="text-sm font-medium" data-slot="hero-up-to-date">
@@ -479,7 +524,7 @@ export function ConvergenceHero({
           {noTargets && onOpenSettings && (
             <Button
               size="sm"
-              onClick={() => onOpenSettings("project-settings:content")}
+              onClick={() => onOpenSettings("settings:files")}
               data-slot="hero-set-targets"
             >
               {t("Set target folder")}
@@ -618,7 +663,7 @@ export function ConvergenceHero({
           onOpenSettings
             ? () => {
                 setMissingKey(null);
-                onOpenSettings("app-settings:credentials");
+                onOpenSettings("all:settings:credentials");
               }
             : undefined
         }

@@ -1,22 +1,20 @@
-// The Overview (view id "map"): the page a project tab opens on, drawn by @neokapi/project-screens'
+// Home → Overview: the page a project tab opens on, drawn by @neokapi/project-screens'
 // OverviewView. This page reads it through the desktop backend and fills the parts
-// only the desktop has: the deeper look's row, the Connect your AI card, Add
-// files and the file preview.
+// only the desktop has: the deeper look's row, the Connect your AI card and Add
+// files.
 //
-// The page renders from one read, OverviewSummary, which the backend answers from
-// what it already holds. It reads again when the store sync finishes, when the
-// files change and when the context changes. Findings come from the last
-// checks run over the whole project: the page runs one the first time it opens
-// a tab that has none, and again when the person asks. A file's Open leads to
-// the Reader when the block cache holds blocks for it, and to the preview when
-// it holds none.
+// The page renders from one read, OverviewSummary (see useOverviewSummary).
+// Findings come from the last checks run over the whole project: the page runs
+// one the first time it opens a tab that has none, and again when the person
+// asks. The files themselves are listed on Content → Documents, where the
+// files count leads.
 //
 // "Deeper look with AI" under "Suggestions" reads the files with the
 // connected model and files what it proposes as suggestions, which appear as
 // rows when the run ends. With no model connected the button opens the
 // Connect your AI card in its place.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import {
@@ -32,16 +30,10 @@ import { api } from "../hooks/useApi";
 import { ConnectAICard } from "./ConnectAICard";
 import { qk } from "../lib/queryKeys";
 import { desktopView } from "../lib/screenTargets";
-import { useInvalidateOnEvent } from "../hooks/useInvalidateOnEvent";
-import { useStoreSyncState } from "../hooks/useProjectStoreSync";
-import { FilePreview } from "./FilePreview";
+import { useOverviewSummary } from "../hooks/useOverviewSummary";
+import { AddFilesButton } from "./DocumentsPage";
 import { GUIDE_IDS } from "../guide/guides";
-import type {
-  DeeperLookModel,
-  DeeperLookResult,
-  OverviewFileRow,
-  OverviewSummary,
-} from "../types/api";
+import type { DeeperLookModel, DeeperLookResult, OverviewSummary } from "../types/api";
 
 /** The tabs the Overview has run a first check for in this session. */
 const autoChecked = new Set<string>();
@@ -75,21 +67,14 @@ export interface OverviewPageProps {
   summary?: OverviewSummary;
   /** Pre-loaded deeper look model, for Storybook and tests. */
   deeperLookModel?: DeeperLookModel;
-  /** Open the Decide view, on one row when a key is given. */
-  onDecide: (rowKey?: string) => void;
-  /** Go to another view of the project: "checks", "context:atlas", … */
+  /** Go to another page of the project: "content:checks", "context:rules", … */
   onNavigate: (view: string) => void;
-  /**
-   * Open a file the block cache has read in the Reader, by its
-   * project-relative path. A file with no blocks opens in the preview.
-   */
-  onOpenReader?: (relative: string) => void;
   /**
    * The project waits to be set up: its folder is empty, or it matches a
    * preset. The files' empty state then leads to the page that sets it up.
    */
   setupPending?: boolean;
-  /** Drawn under the counts: the Overview's notices and language standing. */
+  /** Drawn under the counts: the Overview's notices and one line on the languages. */
   standing?: React.ReactNode;
 }
 
@@ -98,33 +83,14 @@ export function OverviewPage({
   projectName,
   summary: given,
   deeperLookModel: givenModel,
-  onDecide,
   onNavigate,
-  onOpenReader,
   setupPending,
   standing,
 }: OverviewPageProps) {
   const guide = useOptionalGuide();
   const qc = useQueryClient();
   const key = qk.overviewSummary(tabID);
-  const query = useQuery({
-    queryKey: key,
-    queryFn: () => api.overviewSummary(tabID),
-    enabled: !given,
-    placeholderData: (previous) => previous,
-  });
-  useInvalidateOnEvent(["project:extracted", "project-files-changed", "workspace:changed"], [key]);
-
-  // The store sync records when it found the cache current, so the page reads
-  // again each time one settles.
-  const { syncing } = useStoreSyncState(tabID);
-  const wasSyncing = useRef(syncing);
-  useEffect(() => {
-    if (wasSyncing.current && !syncing) void qc.invalidateQueries({ queryKey: key });
-    wasSyncing.current = syncing;
-  }, [syncing, qc, key]);
-
-  const summary = given ?? query.data ?? null;
+  const { summary, error, syncing } = useOverviewSummary(tabID, given);
 
   const dismissSteps = useMutation({
     mutationFn: () => api.dismissOverviewSteps(tabID),
@@ -179,22 +145,12 @@ export function OverviewPage({
     return () => clearTimeout(id);
   }, [lookResult]);
 
-  const [preview, setPreview] = useState<OverviewFileRow | null>(null);
-  const filesRef = useRef<HTMLElement>(null);
-
-  // Decide and the Reader open through the tab's own handlers, which also
-  // reset the hub's pin and remember the page the Reader returns to.
-  const navigate = (target: ScreenTarget) => {
-    if (target.kind === "rules") onDecide(target.row);
-    else if (target.kind === "reader") onOpenReader?.(target.path);
-    else onNavigate(desktopView(target));
-  };
-  const canNavigate = (target: ScreenTarget) => target.kind !== "reader" || !!onOpenReader;
+  const navigate = (target: ScreenTarget) => onNavigate(desktopView(target));
 
   if (!summary) {
-    return query.error ? (
+    return error ? (
       <div className="p-6">
-        <ErrorNotice error={query.error} title={t("The project could not be read")} />
+        <ErrorNotice error={error} title={t("The project could not be read")} />
       </div>
     ) : (
       <div className="p-6">
@@ -239,7 +195,7 @@ export function OverviewPage({
           !lookModel.connected && (
             <ConnectAICard
               description={t(
-                "Pick the model kapi reads your files with. You can change it any time in Settings.",
+                "Pick the model kapi reads your files with. You can change it any time in App settings.",
               )}
               onConfigured={() => {
                 setConnectOpen(false);
@@ -249,31 +205,10 @@ export function OverviewPage({
           )
         }
         navigate={navigate}
-        canNavigate={canNavigate}
+        files="elsewhere"
+        onShowFiles={() => onNavigate("content:documents")}
         setupPending={setupPending}
-        onShowFiles={() => filesRef.current?.scrollIntoView({ behavior: "smooth" })}
-        onPreviewFile={setPreview}
-        addFiles={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={async () => {
-              const added = await api.addFilesDialog(tabID, "");
-              if (added && added.length > 0) void qc.invalidateQueries({ queryKey: key });
-            }}
-          >
-            Add files
-          </Button>
-        }
-        filePreview={
-          <FilePreview
-            tabID={tabID}
-            filePath={preview?.path ?? null}
-            filename={preview?.relative ?? ""}
-            onClose={() => setPreview(null)}
-          />
-        }
-        filesRef={filesRef}
+        addFiles={<AddFilesButton tabID={tabID} />}
       />
     </ScrollArea>
   );

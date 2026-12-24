@@ -45,7 +45,7 @@ Remove a demo when its last page goes. **shell** marks a scripted shell demo and
 | `bowrain-web-governance`         | **desktop.** One concept's record, the memory that answers for its wording, and that wording reaching the editor |
 | `bowrain-web-collaboration`      | **desktop.** A teammate's avatar arriving live in the file you are already in |
 | `bowrain-web-correction-loop`    | **desktop.** Corrections that recur become a suggested rule, shown where the project writes the word, and it is kept in the workspace's terms |
-| `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Overview, kept, changed and settled in Decide, then the brief for a file, a note arriving live, and Share |
+| `kapi-desktop-context`           | **desktop.** What two assistants suggested in the sample, read on its Home and settled in Review, then the brief for a file |
 
 `vpx tsx src/cli/stills.ts <id>` renders the frame each scene settles on, in both
 themes, for a look before the whole video is rendered.

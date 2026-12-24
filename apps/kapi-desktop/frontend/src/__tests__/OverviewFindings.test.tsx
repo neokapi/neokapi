@@ -38,17 +38,11 @@ const LAST_RUN: CheckRunResult = {
 
 /** The Overview, and the checks page its findings count leads to, as ViewSwitch routes them. */
 function MapThenChecks() {
-  const [view, setView] = useState("map");
-  return view === "checks" ? (
+  const [view, setView] = useState("home:overview");
+  return view === "content:checks" ? (
     <ChecksPanel tabID="t1" />
   ) : (
-    <OverviewPage
-      tabID="t1"
-      projectName="Fernwell"
-      summary={MAP_PENDING}
-      onDecide={vi.fn()}
-      onNavigate={setView}
-    />
+    <OverviewPage tabID="t1" projectName="Fernwell" summary={MAP_PENDING} onNavigate={setView} />
   );
 }
 

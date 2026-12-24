@@ -46,7 +46,7 @@ describe("App: closing the window with one dirty and one clean tab", () => {
 
   it("lists only the dirty tab and saves it through the real save path", async () => {
     render(<App />);
-    const strip = await screen.findByRole("tablist", { name: "Open projects" });
+    const strip = await screen.findByRole("tablist", { name: "Projects" });
 
     // Rename northsea in its tab: an edit to that project's history.
     fireEvent.doubleClick(within(strip).getByText("northsea"));
@@ -85,7 +85,7 @@ describe("App: closing the window with one dirty and one clean tab", () => {
       { tab_id: "a", type: "state", flow_id: "converge", message: "running" },
     ] as never);
     render(<App />);
-    await screen.findByRole("tablist", { name: "Open projects" });
+    await screen.findByRole("tablist", { name: "Projects" });
     await waitFor(() => expect(api.getRunEvents).toHaveBeenCalled());
 
     act(() =>

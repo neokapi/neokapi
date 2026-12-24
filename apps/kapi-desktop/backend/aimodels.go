@@ -232,11 +232,11 @@ func (a *App) CheckAISetup(tabID, flowName string, opts RunAIOptions) host.AISet
 func desktopAISetupMessage(need host.AISetupNeed) string {
 	switch {
 	case need.Kind == host.AISetupChooseModel:
-		return "No AI model is chosen. Choose one in Settings › AI Models, then try again."
+		return "No AI model is chosen. Choose one in App settings › AI Models, then try again."
 	case need.Provider != "":
-		return fmt.Sprintf("No key for %s. Add one in Settings › AI Models, then try again.", need.Provider)
+		return fmt.Sprintf("No key for %s. Add one in App settings › AI Models, then try again.", need.Provider)
 	default:
-		return "No key for this step's provider. Add one in Settings › AI Models, then try again."
+		return "No key for this step's provider. Add one in App settings › AI Models, then try again."
 	}
 }
 

@@ -14,7 +14,7 @@ import { markTelemetryNoticeShown, setTelemetryEnabled } from "../analytics";
  * One-time first-run notice for the opt-out desktop analytics (decision D1).
  * Only mounted in builds that carry an analytics key (App gates on the
  * initAnalytics result). The off-switch is inline; the same toggle lives in
- * Settings afterwards.
+ * the app's settings afterwards.
  */
 export function TelemetryNoticeDialog({ onClose }: { onClose: () => void }) {
   const close = () => {
@@ -34,7 +34,7 @@ export function TelemetryNoticeDialog({ onClose }: { onClose: () => void }) {
           <DialogTitle>{t("Anonymous usage statistics", "Telemetry")}</DialogTitle>
           <DialogDescription>
             {t(
-              "Kapi collects anonymous usage statistics: screen views and feature usage, never your content, project names, or file paths. This helps prioritize improvements. You can turn it off now, or at any time in Settings.",
+              "Kapi collects anonymous usage statistics: screen views and feature usage, never your content, project names, or file paths. This helps prioritize improvements. You can turn it off now, or at any time in App settings.",
               "Telemetry",
             )}
           </DialogDescription>

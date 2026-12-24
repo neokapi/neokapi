@@ -830,7 +830,7 @@ export interface WorkspaceRemoval {
   checkouts: string[];
 }
 
-// --- The home and the Context hub: standings, sharing, assistants ---
+// --- Standings, sharing, assistants ---
 
 /** One session's part in a project's context: an agent run, or a person's or a tool's work on one day. */
 export interface ContextActivity {
@@ -2175,39 +2175,6 @@ export interface ProjectHandles {
   memoryHandle: string;
   termsHandle: string;
 }
-
-// Sidebar items for Ad-Hoc mode
-//
-// The `"termbases"` and `"memories"` ids keep their historical spellings on
-// purpose. A view id is not display vocabulary — it is persisted: it round-trips
-// through SessionState (see backend/settings.go) into the user's settings.json,
-// and the next launch restores the view by id. Renaming one to match the "terms"
-// / "content memory" vocabulary would silently fail to restore the tab for
-// everyone who already has the old id saved. The sidebar *labels* are the thing
-// users read, and those do say "Terms" and "Content Memory"; leave these alone.
-export type AdhocView =
-  | "home"
-  | "flows"
-  | "tools"
-  | "termbases"
-  | "memories"
-  | "formats"
-  | "settings";
-
-// Sidebar items for Projects mode. Same persisted-id rule as AdhocView above.
-export type ProjectView =
-  | "home"
-  | "content"
-  | "flows"
-  | "tools"
-  | "checks"
-  | "review"
-  | "termbases"
-  | "memories"
-  | "settings";
-
-// Union for convenience
-export type View = AdhocView | ProjectView;
 
 // --- Helper functions for collections ---
 

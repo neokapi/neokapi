@@ -165,7 +165,7 @@ export const CouldNotCount: Story = {
   },
 };
 
-/** Nothing waits: the rules count and the way back to the Map. */
+/** Nothing waits: the rules count and the way back to the Overview. */
 export const NothingToDecide: Story = {
   args: { view: EMPTY_DECIDE_VIEW },
   play: async ({ canvasElement, args }) => {

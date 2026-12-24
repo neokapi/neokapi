@@ -121,9 +121,9 @@ describe("the rungs a project has reached", () => {
 });
 
 describe("the Share page", () => {
-  it("is titled Share and lists two rungs", () => {
+  it("is titled Sharing and lists two rungs", () => {
     render(<SharePanel tabID="t1" projectName="Fernwell" view={LOCAL_VIEW} />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Share");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sharing");
     const ladder = screen.getByRole("list", { name: "How far your rules reach" });
     expect(ladder.dataset.slot).toBe("share-ladder");
     expect(within(ladder).getAllByRole("listitem")).toHaveLength(2);

@@ -82,7 +82,7 @@ func TestLookModel_SavingAKeyAsksAgain(t *testing.T) {
 
 	saveAnthropicKey(t, app)
 	got := lookModelOf(t, app, tabID)
-	assert.True(t, got.Connected, "a key saved in App Settings connects the model without a restart")
+	assert.True(t, got.Connected, "a key saved in App settings connects the model without a restart")
 	assert.Equal(t, "anthropic", got.Provider)
 	assert.Equal(t, 2, *lookups)
 

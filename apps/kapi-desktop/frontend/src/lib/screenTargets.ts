@@ -1,21 +1,23 @@
-// The desktop's views for the places the project screens lead to.
+// The desktop's pages for the places the project screens lead to.
 
 import type { ScreenTarget } from "@neokapi/project-screens";
+import { addressOf } from "./places";
 
 /**
- * The view that opens the Reader on a file, at one block when one is named:
- * "reader:<path>" or "reader:<path>:<block>", each part URI-encoded so a path
- * holding a colon stays one part.
+ * The page that opens the Reader on a file, at one block when one is named:
+ * "content:document:<path>" or "content:document:<path>:<block>", each part
+ * URI-encoded so a path holding a colon stays one part.
  */
 export function readerView(path: string, blockID?: string): string {
-  const view = `reader:${encodeURIComponent(path)}`;
+  const view = `content:document:${encodeURIComponent(path)}`;
   return blockID ? `${view}:${encodeURIComponent(blockID)}` : view;
 }
 
-/** The file and block a "reader:" view names, or null for any other view. */
+/** The file and block a "content:document:" page names, or null for any other page. */
 export function readerTargetOf(view: string): { path: string; blockID?: string } | null {
-  const [base, path, block] = view.split(":");
-  if (base !== "reader" || !path) return null;
+  const { place, page, detail } = addressOf(view);
+  if (place !== "content" || page !== "document" || !detail) return null;
+  const [path, block] = detail.split(":");
   try {
     return {
       path: decodeURIComponent(path),
@@ -27,31 +29,31 @@ export function readerTargetOf(view: string): { path: string; blockID?: string }
 }
 
 /**
- * Opens the Reader on a file, at a block when one is named. `back` is the view
+ * Opens the Reader on a file, at a block when one is named. `back` is the page
  * its way back leads to.
  */
 export type OpenReader = (path: string, blockID?: string, back?: string) => void;
 
-/** The view a target opens in a project tab. */
+/** The page a target opens in a project's tab. */
 export function desktopView(target: ScreenTarget): string {
   switch (target.kind) {
     case "overview":
-      return "map";
+      return "home:overview";
     case "reader":
       return readerView(target.path, target.block);
     case "rules":
-      return target.row ? `context:rules:${target.row}` : "context:rules";
+      return target.row ? `review:suggestions:${target.row}` : "review:suggestions";
     case "kept":
-      return "context:atlas";
+      return "context:rules";
     case "checks":
-      return "checks";
+      return "content:checks";
     case "blocks":
-      return "context:explorer";
+      return "context:explore";
     case "setup":
-      return "setup";
+      return "home:setup";
     case "connect-assistant":
-      return "project-settings:assistants";
+      return "settings:assistants";
     case "share":
-      return "project-settings:share";
+      return "settings:sharing";
   }
 }

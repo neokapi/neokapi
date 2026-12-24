@@ -77,9 +77,9 @@ days.
 
 ## Steps {#steps}
 
-1. **Open the sample and its Explore section.** On the home, click **Try the
-   sample**, then open KapiMart and choose **Explore** in the Context hub. The
-   page opens on the last 30 days, with the snapshot at today.
+1. **Open the sample and its atlas.** On **Home**, click **Try the sample**.
+   In KapiMart, open **Context**, and on **Explore** click **Open the atlas**.
+   The page opens on the last 30 days, with the snapshot at today.
 2. **Read the timeline.** Each bar counts the records of one day: terms
    added to the terms store, notes and decisions. Drag across the timeline to
    choose another window, or pick **7d**, **90d** or **All**. The counts under
@@ -140,7 +140,7 @@ days.
 
 ```bash
 kapi context atlas                          # a summary: axes, records, span
-kapi context atlas --json                   # the data Explore reads
+kapi context atlas --json                   # the data the atlas reads
 kapi context log <id>                       # one rule and every decision about it
 kapi context note "Prices include tax." \
   --seen-in src/en/store-ui.json --quote "Estimated Tax" \

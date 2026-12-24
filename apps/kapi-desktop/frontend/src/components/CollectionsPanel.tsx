@@ -611,7 +611,7 @@ export function CollectionsPanel({
   const { locales } = useLocales();
   const { hasActive } = useJobFeed();
   // The channels a collection may name and the axes it may declare, read from
-  // the same answer Project Settings reads, so the two surfaces cannot offer
+  // the same answer the project's settings read, so the two surfaces cannot offer
   // different points.
   const governanceQuery = useQuery({
     queryKey: qk.recipeGovernance(tabID),

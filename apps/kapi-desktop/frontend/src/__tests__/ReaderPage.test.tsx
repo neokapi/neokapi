@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, it, expect, vi } from "vite-plus/test";
 import { ErrorProvider } from "../components/ErrorBanner";
 import { ChecksPanel } from "../components/ChecksPanel";
-import { OverviewPage } from "../components/OverviewPage";
+import { DocumentsPage } from "../components/DocumentsPage";
 import { ReaderPage } from "../components/ReaderPage";
 import { api } from "../hooks/useApi";
 import { readerTargetOf, readerView } from "../lib/screenTargets";
@@ -165,7 +165,7 @@ describe("the Reader", () => {
       blockID: "p:2",
     });
     expect(readerTargetOf(readerView("docs/billing.md"))).toEqual({ path: "docs/billing.md" });
-    expect(readerTargetOf("map")).toBeNull();
+    expect(readerTargetOf("home:overview")).toBeNull();
   });
 
   it("keeps a fix's refusals when the file is read again", async () => {
@@ -209,11 +209,11 @@ describe("the Reader", () => {
   });
 });
 
-/** The Overview, the Checks page and the Reader, routed by view as ViewSwitch routes them. */
+/** Documents, Checks and the Reader, routed by address as ViewSwitch routes them. */
 function Routed({
   summary,
   start,
-  back = "map",
+  back = "content:documents",
 }: {
   summary: OverviewSummary;
   start: string;
@@ -231,7 +231,7 @@ function Routed({
       />
     );
   }
-  if (view === "checks") {
+  if (view === "content:checks") {
     return (
       <ChecksPanel
         tabID="t1"
@@ -240,11 +240,9 @@ function Routed({
     );
   }
   return (
-    <OverviewPage
+    <DocumentsPage
       tabID="t1"
-      projectName="Fernwell"
       summary={summary}
-      onDecide={vi.fn()}
       onNavigate={setView}
       onOpenReader={(path) => setView(readerView(path))}
     />
@@ -252,9 +250,9 @@ function Routed({
 }
 
 describe("opening the Reader", () => {
-  it("opens from a file on the Overview", async () => {
+  it("opens from a row of Documents", async () => {
     const read = vi.spyOn(api, "readerFile").mockResolvedValue(READER_WITH_FIXES);
-    render(<Routed summary={MAP_PENDING} start="map" />);
+    render(<Routed summary={MAP_PENDING} start="content:documents" />);
     const row = document.querySelector<HTMLElement>(
       '[data-slot="overview-file"][data-path="docs/billing.md"]',
     )!;
@@ -271,7 +269,7 @@ describe("opening the Reader", () => {
         f.relative === "docs/billing.md" ? { ...f, blocks: 0 } : f,
       ),
     };
-    render(<Routed summary={unread} start="map" />);
+    render(<Routed summary={unread} start="content:documents" />);
     const row = document.querySelector<HTMLElement>(
       '[data-slot="overview-file"][data-path="docs/billing.md"]',
     )!;
@@ -305,7 +303,7 @@ describe("opening the Reader", () => {
     const read = vi.spyOn(api, "readerFile").mockResolvedValue(READER_WITH_FIXES);
     render(
       <ErrorProvider>
-        <Routed summary={MAP_PENDING} start="checks" />
+        <Routed summary={MAP_PENDING} start="content:checks" />
       </ErrorProvider>,
     );
     await userEvent.click(await screen.findByTestId("finding-open-document"));
@@ -334,7 +332,7 @@ describe("opening the Reader", () => {
     vi.spyOn(api, "readerFile").mockResolvedValue(READER_WITH_FIXES);
     render(
       <ErrorProvider>
-        <Routed summary={MAP_PENDING} start="checks" back="checks" />
+        <Routed summary={MAP_PENDING} start="content:checks" back="content:checks" />
       </ErrorProvider>,
     );
     await userEvent.click((await screen.findAllByTestId("finding-row"))[1]);

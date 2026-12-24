@@ -57,7 +57,7 @@ describe("Bowrain preview", () => {
   it("opens on the Overview, titled with the project, with no action", async () => {
     const { sheet } = await openPreview();
     expect(within(sheet).getByText("As this Mac shows it")).toBeInTheDocument();
-    expect(within(sheet).getByRole("tab", { name: "Overview" })).toHaveAttribute(
+    expect(within(sheet).getByRole("tab", { name: "Home" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -307,7 +307,7 @@ describe("the connected preview", () => {
       "href",
       "https://app.bowrain.cloud/acme/help",
     );
-    expect(within(sheet).queryByRole("tab", { name: "Overview" })).toBeNull();
+    expect(within(sheet).queryByRole("tab", { name: "Home" })).toBeNull();
     vi.restoreAllMocks();
   });
 
@@ -350,7 +350,7 @@ describe("the connected preview", () => {
     );
     const body = await within(sheet).findByRole("alert");
     expect(body).toHaveTextContent("no such item");
-    expect(within(sheet).getByRole("tab", { name: "Overview" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("tab", { name: "Home" })).toBeInTheDocument();
     await userEvent.click(within(body).getByRole("button", { name: /Back/ }));
     await within(sheet).findByRole("heading", { name: "Fernwell" });
     expect(within(sheet).queryByRole("alert")).toBeNull();

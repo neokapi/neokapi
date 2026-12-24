@@ -73,7 +73,7 @@ export function AIModelPromptDialog({
           <DialogTitle>{t("Choose an AI model")}</DialogTitle>
           <DialogDescription>
             {t(
-              "This flow uses AI, and no model it can run with is set up. Pick one. The provider follows from the model. You can change it later in Settings → AI Models.",
+              "This flow uses AI, and no model it can run with is set up. Pick one. The provider follows from the model. You can change it later in App settings › AI Models.",
             )}
           </DialogDescription>
         </DialogHeader>

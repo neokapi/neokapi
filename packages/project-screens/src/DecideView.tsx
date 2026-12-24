@@ -431,7 +431,7 @@ export function DecideView({
     <PageHeader
       help="decide"
       className="mb-0 shrink-0 px-6 pt-5 pb-3"
-      title={t("{project} · Decide", "the Decide page title", { project: view.project_name })}
+      title={t("Suggestions", "the title of the page that asks about each suggestion")}
       // With nothing waiting, the empty state states the kept count.
       subtitle={
         decisions.length > 0 ? (

@@ -1,13 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { IconSidebar } from "../components/IconSidebar";
+import { DesktopGuide } from "../guide/DesktopGuide";
 
 const meta: Meta<typeof IconSidebar> = {
   title: "Components/IconSidebar",
   component: IconSidebar,
   tags: ["autodocs"],
   args: {
-    onChange: fn(),
+    onOpen: fn(),
   },
   decorators: [
     (Story) => (
@@ -21,23 +22,20 @@ const meta: Meta<typeof IconSidebar> = {
 export default meta;
 type Story = StoryObj<typeof IconSidebar>;
 
-// A project open on its Overview.
-export const ProjectMode: Story = {
-  args: {
-    active: "map",
-  },
-};
+/** Home on view. */
+export const Home: Story = { args: { place: "home" } };
 
-// Project Settings on its Assistants tab keeps the Project Settings entry lit.
-export const SettingsAssistants: Story = {
-  args: {
-    active: "project-settings:assistants",
-  },
-};
+/** Settings, at the foot, on view. */
+export const Settings: Story = { args: { place: "settings" } };
 
-export const ProjectDisabled: Story = {
-  args: {
-    active: "home",
-    projectDisabled: true,
-  },
+/** Inside the guide, Help sits above Settings. */
+export const WithHelp: Story = {
+  args: { place: "content" },
+  decorators: [
+    (Story) => (
+      <DesktopGuide navigate={fn()} hasProject onOpenUrl={fn()}>
+        <Story />
+      </DesktopGuide>
+    ),
+  ],
 };

@@ -29,7 +29,7 @@ afterEach(() => {
 
 async function openPanel() {
   render(<ContextDigestPanel tabID="t1" />);
-  await screen.findByRole("listbox", { name: "Decide" });
+  await screen.findByRole("listbox", { name: "Suggestions" });
 }
 
 const row = (id: string) =>

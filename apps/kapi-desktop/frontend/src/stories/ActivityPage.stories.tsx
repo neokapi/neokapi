@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { fn } from "storybook/test";
-import { HistoryView } from "../components/HistoryView";
+import { ActivityPage } from "../components/ActivityPage";
 import {
   AWAITING_FEED,
   CONTEXT_FEED,
@@ -9,11 +8,10 @@ import {
   RESET_FEED,
 } from "./fixtures/contextFeed";
 
-const meta: Meta<typeof HistoryView> = {
-  title: "Components/HistoryView",
-  component: HistoryView,
+const meta: Meta<typeof ActivityPage> = {
+  title: "Pages/ActivityPage",
+  component: ActivityPage,
   tags: ["autodocs"],
-  args: { onBack: fn() },
   parameters: { layout: "fullscreen" },
   decorators: [
     (Story) => (
@@ -25,7 +23,7 @@ const meta: Meta<typeof HistoryView> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof HistoryView>;
+type Story = StoryObj<typeof ActivityPage>;
 
 /** Every project's sessions, newest first, the newest selected with its reset. */
 export const Default: Story = { args: { feed: CONTEXT_FEED } };
@@ -46,7 +44,7 @@ export const SessionSelected: Story = {
   args: { feed: CONTEXT_FEED, defaultSelected: "actor:person/asgeir:2026-09-21" },
 };
 
-/** A long history, scrolled in the list pane. */
+/** A long list, scrolled in its own pane. */
 export const ManySessions: Story = { args: { feed: MANY_SESSIONS_FEED } };
 
 /** Nothing has been recorded in any project yet. */

@@ -207,7 +207,7 @@ export function ProjectSettingsPage({
 
   return (
     <PageContainer width="standard">
-      <PageHeader help="project-settings" title="Project Settings" />
+      <PageHeader help="project-settings" title={t("General")} />
 
       <div className="space-y-6">
         <LanguagesSection project={project} onUpdate={onUpdate} />
@@ -320,7 +320,7 @@ export function ProjectSettingsPage({
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
                     This project requires plugins that are not installed. Install them from the
-                    Plugins manager in app Settings.
+                    Plugins page in App settings.
                   </p>
                 </div>
               </div>
@@ -478,9 +478,9 @@ export function ProjectSettingsPage({
                 <button
                   type="button"
                   className="text-left underline underline-offset-2 hover:text-foreground"
-                  onClick={() => onNavigate?.("app-settings")}
+                  onClick={() => onNavigate?.("all:settings:plugins")}
                 >
-                  {t("Install plugins from the Plugins manager in app Settings.")}
+                  {t("Install plugins from the Plugins page in App settings.")}
                 </button>
               </p>
             )}

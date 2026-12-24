@@ -36,7 +36,6 @@ const meta: Meta<typeof OverviewPage> = {
     projectName: "Fernwell",
     summary: MAP_PENDING,
     deeperLookModel: { connected: true, provider: "demo", model: "demo-stub" },
-    onDecide: fn(),
     onNavigate: fn(),
   },
   decorators: [withClient],
@@ -79,7 +78,7 @@ export const DeeperLookNoModel: Story = {
       connectAI={
         <ConnectAICard
           detection={{ detected: [], configured: false }}
-          description="Pick the model kapi reads your files with. You can change it any time in Settings."
+          description="Pick the model kapi reads your files with. You can change it any time in App settings."
         />
       }
     />

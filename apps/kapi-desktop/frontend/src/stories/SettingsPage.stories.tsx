@@ -13,7 +13,6 @@ type Story = StoryObj<typeof SettingsPage>;
 
 /**
  * Default settings page with pre-loaded theme (no Wails API calls for settings).
- * Embedded CredentialsPage and PluginManager tabs will show empty state.
  */
 export const Default: Story = {
   args: {
