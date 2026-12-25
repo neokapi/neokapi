@@ -37,13 +37,10 @@ The Windows build updates through WinGet. On Windows, `kapi update` prints
 self-update index that replaces the binary on macOS and Linux has no Windows
 entry.
 
-:::warning WinGet is behind the current release
+:::note WinGet gets a release later
 
-WinGet still publishes kapi 1.0.2, so this command installs a build far older
-than the current release. Signed Windows builds of the current release are in
-the direct downloads below. Check `kapi version` after installing.
-
-Homebrew tracks the current build on macOS and Linux.
+The Windows builds are signed after a release, so WinGet offers it a few days
+after Homebrew does. `kapi version` prints the version you have.
 
 :::
 
@@ -61,24 +58,25 @@ Pre-built binaries for all platforms are available on the
      scripts/update-website-downloads.sh from the release's actual assets. -->
 
 <!-- BEGIN:downloads-cli -->
-Direct downloads for **kapi 1.4.0** (CLI):
+Direct downloads for **kapi 1.5.0** (CLI):
 
 **macOS** (Apple Silicon)
-- **macOS arm64**: [`kapi-cli_1.4.0_darwin_arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_darwin_arm64.tar.gz)
+- **macOS arm64**: [`kapi-cli_1.5.0_darwin_arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/kapi-cli_1.5.0_darwin_arm64.tar.gz)
 
 **Linux**
-- **Linux amd64 (tar.gz)**: [`kapi-cli_1.4.0_linux_amd64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_linux_amd64.tar.gz)
-- **Linux arm64 (tar.gz)**: [`kapi-cli_1.4.0_linux_arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_linux_arm64.tar.gz)
-- **Linux amd64 (.deb)**: [`kapi-cli_1.4.0_amd64.deb`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_amd64.deb)
-- **Linux arm64 (.deb)**: [`kapi-cli_1.4.0_arm64.deb`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_arm64.deb)
-- **Linux amd64 (.rpm)**: [`kapi-cli_1.4.0_amd64.rpm`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_amd64.rpm)
-- **Linux arm64 (.rpm)**: [`kapi-cli_1.4.0_arm64.rpm`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_arm64.rpm)
+- **Linux amd64 (tar.gz)**: [`kapi-cli_1.5.0_linux_amd64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/kapi-cli_1.5.0_linux_amd64.tar.gz)
+- **Linux arm64 (tar.gz)**: [`kapi-cli_1.5.0_linux_arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/kapi-cli_1.5.0_linux_arm64.tar.gz)
+- **Linux amd64 (.deb)**: [`kapi-cli_1.5.0_amd64.deb`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/kapi-cli_1.5.0_amd64.deb)
+- **Linux arm64 (.deb)**: [`kapi-cli_1.5.0_arm64.deb`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/kapi-cli_1.5.0_arm64.deb)
+- **Linux amd64 (.rpm)**: [`kapi-cli_1.5.0_amd64.rpm`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/kapi-cli_1.5.0_amd64.rpm)
+- **Linux arm64 (.rpm)**: [`kapi-cli_1.5.0_arm64.rpm`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/kapi-cli_1.5.0_arm64.rpm)
 
-**Windows** (Authenticode-signed, portable zip)
+**Windows** (Authenticode-signed, portable zip; 1.4.0 until the 1.5.0 builds are signed)
 - **Windows amd64**: [`kapi-cli_1.4.0_windows_amd64.zip`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_windows_amd64.zip)
 - **Windows arm64**: [`kapi-cli_1.4.0_windows_arm64.zip`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-cli_1.4.0_windows_arm64.zip)
 
-Verify a download against [`checksums.txt`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/checksums.txt).
+Verify a download against [`checksums.txt`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/checksums.txt),
+and a Windows download against the [`checksums.txt` of 1.4.0](https://github.com/neokapi/neokapi/releases/download/v1.4.0/checksums.txt).
 <!-- END:downloads-cli -->
 
 ### Verify the install {#verify-the-install}
@@ -126,20 +124,20 @@ uninstaller. Direct, version-pinned links are listed below; the full set is alwa
 on the [GitHub Releases](https://github.com/neokapi/neokapi/releases) page.
 
 <!-- BEGIN:downloads-desktop -->
-Direct downloads for **Kapi Desktop 1.4.0**:
+Direct downloads for **Kapi Desktop 1.5.0**:
 
 **macOS** (Apple Silicon)
-- **macOS arm64 (.dmg)**: [`kapi-1.4.0-macOS-arm64.dmg`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-1.4.0-macOS-arm64.dmg)
+- **macOS arm64 (.dmg)**: [`kapi-1.5.0-macOS-arm64.dmg`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/kapi-1.5.0-macOS-arm64.dmg)
 
-**Windows** (signed installer)
+**Windows** (signed installer; 1.4.0 until the 1.5.0 builds are signed)
 - **Windows amd64 (installer)**: [`kapi-1.4.0-windows-amd64-setup.exe`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-1.4.0-windows-amd64-setup.exe)
 - **Windows arm64 (installer)**: [`kapi-1.4.0-windows-arm64-setup.exe`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-1.4.0-windows-arm64-setup.exe)
 - **Windows amd64 (portable zip)**: [`kapi-1.4.0-windows-amd64.zip`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-1.4.0-windows-amd64.zip)
 - **Windows arm64 (portable zip)**: [`kapi-1.4.0-windows-arm64.zip`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-1.4.0-windows-arm64.zip)
 
 **Linux**
-- **Linux amd64 (tar.gz)**: [`kapi-1.4.0-linux-amd64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-1.4.0-linux-amd64.tar.gz)
-- **Linux arm64 (tar.gz)**: [`kapi-1.4.0-linux-arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.4.0/kapi-1.4.0-linux-arm64.tar.gz)
+- **Linux amd64 (tar.gz)**: [`kapi-1.5.0-linux-amd64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/kapi-1.5.0-linux-amd64.tar.gz)
+- **Linux arm64 (tar.gz)**: [`kapi-1.5.0-linux-arm64.tar.gz`](https://github.com/neokapi/neokapi/releases/download/v1.5.0/kapi-1.5.0-linux-arm64.tar.gz)
 <!-- END:downloads-desktop -->
 
 ## Beta channel {#beta-channel}

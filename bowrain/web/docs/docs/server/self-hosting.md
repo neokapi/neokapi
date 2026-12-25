@@ -252,23 +252,22 @@ A deployment uses three images, `bowrain-server`, `bowrain-worker`, and
 | Tag      | Description |
 | -------- | ----------- |
 | `latest` | The last release, rebuilt each week so its base images include their security fixes |
-| `X.Y.Z`  | A specific release (for example `0.5.0`), never changed after it ships |
+| `X.Y.Z`  | A specific release (for example `1.5.0`), never changed after it ships |
 | `main`   | The latest build of the main branch, which may change several times a day |
 
 `latest` moves only with a release or with the weekly rebuild of that release.
 To control when your deployment changes, pin a version instead.
 
 If you ran `latest` before 2026-11-24, you ran builds of the main branch, not
-a release. Your database already has main's migrations applied. Pin `main` or the
-image digest you run now, and don't move to a release tag until a release
-includes those migrations.
+a release. Your database already has the changes those builds made. 1.5.0
+includes them too, so you can move to it.
 
 Pull a specific version (keep server, worker, and web on the same tag):
 
 ```bash
-docker pull ghcr.io/neokapi/bowrain-server:0.5.0
-docker pull ghcr.io/neokapi/bowrain-worker:0.5.0
-docker pull ghcr.io/neokapi/bowrain-web:0.5.0
+docker pull ghcr.io/neokapi/bowrain-server:1.5.0
+docker pull ghcr.io/neokapi/bowrain-worker:1.5.0
+docker pull ghcr.io/neokapi/bowrain-web:1.5.0
 ```
 
 ## Updating {#updating}
