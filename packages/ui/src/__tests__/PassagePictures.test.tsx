@@ -193,6 +193,20 @@ describe("PassageView: pictures", () => {
     expect(screen.getByText("Second")).toBeTruthy();
   });
 
+  it("shows no picture of the document before, whose pictures have the same names", async () => {
+    const first = one({ id: "media/image1.png", text: "First" });
+    const show = draw(first, (doc) =>
+      doc === first.document.doc ? Promise.resolve({ url: OWN }) : new Promise(() => {}),
+    );
+    await screen.findByAltText("First");
+    show({
+      ...one({ id: "media/image1.png", text: "Second" }),
+      document: { ...first.document, doc: "other.docx" },
+    });
+    expect(images()).toHaveLength(0);
+    expect(framed()).toEqual(["Second"]);
+  });
+
   it("leaves out an answer that comes after a newer one", async () => {
     const NEWER = "data:image/png;base64,AAAA";
     let late: () => void = () => {};

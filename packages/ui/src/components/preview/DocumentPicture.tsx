@@ -51,15 +51,16 @@ function useNear(at: React.RefObject<Element | null>): boolean {
 function useLoaded(id: string | undefined, near: boolean): LoadedPicture | undefined {
   const load = React.useContext(LoadPictureContext);
   const doc = React.useContext(PictureDocContext);
-  const [loaded, setLoaded] = React.useState<{ id: string; is: LoadedPicture }>();
+  // Two documents can name a picture alike: an Office file numbers its own.
+  const [loaded, setLoaded] = React.useState<{ doc: string; id: string; is: LoadedPicture }>();
   React.useEffect(() => {
     if (!id || !near || !load || doc === undefined) return;
     let current = true;
-    const show = (is: LoadedPicture) => current && setLoaded({ id, is });
+    const show = (is: LoadedPicture) => current && setLoaded({ doc, id, is });
     load(doc, id).then(show, () => show({ withheld: "failed" }));
     return () => void (current = false);
   }, [id, near, load, doc]);
-  return loaded?.id === id ? loaded?.is : undefined;
+  return loaded?.id === id && loaded?.doc === doc ? loaded?.is : undefined;
 }
 
 /** A frame lower or narrower than this, in pixels, has no room for words. */
