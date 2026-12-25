@@ -6,8 +6,10 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/changes"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/jobs"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
+	"github.com/neokapi/neokapi/terms"
 )
 
 // This file is the server venue of source-first convergence (strategy
@@ -20,7 +22,7 @@ import (
 // Settlement calls no provider. The automated gate (`written`) is satisfied
 // by deterministic source checks, so holding an unsettled corpus spends no AI
 // credits. A model-backed source check would sit on top of the gate. What one
-// block earns is platstore.SettleSource, which the estimate of a run
+// block earns is jobs.StreamChecks.SettleSource, which the estimate of a run
 // (jobs.EstimateConvergence) shares.
 
 // settleResult reports one source-settlement pass over a project.
@@ -46,12 +48,27 @@ func translateAfterFor(proj *platstore.Project) model.TranslateAfterLevel {
 	return platstore.TranslateAfterFor(proj)
 }
 
+// sourceRules is where the rules a project's source texts are held to are read
+// from. The terms are found by the workspace's id, and terms that cannot be read
+// are an error, so no text is released because its rules were out of reach.
+func (s *Server) sourceRules(proj *platstore.Project) jobs.PointCheckBinding {
+	b := s.checkBinding("")
+	if s.wsStores != nil && proj.WorkspaceID != "" {
+		b.Terms = func(ctx context.Context) (terms.Terminology, error) {
+			return s.workspaceTermsByID(ctx, proj.WorkspaceID)
+		}
+	}
+	return b
+}
+
 // settleSource runs the source-settlement phase over the source-locale blocks
 // of one stream of a project: the stream the run converges. For each translatable block it derives the source-authoring status:
 // it resets a block whose source changed since it was last settled, runs the
-// source checks, and stamps the status through the framework's
-// SourceReadinessTool. It persists the blocks whose status moved, and returns
-// how many blocks settled and how many remain below the level.
+// source checks and the wording rules at the item's place, and stamps the
+// status (jobs.StreamChecks.SettleSource). It persists the blocks whose status
+// moved, and returns how many blocks settled and how many remain below the
+// level. The rules are read when the pass starts, so a changed rule holds or
+// releases a text in the next run that settles its item.
 //
 // It is a no-op (no store writes, BlockedOnSource=0) at
 // `translate_after: none`: the opt-out must never pay the settlement cost or hold
@@ -75,6 +92,14 @@ func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID, s
 		return res, nil // opt-out: no hold, no settle
 	}
 
+	rules, err := jobs.NewStreamChecks(ctx, s.sourceRules(proj), proj, stream)
+	if err != nil {
+		return res, err
+	}
+	if err := rules.ReadItems(ctx); err != nil {
+		return res, err
+	}
+
 	// Walked a batch at a time, and persisted a batch at a time. Reading the
 	// project in one query is what OOM-killed the production server: it idles
 	// at ~16 MiB and this read drove it past 934 MiB of a 1 GiB task on a
@@ -82,7 +107,7 @@ func (o *convergenceOrchestrator) settleSource(ctx context.Context, projectID, s
 	err = platstore.EachBlockBatch(ctx, s.ContentStore,
 		platstore.BlockQuery{ProjectID: projectID, Stream: stream}, 0,
 		func(blocks []*venue.StoredBlock) error {
-			return o.settleBatch(ctx, projectID, stream, blocks, &res)
+			return o.settleBatch(ctx, projectID, stream, rules, blocks, &res)
 		})
 	if err != nil {
 		return res, err
@@ -107,11 +132,15 @@ func (o *convergenceOrchestrator) settleItems(ctx context.Context, projectID, st
 	if res.Level == model.TranslateAfterNone {
 		return res, nil
 	}
+	rules, err := jobs.NewStreamChecks(ctx, s.sourceRules(proj), proj, stream)
+	if err != nil {
+		return res, err
+	}
 	for _, item := range items {
 		err := platstore.EachBlockBatch(ctx, s.ContentStore,
 			platstore.BlockQuery{ProjectID: projectID, Stream: stream, ItemName: item}, 0,
 			func(blocks []*venue.StoredBlock) error {
-				return o.settleBatch(ctx, projectID, stream, blocks, &res)
+				return o.settleBatch(ctx, projectID, stream, rules, blocks, &res)
 			})
 		if err != nil {
 			return res, err
@@ -120,11 +149,12 @@ func (o *convergenceOrchestrator) settleItems(ctx context.Context, projectID, st
 	return res, nil
 }
 
-// settleBatch settles one batch of blocks and persists the ones that moved,
-// so the batch becomes garbage before the next one is read.
+// settleBatch settles one batch of blocks under rules and persists the ones
+// that moved, so the batch becomes garbage before the next one is read.
 func (o *convergenceOrchestrator) settleBatch(
 	ctx context.Context,
 	projectID, stream string,
+	rules *jobs.StreamChecks,
 	blocks []*venue.StoredBlock,
 	res *settleResult,
 ) error {
@@ -146,7 +176,7 @@ func (o *convergenceOrchestrator) settleBatch(
 		before := src.Status
 		beforeFailing := b.SourceFailing()
 		beforeRevision := platstore.SettledRevision(b)
-		platstore.SettleSource(ctx, sb)
+		rules.SettleSource(ctx, sb)
 
 		settled, _ := b.Edition(auth)
 		if settled.Status != before {

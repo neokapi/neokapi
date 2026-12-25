@@ -34,6 +34,7 @@ func TestSettleSource_ABranchRunSettlesItsOwnStream(t *testing.T) {
 		ID: projectID, Name: projectID, DefaultSourceLanguage: model.LocaleEnglish,
 		TargetLanguages: []model.LocaleID{model.LocaleFrench},
 	}))
+	require.NoError(t, cs.CreateStream(t.Context(), &platstore.Stream{ProjectID: projectID, Name: branch, Parent: "main"}))
 	storeStreamSource(t, cs, projectID, "main", "held.json", "k", "   ")
 	storeStreamSource(t, cs, projectID, branch, "ready.json", "k", "A well-formed sentence.")
 

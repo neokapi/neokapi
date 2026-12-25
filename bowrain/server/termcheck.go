@@ -59,8 +59,8 @@ import (
 // unchecked. A caller treats both as states of their own, neither compliant
 // nor a violation.
 func blockTermCompliance(ctx context.Context, block *model.Block, srcLoc, tgtLoc model.LocaleID, tb terms.Terminology, profile *coreprofile.VoiceProfile) store.TermCompliance {
-	c, _ := jobs.BlockTermVerdict(ctx, block, srcLoc, tgtLoc, tb, profile, nil)
-	return c
+	c, _, _ := jobs.BlockTermVerdict(ctx, block, srcLoc, tgtLoc, tb, profile, nil)
+	return c // unchecked where the terms could not be read
 }
 
 // termGate carries the governance context for one ship/compliant pass: an
@@ -287,7 +287,7 @@ func (g *termGate) compliance(ctx context.Context, block *model.Block, item stri
 		tb = g.tb
 	}
 	voice := g.voiceFor(item, tgtLoc)
-	c, _ := jobs.BlockTermVerdictUnder(ctx, block, g.srcLoc, tgtLoc, tb, voice.profile, g.mandatedRules(tgtLoc))
+	c, _, _ := jobs.BlockTermVerdictUnder(ctx, block, g.srcLoc, tgtLoc, tb, voice.profile, g.mandatedRules(tgtLoc))
 	if voice.unusable && c != store.TermComplianceViolation {
 		// The voice may hold word rules, and nothing could read them.
 		return store.TermComplianceUnchecked

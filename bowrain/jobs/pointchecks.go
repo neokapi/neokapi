@@ -262,7 +262,8 @@ func keepsSource(ctx context.Context, block *model.Block, checks PointChecks) bo
 	if slices.Contains(checks.Kept, text) || slices.Contains(checks.DNT, text) {
 		return true
 	}
-	return slices.Contains(coreprofile.ProtectedTerms(MandatedTermRules(ctx, checks.Terms, checks.TermRules, checks.SourceLocale, checks.TargetLocale)), text)
+	mandated, err := MandatedTermRules(ctx, checks.Terms, checks.TermRules, checks.SourceLocale, checks.TargetLocale)
+	return err == nil && slices.Contains(coreprofile.ProtectedTerms(mandated), text)
 }
 
 // LengthFindings holds a block to the constraint it resolves to at the point:
@@ -405,6 +406,9 @@ type PointVerdict struct {
 	// or is "" when it passes them all. Message is what that check found.
 	Failing string
 	Message string
+	// NotRun says that the check Failing names could not run, so nothing is
+	// known about the target and a new draft would answer nothing.
+	NotRun bool
 }
 
 // CheckAtPoint runs the checks at its point on a block's target for
@@ -421,18 +425,28 @@ func CheckAtPoint(ctx context.Context, block *model.Block, checks PointChecks) P
 			v.Failing, v.Message = name, message
 		}
 	}
+	notRun := func(name string, err error) {
+		if v.Failing == "" {
+			v.NotRun = true
+		}
+		fail(name+", which could not run", err.Error())
+	}
 	if madeWithOlderPrompt(block, checks.TargetLocale, checks.OlderPromptBelow) {
 		fail("the check for translations made with an older prompt", "it was made with an older prompt")
 	}
 	if checks.SourceLocale != "" && (checks.Terms != nil || checks.Voice != nil || len(checks.TermRules) > 0) {
-		v.Terms, v.TermRule = BlockTermVerdict(ctx, block, checks.SourceLocale, checks.TargetLocale, checks.Terms, checks.Voice, checks.TermRules)
+		var err error
+		v.Terms, v.TermRule, err = BlockTermVerdict(ctx, block, checks.SourceLocale, checks.TargetLocale, checks.Terms, checks.Voice, checks.TermRules)
+		if err != nil {
+			notRun("the project's term rules", err)
+		}
 		if v.Terms == store.TermComplianceViolation {
 			fail("the project's term rules", v.TermRule.Message)
 		}
 	}
 	standard, err := StandardFindings(ctx, block, checks)
 	if err != nil {
-		fail("the standard checks, which could not run", err.Error())
+		notRun("the standard checks", err)
 	}
 	v.Findings = slices.Concat(standard, unresolvedVoice(checks))
 	for _, f := range v.Findings {

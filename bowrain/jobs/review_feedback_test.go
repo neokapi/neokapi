@@ -253,7 +253,7 @@ func TestWorker_ARepeatedDraftCountsTowardsTheStop(t *testing.T) {
 	assert.Zero(t, third.TotalBlocks, "at the stop the unit is a person's to write")
 	proj, err := f.cs.GetProject(ctx, f.projectID)
 	require.NoError(t, err)
-	est, err := EstimateConvergence(ctx, f.cs, nil, nil, proj, "")
+	est, err := EstimateConvergence(ctx, f.cs, nil, nil, PointCheckBinding{Store: f.cs}, proj, "")
 	require.NoError(t, err)
 	assert.Zero(t, est.Totals.Pending, "and the estimate owes nothing for it")
 }

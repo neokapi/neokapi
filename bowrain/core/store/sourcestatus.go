@@ -40,14 +40,17 @@ func VenueOwnedProperty(key string) bool {
 // against another revision goes back to the authored baseline first, a person's
 // approval included, because it describes a source the block no longer holds.
 //
+// wording is what the word rules and the voice at the item's place find in the
+// source (jobs.StreamChecks.SettleSource resolves them).
+//
 // It changes sb and writes nothing. A run settles a stream this way and
 // persists what moved; an estimate settles what it reads and drops it.
-func SettleSource(ctx context.Context, sb *venue.StoredBlock) {
+func SettleSource(ctx context.Context, sb *venue.StoredBlock, wording ...check.Finding) {
 	b := sb.Block
 	if sourceChangedSinceSettle(b, sb.SourceRevision) {
 		b.SetEditionStatus(b.Authoritative(model.AuthorityPolicy{}), model.Status(model.SourceStatusNew))
 	}
-	check.SettleSourceStatus(ctx, b)
+	check.SettleSourceStatus(ctx, b, wording...)
 	StampSettledRevision(b, sb.SourceRevision)
 }
 

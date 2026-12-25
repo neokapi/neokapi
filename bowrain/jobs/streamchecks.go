@@ -4,15 +4,18 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/termscope"
+	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/constraint"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -47,6 +50,12 @@ type StreamChecks struct {
 	places map[streamPlaceKey]streamPlace // what is in force there
 
 	sources map[string]sourcePlace // collection id to what its sources are held to
+
+	// source is the project's source language.
+	source model.LocaleID
+	// unread says that the log has the one line for rules SettleSource could
+	// not read.
+	unread bool
 }
 
 type streamPlaceKey struct {
@@ -75,7 +84,7 @@ func NewStreamChecks(ctx context.Context, b PointCheckBinding, proj *store.Proje
 	c := &StreamChecks{
 		projectID: proj.ID, stream: stream, workspaceID: proj.WorkspaceID, now: time.Now().UTC(),
 		items: map[string]string{}, names: map[string]string{}, places: map[streamPlaceKey]streamPlace{},
-		sources: map[string]sourcePlace{},
+		sources: map[string]sourcePlace{}, source: proj.DefaultSourceLanguage,
 	}
 	if b.Terms != nil {
 		held, err := b.Terms(ctx)
@@ -136,7 +145,10 @@ func (c *StreamChecks) Failing(ctx context.Context, sb *venue.StoredBlock, local
 			failing = append(failing, f.Category)
 		}
 	}
-	verdict, rule := BlockTermVerdictUnder(ctx, sb.Block, at.checks.SourceLocale, locale, c.terms, at.voice, at.mandated)
+	verdict, rule, err := BlockTermVerdictUnder(ctx, sb.Block, at.checks.SourceLocale, locale, c.terms, at.voice, at.mandated)
+	if err != nil {
+		return nil, err
+	}
 	if verdict == store.TermComplianceViolation {
 		failing = append(failing, rule.Rule)
 	}
@@ -145,14 +157,9 @@ func (c *StreamChecks) Failing(ctx context.Context, sb *venue.StoredBlock, local
 
 // place is what is in force where an item sits, with the item's own limits.
 func (c *StreamChecks) place(ctx context.Context, item string, locale model.LocaleID) (streamPlace, error) {
-	collection, ok := c.items[item]
-	if !ok {
-		row, err := c.binding.Store.GetItem(ctx, c.projectID, c.stream, item)
-		if err != nil {
-			return streamPlace{}, fmt.Errorf("check item %q: %w", item, err)
-		}
-		collection = row.CollectionID
-		c.items[item] = collection
+	collection, err := c.collectionOf(ctx, item)
+	if err != nil {
+		return streamPlace{}, err
 	}
 	key := streamPlaceKey{collection, locale}
 	at, ok := c.places[key]
@@ -164,17 +171,87 @@ func (c *StreamChecks) place(ctx context.Context, item string, locale model.Loca
 		if checks.VoiceUnresolved != "" {
 			return streamPlace{}, fmt.Errorf("%w: %s", ErrVoiceUnresolved, checks.VoiceUnresolved)
 		}
-		at = streamPlace{
-			mandated: MandatedTermRules(ctx, c.terms, checks.TermRules, checks.SourceLocale, locale),
-			voice:    checks.Voice,
+		mandated, err := MandatedTermRules(ctx, c.terms, checks.TermRules, checks.SourceLocale, locale)
+		if err != nil {
+			return streamPlace{}, err
 		}
+		at = streamPlace{mandated: mandated, voice: checks.Voice}
 		checks.Kept, checks.TermRules = coreprofile.ProtectedTerms(at.mandated), nil
 		at.checks = checks
 		c.places[key] = at
 	}
-	var err error
 	at.checks.Constraints, err = c.limits(ctx, item, collection)
 	return at, err
+}
+
+// ReadItems reads the collection of every item of the stream at once, for a
+// walk over the whole of it. A walk over some items reads each as it comes.
+func (c *StreamChecks) ReadItems(ctx context.Context) error {
+	items, err := c.binding.Store.ListItems(ctx, c.projectID, c.stream)
+	if err != nil {
+		return fmt.Errorf("check items: %w", err)
+	}
+	for _, it := range items {
+		c.items[it.Name] = it.CollectionID
+	}
+	return nil
+}
+
+// collectionOf is the id of the collection an item sits in.
+func (c *StreamChecks) collectionOf(ctx context.Context, item string) (string, error) {
+	if collection, ok := c.items[item]; ok {
+		return collection, nil
+	}
+	row, err := c.binding.Store.GetItem(ctx, c.projectID, c.stream, item)
+	if err != nil {
+		return "", fmt.Errorf("check item %q: %w", item, err)
+	}
+	c.items[item] = row.CollectionID
+	return row.CollectionID, nil
+}
+
+// SettleSource gives a block the status its source earns under the checks
+// (store.SettleSource) and the wording rules in force at its item's place: the
+// rules SourceFindings reports by. A voice that is bound there and cannot be
+// used says nothing about the text, so it holds nothing.
+//
+// A source whose rules cannot be read is not settled and keeps what it holds,
+// so one that was held stays held and one nothing has judged waits for the next
+// run. That is logged once.
+func (c *StreamChecks) SettleSource(ctx context.Context, sb *venue.StoredBlock) {
+	wording, err := c.sourceWording(ctx, sb)
+	if err != nil {
+		if !c.unread {
+			c.unread = true
+			slog.WarnContext(ctx, "settle source: the rules at an item's place could not be read",
+				"project", c.projectID, "stream", c.stream, "item", sb.ItemName, "error", err)
+		}
+		return
+	}
+	store.SettleSource(ctx, sb, wording...)
+}
+
+// sourceWording is what the wording rules at the block's place find in its
+// source text.
+func (c *StreamChecks) sourceWording(ctx context.Context, sb *venue.StoredBlock) ([]check.Finding, error) {
+	// A text outside a collection, or stored without an item, sits at the
+	// project's own place.
+	item, collection := "", ""
+	if sb.ItemName != "" {
+		var err error
+		collection, err = c.collectionOf(ctx, sb.ItemName)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if collection != "" {
+			item = sb.ItemName
+		}
+	}
+	at, err := c.sourceAt(ctx, item, collection, c.source)
+	if err != nil || (at.checks.Voice == nil && at.checks.Terms == nil) {
+		return nil, err
+	}
+	return vocabularyFindings(ctx, sb.Block, at.checks)
 }
 
 // limits are an item's own length limits.
@@ -193,30 +270,39 @@ func (c *StreamChecks) limits(ctx context.Context, item, collection string) (con
 // of the rules among them. A voice that cannot be used is a finding there
 // (PointChecks.VoiceUnresolved).
 func (c *StreamChecks) ofSource(ctx context.Context, it *store.Item, source model.LocaleID) (PointChecks, string, error) {
-	at, ok := c.sources[it.CollectionID]
-	if !ok {
-		checks, err := ResolvePointChecks(ctx, c.binding, c.projectID, c.stream, it.Name, c.workspaceID, source)
-		if err != nil {
-			return PointChecks{}, "", err
-		}
-		checks.Terms = c.terms
-		at.checks = checks
-		words, err := sourceTerms(ctx, c.terms, source)
-		if err != nil {
-			return PointChecks{}, "", err
-		}
-		if at.rules, err = digestOf(sourceCheckRevision, source, checks.Voice, checks.VoiceUnresolved, words); err != nil {
-			return PointChecks{}, "", err
-		}
-		c.sources[it.CollectionID] = at
+	at, err := c.sourceAt(ctx, it.Name, it.CollectionID, source)
+	if err != nil {
+		return PointChecks{}, "", err
 	}
 	checks := at.checks
-	var err error
 	if checks.Constraints, err = c.limits(ctx, it.Name, it.CollectionID); err != nil {
 		return PointChecks{}, "", err
 	}
 	rules, err := digestOf(at.rules, checks.Constraints)
 	return checks, rules, err
+}
+
+// sourceAt is what the source texts of a collection are held to, resolved once
+// at item, one of its items.
+func (c *StreamChecks) sourceAt(ctx context.Context, item, collection string, source model.LocaleID) (sourcePlace, error) {
+	if at, ok := c.sources[collection]; ok {
+		return at, nil
+	}
+	checks, err := ResolvePointChecks(ctx, c.binding, c.projectID, c.stream, item, c.workspaceID, source)
+	if err != nil {
+		return sourcePlace{}, err
+	}
+	checks.Terms = c.terms
+	at := sourcePlace{checks: checks}
+	words, err := sourceTerms(ctx, c.terms, source)
+	if err != nil {
+		return sourcePlace{}, err
+	}
+	if at.rules, err = digestOf(sourceCheckRevision, source, checks.Voice, checks.VoiceUnresolved, words); err != nil {
+		return sourcePlace{}, err
+	}
+	c.sources[collection] = at
+	return at, nil
 }
 
 // sourceTerm is what the check of a source text reads of a concept.

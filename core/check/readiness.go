@@ -2,6 +2,7 @@ package check
 
 import (
 	"context"
+	"slices"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/tool"
@@ -14,9 +15,13 @@ import (
 // the Bowrain server's settle pass and the local converge's translate-after
 // stage, so they hold a block on identical findings.
 //
+// wording is what the word rules and the voice in force at the block's place
+// find in its source. Each venue resolves them as its own check does, so a word
+// the check fails on holds the block's translations back (Holds).
+//
 // It is provider-free: gating on deterministic checks never spends AI credits
 // on an unready corpus.
-func SettleSourceStatus(ctx context.Context, b *model.Block) {
+func SettleSourceStatus(ctx context.Context, b *model.Block, wording ...Finding) {
 	if b == nil || !b.Translatable {
 		return
 	}
@@ -40,8 +45,13 @@ func SettleSourceStatus(ctx context.Context, b *model.Block) {
 	if model.SourceStatus(src.Status) != model.SourceStatusEstablished {
 		b.SetEditionStatus(key, model.Status(model.SourceStatusWritten))
 	}
-	b.SetSourceFailing(hasFailingSourceFinding(tool.NewBlockViewWithContext(ctx, b)))
+	b.SetSourceFailing(slices.ContainsFunc(wording, Holds) ||
+		hasFailingSourceFinding(tool.NewBlockViewWithContext(ctx, b)))
 }
+
+// Holds reports whether a finding on a source text holds its translations back:
+// it fails, and a person has confirmed the rule behind it.
+func Holds(f Finding) bool { return f.Fails && !f.Suggested }
 
 // FindingLister lets annotations outside the unified quality.findings shape
 // (e.g. the voice annotation) expose their findings to the source-readiness
