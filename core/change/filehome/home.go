@@ -354,6 +354,8 @@ type session struct {
 	doc      Doc
 	caps     change.Capabilities
 	keyJoins map[model.EditionKey]keyJoin
+	// guesses are the editions the last Read joined by guess.
+	guesses map[guessedEdition]bool
 	// overlay holds, while a stage runs, the files a structural edit
 	// rewrote, by path: every pass of the stage reads them from here.
 	overlay map[string][]byte
@@ -520,10 +522,12 @@ func (s *session) Read(ctx context.Context, want change.Want, fn func(*model.Blo
 	}).run(ctx); err != nil {
 		return "", err
 	}
+	ix.blocks = blocks
 	editions, err := s.joinIndexed(ctx, want.Editions, ix)
 	if err != nil {
 		return "", err
 	}
+	s.guesses = guessesOf(editions, ix)
 	for i, b := range blocks {
 		join(editions, i, b)
 		if err := fn(b); err != nil {
@@ -534,6 +538,30 @@ func (s *session) Read(ctx context.Context, want change.Want, fn func(*model.Blo
 		}
 	}
 	return head, nil
+}
+
+// guessedEdition names an edition of a block that was joined by guess.
+type guessedEdition struct {
+	block string
+	key   model.EditionKey
+}
+
+// guessesOf lists the guesses among the pairs of editions (Pairs.Guess).
+func guessesOf(editions []*joinedEdition, ix *blockIndex) map[guessedEdition]bool {
+	out := map[guessedEdition]bool{}
+	for _, je := range editions {
+		for si, guess := range je.guess {
+			if guess {
+				out[guessedEdition{ix.keys[si], je.key}] = true
+			}
+		}
+	}
+	return out
+}
+
+// Guessed implements change.GuessingSession for the last Read.
+func (s *session) Guessed(block string, k model.EditionKey) bool {
+	return s.guesses[guessedEdition{block, k.Canonical()}]
 }
 
 // DocumentBlockKey translates the key of a block in edition k's own file into

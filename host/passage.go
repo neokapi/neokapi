@@ -11,6 +11,7 @@ import (
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/passage"
 	"github.com/neokapi/neokapi/core/project"
+	"github.com/neokapi/neokapi/core/reconcile"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/state"
 	coretools "github.com/neokapi/neokapi/core/tools"
@@ -40,7 +41,7 @@ func (a *App) Passage(ctx context.Context, recipe string, q passage.Request) (*p
 	if err != nil {
 		return nil, err
 	}
-	decided := &decisions{ledger: a.changeHistory(layout.root)}
+	decided := &decisions{app: a, layout: layout}
 	r := &passage.Reader{
 		Source:  &passage.Documents{Service: svc, Describe: layout.describe, Stand: decided.stand},
 		Markers: []passage.Marker{&checkMarks{app: a, recipe: recipe, layout: layout}, decided},
@@ -74,10 +75,12 @@ func (l *projectChangeLayout) describe(_ context.Context, ref string) (passage.D
 // decisions: once the translation or its source has changed, the passage shows
 // an undecided translation, and the queue has it back.
 type decisions struct {
-	// ledger is nil outside a project, where nothing is decided.
-	ledger *blockHistory
-	// states read the decisions of the document.
-	states *documentStates
+	app    *App
+	layout *projectChangeLayout
+	// doc and locale say what records are about.
+	doc     string
+	locale  model.LocaleID
+	records DocumentRecords
 	// on is the decision on each block that has one, by its key.
 	on map[string]state.UnitState
 }
@@ -86,14 +89,20 @@ type decisions struct {
 // A rejected one has left the review queue, so no reviewer has anything to
 // decide about it.
 func (d *decisions) stand(ctx context.Context, doc string, b *passage.Block, edition model.EditionKey) {
-	if d.ledger == nil || !b.Translatable {
+	if !b.Translatable || edition.Canonical() != model.Variant(edition.Locale).Canonical() {
 		return
 	}
-	if d.states == nil || d.states.doc.Doc != doc {
-		d.states, d.on = &documentStates{ctx: ctx, h: d.ledger, doc: change.DocInfo{Doc: doc}}, map[string]state.UnitState{}
+	if d.on == nil || d.doc != doc || d.locale != edition.Locale {
+		d.doc, d.locale, d.on = doc, edition.Locale, map[string]state.UnitState{}
+		d.records = d.read(ctx)
 	}
-	u, ok := d.states.decision(b.Block, edition)
+	u, ok := d.records.Of(change.BlockKey(b.Block))
 	if !ok {
+		return
+	}
+	e, decided := decisionEntry(u)
+	read := state.ReadTarget(b.Block, edition.Locale, model.LocaleID(d.app.SourceLocale()))
+	if !decided || !e.blessesTarget(read) || e.gradeBasis(read) == basisStale {
 		return
 	}
 	if u.Status == model.TargetStatusEstablished {
@@ -102,6 +111,35 @@ func (d *decisions) stand(ctx context.Context, doc string, b *passage.Block, edi
 		b.Rejected, b.AwaitsDraft = true, true
 	}
 	d.on[change.BlockKey(b.Block)] = u
+}
+
+// read reads the decisions on the document's translations, each by the name
+// its text has now. A project with no store holds none.
+func (d *decisions) read(ctx context.Context) DocumentRecords {
+	root := d.layout.root
+	db := d.app.existingProjectDB(ctx, root)
+	if db == nil {
+		return DocumentRecords{}
+	}
+	scope := d.doc
+	if !reconcile.IsDocumentKey(scope) {
+		scope = d.app.documentIndexOrEmpty(ctx, root).Key(d.doc)
+	}
+	// Which decision is about which text is settled over the whole document,
+	// and the passage holds a part of it.
+	var blocks []*model.Block
+	if rf, ok := d.layout.sourceFile(d.doc); ok {
+		if u, ok := d.layout.editionUnits(rf)[model.NormalizeLocale(d.locale)]; ok {
+			if read, _, err := d.app.bilingualBlocks(ctx, u); err == nil {
+				blocks = read
+			}
+		}
+	}
+	records, err := d.app.translationRecords(ctx, db.Work(), root, scope, blocks, d.locale)
+	if err != nil {
+		return DocumentRecords{}
+	}
+	return records
 }
 
 // Kinds is the one kind the ledger holds.

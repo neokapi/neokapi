@@ -95,6 +95,10 @@ type UpPlanScope struct {
 	// unit the record never paired is none of that, and the run summary's
 	// re-draft count is the decision-based coverage tally.
 	Unanswered int `json:"unanswered,omitempty"`
+	// OutdatedFiles counts the translated files that still hold a text their
+	// source no longer has, or have its texts in another order. The run writes
+	// them from the source again, which costs nothing by itself.
+	OutdatedFiles int `json:"outdated_files,omitempty"`
 	// OutOfReach is the count of counted units the configured flow has no step
 	// that could produce: the corpus does not answer them and the flow drafts
 	// nothing, so a run would leave them exactly as they are.
@@ -248,6 +252,10 @@ func (o UpPlanOutput) FormatText(w io.Writer) error {
 		fmt.Fprintf(w, "\n  %d block(s) stale: their source changed since the translation was decided. "+
 			"They are re-drafted against the current source (priced above) and return to review "+
 			"un-approved. See `kapi status --review`.\n", o.Totals.Stale)
+	}
+	if o.Totals.OutdatedFiles > 0 {
+		fmt.Fprintf(w, "\n  %d translated file(s) hold a text the source no longer has, or hold its texts in another order. "+
+			"The run writes them from the source again.\n", o.Totals.OutdatedFiles)
 	}
 	if o.Totals.Unanswered > 0 {
 		fmt.Fprintf(w, "\n  %d block(s) unanswered: they hold a target the project's content memory does not "+
@@ -831,7 +839,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// drafted, recycled or priced.
 			continue
 		}
-		blocks, missing, berr := a.bilingualBlocks(ctx, u)
+		blocks, missing, over, berr := a.bilingualFile(ctx, u)
 		if berr != nil {
 			if errors.Is(berr, errTargetUnreadable) {
 				continue // an unmeasurable target: coverage counts it by presence
@@ -853,13 +861,16 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			blocks = srcs
 		}
 		s := scopeFor(scopeKey{Locale: u.Locale, Collection: u.Collection})
+		if over.Outdated {
+			s.OutdatedFiles++
+		}
 		target := model.LocaleID(u.Locale)
 		// Whether the record absorber has already read this artifact at the bytes
 		// on disk, which decides whether the corpus's silence about its units is
 		// final (see App.recordSettlement).
 		settled := basis.settled[u.TargetPath]
 		delivered := !missing && targetDelivered(basis.root, u.TargetPath)
-		scope := basis.docs.Scope(basis.root, u.SourcePath)
+		recorded := basis.reviewed.document(basis.docs.Scope(basis.root, u.SourcePath), blocks, u.Locale)
 		// A unit a reviewer rejected is owed a new draft: recycling leaves it
 		// for the drafter, so the corpus answering it changes nothing. One
 		// rejected tool.MaxRejections times is left for a person.
@@ -884,10 +895,10 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			// a provider call for a translation the run will recycle.
 			//
 			// That holds for a delivered file. A produced unit with no file on
-			// disk is a parked locale's draft from the workspace home. No
-			// committed translation exists for the absorber to read, so the
-			// reuse question below prices it.
-			if produced && delivered && !settled && basis.reviewed.basisFor(scope, b, u.Locale) != basisStale {
+			// disk is a parked locale's draft from the workspace home, which the
+			// reuse question below prices. The absorber reads no guessed pair
+			// either, so the pass drafts that unit.
+			if produced && delivered && !settled && !over.Guessed[b] && recorded.basisFor(b) != basisStale {
 				s.UnreadTargets++
 				continue
 			}
@@ -908,7 +919,7 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 			switch {
 			case !produced:
 				s.MissingTarget++
-			case basis.reviewed.basisFor(scope, b, u.Locale) == basisStale:
+			case recorded.basisFor(b) == basisStale:
 				// A unit whose decision blessed wording that has since been
 				// rewritten is drift the plan owes the reader, and reporting only
 				// presence is what let an edited sentence read as converged while
@@ -980,13 +991,14 @@ func (a *App) computeUpPlan(ctx context.Context, basis upPlanBasis, proj *projec
 		// with no work to show still owes the reader the reason it has nothing
 		// to say about the units it holds.
 		out.Totals.UnreadTargets += s.UnreadTargets
-		if s.MissingTarget == 0 && s.Stale == 0 && s.Unanswered == 0 {
+		if s.MissingTarget == 0 && s.Stale == 0 && s.Unanswered == 0 && s.OutdatedFiles == 0 {
 			continue
 		}
 		out.Scopes = append(out.Scopes, *s)
 		out.Totals.MissingTarget += s.MissingTarget
 		out.Totals.Stale += s.Stale
 		out.Totals.Unanswered += s.Unanswered
+		out.Totals.OutdatedFiles += s.OutdatedFiles
 		out.Totals.MemoryExact += s.MemoryExact
 		out.Totals.Drafts += s.Drafts
 		out.Totals.OlderPrompt += s.OlderPrompt

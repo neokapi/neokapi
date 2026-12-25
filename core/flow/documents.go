@@ -70,7 +70,9 @@ type Documents interface {
 type DocumentRun interface {
 	// Enter sees a block as it leaves the reader, before the first tool.
 	Enter(b *model.Block)
-	// Leave sees a block as the writer receives it, after the last tool.
+	// Leave sees a block as the writer receives it, after the last tool. A
+	// writer renders a block with no translation from its source, so Leave can
+	// give the block the translation its file holds.
 	Leave(b *model.Block)
 	// Commit is called once the writer has produced the document. It puts
 	// the produced document in place (p.Commit) or leaves it, and returns

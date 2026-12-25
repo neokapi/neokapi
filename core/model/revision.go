@@ -32,8 +32,14 @@ const AbsentRevision = "absent"
 // JSON). The key text is MarshalText of k canonical; the run JSON is
 // CanonicalRunsJSON.
 func RunsRevision(k EditionKey, runs []Run) string {
-	text, _ := k.Canonical().MarshalText()
-	sum := sha256.Sum256([]byte(partjoin.NUL(string(text), string(CanonicalRunsJSON(runs)))))
+	return canonicalRevision(k.Canonical(), string(CanonicalRunsJSON(runs)))
+}
+
+// canonicalRevision is RunsRevision of a canonical key and the canonical JSON
+// of the runs.
+func canonicalRevision(k EditionKey, runs string) string {
+	text, _ := k.MarshalText()
+	sum := sha256.Sum256([]byte(partjoin.NUL(string(text), runs)))
 	return "r:" + hex.EncodeToString(sum[:8])
 }
 

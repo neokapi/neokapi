@@ -32,7 +32,7 @@ func formatPlanLine(plan UpPlanOutput) string {
 	if n := len(plan.Warnings); n > 0 {
 		aside = fmt.Sprintf(" · %d file(s) set aside: no reader installed", n)
 	}
-	if t.MissingTarget == 0 && t.Stale == 0 && t.Unanswered == 0 {
+	if t.MissingTarget == 0 && t.Stale == 0 && t.Unanswered == 0 && t.OutdatedFiles == 0 {
 		if t.UnreadTargets > 0 {
 			return fmt.Sprintf("plan: %d produced block(s) not priced: the store has not read their committed "+
 				"translations yet, so this run drafts what the record declines", t.UnreadTargets) + aside
@@ -57,6 +57,9 @@ func formatPlanLine(plan UpPlanOutput) string {
 	}
 	if t.Stale > 0 {
 		work = append(work, fmt.Sprintf("re-drafting %d stale block(s): their source changed since the translation was decided", t.Stale))
+	}
+	if t.OutdatedFiles > 0 {
+		work = append(work, fmt.Sprintf("writing %d translated file(s) again: their source lost a text or has its texts in another order", t.OutdatedFiles))
 	}
 	if t.Unanswered > 0 {
 		work = append(work, fmt.Sprintf("drafting %d block(s) the content memory does not answer", t.Unanswered))

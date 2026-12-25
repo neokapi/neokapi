@@ -135,6 +135,16 @@ type Session interface {
 	Close() error
 }
 
+// GuessingSession is a Session that reads an edition from a file which can hold
+// more or fewer texts than the document.
+type GuessingSession interface {
+	Session
+	// Guessed reports whether edition k was joined into block by its place
+	// alone, where nothing says that it translates that block. It answers for
+	// the block a Read's callback is given.
+	Guessed(block string, k model.EditionKey) bool
+}
+
 // ErrStop, returned by a Read callback, ends the read early.
 var ErrStop = errors.New("change: stop reading")
 

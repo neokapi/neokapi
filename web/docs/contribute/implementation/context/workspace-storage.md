@@ -552,7 +552,9 @@ revision in the history's last record. A revision from an earlier change
 counts as explained, so a checkout of another branch records nothing. The read
 checks the history again at the end (`history.Store.Reached`). So if a writer
 in another process recorded its own change during the read, that change counts
-as the explanation. An edition with no history is left alone. A flow's read of
+as the explanation. A translation that moved with its text is explained too: the
+document held it under another name, or the block no longer shows one that was
+made from another text (`history.Store.Made`). An edition with no history is left alone. A flow's read of
 a document that it has just committed is not observed (`change.Unobserved`).
 The same applies to every read of a run that prints its change set instead of
 writing it.

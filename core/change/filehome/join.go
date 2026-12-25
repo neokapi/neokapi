@@ -2,31 +2,26 @@ package filehome
 
 import (
 	"context"
+	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/neokapi/neokapi/core/change"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/reconcile"
 )
 
 // An edition that lives in a file of its own, such as de/guide.md beside
-// docs/guide.md, is read monolingually: its blocks hold German as their own
-// content. A bilingual file of its own, such as po/de.po beside the catalog
-// po/en.po, is read with the edition's language instead, and its blocks hold
-// German as their translation (EditionFile.Bilingual). The file home joins
-// each of them to the block of the document it translates, so an operation
-// addresses {doc: docs/guide.md, block, edition: de} whichever file holds the
-// text.
-//
-// The join pairs blocks the way the bilingual check does: by key first, then
-// by translation-invariant address (a heading written as its own identity, so
-// a section reads the same in both languages), and only then by position, and
-// only when both files hold the same number of blocks, which is what a file
-// materialized from the document's own skeleton holds. A file in a language of
-// its own whose keys all sit under a root named for its language, where the
-// document's sit under one named for the document's (a Rails catalog: en: in
-// the document, de: in the German file), pairs by key below the root, so a
-// translation one of them lacks leaves the rest paired.
+// docs/guide.md, is read as a file in German: its blocks hold German as their
+// own content. A bilingual file, such as po/de.po, holds German as the
+// translation of its blocks (EditionFile.Bilingual). The file home joins each
+// block to the one it translates, so an operation addresses
+// {doc: docs/guide.md, block, edition: de} whichever file holds the text.
+
+// The join pairs the blocks as the bilingual check does (reconcile.Place): by
+// key, then by the address a text has in both languages, and by position only
+// between files that hold the same number of blocks. In a file whose keys sit
+// under a root named for its language, such as a Rails catalog, the keys pair
+// below that root.
 
 // joinedEdition is one edition joined from its own file.
 type joinedEdition struct {
@@ -40,6 +35,11 @@ type joinedEdition struct {
 	// match maps the index of a document block to the index of the edition
 	// file's block that holds its edition.
 	match map[int]int
+	// guess marks the document blocks whose partner is a guess (Pairs.Guess),
+	// and unsure says that the file holds a block that is one. rebuild is
+	// Pairs.Rebuild.
+	guess           map[int]bool
+	unsure, rebuild bool
 	// kept is what the keeper holds of an edition with no file yet
 	// (EditionFile.Kept); its blocks pair with the document's by key alone.
 	kept *Kept
@@ -51,6 +51,9 @@ type blockIndex struct {
 	names []string
 	ids   []string
 	addrs []string
+	// blocks are the blocks themselves, for an edition whose layout pairs them
+	// (EditionFile.Pairs).
+	blocks []*model.Block
 }
 
 // add indexes b, the document's next block.
@@ -61,12 +64,19 @@ func (ix *blockIndex) add(b *model.Block) {
 	ix.addrs = append(ix.addrs, b.StructuralAddress())
 }
 
-// indexDocument reads the document once for the keys and addresses a join
-// pairs on.
-func (s *session) indexDocument(ctx context.Context) (*blockIndex, error) {
+// indexDocument reads the document once for what a join of the editions in
+// keys pairs on.
+func (s *session) indexDocument(ctx context.Context, keys []model.EditionKey) (*blockIndex, error) {
 	ix := &blockIndex{}
+	whole := slices.ContainsFunc(keys, func(k model.EditionKey) bool {
+		f, ok := s.editionFile(k)
+		return ok && f.Pairs != nil && f.Kept == nil && s.fileSource(source{path: f.Path}).exists()
+	})
 	err := s.ownPass(func(b *model.Block) error {
 		ix.add(b)
+		if whole {
+			ix.blocks = append(ix.blocks, b)
+		}
 		return nil
 	}).run(ctx)
 	return ix, err
@@ -78,7 +88,7 @@ func (s *session) joinEditions(ctx context.Context, keys []model.EditionKey) ([]
 	if len(keys) == 0 {
 		return nil, nil, nil
 	}
-	ix, err := s.indexDocument(ctx)
+	ix, err := s.indexDocument(ctx, keys)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -111,7 +121,7 @@ func (s *session) joinIndexed(ctx context.Context, keys []model.EditionKey, ix *
 			s.kept[je.key] = &kept
 			je.blocks = keptBlocks(kept)
 			je.exists = len(je.blocks) > 0
-			je.pair(ix, s.doc.SourceLocale)
+			je.pair(ctx, ix, s.doc.SourceLocale)
 			out = append(out, je)
 			continue
 		}
@@ -127,86 +137,65 @@ func (s *session) joinIndexed(ctx context.Context, keys []model.EditionKey, ix *
 			if err := p.run(ctx); err != nil {
 				return nil, err
 			}
-			je.pair(ix, s.doc.SourceLocale)
+			je.pair(ctx, ix, s.doc.SourceLocale)
 		}
 		out = append(out, je)
 	}
 	return out, nil
 }
 
-// pair matches the document's blocks, read in language source, to the
-// edition file's.
-func (je *joinedEdition) pair(ix *blockIndex, source model.LocaleID) {
-	byKey := make(map[string]int, len(je.blocks))
-	byAddr := make(map[string]int, len(je.blocks))
-	for i, b := range je.blocks {
-		if _, dup := byKey[change.BlockKey(b)]; !dup {
-			byKey[change.BlockKey(b)] = i
-		}
-		if a := b.StructuralAddress(); a != "" {
-			if _, dup := byAddr[a]; !dup {
-				byAddr[a] = i
-			}
-		}
+// pair matches the document's blocks, read in language source, to the edition
+// file's: as the layout says (EditionFile.Pairs), or by the names the two give
+// their blocks (reconcile.Place).
+func (je *joinedEdition) pair(ctx context.Context, ix *blockIndex, source model.LocaleID) {
+	recorded := je.file.Pairs != nil && je.kept == nil
+	if recorded {
+		je.pairRecorded(ctx, ix)
 	}
-	taken := make(map[int]bool, len(je.blocks))
+	doc, file := reconcile.Named{Keys: ix.keys}, reconcile.Named{Keys: make([]string, len(je.blocks))}
+	for i, b := range je.blocks {
+		file.Keys[i] = change.BlockKey(b)
+	}
 	// A kept edition is keyed by the document's own block keys, so a block
 	// pairs by its key or not at all.
-	positional := je.kept == nil && len(ix.keys) == len(je.blocks)
-	docRoot, fileRoot := "", ""
-	if je.kept == nil && !je.file.Bilingual {
-		fileKeys := make([]string, len(je.blocks))
+	if je.kept == nil {
+		doc.Addresses, file.Addresses = ix.addrs, make([]string, len(je.blocks))
 		for i, b := range je.blocks {
-			fileKeys[i] = change.BlockKey(b)
+			file.Addresses[i] = b.StructuralAddress()
 		}
-		docRoot, fileRoot = keyRoot(ix.keys), keyRoot(fileKeys)
-		if docRoot == fileRoot || !namesLocale(docRoot, source) || !namesLocale(fileRoot, je.key.Locale) {
-			docRoot, fileRoot = "", ""
+		if !je.file.Bilingual {
+			doc.Locale, file.Locale = source, je.key.Locale
 		}
 	}
-	for si, k := range ix.keys {
-		ti, ok := byKey[k]
-		if !ok && docRoot != "" && fileRoot != "" {
-			ti, ok = byKey[fileRoot+strings.TrimPrefix(k, docRoot)]
-		}
-		if !ok && je.kept == nil && ix.addrs[si] != "" {
-			ti, ok = byAddr[ix.addrs[si]]
-		}
-		if !ok && positional && !taken[si] {
-			ti, ok = si, true
-		}
-		if !ok || taken[ti] {
+	for ti, si := range reconcile.Place(doc, file, je.kept == nil) {
+		if si == reconcile.Lost || (recorded && (ix.blocks[si].Translatable || je.blocks[ti].Translatable)) {
 			continue
 		}
-		taken[ti] = true
 		je.match[si] = ti
 	}
 }
 
-// keyRoot is the first segment every key of keys starts with, ahead of a
-// dot, or "" when they do not all share one.
-func keyRoot(keys []string) string {
-	root := ""
-	for i, k := range keys {
-		r, _, ok := strings.Cut(k, ".")
-		if !ok || r == "" || (i > 0 && r != root) {
-			return ""
+// pairRecorded matches the blocks a person translates as the layout says. The
+// others, such as a code sample, are the document's own in every edition.
+func (je *joinedEdition) pairRecorded(ctx context.Context, ix *blockIndex) {
+	translatable := func(blocks []*model.Block) (at []int, out []*model.Block) {
+		for i, b := range blocks {
+			if b.Translatable {
+				at, out = append(at, i), append(out, b)
+			}
 		}
-		root = r
+		return at, out
 	}
-	return root
-}
-
-// namesLocale reports whether root, the first segment of a key, names locale
-// l: its tag or its language, in any case, with - or _ between the parts.
-func namesLocale(root string, l model.LocaleID) bool {
-	if root == "" || l.IsEmpty() {
-		return false
+	docAt, doc := translatable(ix.blocks)
+	fileAt, file := translatable(je.blocks)
+	p := je.file.Pairs(ctx, doc, file)
+	je.rebuild, je.guess = p.Rebuild, map[int]bool{}
+	for t, at := range p.At {
+		je.unsure = je.unsure || p.Guess[t]
+		if at != reconcile.Lost {
+			je.match[docAt[at]], je.guess[docAt[at]] = fileAt[t], p.Guess[t]
+		}
 	}
-	norm := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, "_", "-")) }
-	r, tag := norm(root), norm(string(l))
-	lang, _, _ := strings.Cut(tag, "-")
-	return r == tag || r == lang
 }
 
 // held is what the edition file's block at index ti holds of the edition:
@@ -221,6 +210,23 @@ func (je *joinedEdition) held(ti int) ([]model.Run, bool) {
 	ed, ok := b.Edition(je.key)
 	return ed.Runs, ok
 }
+
+// unsettled refuses a change to the edition where nothing says which text a
+// translation in its file belongs to.
+func (je *joinedEdition) unsettled(doc string) *change.Error {
+	return &change.Error{Code: change.CodeUnsupported, Capability: "edition", Field: "at/block",
+		Message: UnsettledPairs(je.file.Ref, doc) + ", so a change could replace the translation of another text. " + SettlePairs}
+}
+
+// UnsettledPairs says that nothing pairs the translations in file with the
+// texts of doc (Pairs.Guess), and SettlePairs what a person can do about it.
+func UnsettledPairs(file, doc string) string {
+	return fmt.Sprintf("kapi cannot tell which text of %s each translation in %s belongs to: the two hold different numbers of texts, "+
+		"and nothing recorded says what each translation was made from", doc, file)
+}
+
+// SettlePairs follows a sentence UnsettledPairs begins.
+const SettlePairs = "Run `kapi up` with a provider to translate the file again, or approve the translations that are right in Review"
 
 // drifted reports whether the edition file and the document no longer hold
 // the same blocks: a block of either has no partner in the other.

@@ -107,9 +107,10 @@ or a translation that changed in the project meanwhile and
 `defaults.merge.conflict_policy` kept), or `refused` (the target dropped a placeholder
 or tag the source protects, or broke a term rule; stderr names the rule. Fix the target
 and merge again). A non-zero `stale` or `refused` is work left. For a Markdown or HTML
-source that gained or lost a paragraph since its translation was written, translate
-every entry of the file before merging: an entry you leave out keeps the translation
-paired with it by position.
+source that gained or lost a paragraph since its translation was written, an entry you
+leave out keeps the translation of its own text when kapi wrote the translated file.
+kapi has no record of a file somebody translated without it, and merge refuses that file
+unless you translate every entry.
 
 `kapi check --ship` is the gate inside a project: read its findings, fix them, and re-run
 until it passes. For a one-off file with no project, `kapi check <source> --target

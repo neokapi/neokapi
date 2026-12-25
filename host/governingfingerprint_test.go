@@ -145,7 +145,7 @@ func TestGoverningFingerprintOf_TheTargetsOwnStampWins(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, governingFingerprintOf(tc.block, "nb", tc.index, scope))
+			assert.Equal(t, tc.want, governingFingerprintOf(tc.block, "nb", tc.index.document(scope, []*model.Block{tc.block}, "nb")))
 		})
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/neokapi/neokapi/core/change/filehome"
 	"github.com/neokapi/neokapi/core/check"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/gate"
@@ -372,7 +373,8 @@ func (o StatusOutput) writeCoverageGrid(w io.Writer) {
 // assumption invisible. It is counted, named, and it clears itself: the next
 // decision on the unit records a basis.
 func (o StatusOutput) writeBasisLines(w io.Writer) {
-	stale, unknown, failing, termsNotChecked := 0, 0, 0, 0
+	stale, unknown, failing, termsNotChecked, outdated := 0, 0, 0, 0, 0
+	var unpaired []string
 	// A locale is named as ungoverned only when terms govern none of its scopes.
 	var locales []string
 	scopes, ungovernedScopes := map[string]int{}, map[string]int{}
@@ -386,6 +388,8 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		rejected += lc.RejectedAwaitingDraft
 		leftForPerson += lc.RejectedLeftForPerson
 		termsNotChecked += lc.TermsNotChecked
+		outdated += lc.OutdatedFiles
+		unpaired = append(unpaired, lc.UnpairedFiles...)
 		if scopes[lc.Locale] == 0 {
 			locales = append(locales, lc.Locale)
 		}
@@ -412,6 +416,14 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		if awaitingReview > 0 {
 			fmt.Fprintf(w, "  %d have been re-drafted and await re-review: `kapi status --review`.\n", awaitingReview)
 		}
+	}
+	if outdated > 0 {
+		fmt.Fprintf(w, "\n%d translated file(s) hold a text the source no longer has, or hold its texts in another order. "+
+			"They do not ship. `kapi up` writes them from the source again.\n", outdated)
+	}
+	if len(unpaired) > 0 {
+		fmt.Fprintln(w)
+		writeUnpairedFiles(w, unpaired)
 	}
 	// A rejection on a source nobody has rewritten gets its own line rather than
 	// a third half of the stale split. Its basis names the source the project
@@ -444,6 +456,21 @@ func (o StatusOutput) writeBasisLines(w io.Writer) {
 		fmt.Fprintf(w, "\n%d block(s) hold a decision recorded before its source basis; they count as current "+
 			"until the block is decided again.\n", unknown)
 	}
+}
+
+// writeUnpairedFiles names the translated files kapi cannot pair with their
+// sources, and what a person can do about them. kapi status and a run say the
+// same.
+func writeUnpairedFiles(w io.Writer, files []string) {
+	if len(files) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "%d translated file(s) hold more or fewer texts than their source, and nothing recorded says which text each translation belongs to. "+
+		"A run without a provider leaves them as they are:\n", len(files))
+	for _, f := range files {
+		fmt.Fprintf(w, "  %s\n", termtext.Path(f))
+	}
+	fmt.Fprintln(w, filehome.SettlePairs+".")
 }
 
 // writeShipSummary closes the grid with the one number a release decision needs:
@@ -794,6 +821,11 @@ func shipCell(lc LocaleCoverage, s *output.Styles) string {
 	// content is there, it is just wrong, which no coverage threshold expresses.
 	if lc.FailingChecks > 0 {
 		return s.Warn.Render("blocked: checks")
+	}
+	// So is a file whose source lost or moved a text: every unit in it can be
+	// approved.
+	if lc.OutdatedFiles > 0 {
+		return s.Warn.Render("blocked: outdated file")
 	}
 	// A unit the project's terms govern with no terminology result is read the
 	// same way: a check that did not run is not one that passed.

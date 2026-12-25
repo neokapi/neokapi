@@ -141,26 +141,50 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 			if err != nil {
 				return nil, err
 			}
-			rejected := rejectionsByUnit(entries, model.LocaleID(locale))
-			if len(rejected) == 0 {
+			entries = slices.DeleteFunc(entries, func(e state.Entry) bool { return e.State.Variant.Locale != model.LocaleID(locale) })
+			if !slices.ContainsFunc(entries, rejects) {
 				continue
 			}
 			blocks, berr := sources.forUnit(u)
 			if berr != nil {
 				continue // an unreadable source is reported by the run itself
 			}
-			targets := x.a.targetTexts(ctx, u)
+			targets := map[string]string{}
+			held, err := st.Priors(ctx, scope)
+			if err != nil {
+				return nil, err
+			}
+			records := slices.DeleteFunc(held, func(us state.UnitState) bool { return us.Variant.Locale != model.LocaleID(locale) })
+			history := state.NewTextHistory(records, entries)
+			// A rejection stays with its text when a text added above it takes
+			// that one's name.
+			var names state.Names
+			if translated, missing, terr := x.a.bilingualBlocks(ctx, u); terr == nil && !missing {
+				names = followBlocks(records, translated, func(b *model.Block) state.Reading {
+					return state.ReadTarget(b, model.LocaleID(locale), x.sourceLocale)
+				}, x.a.newLoopWrites(ctx, root).translations(scope, locale))
+				for _, b := range translated {
+					targets[blockKey(b)] = b.TargetText(model.LocaleID(locale))
+				}
+			} else {
+				names = followSources(records, blocks, x.sourceLocale)
+			}
 			rel := blockstore.SourceNamespace(root, u.SourcePath)
 			for _, b := range blocks {
 				if !b.Translatable {
 					continue
 				}
 				key := blockKey(b)
-				if len(rejected[key]) == 0 {
+				was, ok := names.Recorded(key)
+				if !ok {
+					continue
+				}
+				rejected := slices.DeleteFunc(history.InForce(was), func(e state.Entry) bool { return !rejects(e) })
+				if len(rejected) == 0 {
 					continue
 				}
 				read := state.ReadSource(b, x.sourceLocale)
-				site := repeatSite{Root: root, Key: state.Key{Scope: scope, Unit: key, Variant: model.Variant(model.LocaleID(locale))}, Basis: read.Basis}
+				site := repeatSite{Root: root, Key: state.Key{Scope: scope, Unit: was, Variant: model.Variant(model.LocaleID(locale))}, Basis: read.Basis}
 				if site.Basis == "" {
 					site.Basis = read.ContentHash
 				}
@@ -168,7 +192,7 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 				if rerr != nil {
 					return nil, rerr
 				}
-				fb, ok := unitFeedback(rejected[key], read.HoldsBasis, state.SourceHash(b.SourceText()), targets[key], repeats)
+				fb, ok := unitFeedback(rejected, read.HoldsBasis, state.SourceHash(b.SourceText()), targets[key], repeats)
 				if ok {
 					fb.Repeat = site.encode()
 					out[tool.FeedbackUnitKey(rel, key)] = fb
@@ -182,17 +206,9 @@ func (x *reviewFeedbackIndex) forInputs(ctx context.Context, locale string, inpu
 	return out, nil
 }
 
-// rejectionsByUnit groups the rejections a document's history holds for
-// locale by unit key, in the order the ledger hands them over.
-func rejectionsByUnit(entries []state.Entry, locale model.LocaleID) map[string][]state.Entry {
-	out := map[string][]state.Entry{}
-	for _, e := range entries {
-		if e.Revoked || e.State.Variant.Locale != locale || e.State.Decision.ReviewState != ReviewDecisionRejected {
-			continue
-		}
-		out[e.State.Unit] = append(out[e.State.Unit], e)
-	}
-	return out
+// rejects reports whether an entry records a reviewer's rejection.
+func rejects(e state.Entry) bool {
+	return !e.Revoked && e.State.Decision.ReviewState == ReviewDecisionRejected
 }
 
 // unitFeedback is one unit's feedback: the rejections of drafts of the source
@@ -261,23 +277,6 @@ func decidedAt(e state.Entry) time.Time {
 		return at
 	}
 	return e.Recorded
-}
-
-// targetTexts reads the translation the unit's target file holds, by unit
-// key; empty when the file is missing or unreadable.
-func (a *App) targetTexts(ctx context.Context, u VerifyUnit) map[string]string {
-	blocks, missing, err := a.bilingualBlocks(ctx, u)
-	if err != nil || missing {
-		return nil
-	}
-	loc := model.LocaleID(u.Locale)
-	out := make(map[string]string, len(blocks))
-	for _, b := range blocks {
-		if t := b.TargetText(loc); t != "" {
-			out[blockKey(b)] = t
-		}
-	}
-	return out
 }
 
 // refuseConfiguredReviewFeedback refuses review feedback written into a

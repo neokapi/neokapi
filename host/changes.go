@@ -985,12 +985,14 @@ func (l *projectChangeLayout) sourceDoc(ctx context.Context, ref string, rf proj
 			return filehome.EditionFile{}, false
 		}
 		path := filepath.Join(l.root, u.DisplayPath)
+		file := TranslatedFile{Root: l.root, Source: rf.Path, Path: path, Format: u.TargetFormat, Locale: k.Locale}
 		return filehome.EditionFile{
 			Ref:       filepath.ToSlash(u.DisplayPath),
 			Path:      path,
 			Format:    l.app.formatBinding(u.TargetFormat, u.TargetConfig, l.enc),
 			Bilingual: l.app.editionsOf(u.TargetFormat) == change.EditionsInFile,
 			Kept:      l.kept.keeps(ctx, ref, k.Canonical(), path),
+			Pairs:     l.app.editionPairs(file, l.source, l.app.formatBinding(u.TargetFormat, nil, "").Name == d.Format.Name),
 		}, true
 	}
 	for loc, u := range targets {

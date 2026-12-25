@@ -143,15 +143,21 @@ func (w *WorkStore) entryFor(ctx context.Context, u UnitState, actor string, ori
 	}, true, nil
 }
 
-// appendJournaled records one entry through the journal and points this
-// checkout's view at its pairing.
-func (w *WorkStore) appendJournaled(ctx context.Context, u UnitState, actor string, origin EntryOrigin, revoked bool, stamp time.Time) error {
-	entry, changes, err := w.entryFor(ctx, u, actor, origin, revoked, stamp, true)
-	if err != nil {
-		return err
+// appendJournaled records one decision through the journal, under each key of
+// recorded, and points this checkout's view at the first.
+func (w *WorkStore) appendJournaled(ctx context.Context, recorded []UnitState, actor string, origin EntryOrigin, revoked bool, stamp time.Time) error {
+	var entries []JournalEntry
+	for _, u := range recorded {
+		entry, changes, err := w.entryFor(ctx, u, actor, origin, revoked, stamp, true)
+		if err != nil {
+			return err
+		}
+		if changes {
+			entries = append(entries, entry)
+		}
 	}
-	if changes {
-		if err := w.journal.RecordEntries(ctx, []JournalEntry{entry}); err != nil {
+	if len(entries) > 0 {
+		if err := w.journal.RecordEntries(ctx, entries); err != nil {
 			return fmt.Errorf("state: record decision: %w", err)
 		}
 	}
@@ -163,7 +169,7 @@ func (w *WorkStore) appendJournaled(ctx context.Context, u UnitState, actor stri
 		return fmt.Errorf("state: record decision: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := putView(ctx, tx, w.checkout, u.Pairing(), false); err != nil {
+	if err := putView(ctx, tx, w.checkout, recorded[0].Pairing(), false); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

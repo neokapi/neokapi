@@ -233,7 +233,7 @@ func (st *staged) run(ctx context.Context) error {
 				}
 				continue
 			}
-			if !s.h.materialize || je.file.Bilingual || !je.exists {
+			if !s.h.materialize || je.file.Bilingual || !je.exists || je.unsure {
 				continue
 			}
 			// The translation follows the document even though no content
@@ -410,11 +410,23 @@ func (st *staged) lockKeys() error {
 // header (language, plural rule) and comments stay. A bilingual file a
 // translation was removed from is read back (verifyEditionRemoved). Any other
 // file loses the block that held it (restructureEditionFile).
+//
+// A file whose document changed its shape since has no place for some of its
+// texts. Where every translation in it is known (Pairs.Rebuild), a change to such
+// a text writes the file again from the document's skeleton. Where a pair is a
+// guess, a change that writes it or carries it over is refused.
 func (st *staged) writeEdition(ctx context.Context, f *stagedFile, je *joinedEdition, ix *blockIndex, changed map[int][]model.Run, gone map[int]bool) error {
 	s := st.s
 	inPlace := je.exists && !s.h.materialize
 	if je.exists && s.h.materialize && je.file.Bilingual && !je.drifted(ix) {
 		inPlace = true
+	}
+	homeless := je.homeless(ix, changed, gone)
+	if inPlace && len(homeless) > 0 && je.rebuild {
+		inPlace = false
+	}
+	if keys := je.guessed(ix, changed, homeless, inPlace); len(keys) > 0 {
+		return st.refuseEach(je, keys, func([]string) *change.Error { return je.unsettled(s.doc.Ref) })
 	}
 	if inPlace {
 		return st.writeEditionInPlace(ctx, f, je, ix, changed, gone)
@@ -557,26 +569,15 @@ func (st *staged) writeEditionInPlace(ctx context.Context, f *stagedFile, je *jo
 		unpaired, created = append(unpaired, created...), nil
 	}
 	if len(unpaired) > 0 {
-		refusal := func(keys []string) *change.Error {
-			return &change.Error{Code: change.CodeUnsupported, Capability: "edition", Field: "at/block",
-				Message: fmt.Sprintf("%s holds no block that pairs with %s of %s, and an edition is written only into a block its file already holds; add the block to %s first",
-					je.file.Ref, blockList(keys), s.doc.Ref, je.file.Ref)}
-		}
 		keys := make([]string, 0, len(unpaired))
 		for _, si := range unpaired {
 			keys = append(keys, ix.keys[si])
 		}
-		slices.Sort(keys)
-		if r, ok := st.e.(change.EditionRefuser); ok {
-			each := true
-			for _, k := range keys {
-				each = r.RefuseEdition(k, je.key, refusal([]string{k})) && each
-			}
-			if each {
-				return change.ErrRefused
-			}
-		}
-		return refusal(keys)
+		return st.refuseEach(je, keys, func(keys []string) *change.Error {
+			return &change.Error{Code: change.CodeUnsupported, Capability: "edition", Field: "at/block",
+				Message: fmt.Sprintf("%s holds no block that pairs with %s of %s, and an edition is written only into a block its file already holds; add the block to %s first",
+					je.file.Ref, blockList(keys), s.doc.Ref, je.file.Ref)}
+		})
 	}
 	// A bilingual file holds the edition as its translation, read and
 	// written in the edition's language; any other file holds it as its own
@@ -641,6 +642,71 @@ func (st *staged) writeEditionInPlace(ctx context.Context, f *stagedFile, je *jo
 		return nil
 	}
 	return st.restructureEditionFile(ctx, f, je, removed, creations(je, ix, created, changed, goneAt))
+}
+
+// refuseEach refuses the operations on edition je of the blocks the document
+// keys keys, each with the error refusal gives its key, or the whole change
+// where the editor refuses no operation of its own.
+func (st *staged) refuseEach(je *joinedEdition, keys []string, refusal func(keys []string) *change.Error) error {
+	slices.Sort(keys)
+	if r, ok := st.e.(change.EditionRefuser); ok {
+		each := true
+		for _, k := range keys {
+			each = r.RefuseEdition(k, je.key, refusal([]string{k})) && each
+		}
+		if each {
+			return change.ErrRefused
+		}
+	}
+	return refusal(keys)
+}
+
+// homeless lists the document blocks a change translates that the edition's
+// file has no place for: it holds no partner of them, and its writer adds none
+// under their key.
+func (je *joinedEdition) homeless(ix *blockIndex, changed map[int][]model.Run, gone map[int]bool) []int {
+	if !je.exists || je.file.Bilingual {
+		return nil
+	}
+	var out []int
+	for si := range changed {
+		if _, ok := je.match[si]; !ok && !gone[si] {
+			out = append(out, si)
+		}
+	}
+	if len(out) == 0 || !addsBlocks(je.file.Format) {
+		return out
+	}
+	taken := make(map[string]bool, len(je.blocks))
+	for _, b := range je.blocks {
+		taken[change.BlockKey(b)] = true
+	}
+	docKey, fileKey := je.anyPair(ix)
+	return slices.DeleteFunc(out, func(si int) bool { return !taken[translateKey(ix.keys[si], docKey, fileKey)] })
+}
+
+// guessed lists the keys of the document blocks a write cannot place, because
+// what the file holds for them is a guess. In place, that is a changed block
+// with such a partner, or with none, because a guess can be its translation. A
+// file written from the document's skeleton takes every translation along, so
+// every text without a sure partner has to be among the changed ones.
+func (je *joinedEdition) guessed(ix *blockIndex, changed map[int][]model.Run, homeless []int, inPlace bool) []string {
+	if !je.unsure {
+		return nil
+	}
+	loses := false
+	for si, b := range ix.blocks {
+		_, paired := je.match[si]
+		_, covered := changed[si]
+		loses = loses || (b.Translatable && !covered && (!paired || je.guess[si]))
+	}
+	var out []string
+	for si := range changed {
+		if (inPlace && (je.guess[si] || slices.Contains(homeless, si))) || (!inPlace && loses) {
+			out = append(out, ix.keys[si])
+		}
+	}
+	return out
 }
 
 // addsBlocks reports whether the writer of format b adds a block to a
