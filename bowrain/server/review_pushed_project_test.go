@@ -77,6 +77,28 @@ func TestPushedRemoval_LeavesTheOtherProjects(t *testing.T) {
 	}
 }
 
+// A removal is proposed for the term as it stood. When somebody changed the
+// term meanwhile, the merge is refused with the term as it stands, and it stays
+// in both projects.
+func TestPushedRemoval_OfATermChangedMeanwhile(t *testing.T) {
+	env, f := writerEnv(t)
+	env.inBoth(t, f, "c-pr-word", "prword")
+	cs := env.pushTwice(t, f, checkout{f.A, f.KeyA, pManager}, env.remove(t, f, "c-pr-word"))
+
+	held, _, _ := env.conceptRow(t, "c-pr-word")
+	env.ask(t, pOwner, f, http.MethodPatch, "/concepts/c-pr-word", json.RawMessage(conceptSave(t, held, func(c *termtypes.Concept) {
+		c.Definition = "Somebody else's words."
+	})), nil)
+
+	status, res := env.approveAndMerge(t, pOwner, f, cs)
+	assert.Equal(t, http.StatusConflict, status)
+	require.NotEmpty(t, res.Conflicts)
+	require.NotNil(t, res.Conflicts[0].Current)
+	assert.Equal(t, "Somebody else's words.", res.Conflicts[0].Current.Definition)
+	held, _, _ = env.conceptRow(t, "c-pr-word")
+	assert.Equal(t, []string{f.A, f.B}, platstore.ConceptProjects(held))
+}
+
 // A term of the whole workspace belongs to no project, so its removal takes it
 // out of the workspace.
 func TestPushedRemoval_OfAWorkspaceTerm(t *testing.T) {
