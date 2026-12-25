@@ -127,11 +127,6 @@ type doNotTranslateRule struct {
 	Advisory  bool       `json:"advisory,omitempty"`
 }
 
-// governedTerm reports a term whose status is governed, or a rival's name.
-func governedTerm(t termtypes.Term) bool {
-	return terms.IsGovernedStatus(t.Status) || t.CompetitorTerm
-}
-
 // addConcept adds the rules a concept puts in force.
 func (f InForce) addConcept(c WorkspaceConcept) error {
 	at := where{Stream: c.Stream, Widened: c.Widened}
@@ -142,7 +137,7 @@ func (f InForce) addConcept(c WorkspaceConcept) error {
 	locales := map[model.LocaleID]bool{}
 	for _, t := range c.Concept.Terms {
 		locales[t.Locale] = true
-		if !governedTerm(t) {
+		if !terms.IsGovernedTerm(t) {
 			continue
 		}
 		id := termtypes.TermIdentity(t)

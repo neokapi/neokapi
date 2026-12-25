@@ -149,7 +149,7 @@ func PushProject(cmd *cobra.Command, proj *project.Project, conn *source.Connect
 
 	pr, err := transfer.PushProject(cmd.Context(), app, proj, conn, opts)
 	if err != nil {
-		return nil, withConflicts(err, exchange)
+		return nil, err
 	}
 	advanceConceptBaseline(proj, conn, opts.Terms, pr)
 	recordProposal(conn, proposal, opts.Terms, pr)

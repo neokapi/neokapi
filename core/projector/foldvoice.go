@@ -2,7 +2,7 @@ package projector
 
 import (
 	"context"
-	"slices"
+	"fmt"
 	"time"
 
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -21,6 +21,9 @@ type VoiceFold struct {
 	// Removed names, per profile id the log removed and holds no longer, the
 	// operation that removed it.
 	Removed map[string]string
+	// Unread are the operations that name changes nobody can read. Each puts
+	// its profile whole.
+	Unread []string
 }
 
 // VoiceRevision is one revision of a profile and the operation that wrote it.
@@ -51,19 +54,22 @@ func FoldVoice(ctx context.Context, log LogReader, key workspace.ProjectKey, at 
 		if err != nil {
 			return nil, err
 		}
+		if unreadIn(steps) {
+			out.Unread = append(out.Unread, op.ID)
+		}
 		for _, s := range steps {
-			for _, prof := range append(slices.Clip(s.CreateProfiles), s.UpdateProfiles...) {
-				prev, ok := out.Profiles[prof.ID]
-				if ok && sameProfile(prev, prof) {
+			for _, prof := range s.profiles() {
+				prev := out.Profiles[prof.ID]
+				next, err := s.foldVoice(prev, *prof)
+				if err != nil {
+					return nil, fmt.Errorf("projector: read %s %s: %w", op.Kind, workspace.ShortOpID(op.ID), err)
+				}
+				if prev != nil && sameProfile(prev, &next) {
 					continue
 				}
-				next := *prof
 				next.Version = 1
-				if ok {
+				if prev != nil {
 					next.Version = prev.Version + 1
-					if next.Constraints == nil {
-						next.Constraints = prev.Constraints
-					}
 				}
 				out.Profiles[prof.ID] = &next
 				out.History[prof.ID] = append(out.History[prof.ID], VoiceRevision{Profile: &next, Op: op.ID, At: op.At})
@@ -175,8 +181,7 @@ func VoiceChangeOf(ctx context.Context, log LogReader, op workspace.Op) (VoiceCh
 	}
 	var out VoiceChange
 	for _, s := range steps {
-		out.Put = append(out.Put, s.CreateProfiles...)
-		out.Put = append(out.Put, s.UpdateProfiles...)
+		out.Put = append(out.Put, s.profiles()...)
 		out.Remove = append(out.Remove, s.DeleteProfiles...)
 	}
 	return out, nil

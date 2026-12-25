@@ -23,10 +23,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -127,14 +128,20 @@ func (l *Log) Fold(ctx context.Context, q storage.Runner) (*Folded, error) {
 		if w.removed {
 			continue
 		}
-		out.Profiles = append(out.Profiles, l.projected(w))
+		row, err := l.projected(w)
+		if err != nil {
+			return nil, err
+		}
+		out.Profiles = append(out.Profiles, row)
 	}
 	return out, nil
 }
 
 // projected is the row a winning candidate writes: its last revision, with
-// the times and authors the log records, and its earlier revisions.
-func (l *Log) projected(c candidate) platvoice.ProjectedProfile {
+// the times and authors the log records, and its earlier revisions. Its
+// revision covers what the profile says: an entry a push adds can be older than
+// the last one and change another field.
+func (l *Log) projected(c candidate) (platvoice.ProjectedProfile, error) {
 	stamp := func(r projector.VoiceRevision) *coreprofile.VoiceProfile {
 		p := *r.Profile
 		p.Scope = l.WorkspaceID
@@ -153,8 +160,12 @@ func (l *Log) projected(c candidate) platvoice.ProjectedProfile {
 		v.CreatedAt, v.CreatedBy = prof.CreatedAt, prof.CreatedBy
 		earlier = append(earlier, v)
 	}
-	sum := sha256.Sum256([]byte(partjoin.NUL(last.Op, strconv.Itoa(prof.Version))))
-	return platvoice.ProjectedProfile{Profile: prof, History: earlier, Revision: hex.EncodeToString(sum[:12])}
+	said, err := json.Marshal(prof)
+	if err != nil {
+		return platvoice.ProjectedProfile{}, fmt.Errorf("voicelog: read voice profile %s: %w", prof.ID, err)
+	}
+	sum := sha256.Sum256([]byte(partjoin.NUL(last.Op, string(said))))
+	return platvoice.ProjectedProfile{Profile: prof, History: earlier, Revision: hex.EncodeToString(sum[:12])}, nil
 }
 
 // newer orders candidates by the server's accepted sequence, newest first.

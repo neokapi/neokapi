@@ -2,8 +2,11 @@ package client
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/neokapi/neokapi/core/venue"
 )
 
 // StatusError is a non-2xx HTTP response from the server. Callers that need to
@@ -108,4 +111,20 @@ func (e *StatusError) Permanent() bool {
 		return false
 	}
 	return e.StatusCode >= 400 && e.StatusCode < 500
+}
+
+// IsBothChanged reports whether the server refused a push because another
+// member changed one of the same fields (venue.CodeBothChanged).
+func IsBothChanged(err error) bool {
+	if refused, ok := errors.AsType[*ContextObjectError](err); ok {
+		return refused.Code == venue.CodeBothChanged
+	}
+	refused, ok := errors.AsType[*StatusError](err)
+	if !ok {
+		return false
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	return json.Unmarshal([]byte(refused.Body), &body) == nil && body.Code == venue.CodeBothChanged
 }

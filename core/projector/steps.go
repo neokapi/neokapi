@@ -30,6 +30,10 @@ type step struct {
 	DeleteConcepts  []string                    `json:"delete_concepts,omitempty"`
 	PutRelations    []termtypes.ConceptRelation `json:"put_relations,omitempty"`
 	DeleteRelations []string                    `json:"delete_relations,omitempty"`
+	// ConceptChanges says, by id, what the write changed in each concept it
+	// puts, and RemovedConcepts are those it deletes, as its writer held them.
+	ConceptChanges  map[string]recordChange `json:"concept_changes,omitempty"`
+	RemovedConcepts []termtypes.Concept     `json:"removed_concepts,omitempty"`
 
 	// memory.write. Bulk says the entries were written in one transaction,
 	// with the search indexes rebuilt afterwards, which is how they are
@@ -46,6 +50,10 @@ type step struct {
 	CreateProfiles []*coreprofile.VoiceProfile `json:"create_profiles,omitempty"`
 	UpdateProfiles []*coreprofile.VoiceProfile `json:"update_profiles,omitempty"`
 	DeleteProfiles []string                    `json:"delete_profiles,omitempty"`
+	// VoiceChanges and RemovedProfiles are ConceptChanges and RemovedConcepts
+	// for the profiles.
+	VoiceChanges    map[string]recordChange     `json:"voice_changes,omitempty"`
+	RemovedProfiles []*coreprofile.VoiceProfile `json:"removed_profiles,omitempty"`
 
 	// rules.write
 	WidenRules  []workspace.Rule `json:"widen_rules,omitempty"`
@@ -66,6 +74,20 @@ type step struct {
 
 	// governance.write
 	Governance *Governance `json:"governance,omitempty"`
+
+	// unread says that the step names changes nobody can read (readable).
+	unread bool
+}
+
+// unreadIn reports whether one of the steps names changes nobody can read.
+func unreadIn(steps []step) bool {
+	return slices.ContainsFunc(steps, func(s step) bool { return s.unread })
+}
+
+// profiles are the voice profiles the step puts. Creating and updating both put
+// one: a writer outside a checkout can't know which profiles it holds.
+func (s step) profiles() []*coreprofile.VoiceProfile {
+	return append(slices.Clip(s.CreateProfiles), s.UpdateProfiles...)
 }
 
 // stamp fills every timestamp the store would take from the clock with the
@@ -281,6 +303,13 @@ func (p *Projector) applyTerms(ctx context.Context, s step) error {
 		return errNoSubsystem
 	}
 	for _, c := range s.PutConcepts {
+		held, err := p.heldConcept(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		if c, err = s.foldConcept(held, c); err != nil {
+			return err
+		}
 		if err := tb.AddConceptWithStream(ctx, c, s.Stream); err != nil {
 			return err
 		}
@@ -365,18 +394,24 @@ func (p *Projector) applyMemory(ctx context.Context, s step) error {
 	return nil
 }
 
-// applyVoice writes a voice-profile step. Creating and updating both put the
-// profile: a profile the store lacks is created, one it holds is updated when
-// what it says differs, archiving the version it replaces. A writer outside
-// the checkout (VoiceWrite) cannot know which profiles the store holds, and a
-// rebuild meets the same rows either way.
+// applyVoice writes a voice-profile step. A profile the store lacks is created,
+// one it holds is updated when what it says differs, archiving the version it
+// replaces.
 func (p *Projector) applyVoice(ctx context.Context, s step) error {
 	store := p.st.Voice
 	if store == nil {
 		return errNoSubsystem
 	}
-	for _, prof := range append(slices.Clip(s.CreateProfiles), s.UpdateProfiles...) {
-		if err := putProfile(ctx, store, prof); err != nil {
+	for _, prof := range s.profiles() {
+		held, err := p.heldVoice(ctx, prof.ID)
+		if err != nil {
+			return err
+		}
+		merged, err := s.foldVoice(held, *prof)
+		if err != nil {
+			return err
+		}
+		if err := putProfile(ctx, store, held, merged); err != nil {
 			return err
 		}
 	}
@@ -388,23 +423,19 @@ func (p *Projector) applyVoice(ctx context.Context, s step) error {
 	return nil
 }
 
-// putProfile creates prof in store, or updates the profile the store holds
-// under its id when the two differ.
-func putProfile(ctx context.Context, store *voice.SQLiteStore, prof *coreprofile.VoiceProfile) error {
-	copied := *prof
-	held, err := store.GetProfile(ctx, prof.ID)
+// putProfile creates prof in store, or updates held, the profile the store has
+// under its id, when the two differ.
+func putProfile(ctx context.Context, store *voice.SQLiteStore, held *coreprofile.VoiceProfile, prof coreprofile.VoiceProfile) error {
 	switch {
-	case err != nil && !notFound(err):
-		return err
-	case err != nil:
-		if copied.CreatedAt.IsZero() {
-			copied.CreatedAt = copied.UpdatedAt
+	case held == nil:
+		if prof.CreatedAt.IsZero() {
+			prof.CreatedAt = prof.UpdatedAt
 		}
-		return store.CreateProfile(ctx, &copied)
-	case sameProfile(held, &copied):
+		return store.CreateProfile(ctx, &prof)
+	case sameProfile(held, &prof):
 		return nil
 	}
-	return store.UpdateProfileAt(ctx, &copied, prof.UpdatedAt)
+	return store.UpdateProfileAt(ctx, &prof, prof.UpdatedAt)
 }
 
 func (p *Projector) applyRules(ctx context.Context, s step) error {

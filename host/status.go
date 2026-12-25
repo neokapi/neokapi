@@ -19,6 +19,7 @@ import (
 	"github.com/neokapi/neokapi/core/ref"
 	"github.com/neokapi/neokapi/core/termtext"
 	"github.com/neokapi/neokapi/core/tool"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/output"
 )
@@ -63,6 +64,9 @@ type StatusOutput struct {
 	// other is wording a person or an agent wrote into a draft whose file has
 	// appeared since without it, which kapi merge writes into the file.
 	Conflicts []StatusConflict `json:"conflicts,omitempty"`
+	// BothChanged lists the terms and the voices that this checkout and
+	// another member both changed. A push waits until somebody chooses.
+	BothChanged []connector.ContextConflict `json:"both_changed,omitempty"`
 	// Warnings name the source files the coverage left out because their name
 	// cannot fill their collection's target template safely
 	// (check.WarningUnsafeTargetName): each has no target to count.
@@ -248,6 +252,9 @@ func (o StatusOutput) FormatText(w io.Writer) error {
 	}
 	if o.HistoryNotPulled {
 		fmt.Fprintln(w, HistoryNotPulledNote+".")
+	}
+	if len(o.BothChanged) > 0 {
+		fmt.Fprintln(w, connector.ConflictsLine(o.BothChanged))
 	}
 	conflicts := o.Conflicts
 	if output.Summarized(o.limit, len(conflicts)) {
@@ -1008,6 +1015,9 @@ func (a *App) RunStatus(cmd Command, _ []string) error {
 		}
 		out.HistoryNotPulled = a.historyNotPulled(CmdContext(cmd), root, units)
 		out.Conflicts = a.statusConflicts(CmdContext(cmd), projectPath)
+		if out.BothChanged, err = a.ContextConflicts(CmdContext(cmd), root); err != nil {
+			return err
+		}
 		out.Warnings = a.unsafeTargetWarnings(proj, root, localeFilter)
 		a.WarnInertRecipeFields(cmd, proj)
 		a.WarnStoreLocaleDrift(cmd, projectPath)

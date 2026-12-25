@@ -393,14 +393,16 @@ can leave a status unset when it imports existing state.
 | Question | Helper | Governed when |
 | --- | --- | --- |
 | What status does a new term carry? | `IsGovernedStatus` | The term starts as `preferred` or `forbidden`. |
-| Does a new concept include a governed choice? | `GovernedCreate` | At least one term starts with either status. |
+| Is a new or a removed term a governed choice? | `IsGovernedTerm` | The term is `preferred` or `forbidden`, or a rival's name. |
+| Does a new concept include a governed choice? | `GovernedCreate` | At least one term is a governed choice. |
 | Does an existing term change status? | `IsGovernedTransition` | The statuses differ and the term moves to `preferred` or `forbidden`, or leaves `forbidden`. |
-| What changes across a replacement? | `GovernedUpdate` | At least one addition, transition or removal needs review under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server). |
+| What of an edit needs review? | `GovernedEdit` | At least one addition, transition or removal needs review under the [term policy](../../architecture/context/terms.md#terms-decided-on-a-server), a term's validity or competitor mark changes, or do-not-translate does. |
 
-`GovernedUpdate` matches terms by `termtypes.TermIdentity`, the locale and
-lowercased text. Renaming a forbidden term to a different spelling
-removes the old identity and therefore requires review. Forms belong to
-the same term and have no separate status.
+A save on the server and the direct edits of a push both ask `GovernedEdit`, of the
+concept before and after the whole edit. It matches terms by
+`termtypes.TermIdentity`, the locale and lowercased text. Renaming a forbidden
+term to a different spelling removes the old identity and therefore requires
+review. Forms belong to the same term and have no separate status.
 
 A caller classifying a replacement needs the previous terms as well as
 the proposed terms. If a reviewer bans a term while a proposal is pending,

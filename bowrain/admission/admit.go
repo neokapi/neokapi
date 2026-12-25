@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 
@@ -70,6 +71,9 @@ type Batch struct {
 	// write the server records. A push carries many answers and leaves it
 	// false.
 	Answer bool
+	// brings reports that the operations make what a push put in force hold in
+	// another log (bring). That was judged with the push.
+	brings bool
 	// People answers whether a name a pushed operation records is an
 	// account on the server (boundActor). A pushed batch with no People
 	// accepts no recorded name but its pusher's.
@@ -188,6 +192,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		if err != nil {
 			return nil, err
 		}
+		if err := lt.checkWrites(ctx); err != nil {
+			return nil, err
+		}
 		if err := lt.checkAnswers(adm.Ops); err != nil {
 			return nil, err
 		}
@@ -195,6 +202,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			return nil, err
 		}
 		if j, adm, err = lt.leaveToReview(ctx, p, j, adm); err != nil {
+			return nil, err
+		}
+		if err := lt.bothChanged(ctx, adm); err != nil {
 			return nil, err
 		}
 		answer = answer || batch.Answer
@@ -209,7 +219,15 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 		if err := jp.lt.reviewedAnswer(ctx, p, jp.adm); err != nil {
 			return nil, err
 		}
+		writes := jp.lt.storeWrites(jp.adm)
+		before, err := jp.lt.beforeWrites(ctx, writes)
+		if err != nil {
+			return nil, err
+		}
 		if err := jp.lt.Put(ctx, jp.adm); err != nil {
+			return nil, err
+		}
+		if err := bring(ctx, tx, p, jp.lt.project, writes, before); err != nil {
 			return nil, err
 		}
 		judged[i] = jp.j
@@ -294,6 +312,34 @@ func checkSystemBatch(ctx context.Context, p principal.Principal, lt *logTx, bat
 		}
 	}
 	return nil
+}
+
+// checkWrites refuses a push with a write of terms or voices that a later read
+// of the log could not make (projector.CheckWrite), also where the write would
+// stand as a suggestion: reads take suggestions in too. What the write says it
+// changed is then in the record it puts, which is what the checks of the
+// content (termsinput), a reviewer and the review policy look at.
+func (l *logTx) checkWrites(ctx context.Context) error {
+	if !l.batch.Pushed {
+		return nil
+	}
+	for _, op := range l.batch.Ops {
+		if op.Kind != projector.KindTerms && op.Kind != projector.KindVoice {
+			continue
+		}
+		if err := projector.CheckWrite(ctx, l.reader(), op); err != nil {
+			return &contextop.AdmitError{Reason: contextop.RefusedUnreadable, Op: op.ID, Kind: op.Kind, Err: err}
+		}
+	}
+	return nil
+}
+
+// warnUnread names the operations of a project's log that say they changed
+// something nobody can read. Each stands with its whole record.
+func warnUnread(ctx context.Context, projectID string, ops []string) {
+	for _, op := range ops {
+		slog.WarnContext(ctx, "admission: an operation names changes nobody can read; its record stands whole", "project", projectID, "op", op)
+	}
 }
 
 // recorded refuses a pushed operation whose recorded actor names another

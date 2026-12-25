@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,9 +103,9 @@ func TestSendProjectContext_AFailureIsReported(t *testing.T) {
 }
 
 func TestJoinExchanges(t *testing.T) {
-	opening := &connector.ContextExchange{Read: 2, Sent: 3, Conflicts: []connector.ContextConflict{{Concept: "a", Kept: connector.KeptYours}}}
-	closing := &connector.ContextExchange{Read: 1, SendError: "offline"}
-	assert.Equal(t, &connector.ContextExchange{Read: 3, Sent: 3, SendError: "offline", Conflicts: opening.Conflicts}, joinExchanges(opening, closing))
+	opening := &connector.ContextExchange{Read: 2, Sent: 3}
+	closing := &connector.ContextExchange{Read: 1, SendError: "offline", Conflicts: []connector.ContextConflict{{Kind: connector.ConflictTerm, Name: "a"}}}
+	assert.Equal(t, &connector.ContextExchange{Read: 3, Sent: 3, SendError: "offline", Conflicts: closing.Conflicts}, joinExchanges(opening, closing))
 	assert.Equal(t, opening, joinExchanges(opening, nil))
 	assert.Nil(t, joinExchanges(nil, nil))
 	assert.Equal(t, 2, opening.Read, "neither report is changed")
@@ -149,19 +148,4 @@ func TestRefreshRulesFiles_NamesWhatItWrites(t *testing.T) {
 	restored, err := os.ReadFile(rules)
 	require.NoError(t, err)
 	assert.Equal(t, written, restored)
-}
-
-// TestPushThatFailsAfterTheReadNamesTheConflict: the change another member
-// made later is already in this checkout when the push fails, and no later
-// read reports it, so the failure does.
-func TestPushThatFailsAfterTheReadNamesTheConflict(t *testing.T) {
-	refused := errors.New("rate limit exceeded")
-	exchange := &connector.ContextExchange{Read: 2, Conflicts: []connector.ContextConflict{{Concept: "basket", Kept: connector.KeptTheirs}}}
-	err := withConflicts(refused, exchange)
-	require.ErrorIs(t, err, refused)
-	assert.Contains(t, err.Error(), `both changed the term "basket". Their change is later`)
-
-	assert.Equal(t, refused, withConflicts(refused, &connector.ContextExchange{Read: 2}))
-	assert.Equal(t, refused, withConflicts(refused, nil))
-	require.NoError(t, withConflicts(nil, exchange))
 }

@@ -31,8 +31,8 @@ type ContextExchange struct {
 	// SendError says why the context recorded here was not sent. It stays on
 	// this machine, and the next push or up sends it.
 	SendError string `json:"send_error,omitempty"`
-	// Conflicts lists the concepts this checkout and another member both
-	// changed, neither having seen the other's change.
+	// Conflicts lists what this checkout and another member both changed,
+	// for somebody to choose.
 	Conflicts []ContextConflict `json:"conflicts,omitempty"`
 	// RulesFiles lists the project's rules files the command rewrote from
 	// the context it read. A change made to one by hand is replaced.
@@ -40,22 +40,6 @@ type ContextExchange struct {
 	// RulesFilesError says why the rules files could not be refreshed.
 	RulesFilesError string `json:"rules_files_error,omitempty"`
 }
-
-// ContextConflict is a concept two members changed at the same time.
-type ContextConflict struct {
-	// Concept names the concept: a term of it, or its id.
-	Concept string `json:"concept"`
-	// ConceptID is its id, for the command that found the conflict.
-	ConceptID string `json:"-"`
-	// Kept is the change that stands, the later one: "yours" or "theirs".
-	Kept string `json:"kept"`
-}
-
-// The values of ContextConflict.Kept.
-const (
-	KeptYours  = "yours"
-	KeptTheirs = "theirs"
-)
 
 // RulesFileChange is a rules file the command created, rewrote or removed.
 type RulesFileChange struct {
@@ -74,21 +58,18 @@ const (
 )
 
 // Plain returns the report with every text in it made plain
-// (termtext.Plain), for a caller that shows it to a person.
+// (termtext.Plain), for a caller that shows it to a person. WriteConflicts
+// does that for the conflicts, whose values a script reads as they are.
 func (c ContextExchange) Plain() ContextExchange {
 	c.Skipped = termtext.Plain(c.Skipped, contextReasonLimit)
 	c.NotRead = termtext.Plain(c.NotRead, contextReasonLimit)
 	c.SendError = termtext.Plain(c.SendError, contextReasonLimit)
 	c.RulesFilesError = termtext.Plain(c.RulesFilesError, contextReasonLimit)
-	conflicts := make([]ContextConflict, 0, len(c.Conflicts))
-	for _, x := range c.Conflicts {
-		conflicts = append(conflicts, ContextConflict{Concept: termtext.Plain(x.Concept, contextConceptLimit), Kept: termtext.Plain(x.Kept, contextConceptLimit)})
-	}
 	files := make([]RulesFileChange, 0, len(c.RulesFiles))
 	for _, f := range c.RulesFiles {
 		files = append(files, RulesFileChange{Path: termtext.Plain(f.Path, contextPathLimit), Action: termtext.Plain(f.Action, contextPathLimit)})
 	}
-	c.Conflicts, c.RulesFiles = conflicts, files
+	c.RulesFiles = files
 	c.LeftToReview = plainNames(c.LeftToReview)
 	return c
 }
@@ -134,13 +115,7 @@ func WriteContext(w io.Writer, exchange *ContextExchange) {
 	if c.Read > 0 {
 		fmt.Fprintf(w, "Read %s of the project's context\n", operations(c.Read))
 	}
-	for _, x := range c.Conflicts {
-		if x.Kept == KeptYours {
-			fmt.Fprintf(w, "You and another member both changed the term %q. Your change is later, so it stands.\n", x.Concept)
-			continue
-		}
-		fmt.Fprintf(w, "You and another member both changed the term %q. Their change is later, so it stands. Check the term and change it again if yours is right.\n", x.Concept)
-	}
+	WriteOpenConflicts(w, c.Conflicts)
 	if c.Sent > 0 {
 		fmt.Fprintf(w, "Sent %s of the project's context\n", operations(c.Sent))
 	}

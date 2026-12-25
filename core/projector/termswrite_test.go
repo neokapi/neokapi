@@ -69,27 +69,57 @@ func TestTermsWriteAppliesAndSurvivesRebuild(t *testing.T) {
 	assert.Equal(t, "mooring", folded[0].Terms[0].Text)
 }
 
-// The operation a writer outside the checkout records for a put carries the
-// steps a checkout's own write of the same concept records, so the log reads
-// the same whoever wrote it.
+// The operation a writer outside the checkout records carries the steps a
+// checkout's own write of the same concept records, so the log reads the same
+// whoever wrote it.
 func TestTermsWriteCarriesWhatACheckoutRecords(t *testing.T) {
 	p, ws, _ := open(t)
 	ctx := t.Context()
-	c := concept("c-berth", "berth", model.TermPreferred)
+	held := map[string]termtypes.Concept{}
+	same := func(change projector.TermsChange) {
+		t.Helper()
+		ops, err := ws.Select(ctx, workspace.OpQuery{Project: key, KindPrefix: projector.KindTerms})
+		require.NoError(t, err)
+		last := ops[len(ops)-1]
+		change, err = change.Over(held)
+		require.NoError(t, err)
+		op, err := projector.TermsWrite(key, last.At, projector.Origin{}, change)
+		require.NoError(t, err)
+		// The checkout's log records who appended it beside what it writes.
+		op, err = projector.Attribute(op, testPerson)
+		require.NoError(t, err)
+		assert.JSONEq(t, string(last.Payload), string(op.Payload))
+		held = map[string]termtypes.Concept{}
+		all, err := p.Terms().Concepts(ctx)
+		require.NoError(t, err)
+		for _, c := range all {
+			held[c.ID] = c
+		}
+	}
+
+	c := terms.NormalizedConcept(concept("c-berth", "berth", model.TermPreferred))
 	require.NoError(t, p.Terms().AddConcept(ctx, c))
+	same(projector.TermsChange{PutConcepts: []termtypes.Concept{c}})
 
-	ops, err := ws.Select(ctx, workspace.OpQuery{Project: key, KindPrefix: projector.KindTerms})
-	require.NoError(t, err)
-	require.Len(t, ops, 1)
+	c = held["c-berth"]
+	c.Definition = "A place for a ship."
+	require.NoError(t, p.Terms().AddConcept(ctx, c))
+	same(projector.TermsChange{PutConcepts: []termtypes.Concept{c}})
 
-	op, err := projector.TermsWrite(key, ops[0].At, projector.Origin{}, projector.TermsChange{
-		PutConcepts: []termtypes.Concept{terms.NormalizedConcept(c)},
-	})
+	require.NoError(t, p.Terms().DeleteConcept(ctx, "c-berth"))
+	same(projector.TermsChange{DeleteConcepts: []string{"c-berth"}})
+}
+
+// A put that changes nothing in the project's log is no write there.
+func TestTermsChange_OverLeavesOutWhatTheLogHolds(t *testing.T) {
+	berth := concept("c-berth", "berth", model.TermPreferred)
+	change := projector.TermsChange{PutConcepts: []termtypes.Concept{berth}}
+	over, err := change.Over(map[string]termtypes.Concept{"c-berth": berth})
 	require.NoError(t, err)
-	// The checkout's log records who appended it beside what it writes.
-	op, err = projector.Attribute(op, testPerson)
+	assert.True(t, over.Empty())
+	over, err = change.Over(nil)
 	require.NoError(t, err)
-	assert.JSONEq(t, string(ops[0].Payload), string(op.Payload))
+	assert.False(t, over.Empty())
 }
 
 func TestTermsWriteRefusesAnEmptyChangeAndAConceptWithoutID(t *testing.T) {

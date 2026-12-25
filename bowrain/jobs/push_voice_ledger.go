@@ -50,8 +50,8 @@ func (l *pushVoiceLedger) Principal(ctx context.Context) (principal.Principal, e
 }
 
 // Admit implements voicewrite.Ledger, on the push's transaction.
-func (l *pushVoiceLedger) Admit(ctx context.Context, p principal.Principal, parts []admission.Part) error {
-	_, err := admission.AdmitAnswer(ctx, l.tx.ContextTx(), p, parts)
+func (l *pushVoiceLedger) Admit(ctx context.Context, p principal.Principal, projectID string, build func(*admission.Shared) ([]admission.Part, error)) error {
+	_, err := admission.AdmitOver(ctx, l.tx.ContextTx(), p, projectID, build)
 	return err
 }
 

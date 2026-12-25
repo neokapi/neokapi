@@ -152,7 +152,7 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 	}
 	pr, conn, err := transfer.Push(cmd.Context(), app, proj, transfer.PushOptions{Terms: terms})
 	if err != nil {
-		return withConflicts(fmt.Errorf("push after local run: %w", err), exchange)
+		return fmt.Errorf("push after local run: %w", err)
 	}
 	defer conn.Close()
 	advanceConceptBaseline(proj, conn, terms, pr)
@@ -287,17 +287,12 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) (retErr error) {
 	}
 	pr, conn, err := transfer.Push(ctx, app, proj, transfer.PushOptions{Terms: terms})
 	if err != nil {
-		return withConflicts(fmt.Errorf("push: %w", err), exchange)
+		return fmt.Errorf("push: %w", err)
 	}
 	defer conn.Close()
 	advanceConceptBaseline(proj, conn, terms, pr)
 	recordProposal(conn, proposal, terms, pr)
 	countSent(exchange, pr)
-	if jsonOut {
-		// The document's context record is written with the results, so a run
-		// that fails before it names the conflicts in its error.
-		defer func() { retErr = withConflicts(retErr, exchange) }()
-	}
 	if !app.Quiet && !jsonOut {
 		connector.WriteContext(stderr, exchange)
 	}
@@ -423,13 +418,13 @@ func pullServerResults(cmd *cobra.Command, stream *output.NDJSONStream, proj *pr
 		return nil, fmt.Errorf("pull: %w", err)
 	}
 	if pull.ConceptsError != nil {
-		return nil, withConflicts(pull.ConceptsError, pull.Context)
+		return nil, pull.ConceptsError
 	}
 
 	// Recipe post-pull automations run after the pull (sync parity: e.g.
 	// reformat/regenerate the pulled locale files).
 	if err := runLocalAutomations(cmd, proj, "post-pull"); err != nil {
-		return nil, withConflicts(fmt.Errorf("post-pull automation: %w", err), pull.Context)
+		return nil, fmt.Errorf("post-pull automation: %w", err)
 	}
 	sendProjectContext(ctx, proj, pull.Context)
 	if jsonOut {

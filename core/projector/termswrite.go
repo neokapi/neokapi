@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
-	"github.com/neokapi/neokapi/terms/termtypes"
-
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/terms"
+	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
 // TermsChange is one write to a terms store, in the form a terms.write
@@ -20,6 +21,32 @@ type TermsChange struct {
 	DeleteConcepts  []string
 	PutRelations    []termtypes.ConceptRelation
 	DeleteRelations []string
+	// held are the concepts as the project's log has them (Over).
+	held map[string]termtypes.Concept
+}
+
+// Over is the change as an operation says it over the concepts a project's log
+// has: which fields each put changes, and that a concept the log lacks is new.
+// A put that changes nothing there is left out. TermsWrite of a change without
+// Over replaces each concept it puts.
+func (c TermsChange) Over(held map[string]termtypes.Concept) (TermsChange, error) {
+	out := c
+	out.held = make(map[string]termtypes.Concept, len(held))
+	maps.Copy(out.held, held)
+	out.PutConcepts = nil
+	for _, put := range c.PutConcepts {
+		if at, ok := held[put.ID]; ok {
+			change, err := conceptKind.changeOf(&at, terms.NormalizedConcept(put))
+			if err != nil {
+				return TermsChange{}, err
+			}
+			if len(change.Fields) == 0 {
+				continue
+			}
+		}
+		out.PutConcepts = append(out.PutConcepts, put)
+	}
+	return out, nil
 }
 
 // Empty reports a change that writes nothing.
@@ -32,8 +59,9 @@ func (c TermsChange) Empty() bool {
 // change to the project's terms store, as recorded at at.
 //
 // It is for a writer outside the project's checkouts, which records the
-// operation in the log a checkout merges, as VoiceWrite is. A put replaces the
-// concept or relation under its id, and removing one the store lacks is not an
+// operation in the log a checkout merges, as VoiceWrite is. A put replaces a
+// relation under its id, and a concept too unless the change says what it
+// changes there (TermsChange.Over). Removing one the store lacks is not an
 // error, so the writer need not know what a checkout holds. The operation has
 // no ID; the writer names it when recording it.
 func TermsWrite(key workspace.ProjectKey, at time.Time, origin Origin, change TermsChange) (workspace.Op, error) {
@@ -50,6 +78,11 @@ func TermsWrite(key workspace.ProjectKey, at time.Time, origin Origin, change Te
 	for _, c := range s.PutConcepts {
 		if c.ID == "" {
 			return workspace.Op{}, errors.New("projector: a terms write puts a concept with an id")
+		}
+	}
+	if change.held != nil {
+		if err := s.noteOver(change.held, nil); err != nil {
+			return workspace.Op{}, err
 		}
 	}
 	at = at.UTC()

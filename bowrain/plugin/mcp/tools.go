@@ -24,6 +24,7 @@ import (
 	coreproj "github.com/neokapi/neokapi/core/project"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
+	hostoutput "github.com/neokapi/neokapi/host/output"
 	"github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/host/venue/source"
 	"github.com/neokapi/neokapi/host/venue/transfer"
@@ -289,6 +290,7 @@ func handleProjectPush(ctx context.Context, a *cli.App, input MCPPushInput) (*mc
 		Force:  input.Force,
 		DryRun: input.DryRun,
 	})
+	err = hostoutput.ErrorWithItsReport(err)
 	if rep == nil {
 		return nil, MCPPushOutput{}, err
 	}

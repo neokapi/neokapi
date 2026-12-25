@@ -7,9 +7,8 @@
 // worker applies them (Apply) on the transaction that stores the content, so
 // a push lands whole or not at all.
 //
-// Direct edits follow the concept routes' review policy. Setting a term to
-// forbidden or preferred, removing either term, changing do-not-translate
-// and adding a REPLACED_BY relation all need review. A change-set supersedes
+// Direct edits follow the concept routes' review policy (terms.GovernedEdit).
+// Adding a REPLACED_BY relation needs review too. A change-set supersedes
 // the one its author has open from the same project, unless both hold the same
 // operations. Other people's proposals stay open.
 //
@@ -47,7 +46,8 @@ var ErrGoverned = errors.New("governed change requires a change-set")
 
 // Validate checks what can be checked of edits without reading a store: no
 // direct edit makes a governed transition the request itself shows, every
-// relation names its target, and every proposed operation is well formed.
+// relation names its target, and every proposed operation is well formed. What
+// a concept edit makes of the concept is checked where it is written (edit).
 func Validate(edits *apiclient.TermsEdits) error {
 	if edits.Empty() {
 		return nil
@@ -62,15 +62,15 @@ func Validate(edits *apiclient.TermsEdits) error {
 		if c.DoNotTranslate {
 			return fmt.Errorf("%w: concept %d is created with its do-not-translate flag set", ErrGoverned, i+1)
 		}
-		if terms.GovernedCreate(venue.EditedTerms(nil, venue.TermEdits(c.Terms))) {
-			return fmt.Errorf("%w: concept %d is created with a forbidden or preferred term", ErrGoverned, i+1)
+		if slices.ContainsFunc(c.Terms, func(t apiclient.TermInfo) bool { return terms.IsGovernedTerm(t.Term()) }) {
+			return fmt.Errorf("%w: concept %d is created with a forbidden or preferred term, or a rival's name", ErrGoverned, i+1)
 		}
 	}
 	for _, u := range edits.Updates {
 		if u.ConceptID == "" {
 			return errors.New("a concept edit names no concept")
 		}
-		if err := errors.Join(termsinput.IDs(u.ConceptID), termDates(u.Concept.Terms)); err != nil {
+		if err := termsinput.IDs(u.ConceptID); err != nil {
 			return fmt.Errorf("a concept edit: %w", err)
 		}
 	}
@@ -161,6 +161,10 @@ type Params struct {
 	// this push's author. It travels in the change-set the push proposes,
 	// so the change-set's merge puts it in force.
 	Release *knowledge.LogReleasePayload
+	// Settle, when set, brings the terms store to what the logs hold with the
+	// push's own ledger. The edits land on that, and a proposal is checked
+	// against the terminology from before it (AssertRef).
+	Settle func(ctx context.Context) error
 }
 
 // Result is what Apply did: the outcome the push reports, the events to
@@ -181,7 +185,16 @@ type Result struct {
 // so an error leaves nothing for the caller to undo: it rolls back.
 func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits) (*Result, error) {
 	res := &Result{Outcome: &venue.PushTermsOutcome{}}
+	settle := func() error {
+		if p.Settle == nil {
+			return nil
+		}
+		return p.Settle(ctx)
+	}
 	if edits.Empty() {
+		if err := settle(); err != nil {
+			return nil, err
+		}
 		if p.Release != nil {
 			return res, propose(ctx, st, p, nil, res)
 		}
@@ -194,6 +207,9 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		return nil, err
 	}
 	if err := AssertRef(ctx, st.Terms, edits); err != nil {
+		return nil, err
+	}
+	if err := settle(); err != nil {
 		return nil, err
 	}
 	event := func(t knowledge.EventType, conceptID string) {
@@ -221,7 +237,7 @@ func Apply(ctx context.Context, st Stores, p Params, edits *apiclient.TermsEdits
 		if !ok {
 			return nil, fmt.Errorf("edit concept %s: the workspace holds no such concept", u.ConceptID)
 		}
-		if err := ap.edit(ctx, existing, base, u.Concept); err != nil {
+		if err := ap.update(ctx, existing, base, u); err != nil {
 			return nil, err
 		}
 	}

@@ -1,6 +1,7 @@
 package venue
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -72,10 +73,10 @@ const (
 	ConceptTerms          ConceptField = "terms"
 )
 
-// The fields of a concept that only a checkout's own writes change. A save of a
-// person's edit names none of them: the properties say in which project a
-// concept applies. They have no ConceptField type, which is what a client is
-// offered.
+// The fields of a concept that only an entry of a project's log changes. A save
+// of a person's edit names none of them: the properties say in which project a
+// concept applies. They have no ConceptField type, which is what a client
+// is offered.
 const (
 	conceptAdvisory   = "advisory"
 	conceptProject    = "project_id"
@@ -108,6 +109,12 @@ const (
 	VoicePersonas           VoiceField = "personas"
 	VoiceChannels           VoiceField = "channels"
 	VoiceLocales            VoiceField = "locales"
+)
+
+// The fields of a voice profile that only an entry of a project's log changes.
+const (
+	voiceConstraints = "constraints"
+	voiceAutonomy    = "autonomy"
 )
 
 // FieldMerge is what became of the changes of a save.
@@ -151,6 +158,12 @@ func openConcept(held termtypes.Concept) *conceptFields {
 	return &conceptFields{held: held, terms: TermInfos(held.Terms)}
 }
 
+// sourceOf is a concept's source as the stores hold it: they write
+// TermSourceTerminology for one that has none.
+func sourceOf(c termtypes.Concept) termtypes.TermSource {
+	return cmp.Or(c.Source, termtypes.TermSourceTerminology)
+}
+
 func (f *conceptFields) concept() termtypes.Concept {
 	c := f.held
 	c.Terms = make([]termtypes.Term, len(f.terms))
@@ -175,8 +188,8 @@ func (f *conceptFields) savedField(c FieldChange) (field, bool) {
 	return nil, false
 }
 
-// loggedField is a field a checkout's own write may change, which its project's
-// log holds: every field of the concept, with any value a term can hold.
+// loggedField is a field an entry of a project's log may change: every field
+// of the concept, with any value a term can hold.
 func (f *conceptFields) loggedField(c FieldChange) (field, bool) {
 	switch ConceptField(c.Field) {
 	case ConceptTerms:
@@ -186,6 +199,7 @@ func (f *conceptFields) loggedField(c FieldChange) (field, bool) {
 	case conceptProject:
 		return single[string]{&f.held.ProjectID}, true
 	case conceptSource:
+		f.held.Source = sourceOf(f.held)
 		return single[termtypes.TermSource]{&f.held.Source}, true
 	case conceptProperties:
 		return named[string, string]{&f.held.Properties}, true
@@ -195,11 +209,20 @@ func (f *conceptFields) loggedField(c FieldChange) (field, bool) {
 
 // MergeVoice is MergeConcept for a voice profile.
 func MergeVoice(held profile.VoiceProfile, changes []FieldChange) (profile.VoiceProfile, FieldMerge, error) {
+	merge, err := mergeFields(changes, savedVoiceField(&held))
+	if err != nil {
+		return profile.VoiceProfile{}, merge, err
+	}
+	return held, merge, nil
+}
+
+// savedVoiceField finds the fields of held that a person's save may change.
+func savedVoiceField(held *profile.VoiceProfile) func(FieldChange) (field, bool) {
 	tone, style := &held.Tone, &held.Style
 	patterns := func(list *[]profile.Pattern) field {
 		return entries[profile.Pattern]{list: list, name: patternName}
 	}
-	merge, err := mergeFields(changes, func(c FieldChange) (field, bool) {
+	return func(c FieldChange) (field, bool) {
 		switch VoiceField(c.Field) {
 		case VoiceName:
 			return single[string]{&held.Name}, true
@@ -241,17 +264,28 @@ func MergeVoice(held profile.VoiceProfile, changes []FieldChange) (profile.Voice
 			return named[model.LocaleID, profile.LocaleOverride]{&held.Locales}, true
 		}
 		return nil, false
-	})
-	if err != nil {
-		return profile.VoiceProfile{}, merge, err
 	}
-	return held, merge, nil
+}
+
+// loggedVoiceField finds the fields of held that an entry of a project's log
+// may change: every field of the profile.
+func loggedVoiceField(held *profile.VoiceProfile) func(FieldChange) (field, bool) {
+	saved := savedVoiceField(held)
+	return func(c FieldChange) (field, bool) {
+		switch c.Field {
+		case voiceConstraints:
+			return entries[profile.Constraint]{list: &held.Constraints, name: constraintName, unique: true}, true
+		case voiceAutonomy:
+			return single[profile.AutonomyConfig]{&held.Autonomy}, true
+		}
+		return saved(c)
+	}
 }
 
 // ConceptChanges are the changes that take a concept from was to now, in every
-// field a checkout can write. A save refuses four of them: advisory,
-// project_id, source and properties. A term is matched by its language and its
-// text, in any case.
+// field that an entry of a project's log can change. A save refuses four of
+// them: advisory, project_id, source and properties. A term is matched by its
+// language and its text, in any case.
 func ConceptChanges(was, now termtypes.Concept) ([]FieldChange, error) {
 	d := &fieldDiff{}
 	diffSingle(d, string(ConceptDefinition), was.Definition, now.Definition)
@@ -260,13 +294,14 @@ func ConceptChanges(was, now termtypes.Concept) ([]FieldChange, error) {
 	diffEntries(d, string(ConceptTerms), TermInfos(was.Terms), TermInfos(now.Terms), termName)
 	diffSingle(d, conceptAdvisory, was.Advisory, now.Advisory)
 	diffSingle(d, conceptProject, was.ProjectID, now.ProjectID)
-	diffSingle(d, conceptSource, was.Source, now.Source)
+	diffSingle(d, conceptSource, sourceOf(was), sourceOf(now))
 	diffNamed(d, conceptProperties, was.Properties, now.Properties)
 	return d.changes, d.err
 }
 
 // VoiceChanges is ConceptChanges for a voice profile. A pattern is matched by
-// its expression, and an example by the sentence it corrects.
+// its expression, an example by the sentence it corrects, and a constraint by
+// its id. A profile that names no constraints (nil) changes none.
 func VoiceChanges(was, now profile.VoiceProfile) ([]FieldChange, error) {
 	d := &fieldDiff{}
 	diffSingle(d, string(VoiceName), was.Name, now.Name)
@@ -288,6 +323,10 @@ func VoiceChanges(was, now profile.VoiceProfile) ([]FieldChange, error) {
 	diffNamed(d, string(VoicePersonas), was.Personas, now.Personas)
 	diffNamed(d, string(VoiceChannels), was.Channels, now.Channels)
 	diffNamed(d, string(VoiceLocales), was.Locales, now.Locales)
+	if now.Constraints != nil {
+		diffEntries(d, voiceConstraints, was.Constraints, now.Constraints, constraintName)
+	}
+	diffSingle(d, voiceAutonomy, was.Autonomy, now.Autonomy)
 	return d.changes, d.err
 }
 
@@ -358,8 +397,9 @@ func diffNamed[K ~string, V any](d *fieldDiff, field string, was, now map[K]V) {
 	}
 }
 
-func patternName(p profile.Pattern) string      { return p.Regex }
-func exampleName(e profile.VoiceExample) string { return e.Before }
+func patternName(p profile.Pattern) string       { return p.Regex }
+func exampleName(e profile.VoiceExample) string  { return e.Before }
+func constraintName(c profile.Constraint) string { return c.ID }
 
 func termName(t TermInfo) string {
 	key := termtypes.TermIdentity(t.Term())
@@ -384,6 +424,10 @@ type field interface {
 	take(c FieldChange) (taken, error)
 	// set makes the change whatever the record holds.
 	set(c FieldChange) error
+	// holds reports whether the record holds what the change leaves there. An
+	// entry of a list that the change takes out is not looked for: another one
+	// can have its name.
+	holds(c FieldChange) (bool, error)
 	// about reports whether two changes of the field are about one entry of it.
 	about(a, b FieldChange) bool
 }
@@ -454,6 +498,11 @@ func (f single[T]) set(c FieldChange) error {
 	return err
 }
 
+func (f single[T]) holds(c FieldChange) (bool, error) {
+	now, _, err := value[T](c.Now)
+	return err == nil && same(*f.at, now), err
+}
+
 func (f single[T]) about(a, b FieldChange) bool { return true }
 
 // entries is a field that holds a list. An entry is found by its content, so a
@@ -520,9 +569,16 @@ func (f entries[E]) set(c FieldChange) error {
 		return err
 	}
 	list := slices.Clone(*f.list)
+	there := wants && slices.ContainsFunc(list, func(e E) bool { return same(e, now) })
 	at := -1
 	if had {
-		if at = slices.IndexFunc(list, func(e E) bool { return same(e, was) }); at < 0 {
+		at = slices.IndexFunc(list, func(e E) bool { return same(e, was) })
+		if at < 0 && there && f.name(was) == f.name(now) {
+			// Somebody made this change already. Another entry of the name is
+			// not the one they changed.
+			return nil
+		}
+		if at < 0 {
 			at = slices.IndexFunc(list, func(e E) bool { return f.name(e) == f.name(was) })
 		}
 	}
@@ -547,6 +603,11 @@ func (f entries[E]) set(c FieldChange) error {
 	}
 	*f.list = list
 	return nil
+}
+
+func (f entries[E]) holds(c FieldChange) (bool, error) {
+	_, _, now, wants, err := sides[E](c)
+	return err == nil && (!wants || slices.ContainsFunc(*f.list, func(e E) bool { return same(e, now) })), err
 }
 
 func (f entries[E]) about(a, b FieldChange) bool {
@@ -620,6 +681,12 @@ func (f named[K, V]) set(c FieldChange) error {
 	}
 	*f.at = next
 	return nil
+}
+
+func (f named[K, V]) holds(c FieldChange) (bool, error) {
+	_, _, now, wants, err := sides[V](c)
+	held, there := (*f.at)[K(c.Key)]
+	return err == nil && there == wants && (!wants || same(held, now)), err
 }
 
 func (f named[K, V]) about(a, b FieldChange) bool { return a.Key == b.Key }

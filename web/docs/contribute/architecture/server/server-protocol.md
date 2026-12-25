@@ -242,7 +242,10 @@ A 4xx is permanent, so sending the same request again cannot succeed. The
 exceptions are 408 and 429, which are transient, and 401, which triggers one
 refresh. A 409 with `governance_moved` identifies the governance component that
 changed. kapi turns it into one instruction (pull, then push again)
-([Freshness and the composite ref](../context/freshness.md#compare-and-swap-per-component)). A 503
+([Freshness and the composite ref](../context/freshness.md#compare-and-swap-per-component)).
+A 409 with `both_changed` says that another member changed a field that the
+push changes too. kapi reads the context once more and shows both versions
+([Terms](../context/terms.md#changed-in-two-places)). A 503
 with `Retry-After` means a dependency such as the AI provider is temporarily
 unavailable. The codes kapi branches on are listed in the
 [wire note](../../implementation/server/server-wire.md#errors).

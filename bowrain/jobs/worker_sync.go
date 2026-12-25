@@ -526,20 +526,13 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		}
 		termsResult, aerr = applyPushTerms(ctx, st, workspaceID, projectID, stream, pushTerms{
 			Edits: termsEdits, Author: cmp.Or(manifest.TermsAuthor, manifest.ActorID), OnBehalfOf: manifest.TermsOnBehalfOf, Actor: manifest.ActorID,
-			Carried: stored.Carried, Release: release,
+			Carried: stored.Carried, Release: release, Ledger: !ledger.empty(),
 		})
 		if aerr != nil {
 			return fmt.Errorf("terms: %w", aerr)
 		}
 		if termsResult != nil {
 			parts.Terms = termsResult.Outcome
-		}
-		// The terms operations the ledger carried reach the workspace's terms
-		// through the review gate, on the same transaction.
-		if !ledger.empty() {
-			if err := materializePushedTerms(ctx, st, workspaceID); err != nil {
-				return fmt.Errorf("terms: %w", err)
-			}
 		}
 		// The voice operations the push carried reach the workspace's voice
 		// profiles through the review gate, on the same transaction.

@@ -9,10 +9,18 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/neokapi/neokapi/core/plugin/manifest"
 	"github.com/neokapi/neokapi/core/venue/connector"
 )
+
+var basketConflict = connector.ContextConflict{Kind: connector.ConflictTerm, ID: "c-1", Name: "basket", Fields: []connector.ConflictField{{
+	Field:  "definition",
+	Yours:  connector.ConflictVersion{Entry: "0wsv3m38zdabcdefghjkmnpq", Value: json.RawMessage(`"Holds it."`)},
+	Theirs: connector.ConflictVersion{Entry: "0wsv3p9c2tabcdefghjkmnpq", Value: json.RawMessage("null"), By: "Ben"},
+}}}
 
 // TestPullRouteReportsTheContext: the context report of a pull reaches the
 // text and the JSON `kapi pull` prints.
@@ -21,14 +29,14 @@ func TestPullRouteReportsTheContext(t *testing.T) {
 	proj := writeConnectorProject(t, filepath.Join(t.TempDir(), "proj"))
 	t.Setenv("KAPI_NO_PROJECT", "")
 	t.Setenv("KAPI_PROJECT", "")
-	t.Setenv("FAKE_DAEMON_CONTEXT", `{"read":3,"conflicts":[{"concept":"basket","kept":"theirs"}],"rules_files":[{"path":".kapi/rules.md","action":"updated"}],"left_to_review":["boat"]}`)
+	t.Setenv("FAKE_DAEMON_CONTEXT", `{"read":3,"conflicts":[{"kind":"term","id":"c-1","name":"basket","fields":[{"field":"definition","yours":{"entry":"0wsv3m38zdabcdefghjkmnpq","value":"\"Holds it.\""},"theirs":{"entry":"0wsv3p9c2tabcdefghjkmnpq","value":"null","by":"Ben"}}]}],"rules_files":[{"path":".kapi/rules.md","action":"updated"}],"left_to_review":["boat"]}`)
 	r := newConnectorRoute(t)
 
 	var err error
 	out := stdoutOf(t, func() { err = r.dispatch(t, "pull", "-p", proj) })
 	require.NoError(t, err)
 	assert.Contains(t, out, "Read 3 operations of the project's context")
-	assert.Contains(t, out, `"basket"`)
+	assert.Contains(t, out, `You and Ben both changed the term "basket".`)
 	assert.Contains(t, out, ".kapi/rules.md (updated)")
 	assert.Contains(t, out, "Your decision on 1 rule is saved as a suggestion: boat.")
 
@@ -41,10 +49,26 @@ func TestPullRouteReportsTheContext(t *testing.T) {
 	require.NotNil(t, got.Context)
 	assert.Equal(t, connector.ContextExchange{
 		Read:         3,
-		Conflicts:    []connector.ContextConflict{{Concept: "basket", Kept: connector.KeptTheirs}},
+		Conflicts:    []connector.ContextConflict{basketConflict},
 		RulesFiles:   []connector.RulesFileChange{{Path: ".kapi/rules.md", Action: "updated"}},
 		LeftToReview: []string{"boat"},
 	}, *got.Context)
+}
+
+// A push that waits for a choice is refused with everything the plugin's own
+// refusal holds, and an error that carries nothing stays the message it is.
+func TestRefusedPush(t *testing.T) {
+	refused := &connector.BothChangedError{Conflicts: []connector.ContextConflict{basketConflict}}
+	st, ok := status.FromError(RefusedPush(refused))
+	require.True(t, ok)
+	assert.Equal(t, refused.Error(), st.Message(), "a kapi that reads no details prints this")
+
+	var got *connector.BothChangedError
+	require.ErrorAs(t, daemonError("Push", st.Err()), &got)
+	assert.Equal(t, refused, got)
+
+	plain := daemonError("Push", status.Error(codes.FailedPrecondition, "not signed in"))
+	assert.EqualError(t, plain, "not signed in")
 }
 
 // TestNoContextExchangeNotice: kapi names a plugin whose commands exchange no

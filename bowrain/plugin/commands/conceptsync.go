@@ -121,10 +121,6 @@ type PullConceptsResult struct {
 	Concepts  int
 	Terms     int
 	Relations int
-	// Kept says, for each concept pulled, whether every change the checkout
-	// had not pushed stands beside what others changed. It is false where both
-	// changed the same part.
-	Kept map[string]bool
 	// Recorded is the id of the context operation the pull left in the
 	// project's history, empty when the workspace's terminology stood where
 	// this checkout last saw it.
@@ -177,14 +173,15 @@ const conceptPushOrigin = "kapi-push/concepts"
 // reads it, so the pull ends there. The project's context history gets a line
 // for the arrival, which conceptPull records once it has the project in hand.
 //
-// unsent reads what the checkout changed and has not pushed yet. It stays in
-// the store: the pull writes the workspace's terminology with these changes in
-// it. It is read once the server has answered, so an edit made meanwhile stays
-// too. Nil is a checkout with no edits of its own.
+// others reads the project's terms as the log holds them without what the
+// checkout changed and has not pushed. The pull makes what the workspace changed
+// since in the store, so the checkout's own edits stay. It is read once the
+// server has answered, so an edit made meanwhile stays too. Nil is a store
+// whose writes no log holds, which takes the workspace's records as they are.
 //
 // tb is the project's terms store, handed in rather than opened: it is a schema
 // of the project's one store, and the handle belongs to the caller's App.
-func PullConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store, unsent func(context.Context) (*projector.UnsentTerms, error), dryRun bool) (*PullConceptsResult, *bproject.ConceptBaseline, error) {
+func PullConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store, others func(context.Context) (*projector.Theirs, error), dryRun bool) (*PullConceptsResult, *bproject.ConceptBaseline, error) {
 	concepts, kept, err := fetchServerConcepts(ctx, client)
 	if err != nil {
 		return nil, nil, err
@@ -197,13 +194,13 @@ func PullConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store,
 	}
 
 	if !dryRun {
-		var own *projector.UnsentTerms
-		if unsent != nil {
-			if own, err = unsent(ctx); err != nil {
+		var theirs *projector.Theirs
+		if others != nil {
+			if theirs, err = others(ctx); err != nil {
 				return nil, nil, err
 			}
 		}
-		if res.Kept, err = writeConceptsToTerms(ctx, tb, concepts, kept, own); err != nil {
+		if err := writeConceptsToTerms(ctx, tb, concepts, kept, theirs); err != nil {
 			return nil, nil, err
 		}
 		// The terms component the workspace stands at, taken from the server
@@ -278,38 +275,46 @@ func fetchServerConcepts(ctx context.Context, client *apiclient.Client) ([]termt
 	return concepts, kept, nil
 }
 
-// writeConceptsToTerms writes every concept then every relation into the
-// project's terms store, refreshing any concept already present. Relations are
-// added after all concepts so the store's referential check (both endpoints must
-// exist) is satisfied. What the store already holds is not written again: each
-// write is recorded in the project's log. What unsent holds stays as the
-// checkout changed it, and the answer is PullConceptsResult.Kept.
+// writeConceptsToTerms makes in the project's terms store what the workspace
+// changed in its concepts and relations since the log last saw them
+// (projector.Theirs.Take). Relations are added after all concepts so the
+// store's referential check (both endpoints must exist) is satisfied. What the
+// store already holds is not written again: each write is recorded in the
+// project's log.
 //
 // It neither opens nor closes: the store is a schema of the project's one store
 // and the App owns the pool, so closing it here would take the content memory,
 // the block cache and the working set with it.
-func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termtypes.Concept, relations []termtypes.ConceptRelation, unsent *projector.UnsentTerms) (map[string]bool, error) {
+func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termtypes.Concept, relations []termtypes.ConceptRelation, theirs *projector.Theirs) error {
 	if tb == nil {
-		return nil, errors.New("write concepts: the project has no terms store")
+		return errors.New("write concepts: the project has no terms store")
 	}
-	kept, removed := map[string]bool{}, map[string]bool{}
-	for _, theirs := range concepts {
-		merged, err := unsent.Merge(theirs)
+	// The concepts the checkout removed and the workspace has not changed.
+	removed := map[string]bool{}
+	for _, c := range concepts {
+		at, held, err := tb.GetConcept(ctx, c.ID)
 		if err != nil {
-			return nil, fmt.Errorf("write concept %s: %w", theirs.ID, err)
+			return fmt.Errorf("read concept %s: %w", c.ID, err)
 		}
-		kept[theirs.ID] = !merged.BothChanged
-		if merged.Removed {
-			removed[theirs.ID] = true
+		var here *termtypes.Concept
+		if held {
+			here = &at
+		}
+		taken, changed, err := theirs.Take(here, c)
+		if err != nil {
+			return fmt.Errorf("take in concept %s: %w", c.ID, err)
+		}
+		if !changed {
+			removed[c.ID] = !held
 			continue
 		}
-		if err := tb.AddConcept(ctx, merged.Concept); err != nil {
-			return nil, fmt.Errorf("write concept %s: %w", theirs.ID, err)
+		if err := tb.AddConcept(ctx, taken); err != nil {
+			return fmt.Errorf("write concept %s: %w", c.ID, err)
 		}
 	}
 	local, err := tb.ListRelations(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("list local relations: %w", err)
+		return fmt.Errorf("list local relations: %w", err)
 	}
 	held := make(map[string]termtypes.ConceptRelation, len(local))
 	for _, rel := range local {
@@ -319,14 +324,14 @@ func writeConceptsToTerms(ctx context.Context, tb terms.Store, concepts []termty
 		if have, ok := held[rel.ID]; ok && sameRelation(have, rel) {
 			continue
 		}
-		if removed[rel.SourceID] || removed[rel.TargetID] || unsent.KeepsRelation(rel, sameRelation) {
+		if removed[rel.SourceID] || removed[rel.TargetID] || theirs.KeepsRelation(rel, sameRelation) {
 			continue
 		}
 		if err := tb.AddRelation(ctx, rel); err != nil {
-			return nil, fmt.Errorf("write relation %s: %w", rel.ID, err)
+			return fmt.Errorf("write relation %s: %w", rel.ID, err)
 		}
 	}
-	return kept, nil
+	return nil
 }
 
 // fetchConceptRelations fetches the typed relations touching every concept in
@@ -397,10 +402,7 @@ func buildBaseline(concepts []termtypes.Concept, relations []termtypes.ConceptRe
 func baselineTerms(infos []apiclient.TermInfo) []bproject.BaselineTerm {
 	var out []bproject.BaselineTerm
 	for _, t := range infos {
-		out = append(out, bproject.BaselineTerm{
-			Text: t.Text, Locale: t.Locale, Status: t.Status,
-			PartOfSpeech: t.PartOfSpeech, Gender: t.Gender, Note: t.Note, Forms: t.Forms,
-		})
+		out = append(out, bproject.BaselineTerm(t))
 	}
 	return out
 }
@@ -534,7 +536,10 @@ func PlanConcepts(ctx context.Context, client *apiclient.Client, tb terms.Store,
 		local, baseline = seedBaseline(local, localRels, serverConcepts, serverRels)
 	}
 
-	plan := buildPushPlan(local, localRels, baseline)
+	plan, err := buildPushPlan(local, localRels, baseline)
+	if err != nil {
+		return nil, err
+	}
 	if plan.isEmpty() {
 		return nil, nil
 	}
@@ -620,6 +625,7 @@ type pushPlan struct {
 type conceptUpdate struct {
 	conceptID string
 	params    apiclient.UpdateConceptParams
+	changes   []venue.FieldChange
 }
 
 type relationAdd struct {
@@ -643,7 +649,7 @@ func (p pushPlan) isEmpty() bool {
 func (p pushPlan) edits(name, desc, expectedTerms string) *apiclient.TermsEdits {
 	e := &apiclient.TermsEdits{Creates: p.creates}
 	for _, u := range p.updates {
-		e.Updates = append(e.Updates, apiclient.ConceptEdit{ConceptID: u.conceptID, Concept: u.params})
+		e.Updates = append(e.Updates, apiclient.ConceptEdit{ConceptID: u.conceptID, Concept: u.params, Changes: u.changes})
 	}
 	for _, a := range p.relAdds {
 		e.RelationAdds = append(e.RelationAdds, apiclient.RelationEdit{SourceID: a.sourceID, Relation: a.params})
@@ -671,7 +677,7 @@ func (p pushPlan) edits(name, desc, expectedTerms string) *apiclient.TermsEdits 
 // ordinary concept update keeps any governed terms pinned to their baseline
 // status so the direct PUT never entails a governed transition the server would
 // refuse with a 409.
-func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelation, baseline *bproject.ConceptBaseline) pushPlan {
+func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelation, baseline *bproject.ConceptBaseline) (pushPlan, error) {
 	var plan pushPlan
 
 	localByID := make(map[string]termtypes.Concept, len(local))
@@ -686,10 +692,9 @@ func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelat
 		c := localByID[id]
 		base, inBaseline := baseline.Concepts[id]
 		if !inBaseline {
-			// A brand-new local concept. Creating a term already forbidden or
-			// preferred, or a concept carrying the do-not-translate flag, is
-			// governed (the direct POST would 409), so route the whole concept
-			// through a change-set; otherwise create it directly.
+			// A new local concept. One with a forbidden or preferred term, a
+			// rival's name or the do-not-translate flag is governed and goes
+			// through a change-set as a whole. Any other is created directly.
 			if terms.GovernedCreate(c.Terms) || c.DoNotTranslate {
 				plan.governed = append(plan.governed, newOp(opConceptCreate, conceptCreatePayload{Concept: c}))
 			} else {
@@ -712,7 +717,11 @@ func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelat
 			flag := c.DoNotTranslate
 			plan.governed = append(plan.governed, newOp(opConceptUpdate, conceptUpdatePayload{ConceptID: id, DoNotTranslate: &flag}))
 		}
-		if ordinaryConceptChanged(c, base, ordinaryTerms) {
+		changes, err := ordinaryChanges(c, base, ordinaryTerms)
+		if err != nil {
+			return pushPlan{}, fmt.Errorf("compare concept %s with the last pull: %w", id, err)
+		}
+		if len(changes) > 0 {
 			plan.updates = append(plan.updates, conceptUpdate{
 				conceptID: id,
 				params: apiclient.UpdateConceptParams{
@@ -720,6 +729,7 @@ func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelat
 					Definition: c.Definition,
 					Terms:      venue.TermInfos(ordinaryTerms),
 				},
+				changes: changes,
 			})
 		}
 	}
@@ -736,7 +746,7 @@ func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelat
 	plan.relRemoves = removes
 	plan.governed = append(plan.governed, relGov...)
 
-	return plan
+	return plan, nil
 }
 
 // diffConceptTerms classifies the term-level changes of an existing concept. It
@@ -744,7 +754,8 @@ func buildPushPlan(local []termtypes.Concept, localRels []termtypes.ConceptRelat
 // The list never entails a governed transition. A term with a pending governed
 // transition keeps its baseline status, with ordinary metadata edits applied.
 // A governed term add is left out, since it rides a term.add op. A governed
-// term removal keeps the term, which the change-set's term.remove op removes.
+// term removal keeps the term, which the change-set's term.remove op removes. A
+// term whose validity or competitor mark changed stays as it was pulled.
 func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.BaselineConcept) ([]apiclient.ChangeSetOpInput, []termtypes.Term) {
 	baseByID := make(map[termtypes.TermKey]bproject.BaselineTerm, len(base.Terms))
 	for _, bt := range base.Terms {
@@ -759,17 +770,16 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 	ordinary := make([]termtypes.Term, 0, len(local.Terms))
 
 	for _, lt := range local.Terms {
-		key := termIdentity(lt)
-		bt, inBase := baseByID[key]
-		if !inBase {
-			if terms.IsGovernedStatus(lt.Status) {
-				govOps = append(govOps, newOp(opTermAdd, termAddPayload{ConceptID: conceptID, Term: lt}))
-				continue
-			}
-			ordinary = append(ordinary, lt)
-			continue
+		bt, inBase := baseByID[termIdentity(lt)]
+		var pulled []termtypes.Term
+		if inBase {
+			pulled = append(pulled, baselineTermToTerm(bt))
 		}
-		if string(lt.Status) != bt.Status && terms.IsGovernedTransition(model.TermStatus(bt.Status), lt.Status) {
+		switch {
+		case !inBase && terms.IsGovernedTerm(lt):
+			govOps = append(govOps, newOp(opTermAdd, termAddPayload{ConceptID: conceptID, Term: lt}))
+			continue
+		case inBase && terms.IsGovernedTransition(model.TermStatus(bt.Status), lt.Status):
 			govOps = append(govOps, newOp(opTermStatus, termStatusPayload{
 				ConceptID: conceptID,
 				Locale:    string(lt.Locale),
@@ -777,9 +787,13 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 				From:      bt.Status,
 				To:        string(lt.Status),
 			}))
-			neutral := lt
-			neutral.Status = model.TermStatus(bt.Status)
-			ordinary = append(ordinary, neutral)
+			lt.Status = model.TermStatus(bt.Status)
+		}
+		// What is still governed is where or when the term applies, or that it
+		// is a rival's name. No direct edit changes that. The context ledger
+		// carries it, and the server judges it there.
+		if terms.GovernedEdit(termtypes.Concept{Terms: pulled}, termtypes.Concept{Terms: []termtypes.Term{lt}}) != "" {
+			ordinary = append(ordinary, pulled...)
 			continue
 		}
 		ordinary = append(ordinary, lt)
@@ -790,7 +804,7 @@ func diffConceptTerms(conceptID string, local termtypes.Concept, base bproject.B
 		if _, ok := localByID[bt.TermIdentity()]; ok {
 			continue
 		}
-		if terms.IsGovernedStatus(model.TermStatus(bt.Status)) {
+		if terms.IsGovernedTerm(baselineTermToTerm(bt)) {
 			govOps = append(govOps, newOp(opTermRemove, termRemovePayload{
 				ConceptID: conceptID,
 				Locale:    bt.Locale,
@@ -933,8 +947,12 @@ func conceptPull(ctx context.Context, proj *bproject.Project, dryRun bool) (*Pul
 		return nil, nil, err
 	}
 	before := bproject.LoadSyncCache(proj.Layout).ConceptBaseline
-	unsent := func(ctx context.Context) (*projector.UnsentTerms, error) { return unsentTerms(ctx, proj) }
-	res, baseline, err := PullConcepts(ctx, client, tb, unsent, dryRun)
+	var theirs *projector.Theirs
+	others := func(ctx context.Context) (_ *projector.Theirs, err error) {
+		theirs, err = theirTerms(ctx, proj)
+		return theirs, err
+	}
+	res, baseline, err := PullConcepts(ctx, client, tb, others, dryRun)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -942,7 +960,7 @@ func conceptPull(ctx context.Context, proj *bproject.Project, dryRun bool) (*Pul
 		return res, nil, nil
 	}
 	baseline.LogPosition = position
-	if err := dropWithdrawnTerms(ctx, tb, before, baseline); err != nil {
+	if err := dropWithdrawnTerms(ctx, tb, before, baseline, theirs); err != nil {
 		return nil, nil, err
 	}
 	// The project's log gains an operation for each term that changed here. A
@@ -952,7 +970,6 @@ func conceptPull(ctx context.Context, proj *bproject.Project, dryRun bool) (*Pul
 	if err != nil {
 		return nil, nil, err
 	}
-	baseline.CopiedPosition = after
 	if after == position {
 		return res, baseline, nil
 	}
@@ -962,13 +979,15 @@ func conceptPull(ctx context.Context, proj *bproject.Project, dryRun bool) (*Pul
 	return res, baseline, nil
 }
 
-// dropWithdrawnTerms removes concepts and relations withdrawn since the last pull.
-func dropWithdrawnTerms(ctx context.Context, tb terms.Store, before, after *bproject.ConceptBaseline) error {
+// dropWithdrawnTerms removes the concepts and relations that the workspace
+// withdrew since the last pull. Where the log already says that the others
+// removed a concept, the store holds what the log lets stand.
+func dropWithdrawnTerms(ctx context.Context, tb terms.Store, before, after *bproject.ConceptBaseline, theirs *projector.Theirs) error {
 	if tb == nil || before == nil || after == nil {
 		return nil
 	}
 	for _, id := range before.SortedConceptIDs() {
-		if _, kept := after.Concepts[id]; kept {
+		if _, kept := after.Concepts[id]; kept || (theirs != nil && theirs.Concept(id) == nil) {
 			continue
 		}
 		// The person may have deleted it already.
@@ -1289,50 +1308,19 @@ func termIdentity(t termtypes.Term) termtypes.TermKey {
 	return termtypes.TermIdentity(t)
 }
 
-// ordinaryConceptChanged reports whether a concept's ordinary, directly-pushable
-// state (domain, definition, and the neutralized terms list) differs from the
-// baseline. Properties are not diffed, because the direct concept PUT does not
-// carry them, and the do-not-translate flag travels as a governed op.
-func ordinaryConceptChanged(local termtypes.Concept, base bproject.BaselineConcept, ordinaryTerms []termtypes.Term) bool {
-	if local.Domain != base.Domain || local.Definition != base.Definition {
-		return true
+// ordinaryChanges are the changes of a concept's ordinary, directly pushable
+// state (domain, definition, and the neutralized terms list) since the baseline.
+// The rest of a concept, such as its properties, travels in the context ledger,
+// and the do-not-translate flag as a governed op.
+func ordinaryChanges(local termtypes.Concept, base bproject.BaselineConcept, ordinaryTerms []termtypes.Term) ([]venue.FieldChange, error) {
+	was := termtypes.Concept{ID: local.ID, Domain: base.Domain, Definition: base.Definition}
+	for _, t := range base.Terms {
+		was.Terms = append(was.Terms, baselineTermToTerm(t))
 	}
-	return termsSignature(ordinaryTerms) != baselineTermsSignature(base.Terms)
-}
-
-// termsSignature is an order-independent canonical signature of a terms list,
-// used to compare the would-be PUT against the baseline.
-func termsSignature(terms []termtypes.Term) string {
-	parts := make([]string, 0, len(terms))
-	for _, t := range terms {
-		parts = append(parts, strings.Join([]string{
-			string(t.Locale), strings.ToLower(t.Text), string(t.Status), t.Note, t.PartOfSpeech, t.Gender, strings.Join(t.Forms, "\x1d"),
-		}, "\x1f"))
-	}
-	sort.Strings(parts)
-	return strings.Join(parts, "\x1e")
-}
-
-func baselineTermsSignature(terms []bproject.BaselineTerm) string {
-	parts := make([]string, 0, len(terms))
-	for _, t := range terms {
-		parts = append(parts, strings.Join([]string{
-			t.Locale, strings.ToLower(t.Text), t.Status, t.Note, t.PartOfSpeech, t.Gender, strings.Join(t.Forms, "\x1d"),
-		}, "\x1f"))
-	}
-	sort.Strings(parts)
-	return strings.Join(parts, "\x1e")
+	return venue.ConceptChanges(was, termtypes.Concept{ID: local.ID, Domain: local.Domain, Definition: local.Definition, Terms: ordinaryTerms})
 }
 
 // baselineTermToTerm reconstructs a framework term from its baseline snapshot.
 func baselineTermToTerm(t bproject.BaselineTerm) termtypes.Term {
-	return termtypes.Term{
-		Text:         t.Text,
-		Locale:       model.LocaleID(t.Locale),
-		Status:       model.TermStatus(t.Status),
-		PartOfSpeech: t.PartOfSpeech,
-		Gender:       t.Gender,
-		Note:         t.Note,
-		Forms:        t.Forms,
-	}
+	return venue.TermInfo(t).Term()
 }

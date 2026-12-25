@@ -243,6 +243,9 @@ func sourceConnectorProjectRoot(op, explicit string) (string, error) {
 // that message stands alone.
 func daemonError(op string, err error) error {
 	if st, ok := status.FromError(err); ok && st.Code() == codes.FailedPrecondition {
+		if both := bothChangedIn(st); both != nil {
+			return both
+		}
 		return errors.New(st.Message())
 	}
 	return fmt.Errorf("daemon %s: %w", op, err)
@@ -599,9 +602,7 @@ func contextExchange(c *pb.ContextExchange) *connector.ContextExchange {
 	out := &connector.ContextExchange{
 		Read: int(c.GetRead()), Sent: int(c.GetSent()), Skipped: c.GetSkipped(), NotRead: c.GetNotRead(),
 		SendError: c.GetSendError(), RulesFilesError: c.GetRulesFilesError(), LeftToReview: c.GetLeftToReview(),
-	}
-	for _, x := range c.GetConflicts() {
-		out.Conflicts = append(out.Conflicts, connector.ContextConflict{Concept: x.GetConcept(), Kept: x.GetKept()})
+		Conflicts: conflictsIn(c.GetConflicts()),
 	}
 	for _, f := range c.GetRulesFiles() {
 		out.RulesFiles = append(out.RulesFiles, connector.RulesFileChange{Path: f.GetPath(), Action: f.GetAction()})

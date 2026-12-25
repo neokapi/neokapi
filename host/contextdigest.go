@@ -40,6 +40,7 @@ import (
 	"github.com/neokapi/neokapi/core/project"
 	"github.com/neokapi/neokapi/core/rulesview"
 	"github.com/neokapi/neokapi/core/termtext"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/host/screens"
 	"github.com/neokapi/neokapi/terms"
@@ -81,6 +82,9 @@ type ContextDigest struct {
 	// Conflicts need a person: two rules disagree, or the evidence turned
 	// against a rule.
 	Conflicts []screentypes.DigestConflict `json:"conflicts"`
+	// BothChanged are the terms and the voices that this checkout and another
+	// member both changed. A push waits until somebody chooses.
+	BothChanged []connector.ContextConflict `json:"both_changed,omitempty"`
 	// Established are the rules that came into force, newest first: every one
 	// since the marker, then a few from before it.
 	Established []screentypes.DigestItem `json:"established"`
@@ -183,7 +187,12 @@ func (a *App) digestModel(ctx context.Context, req ContextDigestRequest) (rulesv
 	if reg, ok, lerr := ws.Lookup(ctx, key); lerr == nil && ok {
 		out.ProjectName = workspaceRegistrationName(reg)
 	}
-	return out, nil
+	w, err := a.ProjectorFor(ctx, key)
+	if err != nil {
+		return rulesview.Digest{}, err
+	}
+	out.BothChanged, err = conflictsOf(ctx, w)
+	return out, err
 }
 
 // digestProject resolves the project a digest is for, and loads its recipe
@@ -541,15 +550,16 @@ func (d ContextDigest) FormatText(w io.Writer) error {
 	if name == "" {
 		name = d.Project
 	}
-	nothingNew := d.Numbers.New == 0 && len(d.Conflicts) == 0 && len(d.Drift) == 0
+	nothingNew := d.Numbers.New == 0 && len(d.Conflicts)+len(d.BothChanged) == 0 && len(d.Drift) == 0
 	if nothingNew && !d.Since.IsZero() {
 		fmt.Fprintf(&b, "Nothing new since %s.\n", d.Since.Local().Format("Monday 2 January"))
 	} else if !d.Since.IsZero() {
 		fmt.Fprintf(&b, "Since you last looked (%s):\n", d.Since.Local().Format("Monday 2 January 15:04"))
 	}
 
-	if len(d.Conflicts) > 0 {
+	if len(d.Conflicts)+len(d.BothChanged) > 0 {
 		b.WriteString("\nNeeds you\n")
+		connector.WriteConflicts(&b, d.BothChanged)
 		for _, c := range d.Conflicts {
 			fmt.Fprintf(&b, "  %s\n", c.Reason)
 			for _, side := range c.Sides {
@@ -694,6 +704,7 @@ func digestFrom(d rulesview.Digest) ContextDigest {
 		Conflicts:   make([]screentypes.DigestConflict, len(d.Conflicts)),
 		Established: digestItemsFrom(d.Established),
 		Suggested:   make([]DigestTheme, len(d.Suggested)),
+		BothChanged: d.BothChanged,
 		Drift:       make([]DigestDrift, len(d.Drift)),
 		Numbers:     DigestNumbers(d.Numbers),
 	}

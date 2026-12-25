@@ -94,12 +94,30 @@ func TestGovernedTermRemoval(t *testing.T) {
 	for _, status := range []model.TermStatus{model.TermForbidden, model.TermPreferred, model.TermApproved, ""} {
 		old := []termtypes.Term{{Locale: "de", Text: "Warnung", Status: status}}
 		want := status == model.TermForbidden || status == model.TermPreferred
-		assert.Equal(t, want, terms.GovernedUpdate(old, nil), status)
-		assert.False(t, terms.GovernedUpdate(old, old), status)
+		assert.Equal(t, want, governedEdit(old, nil), status)
+		assert.False(t, governedEdit(old, old), status)
 	}
 }
 
-func TestRescopedUpdate(t *testing.T) {
+func governedEdit(old, next []termtypes.Term) bool {
+	return terms.GovernedEdit(termtypes.Concept{Terms: old}, termtypes.Concept{Terms: next}) != ""
+}
+
+func TestGovernedEdit_DoNotTranslate(t *testing.T) {
+	flagged := termtypes.Concept{DoNotTranslate: true}
+	assert.NotEmpty(t, terms.GovernedEdit(termtypes.Concept{}, flagged))
+	assert.NotEmpty(t, terms.GovernedEdit(flagged, termtypes.Concept{}))
+	assert.Empty(t, terms.GovernedEdit(flagged, termtypes.Concept{DoNotTranslate: true, Definition: "A name."}))
+}
+
+func TestGovernedCreate(t *testing.T) {
+	term := termtypes.Term{Locale: "en", Text: "Backup+", Status: model.TermApproved}
+	assert.False(t, terms.GovernedCreate([]termtypes.Term{term}))
+	term.CompetitorTerm = true
+	assert.True(t, terms.GovernedCreate([]termtypes.Term{{Locale: "en", Text: "Save"}, term}), "a rival's name")
+}
+
+func TestGovernedEdit_WhereATermApplies(t *testing.T) {
 	from := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
 	elsewhere := from.In(time.FixedZone("CEST", 2*60*60))
 	later := from.AddDate(0, 1, 0)
@@ -130,7 +148,7 @@ func TestRescopedUpdate(t *testing.T) {
 		{"an empty validity for none", []termtypes.Term{plain}, []termtypes.Term{with(func(t *termtypes.Term) { t.Validity = &graph.Validity{} })}, false},
 		{"a new term", nil, []termtypes.Term{plain}, false},
 		{"a new wording", []termtypes.Term{plain}, []termtypes.Term{reworded(plain)}, false},
-		{"a term out", []termtypes.Term{dated, reworded(rival)}, nil, false},
+		{"a term out", []termtypes.Term{dated}, nil, false},
 		{"one of two that share a name", []termtypes.Term{plain, dated}, []termtypes.Term{dated}, false},
 
 		{"another date", []termtypes.Term{dated}, []termtypes.Term{with(func(t *termtypes.Term) { t.Validity = &graph.Validity{ValidFrom: &later} })}, true},
@@ -139,6 +157,7 @@ func TestRescopedUpdate(t *testing.T) {
 		{"the market gone", []termtypes.Term{tagged}, []termtypes.Term{plain}, true},
 		{"a validity set", []termtypes.Term{plain}, []termtypes.Term{tagged}, true},
 		{"the mark gone", []termtypes.Term{rival}, []termtypes.Term{plain}, true},
+		{"a rival's name out", []termtypes.Term{plain, reworded(rival)}, []termtypes.Term{plain}, true},
 		{"the mark set", []termtypes.Term{plain}, []termtypes.Term{rival}, true},
 		{"a new wording that takes the validity along", []termtypes.Term{dated}, []termtypes.Term{reworded(dated)}, true},
 		{"a new wording that takes the mark along", []termtypes.Term{rival}, []termtypes.Term{reworded(rival)}, true},
@@ -147,7 +166,7 @@ func TestRescopedUpdate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, terms.RescopedUpdate(tt.old, tt.new))
+			assert.Equal(t, tt.want, governedEdit(tt.old, tt.new))
 		})
 	}
 }

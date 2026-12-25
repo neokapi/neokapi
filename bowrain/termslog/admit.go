@@ -3,6 +3,7 @@ package termslog
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/neokapi/neokapi/bowrain/admission"
@@ -100,28 +101,34 @@ func (l *Log) admitWrite(ctx context.Context, tx storage.Runner, w sqlterms.Writ
 		if err != nil {
 			return err
 		}
+		logs, err := admission.ReadShared(ctx, ctxTx, anchor)
+		if err != nil {
+			return err
+		}
 		if resolved {
 			if p, err = l.elsewhere(ctx, p, by, projects); err != nil {
 				return err
 			}
 		}
 		at := time.Now().UTC()
-		first := workspace.NewOpID(at, "")
+		first := logs.NextID(at)
+		reached := false
 		var parts []admission.Part
 		for _, pr := range projects {
 			if pr.Key == "" {
 				continue
 			}
 			key := workspace.ProjectKey(pr.Key)
-			ops, err := projectOps(w, key, pr.ID, at, first, held)
+			ops, reaches, err := projectOps(w, key, pr.ID, at, first, held, logs.Concepts(pr.ID))
 			if err != nil {
 				return err
 			}
+			reached = reached || reaches
 			if len(ops) > 0 {
 				parts = append(parts, admission.Part{Project: admission.Project{ID: pr.ID, Key: key}, Batch: admission.Batch{Ops: ops, Answer: true}})
 			}
 		}
-		if len(parts) == 0 && !w.Empty() {
+		if !reached && !w.Empty() {
 			return ErrNoProject
 		}
 		judged, err := admission.AdmitAnswer(ctx, ctxTx, p, parts)
@@ -233,11 +240,12 @@ func limitOf(w sqlterms.Write) string {
 }
 
 // projectOps are the operations one project's log records for a write: the
-// part of it that reaches the project (scopedIn), and a widening for each
-// concept put for the whole workspace, or a narrowing for one the write took
-// back from it.
-func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at time.Time, first string, held admission.Holdings) ([]workspace.Op, error) {
-	var ops []workspace.Op
+// part of it that reaches the project (scopedIn) and changes something there,
+// with the fields it changes in concepts, what the log has in force
+// (projector.TermsChange.Over), and a widening for each concept put for the
+// whole workspace, or a narrowing for one the write took back from it. reaches
+// is false for a write that has no part in the project.
+func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at time.Time, first string, held admission.Holdings, concepts map[string]termtypes.Concept) (ops []workspace.Op, reaches bool, err error) {
 	id := first
 	add := func(op workspace.Op, err error) error {
 		if err != nil {
@@ -249,29 +257,44 @@ func projectOps(w sqlterms.Write, key workspace.ProjectKey, projectID string, at
 		return nil
 	}
 	origin := projector.Origin{By: Writer}
-	if change := scopedIn(w, projectID, held); !change.Empty() {
-		if err := add(projector.TermsWrite(key, at, origin, change)); err != nil {
-			return nil, err
+	change := scopedIn(w, projectID, held)
+	reaches = !change.Empty()
+	prior := map[string]termtypes.Concept{}
+	for _, c := range w.Prior {
+		prior[c.ID] = c
+	}
+	for i, c := range change.PutConcepts {
+		// A row says in which projects a concept applies, and a log needn't,
+		// since it holds the concept. That difference is no change of the write.
+		was, inRows := prior[c.ID]
+		logged, inLog := concepts[c.ID]
+		if inRows && inLog && slices.Equal(termscope.Projects(c), termscope.Projects(was)) {
+			change.PutConcepts[i] = admission.PlacedAs(c, logged)
 		}
 	}
-	prior := map[string]bool{}
-	for _, c := range w.Prior {
-		prior[c.ID] = termscope.Workspace(c)
+	if change, err = change.Over(concepts); err != nil {
+		return nil, false, err
+	}
+	if !change.Empty() {
+		if err := add(projector.TermsWrite(key, at, origin, change)); err != nil {
+			return nil, false, err
+		}
 	}
 	for _, c := range w.PutConcepts {
-		wasWide, held := prior[c.ID]
+		was, held := prior[c.ID]
+		wasWide := termscope.Workspace(was)
 		switch {
 		case termscope.Workspace(c) && (!held || !wasWide):
 			if err := add(projector.WidenConcept(key, at, origin, c.ID)); err != nil {
-				return nil, err
+				return nil, false, err
 			}
 		case !termscope.Workspace(c) && held && wasWide:
 			if err := add(projector.NarrowConcept(key, at, origin, c.ID)); err != nil {
-				return nil, err
+				return nil, false, err
 			}
 		}
 	}
-	return ops, nil
+	return ops, reaches || len(ops) > 0, nil
 }
 
 // scopedIn is the part of a write a project's log records: the concepts put

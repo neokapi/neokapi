@@ -258,13 +258,13 @@ func TestContextDeck_AWriteCannotNameAnotherAuthor(t *testing.T) {
 	require.Less(t, env.commitOps(t, pTranslator, f, f.A, "mxtranslator", suggested), 300)
 	keep := func(definition string) workspace.Op {
 		op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: projector.OriginKeep, Cause: suggested.ID},
-			projector.TermsChange{PutConcepts: []termtypes.Concept{{
+			env.over(t, f, projector.TermsChange{PutConcepts: []termtypes.Concept{{
 				ID: "c-mx-jetty", Definition: definition,
 				Terms: []termtypes.Term{
 					{Text: "mx jetty", Locale: "en", Status: model.TermApproved},
 					{Text: "molo", Locale: "nb", Status: model.TermApproved},
 				},
-			}}})
+			}}}))
 		require.NoError(t, err)
 		op.ID = workspace.NewOpID(time.Now(), "")
 		return op
@@ -342,9 +342,15 @@ func TestStoreReads_TellAMissingBlobFromAFailedRead(t *testing.T) {
 	require.ErrorIs(t, failed.failed, err)
 }
 
-// logWrite stores a terms write the project admitted in its log, under a
-// pusher's stamp, and nothing in the terms store.
+// logWrite is logWriteIn for project A.
 func (env *matrixEnv) logWrite(t *testing.T, f *matrixFixture, by platstore.Pusher, op workspace.Op) {
+	t.Helper()
+	env.logWriteIn(t, f.A, by, op)
+}
+
+// logWriteIn stores a terms write the project admitted in its log and in no
+// other, under a pusher's stamp, and nothing in the terms store.
+func (env *matrixEnv) logWriteIn(t *testing.T, projectID string, by platstore.Pusher, op workspace.Op) {
 	t.Helper()
 	data, err := workspace.EncodeSegment([]workspace.Op{op})
 	require.NoError(t, err)
@@ -354,8 +360,8 @@ func (env *matrixEnv) logWrite(t *testing.T, f *matrixFixture, by platstore.Push
 	}
 	marker, err := admission.JudgementObject([]string{op.ID})
 	require.NoError(t, err)
-	require.NoError(t, env.cs.PutContextObjects(t.Context(), f.A, by, []platstore.ContextObject{{Name: workspace.SegmentName(writer, op.ID), Data: data}}))
-	require.NoError(t, env.cs.PutContextObjects(t.Context(), f.A, platstore.ServerPusher(), []platstore.ContextObject{marker}))
+	require.NoError(t, env.cs.PutContextObjects(t.Context(), projectID, by, []platstore.ContextObject{{Name: workspace.SegmentName(writer, op.ID), Data: data}}))
+	require.NoError(t, env.cs.PutContextObjects(t.Context(), projectID, platstore.ServerPusher(), []platstore.ContextObject{marker}))
 }
 
 // unreadTermsWrite is a terms write that names a blob nobody holds.
@@ -366,10 +372,25 @@ func unreadTermsWrite(f *matrixFixture) workspace.Op {
 	}
 }
 
+// over is a change as kapi writes it in a checkout of project A that has read
+// the log.
+func (env *matrixEnv) over(t *testing.T, f *matrixFixture, change projector.TermsChange) projector.TermsChange {
+	t.Helper()
+	require.NoError(t, env.cs.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
+		logs, err := admission.ReadShared(ctx, tx, f.A)
+		if err != nil {
+			return err
+		}
+		change, err = change.Over(logs.Concepts(f.A))
+		return err
+	}))
+	return change
+}
+
 // putConcept pushes a concept through the context log as p.
 func (env *matrixEnv) putConcept(t *testing.T, p principalKind, f *matrixFixture, change projector.TermsChange) {
 	t.Helper()
-	op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"}, change)
+	op, err := projector.TermsWrite(f.KeyA, time.Now(), projector.Origin{By: "apply"}, env.over(t, f, change))
 	require.NoError(t, err)
 	op.ID = workspace.NewOpID(time.Now(), "")
 	require.Less(t, env.commitOps(t, p, f, f.A, map[principalKind]string{pManager: "mxmanager", pAdmin: "mxadmin"}[p], op), 300)

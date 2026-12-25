@@ -501,6 +501,7 @@ stores the context layout's objects at `/api/v1/<ws>/<project>/context/objects`:
 | `…/context/objects?dir=<dir>&since=<position>` | GET | `{names: [...], position, changes}` |
 | `…/context/objects/<name>` | GET | the object's bytes |
 | `…/context/objects/read?names=<a,b,…>` | GET | framed objects, `Content-Type: application/vnd.kapi.context-objects` |
+| `…/context/authors?entries=<id,id,…>` | GET | `{authors: {<id>: <display name>}}`, for at most 200 entries of the project's log |
 | `…/context/objects` | POST | `{objects: [{name, data}]}`, data base64; one transaction per batch. 204, or 200 `{terms, left_to_review}` when the batch left something to a reviewer |
 
 A list with `since`, empty or not, returns the `position` to send next time.
@@ -535,8 +536,14 @@ response. A name that does not exist in the project has no frame.
 Rejections contain a `code`: `object_exists` (409, the name exists with other bytes),
 `no_object` (404), `invalid_name` (400), `no_project` (404),
 `project_key_mismatch` (409), `checkout_key` (422), `outside_reach` (403),
-`invalid_segment` (400), `operation_conflict` (409) and `governance_moved`
-(409).
+`invalid_segment` (400), `operation_conflict` (409), `governance_moved`
+(409) and `both_changed` (409, somebody else changed a field that the push
+changes too).
+
+The authors route names who pushed an entry, so that a checkout can say who
+wrote the other version of a field. It needs the permission to view the project's
+content, leaves out an entry the project's log does not hold, and never returns
+an email address.
 
 ## Read views {#read-views}
 

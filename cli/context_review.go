@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/neokapi/neokapi/core/termtext"
+	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/host"
 	"github.com/neokapi/neokapi/host/output"
 )
@@ -34,6 +35,9 @@ func newContextReviewCmd(a *App) *cobra.Command {
 decide about each one: keep it as a rule, drop it, choose a side where two
 suggestions disagree, or apply a rule more widely than where it was seen.
 
+A term or a voice that you and another member both changed comes first. You
+choose your version or theirs, and kapi push sends nothing until you have.
+
 Checks keep reporting a suggestion until someone answers it, so nothing here
 has to be cleared.
 A rule you keep is in force from then on: checks fail on it unless it is
@@ -44,7 +48,8 @@ what is waiting, with the id each decision takes:
 
   --keep <id>        keep a suggestion (repeatable); --use changes what it says
   --drop <id>        drop a suggestion or a rule (repeatable)
-  --choose <id>      choose one side where two suggestions disagree
+  --choose <id>      choose one side where two suggestions disagree, or one
+                     version of what you and another member both changed
   --widen-to <where> with --keep: apply it more widely: project, workspace,
                      or a part of where it was seen, such as mode
   --valid-from <when>, --valid-to <when>
@@ -75,6 +80,7 @@ never in the project. --peek leaves it where it is.`,
 			keep, _ := cmd.Flags().GetStringArray("keep")
 			drop, _ := cmd.Flags().GetStringArray("drop")
 			choose, _ := cmd.Flags().GetString("choose")
+			of, _ := cmd.Flags().GetString("of")
 			widenTo, _ := cmd.Flags().GetString("widen-to")
 			use, _ := cmd.Flags().GetString("use")
 			note, _ := cmd.Flags().GetString("note")
@@ -86,6 +92,7 @@ never in the project. --peek leaves it where it is.`,
 				Keep:        keep,
 				Drop:        drop,
 				Choose:      choose,
+				Of:          of,
 				Session:     session,
 				WidenTo:     widenTo,
 				Replacement: use,
@@ -100,6 +107,9 @@ never in the project. --peek leaves it where it is.`,
 					return err
 				}
 				return output.Print(cmd, res)
+			}
+			if of != "" {
+				return errors.New("--of says which term or voice --choose is about: name a version with --choose")
 			}
 			if widenTo != "" || use != "" || cmd.Flags().Changed("advisory") || validFrom != "" || validTo != "" {
 				return errors.New("--widen-to, --use, --advisory, --valid-from and --valid-to change what --keep names: name it with --keep")
@@ -135,7 +145,8 @@ never in the project. --peek leaves it where it is.`,
 	}
 	cmd.Flags().StringArray("keep", nil, "keep a suggestion by id (repeatable); \"all\" with --session keeps what the session suggested")
 	cmd.Flags().StringArray("drop", nil, "drop a suggestion or a rule by id (repeatable)")
-	cmd.Flags().String("choose", "", "choose this side where two suggestions disagree: the other side is dropped and this one kept")
+	cmd.Flags().String("choose", "", "choose this side where two suggestions disagree, or this version of what two people changed")
+	cmd.Flags().String("of", "", "with --choose: only this term or voice, by id, where the version changed several")
 	cmd.Flags().String("widen-to", "", "with --keep: apply it more widely: \"project\", \"workspace\", or a part of where it was seen")
 	cmd.Flags().String("use", "", "with one --keep or --choose: change what the rule says to write instead")
 	cmd.Flags().Bool("advisory", false, "with --keep: make the rule report without failing a check (--advisory=false makes it fail)")
@@ -166,6 +177,7 @@ var reviewInteractive = func(cmd *cobra.Command) bool {
 // reviewStep is one thing review asks about: a disagreement (several sides), a
 // suggestion, or a rule that came into force since the person last looked.
 type reviewStep struct {
+	both     *connector.ContextConflict // a term or a voice two people changed
 	sides    []screentypes.DigestItem
 	evidence bool // a rule contested by evidence alone
 	reason   string
@@ -173,10 +185,14 @@ type reviewStep struct {
 	rule     bool // a rule in force
 }
 
-// reviewSteps orders what review asks about: disagreements first, then every
+// reviewSteps orders what review asks about: what two people changed first,
+// since a push waits for it, then the disagreements, then every
 // suggestion still waiting, then the rules new since the last look.
 func reviewSteps(d host.ContextDigest) []reviewStep {
 	var steps []reviewStep
+	for i := range d.BothChanged {
+		steps = append(steps, reviewStep{both: &d.BothChanged[i]})
+	}
 	seen := map[string]bool{}
 	for _, c := range d.Conflicts {
 		steps = append(steps, reviewStep{sides: c.Sides, evidence: c.ByEvidence, reason: c.Reason})
@@ -224,6 +240,7 @@ func walkContextReview(cmd *cobra.Command, a *App, projectPath string, d host.Co
 		kept += len(res.Kept)
 		dropped += len(res.Dropped)
 		widened += len(res.Widened)
+		kept += len(res.Settled)
 		if res.Chosen != nil {
 			kept++
 			dropped += len(res.Chosen.SetAside)
@@ -235,6 +252,21 @@ walk:
 	for i, step := range steps {
 		fmt.Fprintf(w, "\n[%d/%d] ", i+1, len(steps))
 		switch {
+		case step.both != nil:
+			connector.WriteVersions(w, *step.both)
+			switch answer := ask(w, in, "y keep yours, t keep theirs, s skip, q quit"); answer {
+			case "q", "":
+				break walk
+			case "s":
+				skipped++
+			case "y":
+				decide(host.ContextReviewRequest{Choose: step.both.Entry(connector.SideYours), Of: step.both.ID})
+			case "t":
+				decide(host.ContextReviewRequest{Choose: step.both.Entry(connector.SideTheirs), Of: step.both.ID})
+			default:
+				fmt.Fprintln(w, "  skipped: answer with one of the letters shown")
+				skipped++
+			}
 		case len(step.sides) > 1:
 			fmt.Fprintln(w, step.reason)
 			for n, side := range step.sides {

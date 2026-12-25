@@ -10,6 +10,8 @@ import (
 
 	"github.com/neokapi/neokapi/core/graph"
 	"github.com/neokapi/neokapi/core/model"
+	"github.com/neokapi/neokapi/core/venue"
+	bproject "github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/terms/termtypes"
 )
 
@@ -22,17 +24,17 @@ func TestPushProposesNewGovernedTerms(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			translation := termtypes.Term{Text: "Warnung", Locale: "de", Status: status}
 			local := []termtypes.Concept{{ID: "c1", Terms: []termtypes.Term{source, translation}}}
-			create := buildPushPlan(local, nil, buildBaseline(nil, nil))
+			create := planOf(t, local, nil, buildBaseline(nil, nil))
 			assert.Empty(t, create.creates)
 			require.Len(t, create.governed, 1)
 			assert.Equal(t, opConceptCreate, create.governed[0].Op)
 
-			add := buildPushPlan(local, nil, buildBaseline(pulled, nil))
+			add := planOf(t, local, nil, buildBaseline(pulled, nil))
 			assert.Empty(t, add.updates)
 			require.Len(t, add.governed, 1)
 			assert.Equal(t, opTermAdd, add.governed[0].Op)
 
-			remove := buildPushPlan(pulled, nil, buildBaseline(local, nil))
+			remove := planOf(t, pulled, nil, buildBaseline(local, nil))
 			assert.Empty(t, remove.updates)
 			require.Len(t, remove.governed, 1)
 			assert.Equal(t, opTermRemove, remove.governed[0].Op)
@@ -66,7 +68,7 @@ func TestBuildPushPlan_ARelationEditNamesWhatItReplaces(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := buildBaseline(nil, []termtypes.ConceptRelation{tc.held})
-			plan := buildPushPlan(nil, []termtypes.ConceptRelation{tc.local}, base)
+			plan := planOf(t, nil, []termtypes.ConceptRelation{tc.local}, base)
 			assert.Empty(t, plan.relAdds)
 			assert.Empty(t, plan.relRemoves)
 			if !tc.proposed {
@@ -83,7 +85,88 @@ func TestBuildPushPlan_ARelationEditNamesWhatItReplaces(t *testing.T) {
 			old := base.Relations["r"]
 			old.Pulled = nil
 			base.Relations["r"] = old
-			assert.Empty(t, buildPushPlan(nil, []termtypes.ConceptRelation{tc.local}, base).governed)
+			assert.Empty(t, planOf(t, nil, []termtypes.ConceptRelation{tc.local}, base).governed)
 		})
 	}
+}
+
+func planOf(t *testing.T, local []termtypes.Concept, rels []termtypes.ConceptRelation, base *bproject.ConceptBaseline) pushPlan {
+	t.Helper()
+	plan, err := buildPushPlan(local, rels, base)
+	require.NoError(t, err)
+	return plan
+}
+
+// An edit says what the project changed since it pulled, so the workspace
+// keeps what somebody else changed in the same concept meanwhile.
+func TestBuildPushPlan_AnEditNamesWhatItChanges(t *testing.T) {
+	from := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	pulled := termtypes.Concept{ID: "c", Domain: "storage", Definition: "Keeps it.", Terms: []termtypes.Term{
+		{Text: "save", Locale: "en", Status: model.TermApproved, CompetitorTerm: true, Validity: &graph.Validity{ValidFrom: &from}},
+		{Text: "sichern", Locale: "de", Status: model.TermApproved},
+	}}
+	base := buildBaseline([]termtypes.Concept{pulled}, nil)
+	assert.Empty(t, planOf(t, []termtypes.Concept{pulled}, nil, base).updates)
+
+	local := pulled
+	local.Definition = "Keeps your work."
+	local.Terms = []termtypes.Term{pulled.Terms[0], {Text: "sichern", Locale: "de", Status: model.TermApproved, Note: "short"}}
+	plan := planOf(t, []termtypes.Concept{local}, nil, base)
+	require.Len(t, plan.updates, 1)
+	meanwhile := pulled
+	meanwhile.Domain = "files"
+	merged, merge, err := venue.MergeConcept(meanwhile, plan.edits("", "", "").Updates[0].Changes)
+	require.NoError(t, err)
+	assert.Empty(t, merge.Conflicts)
+	assert.Equal(t, []string{"files", "Keeps your work.", "short"}, []string{merged.Domain, merged.Definition, merged.Terms[1].Note})
+	assert.True(t, merged.Terms[0].CompetitorTerm)
+}
+
+// Where or when a term applies, and that it is a rival's name, are not changed by
+// a direct edit. A rival's name comes and goes in the proposal, and the context
+// ledger carries the rest.
+func TestBuildPushPlan_WhereATermAppliesIsNoDirectEdit(t *testing.T) {
+	from := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	term := func(text string, edits ...func(*termtypes.Term)) termtypes.Term {
+		out := termtypes.Term{Text: text, Locale: "en", Status: model.TermApproved}
+		for _, edit := range edits {
+			edit(&out)
+		}
+		return out
+	}
+	dated := func(t *termtypes.Term) { t.Validity = &graph.Validity{ValidFrom: &from} }
+	rival := func(t *termtypes.Term) { t.CompetitorTerm = true }
+	noted := func(t *termtypes.Term) { t.Note = "in menus" }
+	preferred := func(t *termtypes.Term) { t.Status = model.TermPreferred }
+	for _, tc := range []struct {
+		name          string
+		pulled, local []termtypes.Term
+		ops           []string
+		updates       int
+	}{
+		{"a validity set, with a note", []termtypes.Term{term("save")}, []termtypes.Term{term("save", dated, noted)}, nil, 0},
+		{"a validity cleared", []termtypes.Term{term("save", dated)}, []termtypes.Term{term("save")}, nil, 0},
+		{"the mark set", []termtypes.Term{term("save")}, []termtypes.Term{term("save", rival)}, nil, 0},
+		{"a new term with a validity", []termtypes.Term{term("save")}, []termtypes.Term{term("save"), term("keep", dated)}, nil, 0},
+		{"a status and a validity", []termtypes.Term{term("save")}, []termtypes.Term{term("save", preferred, dated)}, []string{opTermStatus}, 0},
+		{"a new rival's name", []termtypes.Term{term("save")}, []termtypes.Term{term("save"), term("Backup+", rival)}, []string{opTermAdd}, 0},
+		{"a rival's name out", []termtypes.Term{term("save"), term("Backup+", rival)}, []termtypes.Term{term("save")}, []string{opTermRemove}, 0},
+		{"a note on a term with a validity", []termtypes.Term{term("save", dated)}, []termtypes.Term{term("save", dated, noted)}, nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := buildBaseline([]termtypes.Concept{{ID: "c", Terms: tc.pulled}}, nil)
+			plan := planOf(t, []termtypes.Concept{{ID: "c", Terms: tc.local}}, nil, base)
+			assert.Len(t, plan.updates, tc.updates)
+			var ops []string
+			for _, op := range plan.governed {
+				ops = append(ops, op.Op)
+			}
+			assert.Equal(t, tc.ops, ops)
+		})
+	}
+
+	plan := planOf(t, []termtypes.Concept{{ID: "c", Terms: []termtypes.Term{term("Backup+", rival)}}}, nil, buildBaseline(nil, nil))
+	assert.Empty(t, plan.creates)
+	require.Len(t, plan.governed, 1)
+	assert.Equal(t, opConceptCreate, plan.governed[0].Op)
 }

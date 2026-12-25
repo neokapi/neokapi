@@ -1,16 +1,19 @@
 package commands
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/cli"
+	"github.com/neokapi/neokapi/core/contextop/optypes"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/venue/connector"
 	"github.com/neokapi/neokapi/core/workspace"
+	"github.com/neokapi/neokapi/host"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
 	bproject "github.com/neokapi/neokapi/host/venue/project"
 	"github.com/neokapi/neokapi/terms"
@@ -169,75 +172,121 @@ func TestPushSendsNoTermsATeammateChanged(t *testing.T) {
 	}
 }
 
-// TestPushSendsALocalEditATeammateAlsoChanged: two people change one concept
-// without seeing each other's change. The later change stands in the terms,
-// the context read names the conflict, and the push sends this person's
-// change when it is the one that stands.
-func TestPushSendsALocalEditATeammateAlsoChanged(t *testing.T) {
+// open names each version somebody has to choose, as "id field: yours / theirs".
+func (c termsCheckout) open(t *testing.T) []string {
+	t.Helper()
+	conflicts, err := c.app.ContextConflicts(t.Context(), c.proj.Root)
+	require.NoError(t, err)
+	var out []string
+	for _, x := range conflicts {
+		for _, f := range x.Fields {
+			out = append(out, fmt.Sprintf("%s %s: %s / %s", x.ID, f.Field, f.Yours.Value, f.Theirs.Value))
+		}
+	}
+	return out
+}
+
+// choose settles the one conflict the checkout holds, as a person does.
+func (c termsCheckout) choose(t *testing.T, side string) {
+	t.Helper()
+	conflicts, err := c.app.ContextConflicts(t.Context(), c.proj.Root)
+	require.NoError(t, err)
+	require.Len(t, conflicts, 1)
+	entry := conflicts[0].Fields[0].Yours.Entry
+	if side == connector.SideTheirs {
+		entry = conflicts[0].Fields[0].Theirs.Entry
+	}
+	settled, err := c.app.DecideContextReview(t.Context(), host.ContextReviewRequest{
+		Actor: optypes.Actor{Kind: optypes.ActorPerson, Name: "Ada"}, Project: c.proj.Layout.RecipePath, Choose: workspace.ShortOpID(entry),
+	})
+	require.NoError(t, err)
+	require.Len(t, settled.Settled, 1)
+	assert.Equal(t, side, settled.Settled[0].Side)
+}
+
+// later makes an edit at c that comes after everything other wrote in log
+// order. Operation ids order by a millisecond clock that each log moves forward
+// on its own, so c writes until it has passed the other log.
+func (c termsCheckout) later(t *testing.T, other termsCheckout, conceptID string, edit func(*termtypes.Concept)) {
+	t.Helper()
+	for c.newestOp(t) <= other.newestOp(t) {
+		c.mutate(t, conceptID, func(con *termtypes.Concept) { con.Properties = map[string]string{"draft": "1"} })
+		c.mutate(t, conceptID, func(con *termtypes.Concept) { con.Properties = nil })
+	}
+	c.mutate(t, conceptID, edit)
+}
+
+// Two people change one field without seeing each other's change. The later
+// version stands in the terms, the push is refused with both, and it goes once
+// a person has chosen.
+func TestPushWaitsForAChoice(t *testing.T) {
 	define := func(text string) func(*termtypes.Concept) {
 		return func(c *termtypes.Concept) { c.Definition = text }
 	}
-	// defineAfter writes the definition at c so that its place in log order is
-	// after everything other wrote. Operation ids order by a millisecond clock
-	// that each log moves forward on its own, so the write repeats until it
-	// has passed the other log.
-	defineAfter := func(t *testing.T, c, other termsCheckout, text string) {
-		t.Helper()
-		for {
-			c.mutate(t, "c-draft", define("An earlier draft."))
-			c.mutate(t, "c-draft", define(text))
-			if c.newestOp(t) > other.newestOp(t) {
-				return
-			}
+	tests := []struct {
+		name string
+		// mineLater says which version is the later one.
+		mineLater bool
+		stands    string
+	}{
+		{name: "the local change is later", mineLater: true, stands: "Mine."},
+		{name: "the teammate's change is later", stands: "Theirs."},
+	}
+	for _, tt := range tests {
+		for _, side := range []string{connector.SideYours, connector.SideTheirs} {
+			t.Run(tt.name+", "+side, func(t *testing.T) {
+				first, second, shared := twoTermsCheckouts(t)
+				if tt.mineLater {
+					first.mutate(t, "c-draft", define("Theirs."))
+					second.later(t, first, "c-draft", define("Mine."))
+				} else {
+					second.mutate(t, "c-draft", define("Mine."))
+					first.later(t, second, "c-draft", define("Theirs."))
+				}
+				first.exchange(t, shared, true)
+				second.exchange(t, shared, false)
+
+				assert.Equal(t, []string{`c-draft definition: "Mine." / "Theirs."`}, second.open(t))
+				assert.Equal(t, tt.stands, second.concepts(t)["c-draft"].Definition)
+				second.use()
+				var both *connector.BothChangedError
+				require.ErrorAs(t, second.app.RefuseOpenChoices(t.Context(), second.proj.Root), &both)
+				require.Len(t, both.Conflicts, 1)
+				assert.Equal(t, "scratchpad", both.Conflicts[0].Name)
+
+				second.choose(t, side)
+				require.NoError(t, second.app.RefuseOpenChoices(t.Context(), second.proj.Root))
+				want := "Theirs."
+				if side == connector.SideYours {
+					want = "Mine."
+				}
+				assert.Equal(t, want, second.concepts(t)["c-draft"].Definition)
+				edits := second.edits(t)
+				if side == connector.SideTheirs {
+					assert.Nil(t, edits, "the teammate's version is not sent as this person's")
+				} else {
+					require.NotNil(t, edits)
+					require.Len(t, edits.Updates, 1)
+					assert.Equal(t, "Mine.", edits.Updates[0].Concept.Definition)
+				}
+
+				second.exchange(t, shared, true)
+				first.exchange(t, shared, false)
+				assert.Empty(t, first.open(t), "nobody is asked the same question again")
+				assert.Equal(t, want, first.concepts(t)["c-draft"].Definition)
+			})
 		}
 	}
-	conflictsAfter := func(t *testing.T, c termsCheckout, read func()) []connector.ContextConflict {
-		t.Helper()
-		c.use()
-		before, err := logPosition(t.Context())
-		require.NoError(t, err)
-		read()
-		found, err := contextConflicts(t.Context(), c.proj, before)
-		require.NoError(t, err)
-		return found
-	}
 
-	t.Run("the local change is later", func(t *testing.T) {
-		first, second, shared := twoTermsCheckouts(t)
-		first.mutate(t, "c-draft", define("Theirs."))
-		first.exchange(t, shared, true)
-		defineAfter(t, second, first, "Mine.")
-
-		found := conflictsAfter(t, second, func() { second.exchange(t, shared, false) })
-		assert.Equal(t, []connector.ContextConflict{{Concept: "scratchpad", ConceptID: "c-draft", Kept: connector.KeptYours}}, found)
-		assert.Equal(t, "Mine.", second.concepts(t)["c-draft"].Definition)
-		edits := second.edits(t)
-		require.NotNil(t, edits, "the local edit is sent")
-		require.Len(t, edits.Updates, 1)
-		assert.Equal(t, "Mine.", edits.Updates[0].Concept.Definition)
-	})
-
-	t.Run("the teammate's change is later", func(t *testing.T) {
-		first, second, shared := twoTermsCheckouts(t)
-		second.mutate(t, "c-draft", define("Mine."))
-		defineAfter(t, first, second, "Theirs.")
-		first.exchange(t, shared, true)
-
-		found := conflictsAfter(t, second, func() { second.exchange(t, shared, false) })
-		assert.Equal(t, []connector.ContextConflict{{Concept: "scratchpad", ConceptID: "c-draft", Kept: connector.KeptTheirs}}, found)
-		assert.Equal(t, "Theirs.", second.concepts(t)["c-draft"].Definition)
-		assert.Nil(t, second.edits(t), "the teammate's change is not sent as this person's")
-	})
-
-	t.Run("a change the teammate had read is no conflict", func(t *testing.T) {
+	t.Run("a change the teammate had read is no question", func(t *testing.T) {
 		first, second, shared := twoTermsCheckouts(t)
 		second.mutate(t, "c-draft", define("Mine."))
 		second.exchange(t, shared, true)
 		first.exchange(t, shared, false)
 		first.mutate(t, "c-draft", define("Theirs, after reading mine."))
 		first.exchange(t, shared, true)
-
-		assert.Empty(t, conflictsAfter(t, second, func() { second.exchange(t, shared, false) }))
+		second.exchange(t, shared, false)
+		assert.Empty(t, second.open(t))
 	})
 
 	t.Run("a local edit to another concept is still sent", func(t *testing.T) {
@@ -247,8 +296,8 @@ func TestPushSendsALocalEditATeammateAlsoChanged(t *testing.T) {
 		require.NoError(t, second.terms(t).AddConcept(t.Context(), termtypes.Concept{
 			ID: "c-own", Terms: []termtypes.Term{{Text: "gadget", Locale: "en", Status: model.TermProposed}},
 		}))
-
-		assert.Empty(t, conflictsAfter(t, second, func() { second.exchange(t, shared, false) }))
+		second.exchange(t, shared, false)
+		assert.Empty(t, second.open(t))
 		edits := second.edits(t)
 		require.NotNil(t, edits)
 		assert.Empty(t, edits.Updates)

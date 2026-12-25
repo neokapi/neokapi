@@ -784,6 +784,11 @@ records it: the server records its members' answers in each of those logs, as on
 append. Only an operation of the suggestion's own kind answers it. A keep or a
 drop that names a store write of another kind is refused.
 
+What a push changes in a concept or a voice profile reaches the logs of the other
+projects that hold it, and a change to a field that somebody else changed
+meanwhile is refused
+([Terms](terms.md#changed-in-two-places)).
+
 If no project holds a concept or relation, a write must create it or
 repeat a removal that already took effect. For a repeated removal, the
 pusher must be able to read the project receiving the push. Its log must

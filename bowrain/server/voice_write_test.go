@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/jobs"
@@ -348,12 +347,7 @@ func TestContextDeck_VoiceRuleAuthorIsTheLedgers(t *testing.T) {
 	require.True(t, ok)
 	bea := principal.Principal{Kind: principal.Person, UserID: "member-b", Project: platauth.PermAll, Workspace: platauth.PermAll}
 	ledger := &workspaceVoiceLedger{wsID: wsID, reads: pooledLedgerReads{ContentStore: s.ContentStore, ContextObjectStore: objects}, principal: bea,
-		admit: func(ctx context.Context, p principal.Principal, parts []admission.Part) error {
-			return txs.InContextTx(ctx, func(ctx context.Context, tx platstore.ContextTx) error {
-				_, err := admission.AdmitAnswer(ctx, tx, p, parts)
-				return err
-			})
-		}}
+		tx: txs.InContextTx}
 	res, err := voicewrite.Apply(ctx, s.voiceIn(wsID), ledger, voicewrite.Write{
 		Before: before, After: &after, Base: voiceRevisionOf(t, s, wsID, profile.ID), Actor: optypes.Actor{Kind: optypes.ActorPerson},
 		PushedBy: platstore.Member("member-b"), Note: "pushed with `kapi push`", Recorded: clientOp,
