@@ -28,11 +28,14 @@ import type {
   AffectedPlace,
   ChangeSetDetail,
   ChangeSetImpact,
+  ChangeSetSplit,
   ImpactSummary,
   OpConflict,
 } from "../../types/brand-graph";
 import { Trash2 } from "../icons";
 import { changeSetLines, changeNames } from "./changeLines";
+import { namedProjects } from "./SuggestedWrite";
+import { approvesAlone } from "./TermDetail";
 import { Fact, Facts, LanguageName, NoPlace, type EntryDetailProps } from "./entryDetail";
 
 export interface ChangeDetailProps extends Omit<EntryDetailProps, "read" | "onOpenDocument"> {
@@ -47,6 +50,41 @@ export interface ChangeDetailProps extends Omit<EntryDetailProps, "read" | "onOp
 function conflictsOf(error: unknown): OpConflict[] {
   const found = error instanceof ApiError ? error.details?.conflicts : undefined;
   return Array.isArray(found) ? (found as OpConflict[]) : [];
+}
+
+/** Asks the author of a change that nobody approves whole to send a part of it separately. */
+function howToSplit({ terms, more_terms: more }: ChangeSetSplit): string {
+  if (terms.length === 0) {
+    return t(
+      "Another member can approve some of these edits, but not the whole change. Send those edits separately.",
+    );
+  }
+  const names = terms.map((term) => `“${shown(term)}”`).join(", ");
+  return more
+    ? t(
+        "Another member can approve the edits of {names} and {count, plural, one {# other term} other {# other terms}}, but not the whole change. Send those edits separately.",
+        { names, count: more },
+      )
+    : t(
+        "Another member can approve the edits of {names}, but not the whole change. Send those edits separately.",
+        { names },
+      );
+}
+
+/** Who approves or rejects a change that waits for it. */
+function whoApproves({ approval, solo_review: alone }: ChangeSetDetail, own: boolean): string {
+  if (alone) return approvesAlone();
+  const projects = approval && namedProjects(approval);
+  if (own) {
+    return projects
+      ? t("You wrote this, so another member who manages these terms in {projects} approves it.", {
+          projects,
+        })
+      : t("You wrote this, so another member approves it.");
+  }
+  return projects
+    ? t("A member who manages these terms in {projects} decides this.", { projects })
+    : t("Another member decides it.");
 }
 
 /**
@@ -113,17 +151,23 @@ function ChangePane({
   const [comment, setComment] = useState("");
   const { status } = change;
   const own = !!entry.own && status === "in_review";
+  const decides = !own && change.approval?.may !== false;
   const busy = [submit, approve, reject, apply, discard].some((m) => m.isPending);
   const failure = submit.error ?? approve.error ?? reject.error ?? discard.error;
   const conflicts = apply.data?.conflicts ?? conflictsOf(apply.error);
   const verdict = comment.trim() ? { comment: comment.trim() } : undefined;
 
-  const discarding: DecisionAction = {
-    id: "review-discard",
-    label: own ? t("Withdraw", "take a change back") : t("Discard", "drop a change"),
-    role: "refuse",
-    onAct: () => discard.mutate(undefined, { onSuccess: () => onAnswered({ outcome: "decided" }) }),
-  };
+  const discarding: DecisionAction[] = change.may_withdraw
+    ? [
+        {
+          id: "review-discard",
+          label: own ? t("Withdraw", "take a change back") : t("Discard", "drop a change"),
+          role: "refuse",
+          onAct: () =>
+            discard.mutate(undefined, { onSuccess: () => onAnswered({ outcome: "decided" }) }),
+        },
+      ]
+    : [];
   // The same change stays open for its next step, so of the steps only the
   // approval has a key. A second press of it neither approves a draft that was
   // just sent nor puts an approved change in force.
@@ -137,7 +181,7 @@ function ChangePane({
     },
   ];
   if (status === "draft") {
-    actions.push(discarding, {
+    actions.push(...discarding, {
       id: "review-submit",
       label: t("Send for review"),
       role: "confirm",
@@ -146,8 +190,8 @@ function ChangePane({
       onAct: () => submit.mutate(undefined, { onSuccess: () => onAnswered({ outcome: "moved" }) }),
     });
   } else if (own) {
-    actions.push(discarding);
-  } else if (status === "in_review") {
+    actions.push(...discarding);
+  } else if (status === "in_review" && decides) {
     actions.push(
       {
         id: "review-reject",
@@ -169,7 +213,7 @@ function ChangePane({
       },
     );
   } else if (status === "approved") {
-    actions.push(discarding, {
+    actions.push(...discarding, {
       id: "review-apply",
       label: t("Apply", "put a change in force"),
       role: "confirm",
@@ -222,23 +266,19 @@ function ChangePane({
           Open the newer change
         </Button>
       )}
-      {own && (
-        <p className="text-sm text-muted-foreground">
-          You wrote this, so another member approves it.
-        </p>
+      {change.split ? (
+        <p className="text-sm text-muted-foreground">{howToSplit(change.split)}</p>
+      ) : (
+        status === "in_review" &&
+        (readOnly || !decides || change.solo_review) && (
+          <p className="text-sm text-muted-foreground">{whoApproves(change, own)}</p>
+        )
       )}
-      {waits && readOnly && (
+      {readOnly && (status === "draft" || status === "approved") && (
         <p className="text-sm text-muted-foreground">
           {status === "draft"
             ? t("Its author sends it for review when it is ready.")
-            : status === "approved"
-              ? t("Another member applies it.")
-              : t("Another member approves it.")}
-        </p>
-      )}
-      {status === "in_review" && !own && change.solo_review && (
-        <p className="text-sm text-muted-foreground">
-          You wrote this and nobody else here can review it, so you approve it yourself.
+            : t("Another member applies it.")}
         </p>
       )}
       {failure != null && (
@@ -258,7 +298,7 @@ function ChangePane({
       <WhatItDoes change={change} editable={status === "draft" && !readOnly} />
       <WhatItAffects change={change} readIn={readIn} onOpenDocumentIn={onOpenDocumentIn} />
       <Reviews change={change} />
-      {status === "in_review" && !own && !readOnly && (
+      {status === "in_review" && decides && !readOnly && (
         <div className="flex max-w-xl flex-col gap-1.5">
           <Label htmlFor="review-change-comment">Comment for the author</Label>
           <Textarea

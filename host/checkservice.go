@@ -54,15 +54,16 @@ func (a *App) WithDocumentCache(root string, fn func() error) error {
 // translation onto its source block. A source block with no partner keeps an
 // empty target, so the checks flag it as untranslated.
 func OverlayTargets(sourceBlocks, targetBlocks []*model.Block, locale model.LocaleID) {
-	overlay(sourceBlocks, targetBlocks, reconcile.Place(namesOf(sourceBlocks, ""), namesOf(targetBlocks, locale), true), locale)
+	overlay(sourceBlocks, targetBlocks, reconcile.Place(namesOf(sourceBlocks, ""), namesOf(targetBlocks, locale), true), locale, false)
 }
 
 // overlay copies the translation each target block holds onto the source block
-// it pairs with.
-func overlay(sourceBlocks, targetBlocks []*model.Block, paired []int, locale model.LocaleID) {
+// it pairs with. catalog reports that the file holds every language of each
+// text (targetHeld).
+func overlay(sourceBlocks, targetBlocks []*model.Block, paired []int, locale model.LocaleID, catalog bool) {
 	for t, i := range paired {
 		if i != reconcile.Lost {
-			carryTarget(sourceBlocks[i], targetBlocks[t], locale)
+			carryTarget(sourceBlocks[i], targetBlocks[t], locale, catalog)
 		}
 	}
 }
@@ -113,7 +114,7 @@ type Overlaid struct {
 // as the texts of any other format do.
 func (a *App) OverlayRecordedTargets(ctx context.Context, tf TranslatedFile, sourceBlocks, targetBlocks []*model.Block) Overlaid {
 	paired, _ := a.pairRecorded(ctx, tf, model.LocaleID(a.SourceLocale()), sourceBlocks, targetBlocks)
-	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale)
+	overlay(sourceBlocks, targetBlocks, paired.At, tf.Locale, a.holdsEveryLanguage(a.formatOf(tf)))
 	over := Overlaid{Outdated: paired.Outdated, Guessed: map[*model.Block]bool{}}
 	for t, i := range paired.At {
 		if i != reconcile.Lost && paired.Guess[t] {
@@ -133,7 +134,7 @@ func (a *App) pairRecorded(ctx context.Context, tf TranslatedFile, source model.
 	file := state.Translated{
 		Units: fileNames.Keys, Keyed: a.FormatReg != nil && a.FormatReg.NamesBlocksByKey(format),
 		Revision: func(i int) string {
-			return model.RunsRevision(model.Variant(tf.Locale), targetHeld(targetBlocks[i], tf.Locale))
+			return model.RunsRevision(model.Variant(tf.Locale), targetHeld(targetBlocks[i], tf.Locale, a.holdsEveryLanguage(format)))
 		},
 	}
 	file.Paired = reconcile.Place(names, fileNames, !file.Keyed)
@@ -231,8 +232,12 @@ func (a *App) madeTranslations(ctx context.Context, root, sourcePath string, loc
 // translation as the block's target runs, which are preferred. A monolingual
 // target file (e.g. fr-FR.json, whose content IS the translation) has none, so
 // the block's own runs or text answer.
-func targetHeld(tb *model.Block, locale model.LocaleID) []model.Run {
-	if tr := tb.TargetRuns(locale); len(tr) > 0 {
+//
+// In a catalog, a file that holds every language of each text, the block's own
+// text is the original. A text the catalog has no translation of in locale is
+// not translated, so nothing answers.
+func targetHeld(tb *model.Block, locale model.LocaleID, catalog bool) []model.Run {
+	if tr := tb.TargetRuns(locale); len(tr) > 0 || catalog {
 		return tr
 	}
 	if runs := tb.SourceRuns(); len(runs) > 0 {
@@ -249,8 +254,12 @@ func targetHeld(tb *model.Block, locale model.LocaleID) []model.Run {
 // builds a fresh Target: every caller downstream, the record absorber most of
 // all, then reads an answer with no governing context recorded, which is the
 // same thing it reads for an answer produced under no governance.
-func carryTarget(sb, tb *model.Block, locale model.LocaleID) {
-	sb.SetTargetRuns(locale, targetHeld(tb, locale))
+func carryTarget(sb, tb *model.Block, locale model.LocaleID, catalog bool) {
+	held := targetHeld(tb, locale, catalog)
+	if len(held) == 0 {
+		return
+	}
+	sb.SetTargetRuns(locale, held)
 	if t, ok := tb.TargetEdition(locale); ok {
 		if st, ok := sb.TargetEdition(locale); ok {
 			status := model.TargetStatus(st.Status)

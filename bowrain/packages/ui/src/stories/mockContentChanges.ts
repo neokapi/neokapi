@@ -2,9 +2,10 @@
  * The mock adapter's change service: a change set (kapi.change/v1) applied to
  * the stories' in-memory blocks with the server's rules where a surface can see
  * them. Each translation has a revision derived from its content, an operation
- * on a translation is refused stale when its `if_match` names another, the
- * refusal carries the translation as it stands, and a change set lands whole
- * or not at all.
+ * on a translation is refused stale when its `if_match` names another, and a
+ * decision under `require_basis` when its `basis` names another original. The
+ * refusal carries the text that moved as it stands, and a change set lands
+ * whole or not at all.
  */
 
 import {
@@ -46,13 +47,18 @@ export function mockRevision(block: BlockInfo, locale: string): string {
   return `r:${fnv64(contentKey(block, locale))}`;
 }
 
-/** A block as the mock serves it: with each translation's revision. */
+/** The revision a mock block's original holds. */
+export function mockSourceRevision(block: BlockInfo): string {
+  return `r:${fnv64(block.source)}`;
+}
+
+/** A block as the mock serves it: with the revision of each of its texts. */
 export function servedBlock(block: BlockInfo): BlockInfo {
   const target_revisions: Record<string, string> = {};
   for (const locale of Object.keys(block.targets ?? {})) {
     target_revisions[locale] = mockRevision(block, locale);
   }
-  return { ...block, target_revisions };
+  return { ...block, target_revisions, source_revision: mockSourceRevision(block) };
 }
 
 /** Replace a mock block's translation, as a person's save leaves it. */
@@ -144,6 +150,18 @@ export function applyMockChanges(store: MockChangeStore, set: ContentChangeSet):
             message: `edition ${locale} is at ${rev}, not ${op.if_match}`,
           },
           current: { rev, text: getTargetText(block, locale) },
+        });
+        return;
+      }
+      const original = mockSourceRevision(block);
+      if (op.op === "decide" && set.require_basis && op.basis && op.basis !== original) {
+        refuse(i, {
+          error: {
+            code: "stale",
+            field: "basis",
+            message: `the original is at ${original}, not ${op.basis}`,
+          },
+          current: { rev: original, text: block.source },
         });
         return;
       }

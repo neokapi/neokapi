@@ -89,6 +89,10 @@ type SyncCache struct {
 	GovernanceAgreed string `json:"governance_agreed,omitempty"`
 	GovernanceHead   string `json:"governance_head,omitempty"`
 
+	// OpenPush is the last push the server accepted that this checkout has
+	// not seen applied. What it sent joins Files once the server applied it.
+	OpenPush *OpenPush `json:"open_push,omitempty"`
+
 	// ClaimToken stores the claim token for anonymous projects. Kept in the
 	// cache (not the recipe) to avoid committing credentials to git.
 	ClaimToken string `json:"claim_token,omitempty"`
@@ -121,6 +125,17 @@ type SyncCache struct {
 	// so: `kapi status` reports a recipe-owned collection the server governs
 	// differently instead of letting the two diverge unremarked.
 	ServerContext map[string]ServerCollection `json:"server_context,omitempty"`
+}
+
+// OpenPush is a push the server accepted, recorded before the checkout knows
+// whether the server applied it (core/venue/connector.OpenPush).
+type OpenPush struct {
+	ID     string    `json:"id"`
+	SentAt time.Time `json:"sent_at"`
+	// Files is what the push sent, as SyncCache.Files holds it.
+	Files map[string]*FileCache `json:"files,omitempty"`
+	// Failed is why the server did not apply it, "" until the server said so.
+	Failed string `json:"failed,omitempty"`
 }
 
 // ServerCollection is one collection as the server holds it, recorded by a pull.

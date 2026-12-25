@@ -959,3 +959,32 @@ func TestAbsorbCommittedRecord_CarriesTheBlockIdentity(t *testing.T) {
 	assert.NotEqual(t, entries["Hello world"].Unit, entries["Goodbye"].Unit,
 		"different blocks must not share a chain")
 }
+
+// TestUpPlan_ACheckoutWithNoStoreAnswersFromTheWorkspace: a second checkout of
+// a project has no store yet, and the workspace holds the content memory both
+// share. The plan answers from it and creates no store.
+func TestUpPlan_ACheckoutWithNoStoreAnswersFromTheWorkspace(t *testing.T) {
+	a, root, recipe := newRecordProject(t, ".json")
+	writeDoc(t, root, "src/en.json", `{"a":"Apple","b":"Compass"}`)
+	p, err := a.Projector(t.Context(), root)
+	require.NoError(t, err)
+	require.NoError(t, p.Memory().Add(t.Context(), memory.Entry{
+		ID: "approved", Variants: map[model.LocaleID][]model.Run{
+			"en": {{Text: &model.TextRun{Text: "Compass"}}}, "nb": {{Text: &model.TextRun{Text: "Compass"}}},
+		},
+	}))
+
+	second := t.TempDir()
+	body, err := os.ReadFile(recipe)
+	require.NoError(t, err)
+	writeDoc(t, second, project.RecipeFileName, string(body))
+	writeDoc(t, second, "src/en.json", `{"a":"Apple","b":"Compass","c":"Pear"}`)
+	writeDoc(t, second, "src/nb.json", `{"a":"Eple","b":"Compass","c":"Pear"}`)
+	b := &App{}
+	plan, err := b.UpPlan(t.Context(), filepath.Join(second, project.RecipeFileName), "")
+	require.NoError(t, err)
+	assert.Equal(t, 1, plan.Totals.UnreadTargets,
+		"the file answers for Apple and the shared memory for Compass, and nothing answers for Pear")
+	assert.Empty(t, plan.Scopes)
+	assert.False(t, projectStoreExists(second), "a plan creates no store")
+}

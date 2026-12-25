@@ -216,12 +216,16 @@ A `stale` rejection includes the edition's current revision and text, so the
 sender can decide again on the current wording. A revision covers an
 edition's content, inline codes included; a source edit or a review decision
 leaves a translation's revision where it was. The editor's blocks payload
-includes each served translation's revision in `target_revisions`, and the
-`get_block` tool returns the same values as `revisions`.
+includes each served translation's revision in `target_revisions` and the
+original's in `source_revision`, and the `get_block` tool returns the
+translations' revisions as `revisions`.
 
 The web editor, the review surfaces and the desktop app send every save and
 decision with the revision they rendered from `target_revisions`
-(`packages/editor/src/changes/`). On a `stale` rejection the
+(`packages/editor/src/changes/`). A decision also sends the revision of the
+original shown beside the translation as its `basis`, and the server rejects
+it as `stale` on `basis` when the original has changed since. The surface then
+shows the new original, and nothing is decided. On any other `stale` rejection the
 surface shows the person the current translation and sends the operation
 again on the rejection's revision only when they choose to. On a `gate_failed`
 rejection of a save it lists the operation's failing findings and, when the
@@ -366,7 +370,8 @@ operation. It holds the governance document (`kapi.yaml` minus flows, plugins,
 gates and platform keys) and the settings that `kapi.yaml` owns: `converge_policy`,
 `translate_after` and `term_rules`. Each write names the write it replaces.
 The server applies one only when it names the project's current governance
-write, and refuses a stale one with `409 governance_moved`. A write from a
+write, and refuses a stale one with `409 governance_moved`. A pushed write that
+holds what the current one holds is never stale. A write from a
 caller without `manage_project` is kept as a suggestion and changes nothing.
 The server refuses a write whose document it cannot read, or whose settings
 fall outside the schema of `kapi.yaml`. When the server applies a write, it replaces

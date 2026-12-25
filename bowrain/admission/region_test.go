@@ -15,6 +15,7 @@ import (
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/core/contextop"
+	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/projector"
 	"github.com/neokapi/neokapi/core/workspace"
 	"github.com/neokapi/neokapi/terms/termtypes"
@@ -335,6 +336,59 @@ func TestAdmit_AWriteSentAgainIsJudgedAtItsPoints(t *testing.T) {
 					demoted := demotedIn(t, w.s, w.own)
 					assert.Equal(t, !tc.takes, demoted[suggested.ID])
 					assert.False(t, demoted[standing.ID], "it was in effect")
+				})
+			}
+		})
+	}
+}
+
+// A change that waits for review is approved by a member who may make it: they
+// review in the project, and hold the terms wherever the change lands and at
+// every point it changes. Anyone else puts nothing in force, and it waits.
+func TestRelease_AsksWhereTheChangeLands(t *testing.T) {
+	const manages = platauth.PermViewContent | platauth.PermManageTerms
+	all := principal.Standing{Permissions: platauth.PermAll}
+	for name, open := range backends(t) {
+		t.Run(name, func(t *testing.T) {
+			for _, tc := range []struct {
+				name, concept, brand string
+				// here and there are what the approver holds in the project, and
+				// in the other one of the workspace, where c-shared applies too.
+				here, there principal.Standing
+				approves    bool
+			}{
+				{"no limit", "c-new", "globex", all, all, true},
+				{"their region", "c-new", "acme", principal.Standing{Permissions: platauth.PermAll, Coordinates: acmeOnly}, principal.Standing{}, true},
+				{"another region", "c-new", "globex", principal.Standing{Permissions: platauth.PermAll, Coordinates: acmeOnly}, principal.Standing{}, false},
+				{"no review", "c-new", "acme", principal.Standing{Permissions: manages}, all, false},
+				{"managed in both projects", "c-shared", "acme", all, principal.Standing{Permissions: manages}, true},
+				{"managed in one of them", "c-shared", "acme", all, principal.Standing{Permissions: platauth.PermViewContent}, false},
+				{"limited in one of them", "c-shared", "globex", all, principal.Standing{Permissions: manages, Coordinates: acmeOnly}, false},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					w := newRegionWorld(t, open(t))
+					ban := named(tc.concept, tc.brand)
+					ban.Terms[0].Status = model.TermForbidden
+					op := changeOp(t, puts(ban))
+					w.push(t, limitedTo(nil, w.own.ID, w.other), contextop.Suggested, op)
+					waits := func() bool {
+						return slices.ContainsFunc(gated(t, w.s, w.own).Suggestions, func(s workspace.Op) bool { return s.ID == op.ID })
+					}
+					require.True(t, waits())
+					approver := principal.Principal{Kind: principal.Person, UserID: "ben", ProjectID: w.own.ID,
+						Project: tc.here.Permissions, Workspace: platauth.PermAll, Coordinates: tc.here.Coordinates,
+						Elsewhere: map[string]principal.Standing{w.other: tc.there}}
+					digest := admission.ChangeDigest(changes(t, w.s, w.own, op.ID))
+					err := w.s.InContextTx(t.Context(), func(ctx context.Context, tx platstore.ContextTx) error {
+						_, err := admission.Release(ctx, tx, w.own, approver, []string{op.ID}, digest)
+						return err
+					})
+					if tc.approves {
+						require.NoError(t, err)
+					} else {
+						require.ErrorIs(t, err, admission.ErrMayNotApprove)
+					}
+					assert.Equal(t, !tc.approves, waits())
 				})
 			}
 		})

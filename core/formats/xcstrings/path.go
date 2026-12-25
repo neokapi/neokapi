@@ -2,6 +2,8 @@ package xcstrings
 
 import (
 	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/neokapi/neokapi/core/format"
 	"github.com/neokapi/neokapi/core/model"
@@ -17,93 +19,116 @@ import (
 //   - "%arg" Apple's substitution-argument token used inside a
 //     substitution's plural/device values to stand in for the substituted
 //     value; treated as one opaque token rather than "%a" + "rg"
+//   - "%#@name@" the reference of a string to one of its substitutions
 //   - the printf grammar: %, optional positional argument "<n>$", optional
 //     flags, optional width, optional precision, optional length modifier,
 //     conversion character.
 var printfSpecifierRe = regexp.MustCompile(
-	`%%|%arg|%(\d+\$)?[-+ #0]*\d*(\.\d+)?(hh|h|ll|l|q|L|z|j|t)?[@dDiuUxXoOfeEgGaAcCsSp]`,
+	`%%|%arg|%(\d+\$)?#@[^@]+@|%(\d+\$)?[-+ #0]*\d*(\.\d+)?(hh|h|ll|l|q|L|z|j|t)?[@dDiuUxXoOfeEgGaAcCsSp]`,
 )
 
-// valueKind names the leaf-value location within an entry. It feeds the
-// Block.Properties so the writer can splice the translated value back into
-// the exact same location.
-type valueKind string
-
+// The properties that say which text of the catalog a block is. key and kind,
+// with sub and category where they apply, name its place. lang is the source
+// language, and state the state of the source language's value. The state a
+// translation has is in a property of its own, under its language
+// (translationState): it says nothing about the original.
 const (
-	// kindStringUnit is a plain localization stringUnit value.
-	kindStringUnit valueKind = "stringUnit"
-	// kindPlural is a plural-category value (top-level variation).
-	kindPlural valueKind = "plural"
-	// kindDevice is a device-class value (top-level variation).
-	kindDevice valueKind = "device"
-	// kindSubstitutionPlural is a plural value nested under a substitution.
-	kindSubstitutionPlural valueKind = "subPlural"
-	// kindSubstitutionDevice is a device value nested under a substitution.
-	kindSubstitutionDevice valueKind = "subDevice"
+	propKey             = "xcstrings.key"
+	propLang            = "xcstrings.lang"
+	propKind            = "xcstrings.kind"
+	propSub             = "xcstrings.sub"      // the argument's name
+	propCategory        = "xcstrings.category" // the plural category or the device
+	propExtractionState = "xcstrings.extractionState"
+	propState           = "state"
+	// propRepeat tells the entries of a repeated key apart: the second has 1. A
+	// skeleton refers to the block of each, so only a read without one sets it.
+	propRepeat = model.AdvisoryPropertyPrefix + "xcstrings.repeat"
 )
 
-// valueRef uniquely addresses one translatable leaf value inside the catalog.
-// It is stored on each emitted Block (as properties) and consumed by the
-// writer to locate the matching stringUnit.
-type valueRef struct {
-	Key      string    // entry key
-	Lang     string    // BCP-47 localization language
-	Kind     valueKind // location class
-	Sub      string    // substitution argument name (for sub* kinds)
-	Category string    // plural category or device class
+// repeat is propRepeat of the entry that n entries with the same key precede.
+func repeat(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(n)
 }
 
-// propLeafValue names the per-leaf verbatim value the reader captures so a leaf
-// the writer has no translation for round-trips unchanged. Recorded with its
-// as-read text (core/format.RecordVerbatim) so the writer can prove it is
-// still current before preferring it.
-const propLeafValue = "xcstrings.value"
+func translationState(lang model.LocaleID) string {
+	return model.AdvisoryPropertyPrefix + "xcstrings.state." + string(model.NormalizeLocale(lang))
+}
 
-// applyToBlockProps records the value reference on a Block's Properties so the
-// writer can round-trip it. The entry key + lang are also exposed under
-// human-friendly keys for tooling.
-func (vr valueRef) applyToBlockProps(b *model.Block) {
-	b.Properties["xcstrings.key"] = vr.Key
-	b.Properties["xcstrings.lang"] = vr.Lang
-	b.Properties["xcstrings.kind"] = string(vr.Kind)
-	if vr.Sub != "" {
-		b.Properties["xcstrings.sub"] = vr.Sub
+// The kinds of place: the string itself, a plural category or a device of it,
+// one of an argument, and a variation inside a variation, whose category lists
+// each step.
+const (
+	kindString     = "stringUnit"
+	kindSubPlural  = "subPlural"
+	kindSubDevice  = "subDevice"
+	kindVariations = "variations"
+)
+
+// address is a place as the properties of a block say it.
+type address struct{ kind, sub, category string }
+
+func (p place) address() address {
+	switch {
+	case len(p) == 0:
+		return address{kind: kindString}
+	case len(p) == 1:
+		return address{kind: p[0].by, category: p[0].name}
+	case !p.nested() && p[1].by == byPlural:
+		return address{kindSubPlural, p[0].name, p[1].name}
+	case !p.nested():
+		return address{kindSubDevice, p[0].name, p[1].name}
 	}
-	if vr.Category != "" {
-		b.Properties["xcstrings.category"] = vr.Category
+	var steps []string
+	for _, f := range p {
+		steps = append(steps, f.by, f.name)
+	}
+	return address{kind: kindVariations, category: strings.Join(steps, "/")}
+}
+
+// place is the place an address names.
+func (a address) place() place {
+	switch a.kind {
+	case byPlural, byDevice, bySubstitution:
+		return place{{a.kind, a.category}}
+	case kindSubPlural:
+		return place{{bySubstitution, a.sub}, {byPlural, a.category}}
+	case kindSubDevice:
+		return place{{bySubstitution, a.sub}, {byDevice, a.category}}
+	case kindVariations:
+		var p place
+		for by, rest, ok := strings.Cut(a.category, "/"); ok; by, rest, ok = strings.Cut(rest, "/") {
+			var name string
+			name, rest, _ = strings.Cut(rest, "/")
+			p = append(p, form{by, name})
+		}
+		return p
+	}
+	return nil
+}
+
+// apply names the block and records which text of the entry it is.
+func (a address) apply(b *model.Block, key string, srcLang string) {
+	b.Name = key + "/" + srcLang
+	for _, f := range a.place() {
+		b.Name += "/" + f.name
+	}
+	b.Properties[propKey] = key
+	b.Properties[propLang] = srcLang
+	b.Properties[propKind] = a.kind
+	if a.sub != "" {
+		b.Properties[propSub] = a.sub
+	}
+	if a.category != "" {
+		b.Properties[propCategory] = a.category
 	}
 }
 
-// valueRefFromBlock reconstructs a valueRef from a Block's Properties.
-func valueRefFromBlock(b *model.Block) (valueRef, bool) {
-	key, ok := b.Properties["xcstrings.key"]
-	if !ok {
-		return valueRef{}, false
-	}
-	return valueRef{
-		Key:      key,
-		Lang:     b.Properties["xcstrings.lang"],
-		Kind:     valueKind(b.Properties["xcstrings.kind"]),
-		Sub:      b.Properties["xcstrings.sub"],
-		Category: b.Properties["xcstrings.category"],
-	}, true
-}
-
-// blockName builds a human-readable, stable Block name for a value reference.
-// The shape is: <key>[/<lang>][/<category>][#<sub>/<category>]. It is used for
-// display and for deterministic ordering; round-trip relies on the structured
-// properties, not on parsing this string.
-func (vr valueRef) blockName() string {
-	name := vr.Key + "/" + vr.Lang
-	switch vr.Kind {
-	case kindStringUnit:
-		// no further qualifier
-	case kindPlural, kindDevice:
-		name += "/" + vr.Category
-	case kindSubstitutionPlural, kindSubstitutionDevice:
-		name += "/" + vr.Sub + "/" + vr.Category
-	}
-	return name
+// addressOf is the address a block states.
+func addressOf(b *model.Block) address {
+	return address{b.Properties[propKind], b.Properties[propSub], b.Properties[propCategory]}
 }
 
 // runsFromValue converts a localization value string into a Run sequence,

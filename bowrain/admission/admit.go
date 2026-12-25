@@ -10,6 +10,7 @@
 package admission
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -164,6 +165,9 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			}
 			judgedAs.Authority = authority{p: p, project: project.ID, system: true}
 		}
+		if err := lt.settleRepeat(ctx); err != nil {
+			return nil, err
+		}
 		j, adm, err := contextop.Judge(ctx, lt, judgedAs, contextop.AdmitProject{
 			Key:          project.Key,
 			Pushed:       batch.Pushed,
@@ -172,13 +176,14 @@ func AdmitAnswer(ctx context.Context, tx platstore.ContextTx, p principal.Princi
 			Base:         lt.base,
 			Answer:       batch.Answer,
 			Recorded:     lt.recorded,
-		}, batch.Ops)
+		}, lt.batch.Ops)
 		if err != nil {
 			return nil, err
 		}
 		if err := lt.checkWrites(ctx); err != nil {
 			return nil, err
 		}
+		j.Held = append(j.Held, lt.repeated...)
 		if err := lt.checkAnswers(adm.Ops); err != nil {
 			return nil, err
 		}
@@ -388,6 +393,11 @@ type logTx struct {
 	// review are the operations of the append that wait for review
 	// (waitForReview).
 	review []string
+	// over names the head a pushed governance write that repeats it counts
+	// as written over, by the write's id, and repeated lists those left out
+	// of the append (settleRepeat).
+	over     map[string]string
+	repeated []string
 }
 
 // Select implements contextop.LogTx.
@@ -486,7 +496,8 @@ func (l *logTx) settingNames(ctx context.Context, op workspace.Op) ([]string, er
 }
 
 // base reads the governance write a governance write was written over, and
-// refuses one the venue could not project (store.CheckGovernanceWrite).
+// refuses one the venue could not project (store.CheckGovernanceWrite). One
+// that repeats the head counts as written over it (settleRepeat).
 func (l *logTx) base(ctx context.Context, op workspace.Op) (string, error) {
 	g, err := projector.GovernanceOf(ctx, l.reader(), op)
 	if err != nil {
@@ -495,7 +506,7 @@ func (l *logTx) base(ctx context.Context, op workspace.Op) (string, error) {
 	if err := platstore.CheckGovernanceWrite(g.Document, g.Settings); err != nil {
 		return "", err
 	}
-	return g.Base, nil
+	return cmp.Or(l.over[op.ID], g.Base), nil
 }
 
 // landing works out where an operation's effect lands. A workspace write

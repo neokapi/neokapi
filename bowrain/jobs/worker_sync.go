@@ -20,6 +20,7 @@ import (
 	"github.com/neokapi/neokapi/bowrain/principal"
 	blockwire "github.com/neokapi/neokapi/bowrain/store/blockstore"
 	"github.com/neokapi/neokapi/bowrain/termspush"
+	"github.com/neokapi/neokapi/core/contextop"
 	"github.com/neokapi/neokapi/core/convergence"
 	"github.com/neokapi/neokapi/core/model"
 	coreprofile "github.com/neokapi/neokapi/core/profile"
@@ -160,6 +161,16 @@ func markJobFailed(ctx context.Context, deps *WorkerDeps, jobID, reason string) 
 	}
 }
 
+// pushFailure is why a push's transition failed, as `kapi push` shows it to
+// the person who pushed. A kapi.yaml that another push changed first says
+// what to do on its own, so it stands without the steps that led to it.
+func pushFailure(err error) string {
+	if ae, ok := errors.AsType[*contextop.AdmitError](err); ok && ae.Reason == contextop.RefusedStale {
+		return ae.Error()
+	}
+	return err.Error()
+}
+
 // pushStream returns the stream a push lands on. It creates a stream the project
 // does not have, as an overlay of the push's origin for a preview, and reads it
 // back: a push beside this one may have created it first, with another kind.
@@ -194,6 +205,13 @@ func pushStream(ctx context.Context, cs store.ContentStore, bs store.StreamBranc
 // It reads the manifest, downloads chunks, deserializes protobuf,
 // and stores content via the full model.
 func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJob, epoch int64) error {
+	// A push of a large file is applied in one transaction that can outlast the
+	// stale-job sweeper's threshold. Renewing the hold keeps the sweeper from
+	// handing the job to a second worker, which would wait for the first, and
+	// from marking it failed while it runs.
+	stopHeartbeat := startLeaseHeartbeatEvery(ctx, deps.JobStore, job.ID, epoch, cmp.Or(deps.HeartbeatInterval, jobHeartbeatInterval))
+	defer stopHeartbeat()
+
 	manifestKey := job.Model
 	projectID := job.ProjectID
 	pushID := job.PushID
@@ -601,7 +619,7 @@ func processSyncPushJob(ctx context.Context, deps *WorkerDeps, job *TranslationJ
 		return finishReplayedPush(ctx, deps, job, &manifest, stream, manifestKey, raw)
 	}
 	if aerr != nil {
-		markJobFailed(ctx, deps, job.ID, aerr.Error())
+		markJobFailed(ctx, deps, job.ID, pushFailure(aerr))
 		return aerr
 	}
 	recordPushParts(ctx, deps, job.ID, parts)

@@ -539,6 +539,11 @@ func (s *Server) decideContextCard(c *echo.Context, req contextDeckDecideRequest
 	for _, r := range src.records {
 		st.byID[r.ID] = r
 	}
+	if len(card.waiting) > 0 {
+		if st.member, err = s.memberEverywhere(c, st.member); err != nil {
+			return err
+		}
+	}
 	plan, outcome, refusal := s.deckPlan(c, src, rv, st, card, req)
 	if refusal != nil {
 		return refusal

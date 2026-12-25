@@ -15,9 +15,9 @@ export interface ChangePromptsProps {
 
 /**
  * The prompts for a change the surface holds: a translation that changed
- * since the person opened it, shown as it stands with their version, or a
- * save the project's checks refused, with what they found. Nothing shows
- * while no change is held.
+ * since the person opened it, shown as it stands with their version, an
+ * original that changed under a decision, or a save the project's checks
+ * refused, with what they found. Nothing shows while no change is held.
  */
 export function ChangePrompts({ sender, editing, className }: ChangePromptsProps) {
   const { getDisplayName } = useLocales();
@@ -33,6 +33,7 @@ export function ChangePrompts({ sender, editing, className }: ChangePromptsProps
       {stale && (
         <StalePrompt
           current={stale.current}
+          original={stale.original}
           codes={stale.context?.codes}
           locale={locale}
           translation={{

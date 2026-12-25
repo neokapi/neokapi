@@ -3,10 +3,12 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
+	"github.com/neokapi/neokapi/core/editor"
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
 	"github.com/stretchr/testify/assert"
@@ -361,9 +363,9 @@ func TestItemPreviewHTML(t *testing.T) {
 		}
 		require.NoError(t, s.StoreItem(ctx, p.ID, "", item))
 
-		got, err := s.GetItem(ctx, p.ID, "", "page.html")
+		got, err := s.ItemPreview(ctx, p.ID, "", "page.html")
 		require.NoError(t, err)
-		assert.Equal(t, "<html><body><p>Hello world</p></body></html>", got.PreviewHTML)
+		assert.Equal(t, platstore.ItemPreview{HTML: item.PreviewHTML, BlockIndex: "{}"}, got)
 	})
 
 	t.Run("upsert preserves PreviewHTML", func(t *testing.T) {
@@ -375,9 +377,9 @@ func TestItemPreviewHTML(t *testing.T) {
 		}
 		require.NoError(t, s.StoreItem(ctx, p.ID, "", item))
 
-		got, err := s.GetItem(ctx, p.ID, "", "page.html")
+		got, err := s.ItemPreview(ctx, p.ID, "", "page.html")
 		require.NoError(t, err)
-		assert.Equal(t, "<html><body><p>Updated preview</p></body></html>", got.PreviewHTML)
+		assert.Equal(t, "<html><body><p>Updated preview</p></body></html>", got.HTML)
 	})
 
 	t.Run("empty PreviewHTML", func(t *testing.T) {
@@ -388,9 +390,41 @@ func TestItemPreviewHTML(t *testing.T) {
 		}
 		require.NoError(t, s.StoreItem(ctx, p.ID, "", item))
 
-		got, err := s.GetItem(ctx, p.ID, "", "plain.txt")
+		got, err := s.ItemPreview(ctx, p.ID, "", "plain.txt")
 		require.NoError(t, err)
-		assert.Empty(t, got.PreviewHTML)
+		assert.Empty(t, got.HTML)
+	})
+
+	t.Run("the item is read without it", func(t *testing.T) {
+		got, err := s.GetItem(ctx, p.ID, "", "page.html")
+		require.NoError(t, err)
+		all, err := s.ListItems(ctx, p.ID, "")
+		require.NoError(t, err)
+		byID, err := s.GetItemByID(ctx, p.ID, "", got.ID)
+		require.NoError(t, err)
+		for _, it := range append(all, got, byID) {
+			assert.Empty(t, it.PreviewHTML, it.Name)
+			assert.Empty(t, it.BlockIndex, it.Name)
+		}
+	})
+
+	t.Run("only a preview the format drew", func(t *testing.T) {
+		long := "<p>" + strings.Repeat("Harbour ", 4000) + "</p>"
+		for _, tt := range []struct{ name, stored, want string }{
+			{"drawn", long, long},
+			{"none", "", ""},
+			{"a listing", "<div " + editor.GenericPreviewMark + ">" + long + "</div>", ""},
+			{"a listing in a long page", long + "<div " + editor.GenericPreviewMark + "></div>", ""},
+		} {
+			require.NoError(t, s.StoreItem(ctx, p.ID, "", &platstore.Item{Name: "page.html", Format: "html", ItemType: "file", PreviewHTML: tt.stored}))
+			got, err := s.FormatPreview(ctx, p.ID, "", "page.html")
+			require.NoError(t, err, tt.name)
+			assert.Equal(t, tt.want, got, tt.name)
+		}
+		_, err := s.FormatPreview(ctx, p.ID, "", "no such item")
+		require.ErrorIs(t, err, sql.ErrNoRows)
+		_, err = s.ItemPreview(ctx, p.ID, "", "no such item")
+		require.ErrorIs(t, err, sql.ErrNoRows)
 	})
 }
 

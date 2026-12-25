@@ -44,4 +44,11 @@ func TestSoleReviewer(t *testing.T) {
 
 	require.NoError(t, s.AddMember(ctx, ws.ID, "u-admin", platauth.RoleAdmin))
 	assert.False(t, SoleReviewer(ctx, s, ws.ID, "u-owner", platauth.PermReview), "an admin reviews")
+	others, owns := OtherReviewers(ctx, s, ws.ID, "u-owner", platauth.PermReview)
+	assert.True(t, owns)
+	assert.Equal(t, []string{"u-admin"}, others)
+	_, owns = OtherReviewers(ctx, s, ws.ID, "u-admin", platauth.PermReview)
+	assert.False(t, owns)
+	others, _ = OtherReviewers(ctx, unreadableOverrides{s}, ws.ID, "u-owner", platauth.PermReview)
+	assert.ElementsMatch(t, []string{"u-admin", "u-viewer"}, others, "one whose permissions cannot be read counts as a reviewer")
 }

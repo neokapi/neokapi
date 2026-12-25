@@ -2,6 +2,7 @@ package connector
 
 import (
 	"context"
+	"time"
 
 	"github.com/neokapi/neokapi/core/model"
 	"github.com/neokapi/neokapi/core/venue"
@@ -12,6 +13,14 @@ type PushOptions struct {
 	Paths  []string // Specific file paths to push (empty = all)
 	Force  bool     // Push all blocks, ignoring sync cache
 	DryRun bool     // Report what would be pushed without sending
+	// Waiting, when set, is called once with the push's id when the venue
+	// has taken the push and is still applying it a few seconds later. The
+	// push then keeps waiting for it.
+	Waiting func(pushID string)
+	// Until, when set, ends the wait for the venue at that time: the push
+	// then answers with what it knows, IngestQueued for one the venue is
+	// still applying. Without it the push waits as long as it has reason to.
+	Until time.Time
 }
 
 // PullOptions configures a pull operation from Bowrain to a source system.
@@ -95,17 +104,18 @@ type PushResult struct {
 	// Ingest reports what the SERVER did with this push. The commit is
 	// answered with 202 Accepted and a push id, and a worker applies the
 	// content later. A client that stops at the 202 has reported success for
-	// work that may still fail. It has also recorded the pushed hashes, so the
-	// next push sees nothing to send and the content is stranded. One of:
+	// work that may still fail, so a push waits for the worker. One of:
 	//
 	//	IngestApplied   the server's ingest job completed.
-	//	IngestQueued    accepted, not yet confirmed within the wait window.
+	//	IngestQueued    accepted, and still being applied when the push
+	//	                stopped waiting for it.
 	//	IngestUnknown   the server could not be asked (no job system, older
 	//	                server, status call failed).
 	//	""              nothing was sent (dry run, up-to-date).
 	//
-	// An ingest that FAILED is never a field: it is an error from Push, and the
-	// sync cache is left unwritten so the next push sends the content again.
+	// An ingest that FAILED is never a field: it is an error from Push. A
+	// checkout counts content as sent only once the venue applied it
+	// (OpenPush), so the next push sends the content again.
 	Ingest string
 
 	// Governance is what the venue's review gate did not accept: approvals
@@ -145,12 +155,27 @@ type PushResult struct {
 	Outside *venue.PushOutside
 }
 
-// Ingest states reported by PushResult.Ingest.
+// Ingest states reported by PushResult.Ingest and OpenPush.State.
 const (
 	IngestApplied = "applied"
 	IngestQueued  = "queued"
 	IngestUnknown = "unknown"
+	// IngestFailed names a push the venue did not apply. Push returns that as
+	// an error, so no PushResult holds it.
+	IngestFailed = "failed"
 )
+
+// OpenPush is a push the venue accepted that a checkout has not seen applied:
+// the venue is still applying it, did not apply it, or could not be asked.
+// The checkout counts what the push sent as still to be pushed.
+type OpenPush struct {
+	ID string `json:"id"`
+	// State is IngestQueued, IngestFailed or IngestUnknown.
+	State  string `json:"state"`
+	SentAt string `json:"sent_at,omitempty"` // RFC 3339
+	// Reason is why the venue did not apply it, for IngestFailed.
+	Reason string `json:"reason,omitempty"`
+}
 
 // PullResult summarizes the result of a pull operation.
 type PullResult struct {

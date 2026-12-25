@@ -518,3 +518,31 @@ func TestSession_PutOverlayOfTheHeldPayloadChangesNothing(t *testing.T) {
 		})
 	}
 }
+
+// An item moved to the collection a block is put under keeps its preview and its
+// block index, which a read of the item leaves out.
+func TestPutBlock_KeepsThePreviewOfTheItemItFiles(t *testing.T) {
+	bs, cs, projectID := newTestStore(t)
+	ctx := t.Context()
+	drawn := platstore.ItemPreview{HTML: "<p>Harbour</p>", BlockIndex: `{"blocks":[]}`}
+	require.NoError(t, cs.StoreItem(ctx, projectID, "main", &platstore.Item{
+		Name: "docs", Format: "html", PreviewHTML: drawn.HTML, BlockIndex: drawn.BlockIndex,
+	}))
+	before, err := cs.GetItem(ctx, projectID, "main", "docs")
+	require.NoError(t, err)
+
+	sess, err := bs.Begin(ctx)
+	require.NoError(t, err)
+	require.NoError(t, sess.PutBlock("docs", &blockstore.Block{
+		ID: "harbour", Translatable: true,
+		Editions: kbf.SourceEditions([]kbf.Run{{Text: &kbf.TextRun{Text: "Harbour"}}}),
+	}))
+	require.NoError(t, sess.Commit())
+
+	after, err := cs.GetItem(ctx, projectID, "main", "docs")
+	require.NoError(t, err)
+	require.NotEqual(t, before.CollectionID, after.CollectionID, "it is filed under the collection")
+	kept, err := cs.ItemPreview(ctx, projectID, "main", "docs")
+	require.NoError(t, err)
+	require.Equal(t, drawn, kept)
+}

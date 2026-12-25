@@ -17,7 +17,6 @@ import (
 
 	"github.com/neokapi/neokapi/bowrain/admission"
 	platauth "github.com/neokapi/neokapi/bowrain/core/auth"
-	platstore "github.com/neokapi/neokapi/bowrain/core/store"
 	"github.com/neokapi/neokapi/bowrain/knowledge"
 	"github.com/neokapi/neokapi/bowrain/principal"
 	"github.com/neokapi/neokapi/bowrain/termscope"
@@ -127,6 +126,14 @@ type ChangeSetDetailResponse struct {
 	// reviewer joins. What was actually admitted, and under which rule, is on
 	// each review's basis.
 	SoloReview bool `json:"solo_review"`
+	// Split names the terms of the caller's own change-set that another member
+	// may approve the edits of, while no member may approve all of it.
+	Split *changeSplit `json:"split,omitempty"`
+	// Approval is who approves the change-set, while it waits for that.
+	Approval *changeSetApproval `json:"approval,omitempty"`
+	// MayWithdraw reports that the caller may abandon the change-set, while it
+	// is open (Server.mayAbandon).
+	MayWithdraw bool `json:"may_withdraw"`
 	// ConceptNames is a term of each concept the ops act on, by the concept's
 	// id, so that a reader sees a word and no id.
 	ConceptNames map[string]string `json:"concept_names,omitempty"`
@@ -416,9 +423,35 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	names, err := s.changeConceptNames(ctx, c.Param("ws"), opPtrs, s.viewableProjects(c))
+	inView := s.viewableProjects(c)
+	names, err := s.changeConceptNames(ctx, c.Param("ws"), opPtrs, inView)
 	if err != nil {
 		return serverErr(c, err)
+	}
+	var approval *changeSetApproval
+	if cs.Status == knowledge.ChangeSetInReview {
+		edits, err := s.editsNow(ctx, wsID, changeSetOpValues(opPtrs))
+		if err != nil {
+			return serverErr(c, err)
+		}
+		may, err := s.mayMake(ctx, nil, s.termDeciderOf(c, wsID), edits)
+		if err != nil {
+			return serverErr(c, err)
+		}
+		if approval, err = s.approvalOf(ctx, wsID, wholeOf(may[0]), inView); err != nil {
+			return serverErr(c, err)
+		}
+	}
+	mayWithdraw, err := s.mayAbandon(c, wsID, cs, changeSetOpValues(opPtrs))
+	if err != nil {
+		return serverErr(c, err)
+	}
+	alone, others := s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...)
+	var split *changeSplit
+	if governed && (cs.Status == knowledge.ChangeSetDraft || cs.Status == knowledge.ChangeSetInReview) {
+		if split, err = s.splitOf(ctx, wsID, others, inView); err != nil {
+			return serverErr(c, err)
+		}
 	}
 	return c.JSON(http.StatusOK, ChangeSetDetailResponse{
 		ChangeSet:    cs,
@@ -428,7 +461,10 @@ func (s *Server) HandleGetChangeSet(c *echo.Context) error {
 		Pilots:       shown,
 		ConceptNames: names,
 		Affected:     affected,
-		SoloReview:   s.soloReviewOverride(ctx, wsID, viewer, cs, changeSetOpValues(opPtrs), also...),
+		Approval:     approval,
+		MayWithdraw:  mayWithdraw,
+		SoloReview:   alone,
+		Split:        split,
 	})
 }
 
@@ -518,7 +554,7 @@ func (s *Server) HandleAddChangeSetOp(c *echo.Context) error {
 		return refusedOr(c, http.StatusConflict, err)
 	}
 	if err := s.KnowledgeStore.AppendOp(c.Request().Context(), &op); err != nil {
-		return serverErr(c, err)
+		return refusedOr(c, http.StatusConflict, err)
 	}
 	return c.JSON(http.StatusCreated, &op)
 }
@@ -545,7 +581,10 @@ func (s *Server) HandleRemoveChangeSetOp(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "seq must be an integer"})
 	}
 	if err := s.KnowledgeStore.RemoveOp(c.Request().Context(), wsID, cs.ID, seq); err != nil {
-		return notFoundOr(c, err, "change-set op")
+		if noSuch(err) {
+			return notFoundOr(c, err, "change-set op")
+		}
+		return refusedOr(c, http.StatusConflict, err)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -651,8 +690,8 @@ func (s *Server) HandleRejectChangeSet(c *echo.Context) error {
 
 // recordChangeSetReview is the shared body of approve and reject. They differ
 // in the verdict recorded and the status the change-set lands in. Every rule
-// around them (permission, separation of duties, the solo override, lifecycle
-// state, the audit event) holds identically for both.
+// around them (permission, separation of duties, the solo override, who decides
+// the terms, lifecycle state, the audit event) holds identically for both.
 //
 // Every verdict records the basis it was admitted under. The ordinary one is
 // "peer": someone other than the author reviewed. The one exception to
@@ -660,7 +699,8 @@ func (s *Server) HandleRejectChangeSet(c *echo.Context) error {
 // review rights. There the owner may record their own verdict, with the basis
 // "solo_owner" on the review row, the audit event and the merge gate. The
 // check runs on every attempt, so the exception ends when a second eligible
-// reviewer joins.
+// reviewer joins. With one who may approve some of the edits and not all, the
+// answer asks the owner to split the change-set.
 func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.ReviewVerdict) error {
 	if err := s.requirePermission(c, platauth.PermManageVoice); err != nil {
 		return err
@@ -691,8 +731,19 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	}
 	basis := knowledge.BasisPeer
 	if knowledge.AuthoredBy(*cs, ops, actor, also...) {
-		if !s.soloReviewOverride(ctx, wsID, actor, cs, ops, also...) {
-			return c.JSON(http.StatusForbidden, ErrorResponse{Error: "you wrote this change, so another member reviews it"})
+		alone, others := s.soloReviewOverride(ctx, wsID, actor, cs, ops, also...)
+		if !alone {
+			refused := ErrorResponse{Error: "you wrote this change, so another member reviews it"}
+			if verdict == knowledge.VerdictApprove {
+				split, err := s.splitOf(ctx, wsID, others, s.viewableProjects(c))
+				if err != nil {
+					return serverErr(c, err)
+				}
+				if split != nil {
+					refused = ErrorResponse{Error: split.sentence(), Code: codeSplitChange}
+				}
+			}
+			return c.JSON(http.StatusForbidden, refused)
 		}
 		basis = knowledge.BasisSoloOwner
 	}
@@ -710,18 +761,13 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 	if err := c.Bind(&req); err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 	}
-	// A rejection declines what the change-set held of a context log: it
-	// stops waiting, so the author's next push proposes it again only once
-	// they change it. Whether the reviewer may do that is asked before
-	// anything is recorded.
-	var declines withdrawal
-	if verdict == knowledge.VerdictReject {
-		if declines, err = s.withdrawalOf(c, ops); err != nil {
-			return serverErr(c, err)
-		}
-		if !declines.allowed {
-			return c.JSON(http.StatusForbidden, ErrorResponse{Error: admission.ErrMayNotWithdraw.Error()})
-		}
+	releases, err := knowledge.LogReleases(ops)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	by, err := s.withdrawsAs(c, releases)
+	if err != nil {
+		return err
 	}
 	review := &knowledge.ChangeSetReview{
 		WorkspaceID: wsID,
@@ -733,22 +779,18 @@ func (s *Server) recordChangeSetReview(c *echo.Context, verdict knowledge.Review
 		// "peer" for themselves, so the basis has to be decided here.
 		Basis: basis,
 	}
-	if err := s.KnowledgeStore.AddReview(ctx, review); err != nil {
-		return serverErr(c, err)
+	if err := s.reviewChangeSet(ctx, c.Param("ws"), s.termDeciderOf(c, wsID), opPtrs, review); err != nil {
+		return s.verdictRefusal(c, wsID, err)
 	}
-
-	status, eventType := knowledge.ChangeSetApproved, knowledge.EventChangeSetApproved
+	eventType := knowledge.EventChangeSetApproved
 	if verdict == knowledge.VerdictReject {
-		status, eventType = knowledge.ChangeSetDraft, knowledge.EventChangeSetRejected
-	}
-	if err := s.KnowledgeStore.SetChangeSetStatus(ctx, wsID, cs.ID, status); err != nil {
-		if noSuch(err) {
-			return notFoundOr(c, err, "change-set")
+		eventType = knowledge.EventChangeSetRejected
+		// A rejection declines what the change-set held of a context log: it
+		// stops waiting, so the author's next push proposes it again only once
+		// they change it.
+		if err := s.withdrawReleases(ctx, wsID, by, cs.ID, releases); err != nil {
+			return serverErr(c, err)
 		}
-		return refusedOr(c, http.StatusConflict, err)
-	}
-	if err := s.withdrawReleases(ctx, wsID, declines.by, cs.ID, declines.releases); err != nil {
-		return serverErr(c, err)
 	}
 
 	ev := changesetEvent(eventType, wsID, cs.ID, actor)
@@ -825,14 +867,31 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 
 	cs.MergedBy = actor
 	mergeCtx := ctx
-	if p, ok := principalOf(c); ok {
+	p, err := s.admissionPrincipal(c, "")
+	if err != nil {
+		return serverErr(c, err)
+	}
+	if _, ok := principalOf(c); ok {
 		// Each edit is judged in every project its terms apply in.
 		if p, err = s.withLogProjects(c, p); err != nil {
 			return err
 		}
 		mergeCtx = principal.WithContext(ctx, p)
 	}
-	res, released, mergeErr := s.mergeInOne(mergeCtx, c.Param("ws"), wsID, actor, *cs, releases)
+	approval, err := s.approvalOn(ctx, wsID, *cs, opPtrs, governed)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	res, released, mergeErr := s.mergeInOne(mergeCtx, c.Param("ws"), wsID, p, approval, *cs, releases)
+	if errors.Is(mergeErr, errApprovalLapsed) {
+		if err := s.returnForApproval(c, wsID, cs, changeSetOpValues(opPtrs)); err != nil {
+			return refusedOr(c, http.StatusConflict, err)
+		}
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error(), Code: codeApprovalLapsed})
+	}
+	if errors.Is(mergeErr, errChangeSetEdited) {
+		return c.JSON(http.StatusConflict, ErrorResponse{Error: mergeErr.Error(), Code: codeChangeSetEdited})
+	}
 	if errors.Is(mergeErr, errMergeSuggests) {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: mergeErr.Error(), Code: codeMergeSuggests})
 	}
@@ -885,7 +944,7 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 		inProject[releases[i].ProjectID] = append(inProject[releases[i].ProjectID], r)
 	}
 	for projectID, all := range inProject {
-		s.emitApprovedContext(c, projectID, "", all...)
+		s.emitApprovedContext(c, projectID, "", "", all...)
 	}
 	s.closeChangeSetReviewTasks(ctx, wsID, cs.ID, actor)
 	return c.JSON(http.StatusOK, res)
@@ -893,7 +952,8 @@ func (s *Server) HandleMergeChangeSet(c *echo.Context) error {
 
 // HandleAbandonChangeSet retires a change-set: it stops all of the change-set's
 // pilots and marks it abandoned. Already-terminal change-sets (merged or
-// abandoned) are refused.
+// abandoned) are refused, and so is a member who neither may approve the
+// change-set nor wrote it (mayAbandon).
 func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if err := s.requirePermission(c, platauth.PermManageTerms); err != nil {
 		return err
@@ -909,21 +969,25 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if cs == nil {
 		return resp
 	}
-	// What the change-set held of a context log stops waiting with it, which
-	// only its author, the person a tool acted for, or a reviewer may do.
-	ops, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
+	opPtrs, err := s.KnowledgeStore.ListOps(ctx, wsID, cs.ID)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	closes, err := s.withdrawalOf(c, changeSetOpValues(ops))
+	ops := changeSetOpValues(opPtrs)
+	may, err := s.mayAbandon(c, wsID, cs, ops)
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if len(closes.releases) > 0 && !closes.waits && !mayClose(closes.by, *cs, changeSetOpValues(ops)) {
-		closes.allowed = false
-	}
-	if !closes.allowed {
+	if !may && cs.Status.Open() {
 		return c.JSON(http.StatusForbidden, ErrorResponse{Error: admission.ErrMayNotWithdraw.Error()})
+	}
+	releases, err := knowledge.LogReleases(ops)
+	if err != nil {
+		return serverErr(c, err)
+	}
+	by, err := s.withdrawsAs(c, releases)
+	if err != nil {
+		return err
 	}
 	engine, err := s.knowledgeEngineFor(c.Request().Context(), c.Param("ws"))
 	if err != nil {
@@ -936,7 +1000,8 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	if err != nil {
 		return serverErr(c, err)
 	}
-	if err := s.withdrawReleases(ctx, wsID, closes.by, cs.ID, closes.releases); err != nil {
+	// What the change-set held of a context log stops waiting with it.
+	if err := s.withdrawReleases(ctx, wsID, by, cs.ID, releases); err != nil {
 		return serverErr(c, err)
 	}
 
@@ -946,73 +1011,46 @@ func (s *Server) HandleAbandonChangeSet(c *echo.Context) error {
 	return s.refreshedChangeSet(c, wsID, cs.ID)
 }
 
-// withdrawal is what ending a change-set takes out of review: the operations
-// its releases hold that still wait.
-type withdrawal struct {
-	releases []knowledge.LogReleasePayload
-	// by is the request's principal, with what they may do in each project of
-	// releases.
-	by principal.Principal
-	// waits reports whether any operation of releases still waits, and allowed
-	// whether by may withdraw every one that does, as they may when none does.
-	waits, allowed bool
+// mayAbandon reports whether the request's caller may abandon an open
+// change-set. A draft of edits is open to everybody who manages terms, who may
+// edit it too. Any other is waiting for its reviewers, was approved by one, or
+// releases what somebody sent for review (mayWithdraw).
+func (s *Server) mayAbandon(c *echo.Context, wsID string, cs *knowledge.ChangeSet, ops []knowledge.ChangeSetOp) (bool, error) {
+	if !cs.Status.Open() {
+		return false, nil
+	}
+	if cs.Status == knowledge.ChangeSetDraft {
+		if releases, err := knowledge.LogReleases(ops); err != nil || len(releases) == 0 {
+			if err != nil {
+				return false, err
+			}
+			p, err := s.admissionPrincipal(c, "")
+			return err == nil && p.Holds(principal.Need{Permission: platauth.PermManageTerms}), err
+		}
+	}
+	return s.mayWithdraw(c, wsID, cs, ops)
 }
 
-// withdrawalOf reads what ending the change-set of ops would take out of
-// review, and judges it by the rule admission.Withdraw applies. The routes
-// that end a change-set are of the workspace, so the principal's permission in
-// each project is read here.
-func (s *Server) withdrawalOf(c *echo.Context, ops []knowledge.ChangeSetOp) (withdrawal, error) {
-	out := withdrawal{allowed: true}
-	var err error
-	if out.releases, err = knowledge.LogReleases(ops); err != nil || len(out.releases) == 0 {
-		return out, err
+// withdrawsAs is the request's principal as it takes what releases hold out of
+// review: with what they may do in each project of the releases and in each
+// that a change of theirs lands in. A non-nil error means the answer has been
+// written.
+func (s *Server) withdrawsAs(c *echo.Context, releases []knowledge.LogReleasePayload) (principal.Principal, error) {
+	if len(releases) == 0 {
+		return principal.Principal{}, nil
 	}
-	if out.by, err = s.admissionPrincipal(c, ""); err != nil {
-		return out, err
+	p, err := s.admissionPrincipal(c, "")
+	if err != nil {
+		return p, serverErr(c, err)
 	}
-	projects := make([]string, len(out.releases))
-	for i, r := range out.releases {
+	if p, err = s.withLogProjects(c, p); err != nil {
+		return p, err
+	}
+	projects := make([]string, len(releases))
+	for i, r := range releases {
 		projects[i] = r.ProjectID
 	}
-	if out.by, err = s.withProjects(c, out.by, projects, s.principalByProject(c)); err != nil {
-		return out, err
-	}
-	for _, r := range out.releases {
-		_, _, waiting, err := s.projectWaiting(c.Request().Context(), r.ProjectID)
-		if errors.Is(err, platstore.ErrNoContextProject) {
-			// Nothing waits in a deleted project.
-			continue
-		}
-		if err != nil {
-			return out, err
-		}
-		var senders []string
-		for _, id := range r.Ops {
-			if sender, ok := waiting[id]; ok {
-				senders = append(senders, sender)
-			}
-		}
-		if len(senders) == 0 {
-			continue
-		}
-		out.waits = true
-		if !admission.MayWithdraw(out.by, admission.Project{ID: r.ProjectID}, senders) {
-			out.allowed = false
-		}
-	}
-	return out, nil
-}
-
-// mayClose reports whether p may close a change-set none of whose operations
-// waits any more: a reviewer in the workspace, an author of it, or the member
-// a tool that opened it acted for.
-func mayClose(p principal.Principal, cs knowledge.ChangeSet, ops []knowledge.ChangeSetOp) bool {
-	if p.At("").Has(reviewPermission) {
-		return true
-	}
-	_, _, issuer, _ := knowledge.PushOriginOf(cs.Origin)
-	return knowledge.AuthoredBy(cs, ops, p.UserID, issuer)
+	return s.withProjects(c, p, projects, s.principalByProject(c))
 }
 
 // ---------------------------------------------------------------------------

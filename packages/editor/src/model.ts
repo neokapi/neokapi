@@ -96,6 +96,8 @@ export interface EditorBlock {
    * meantime is refused rather than overwritten.
    */
   target_revisions?: Record<string, string>;
+  /** The original's revision, which a decision on a translation beside it names. */
+  source_revision?: string;
 }
 
 /** A place a collection's strings can be seen in situ. */

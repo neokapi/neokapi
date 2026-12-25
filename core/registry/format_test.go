@@ -361,7 +361,7 @@ func TestSetFormatSourceDoesNotDowngradeExplicitPriority(t *testing.T) {
 	regStubSig(reg, "okapi-html", "Okapi HTML", []string{"text/html"}, []string{".html"})
 	// Explicitly set a high priority first.
 	reg.SetFormatPriority("okapi-html", 500)
-	// Now set the source — should NOT downgrade to DefaultPluginPriority.
+	// Now set the source, which should NOT downgrade to DefaultPluginPriority.
 	reg.SetFormatSource("okapi-html", "okapi")
 
 	info := reg.FormatInfo("okapi-html")
@@ -397,6 +397,11 @@ func TestRegisterFormatInfo(t *testing.T) {
 	require.NotNil(t, info)
 	assert.True(t, info.HasReader)
 	assert.Equal(t, "okapi", info.Source) // preserved from RegisterFormatInfo
+
+	// A plugin's manifest declares where the format's translations go.
+	reg.RegisterFormatInfo("okapi-html@1.46.0", FormatInfo{Multilingual: true})
+	assert.True(t, reg.HoldsEveryLanguage("okapi-html@1.46.0"))
+	assert.True(t, reg.FormatInfo("okapi-html@1.46.0").HoldsTranslations())
 }
 
 func TestRegisterFormatInfoAppearsInList(t *testing.T) {
@@ -423,13 +428,13 @@ func TestOnMissTriggeredOnReaderMiss(t *testing.T) {
 		regStub(reg, "okf_docx")
 	})
 
-	// Built-in format — no onMiss.
+	// Built-in format: no onMiss.
 	r, err := reg.NewReader("html")
 	require.NoError(t, err)
 	assert.NotNil(t, r)
 	assert.False(t, called, "onMiss should not fire for a built-in format")
 
-	// Unknown format — triggers onMiss, which registers the format.
+	// Unknown format: triggers onMiss, which registers the format.
 	r, err = reg.NewReader("okf_docx")
 	require.NoError(t, err)
 	assert.NotNil(t, r)
@@ -459,7 +464,7 @@ func TestOnMissConcurrentCallersBlock(t *testing.T) {
 		regStub(reg, "okf_openxml")
 	})
 
-	// Launch concurrent readers — all should block until onMiss completes.
+	// Launch concurrent readers. All should block until onMiss completes.
 	var wg sync.WaitGroup
 	errors := make([]error, 10)
 	for i := range 10 {
@@ -493,10 +498,9 @@ func TestOnMissTriggeredOnWriterMiss(t *testing.T) {
 
 // TestOnMissSetConcurrentWithLookup exercises the data race between SetOnMiss
 // (which replaces the onMiss callback) and the lookup paths that fire it. Run
-// with -race; the failure mode of the previous sync.Once design was a race on
-// the reassigned Once value. The test only asserts that the invariants hold —
-// every registered callback fires at most once for its registration, and the
-// lookup path stays internally consistent under concurrency.
+// with -race. The test only asserts that the invariants hold: every registered
+// callback fires at most once for its registration, and the lookup path stays
+// internally consistent under concurrency.
 func TestOnMissSetConcurrentWithLookup(t *testing.T) {
 	reg := NewFormatRegistry()
 
@@ -540,7 +544,7 @@ func TestOnMissSetConcurrentWithLookup(t *testing.T) {
 func TestRegisterFormatInfoDetectableByExtension(t *testing.T) {
 	reg := NewFormatRegistry()
 
-	// Register metadata-only (no reader/writer factory) — should still be detectable.
+	// Metadata without a reader or writer factory should still be detectable.
 	reg.RegisterFormatInfo("okf_openxml@1.46.0", FormatInfo{
 		DisplayName: "OpenXML Filter",
 		Extensions:  []string{".docx", ".xlsx", ".pptx"},
@@ -617,7 +621,7 @@ func TestDetectByExtensionTriggersOnMiss(t *testing.T) {
 		}, format.FormatSignature{Extensions: []string{".docx", ".docm"}}, "OpenXML")
 	})
 
-	// Built-in extension — no onMiss needed.
+	// Built-in extension: no onMiss needed.
 	regStubSig(reg, "json", "JSON", nil, []string{".json"})
 
 	name, err := reg.DetectByExtension(".json")
@@ -625,7 +629,7 @@ func TestDetectByExtensionTriggersOnMiss(t *testing.T) {
 	assert.Equal(t, FormatID("json"), name)
 	assert.False(t, called, "onMiss should not fire for a built-in extension")
 
-	// Unknown extension — triggers onMiss, which registers the format.
+	// Unknown extension: triggers onMiss, which registers the format.
 	name, err = reg.DetectByExtension(".docx")
 	require.NoError(t, err)
 	assert.Equal(t, FormatID("okf_openxml"), name)

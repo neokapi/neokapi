@@ -591,17 +591,25 @@ returns its held-back drafts without a provider call. If a person or an agent
 edited a draft after it was made, kapi restores it from the latest producer
 draft, which the log keeps.
 
-The plan grades a produced block only after the record absorber has read its
-committed target at the bytes on disk (the digest stamps of
-[the context store and graph](/contribute/architecture/context/context-store-and-graph)).
-Before that point the corpus is incomplete, and a missing entry means "not
-looked up". The plan reports that state. It does not quote a free run, or a
-provider call for each translation that the run will recycle. A produced block
-with no file on disk is a held-back locale's draft, read from the workspace
-home. There is nothing for the absorber to read, so the plan grades the block
-at once. The loop cannot make decisions, so a redraft never restores a
-withdrawn approval. The block returns at its presence baseline, in the review
-worklist, and the scope stays withheld until someone reviews the new pairing.
+A run reads the committed translations into the content memory before its first
+pass. The plan takes the same reading, from the same function
+(`readCommittedRecord`), and writes nothing. `memory.Preview` then answers each
+lookup as the content memory would after that write. So the count before a run
+and the drafts of the run come from one decision. A lookup asks from the block's
+own point, as `recycle` does: where two collections translate one source
+differently, each has its own answer.
+
+A checkout with no project store has no block store and no terms for the bound
+checks to read. The plan asks the workspace's content memory, which every
+checkout of the project shares, and creates nothing. It prices the languages
+whose files show work, because a run is certain to work on those. In every other
+language it counts the blocks that nothing answers, as **not priced**
+(`unread_targets`). `kapi up` creates the store before it prices its run, so its
+first line has no such count.
+
+The loop cannot make decisions, so a redraft never restores a withdrawn
+approval. The block returns at its presence baseline, in the review worklist,
+and the scope stays withheld until someone reviews the new pairing.
 
 ## Record absorber {#the-record-absorber}
 

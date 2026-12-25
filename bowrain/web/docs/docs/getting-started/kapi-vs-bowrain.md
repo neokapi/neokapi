@@ -80,7 +80,7 @@ through the server.
 | Task | Where to do it |
 | --- | --- |
 | Check a draft while working offline | kapi or kapi-desktop, with the context available on your machine |
-| Review a proposed translation of a term | **Suggestions**, on the project's page in Bowrain on your phone |
+| Review a suggested translation of a term | **Suggestions**, under [**Review**](/server/review) in Bowrain, in the browser or on your phone |
 | Inspect a concept's history or extend it to other projects | **Terms**, under **Context**, in Bowrain |
 | Control who may change terminology | [Members and roles](/server/members-and-roles) in Bowrain |
 | Deliver changes to a content system | The project's [connector](/server/connectors) |

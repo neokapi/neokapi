@@ -1,6 +1,8 @@
 package model
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"strconv"
 	"strings"
 )
@@ -41,6 +43,32 @@ func StructuralPath(segments ...string) string {
 		}
 	}
 	return strings.Join(parts, PathSeparator)
+}
+
+// longestSharedStep is how many characters a SharedStep has at most before it is
+// cut.
+const longestSharedStep = 1000
+
+// SharedStep is a segment that the names of many texts have, such as the id or
+// the title of the section around them. Each name holds it in full, so a longer
+// one is cut and ends in a hash of the whole. The result is longer than a segment
+// that is not cut can be, so the two are never the same.
+//
+// A key that belongs to one text, such as a msgid, is not shared and stays whole.
+func SharedStep(segment string) string {
+	if len(segment) <= longestSharedStep {
+		return segment
+	}
+	whole := sanitizeSegment(segment)
+	characters := 0
+	for at := range whole {
+		if characters == longestSharedStep {
+			sum := sha256.Sum256([]byte(whole))
+			return whole[:at] + "…" + hex.EncodeToString(sum[:8])
+		}
+		characters++
+	}
+	return segment
 }
 
 // sanitizeSegment keeps a segment readable and unambiguous: the separator cannot

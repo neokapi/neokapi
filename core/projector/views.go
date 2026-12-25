@@ -99,6 +99,7 @@ type memoryBackend interface {
 	memory.Store
 	memory.VersionReader
 	FullScoreEntries(context.Context, []model.Run, model.LocaleID) ([]memory.Entry, error)
+	Candidates() memory.CandidateSource
 }
 
 type memoryView struct{ memoryBackend }

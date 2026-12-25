@@ -106,7 +106,7 @@ type AITranslateTool struct {
 	// constraints are the point's length and modality constraints; each
 	// block's own facts are combined with them (limitOf).
 	constraints constraint.Constraint
-	// priorCache memoizes priorVersions by chain unit. See priorFor: one block
+	// priorCache memoizes prior versions by file and block. See priorFor: one block
 	// asks five times in a run, and every asker must get the same answer.
 	priorMu    sync.Mutex
 	priorCache map[string]*prompt.PriorVersion
@@ -1877,7 +1877,7 @@ func (t *AITranslateTool) blockContext(ctx context.Context, b *model.Block, neig
 
 	// The key travels with the block, so it is available on every path.
 	pc := prompt.Context{Key: blockKey(b), Rejections: t.rejectionsFor(ctx, b.UnitKey())}
-	t.attachPrior(ctx, b.ChainKey(), &pc)
+	t.attachPrior(ctx, b.UnitKey(), b.ChainKey(), &pc)
 
 	if t.contextPolicy != ContextNeighbours || neighbours == nil {
 		return pc
@@ -1931,8 +1931,8 @@ func (t *AITranslateTool) cacheFingerprint(ctx context.Context, b *model.Block) 
 // The fingerprint passed is the tool's own (the governance that is about to
 // reach the model), so the comparison is between what governed the old answer
 // and what governs this one, rather than against anything a caller supplied.
-func (t *AITranslateTool) attachPrior(ctx context.Context, unit string, pc *prompt.Context) {
-	if pv := t.priorFor(ctx, unit); pv != nil {
+func (t *AITranslateTool) attachPrior(ctx context.Context, unitKey, unit string, pc *prompt.Context) {
+	if pv := t.priorFor(ctx, unitKey, unit); pv != nil {
 		pc.Prior = pv
 	}
 }
@@ -1946,23 +1946,26 @@ func (t *AITranslateTool) attachPrior(ctx context.Context, unit string, pc *prom
 // answer than the prompt carried is a cache key that describes nothing, and
 // paying for five reads to guarantee that would be the wrong way round.
 //
-// A run has one point and one governing fingerprint, so the unit is the whole
-// key. A nil entry means asked and answered nothing, which is why presence in
-// the map is the test rather than a nil check.
-func (t *AITranslateTool) priorFor(ctx context.Context, unit string) *prompt.PriorVersion {
-	if t.corpus == nil || unit == "" {
+// A run has one point and one governing fingerprint, so the file and the block's
+// key in it are the whole key: a run serves several files, and two can hold a
+// block of one key. A nil entry means asked and answered nothing, which is why
+// presence in the map is the test rather than a nil check.
+func (t *AITranslateTool) priorFor(ctx context.Context, unitKey, unit string) *prompt.PriorVersion {
+	if t.corpus == nil || unitKey == "" {
 		return nil
 	}
+	of := tool.FeedbackUnitKey(blockstore.SourceRel(ctx), unitKey)
 
 	t.priorMu.Lock()
 	defer t.priorMu.Unlock()
-	if pv, asked := t.priorCache[unit]; asked {
+	if pv, asked := t.priorCache[of]; asked {
 		return pv
 	}
 
 	var pv *prompt.PriorVersion
 	if v, ok := t.corpus.PriorVersion(ctx, corememory.VersionRequest{
 		Unit:       unit,
+		UnitKey:    unitKey,
 		Point:      t.point,
 		Source:     t.sourceLocale,
 		Target:     t.targetLocale,
@@ -1973,7 +1976,7 @@ func (t *AITranslateTool) priorFor(ctx context.Context, unit string) *prompt.Pri
 	if t.priorCache == nil {
 		t.priorCache = make(map[string]*prompt.PriorVersion)
 	}
-	t.priorCache[unit] = pv
+	t.priorCache[of] = pv
 	return pv
 }
 
@@ -2012,7 +2015,8 @@ func (t *AITranslateTool) keptVerbatimFor(texts ...string) []string {
 // contextFor is the reference material for one block: its key always, and its
 // neighbours when the tool holds the document in order. The reviewers'
 // rejections are read by unitKey (model.Block.UnitKey), the key review feedback
-// is filed under; unit is the chain key the block's history is read by.
+// is filed under, and the block's history by both: unit is its chain key
+// (model.Block.ChainKey).
 //
 // limit is the constraint on the block's slot (limitOf). It reaches the model
 // whatever the context policy: it is a rule the draft must meet, not reference
@@ -2032,7 +2036,7 @@ func (t *AITranslateTool) contextFor(ctx context.Context, id, name, unitKey, uni
 	// No document in hand, so neighbours are unavailable. The prior version does
 	// not need them: it is the block's own history, keyed on the unit the caller
 	// passed, and the single-block path never buffers a document.
-	t.attachPrior(ctx, unit, &pc)
+	t.attachPrior(ctx, unitKey, unit, &pc)
 	return pc
 }
 
@@ -2151,7 +2155,7 @@ func (t *AITranslateTool) translateBatch(ctx context.Context, entries []blockEnt
 		if entry.block == nil {
 			continue
 		}
-		segments[i].Prior = t.priorFor(ctx, entry.block.ChainKey())
+		segments[i].Prior = t.priorFor(ctx, entry.block.UnitKey(), entry.block.ChainKey())
 		segments[i].RejectedDrafts = t.rejectionsFor(ctx, entry.block.UnitKey())
 		segments[i].Limit = prompt.SegmentLimitOf(t.limitOf(entry.block))
 	}

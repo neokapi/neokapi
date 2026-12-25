@@ -150,9 +150,9 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 	if err != nil {
 		return fmt.Errorf("push after local run: %w", err)
 	}
-	pr, conn, err := transfer.Push(cmd.Context(), app, proj, transfer.PushOptions{Terms: terms})
+	pr, conn, err := transfer.Push(cmd.Context(), app, proj, transfer.PushOptions{Terms: terms, Waiting: sayWaiting(cmd.ErrOrStderr())})
 	if err != nil {
-		return fmt.Errorf("push after local run: %w", err)
+		return pushFailed(cmd, nil, fmt.Errorf("push after local run: %w", err), flagBool(cmd, "json"))
 	}
 	defer conn.Close()
 	advanceConceptBaseline(proj, conn, terms, pr)
@@ -178,6 +178,9 @@ func pushAfterLocalConverge(cmd *cobra.Command, proj *project.Project) error {
 		} else {
 			fmt.Fprintf(cmd.ErrOrStderr(), "Pushed %d block(s) to the server.\n", pr.BlocksPushed)
 		}
+	}
+	if err := reportPushIngest(cmd, nil, pr, flagBool(cmd, "json")); err != nil {
+		return err
 	}
 	if err := reportVoicePush(cmd, nil, bres, flagBool(cmd, "json")); err != nil {
 		return err
@@ -288,9 +291,9 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) (retErr error) {
 	if err != nil {
 		return err
 	}
-	pr, conn, err := transfer.Push(ctx, app, proj, transfer.PushOptions{Terms: terms})
+	pr, conn, err := transfer.Push(ctx, app, proj, transfer.PushOptions{Terms: terms, Waiting: sayWaiting(stderr)})
 	if err != nil {
-		return fmt.Errorf("push: %w", err)
+		return pushFailed(cmd, jsonStream, fmt.Errorf("push: %w", err), jsonOut)
 	}
 	defer conn.Close()
 	advanceConceptBaseline(proj, conn, terms, pr)
@@ -316,6 +319,9 @@ func runServerUp(cmd *cobra.Command, proj *project.Project) (retErr error) {
 		} else {
 			fmt.Fprintf(stderr, "Pushed %d block(s).\n", pr.BlocksPushed)
 		}
+	}
+	if err := reportPushIngest(cmd, jsonStream, pr, jsonOut); err != nil {
+		return err
 	}
 	if err := reportVoicePush(cmd, jsonStream, bres, jsonOut); err != nil {
 		return err
@@ -655,6 +661,46 @@ func reportPushItems(cmd *cobra.Command, stream *output.NDJSONStream, pr *transf
 	}
 	output.PushOutput{PushItems: items, DryRun: pr.DryRun, Ingest: pr.Ingest}.FormatItems(cmd.ErrOrStderr())
 	return nil
+}
+
+// reportPushIngest says what the server did with the push of a run. In text it
+// speaks only of a push not known to have landed. Under --json it is one
+// NDJSON record of type "push" for every push that sent something.
+func reportPushIngest(cmd *cobra.Command, stream *output.NDJSONStream, pr *transfer.PushResult, jsonOut bool) error {
+	id := sentPushID(pr)
+	if id == "" {
+		return nil
+	}
+	if jsonOut {
+		return emitPush(cmd, stream, id, pr.Ingest, "")
+	}
+	if line := output.IngestLine(pr.Ingest, id); line != "" && !app.Quiet {
+		fmt.Fprintln(cmd.ErrOrStderr(), line)
+	}
+	return nil
+}
+
+// emitPush writes the record of a run's push to stream, or to a stream of its
+// own when stream is nil.
+func emitPush(cmd *cobra.Command, stream *output.NDJSONStream, id, ingest, reason string) error {
+	if stream == nil {
+		stream = output.NewNDJSONStream(cmd.OutOrStdout())
+	}
+	return stream.Encode(struct {
+		Type   string `json:"type"`
+		PushID string `json:"push_id"`
+		Ingest string `json:"ingest"`
+		Reason string `json:"reason,omitempty"`
+	}{Type: "push", PushID: id, Ingest: ingest, Reason: reason})
+}
+
+// pushFailed returns err, the failure of a run's push. Under --json a push
+// the server took and did not apply is on record in the stream too.
+func pushFailed(cmd *cobra.Command, stream *output.NDJSONStream, err error, jsonOut bool) error {
+	if report := failedPush("", err); report != nil && jsonOut {
+		return errors.Join(err, emitPush(cmd, stream, report.PushID, report.Ingest, report.Reason))
+	}
+	return err
 }
 
 // recipeGovernanceOutput is the push's governance stage as the output

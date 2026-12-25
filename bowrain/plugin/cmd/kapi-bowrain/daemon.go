@@ -42,12 +42,14 @@ import (
 	"github.com/neokapi/neokapi/host/venue/transfer"
 
 	"github.com/neokapi/neokapi/bowrain/plugin/commands"
+	"github.com/neokapi/neokapi/bowrain/plugin/commands/output"
 	"github.com/neokapi/neokapi/cli"
 	"github.com/neokapi/neokapi/core/model"
 	pb "github.com/neokapi/neokapi/core/plugin/proto/v1"
 	"github.com/neokapi/neokapi/core/registry"
 	"github.com/neokapi/neokapi/core/venue"
 	venueconn "github.com/neokapi/neokapi/core/venue/connector"
+	"github.com/neokapi/neokapi/host"
 	cliconfig "github.com/neokapi/neokapi/host/config"
 	"github.com/neokapi/neokapi/host/pluginhost"
 	apiclient "github.com/neokapi/neokapi/host/venue/client"
@@ -183,9 +185,11 @@ type daemonService struct {
 
 	pushMu sync.Mutex
 
-	mu        sync.Mutex
-	projects  map[string]*projectEntry
-	lastUsed  time.Time
+	mu       sync.Mutex
+	projects map[string]*projectEntry
+	lastUsed time.Time
+	// active counts the calls being answered.
+	active    int
 	formatReg *registry.FormatRegistry // shared across projects, lazily built
 }
 
@@ -230,16 +234,29 @@ func newDaemonService(_ *grpc.Server) *daemonService {
 	}
 }
 
+// idleSince is how long the daemon has answered no call. A push can wait for
+// the server longer than daemonIdleTimeout, and the daemon is not idle then.
 func (d *daemonService) idleSince(now time.Time) time.Duration {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.active > 0 {
+		return 0
+	}
 	return now.Sub(d.lastUsed)
 }
 
-func (d *daemonService) touch() {
+// begin marks the start of a call and returns the function that marks its end.
+func (d *daemonService) begin() (end func()) {
 	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.active++
 	d.lastUsed = time.Now()
-	d.mu.Unlock()
+	return func() {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.active--
+		d.lastUsed = time.Now()
+	}
 }
 
 func (d *daemonService) gracefulStop(server *grpc.Server) {
@@ -423,11 +440,31 @@ func answerAlone(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler 
 	if moved, ok := errors.AsType[*apiclient.WorkspaceMovedError](err); ok {
 		return nil, status.Error(codes.FailedPrecondition, moved.Error())
 	}
+	if _, ok := errors.AsType[*host.GovernanceConflictError](err); ok {
+		return nil, status.Error(codes.FailedPrecondition, err.Error())
+	}
 	return resp, err
 }
 
+// refusedPush is the answer to a push the server took and did not apply: err
+// alone, with its report as a detail for `kapi push --json`.
+func refusedPush(err error, rep *commands.PushReport) error {
+	st := status.New(codes.FailedPrecondition, err.Error())
+	report, jsonErr := json.Marshal(rep.PushOutput)
+	if jsonErr != nil {
+		return st.Err()
+	}
+	detailed, detailErr := st.WithDetails(&pb.PushResponse{
+		ReportJson: string(report), PushId: rep.PushID, Ingest: rep.Ingest, Stream: rep.Stream,
+	})
+	if detailErr != nil {
+		return st.Err()
+	}
+	return detailed.Err()
+}
+
 func (d *daemonService) Status(ctx context.Context, req *pb.StatusRequest) (*pb.StatusResponse, error) {
-	d.touch()
+	defer d.begin()()
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
 	}
@@ -462,7 +499,7 @@ func (d *daemonService) Status(ctx context.Context, req *pb.StatusRequest) (*pb.
 }
 
 func (d *daemonService) ListFiles(ctx context.Context, req *pb.ListFilesRequest) (*pb.ListFilesResponse, error) {
-	d.touch()
+	defer d.begin()()
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
 	}
@@ -489,7 +526,7 @@ func (d *daemonService) ListFiles(ctx context.Context, req *pb.ListFilesRequest)
 }
 
 func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.PushResponse, error) {
-	d.touch()
+	defer d.begin()()
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
 	}
@@ -530,6 +567,9 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 		Force:   req.GetForce(),
 		DryRun:  req.GetDryRun(),
 		Preview: req.GetPreview(),
+		// The report below reaches the terminal when the call returns. That a
+		// push waits is said while it waits, on the stderr kapi shares.
+		Waiting: func(pushID string) { fmt.Fprintln(os.Stderr, output.WaitingLine(pushID)) },
 	}
 	if opts.Preview {
 		// A preview writes the overlay the request names, with its origin. A
@@ -552,6 +592,8 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 		return nil, pluginhost.RefusedPush(both)
 	case errors.As(err, &autoErr):
 		resp.AutomationError = autoErr.Error()
+	case err != nil && rep != nil:
+		return nil, refusedPush(err, rep)
 	case err != nil:
 		return nil, err
 	}
@@ -581,7 +623,7 @@ func (d *daemonService) Push(ctx context.Context, req *pb.PushRequest) (*pb.Push
 }
 
 func (d *daemonService) Pull(ctx context.Context, req *pb.PullRequest) (*pb.PullResponse, error) {
-	d.touch()
+	defer d.begin()()
 	if req.GetProject() == nil {
 		return nil, errors.New("project ref required")
 	}

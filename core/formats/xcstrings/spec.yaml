@@ -1,6 +1,6 @@
 # Apple String Catalog (.xcstrings) format specification.
 #
-# Native-only format — no Okapi counterpart (harvest cohort). The `format`
+# A native format without an Okapi counterpart (harvest cohort). The `format`
 # id is the bare native id `xcstrings`, not an `okf_*` bridge id; there are
 # no okapi_param / okapi_refs in this spec.
 #
@@ -8,7 +8,7 @@
 #   - Inputs are inline .xcstrings JSON snippets (input_xml) or the
 #     committed testdata fixtures. Assertions reflect the live reader under
 #     default config; numbers verified via go test -run TestSpec.
-#   - Config keys mirror Config.ApplyMap (config.go) 1:1: extract_stale,
+#   - Config keys mirror Config.ApplyMap (config.go): extract_stale,
 #     mark_translated_state.
 #   - The byte_faithful feature carries a #847 expected.roundtrip view
 #     (mode: byte_exact): Apple's pretty-printed JSON round-trips verbatim.
@@ -16,14 +16,17 @@
 format: xcstrings
 mime_type: application/json
 description: |
-  Apple String Catalog filter (Xcode .xcstrings). The catalog key is the
-  source string; each entry becomes a Block whose source is the key (or the
-  sourceLanguage localization when present) and whose "comment" is attached
-  as a translator note. Plural / device-width variation and substitutions
-  are modeled; %@/%lld argument tokens are protected as inline codes.
-  Entries with extractionState "stale" are extracted unless extract_stale is
-  disabled. The document is parsed losslessly so the writer produces
-  byte-faithful output, splicing only changed values.
+  Apple String Catalog filter (Xcode .xcstrings). One file holds every language
+  of a string. Each string becomes a Block whose source is the value of the
+  sourceLanguage, or the key where the file has none, and which holds the value
+  of every other language as a translation. A string that varies by plural
+  category or device, or has substitutions, becomes a Block for each form. The
+  "comment" is attached as a translator note, and %@, %lld, %arg and
+  %#@name@ tokens are protected as inline codes. A string that no language has
+  a value for is extracted too, one marked "shouldTranslate" : false is not
+  translatable, and one with extractionState "stale" is extracted unless
+  extract_stale is disabled. The writer changes only the values that changed,
+  and adds a language or a plural form that a string lacks.
 
 config:
   - key: extract_stale
@@ -32,28 +35,32 @@ config:
     description: |
       Emit entries whose extractionState is "stale" (the source string no
       longer appears in the code base) as translatable blocks. Defaults to
-      true — stale entries remain localizable until removed. When false they
-      are skipped.
+      true, because Xcode keeps a stale entry until somebody removes it. When
+      false they are skipped.
   - key: mark_translated_state
     type: string
     default: translated
     description: |
-      The state value written into a localization's stringUnit when a
-      target translation is produced for a previously untranslated locale.
-      Existing states round-trip verbatim; this only governs newly populated
-      localizations.
+      The state of a translation that is added to the catalog, in a language
+      that has none for the string or in an empty value. A translation the
+      catalog holds keeps its state.
 
 features:
   - id: simple_extraction
     name: Source-keyed extraction
     description: |
-      Each key under "strings" becomes a Block whose source is the key
-      itself (the catalog is keyed by source text), in document order.
+      Each key under "strings" becomes a Block, in document order. Its source
+      is the value of the source language, or the key where there is none. Every
+      other language is a translation of it, with the state it has there.
     spec_refs:
       - "Apple Developer — Localizing and varying text with a string catalog (https://developer.apple.com/documentation/xcode/localizing-and-varying-text-with-a-string-catalog)"
     native_refs:
       - xcstrings.TestSimpleModeling
       - xcstrings.TestUntranslatedModeling
+      - xcstrings.TestStringsNobodyHasTranslated
+      - xcstrings.TestStatePerLanguage
+      - xcstrings.TestShouldNotTranslate
+      - xcstrings.TestOriginalKeepsItsIdentity
     examples:
       - id: xc1ex
         name: two_keys
@@ -83,18 +90,44 @@ features:
         block_texts:
           - "Hello"
           - "Goodbye"
+      - id: xc4new
+        name: strings_of_a_new_app
+        class: valid
+        origin: "authored: a catalog as Xcode writes it before anybody translates"
+        cite:
+          spec: apple-xcstrings
+          url: https://developer.apple.com/documentation/xcode/localizing-and-varying-text-with-a-string-catalog
+        input_xml: |
+          {
+            "sourceLanguage" : "en",
+            "strings" : {
+              "%lld items" : {
+
+              },
+              "Welcome" : {
+                "comment" : "On the first screen"
+              }
+            },
+            "version" : "1.0"
+          }
+        block_count: 2
+        block_texts:
+          - " items"
+          - "Welcome"
 
   - id: variation_modeling
     name: Plural, device, and substitution modeling
     description: |
-      Plural categories, device-width variations, and named substitutions
-      are modeled from the committed fixtures; %@/%lld tokens are protected.
+      Each plural category, device and form of a named substitution is a Block,
+      with the same form of every language as its translations. A form the
+      source lacks has the source's form "other" as its source.
     spec_refs:
       - "Apple Developer — String catalog plural and device variations (https://developer.apple.com/documentation/xcode/localizing-and-varying-text-with-a-string-catalog)"
     native_refs:
       - xcstrings.TestPluralModeling
       - xcstrings.TestDeviceModeling
       - xcstrings.TestSubstitutionModeling
+      - xcstrings.TestVariationInsideAVariation
     examples:
       - id: xc2pl
         name: plural_fixture
@@ -102,6 +135,63 @@ features:
         origin: "authored: the committed testdata/plural.xcstrings fixture"
         input_file: testdata/plural.xcstrings
         block_count_min: 1
+        expected:
+          roundtrip:
+            mode: byte_exact
+
+  - id: write_languages
+    name: Languages beside each other
+    description: |
+      The writer keeps every language of the catalog. It adds a translation in a
+      language or a form that a string lacks, laid out like the document, and
+      takes a removed one out. A text that Xcode could not build is refused.
+    spec_refs:
+      - "Apple Developer — String catalog file format (https://developer.apple.com/documentation/xcode/localizing-and-varying-text-with-a-string-catalog)"
+    native_refs:
+      - xcstrings.TestWriter_AddsALanguageAndKeepsTheOthers
+      - xcstrings.TestWriter_FillsALanguageTheEntryHas
+      - xcstrings.TestWriter_RemovesATranslation
+      - xcstrings.TestWriter_RefusesAFormXcodeWouldDrop
+    examples:
+      - id: xc5lg
+        name: three_languages_in_one_file
+        class: valid
+        origin: "authored: one string with two translations in different states"
+        cite:
+          spec: apple-xcstrings
+          url: https://developer.apple.com/documentation/xcode/localizing-and-varying-text-with-a-string-catalog
+        input_xml: |
+          {
+            "sourceLanguage" : "en",
+            "strings" : {
+              "save" : {
+                "localizations" : {
+                  "de" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "Sichern"
+                    }
+                  },
+                  "en" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "Save"
+                    }
+                  },
+                  "fr" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "Enregistrer"
+                    }
+                  }
+                }
+              }
+            },
+            "version" : "1.0"
+          }
+        block_count: 1
+        block_texts:
+          - "Save"
         expected:
           roundtrip:
             mode: byte_exact

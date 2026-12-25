@@ -100,8 +100,9 @@ func othersThan(c *echo.Context, users []string) []string {
 // emitApprovedContext publishes the one context change an approval made in a
 // project, however many operations it put in force: as the member who approved
 // them, naming the others who proposed them. answered is the item the approval
-// was given to, or empty when it names none.
-func (s *Server) emitApprovedContext(c *echo.Context, projectID, answered string, released ...admission.Released) {
+// was given to, or empty when it names none, and basis the ground of the
+// approval, empty for a merge, whose approval was told before.
+func (s *Server) emitApprovedContext(c *echo.Context, projectID, answered string, basis contextop.ReviewBasis, released ...admission.Released) {
 	var ops []workspace.Op
 	var logs [][]workspace.Op
 	var senders []string
@@ -110,6 +111,9 @@ func (s *Server) emitApprovedContext(c *echo.Context, projectID, answered string
 	}
 	change := contextchange.Approved(ops, contextchange.SubjectsIn(logs...))
 	change.ProposedBy = othersThan(c, senders)
+	if basis == contextop.BasisSoloOwner {
+		change.ReviewBasis = string(basis)
+	}
 	if answered != "" {
 		change.ItemID = answered
 	}

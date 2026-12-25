@@ -26,6 +26,7 @@ const ITEMS: ReviewItem[] = [
     file: "locales/de-DE.json",
     key: "greeting",
     collection: "App",
+    source_locale: "en-US",
     source: "Hello {name}",
     target: "Hallo",
     has_findings: true,
@@ -35,6 +36,7 @@ const ITEMS: ReviewItem[] = [
     file: "locales/fr-FR.json",
     key: "greeting",
     collection: "App",
+    source_locale: "en-US",
     source: "Hello {name}",
     target: "Bonjour {name}",
     has_findings: false,
@@ -44,6 +46,7 @@ const ITEMS: ReviewItem[] = [
     file: "locales/fr-FR.json",
     key: "farewell",
     collection: "Docs",
+    source_locale: "en-US",
     source: "Goodbye",
     target: "Au revoir",
     has_findings: false,
@@ -360,6 +363,24 @@ describe("ReviewPage", () => {
     ).toBe(true);
   });
 
+  it("decides nothing beside an original that changed, and reads the text again", async () => {
+    const { changes } = renderPage();
+    await act("approve");
+    changes.rewriteOriginal("locales/de-DE.json", "greeting", "Hi {name}");
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    fireEvent.keyDown(window, { key: "a" });
+    const said = await screen.findByText(/^Nothing was decided/);
+    // The pane can be scrolled past the place where the answer stands.
+    expect(scrolled.mock.contexts.some((el) => (el as Element).contains(said))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Approve this version" })).toBeNull();
+    expect(rows()).toHaveLength(3);
+
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await act("approve");
+    fireEvent.keyDown(window, { key: "a" });
+    await waitFor(() => expect(rows()).toHaveLength(2));
+  });
+
   // window.prompt shows nothing in the app's webview and answers null, which
   // reads as "cancelled": an act that asked with it would do nothing at all.
   it("never calls window.prompt", async () => {
@@ -434,6 +455,23 @@ describe("ReviewPage", () => {
     // Only the unit with findings remains.
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("ends the batch at a translation whose original changed, and leaves it waiting", async () => {
+    let reads = 0;
+    const { changes } = renderPage({ kind: "translation" });
+    // The original of the second translation changes between its read and its
+    // approval.
+    const read = changes.read.bind(changes);
+    changes.read = async (request) => {
+      const page = await read(request);
+      changes.rewriteOriginal("locales/fr-FR.json", "greeting", `Hi ${++reads}`);
+      return page;
+    };
+    await userEvent.click(await screen.findByRole("button", { name: "Approve all that pass" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Approve them" }));
+    expect(await screen.findByText(/The original changed since the queue listed it/)).toBeVisible();
+    expect(rows().map(named).sort()).toEqual(["de-DE:greeting", "fr-FR:greeting"]);
   });
 
   it("ends the batch on Stop, and keeps what it approved", async () => {

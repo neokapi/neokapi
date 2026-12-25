@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/neokapi/neokapi/core/ref"
+	"github.com/neokapi/neokapi/core/venue/connector"
 )
 
 // TestGovernanceLineRendersTheSecondAxis holds the governance line to what a
@@ -133,6 +134,28 @@ func TestGovernanceDivergenceIsCoresComparison(t *testing.T) {
 	var absent *StatusGovernance
 	_, compared = absent.Divergence()
 	assert.False(t, compared)
+}
+
+// A push that is not known to have landed is named under the content line, with
+// what became of it. Its content counts as still to be pushed.
+func TestStatusNamesAPushThatIsNotKnownToHaveLanded(t *testing.T) {
+	for state, want := range map[string]string{
+		connector.IngestQueued:  "the server is still applying push p1, sent 2026-12-25T04:26:12Z",
+		connector.IngestFailed:  "push p1 was not applied: another push changed kapi.yaml",
+		connector.IngestUnknown: "the server could not be asked whether it applied push p1, sent 2026-12-25T04:26:12Z",
+	} {
+		var buf bytes.Buffer
+		push := &connector.OpenPush{ID: "p1", State: state, SentAt: "2026-12-25T04:26:12Z"}
+		if state == connector.IngestFailed {
+			push.Reason = "another push changed kapi.yaml"
+		}
+		writeServerLine(&buf, StatusServerSection{ServerURL: "https://app.bowrain.cloud", PendingPush: 3, Push: push})
+		assert.Equal(t, "\n"+
+			"content     https://app.bowrain.cloud · 3 to push · 0 to pull\n"+
+			"            "+want+"\n"+
+			"terms       never synced; kapi pull snapshots the workspace terminology for offline checks\n",
+			buf.String())
+	}
 }
 
 // A server that was not reached gets no pull count: the line says why instead,

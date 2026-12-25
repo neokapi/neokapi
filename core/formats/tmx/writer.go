@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,9 +37,10 @@ func (w *Writer) StreamingWriter() {}
 // NewWriter creates a new TMX writer.
 func NewWriter() *Writer {
 	return &Writer{
-		FormatName:  "tmx",
-		Interchange: true,
-		headerProps: make(map[string]string),
+		FormatName:   "tmx",
+		Interchange:  true,
+		Multilingual: true,
+		headerProps:  make(map[string]string),
 	}
 }
 
@@ -117,7 +119,7 @@ func (w *Writer) streamWrite(ctx context.Context, parts <-chan *model.Part) erro
 		for count <= i && !closed {
 			pull()
 		}
-		// Evict TUs before the one being resolved — refs advance monotonically,
+		// Evict TUs before the one being resolved. Refs advance monotonically,
 		// so earlier blocks are no longer needed (keeps the window at ~one TU).
 		if i > lastTU {
 			for k := range pulled {
@@ -183,7 +185,7 @@ func (w *Writer) replaySkeleton(blockAt func(int) *model.Block) error {
 	}
 
 	curTU := -1
-	emittedLangs := map[string]bool{}
+	emittedLangs := map[model.LocaleID]bool{}
 
 	flushPendingTUVs := func(text []byte) []byte {
 		block := blockAt(curTU)
@@ -195,20 +197,13 @@ func (w *Writer) replaySkeleton(blockAt func(int) *model.Block) error {
 			return text
 		}
 		var inject strings.Builder
-		// Order targets deterministically (skeleton can't tell us
-		// the source's order, but pseudo-translate produces a single
-		// target so map iteration order matches the user's expectation).
-		for _, locale := range block.TargetLocales() {
+		for _, locale := range languages(block) {
 			runs := block.TargetRuns(locale)
-			if len(runs) == 0 {
-				continue
-			}
-			lang := string(locale)
-			if emittedLangs[strings.ToLower(lang)] {
+			if len(runs) == 0 || emittedLangs[locale] {
 				continue
 			}
 			inject.WriteString(`<tuv xml:lang="`)
-			inject.WriteString(xmlEscapeAttr(lang))
+			inject.WriteString(xmlEscapeAttr(string(locale)))
 			inject.WriteString(`"><seg>`)
 			inject.WriteString(renderTMXSeg(runs))
 			inject.WriteString(`</seg></tuv>`)
@@ -260,10 +255,10 @@ func (w *Writer) replaySkeleton(blockAt func(int) *model.Block) error {
 			}
 			if tuIdx != curTU {
 				curTU = tuIdx
-				emittedLangs = map[string]bool{}
+				emittedLangs = map[model.LocaleID]bool{}
 			}
 			lang := refSuffix
-			emittedLangs[strings.ToLower(lang)] = true
+			emittedLangs[model.NormalizeLocale(model.LocaleID(lang))] = true
 
 			var runs []model.Run
 			langLower := strings.ToLower(lang)
@@ -286,21 +281,26 @@ func (w *Writer) replaySkeleton(blockAt func(int) *model.Block) error {
 	return nil
 }
 
+// languages are the languages a block has a translation into, in a fixed order.
+func languages(block *model.Block) []model.LocaleID {
+	all := block.TargetLocales()
+	slices.Sort(all)
+	return all
+}
+
 // renderTMXSeg walks a segment slice and produces the inner XML for a
-// <seg> element. TextRun content is XML-escaped; Ph / PcOpen / PcClose
+// <seg> element. TextRun content is XML-escaped. Ph / PcOpen / PcClose
 // runs are emitted as <ph>, <bpt>, <ept>, <it>, or <hi> based on the
 // SubType set by the reader. Inline element Data is also XML-escaped.
 //
-// <hi> is special-cased — the reader emits PcOpen{hi}+Text+PcClose{hi}
-// so the inner text remains translatable, but on output we collapse
-// back to a single `<hi ...>text</hi>` element instead of emitting a
-// self-closed open and a separate close.
+// The reader emits <hi> as PcOpen{hi}+Text+PcClose{hi}, so the inner text
+// remains translatable. It is written back as one `<hi ...>text</hi>`
+// element.
 //
-// `x` follows the source's numbering: it equals the run's ID when that
-// ID is a positive integer (the reader copies the source's i / x
-// attribute into the ID), and falls back to a per-seg counter when the
-// run has no numeric ID. ept emits no `x` attribute — the matching
-// bpt's i= alone disambiguates the pair.
+// `x` is the run's ID when that is a positive integer, because the reader
+// copies the source's i / x attribute into it. A run with no numeric ID
+// takes the next number of the segment. ept has no `x` attribute: the
+// matching bpt's i= names the pair.
 //
 // Attribute order follows okapi's writer to maximise byte-level
 // agreement: i (paired-code id), pos (it only), type, x.
@@ -342,7 +342,7 @@ func renderTMXSeg(runs []model.Run) string {
 				b.WriteString("</hi>")
 				continue
 			}
-			// ept (paired bpt close): no x — paired by i with
+			// ept (paired bpt close): no x, paired by i with
 			// the matching bpt. it pos=end is an isolated marker
 			// (no pair), needs its own x.
 			closeX := 0
@@ -466,7 +466,7 @@ func xmlEscapeAttr(s string) string {
 }
 
 // xmlEscapeString escapes special XML characters in text content. Rune-walking,
-// so U+FFFD-substituting on invalid UTF-8 — see xmlEscapeAttr above.
+// so U+FFFD-substituting on invalid UTF-8 (see xmlEscapeAttr above).
 func xmlEscapeString(s string) string {
 	var buf strings.Builder
 	for _, r := range s {
@@ -602,7 +602,7 @@ func (w *Writer) flush() error {
 		})
 
 		// Add target TUVs
-		for _, locale := range block.TargetLocales() {
+		for _, locale := range languages(block) {
 			runs := block.TargetRuns(locale)
 			if len(runs) == 0 {
 				continue

@@ -55,6 +55,21 @@ directed agent work from 2026-12-09. Nothing is refused for lack of permission
 except a viewer's write. A merge that would leave one of its edits a suggestion
 writes nothing: the change-set stays open, for a member who manages its terms.
 
+An approval asks what the write asks. A member approves a waiting operation when
+admission would let it take effect as their own (`admission.MayApprove`), and a
+change-set when they could make every edit of it (`Server.mayMake`). An edit of
+an unknown type, or one that cannot be read, is made by nobody. The merge
+asks the approver again, for the review permission too. The owner approves their
+own work alone while no other reviewer could approve any edit of it
+(`Server.othersApprove`), and splits a change-set when another could approve a
+part.
+
+A rejection asks the same as an approval. A change leaves review without one only
+for who may approve it, or for who wrote and sent all of it: on the change's page
+(`Server.mayWithdraw`), and in admission for an answer that would end it
+(`mayEnd` in `admission/withdraw.go`). Anybody else's answer to the rule stands
+as a suggestion. The cases are in `changeset_approval_test.go`.
+
 ## The invariant
 
 `verifyAdmission` runs after every cell, and `requireAdmission` is the form

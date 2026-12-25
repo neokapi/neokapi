@@ -157,6 +157,8 @@ export function useMergeChangeset(changesetId: string) {
       void qc.invalidateQueries({ queryKey: ["graph", ws] });
       void qc.invalidateQueries({ queryKey: ["voice-profiles", ws] });
     },
+    // A refused merge can send the change back for approval.
+    onError: () => invalidateLifecycle(qc, ws, changesetId),
   });
 }
 

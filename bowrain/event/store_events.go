@@ -465,6 +465,14 @@ func (s *EventEmittingStore) GetItem(ctx context.Context, projectID, stream, ite
 	return s.inner.GetItem(ctx, projectID, stream, itemName)
 }
 
+func (s *EventEmittingStore) ItemPreview(ctx context.Context, projectID, stream, itemName string) (store.ItemPreview, error) {
+	return s.inner.ItemPreview(ctx, projectID, stream, itemName)
+}
+
+func (s *EventEmittingStore) FormatPreview(ctx context.Context, projectID, stream, itemName string) (string, error) {
+	return s.inner.FormatPreview(ctx, projectID, stream, itemName)
+}
+
 func (s *EventEmittingStore) ListItems(ctx context.Context, projectID, stream string) ([]*store.Item, error) {
 	return s.inner.ListItems(ctx, projectID, stream)
 }

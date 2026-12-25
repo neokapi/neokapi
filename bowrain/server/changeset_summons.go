@@ -121,11 +121,15 @@ func (s *Server) summonChangeSetReviewersIn(ctx context.Context, wsSlug string, 
 			audience = known
 		}
 	}
+	reviewers := s.changeSetReviewers(ctx, cs.WorkspaceID, authors)
+	if err == nil {
+		reviewers = s.whoApproves(ctx, cs.WorkspaceID, changeSetOpValues(ops), reviewers)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "change-set summons: cannot read what the change-set names, so only members who may view every project are told",
 			"workspace_id", cs.WorkspaceID, "change_set_id", cs.ID, "error", err)
 	}
-	reviewers := s.reviewersInView(ctx, cs.WorkspaceID, audience, s.changeSetReviewers(ctx, cs.WorkspaceID, authors))
+	reviewers = s.reviewersInView(ctx, cs.WorkspaceID, audience, reviewers)
 
 	task := s.openChangeSetReviewTask(ctx, cs, audience, opCount, governed, reviewers)
 	link := applink.ChangeSet(wsSlug, cs.ID)

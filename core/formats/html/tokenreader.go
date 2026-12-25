@@ -104,6 +104,20 @@ type tokenReaderState struct {
 	// has, by where its tag starts.
 	tables tablePlaces
 	widths map[int]int
+	// looks follows the open elements for the look of their texts.
+	looks openStyles
+}
+
+// openElement takes the start tag of an element that is not void.
+func (s *tokenReaderState) openElement(raw []byte, tag string, a atom.Atom, attr attrFunc) {
+	s.looks.start(raw, tag, func() attrFunc { return attr })
+	if a == atom.Table {
+		return
+	}
+	s.tables.start(a, attr)
+	if a == atom.Td || a == atom.Th {
+		s.tables.colorCell(s.looks.cellColor())
+	}
 }
 
 // next advances the main tokenizer one token and tracks the consumed-byte
@@ -140,6 +154,31 @@ func (s *tokenReaderState) remainingContent(tokenizer *html.Tokenizer) []byte {
 		return tokenizer.Buffered()
 	}
 	return s.content[s.consumed:]
+}
+
+// passElements takes the tags of blocks that became codes of a leaf, which has
+// them where its own end tag is left out: "<td><p>One</td><td>".
+func (s *tokenReaderState) passElements(runs []model.Run) {
+	for _, r := range runs {
+		if r.Ph == nil {
+			continue
+		}
+		tag, ends := loneTag(r.Ph)
+		a := atom.Lookup([]byte(tag))
+		if tag == "" || nonTranslatableElements[a] || s.inlineInLeaf(tag, a) {
+			continue
+		}
+		if ends {
+			s.tables.end(a)
+			s.looks.end(tag)
+			continue
+		}
+		z := html.NewTokenizer(strings.NewReader(r.Ph.Data))
+		if z.Next() == html.StartTagToken {
+			z.TagName()
+			s.openElement([]byte(r.Ph.Data), tag, a, tokenAttr(collectTokenAttrs(z)))
+		}
+	}
 }
 
 func newTokenReaderState(r *Reader, store *format.SkeletonStore) *tokenReaderState {
@@ -314,7 +353,8 @@ func (s *tokenReaderState) run(content []byte, ctx context.Context, ch chan<- mo
 
 	// Save full content for forwardScanForBlockChildren lookahead.
 	s.content = content
-	s.tables.sizes = s.reader.tables
+	s.tables.sizes, s.tables.fills = s.reader.tables, s.reader.tables
+	s.looks.page = newPageLooks(content, s.reader.sheet, s.reader.styling)
 	s.widths = tableWidths(content)
 
 	tokenizer := html.NewTokenizer(bytes.NewReader(content))
@@ -567,6 +607,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 					block.Name = s.structuralName(s.textStep())
 					block.PreserveWhitespace = true
 					markInteractiveAncestor(block, s.interactiveAncestor())
+					s.looks.mark(block)
 					s.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})
 				} else {
 					// The whitespace dropped here is the document's
@@ -594,6 +635,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 					block := buildBlockWithEntities(blockID, body)
 					block.Name = s.structuralName(s.textStep())
 					markInteractiveAncestor(block, s.interactiveAncestor())
+					s.looks.mark(block)
 					// The previous text-block, if any, is no longer the last,
 					// so nothing trims it now: it and the parts behind it go.
 					s.sendHeld(ctx, ch)
@@ -642,6 +684,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 				s.onStructuralEvent(ctx, ch)
 			}
 			s.tables.end(atom.Lookup(tagName))
+			s.looks.end(tag)
 
 			s.store.WriteText(raw)
 
@@ -674,7 +717,7 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 				s.onStructuralEvent(ctx, ch)
 			}
 
-			s.tables.start(a, tokenAttr(attrs))
+			s.openElement(raw, tag, a, tokenAttr(attrs))
 			s.extractLangFromToken(raw, tag, attrs, ctx, ch)
 			if !translateNo {
 				// A void element reached at container level never goes
@@ -689,6 +732,9 @@ func (s *tokenReaderState) processTokenStream(tokenizer *html.Tokenizer, ctx con
 			}
 			if a != atom.Table {
 				s.tables.end(a)
+			}
+			if !selfClosingElements[a] {
+				s.looks.end(tag)
 			}
 		}
 	}
@@ -771,9 +817,7 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 		info.preserveWS = s.cfg.PreserveWhitespace || s.rules.preserveWhitespace(tag, attr)
 
 		s.onStructuralEvent(ctx, ch)
-		if a != atom.Table {
-			s.tables.start(a, attr)
-		}
+		s.openElement(raw, tag, a, attr)
 		s.extractLangFromToken(nil, tag, attrs, ctx, ch)
 
 		if !info.translateNo {
@@ -837,6 +881,7 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 
 		s.processLeafBlock(tokenizer, tag, a, attrs, info.preserveWS, ctx, ch)
 		s.tables.end(a)
+		s.looks.end(tag)
 		info.isBlock = false
 		*stack = append(*stack, info)
 		*translateNo = info.translateNo
@@ -844,6 +889,7 @@ func (s *tokenReaderState) processStartTag(tokenizer *html.Tokenizer, raw []byte
 	}
 
 	s.onInlineEvent()
+	s.looks.start(raw, tag, func() attrFunc { return attr })
 	if !info.translateNo {
 		s.extractTokenAttrs(raw, tag, s.structuralName(s.currentStep), a, attrs, ctx, ch)
 	} else {
@@ -1166,8 +1212,10 @@ leafClosed:
 		block.Properties = s.rules.properties(tag, tokenAttrNames(attrs), tokenAttr(attrs))
 		setStructuralRole(block, tag)
 		markInteractiveAncestor(block, s.interactiveAncestor())
+		s.looks.mark(block)
 		s.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})
 	}
+	s.passElements(b.Runs())
 
 	// Write close tag to skeleton.
 	if closeTagRaw != nil {
@@ -1869,6 +1917,7 @@ func (s *tokenReaderState) emitAttrBlock(blockID, elemName, attrKey, value strin
 	block.Name = elemName + "@" + attrKey
 	block.Type = attrKey
 	block.IsReferent = true
+	s.looks.markCell(block)
 	s.emit(ctx, ch, &model.Part{Type: model.PartBlock, Resource: block})
 }
 

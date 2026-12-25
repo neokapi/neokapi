@@ -402,14 +402,22 @@ func (p *streamPassages) host(context.Context, passage.Document, passage.Block) 
 // (HandleRenderDocumentPreview). A listing of the blocks is no rendering, and
 // one that draws the table of the answer as a list of its cells shows less than
 // the units do.
-func (p *streamPassages) rendering(_ context.Context, d passage.Document, k model.EditionKey, blocks []passage.Block) (string, passage.Why) {
+func (p *streamPassages) rendering(ctx context.Context, d passage.Document, k model.EditionKey, blocks []passage.Block) (string, passage.Why) {
+	var drawn string
+	if p.item != nil {
+		var err error
+		if drawn, err = p.s.ContentStore.FormatPreview(ctx, p.proj.ID, p.stream, p.item.Name); err != nil {
+			slog.WarnContext(ctx, "passage: the document's preview could not be read",
+				"project", p.proj.ID, "item", p.item.Name, "error", err)
+		}
+	}
 	switch {
-	case p.item == nil || !renderedByFormat(p.item.PreviewHTML):
+	case drawn == "":
 		if p.s.rendersDocuments(d.Format) {
 			return "", passage.WhyNoCopy
 		}
 		return "", passage.WhyNoRendering
-	case !drawsTables(p.item.PreviewHTML, blocks):
+	case !drawsTables(drawn, blocks):
 		return "", passage.WhyNoTable
 	}
 	q := url.Values{"item": {d.Doc}}

@@ -30,8 +30,8 @@ const targetAuthorColumn = `COALESCE(NULLIF(author, ''), directed_by)`
 // written by hand.
 const targetDirectedColumn = `directed`
 
-// latestTargetRows selects, for each (block, locale) pair of $3.., who
-// answers for its current wording on the streams $2 and whether they directed
+// latestTargetRows selects, for each pair of a block of $3 and a locale of $4,
+// who answers for its current wording on the streams $2 and whether they directed
 // it: block_id, locale, who, directed.
 //
 // The latest content change decides, whoever it names: wording a run or a
@@ -42,16 +42,18 @@ const targetDirectedColumn = `directed`
 // theirs, whoever wrote the wording in between. The plain
 // text is compared, so a write that records no coded text, or changes only
 // inline codes, still leaves the wording theirs.
-func latestTargetRows(blockIDs, locales []string) string {
-	return `WITH scope AS (
+//
+// Both lists are arrays: a push asks about every text of its files at once, and
+// PostgreSQL takes 65,535 parameters in one statement.
+const latestTargetRows = `WITH scope AS (
 			SELECT id, block_id, locale, text,
 				` + targetAuthorColumn + ` AS who, ` + targetDirectedColumn + ` AS directed,
 				(author <> '' OR directed_by <> '') AS attributed
 			FROM block_history
 			WHERE project_id = $1 AND stream = ANY($2)
 			  AND change_type IN ` + targetContentChangeTypes + `
-			  AND block_id IN (` + placeholderList("pg", 3, len(blockIDs)) + `)
-			  AND locale IN (` + placeholderList("pg", 3+len(blockIDs), len(locales)) + `)
+			  AND block_id = ANY($3::text[])
+			  AND locale = ANY($4::text[])
 		), latest AS (
 			SELECT DISTINCT ON (block_id, locale) block_id, locale, text, who, directed
 			FROM scope ORDER BY block_id, locale, id DESC
@@ -65,13 +67,6 @@ func latestTargetRows(blockIDs, locales []string) string {
 			CASE WHEN l.who = '' AND a.who IS NOT NULL THEN a.who ELSE l.who END,
 			CASE WHEN l.who = '' AND a.who IS NOT NULL THEN a.directed ELSE l.directed END
 		FROM latest l LEFT JOIN attributed a ON a.block_id = l.block_id AND a.locale = l.locale`
-}
-
-func targetArgs(projectID, stream string, blockIDs, locales []string) []any {
-	args := []any{projectID, historyStreams(stream)}
-	args = append(args, anyStrings(blockIDs)...)
-	return append(args, anyStrings(locales)...)
-}
 
 // LastTargetAuthors returns who answers for the current wording of each
 // (block, locale) target (latestTargetRows). The whole batch travels in one
@@ -87,8 +82,7 @@ func lastTargetAuthorsOn(ctx context.Context, q Runner, projectID, stream string
 	if len(blockIDs) == 0 || len(locales) == 0 {
 		return out, nil
 	}
-	rows, err := q.QueryContext(ctx, latestTargetRows(blockIDs, locales),
-		targetArgs(projectID, stream, blockIDs, locales)...)
+	rows, err := q.QueryContext(ctx, latestTargetRows, projectID, historyStreams(stream), blockIDs, locales)
 	if err != nil {
 		return nil, fmt.Errorf("query last target authors: %w", err)
 	}
@@ -116,8 +110,7 @@ func (s *PostgresStore) DirectedTargets(ctx context.Context, projectID, stream s
 	if len(blockIDs) == 0 || len(locales) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.QueryContext(ctx, latestTargetRows(blockIDs, locales),
-		targetArgs(projectID, stream, blockIDs, locales)...)
+	rows, err := s.db.QueryContext(ctx, latestTargetRows, projectID, historyStreams(stream), blockIDs, locales)
 	if err != nil {
 		return nil, fmt.Errorf("query directed targets: %w", err)
 	}
@@ -153,15 +146,12 @@ func (s *PostgresStore) SelfReviews(ctx context.Context, projectID, stream strin
 	if len(blockIDs) == 0 || len(locales) == 0 {
 		return out, nil
 	}
-	args := []any{projectID, storeutil.DefaultStream(stream), platstore.HistorySelfReview}
-	args = append(args, anyStrings(blockIDs)...)
-	args = append(args, anyStrings(locales)...)
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT ON (block_id, locale) block_id, locale, author, created_at, text
 		FROM block_history
 		WHERE project_id = $1 AND stream = $2 AND change_type = $3
-		  AND block_id IN (`+placeholderList("pg", 4, len(blockIDs))+`)
-		  AND locale IN (`+placeholderList("pg", 4+len(blockIDs), len(locales))+`)
-		ORDER BY block_id, locale, id DESC`, args...)
+		  AND block_id = ANY($4::text[]) AND locale = ANY($5::text[])
+		ORDER BY block_id, locale, id DESC`,
+		projectID, storeutil.DefaultStream(stream), platstore.HistorySelfReview, blockIDs, locales)
 	if err != nil {
 		return nil, fmt.Errorf("query self-reviews: %w", err)
 	}

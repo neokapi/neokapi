@@ -139,6 +139,13 @@ func PriorVersionOf(
 	if err != nil {
 		return nil, err
 	}
+	return PriorOf(versions, b, source, target, fingerprint), nil
+}
+
+// PriorOf is the newest of versions that is not the pair b holds now, judged as
+// PriorVersionOf judges it. A caller whose own record names a block's versions
+// passes them, newest first.
+func PriorOf(versions []memory.Version, b *model.Block, source, target model.LocaleID, fingerprint string) *PriorVersion {
 	current := model.RunsDisplayText(b.SourceRuns())
 	translation := model.RunsDisplayText(b.TargetRuns(target))
 	for _, v := range versions {
@@ -151,10 +158,10 @@ func PriorVersionOf(
 			continue
 		}
 		if prior.Source == "" || prior.Target == "" {
-			return nil, nil
+			return nil
 		}
 		prior.Governed = v.GovernedBy(fingerprint)
-		return prior, nil
+		return prior
 	}
-	return nil, nil
+	return nil
 }

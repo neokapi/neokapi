@@ -243,9 +243,7 @@ changes any of them is governed, and the server judges it by the pusher:
 - A pusher without the permission to manage terms records it as a
   suggestion.
 - A pusher with that permission records it as waiting for review. It takes
-  effect when another member who holds the review permission approves the
-  change. The owner of a workspace with no other member approves their own,
-  and the server records that as a self-review.
+  effect when another member who may approve the change does so.
 - An operation that depends on a waiting one waits with it, and a decision
   that drops one drops both. A store write names the rule it carries out, so
   the terms a keep writes wait with the keep and one approval settles both.
@@ -279,6 +277,31 @@ or a claim token never approves. A tool stays the author of what it wrote,
 and the member who issued its token is recorded as the one it acted for.
 Every self-review is audited.
 
+A member may approve a change when they hold the review permission and could
+make all of it themselves: each waiting operation would take effect as their
+own, and they decide each concept a change-set edits, as the concept stands and
+as the edit leaves it, in every project it applies in. A concept nobody can find
+counts as the whole workspace. Nobody approves or rejects a change-set with an
+edit that the server cannot read or whose type it does not know, and its author
+withdraws it. The server decides this in the transaction that records the
+approval, on the change-set as it is then. A change-set takes no edit after it
+is sent for review, so an approval covers what its reviewer read; one that is
+sent back and edited needs a new approval.
+
+A merge asks the same of the approver again, the review permission included.
+When they left the workspace, review no longer, or no longer decide one of the
+terms because it now applies elsewhere, nothing is merged and the change-set
+waits for an approval again.
+
+The owner of the workspace approves a change they wrote themselves only while no
+other member may approve any edit of it. When another member may approve some of
+the edits and nobody may approve the whole, the owner sends those edits as a
+change of their own, and the page and the refusal name their terms. The server
+records an approval by the owner alone as such, the page says so before it is
+given, and the activity and the audit log say so after. A member who may not
+approve a change is told who may: a member who manages these terms, in the
+projects the reader may view.
+
 A push that leaves governed changes waiting proposes them in the pusher's
 one open change-set for the project, beside the governed edits of the
 proposal above, and reports the terms and rules that wait and the change-set.
@@ -291,8 +314,8 @@ push replaces that change-set or leaves it as it is. Its authors, for
 separation of duties, are whoever opened it or wrote one of its operations,
 the member who sent each change it releases, and the member a tool that
 opened it acted for. None of them approves it, and an approval by one of
-them does not admit a merge, except the self-review of a workspace's sole
-reviewer. The change-set decides the waiting changes as follows:
+them does not admit a merge, except the owner's own where nobody else may
+approve any of it. The change-set decides the waiting changes as follows:
 
 - **Merge** puts them in force while they still change what the change-set
   proposed. A change-set whose changes moved is refused as stale, and an
@@ -308,18 +331,17 @@ reviewer. The change-set decides the waiting changes as follows:
   others too is replaced, for its author, by a change-set that proposes what
   still waits.
 - **Abandon or rejection** withdraws them: they stop waiting and remain
-  suggestions nobody decided. One rule says who may withdraw a waiting
-  change: a member with the review permission in the project, or the member
-  who sent it. What several members sent is withdrawn together or not at
-  all, so only a reviewer withdraws it. A rejection always needs the review
-  permission. A change another open change-set also proposes
-  stays waiting there. The checkout records the operations of a
-  declined proposal and leaves them out of its next pushes until the edit
-  they came from changes.
+  suggestions nobody decided. A rejection decides the change as an approval
+  does, so whoever may approve the whole change-set may reject it, and nobody
+  else. They may abandon it too, and so may the member who wrote all of it. A
+  draft that proposes no waiting change is open to everybody who manages terms.
+  A change another open change-set also proposes stays waiting there. The
+  checkout records the operations of a declined proposal and leaves them out of
+  its next pushes until the edit they came from changes.
 - **Answer elsewhere.** A member can answer the rule itself while a change
-  to it waits. When they may withdraw that change, the answer stands, the
-  change is withdrawn, and the change-set that proposed it is retired or
-  replaced as above. When they may not, the answer is recorded as a
+  to it waits. When they may approve that change, or sent it, the answer
+  stands, the change is withdrawn, and the change-set that proposed it is
+  retired or replaced as above. When they may not, the answer is recorded as a
   suggestion, the member is told whose change still waits, and the change
   stays with its reviewer. Admission applies this to every operation that
   ends a suggestion, recorded on the server or pushed: a keep, a drop, a

@@ -39,6 +39,6 @@ func approveWaiting(t *testing.T, srv *Server, projectID string) {
 	if len(waiting) == 0 {
 		return
 	}
-	_, err = srv.releaseWaiting(ctx, projectID, key, "reviewer", waiting, admission.ChangeDigest(shown))
+	_, err = srv.releaseWaiting(ctx, projectID, key, unguardedPrincipal(requestActor{UserID: "reviewer"}, projectID), waiting, admission.ChangeDigest(shown))
 	require.NoError(t, err)
 }

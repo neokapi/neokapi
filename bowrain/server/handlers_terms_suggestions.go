@@ -309,7 +309,13 @@ func (s *Server) resolveWaitingSuggestion(c *echo.Context, by string) error {
 		return serverErr(c, err)
 	}
 	wsID, _ := c.Get("workspace_id").(string)
-	s.settleAnswered(ctx, wsID, admission.Project{ID: projectID, Key: src.key}, s.ledgerMemberOf(c).admissionPrincipal(projectID), waiting)
+	if len(waiting) > 0 {
+		member, err := s.memberEverywhere(c, s.ledgerMemberOf(c))
+		if err != nil {
+			return err
+		}
+		s.settleAnswered(ctx, wsID, admission.Project{ID: projectID, Key: src.key}, member.admissionPrincipal(projectID), waiting)
+	}
 	if card != nil {
 		s.recordSelfReview(c, card.src, card.rv, card.card)
 	}
@@ -380,6 +386,12 @@ func (s *Server) judgeSuggestionKeep(c *echo.Context, projectID string, op works
 		if sender != "" {
 			card.waitingBy = []string{sender}
 		}
+		may, err := s.mayApprove(ctx, nil, projectID, src.key, rv.terms, card.waiting)
+		if err != nil {
+			return nil, err
+		}
+		reaches = may[0].May
+		rv.solo = s.approvesAlone(ctx, src, rv, [][]string{card.waiting}, [][]string{card.waitingBy})[0]
 	} else if src.key != "" {
 		// A suggestion whose keep changes a governed rule is decided as a
 		// governed change-set is: with the review permission too.

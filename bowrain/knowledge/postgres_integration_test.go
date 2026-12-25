@@ -11,6 +11,7 @@ import (
 
 	"github.com/neokapi/neokapi/terms/termtypes"
 
+	"github.com/neokapi/neokapi/bowrain/core/refusal"
 	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/storekey/storekeytest"
 	pgterms "github.com/neokapi/neokapi/bowrain/terms"
@@ -243,6 +244,50 @@ func TestOrdinaryChangeSetOps(t *testing.T) {
 	require.Len(t, ops, 2)
 	assert.Equal(t, int64(1), ops[0].Seq)
 	assert.Equal(t, int64(3), ops[1].Seq)
+
+	// Once it is sent for review, neither adds or removes one.
+	for _, status := range []ChangeSetStatus{ChangeSetInReview, ChangeSetApproved} {
+		require.NoError(t, store.SetChangeSetStatus(ctx, testWS, cs.ID, status))
+		_, refused := refusal.Of(store.AppendOp(ctx, &ChangeSetOp{WorkspaceID: testWS, ChangesetID: cs.ID, Op: OpTermAdd, Payload: ops[0].Payload}))
+		assert.True(t, refused, status)
+		_, refused = refusal.Of(store.RemoveOp(ctx, testWS, cs.ID, 1))
+		assert.True(t, refused, status)
+	}
+	still, err := store.ListOps(ctx, testWS, cs.ID)
+	require.NoError(t, err)
+	assert.Len(t, still, 2)
+}
+
+// The approval a change-set rests on is the latest one.
+func TestStandingApproval(t *testing.T) {
+	store := newTestStore(t)
+	ctx := t.Context()
+	cs := &ChangeSet{WorkspaceID: testWS, Name: "terms", CreatedBy: "alice"}
+	require.NoError(t, store.CreateChangeSet(ctx, cs))
+	standing := func() string {
+		t.Helper()
+		reviews, err := store.ListReviews(ctx, testWS, cs.ID)
+		require.NoError(t, err)
+		if approval := StandingApproval(reviews); approval != nil {
+			return approval.Reviewer
+		}
+		return ""
+	}
+	verdict := func(reviewer string, v ReviewVerdict) {
+		t.Helper()
+		require.NoError(t, store.AddReview(ctx, &ChangeSetReview{WorkspaceID: testWS, ChangesetID: cs.ID, Reviewer: reviewer, Verdict: v}))
+	}
+	assert.Empty(t, standing())
+	verdict("bob", VerdictReject)
+	assert.Empty(t, standing())
+	verdict("bob", VerdictApprove)
+	verdict("carol", VerdictApprove)
+	assert.Equal(t, "carol", standing())
+	verdict("carol", VerdictReject)
+	assert.Equal(t, "bob", standing())
+	verdict("carol", VerdictApprove)
+	verdict("bob", VerdictApprove)
+	assert.Equal(t, "bob", standing(), "who approved last, however often they reviewed")
 }
 
 // TestRevisionsMonotonic checks auto-assigned and caller-supplied revisions.

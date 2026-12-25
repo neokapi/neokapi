@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://neokapi.dev/schema/xcstrings.schema.json",
   "title": "Apple Xcode String Catalog (.xcstrings)",
-  "description": "De-facto schema for Apple String Catalog files. Apple has not published an official JSON Schema (the format is Xcode-managed), so this is reconstructed faithfully from the documented structure: a top-level object with sourceLanguage, version, and a strings map of entries; each entry carries an optional comment / extractionState / shouldTranslate plus a localizations map keyed by BCP-47 language; each localization is either a stringUnit or a variations subtree (plural / device / substitutions), arbitrarily nestable.",
+  "description": "De-facto schema for Apple String Catalog files. Apple has not published an official JSON Schema (the format is Xcode-managed), so this is reconstructed faithfully from the documented structure: a top-level object with sourceLanguage, version, and a strings map of entries; each entry carries an optional comment / extractionState / shouldTranslate plus a localizations map keyed by BCP-47 language; each localization is either a stringUnit, with the substitutions it refers to beside it, or a variations subtree (plural / device), arbitrarily nestable.",
   "type": "object",
   "additionalProperties": false,
   "required": ["sourceLanguage", "strings"],
@@ -45,8 +45,10 @@
       "minProperties": 1,
       "properties": {
         "stringUnit": { "$ref": "#/definitions/stringUnit" },
-        "variations": { "$ref": "#/definitions/variations" }
-      }
+        "variations": { "$ref": "#/definitions/variations" },
+        "substitutions": { "$ref": "#/definitions/substitutions" }
+      },
+      "dependencies": { "substitutions": ["stringUnit"] }
     },
     "stringUnit": {
       "type": "object",
@@ -66,8 +68,7 @@
       "minProperties": 1,
       "properties": {
         "plural": { "$ref": "#/definitions/pluralMap" },
-        "device": { "$ref": "#/definitions/deviceMap" },
-        "substitutions": { "$ref": "#/definitions/substitutions" }
+        "device": { "$ref": "#/definitions/deviceMap" }
       }
     },
     "pluralMap": {
@@ -108,6 +109,7 @@
     "substitution": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["variations"],
       "properties": {
         "argNum": { "type": "integer" },
         "formatSpecifier": { "type": "string" },

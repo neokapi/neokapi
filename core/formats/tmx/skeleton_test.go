@@ -2,6 +2,7 @@ package tmx_test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"testing"
 
@@ -246,4 +247,31 @@ func TestSkeletonStore_ByteExact_XmlEntities(t *testing.T) {
 `
 	output := snippetRoundtripWithSkeleton(t, input)
 	assert.Equal(t, input, output, "TMX with XML entities should be byte-exact")
+}
+
+// A unit gets a tuv for each language it has none of, in the order of their
+// codes, and a language the file spells another way isn't one of them.
+func TestSkeletonStore_AddsLanguagesInOrder(t *testing.T) {
+	const unit = `<tmx version="1.4"><header srclang="en"/><body><tu><tuv xml:lang="en"><seg>Hello</seg></tuv><tuv xml:lang="fr_FR"><seg>Bonjour</seg></tuv>%s</tu></body></tmx>`
+	for range 10 {
+		reader, writer := tmx.NewReader(), tmx.NewWriter()
+		store, err := format.NewSkeletonStore()
+		require.NoError(t, err)
+		defer store.Close()
+		reader.SetSkeletonStore(store)
+		writer.SetSkeletonStore(store)
+		require.NoError(t, reader.Open(t.Context(), testutil.RawDocFromString(fmt.Sprintf(unit, ""), model.LocaleEnglish)))
+		parts := testutil.CollectParts(t, reader.Read(t.Context()))
+		reader.Close()
+		for _, b := range testutil.FilterBlocks(parts) {
+			for language, words := range map[model.LocaleID]string{"nb": "Hei", "de": "Hallo", "es": "Hola", "da": "Hej"} {
+				b.SetTargetRuns(language, []model.Run{model.TextR(words)})
+			}
+		}
+		var buf bytes.Buffer
+		require.NoError(t, writer.SetOutputWriter(&buf))
+		require.NoError(t, writer.Write(t.Context(), testutil.PartsToChannel(parts)))
+		writer.Close()
+		assert.Equal(t, fmt.Sprintf(unit, `<tuv xml:lang="da"><seg>Hej</seg></tuv><tuv xml:lang="de"><seg>Hallo</seg></tuv><tuv xml:lang="es"><seg>Hola</seg></tuv><tuv xml:lang="nb"><seg>Hei</seg></tuv>`), buf.String())
+	}
 }
