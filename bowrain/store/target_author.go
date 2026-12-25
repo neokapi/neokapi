@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/storage"
 	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 )
 
@@ -43,30 +44,71 @@ const targetDirectedColumn = `directed`
 // text is compared, so a write that records no coded text, or changes only
 // inline codes, still leaves the wording theirs.
 //
+// $5 are the streams whose content $2 took over, the nearest first. A
+// translation $2 took over and never changed has no row there, and its text is
+// the one the translation holds. The nearest of $5 that names somebody for that
+// text decides.
+//
 // Both lists are arrays: a push asks about every text of its files at once, and
 // PostgreSQL takes 65,535 parameters in one statement.
 const latestTargetRows = `WITH scope AS (
 			SELECT id, block_id, locale, text,
 				` + targetAuthorColumn + ` AS who, ` + targetDirectedColumn + ` AS directed,
-				(author <> '' OR directed_by <> '') AS attributed
+				(author <> '' OR directed_by <> '') AS attributed,
+				CASE WHEN stream = ANY($2::text[]) THEN 0 ELSE array_position($5::text[], stream) END AS far
 			FROM block_history
-			WHERE project_id = $1 AND stream = ANY($2)
+			WHERE project_id = $1 AND stream = ANY($2::text[] || $5::text[])
 			  AND change_type IN ` + targetContentChangeTypes + `
 			  AND block_id = ANY($3::text[])
 			  AND locale = ANY($4::text[])
-		), latest AS (
+		), written AS (
 			SELECT DISTINCT ON (block_id, locale) block_id, locale, text, who, directed
-			FROM scope ORDER BY block_id, locale, id DESC
+			FROM scope WHERE far = 0 ORDER BY block_id, locale, id DESC
+		), latest AS (
+			SELECT * FROM written
+			UNION ALL
+			SELECT t.block_id, t.locale, t.text, '', FALSE FROM translations t
+			WHERE cardinality($5::text[]) > 0 AND t.project_id = $1 AND t.stream = ANY($2::text[])
+			  AND t.block_id = ANY($3::text[]) AND t.locale = ANY($4::text[])
+			  AND NOT EXISTS (SELECT 1 FROM written w WHERE w.block_id = t.block_id AND w.locale = t.locale)
 		), attributed AS (
 			SELECT DISTINCT ON (h.block_id, h.locale) h.block_id, h.locale, h.who, h.directed
 			FROM scope h JOIN latest l ON l.block_id = h.block_id AND l.locale = h.locale AND h.text = l.text
 			WHERE h.attributed
-			ORDER BY h.block_id, h.locale, h.id DESC
+			ORDER BY h.block_id, h.locale, h.far, h.id DESC
 		)
 		SELECT l.block_id, l.locale,
 			CASE WHEN l.who = '' AND a.who IS NOT NULL THEN a.who ELSE l.who END,
 			CASE WHEN l.who = '' AND a.who IS NOT NULL THEN a.directed ELSE l.directed END
 		FROM latest l LEFT JOIN attributed a ON a.block_id = l.block_id AND a.locale = l.locale`
+
+// takenOverFrom are the streams a stream took its content over from, the
+// nearest first and main last: its parent, the parent of that, and so on. Main
+// took over none.
+func takenOverFrom(ctx context.Context, q Runner, projectID, stream string) ([]string, error) {
+	stream = storeutil.DefaultStream(stream)
+	if stream == mainStream {
+		return []string{}, nil
+	}
+	rows, err := q.QueryContext(ctx, `WITH RECURSIVE line AS (
+			SELECT name, parent, 0 AS far FROM streams WHERE project_id = $1 AND name = $2
+			UNION
+			SELECT s.name, s.parent, line.far + 1 FROM line JOIN streams s ON s.project_id = $1 AND s.name = line.parent
+		) CYCLE name SET again USING path
+		SELECT name FROM line WHERE far > 0 AND NOT again AND name <> $3 ORDER BY far`, projectID, stream, mainStream)
+	if err != nil {
+		return nil, fmt.Errorf("read which streams %q took its content over from: %w", stream, err)
+	}
+	names, err := storage.ScanRows(rows, func(sc storage.Scanner) (string, error) {
+		var name string
+		err := sc.Scan(&name)
+		return name, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read which streams %q took its content over from: %w", stream, err)
+	}
+	return append(names, historyStreams(mainStream)...), nil
+}
 
 // LastTargetAuthors returns who answers for the current wording of each
 // (block, locale) target (latestTargetRows). The whole batch travels in one
@@ -82,7 +124,11 @@ func lastTargetAuthorsOn(ctx context.Context, q Runner, projectID, stream string
 	if len(blockIDs) == 0 || len(locales) == 0 {
 		return out, nil
 	}
-	rows, err := q.QueryContext(ctx, latestTargetRows, projectID, historyStreams(stream), blockIDs, locales)
+	from, err := takenOverFrom(ctx, q, projectID, stream)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, latestTargetRows, projectID, historyStreams(stream), blockIDs, locales, from)
 	if err != nil {
 		return nil, fmt.Errorf("query last target authors: %w", err)
 	}
@@ -110,7 +156,11 @@ func (s *PostgresStore) DirectedTargets(ctx context.Context, projectID, stream s
 	if len(blockIDs) == 0 || len(locales) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.QueryContext(ctx, latestTargetRows, projectID, historyStreams(stream), blockIDs, locales)
+	from, err := takenOverFrom(ctx, s.db, projectID, stream)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, latestTargetRows, projectID, historyStreams(stream), blockIDs, locales, from)
 	if err != nil {
 		return nil, fmt.Errorf("query directed targets: %w", err)
 	}

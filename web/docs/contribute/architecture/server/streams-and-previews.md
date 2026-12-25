@@ -71,8 +71,9 @@ merge raises the parent's to that of the stream. Each stream
 has its own freshness ref and pull cursor
 ([Freshness and the composite ref](../context/freshness.md#streams)).
 
-The copy is complete: the texts keep their order, and each decision keeps every
-part of its record. A merge is possible only while the parent has not changed
+The copy is complete: the texts keep their order, each decision keeps every part
+of its record, and the server knows who wrote each translation that the stream
+took over. A merge is possible only while the parent has not changed
 since the stream was created. It replaces the parent's content, translations
 and decisions with those of the stream. The parent keeps its history of edits,
 its proposals and its open conflicts, and the edits made on the stream join its

@@ -146,10 +146,10 @@ A stream is stored in one of two forms:
   `MergeStream` copies it back while it holds the write lock of both streams.
   It refuses when anything it would replace on the parent was written or
   removed after the copy: a text, its access, a note or a decision. For that,
-  the stream's `branched_at` property holds the database snapshot the copy read
-  and the number of rows in each table. It replaces only the rows it copies
-  back (`branchStreamCopies`). The parent's edit history, source proposals and
-  conflicts stay, and the branch's edit history is added to it.
+  the stream's `branched_at` property holds the database cluster and snapshot
+  the copy read, and the number of rows in each table. It replaces only the
+  rows it copies back (`branchStreamCopies`). The parent's edit history, source
+  proposals and conflicts stay, and the branch's edit history is added to it.
 - **Overlay** (`kind = "overlay"`, `bowrain/core/store/overlay.go`). The stream
   starts empty and holds only the items that differ from its parent. Before an
   item is first written, `CopyItemsFromParent` copies the parent's version of

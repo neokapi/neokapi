@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	platstore "github.com/neokapi/neokapi/bowrain/core/store"
+	"github.com/neokapi/neokapi/bowrain/store/internal/storeutil"
 	"github.com/neokapi/neokapi/bowrain/testutil/pgtest"
 	"github.com/neokapi/neokapi/core/model"
 )
@@ -81,6 +82,77 @@ func TestStream_CopiesEveryColumn(t *testing.T) {
 			}
 			assert.Contains(t, copied, name, "%s.%s", c.table, name)
 		}
+	}
+}
+
+// Tables with a stream that a new stream does not take, with why. Add a table
+// to branchStreamCopies, or name it here.
+var notOfAStreamsContent = map[string]string{
+	"stream_members": "who works on that stream",
+	"stream_tags":    "a tag names one state of one stream",
+
+	"change_log":         "the log of what one stream did: base_cursor is where a stream leaves its parent's",
+	"change_log_archive": "older rows of change_log",
+	"activities":         "the feed of what happened on a stream",
+	"block_history":      "the edits made on a stream: a merge adds them to the parent's, and who wrote what a stream took over is asked of its parent (takenOverFrom)",
+	"voice_days":         "a stream's score by day",
+
+	"proposed_source_changes": "a proposal waits for a decision on the stream it was made on",
+	"block_conflicts":         "a conflict is between one push and the stream it went to",
+	"tasks":                   "a task asks for work on one stream",
+	"kg_pilots":               "a trial of context changes names the stream it runs on",
+
+	"project_governance":    "a push writes it, for main alone",
+	"collections":           "a file names its collection by id, and every stream reads the same one",
+	"assets":                "a push sends the assets of its files",
+	"block_asset_refs":      "nothing writes it",
+	"tb_concepts":           "terms belong to the workspace, and the stream says where one was proposed",
+	"tb_relations":          "relations between terms belong to the workspace",
+	"tm_entries":            "content memory belongs to the workspace, and the stream says where an entry came from",
+	"decision_texts":        "what one decision led to, on the stream it was made on",
+	"decision_checks":       "which texts a decision was compared with, on the stream it was made on",
+	"check_redrafts":        "the drafts of one stream that failed a check",
+	"translation_jobs":      "the work queued for a stream",
+	"convergence_activity":  "the work done on a stream",
+	"convergence_runs":      "the work done on a stream",
+	"convergence_streams":   "the state of a stream's work",
+	"convergence_work":      "the state of a stream's work",
+	"block_texts":           "derived from blocks and translations by a trigger",
+	"context_reach":         "derived from the content of the stream",
+	"item_check_tallies":    "derived from the content of the stream",
+	"item_coordinates":      "derived from the files of the stream",
+	"item_coordinate_state": "derived from the files of the stream",
+	"review_deck_facts":     "derived from the content of the stream",
+	"review_plan_snapshots": "derived from the content of the stream",
+	"ship_feed":             "derived from the content of the stream",
+	"ship_gate_failures":    "derived from the content of the stream",
+	"ship_verdicts":         "derived from the content of the stream",
+	"voice_scores":          "nothing writes it",
+}
+
+func TestStream_TakesEveryTableOrSaysWhyNot(t *testing.T) {
+	db := pgtest.NewTestDB(t)
+	s, err := NewPostgresStoreFromDB(db)
+	require.NoError(t, err)
+	rows, err := s.db.QueryContext(t.Context(), `SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+		WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+		  AND a.attname = 'stream' AND NOT a.attisdropped ORDER BY 1`)
+	require.NoError(t, err)
+	var tables []string
+	for rows.Next() {
+		var name string
+		require.NoError(t, rows.Scan(&name))
+		tables = append(tables, name)
+	}
+	require.NoError(t, rows.Err())
+	copied := map[string]bool{}
+	for _, c := range branchStreamCopies {
+		copied[c.table] = true
+	}
+	require.Subset(t, tables, storeutil.StreamScopedTables())
+	for _, table := range tables {
+		_, left := notOfAStreamsContent[table]
+		assert.NotEqual(t, copied[table], left, "%s: a new stream either takes it or does not, with why", table)
 	}
 }
 
@@ -237,8 +309,10 @@ func TestMergeStream_RefusesAnOverlay(t *testing.T) {
 // its row version answers.
 func TestMergeStream_EveryReplacedTableTellsOfAChange(t *testing.T) {
 	byRowVersion := map[string]string{
-		"annotations":  "no write of a note runs in a savepoint",
-		"overlays_ext": "no write of an overlay runs in a savepoint",
+		"annotations":         "no write of a note runs in a savepoint",
+		"overlays_ext":        "no write of an overlay runs in a savepoint",
+		"edition_writers":     "a push writes it outside a savepoint",
+		"translation_credits": "a push writes it outside a savepoint",
 	}
 	s, err := NewPostgresStoreFromDB(pgtest.NewTestDB(t))
 	require.NoError(t, err)
@@ -374,10 +448,103 @@ func TestMergeStream_RefusesABranchOfAnUnknownState(t *testing.T) {
 	require.NoError(t, s.UpdateStream(ctx, st))
 	_, err = s.MergeStream(ctx, p.ID, "draft", platstore.MergeOptions{DryRun: true})
 	require.NoError(t, err, "an edit of the stream keeps what it copied")
-	_, err = s.db.ExecContext(ctx, `UPDATE streams SET properties = '{}' WHERE project_id = $1 AND name = 'draft'`, p.ID)
-	require.NoError(t, err)
+	for _, state := range []string{
+		`'{}'`,
+		// A database restored from a dump into another cluster, which counts
+		// its transactions anew.
+		`jsonb_set(properties::jsonb, '{branched_at}', to_jsonb(jsonb_set((properties::jsonb->>'branched_at')::jsonb, '{cluster}', '"another"')::text))::text`,
+		`jsonb_set(properties::jsonb, '{branched_at}', to_jsonb(jsonb_set((properties::jsonb->>'branched_at')::jsonb, '{snapshot}', '"900000000000:900000000000:"')::text))::text`,
+	} {
+		var before string
+		require.NoError(t, s.db.QueryRowContext(ctx, `SELECT properties FROM streams WHERE project_id = $1 AND name = 'draft'`, p.ID).Scan(&before))
+		_, err = s.db.ExecContext(ctx, `UPDATE streams SET properties = `+state+` WHERE project_id = $1 AND name = 'draft'`, p.ID)
+		require.NoError(t, err)
+		_, err = s.MergeStream(ctx, p.ID, "draft", platstore.MergeOptions{})
+		require.ErrorContains(t, err, "create the stream again")
+		_, err = s.db.ExecContext(ctx, `UPDATE streams SET properties = $2 WHERE project_id = $1 AND name = 'draft'`, p.ID, before)
+		require.NoError(t, err)
+	}
 	_, err = s.MergeStream(ctx, p.ID, "draft", platstore.MergeOptions{})
-	require.ErrorContains(t, err, "create the stream again")
+	require.NoError(t, err)
+}
+
+// A stream takes over who wrote its translations, also when its name or its file
+// was there before.
+func TestStream_TakesOverWhoWroteItsTranslations(t *testing.T) {
+	s, p := textOnMain(t)
+	ctx := t.Context()
+	for _, q := range []string{
+		`INSERT INTO edition_writers (project_id, stream, item_name, unit, variant, revision, author) VALUES ($1, 'main', 'a.html', 'a.html', 'nb', 'r1', 'ada')`,
+		`INSERT INTO translation_credits (project_id, stream, block_id, variant, revision, author)
+			SELECT project_id, stream, id, 'nb', 'r1', 'ida' FROM blocks WHERE project_id = $1 AND item_name = 'a.html'`,
+	} {
+		_, err := s.db.ExecContext(ctx, q, p.ID)
+		require.NoError(t, err)
+	}
+	writers := func(stream string) []string {
+		return append(rowsOf(t, s, p.ID, stream, "edition_writers"), rowsOf(t, s, p.ID, stream, "translation_credits")...)
+	}
+	want := writers("main")
+	require.Len(t, want, 2)
+
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "draft", Parent: "main"}))
+	assert.Equal(t, want, writers("draft"))
+	require.NoError(t, s.DeleteStream(ctx, p.ID, "draft"))
+	assert.Empty(t, writers("draft"), "a deleted stream leaves nothing")
+
+	// A server before this one left the rows of a deleted stream.
+	_, err := s.db.ExecContext(ctx, `INSERT INTO edition_writers (project_id, stream, item_name, unit, variant, revision, author)
+		VALUES ($1, 'draft', 'a.html', 'a.html', 'nb', 'r0', 'ola'), ($1, 'pr', 'a.html', 'a.html', 'nb', 'r0', 'ola')`, p.ID)
+	require.NoError(t, err)
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "draft", Parent: "main"}))
+	assert.Equal(t, want, writers("draft"))
+	_, err = s.MergeStream(ctx, p.ID, "draft", platstore.MergeOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, want, writers("main"))
+
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "pr", Parent: "main", Kind: platstore.StreamKindOverlay}))
+	assert.Empty(t, writers("pr"))
+	for range 2 {
+		require.NoError(t, s.CopyItemsFromParent(ctx, p.ID, "pr", []string{"a.html"}))
+		assert.Equal(t, want, writers("pr"))
+		require.NoError(t, s.DeleteItem(ctx, p.ID, "pr", "a.html"))
+	}
+}
+
+// Who wrote a translation is asked of every stream it came through.
+func TestLastTargetAuthors_OfAStreamOfAStream(t *testing.T) {
+	s, p := textOnMain(t)
+	ctx := t.Context()
+	write := func(stream, who, text string) string {
+		blocks, err := s.GetBlocks(ctx, platstore.BlockQuery{ProjectID: p.ID, Stream: stream, ItemName: "a.html"})
+		require.NoError(t, err)
+		require.Len(t, blocks, 1)
+		blocks[0].Block.SetTargetText("nb", text)
+		require.NoError(t, s.StoreBlocks(WithChangeContext(ctx, ChangeContext{Actor: who}), p.ID, stream, []*model.Block{blocks[0].Block}))
+		return blocks[0].Block.ID
+	}
+	author := func(stream, block string) string {
+		got, err := s.LastTargetAuthors(ctx, p.ID, stream, []string{block}, []string{"nb"})
+		require.NoError(t, err)
+		return got[platstore.TargetRef{BlockID: block, Locale: "nb"}]
+	}
+	id := write("main", "ada", "en")
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "one", Parent: "main"}))
+	require.NoError(t, s.CreateStream(ctx, &platstore.Stream{ProjectID: p.ID, Name: "two", Parent: "one"}))
+	write("main", "bo", "to")
+	assert.Equal(t, "bo", author("main", id))
+	assert.Equal(t, "ada", author("one", id), "the stream still holds ada's wording")
+	assert.Equal(t, "ada", author("two", id))
+	write("one", "cam", "tre")
+	assert.Equal(t, "cam", author("one", id))
+	assert.Equal(t, "ada", author("two", id))
+	write("two", "", "tre")
+	write("main", "eve", "tre")
+	assert.Equal(t, "cam", author("two", id), "the wording is the one cam wrote on the stream it came from")
+	write("two", "", "fire")
+	assert.Empty(t, author("two", id))
+	write("two", "dag", "fem")
+	assert.Equal(t, "dag", author("two", id))
 }
 
 // A file the parent retired comes back with a branch that holds one at its path,

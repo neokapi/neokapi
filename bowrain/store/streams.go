@@ -89,6 +89,17 @@ func (s *PostgresStore) CreateStream(ctx context.Context, st *platstore.Stream) 
 		return fmt.Errorf("insert stream: %w", err)
 	}
 
+	// A stream deleted earlier under the same name can have left rows that say
+	// who wrote its translations.
+	for _, q := range []string{
+		`DELETE FROM edition_writers WHERE project_id=$1 AND stream=$2`,
+		`DELETE FROM translation_credits WHERE project_id=$1 AND stream=$2`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, st.ProjectID, st.Name); err != nil {
+			return fmt.Errorf("clear the writers left under the name %q: %w", st.Name, err)
+		}
+	}
+
 	// A pull request's overlay starts empty and holds only the items that
 	// differ from its parent (CopyItemsFromParent).
 	if st.IsOverlay() {
@@ -184,6 +195,8 @@ var branchStreamCopies = []streamCopy{
 		"revision, basis, review_state, decided_by, decided_at, note, reasons, agent_host, by_reviewer, parked, assignee, " +
 		"draft_basis, rejection_basis, rejection_count, governing_fingerprint, updated, verdict_at", stamp: "updated_at",
 		where: decisionOnLiveItem, branchOnly: "reviewed_by, reviewed_at"},
+	{table: "edition_writers", columns: "project_id, item_name, unit, variant, revision, author, origin, written_at, directed", rowVersion: true},
+	{table: "translation_credits", columns: "project_id, block_id, variant, revision, author, created_at", rowVersion: true},
 	{table: "pushed_blocks", columns: "project_id, block_id, content_hash, context_hash, source_revision, translatable, gone",
 		stamp: "updated_at", ofFiles: true},
 }
@@ -274,6 +287,18 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 		return nil
 	}
 
+	// A file the overlay held and dropped can have left rows that say who wrote
+	// its translations.
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM edition_writers WHERE project_id=$1 AND stream=$2 AND item_name=ANY($3)`, projectID, overlay, names); err != nil {
+		return fmt.Errorf("clear the writers of the items to copy: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM translation_credits WHERE project_id=$1 AND stream=$2 AND block_id IN
+		 (SELECT id FROM blocks WHERE project_id=$1 AND stream=$3 AND item_name=ANY($4))`, projectID, overlay, parent, names); err != nil {
+		return fmt.Errorf("clear the credited writers of the items to copy: %w", err)
+	}
+
 	now := time.Now().UTC()
 	for _, c := range branchStreamCopies {
 		cols := "stream, " + c.columns
@@ -290,7 +315,7 @@ func (s *PostgresStore) CopyItemsFromParent(ctx context.Context, projectID, over
 		switch c.table {
 		case "items":
 			filter = fmt.Sprintf("name = ANY($%d)", next+2)
-		case "blocks", "unit_decisions":
+		case "blocks", "unit_decisions", "edition_writers":
 			filter = fmt.Sprintf("item_name = ANY($%d)", next+2)
 		default:
 			filter = fmt.Sprintf(`block_id IN (SELECT id FROM blocks WHERE project_id = $%d AND stream = $%d AND item_name = ANY($%d))`,
@@ -469,9 +494,11 @@ func (s *PostgresStore) DeleteStream(ctx context.Context, projectID, name string
 		return fmt.Errorf("stream %q not found in project %s: %w", name, projectID, sql.ErrNoRows)
 	}
 
-	// What the ship gate recorded of the stream goes too. A merge leaves it to
-	// the parent, whose next pass judges what the merge moved.
-	tables := append(storeutil.StreamScopedTables(), "ship_verdicts", "ship_gate_failures", "ship_feed", "voice_days")
+	// Who wrote its translations goes too, and what the ship gate recorded of
+	// the stream. A merge leaves the latter to the parent, whose next pass
+	// judges what the merge moved.
+	tables := append(storeutil.StreamScopedTables(), "edition_writers", "translation_credits",
+		"ship_verdicts", "ship_gate_failures", "ship_feed", "voice_days")
 	for _, table := range tables {
 		//nolint:gosec // table is a fixed literal, never user input
 		if _, err := tx.ExecContext(ctx,
@@ -603,7 +630,11 @@ const rowVersionXid = `(SELECT (CASE WHEN here > now THEN here - 4294967296 ELSE
 
 // branchedAt is the state of its parent a branch copied: the database's name
 // for it, and how many rows each table a merge replaces held in it.
+//
+// The snapshot counts transactions, which is a count of one database cluster. A
+// database restored from a dump into another begins to count anew.
 type branchedAt struct {
+	Cluster  string         `json:"cluster"`
 	Snapshot string         `json:"snapshot"`
 	Rows     map[string]int `json:"rows"`
 }
@@ -628,10 +659,31 @@ func (c streamCopy) replaced(clear bool) string {
 		SELECT count(*), count(*) FILTER (WHERE NOT pg_visible_in_snapshot(wrote, $3::pg_snapshot)) FROM held`
 }
 
+// clusterOf names the database cluster the store is in. It names nothing where
+// the server's role may not read the name.
+func clusterOf(ctx context.Context, tx *sql.Tx) (string, error) {
+	var may bool
+	if err := tx.QueryRowContext(ctx, `SELECT has_function_privilege('pg_control_system()', 'execute')`).Scan(&may); err != nil {
+		return "", fmt.Errorf("name the database cluster: %w", err)
+	}
+	if !may {
+		return "", nil
+	}
+	var name string
+	if err := tx.QueryRowContext(ctx, `SELECT system_identifier::text FROM pg_control_system()`).Scan(&name); err != nil {
+		return "", fmt.Errorf("name the database cluster: %w", err)
+	}
+	return name, nil
+}
+
 // stateToCopy names the state of a parent the transaction reads, for the branch
 // that is about to copy it.
 func stateToCopy(ctx context.Context, tx *sql.Tx, projectID, parent string) (string, error) {
-	at := branchedAt{Rows: map[string]int{}}
+	cluster, err := clusterOf(ctx, tx)
+	if err != nil {
+		return "", err
+	}
+	at := branchedAt{Cluster: cluster, Rows: map[string]int{}}
 	if err := tx.QueryRowContext(ctx, `SELECT pg_current_snapshot()::text`).Scan(&at.Snapshot); err != nil {
 		return "", fmt.Errorf("name the state of %q: %w", parent, err)
 	}
@@ -666,9 +718,23 @@ func movedSinceBranch(ctx context.Context, tx *sql.Tx, st *platstore.Stream, par
 	if cursor != st.BaseCursor {
 		return true, nil
 	}
+	unknown := refusal.Newf("%q does not say which state of %q it copied, so it cannot be merged: create the stream again", st.Name, parent)
+	cluster, err := clusterOf(ctx, tx)
+	if err != nil {
+		return false, err
+	}
 	var at branchedAt
-	if err := json.Unmarshal([]byte(st.CopiedState), &at); err != nil || at.Snapshot == "" {
-		return false, refusal.Newf("%q does not say which state of %q it copied, so it cannot be merged: create the stream again", st.Name, parent)
+	if err := json.Unmarshal([]byte(st.CopiedState), &at); err != nil || at.Snapshot == "" || at.Cluster != cluster {
+		return false, unknown
+	}
+	// A cluster that has not counted as far as the snapshot is another one too.
+	var counted bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT pg_snapshot_xmax($1::pg_snapshot) <= pg_snapshot_xmax(pg_current_snapshot())`, at.Snapshot).Scan(&counted); err != nil {
+		return false, fmt.Errorf("compare the state %q copied with the database: %w", st.Name, err)
+	}
+	if !counted {
+		return false, unknown
 	}
 	for _, c := range branchStreamCopies {
 		if c.ofFiles {
