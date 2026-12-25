@@ -2002,6 +2002,9 @@ func (a *App) openTerms(cmd ...Command) (sqlterms.Store, func(), error) {
 // Returns (nil, noop, nil) when no content memory is in scope. This mirrors
 // openTerms and shares the project resolution with the `kapi memory`
 // subcommands (ResolveMemoryStore).
+//
+// In a project, what a text said before comes from the project's record of it
+// (recordedMemory), whichever memory holds the words.
 func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 	noop := func() {}
 	if cmd == nil {
@@ -2028,7 +2031,7 @@ func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 		if tm == nil {
 			return nil, noop, nil
 		}
-		return leverage.NewProvider(tm), noop, nil
+		return a.recorded(cmd, tm), noop, nil
 	case strings.ContainsAny(memoryValue, "/\\") || strings.HasSuffix(memoryValue, ".db"):
 		// Explicit file path.
 		memoryPath = memoryValue
@@ -2045,7 +2048,17 @@ func (a *App) OpenToolMemory(cmd Command) (corememory.Provider, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("open content memory %q: %w", memoryPath, err)
 	}
-	return leverage.NewProvider(tm), func() { tm.Close() }, nil
+	return a.recorded(cmd, tm), func() { tm.Close() }, nil
+}
+
+// recorded is the memory tm for a run of cmd.
+func (a *App) recorded(cmd Command, tm sqlmemory.ContentMemory) corememory.Provider {
+	p := leverage.NewProvider(tm)
+	recipe, err := ResolveProjectPath(cmd)
+	if err != nil || recipe == "" {
+		return p
+	}
+	return recordedMemory{Provider: p, versions: a.newTextVersions(recipe, tm)}
 }
 
 // ProjectBindings holds the standing voice + terminology context resolved

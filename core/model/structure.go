@@ -467,17 +467,11 @@ func (b *Block) UnitKey() string {
 
 // ChainKey is the identity that links a block's successive approved
 // translations into one chain, so a source that was rewritten can still find
-// what it said before.
-//
-// Key first, since reconciliation resolves it and it survives edits and
-// reorders. Then the structural address, which is translation-invariant. Then
-// the name. Never the ID: an ID is assigned per read and would make every run
-// look like a new block, which is the failure this ladder exists to avoid.
-//
-// It lives here rather than beside either caller because the write path stamps
-// it and the read path looks it up. Two implementations that agree today would
-// stop agreeing eventually, and the symptom would be a lookup that quietly
-// finds nothing.
+// what it said before. It is the durable key reconciliation resolved, which
+// survives edits and reorders and names a block of one document. Empty for a
+// block that has none. A name or an address is no substitute: a block of
+// another document has the same one, and a text added above a block takes its.
+// What such a block said before is in the record of its document.
 //
 // One of four block identities, which disagree on purpose. See
 // identity_ladders.go for which question each answers.
@@ -485,13 +479,7 @@ func (b *Block) ChainKey() string {
 	if b == nil {
 		return ""
 	}
-	if b.Key != "" {
-		return b.Key
-	}
-	if addr := b.StructuralAddress(); addr != "" {
-		return addr
-	}
-	return b.Name
+	return b.Key
 }
 
 // SetStructuralAddress records the block's translation-invariant structural
