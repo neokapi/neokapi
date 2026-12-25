@@ -74,12 +74,15 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 			SELECT t.locale, COALESCE(i.collection_id, '') AS collection_id,
 				v.block_id IS NOT NULL AS judged,
 				NOT v.fails AS clean,
+				v.same_text, v.found_by_new_checks,
 				v.terms = $8 AS terms_unchecked,
 				` + pgShipVoiceHeld + ` AS voice_held,
 				v.voice` + shipGatePairs + shipGateScope + `
 		)
 		SELECT collection_id, locale,
 			count(*) FILTER (WHERE judged AND NOT clean),
+			count(*) FILTER (WHERE judged AND NOT clean AND same_text),
+			count(*) FILTER (WHERE judged AND NOT clean AND found_by_new_checks),
 			count(*) FILTER (WHERE clean),
 			count(*) FILTER (WHERE clean AND voice_held AND voice = $9),
 			count(*) FILTER (WHERE clean AND terms_unchecked),
@@ -100,7 +103,7 @@ func (s *PostgresStore) ShipGateRollup(ctx context.Context, q platstore.ShipGate
 	for rows.Next() {
 		var cid, loc string
 		var c platstore.ShipGateCounts
-		if err := rows.Scan(&cid, &loc, &c.Failing, &c.Clean, &c.CleanBelowBar, &c.TermsNotChecked, &c.NotChecked, &c.VoicePending, &c.FailingUnscored, &c.NotJudged); err != nil {
+		if err := rows.Scan(&cid, &loc, &c.Failing, &c.SameText, &c.FoundByNewChecks, &c.Clean, &c.CleanBelowBar, &c.TermsNotChecked, &c.NotChecked, &c.VoicePending, &c.FailingUnscored, &c.NotJudged); err != nil {
 			return out, fmt.Errorf("scan ship verdict rollup: %w", err)
 		}
 		out.Put(cid, loc, c)
@@ -157,6 +160,8 @@ func (s *PostgresStore) PutShipGateVerdicts(ctx context.Context, projectID, stre
 	gates := make([]string, 0, len(verdicts))
 	bases := make([]string, 0, len(verdicts))
 	fails := make([]bool, 0, len(verdicts))
+	sameText := make([]bool, 0, len(verdicts))
+	checks := make([]string, 0, len(verdicts))
 	termVerdicts := make([]string, 0, len(verdicts))
 	voices := make([]string, 0, len(verdicts))
 	scores := make([]*int, 0, len(verdicts))
@@ -167,6 +172,8 @@ func (s *PostgresStore) PutShipGateVerdicts(ctx context.Context, projectID, stre
 		gates = append(gates, v.Gate)
 		bases = append(bases, v.Basis)
 		fails = append(fails, v.Fails)
+		sameText = append(sameText, v.Fails && v.SameText)
+		checks = append(checks, v.Checks)
 		termVerdicts = append(termVerdicts, string(v.Terms))
 		voices = append(voices, string(v.Voice))
 		score, l, err := voiceScoreColumns(v.VoiceScore)
@@ -177,11 +184,11 @@ func (s *PostgresStore) PutShipGateVerdicts(ctx context.Context, projectID, stre
 	}
 
 	const upsertSQL = `
-		INSERT INTO ship_verdicts (project_id, stream, block_id, locale, gate, basis, fails, terms,
+		INSERT INTO ship_verdicts (project_id, stream, block_id, locale, gate, basis, fails, same_text, checks, terms,
 			voice, voice_score, voice_lost, voice_scoring, updated_at, voice_at)
-		SELECT $1, $2, p.block_id, p.locale, p.gate, p.basis, p.fails, p.terms, p.voice, p.voice_score, p.voice_lost::jsonb, $12, NOW(), NOW()
-		FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::bool[], $8::text[], $9::text[], $10::int[], $11::text[])
-			AS p(block_id, locale, gate, basis, fails, terms, voice, voice_score, voice_lost)
+		SELECT $1, $2, p.block_id, p.locale, p.gate, p.basis, p.fails, p.same_text, p.checks, p.terms, p.voice, p.voice_score, p.voice_lost::jsonb, $12, NOW(), NOW()
+		FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::bool[], $8::text[], $9::text[], $10::int[], $11::text[], $13::bool[], $14::text[])
+			AS p(block_id, locale, gate, basis, fails, terms, voice, voice_score, voice_lost, same_text, checks)
 		JOIN blocks b ON b.project_id = $1 AND b.stream = $2 AND b.id = p.block_id
 		JOIN translations t ON t.project_id = $1 AND t.stream = $2
 			AND t.block_id = p.block_id AND t.locale = p.locale
@@ -189,13 +196,19 @@ func (s *PostgresStore) PutShipGateVerdicts(ctx context.Context, projectID, stre
 		ORDER BY p.block_id, p.locale
 		ON CONFLICT (project_id, stream, block_id, locale) DO UPDATE
 		SET gate = EXCLUDED.gate, basis = EXCLUDED.basis,
-			fails = EXCLUDED.fails, terms = EXCLUDED.terms,
+			fails = EXCLUDED.fails, same_text = EXCLUDED.same_text, terms = EXCLUDED.terms,
+			checks = EXCLUDED.checks,
+			found_by_new_checks = EXCLUDED.fails AND EXCLUDED.terms <> $15
+				AND (ship_verdicts.found_by_new_checks
+					OR (NOT ship_verdicts.fails AND ship_verdicts.checks <> EXCLUDED.checks
+						AND ship_verdicts.basis = EXCLUDED.basis)),
 			voice = EXCLUDED.voice, voice_scoring = EXCLUDED.voice_scoring,
 			voice_score = EXCLUDED.voice_score, voice_lost = EXCLUDED.voice_lost,
 			updated_at = EXCLUDED.updated_at, voice_at = EXCLUDED.voice_at`
 
 	res, err := s.db.ExecContext(ctx, upsertSQL,
-		projectID, stream, blockIDs, locales, gates, bases, fails, termVerdicts, voices, scores, lost, platstore.ShipVoiceScoring)
+		projectID, stream, blockIDs, locales, gates, bases, fails, termVerdicts, voices, scores, lost, platstore.ShipVoiceScoring,
+		sameText, checks, string(platstore.TermComplianceViolation))
 	if err != nil {
 		return 0, fmt.Errorf("store ship verdicts: %w", err)
 	}

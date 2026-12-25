@@ -201,11 +201,12 @@ func (s *Server) deckPolicy() reviewdeck.DeckPolicy {
 
 // deckPolicyKey names a policy in the facts computed under it.
 //
-// checks names the checks a translation is held to, and voice how its voice
-// score is found. Facts computed another way are not fresh, so a change to
-// either changes the key, and every deck classifies its translations again.
+// checks names the checks a translation is held to and the revision of what
+// they determine, and voice how its voice score is found. Facts computed
+// another way are not fresh, so a change to either changes the key, and every
+// deck classifies its translations again.
 func deckPolicyKey(p reviewdeck.DeckPolicy) string {
-	return fmt.Sprintf("long=%d;fast=%d;checks=point;voice=%d", p.LongSourceChars, p.FastMinScore, store.ShipVoiceScoring)
+	return fmt.Sprintf("long=%d;fast=%d;checks=point-%s;voice=%d", p.LongSourceChars, p.FastMinScore, shipGateAlgorithm, store.ShipVoiceScoring)
 }
 
 // deckRank is a group's place in deck order. A card set aside

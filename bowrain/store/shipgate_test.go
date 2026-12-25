@@ -187,6 +187,43 @@ func TestShipGateRollup(t *testing.T) {
 	})
 }
 
+// A failing verdict says whether the source's own text is all that is wrong, and
+// whether the checks changed under a translation that passed. The mark goes when
+// the translation passes, and a violation of the terms never has it.
+func TestShipGateRollup_SaysWhyATranslationFails(t *testing.T) {
+	s := newTestStore(t)
+	p := seedShipGateProject(t, s)
+	fr := string(model.LocaleFrench)
+	// judge stores a verdict for every pair that needs one under the gate, and
+	// returns the counts of a.json's two pairs.
+	judge := func(gate, checks string, fails bool, terms platstore.TermCompliance) platstore.ShipGateCounts {
+		t.Helper()
+		q := shipGateQuery(p.ID, gate)
+		var verdicts []platstore.ShipGateVerdict
+		for _, st := range staleUnder(t, s, q) {
+			verdicts = append(verdicts, platstore.ShipGateVerdict{
+				ShipGateRef: st.ShipGateRef, Gate: gate, Basis: st.Basis, Checks: checks, Fails: fails, SameText: true, Terms: terms, Voice: platstore.VoiceComplianceNotGoverned,
+			})
+		}
+		_, err := s.PutShipGateVerdicts(t.Context(), p.ID, "main", verdicts)
+		require.NoError(t, err)
+		return rollupOf(t, s, q).CountsFor("col-a", fr)
+	}
+	assert.Equal(t, platstore.ShipGateCounts{Clean: 2}, judge("gate-1", "1", false, platstore.TermComplianceCompliant))
+	assert.Equal(t, platstore.ShipGateCounts{Failing: 2, SameText: 2}, judge("gate-2", "1", true, platstore.TermComplianceCompliant), "the same checks, after a change of the project's rules")
+	assert.Equal(t, platstore.ShipGateCounts{Clean: 2}, judge("gate-3", "1", false, platstore.TermComplianceCompliant))
+	assert.Equal(t, platstore.ShipGateCounts{Failing: 2, SameText: 2, FoundByNewChecks: 2}, judge("gate-4", "2", true, platstore.TermComplianceCompliant), "the checks changed")
+	assert.Equal(t, platstore.ShipGateCounts{Failing: 2, SameText: 2, FoundByNewChecks: 2}, judge("gate-5", "2", true, platstore.TermComplianceCompliant), "judged again")
+
+	require.NoError(t, s.StoreBlocksForItem(t.Context(), p.ID, "main", "a.json", shipGateItemA("réécrit")))
+	assert.Equal(t, platstore.ShipGateCounts{Failing: 2, SameText: 2, FoundByNewChecks: 2}, judge("gate-5", "2", true, platstore.TermComplianceCompliant), "b1 has other words and fails as well")
+	assert.Equal(t, platstore.ShipGateCounts{Failing: 2, SameText: 2}, judge("gate-6", "2", true, platstore.TermComplianceViolation), "the terms fail them")
+
+	assert.Equal(t, platstore.ShipGateCounts{Clean: 2}, judge("gate-7", "2", false, platstore.TermComplianceCompliant))
+	require.NoError(t, s.StoreBlocksForItem(t.Context(), p.ID, "main", "a.json", shipGateItemA("traduit encore")))
+	assert.Equal(t, platstore.ShipGateCounts{Clean: 1, Failing: 1, SameText: 1}, judge("gate-7", "3", true, platstore.TermComplianceCompliant), "b1 was written since it passed")
+}
+
 // A verdict holds the translation's standing against the voice. A clean pair
 // below the bar is withheld, and one the voice could not score is not checked.
 func TestShipGateRollup_CountsTheVoiceStanding(t *testing.T) {

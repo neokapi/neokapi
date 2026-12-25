@@ -241,6 +241,10 @@ unless the rule only advises. That covers your terms and the `term_rules:` in
 language at `pending`. A low voice score does not change the state. It only keeps
 the text out of **Approve all that pass**.
 
+A translation that is the same text as its source fails a check as well, because
+nobody may have translated it. A name or a number can be right as it is: approve
+the translation, or keep the word as a term that stays the same in every language.
+
 A rejected translation keeps the language at `pending` until the text has another
 translation or somebody approves this one. Bowrain stops making drafts of a text
 whose drafts you keep rejecting. A person then writes the translation, and the
@@ -259,7 +263,9 @@ manifest your site can read to hide a language that is not ready:
 
 While Bowrain checks translations again, the server's manifest keeps the last
 finished answer for that language for up to a day, so your site doesn't lose it.
-A language with a failing check is withheld at once.
+A language with a failing check is withheld at once. A text that is the same as
+its source is the exception: your visitors read the same words either way, so the
+server's manifest goes on listing the language.
 
 In the manifest, `"not_governed": ["terms"]` marks a language that no terms apply
 to.

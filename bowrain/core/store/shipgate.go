@@ -54,6 +54,15 @@ type ShipGateVerdict struct {
 	// Basis is the token that came with the stale pair, returned unchanged.
 	Basis string
 	Fails bool
+	// SameText marks a verdict that fails for one reason: the translation is
+	// its source's text.
+	SameText bool
+	// Checks names the revision of the checks that made the verdict. The store
+	// compares it with the pair's last verdict: when a translation passed
+	// another revision and neither it nor its source was written since, it fails
+	// because the checks changed. The rollup counts it as FoundByNewChecks until
+	// it passes, so a new draft that fails as well stays counted.
+	Checks string
 	// Terms is the pair's terminology verdict. Fails already holds a
 	// violation; Terms is what separates a clean pair whose terminology was
 	// checked from one whose locale terms govern but which had nothing to
@@ -74,6 +83,13 @@ type ShipGateVerdict struct {
 type ShipGateCounts struct {
 	// Failing counts translated blocks whose verdict fails the gate.
 	Failing int
+	// SameText counts the failing blocks whose only failure is that the
+	// translation is its source's text.
+	SameText int
+	// FoundByNewChecks counts the failing blocks that began to fail when the
+	// checks changed and have not passed since. Nobody's change made them fail,
+	// so no event announces them.
+	FoundByNewChecks int
 	// Clean counts translated blocks whose verdict passes it.
 	Clean int
 	// CleanBelowBar counts blocks that pass the gate but whose voice score sits
@@ -104,6 +120,8 @@ type ShipGateCounts struct {
 // Add tallies o into c.
 func (c *ShipGateCounts) Add(o ShipGateCounts) {
 	c.Failing += o.Failing
+	c.SameText += o.SameText
+	c.FoundByNewChecks += o.FoundByNewChecks
 	c.Clean += o.Clean
 	c.CleanBelowBar += o.CleanBelowBar
 	c.TermsNotChecked += o.TermsNotChecked
@@ -171,6 +189,9 @@ func (r *ShipGateRollup) Count(collectionID, locale string, v ShipGateVerdict) {
 	switch {
 	case v.Fails:
 		c.Failing = 1
+		if v.SameText {
+			c.SameText = 1
+		}
 	default:
 		c.Clean = 1
 		if v.Terms == TermComplianceUnchecked {

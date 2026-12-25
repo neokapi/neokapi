@@ -3,7 +3,9 @@ package tools
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -366,7 +368,7 @@ func (h *checkRouteHandler) checkTextIssues(conf *RuleCheckConfig, v tool.BlockV
 		if hasTextToTranslate(sourceText) {
 			if conf.TargetSameAsSourceWithNumbers || !isNumberOnly(sourceText) {
 				findings = append(findings, check.Finding{
-					Category: "target-same-as-source",
+					Category: TargetSameAsSourceCategory,
 					Message:  "Target is identical to source",
 				})
 			}
@@ -1215,95 +1217,152 @@ func (h *checkRouteHandler) checkPatterns(sourceText, targetText string) []check
 	return findings
 }
 
-// checkCodeDifferencesRuns compares source and target inline codes
-// by type, walking Run sequences. Direct Run-native port of
-// checkCodeDifferences.
+// checkCodeDifferencesRuns compares the inline codes of a target with its
+// source's by type.
+//
+// A message with plural forms is held form by form, because a language writes
+// the forms it has: Japanese writes other alone, and Russian four. The target's
+// other form carries the codes of the source's other form. Every further form
+// carries, of each type, as many codes as one of the source's forms or a number
+// between them, so "One file" beside "{count} files" leaves a translation free
+// to name the count for one. The cases of a select are compared by name.
 func checkCodeDifferencesRuns(source, target []model.Run, strictOrder bool) []check.Finding {
-	sourceTypes := inlineCodeTypes(source)
-	targetTypes := inlineCodeTypes(target)
+	sourceForms, sourceCases := codeBranches(source)
+	targetForms, targetCases := codeBranches(target)
 
 	var findings []check.Finding
-	sourceCounts := countStrings(sourceTypes)
-	targetCounts := countStrings(targetTypes)
-
-	for typ, srcCount := range sourceCounts {
-		tgtCount := targetCounts[typ]
-		if tgtCount < srcCount {
-			findings = append(findings, check.Finding{
-				Category: "missing-code",
-				Message:  fmt.Sprintf("Inline code %q missing from target (%d in source, %d in target)", typ, srcCount, tgtCount),
-			})
+	reported := map[string]bool{}
+	report := func(category, typ, format string, inSource, inTarget int) {
+		if reported[category+typ] {
+			return
 		}
+		reported[category+typ] = true
+		findings = append(findings, check.Finding{
+			Category: category,
+			Message:  fmt.Sprintf(format, typ, inSource, inTarget),
+		})
 	}
-	for typ, tgtCount := range targetCounts {
-		srcCount := sourceCounts[typ]
-		if tgtCount > srcCount {
-			findings = append(findings, check.Finding{
-				Category: "extra-code",
-				Message:  fmt.Sprintf("Extra inline code %q in target (%d in source, %d in target)", typ, srcCount, tgtCount),
-			})
+	reordered := false
+	for _, name := range union(sourceCases, targetCases) {
+		// The fewest and the most codes of each type one form of the source
+		// holds.
+		fewest := countStrings(inlineCodeTypes(source, model.PluralOther, name))
+		most := maps.Clone(fewest)
+		for _, form := range sourceForms {
+			counts := countStrings(inlineCodeTypes(source, form, name))
+			for typ, n := range fewest {
+				fewest[typ] = min(n, counts[typ])
+			}
+			for typ, n := range counts {
+				most[typ] = max(most[typ], n)
+			}
 		}
-	}
-
-	if strictOrder && len(findings) == 0 {
-		minLen := min(len(targetTypes), len(sourceTypes))
-		for i := range minLen {
-			if sourceTypes[i] != targetTypes[i] {
-				findings = append(findings, check.Finding{
-					Category: "code-order",
-					Message:  "Inline code order differs between source and target",
-				})
-				break
+		for _, form := range targetForms {
+			targetTypes := inlineCodeTypes(target, form, name)
+			sourceTypes := inlineCodeTypes(source, form, name)
+			atLeast, atMost := fewest, most
+			if form == model.PluralOther {
+				atLeast = countStrings(sourceTypes)
+				atMost = atLeast
+			}
+			targetCounts := countStrings(targetTypes)
+			for _, typ := range slices.Sorted(maps.Keys(atLeast)) {
+				if n := targetCounts[typ]; n < atLeast[typ] {
+					report("missing-code", typ, "Inline code %q missing from target (%d in source, %d in target)", atLeast[typ], n)
+				}
+			}
+			for _, typ := range slices.Sorted(maps.Keys(targetCounts)) {
+				if n := targetCounts[typ]; n > atMost[typ] {
+					report("extra-code", typ, "Extra inline code %q in target (%d in source, %d in target)", atMost[typ], n)
+				}
+			}
+			if len(sourceTypes) == len(targetTypes) && !slices.Equal(sourceTypes, targetTypes) {
+				reordered = true
 			}
 		}
 	}
 
+	if strictOrder && len(findings) == 0 && reordered {
+		findings = append(findings, check.Finding{
+			Category: "code-order",
+			Message:  "Inline code order differs between source and target",
+		})
+	}
 	return findings
 }
 
-// inlineCodeTypes returns an ordered list of inline-code Type strings
-// walking text-adjacent Ph / PcOpen / PcClose / Sub runs (skipping
-// TextRuns but recursing through plural / select forms).
-func inlineCodeTypes(runs []model.Run) []string {
-	var types []string
+// codeBranches returns the plural forms and the select cases runs write, at any
+// depth, each with other first. A message without them has other alone.
+func codeBranches(runs []model.Run) (forms []model.PluralForm, cases []string) {
+	formSet, caseSet := map[model.PluralForm]bool{}, map[string]bool{}
 	var walk func(rs []model.Run)
 	walk = func(rs []model.Run) {
 		for _, r := range rs {
-			switch {
-			case r.Ph != nil:
-				types = append(types, r.Ph.Type)
-			case r.PcOpen != nil:
-				types = append(types, r.PcOpen.Type)
-			case r.PcClose != nil:
-				types = append(types, r.PcClose.Type)
-			case r.Sub != nil:
-				types = append(types, "sub")
-			case r.Plural != nil:
-				// Walk in a canonical plural-form order so the list
-				// is deterministic across maps.
-				for _, f := range []model.PluralForm{model.PluralZero, model.PluralOne, model.PluralTwo, model.PluralFew, model.PluralMany, model.PluralOther} {
-					if form, ok := r.Plural.Forms[f]; ok {
-						walk(form)
-					}
+			if r.Plural != nil {
+				for form, branch := range r.Plural.Forms {
+					formSet[form] = true
+					walk(branch)
 				}
-			case r.Select != nil:
-				if form, ok := r.Select.Cases["other"]; ok {
-					walk(form)
-				}
-				// Sort-stable iteration over the remaining keys.
-				keys := make([]string, 0, len(r.Select.Cases))
-				for k := range r.Select.Cases {
-					if k != "other" {
-						keys = append(keys, k)
-					}
-				}
-				for _, k := range keys {
-					walk(r.Select.Cases[k])
+			}
+			if r.Select != nil {
+				for name, branch := range r.Select.Cases {
+					caseSet[name] = true
+					walk(branch)
 				}
 			}
 		}
 	}
 	walk(runs)
+	delete(formSet, model.PluralOther)
+	delete(caseSet, selectOther)
+	forms = append([]model.PluralForm{model.PluralOther}, slices.Sorted(maps.Keys(formSet))...)
+	cases = append([]string{selectOther}, slices.Sorted(maps.Keys(caseSet))...)
+	return forms, cases
+}
+
+// selectOther is the case a select falls back to.
+const selectOther = "other"
+
+// union is a, then what b holds beside it.
+func union(a, b []string) []string {
+	out := slices.Clone(a)
+	for _, s := range b {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// inlineCodeTypes returns the types of the inline codes a reader meets, in
+// order, when every plural in runs shows form and every select the case name.
+// A plural without the form, and a select without the case, shows its other.
+func inlineCodeTypes(runs []model.Run, form model.PluralForm, name string) []string {
+	var types []string
+	for _, r := range runs {
+		switch {
+		case r.Ph != nil:
+			types = append(types, r.Ph.Type)
+		case r.PcOpen != nil:
+			types = append(types, r.PcOpen.Type)
+		case r.PcClose != nil:
+			types = append(types, r.PcClose.Type)
+		case r.Sub != nil:
+			types = append(types, "sub")
+		case r.Plural != nil:
+			branch, ok := r.Plural.Forms[form]
+			if !ok {
+				branch = r.Plural.Forms[model.PluralOther]
+			}
+			types = append(types, inlineCodeTypes(branch, form, name)...)
+		case r.Select != nil:
+			branch, ok := r.Select.Cases[name]
+			if !ok {
+				branch = r.Select.Cases[selectOther]
+			}
+			types = append(types, inlineCodeTypes(branch, form, name)...)
+		}
+	}
 	return types
 }
 

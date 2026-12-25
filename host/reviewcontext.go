@@ -494,7 +494,7 @@ func (d *DocumentChecks) Findings(ctx context.Context, b *model.Block) []UnitFin
 		}
 	}
 
-	if dnt := ProtectedTerms(entry.point.TermRules); len(dnt) > 0 {
+	if dnt := coreprofile.ProtectedTerms(entry.point.TermRules); len(dnt) > 0 {
 		cfg := coretools.NewDNTCheckConfig(loc)
 		cfg.Terms = dnt
 		if err := RunCheckTool(ctx, coretools.NewDNTCheckTool(cfg), b); err != nil {
@@ -524,26 +524,6 @@ func (d *DocumentChecks) Findings(ctx context.Context, b *model.Block) []UnitFin
 // with the block's own facts (check.LengthLimits.For).
 func lengthConstraint(point constraint.Constraint, b *model.Block) constraint.Constraint {
 	return check.LengthLimits{Point: point}.For(comment.IsBlock(b), constraint.FromBlock(b), constraint.BlockOf(b))
-}
-
-// ProtectedTerms names the terms that must survive translation verbatim at a
-// point, from the term rules resolved there (GateTermRules): a rule marked
-// do-not-translate, which a terms-store concept marked DoNotTranslate yields,
-// and a rule whose required rendering is the term itself. Every surface that
-// checks a translation for protected terms reads them here.
-func ProtectedTerms(rules []coreprofile.TermRule) []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, r := range rules {
-		if r.Term == "" || seen[r.Term] {
-			continue
-		}
-		if r.DoNotTranslate || r.Term == r.Replacement {
-			seen[r.Term] = true
-			out = append(out, r.Term)
-		}
-	}
-	return out
 }
 
 // ReviewMemory opens the project's content memory for a review read, or returns

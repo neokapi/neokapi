@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/neokapi/neokapi/core/model"
-	coreprofile "github.com/neokapi/neokapi/core/profile"
 	"github.com/neokapi/neokapi/core/review"
 	"github.com/neokapi/neokapi/core/state"
 	"github.com/neokapi/neokapi/memory"
@@ -172,39 +171,6 @@ func TestReviewContextSaysWhenTheMemoryCouldNotBeRead(t *testing.T) {
 				return
 			}
 			assert.Equal(t, []string{"the content memory could not be read"}, got.Point.Notes)
-		})
-	}
-}
-
-func TestProtectedTerms(t *testing.T) {
-	tests := []struct {
-		name  string
-		rules []coreprofile.TermRule
-		want  []string
-	}{
-		{name: "no rules", rules: nil, want: nil},
-		{
-			name: "a marked rule and a self-replacing rule both count",
-			rules: []coreprofile.TermRule{
-				{Term: "Bowrain", DoNotTranslate: true},
-				{Term: "Kapi", Replacement: "Kapi"},
-				{Term: "utilize", Replacement: "use"},
-			},
-			want: []string{"Bowrain", "Kapi"},
-		},
-		{
-			name: "a term named twice is listed once",
-			rules: []coreprofile.TermRule{
-				{Term: "Bowrain", DoNotTranslate: true},
-				{Term: "Bowrain", Replacement: "Bowrain"},
-			},
-			want: []string{"Bowrain"},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, ProtectedTerms(tc.rules))
 		})
 	}
 }

@@ -250,6 +250,8 @@ When a language stops meeting a gate, Bowrain
 publishes `quality.gate.fail` for that gate and language. When it meets the gate
 again, Bowrain publishes `quality.gate.pass`. An unchanged result publishes
 nothing, and a language whose first result meets every gate publishes no pass.
+When a new version of Bowrain checks more than the one before, the app shows what
+it finds in your translations, and nothing is published until another one fails.
 A fail event for a gate that is unmet because a check has no result states
 that reason.
 

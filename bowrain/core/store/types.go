@@ -735,6 +735,14 @@ type LocaleTranslationStats struct {
 	// some scope (checks cannot promote an under-covered locale, so the expensive
 	// pass is skipped below the coverage gate).
 	FailingChecks int `json:"failing_checks"`
+	// SameTextBlocks counts the FailingChecks whose only failure is that the
+	// translation is its source's text. The public ship manifest reads it, and
+	// it is not serialized.
+	SameTextBlocks int `json:"-"`
+	// FoundByNewChecks counts the FailingChecks that began to fail when the
+	// checks changed and have not passed since. The gate events leave them out,
+	// and it is not serialized.
+	FoundByNewChecks int `json:"-"`
 	// TermsNotCheckedBlocks counts translated blocks in a locale terms govern that
 	// have no terminology result, such as a target whose only run is an inline
 	// code. Like FailingChecks it withholds the scope from shipping, and it is
