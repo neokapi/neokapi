@@ -24,7 +24,7 @@ func TestApplyLoopStatus_WorkspaceProjectDefaultsOnPush(t *testing.T) {
 	// An empty converge resolves to the connected-project default.
 	assert.Equal(t, "on-push", out.Converge)
 	assert.Equal(t, "https://bowrain.example.com/acme/p/proj123/s/main", out.ProjectURL)
-	assert.Equal(t, "https://bowrain.example.com/acme/tasks", out.ReviewURL)
+	assert.Equal(t, "https://bowrain.example.com/acme/review", out.ReviewURL)
 }
 
 func TestApplyLoopStatus_ManualPolicyAndStream(t *testing.T) {
@@ -33,7 +33,7 @@ func TestApplyLoopStatus_ManualPolicyAndStream(t *testing.T) {
 
 	assert.Equal(t, "manual", out.Converge)
 	assert.Equal(t, "https://bowrain.example.com/acme/p/proj123/s/v2.0", out.ProjectURL)
-	assert.Equal(t, "https://bowrain.example.com/acme/tasks", out.ReviewURL)
+	assert.Equal(t, "https://bowrain.example.com/acme/review", out.ReviewURL)
 }
 
 func TestApplyLoopStatus_EmptyStreamFallsBackToMain(t *testing.T) {
