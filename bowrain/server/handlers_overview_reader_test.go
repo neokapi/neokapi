@@ -316,6 +316,48 @@ func TestReader_UnknownItemAndMissingItem(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, overviewReaderGet(t, e, http.MethodGet, pid, "/reader/main?item=x", nil, &errBody))
 }
 
+// TestReader_ATextWithoutAVoiceIsHeldToTheTerms: the document view holds a text to
+// the terms when no voice is bound, and says that nothing was checked only when
+// there are no terms either.
+func TestReader_ATextWithoutAVoiceIsHeldToTheTerms(t *testing.T) {
+	ctx := t.Context()
+	caller := &decideCaller{userID: "member-a", perms: platauth.PermViewContent}
+	srv, e, cs := overviewReaderSQLiteServer(t, caller)
+	p := &platstore.Project{Name: "Plain", DefaultSourceLanguage: "en", WorkspaceID: "ws", Properties: map[string]string{}}
+	require.NoError(t, cs.CreateProject(ctx, p))
+	require.NoError(t, cs.StoreItem(ctx, p.ID, "main", &platstore.Item{Name: "a.md", Format: "markdown", ItemType: "file"}))
+	require.NoError(t, cs.StoreBlocksForItem(ctx, p.ID, "main", "a.md", []*model.Block{model.NewBlock("a-1", "The cheap plan.")}))
+	read := func() screentypes.ReaderFileDTO {
+		t.Helper()
+		var got screentypes.ReaderFileDTO
+		require.Equal(t, http.StatusOK, overviewReaderGet(t, e, http.MethodGet, p.ID, "/reader/main?item=a.md", nil, &got))
+		return got
+	}
+	assert.Equal(t, "did_not_run", read().Verdict)
+
+	tb, err := srv.wsStores.getTerms(ctx, "ws")
+	require.NoError(t, err)
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-word", Terms: []termtypes.Term{
+		{Text: "pricey", Locale: "en", Status: model.TermForbidden},
+	}}))
+	assert.Equal(t, "passed", read().Verdict)
+
+	require.NoError(t, tb.AddConcept(ctx, termtypes.Concept{ID: "c-cheap", Terms: []termtypes.Term{
+		{Text: "affordable", Locale: "en", Status: model.TermPreferred},
+		{Text: "cheap", Locale: "en", Status: model.TermForbidden},
+	}}))
+	got := read()
+	assert.Equal(t, "failed", got.Verdict)
+	assert.Equal(t, 1, got.Findings)
+
+	p.Properties[coreprofile.PropertyProfileID] = "gone"
+	require.NoError(t, cs.UpdateProject(ctx, p))
+	srv.VoiceStore = &editorFakeVoiceStore{profiles: map[string]*coreprofile.VoiceProfile{}}
+	got = read()
+	assert.Equal(t, "failed", got.Verdict)
+	assert.Equal(t, 2, got.Findings, "the voice that cannot be used, and the term")
+}
+
 // TestChecksAtSourceLocale: checking an item at the project's source
 // language runs the source-side checks alone. The block has no translation
 // in that language, and no check reports an empty one; the voice's finding

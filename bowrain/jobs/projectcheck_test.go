@@ -3,6 +3,7 @@ package jobs
 import (
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -127,6 +128,14 @@ func (f *checkFixture) due(t *testing.T) bool {
 	return due
 }
 
+// textsDue reports whether a text changed since the last check.
+func (f *checkFixture) textsDue(t *testing.T) bool {
+	t.Helper()
+	due, err := ProjectCheck{Binding: f.deps.CheckBinding(f.wsID), Tallies: f.cs, ProjectID: f.projectID}.TextsDue(t.Context())
+	require.NoError(t, err)
+	return due
+}
+
 // counted is the findings of each document, as the last check of it counted
 // them, and the time of that check.
 func (f *checkFixture) counted(t *testing.T) (map[string]int, map[string]time.Time) {
@@ -153,6 +162,7 @@ func TestProjectCheck_ChecksWhatChanged(t *testing.T) {
 	f := newCheckFixture(t)
 	ctx := t.Context()
 	assert.True(t, f.due(t), "a project with texts and no check has one due")
+	assert.True(t, f.textsDue(t))
 	assert.Equal(t, 2, f.check(t, "").TotalBlocks)
 	assert.False(t, f.due(t))
 
@@ -179,7 +189,9 @@ func TestProjectCheck_ChecksWhatChanged(t *testing.T) {
 	require.NoError(t, f.cs.StoreBlocksForItem(ctx, f.projectID, "main", "docs/b.md", []*model.Block{
 		model.NewBlock("b-1", "A cheap plan."),
 	}))
+	assert.True(t, f.textsDue(t))
 	assert.Equal(t, map[string]int{"docs/a.md": 2, "docs/b.md": 1}, changed("docs/b.md"))
+	assert.False(t, f.textsDue(t))
 
 	require.NoError(t, f.cs.StoreBlocksForItem(ctx, f.projectID, "main", "docs/b.md", []*model.Block{
 		model.NewBlock("b-1", "A cheap plan."), model.NewBlock("b-2", "Cheap again."),
@@ -195,6 +207,7 @@ func TestProjectCheck_ChecksWhatChanged(t *testing.T) {
 
 	f.term.Terms = append(f.term.Terms, termtypes.Term{Text: "plan", Locale: "en", Status: model.TermForbidden})
 	f.saveTerm(t)
+	assert.False(t, f.textsDue(t), "a rule changed, and no text")
 	assert.Equal(t, map[string]int{"docs/a.md": 3, "docs/b.md": 2}, changed("docs/a.md", "docs/b.md"))
 
 	voices := f.bs.InWorkspace(f.wsID)
@@ -213,6 +226,46 @@ func TestProjectCheck_ChecksWhatChanged(t *testing.T) {
 	f.check(t, "member-a")
 	_, at := f.counted(t)
 	assert.True(t, at["docs/a.md"].After(last["docs/a.md"]), "a person who asks has every document checked")
+}
+
+// TestProjectCheck_HoldsTheTermsWithOrWithoutAVoice: a forbidden term is a
+// finding whether or not a voice is bound, and beside the finding that a bound
+// voice cannot be used.
+func TestProjectCheck_HoldsTheTermsWithOrWithoutAVoice(t *testing.T) {
+	f := newCheckFixture(t)
+	proj, err := f.cs.GetProject(t.Context(), f.projectID)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name, voice string
+		want        map[string]int
+		rules       map[string]int
+	}{
+		{"a voice", f.voice.ID, map[string]int{"docs/a.md": 2, "docs/b.md": 0}, map[string]int{"terms": 1, "voice": 1}},
+		{"no voice", "", map[string]int{"docs/a.md": 1, "docs/b.md": 0}, map[string]int{"terms": 1}},
+		{"a voice that cannot be used", "gone", map[string]int{"docs/a.md": 4, "docs/b.md": 1}, map[string]int{"terms": 1, "voice": 3}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proj.Properties = map[string]string{coreprofile.PropertyProfileID: tc.voice}
+			require.NoError(t, f.cs.UpdateProject(t.Context(), proj))
+			f.check(t, "")
+			findings, _ := f.counted(t)
+			assert.Equal(t, tc.want, findings)
+
+			tallies, err := f.cs.ListItemCheckTallies(t.Context(), f.projectID, "main")
+			require.NoError(t, err)
+			rules := map[string]int{}
+			for _, tl := range tallies {
+				if tl.Findings == tc.want["docs/a.md"] {
+					for _, r := range tl.Rules {
+						family, _, _ := strings.Cut(r.Rule, ".")
+						assert.Equal(t, family == "terms" || tc.voice == "gone", r.Fails, r.Rule)
+						rules[family] += r.Count
+					}
+				}
+			}
+			assert.Equal(t, tc.rules, rules)
+		})
+	}
 }
 
 // saveTerm replaces the term in the workspace's store.

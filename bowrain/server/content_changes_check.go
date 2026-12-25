@@ -179,7 +179,7 @@ func analysisBlock(b *model.Block, source model.LocaleID) *model.Block {
 func (k *streamCommitCheck) sourceFindings(ctx context.Context, ch change.EditionChange, runs []model.Run, pc pointChecks) ([]change.Finding, error) {
 	b := analysisBlock(ch.Block, k.proj.DefaultSourceLanguage)
 	b.SetSourceRuns(runs)
-	found, err := voiceFindings(ctx, b, pc)
+	found, err := jobs.SourceFindings(ctx, b, pc)
 	if err != nil {
 		return nil, err
 	}

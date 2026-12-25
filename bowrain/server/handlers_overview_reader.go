@@ -341,12 +341,18 @@ func (s *Server) readItem(c *echo.Context, st *decideState, name string, languag
 	}
 	verdict := string(check.VerdictPassed)
 	switch {
-	case checks.Voice == nil:
-		// At the source language only the voice and the terms bound with it
-		// check anything; with none bound, nothing was checked.
-		verdict = string(check.VerdictDidNotRun)
 	case slices.ContainsFunc(findings, func(f screens.CheckedFinding) bool { return f.Fails }):
 		verdict = string(check.VerdictFailed)
+	case checks.Voice == nil:
+		// At the source language the terms and the voice check the wording.
+		// With neither, nothing was checked.
+		concepts, err := conceptsOf(ctx, checks.Terms)
+		if err != nil {
+			return nil, err
+		}
+		if len(concepts) == 0 {
+			verdict = string(check.VerdictDidNotRun)
+		}
 	}
 	path := itemSourcePath(item)
 	out := &screentypes.ReaderFileDTO{
