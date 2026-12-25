@@ -330,6 +330,11 @@ the filters when its evidence refers to one of those files. If either side canno
 compute a measure, the result lists it in `unavailable`. An example is the
 check findings of a checkout that does not store checks per file.
 
+The map and a lens also say in `measures` how a number is counted, for a
+reader that has only the field names. `notes` holds what the reader has to
+know about this one answer, such as a filter that no file matches. A page that
+draws the answer shows the notes and explains the numbers in its legend.
+
 A voice's page lists the points it governs, its rules (tone and style
 measures, pattern rules and constraints), the files with findings, the
 revisions in the operation log for it, and the open suggestions found in its

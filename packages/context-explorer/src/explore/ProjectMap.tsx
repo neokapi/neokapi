@@ -206,25 +206,37 @@ export function ProjectMap({
   );
 }
 
+/**
+ * What the plain blue of a tile says: only what was measured. A tile whose
+ * texts wait for review is blue too, and names their number itself.
+ */
+function plainLabel(stale: boolean, overLimit: boolean): string {
+  if (stale && overLimit) return t("Nothing stale, nothing over a limit");
+  if (stale) return t("Nothing stale");
+  if (overLimit) return t("Nothing over a limit");
+  return t("Not measured yet");
+}
+
 /** What a tile's outline and fill say. An unmeasured state is drawn faded, with the reason as its title. */
 export function MapLegend({ unavailable }: { unavailable: readonly string[] }) {
-  const overLimitUnavailable = unavailable.find((u) => u.startsWith("over_limit"));
+  const noStale = unavailable.find((u) => u.startsWith("stale"));
+  const noOverLimit = unavailable.find((u) => u.startsWith("over_limit"));
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
       <li className="flex items-center gap-1.5">
         <span className="size-3 rounded-sm border border-sky-500/40 bg-sky-500/30" />
-        {t("Settled")}
+        {plainLabel(!noStale, !noOverLimit)}
       </li>
-      <li className="flex items-center gap-1.5">
+      <li className={cn("flex items-center gap-1.5", noStale && "opacity-60")} title={noStale}>
         <span className="size-3 rounded-sm border border-warning bg-warning/25" />
-        {t("Stale")}
+        {noStale ? t("Stale (not measured yet)") : t("Stale")}
       </li>
       <li
-        className={cn("flex items-center gap-1.5", overLimitUnavailable && "opacity-60")}
-        title={overLimitUnavailable}
+        className={cn("flex items-center gap-1.5", noOverLimit && "opacity-60")}
+        title={noOverLimit}
       >
         <span className="size-3 rounded-sm border-2 border-destructive" />
-        {overLimitUnavailable ? t("Over a limit (not measured yet)") : t("Over a limit")}
+        {noOverLimit ? t("Over a limit (not measured yet)") : t("Over a limit in the last check")}
       </li>
     </ul>
   );

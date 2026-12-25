@@ -312,6 +312,16 @@ export class MapSummary {
              */
             this["unavailable"] = [];
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * Measures says how a number in the answer is counted, for a reader that
+             * has only the field names. A page that draws the numbers explains them
+             * beside the drawing.
+             * @member
+             * @type {string[] | undefined}
+             */
+            this["measures"] = undefined;
+        }
         if (!("notes" in $$source)) {
             /**
              * @member
@@ -373,9 +383,10 @@ export class MapSummary {
         const $$createField3_0 = $$createType1;
         const $$createField5_0 = $$createType2;
         const $$createField6_0 = $$createType2;
-        const $$createField8_0 = $$createType4;
-        const $$createField9_0 = $$createType6;
-        const $$createField10_0 = $$createType7;
+        const $$createField7_0 = $$createType2;
+        const $$createField9_0 = $$createType4;
+        const $$createField10_0 = $$createType6;
+        const $$createField11_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tiles" in $$parsedSource) {
             $$parsedSource["tiles"] = $$createField3_0($$parsedSource["tiles"]);
@@ -383,17 +394,20 @@ export class MapSummary {
         if ("unavailable" in $$parsedSource) {
             $$parsedSource["unavailable"] = $$createField5_0($$parsedSource["unavailable"]);
         }
+        if ("measures" in $$parsedSource) {
+            $$parsedSource["measures"] = $$createField6_0($$parsedSource["measures"]);
+        }
         if ("notes" in $$parsedSource) {
-            $$parsedSource["notes"] = $$createField6_0($$parsedSource["notes"]);
+            $$parsedSource["notes"] = $$createField7_0($$parsedSource["notes"]);
         }
         if ("axis" in $$parsedSource) {
-            $$parsedSource["axis"] = $$createField8_0($$parsedSource["axis"]);
+            $$parsedSource["axis"] = $$createField9_0($$parsedSource["axis"]);
         }
         if ("where" in $$parsedSource) {
-            $$parsedSource["where"] = $$createField9_0($$parsedSource["where"]);
+            $$parsedSource["where"] = $$createField10_0($$parsedSource["where"]);
         }
         if ("axes" in $$parsedSource) {
-            $$parsedSource["axes"] = $$createField10_0($$parsedSource["axes"]);
+            $$parsedSource["axes"] = $$createField11_0($$parsedSource["axes"]);
         }
         return new MapSummary(/** @type {Partial<MapSummary>} */($$parsedSource));
     }

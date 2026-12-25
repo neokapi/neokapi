@@ -415,7 +415,8 @@ written `kind:id` and returns one shelf per relation, each with `relation`,
 next, and `relation` with `offset` pages one shelf. `context_similar` takes a
 `block` and a `mode` (`point`, `terms` or `wording`), and marks a wording match
 `approximate`. `context_map` returns `tiles` with block counts and `health`, and
-names in `unavailable` each health measure the project cannot answer. All three
+names in `unavailable` each health measure the project cannot answer. Its
+`measures` say how a number is counted, in one sentence for each. All three
 read and record nothing. They were added in one additive change.
 
 `context_lens`, in parity with `kapi context map --lens` and served in the
@@ -426,7 +427,7 @@ time strip `period` and `periods`. It returns `tiles`, each with a `ref` to
 open, a `size`, the `group` it falls in and a `shade` (`breaks`,
 `suggestions`, `findings`, `failing_tone`, `waiting`), and a time tile's
 `kinds`, `from` and `until`. A measure the project cannot answer is named in
-`unavailable`. It reads and records nothing. It was added in one additive
+`unavailable`, and `measures` says how the others are counted. It reads and records nothing. It was added in one additive
 change.
 
 `context_impact`, in parity with `kapi context impact` and served in the same
